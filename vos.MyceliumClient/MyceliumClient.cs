@@ -281,25 +281,42 @@ public partial class MyceliumClient
         return await response.Content.ReadFromJsonAsync<JsonElement>();
     }
 
+    public virtual async Task<JsonElement> GetThingsAsync(ThingListNarrowing narrowing) =>
+        (await ListThingsAsync(narrowing)).Things;
+
+    public virtual Task<ListedThings> GetThingsWithCountAsync(ThingListNarrowing narrowing) => ListThingsAsync(narrowing);
+
     // The platform answers one name with the Thing itself or 404, before it reads any other narrowing, so only a lookup by name reads 404 as no Thing.
-    public virtual async Task<JsonElement> GetThingsAsync(ThingListNarrowing narrowing)
+    private async Task<ListedThings> ListThingsAsync(ThingListNarrowing narrowing)
     {
-        var response = await _httpClient.GetAsync($"{_myceliumUrl}/api/things" + Query(
+        var query = Query(
             ("name", narrowing.Names),
             ("type", narrowing.Type),
             ("within", narrowing.Within?.ToString()),
             ("limit", narrowing.Limit?.ToString()),
             ("properties", narrowing.Properties),
             ("propertyName", narrowing.PropertyName),
-            ("propertyValue", narrowing.PropertyValue)));
+            ("propertyValue", narrowing.PropertyValue));
+        // Sent even when blank, so the platform refuses an empty text rather than the list holding every Thing.
+        if (narrowing.NameContains is { } part)
+            query += (query.Length == 0 ? "?" : "&") + "nameContains=" + Uri.EscapeDataString(part);
+
+        var response = await _httpClient.GetAsync($"{_myceliumUrl}/api/things" + query);
         if (response.StatusCode == System.Net.HttpStatusCode.NotFound && !string.IsNullOrEmpty(narrowing.Names))
-            return JsonDocument.Parse("[]").RootElement;
+            return new ListedThings(JsonDocument.Parse("[]").RootElement, null);
         await EnsureSuccessCarryingTheReasonAsync(response);
         var answer = await response.Content.ReadFromJsonAsync<JsonElement>();
-        return answer.ValueKind == JsonValueKind.Object
+        var things = answer.ValueKind == JsonValueKind.Object
             ? JsonDocument.Parse($"[{answer.GetRawText()}]").RootElement
             : answer;
+        return new ListedThings(things, MatchedBeforeTheCut(response));
     }
+
+    private static int? MatchedBeforeTheCut(HttpResponseMessage response) =>
+        response.Headers.TryGetValues("X-Total-Count", out var counted)
+        && int.TryParse(counted.FirstOrDefault(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var matched)
+            ? matched
+            : null;
 
     // Null where the model has no range engine yet, which is the platform's 404 on this route.
     public virtual async Task<JsonElement?> GetModelDeclarationsAsync()
@@ -1034,16 +1051,20 @@ public partial class MyceliumClient
 }
 
 // What a list read may be narrowed by, in the platform's own words: the kind a Thing `is`, the container
-// that reaches it, the most to answer, the properties to send, the names to look up instead of listing, and a
-// property that must hold an exact text.
+// that reaches it, the most to answer, the properties to send, the names to look up instead of listing, a
+// property that must hold an exact text, and part of a name.
 public sealed record ThingListNarrowing(
     string? Type = null, Guid? Within = null, int? Limit = null, string? Properties = null, string? Names = null,
-    string? PropertyName = null, string? PropertyValue = null)
+    string? PropertyName = null, string? PropertyValue = null, string? NameContains = null)
 {
     public bool IsEmpty =>
         Type is null && Within is null && Limit is null && Properties is null && Names is null
-        && PropertyName is null && PropertyValue is null;
+        && PropertyName is null && PropertyValue is null && NameContains is null;
 }
+
+// Matched is how many passed every narrowing before a limit cut the list, which the platform says only of a
+// capped list.
+public sealed record ListedThings(JsonElement Things, int? Matched);
 
 public sealed record StateListNarrowing(
     string? AlsoIn = null,
