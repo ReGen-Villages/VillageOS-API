@@ -53,6 +53,22 @@ public class AModelIsDescribedAndThingsAreFoundOnTheTestSeedTests : IClassFixtur
     }
 
     [FactAgainstTheEngine]
+    public async Task A_limit_below_the_Things_a_part_of_a_name_matches_answers_that_many_and_says_more_exist()
+    {
+        var seed = await TheTestSeedAsAModelAsync();
+        await using var server = await HyphaAgainstTheEngine.StartAsync(_engine, "viewer");
+
+        var found = await server.CallAsync("find_things", new()
+        {
+            ["name_contains"] = "slope", ["limit"] = 1, ["model"] = seed.Id.ToString(),
+        });
+
+        found.IsError.Should().BeFalse(found.Text);
+        Names(found.Structured.GetProperty("things")).Should().Equal("Ålvik north slope");
+        found.Structured.GetProperty("moreExist").GetBoolean().Should().BeTrue();
+    }
+
+    [FactAgainstTheEngine]
     public async Task A_name_written_in_another_script_is_found_whole_by_part_of_it()
     {
         var seed = await TheTestSeedAsAModelAsync();

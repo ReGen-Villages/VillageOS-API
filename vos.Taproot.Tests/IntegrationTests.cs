@@ -134,6 +134,8 @@ public class IntegrationTests : IDisposable
 
         _myceliumMock.Setup(b => b.GetAllThingsAsync()).ReturnsAsync(
             JsonSerializer.Deserialize<JsonElement>(thingsJson));
+        _myceliumMock.Setup(b => b.GetThingsWithCountAsync(It.Is<ThingListNarrowing>(narrowing => narrowing.NameContains == "Ali")))
+            .ReturnsAsync(new ListedThings(JsonSerializer.Deserialize<JsonElement>($@"[{{""Id"":""{aliceId}"",""Name"":""Alice"",""Properties"":{{}}}}]"), null));
         _myceliumMock.Setup(b => b.GetThingAsync(aliceId)).ReturnsAsync(
             JsonSerializer.Deserialize<JsonElement>($@"{{""Id"":""{aliceId}"",""Name"":""Alice""}}"));
         _myceliumMock.Setup(b => b.GetAllRelationshipsAsync()).ReturnsAsync(

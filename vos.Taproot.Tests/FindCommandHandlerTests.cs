@@ -49,11 +49,15 @@ public class FindCommandHandlerTests
         Assert.Contains("Usage: find thing <pattern>", _writer.ToString());
     }
 
+    private void ThePlatformFinds(string part, string json) =>
+        _myceliumMock
+            .Setup(b => b.GetThingsWithCountAsync(It.Is<ThingListNarrowing>(narrowing => narrowing.NameContains == part && narrowing.Limit == null)))
+            .ReturnsAsync(new ListedThings(JsonSerializer.Deserialize<JsonElement>(json), null));
+
     [Fact]
     public async Task FindThing_NoMatches_ShowsNotFoundMessage()
     {
-        var emptyArray = JsonSerializer.Deserialize<JsonElement>("[]");
-        _myceliumMock.Setup(b => b.GetAllThingsAsync()).ReturnsAsync(emptyArray);
+        ThePlatformFinds("NonExistent", "[]");
 
         await ExecuteHandler("thing NonExistent");
 
@@ -61,18 +65,14 @@ public class FindCommandHandlerTests
     }
 
     [Fact]
-    public async Task FindThing_WithMatches_ListsMatchingThings()
+    public async Task FindThing_WithMatches_ListsWhatThePlatformFoundAndNeverReadsEveryThing()
     {
         var thing1Id = Guid.NewGuid();
         var thing2Id = Guid.NewGuid();
-        var thing3Id = Guid.NewGuid();
-        var json = $@"[
+        ThePlatformFinds("Test", $@"[
             {{""Id"":""{thing1Id}"",""Name"":""TestThing1""}},
-            {{""Id"":""{thing2Id}"",""Name"":""TestThing2""}},
-            {{""Id"":""{thing3Id}"",""Name"":""OtherThing""}}
-        ]";
-        var thingsArray = JsonSerializer.Deserialize<JsonElement>(json);
-        _myceliumMock.Setup(b => b.GetAllThingsAsync()).ReturnsAsync(thingsArray);
+            {{""Id"":""{thing2Id}"",""Name"":""TestThing2""}}
+        ]");
 
         await ExecuteHandler("thing Test");
 
@@ -82,16 +82,14 @@ public class FindCommandHandlerTests
         Assert.Contains("TestThing1", output);
         Assert.DoesNotContain(thing2Id.ToString(), output);
         Assert.Contains("TestThing2", output);
-        Assert.DoesNotContain("OtherThing", output);
+        _myceliumMock.Verify(b => b.GetAllThingsAsync(), Times.Never);
     }
 
     [Fact]
-    public async Task FindThing_CaseInsensitive_FindsMatches()
+    public async Task FindThing_SendsThePatternAsTyped_ForThePlatformToMatchWithoutRegardToCase()
     {
         var thingId = Guid.NewGuid();
-        var json = $@"[{{""Id"":""{thingId}"",""Name"":""TestThing""}}]";
-        var thingsArray = JsonSerializer.Deserialize<JsonElement>(json);
-        _myceliumMock.Setup(b => b.GetAllThingsAsync()).ReturnsAsync(thingsArray);
+        ThePlatformFinds("test", $@"[{{""Id"":""{thingId}"",""Name"":""TestThing""}}]");
 
         await ExecuteHandler("thing test");
 
@@ -104,9 +102,7 @@ public class FindCommandHandlerTests
     public async Task FindThing_MultiWordPattern_Works()
     {
         var thingId = Guid.NewGuid();
-        var json = $@"[{{""Id"":""{thingId}"",""Name"":""My Test Thing""}}]";
-        var thingsArray = JsonSerializer.Deserialize<JsonElement>(json);
-        _myceliumMock.Setup(b => b.GetAllThingsAsync()).ReturnsAsync(thingsArray);
+        ThePlatformFinds("Test Thing", $@"[{{""Id"":""{thingId}"",""Name"":""My Test Thing""}}]");
 
         await ExecuteHandler("thing Test Thing");
 
@@ -118,9 +114,7 @@ public class FindCommandHandlerTests
     public async Task FindThings_Alias_Works()
     {
         var thingId = Guid.NewGuid();
-        var json = $@"[{{""Id"":""{thingId}"",""Name"":""TestThing""}}]";
-        var thingsArray = JsonSerializer.Deserialize<JsonElement>(json);
-        _myceliumMock.Setup(b => b.GetAllThingsAsync()).ReturnsAsync(thingsArray);
+        ThePlatformFinds("Test", $@"[{{""Id"":""{thingId}"",""Name"":""TestThing""}}]");
 
         await ExecuteHandler("things Test");
 
@@ -259,9 +253,7 @@ public class FindCommandHandlerTests
     public async Task FindThing_WithShowGuidsFlag_ShowsGuids()
     {
         var thingId = Guid.NewGuid();
-        var json = $@"[{{""Id"":""{thingId}"",""Name"":""TestThing""}}]";
-        var thingsArray = JsonSerializer.Deserialize<JsonElement>(json);
-        _myceliumMock.Setup(b => b.GetAllThingsAsync()).ReturnsAsync(thingsArray);
+        ThePlatformFinds("Test", $@"[{{""Id"":""{thingId}"",""Name"":""TestThing""}}]");
 
         await ExecuteHandler("thing Test --showguids");
 
@@ -274,9 +266,7 @@ public class FindCommandHandlerTests
     public async Task FindThing_WithoutShowGuidsFlag_HidesGuids()
     {
         var thingId = Guid.NewGuid();
-        var json = $@"[{{""Id"":""{thingId}"",""Name"":""TestThing""}}]";
-        var thingsArray = JsonSerializer.Deserialize<JsonElement>(json);
-        _myceliumMock.Setup(b => b.GetAllThingsAsync()).ReturnsAsync(thingsArray);
+        ThePlatformFinds("Test", $@"[{{""Id"":""{thingId}"",""Name"":""TestThing""}}]");
 
         await ExecuteHandler("thing Test");
 
@@ -342,8 +332,7 @@ public class FindCommandHandlerTests
     [Fact]
     public async Task FindThing_NonArrayResponse_ShowsNotFound()
     {
-        var notArray = JsonSerializer.Deserialize<JsonElement>("{}");
-        _myceliumMock.Setup(b => b.GetAllThingsAsync()).ReturnsAsync(notArray);
+        ThePlatformFinds("Test", "{}");
 
         await ExecuteHandler("thing Test");
 
@@ -362,13 +351,10 @@ public class FindCommandHandlerTests
     [Fact]
     public async Task FindThing_PartialMatch_FindsThings()
     {
-        var json = $@"[
+        ThePlatformFinds("Sensor", $@"[
             {{""Id"":""{Guid.NewGuid()}"",""Name"":""TemperatureSensor""}},
-            {{""Id"":""{Guid.NewGuid()}"",""Name"":""PressureSensor""}},
-            {{""Id"":""{Guid.NewGuid()}"",""Name"":""Motor""}}
-        ]";
-        var thingsArray = JsonSerializer.Deserialize<JsonElement>(json);
-        _myceliumMock.Setup(b => b.GetAllThingsAsync()).ReturnsAsync(thingsArray);
+            {{""Id"":""{Guid.NewGuid()}"",""Name"":""PressureSensor""}}
+        ]");
 
         await ExecuteHandler("thing Sensor");
 
