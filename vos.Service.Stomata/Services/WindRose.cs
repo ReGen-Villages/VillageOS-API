@@ -20,15 +20,18 @@ public sealed class WindRose(
         if (directionDegrees is not { } direction || speedMetresPerSecond is not { } speed || speed <= 0)
             return null;
 
-        var width = 360.0 / sectors.Count;
-        var sector = sectors.FirstOrDefault(candidate => Modulo(direction - candidate.CentreDegrees + width / 2, 360) < width);
         var band = bands.FirstOrDefault(candidate =>
             (candidate.AtLeastMetresPerSecond is not { } lower || speed >= lower)
             && (candidate.BelowMetresPerSecond is not { } upper || speed < upper));
-        return sector is not null && band is not null && cells.TryGetValue((sector.Id, band.Id), out var cell) ? cell : null;
+        return SectorOf(direction) is { } sector && band is not null && cells.TryGetValue((sector, band.Id), out var cell) ? cell : null;
     }
 
-    public Guid? SectorOf(double bearingDegrees) => throw new NotImplementedException();
+    public Guid? SectorOf(double bearingDegrees)
+    {
+        if (sectors.Count == 0) return null;
+        var width = 360.0 / sectors.Count;
+        return sectors.FirstOrDefault(candidate => Modulo(bearingDegrees - candidate.CentreDegrees + width / 2, 360) < width)?.Id;
+    }
 
     // Each cell is matched to its sector and its class by what it relates to, so the predicates between them may be named anything.
     public static WindRose From(SnapshotDocument snapshot)
