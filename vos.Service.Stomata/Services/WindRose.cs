@@ -28,6 +28,8 @@ public sealed class WindRose(
         return sector is not null && band is not null && cells.TryGetValue((sector.Id, band.Id), out var cell) ? cell : null;
     }
 
+    public Guid? SectorOf(double bearingDegrees) => throw new NotImplementedException();
+
     // Each cell is matched to its sector and its class by what it relates to, so the predicates between them may be named anything.
     public static WindRose From(SnapshotDocument snapshot)
     {

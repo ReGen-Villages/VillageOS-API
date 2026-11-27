@@ -18,6 +18,8 @@ public sealed class StomataNode : DagNodeService
     public const string WindowsOpenOnHourlyAirReading = "windowsOpenOnHourlyAirHours";
     public const string WindowsOpenOnDailyAirReading = "windowsOpenOnDailyAirHours";
     public const string ElevationProperty = "climateDataElevationMetres";
+    public const string UtcOffsetProperty = "utcOffsetSeconds";
+    public const string PrevailingWindLeastSteadiness = "prevailingWindLeastSteadiness";
     public const string HourlyAirLimitParticulateMatterTen = "hourlyAirLimitParticulateMatterTenMicrogramsPerCubicMetre";
     public const string HourlyAirLimitParticulateMatterTwoAndAHalf = "hourlyAirLimitParticulateMatterTwoAndAHalfMicrogramsPerCubicMetre";
     public const string DailyAirLimitParticulateMatterTen = "whoDailyLimitParticulateMatterTenMicrogramsPerCubicMetre";
@@ -218,18 +220,20 @@ public sealed class StomataNode : DagNodeService
         }
     }
 
+    public static SubscriptionSelector Selector(Guid studyId) => new()
+    {
+        Ids = [studyId, LandIntakeRoles.StudiedSite.Id, .. RoleBindings.Identifiers(RolesRead)],
+        Names = [RoleBindings.BindsPredicateName, RoleMembers.IsPredicateName],
+        BoundTypes = RoleBindings.Identifiers(RolesRead),
+        Traverse = [RoleBindings.FollowBindings],
+        IncludeRelationships = true,
+    };
+
     private async Task<SnapshotDocument> ReadAsync(Guid studyId, CancellationToken cancellationToken)
     {
         try
         {
-            return (await _snapshots.ReadSnapshotAsync(new SubscriptionSelector
-            {
-                Ids = [studyId, LandIntakeRoles.StudiedSite.Id, .. RoleBindings.Identifiers(RolesRead)],
-                Names = [RoleBindings.BindsPredicateName, RoleMembers.IsPredicateName],
-                BoundTypes = RoleBindings.Identifiers(RolesRead),
-                Traverse = [RoleBindings.FollowBindings],
-                IncludeRelationships = true,
-            }, cancellationToken)).Snapshot;
+            return (await _snapshots.ReadSnapshotAsync(Selector(studyId), cancellationToken)).Snapshot;
         }
         catch (HttpRequestException unreachable) when (unreachable.StatusCode is null or >= HttpStatusCode.InternalServerError)
         {

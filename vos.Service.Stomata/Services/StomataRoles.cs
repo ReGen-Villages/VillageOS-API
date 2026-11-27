@@ -11,4 +11,11 @@ public static class StomataRoles
     public static readonly IReadOnlyList<Role> WindRose = [WindDirectionSector, WindSpeedClass, WindRoseCell];
 
     public static readonly Role DesignStrategyGroup = new("designStrategyGroup", RoleIdentity.Of("designStrategyGroup"));
+
+    public static readonly Role MonthOfTheYear = new("monthOfTheYear", RoleIdentity.Of("monthOfTheYear"));
+    public static readonly Role MonthlyPrevailingWind = new("monthlyPrevailingWind", RoleIdentity.Of("monthlyPrevailingWind"));
+    public static readonly Role ForMonth = new("forMonth", RoleIdentity.Of("forMonth"));
+    public static readonly Role PrevailsFrom = new("prevailsFrom", RoleIdentity.Of("prevailsFrom"));
+
+    public static readonly IReadOnlyList<Role> MonthlyWind = [MonthOfTheYear, MonthlyPrevailingWind, ForMonth, PrevailsFrom];
 }
