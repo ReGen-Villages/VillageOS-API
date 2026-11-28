@@ -201,9 +201,9 @@ internal static class MyceliumStub
             var licence = Guid.NewGuid();
             things.AddRange([
                 Thing(needs, "needs"), Thing(has, "has"), Thing(licence, "Licence"),
-                Thing(LandIntakeRoles.Licence.Id, "Licence"), Thing(LandIntakeRoles.Holding.Id, "Holding")]);
+                Thing(PlatformRoles.Licence.Id, "Licence"), Thing(PlatformRoles.Holding.Id, "Holding")]);
             edges.AddRange([
-                Edge(LandIntakeRoles.Licence.Id, bindsId, needs), Edge(LandIntakeRoles.Holding.Id, bindsId, has),
+                Edge(PlatformRoles.Licence.Id, bindsId, needs), Edge(PlatformRoles.Holding.Id, bindsId, has),
                 Edge(endpointId, needs, licence)]);
             foreach (var budget in budgets)
             {

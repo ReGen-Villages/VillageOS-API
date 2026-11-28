@@ -41,7 +41,7 @@ public class HeightLineTests
         {
             _factory = new PerCallHttpClientFactory(new MockHttpMessageHandler(model.Answer));
             _heights = new GroundHeightReader(_factory, NullLogger<GroundHeightReader>.Instance, MyceliumUrl, _clock, new LaunchToken("svc-jwt"));
-            _heights.Join(callsAhead, timeLeft: null);
+            _heights.Join(callsAhead, timeLeft: null, []);
             model.OnSnapshot = () => _deadlineClock.Advance(ModelReadTakes);
         }
 
@@ -70,6 +70,36 @@ public class HeightLineTests
     }
 
     [Fact]
+    public async Task The_line_judges_a_step_by_the_request_budgets_its_heights_source_is_used_under()
+    {
+        var model = new WatershedModel(Border);
+        model.HoldsHeightsBudgets(("one in two seconds", 1, 2));
+
+        var response = await new Step(model, callsAhead: 40).RunAsync();
+
+        response.Error.Should().StartWith("The height line is full: 40 calls are ahead");
+        JsonSerializer.Serialize(response).Should().Contain("\"retry\":{\"afterSeconds\":80}");
+        model.AskedForTheHeightsBudgets.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(1L, null)]
+    [InlineData(0L, 1L)]
+    public async Task A_budget_the_model_cannot_read_fails_the_step_naming_it_and_asks_for_no_heights(long? requestCount, long? windowSeconds)
+    {
+        var model = new WatershedModel(Border);
+        model.HoldsHeightsBudgets((WatershedModel.PerSecondBudgetName, requestCount, windowSeconds));
+
+        var response = await new Step(model, callsAhead: 0).RunAsync();
+
+        response.Result.Should().Be(NodeResponse.Failed);
+        response.Error.Should().Contain(WatershedModel.PerSecondBudgetName);
+        JsonSerializer.Serialize(response).Should().NotContain("\"retry\":{");
+        model.HeightCalls.Should().Be(0);
+        model.Fragments.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task A_site_holding_its_grid_and_profiles_joins_no_line_so_a_long_one_does_not_stop_it()
     {
         var first = new WatershedModel(Border);
@@ -83,6 +113,7 @@ public class HeightLineTests
 
         response.Result.Should().Be(NodeResponse.Succeeded, response.Error);
         again.HeightCalls.Should().Be(0);
+        again.AskedForTheHeightsBudgets.Should().BeFalse();
     }
 
     [Theory]

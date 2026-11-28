@@ -9,7 +9,7 @@ using vos.Service.Watershed.Terrain;
 namespace vos.Service.Watershed.Services;
 
 public sealed record GroundReading(
-    SnapshotThing Study, SnapshotThing? Site, IReadOnlyList<Position>? Border, string? HeightsSource,
+    SnapshotThing Study, SnapshotThing? Site, IReadOnlyList<Position>? Border, SnapshotThing? HeightsSource,
     IReadOnlyList<SlopeClassBand> SlopeClasses, IReadOnlyList<AspectSector> Aspects, IReadOnlyDictionary<Guid, Guid> ShareAssessing,
     IReadOnlyList<SnapshotThing> LayerFeatures, string? LandCoverTileAddress, IReadOnlyList<LandCoverClassCode> LandCoverClasses)
 {
@@ -58,7 +58,7 @@ public sealed record GroundReading(
         var held = Along(site.Id, Named(Has)).ToArray();
         var parcel = held.FirstOrDefault(thing => IsA(thing, Only(LandIntakeRoles.Parcel)));
         var border = things.GetValueOrDefault(parcel) is { } parcelThing ? BorderOf(parcelThing) : null;
-        var source = snapshot.Bound(LandIntakeRoles.BorderElevation).OrderBy(thing => thing.Name, StringComparer.Ordinal).FirstOrDefault()?.Name;
+        var source = snapshot.Bound(LandIntakeRoles.BorderElevation).OrderBy(thing => thing.Name, StringComparer.Ordinal).FirstOrDefault();
         var tileAddress = snapshot.Bound(LandIntakeRoles.LandCoverRaster).OrderBy(thing => thing.Name, StringComparer.Ordinal)
             .Select(thing => thing.StatedText(TileAddressProperty)).FirstOrDefault(address => address is not null);
 

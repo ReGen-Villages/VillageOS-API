@@ -15,11 +15,6 @@ public sealed record ResolvedKind(string Name, IReadOnlyList<string> Requires);
 // after reaches the kinds in a single call.
 public static class EndpointKindResolver
 {
-    // An endpoint catalogue is a shallow hierarchy — a root, a source type, and a registration is the
-    // shape a seed declares. This is far deeper than any real chain and costs one set expansion per
-    // unused level, which is cheaper than a second round trip to discover the chain's true length.
-    private const int TemplateChainDepth = 16;
-
     // The predicate Things are asked for BY NAME. Nothing else brings them: traversal adds the Things
     // a relationship points at, and the relationship rules add the relationships, but the Thing naming a relationship is neither.
     // The walk below compares that name, so a predicate left out here is a role that matches nothing
@@ -36,15 +31,15 @@ public static class EndpointKindResolver
         Ids =
         [
             endpointId, LandIntakeRoles.Observed.Id, LandIntakeRoles.Predicate.Id, LandIntakeRoles.HistorySource.Id,
-            LandIntakeRoles.Licence.Id, LandIntakeRoles.Holding.Id,
+            PlatformRoles.Licence.Id, PlatformRoles.Holding.Id,
         ],
         Names = [.. PredicatesRead, RoleBindings.BindsPredicateName],
         Traverse =
         [
-            new TraverseRule { Predicate = PlatformPredicates.Is, Depth = TemplateChainDepth },
+            new TraverseRule { Predicate = PlatformPredicates.Is, Depth = TemplateChain.Depth },
             .. EndpointKindRoles.All.Select(role => new TraverseRule { Predicate = role }),
-            new TraverseRule { PredicateRole = LandIntakeRoles.Licence.Id },
-            new TraverseRule { PredicateRole = LandIntakeRoles.Holding.Id },
+            new TraverseRule { PredicateRole = PlatformRoles.Licence.Id },
+            new TraverseRule { PredicateRole = PlatformRoles.Holding.Id },
             RoleBindings.FollowBindings,
         ],
         IncludeRelationships = true,
@@ -56,8 +51,8 @@ public static class EndpointKindResolver
             // By the role, not the word: a model binding the role to a predicate of another name would otherwise
             // read every observed Thing as not yet observed.
             new RelationshipRule { PredicateRole = LandIntakeRoles.Observed.Id, Direction = "outgoing" },
-            new RelationshipRule { PredicateRole = LandIntakeRoles.Licence.Id, Direction = "outgoing" },
-            new RelationshipRule { PredicateRole = LandIntakeRoles.Holding.Id, Direction = "outgoing" },
+            new RelationshipRule { PredicateRole = PlatformRoles.Licence.Id, Direction = "outgoing" },
+            new RelationshipRule { PredicateRole = PlatformRoles.Holding.Id, Direction = "outgoing" },
         ],
     };
 
@@ -70,7 +65,7 @@ public static class EndpointKindResolver
         var thingsById = snapshot.Things.ToDictionary(thing => thing.Id);
         var namesById = thingsById.ToDictionary(entry => entry.Key, entry => entry.Value.Name ?? string.Empty);
 
-        foreach (var subjectId in ChainFrom(snapshot, endpointId, thingsById))
+        foreach (var subjectId in TemplateChain.From(snapshot, endpointId, thingsById))
         {
             foreach (var edge in snapshot.Relationships)
             {
@@ -93,30 +88,7 @@ public static class EndpointKindResolver
         if (historyKinds.Count == 0) return false;
 
         var thingsById = snapshot.Things.ToDictionary(thing => thing.Id);
-        return ChainFrom(snapshot, endpointId, thingsById).Any(historyKinds.Contains);
-    }
-
-    // The endpoint and then its templates, nearest first, so the closest declaration of a role wins —
-    // the same closest-ancestor-wins rule a narrowed property follows.
-    internal static IEnumerable<Guid> ChainFrom(
-        SnapshotDocument snapshot, Guid start, IReadOnlyDictionary<Guid, SnapshotThing> thingsById)
-    {
-        var seen = new HashSet<Guid>();
-        var frontier = new Queue<Guid>();
-        frontier.Enqueue(start);
-
-        while (frontier.Count > 0)
-        {
-            var current = frontier.Dequeue();
-            if (!seen.Add(current)) continue;
-            yield return current;
-
-            foreach (var edge in snapshot.Relationships)
-                if (edge.SubjectId == current
-                    && thingsById.TryGetValue(edge.PredicateId, out var predicate)
-                    && string.Equals(predicate.Name, PlatformPredicates.Is, StringComparison.Ordinal))
-                    frontier.Enqueue(edge.TargetId);
-        }
+        return TemplateChain.From(snapshot, endpointId, thingsById).Any(historyKinds.Contains);
     }
 
     // What the endpoint's kind for this role requires and the endpoint does not supply. Empty when the

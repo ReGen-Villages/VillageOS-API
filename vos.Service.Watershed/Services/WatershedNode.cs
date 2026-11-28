@@ -81,7 +81,7 @@ public sealed class WatershedNode : DagNodeService
             if (ground.Border is { } border)
             {
                 List<(Guid Thing, string Property, double Value)> written = [];
-                if (ground.HeightsSource is { } source)
+                if (ground.HeightsSource is { Name: not null } source)
                     written.AddRange(await WorkOutAsync(ground, border, source, times, context.Deadline, cancellationToken));
                 if (ground.LandCoverTileAddress is { } tileAddress && ground.LandCoverClasses.Count > 0)
                     written.AddRange(await CoverLandAsync(ground, border, tileAddress, times, cancellationToken));
@@ -116,7 +116,7 @@ public sealed class WatershedNode : DagNodeService
     private static long Milliseconds(TimeSpan taken) => (long)Math.Round(taken.TotalMilliseconds);
 
     private async Task<IReadOnlyList<(Guid Thing, string Property, double Value)>> WorkOutAsync(
-        GroundReading ground, IReadOnlyList<Position> border, string source, GroundStepTimes times, PassedOnRequestDeadline deadline,
+        GroundReading ground, IReadOnlyList<Position> border, SnapshotThing source, GroundStepTimes times, PassedOnRequestDeadline deadline,
         CancellationToken cancellationToken)
     {
         var layout = HeightGridLayout.Over(border);
@@ -133,11 +133,11 @@ public sealed class WatershedNode : DagNodeService
         using var place = _heights.Join(
             (storedHeights is null ? GroundHeightReader.CallsFor(layout.PointsRowByRowFromTheSouthWest.Count) : 0)
             + (storedProfileHeights is null ? GroundHeightReader.CallsFor(profilePoints.Count) : 0),
-            deadline.TimeLeft);
+            deadline.TimeLeft, []);
         var heights = storedHeights
-            ?? await times.TimeAsync(HeightCallsPart, () => _heights.HeightsAtAsync(place, source, layout.PointsRowByRowFromTheSouthWest, cancellationToken));
+            ?? await times.TimeAsync(HeightCallsPart, () => _heights.HeightsAtAsync(place, source.Name!, layout.PointsRowByRowFromTheSouthWest, cancellationToken));
         var profileHeights = storedProfileHeights
-            ?? await times.TimeAsync(HeightCallsPart, () => _heights.HeightsAtAsync(place, source, profilePoints, cancellationToken));
+            ?? await times.TimeAsync(HeightCallsPart, () => _heights.HeightsAtAsync(place, source.Name!, profilePoints, cancellationToken));
 
         var surface = new TerrainSurface(layout.Columns, layout.Rows, layout.CellSizeMetres, heights, layout.Inside);
         var analysed = TerrainAnalysis.Of(surface);

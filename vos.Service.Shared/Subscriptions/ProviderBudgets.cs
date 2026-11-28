@@ -1,8 +1,7 @@
 using System.Text.Json;
 using vos.Service.Shared.Roles;
-using vos.Service.Shared.Subscriptions;
 
-namespace vos.Service.Tributary.Helpers;
+namespace vos.Service.Shared.Subscriptions;
 
 public sealed record ProviderBudget(Guid Id, string Name, int RequestCount, TimeSpan Window);
 
@@ -14,14 +13,16 @@ public static class ProviderBudgets
     public const string RequestCountProperty = "requestCount";
     public const string WindowSecondsProperty = "windowSeconds";
 
+    public static SubscriptionSelector Selector(Guid endpointId) => new() { Ids = [endpointId] };
+
     public static ProviderBudgetsRead Resolve(SnapshotDocument snapshot, Guid endpointId)
     {
-        var licencePredicates = BoundIds(snapshot, LandIntakeRoles.Licence);
-        var holdingPredicates = BoundIds(snapshot, LandIntakeRoles.Holding);
+        var licencePredicates = BoundIds(snapshot, PlatformRoles.Licence);
+        var holdingPredicates = BoundIds(snapshot, PlatformRoles.Holding);
         if (licencePredicates.Count == 0 || holdingPredicates.Count == 0) return new([], null);
 
         var thingsById = snapshot.Things.ToDictionary(thing => thing.Id);
-        var licences = Targets(snapshot, EndpointKindResolver.ChainFrom(snapshot, endpointId, thingsById), licencePredicates);
+        var licences = Targets(snapshot, TemplateChain.From(snapshot, endpointId, thingsById), licencePredicates);
         var budgets = new List<ProviderBudget>();
         foreach (var heldId in Targets(snapshot, licences, holdingPredicates))
         {

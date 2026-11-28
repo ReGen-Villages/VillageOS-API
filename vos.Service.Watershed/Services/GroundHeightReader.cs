@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using vos.Service.Shared;
 using vos.Service.Shared.DagNode;
+using vos.Service.Shared.Subscriptions;
 using vos.Service.Watershed.Terrain;
 
 namespace vos.Service.Watershed.Services;
@@ -35,7 +36,7 @@ public sealed class GroundHeightReader : MyceliumClientBase
     public static int CallsFor(int points) => (points + MostPointsInACall - 1) / MostPointsInACall;
 
     // A step with nothing ahead of it always joins, because waiting would not shorten its own calls.
-    public HeightLinePlace Join(int calls, TimeSpan? timeLeft)
+    public HeightLinePlace Join(int calls, TimeSpan? timeLeft, IReadOnlyList<ProviderBudget> budgets)
     {
         lock (_line)
         {
