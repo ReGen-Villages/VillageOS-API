@@ -5,8 +5,12 @@ using vos.Service.Shared;
 namespace vos.Service.Phloem.Execution;
 
 public sealed class StartUpSequence(
-    MyceliumGateway gateway, PipelineExecutor executor, BeginningGate beginnings, ILogger<StartUpSequence> logger, int port)
+    MyceliumGateway gateway, PipelineExecutor executor, BeginningGate beginnings, ILogger<StartUpSequence> logger, int port,
+    Func<TimeSpan, CancellationToken, Task>? pause = null)
 {
+    private readonly Func<TimeSpan, CancellationToken, Task> _pause = pause ?? Task.Delay;
+
+
     // The listing comes before the registration, so no run this orchestrator begins is in it; the recovery still waits
     // for the registration so it writes to a broker that is ready, and a refusal for good is logged by the gateway.
     public async Task RunAsync(CancellationToken stopping)
@@ -58,7 +62,7 @@ public sealed class StartUpSequence(
                 if (asks == 1)
                     logger.LogWarning("Mycelium could not list the runs this orchestrator holds yet ({Why}); it is asked again, each pause longer, until it can",
                         notYet.Message);
-                await Task.Delay(AskingAgain.PauseAfter(asks), stopping);
+                await _pause(AskingAgain.PauseAfter(asks), stopping);
             }
             catch (Exception refused) when (!stopping.IsCancellationRequested)
             {
