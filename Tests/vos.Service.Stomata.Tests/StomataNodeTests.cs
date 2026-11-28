@@ -65,7 +65,7 @@ public class StomataNodeTests
             if (holdsMonthlyWind)
             {
                 Thing(Has, holdingPredicateName);
-                Bind(StomataRoles.Holding, Has);
+                Bind(LandIntakeRoles.Holding, Has);
                 Thing(ForMonth, "forMonth");
                 Thing(PrevailsFrom, "prevailsFrom");
                 Bind(StomataRoles.ForMonth, ForMonth);
@@ -885,10 +885,10 @@ public class StomataNodeTests
         await WorkOutAsync(broker);
 
         var asked = broker.SnapshotsAsked.Single();
-        foreach (var role in new[] { StomataRoles.MonthOfTheYear, StomataRoles.MonthlyPrevailingWind, StomataRoles.ForMonth, StomataRoles.PrevailsFrom, StomataRoles.Holding })
+        foreach (var role in new[] { StomataRoles.MonthOfTheYear, StomataRoles.MonthlyPrevailingWind, StomataRoles.ForMonth, StomataRoles.PrevailsFrom, LandIntakeRoles.Holding })
             asked.Should().Contain(role.Id.ToString());
         var selector = JsonSerializer.Deserialize<SubscriptionSelector>(asked, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
-        selector.Traverse.Should().Contain(rule => rule.PredicateRole == StomataRoles.Holding.Id);
+        selector.Traverse.Should().Contain(rule => rule.PredicateRole == LandIntakeRoles.Holding.Id);
         selector.Names.Should().NotContain("has");
     }
 

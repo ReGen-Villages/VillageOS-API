@@ -258,7 +258,7 @@ public sealed class StomataNode : DagNodeService
         Ids = [studyId, LandIntakeRoles.StudiedSite.Id, .. RoleBindings.Identifiers(RolesRead)],
         Names = [RoleBindings.BindsPredicateName, RoleMembers.IsPredicateName],
         BoundTypes = RoleBindings.Identifiers(RolesRead),
-        Traverse = [RoleBindings.FollowBindings, new TraverseRule { PredicateRole = StomataRoles.Holding.Id }],
+        Traverse = [RoleBindings.FollowBindings, new TraverseRule { PredicateRole = LandIntakeRoles.Holding.Id }],
         IncludeRelationships = true,
     };
 
