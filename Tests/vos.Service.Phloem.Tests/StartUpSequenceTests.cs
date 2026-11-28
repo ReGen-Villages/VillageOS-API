@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using vos.Service.Phloem.Execution;
@@ -43,7 +44,7 @@ public class StartUpSequenceTests
     }
 
     [Fact]
-    public async Task A_recovery_that_throws_is_one_error_and_the_sequence_ends()
+    public async Task A_listing_refused_for_good_is_one_error_and_nothing_is_recovered()
     {
         var start = new Start(_ => new HttpResponseMessage(HttpStatusCode.OK));
         start.Model.ListingHeldUntil = Task.FromException(new IOException("the model could not be read"));
@@ -51,6 +52,18 @@ public class StartUpSequenceTests
         await start.Sequence.RunAsync(CancellationToken.None);
 
         start.ErrorLines.Should().ContainSingle().Which.Should().Contain("the model could not be read");
+    }
+
+    [Fact]
+    public async Task A_recovery_step_that_throws_after_the_listing_is_one_error_and_the_start_up_ends()
+    {
+        var start = new Start(_ => new HttpResponseMessage(HttpStatusCode.OK));
+        start.Model.Records[(Guid.NewGuid(), Guid.NewGuid())] = new NodeRecord(RunStatus.Running, new Dictionary<string, JsonElement>());
+        start.Model.RecordReadFailure = new IOException("the run record could not be read");
+
+        await start.Sequence.RunAsync(CancellationToken.None);
+
+        start.ErrorLines.Should().ContainSingle().Which.Should().Contain("the run record could not be read");
     }
 
     [Fact]
