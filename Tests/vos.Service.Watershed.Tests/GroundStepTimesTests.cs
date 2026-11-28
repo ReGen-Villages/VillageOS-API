@@ -130,13 +130,14 @@ public class GroundStepTimesTests
         var tileReads = step.Model.LandCoverCalls;
         var pause = WatershedNode.ReadBackEvery;
         lines.Should().Equal(
+            Part("the model clock read", ClockRead, 1),
             Part("the model read", 2 * ModelRead, 2),
             Part("the height calls", heightRequests * HeightCall, 2),
             Part("the observation writes", writes * ObservationWrite, writes),
             Part("the land cover read", tileReads * TileRead, 1),
             Part("the read back", 3 * ReadBack, 3),
             Part("the pauses between read backs", 2 * pause, 2),
-            Part("the stamp", ClockRead + Fragment, 2),
+            Part("the stamp", Fragment, 1),
             InAll(2 * ModelRead + heightRequests * HeightCall + writes * ObservationWrite + tileReads * TileRead + 3 * ReadBack + 2 * pause + ClockRead + Fragment));
     }
 
@@ -151,11 +152,12 @@ public class GroundStepTimesTests
         var heightRequests = step.Model.HeightCalls;
         var writes = step.Model.Observed.Count;
         lines.Should().Equal(
+            Part("the model clock read", ClockRead, 1),
             Part("the model read", 2 * ModelRead, 2),
             Part("the height calls", heightRequests * HeightCall, 2),
             Part("the observation writes", writes * ObservationWrite, writes),
             $"Ground step {Node} (run {Run}): the read back took {ReadBack.TotalMilliseconds:0} ms over 0 finished calls and was under way when the step stopped",
-            InAll(2 * ModelRead + heightRequests * HeightCall + writes * ObservationWrite + ReadBack));
+            InAll(ClockRead + 2 * ModelRead + heightRequests * HeightCall + writes * ObservationWrite + ReadBack));
     }
 
     [Fact]
@@ -167,8 +169,9 @@ public class GroundStepTimesTests
 
         response.Result.Should().Be(NodeResponse.Succeeded, response.Error);
         lines.Should().Equal(
+            Part("the model clock read", ClockRead, 1),
             Part("the model read", ModelRead, 1),
-            Part("the stamp", ClockRead + Fragment, 2),
+            Part("the stamp", Fragment, 1),
             InAll(ModelRead + ClockRead + Fragment));
     }
 
@@ -184,8 +187,9 @@ public class GroundStepTimesTests
 
         response.Result.Should().Be(NodeResponse.Succeeded, response.Error);
         lines.Should().Equal(
+            Part("the model clock read", ClockRead, 1),
             Part("the model read", ModelRead, 1),
-            Part("the stamp", ClockRead + Fragment, 2),
+            Part("the stamp", Fragment, 1),
             InAll(ModelRead + ClockRead + Fragment + computing));
     }
 }

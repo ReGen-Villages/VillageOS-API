@@ -134,7 +134,7 @@ public class WatershedNodeTests
         var response = await RunAsync(model);
 
         response.Result.Should().Be(NodeResponse.Succeeded, response.Error);
-        model.Asked.TakeLast(3).Should().Equal(["snapshot", "time", "fragment"], "the stamp waits for the values to be read back");
+        model.Asked.TakeLast(2).Should().Equal(["snapshot", "fragment"], "the stamp waits for the values to be read back");
         StampOf(model.Fragments.Single()).GetProperty("typeInfo").GetString().Should().Be("vos.DateTime");
         model.Observed.Should().HaveCount(1 + model.SlopeClassShares.Count + model.AspectShares.Count);
     }
@@ -150,7 +150,17 @@ public class WatershedNodeTests
     }
 
     [Fact]
-    public async Task A_model_clock_that_cannot_be_read_can_be_tried_again_and_writes_no_stamp()
+    public async Task The_stamp_is_the_models_now_read_before_the_study_so_a_correction_made_during_the_run_is_later()
+    {
+        var model = new WatershedModel(Border) { ClockMovesOnOnceTheStudyIsRead = TimeSpan.FromMinutes(1) };
+
+        await RunAsync(model);
+
+        StampOf(model.Fragments.Single()).GetProperty("value").GetDateTimeOffset().Should().Be(WatershedModel.ModelNow);
+    }
+
+    [Fact]
+    public async Task A_model_clock_that_cannot_be_read_can_be_tried_again_before_anything_is_read_or_written_and_writes_no_stamp()
     {
         var model = new WatershedModel(Border) { TimeStatus = HttpStatusCode.ServiceUnavailable };
 
@@ -158,6 +168,8 @@ public class WatershedNodeTests
 
         response.Result.Should().Be(NodeResponse.Failed);
         response.Retry.Should().NotBeNull();
+        model.Asked.Should().NotContain("snapshot");
+        model.Observed.Should().BeEmpty();
         model.Fragments.Should().BeEmpty();
     }
 
