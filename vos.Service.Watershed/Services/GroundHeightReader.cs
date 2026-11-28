@@ -12,7 +12,6 @@ namespace vos.Service.Watershed.Services;
 public sealed class GroundHeightReader : MyceliumClientBase
 {
     public const int MostPointsInACall = 100;
-    public static readonly TimeSpan GapBetweenCalls = TimeSpan.FromSeconds(1);
 
     private static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(30);
 
@@ -20,7 +19,6 @@ public sealed class GroundHeightReader : MyceliumClientBase
     private readonly string _fetcherSubdomain;
     private readonly SemaphoreSlim _oneCallAtATime = new(1, 1);
     private readonly Lock _line = new();
-    private DateTimeOffset? _lastCallEnded;
     private int _callsInLine;
     private TimeSpan _lastCallTook;
 
@@ -40,14 +38,13 @@ public sealed class GroundHeightReader : MyceliumClientBase
     {
         lock (_line)
         {
-            var callCost = GapBetweenCalls + _lastCallTook;
             var ahead = _callsInLine;
-            if (calls > 0 && ahead > 0 && timeLeft is { } left && (ahead + calls) * callCost > left)
+            if (calls > 0 && ahead > 0 && timeLeft is { } left && TimeFor(ahead + calls, budgets) is var needed && needed > left)
             {
-                var wait = TimeSpan.FromSeconds(Math.Max(1, Math.Ceiling((ahead * callCost).TotalSeconds)));
+                var wait = TimeSpan.FromSeconds(Math.Max(1, Math.Ceiling(TimeBefore(ahead, budgets).TotalSeconds)));
                 throw new FailureCanBeTriedAgainException(string.Create(CultureInfo.InvariantCulture,
-                    $"The height line is full: {ahead} calls are ahead of this step's {calls}, about {((ahead + calls) * callCost).TotalSeconds:0.#} s " +
-                    $"at {callCost.TotalSeconds:0.##} s a call, past the {left.TotalSeconds:0.#} s left of the time the broker allows, " +
+                    $"The height line is full: {ahead} calls are ahead of this step's {calls}, about {needed.TotalSeconds:0.#} s " +
+                    $"under the heights source's request budgets, past the {left.TotalSeconds:0.#} s left of the time the broker allows, " +
                     $"so the ground is worked out after {wait.TotalSeconds:0} s."), wait);
             }
             _callsInLine += calls;
@@ -55,23 +52,33 @@ public sealed class GroundHeightReader : MyceliumClientBase
         }
     }
 
+    // The fetcher spaces the calls' starts by the budgets and this reader sends one call at a time, so a run takes the longer of the two.
+    private TimeSpan TimeFor(int calls, IReadOnlyList<ProviderBudget> budgets) =>
+        Longer(calls * _lastCallTook, StartAfter(calls - 1, budgets) + _lastCallTook);
+
+    private TimeSpan TimeBefore(int calls, IReadOnlyList<ProviderBudget> budgets) =>
+        Longer(calls * _lastCallTook, StartAfter(calls, budgets));
+
+    private static TimeSpan StartAfter(int callsBefore, IReadOnlyList<ProviderBudget> budgets) =>
+        budgets.Select(budget => callsBefore / budget.RequestCount * budget.Window).DefaultIfEmpty(TimeSpan.Zero).Max();
+
+    private static TimeSpan Longer(TimeSpan first, TimeSpan second) => first > second ? first : second;
+
     public async Task<IReadOnlyList<double>> HeightsAtAsync(
         HeightLinePlace place, string endpointName, IReadOnlyList<Position> points, CancellationToken cancellationToken)
     {
         var heights = new List<double>(points.Count);
         foreach (var chunk in points.Chunk(MostPointsInACall))
-            heights.AddRange(await AskSpacedAsync(place, endpointName, chunk, cancellationToken));
+            heights.AddRange(await AskInTurnAsync(place, endpointName, chunk, cancellationToken));
         return heights;
     }
 
-    private async Task<IReadOnlyList<double>> AskSpacedAsync(
+    private async Task<IReadOnlyList<double>> AskInTurnAsync(
         HeightLinePlace place, string endpointName, Position[] points, CancellationToken cancellationToken)
     {
         await _oneCallAtATime.WaitAsync(cancellationToken);
         try
         {
-            if (_lastCallEnded is { } ended && _clock.GetUtcNow() - ended is var since && since < GapBetweenCalls)
-                await Task.Delay(GapBetweenCalls - since, _clock, cancellationToken);
             var startedAt = _clock.GetTimestamp();
             try
             {
@@ -79,7 +86,6 @@ public sealed class GroundHeightReader : MyceliumClientBase
             }
             finally
             {
-                _lastCallEnded = _clock.GetUtcNow();
                 lock (_line)
                     _lastCallTook = _clock.GetElapsedTime(startedAt);
                 place.Leave(1);

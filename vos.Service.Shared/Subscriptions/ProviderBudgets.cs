@@ -13,7 +13,26 @@ public static class ProviderBudgets
     public const string RequestCountProperty = "requestCount";
     public const string WindowSecondsProperty = "windowSeconds";
 
-    public static SubscriptionSelector Selector(Guid endpointId) => new() { Ids = [endpointId] };
+    public static SubscriptionSelector Selector(Guid endpointId) => new()
+    {
+        Ids = [endpointId, PlatformRoles.Licence.Id, PlatformRoles.Holding.Id],
+        Names = [PlatformPredicates.Is, RoleBindings.BindsPredicateName],
+        Traverse =
+        [
+            new TraverseRule { Predicate = PlatformPredicates.Is, Depth = TemplateChain.Depth },
+            new TraverseRule { PredicateRole = PlatformRoles.Licence.Id },
+            new TraverseRule { PredicateRole = PlatformRoles.Holding.Id },
+            RoleBindings.FollowBindings,
+        ],
+        IncludeRelationships = true,
+        Relationships =
+        [
+            new RelationshipRule { Predicate = PlatformPredicates.Is, Direction = "outgoing" },
+            new RelationshipRule { Predicate = RoleBindings.BindsPredicateName, Direction = "outgoing" },
+            new RelationshipRule { PredicateRole = PlatformRoles.Licence.Id, Direction = "outgoing" },
+            new RelationshipRule { PredicateRole = PlatformRoles.Holding.Id, Direction = "outgoing" },
+        ],
+    };
 
     public static ProviderBudgetsRead Resolve(SnapshotDocument snapshot, Guid endpointId)
     {
