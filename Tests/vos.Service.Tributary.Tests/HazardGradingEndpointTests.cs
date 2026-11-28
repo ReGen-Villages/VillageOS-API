@@ -18,7 +18,7 @@ namespace vos.Service.Tributary.Tests;
 public class HazardGradingEndpointTests
 {
     // The portal's grade titles are spaced and cased for a reader; the model's hazard levels are the
-    // kebab-case Things the grade will one day relate to. A hazard the portal holds no data for is
+    // PascalCase Things the grade will one day relate to. A hazard the portal holds no data for is
     // answered with 404 and never reaches this expression — the guard below is for a body that
     // carries the grade anyway, because "no data" must leave an assessment unassessed, not graded.
     private const string HazardGradingReshape =
@@ -53,14 +53,14 @@ public class HazardGradingEndpointTests
             ProviderAnswer, new JsonataTransform(HazardGradingReshape), out var transformed, out var error);
 
         ok.Should().BeTrue(error);
-        transformed.Should().Contain("\"hazardLevel\":\"high\"");
+        transformed.Should().Contain("\"hazardLevel\":\"High\"");
         transformed.Should().Contain("assessedOn");
     }
 
     [Fact]
     public void Reshape_writes_the_vocabulary_term_and_not_the_portals_title()
     {
-        // "Very low" is the portal's rendering; very-low is the Thing the level names. A title written
+        // "Very low" is the portal's rendering; VeryLow is the Thing the level names. A title written
         // as it came would resolve against no vocabulary Thing when the word becomes a relationship.
         const string veryLow = """
         { "hazard_category": { "hazard_type": "Earthquake", "hazard_level": "Very low" } }
@@ -70,7 +70,7 @@ public class HazardGradingEndpointTests
             veryLow, new JsonataTransform(HazardGradingReshape), out var transformed, out var error);
 
         ok.Should().BeTrue(error);
-        transformed.Should().Contain("\"hazardLevel\":\"very-low\"");
+        transformed.Should().Contain("\"hazardLevel\":\"VeryLow\"");
         transformed.Should().NotContain("Very low");
     }
 
