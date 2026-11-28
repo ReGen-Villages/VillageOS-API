@@ -31,15 +31,14 @@ public static class EndpointKindResolver
         Ids =
         [
             endpointId, LandIntakeRoles.Observed.Id, LandIntakeRoles.Predicate.Id, LandIntakeRoles.HistorySource.Id,
-            PlatformRoles.Licence.Id, PlatformRoles.Holding.Id,
+            .. ProviderBudgets.RoleIds,
         ],
         Names = [.. PredicatesRead, RoleBindings.BindsPredicateName],
         Traverse =
         [
             new TraverseRule { Predicate = PlatformPredicates.Is, Depth = TemplateChain.Depth },
             .. EndpointKindRoles.All.Select(role => new TraverseRule { Predicate = role }),
-            new TraverseRule { PredicateRole = PlatformRoles.Licence.Id },
-            new TraverseRule { PredicateRole = PlatformRoles.Holding.Id },
+            .. ProviderBudgets.TraverseRules,
             RoleBindings.FollowBindings,
         ],
         IncludeRelationships = true,
@@ -51,8 +50,7 @@ public static class EndpointKindResolver
             // By the role, not the word: a model binding the role to a predicate of another name would otherwise
             // read every observed Thing as not yet observed.
             new RelationshipRule { PredicateRole = LandIntakeRoles.Observed.Id, Direction = "outgoing" },
-            new RelationshipRule { PredicateRole = PlatformRoles.Licence.Id, Direction = "outgoing" },
-            new RelationshipRule { PredicateRole = PlatformRoles.Holding.Id, Direction = "outgoing" },
+            .. ProviderBudgets.RelationshipRules,
         ],
     };
 

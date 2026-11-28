@@ -13,15 +13,28 @@ public static class ProviderBudgets
     public const string RequestCountProperty = "requestCount";
     public const string WindowSecondsProperty = "windowSeconds";
 
+    public static readonly IReadOnlyList<Guid> RoleIds = [PlatformRoles.Licence.Id, PlatformRoles.Holding.Id];
+
+    public static readonly IReadOnlyList<TraverseRule> TraverseRules =
+    [
+        new() { PredicateRole = PlatformRoles.Licence.Id },
+        new() { PredicateRole = PlatformRoles.Holding.Id },
+    ];
+
+    public static readonly IReadOnlyList<RelationshipRule> RelationshipRules =
+    [
+        new() { PredicateRole = PlatformRoles.Licence.Id, Direction = "outgoing" },
+        new() { PredicateRole = PlatformRoles.Holding.Id, Direction = "outgoing" },
+    ];
+
     public static SubscriptionSelector Selector(Guid endpointId) => new()
     {
-        Ids = [endpointId, PlatformRoles.Licence.Id, PlatformRoles.Holding.Id],
+        Ids = [endpointId, .. RoleIds],
         Names = [PlatformPredicates.Is, RoleBindings.BindsPredicateName],
         Traverse =
         [
             new TraverseRule { Predicate = PlatformPredicates.Is, Depth = TemplateChain.Depth },
-            new TraverseRule { PredicateRole = PlatformRoles.Licence.Id },
-            new TraverseRule { PredicateRole = PlatformRoles.Holding.Id },
+            .. TraverseRules,
             RoleBindings.FollowBindings,
         ],
         IncludeRelationships = true,
@@ -29,8 +42,7 @@ public static class ProviderBudgets
         [
             new RelationshipRule { Predicate = PlatformPredicates.Is, Direction = "outgoing" },
             new RelationshipRule { Predicate = RoleBindings.BindsPredicateName, Direction = "outgoing" },
-            new RelationshipRule { PredicateRole = PlatformRoles.Licence.Id, Direction = "outgoing" },
-            new RelationshipRule { PredicateRole = PlatformRoles.Holding.Id, Direction = "outgoing" },
+            .. RelationshipRules,
         ],
     };
 
