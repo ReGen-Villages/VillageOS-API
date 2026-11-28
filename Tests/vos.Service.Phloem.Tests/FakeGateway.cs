@@ -144,9 +144,12 @@ internal sealed class FakeGateway : IMyceliumGateway
     private int _listingsRead;
     public int ListingsRead => Volatile.Read(ref _listingsRead);
 
+    public Queue<Exception> ListingFailures { get; } = new();
+
     public async Task<HeldRunsListing> ListHeldRunsAsync(CancellationToken ct)
     {
         Interlocked.Increment(ref _listingsRead);
+        if (ListingFailures.TryDequeue(out var failure)) throw failure;
         HeldRunsListing listing;
         lock (_model)
             listing = new HeldRunsListing(Owed.ToList(), WaitingNodeRuns(), UnfinishedNodeRuns(),
