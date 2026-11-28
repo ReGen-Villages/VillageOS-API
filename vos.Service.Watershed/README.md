@@ -83,7 +83,9 @@ along each cell's own route, which puts water on a shelf the hollow's whole flow
 **Writes.** The site's grids, profiles and figures go as one batch of observations, each share's values as one batch
 on that share, and each site layer feature's figures as one batch on that feature. Because a batch is accepted before
 it is stored, Watershed reads one value of each batch back, every 250 ms for at most 15 s, before it writes
-`groundWorkedOutAt` on the study as a fact. The stamp is the last write of every run, including a run with no border,
+`groundWorkedOutAt` on the study as a fact. The stamp is the model's time as the platform told it before Watershed read
+the study, never this machine's, so a correction made during a run is later than the stamp. A clock it cannot read fails
+the run before anything is read, as one the orchestrator may try again. The stamp is the last write of every run, including a run with no border,
 or with no heights source, no land cover and no site layer feature, where nothing else is written. It is what takes the study out of
 the range that started the run.
 
@@ -91,7 +93,7 @@ the range that started the run.
 failure the orchestrator may try again, and the stamp is not written. Any other refusal by the provider, or an
 answer holding fewer heights than points asked, fails the run.
 
-**Times.** Each run logs, at information level, how many milliseconds and calls each part took: the model read, the
+**Times.** Each run logs, at information level, how many milliseconds and calls each part took: the model clock read, the model read, the
 height calls, the land cover read, the observation writes, the read back, the pauses between read backs and the stamp.
 It also logs the run's total, which includes the computing between calls. A run that stops part way, cancelled or
 failed, still logs them and names the part it was in.
