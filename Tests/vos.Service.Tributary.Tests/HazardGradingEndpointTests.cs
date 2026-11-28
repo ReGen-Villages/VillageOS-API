@@ -23,7 +23,8 @@ public class HazardGradingEndpointTests
     // carries the grade anyway, because "no data" must leave an assessment unassessed, not graded.
     private const string HazardGradingReshape =
         "($level := hazard_category[hazard_level and $lowercase(hazard_level) != 'no data'].hazard_level;"
-        + " $level ? {\"properties\": {\"hazardLevel\": $replace($lowercase($level), \" \", \"-\"),"
+        + " $level ? {\"properties\": {\"hazardLevel\": $join($map($split($level, \" \"),"
+        + " function($word) { $uppercase($substring($word, 0, 1)) & $lowercase($substring($word, 1)) })),"
         + " \"assessedOn\": $now()}} : {\"properties\": {}})";
 
     // One per-hazard report, trimmed to the shape that matters: the grade sits beside recommendation
