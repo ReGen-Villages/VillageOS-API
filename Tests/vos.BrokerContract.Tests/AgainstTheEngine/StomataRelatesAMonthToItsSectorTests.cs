@@ -13,6 +13,9 @@ namespace vos.BrokerContract.Tests.AgainstTheEngine;
 
 public class StomataRelatesAMonthToItsSectorTests : IClassFixture<TheEngine>
 {
+    private static readonly string[] MonthNames =
+        ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
     private readonly TheEngine _engine;
 
     public StomataRelatesAMonthToItsSectorTests(TheEngine engine) => _engine = engine;
@@ -55,7 +58,10 @@ public class StomataRelatesAMonthToItsSectorTests : IClassFixture<TheEngine>
         await _engine.DeclareOnceAsync(PlatformPredicates.Is);
         await _engine.PlayingAsync(StomataRoles.Holding, "keeps");
         var monthKind = await _engine.PlayingAsync(StomataRoles.MonthOfTheYear, "MonthOfTheYear", isArchetype: true);
-        var january = await MemberAsync(monthKind, "January", MonthlyPrevailingWinds.OrderProperty, 1L);
+        var months = new List<Guid>();
+        foreach (var (name, order) in MonthNames.Select((name, at) => (name, at + 1L)))
+            months.Add(await MemberAsync(monthKind, name, MonthlyPrevailingWinds.OrderProperty, order));
+        var january = months[0];
         var sectorKind = await _engine.PlayingAsync(StomataRoles.WindDirectionSector, "WindDirectionSector", isArchetype: true);
         var east = await MemberAsync(sectorKind, "East", WindRose.CentreDegreesProperty, 90.0);
         var south = await MemberAsync(sectorKind, "South", WindRose.CentreDegreesProperty, 180.0);
