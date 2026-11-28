@@ -16,6 +16,7 @@ public static class StomataRoles
     public static readonly Role MonthlyPrevailingWind = new("monthlyPrevailingWind", RoleIdentity.Of("monthlyPrevailingWind"));
     public static readonly Role ForMonth = new("forMonth", RoleIdentity.Of("forMonth"));
     public static readonly Role PrevailsFrom = new("prevailsFrom", RoleIdentity.Of("prevailsFrom"));
+    public static readonly Role Holding = new("holding", RoleIdentity.Of("holding"));
 
     public static readonly IReadOnlyList<Role> MonthlyWind = [MonthOfTheYear, MonthlyPrevailingWind, ForMonth, PrevailsFrom];
 }

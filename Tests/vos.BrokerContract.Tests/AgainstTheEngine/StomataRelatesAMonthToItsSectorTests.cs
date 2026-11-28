@@ -52,10 +52,10 @@ public class StomataRelatesAMonthToItsSectorTests : IClassFixture<TheEngine>
     [FactAgainstTheEngine]
     public async Task A_read_between_two_runs_holds_the_first_runs_sector_only_when_it_asks_for_retracted_items()
     {
-        foreach (var predicate in new[] { PlatformPredicates.Is, MonthlyPrevailingWinds.HasPredicateName })
-            await _engine.DeclareOnceAsync(predicate);
+        await _engine.DeclareOnceAsync(PlatformPredicates.Is);
+        await _engine.PlayingAsync(StomataRoles.Holding, "keeps");
         var monthKind = await _engine.PlayingAsync(StomataRoles.MonthOfTheYear, "MonthOfTheYear", isArchetype: true);
-        var january = await MemberAsync(monthKind, "january", MonthlyPrevailingWinds.OrderProperty, 1L);
+        var january = await MemberAsync(monthKind, "January", MonthlyPrevailingWinds.OrderProperty, 1L);
         var sectorKind = await _engine.PlayingAsync(StomataRoles.WindDirectionSector, "WindDirectionSector", isArchetype: true);
         var east = await MemberAsync(sectorKind, "East", WindRose.CentreDegreesProperty, 90.0);
         var south = await MemberAsync(sectorKind, "South", WindRose.CentreDegreesProperty, 180.0);

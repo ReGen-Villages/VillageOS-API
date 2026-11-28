@@ -60,11 +60,12 @@ public class StomataNodeTests
 
         public Model(
             bool studiesASite = true, string? withoutGroup = null, string? groupWithoutOrder = null, string namedAs = "",
-            (Guid Id, string Name)? sharingTheHeatingOrder = null, bool holdsMonthlyWind = false)
+            (Guid Id, string Name)? sharingTheHeatingOrder = null, bool holdsMonthlyWind = false, string holdingPredicateName = "has")
         {
             if (holdsMonthlyWind)
             {
-                Thing(Has, "has");
+                Thing(Has, holdingPredicateName);
+                Bind(StomataRoles.Holding, Has);
                 Thing(ForMonth, "forMonth");
                 Thing(PrevailsFrom, "prevailsFrom");
                 Bind(StomataRoles.ForMonth, ForMonth);
@@ -75,7 +76,7 @@ public class StomataNodeTests
                 foreach (var month in Enumerable.Range(1, 12))
                 {
                     Months[month] = Guid.NewGuid();
-                    Thing(Months[month], new DateTime(2024, month, 1).ToString("MMMM", System.Globalization.CultureInfo.InvariantCulture).ToLowerInvariant(),
+                    Thing(Months[month], new DateTime(2024, month, 1).ToString("MMMM", System.Globalization.CultureInfo.InvariantCulture),
                         properties: new() { ["order"] = new SnapshotProperty(JsonSerializer.SerializeToElement((long)month), "vos.LongInteger", null) });
                     Relate(Months[month], Is, monthKind);
                 }
@@ -762,6 +763,20 @@ public class StomataNodeTests
     private static Guid Row(Model model, int month) => MonthlyPrevailingWinds.RowOf(Model.Study, model.Months[month]);
 
     [Fact]
+    public async Task The_study_holds_each_months_thing_along_the_predicate_the_holding_role_binds_whatever_its_name()
+    {
+        var model = new Model(holdsMonthlyWind: true, holdingPredicateName: "keeps");
+        var broker = new Broker(model);
+        Winds(broker, (InJanuary, 10.0, 90.0));
+
+        (await WorkOutAsync(broker)).Result.Should().Be(NodeResponse.Succeeded);
+
+        MonthlyWrite(broker).Should().NotBeNull("the holding role names the predicate, so no predicate called has is needed");
+        Edges(MonthlyWrite(broker)!.Value, "Relationships").Where(edge => edge.Subject == Model.Study)
+            .Should().BeEquivalentTo(Enumerable.Range(1, 12).Select(month => (Model.Study, Model.Has, Row(model, month))));
+    }
+
+    [Fact]
     public async Task A_first_run_makes_each_months_thing_on_the_study_and_relates_each_steady_month_to_its_sector_before_the_stamp()
     {
         var model = new Model(holdsMonthlyWind: true);
@@ -863,16 +878,18 @@ public class StomataNodeTests
     }
 
     [Fact]
-    public async Task The_read_asks_for_the_month_vocabulary_and_follows_has_from_the_study_to_the_months_already_written()
+    public async Task The_read_asks_for_the_month_vocabulary_and_follows_the_holding_role_from_the_study_to_the_months_already_written()
     {
         var broker = new Broker(new Model(holdsMonthlyWind: true));
 
         await WorkOutAsync(broker);
 
         var asked = broker.SnapshotsAsked.Single();
-        foreach (var role in new[] { StomataRoles.MonthOfTheYear, StomataRoles.MonthlyPrevailingWind, StomataRoles.ForMonth, StomataRoles.PrevailsFrom })
+        foreach (var role in new[] { StomataRoles.MonthOfTheYear, StomataRoles.MonthlyPrevailingWind, StomataRoles.ForMonth, StomataRoles.PrevailsFrom, StomataRoles.Holding })
             asked.Should().Contain(role.Id.ToString());
-        asked.Should().Contain("\"has\"");
+        var selector = JsonSerializer.Deserialize<SubscriptionSelector>(asked, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+        selector.Traverse.Should().Contain(rule => rule.PredicateRole == StomataRoles.Holding.Id);
+        selector.Names.Should().NotContain("has");
     }
 
     [Fact]
