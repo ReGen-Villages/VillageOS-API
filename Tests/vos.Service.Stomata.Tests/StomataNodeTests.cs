@@ -24,14 +24,14 @@ public class StomataNodeTests
 
     private static readonly string[] SectorNames =
     [
-        "north", "north-northeast", "northeast", "east-northeast", "east", "east-southeast", "southeast", "south-southeast",
-        "south", "south-southwest", "southwest", "west-southwest", "west", "west-northwest", "northwest", "north-northwest",
+        "North", "NorthNortheast", "Northeast", "EastNortheast", "East", "EastSoutheast", "Southeast", "SouthSoutheast",
+        "South", "SouthSouthwest", "Southwest", "WestSouthwest", "West", "WestNorthwest", "Northwest", "NorthNorthwest",
     ];
 
     private static readonly (string Name, double? AtLeast, double? Below)[] Bands =
     [
-        ("under-2-metres-per-second", null, 2.0), ("2-to-3-metres-per-second", 2.0, 3.0), ("3-to-5-metres-per-second", 3.0, 5.0),
-        ("5-to-9-metres-per-second", 5.0, 9.0), ("over-9-metres-per-second", 9.0, null),
+        ("Under2MetresPerSecond", null, 2.0), ("From2To3MetresPerSecond", 2.0, 3.0), ("From3To5MetresPerSecond", 3.0, 5.0),
+        ("From5To9MetresPerSecond", 5.0, 9.0), ("Over9MetresPerSecond", 9.0, null),
     ];
 
     // The study, its site, the wind rose vocabulary and the design-strategy groups as the shared template declares them.
@@ -293,7 +293,8 @@ public class StomataNodeTests
                 new PerCallHttpClientFactory(new MockHttpMessageHandler(broker.Answer)), logger ?? NullLogger<StomataNode>.Instance, MyceliumUrl,
                 new StatedComfort(), new LaunchToken("svc-jwt"))
             .HandleNodeAsync(JsonDocument.Parse(
-                $$$"""{"runId":"{{{Run}}}","nodeId":"{{{Node}}}","params":{},"inputs":{"subject":{{{subject ?? $"\"{Model.Study}\""}}}}}""").RootElement);
+                $$$"""{"runId":"{{{Run}}}","nodeId":"{{{Node}}}","params":{},"inputs":{"subject":{{{subject ?? $"\"{Model.Study}\""}}}}}""").RootElement,
+                PassedOnRequestDeadline.None(CancellationToken.None));
 
     private static IEnumerable<JsonElement> ThingsWritten(Broker broker) =>
         broker.Fragments.SelectMany(fragment => fragment.GetProperty("Things").EnumerateArray());
@@ -330,7 +331,7 @@ public class StomataNodeTests
         broker.Deposited.Should().OnlyContain(item => item.GetProperty("objectId").GetGuid() == Model.Site
                                                       && item.GetProperty("observedAt").GetDateTime() == FirstHour);
         broker.DepositedAs(StomataNode.WindRoseCellReading).Single().GetProperty("value").GetGuid()
-            .Should().Be(model.Cells["east 3-to-5-metres-per-second"]);
+            .Should().Be(model.Cells["East From3To5MetresPerSecond"]);
         broker.DepositedAs(StomataNode.HumidityRatioReading).Single().GetProperty("value").GetDouble().Should().BeApproximately(13.31, 0.01);
         broker.DepositedAs(StomataNode.WindowsOpenOnHourlyAirReading).Single().GetProperty("value").GetDouble().Should().Be(1.0);
         broker.DepositedAs(StomataNode.WindowsOpenOnDailyAirReading).Should().BeEmpty("one hour is not a day of readings");
@@ -417,13 +418,13 @@ public class StomataNodeTests
     }
 
     [Theory]
-    [InlineData(25.0, 40.0, "comfortable-as-it-is")]
-    [InlineData(29.5, 30.0, "with-air-movement")]
-    [InlineData(25.0, 90.0, "dehumidification-needed")]
-    [InlineData(15.0, 50.0, "heating-needed")]
-    [InlineData(35.0, 20.0, "direct-evaporative-cooling")]
-    [InlineData(42.0, 15.7, "two-stage-evaporative-cooling")]
-    [InlineData(35.0, 60.0, "cooling-system-needed")]
+    [InlineData(25.0, 40.0, "ComfortableAsItIs")]
+    [InlineData(29.5, 30.0, "WithAirMovement")]
+    [InlineData(25.0, 90.0, "DehumidificationNeeded")]
+    [InlineData(15.0, 50.0, "HeatingNeeded")]
+    [InlineData(35.0, 20.0, "DirectEvaporativeCooling")]
+    [InlineData(42.0, 15.7, "TwoStageEvaporativeCooling")]
+    [InlineData(35.0, 60.0, "CoolingSystemNeeded")]
     public async Task An_hour_writes_a_reading_naming_the_design_strategy_group_it_goes_into(
         double airCelsius, double relativeHumidityPercent, string group)
     {
@@ -777,8 +778,8 @@ public class StomataNodeTests
             {
                 (Model.Study, Model.Has, row.Value), (row.Value, Model.Is, Model.MonthlyWindKind), (row.Value, Model.ForMonth, model.Months[row.Key]),
             })
-            .Append((rows[1], Model.PrevailsFrom, model.Sectors["east"]))
-            .Append((rows[7], Model.PrevailsFrom, model.Sectors["east-northeast"])));
+            .Append((rows[1], Model.PrevailsFrom, model.Sectors["East"]))
+            .Append((rows[7], Model.PrevailsFrom, model.Sectors["EastNortheast"])));
         Edges(write, "Retractions").Should().BeEmpty();
         broker.Asked.Where(asked => asked.StartsWith("POST") && !asked.EndsWith("/api/snapshots")).Should().Equal(
             "POST /api/sediment", $"POST /api/things/{Model.Site}/history/changed", "POST /api/model/fragment", "POST /api/model/fragment");
@@ -789,7 +790,7 @@ public class StomataNodeTests
     public async Task A_later_run_writes_only_the_month_whose_sector_moved_and_retracts_the_sector_it_replaces_in_the_same_write()
     {
         var model = new Model(holdsMonthlyWind: true);
-        model.HoldsWhatAnEarlierRunWrote((1, "east"), (7, "east-northeast"));
+        model.HoldsWhatAnEarlierRunWrote((1, "East"), (7, "EastNortheast"));
         var broker = new Broker(model);
         Winds(broker, (InJanuary, 10.0, 90.0), (InJuly, 10.0, 180.0));
 
@@ -797,15 +798,15 @@ public class StomataNodeTests
 
         var write = MonthlyWrite(broker)!.Value;
         write.GetProperty("Things").EnumerateArray().Should().BeEmpty();
-        Edges(write, "Relationships").Should().Equal((Row(model, 7), Model.PrevailsFrom, model.Sectors["south"]));
-        Edges(write, "Retractions").Should().Equal((Row(model, 7), Model.PrevailsFrom, model.Sectors["east-northeast"]));
+        Edges(write, "Relationships").Should().Equal((Row(model, 7), Model.PrevailsFrom, model.Sectors["South"]));
+        Edges(write, "Retractions").Should().Equal((Row(model, 7), Model.PrevailsFrom, model.Sectors["EastNortheast"]));
     }
 
     [Fact]
     public async Task A_month_whose_wind_is_no_longer_steady_has_its_sector_retracted_and_none_written()
     {
         var model = new Model(holdsMonthlyWind: true);
-        model.HoldsWhatAnEarlierRunWrote((3, "north"));
+        model.HoldsWhatAnEarlierRunWrote((3, "North"));
         var broker = new Broker(model);
         Winds(broker, (InMarch, 4.0, 0.0), (InMarch.AddHours(1), 4.0, 180.0));
 
@@ -813,14 +814,14 @@ public class StomataNodeTests
 
         var write = MonthlyWrite(broker)!.Value;
         Edges(write, "Relationships").Should().BeEmpty();
-        Edges(write, "Retractions").Should().Equal((Row(model, 3), Model.PrevailsFrom, model.Sectors["north"]));
+        Edges(write, "Retractions").Should().Equal((Row(model, 3), Model.PrevailsFrom, model.Sectors["North"]));
     }
 
     [Fact]
     public async Task A_run_that_finds_every_month_as_it_is_held_writes_no_months()
     {
         var model = new Model(holdsMonthlyWind: true);
-        model.HoldsWhatAnEarlierRunWrote((1, "east"));
+        model.HoldsWhatAnEarlierRunWrote((1, "East"));
         var broker = new Broker(model);
         Winds(broker, (InJanuary, 10.0, 90.0));
 

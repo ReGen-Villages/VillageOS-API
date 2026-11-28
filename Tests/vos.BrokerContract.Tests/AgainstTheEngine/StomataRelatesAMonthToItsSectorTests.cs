@@ -57,8 +57,8 @@ public class StomataRelatesAMonthToItsSectorTests : IClassFixture<TheEngine>
         var monthKind = await _engine.PlayingAsync(StomataRoles.MonthOfTheYear, "MonthOfTheYear", isArchetype: true);
         var january = await MemberAsync(monthKind, "january", MonthlyPrevailingWinds.OrderProperty, 1L);
         var sectorKind = await _engine.PlayingAsync(StomataRoles.WindDirectionSector, "WindDirectionSector", isArchetype: true);
-        var east = await MemberAsync(sectorKind, "east", WindRose.CentreDegreesProperty, 90.0);
-        var south = await MemberAsync(sectorKind, "south", WindRose.CentreDegreesProperty, 180.0);
+        var east = await MemberAsync(sectorKind, "East", WindRose.CentreDegreesProperty, 90.0);
+        var south = await MemberAsync(sectorKind, "South", WindRose.CentreDegreesProperty, 180.0);
         await _engine.PlayingAsync(StomataRoles.MonthlyPrevailingWind, "MonthlyPrevailingWind", isArchetype: true);
         await _engine.PlayingAsync(StomataRoles.ForMonth, "forMonth");
         var prevailsFrom = await _engine.PlayingAsync(StomataRoles.PrevailsFrom, "prevailsFrom");
