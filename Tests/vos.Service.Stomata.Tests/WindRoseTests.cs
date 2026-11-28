@@ -87,6 +87,22 @@ public class WindRoseTests
         Sixteen.Rose.CellOf(direction, speed).Should().BeNull();
     }
 
+    [Theory]
+    [InlineData(78.69, "EastNortheast")]
+    [InlineData(78.75, "East")]
+    [InlineData(359.99, "North")]
+    [InlineData(0.0, "North")]
+    public void A_bearing_is_in_the_sector_around_whose_centre_it_falls(double bearing, string sector)
+    {
+        Sixteen.Rose.SectorOf(bearing).Should().Be(Sixteen.Sectors[sector]);
+    }
+
+    [Fact]
+    public void A_model_without_the_wind_rose_vocabulary_gives_no_sector()
+    {
+        new WindRose([], [], new Dictionary<(Guid, Guid), Guid>()).SectorOf(90.0).Should().BeNull();
+    }
+
     [Fact]
     public void A_model_without_the_wind_rose_vocabulary_gives_no_cell()
     {

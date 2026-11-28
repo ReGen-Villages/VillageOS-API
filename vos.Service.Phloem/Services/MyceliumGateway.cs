@@ -486,9 +486,14 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     // Attempts are numbered under their node run, so their identifiers are derived in a space of their own.
     private static readonly Guid AttemptsOfANodeRun = new("a77e3b1c-6d0e-4c4f-9b2a-5f1e2d3c4b5a");
 
-    public async Task<IReadOnlyList<UnfinishedNodeRun>> UnfinishedNodeRunsAsync(CancellationToken cancellationToken)
+    public async Task<HeldRunsListing> ListHeldRunsAsync(CancellationToken cancellationToken)
     {
         var graph = await HeldRunsAsync(cancellationToken);
+        return new HeldRunsListing(OwedIn(graph), WaitsIn(graph), UnfinishedIn(graph), QueuedIn(graph));
+    }
+
+    private static List<UnfinishedNodeRun> UnfinishedIn(PipelineGraph graph)
+    {
         var unfinished = new List<UnfinishedNodeRun>();
         foreach (var nodeRun in graph.Things)
         {
@@ -519,9 +524,8 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     private static string ReasonFor(HttpStatusCode status, string body) =>
         PlatformAnswer.ErrorWordsIn(body) ?? $"HTTP {(int)status}";
 
-    public async Task<IReadOnlyList<HeldWait>> WaitingNodeRunsAsync(CancellationToken cancellationToken)
+    private static List<HeldWait> WaitsIn(PipelineGraph graph)
     {
-        var graph = await HeldRunsAsync(cancellationToken);
         var waits = new List<HeldWait>();
         foreach (var nodeRun in graph.Things)
         {
@@ -552,9 +556,8 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     private static Guid? CallRecordOf(GraphThing run) =>
         Guid.TryParse(run.PropertyString(ModelNames.CallRecordId), out var callRecordId) ? callRecordId : null;
 
-    public async Task<IReadOnlyList<OwedReport>> OwedReportsAsync(CancellationToken cancellationToken)
+    private static List<OwedReport> OwedIn(PipelineGraph graph)
     {
-        var graph = await HeldRunsAsync(cancellationToken);
         if (graph.Bound(PipelineRoles.Orchestrator) is not { } orchestrator) return [];
         return graph.OutgoingTargets(orchestrator, ModelNames.Has)
             .Select(run => CallRecordOf(run) is { } callRecordId
@@ -564,9 +567,8 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
             .ToList();
     }
 
-    public async Task<IReadOnlyList<QueuedRun>> QueuedRunsAsync(CancellationToken cancellationToken)
+    private static List<QueuedRun> QueuedIn(PipelineGraph graph)
     {
-        var graph = await HeldRunsAsync(cancellationToken);
         if (graph.Bound(PipelineRoles.Orchestrator) is not { } orchestrator) return [];
         return graph.OutgoingTargets(orchestrator, ModelNames.Has)
             .Where(run => run.PropertyString(ModelNames.Status) == RunStatus.Queued)
@@ -861,107 +863,6 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     {
         await SetPropertyAsync(cadenceId, ModelNames.LastDue, due.ToString("o"), cancellationToken, "vos.DateTime");
         _cadences.MarkDue(cadenceId, due);
-    }
-
-    // Every run arrives, which is what the clearing is for; it runs once an hour, not per node run.
-    public async Task<RunsToJudge> RunsToJudgeAsync(CancellationToken cancellationToken)
-    {
-        var selector = new
-        {
-            ids = new[] { PipelineRoles.PipelineRun.Id, PipelineRoles.Orchestrator.Id },
-            names = new[] { ModelNames.Binds, PlatformPredicates.Is, ModelNames.Of, ModelNames.Has },
-            boundTypes = new[] { PipelineRoles.PipelineRun.Id },
-            traverse = new object[]
-            {
-                new { predicate = ModelNames.Binds, direction = "outgoing", depth = 1 },
-                new { predicate = ModelNames.Of, direction = "outgoing", depth = 1 },
-            },
-            includeIsAncestors = false,
-            includeRelationships = true,
-            relationships = new object[]
-            {
-                new { predicate = ModelNames.Binds, direction = "outgoing" },
-                new { predicate = PlatformPredicates.Is, direction = "outgoing" },
-                new { predicate = ModelNames.Of, direction = "outgoing" },
-                new { predicate = ModelNames.Has, direction = "incoming" },
-            },
-        };
-        var graph = await LoadSnapshotAsync(selector, TimeSpan.FromSeconds(60), cancellationToken);
-        if (graph.Bound(PipelineRoles.PipelineRun) is not { } kind)
-            return new RunsToJudge([], new KeepPeriods(null, null), new Dictionary<Guid, KeepPeriods>(), RunRetention.RunsPerLookOf(null));
-        var orchestrator = graph.Bound(PipelineRoles.Orchestrator);
-
-        var runs = new List<RunToJudge>();
-        var pipelines = new Dictionary<Guid, KeepPeriods>();
-        foreach (var run in graph.RelationshipsInto(kind, PlatformPredicates.Is).Select(edge => graph.Thing(edge.SubjectId)).OfType<GraphThing>())
-        {
-            var pipeline = graph.OutgoingTargets(run, ModelNames.Of).FirstOrDefault();
-            if (pipeline is not null) pipelines.TryAdd(pipeline.Id, PeriodsOf(pipeline));
-            runs.Add(new RunToJudge(run.Id, pipeline?.Id, run.PropertyString(ModelNames.Status) ?? string.Empty,
-                DateTimeOffset.TryParse(run.PropertyString(ModelNames.FinishedUtc), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var finished)
-                    ? finished : null,
-                orchestrator is not null && graph.RelationshipsInto(run, ModelNames.Has).Any(held => held.SubjectId == orchestrator.Id)));
-        }
-        return new RunsToJudge(runs, PeriodsOf(kind), pipelines, RunRetention.RunsPerLookOf(NumberOf(kind, ModelNames.ClearsAtMostRunsPerLook)));
-    }
-
-    private static KeepPeriods PeriodsOf(GraphThing holder) =>
-        new(NumberOf(holder, ModelNames.KeepRunsForDays), NumberOf(holder, ModelNames.KeepFailedRunsForDays));
-
-    private static double? NumberOf(GraphThing holder, string property) =>
-        double.TryParse(holder.PropertyString(property), NumberStyles.Float, CultureInfo.InvariantCulture, out var number) && number >= 0 ? number : null;
-
-    // Deepest first, so no Thing is left held by one already gone if a delete fails part way.
-    public async Task<int> ClearRunAsync(Guid runId, CancellationToken cancellationToken)
-    {
-        var graph = await LoadSnapshotAsync(new
-        {
-            ids = new[] { runId, PipelineRoles.RequestedBy.Id, PipelineRoles.StoppedBy.Id },
-            names = new[] { ModelNames.Has, ModelNames.Binds },
-            traverse = new object[]
-            {
-                new { predicate = ModelNames.Has, direction = "outgoing", depth = 2 },
-                new { predicate = ModelNames.Binds, direction = "outgoing", depth = 1 },
-                new { predicateRole = PipelineRoles.RequestedBy.Id, direction = "incoming", depth = 1 },
-                new { predicateRole = PipelineRoles.StoppedBy.Id, direction = "outgoing", depth = 1 },
-            },
-            includeIsAncestors = false,
-            includeRelationships = true,
-            relationships = new object[]
-            {
-                new { predicate = ModelNames.Has, direction = "outgoing" },
-                new { predicate = ModelNames.Binds, direction = "outgoing" },
-                new { predicateRole = PipelineRoles.RequestedBy.Id, direction = "outgoing" },
-                new { predicateRole = PipelineRoles.StoppedBy.Id, direction = "incoming" },
-            },
-        }, TimeSpan.FromSeconds(15), cancellationToken);
-        if (graph.Thing(runId) is not { } run) return 0;
-
-        var held = graph.OutgoingTargets(run, ModelNames.Has).ToList();
-        var requests = RunRetention.StopRequestsGoingWith(runId, RunsNamedByStopRequestsOf(graph, run));
-        var order = held.SelectMany(child => graph.OutgoingTargets(child, ModelNames.Has)).Concat(held).Select(thing => thing.Id)
-            .Concat(requests).Append(runId).Distinct().ToList();
-        foreach (var thingId in order)
-        {
-            var answer = await AskToDeleteThingAsync(thingId, TimeSpan.FromSeconds(15), cancellationToken);
-            if (answer.Outcome == PlatformOutcome.Refused)
-                throw new HttpRequestException($"The platform refused to retract {thingId}: {ReasonFor(answer.Status, answer.Body)}",
-                    null, answer.Status);
-        }
-        return order.Count;
-    }
-
-    private static IReadOnlyDictionary<Guid, IReadOnlySet<Guid>> RunsNamedByStopRequestsOf(PipelineGraph graph, GraphThing run)
-    {
-        var requests = graph.RelationshipsIntoAlong(run, PipelineRoles.RequestedBy).Select(along => along.SubjectId)
-            .Concat(graph.RelationshipsAlong(run, PipelineRoles.StoppedBy).Select(along => along.TargetId))
-            .Distinct()
-            .Select(graph.Thing).OfType<GraphThing>()
-            .Where(request => RunRetention.GoesWithItsRuns(request.MadeBy, run.MadeBy));
-        return requests.ToDictionary(request => request.Id, request => (IReadOnlySet<Guid>)graph.RelationshipsAlong(request, PipelineRoles.RequestedBy)
-            .Select(along => along.TargetId)
-            .Concat(graph.RelationshipsIntoAlong(request, PipelineRoles.StoppedBy).Select(along => along.SubjectId))
-            .ToHashSet());
     }
 
     // The Thing playing a role, found through the role Thing rather than by a name this orchestrator was told.
