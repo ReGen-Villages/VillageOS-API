@@ -810,6 +810,26 @@ class ModelRootsTests(unittest.TestCase):
         self.assertIn("target-doing", is_ancestors(seed["Things"], seed["Relationships"], run))
         self.assertIn("target-joining", is_ancestors(seed["Things"], seed["Relationships"], about))
 
+    def test_merge_adds_no_is_the_targets_own_kinds_already_reach(self):
+        seed = {"Name": "Target",
+                "Things": [{"Id": "target-binds", "Name": "binds", "Properties": {}},
+                           {"Id": "target-is", "Name": "is", "Properties": {}},
+                           {"Id": "target-has", "Name": "has", "Properties": {}},
+                           {"Id": G.role_id("predicate"), "Name": "predicate role", "Properties": {}},
+                           {"Id": "target-joining", "Name": "Joining", "IsArchetype": True, "Properties": {}},
+                           {"Id": "target-holding", "Name": "Holding", "IsArchetype": True, "Properties": {}}],
+                "Relationships": [{"Id": "b1", "Name": "", "Subject": G.role_id("predicate"), "Predicate": "target-binds", "Target": "target-joining", "Properties": {}},
+                                  {"Id": "i1", "Name": "", "Subject": "target-holding", "Predicate": "target-is", "Target": "target-joining", "Properties": {}},
+                                  {"Id": "i2", "Name": "", "Subject": "target-has", "Predicate": "target-is", "Target": "target-holding", "Properties": {}}]}
+        G.merge_into(G.build(), seed)
+
+        def kinds_of(subject):
+            return {r["Target"] for r in seed["Relationships"] if r["Subject"] == subject and r["Predicate"] == "target-is"}
+
+        about = next(t["Id"] for t in seed["Things"] if t["Name"] == "about")
+        self.assertEqual(kinds_of("target-has"), {"target-holding"})
+        self.assertEqual(kinds_of(about), {"target-joining"})
+
     def test_remove_leaves_the_vocabulary_where_the_roots_hold_it(self):
         seed = {"Name": "Target", "Things": [], "Relationships": []}
         G.merge_into(G.build(), seed)
