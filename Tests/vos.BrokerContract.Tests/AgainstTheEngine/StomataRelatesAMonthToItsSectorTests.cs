@@ -21,7 +21,7 @@ public class StomataRelatesAMonthToItsSectorTests : IClassFixture<TheEngine>
     public StomataRelatesAMonthToItsSectorTests(TheEngine engine) => _engine = engine;
 
     private async Task<DateTimeOffset> ModelNowAsync() =>
-        (await _engine.Admin.GetFromJsonAsync<JsonElement>("/api/time")).GetProperty("now").GetDateTimeOffset();
+        (await _engine.Admin.GetFromJsonAsync<ModelTimeReading>("/api/time", JsonSerializerOptions.Web))!.Now;
 
     private async Task<Guid> MemberAsync(Guid kind, string name, string property, object value)
     {
