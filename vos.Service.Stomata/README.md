@@ -32,8 +32,8 @@ After the readings, it relates each month of the study to the WindDirectionSecto
   `prevailingWindFromDegrees`.
 - **The limit.** A month whose steadiness (the sum's length over the total speed) is under the study's
   `prevailingWindLeastSteadiness` has no prevailing wind.
-- **The write.** The study `has` one Thing of the kind the `monthlyPrevailingWind` role binds for each month the
-  `monthOfTheYear` role's kind holds. Each relates to its month along the `forMonth` predicate and to its sector
+- **The write.** Along the predicate the `holding` role binds, the study holds one Thing of the kind the
+  `monthlyPrevailingWind` role binds for each month the `monthOfTheYear` role's kind holds. Each relates to its month along the `forMonth` predicate and to its sector
   along the `prevailsFrom` predicate. Their identifiers come from the study and the month, so each run finds the
   Things the first one made. One write makes what is missing, relates each changed sector, and retracts the sector it
   replaces. A run that changes nothing writes nothing. A read of the model at an instant between two runs holds the

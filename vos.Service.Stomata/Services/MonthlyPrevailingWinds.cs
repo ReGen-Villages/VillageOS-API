@@ -6,7 +6,6 @@ namespace vos.Service.Stomata.Services;
 
 public sealed class MonthlyPrevailingWinds
 {
-    public const string HasPredicateName = "has";
     public const string OrderProperty = "order";
 
     private readonly record struct Edge(Guid Subject, Guid Predicate, Guid Target);
@@ -59,7 +58,7 @@ public sealed class MonthlyPrevailingWinds
         var forMonth = Bound(StomataRoles.ForMonth);
         var prevailsFrom = Bound(StomataRoles.PrevailsFrom);
         Bound(StomataRoles.WindDirectionSector);
-        var has = Named(HasPredicateName);
+        var has = Bound(StomataRoles.Holding);
         var isPredicate = Named(RoleMembers.IsPredicateName);
         var months = RoleMembers.Of(snapshot, StomataRoles.MonthOfTheYear)
             .Select(month => (Order: OrderOf(month), Month: month))
