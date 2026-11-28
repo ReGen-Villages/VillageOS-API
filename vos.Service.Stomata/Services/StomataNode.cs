@@ -18,6 +18,8 @@ public sealed class StomataNode : DagNodeService
     public const string WindowsOpenOnHourlyAirReading = "windowsOpenOnHourlyAirHours";
     public const string WindowsOpenOnDailyAirReading = "windowsOpenOnDailyAirHours";
     public const string ElevationProperty = "climateDataElevationMetres";
+    public const string UtcOffsetProperty = "utcOffsetSeconds";
+    public const string PrevailingWindLeastSteadiness = "prevailingWindLeastSteadiness";
     public const string HourlyAirLimitParticulateMatterTen = "hourlyAirLimitParticulateMatterTenMicrogramsPerCubicMetre";
     public const string HourlyAirLimitParticulateMatterTwoAndAHalf = "hourlyAirLimitParticulateMatterTwoAndAHalfMicrogramsPerCubicMetre";
     public const string DailyAirLimitParticulateMatterTen = "whoDailyLimitParticulateMatterTenMicrogramsPerCubicMetre";
@@ -54,7 +56,7 @@ public sealed class StomataNode : DagNodeService
 
     private const string ServiceName = "Stomata";
 
-    private static readonly IReadOnlyList<Role> RolesRead = [.. StomataRoles.WindRose, StomataRoles.DesignStrategyGroup];
+    private static readonly IReadOnlyList<Role> RolesRead = [.. StomataRoles.WindRose, StomataRoles.DesignStrategyGroup, .. StomataRoles.MonthlyWind];
 
     private const string NoSubject =
         "Stomata works out the SiteStudy on its 'subject' input: its identifier, or an object naming it by \"id\".";
@@ -91,19 +93,38 @@ public sealed class StomataNode : DagNodeService
         {
             var groups = DesignStrategyGroups.From(snapshot);
             ReportGroupsNotTriedInTheirOwnPlace(groups);
-            (var readings, outlines) = await WorkOutAsync(studyId, siteId, WindRose.From(snapshot), groups, cancellationToken);
+            (var readings, outlines, var sectorByMonth) = await WorkOutAsync(studyId, siteId, WindRose.From(snapshot), groups, cancellationToken);
             if (readings.Count > 0)
             {
                 Accept(await DepositReadingsAsync(siteId, readings, cancellationToken), "the hourly readings");
                 Accept(await ReportHistoryChangedAsync(siteId, cancellationToken), "the change to the site's history");
             }
+            if (sectorByMonth is not null) await WriteMonthsAsync(study, snapshot, sectorByMonth, cancellationToken);
         }
 
         await StampAsync(study, outlines, cancellationToken);
         return NodeResult.Ok(new Dictionary<string, object?> { [SubjectPort] = subject });
     }
 
-    private async Task<(List<ObservationSample> Readings, IReadOnlyDictionary<string, string> Outlines)> WorkOutAsync(
+    private async Task WriteMonthsAsync(
+        SnapshotThing study, SnapshotDocument snapshot, IReadOnlyDictionary<int, Guid> sectorByMonth, CancellationToken cancellationToken)
+    {
+        if (MonthlyPrevailingWinds.From(snapshot, study.Id, out var lacking) is not { } months)
+        {
+            Logger.LogWarning("Stomata writes no month's prevailing wind, because the model lacks {Lacking}.", lacking);
+            return;
+        }
+        if (months.Write(study.Name ?? study.Id.ToString(), sectorByMonth) is not { } write) return;
+
+        var answer = await AskToApplyFragmentAsync(
+            new StringContent(JsonSerializer.Serialize(write), Encoding.UTF8, "application/json"), BrokerPatience, cancellationToken);
+        if (!answer.IsDone)
+            throw (int)answer.Status >= 500
+                ? new FailureCanBeTriedAgainException($"The model could not take the months' prevailing wind: {answer.Body}")
+                : new NodeFailedException($"The model refused the months' prevailing wind: {answer.Body}");
+    }
+
+    private async Task<(List<ObservationSample> Readings, IReadOnlyDictionary<string, string> Outlines, IReadOnlyDictionary<int, Guid>? SectorByMonth)> WorkOutAsync(
         Guid studyId, Guid siteId, WindRose rose, DesignStrategyGroups groups, CancellationToken cancellationToken)
     {
         var studyInputs = new StudyInputs(await GetAsync(MyceliumRoutes.ThingProperties(studyId), cancellationToken) ?? Empty, ServiceName);
@@ -149,7 +170,21 @@ public sealed class StomataNode : DagNodeService
             if (onDailyAir[at] is { } daily)
                 readings.Add(new ObservationSample(WindowsOpenOnDailyAirReading, daily, hour.At));
         }
-        return (readings, strategies is null ? new Dictionary<string, string>() : OutlinesOf(new ZoneOutlines(strategies, observed)));
+        return (readings, strategies is null ? new Dictionary<string, string>() : OutlinesOf(new ZoneOutlines(strategies, observed)),
+            SectorByMonth(hours, rose, studyInputs, siteInputs));
+    }
+
+    private static IReadOnlyDictionary<int, Guid>? SectorByMonth(
+        IReadOnlyList<ClimateHour> hours, WindRose rose, StudyInputs studyInputs, StudyInputs siteInputs)
+    {
+        if (studyInputs.WaitingFor([PrevailingWindLeastSteadiness]).Count > 0 || siteInputs.WaitingFor([UtcOffsetProperty]).Count > 0)
+            return null;
+        var sectors = new Dictionary<int, Guid>();
+        foreach (var (month, bearing) in PrevailingWind.ByMonth(
+                     hours, TimeSpan.FromSeconds(siteInputs.Number(UtcOffsetProperty)), studyInputs.Number(PrevailingWindLeastSteadiness)))
+            if (rose.SectorOf(bearing) is { } sector)
+                sectors[month] = sector;
+        return sectors;
     }
 
     private void ReportGroupsNotTriedInTheirOwnPlace(DesignStrategyGroups groups)
@@ -218,18 +253,20 @@ public sealed class StomataNode : DagNodeService
         }
     }
 
+    public static SubscriptionSelector Selector(Guid studyId) => new()
+    {
+        Ids = [studyId, LandIntakeRoles.StudiedSite.Id, .. RoleBindings.Identifiers(RolesRead)],
+        Names = [RoleBindings.BindsPredicateName, RoleMembers.IsPredicateName],
+        BoundTypes = RoleBindings.Identifiers(RolesRead),
+        Traverse = [RoleBindings.FollowBindings, new TraverseRule { PredicateRole = LandIntakeRoles.Holding.Id }],
+        IncludeRelationships = true,
+    };
+
     private async Task<SnapshotDocument> ReadAsync(Guid studyId, CancellationToken cancellationToken)
     {
         try
         {
-            return (await _snapshots.ReadSnapshotAsync(new SubscriptionSelector
-            {
-                Ids = [studyId, LandIntakeRoles.StudiedSite.Id, .. RoleBindings.Identifiers(RolesRead)],
-                Names = [RoleBindings.BindsPredicateName, RoleMembers.IsPredicateName],
-                BoundTypes = RoleBindings.Identifiers(RolesRead),
-                Traverse = [RoleBindings.FollowBindings],
-                IncludeRelationships = true,
-            }, cancellationToken)).Snapshot;
+            return (await _snapshots.ReadSnapshotAsync(Selector(studyId), cancellationToken)).Snapshot;
         }
         catch (HttpRequestException unreachable) when (unreachable.StatusCode is null or >= HttpStatusCode.InternalServerError)
         {
