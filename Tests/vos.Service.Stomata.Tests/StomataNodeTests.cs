@@ -60,7 +60,8 @@ public class StomataNodeTests
 
         public Model(
             bool studiesASite = true, string? withoutGroup = null, string? groupWithoutOrder = null, string namedAs = "",
-            (Guid Id, string Name)? sharingTheHeatingOrder = null, bool holdsMonthlyWind = false, string holdingPredicateName = "has")
+            (Guid Id, string Name)? sharingTheHeatingOrder = null, bool holdsMonthlyWind = false, string holdingPredicateName = "has",
+            bool holdsTwoThingsNamedIs = false)
         {
             if (holdsMonthlyWind)
             {
@@ -84,6 +85,7 @@ public class StomataNodeTests
 
             Thing(Binds, RoleBindings.BindsPredicateName);
             Thing(Is, "is");
+            if (holdsTwoThingsNamedIs) Thing(Guid.NewGuid(), "is");
             Thing(Studies, "studies");
             Thing(InSector, "inSector");
             Thing(InSpeedClass, "inSpeedClass");
@@ -873,6 +875,20 @@ public class StomataNodeTests
 
         MonthlyWrite(broker).Should().BeNull();
         logger.Logged.Where(logged => logged.Level == LogLevel.Warning && logged.Message.Contains(StomataRoles.MonthOfTheYear.Word))
+            .Should().ContainSingle();
+        Stamp(broker).Should().Be(ModelNow.UtcDateTime);
+    }
+
+    [Fact]
+    public async Task A_model_holding_two_things_named_is_writes_no_month_and_warns_naming_is()
+    {
+        var broker = new Broker(new Model(holdsMonthlyWind: true, holdsTwoThingsNamedIs: true));
+        var logger = new RecordingLogger();
+
+        (await WorkOutAsync(broker, logger: logger)).Result.Should().Be(NodeResponse.Succeeded);
+
+        MonthlyWrite(broker).Should().BeNull();
+        logger.Logged.Where(logged => logged.Level == LogLevel.Warning && logged.Message.EndsWith($"the model lacks {RoleMembers.IsPredicateName}.", StringComparison.Ordinal))
             .Should().ContainSingle();
         Stamp(broker).Should().Be(ModelNow.UtcDateTime);
     }
