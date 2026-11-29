@@ -48,10 +48,11 @@ describe('AskedFields', () => {
   it('sends the name of the option chosen, whatever it reads as', async () => {
     await i18next.changeLanguage('de');
     const onChange = vi.fn();
-    render(<AskedFields fields={[CHOICE]} options={[PREDICATES]} entered={{}} onChange={onChange} />);
+    const { unmount } = render(<AskedFields fields={[CHOICE]} options={[PREDICATES]} entered={{}} onChange={onChange} />);
 
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'has' } });
 
     expect(onChange).toHaveBeenCalledWith({ predicate: 'has' });
+    unmount();
   });
 });
