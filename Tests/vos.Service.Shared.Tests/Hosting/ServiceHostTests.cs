@@ -343,7 +343,7 @@ public class ServiceHostTests
     private sealed record RegistrationTraffic(Func<int> Registrations, Func<int> Checks);
 
     private static async Task<(WebApplication App, RegistrationTraffic Traffic)> StartedRegisteringAsync(
-        PausesRecordingClock time, Func<int, HttpStatusCode> checkAnswer, params string[] registrationArguments)
+        PausesRecordingClock time, Func<int, HttpStatusCode?> checkAnswer, params string[] registrationArguments)
     {
         var registrations = 0;
         var checks = 0;
@@ -353,7 +353,9 @@ public class ServiceHostTests
             if (path == "/api/mycelium/register")
                 Interlocked.Increment(ref registrations);
             if (request.Method == HttpMethod.Get && path.StartsWith("/api/mycelium/services/"))
-                return new HttpResponseMessage(checkAnswer(Interlocked.Increment(ref checks)));
+                return checkAnswer(Interlocked.Increment(ref checks)) is { } status
+                    ? new HttpResponseMessage(status)
+                    : throw new HttpRequestException("connection refused");
             return new HttpResponseMessage(HttpStatusCode.OK);
         }, withMyceliumRegistration: true, time: time, registrationArguments: registrationArguments);
         await app.StartAsync();
@@ -387,6 +389,29 @@ public class ServiceHostTests
         await Settle.UntilAsync(() => traffic.Checks() == 1 && time.Pauses.Count == 2,
             "the service checks, then waits for its next check");
         traffic.Registrations().Should().Be(1, "the broker still holds the registration");
+    }
+
+    [Fact]
+    public async Task Bug8767_ACheckTheBrokerDoesNotAnswer_RegistersNothingAndChecksAgain()
+    {
+        var time = new PausesRecordingClock();
+        var (app, traffic) = await StartedRegisteringAsync(time, check => check switch
+        {
+            1 => null,
+            2 => HttpStatusCode.ServiceUnavailable,
+            _ => HttpStatusCode.OK,
+        });
+        await using var running = app;
+
+        foreach (var check in new[] { 1, 2, 3 })
+        {
+            time.Advance(ServiceLaunchSettings.DefaultRegistrationCheck);
+            await Settle.UntilAsync(() => traffic.Checks() == check && time.Pauses.Count == check + 1,
+                "the service checks, then waits for its next check");
+        }
+
+        traffic.Registrations().Should().Be(1,
+            "a check with no answer, or an answer neither 200 nor 404, says nothing about the registration");
     }
 
     [Fact]
