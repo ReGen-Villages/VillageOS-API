@@ -935,8 +935,8 @@ export interface SmallMultiplesWidget {
 export interface AskedValue {
   key: string;
   label: string;
-  /** How it is entered. 'choice' offers the rows `options` resolves to, by name, and takes one of
-   *  them; 'multichoice' offers the same rows and takes as many as are chosen; 'secret' is typed
+  /** How it is entered. 'choice' offers the rows `options` resolves to, by wording, and takes the
+   *  name of one of them; 'multichoice' offers the same rows and takes as many as are chosen; 'secret' is typed
    *  masked, for a password. Default 'text'. */
   kind?: 'text' | 'number' | 'datetime' | 'secret' | 'choice' | 'multichoice';
   options?: Binding;
