@@ -17,11 +17,11 @@ none, so an unchanged border makes no call and reads no budget.
 **A line too long to wait in.** Before it joins the line, a step that will call reads the request budgets of the
 licence its heights source is used under, through the `licence` and `holding` roles. It then works out how long its
 calls would take behind those ahead of it: the fetcher starts at most a budget's count of calls in each of its
-windows, and each call takes at least as long as the last one took. If that would pass the time left of
+windows and 0.2 s, and each call takes at least as long as the last one took. If that would pass the time left of
 `--passedOnRequestLimitSeconds`, less the 2 s the answer needs, the step makes no call and answers at once that it can
 be tried again after the calls ahead are done, for example "The height line is full: 27 calls are ahead of this step's
-9, about 35 s under the heights source's request budgets, past the 24 s left of the time the broker allows, so the
-ground is worked out after 27 s." A step with nothing ahead of it always joins, and with no limit given every step
+9, about 42 s under the heights source's request budgets, past the 24 s left of the time the broker allows, so the
+ground is worked out after 33 s." A step with nothing ahead of it always joins, and with no limit given every step
 joins. A budget the model cannot read fails the step, because trying again would not mend the model.
 
 **From the grid** it works out slope by the Horn kernel, aspect where the slope is 1 % or more, drainage area by

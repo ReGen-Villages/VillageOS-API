@@ -56,10 +56,10 @@ public sealed class ProviderBudgetLedgerTests : IDisposable
         var second = ledger.TakeAsync([OneASecond], PlentyOfTime, CancellationToken.None);
         await Settle.ForAsync(clock.Waited, "the second call to wait for its slot");
 
-        (await clock.Waited).Should().Be(TimeSpan.FromSeconds(1));
+        (await clock.Waited).Should().Be(TimeSpan.FromSeconds(1.2), "calls start the window and the margin apart");
         second.IsCompleted.Should().BeFalse();
-        clock.Advance(TimeSpan.FromSeconds(1));
-        await Settle.ForAsync(second, "the second call to take its slot once the second has passed");
+        clock.Advance(TimeSpan.FromSeconds(1.2));
+        await Settle.ForAsync(second, "the second call to take its slot once its slot has come");
         (await second).Taken.Should().BeTrue();
     }
 
@@ -72,7 +72,7 @@ public sealed class ProviderBudgetLedgerTests : IDisposable
         clock.Advance(TimeSpan.FromMilliseconds(250));
 
         var refused = await ledger.TakeAsync([OneASecond], TimeSpan.FromMilliseconds(500), CancellationToken.None);
-        clock.Advance(TimeSpan.FromMilliseconds(750));
+        clock.Advance(TimeSpan.FromMilliseconds(950));
         var afterTheWait = await ledger.TakeAsync([OneASecond], TimeSpan.Zero, CancellationToken.None);
 
         refused.Should().Be(new BudgetSlot(false, TimeSpan.FromSeconds(1)));
@@ -90,7 +90,20 @@ public sealed class ProviderBudgetLedgerTests : IDisposable
 
         var third = await ledger.TakeAsync([TwoADay], PlentyOfTime, CancellationToken.None);
 
-        third.Should().Be(new BudgetSlot(false, TimeSpan.FromHours(23)));
+        third.Should().Be(new BudgetSlot(false, TimeSpan.FromHours(23) + TimeSpan.FromSeconds(1)), "23 h and the margin, in whole seconds");
+    }
+
+    [Fact]
+    public async Task A_call_past_the_window_but_inside_the_margin_waits_for_its_slot()
+    {
+        var clock = new FakeTimeProvider(Start);
+        var ledger = Ledger(clock);
+        await ledger.TakeAsync([OneASecond], PlentyOfTime, CancellationToken.None);
+        clock.Advance(TimeSpan.FromSeconds(1.1));
+
+        var tooSoon = await ledger.TakeAsync([OneASecond], TimeSpan.Zero, CancellationToken.None);
+
+        tooSoon.Taken.Should().BeFalse("the last call is still inside its window and the margin");
     }
 
     [Fact]
@@ -103,7 +116,7 @@ public sealed class ProviderBudgetLedgerTests : IDisposable
 
         var after = ledger.Reserve([threeADay], PlentyOfTime);
 
-        after.At.Should().Be(waiting.At).And.Be(Start + TimeSpan.FromSeconds(1));
+        after.At.Should().Be(waiting.At).And.Be(Start + TimeSpan.FromSeconds(1.2));
     }
 
     [Fact]
@@ -147,7 +160,7 @@ public sealed class ProviderBudgetLedgerTests : IDisposable
         await Ledger(clock).TakeAsync([TwoADay], PlentyOfTime, CancellationToken.None);
 
         var beforeTheFirstLeaves = await Ledger(clock).TakeAsync([TwoADay], TimeSpan.Zero, CancellationToken.None);
-        clock.Advance(TimeSpan.FromHours(1));
+        clock.Advance(TimeSpan.FromHours(1) + TimeSpan.FromSeconds(1));
         var afterTheFirstLeaves = await Ledger(clock).TakeAsync([TwoADay], TimeSpan.Zero, CancellationToken.None);
 
         beforeTheFirstLeaves.Taken.Should().BeFalse("a new ledger on the same folder reads the day's two calls");
