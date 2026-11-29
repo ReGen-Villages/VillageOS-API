@@ -1,4 +1,5 @@
 using vos.Service.Shared;
+using vos.Service.Shared.DagNode;
 using vos.Service.Shared.Roles;
 using vos.Service.Shared.Subscriptions;
 using vos.Service.Watershed.Terrain;
@@ -73,12 +74,20 @@ public sealed record RunoffReading(IReadOnlyList<RunoffClassRule> Classes, IRead
             var rain = held
                 .Where(intensity => Along(intensity.Id, forStorm).Contains(storm.Id))
                 .Where(intensity => intensity.StatedNumber("durationMinutes") is not null && intensity.StatedNumber("millimetresPerHour") is not null)
-                .Select(intensity => new RainfallIntensity(intensity.StatedNumber("durationMinutes")!.Value, intensity.StatedNumber("millimetresPerHour")!.Value))
+                .Select(intensity => IntensityOf(intensity, intensity.StatedNumber("durationMinutes")!.Value, intensity.StatedNumber("millimetresPerHour")!.Value))
                 .ToList();
             if (rain.Count > 0) storms[years] = new DesignStormRain(multiplier, new RainfallIntensities(rain));
         }
         return new RunoffReading(classes, storms);
     }
+
+    // The table is read on the logarithms of its figures, which a figure not above 0 does not have.
+    private static RainfallIntensity IntensityOf(SnapshotThing intensity, double durationMinutes, double millimetresPerHour) =>
+        durationMinutes > 0 && millimetresPerHour > 0
+            ? new RainfallIntensity(durationMinutes, millimetresPerHour)
+            : throw new NodeFailedException(
+                $"The rain intensity '{intensity.Name}' ({intensity.Id}) states {millimetresPerHour} mm/h over {durationMinutes} minutes; "
+                + "both must be above 0, so the ground is not worked out until the model is corrected.");
 
     private static SnapshotThing? TableNearest(
         Guid site, double longitude, Guid? isIn, Guid? appliesIn, SnapshotThing[] tables, Func<Guid, Guid?, IEnumerable<Guid>> along)
