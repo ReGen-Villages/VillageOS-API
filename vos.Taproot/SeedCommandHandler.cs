@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 namespace vos.Taproot;
@@ -67,10 +68,8 @@ public class SeedCommandHandler
 
         _writer.WriteLine("Library seeds:");
         foreach (var seed in seeds.EnumerateArray())
-        {
-            var name = seed.GetStringOrDefault("Name", seed.ToString());
-            _writer.WriteLine($"  {name}");
-        }
+            _writer.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"  {seed.GetProperty("name").GetString()} ({seed.GetProperty("sizeMb").GetDouble():0.0} MB)"));
     }
 
     private async Task LoadSeedAsync(string name)
