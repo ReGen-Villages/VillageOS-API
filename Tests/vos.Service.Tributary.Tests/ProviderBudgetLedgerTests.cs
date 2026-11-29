@@ -1,7 +1,7 @@
 using System.Text.Json;
 using FluentAssertions;
 using Microsoft.Extensions.Time.Testing;
-using vos.Service.Tributary.Helpers;
+using vos.Service.Shared.Subscriptions;
 using vos.Service.Tributary.Services;
 using vos.Tests.Shared;
 using Xunit;

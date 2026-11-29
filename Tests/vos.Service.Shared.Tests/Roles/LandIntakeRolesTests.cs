@@ -9,7 +9,9 @@ namespace vos.Service.Shared.Tests.Roles;
 // template declares, and every reader of that role would find the model binding nothing.
 public class LandIntakeRolesTests
 {
-    public static IEnumerable<object[]> EveryRole() => LandIntakeRoles.All.Select(role => new object[] { role });
+    private static readonly IReadOnlyList<Role> Roles = [.. LandIntakeRoles.All, .. PlatformRoles.All];
+
+    public static IEnumerable<object[]> EveryRole() => Roles.Select(role => new object[] { role });
 
     [Theory]
     [MemberData(nameof(EveryRole))]
@@ -21,8 +23,8 @@ public class LandIntakeRolesTests
     [Fact]
     public void No_two_roles_share_a_word_or_an_identifier()
     {
-        LandIntakeRoles.All.Select(role => role.Word).Should().OnlyHaveUniqueItems();
-        LandIntakeRoles.All.Select(role => role.Id).Should().OnlyHaveUniqueItems();
+        Roles.Select(role => role.Word).Should().OnlyHaveUniqueItems();
+        Roles.Select(role => role.Id).Should().OnlyHaveUniqueItems();
     }
 
     // The identifiers the platform's templates declare, copied from land-intake.template.json,
