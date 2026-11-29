@@ -648,7 +648,8 @@ def merge_into(kit, seed, found=None):
     # unfilled on every node of that kind, and a second service under a connection would be sent every call too.
     held_by_a_kept_holder = {held for held, holder in kit.held_by_shared.items() if holder in remap}
 
-    added_things = added_rels = 0
+    added_things = 0
+    added = []
     for tid, t in kit.things.items():
         if tid in remap or tid in held_by_a_kept_holder or (tid in thing_ids and (tid in kit.role_things or tid == ROLE_ARCHETYPE)):
             continue
@@ -671,11 +672,42 @@ def merge_into(kit, seed, found=None):
         key = (s, p, t)
         if key in rel_keys:
             continue
-        seed["Relationships"].append({**r, "Subject": s, "Predicate": p, "Target": t})
+        added.append({**r, "Subject": s, "Predicate": p, "Target": t})
         rel_keys.add(key)
-        added_rels += 1
 
-    return added_things, added_rels
+    kept = _without_an_is_another_is_reaches(seed["Things"], seed["Relationships"], added)
+    seed["Relationships"].extend(kept)
+    return added_things, len(kept)
+
+
+def _without_an_is_another_is_reaches(things, held, added):
+    """`added` less each `is` whose subject reaches the same kind through another of its kinds, held or added."""
+    is_ids = {t["Id"] for t in things if t["Name"] == "is"}
+    kinds = {}
+    for r in (*held, *added):
+        if r["Predicate"] in is_ids:
+            kinds.setdefault(r["Subject"], set()).add(r["Target"])
+
+    def reached_through_another(subject, kind):
+        frontier = [k for k in kinds.get(subject, ()) if k != kind]
+        seen = set(frontier)
+        while frontier:
+            current = frontier.pop()
+            if current == kind:
+                return True
+            for above in kinds.get(current, ()):
+                if above not in seen:
+                    seen.add(above)
+                    frontier.append(above)
+        return False
+
+    kept = []
+    for r in added:
+        if r["Predicate"] in is_ids and reached_through_another(r["Subject"], r["Target"]):
+            kinds[r["Subject"]].discard(r["Target"])
+        else:
+            kept.append(r)
+    return kept
 
 
 def remove_from(kit, seed):
