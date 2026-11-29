@@ -480,7 +480,8 @@ then through the `holding` role to what each licence holds. It names neither pre
 **One count for the platform.** Tributary keeps one count per budget, keyed by the budget's identifier,
 for its one process. Every registration and every model that reaches a budget spends the same count, so
 the intake's border read and Watershed's height calls share one line to the provider. Slots are handed out
-in the order they are asked for.
+in the order they are asked for. Calls under one budget start at least its window and 0.2 s apart, so a
+provider that times their arrival does not see them closer than it allows after delays on the way.
 
 **Wait or try again.** Every request that leaves for the provider takes a slot first: each page of a paged
 walk, and the second ask to a provider that answered as unavailable. A cached answer takes none. When the
