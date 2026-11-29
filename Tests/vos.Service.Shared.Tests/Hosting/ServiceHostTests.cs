@@ -16,6 +16,7 @@ using Microsoft.Extensions.Time.Testing;
 using Serilog;
 using Serilog.Core;
 using Serilog.Events;
+using vos.Service.Shared.Configuration;
 using vos.Service.Shared.Hosting;
 using vos.Tests.Shared;
 using Xunit;
@@ -32,7 +33,8 @@ public class ServiceHostTests
         Func<HttpRequestMessage, HttpResponseMessage>? respond = null,
         bool withMyceliumRegistration = false,
         bool withModelClock = false,
-        TimeProvider? time = null)
+        TimeProvider? time = null,
+        string[]? registrationArguments = null)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
@@ -49,7 +51,8 @@ public class ServiceHostTests
             new LaunchToken("svc-token")));
 
         if (withMyceliumRegistration)
-            builder.Services.AddMyceliumRegistration(ServiceName, port: 7100);
+            builder.Services.AddMyceliumRegistration(ServiceName, ServiceLaunchSettings.Parse(
+                ["--port=7100", $"--myceliumUrl={MyceliumUrl}", .. registrationArguments ?? []])!);
 
         if (withModelClock)
             builder.Services.AddModelClock<EndpointServiceMyceliumClient>(ServiceName);
@@ -335,6 +338,114 @@ public class ServiceHostTests
 
         await Settle.BeforeAssertingAbsenceAsync(TimeSpan.FromMilliseconds(200));
         Volatile.Read(ref asks).Should().Be(1);
+    }
+
+    private sealed record RegistrationTraffic(Func<int> Registrations, Func<int> Checks);
+
+    private static async Task<(WebApplication App, RegistrationTraffic Traffic)> StartedRegisteringAsync(
+        PausesRecordingClock time, Func<int, HttpStatusCode> checkAnswer, params string[] registrationArguments)
+    {
+        var registrations = 0;
+        var checks = 0;
+        var app = BuildApp(request =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (path == "/api/mycelium/register")
+                Interlocked.Increment(ref registrations);
+            if (request.Method == HttpMethod.Get && path.StartsWith("/api/mycelium/services/"))
+                return new HttpResponseMessage(checkAnswer(Interlocked.Increment(ref checks)));
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        }, withMyceliumRegistration: true, time: time, registrationArguments: registrationArguments);
+        await app.StartAsync();
+        await Settle.UntilAsync(() => registrations == 1 && time.Pauses.Count == 1,
+            "the service registers, then waits for its first check");
+        return (app, new RegistrationTraffic(() => registrations, () => checks));
+    }
+
+    [Fact]
+    public async Task Bug8767_AHostWhoseRegistrationTheBrokerNoLongerHolds_RegistersAgainAtItsNextCheck()
+    {
+        var time = new PausesRecordingClock();
+        var (app, traffic) = await StartedRegisteringAsync(time, check => check == 1 ? HttpStatusCode.NotFound : HttpStatusCode.OK);
+        await using var running = app;
+
+        time.Advance(ServiceLaunchSettings.DefaultRegistrationCheck);
+
+        await Settle.UntilAsync(() => traffic.Registrations() == 2,
+            "a 404 for its own registration means the broker lost it, so the service registers again");
+    }
+
+    [Fact]
+    public async Task Bug8767_AHostWhoseRegistrationTheBrokerStillHolds_DoesNotRegisterAgain()
+    {
+        var time = new PausesRecordingClock();
+        var (app, traffic) = await StartedRegisteringAsync(time, _ => HttpStatusCode.OK);
+        await using var running = app;
+
+        time.Advance(ServiceLaunchSettings.DefaultRegistrationCheck);
+
+        await Settle.UntilAsync(() => traffic.Checks() == 1 && time.Pauses.Count == 2,
+            "the service checks, then waits for its next check");
+        traffic.Registrations().Should().Be(1, "the broker still holds the registration");
+    }
+
+    [Fact]
+    public async Task Bug8767_TheCheckRunsAtTheFrequencySetAndNotBefore()
+    {
+        var time = new PausesRecordingClock();
+        var (app, traffic) = await StartedRegisteringAsync(time, _ => HttpStatusCode.OK, "--registrationCheckSeconds=10");
+        await using var running = app;
+
+        time.Pauses.Single().Should().Be(TimeSpan.FromSeconds(10));
+        time.Advance(TimeSpan.FromSeconds(9));
+        traffic.Checks().Should().Be(0, "nine seconds is before the check is due");
+
+        time.Advance(TimeSpan.FromSeconds(1));
+        await Settle.UntilAsync(() => traffic.Checks() == 1, "the check runs once ten seconds have passed");
+    }
+
+    [Fact]
+    public async Task Bug8767_WithNoFrequencySet_TheCheckRunsEverySixtySeconds()
+    {
+        var time = new PausesRecordingClock();
+        var (app, _) = await StartedRegisteringAsync(time, _ => HttpStatusCode.OK);
+        await using var running = app;
+
+        time.Pauses.Single().Should().Be(TimeSpan.FromSeconds(60));
+    }
+
+    [Fact]
+    public async Task Bug8767_AnUnusableFrequency_IsReadAsSixtySecondsAndNamedInAWarning()
+    {
+        var sink = new CollectingSink();
+        var before = Log.Logger;
+        Log.Logger = new LoggerConfiguration().WriteTo.Sink(sink).CreateLogger();
+        try
+        {
+            var time = new PausesRecordingClock();
+            var (app, _) = await StartedRegisteringAsync(time, _ => HttpStatusCode.OK, "--registrationCheckSeconds=ten");
+            await using var running = app;
+
+            time.Pauses.Single().Should().Be(TimeSpan.FromSeconds(60));
+            sink.MessagesWritten().Should().Contain(message => message.Contains("registrationCheckSeconds") && message.Contains("ten"));
+        }
+        finally
+        {
+            Log.Logger = before;
+        }
+    }
+
+    private sealed class PausesRecordingClock : FakeTimeProvider
+    {
+        private readonly ConcurrentQueue<TimeSpan> _pauses = new();
+
+        public IReadOnlyCollection<TimeSpan> Pauses => _pauses;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            _pauses.Enqueue(dueTime);
+            return base.CreateTimer(callback, state, dueTime, period);
+        }
     }
 
     private sealed class PauseWatchingClock : FakeTimeProvider

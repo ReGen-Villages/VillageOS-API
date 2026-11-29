@@ -15,10 +15,16 @@ public record ServiceLaunchSettings(
     string? LogDirectory = null,
     TimeSpan? ServiceCallLimit = null,
     TimeSpan? PassedOnRequestLimit = null,
-    bool LogToFile = true)
+    bool LogToFile = true,
+    TimeSpan? RegistrationCheck = null,
+    string? UnusableRegistrationCheck = null)
 {
     public const int LowestPort = 1;
     public const int HighestPort = 65535;
+
+    public static readonly TimeSpan DefaultRegistrationCheck = TimeSpan.FromSeconds(60);
+
+    public TimeSpan RegistrationCheckEvery => RegistrationCheck ?? DefaultRegistrationCheck;
 
     public static ServiceLaunchSettings? Parse(string[]? arguments, IConfiguration? configuration = null) =>
         Parse(new LaunchSettingReader(arguments, configuration));

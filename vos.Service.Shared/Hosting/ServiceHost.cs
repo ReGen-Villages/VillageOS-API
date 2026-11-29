@@ -5,6 +5,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Serilog;
 using Serilog.Events;
+using vos.Service.Shared.Configuration;
 
 namespace vos.Service.Shared.Hosting;
 
@@ -68,9 +69,9 @@ public static class ServiceHost
     }
 
     public static IServiceCollection AddMyceliumRegistration(
-        this IServiceCollection services, string serviceName, int port) =>
+        this IServiceCollection services, string serviceName, ServiceLaunchSettings launchSettings) =>
         services.AddHostedService(provider => new MyceliumRegistration(
-            provider.GetRequiredService<EndpointServiceMyceliumClient>(), serviceName, port,
+            provider.GetRequiredService<EndpointServiceMyceliumClient>(), serviceName, launchSettings.Port,
             provider.GetService<TimeProvider>() ?? TimeProvider.System));
 
     // The clock this service stamps model values with, kept on the broker's. Registered as ModelClock

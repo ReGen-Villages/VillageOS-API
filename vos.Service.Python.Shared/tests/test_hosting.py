@@ -118,6 +118,26 @@ def test_startup_registers_under_the_services_name_and_id(host):
     register.assert_awaited_once_with("Example", host.handler_id, client=None)
 
 
+def test_bug8767_once_registered_the_host_keeps_its_registration_at_the_frequency_it_was_given(config):
+    config.registration_check_seconds = 10
+    host = ServiceHost("Example", config, echo)
+    keep_registered = AsyncMock()
+    with patch.object(host.mycelium, "register", new=AsyncMock(return_value=True)), \
+            patch.object(host.mycelium, "keep_registered", new=keep_registered):
+        with TestClient(host.app):
+            until(lambda: keep_registered.await_count == 1, "the host checks its registration once it is taken")
+    keep_registered.assert_awaited_once_with("Example", host.handler_id, 10)
+
+
+def test_bug8767_a_host_the_broker_refused_does_not_check_a_registration_it_never_had(host):
+    keep_registered = AsyncMock()
+    with patch.object(host.mycelium, "register", new=AsyncMock(return_value=False)), \
+            patch.object(host.mycelium, "keep_registered", new=keep_registered):
+        with TestClient(host.app) as c:
+            assert c.get("/health").status_code == 200
+    keep_registered.assert_not_awaited()
+
+
 def test_bug8746_a_registration_the_starting_broker_refuses_is_asked_again_until_it_is_taken(host):
     asks = []
 

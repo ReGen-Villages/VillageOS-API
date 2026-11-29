@@ -173,6 +173,11 @@ class MyceliumClient:
             return False
         raise NotAcceptedYet(f"{res.status_code}", _retry_after(res))
 
+    async def keep_registered(
+        self, service_name: str, handler_id: str, every_seconds: int, *, client: httpx.AsyncClient | None = None, sleep=asyncio.sleep
+    ) -> None:
+        """Checks the registration every `every_seconds` and registers again when the broker no longer holds it."""
+
     async def set_fact(self, thing_id: str, prop: str, value, *, client: httpx.AsyncClient | None = None) -> int:
         """Assert a structural Fact; return the commit sequence number (405 if ObservationOnly)."""
         res = await self._post(

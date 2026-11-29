@@ -18,6 +18,7 @@ class Config:
     #: None when the platform did not say, which leaves the service free to set any limit of its own or none.
     service_call_limit_seconds: int | None = None
     passed_on_request_limit_seconds: int | None = None
+    registration_check_seconds: int = 60
 
 
 def _limit_seconds(value: str) -> int | None:
