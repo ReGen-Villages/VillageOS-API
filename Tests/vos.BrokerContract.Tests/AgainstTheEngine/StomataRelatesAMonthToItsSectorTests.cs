@@ -57,7 +57,7 @@ public class StomataRelatesAMonthToItsSectorTests : IClassFixture<TheEngine>
     public async Task A_read_between_two_runs_holds_the_first_runs_sector_only_when_it_asks_for_retracted_items()
     {
         await _engine.DeclareOnceAsync(PlatformPredicates.Is);
-        await _engine.PlayingAsync(LandIntakeRoles.Holding, "keeps");
+        await _engine.PlayingAsync(PlatformRoles.Holding, "keeps");
         var monthKind = await _engine.PlayingAsync(StomataRoles.MonthOfTheYear, "MonthOfTheYear", isArchetype: true);
         var months = new List<Guid>();
         foreach (var (name, order) in MonthNames.Select((name, at) => (name, at + 1L)))
