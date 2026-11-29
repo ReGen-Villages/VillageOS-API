@@ -130,6 +130,8 @@ public sealed class WatershedModel
 
     public HttpStatusCode TimeStatus { get; set; } = HttpStatusCode.OK;
 
+    public TimeSpan ClockMovesOnOnceTheStudyIsRead { get; set; }
+
     public Func<Position, double> HeightAt { get; set; } = point => 1000 * point.Latitude;
 
     public List<string> Asked { get; } = [];
@@ -354,8 +356,9 @@ public sealed class WatershedModel
         }
         if (path == "/api/time")
         {
+            var now = Asked.Contains("snapshot") ? ModelNow + ClockMovesOnOnceTheStudyIsRead : ModelNow;
             Asked.Add("time");
-            return TimeStatus == HttpStatusCode.OK ? Json(new { now = ModelNow, rate = 60.0 }) : new HttpResponseMessage(TimeStatus);
+            return TimeStatus == HttpStatusCode.OK ? Json(new { now, rate = 60.0 }) : new HttpResponseMessage(TimeStatus);
         }
         if (path == "/api/model/fragment")
         {
