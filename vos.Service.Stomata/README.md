@@ -42,8 +42,9 @@ After the readings, it relates each month of the study to the WindDirectionSecto
   missing, nothing is written and a warning names what is missing. The rest of the run goes on.
 
 The readings go through the bulk route, which sets off no recompute for each reading. Stomata then asks the
-platform once to judge the site's history again, and last writes `climateWorkedOutAt` onto the study, at the
-model's time as the platform tells it, never this machine's: a clock it cannot read fails the call as one the
+platform once to judge the site's history again, and last writes `climateWorkedOutAt` onto the study: the
+model's time as the platform told it before Stomata read the study's inputs, never this machine's, so a correction
+made during a run is later than the stamp. A clock it cannot read fails the call before anything is read, as one the
 orchestrator may try again. It writes
 that stamp on every run that reaches the end, a study with no site or no history included, so the study leaves the
 range that started it.

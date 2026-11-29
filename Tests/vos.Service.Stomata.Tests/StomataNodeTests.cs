@@ -205,6 +205,7 @@ public class StomataNodeTests
         public double DailyLimitTen { get; set; } = 45.0;
         public HttpStatusCode DepositStatus { get; set; } = HttpStatusCode.Accepted;
         public bool AnswersTheModelClock { get; set; } = true;
+        public TimeSpan ClockMovesOnOnceTheStudyIsRead { get; set; }
         public Dictionary<string, Func<HttpResponseMessage>> Instead { get; } = [];
 
         public List<string> Asked { get; } = [];
@@ -225,7 +226,7 @@ public class StomataNodeTests
             }
             if (path == "/api/time")
                 return AnswersTheModelClock
-                    ? Json(JsonSerializer.Serialize(new { now = ModelNow, rate = 1.0 }))
+                    ? Json(JsonSerializer.Serialize(new { now = SnapshotsAsked.Count > 0 ? ModelNow + ClockMovesOnOnceTheStudyIsRead : ModelNow, rate = 1.0 }))
                     : new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
             if (path == $"/api/things/{Model.Study}/properties")
             {
@@ -647,7 +648,7 @@ public class StomataNodeTests
     }
 
     [Fact]
-    public async Task A_model_clock_that_cannot_be_read_fails_as_one_to_try_again_and_writes_no_stamp()
+    public async Task A_model_clock_that_cannot_be_read_fails_as_one_to_try_again_before_anything_is_read_or_deposited_and_writes_no_stamp()
     {
         var broker = new Broker(new Model()) { AnswersTheModelClock = false };
 
@@ -655,7 +656,19 @@ public class StomataNodeTests
 
         response.Result.Should().Be(NodeResponse.Failed);
         response.Retry.Should().NotBeNull();
+        broker.SnapshotsAsked.Should().BeEmpty();
+        broker.Deposited.Should().BeEmpty();
         broker.Fragments.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task The_stamp_is_the_models_now_read_before_the_study_so_a_correction_made_during_the_run_is_later()
+    {
+        var broker = new Broker(new Model()) { ClockMovesOnOnceTheStudyIsRead = TimeSpan.FromMinutes(1) };
+
+        (await WorkOutAsync(broker)).Result.Should().Be(NodeResponse.Succeeded);
+
+        Stamp(broker).Should().Be(ModelNow.UtcDateTime);
     }
 
     [Fact]

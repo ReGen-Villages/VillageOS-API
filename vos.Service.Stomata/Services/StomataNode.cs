@@ -84,6 +84,8 @@ public sealed class StomataNode : DagNodeService
         var subject = context.Input(SubjectPort);
         var studyId = StudyOf(subject) ?? throw new NodeFailedException(NoSubject);
 
+        var modelNow = await ReadModelTimeAsync(cancellationToken)
+            ?? throw new FailureCanBeTriedAgainException("The model's clock could not be read, so the climate is worked out later.");
         var snapshot = await ReadAsync(studyId, cancellationToken);
         var study = snapshot.Things.FirstOrDefault(thing => thing.Id == studyId)
             ?? throw new NodeFailedException($"The model holds no study {studyId}, so there is no climate to work out.");
@@ -102,7 +104,7 @@ public sealed class StomataNode : DagNodeService
             if (sectorByMonth is not null) await WriteMonthsAsync(study, snapshot, sectorByMonth, cancellationToken);
         }
 
-        await StampAsync(study, outlines, cancellationToken);
+        await StampAsync(study, modelNow, outlines, cancellationToken);
         return NodeResult.Ok(new Dictionary<string, object?> { [SubjectPort] = subject });
     }
 
@@ -295,10 +297,9 @@ public sealed class StomataNode : DagNodeService
         throw new NodeFailedException($"The model refused {what}: {answer.Refusal}");
     }
 
-    private async Task StampAsync(SnapshotThing study, IReadOnlyDictionary<string, string> outlines, CancellationToken cancellationToken)
+    private async Task StampAsync(
+        SnapshotThing study, ModelTimeReading modelNow, IReadOnlyDictionary<string, string> outlines, CancellationToken cancellationToken)
     {
-        var modelNow = await ReadModelTimeAsync(cancellationToken)
-            ?? throw new FailureCanBeTriedAgainException("The model's clock could not be read, so the study cannot be stamped worked out.");
         var properties = new Dictionary<string, object>
         {
             [StampProperty] = new { typeInfo = "vos.DateTime", value = modelNow.Now.UtcDateTime },
