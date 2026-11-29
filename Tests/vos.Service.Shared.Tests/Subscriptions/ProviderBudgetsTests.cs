@@ -2,10 +2,9 @@ using System.Text.Json;
 using FluentAssertions;
 using vos.Service.Shared.Roles;
 using vos.Service.Shared.Subscriptions;
-using vos.Service.Tributary.Helpers;
 using Xunit;
 
-namespace vos.Service.Tributary.Tests;
+namespace vos.Service.Shared.Tests.Subscriptions;
 
 public class ProviderBudgetsTests
 {
@@ -39,8 +38,8 @@ public class ProviderBudgetsTests
             Thing(BindsPredicate, RoleBindings.BindsPredicateName),
             Thing(UsedUnder, "isUsedUnder"),
             Thing(Holds, "holds"),
-            Thing(LandIntakeRoles.Licence.Id, "Licence"),
-            Thing(LandIntakeRoles.Holding.Id, "Holding"),
+            Thing(PlatformRoles.Licence.Id, "Licence"),
+            Thing(PlatformRoles.Holding.Id, "Holding"),
             .. budgets ??
             [
                 Thing(PerSecond, "OpenTopoDataBudgetPerSecond", ("requestCount", "1"), ("windowSeconds", "1")),
@@ -53,7 +52,7 @@ public class ProviderBudgetsTests
             Edge(Licence, Holds, PerSecond),
             Edge(Licence, Holds, PerDay),
             .. bindsTheRoles
-                ? [Edge(LandIntakeRoles.Licence.Id, BindsPredicate, UsedUnder), Edge(LandIntakeRoles.Holding.Id, BindsPredicate, Holds)]
+                ? [Edge(PlatformRoles.Licence.Id, BindsPredicate, UsedUnder), Edge(PlatformRoles.Holding.Id, BindsPredicate, Holds)]
                 : Array.Empty<SnapshotRelationship>(),
         ]);
 

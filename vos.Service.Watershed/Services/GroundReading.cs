@@ -9,13 +9,11 @@ using vos.Service.Watershed.Terrain;
 namespace vos.Service.Watershed.Services;
 
 public sealed record GroundReading(
-    SnapshotThing Study, SnapshotThing? Site, IReadOnlyList<Position>? Border, string? HeightsSource,
+    SnapshotThing Study, SnapshotThing? Site, IReadOnlyList<Position>? Border, SnapshotThing? HeightsSource,
     IReadOnlyList<SlopeClassBand> SlopeClasses, IReadOnlyList<AspectSector> Aspects, IReadOnlyDictionary<Guid, Guid> ShareAssessing,
     IReadOnlyList<SnapshotThing> LayerFeatures, string? LandCoverTileAddress, IReadOnlyList<LandCoverClassCode> LandCoverClasses)
 {
     public const string BoundaryProperty = "boundary";
-    // Read by name until the holding role replaces it (VillageOS 8417, bound by 8771's template).
-    public const string Has = "has";
     private const string TileAddressProperty = "tileAddress";
     private const string WorldCoverCodeProperty = "worldCoverCode";
 
@@ -23,18 +21,18 @@ public sealed record GroundReading(
     [
         LandIntakeRoles.StudiedSite, LandIntakeRoles.Assesses, LandIntakeRoles.Parcel, LandIntakeRoles.SlopeClassShare,
         LandIntakeRoles.AspectShare, LandIntakeRoles.BorderElevation, LandIntakeRoles.SiteLayerFeature,
-        LandIntakeRoles.LandCoverShare, LandIntakeRoles.LandCoverRaster,
+        LandIntakeRoles.LandCoverShare, LandIntakeRoles.LandCoverRaster, PlatformRoles.Holding,
     ];
 
     // The bindings are followed last, so the walk along `has` does not spread from the kinds the roles bind.
     public static SubscriptionSelector Selector(Guid study) => new()
     {
         Ids = [study, .. RoleBindings.Identifiers(Roles)],
-        Names = [RoleBindings.BindsPredicateName, Has, PlatformPredicates.Is],
+        Names = [RoleBindings.BindsPredicateName, PlatformPredicates.Is],
         Traverse =
         [
             new TraverseRule { PredicateRole = LandIntakeRoles.StudiedSite.Id, Direction = "outgoing", Depth = 1 },
-            new TraverseRule { Predicate = Has, Direction = "outgoing", Depth = 1 },
+            new TraverseRule { PredicateRole = PlatformRoles.Holding.Id, Direction = "outgoing", Depth = 1 },
             new TraverseRule { PredicateRole = LandIntakeRoles.Assesses.Id, Direction = "outgoing", Depth = 1 },
             RoleBindings.FollowBindings,
         ],
@@ -55,10 +53,10 @@ public sealed record GroundReading(
         var site = Along(studyId, Only(LandIntakeRoles.StudiedSite)).Select(id => things.GetValueOrDefault(id)).FirstOrDefault(thing => thing is not null);
         if (site is null) return new GroundReading(study, null, null, null, [], [], new Dictionary<Guid, Guid>(), [], null, []);
 
-        var held = Along(site.Id, Named(Has)).ToArray();
+        var held = Along(site.Id, Only(PlatformRoles.Holding)).ToArray();
         var parcel = held.FirstOrDefault(thing => IsA(thing, Only(LandIntakeRoles.Parcel)));
         var border = things.GetValueOrDefault(parcel) is { } parcelThing ? BorderOf(parcelThing) : null;
-        var source = snapshot.Bound(LandIntakeRoles.BorderElevation).OrderBy(thing => thing.Name, StringComparer.Ordinal).FirstOrDefault()?.Name;
+        var source = snapshot.Bound(LandIntakeRoles.BorderElevation).OrderBy(thing => thing.Name, StringComparer.Ordinal).FirstOrDefault();
         var tileAddress = snapshot.Bound(LandIntakeRoles.LandCoverRaster).OrderBy(thing => thing.Name, StringComparer.Ordinal)
             .Select(thing => thing.StatedText(TileAddressProperty)).FirstOrDefault(address => address is not null);
 

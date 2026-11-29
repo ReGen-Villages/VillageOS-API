@@ -127,6 +127,18 @@ public class WatershedNodeTests
     }
 
     [Fact]
+    public async Task The_sites_parts_are_found_through_the_holding_role_whatever_its_predicate_is_called()
+    {
+        var model = new WatershedModel(Border, hasName: "holds") { HeightAt = _ => 50 };
+
+        var response = await RunAsync(model);
+
+        response.Result.Should().Be(NodeResponse.Succeeded, response.Error);
+        model.Observed.Should().Contain(batch => batch.Thing == model.SlopeClassShares[0]);
+        model.Observed.Should().Contain(batch => batch.Thing == WatershedModel.Site);
+    }
+
+    [Fact]
     public async Task The_stamp_is_written_on_the_study_last_after_every_batch_reads_back()
     {
         var model = new WatershedModel(Border);
@@ -414,9 +426,9 @@ public class WatershedNodeTests
     private static double?[] Values(JsonElement grid) =>
         [.. grid.GetProperty("values").EnumerateArray().Select(value => value.ValueKind == JsonValueKind.Null ? (double?)null : value.GetDouble())];
 
-    private static WatershedModel ABowlWithRunoffVocabulary(bool siteIsInAPlace = true, bool holdsRunoffClasses = true)
+    private static WatershedModel ABowlWithRunoffVocabulary(bool siteIsInAPlace = true, bool holdsRunoffClasses = true, string hasName = "has")
     {
-        var model = new WatershedModel(Border) { HeightAt = BowlAt };
+        var model = new WatershedModel(Border, hasName: hasName) { HeightAt = BowlAt };
         model.HoldsRunoffVocabulary(siteIsInAPlace, holdsRunoffClasses);
         return model;
     }
@@ -440,6 +452,19 @@ public class WatershedNodeTests
             Values(grid).Where(value => value is not null).Should().NotBeEmpty()
                 .And.OnlyContain(value => WatershedModel.RunoffGridCodes.Contains((long)value!.Value));
         }
+    }
+
+    [Fact]
+    public async Task The_rain_tables_intensities_are_found_through_the_holding_role_whatever_its_predicate_is_called()
+    {
+        var model = ABowlWithRunoffVocabulary(hasName: "holds");
+        model.HoldsRainTable(100);
+
+        var response = await RunAsync(model);
+
+        response.Result.Should().Be(NodeResponse.Succeeded, response.Error);
+        model.Observed.Should().Contain(batch => batch.Thing == WatershedModel.Site);
+        SiteBatch(model).Should().ContainKeys(RunoffGrids);
     }
 
     [Theory]

@@ -24,9 +24,27 @@ as the Field Guide describes them. An evaporative outline no recorded air reache
 Polygon, never left out, so a study never keeps an outline from inputs it no longer holds. While the elevation or
 a comfort input is unknown, no outline is written.
 
+After the readings, it relates each month of the study to the WindDirectionSector its wind prevails from:
+
+- **The rule.** For each month in the site's own time (`utcOffsetSeconds`), every hour with a direction and a speed
+  the site holds adds its speed times the unit vector of its direction. The bearing is the direction of the sum, and
+  goes to its sector by `centreDegrees`, by the rule the rose cells use. This is the rule of the yearly
+  `prevailingWindFromDegrees`.
+- **The limit.** A month whose steadiness (the sum's length over the total speed) is under the study's
+  `prevailingWindLeastSteadiness` has no prevailing wind.
+- **The write.** Along the predicate the `holding` role binds, the study holds one Thing of the kind the
+  `monthlyPrevailingWind` role binds for each month the `monthOfTheYear` role's kind holds. Each relates to its month along the `forMonth` predicate and to its sector
+  along the `prevailsFrom` predicate. Their identifiers come from the study and the month, so each run finds the
+  Things the first one made. One write makes what is missing, relates each changed sector, and retracts the sector it
+  replaces. A run that changes nothing writes nothing. A read of the model at an instant between two runs holds the
+  earlier sector only when it asks for retracted items.
+- **When it is left out.** With the limit or the site's offset unknown, nothing is written. With the vocabulary
+  missing, nothing is written and a warning names what is missing. The rest of the run goes on.
+
 The readings go through the bulk route, which sets off no recompute for each reading. Stomata then asks the
-platform once to judge the site's history again, and last writes `climateWorkedOutAt` onto the study, at the
-model's time as the platform tells it, never this machine's: a clock it cannot read fails the call as one the
+platform once to judge the site's history again, and last writes `climateWorkedOutAt` onto the study: the
+model's time as the platform told it before Stomata read the study's inputs, never this machine's, so a correction
+made during a run is later than the stamp. A clock it cannot read fails the call before anything is read, as one the
 orchestrator may try again. It writes
 that stamp on every run that reaches the end, a study with no site or no history included, so the study leaves the
 range that started it.

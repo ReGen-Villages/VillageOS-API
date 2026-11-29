@@ -131,14 +131,14 @@ public class GroundStepTimesTests
         var pause = WatershedNode.ReadBackEvery;
         lines.Should().Equal(
             Part("the model clock read", ClockRead, 1),
-            Part("the model read", 2 * ModelRead, 2),
+            Part("the model read", 3 * ModelRead, 3),
             Part("the height calls", heightRequests * HeightCall, 2),
             Part("the observation writes", writes * ObservationWrite, writes),
             Part("the land cover read", tileReads * TileRead, 1),
             Part("the read back", 3 * ReadBack, 3),
             Part("the pauses between read backs", 2 * pause, 2),
             Part("the stamp", Fragment, 1),
-            InAll(2 * ModelRead + heightRequests * HeightCall + writes * ObservationWrite + tileReads * TileRead + 3 * ReadBack + 2 * pause + ClockRead + Fragment));
+            InAll(3 * ModelRead + heightRequests * HeightCall + writes * ObservationWrite + tileReads * TileRead + 3 * ReadBack + 2 * pause + ClockRead + Fragment));
     }
 
     [Fact]
@@ -153,11 +153,11 @@ public class GroundStepTimesTests
         var writes = step.Model.Observed.Count;
         lines.Should().Equal(
             Part("the model clock read", ClockRead, 1),
-            Part("the model read", 2 * ModelRead, 2),
+            Part("the model read", 3 * ModelRead, 3),
             Part("the height calls", heightRequests * HeightCall, 2),
             Part("the observation writes", writes * ObservationWrite, writes),
             $"Ground step {Node} (run {Run}): the read back took {ReadBack.TotalMilliseconds:0} ms over 0 finished calls and was under way when the step stopped",
-            InAll(ClockRead + 2 * ModelRead + heightRequests * HeightCall + writes * ObservationWrite + ReadBack));
+            InAll(ClockRead + 3 * ModelRead + heightRequests * HeightCall + writes * ObservationWrite + ReadBack));
     }
 
     [Fact]
