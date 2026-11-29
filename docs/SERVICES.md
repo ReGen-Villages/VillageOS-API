@@ -448,7 +448,7 @@ a test can reach it — code inside an entry point cannot be called from a test.
    recipient name is this service's own, so a token addressed anywhere else is
    refused before any handler code runs.
 5. Registers the broker client and the service's own dependencies. A service
-   that registers (§5) adds `builder.Services.AddMyceliumRegistration(serviceName, port)`.
+   that registers (§5) adds `builder.Services.AddMyceliumRegistration(serviceName, launchSettings)`.
 6. With authentication enabled, calls `app.UseAuthentication()`, `app.UseAuthorization()`
    and `app.UseMyceliumModelToken()`. The last keeps the bearer a request
    arrived with, so the service's own calls back to Mycelium are made for the
@@ -479,6 +479,11 @@ Registration is not a step in the request path: `AddMyceliumRegistration` runs
 it off the startup path, so a broker that is slow or absent cannot stop the
 service coming up; it is asked again until it takes the registration, and the
 asking stops when the service does. Nothing is withdrawn on shutdown (§8).
+Once the registration is taken, the service checks every `--registrationCheckSeconds`
+(60 by default) that the broker still holds it, and registers again when the broker
+answers 404: a broker that restarted, or whose liveness check removed the registration,
+holds none until then. A value that is not a whole number of seconds above 0 is read
+as 60, with a warning at start.
 
 **What `/handle` receives.** A service is sent either a pipeline node
 envelope or a graph relationship naming the Thing to act on.

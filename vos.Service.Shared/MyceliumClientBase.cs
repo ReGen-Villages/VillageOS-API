@@ -159,6 +159,25 @@ public abstract class MyceliumClientBase
         }
     }
 
+    public async Task<RegistrationStanding> RegistrationStandingAsync()
+    {
+        try
+        {
+            var client = await CreateAuthenticatedClientAsync();
+            using var response = await client.GetAsync($"{MyceliumUrl}/api/mycelium/services/{HandlerId}");
+            return response.StatusCode switch
+            {
+                HttpStatusCode.OK => RegistrationStanding.Held,
+                HttpStatusCode.NotFound => RegistrationStanding.Gone,
+                _ => RegistrationStanding.Unknown,
+            };
+        }
+        catch (Exception)
+        {
+            return RegistrationStanding.Unknown;
+        }
+    }
+
     // Write kinds — Facts, Observations, Sediment. Each validates its payload against an embedded
     // schema (Contracts/Schemas), then throws an HttpRequestException carrying the StatusCode on failure.
 

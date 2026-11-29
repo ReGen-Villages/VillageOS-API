@@ -71,7 +71,7 @@ public static class ServiceHost
     public static IServiceCollection AddMyceliumRegistration(
         this IServiceCollection services, string serviceName, ServiceLaunchSettings launchSettings) =>
         services.AddHostedService(provider => new MyceliumRegistration(
-            provider.GetRequiredService<EndpointServiceMyceliumClient>(), serviceName, launchSettings.Port,
+            provider.GetRequiredService<EndpointServiceMyceliumClient>(), serviceName, launchSettings,
             provider.GetService<TimeProvider>() ?? TimeProvider.System));
 
     // The clock this service stamps model values with, kept on the broker's. Registered as ModelClock

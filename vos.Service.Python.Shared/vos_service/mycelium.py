@@ -176,7 +176,26 @@ class MyceliumClient:
     async def keep_registered(
         self, service_name: str, handler_id: str, every_seconds: int, *, client: httpx.AsyncClient | None = None, sleep=asyncio.sleep
     ) -> None:
-        """Checks the registration every `every_seconds` and registers again when the broker no longer holds it."""
+        """Checks the registration every `every_seconds` and registers again when the broker no longer holds it.
+
+        Only a 404 says the broker lost it, after a restart or a liveness check; any other answer, or none, is asked again.
+        """
+        while True:
+            await sleep(every_seconds)
+            if await self._registration_standing(handler_id, client=client) == 404:
+                print("mycelium no longer holds this service's registration, so it is made again", file=sys.stderr)
+                await self.register_until_settled(service_name, handler_id, client=client, sleep=sleep)
+
+    async def _registration_standing(self, handler_id: str, *, client: httpx.AsyncClient | None) -> int | None:
+        url = f"{self._config.mycelium_url}/api/mycelium/services/{quote(handler_id, safe='')}"
+        try:
+            headers = {"Authorization": f"Bearer {await self.token(client=client)}"}
+            if client is not None:
+                return (await client.get(url, headers=headers)).status_code
+            async with platform_client(timeout=5) as c:
+                return (await c.get(url, headers=headers)).status_code
+        except (httpx.HTTPError, RuntimeError):
+            return None
 
     async def set_fact(self, thing_id: str, prop: str, value, *, client: httpx.AsyncClient | None = None) -> int:
         """Assert a structural Fact; return the commit sequence number (405 if ObservationOnly)."""
