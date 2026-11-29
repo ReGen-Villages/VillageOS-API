@@ -24,6 +24,9 @@ public sealed class WatershedModel
     public static readonly Guid Parcel = Guid.NewGuid();
     public static readonly Guid HeightsSource = Guid.NewGuid();
     public const string HeightsSourceName = "a heights source";
+    public static readonly Guid Needs = Guid.NewGuid();
+    public static readonly Guid HeightsLicence = Guid.NewGuid();
+    public const string PerSecondBudgetName = "heights budget per second";
     public static readonly Guid LandCoverShareArchetype = Guid.NewGuid();
     public static readonly Guid LandCoverSource = Guid.NewGuid();
     public const string LandCoverHost = "tiles.example";
@@ -66,10 +69,16 @@ public sealed class WatershedModel
     private readonly Dictionary<Guid, SnapshotThing> _things = [];
     private readonly List<SnapshotRelationship> _edges = [];
 
-    public WatershedModel(IReadOnlyList<Position>? border, bool bindsAHeightsSource = true)
+    public WatershedModel(IReadOnlyList<Position>? border, bool bindsAHeightsSource = true, string hasName = "has")
     {
-        foreach (var (id, name) in new[] { (Binds, RoleBindings.BindsPredicateName), (Is, "is"), (Has, "has"), (Studies, "studies"), (Assesses, "assesses") })
+        foreach (var (id, name) in new[]
+                 {
+                     (Binds, RoleBindings.BindsPredicateName), (Is, "is"), (Has, hasName), (Studies, "studies"), (Assesses, "assesses"),
+                     (Needs, "needs"),
+                 })
             Thing(id, name);
+        Bind(PlatformRoles.Holding, Has);
+        Bind(PlatformRoles.Licence, Needs);
         Thing(ParcelArchetype, "Parcel", isArchetype: true);
         Thing(SlopeClassShareArchetype, "SlopeClassShare", isArchetype: true);
         Thing(AspectShareArchetype, "AspectShare", isArchetype: true);
@@ -82,6 +91,9 @@ public sealed class WatershedModel
         Bind(LandIntakeRoles.SiteLayerFeature, SiteLayerFeatureArchetype);
         Thing(HeightsSource, HeightsSourceName);
         if (bindsAHeightsSource) Bind(LandIntakeRoles.BorderElevation, HeightsSource);
+        Thing(HeightsLicence, "heights source terms");
+        Relate(HeightsSource, Needs, HeightsLicence);
+        HoldsHeightsBudgets((PerSecondBudgetName, 1, 1), ("heights budget per day", 1000, 86400));
 
         Thing(Study, "Willow Bend Site Study");
         Thing(Site, "Willow Bend");
@@ -152,6 +164,29 @@ public sealed class WatershedModel
         });
         if (bindsTheRaster) Bind(LandIntakeRoles.LandCoverRaster, LandCoverSource);
         LandCoverShares = [.. LandCoverCodes.Select(code => Share(LandCoverShareArchetype, Term($"land cover {code}", new() { ["worldCoverCode"] = code })))];
+    }
+
+    public List<string> SnapshotsAsked { get; } = [];
+
+    public bool AskedForTheHeightsBudgets =>
+        SnapshotsAsked.Any(selector => selector.Contains(PlatformRoles.Licence.Id.ToString(), StringComparison.Ordinal));
+
+    public void HoldsHeightsBudgets(params (string Name, long? RequestCount, long? WindowSeconds)[] budgets)
+    {
+        foreach (var held in _edges.Where(edge => edge.SubjectId == HeightsLicence && edge.PredicateId == Has).ToList())
+        {
+            _edges.Remove(held);
+            _things.Remove(held.TargetId);
+        }
+        foreach (var (name, requestCount, windowSeconds) in budgets)
+        {
+            var id = Guid.NewGuid();
+            var stated = new Dictionary<string, SnapshotProperty>();
+            if (requestCount is { } count) stated["requestCount"] = new(JsonSerializer.SerializeToElement(count), "vos.LongInteger", "Fact");
+            if (windowSeconds is { } seconds) stated["windowSeconds"] = new(JsonSerializer.SerializeToElement(seconds), "vos.LongInteger", "Fact");
+            Thing(id, name, properties: stated);
+            Relate(HeightsLicence, Has, id);
+        }
     }
 
     public void Holds(Guid thing, string property, object value) =>
@@ -289,6 +324,7 @@ public sealed class WatershedModel
         if (path == "/api/snapshots")
         {
             Asked.Add("snapshot");
+            SnapshotsAsked.Add(body ?? "");
             OnSnapshot();
             return SnapshotStatus == HttpStatusCode.OK ? Json(Snapshot()) : new HttpResponseMessage(SnapshotStatus);
         }

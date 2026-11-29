@@ -58,7 +58,7 @@ public sealed class MonthlyPrevailingWinds
         var forMonth = Bound(StomataRoles.ForMonth);
         var prevailsFrom = Bound(StomataRoles.PrevailsFrom);
         Bound(StomataRoles.WindDirectionSector);
-        var has = Bound(LandIntakeRoles.Holding);
+        var has = Bound(PlatformRoles.Holding);
         var isPredicate = Named(RoleMembers.IsPredicateName);
         var months = RoleMembers.Of(snapshot, StomataRoles.MonthOfTheYear)
             .Select(month => (Order: OrderOf(month), Month: month))

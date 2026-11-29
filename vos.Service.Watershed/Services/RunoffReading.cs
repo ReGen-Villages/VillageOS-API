@@ -15,13 +15,13 @@ public sealed record RunoffReading(IReadOnlyList<RunoffClassRule> Classes, IRead
     [
         LandIntakeRoles.RunoffClass, LandIntakeRoles.RunoffClassAlternative, LandIntakeRoles.AlternativeOf, LandIntakeRoles.DesignStorm,
         LandIntakeRoles.RainfallTable, LandIntakeRoles.RainfallIntensity, LandIntakeRoles.ForStorm, LandIntakeRoles.AppliesIn,
-        LandIntakeRoles.PlaceNesting,
+        LandIntakeRoles.PlaceNesting, PlatformRoles.Holding,
     ];
 
     public static SubscriptionSelector Selector(Guid site) => new()
     {
         Ids = [site, .. RoleBindings.Identifiers(Roles)],
-        Names = [RoleBindings.BindsPredicateName, GroundReading.Has, PlatformPredicates.Is],
+        Names = [RoleBindings.BindsPredicateName, PlatformPredicates.Is],
         BoundTypes = RoleBindings.Identifiers(
             LandIntakeRoles.RunoffClass, LandIntakeRoles.RunoffClassAlternative, LandIntakeRoles.DesignStorm,
             LandIntakeRoles.RainfallTable, LandIntakeRoles.RainfallIntensity),
@@ -64,7 +64,7 @@ public sealed record RunoffReading(IReadOnlyList<RunoffClassRule> Classes, IRead
 
         var forStorm = Only(LandIntakeRoles.ForStorm);
         var intensities = MembersOf(LandIntakeRoles.RainfallIntensity).ToDictionary(intensity => intensity.Id);
-        var held = Along(table.Id, Named(GroundReading.Has)).Select(id => intensities.GetValueOrDefault(id)).OfType<SnapshotThing>().ToList();
+        var held = Along(table.Id, Only(PlatformRoles.Holding)).Select(id => intensities.GetValueOrDefault(id)).OfType<SnapshotThing>().ToList();
         var storms = new Dictionary<long, DesignStormRain>();
         foreach (var storm in MembersOf(LandIntakeRoles.DesignStorm))
         {
