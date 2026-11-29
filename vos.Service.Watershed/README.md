@@ -74,7 +74,8 @@ greatest longitude west of the site, else the one with no such longitude. Each R
 meets to take it, and a class that can be met more than one way has alternatives, each holding its own. A cell takes
 the class of highest order whose conditions hold, with all of one alternative's where it has any, and the cell holds
 that class's `gridCode`. A site in no Place with a table, or a model with no runoff class, gets no runoff grid. A
-table's intensities are reached along `has` by its name until the holding role replaces it (VillageOS 8417 and 8771).
+table's intensities are reached through the holding role. The table is read on the logarithms of its figures, so an
+intensity whose rate or duration is not above 0 fails the step with no retry, naming that intensity.
 
 **Standing water** gathers at the bottom of each hollow, the touching cells the levelling raised. The hollow's water is
 the runoff leaving it, less what the hollows above it keep. Each pit inside it, split from the next by a ridge, fills
