@@ -501,6 +501,66 @@ public class WatershedNodeTests
     }
 
     [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task An_intensity_whose_rate_is_not_above_0_fails_the_step_with_no_retry_naming_it(double millimetresPerHour)
+    {
+        var model = ABowlWithRunoffVocabulary();
+        var (intensity, _) = model.HoldsRainTable(100)[0];
+        model.States(intensity, "millimetresPerHour", millimetresPerHour);
+
+        var response = await RunAsync(model);
+
+        response.Result.Should().Be(NodeResponse.Failed);
+        response.Retry.Should().BeNull();
+        response.Error.Should().Contain("100 mm/h over 5 minutes").And.Contain(intensity.ToString());
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    public async Task An_intensity_whose_duration_is_not_above_0_fails_the_step_with_no_retry_naming_it(double durationMinutes)
+    {
+        var model = ABowlWithRunoffVocabulary();
+        var (intensity, _) = model.HoldsRainTable(100)[0];
+        model.States(intensity, "durationMinutes", durationMinutes);
+
+        var response = await RunAsync(model);
+
+        response.Result.Should().Be(NodeResponse.Failed);
+        response.Retry.Should().BeNull();
+        response.Error.Should().Contain("100 mm/h over 5 minutes").And.Contain(intensity.ToString());
+    }
+
+    [Fact]
+    public async Task A_step_failed_by_an_intensity_writes_nothing_and_no_stamp()
+    {
+        var model = ABowlWithRunoffVocabulary();
+        var (intensity, _) = model.HoldsRainTable(100)[0];
+        model.States(intensity, "millimetresPerHour", 0);
+
+        await RunAsync(model);
+
+        model.Observed.Should().BeEmpty();
+        model.Fragments.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task An_intensity_not_above_0_on_a_table_the_site_does_not_use_fails_nothing()
+    {
+        var model = ABowlWithRunoffVocabulary();
+        model.HoldsRainTable(100);
+        var (unused, _) = model.HoldsRainTable(100, appliesIn: WatershedModel.Country)[0];
+        model.States(unused, "millimetresPerHour", 0);
+
+        var response = await RunAsync(model);
+
+        response.Result.Should().Be(NodeResponse.Succeeded, response.Error);
+        SiteBatch(model).Keys.Should().Contain(RunoffGrids);
+        StampOf(model.Fragments.Single());
+    }
+
+    [Theory]
     [InlineData("returnPeriodYears")]
     [InlineData("runoffCoefficientMultiplier")]
     public async Task A_design_storm_without_its_return_period_or_runoff_coefficient_multiplier_has_no_grid_written_and_the_other_storm_s_grids_are(
