@@ -281,8 +281,7 @@ public partial class MyceliumClient
         return await response.Content.ReadFromJsonAsync<JsonElement>();
     }
 
-    // The platform answers one name with the Thing itself and 404 with none, several names with a list;
-    // a narrowed list is a list either way to its caller.
+    // The platform answers one name with the Thing itself or 404, before it reads any other narrowing, so only a lookup by name reads 404 as no Thing.
     public virtual async Task<JsonElement> GetThingsAsync(ThingListNarrowing narrowing)
     {
         var response = await _httpClient.GetAsync($"{_myceliumUrl}/api/things" + Query(
@@ -293,7 +292,7 @@ public partial class MyceliumClient
             ("properties", narrowing.Properties),
             ("propertyName", narrowing.PropertyName),
             ("propertyValue", narrowing.PropertyValue)));
-        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound && !string.IsNullOrEmpty(narrowing.Names))
             return JsonDocument.Parse("[]").RootElement;
         await EnsureSuccessCarryingTheReasonAsync(response);
         var answer = await response.Content.ReadFromJsonAsync<JsonElement>();
