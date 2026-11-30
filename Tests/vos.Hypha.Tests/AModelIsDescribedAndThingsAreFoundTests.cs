@@ -212,6 +212,34 @@ public class AModelIsDescribedAndThingsAreFoundTests
     }
 
     [Fact]
+    public async Task A_kind_the_platform_refuses_as_not_found_is_answered_with_the_platforms_reason()
+    {
+        await using var server = await StartAsync(AModel(request =>
+            request.RequestUri!.AbsolutePath == "/api/things"
+                ? Json("""{"error":"This model holds no kind named \"Sprnig\""}""", HttpStatusCode.NotFound)
+                : null));
+
+        var refused = await server.Client.CallToolAsync(
+            "find_things", new Dictionary<string, object?> { ["kind"] = "Sprnig" });
+
+        refused.IsError.Should().BeTrue();
+        TextOf(refused).Should().Contain("no kind named").And.Contain("Sprnig");
+    }
+
+    [Fact]
+    public async Task A_kind_the_platform_answers_with_an_empty_list_finds_nothing_and_is_no_error()
+    {
+        await using var server = await StartAsync(AModel(request =>
+            request.RequestUri!.AbsolutePath == "/api/things" ? Json("[]") : null));
+
+        var answer = await server.Client.CallToolAsync(
+            "find_things", new Dictionary<string, object?> { ["kind"] = "Spring" });
+
+        answer.IsError.Should().NotBe(true);
+        Structured(answer).GetProperty("things").GetArrayLength().Should().Be(0);
+    }
+
+    [Fact]
     public async Task A_container_no_Thing_is_named_as_is_refused_in_words_and_nothing_is_listed()
     {
         await using var server = await StartAsync(AModel(_ => null));

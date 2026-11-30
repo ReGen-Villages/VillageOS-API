@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using Moq;
 using Xunit;
@@ -85,6 +86,43 @@ public class ListCommandHandlerTests
 
         Assert.Contains("--type=", _writer.ToString());
         Assert.Contains("--within=", _writer.ToString());
+    }
+
+    private async Task<string> ListThingsOfAKindAnsweredWith(HttpResponseMessage answer)
+    {
+        var platform = new vos.Tests.Shared.MockHttpMessageHandler(request =>
+            request.RequestUri!.AbsolutePath == "/api/auth/token"
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"token\":\"t\"}") }
+                : answer);
+        var handler = new ListCommandHandler(
+            "things --type=Sprnig", _writer, new MyceliumClient("https://localhost:7243", "test-api-key", platform));
+
+        await handler.ExecuteAsync();
+
+        return _writer.ToString();
+    }
+
+    [Fact]
+    public async Task ListThings_AKindThePlatformRefusesAsNotFound_WritesTheErrorWithTheReason()
+    {
+        var written = await ListThingsOfAKindAnsweredWith(new HttpResponseMessage(HttpStatusCode.NotFound)
+        {
+            Content = new StringContent("{\"error\":\"This model holds no kind named \\\"Sprnig\\\"\"}")
+        });
+
+        Assert.StartsWith("Error: ", written);
+        Assert.Contains("no kind named", written);
+        Assert.DoesNotContain("No things found", written);
+    }
+
+    [Fact]
+    public async Task ListThings_AKindAnsweredWithAnEmptyList_ShowsNoThings()
+    {
+        var written = await ListThingsOfAKindAnsweredWith(
+            new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("[]") });
+
+        Assert.Contains("No things found", written);
+        Assert.DoesNotContain("Error", written);
     }
 
     [Fact]
