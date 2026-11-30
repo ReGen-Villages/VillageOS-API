@@ -84,6 +84,7 @@ Mycelium launches your binary with `--key=value` flags. `--port` and `--mycelium
 | `--logDirectory` | | The folder to write your log file in. Without it, the C# host writes four folders above its build output |
 | `--serviceCallLimitSeconds` | | How long Mycelium waits for your service to answer a service call, a positive whole number of seconds. Absent or unusable, read it as no limit; keep any wait of your own shorter |
 | `--passedOnRequestLimitSeconds` | | The same for a request Mycelium passes on to your service from another. The shared Python package reads both into `Config.service_call_limit_seconds` and `Config.passed_on_request_limit_seconds`, `None` when absent or unusable |
+| `--registrationCheckSeconds` | | How often a service that registers itself checks that Mycelium still holds its registration, registering again when it does not. 60 when absent; an unusable value is read as 60 with a warning. The shared Python package reads it into `Config.registration_check_seconds` |
 
 ### Credentials
 
