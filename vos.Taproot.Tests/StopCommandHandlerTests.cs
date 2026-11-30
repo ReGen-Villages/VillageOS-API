@@ -18,7 +18,7 @@ public class StopCommandHandlerTests
     private async Task ExecuteHandler(string arg)
     {
         var handler = new StopCommandHandler(arg, _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
     }
 
     [Fact]

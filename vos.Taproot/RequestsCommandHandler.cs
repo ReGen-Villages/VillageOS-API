@@ -35,20 +35,13 @@ public class RequestsCommandHandler
         }
 
         var arguments = tokens.Skip(1).ToArray();
-        try
+        switch (tokens[0].ToLowerInvariant())
         {
-            switch (tokens[0].ToLowerInvariant())
-            {
-                case "latest": await LatestAsync(arguments); break;
-                case "follow": await FollowAsync(arguments); break;
-                case "download": await DownloadAsync(arguments); break;
-                case "show": await ShowAsync(arguments); break;
-                default: ShowUsage(); break;
-            }
-        }
-        catch (Exception ex)
-        {
-            _writer.WriteLine("Error: " + OperatorMessage.For(ex));
+            case "latest": await LatestAsync(arguments); break;
+            case "follow": await FollowAsync(arguments); break;
+            case "download": await DownloadAsync(arguments); break;
+            case "show": await ShowAsync(arguments); break;
+            default: ShowUsage(); break;
         }
     }
 

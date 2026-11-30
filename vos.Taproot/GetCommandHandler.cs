@@ -11,38 +11,31 @@ namespace vos.Taproot
 
         public async Task ExecuteAsync()
         {
-            try
+            var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+            if (tok.Length == 0)
             {
-                var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-
-                if (tok.Length == 0)
-                {
-                    ShowUsage();
-                    return;
-                }
-
-                var cmd = tok[0];
-                tok = tok.Skip(1).ToArray();
-
-                switch (cmd)
-                {
-                    case "thing":
-                        await GetThingAsync(tok);
-                        break;
-
-                    case "relationship":
-                    case "relation":
-                        await GetRelationshipAsync(tok);
-                        break;
-
-                    default:
-                        ShowUsage();
-                        break;
-                }
+                ShowUsage();
+                return;
             }
-            catch (Exception ex)
+
+            var cmd = tok[0];
+            tok = tok.Skip(1).ToArray();
+
+            switch (cmd)
             {
-                _writer.WriteLine("Error: " + OperatorMessage.For(ex));
+                case "thing":
+                    await GetThingAsync(tok);
+                    break;
+
+                case "relationship":
+                case "relation":
+                    await GetRelationshipAsync(tok);
+                    break;
+
+                default:
+                    ShowUsage();
+                    break;
             }
         }
 

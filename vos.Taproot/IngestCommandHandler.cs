@@ -35,24 +35,17 @@ public class IngestCommandHandler
             return;
         }
 
-        try
+        if (!File.Exists(filePath))
         {
-            if (!File.Exists(filePath))
-            {
-                _writer.WriteLine($"Error: File not found: {filePath}");
-                return;
-            }
-
-            var name = Flag("--name=") ?? Path.GetFileNameWithoutExtension(filePath);
-            var mode = Has("--new") ? "new-model" : "merge";
-
-            var result = await _mycelium.IngestIfcAsync(url, filePath, name, mode);
-            _writer.WriteLine(Format(result, filePath));
+            _writer.WriteLine($"Error: File not found: {filePath}");
+            return;
         }
-        catch (Exception ex)
-        {
-            _writer.WriteLine($"Error: {OperatorMessage.For(ex)}");
-        }
+
+        var name = Flag("--name=") ?? Path.GetFileNameWithoutExtension(filePath);
+        var mode = Has("--new") ? "new-model" : "merge";
+
+        var result = await _mycelium.IngestIfcAsync(url, filePath, name, mode);
+        _writer.WriteLine(Format(result, filePath));
     }
 
     private static string Format(JsonElement result, string filePath)

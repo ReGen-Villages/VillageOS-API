@@ -29,27 +29,20 @@ public class LogsCommandHandler
         }
 
         var options = new LogOptions(tokens.Skip(1));
-        try
+        switch (tokens[0].ToLowerInvariant())
         {
-            switch (tokens[0].ToLowerInvariant())
-            {
-                case "tail":
-                    await TailAsync(options);
-                    break;
-                case "follow":
-                    await FollowAsync(options);
-                    break;
-                case "download":
-                    await DownloadAsync(options);
-                    break;
-                default:
-                    ShowUsage();
-                    break;
-            }
-        }
-        catch (Exception ex)
-        {
-            _writer.WriteLine("Error: " + OperatorMessage.For(ex));
+            case "tail":
+                await TailAsync(options);
+                break;
+            case "follow":
+                await FollowAsync(options);
+                break;
+            case "download":
+                await DownloadAsync(options);
+                break;
+            default:
+                ShowUsage();
+                break;
         }
     }
 

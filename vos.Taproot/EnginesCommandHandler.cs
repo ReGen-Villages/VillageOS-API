@@ -23,28 +23,21 @@ public class EnginesCommandHandler
 
     public async Task ExecuteAsync()
     {
-        try
+        var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        switch (tok.Length == 0 ? "" : tok[0])
         {
-            var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            switch (tok.Length == 0 ? "" : tok[0])
-            {
-                case "":
-                    await ShowTotalsAsync();
-                    break;
-                case "ranges":
-                    await ListRangeReactorsAsync();
-                    break;
-                case "derived":
-                    await ListDerivedPropertyReactorsAsync();
-                    break;
-                default:
-                    ShowUsage();
-                    break;
-            }
-        }
-        catch (Exception ex)
-        {
-            _writer.WriteLine("Error: " + OperatorMessage.For(ex));
+            case "":
+                await ShowTotalsAsync();
+                break;
+            case "ranges":
+                await ListRangeReactorsAsync();
+                break;
+            case "derived":
+                await ListDerivedPropertyReactorsAsync();
+                break;
+            default:
+                ShowUsage();
+                break;
         }
     }
 

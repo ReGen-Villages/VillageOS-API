@@ -39,17 +39,10 @@ namespace vos.Taproot
 
         private async Task ExecuteCommandAsync(string command, string[] args)
         {
-            try
-            {
-                if (_commandHandlers.TryGetValue(command, out var handler))
-                    await handler(args);
-                else
-                    ShowHelp();
-            }
-            catch (Exception ex)
-            {
-                _writer.WriteLine($"Error: {OperatorMessage.For(ex)}");
-            }
+            if (_commandHandlers.TryGetValue(command, out var handler))
+                await handler(args);
+            else
+                ShowHelp();
         }
 
         private async Task HandlePropertyModeAsync(string[] args)

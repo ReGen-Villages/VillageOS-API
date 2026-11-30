@@ -17,33 +17,26 @@ namespace vos.Taproot
 
         public async Task ExecuteAsync()
         {
-            try
+            var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var subcommand = tok.Length > 0 ? tok[0] : "";
+
+            switch (_cmd)
             {
-                var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                var subcommand = tok.Length > 0 ? tok[0] : "";
+                case "pwd":
+                    _writer.WriteLine($"Current directory: {Directory.GetCurrentDirectory()}");
+                    break;
 
-                switch (_cmd)
-                {
-                    case "pwd":
-                        _writer.WriteLine($"Current directory: {Directory.GetCurrentDirectory()}");
-                        break;
+                case "cd":
+                    ChangeDirectory(subcommand);
+                    break;
 
-                    case "cd":
-                        ChangeDirectory(subcommand);
-                        break;
+                case "serialize":
+                    await SerializeModelAsync(subcommand);
+                    break;
 
-                    case "serialize":
-                        await SerializeModelAsync(subcommand);
-                        break;
-
-                    case "deserialize":
-                        await DeserializeModelAsync(subcommand);
-                        break;
-                }
-            }
-            catch (Exception ex)
-            {
-                _writer.WriteLine("Error: " + OperatorMessage.For(ex));
+                case "deserialize":
+                    await DeserializeModelAsync(subcommand);
+                    break;
             }
         }
 

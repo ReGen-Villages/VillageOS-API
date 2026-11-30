@@ -110,7 +110,7 @@ public class SubmissionsCommandHandlerTests
     }
 
     private async Task Run(string arg) =>
-        await new SubmissionsCommandHandler(arg, _writer, _mycelium.Object).ExecuteAsync();
+        await CommandHandler.RunAsync(new SubmissionsCommandHandler(arg, _writer, _mycelium.Object).ExecuteAsync, _writer);
 
     [Fact]
     public async Task A_submission_nobody_has_decided_about_is_listed_as_waiting()

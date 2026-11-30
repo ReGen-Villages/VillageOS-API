@@ -11,51 +11,44 @@ namespace vos.Taproot
 
         public async Task ExecuteAsync()
         {
-            try
+            var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (tok.Length == 0)
             {
-                var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                if (tok.Length == 0)
-                {
-                    ShowUsage();
-                    return;
-                }
-
-                var cmd = tok[0];
-
-                switch (cmd)
-                {
-                    case "things":
-                        await ListThingsAsync(tok.Skip(1).ToArray());
-                        break;
-
-                    case "relations":
-                        await ListRelationsAsync();
-                        break;
-
-                    case "predicates":
-                        await ListPredicatesAsync();
-                        break;
-
-                    case "handlers":
-                        await ListHandlersAsync();
-                        break;
-
-                    case "services":
-                        await ListServicesAsync();
-                        break;
-
-                    case "agents":
-                        await ListAgentsAsync();
-                        break;
-
-                    default:
-                        ShowUsage();
-                        break;
-                }
+                ShowUsage();
+                return;
             }
-            catch (Exception ex)
+
+            var cmd = tok[0];
+
+            switch (cmd)
             {
-                _writer.WriteLine("Error: " + OperatorMessage.For(ex));
+                case "things":
+                    await ListThingsAsync(tok.Skip(1).ToArray());
+                    break;
+
+                case "relations":
+                    await ListRelationsAsync();
+                    break;
+
+                case "predicates":
+                    await ListPredicatesAsync();
+                    break;
+
+                case "handlers":
+                    await ListHandlersAsync();
+                    break;
+
+                case "services":
+                    await ListServicesAsync();
+                    break;
+
+                case "agents":
+                    await ListAgentsAsync();
+                    break;
+
+                default:
+                    ShowUsage();
+                    break;
             }
         }
 

@@ -11,7 +11,8 @@ public class RetryCommandHandlerTests
     private readonly Mock<MyceliumClient> _myceliumMock = new("https://localhost:7243") { CallBase = false };
     private readonly StringWriter _writer = new();
 
-    private Task Execute(string arg) => new RetryCommandHandler(arg, _writer, _myceliumMock.Object).ExecuteAsync();
+    private Task Execute(string arg) =>
+        CommandHandler.RunAsync(new RetryCommandHandler(arg, _writer, _myceliumMock.Object).ExecuteAsync, _writer);
 
     [Theory]
     [InlineData("")]

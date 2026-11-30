@@ -24,60 +24,53 @@ public class UserCommandHandler
 
     public async Task ExecuteAsync()
     {
-        try
-        {
-            var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (tok.Length == 0) { ShowUsage(); return; }
+        var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (tok.Length == 0) { ShowUsage(); return; }
 
-            switch (tok[0])
-            {
-                case "list":
-                    await ListAsync();
-                    break;
-                case "active":
-                    await ActiveAsync();
-                    break;
-                case "create" when tok.Length >= 3:
-                    await CreateAsync(tok[1], tok[2], RestOfTheLine(tok, 3));
-                    break;
-                case "create":
-                    _writer.WriteLine("Usage: user create <username> <role> [<model name>]");
-                    break;
-                case "grant" or "revoke" when tok.Length >= 3:
-                    await SayAsync(new { view = tok[0], record = tok[1], model = RestOfTheLine(tok, 2) });
-                    break;
-                case "grant" or "revoke":
-                    _writer.WriteLine($"Usage: user {tok[0]} <username> <model name>");
-                    break;
-                case "role" when tok.Length >= 3:
-                    await SayAsync(new { view = "change-role", record = tok[1], role = tok[2] });
-                    break;
-                case "role":
-                    _writer.WriteLine("Usage: user role <username> <admin|editor|viewer>");
-                    break;
-                case "reset-password" when tok.Length >= 2:
-                    await SayAsync(new { view = "reset-password", record = tok[1], password = Prompt("New password: ") });
-                    break;
-                case "reset-password":
-                    _writer.WriteLine("Usage: user reset-password <username>");
-                    break;
-                case "delete" when tok.Length >= 2:
-                    await SayAsync(new { view = "delete", record = tok[1] });
-                    break;
-                case "delete":
-                    _writer.WriteLine("Usage: user delete <username>");
-                    break;
-                case "change-password" when tok.Length >= 2:
-                    await ChangePasswordAsync(tok[1]);
-                    break;
-                default:
-                    ShowUsage();
-                    break;
-            }
-        }
-        catch (Exception ex)
+        switch (tok[0])
         {
-            _writer.WriteLine("Error: " + OperatorMessage.For(ex));
+            case "list":
+                await ListAsync();
+                break;
+            case "active":
+                await ActiveAsync();
+                break;
+            case "create" when tok.Length >= 3:
+                await CreateAsync(tok[1], tok[2], RestOfTheLine(tok, 3));
+                break;
+            case "create":
+                _writer.WriteLine("Usage: user create <username> <role> [<model name>]");
+                break;
+            case "grant" or "revoke" when tok.Length >= 3:
+                await SayAsync(new { view = tok[0], record = tok[1], model = RestOfTheLine(tok, 2) });
+                break;
+            case "grant" or "revoke":
+                _writer.WriteLine($"Usage: user {tok[0]} <username> <model name>");
+                break;
+            case "role" when tok.Length >= 3:
+                await SayAsync(new { view = "change-role", record = tok[1], role = tok[2] });
+                break;
+            case "role":
+                _writer.WriteLine("Usage: user role <username> <admin|editor|viewer>");
+                break;
+            case "reset-password" when tok.Length >= 2:
+                await SayAsync(new { view = "reset-password", record = tok[1], password = Prompt("New password: ") });
+                break;
+            case "reset-password":
+                _writer.WriteLine("Usage: user reset-password <username>");
+                break;
+            case "delete" when tok.Length >= 2:
+                await SayAsync(new { view = "delete", record = tok[1] });
+                break;
+            case "delete":
+                _writer.WriteLine("Usage: user delete <username>");
+                break;
+            case "change-password" when tok.Length >= 2:
+                await ChangePasswordAsync(tok[1]);
+                break;
+            default:
+                ShowUsage();
+                break;
         }
     }
 

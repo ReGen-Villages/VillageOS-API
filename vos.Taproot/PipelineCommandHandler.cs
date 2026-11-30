@@ -30,20 +30,13 @@ public class PipelineCommandHandler : CommandHandlerWithOutputOptions
 
     public async Task ExecuteAsync()
     {
-        try
+        await Subcommands.RunAsync(_arg, new Dictionary<string, Func<string[], Task>>(StringComparer.OrdinalIgnoreCase)
         {
-            await Subcommands.RunAsync(_arg, new Dictionary<string, Func<string[], Task>>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["list"] = _ => ListAsync(),
-                ["run"] = RunAsync,
-                ["cancel"] = CancelAsync,
-                ["history"] = HistoryAsync,
-            }, ShowUsage);
-        }
-        catch (Exception ex)
-        {
-            _writer.WriteLine("Error: " + OperatorMessage.For(ex));
-        }
+            ["list"] = _ => ListAsync(),
+            ["run"] = RunAsync,
+            ["cancel"] = CancelAsync,
+            ["history"] = HistoryAsync,
+        }, ShowUsage);
     }
 
     private async Task ListAsync()

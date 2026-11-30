@@ -11,46 +11,39 @@ namespace vos.Taproot
 
         public async Task ExecuteAsync()
         {
-            try
+            var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+            if (tok.Length == 0)
             {
-                var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-
-                if (tok.Length == 0)
-                {
-                    ShowUsage();
-                    return;
-                }
-
-                var cmd = tok[0];
-                tok = tok.Skip(1).ToArray();
-
-                switch (cmd)
-                {
-                    case "property":
-                        await QueryByPropertyAsync(tok);
-                        break;
-
-                    case "predicate":
-                        await QueryByPredicateAsync(tok);
-                        break;
-
-                    case "stats":
-                        await ShowStatsAsync();
-                        break;
-
-                    case "path":
-                        _writer.WriteLine("Error: query path is not available in remote mode.");
-                        _writer.WriteLine("This feature requires local graph traversal.");
-                        break;
-
-                    default:
-                        ShowUsage();
-                        break;
-                }
+                ShowUsage();
+                return;
             }
-            catch (Exception ex)
+
+            var cmd = tok[0];
+            tok = tok.Skip(1).ToArray();
+
+            switch (cmd)
             {
-                _writer.WriteLine("Error: " + OperatorMessage.For(ex));
+                case "property":
+                    await QueryByPropertyAsync(tok);
+                    break;
+
+                case "predicate":
+                    await QueryByPredicateAsync(tok);
+                    break;
+
+                case "stats":
+                    await ShowStatsAsync();
+                    break;
+
+                case "path":
+                    _writer.WriteLine("Error: query path is not available in remote mode.");
+                    _writer.WriteLine("This feature requires local graph traversal.");
+                    break;
+
+                default:
+                    ShowUsage();
+                    break;
             }
         }
 

@@ -28,17 +28,10 @@ namespace vos.Taproot
 
         private async Task ExecuteCommandAsync(string command, string[] args)
         {
-            try
-            {
-                if (_commandHandlers.TryGetValue(command, out var handler))
-                    await handler(args);
-                else
-                    ShowUsage();
-            }
-            catch (Exception ex)
-            {
-                _writer.WriteLine("Error: " + OperatorMessage.For(ex));
-            }
+            if (_commandHandlers.TryGetValue(command, out var handler))
+                await handler(args);
+            else
+                ShowUsage();
         }
 
         private async Task StartServiceAsync(string[] tok)

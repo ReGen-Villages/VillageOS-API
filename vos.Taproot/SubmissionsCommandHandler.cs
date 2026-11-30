@@ -30,21 +30,14 @@ public class SubmissionsCommandHandler(string arg, TextWriter writer, MyceliumCl
 
     public async Task ExecuteAsync()
     {
-        try
+        await Subcommands.RunAsync(arg, new Dictionary<string, Func<string[], Task>>(StringComparer.OrdinalIgnoreCase)
         {
-            await Subcommands.RunAsync(arg, new Dictionary<string, Func<string[], Task>>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["list"] = _ => ListAsync(),
-                ["reject"] = RejectAsync,
-                ["decide"] = DecideAsync,
-                ["promote"] = PromoteAsync,
-                ["dispose"] = DisposeAsync,
-            }, ShowHelp);
-        }
-        catch (Exception exception)
-        {
-            writer.WriteLine($"Error: {OperatorMessage.For(exception)}");
-        }
+            ["list"] = _ => ListAsync(),
+            ["reject"] = RejectAsync,
+            ["decide"] = DecideAsync,
+            ["promote"] = PromoteAsync,
+            ["dispose"] = DisposeAsync,
+        }, ShowHelp);
     }
 
     // One submission as a reviewer needs to judge it: when it arrived, what it proposes, and what

@@ -18,36 +18,29 @@ public class SeedCommandHandler
 
     public async Task ExecuteAsync()
     {
-        try
-        {
-            var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (tok.Length == 0) { ShowUsage(); return; }
+        var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (tok.Length == 0) { ShowUsage(); return; }
 
-            switch (tok[0])
-            {
-                case "status":
-                    await ShowStatusAsync();
-                    break;
-                case "list":
-                    await ListLibrarySeedsAsync();
-                    break;
-                case "load" when tok.Length >= 2:
-                    await LoadSeedAsync(tok[1]);
-                    break;
-                case "save" when tok.Length >= 2:
-                    await SaveSeedAsync(tok[1]);
-                    break;
-                case "reload":
-                    await ReloadSeedsAsync();
-                    break;
-                default:
-                    ShowUsage();
-                    break;
-            }
-        }
-        catch (Exception ex)
+        switch (tok[0])
         {
-            _writer.WriteLine("Error: " + OperatorMessage.For(ex));
+            case "status":
+                await ShowStatusAsync();
+                break;
+            case "list":
+                await ListLibrarySeedsAsync();
+                break;
+            case "load" when tok.Length >= 2:
+                await LoadSeedAsync(tok[1]);
+                break;
+            case "save" when tok.Length >= 2:
+                await SaveSeedAsync(tok[1]);
+                break;
+            case "reload":
+                await ReloadSeedsAsync();
+                break;
+            default:
+                ShowUsage();
+                break;
         }
     }
 

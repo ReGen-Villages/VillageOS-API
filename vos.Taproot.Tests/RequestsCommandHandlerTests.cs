@@ -19,7 +19,8 @@ public class RequestsCommandHandlerTests
     private readonly Mock<MyceliumClient> _myceliumMock = new("https://localhost:7243") { CallBase = false };
     private readonly StringWriter _writer = new();
 
-    private Task Execute(string arg) => new RequestsCommandHandler(arg, _writer, _myceliumMock.Object).ExecuteAsync();
+    private Task Execute(string arg) =>
+        CommandHandler.RunAsync(new RequestsCommandHandler(arg, _writer, _myceliumMock.Object).ExecuteAsync, _writer);
 
     private static string Entry(Guid id, int status = 200, long durationMilliseconds = 12, string? caller = null, Guid? subject = null) =>
         $$"""

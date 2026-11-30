@@ -29,20 +29,13 @@ public class RenameCommandHandler
         var newName = trimmed[(space + 1)..].Trim();
         if (string.IsNullOrWhiteSpace(newName)) { ShowUsage(); return; }
 
-        try
-        {
-            var thing = await _resolver.ResolveThingAsync(target);
-            if (!thing.IsSuccess) { _writer.WriteLine($"Error: {thing.ErrorMessage}"); return; }
+        var thing = await _resolver.ResolveThingAsync(target);
+        if (!thing.IsSuccess) { _writer.WriteLine($"Error: {thing.ErrorMessage}"); return; }
 
-            if (await _mycelium.RenameThingAsync(thing.Id, newName))
-                _writer.WriteLine($"Renamed {target} to {newName}.");
-            else
-                _writer.WriteLine($"Error: '{target}' was not found.");
-        }
-        catch (Exception ex)
-        {
-            _writer.WriteLine($"Error: {OperatorMessage.For(ex)}");
-        }
+        if (await _mycelium.RenameThingAsync(thing.Id, newName))
+            _writer.WriteLine($"Renamed {target} to {newName}.");
+        else
+            _writer.WriteLine($"Error: '{target}' was not found.");
     }
 
     private void ShowUsage()

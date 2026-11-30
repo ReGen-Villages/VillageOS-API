@@ -23,14 +23,7 @@ public class SnapshotsCommandHandler
             return;
         }
 
-        try
-        {
-            await ShowResolutionMetricsAsync();
-        }
-        catch (Exception ex)
-        {
-            _writer.WriteLine("Error: " + OperatorMessage.For(ex));
-        }
+        await ShowResolutionMetricsAsync();
     }
 
     private async Task ShowResolutionMetricsAsync()

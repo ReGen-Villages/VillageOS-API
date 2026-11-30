@@ -13,7 +13,8 @@ public class RenameCommandHandlerTests
 
     private static readonly Guid ThingId = Guid.NewGuid();
 
-    private Task Execute(string arg) => new RenameCommandHandler(arg, _writer, _mycelium.Object).ExecuteAsync();
+    private Task Execute(string arg) =>
+        CommandHandler.RunAsync(new RenameCommandHandler(arg, _writer, _mycelium.Object).ExecuteAsync, _writer);
 
     [Fact]
     public async Task Rename_by_id_calls_the_broker_and_reports_success()

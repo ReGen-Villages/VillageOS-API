@@ -9,40 +9,33 @@ namespace vos.Taproot
 
         public async Task ExecuteAsync()
         {
-            try
+            var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (tok.Length == 0)
             {
-                var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                if (tok.Length == 0)
-                {
-                    ShowUsage();
-                    return;
-                }
-
-                var cmd = tok[0];
-                var args = tok.Skip(1).ToArray();
-
-                switch (cmd)
-                {
-                    case "thing":
-                        await CreateThingAsync(args);
-                        break;
-                    case "property":
-                        await CreatePropertyAsync(args);
-                        break;
-                    case "relation":
-                        await CreateRelationAsync(args);
-                        break;
-                    case "rel-property":
-                        await CreateRelPropertyAsync(args);
-                        break;
-                    default:
-                        ShowUsage();
-                        break;
-                }
+                ShowUsage();
+                return;
             }
-            catch (Exception ex)
+
+            var cmd = tok[0];
+            var args = tok.Skip(1).ToArray();
+
+            switch (cmd)
             {
-                _writer.WriteLine("Error: " + OperatorMessage.For(ex));
+                case "thing":
+                    await CreateThingAsync(args);
+                    break;
+                case "property":
+                    await CreatePropertyAsync(args);
+                    break;
+                case "relation":
+                    await CreateRelationAsync(args);
+                    break;
+                case "rel-property":
+                    await CreateRelPropertyAsync(args);
+                    break;
+                default:
+                    ShowUsage();
+                    break;
             }
         }
 

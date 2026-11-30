@@ -20,7 +20,7 @@ public class ListCommandHandlerTests
     private async Task ExecuteHandler(string arg)
     {
         var handler = new ListCommandHandler(arg, _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
     }
 
     private void SetupEffective(string effectiveJson) =>
@@ -97,7 +97,7 @@ public class ListCommandHandlerTests
         var handler = new ListCommandHandler(
             "things --type=Sprnig", _writer, new MyceliumClient("https://localhost:7243", "test-api-key", platform));
 
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
 
         return _writer.ToString();
     }

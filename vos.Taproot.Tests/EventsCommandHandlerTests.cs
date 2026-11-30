@@ -12,7 +12,7 @@ public class EventsCommandHandlerTests
     private static readonly DateTime Noon = new(2026, 9, 20, 12, 0, 0);
 
     private Task Execute(string arg) =>
-        new EventsCommandHandler(arg, _writer, _myceliumMock.Object, () => Noon).ExecuteAsync();
+        CommandHandler.RunAsync(new EventsCommandHandler(arg, _writer, _myceliumMock.Object, () => Noon).ExecuteAsync, _writer);
 
     [Fact]
     public async Task Execute_WithoutWatch_ShowsUsage()

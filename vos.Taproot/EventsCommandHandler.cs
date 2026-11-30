@@ -41,11 +41,6 @@ public class EventsCommandHandler
         catch (OperationCanceledException) when (window.IsCancellationRequested)
         {
         }
-        catch (Exception ex)
-        {
-            _writer.WriteLine("Error: " + OperatorMessage.For(ex));
-            return;
-        }
 
         _writer.WriteLine(received == 0
             ? $"Nothing happened in {seconds} s."

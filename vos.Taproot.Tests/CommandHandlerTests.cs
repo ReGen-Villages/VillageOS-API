@@ -377,7 +377,7 @@ public class CommandHandlerTests
         await CreateHandler(new StringReader("list things\nhelp\nexit\n"), new StringWriter()).RunAsync();
 
         Assert.Equal(
-            [("sign-in", null, null), ("action", "list things", null), ("sign-out", null, null)],
+            [("sign-in", null, null), ("action", "list things", true), ("sign-out", null, null)],
             reports);
     }
 

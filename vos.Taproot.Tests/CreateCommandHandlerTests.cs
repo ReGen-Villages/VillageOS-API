@@ -181,7 +181,7 @@ public class CreateCommandHandlerTests
             .ThrowsAsync(new HttpRequestException("400 Bad Request: {\"error\":\"Invalid type specified.\"}"));
 
         var handler = new CreateCommandHandler($"property {thingId} trees banana 120", _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
 
         Assert.Contains("Error:", _writer.ToString());
         Assert.Contains("Invalid type specified", _writer.ToString());

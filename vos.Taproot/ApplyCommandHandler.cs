@@ -27,22 +27,15 @@ public class ApplyCommandHandler
             return;
         }
 
-        try
+        if (!File.Exists(filePath))
         {
-            if (!File.Exists(filePath))
-            {
-                _writer.WriteLine($"Error: File not found: {filePath}");
-                return;
-            }
+            _writer.WriteLine($"Error: File not found: {filePath}");
+            return;
+        }
 
-            var fragmentJson = await File.ReadAllTextAsync(filePath);
-            var result = await _mycelium.ApplyFragmentAsync(fragmentJson);
-            _writer.WriteLine(FormatCounts(result, filePath));
-        }
-        catch (Exception ex)
-        {
-            _writer.WriteLine($"Error: {OperatorMessage.For(ex)}");
-        }
+        var fragmentJson = await File.ReadAllTextAsync(filePath);
+        var result = await _mycelium.ApplyFragmentAsync(fragmentJson);
+        _writer.WriteLine(FormatCounts(result, filePath));
     }
 
     private static string FormatCounts(JsonElement result, string filePath)

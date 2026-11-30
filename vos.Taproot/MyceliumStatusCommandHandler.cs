@@ -17,27 +17,20 @@ public class MyceliumStatusCommandHandler
 
     public async Task ExecuteAsync()
     {
-        try
-        {
-            var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (tok.Length == 0) { ShowUsage(); return; }
+        var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (tok.Length == 0) { ShowUsage(); return; }
 
-            switch (tok[0])
-            {
-                case "status":
-                    await ShowSeedStatusAsync();
-                    break;
-                case "endpoints":
-                    await ListEndpointsAsync();
-                    break;
-                default:
-                    ShowUsage();
-                    break;
-            }
-        }
-        catch (Exception ex)
+        switch (tok[0])
         {
-            _writer.WriteLine("Error: " + OperatorMessage.For(ex));
+            case "status":
+                await ShowSeedStatusAsync();
+                break;
+            case "endpoints":
+                await ListEndpointsAsync();
+                break;
+            default:
+                ShowUsage();
+                break;
         }
     }
 

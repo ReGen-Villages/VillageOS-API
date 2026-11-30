@@ -25,14 +25,7 @@ public class PlantCommandHandler
             return;
         }
 
-        try
-        {
-            await PlantSeedAsync(filePath, mode, ringBufferSize, sampleRate, sampleSeconds);
-        }
-        catch (Exception ex)
-        {
-            _writer.WriteLine($"Error: {OperatorMessage.For(ex)}");
-        }
+        await PlantSeedAsync(filePath, mode, ringBufferSize, sampleRate, sampleSeconds);
     }
 
     private async Task PlantSeedAsync(string filePath, string? mode, int? ringBufferSize, int? sampleRate, int? sampleSeconds)

@@ -13,7 +13,8 @@ public class LogsCommandHandlerTests
     private readonly Mock<MyceliumClient> _myceliumMock = new("https://localhost:7243") { CallBase = false };
     private readonly StringWriter _writer = new();
 
-    private Task Execute(string arg) => new LogsCommandHandler(arg, _writer, _myceliumMock.Object).ExecuteAsync();
+    private Task Execute(string arg) =>
+        CommandHandler.RunAsync(new LogsCommandHandler(arg, _writer, _myceliumMock.Object).ExecuteAsync, _writer);
 
     [Fact]
     public async Task Execute_NoSubcommand_ShowsUsage()

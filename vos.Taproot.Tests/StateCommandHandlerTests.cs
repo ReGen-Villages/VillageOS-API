@@ -19,7 +19,7 @@ public class StateCommandHandlerTests
     private async Task ExecuteHandler(string arg)
     {
         var handler = new StateCommandHandler(arg, _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
     }
 
     [Fact]

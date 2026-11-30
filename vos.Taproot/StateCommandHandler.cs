@@ -42,17 +42,10 @@ public class StateCommandHandler
 
     private async Task ExecuteSubcommandAsync(string subcommand, string[] args)
     {
-        try
-        {
-            if (_commandHandlers.TryGetValue(subcommand, out var handler))
-                await handler(args);
-            else
-                await HandleGetAsync(new[] { subcommand }.Concat(args).ToArray());
-        }
-        catch (Exception ex)
-        {
-            _writer.WriteLine($"Error: {OperatorMessage.For(ex)}");
-        }
+        if (_commandHandlers.TryGetValue(subcommand, out var handler))
+            await handler(args);
+        else
+            await HandleGetAsync(new[] { subcommand }.Concat(args).ToArray());
     }
 
     private async Task HandleGetAsync(string[] args)

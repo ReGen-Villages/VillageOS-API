@@ -45,10 +45,6 @@ public class RetryCommandHandler
             _writer.WriteLine("This account may not change the model, so the call was not retried.");
             _writer.WriteLine("The broker answered: " + OperatorMessage.For(refused));
         }
-        catch (Exception ex)
-        {
-            _writer.WriteLine("Error: " + OperatorMessage.For(ex));
-        }
     }
 
     private void ShowUsage()

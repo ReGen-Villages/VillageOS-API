@@ -18,7 +18,7 @@ public class FileSystemCommandHandlerTests
     private async Task ExecuteHandler(string cmd, string arg)
     {
         var handler = new FileSystemCommandHandler(cmd, arg, _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
     }
 
     [Fact]

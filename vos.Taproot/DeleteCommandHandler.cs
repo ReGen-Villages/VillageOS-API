@@ -9,46 +9,39 @@ namespace vos.Taproot
 
         public async Task ExecuteAsync()
         {
-            try
+            var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+            if (tok.Length == 0)
             {
-                var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-
-                if (tok.Length == 0)
-                {
-                    ShowUsage();
-                    return;
-                }
-
-                var cmd = tok[0];
-                tok = tok.Skip(1).ToArray();
-
-                switch (cmd)
-                {
-                    case "thing":
-                        await DeleteThingAsync(tok);
-                        break;
-
-                    case "relationship":
-                    case "relation":
-                        await DeleteRelationshipAsync(tok);
-                        break;
-
-                    case "property":
-                        await DeletePropertyAsync(tok);
-                        break;
-
-                    case "rel-property":
-                        await DeleteRelPropertyAsync(tok);
-                        break;
-
-                    default:
-                        ShowUsage();
-                        break;
-                }
+                ShowUsage();
+                return;
             }
-            catch (Exception ex)
+
+            var cmd = tok[0];
+            tok = tok.Skip(1).ToArray();
+
+            switch (cmd)
             {
-                _writer.WriteLine("Error: " + OperatorMessage.For(ex));
+                case "thing":
+                    await DeleteThingAsync(tok);
+                    break;
+
+                case "relationship":
+                case "relation":
+                    await DeleteRelationshipAsync(tok);
+                    break;
+
+                case "property":
+                    await DeletePropertyAsync(tok);
+                    break;
+
+                case "rel-property":
+                    await DeleteRelPropertyAsync(tok);
+                    break;
+
+                default:
+                    ShowUsage();
+                    break;
             }
         }
 

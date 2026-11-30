@@ -25,24 +25,17 @@ public class CallCommandHandler : CommandHandlerWithOutputOptions
             return;
         }
 
-        try
+        switch (parts[0].ToLowerInvariant())
         {
-            switch (parts[0].ToLowerInvariant())
-            {
-                case "endpoint":
-                    CommandParser.WriteJsonOrText(_writer, await _mycelium.PostToEndpointAsync(parts[1], body));
-                    break;
-                case "service":
-                    await RequestServiceAsync(parts[1], body);
-                    break;
-                default:
-                    ShowUsage();
-                    break;
-            }
-        }
-        catch (Exception ex)
-        {
-            _writer.WriteLine("Error: " + OperatorMessage.For(ex));
+            case "endpoint":
+                CommandParser.WriteJsonOrText(_writer, await _mycelium.PostToEndpointAsync(parts[1], body));
+                break;
+            case "service":
+                await RequestServiceAsync(parts[1], body);
+                break;
+            default:
+                ShowUsage();
+                break;
         }
     }
 

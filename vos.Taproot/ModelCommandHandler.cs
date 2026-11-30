@@ -17,27 +17,20 @@ public class ModelCommandHandler
 
     public async Task ExecuteAsync()
     {
-        try
-        {
-            var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (tok.Length == 0) { ShowUsage(); return; }
+        var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (tok.Length == 0) { ShowUsage(); return; }
 
-            switch (tok[0])
-            {
-                case "list":
-                    await ListModelsAsync();
-                    break;
-                case "switch" when tok.Length >= 2:
-                    await SwitchModelAsync(tok[1]);
-                    break;
-                default:
-                    ShowUsage();
-                    break;
-            }
-        }
-        catch (Exception ex)
+        switch (tok[0])
         {
-            _writer.WriteLine("Error: " + OperatorMessage.For(ex));
+            case "list":
+                await ListModelsAsync();
+                break;
+            case "switch" when tok.Length >= 2:
+                await SwitchModelAsync(tok[1]);
+                break;
+            default:
+                ShowUsage();
+                break;
         }
     }
 

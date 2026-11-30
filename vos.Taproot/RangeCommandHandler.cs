@@ -33,14 +33,7 @@ public class RangeCommandHandler
 
     public async Task ExecuteAsync()
     {
-        try
-        {
-            await Subcommands.RunAsync(_arg, _commandHandlers, ShowHelp);
-        }
-        catch (Exception ex)
-        {
-            _writer.WriteLine($"Error: {OperatorMessage.For(ex)}");
-        }
+        await Subcommands.RunAsync(_arg, _commandHandlers, ShowHelp);
     }
 
     private async Task HandleCreateAsync(string[] args)

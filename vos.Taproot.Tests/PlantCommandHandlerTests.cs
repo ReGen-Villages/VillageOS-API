@@ -21,7 +21,7 @@ public class PlantCommandHandlerTests : IDisposable
     private async Task ExecuteHandler(string arg)
     {
         var handler = new PlantCommandHandler(arg, _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
     }
 
     private string CreateSeedFile(string name, string content)
