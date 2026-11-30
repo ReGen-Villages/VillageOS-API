@@ -75,17 +75,17 @@ public class SeedCommandHandlerTests
     }
 
     [Fact]
-    public async Task List_WithSeeds_PrintsName()
+    public async Task List_PrintsEachSeedsNameAndSizeFromTheBrokersAnswer()
     {
-        _myceliumMock.Setup(b => b.ListLibrarySeedsAsync())
-            .ReturnsAsync(Parse("[{\"Name\":\"forest\"},{\"Name\":\"village\"}]"));
+        _myceliumMock.Setup(b => b.ListLibrarySeedsAsync()).ReturnsAsync(Parse(
+            "[{\"name\":\"MarthasVineyard.seed.json\",\"sizeMb\":12.3},{\"name\":\"Submissions.seed.json\",\"sizeMb\":0.4}]"));
 
         await ExecuteHandler("list");
 
-        var output = _writer.ToString();
-        Assert.Contains("Library seeds:", output);
-        Assert.Contains("forest", output);
-        Assert.Contains("village", output);
+        var lines = _writer.ToString().Split(Environment.NewLine);
+        Assert.Contains("Library seeds:", lines);
+        Assert.Contains("  MarthasVineyard.seed.json (12.3 MB)", lines);
+        Assert.Contains("  Submissions.seed.json (0.4 MB)", lines);
     }
 
     [Fact]
