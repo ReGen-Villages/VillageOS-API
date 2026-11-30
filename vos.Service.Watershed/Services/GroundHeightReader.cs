@@ -60,7 +60,7 @@ public sealed class GroundHeightReader : MyceliumClientBase
         Longer(calls * _lastCallTook, StartAfter(calls, budgets));
 
     private static TimeSpan StartAfter(int callsBefore, IReadOnlyList<ProviderBudget> budgets) =>
-        budgets.Select(budget => callsBefore / budget.RequestCount * budget.Window).DefaultIfEmpty(TimeSpan.Zero).Max();
+        budgets.Select(budget => callsBefore / budget.RequestCount * budget.WindowWithMargin).DefaultIfEmpty(TimeSpan.Zero).Max();
 
     private static TimeSpan Longer(TimeSpan first, TimeSpan second) => first > second ? first : second;
 

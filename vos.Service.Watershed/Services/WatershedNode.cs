@@ -38,6 +38,7 @@ public sealed class WatershedNode : DagNodeService
 
     private static readonly TimeSpan BrokerWait = TimeSpan.FromSeconds(30);
 
+    private const string ModelClockReadPart = "the model clock read";
     private const string ModelReadPart = "the model read";
     private const string HeightCallsPart = "the height calls";
     private const string LandCoverReadPart = "the land cover read";
@@ -76,6 +77,8 @@ public sealed class WatershedNode : DagNodeService
         var times = new GroundStepTimes(_clock);
         try
         {
+            var now = await times.TimeAsync(ModelClockReadPart, () => ReadModelTimeAsync(cancellationToken))
+                      ?? throw new FailureCanBeTriedAgainException("The model's clock could not be read, so the ground is worked out later.");
             var ground = GroundReading.Read(
                 await times.TimeAsync(ModelReadPart, () => ReadAsync(GroundReading.Selector(studyId), cancellationToken)), studyId);
             if (ground.Border is { } border)
@@ -90,7 +93,7 @@ public sealed class WatershedNode : DagNodeService
                     await ReadBackAsync(written, times, cancellationToken);
             }
 
-            await StampAsync(ground.Study, times, cancellationToken);
+            await StampAsync(ground.Study, now, times, cancellationToken);
             return NodeResult.Ok(new Dictionary<string, object?> { [SubjectPort] = subject });
         }
         finally
@@ -293,11 +296,8 @@ public sealed class WatershedNode : DagNodeService
         }
     }
 
-    private async Task StampAsync(SnapshotThing study, GroundStepTimes times, CancellationToken cancellationToken)
+    private async Task StampAsync(SnapshotThing study, ModelTimeReading now, GroundStepTimes times, CancellationToken cancellationToken)
     {
-        var now = await times.TimeAsync(StampPart, () => ReadModelTimeAsync(cancellationToken))
-                  ?? throw new FailureCanBeTriedAgainException("The model's clock could not be read, so the ground is stamped later.");
-
         var fragment = new
         {
             Name = $"{study.Name ?? study.Id.ToString()} ground worked out",
