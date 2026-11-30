@@ -55,7 +55,7 @@ public static class DagNodeHost
                 provider.GetRequiredService<IHttpClientFactory>(),
                 provider.GetRequiredService<ILogger<TNode>>(),
                 myceliumUrl, launchToken, apiKey));
-            builder.Services.AddMyceliumRegistration(serviceName, launchSettings.Port);
+            builder.Services.AddMyceliumRegistration(serviceName, launchSettings);
 
             var passedOnRequestLimit = new PassedOnRequestLimit(launchSettings.PassedOnRequestLimit, TimeProvider.System);
 

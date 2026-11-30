@@ -9,6 +9,13 @@ public enum RegistrationOutcome
     Refused,
 }
 
+public enum RegistrationStanding
+{
+    Held,
+    Gone,
+    Unknown,
+}
+
 public readonly record struct RegistrationAnswer(RegistrationOutcome Outcome, TimeSpan? RetryAfter = null, string? Why = null)
 {
     public static readonly RegistrationAnswer Accepted = new(RegistrationOutcome.Accepted);

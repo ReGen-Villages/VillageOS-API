@@ -45,7 +45,7 @@ builder.Services.AddSingleton(sp =>
         "Echo",
         myceliumUrl,
         launchToken, apiKey: apiKey));
-builder.Services.AddMyceliumRegistration("Echo", servicePort);
+builder.Services.AddMyceliumRegistration("Echo", launchSettings);
 
 builder.Services.AddSingleton(sp =>
     new EchoNode(
