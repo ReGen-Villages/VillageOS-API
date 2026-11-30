@@ -394,6 +394,48 @@ public class CommandHandlerTests
     }
 
     [Fact]
+    public async Task Bug8569_AHandlerCommandThatThrows_IsReportedFailedAndPrintsOneErrorLine()
+    {
+        _myceliumMock.Setup(b => b.GetTokenAsync()).ReturnsAsync("test-token");
+        _myceliumMock.Setup(b => b.CreateThingAsync("Pump", false))
+            .ThrowsAsync(new InvalidOperationException("the name is taken"));
+        var reports = RecordReports();
+        var writer = new StringWriter();
+
+        await CreateHandler(new StringReader("create thing Pump\nexit\n"), writer).RunAsync();
+
+        Assert.Contains(("action", "create thing Pump", false), reports);
+        Assert.Single(writer.ToString().Split('\n'), line => line.Contains("Error:"));
+        Assert.Contains("Error: " + OperatorMessage.For(new InvalidOperationException("the name is taken")), writer.ToString());
+    }
+
+    [Fact]
+    public async Task Bug8569_ACommandThatReturns_IsReportedSucceeded()
+    {
+        _myceliumMock.Setup(b => b.GetTokenAsync()).ReturnsAsync("test-token");
+        _myceliumMock.Setup(b => b.GetAllThingsAsync()).ReturnsAsync(JsonDocument.Parse("[]").RootElement);
+        var reports = RecordReports();
+
+        await CreateHandler(new StringReader("list things\nexit\n"), new StringWriter()).RunAsync();
+
+        Assert.Contains(("action", "list things", true), reports);
+    }
+
+    [Fact]
+    public async Task Bug8569_ACommandToABrokerThatCannotBeReached_PrintsErrorAndTheReason()
+    {
+        var unreachable = new HttpRequestException("Connection refused");
+        _myceliumMock.Setup(b => b.GetTokenAsync()).ReturnsAsync("test-token");
+        _myceliumMock.Setup(b => b.ClearModelAsync()).ThrowsAsync(unreachable);
+        var writer = new StringWriter();
+
+        await CreateHandler(new StringReader("clear model\nexit\n"), writer).RunAsync();
+
+        Assert.Contains("Error: " + OperatorMessage.For(unreachable), writer.ToString());
+        Assert.DoesNotContain("Error communicating with Mycelium", writer.ToString());
+    }
+
+    [Fact]
     public async Task RunAsync_ACommandCarryingASecretIsReportedMasked()
     {
         _myceliumMock.Setup(b => b.GetTokenAsync()).ReturnsAsync("test-token");
