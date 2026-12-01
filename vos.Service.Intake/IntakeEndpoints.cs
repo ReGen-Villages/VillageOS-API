@@ -467,7 +467,7 @@ internal static class IntakeEndpoints
             }
             if (question.ValueKind != JsonValueKind.Object)
                 return Refused(context, "the question was not a JSON object",
-                    Results.BadRequest(new Refusal(RefusalCode.ReductionMalformed, "The body is the history reduction's request: 'property', 'windowSeconds' and 'steps'.")));
+                    Results.BadRequest(new Refusal(RefusalCode.ReductionMalformed, "The body is the history reduction's request: 'property', 'windowSeconds' or 'calendarYears', and 'steps'.")));
 
             try
             {
