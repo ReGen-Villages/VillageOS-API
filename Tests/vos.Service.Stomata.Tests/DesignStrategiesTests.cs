@@ -26,25 +26,117 @@ public class DesignStrategiesTests
     [Fact]
     public void Each_vote_is_worked_at_the_sites_air_pressure()
     {
-        var comfort = new PressureRecordingComfort();
+        var comfort = new RecordingComfort();
         var highSite = new DesignStrategies(comfort, StatedComfort.Assumptions with { PressureKilopascals = 79.5 });
 
         highSite.IsInAZone(25.0, 40.0, StatedComfort.Assumptions.AirMovementMetresPerSecond);
 
-        comfort.Pressures.Should().NotBeEmpty().And.OnlyContain(pressure => pressure == 79.5);
+        comfort.Asked.Should().NotBeEmpty().And.OnlyContain(asked => asked.PressureKilopascals == 79.5);
     }
 
-    private sealed class PressureRecordingComfort : IThermalComfort
+    private sealed class RecordingComfort : IThermalComfort
     {
-        public List<double> Pressures { get; } = [];
+        public List<(double RelativeHumidityPercent, double ClothingClo, double AirSpeedMetresPerSecond, double PressureKilopascals)> Asked { get; } = [];
 
         public double PredictedMeanVote(
             double airCelsius, double relativeHumidityPercent, double clothingClo, double airSpeedMetresPerSecond, double metabolicRateMet,
             double pressureKilopascals)
         {
-            Pressures.Add(pressureKilopascals);
+            Asked.Add((relativeHumidityPercent, clothingClo, airSpeedMetresPerSecond, pressureKilopascals));
             return 0;
         }
+    }
+
+    [Theory]
+    [InlineData(0.5, 24.0, 28.0)]
+    [InlineData(1.0, 20.0, 24.0)]
+    public void A_clothing_levels_zone_runs_from_a_vote_of_minus_a_half_to_plus_a_half(double clothingClo, double coolEdge, double warmEdge)
+    {
+        var (cool, warm) = _strategies.ClothingZoneAt(clothingClo, 50.0);
+
+        cool.Should().BeApproximately(coolEdge, 0.001);
+        warm.Should().BeApproximately(warmEdge, 0.001);
+    }
+
+    [Fact]
+    public void A_clothing_levels_zone_is_worked_in_still_air_at_the_relative_humidity_asked_for()
+    {
+        var comfort = new RecordingComfort();
+
+        new DesignStrategies(comfort, StatedComfort.Assumptions).ClothingZoneAt(0.5, 35.0);
+
+        comfort.Asked.Should().NotBeEmpty().And.OnlyContain(asked =>
+            asked.RelativeHumidityPercent == 35.0 && asked.ClothingClo == 0.5
+            && asked.AirSpeedMetresPerSecond == StatedComfort.Assumptions.StillAirMetresPerSecond);
+    }
+
+    [Theory]
+    [InlineData(0.5, 23.8801, 26.9015)]
+    [InlineData(1.0, 20.3338, 24.4595)]
+    public void At_the_default_assumptions_and_half_humidity_each_limit_is_where_the_standards_vote_is_a_half_either_way(
+        double clothingClo, double lower, double upper)
+    {
+        var (cool, warm) = Standard(StatedComfort.Assumptions).ClothingZoneAt(clothingClo, 50.0);
+
+        cool.Should().BeApproximately(lower, 0.005);
+        warm.Should().BeApproximately(upper, 0.005);
+        FangersVote(cool, clothingClo).Should().BeApproximately(-0.5, 0.1);
+        FangersVote(warm, clothingClo).Should().BeApproximately(0.5, 0.1);
+    }
+
+    private static double FangersVote(double airCelsius, double clothingClo) => StandardComfort.FangerPredictedMeanVote(
+        airCelsius, airCelsius, 50.0, StatedComfort.Assumptions.StillAirMetresPerSecond, StatedComfort.Assumptions.MetabolicRateMet, clothingClo);
+
+    [Theory]
+    [InlineData("clothing")]
+    [InlineData("activity")]
+    [InlineData("still air")]
+    [InlineData("humidity")]
+    public void A_changed_clothing_level_activity_still_air_speed_or_humidity_moves_the_limits(string changed)
+    {
+        var assumed = StatedComfort.Assumptions;
+        var (cool, warm) = Standard(assumed).ClothingZoneAt(assumed.SummerClothingClo, 50.0);
+
+        var (movedCool, movedWarm) = changed switch
+        {
+            "clothing" => Standard(assumed).ClothingZoneAt(0.6, 50.0),
+            "activity" => Standard(assumed with { MetabolicRateMet = 1.3 }).ClothingZoneAt(assumed.SummerClothingClo, 50.0),
+            "still air" => Standard(assumed with { StillAirMetresPerSecond = 0.15 }).ClothingZoneAt(assumed.SummerClothingClo, 50.0),
+            _ => Standard(assumed).ClothingZoneAt(assumed.SummerClothingClo, 30.0),
+        };
+
+        Math.Abs(movedCool - cool).Should().BeGreaterThan(0.05);
+        Math.Abs(movedWarm - warm).Should().BeGreaterThan(0.05);
+    }
+
+    private static DesignStrategies Standard(ComfortAssumptions assumptions) => new(new StandardComfort(), assumptions);
+
+    [Theory]
+    [InlineData(25.0, 40.0, true, false)]   // 7.9 g/kg, above the winter zone's 24 °C
+    [InlineData(22.0, 40.0, false, true)]   // below the summer zone's 24 °C
+    [InlineData(24.0, 40.0, true, true)]    // the edge the two zones share
+    [InlineData(25.0, 90.0, false, false)]  // the summer zone's temperature at 17.9 g/kg
+    [InlineData(30.0, 30.0, false, false)]  // above both zones
+    public void An_hour_is_comfortable_in_a_clothing_level_inside_its_still_air_zone_and_the_humidity_limit(
+        double airCelsius, double relativeHumidityPercent, bool inSummerClothing, bool inWinterClothing)
+    {
+        var assumed = StatedComfort.Assumptions;
+        var humidityRatio = Psychrometrics.HumidityRatioAtPressureGramsPerKilogram(airCelsius, relativeHumidityPercent, assumed.PressureKilopascals);
+
+        _strategies.IsComfortableIn(assumed.SummerClothingClo, airCelsius, relativeHumidityPercent, humidityRatio).Should().Be(inSummerClothing);
+        _strategies.IsComfortableIn(assumed.WinterClothingClo, airCelsius, relativeHumidityPercent, humidityRatio).Should().Be(inWinterClothing);
+    }
+
+    [Theory]
+    [InlineData(20.0)]
+    [InlineData(60.0)]
+    [InlineData(100.0)]
+    public void The_temperature_at_the_humidity_limit_is_where_air_at_that_relative_humidity_holds_exactly_the_limit(double relativeHumidityPercent)
+    {
+        var celsius = _strategies.TemperatureAtTheHumidityLimit(relativeHumidityPercent);
+
+        Psychrometrics.HumidityRatioAtPressureGramsPerKilogram(celsius, relativeHumidityPercent, StatedComfort.Assumptions.PressureKilopascals)
+            .Should().BeApproximately(StatedComfort.Assumptions.HumidityRatioLimitGramsPerKilogram, 0.0001);
     }
 
     // At 1.6 met the summer zones are five degrees cooler: 19–23 °C in still air and 22–26 °C at 1 m/s.

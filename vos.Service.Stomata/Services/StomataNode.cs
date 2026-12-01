@@ -43,6 +43,15 @@ public sealed class StomataNode : DagNodeService
     public const string ComfortWithAirMovementOutline = "comfortZoneWithAirMovementOutline";
     public const string DirectEvaporativeCoolingOutline = "directEvaporativeCoolingOutline";
     public const string TwoStageEvaporativeCoolingOutline = "twoStageEvaporativeCoolingOutline";
+    public const string ComfortInSummerClothingOutline = "comfortZoneInSummerClothingOutline";
+    public const string ComfortInWinterClothingOutline = "comfortZoneInWinterClothingOutline";
+    public const string ComfortBandRelativeHumidity = "comfortBandRelativeHumidityPercent";
+    public const string SummerComfortLower = "summerComfortLowerCelsius";
+    public const string SummerComfortUpper = "summerComfortUpperCelsius";
+    public const string WinterComfortLower = "winterComfortLowerCelsius";
+    public const string WinterComfortUpper = "winterComfortUpperCelsius";
+    public const string ComfortableInSummerClothingReading = "comfortableInSummerClothingHours";
+    public const string ComfortableInWinterClothingReading = "comfortableInWinterClothingHours";
 
     public static readonly IReadOnlyList<string> ComfortInputs =
     [
@@ -52,7 +61,10 @@ public sealed class StomataNode : DagNodeService
     public static readonly IReadOnlyList<string> Outlines =
     [
         ComfortInStillAirOutline, ComfortWithAirMovementOutline, DirectEvaporativeCoolingOutline, TwoStageEvaporativeCoolingOutline,
+        ComfortInSummerClothingOutline, ComfortInWinterClothingOutline,
     ];
+
+    public static readonly IReadOnlyList<string> ComfortLimits = [SummerComfortLower, SummerComfortUpper, WinterComfortLower, WinterComfortUpper];
 
     private const string ServiceName = "Stomata";
 
@@ -90,12 +102,12 @@ public sealed class StomataNode : DagNodeService
         var study = snapshot.Things.FirstOrDefault(thing => thing.Id == studyId)
             ?? throw new NodeFailedException($"The model holds no study {studyId}, so there is no climate to work out.");
 
-        IReadOnlyDictionary<string, string> outlines = new Dictionary<string, string>();
+        var figures = ComfortFigures.None;
         if (SiteOf(snapshot, studyId) is { } siteId)
         {
             var groups = DesignStrategyGroups.From(snapshot);
             ReportGroupsNotTriedInTheirOwnPlace(groups);
-            (var readings, outlines, var sectorByMonth) = await WorkOutAsync(studyId, siteId, WindRose.From(snapshot), groups, cancellationToken);
+            (var readings, figures, var sectorByMonth) = await WorkOutAsync(studyId, siteId, WindRose.From(snapshot), groups, cancellationToken);
             if (readings.Count > 0)
             {
                 Accept(await DepositReadingsAsync(siteId, readings, cancellationToken), "the hourly readings");
@@ -104,7 +116,7 @@ public sealed class StomataNode : DagNodeService
             if (sectorByMonth is not null) await WriteMonthsAsync(study, snapshot, sectorByMonth, cancellationToken);
         }
 
-        await StampAsync(study, modelNow, outlines, cancellationToken);
+        await StampAsync(study, modelNow, figures, cancellationToken);
         return NodeResult.Ok(new Dictionary<string, object?> { [SubjectPort] = subject });
     }
 
@@ -126,7 +138,7 @@ public sealed class StomataNode : DagNodeService
                 : new NodeFailedException($"The model refused the months' prevailing wind: {answer.Body}");
     }
 
-    private async Task<(List<ObservationSample> Readings, IReadOnlyDictionary<string, string> Outlines, IReadOnlyDictionary<int, Guid>? SectorByMonth)> WorkOutAsync(
+    private async Task<(List<ObservationSample> Readings, ComfortFigures Figures, IReadOnlyDictionary<int, Guid>? SectorByMonth)> WorkOutAsync(
         Guid studyId, Guid siteId, WindRose rose, DesignStrategyGroups groups, CancellationToken cancellationToken)
     {
         var studyInputs = new StudyInputs(await GetAsync(MyceliumRoutes.ThingProperties(studyId), cancellationToken) ?? Empty, ServiceName);
@@ -164,16 +176,25 @@ public sealed class StomataNode : DagNodeService
                 var humidityRatio = Psychrometrics.HumidityRatioGramsPerKilogram(celsius, humidity, metres);
                 readings.Add(new ObservationSample(HumidityRatioReading, humidityRatio, hour.At));
                 observed.Add((celsius, humidityRatio));
-                if (strategies is not null && groups.Of(new HourTests(strategies, celsius, humidity)) is { } group)
-                    readings.Add(new ObservationSample(DesignStrategyGroupReading, group.Id, hour.At));
+                if (strategies is not null)
+                {
+                    if (groups.Of(new HourTests(strategies, celsius, humidity)) is { } group)
+                        readings.Add(new ObservationSample(DesignStrategyGroupReading, group.Id, hour.At));
+                    readings.Add(new ObservationSample(ComfortableInSummerClothingReading,
+                        Mark(strategies.IsComfortableIn(strategies.Assumptions.SummerClothingClo, celsius, humidity, humidityRatio)), hour.At));
+                    readings.Add(new ObservationSample(ComfortableInWinterClothingReading,
+                        Mark(strategies.IsComfortableIn(strategies.Assumptions.WinterClothingClo, celsius, humidity, humidityRatio)), hour.At));
+                }
             }
             if (onHourlyAir[at] is { } hourly)
                 readings.Add(new ObservationSample(WindowsOpenOnHourlyAirReading, hourly, hour.At));
             if (onDailyAir[at] is { } daily)
                 readings.Add(new ObservationSample(WindowsOpenOnDailyAirReading, daily, hour.At));
         }
-        return (readings, strategies is null ? new Dictionary<string, string>() : OutlinesOf(new ZoneOutlines(strategies, observed)),
-            SectorByMonth(hours, rose, studyInputs, siteInputs));
+        var figures = strategies is null
+            ? ComfortFigures.None
+            : new ComfortFigures(OutlinesOf(new ZoneOutlines(strategies, observed)), ComfortLimitsOf(strategies, studyInputs));
+        return (readings, figures, SectorByMonth(hours, rose, studyInputs, siteInputs));
     }
 
     private static IReadOnlyDictionary<int, Guid>? SectorByMonth(
@@ -214,7 +235,32 @@ public sealed class StomataNode : DagNodeService
         [ComfortWithAirMovementOutline] = zones.ComfortWithAirMovement(),
         [DirectEvaporativeCoolingOutline] = zones.DirectEvaporativeCooling(),
         [TwoStageEvaporativeCoolingOutline] = zones.TwoStageEvaporativeCooling(),
+        [ComfortInSummerClothingOutline] = zones.ComfortInSummerClothing(),
+        [ComfortInWinterClothingOutline] = zones.ComfortInWinterClothing(),
     };
+
+    private static Dictionary<string, double> ComfortLimitsOf(DesignStrategies strategies, StudyInputs inputs)
+    {
+        if (inputs.WaitingFor([ComfortBandRelativeHumidity]).Count > 0) return [];
+
+        var declaredHumidity = inputs.Number(ComfortBandRelativeHumidity);
+        var summer = strategies.ClothingZoneAt(strategies.Assumptions.SummerClothingClo, declaredHumidity);
+        var winter = strategies.ClothingZoneAt(strategies.Assumptions.WinterClothingClo, declaredHumidity);
+        return new()
+        {
+            [SummerComfortLower] = summer.CoolCelsius,
+            [SummerComfortUpper] = summer.WarmCelsius,
+            [WinterComfortLower] = winter.CoolCelsius,
+            [WinterComfortUpper] = winter.WarmCelsius,
+        };
+    }
+
+    private static double Mark(bool holds) => holds ? 1.0 : 0.0;
+
+    private sealed record ComfortFigures(IReadOnlyDictionary<string, string> Outlines, IReadOnlyDictionary<string, double> Limits)
+    {
+        public static readonly ComfortFigures None = new(new Dictionary<string, string>(), new Dictionary<string, double>());
+    }
 
     private static ParticulateLimits? LimitsOf(StudyInputs inputs, string ten, string twoAndAHalf) =>
         inputs.WaitingFor([ten, twoAndAHalf]).Count == 0 ? new ParticulateLimits(inputs.Number(ten), inputs.Number(twoAndAHalf)) : null;
@@ -298,13 +344,14 @@ public sealed class StomataNode : DagNodeService
     }
 
     private async Task StampAsync(
-        SnapshotThing study, ModelTimeReading modelNow, IReadOnlyDictionary<string, string> outlines, CancellationToken cancellationToken)
+        SnapshotThing study, ModelTimeReading modelNow, ComfortFigures figures, CancellationToken cancellationToken)
     {
         var properties = new Dictionary<string, object>
         {
             [StampProperty] = new { typeInfo = "vos.DateTime", value = modelNow.Now.UtcDateTime },
         };
-        foreach (var (name, outline) in outlines) properties[name] = new { typeInfo = "vos.GeoJson", value = outline };
+        foreach (var (name, outline) in figures.Outlines) properties[name] = new { typeInfo = "vos.GeoJson", value = outline };
+        foreach (var (name, limit) in figures.Limits) properties[name] = new { typeInfo = "vos.Double", value = limit };
         var fragment = new
         {
             Name = $"{study.Name} climate worked out",

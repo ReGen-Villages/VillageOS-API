@@ -198,6 +198,7 @@ public class StomataNodeTests
             [StomataNode.IndirectEvaporativeStageShare] = StatedComfort.Assumptions.IndirectEvaporativeStageShare,
         };
 
+        public double? ComfortBandRelativeHumidityPercent { get; set; } = 50.0;
         public double? ElevationMetres { get; set; } = 0.0;
         public double? UtcOffsetSeconds { get; set; } = 0.0;
         public double? LeastSteadiness { get; set; } = 0.1;
@@ -239,6 +240,7 @@ public class StomataNodeTests
                     [$"SiteStudy.{StomataNode.LeastHourlyReadingsForADailyMean}"] = new { Value = 18.0 },
                 };
                 foreach (var (name, value) in ComfortInputs) inputs[$"SiteStudy.{name}"] = new { Value = value };
+                if (ComfortBandRelativeHumidityPercent is { } declared) inputs[$"SiteStudy.{StomataNode.ComfortBandRelativeHumidity}"] = new { Value = declared };
                 if (LeastSteadiness is { } leastSteadiness) inputs[$"SiteStudy.{StomataNode.PrevailingWindLeastSteadiness}"] = new { Value = leastSteadiness };
                 return Json(JsonSerializer.Serialize(inputs));
             }
@@ -292,10 +294,11 @@ public class StomataNodeTests
             Logged.Add((logLevel, formatter(state, exception)));
     }
 
-    private static async Task<NodeResponse> WorkOutAsync(Broker broker, string? subject = null, ILogger<StomataNode>? logger = null) =>
+    private static async Task<NodeResponse> WorkOutAsync(
+        Broker broker, string? subject = null, ILogger<StomataNode>? logger = null, IThermalComfort? comfort = null) =>
         await new StomataNode(
                 new PerCallHttpClientFactory(new MockHttpMessageHandler(broker.Answer)), logger ?? NullLogger<StomataNode>.Instance, MyceliumUrl,
-                new StatedComfort(), new LaunchToken("svc-jwt"))
+                comfort ?? new StatedComfort(), new LaunchToken("svc-jwt"))
             .HandleNodeAsync(JsonDocument.Parse(
                 $$$"""{"runId":"{{{Run}}}","nodeId":"{{{Node}}}","params":{},"inputs":{"subject":{{{subject ?? $"\"{Model.Study}\""}}}}}""").RootElement,
                 PassedOnRequestDeadline.None(CancellationToken.None));
@@ -399,12 +402,20 @@ public class StomataNodeTests
     private static readonly string[] EveryHourlyReading =
     [
         StomataNode.WindRoseCellReading, StomataNode.HumidityRatioReading, StomataNode.WindowsOpenOnHourlyAirReading,
-        StomataNode.DesignStrategyGroupReading,
+        StomataNode.DesignStrategyGroupReading, StomataNode.ComfortableInSummerClothingReading, StomataNode.ComfortableInWinterClothingReading,
     ];
 
     [Theory]
-    [InlineData(StomataNode.TemperatureSeries, new[] { StomataNode.HumidityRatioReading, StomataNode.DesignStrategyGroupReading })]
-    [InlineData(StomataNode.RelativeHumiditySeries, new[] { StomataNode.HumidityRatioReading, StomataNode.DesignStrategyGroupReading })]
+    [InlineData(StomataNode.TemperatureSeries, new[]
+    {
+        StomataNode.HumidityRatioReading, StomataNode.DesignStrategyGroupReading, StomataNode.ComfortableInSummerClothingReading,
+        StomataNode.ComfortableInWinterClothingReading,
+    })]
+    [InlineData(StomataNode.RelativeHumiditySeries, new[]
+    {
+        StomataNode.HumidityRatioReading, StomataNode.DesignStrategyGroupReading, StomataNode.ComfortableInSummerClothingReading,
+        StomataNode.ComfortableInWinterClothingReading,
+    })]
     [InlineData(StomataNode.WindSpeedSeries, new[] { StomataNode.WindRoseCellReading })]
     [InlineData(StomataNode.WindDirectionSeries, new[] { StomataNode.WindRoseCellReading })]
     [InlineData(StomataNode.ParticulateMatterTenSeries, new[] { StomataNode.WindowsOpenOnHourlyAirReading })]
@@ -521,6 +532,138 @@ public class StomataNodeTests
     }
 
     public static TheoryData<string> EveryComfortInput() => new(StomataNode.ComfortInputs.ToArray());
+
+    private static readonly string[] ClothingOutlines = [StomataNode.ComfortInSummerClothingOutline, StomataNode.ComfortInWinterClothingOutline];
+
+    private static readonly string[] ClothingReadings = [StomataNode.ComfortableInSummerClothingReading, StomataNode.ComfortableInWinterClothingReading];
+
+    private static double? Limit(Broker broker, string limit) =>
+        StampedProperties(broker).TryGetProperty(limit, out var held) ? held.GetProperty("value").GetDouble() : null;
+
+    private static IEnumerable<double> Marks(Broker broker, string reading) =>
+        broker.DepositedAs(reading).Select(item => item.GetProperty("value").GetDouble());
+
+    [Fact]
+    public async Task The_four_comfort_limits_and_the_two_clothing_outlines_land_with_the_stamp()
+    {
+        var broker = new Broker(new Model());
+
+        await WorkOutAsync(broker);
+
+        Limit(broker, StomataNode.SummerComfortLower).Should().BeApproximately(24.0, 0.001);
+        Limit(broker, StomataNode.SummerComfortUpper).Should().BeApproximately(28.0, 0.001);
+        Limit(broker, StomataNode.WinterComfortLower).Should().BeApproximately(20.0, 0.001);
+        Limit(broker, StomataNode.WinterComfortUpper).Should().BeApproximately(24.0, 0.001);
+        StomataNode.ComfortLimits.Select(limit => StampedProperties(broker).GetProperty(limit).GetProperty("typeInfo").GetString())
+            .Should().OnlyContain(type => type == "vos.Double");
+        var drawn = new ZoneOutlines(StatedComfort.Strategies(), []);
+        Outline(broker, StomataNode.ComfortInSummerClothingOutline).Should().Be(drawn.ComfortInSummerClothing()).And.NotBe(ZoneOutlines.EmptyPolygon);
+        Outline(broker, StomataNode.ComfortInWinterClothingOutline).Should().Be(drawn.ComfortInWinterClothing()).And.NotBe(ZoneOutlines.EmptyPolygon);
+    }
+
+    // Half a vote is two degrees in the stated model, and each ten points of humidity under 50 % adds 0.4 °C to a limit here.
+    private sealed class ComfortThatFeelsHumidity : IThermalComfort
+    {
+        public double PredictedMeanVote(
+            double airCelsius, double relativeHumidityPercent, double clothingClo, double airSpeedMetresPerSecond, double metabolicRateMet,
+            double pressureKilopascals) =>
+            new StatedComfort().PredictedMeanVote(airCelsius, relativeHumidityPercent, clothingClo, airSpeedMetresPerSecond, metabolicRateMet, pressureKilopascals)
+            + (relativeHumidityPercent - 50) / 100;
+    }
+
+    [Fact]
+    public async Task The_limits_are_read_at_the_humidity_the_study_declares()
+    {
+        var broker = new Broker(new Model()) { ComfortBandRelativeHumidityPercent = 30.0 };
+
+        await WorkOutAsync(broker, comfort: new ComfortThatFeelsHumidity());
+
+        Limit(broker, StomataNode.SummerComfortLower).Should().BeApproximately(24.8, 0.001);
+        Limit(broker, StomataNode.SummerComfortUpper).Should().BeApproximately(28.8, 0.001);
+    }
+
+    [Fact]
+    public async Task A_changed_assumption_writes_new_limits_and_a_new_outline_on_the_next_run()
+    {
+        var broker = new Broker(new Model());
+        await WorkOutAsync(broker);
+        var outlineBefore = Outline(broker, StomataNode.ComfortInSummerClothingOutline);
+        broker.Fragments.Clear();
+        broker.ComfortInputs[StomataNode.SummerClothing] = 1.0;
+
+        await WorkOutAsync(broker);
+
+        Limit(broker, StomataNode.SummerComfortLower).Should().BeApproximately(20.0, 0.001);
+        Limit(broker, StomataNode.SummerComfortUpper).Should().BeApproximately(24.0, 0.001);
+        Outline(broker, StomataNode.ComfortInSummerClothingOutline).Should().NotBeNull().And.NotBe(outlineBefore);
+    }
+
+    [Fact]
+    public async Task A_study_that_declares_no_humidity_gets_no_limit_and_still_gets_the_clothing_outlines_and_readings()
+    {
+        var broker = new Broker(new Model()) { ComfortBandRelativeHumidityPercent = null };
+
+        (await WorkOutAsync(broker)).Result.Should().Be(NodeResponse.Succeeded);
+
+        StomataNode.ComfortLimits.Select(limit => Limit(broker, limit)).Should().OnlyContain(limit => limit == null);
+        ClothingOutlines.Select(outline => Outline(broker, outline)).Should().NotContainNulls();
+        ClothingReadings.Select(reading => broker.DepositedAs(reading).Count()).Should().OnlyContain(count => count == 1);
+    }
+
+    [Theory]
+    [MemberData(nameof(EveryComfortInput))]
+    public async Task A_study_missing_a_comfort_input_gets_no_limit_and_no_clothing_reading(string input)
+    {
+        var broker = new Broker(new Model());
+        broker.ComfortInputs.Remove(input);
+
+        (await WorkOutAsync(broker)).Result.Should().Be(NodeResponse.Succeeded);
+
+        StomataNode.ComfortLimits.Select(limit => Limit(broker, limit)).Should().OnlyContain(limit => limit == null);
+        ClothingReadings.SelectMany(broker.DepositedAs).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_site_without_an_elevation_gets_no_limit_and_no_clothing_reading()
+    {
+        var broker = new Broker(new Model()) { ElevationMetres = null };
+
+        await WorkOutAsync(broker);
+
+        StomataNode.ComfortLimits.Select(limit => Limit(broker, limit)).Should().OnlyContain(limit => limit == null);
+        ClothingReadings.SelectMany(broker.DepositedAs).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_site_with_no_history_still_gets_the_limits_and_the_clothing_outlines()
+    {
+        var broker = new Broker(new Model());
+        broker.Series.Clear();
+
+        await WorkOutAsync(broker);
+
+        StomataNode.ComfortLimits.Select(limit => Limit(broker, limit)).Should().NotContainNulls();
+        ClothingOutlines.Select(outline => Outline(broker, outline)).Should().NotContainNulls();
+    }
+
+    [Theory]
+    [InlineData(25.0, 40.0, 1.0, 0.0)]
+    [InlineData(22.0, 40.0, 0.0, 1.0)]
+    [InlineData(24.0, 40.0, 1.0, 1.0)]
+    [InlineData(25.0, 90.0, 0.0, 0.0)]
+    public async Task An_hour_is_marked_comfortable_or_not_in_each_clothing_level_by_its_own_temperature_and_humidity(
+        double airCelsius, double relativeHumidityPercent, double inSummerClothing, double inWinterClothing)
+    {
+        var broker = new Broker(new Model());
+        AnHourOf(broker, airCelsius, relativeHumidityPercent);
+
+        await WorkOutAsync(broker);
+
+        Marks(broker, StomataNode.ComfortableInSummerClothingReading).Should().Equal(inSummerClothing);
+        Marks(broker, StomataNode.ComfortableInWinterClothingReading).Should().Equal(inWinterClothing);
+        ClothingReadings.SelectMany(broker.DepositedAs).Should().OnlyContain(item =>
+            item.GetProperty("objectId").GetGuid() == Model.Site && item.GetProperty("observedAt").GetDateTime() == FirstHour);
+    }
 
     [Fact]
     public async Task The_four_outlines_land_with_the_stamp_and_are_drawn_from_the_studys_inputs_and_the_sites_hours()
