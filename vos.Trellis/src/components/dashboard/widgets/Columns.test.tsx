@@ -135,7 +135,7 @@ describe('the columns chart', () => {
 
     expect(barsOf(container)).toEqual([]);
     expect(container.querySelectorAll('table tbody tr')).toHaveLength(0);
-    expect(screen.getByText('Annual precipitation')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Annual precipitation' })).toBeInTheDocument();
   });
 
   it('names the chart for a reader who cannot see it', () => {

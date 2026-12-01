@@ -111,14 +111,14 @@ describe('the chart parts a page of calendar years, scaled lines and columns ask
     draw({ type: 'columns', title: 'Monthly precipitation', unit: 'mm', value: overTheYear });
 
     expect(screen.queryByText('Widget not drawn')).toBeNull();
-    expect(screen.getByText('Monthly precipitation')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Monthly precipitation' })).toBeInTheDocument();
   });
 
   it('draws a line chart over calendar years with a scaled line beside its unit', () => {
     draw({ type: 'lineSeries', title: 'Wind speed', unit: 'km/h', series: [{ label: 'At ten metres', scale: 3.6, value: overTheYear }] });
 
     expect(screen.queryByText('Widget not drawn')).toBeNull();
-    expect(screen.getByText('Wind speed')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /^Wind speed/ })).toBeInTheDocument();
   });
 
   it('refuses a line chart whose scaled line has no unit beside it, naming the scale', () => {
