@@ -42,6 +42,7 @@ import {
   resolveBinding,
   filterRows,
   asNumber,
+  scaledRows,
   type ResolveContext,
   type Row,
 } from '@tendril-ui/tendril';
@@ -2626,6 +2627,40 @@ describe('history reads the platform reduction over a property series', () => {
     expect(temporalApi.reduce).toHaveBeenCalledTimes(1);
   });
 
+  const overCalendarYears = (calendarYears: number): Binding => ({
+    kind: 'history', property: 'temperature', calendarYears, minimumDaysPerYear: 365,
+    steps: [{ fold: 'day', function: 'Max' }, { fold: 'monthOfYear', function: 'Average' }],
+  });
+
+  it('asks a calendar window as whole years with the days a year needs, and names no trailing window', async () => {
+    await resolveBinding(overCalendarYears(10), siteContext('site1', { [UTC_OFFSET_PROPERTY]: 7200 }));
+
+    const asked = vi.mocked(temporalApi.reduce).mock.calls[0][0];
+    expect(asked).toMatchObject({ thingId: 'site1', property: 'temperature', calendarYears: 10, minimumDaysPerYear: 365, utcOffsetSeconds: 7200 });
+    expect(asked).not.toHaveProperty('windowSeconds');
+  });
+
+  it('names no calendar window on a question over a trailing one', async () => {
+    await resolveBinding(monthlyHigh, siteContext('site1'));
+
+    const asked = vi.mocked(temporalApi.reduce).mock.calls[0][0];
+    expect(asked).not.toHaveProperty('calendarYears');
+    expect(asked).not.toHaveProperty('minimumDaysPerYear');
+  });
+
+  it('asks one calendar question once, and the same question over another count of years again', async () => {
+    const context = siteContext('site1');
+
+    await Promise.all([
+      resolveBinding(overCalendarYears(10), context),
+      resolveBinding(overCalendarYears(10), context),
+      resolveBinding(overCalendarYears(1), context),
+    ]);
+
+    const years = vi.mocked(temporalApi.reduce).mock.calls.map(([asked]) => asked.calendarYears);
+    expect(years.sort()).toEqual([1, 10]);
+  });
+
   // A threshold or a band's bound is the model's — a setpoint the study declares, a bound a class
   // Thing carries — so a step may bind it rather than write the number, and the question the platform
   // is asked carries the number the model holds.
@@ -2728,5 +2763,26 @@ describe('value reads one Thing\'s property as it is held', () => {
 
     expect(await resolveBinding({ kind: 'value', property: 'elevation' }, context)).toBe(100);
     expect(await resolveBinding({ kind: 'value', property: 'slope' }, context)).toBeNull();
+  });
+});
+
+describe('the rows of a series converted for display', () => {
+  const metresASecond = [{ key: '1', value: 2 }, { key: '2', value: 4.5 }];
+
+  it('multiplies every value by the scale and keeps each key', () => {
+    expect(scaledRows(metresASecond, 3.6)).toEqual([{ key: '1', value: 7.2 }, { key: '2', value: 16.2 }]);
+  });
+
+  it('leaves the rows as they were answered where no scale is stated', () => {
+    expect(scaledRows(metresASecond, undefined)).toBe(metresASecond);
+  });
+
+  it('leaves a row that carries no number without one, never nought', () => {
+    expect(scaledRows([{ key: '1', value: null }, { key: '2', value: 4 }], 0.5))
+      .toEqual([{ key: '1', value: null }, { key: '2', value: 2 }]);
+  });
+
+  it('answers nothing for a series the platform answered nothing for', () => {
+    expect(scaledRows(null, 3.6)).toBeNull();
   });
 });

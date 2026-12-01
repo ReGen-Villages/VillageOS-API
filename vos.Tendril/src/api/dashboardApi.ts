@@ -1217,7 +1217,9 @@ async function resolveHistory(
     const answer = await context.reads.reduce({
       thingId: context.scopeId,
       property: binding.property,
-      windowSeconds: binding.windowSeconds,
+      ...(binding.windowSeconds !== undefined ? { windowSeconds: binding.windowSeconds } : {}),
+      ...(binding.calendarYears !== undefined ? { calendarYears: binding.calendarYears } : {}),
+      ...(binding.minimumDaysPerYear !== undefined ? { minimumDaysPerYear: binding.minimumDaysPerYear } : {}),
       ...(offset !== null ? { utcOffsetSeconds: offset } : {}),
       steps,
       ...(binding.bins ? { bins: binding.bins } : {}),
@@ -1263,6 +1265,12 @@ function asCell(r: BindingResult): number | string | null {
 }
 export function asRows(r: BindingResult): Row[] {
   return Array.isArray(r) && (r.length === 0 || typeof r[0] === 'object') ? (r as Row[]) : [];
+}
+export function scaledRows(result: BindingResult, scale: number | undefined): BindingResult {
+  if (scale === undefined) return result;
+  const rows = asRows(result);
+  if (rows.length === 0) return result;
+  return rows.map((row) => (typeof row.value === 'number' ? { ...row, value: row.value * scale } : row));
 }
 export function asSeries(r: BindingResult): number[] {
   return Array.isArray(r) && (r.length === 0 || typeof r[0] === 'number') ? (r as number[]) : [];

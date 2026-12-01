@@ -128,3 +128,10 @@ describe('sectionGrid', () => {
     expect(sectionGrid({ layout: 'split', widths: [2, 1], widgets: [table('a'), table('b')] }, false).gridTemplateColumns).toBe('minmax(0, 1fr)');
   });
 });
+
+describe('the columns chart on the grid', () => {
+  it('is a kind the palette offers, sized as the other single charts are', () => {
+    expect(WIDGET_KINDS).toContain('columns');
+    expect(DEFAULT_SIZE.columns).toEqual(DEFAULT_SIZE.divergingBar);
+  });
+});

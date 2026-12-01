@@ -184,7 +184,9 @@ export interface HistoryPairing {
 export interface TemporalReduceQuery {
   thingId: string;
   property: string;
-  windowSeconds: number;
+  windowSeconds?: number;
+  calendarYears?: number;
+  minimumDaysPerYear?: number;
   utcOffsetSeconds?: number;
   steps: HistoryStep[];
   bins?: HistoryBins;
