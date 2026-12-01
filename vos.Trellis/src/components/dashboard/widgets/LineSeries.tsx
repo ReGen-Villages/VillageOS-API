@@ -83,6 +83,7 @@ export function LineSeries({ widget, context }: { widget: LineSeriesWidget; cont
 
   const shown = active === null ? undefined : keys[active];
   const axisTicks = byMonthOfYear ? keys.map((key, at) => ({ at, label: nameOf(key) })) : yearTicks(keys);
+  const labelAnchorAt = (at: number) => (!byMonthOfYear || at === 0 ? 'start' : at === keys.length - 1 ? 'end' : 'middle');
 
   return (
     <WidgetCard title={widget.title} hint={widget.hint} right={<HistoryWindow window={windowOf(widget.series[0]?.value)} />}>
@@ -107,7 +108,7 @@ export function LineSeries({ widget, context }: { widget: LineSeriesWidget; cont
           {axisTicks.map((tick) => (
             <g key={tick.label}>
               <line x1={x(tick.at)} x2={x(tick.at)} y1={plotTop} y2={plotBottom} stroke="var(--chart-grid)" strokeWidth={1} />
-              <text x={x(tick.at)} y={plotBottom + 15} fontSize={10} textAnchor="start" fill="var(--chart-ink-muted)">
+              <text x={x(tick.at)} y={plotBottom + 15} fontSize={10} textAnchor={labelAnchorAt(tick.at)} fill="var(--chart-ink-muted)">
                 {tick.label}
               </text>
             </g>
