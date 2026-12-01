@@ -17,12 +17,26 @@ For each hour it writes these readings onto the site:
 | `windowsOpenOnHourlyAirHours` | 1 when the hour's PM10 and PM2.5 are within the study's `hourlyAirLimitParticulateMatterTenMicrogramsPerCubicMetre` and `hourlyAirLimitParticulateMatterTwoAndAHalfMicrogramsPerCubicMetre`, else 0 | with either particulate reading missing |
 | `windowsOpenOnDailyAirHours` | 1 when the means of PM10 and of PM2.5 over the 24 hours of time up to and including the hour are within the study's `whoDailyLimitParticulateMatterTenMicrogramsPerCubicMetre` and `whoDailyLimitParticulateMatterTwoAndAHalfMicrogramsPerCubicMetre`, else 0. Readings at uneven instants count by when they fell | while either pollutant has fewer readings in the day than the study's `leastHourlyReadingsForADailyMean`, which starts at 18, the 75 % the European Union's air quality directive (2008/50/EC) asks of a daily mean. So the first 17 hours of a history have none |
 | `designStrategyGroup` | the first design-strategy group whose tests the hour passes, as the API Field Guide's Climate table sets out. The groups are read from the model through the `designStrategyGroup` role, a group beneath a kind of group included, and tried by their `order`, then by identifier where two share one; each holds the tests it asks, as booleans such as `insideStillAirZone` or `reachedByDirectEvaporation`, and a test it leaves out is not asked. A group with no `order` is never tried. Either model mistake is logged once a run, naming the groups. The comfort zones use the study's `metabolicRateMet`, `summerClothingClo`, `winterClothingClo`, `stillAirMetresPerSecond` and `airMovementMetresPerSecond`; the humidity limit is `comfortHumidityRatioLimitGramsPerKilogram`, and the indirect stage's share `indirectEvaporativeStageShare` | with no temperature or no humidity; for every hour while the elevation or any of those inputs is unknown; and where no group the model holds takes the hour |
+| `comfortableInSummerClothingHours` | 1 when the hour's comfort score at its own temperature and relative humidity, in still air and at the study's `summerClothingClo`, is within -0.5 to +0.5 and its humidity ratio is within the study's `comfortHumidityRatioLimitGramsPerKilogram`, else 0 | with no temperature or no humidity, and for every hour while the elevation or a comfort input is unknown |
+| `comfortableInWinterClothingHours` | the same at the study's `winterClothingClo` | as above |
 
 With the stamp it writes the study's outlines, `comfortZoneInStillAirOutline`,
 `comfortZoneWithAirMovementOutline`, `directEvaporativeCoolingOutline` and `twoStageEvaporativeCoolingOutline`,
 as the Field Guide describes them. An evaporative outline no recorded air reaches is written as the empty
 Polygon, never left out, so a study never keeps an outline from inputs it no longer holds. While the elevation or
 a comfort input is unknown, no outline is written.
+
+Two more outlines, `comfortZoneInSummerClothingOutline` and `comfortZoneInWinterClothingOutline`, are drawn
+against relative humidity: air temperature across, relative humidity in percent up, one row at each 5 % where the
+comfort score in that clothing is -0.5 and +0.5 in still air. Each row is cut off where its air holds the study's
+humidity ratio limit at the site's air pressure, and the outline has a corner where its warm edge meets that limit
+and one where its cool edge does, which is the top of the zone.
+
+It also writes four limits as numbers, `summerComfortLowerCelsius`, `summerComfortUpperCelsius`,
+`winterComfortLowerCelsius` and `winterComfortUpperCelsius`: the temperatures where the comfort score in that
+clothing is -0.5 and +0.5 in still air at the study's `comfortBandRelativeHumidityPercent`. The humidity ratio
+limit does not cut these four. A study that declares no such humidity gets no limit and everything else. A study
+that loses an input keeps the limits and outlines it was last given.
 
 After the readings, it relates each month of the study to the WindDirectionSector its wind prevails from:
 

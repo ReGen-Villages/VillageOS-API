@@ -71,23 +71,35 @@ public sealed class DesignStrategies(IThermalComfort comfort, ComfortAssumptions
         Math.Abs(Vote(airCelsius, relativeHumidityPercent, Assumptions.SummerClothingClo, airSpeedMetresPerSecond)) <= ComfortableVote
         || Math.Abs(Vote(airCelsius, relativeHumidityPercent, Assumptions.WinterClothingClo, airSpeedMetresPerSecond)) <= ComfortableVote;
 
-    public (double CoolCelsius, double WarmCelsius) ClothingZoneAt(double clothingClo, double relativeHumidityPercent) => (double.NaN, double.NaN);
+    public (double CoolCelsius, double WarmCelsius) ClothingZoneAt(double clothingClo, double relativeHumidityPercent) =>
+    (
+        TemperatureBelowWhich(celsius => Vote(celsius, relativeHumidityPercent, clothingClo, Assumptions.StillAirMetresPerSecond) < -ComfortableVote),
+        TemperatureBelowWhich(celsius => Vote(celsius, relativeHumidityPercent, clothingClo, Assumptions.StillAirMetresPerSecond) < ComfortableVote)
+    );
 
-    public double TemperatureAtTheHumidityLimit(double relativeHumidityPercent) => double.NaN;
+    public double TemperatureAtTheHumidityLimit(double relativeHumidityPercent) => TemperatureBelowWhich(celsius =>
+        Psychrometrics.HumidityRatioAtPressureGramsPerKilogram(celsius, relativeHumidityPercent, Assumptions.PressureKilopascals)
+        < Assumptions.HumidityRatioLimitGramsPerKilogram);
 
-    public bool IsComfortableIn(double clothingClo, double airCelsius, double relativeHumidityPercent, double humidityRatioGramsPerKilogram) => false;
+    public bool IsComfortableIn(double clothingClo, double airCelsius, double relativeHumidityPercent, double humidityRatioGramsPerKilogram) =>
+        IsWithinTheHumidityLimit(humidityRatioGramsPerKilogram)
+        && Math.Abs(Vote(airCelsius, relativeHumidityPercent, clothingClo, Assumptions.StillAirMetresPerSecond)) <= ComfortableVote;
 
     private double Vote(double airCelsius, double relativeHumidityPercent, double clothingClo, double airSpeedMetresPerSecond) =>
         comfort.PredictedMeanVote(airCelsius, relativeHumidityPercent, clothingClo, airSpeedMetresPerSecond, Assumptions.MetabolicRateMet, Assumptions.PressureKilopascals);
 
-    private double TemperatureWhereTheVoteReaches(double humidityRatioGramsPerKilogram, double clothingClo, double airSpeedMetresPerSecond, double vote)
+    private double TemperatureWhereTheVoteReaches(double humidityRatioGramsPerKilogram, double clothingClo, double airSpeedMetresPerSecond, double vote) =>
+        TemperatureBelowWhich(celsius =>
+            Vote(celsius, Psychrometrics.RelativeHumidityPercent(celsius, humidityRatioGramsPerKilogram, Assumptions.PressureKilopascals),
+                clothingClo, airSpeedMetresPerSecond) < vote);
+
+    private static double TemperatureBelowWhich(Func<double, bool> holds)
     {
         double cooler = CoolestSearchedCelsius, warmer = WarmestSearchedCelsius;
         for (var step = 0; step < 60; step++)
         {
             var middle = (cooler + warmer) / 2;
-            var relativeHumidity = Psychrometrics.RelativeHumidityPercent(middle, humidityRatioGramsPerKilogram, Assumptions.PressureKilopascals);
-            if (Vote(middle, relativeHumidity, clothingClo, airSpeedMetresPerSecond) < vote) cooler = middle;
+            if (holds(middle)) cooler = middle;
             else warmer = middle;
         }
         return (cooler + warmer) / 2;
