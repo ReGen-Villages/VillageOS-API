@@ -90,7 +90,8 @@ public class ZoneOutlinesTests
         var ring = Ring(outlines.ComfortInSummerClothing());
 
         ring.Should().OnlyContain(corner => corner[0] == 24.0 || corner[0] == 28.0);
-        ring.Max(corner => corner[1]).Should().Be(100.0);
+        ring.Select(corner => corner[1]).Distinct().Should().Equal(Enumerable.Range(0, 21).Select(row => row * 5.0));
+        ring.Should().HaveCount(43);
     }
 
     private const double SeaLevel = 101.325;
