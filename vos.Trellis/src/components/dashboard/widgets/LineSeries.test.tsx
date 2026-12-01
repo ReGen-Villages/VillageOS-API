@@ -259,6 +259,24 @@ describe('a line chart over the months of the year', () => {
     ]);
   });
 
+  it('keeps every month label inside the chart: the first starts at its line, the last ends at its line, the rest are centred', () => {
+    const { container } = draw(overTheYear);
+
+    const anchorOf = (month: string) =>
+      [...container.querySelectorAll('svg text')].find((label) => label.textContent === month)!.getAttribute('text-anchor');
+    expect(anchorOf('Jan')).toBe('start');
+    expect(['Feb', 'Jun', 'Nov'].map(anchorOf)).toEqual(['middle', 'middle', 'middle']);
+    expect(anchorOf('Dec')).toBe('end');
+  });
+
+  it('starts each year label at its line on a chart over the years', () => {
+    const { container } = draw();
+
+    const years = [...container.querySelectorAll('svg text')].filter((label) => /^\d{4}$/.test(label.textContent ?? ''));
+    expect(years.length).toBeGreaterThan(0);
+    for (const year of years) expect(year).toHaveAttribute('text-anchor', 'start');
+  });
+
   it('reads out a month by its name, walking December back to January', () => {
     const { container } = draw(overTheYear);
     const chart = container.querySelector('svg')!;
