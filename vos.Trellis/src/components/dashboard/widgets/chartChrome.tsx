@@ -15,9 +15,11 @@ export function HistoryWindow({ window }: { window: ReturnType<typeof windowOf> 
   if (!window) return null;
   return (
     <span className="text-[11px] font-normal normal-case tracking-normal text-zinc-400 dark:text-zinc-500">
-      {window.unit === 'years'
-        ? t('widgets.history.lastYears', { count: window.count })
-        : t('widgets.history.lastDays', { count: window.count })}
+      {window.unit === 'calendarYears'
+        ? t('widgets.history.lastCalendarYears', { count: window.count })
+        : window.unit === 'years'
+          ? t('widgets.history.lastYears', { count: window.count })
+          : t('widgets.history.lastDays', { count: window.count })}
     </span>
   );
 }

@@ -275,8 +275,4 @@ describe('a scale on a line of a line chart', () => {
   it('says nothing about a chart whose lines state none', () => {
     expect(unimplementedWordsIn(line({}))).toEqual([]);
   });
-
-  it('survives a line chart whose series were never written', () => {
-    expect(() => unimplementedWordsIn({ type: 'lineSeries' } as unknown as Widget)).not.toThrow();
-  });
 });

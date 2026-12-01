@@ -2839,8 +2839,8 @@ answers, such as a climate class, with no unit and no target judgement; **funnel
 **gantt**, **table**, **leaderboard**; **verdict** and **working** (chapter
 90); an **exception bar**; the chart widgets (chapter 91); and the
 widgets that write (chapter 93). A section may name a **theme** the model
-declares and be drawn as a tile, carry `facts: true` to be drawn beside the map, or name a `tab` of
-the closing view (chapter 94).
+declares and be drawn as a tile, or carry `facts: true` to mark its figures as facts about the page's
+subject (chapter 94).
 
 **When a description is wrong**, the reader gets something to act on rather than a blank page: a
 `specification` that is not readable is still listed under the Thing's name and says so when opened; a
@@ -2975,6 +2975,13 @@ across `studies`, a class Thing's bound — so a chart's thresholds are the mode
 the model answers nothing for leaves the binding unanswered rather than asking with nought. The
 calendar is taken in the offset the scope entity states as `utcOffsetSeconds`.
 
+A `history` binding reads over one window: `windowSeconds` back from now, or `calendarYears`, the
+last whole years in the scope entity's offset, leaving out a year holding fewer than
+`minimumDaysPerYear` days of readings. A binding stating both windows, or `minimumDaysPerYear`
+without `calendarYears`, is not asked and its widget names the fields; one stating no window names
+`history`. A calendar window cannot be read by a fold keyed by the reading (`value`, `cell`), which
+reads over `windowSeconds`. A chart over calendar years says so in its hint.
+
 ```json
 { "kind": "history", "property": "temperature", "windowSeconds": 31536000,
   "steps": [ { "fold": "day", "function": "Max" },
@@ -2989,7 +2996,8 @@ every value it draws, opened from its **Table** button, so nothing a chart shows
 | Widget | Draws |
 | --- | --- |
 | `rangeBar` | Twelve monthly bars and one annual bar, each stacked from seven statistics (`recordedHigh`, `designHigh`, `averageHigh`, `mean`, `averageLow`, `designLow`, `recordedLow`) on a diverging scale about the mean, against `bands` whose bounds are bindings; `floor` and `ceiling` fix the axis |
-| `lineSeries` | Several `series` on one calendar axis, one scale, up to eight; a series the platform answered nothing for is left out |
+| `lineSeries` | Several `series` on one axis and one scale, up to eight, each folded by a calendar period, labelled by year, or by `monthOfYear`, drawn January to December and named by month; a series the platform answered nothing for is left out. A series may state a `scale`, a number each of its values is multiplied by for display in the chart's `unit`, such as 3.6 for metres a second drawn as kilometres an hour; a scale on a chart stating no unit is refused by name. Optional `bands` are drawn behind the lines, their bounds bindings, and the axis fits them; a band whose stated bound the model does not answer is left out |
+| `columns` | One bar per group of one `history` binding in `value`, in the order the platform answers, each rising from nought and a value under nought dropping below the line; a fold by `monthOfYear` names its bars by month, any other by its key |
 | `boxPlot` | Twelve boxes, one a month, each from `boxLow` to `boxHigh` with the `median` across it and a line from `whiskerLow` to `whiskerHigh` (usually percentiles 5, 25, 50, 75 and 95), with an optional `annual` box beside them and `bands` behind |
 | `heatmap` | Every hour of every day as one cell — the `hourOfDay,dayOfYear` fold — or a column a month — the `monthOfYear,hourOfDay` fold — painted on a canvas because thousands of drawn rectangles would outweigh the page, with sunrise and sunset curves where `sun` binds the latitude, longitude and offset. Optional `classes` (a label, bounds from and to, a colour) paint each cell by the first class holding its value, the legend giving each class's share of the cells. Its table, on the day fold, is built only when asked for |
 | `stackedShares` | Twelve bars stacked from the `share` of each of the `classes` listed, each a `ShareWithin` per month, colours and bounds bound to the class Things; a class may bind an `annual` share, the same question folded by `all`, drawn as a column after December. Nothing is scaled to a hundred, so classes that do not sum to one draw a bar that stops short. Alternatively `counted` takes the classes from the model: `groups` is a row binding, one row per group Thing, with its order, label and colour under `orderKey`, `labelKey` and `colourKey`, and `wordingKey` optionally naming a column whose words in the page language label the group; `counts` is folded by `monthOfYear,value` and counted, `annual` by `value`; each share is a group's hours over the hours counted under a declared group, so these bars reach the top. With `counted`, `classes` is not read |
@@ -3149,11 +3157,9 @@ carrying `colour`, `icon`, `order` and `wording` — and a page that draws theme
 as a tile, named by the section's own title where the page gives one, then by the theme's words in the
 page language, then by the theme's name: its kpi widgets as the summary shown while the tile is hovered or focused, every other widget
 as the gallery a click opens, and a muted *not assessed* tile for a section with no widgets. A
-section carrying `facts: true` draws its kpi widgets as cards beside the map on the explore page,
-each with its origin line in place of a tick, and leaves the report; the page draws three cards of
-its own (the area, the coordinates, the reference), so a facts section carries only what the page
-cannot know for itself. A section carrying `tab` becomes a tab of the closing view over the land,
-in description order. The signed-in pages draw no tiles, so a description naming a theme renders
+section carrying `facts: true` marks its kpi widgets as facts about the page's subject rather than a
+topic; no page of this build draws such a section apart from the others, so it renders as a list
+section. The signed-in pages draw no tiles, so a description naming a theme renders
 there as a list of sections. The themes reach the public pages through the intake service's form
 route, found through the role.
 

@@ -33,7 +33,7 @@ export const BINDING_FIELDS: BindingFields = {
   timeseries: ['archetype', 'happenedAt', 'property', 'reduction', 'bucketSeconds', 'buckets', 'bucketsPerPoint', 'scope'],
   latest: ['series'],
   service: ['endpoint', 'body', 'select'],
-  history: ['property', 'windowSeconds', 'steps', 'bins', 'pairedWith', 'answer'],
+  history: ['property', 'windowSeconds', 'calendarYears', 'minimumDaysPerYear', 'steps', 'bins', 'pairedWith', 'answer'],
 };
 
 /** Built once, because it is asked of every widget on every refresh. */
@@ -48,12 +48,31 @@ function unansweredBy(binding: Binding): string[] {
   const kind = (binding as { kind?: unknown }).kind;
   if (typeof kind !== 'string') return [''];
   const read = READS.get(kind);
-  return read ? Object.keys(binding).filter((field) => !read.has(field)) : [kind];
+  if (!read) return [kind];
+  return [...Object.keys(binding).filter((field) => !read.has(field)), ...unansweredWindowOf(binding)];
+}
+
+/** A binding stating no window is named by its kind, because every word reported here must be one the
+ *  specification wrote. */
+function unansweredWindowOf(binding: Binding): string[] {
+  if (binding.kind !== 'history') return [];
+  const trailing = binding.windowSeconds !== undefined;
+  const calendar = binding.calendarYears !== undefined;
+  if (trailing && calendar) return ['windowSeconds', 'calendarYears'];
+  if (!calendar && binding.minimumDaysPerYear !== undefined) return ['minimumDaysPerYear'];
+  return trailing || calendar ? [] : [binding.kind];
+}
+
+function unansweredScaleOf(widget: Widget): string[] {
+  if (widget.type !== 'lineSeries') return [];
+  const stated = widget.series.map((entry) => entry.scale as unknown).filter((scale) => scale !== undefined);
+  const answerable = !!widget.unit && stated.every((scale) => typeof scale === 'number' && Number.isFinite(scale));
+  return stated.length > 0 && !answerable ? ['scale'] : [];
 }
 
 /** Nested bindings are judged too, because a ratio's halves and a tile's series are resolved like any other
  *  binding. An empty answer says nothing about whether the model holds values for them. */
 export function unimplementedWordsIn(widget: Widget): string[] {
-  const found = bindingsOf(widget).flatMap(unansweredBy);
+  const found = [...bindingsOf(widget).flatMap(unansweredBy), ...unansweredScaleOf(widget)];
   return [...new Set(found)];
 }
