@@ -19,6 +19,14 @@ describe('the window a history binding reads', () => {
     expect(windowOf(history(90 * A_DAY))).toEqual({ unit: 'days', count: 90 });
   });
 
+  it('reads a calendar window in the calendar years it asks for, apart from a trailing window of years', () => {
+    const steps = [{ fold: 'all', function: 'Max' }] as const;
+    expect(windowOf({ kind: 'history', property: 'temperature', calendarYears: 10, minimumDaysPerYear: 365, steps: [...steps] }))
+      .toEqual({ unit: 'calendarYears', count: 10 });
+    expect(windowOf({ kind: 'history', property: 'temperature', calendarYears: 1, steps: [...steps] }))
+      .toEqual({ unit: 'calendarYears', count: 1 });
+  });
+
   it('is nothing for a binding that reads no window', () => {
     expect(windowOf({ kind: 'const', value: 1 })).toBeNull();
     expect(windowOf(undefined)).toBeNull();

@@ -1264,6 +1264,10 @@ function asCell(r: BindingResult): number | string | null {
 export function asRows(r: BindingResult): Row[] {
   return Array.isArray(r) && (r.length === 0 || typeof r[0] === 'object') ? (r as Row[]) : [];
 }
+export function scaledRows(result: BindingResult, scale: number | undefined): BindingResult {
+  void scale;
+  return result;
+}
 export function asSeries(r: BindingResult): number[] {
   return Array.isArray(r) && (r.length === 0 || typeof r[0] === 'number') ? (r as number[]) : [];
 }

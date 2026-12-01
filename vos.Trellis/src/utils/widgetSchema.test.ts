@@ -69,3 +69,27 @@ describe('the binding schemas', () => {
     expect(kindsForShape('series')).toContain('history');
   });
 });
+
+describe('what the designer offers for a chart over calendar years, a scaled line, bands and columns', () => {
+  const keysIn = (field: FieldSpecification | undefined) => (field?.kind === 'list' ? keysOf(field.of) : []);
+
+  it('offers a history binding its calendar window beside its trailing one', () => {
+    expect(keysOf(BINDING_SCHEMAS.history)).toEqual(expect.arrayContaining(['windowSeconds', 'calendarYears', 'minimumDaysPerYear']));
+    expect(BINDING_SCHEMAS.history.find((field) => field.key === 'calendarYears')).toMatchObject({ kind: 'number' });
+    expect(BINDING_SCHEMAS.history.find((field) => field.key === 'minimumDaysPerYear')).toMatchObject({ kind: 'number' });
+  });
+
+  it('offers each line of a line chart a scale, and the chart its bands', () => {
+    const series = WIDGET_SCHEMAS.lineSeries.find((field) => field.key === 'series');
+    const bands = WIDGET_SCHEMAS.lineSeries.find((field) => field.key === 'bands');
+
+    expect(keysIn(series)).toEqual(['label', 'value', 'scale']);
+    expect(keysIn(bands)).toEqual(keysIn(WIDGET_SCHEMAS.rangeBar.find((field) => field.key === 'bands')));
+    expect(keysIn(bands).length).toBeGreaterThan(0);
+  });
+
+  it('offers a columns chart its one binding, its format and its unit, and no axis ends', () => {
+    expect(keysOf(WIDGET_SCHEMAS.columns ?? [])).toEqual(['title', 'hint', 'value', 'format', 'unit']);
+    expect(WIDGET_SCHEMAS.columns?.find((field) => field.key === 'value')).toMatchObject({ kind: 'binding', shape: 'number' });
+  });
+});

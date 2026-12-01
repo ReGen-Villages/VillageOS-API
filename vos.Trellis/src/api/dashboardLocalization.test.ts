@@ -16,6 +16,7 @@ import type {
   VerdictWidget,
   RangeBarWidget,
   LineSeriesWidget,
+  ColumnsWidget,
   HeatmapWidget,
   StackedSharesWidget,
   DivergingBarWidget,
@@ -773,5 +774,51 @@ describe('displayStringsOf', () => {
     expect(localized.title).toBe('Springs (nl)');
     expect(localized.sections[0].title).toBe('Flow (nl)');
     expect((localized.sections[0].widgets[0] as { footnote?: string }).footnote).toBe('sampled hourly (nl)');
+  });
+});
+
+describe('localizeSpecification over a lineSeries widget with bands', () => {
+  const specification: DashboardSpecification = {
+    title: 'Analysis',
+    sections: [{ widgets: [{
+              type: 'lineSeries',
+              title: 'Temperature',
+              series: [{ label: 'Daily high', scale: 3.6, value: { kind: 'const', value: 1 } }],
+              bands: [{ label: 'Comfortable', from: { kind: 'const', value: 20 }, to: { kind: 'const', value: 26 }, colour: '#4f9a6a' }],
+            } satisfies LineSeriesWidget] }],
+    translations: { es: { 'Comfortable': 'Confortable', 'Daily high': 'Máxima diaria', '#4f9a6a': 'verde' } },
+  };
+  const localized = localizeSpecification(specification, 'es').sections[0].widgets[0] as LineSeriesWidget;
+
+  it('translates each band\'s label and nothing else of the band', () => {
+    expect(localized.bands).toEqual([
+      { label: 'Confortable', from: { kind: 'const', value: 20 }, to: { kind: 'const', value: 26 }, colour: '#4f9a6a' },
+    ]);
+  });
+
+  it('keeps a line\'s scale beside its translated label', () => {
+    expect(localized.series[0]).toMatchObject({ label: 'Máxima diaria', scale: 3.6 });
+  });
+});
+
+describe('localizeSpecification over a columns widget', () => {
+  const value = { kind: 'history', property: 'rainfall', calendarYears: 1, steps: [{ fold: 'monthOfYear', function: 'Sum' }] } as const;
+  const specification: DashboardSpecification = {
+    title: 'Analysis',
+    sections: [{ widgets: [{
+              type: 'columns', title: 'Rain', hint: 'by month', unit: 'millimetres', format: 'integer', value: { ...value, steps: [...value.steps] },
+            } satisfies ColumnsWidget] }],
+    translations: { es: { 'Rain': 'Lluvia', 'by month': 'por mes', 'millimetres': 'milímetros', 'rainfall': 'lluvia' } },
+  };
+  const localized = localizeSpecification(specification, 'es').sections[0].widgets[0] as ColumnsWidget;
+
+  it('translates the wording the widget shows', () => {
+    expect(localized?.title).toBe('Lluvia');
+    expect(localized?.hint).toBe('por mes');
+    expect(localized?.unit).toBe('milímetros');
+  });
+
+  it('leaves the binding as the specification wrote it', () => {
+    expect(localized?.value).toEqual(value);
   });
 });

@@ -223,3 +223,60 @@ describe('the table of fields each kind reads', () => {
       .toEqual([]);
   });
 });
+
+describe('the window a history binding reads over', () => {
+  const steps = [{ fold: 'monthOfYear', function: 'Average' }];
+  const history = (window: Record<string, unknown>) => tileShowing({ kind: 'history', property: 'temperature', steps, ...window });
+
+  it('is answered over a trailing window', () => {
+    expect(unimplementedWordsIn(history({ windowSeconds: 31_536_000 }))).toEqual([]);
+  });
+
+  it('is answered over calendar years, with or without the days a year needs', () => {
+    expect(unimplementedWordsIn(history({ calendarYears: 10, minimumDaysPerYear: 365 }))).toEqual([]);
+    expect(unimplementedWordsIn(history({ calendarYears: 10 }))).toEqual([]);
+  });
+
+  it('names both windows where a binding states both', () => {
+    expect(unimplementedWordsIn(history({ windowSeconds: 31_536_000, calendarYears: 10 })))
+      .toEqual(['windowSeconds', 'calendarYears']);
+  });
+
+  it('names the days a year needs where they are stated without calendar years', () => {
+    expect(unimplementedWordsIn(history({ windowSeconds: 31_536_000, minimumDaysPerYear: 365 })))
+      .toEqual(['minimumDaysPerYear']);
+  });
+
+  it('names the kind where a binding states no window, since no field it wrote is at fault', () => {
+    expect(unimplementedWordsIn(history({}))).toEqual(['history']);
+  });
+});
+
+describe('a scale on a line of a line chart', () => {
+  const line = (entry: Record<string, unknown>, unit?: string) => ({
+    type: 'lineSeries', title: 'Wind speed', unit,
+    series: [{ label: 'At ten metres', value: { kind: 'const', value: 1 }, ...entry }],
+  }) as unknown as Widget;
+
+  it('is answered where the chart states the unit the scale converts to', () => {
+    expect(unimplementedWordsIn(line({ scale: 3.6 }, 'km/h'))).toEqual([]);
+  });
+
+  it('is named where the chart states no unit', () => {
+    expect(unimplementedWordsIn(line({ scale: 3.6 }))).toEqual(['scale']);
+    expect(unimplementedWordsIn(line({ scale: 3.6 }, ''))).toEqual(['scale']);
+  });
+
+  it('is named where it is not a number', () => {
+    expect(unimplementedWordsIn(line({ scale: '3.6' }, 'km/h'))).toEqual(['scale']);
+    expect(unimplementedWordsIn(line({ scale: Number.NaN }, 'km/h'))).toEqual(['scale']);
+  });
+
+  it('says nothing about a chart whose lines state none', () => {
+    expect(unimplementedWordsIn(line({}))).toEqual([]);
+  });
+
+  it('survives a line chart whose series were never written', () => {
+    expect(() => unimplementedWordsIn({ type: 'lineSeries' } as unknown as Widget)).not.toThrow();
+  });
+});
