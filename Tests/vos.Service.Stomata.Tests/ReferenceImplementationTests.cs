@@ -74,6 +74,56 @@ public class ReferenceImplementationTests
         differing.Keys.Should().BeEquivalentTo(NamedDesignStrategyDifferences.Keys, Explained(differing, NamedDesignStrategyDifferences));
     }
 
+    [Fact]
+    public void Each_clothing_levels_share_of_comfortable_hours_is_the_one_the_reference_implementation_gives()
+    {
+        var reference = Notice.GetProperty("referenceFigures").GetProperty("comfortableInClothing").EnumerateObject()
+            .ToDictionary(share => share.Name, share => share.Value.GetDouble());
+
+        var differing = Differing(ClothingShares(), reference);
+
+        differing.Should().BeEmpty(Explained(differing, new()));
+    }
+
+    [Fact]
+    public void An_hour_is_comfortable_in_a_clothing_level_exactly_when_its_group_tests_find_it_in_the_still_air_zone_within_the_humidity_limit()
+    {
+        var strategies = RecordedSiteStrategies();
+
+        var disagreeing = Hours.Count(hour =>
+        {
+            var tests = new HourTests(strategies, hour.AirCelsius, hour.RelativeHumidityPercent);
+            var inEitherClothing = ComfortableIn(strategies, strategies.Assumptions.SummerClothingClo, hour)
+                                   || ComfortableIn(strategies, strategies.Assumptions.WinterClothingClo, hour);
+            return inEitherClothing != (tests.Holds(HourTests.InsideStillAirZone) && tests.Holds(HourTests.HumidityRatioWithinLimit));
+        });
+
+        disagreeing.Should().Be(0);
+        Hours.Should().Contain(hour => ComfortableIn(strategies, strategies.Assumptions.SummerClothingClo, hour));
+    }
+
+    // As the platform's yearly reduction does: each year's share of its hours, then the mean of the years.
+    private static Dictionary<string, double> ClothingShares()
+    {
+        var strategies = RecordedSiteStrategies();
+        double Share(double clothingClo) => Hours.GroupBy(hour => hour.LocalYear)
+            .Average(year => 100.0 * year.Count(hour => ComfortableIn(strategies, clothingClo, hour)) / year.Count());
+        return new()
+        {
+            ["summerClothing"] = Share(strategies.Assumptions.SummerClothingClo),
+            ["winterClothing"] = Share(strategies.Assumptions.WinterClothingClo),
+        };
+    }
+
+    private static bool ComfortableIn(DesignStrategies strategies, double clothingClo, RecordedHour hour) => strategies.IsComfortableIn(
+        clothingClo, hour.AirCelsius, hour.RelativeHumidityPercent,
+        Psychrometrics.HumidityRatioAtPressureGramsPerKilogram(hour.AirCelsius, hour.RelativeHumidityPercent, strategies.Assumptions.PressureKilopascals));
+
+    private static DesignStrategies RecordedSiteStrategies() => new(new StandardComfort(), StatedComfort.Assumptions with
+    {
+        PressureKilopascals = Psychrometrics.PressureAtElevationKilopascals(Notice.GetProperty("climatePoint").GetProperty("elevationMetres").GetDouble()),
+    });
+
     private static Dictionary<string, double> WindRoseShares()
     {
         var sectors = Enumerable.Range(0, 16).Select(at => new WindSector(Guid.NewGuid(), at * 22.5)).ToList();

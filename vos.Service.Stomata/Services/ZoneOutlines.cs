@@ -17,6 +17,10 @@ public sealed class ZoneOutlines(
 
     public string ComfortWithAirMovement() => Comfort(strategies.Assumptions.AirMovementMetresPerSecond);
 
+    public string ComfortInSummerClothing() => EmptyPolygon;
+
+    public string ComfortInWinterClothing() => EmptyPolygon;
+
     public string DirectEvaporativeCooling() => Evaporative(strategies.DirectEvaporationWorks);
 
     public string TwoStageEvaporativeCooling() => Evaporative(strategies.TwoStageEvaporationWorks);

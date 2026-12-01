@@ -71,6 +71,12 @@ public sealed class DesignStrategies(IThermalComfort comfort, ComfortAssumptions
         Math.Abs(Vote(airCelsius, relativeHumidityPercent, Assumptions.SummerClothingClo, airSpeedMetresPerSecond)) <= ComfortableVote
         || Math.Abs(Vote(airCelsius, relativeHumidityPercent, Assumptions.WinterClothingClo, airSpeedMetresPerSecond)) <= ComfortableVote;
 
+    public (double CoolCelsius, double WarmCelsius) ClothingZoneAt(double clothingClo, double relativeHumidityPercent) => (double.NaN, double.NaN);
+
+    public double TemperatureAtTheHumidityLimit(double relativeHumidityPercent) => double.NaN;
+
+    public bool IsComfortableIn(double clothingClo, double airCelsius, double relativeHumidityPercent, double humidityRatioGramsPerKilogram) => false;
+
     private double Vote(double airCelsius, double relativeHumidityPercent, double clothingClo, double airSpeedMetresPerSecond) =>
         comfort.PredictedMeanVote(airCelsius, relativeHumidityPercent, clothingClo, airSpeedMetresPerSecond, Assumptions.MetabolicRateMet, Assumptions.PressureKilopascals);
 

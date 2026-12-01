@@ -43,6 +43,15 @@ public sealed class StomataNode : DagNodeService
     public const string ComfortWithAirMovementOutline = "comfortZoneWithAirMovementOutline";
     public const string DirectEvaporativeCoolingOutline = "directEvaporativeCoolingOutline";
     public const string TwoStageEvaporativeCoolingOutline = "twoStageEvaporativeCoolingOutline";
+    public const string ComfortInSummerClothingOutline = "comfortZoneInSummerClothingOutline";
+    public const string ComfortInWinterClothingOutline = "comfortZoneInWinterClothingOutline";
+    public const string ComfortBandRelativeHumidity = "comfortBandRelativeHumidityPercent";
+    public const string SummerComfortLower = "summerComfortLowerCelsius";
+    public const string SummerComfortUpper = "summerComfortUpperCelsius";
+    public const string WinterComfortLower = "winterComfortLowerCelsius";
+    public const string WinterComfortUpper = "winterComfortUpperCelsius";
+    public const string ComfortableInSummerClothingReading = "comfortableInSummerClothingHours";
+    public const string ComfortableInWinterClothingReading = "comfortableInWinterClothingHours";
 
     public static readonly IReadOnlyList<string> ComfortInputs =
     [
@@ -52,7 +61,10 @@ public sealed class StomataNode : DagNodeService
     public static readonly IReadOnlyList<string> Outlines =
     [
         ComfortInStillAirOutline, ComfortWithAirMovementOutline, DirectEvaporativeCoolingOutline, TwoStageEvaporativeCoolingOutline,
+        ComfortInSummerClothingOutline, ComfortInWinterClothingOutline,
     ];
+
+    public static readonly IReadOnlyList<string> ComfortLimits = [SummerComfortLower, SummerComfortUpper, WinterComfortLower, WinterComfortUpper];
 
     private const string ServiceName = "Stomata";
 
