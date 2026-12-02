@@ -14,7 +14,8 @@ public sealed record ParcelLookup(LookupOutcome Outcome, AnsweredParcel? Parcel 
 
 public sealed record PlacesLookup(LookupOutcome Outcome, AnsweredPlaces? Places = null);
 
-public sealed record ElevationLookup(LookupOutcome Outcome, AnsweredElevation? Elevation = null);
+public sealed record ElevationLookup(
+    LookupOutcome Outcome, AnsweredElevation? Elevation = null, int LookupsDeclared = 0, int LookupsAnswered = 0);
 
 public sealed record PlotsLookup(LookupOutcome Outcome, AnsweredPlots? Plots = null);
 
@@ -115,7 +116,9 @@ public sealed class PositionLookupService(
             if (Elevation(lookup, body) is { } answered) return new ElevationLookup(LookupOutcome.Found, answered);
         }
 
-        return new ElevationLookup(asked == 0 ? LookupOutcome.ProviderUnavailable : LookupOutcome.NothingAvailable);
+        return asked == 0
+            ? new ElevationLookup(LookupOutcome.ProviderUnavailable)
+            : new ElevationLookup(LookupOutcome.NothingAvailable, LookupsDeclared: lookups.Count, LookupsAnswered: asked);
     }
 
     // The centre of the border's box, as the Location page shows it, rather than its centre of area.

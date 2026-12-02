@@ -223,6 +223,10 @@ internal static class IntakeEndpoints
             try
             {
                 var answered = await lookups.ElevationAsync(border, context.RequestAborted);
+                if (answered.Outcome == LookupOutcome.NothingAvailable)
+                    logger.LogWarning(
+                        "A border was answered that no elevation is available: the model declares {Declared} elevation lookups and {Answered} answered without a height",
+                        answered.LookupsDeclared, answered.LookupsAnswered);
                 return answered.Outcome switch
                 {
                     LookupOutcome.Found => Results.Ok(new
