@@ -509,6 +509,18 @@ export interface TableWidget {
   rowDetail?: boolean;
 }
 
+export type ListDetailField = TableColumn;
+
+export interface ListDetailWidget {
+  type: 'listDetail';
+  title?: string;
+  hint?: string;
+  rows: Binding;
+  label: { key: string };
+  badge?: { key: string };
+  detail: ListDetailField[];
+}
+
 export interface GanttWidget {
   type: 'gantt';
   title?: string;
@@ -1099,6 +1111,7 @@ export type Widget = Placed & (
   | FunnelWidget
   | BulletWidget
   | TableWidget
+  | ListDetailWidget
   | GanttWidget
   | LeaderboardWidget
   | VerdictWidget
@@ -1131,15 +1144,11 @@ export interface DashboardSection {
   /** Relative column widths for 'split'/'kpi-strip'. */
   widths?: number[];
   widgets: Widget[];
-  /** The name of a {@link DeclaredTheme} the model holds. A page that draws themes draws this
-   *  section as a tile faced in the theme's colour: its `kpi` widgets are the summary shown while the
-   *  tile is hovered or focused, its other widgets the gallery a click opens, and a card in the
-   *  gallery opens the widget full width. A section with no widgets is a muted tile reading "not
-   *  assessed". A section naming no theme, and every section on a page that draws no themes, renders
-   *  as a list. */
+  /** The name of a {@link DeclaredTheme} the model holds. A page that draws themes draws this section as
+   *  that theme's card, which opens the section's widgets. A section naming no theme, and every section
+   *  on a page that draws no themes, renders as a list. */
   theme?: string;
-  /** Marks the section whose `kpi` widgets are facts about the page's subject rather than a topic.
-   *  No page of this build draws it apart from the other sections. */
+  /** Marks the section whose `kpi` widgets are facts about the page's subject rather than a topic. */
   facts?: boolean;
   card?: SectionCard;
 }
