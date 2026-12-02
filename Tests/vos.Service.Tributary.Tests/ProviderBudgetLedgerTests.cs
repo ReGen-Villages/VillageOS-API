@@ -72,10 +72,10 @@ public sealed class ProviderBudgetLedgerTests : IDisposable
         clock.Advance(TimeSpan.FromMilliseconds(250));
 
         var refused = await ledger.TakeAsync([OneASecond], TimeSpan.FromMilliseconds(500), CancellationToken.None);
-        clock.Advance(TimeSpan.FromMilliseconds(950));
+        clock.Advance(TimeSpan.FromMilliseconds(1550));
         var afterTheWait = await ledger.TakeAsync([OneASecond], TimeSpan.Zero, CancellationToken.None);
 
-        refused.Should().Be(new BudgetSlot(false, TimeSpan.FromSeconds(1)));
+        refused.Should().Be(new BudgetSlot(false, TimeSpan.FromSeconds(2)));
         afterTheWait.Taken.Should().BeTrue("the refused call took no slot");
     }
 

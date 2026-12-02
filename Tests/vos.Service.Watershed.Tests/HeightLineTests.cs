@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using vos.Service.Shared;
 using vos.Service.Shared.DagNode;
+using vos.Service.Shared.Subscriptions;
 using vos.Service.Watershed.Services;
 using vos.Service.Watershed.Terrain;
 using vos.Tests.Shared;
@@ -63,7 +64,7 @@ public class HeightLineTests
 
         response.Result.Should().Be(NodeResponse.Failed);
         response.Error.Should().StartWith($"The height line is full: 40 calls are ahead of this step's {CallsOfOneStep}");
-        JsonSerializer.Serialize(response).Should().Contain("\"retry\":{\"afterSeconds\":48}");
+        JsonSerializer.Serialize(response).Should().Contain("\"retry\":{\"afterSeconds\":72}");
         model.HeightCalls.Should().Be(0);
         model.Observed.Should().BeEmpty();
         model.Fragments.Should().BeEmpty();
@@ -78,7 +79,7 @@ public class HeightLineTests
         var response = await new Step(model, callsAhead: 40).RunAsync();
 
         response.Error.Should().StartWith("The height line is full: 40 calls are ahead");
-        JsonSerializer.Serialize(response).Should().Contain("\"retry\":{\"afterSeconds\":88}");
+        JsonSerializer.Serialize(response).Should().Contain("\"retry\":{\"afterSeconds\":112}");
         model.AskedForTheHeightsBudgets.Should().BeTrue();
     }
 
@@ -122,7 +123,8 @@ public class HeightLineTests
     public async Task The_time_left_counts_from_when_the_request_arrived(int modelReadSeconds, bool joins)
     {
         var model = new WatershedModel(Border);
-        var callsAhead = (int)(BrokersLimit - PassedOnRequestDeadline.MarginForTheAnswer).TotalSeconds - CallsOfOneStep - 5;
+        var aCallAndTheWaitAfterIt = TimeSpan.FromSeconds(1) + ProviderBudget.ArrivalMargin;
+        var callsAhead = (int)((BrokersLimit - PassedOnRequestDeadline.MarginForTheAnswer) / aCallAndTheWaitAfterIt) - CallsOfOneStep;
 
         var response = await new Step(model, callsAhead) { ModelReadTakes = TimeSpan.FromSeconds(modelReadSeconds) }.RunAsync();
 
