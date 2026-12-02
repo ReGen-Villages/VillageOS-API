@@ -148,10 +148,10 @@ describe('a chart in an opened topic', () => {
 });
 
 describe('a widget in an opened topic that is not a chart', () => {
-  it('is drawn in full with its own button that opens it', () => {
+  it('is drawn in full with its own button that opens it', async () => {
     openTheTopic();
 
-    expect(screen.getByText('41')).toBeVisible();
+    expect(await screen.findByText('41')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Wet days' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Open Wet days' })).toBeInTheDocument();
   });

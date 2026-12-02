@@ -3183,7 +3183,11 @@ heading, offers the way back to the section by its name and the way back to the 
 page's facts beside the heading; the row of facts is drawn over the cards only. Escape steps back from
 a widget to its section and from a section to the cards. A chart opened full width shows its table in
 place of the chart on its **Table** button and the chart again on the next press; everywhere else the
-table opens under the chart.
+table opens under the chart. An opened section offers each chart as a tile: the chart's small picture
+(its marks, with no legend, axis labels, tooltip or table), its title and the window its question
+covers, in words. Pressing a tile opens the chart full width. A tile whose answers have not arrived
+says it is waiting; one whose question failed says so, and pressing it asks the chart's questions again
+instead of opening it. A widget that is not a chart is drawn in full with its own button to open it.
 A `format` may be `latitude` or `longitude`, which read signed degrees as "25.13° N" and "55.34° E",
 or `utcOffset`, which reads a number of seconds as "UTC+5:30". The signed-in pages draw no tiles, so a description naming a theme renders
 there as a list of sections. The themes reach the public pages through the intake service's form
