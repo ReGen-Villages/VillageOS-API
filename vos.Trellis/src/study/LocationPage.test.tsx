@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import i18n from '../i18n';
 import type { BorderEdit } from '../components/map/borderEdit';
 import type { BoundaryPoint } from '../utils/parcelGeometry';
@@ -58,9 +58,11 @@ const sitesShown: (LocationSite | null)[] = [];
 
 function Page() {
   const [site, setSite] = useState<LocationSite | null>(null);
+  const ticket = useRef(SESSION.ticket);
   return (
     <LocationPage
       session={SESSION}
+      ticket={ticket}
       site={site}
       onSiteChange={(changed) => {
         sitesShown.push(changed);

@@ -1,6 +1,6 @@
-import { describe, it, expect, vi } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
-import type { DashboardSection, DeclaredTheme, Widget } from '@tendril-ui/tendril';
+import type { Binding, BindingResult, DashboardSection, DeclaredTheme, Widget } from '@tendril-ui/tendril';
 import { buildModelIndex, type ResolveContext } from '@tendril-ui/tendril';
 import type { ModelReads } from '@tendril-ui/tendril';
 
@@ -10,7 +10,32 @@ vi.mock('./widgets/WidgetRenderer', () => ({
   WidgetRenderer: ({ widget }: { widget: Widget }) => <div data-testid="widget">{widget.title}</div>,
 }));
 
+vi.mock('@tendril-ui/tendril', async (importOriginal) =>
+  (await import('../../testBindingValues')).withAnsweredBindings(importOriginal));
+
+import i18n from '../../i18n';
+import { values } from '../../testBindingValues';
+
 const { ThemedTiles } = await import('./ThemedTiles');
+
+const asWritten = (text: string) => text;
+
+function answered(name: string, value: BindingResult): Binding {
+  const binding: Binding = { kind: 'property', thing: '$scope', property: name };
+  values.set(JSON.stringify(binding), value);
+  return binding;
+}
+
+function verdict(state: string, holds: boolean): Binding {
+  const binding: Binding = { kind: 'verdict', states: [{ state, reads: 'Data found' }] };
+  values.set(JSON.stringify(binding), holds ? [{ state, reads: 'Data found' }] : []);
+  return binding;
+}
+
+beforeEach(async () => {
+  values.clear();
+  await i18n.changeLanguage('en');
+});
 
 const themes: DeclaredTheme[] = [
   { name: 'Water', colour: '#3B7DE0', icon: 'droplet', order: 2 },
@@ -41,7 +66,7 @@ const context: ResolveContext = {
 };
 
 function draw() {
-  render(<ThemedTiles sections={sections} themes={themes} wording={{}} context={context} />);
+  render(<ThemedTiles sections={sections} themes={themes} wording={{}} context={context} translate={asWritten} />);
 }
 
 describe('a tile\'s name', () => {
@@ -56,14 +81,14 @@ describe('a tile\'s name', () => {
   };
 
   it('is the theme\'s words in the page language, then the section\'s own title, then the theme\'s name', () => {
-    render(<ThemedTiles sections={untitled} themes={themes} wording={wording} context={context} />);
+    render(<ThemedTiles sections={untitled} themes={themes} wording={wording} context={context} translate={asWritten} />);
 
-    expect(screen.getAllByRole('button').map((tile) => tile.getAttribute('aria-label')))
+    expect(screen.getAllByRole('button').map((card) => card.getAttribute('aria-label')))
       .toEqual(['Warmth', 'Precipitation and humidity', 'Sun']);
   });
 
   it('heads the gallery the tile opens with the same name', () => {
-    render(<ThemedTiles sections={untitled} themes={themes} wording={wording} context={context} />);
+    render(<ThemedTiles sections={untitled} themes={themes} wording={wording} context={context} translate={asWritten} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Precipitation and humidity' }));
 
@@ -71,56 +96,48 @@ describe('a tile\'s name', () => {
   });
 });
 
-describe('the themed tiles', () => {
-  it('draws one tile per themed section, in the order the themes declare, faced in each theme colour', () => {
+describe('the themed cards', () => {
+  it('draws one card per themed section, in the order the themes declare, faced in each theme colour', () => {
     draw();
 
-    const tiles = screen.getAllByRole('button', { name: /Temperature|Rain|Sunshine|Rock/ });
-    expect(tiles.map((tile) => tile.getAttribute('aria-label'))).toEqual([
+    const cards = screen.getAllByLabelText(/^(Temperature|Rain|Sunshine|Rock)$/);
+    expect(cards.map((card) => card.getAttribute('aria-label'))).toEqual([
       'Temperature', 'Rain', 'Sunshine', 'Rock',
     ]);
-    expect(tiles[0]).toHaveStyle({ backgroundColor: '#F0A840' });
+    expect(cards[0]).toHaveStyle({ backgroundColor: '#F0A840' });
   });
 
-  it('shows the section\'s figures while the tile is hovered or focused, and hides them after', async () => {
+  it('shows no summary of the section\'s figures while a card is hovered or focused', () => {
     draw();
-    const tile = screen.getByRole('button', { name: 'Temperature' });
+    const card = screen.getByRole('button', { name: 'Temperature' });
 
-    fireEvent.mouseEnter(tile);
-    expect(await screen.findByText('27.6%')).toBeInTheDocument();
-    expect(screen.getByText('Thermal comfort')).toBeInTheDocument();
-    expect(screen.getByText(/38\.6/)).toBeInTheDocument();
+    fireEvent.mouseEnter(card);
+    fireEvent.focus(card);
 
-    fireEvent.mouseLeave(tile);
     expect(screen.queryByText('Thermal comfort')).toBeNull();
-
-    fireEvent.focus(tile);
-    expect(await screen.findByText('Thermal comfort')).toBeInTheDocument();
+    expect(screen.queryByText('Summary')).toBeNull();
   });
 
-  it('reads "not assessed" on a themed section with no widgets, and opens nothing', () => {
+  it('reads "not assessed" on a themed section with no card and no widgets, and is not a button', () => {
     draw();
-    const tile = screen.getByRole('button', { name: 'Rain' });
 
-    expect(within(tile).getByText('Not assessed')).toBeInTheDocument();
-    fireEvent.click(tile);
-    expect(screen.queryByTestId('widget')).toBeNull();
+    expect(within(screen.getByRole('group', { name: 'Rain' })).getByText('Not assessed')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Rain' })).toBeNull();
   });
 
-  it('opens a gallery of the section\'s other widgets on click, a card full width, and finds its way back', () => {
+  it('opens every widget of the section on click, figures among them, one full width, and finds its way back', () => {
     draw();
 
     fireEvent.click(screen.getByRole('button', { name: 'Temperature' }));
-    expect(screen.getAllByTestId('widget').map((card) => card.textContent)).toEqual([
-      'Monthly range', 'Degree days',
+    expect(screen.getAllByTestId('widget').map((widget) => widget.textContent)).toEqual([
+      'Thermal comfort', 'Hot days', 'Monthly range', 'Degree days',
     ]);
-    expect(screen.queryByText('Thermal comfort')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Open Degree days' }));
-    expect(screen.getAllByTestId('widget').map((card) => card.textContent)).toEqual(['Degree days']);
+    expect(screen.getAllByTestId('widget').map((widget) => widget.textContent)).toEqual(['Degree days']);
 
     fireEvent.click(screen.getByRole('button', { name: 'Back to the gallery' }));
-    expect(screen.getAllByTestId('widget')).toHaveLength(2);
+    expect(screen.getAllByTestId('widget')).toHaveLength(4);
 
     fireEvent.click(screen.getByRole('button', { name: 'Back to the tiles' }));
     expect(screen.queryByTestId('widget')).toBeNull();
@@ -129,18 +146,159 @@ describe('the themed tiles', () => {
 
   it('still draws a section naming a theme the model does not declare, on a neutral face', () => {
     draw();
-    const tile = screen.getByRole('button', { name: 'Rock' });
+    const card = screen.getByRole('button', { name: 'Rock' });
 
-    expect(tile).not.toHaveStyle({ backgroundColor: '#F0A840' });
-    fireEvent.click(tile);
+    expect(card).not.toHaveStyle({ backgroundColor: '#F0A840' });
+    fireEvent.click(card);
     expect(screen.getByTestId('widget')).toHaveTextContent('Slope');
   });
 
   it('draws nothing where no section names a theme', () => {
     const { container } = render(
-      <ThemedTiles sections={[{ title: 'Balances', widgets: [] }]} themes={themes} wording={{}} context={context} />,
+      <ThemedTiles sections={[{ title: 'Balances', widgets: [] }]} themes={themes} wording={{}} context={context} translate={asWritten} />,
     );
 
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe('a card the section declares', () => {
+  const german: Record<string, string> = {
+    '°C': 'Grad Celsius',
+    'Yearly peak {peak} °C': 'Jährlicher Höchstwert {peak} °C',
+  };
+
+  function carded(): DashboardSection[] {
+    return [
+      {
+        theme: 'Sun',
+        widgets: [{ type: 'verdict', title: 'Sunshine hours', rows: [] }],
+        card: {
+          reading: answered('sunshineHours', null),
+          format: 'integer',
+          unit: 'hours of sunshine',
+          detail: { wordingKey: 'Longest day {longest} hours', figures: [{ key: 'longest', value: answered('longestDay', 13.7), format: 'decimal1' }] },
+          tick: verdict('SunDataFound', true),
+        },
+      },
+      {
+        theme: 'Temperature',
+        widgets: [{ type: 'verdict', title: 'Monthly range', rows: [] }],
+        card: {
+          reading: answered('meanTemperature', 21.44),
+          format: 'decimal1',
+          unit: '°C',
+          detail: { wordingKey: 'Yearly peak {peak} °C', figures: [{ key: 'peak', value: answered('yearlyPeak', 44.06), format: 'decimal1' }] },
+          tick: verdict('TemperatureDataFound', true),
+        },
+      },
+      {
+        theme: 'Water',
+        widgets: [],
+        card: {
+          reading: answered('rain', 97.2),
+          format: 'integer',
+          unit: 'mm per year',
+          detail: {
+            wordingKey: 'Humidity {humidity} % at {height} m',
+            figures: [
+              { key: 'humidity', value: answered('humidity', 61), format: 'integer' },
+              { key: 'height', value: answered('height', null), format: 'integer' },
+            ],
+          },
+          tick: verdict('WaterDataFound', false),
+        },
+      },
+    ];
+  }
+
+  function drawCards(translate: (text: string) => string = asWritten) {
+    render(<ThemedTiles sections={carded()} themes={themes} wording={{}} context={context} translate={translate} />);
+  }
+
+  it('shows the topic\'s words, its reading in its format with its unit, and its detail line', () => {
+    drawCards();
+    const card = within(screen.getByRole('button', { name: 'Temperature' }));
+
+    expect(card.getByText('Temperature')).toBeInTheDocument();
+    expect(card.getByText('21.4')).toBeInTheDocument();
+    expect(card.getByText('°C')).toBeInTheDocument();
+    expect(card.getByText('Yearly peak 44.1 °C')).toBeInTheDocument();
+  });
+
+  it('reads "not assessed" with no number, unit or detail line where the reading has no answer', () => {
+    drawCards();
+    const card = within(screen.getByRole('button', { name: 'Sun' }));
+
+    expect(card.getByText('Not assessed')).toBeInTheDocument();
+    expect(card.queryByText('hours of sunshine')).toBeNull();
+    expect(card.queryByText(/Longest day/)).toBeNull();
+  });
+
+  it('leaves the detail line out whole where one of its figures has no answer', () => {
+    drawCards();
+    const card = within(screen.getByRole('group', { name: 'Water' }));
+
+    expect(card.getByText('97')).toBeInTheDocument();
+    expect(card.getByText('mm per year')).toBeInTheDocument();
+    expect(card.queryByText(/Humidity/)).toBeNull();
+  });
+
+  it('words the detail line and the unit in the page language chosen', async () => {
+    await i18n.changeLanguage('de');
+    drawCards((text) => german[text] ?? text);
+    const card = within(screen.getByRole('button', { name: 'Temperature' }));
+
+    expect(card.getByText('Jährlicher Höchstwert 44,1 °C')).toBeInTheDocument();
+    expect(card.getByText('21,4')).toBeInTheDocument();
+    expect(card.getByText('Grad Celsius')).toBeInTheDocument();
+  });
+
+  it('is ticked in the verdict\'s words when its verdict holds, with or without a reading', () => {
+    drawCards();
+
+    expect(within(screen.getByRole('button', { name: 'Temperature' })).getByRole('img', { name: 'Data found' })).toBeInTheDocument();
+    expect(within(screen.getByRole('button', { name: 'Sun' })).getByRole('img', { name: 'Data found' })).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Water' })).queryByRole('img')).toBeNull();
+  });
+
+  it('is a button that opens its topic over widgets, and no button over none', () => {
+    drawCards();
+
+    expect(screen.queryByRole('button', { name: 'Water' })).toBeNull();
+    expect(screen.getByRole('group', { name: 'Water' })).not.toHaveAttribute('tabindex');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Temperature' }));
+    expect(screen.getByTestId('widget')).toHaveTextContent('Monthly range');
+  });
+
+  describe('the strip under the cards', () => {
+    function entries() {
+      return within(screen.getByRole('list')).getAllByRole('listitem');
+    }
+
+    it('holds one entry per topic in the themes\' order: a dot in its colour, its words and its reading', () => {
+      drawCards();
+
+      expect(entries().map((entry) => entry.textContent)).toEqual([
+        'Temperature21.4 °C', 'Water97 mm per year', 'SunNot assessed',
+      ]);
+      expect(entries()[0].firstElementChild).toHaveStyle({ backgroundColor: '#F0A840' });
+      expect(entries()[1].firstElementChild).toHaveStyle({ backgroundColor: '#3B7DE0' });
+    });
+
+    it('is hidden while a topic or one of its widgets is open, and returns with the cards', () => {
+      drawCards();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Temperature' }));
+      expect(screen.queryByRole('list')).toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Open Monthly range' }));
+      expect(screen.queryByRole('list')).toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Back to the gallery' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Back to the tiles' }));
+      expect(entries()).toHaveLength(3);
+    });
   });
 });
