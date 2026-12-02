@@ -5,6 +5,7 @@ import type { BindingResult, ResolveContext } from '@tendril-ui/tendril';
 import type { HistoryStep } from '@tendril-ui/tendril';
 
 import { values } from '../../../testBindingValues';
+import { expectASmallPictureOf } from '../../../testSmallPicture';
 
 vi.mock('@tendril-ui/tendril', async (importOriginal) =>
   (await import('../../../testBindingValues')).withAnsweredBindings(importOriginal));
@@ -286,5 +287,11 @@ describe('a line chart over the months of the year', () => {
 
     fireEvent.keyDown(chart, { key: 'Home' });
     expect(within(screen.getByRole('tooltip')).getByText('Jan')).toBeInTheDocument();
+  });
+});
+
+describe('LineSeries as a small picture', () => {
+  it('draws its marks with no legend, labels, tooltip or table button', () => {
+    expectASmallPictureOf(<LineSeries widget={widget} context={{} as ResolveContext} />);
   });
 });

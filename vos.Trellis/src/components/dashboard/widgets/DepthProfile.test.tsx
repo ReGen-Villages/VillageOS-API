@@ -4,6 +4,7 @@ import type { Binding, DepthProfileWidget } from '@tendril-ui/tendril';
 import type { ResolveContext } from '@tendril-ui/tendril';
 
 import { values } from '../../../testBindingValues';
+import { expectASmallPictureOf } from '../../../testSmallPicture';
 
 vi.mock('@tendril-ui/tendril', async (importOriginal) =>
   (await import('../../../testBindingValues')).withAnsweredBindings(importOriginal));
@@ -102,5 +103,11 @@ describe('the depth profile', () => {
     const { container } = draw({ ...texture, rows: { kind: 'const', value: 0 } });
 
     expect(container.querySelectorAll('[data-layer]')).toHaveLength(0);
+  });
+});
+
+describe('DepthProfile as a small picture', () => {
+  it('draws its marks with no legend, labels, tooltip or table button', () => {
+    expectASmallPictureOf(<DepthProfile widget={texture} context={{} as ResolveContext} />);
   });
 });
