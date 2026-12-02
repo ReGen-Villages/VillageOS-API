@@ -504,6 +504,8 @@ export const es: PartialResources = {
     open: 'Abrir {{title}}',
     allCharts: 'Todos los gráficos de {{topic}}',
     backToTopics: 'Volver a los temas',
+    waiting: 'Esperando sus cifras…',
+    failed: 'No se pudo leer. Pulse para volver a pedirlo.',
   },
   map: {
     baseLayer: "Capa base",

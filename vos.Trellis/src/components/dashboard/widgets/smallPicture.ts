@@ -1,4 +1,9 @@
 import { createContext } from 'react';
+import type { Widget } from '@tendril-ui/tendril';
+
+export const DRAWN_AS_SMALL_PICTURES: ReadonlySet<Widget['type']> = new Set([
+  'lineSeries', 'columns', 'rangeBar', 'boxPlot', 'heatmap', 'stackedShares', 'divergingBar', 'densityGrid', 'depthProfile',
+]);
 
 export type Answers = 'waiting' | 'failed' | 'arrived';
 

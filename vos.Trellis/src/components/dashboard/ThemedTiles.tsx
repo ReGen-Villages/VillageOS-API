@@ -9,10 +9,11 @@ import { ArrowLeft, Check, Maximize2 } from 'lucide-react';
 import { DynamicIcon, iconNames, type IconName } from 'lucide-react/dynamic';
 import type { ResolveContext } from '@tendril-ui/tendril';
 import { useBindings } from '@tendril-ui/tendril';
-import type { DashboardSection, DeclaredTheme, TermWording } from '@tendril-ui/tendril';
+import type { DashboardSection, DeclaredTheme, TermWording, Widget } from '@tendril-ui/tendril';
 import { wordsInLanguage } from '@tendril-ui/tendril';
 import { inkFor } from '../../utils/colors';
 import { answersOf, cardBindings, cardFigures, type CardFigures } from './cardFigures';
+import { DRAWN_AS_SMALL_PICTURES, SmallPicture, type Answers } from './widgets/smallPicture';
 import { TableInPlace } from './widgets/tableInPlace';
 import { WidgetRenderer } from './widgets/WidgetRenderer';
 
@@ -154,8 +155,18 @@ export function ThemedTiles({
       <div className="mb-3">
         <TopicHeading name={heading} section={section} figures={figures[view.tile]} />
       </div>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {gallery.map((widget, at) => (
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+        {gallery.map((widget, at) => DRAWN_AS_SMALL_PICTURES.has(widget.type) && (
+          <ChartTile
+            key={at}
+            widget={widget}
+            context={context}
+            onOpen={() => setView({ kind: 'widget', tile: view.tile, card: at })}
+          />
+        ))}
+      </div>
+      <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {gallery.map((widget, at) => !DRAWN_AS_SMALL_PICTURES.has(widget.type) && (
           <div key={at} className="relative">
             <WidgetRenderer widget={widget} context={context} />
             <button
@@ -176,6 +187,39 @@ export function ThemedTiles({
 function ChartOrItsTable({ children }: { children: ReactNode }) {
   const [shown, setShown] = useState(false);
   return <TableInPlace.Provider value={{ shown, setShown }}>{children}</TableInPlace.Provider>;
+}
+
+function ChartTile({ widget, context, onOpen }: { widget: Widget; context: ResolveContext; onOpen: () => void }) {
+  const { t } = useTranslation();
+  const [answers, setAnswers] = useState<Answers>('waiting');
+  const [timesAsked, setTimesAsked] = useState(1);
+  const picture = useMemo(() => ({ answers, report: setAnswers }), [answers]);
+  const press = () => {
+    if (answers !== 'failed') return onOpen();
+    setAnswers('waiting');
+    setTimesAsked((times) => times + 1);
+  };
+
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      aria-label={widget.title ?? ''}
+      onClick={press}
+      onKeyDown={(event) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        press();
+      }}
+      className="cursor-pointer rounded-lg border border-zinc-200 bg-white p-3 text-left hover:border-zinc-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-zinc-700 dark:bg-zinc-800"
+    >
+      <SmallPicture.Provider value={picture}>
+        <WidgetRenderer key={timesAsked} widget={widget} context={context} />
+      </SmallPicture.Provider>
+      {answers === 'waiting' && <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{t('tiles.waiting')}</p>}
+      {answers === 'failed' && <p className="mt-1 text-xs text-red-700 dark:text-red-400">{t('tiles.failed')}</p>}
+    </div>
+  );
 }
 
 function BackButton({ label, onClick }: { label: string; onClick: () => void }) {

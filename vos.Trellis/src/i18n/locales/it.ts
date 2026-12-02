@@ -504,6 +504,8 @@ export const it: PartialResources = {
     open: 'Apri {{title}}',
     allCharts: 'Tutti i grafici di {{topic}}',
     backToTopics: 'Torna agli argomenti',
+    waiting: 'In attesa dei dati…',
+    failed: 'Lettura non riuscita. Premi per richiedere di nuovo.',
   },
   map: {
     baseLayer: "Livello base",

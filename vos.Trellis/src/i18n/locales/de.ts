@@ -504,6 +504,8 @@ export const de: PartialResources = {
     open: '{{title}} öffnen',
     allCharts: 'Alle Diagramme zu {{topic}}',
     backToTopics: 'Zurück zu den Themen',
+    waiting: 'Die Werte werden noch geladen…',
+    failed: 'Konnte nicht gelesen werden. Zum erneuten Abrufen drücken.',
   },
   map: {
     baseLayer: "Basiskarte",
