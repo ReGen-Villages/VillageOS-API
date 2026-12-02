@@ -43,18 +43,19 @@ type ElevationLookup = { readonly kind: 'loading' } | { readonly kind: 'found'; 
 
 export function LocationPage({
   session,
+  ticket,
   site,
   onSiteChange,
   onConfirmed,
 }: {
   session: StudySession;
+  /** Renewed from every answer the intake gives, so each request carries the newest, on this step and the next. */
+  ticket: { current: string };
   site: LocationSite | null;
   onSiteChange: (site: LocationSite) => void;
   onConfirmed: (submissionId: string) => void;
 }) {
   const { t } = useTranslation();
-  // Renewed from every answer the intake gives, so each request carries the newest.
-  const ticket = useRef(session.ticket);
   const [form, setForm] = useState<FormOptions | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
 
@@ -219,7 +220,7 @@ export function LocationPage({
     return () => {
       live = false;
     };
-  }, [border]);
+  }, [border, ticket]);
   const elevationShown: ElevationLookup | null =
     border === undefined || !enclosesLand(border)
       ? null

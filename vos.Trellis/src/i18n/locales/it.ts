@@ -500,7 +500,6 @@ export const it: PartialResources = {
     loadFailed: "Impossibile caricare il modello",
   },
   tiles: {
-    summary: 'Riepilogo',
     notAssessed: 'Non valutato',
     open: 'Apri {{title}}',
     backToGallery: 'Torna alla galleria',

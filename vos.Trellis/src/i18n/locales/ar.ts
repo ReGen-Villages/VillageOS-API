@@ -546,7 +546,6 @@ export const ar: WithArabicPluralForms<Resources> = {
     loadFailed: "تعذّر تحميل النموذج",
   },
   tiles: {
-    summary: "ملخّص",
     notAssessed: "لم يُقيَّم",
     open: "فتح {{title}}",
     backToGallery: "العودة إلى المعرض",

@@ -17,9 +17,10 @@ export function stepsFor(edition: Edition): StudyStep[] {
   return STEPS[edition];
 }
 
-export function canOpen(step: StudyStep, locationConfirmed: boolean): true | 'locationNeeded' | 'notBuilt' {
+export function canOpen(step: StudyStep, locationConfirmed: boolean, edition: Edition): true | 'locationNeeded' | 'notBuilt' {
   if (step === 'location') return true;
-  return locationConfirmed ? 'notBuilt' : 'locationNeeded';
+  if (!locationConfirmed) return 'locationNeeded';
+  return step === 'data' && edition === 'pro' ? true : 'notBuilt';
 }
 
 // A browser that keeps nothing, as in a private window, is given Lite, as the demo gives it.

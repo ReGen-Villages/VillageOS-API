@@ -27,18 +27,23 @@ describe('stepsFor', () => {
 
 describe('canOpen', () => {
   it('opens Location whether or not a location is confirmed', () => {
-    expect(canOpen('location', false)).toBe(true);
-    expect(canOpen('location', true)).toBe(true);
+    expect(canOpen('location', false, 'lite')).toBe(true);
+    expect(canOpen('location', true, 'pro')).toBe(true);
   });
 
-  it('opens no later step before a location is confirmed', () => {
-    expect(canOpen('data', false)).toBe('locationNeeded');
+  it('opens no later step before a location is confirmed, in either edition', () => {
+    expect(canOpen('data', false, 'pro')).toBe('locationNeeded');
+    expect(canOpen('data', false, 'lite')).toBe('locationNeeded');
   });
 
-  // Only Location is built so far, so every later step is shown as one still to come.
+  it('opens Data in Pro once a location is confirmed', () => {
+    expect(canOpen('data', true, 'pro')).toBe(true);
+  });
+
   it('opens no step that has no page yet, even with a location confirmed', () => {
-    expect(canOpen('data', true)).toBe('notBuilt');
-    expect(canOpen('timeline', true)).toBe('notBuilt');
+    expect(canOpen('data', true, 'lite')).toBe('notBuilt');
+    expect(canOpen('village', true, 'pro')).toBe('notBuilt');
+    expect(canOpen('timeline', true, 'pro')).toBe('notBuilt');
   });
 });
 

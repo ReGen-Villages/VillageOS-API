@@ -1,19 +1,18 @@
 /**
- * The model declares what a theme looks like, so the report a submitter sees is a grid of coloured tiles and
- * adding one is a template edit. A tile's `kpi` widgets are its summary on hover or focus, and the rest are the
- * gallery a click opens. A section naming no theme is not drawn here, so the page draws it as a list.
+ * The model declares what a theme looks like, so the report a submitter sees is a grid of coloured cards and
+ * adding one is a template edit. A card shows what the section's `card` declares, a click opens the section's
+ * widgets, and a strip under the grid repeats each reading. A section naming no theme is not drawn here.
  */
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Maximize2 } from 'lucide-react';
+import { ArrowLeft, Check, Maximize2 } from 'lucide-react';
 import { DynamicIcon, iconNames, type IconName } from 'lucide-react/dynamic';
 import type { ResolveContext } from '@tendril-ui/tendril';
-import { asNumber } from '@tendril-ui/tendril';
 import { useBindings } from '@tendril-ui/tendril';
-import type { DashboardSection, DeclaredTheme, KpiWidget, TermWording, Widget } from '@tendril-ui/tendril';
+import type { DashboardSection, DeclaredTheme, TermWording } from '@tendril-ui/tendril';
 import { wordsInLanguage } from '@tendril-ui/tendril';
 import { inkFor } from '../../utils/colors';
-import { formatNumber } from './widgets/format';
+import { answersOf, cardBindings, cardFigures, type CardFigures } from './cardFigures';
 import { WidgetRenderer } from './widgets/WidgetRenderer';
 
 /* Membership is asked once per tile on every render, against every name the icon set ships — a scan
@@ -49,8 +48,16 @@ function tilesOf(sections: DashboardSection[], themes: DeclaredTheme[]): Tile[] 
     .sort((left, right) => (left.theme?.order ?? Infinity) - (right.theme?.order ?? Infinity));
 }
 
-function isSummary(widget: Widget): widget is KpiWidget {
-  return widget.type === 'kpi';
+/** Every card's bindings are asked in one call, so a card and its strip entry read the same answers. */
+function useCardFigures(tiles: Tile[], context: ResolveContext, translate: (text: string) => string): (CardFigures | null)[] {
+  const { i18n } = useTranslation();
+  const asked = tiles.map((tile) => cardBindings(tile.section.card));
+  const answers = answersOf(useBindings(asked.flat(), context));
+  return tiles.map((tile, at) => {
+    if (answers === null) return null;
+    const from = asked.slice(0, at).reduce((before, bindings) => before + bindings.length, 0);
+    return cardFigures(tile.section.card, answers.slice(from, from + asked[at].length), translate, i18n.language);
+  });
 }
 
 export function ThemedTiles({
@@ -58,36 +65,52 @@ export function ThemedTiles({
   themes,
   wording,
   context,
+  translate,
 }: {
   sections: DashboardSection[];
   themes: DeclaredTheme[];
   wording: TermWording;
   context: ResolveContext;
+  /** Words a card's unit, detail sentence and tick in the page language, from the specification's translations. */
+  translate: (text: string) => string;
 }) {
   const { t, i18n } = useTranslation();
   const tiles = useMemo(() => tilesOf(sections, themes), [sections, themes]);
+  const figures = useCardFigures(tiles, context, translate);
   const [view, setView] = useState<View>({ kind: 'grid' });
 
   if (tiles.length === 0) return null;
 
   if (view.kind === 'grid') {
     return (
-      <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-        {tiles.map((tile, at) => (
-          <ThemeTile
-            key={at}
-            tile={tile}
-            name={nameOf(tile.section, wording, i18n.language)}
-            context={context}
-            onOpen={() => setView({ kind: 'gallery', tile: at })}
-          />
-        ))}
-      </div>
+      <>
+        <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+          {tiles.map((tile, at) => (
+            <ThemeCard
+              key={at}
+              tile={tile}
+              name={nameOf(tile.section, wording, i18n.language)}
+              figures={figures[at]}
+              onOpen={() => setView({ kind: 'gallery', tile: at })}
+            />
+          ))}
+        </div>
+        <ul className="mt-4 grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-5">
+          {tiles.map((tile, at) => (
+            <StripEntry
+              key={at}
+              tile={tile}
+              name={nameOf(tile.section, wording, i18n.language)}
+              figures={figures[at]}
+            />
+          ))}
+        </ul>
+      </>
     );
   }
 
   const { section } = tiles[view.tile];
-  const gallery = section.widgets.filter((widget) => !isSummary(widget));
+  const gallery = section.widgets;
   const heading = nameOf(section, wording, i18n.language);
 
   if (view.kind === 'widget') {
@@ -136,52 +159,96 @@ function BackButton({ label, onClick }: { label: string; onClick: () => void }) 
   );
 }
 
-function ThemeTile({ tile, name, context, onOpen }: { tile: Tile; name: string; context: ResolveContext; onOpen: () => void }) {
+/** A section that declares no reading is not assessed only when it also holds no widget. */
+function isNotAssessed(section: DashboardSection, figures: CardFigures): boolean {
+  return figures.reading === null && (section.card?.reading !== undefined || section.widgets.length === 0);
+}
+
+function ThemeCard({
+  tile,
+  name,
+  figures,
+  onOpen,
+}: {
+  tile: Tile;
+  name: string;
+  figures: CardFigures | null;
+  onOpen: () => void;
+}) {
   const { t } = useTranslation();
   const { section, theme } = tile;
-  const [revealed, setRevealed] = useState(false);
-  const summary = section.widgets.filter(isSummary);
-  const figures = useBindings(summary.map((widget) => widget.value), context);
-  const assessed = section.widgets.length > 0;
+  const figuresId = useId();
   const face = theme?.colour ?? NEUTRAL_FACE;
   const ink = inkFor(face) === 'dark' ? 'text-zinc-800' : 'text-white';
-  const showSummary = revealed && summary.length > 0;
+  const shape = `flex min-h-32 flex-col gap-2 rounded-2xl p-4 text-left ${ink}`;
+
+  const content = (
+    <>
+      <span className="flex items-center gap-2">
+        <ThemeIcon name={theme?.icon ?? null} />
+        <span className="flex-1 text-sm font-semibold">{name}</span>
+        {figures?.ticked && (
+          <span role="img" aria-label={figures.tickWords || undefined}>
+            <Check size={16} aria-hidden="true" />
+          </span>
+        )}
+      </span>
+      {figures !== null && (
+        <span id={figuresId} className="flex flex-col gap-1">
+          {figures.reading !== null && (
+            <span className="flex items-baseline gap-1.5">
+              <span className="text-2xl font-bold tabular-nums">{figures.reading}</span>
+              {figures.unit !== undefined && <span className="text-xs">{figures.unit}</span>}
+            </span>
+          )}
+          {isNotAssessed(section, figures) && <span className="text-xs font-semibold">{t('tiles.notAssessed')}</span>}
+          {figures.detail !== null && <span className="text-xs">{figures.detail}</span>}
+        </span>
+      )}
+    </>
+  );
+
+  if (section.widgets.length === 0) {
+    return (
+      <div role="group" aria-label={name} style={{ backgroundColor: face }} className={shape}>
+        {content}
+      </div>
+    );
+  }
 
   return (
     <button
       type="button"
       aria-label={name}
-      disabled={!assessed}
+      aria-describedby={figuresId}
       onClick={onOpen}
-      onMouseEnter={() => setRevealed(true)}
-      onMouseLeave={() => setRevealed(false)}
-      onFocus={() => setRevealed(true)}
-      onBlur={() => setRevealed(false)}
       style={{ backgroundColor: face }}
-      className={`relative flex aspect-square flex-col items-center justify-center rounded-2xl p-3 transition-transform focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-950 ${
-        assessed ? 'cursor-pointer hover:scale-[1.02]' : 'opacity-50'
-      } ${ink}`}
+      className={`${shape} cursor-pointer transition-transform hover:scale-[1.02] focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-950`}
     >
-      {showSummary ? (
-        <dl className="w-full rounded-xl border border-current/40 px-2 py-3 text-center">
-          <div className="mb-1 text-sm font-semibold">{t('tiles.summary')}</div>
-          {summary.map((widget, at) => (
-            <div key={at} className="flex items-baseline justify-center gap-1.5 text-xs leading-5">
-              <dd className="font-semibold tabular-nums">
-                {formatNumber(asNumber(figures[at]?.value ?? null), widget.format)}
-                {widget.unit ? ` ${widget.unit}` : ''}
-              </dd>
-              <dt className="opacity-90">{widget.title}</dt>
-            </div>
-          ))}
-        </dl>
-      ) : (
-        <ThemeIcon name={theme?.icon ?? null} />
-      )}
-      {!assessed && (
-        <span className="absolute bottom-3 text-xs font-semibold">{t('tiles.notAssessed')}</span>
-      )}
+      {content}
     </button>
+  );
+}
+
+function StripEntry({ tile, name, figures }: { tile: Tile; name: string; figures: CardFigures | null }) {
+  const { t } = useTranslation();
+
+  return (
+    <li className="flex items-start gap-2">
+      <span
+        aria-hidden="true"
+        style={{ backgroundColor: tile.theme?.colour ?? NEUTRAL_FACE }}
+        className="mt-1.5 h-2 w-2 shrink-0 rounded-full"
+      />
+      <span className="text-zinc-600 dark:text-zinc-400">{name}</span>
+      {figures !== null && (
+        <span className="ml-auto font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+          {isNotAssessed(tile.section, figures)
+            ? t('tiles.notAssessed')
+            : [figures.reading, figures.unit].filter((part) => part !== null && part !== undefined).join(' ')}
+        </span>
+      )}
+    </li>
   );
 }
 
@@ -189,5 +256,5 @@ function ThemeTile({ tile, name, context, onOpen }: { tile: Tile; name: string; 
  *  set does not have, or none at all, draws nothing: the tile's face and label are what name it. */
 function ThemeIcon({ name }: { name: string | null }) {
   if (!name || !ICON_NAMES.has(name)) return null;
-  return <DynamicIcon name={name as IconName} className="h-1/2 w-1/2" strokeWidth={1} aria-hidden="true" />;
+  return <DynamicIcon name={name as IconName} className="h-6 w-6 shrink-0" strokeWidth={1.5} aria-hidden="true" />;
 }

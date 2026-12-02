@@ -499,7 +499,6 @@ export const en = {
     loadFailed: "Failed to load model",
   },
   tiles: {
-    summary: 'Summary',
     notAssessed: 'Not assessed',
     open: 'Open {{title}}',
     backToGallery: 'Back to the gallery',
