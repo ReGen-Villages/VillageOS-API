@@ -503,7 +503,7 @@ export const it: PartialResources = {
     notAssessed: 'Non valutato',
     open: 'Apri {{title}}',
     allCharts: 'Tutti i grafici di {{topic}}',
-    backToTiles: 'Torna ai riquadri',
+    backToTopics: 'Torna agli argomenti',
   },
   map: {
     baseLayer: "Livello base",

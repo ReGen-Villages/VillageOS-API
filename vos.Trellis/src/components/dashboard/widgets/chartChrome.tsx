@@ -1,5 +1,7 @@
-import { useState, type ReactNode } from 'react';
+import { useContext, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
+import { TableInPlace, TableSlot } from './tableInPlace';
 import type { NumberFormat } from '@tendril-ui/tendril';
 import type { windowOf } from './historySeries';
 import { formatNumber } from './format';
@@ -70,16 +72,20 @@ export function SeriesTable({
   hiddenUntilShown?: boolean;
 }) {
   const { t } = useTranslation();
-  const [shown, setShown] = useState(false);
+  const place = useContext(TableInPlace);
+  const slot = useContext(TableSlot);
+  const [shownUnder, setShownUnder] = useState(false);
+  const shown = place?.shown ?? shownUnder;
+  const setShown = place?.setShown ?? setShownUnder;
   // The hiding class sits on a block rather than on the table: a table never lays out narrower than its
   // cells, so a one-pixel table is still as wide as its values and widens the page on a phone.
-  return (
+  const buttonAndTable = (
     <>
       <div className="mt-2 flex justify-end">
         <button
           type="button"
           aria-pressed={shown}
-          onClick={() => setShown((was) => !was)}
+          onClick={() => setShown(!shown)}
           className="text-[11px] text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
         >
           {t('widgets.table.toggle')}
@@ -108,6 +114,8 @@ export function SeriesTable({
       )}
     </>
   );
+  if (place === null) return buttonAndTable;
+  return slot === null ? null : createPortal(buttonAndTable, slot);
 }
 
 export function ValueGridlines({

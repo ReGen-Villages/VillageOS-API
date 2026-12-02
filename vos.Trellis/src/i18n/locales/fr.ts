@@ -503,7 +503,7 @@ export const fr: PartialResources = {
     notAssessed: 'Non évalué',
     open: 'Ouvrir {{title}}',
     allCharts: 'Tous les graphiques : {{topic}}',
-    backToTiles: 'Retour aux tuiles',
+    backToTopics: 'Retour aux thèmes',
   },
   map: {
     baseLayer: "Fond de carte",

@@ -549,7 +549,7 @@ export const ar: WithArabicPluralForms<Resources> = {
     notAssessed: "لم يُقيَّم",
     open: "فتح {{title}}",
     allCharts: "كل مخططات {{topic}}",
-    backToTiles: "العودة إلى البلاطات",
+    backToTopics: "العودة إلى المواضيع",
   },
   map: {
     baseLayer: "طبقة الأساس",

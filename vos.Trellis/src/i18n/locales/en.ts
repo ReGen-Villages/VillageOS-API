@@ -502,7 +502,7 @@ export const en = {
     notAssessed: 'Not assessed',
     open: 'Open {{title}}',
     allCharts: 'All {{topic}} charts',
-    backToTiles: 'Back to the tiles',
+    backToTopics: 'Back to the topics',
   },
   map: {
     baseLayer: "Base layer",

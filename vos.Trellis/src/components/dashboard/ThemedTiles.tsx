@@ -13,6 +13,7 @@ import type { DashboardSection, DeclaredTheme, TermWording } from '@tendril-ui/t
 import { wordsInLanguage } from '@tendril-ui/tendril';
 import { inkFor } from '../../utils/colors';
 import { answersOf, cardBindings, cardFigures, type CardFigures } from './cardFigures';
+import { TableInPlace } from './widgets/tableInPlace';
 import { WidgetRenderer } from './widgets/WidgetRenderer';
 
 /* Membership is asked once per tile on every render, against every name the icon set ships — a scan
@@ -134,20 +135,22 @@ export function ThemedTiles({
       <div className="mt-4">
         <div className="flex flex-wrap gap-x-4">
           <BackButton label={t('tiles.allCharts', { topic: heading })} onClick={() => setView({ kind: 'gallery', tile: view.tile })} />
-          <BackButton label={t('tiles.backToTiles')} onClick={() => setView({ kind: 'grid' })} />
+          <BackButton label={t('tiles.backToTopics')} onClick={() => setView({ kind: 'grid' })} />
         </div>
         <div className="mb-3 flex flex-wrap items-start justify-between gap-4">
           <TopicHeading name={heading} section={section} figures={figures[view.tile]} />
           {facts?.('list')}
         </div>
-        <WidgetRenderer widget={gallery[view.card]} context={context} />
+        <ChartOrItsTable>
+          <WidgetRenderer widget={gallery[view.card]} context={context} />
+        </ChartOrItsTable>
       </div>
     );
   }
 
   return (
     <div className="mt-4">
-      <BackButton label={t('tiles.backToTiles')} onClick={() => setView({ kind: 'grid' })} />
+      <BackButton label={t('tiles.backToTopics')} onClick={() => setView({ kind: 'grid' })} />
       <div className="mb-3">
         <TopicHeading name={heading} section={section} figures={figures[view.tile]} />
       </div>
@@ -168,6 +171,11 @@ export function ThemedTiles({
       </div>
     </div>
   );
+}
+
+function ChartOrItsTable({ children }: { children: ReactNode }) {
+  const [shown, setShown] = useState(false);
+  return <TableInPlace.Provider value={{ shown, setShown }}>{children}</TableInPlace.Provider>;
 }
 
 function BackButton({ label, onClick }: { label: string; onClick: () => void }) {
