@@ -74,4 +74,11 @@ describe('formatNumberIn', () => {
     expect(formatNumberIn(0, 'utcOffset', 'en')).toBe('UTC+0');
     expect(formatNumberIn(NaN, 'utcOffset', 'en')).toBe('—');
   });
+
+  it('writes an offset under thirty seconds either side of nought with no minus sign', () => {
+    expect(formatNumberIn(-10, 'utcOffset', 'en')).toBe('UTC+0');
+    expect(formatNumberIn(-29, 'utcOffset', 'en')).toBe('UTC+0');
+    expect(formatNumberIn(29, 'utcOffset', 'en')).toBe('UTC+0');
+    expect(formatNumberIn(-30, 'utcOffset', 'en')).toBe('UTC-0:01');
+  });
 });

@@ -120,6 +120,10 @@ export const WIDGET_SCHEMAS: Record<Widget['type'], FieldSpecification[]> = {
     title, hint, { key: 'columns', kind: 'columns' }, binding('rows', 'rows'), number('minWidth'), text('sortKey', 'rowKey', true),
     choice('sortDirection', SORT_DIRECTIONS), number('visibleRows'), boolean('searchable'), strings('searchKeys', 'rowKey'), boolean('rowDetail'),
   ],
+  listDetail: [
+    title, hint, binding('rows', 'rows'), group('label', [text('key', 'rowKey', true)]), group('badge', [text('key', 'rowKey', true)]),
+    { key: 'detail', kind: 'columns' },
+  ],
   gantt: [title, hint, binding('rows', 'rows'), strings('ticks'), number('now')],
   leaderboard: [
     title, hint, binding('entities', 'rows'),
