@@ -220,7 +220,7 @@ export function LocationPage({
     return () => {
       live = false;
     };
-  }, [border]);
+  }, [border, ticket]);
   const elevationShown: ElevationLookup | null =
     border === undefined || !enclosesLand(border)
       ? null
