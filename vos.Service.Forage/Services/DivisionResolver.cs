@@ -45,7 +45,7 @@ public sealed class DivisionResolver
         // calling two providers on every run for a site that needs neither.
         if (coverage.Address.ContainsKey(lookup.CodeProperty)) return null;
 
-        if (await _reader.ReadAsync(lookup.AreaNameEndpoint, coverage.Address, null, cancellationToken)
+        if (await _reader.ReadAsync(lookup.AreaNameEndpoint, coverage.Address, deadline.TimeLeft, cancellationToken)
             is not { } geocoded)
             return null;
 
@@ -80,7 +80,7 @@ public sealed class DivisionResolver
 
             // A refused search is not a name the portal holds nothing for, so a coarser name is not asked
             // for: the run leaves the division unresolved and is driven again.
-            if (await _reader.ReadAsync(lookup.SearchEndpoint, searched, null, cancellationToken) is not { } answered)
+            if (await _reader.ReadAsync(lookup.SearchEndpoint, searched, deadline.TimeLeft, cancellationToken) is not { } answered)
                 return null;
 
             if (HazardDivision.FinestIn(HazardDivision.DivisionsIn(answered), position.Country, term)
@@ -107,7 +107,7 @@ public sealed class DivisionResolver
     {
         if (lookup.LocalAreaNameEndpoint is not { } endpoint) return [];
 
-        if (await _reader.ReadAsync(endpoint, coverage.Address, null, cancellationToken) is not { } answered
+        if (await _reader.ReadAsync(endpoint, coverage.Address, deadline.TimeLeft, cancellationToken) is not { } answered
             || HazardDivision.PositionIn(answered) is not { } local)
         {
             _logger.LogInformation(
