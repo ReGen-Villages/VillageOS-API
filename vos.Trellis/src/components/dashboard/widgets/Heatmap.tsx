@@ -9,7 +9,7 @@ import { WidgetCard } from './WidgetCard';
 import { ChartTooltip, HistoryWindow, SeriesTable } from './chartChrome';
 import { FALLBACK_WIDTH } from './chartFrame';
 import { rampColour } from './chartRamp';
-import { classHolding, drawnClassesOf, type DrawnClass } from './chartClasses';
+import { answeredRanges, classHolding, type DrawnClass } from './chartClasses';
 import { linearScale } from './chartScale';
 import { useChartSurface } from './useChartSurface';
 import { dayOfYearLabel, groupsByKey, monthNames, monthStarts, windowOf } from './historySeries';
@@ -92,7 +92,8 @@ export function Heatmap({ widget, context }: { widget: HeatmapWidget; context: R
   const columns = columnsOf(widget.value);
   const grid = useMemo(() => gridOf(groupsByKey(value.value), columns), [value.value, columns]);
   // Kept by its contents, because the bindings answer a fresh array on every render.
-  const classKey = JSON.stringify(drawnClassesOf(widget.classes, classBounds));
+  const drawnInClasses = (widget.classes ?? []).length > 0;
+  const classKey = JSON.stringify(answeredRanges(widget.classes, classBounds));
   const classes = useMemo<DrawnClass[]>(() => JSON.parse(classKey), [classKey]);
   // Fixed once per answer rather than per render: the pointer moving over the grid re-renders the
   // tooltip, and must not walk the cells again or repaint them.
@@ -147,13 +148,13 @@ export function Heatmap({ widget, context }: { widget: HeatmapWidget; context: R
     grid.forEach((column, columnIndex) => {
       column.forEach((cell, hour) => {
         if (cell === undefined) return;
-        const colour = classShares.length > 0 ? classHolding(classShares, cell)?.colour : rampColour(share(cell), surface);
+        const colour = drawnInClasses ? classHolding(classShares, cell)?.colour : rampColour(share(cell), surface);
         if (!colour) return;
         context.fillStyle = colour;
         context.fillRect(columnIndex * cellWidth, hour * cellHeight, across, down);
       });
     });
-  }, [grid, classShares, floor, ceiling, surface, plotWidth, cellWidth, cellHeight]);
+  }, [grid, drawnInClasses, classShares, floor, ceiling, surface, plotWidth, cellWidth, cellHeight]);
 
   const sun = useMemo(() => {
     const at = asNumber(latitude.value);
@@ -275,7 +276,7 @@ export function Heatmap({ widget, context }: { widget: HeatmapWidget; context: R
           </ChartTooltip>
         )}
       </div>
-      {classShares.length > 0 ? (
+      {drawnInClasses ? (
         <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-zinc-500 dark:text-zinc-400">
           {classShares.map((entry) => (
             <li key={entry.label} className="inline-flex items-center gap-1.5">

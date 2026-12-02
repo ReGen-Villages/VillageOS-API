@@ -103,6 +103,26 @@ describe('the box plot by month', () => {
     expect(screen.getByText('high')).toBeInTheDocument();
   });
 
+  it('leaves out a band whose written bound the model does not answer, and still shades an unwritten side to the edge', () => {
+    const from: Binding = { kind: 'const', value: 28 };
+    values.set(JSON.stringify(from), 28);
+    const unanswered: Binding = { kind: 'property', thing: '$scope', property: 'neverStated' };
+    const { container } = draw({
+      ...widget,
+      bands: [
+        { label: 'neither answered', from: unanswered, to: unanswered, colour: '#000000' },
+        { label: 'one answered', from, to: unanswered, colour: '#000000' },
+        { label: 'open above', from, colour: '#f97316' },
+      ],
+    });
+
+    const bands = [...container.querySelectorAll('rect[data-band]')];
+    expect(bands.map((band) => band.getAttribute('data-band'))).toEqual(['open above']);
+    expect(Number(bands[0].getAttribute('height'))).toBeGreaterThan(0);
+    expect(screen.queryByText('neither answered')).toBeNull();
+    expect(screen.queryByText('one answered')).toBeNull();
+  });
+
   it('reads all five figures of a box on focus', () => {
     draw();
 

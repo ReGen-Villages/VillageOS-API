@@ -455,6 +455,7 @@ export const nl: PartialResources = {
       body: "Deze weergave vraagt om een widget van soort \"{{kind}}\", die deze toepassing niet kan tekenen.",
       noKind: "geen opgegeven",
       unanswerable: "Deze weergave vraagt om \"{{words}}\", wat deze toepassing niet kan beantwoorden.",
+      missingParts: "Deze weergave beschrijft een widget van soort \"{{kind}}\" zonder \"{{parts}}\", wat die soort vereist.",
     },
   },
   errorBoundary: {

@@ -1,5 +1,5 @@
 import { asNumber, asRows, resolveBinding, type BindingResult, type ResolveContext } from '../api/dashboardApi';
-import { slotsOf } from '../api/pageSelector';
+import { missingPartsOf, slotsOf } from '../api/pageSelector';
 import { BASE_LANGUAGE } from '../i18n/languages';
 import type { TableColumn, Widget } from '../types/dashboard';
 import { figureText, originLines, leverSentence, verdictReadings, workingRuns, type OriginLine, type WorkingRun } from './figureReadings';
@@ -26,7 +26,7 @@ type WidgetReading =
       figures: ProfileFigures | null;
       worded: Record<keyof ProfileFigures, string> | null;
     })
-  | (Titled & { type: Widget['type']; columns?: TableColumn[]; slots: { kind: string; result: BindingResult }[] });
+  | (Titled & { type: Widget['type']; columns?: TableColumn[]; slots: { kind: string; result: BindingResult }[]; missingParts?: string[] });
 
 /**
  * One widget read out for a reader with no screen. A widget that shows a figure comes back worded as
@@ -37,6 +37,8 @@ type WidgetReading =
 export async function readWidget(widget: Widget, context: ResolveContext): Promise<WidgetReading> {
   const language = context.language ?? BASE_LANGUAGE;
   const titled: Titled = widget.title !== undefined ? { title: widget.title } : {};
+  const missingParts = missingPartsOf(widget);
+  if (missingParts.length > 0) return { ...titled, type: widget.type, slots: [], missingParts };
   switch (widget.type) {
     case 'kpi': {
       const value = await resolveBinding(widget.value, context);

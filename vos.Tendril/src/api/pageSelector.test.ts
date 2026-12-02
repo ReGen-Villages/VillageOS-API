@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { NAVIGATION_AND_SETTINGS, subscriptionForSpecification, type TraverseRule } from './pageSelector';
-import type { DashboardSpecification } from '../types/dashboard';
+import { NAVIGATION_AND_SETTINGS, bindingsOf, missingPartsOf, subscriptionForSpecification, type TraverseRule } from './pageSelector';
+import type { Binding, DashboardSpecification, Widget } from '../types/dashboard';
 import { NAMES_PROPERTY_OF_PREDICATE, PROPERTY_NAME_ROLE } from './propertyNames';
 import { BINDS_PREDICATE_NAME, DISPLAY_SETTINGS_ROLE_ID, PAGE_ROLE_ID, PREDICATE_ROLE_ID } from './platformRoles';
 
@@ -771,5 +771,69 @@ describe('subscriptionForSpec over a columns widget', () => {
     );
 
     expect(selector.types).toEqual(expect.arrayContaining(['Limit']));
+  });
+});
+
+describe('a widget written without a part its kind requires', () => {
+  const beside: Widget = {
+    type: 'table',
+    columns: [{ key: 'reference', label: 'Reference' }],
+    rows: { kind: 'stateList', state: 'open', archetype: 'Delivery', properties: ['reference'] },
+  };
+  const asked: Binding = { kind: 'property', thing: '$scope', property: 'asked' };
+  const written = (widget: object) => widget as Widget;
+
+  it.each([
+    ['funnel', ['stages']],
+    ['bullet', ['rows']],
+    ['verdict', ['rows']],
+    ['working', ['rows']],
+    ['exceptionBar', ['buckets']],
+    ['lineSeries', ['series']],
+    ['stackedShares', ['classes']],
+    ['divergingBar', ['up', 'down']],
+    ['smallMultiples', ['bars', 'line']],
+    ['action', ['writes']],
+    ['form', ['fields']],
+  ])('asks nothing for a %s written without %j, and still asks for the widget beside it', (type, parts) => {
+    const wrong = written({ type, title: 'Wrongly written' });
+    let selector: ReturnType<typeof subscriptionForSpecification> | undefined;
+
+    expect(() => { selector = subscriptionForSpecification(specificationWith({ sections: [{ widgets: [beside, wrong] }] }), null); }).not.toThrow();
+
+    expect(selector!.types).toContain('Delivery');
+    expect(missingPartsOf(wrong)).toEqual(parts);
+    expect(bindingsOf(wrong)).toEqual([]);
+  });
+
+  it('asks nothing for a widget holding one of its two required parts', () => {
+    const wrong = written({ type: 'divergingBar', up: { label: 'Above', value: asked } });
+
+    expect(missingPartsOf(wrong)).toEqual(['down']);
+    expect(() => bindingsOf(wrong)).not.toThrow();
+    expect(bindingsOf(wrong)).toEqual([]);
+  });
+
+  it('names the choices of an action that writes without any', () => {
+    const wrong = written({ type: 'action', rows: asked, writes: { property: 'decision' } });
+
+    expect(missingPartsOf(wrong)).toEqual(['writes.choices']);
+    expect(() => bindingsOf(wrong)).not.toThrow();
+    expect(bindingsOf(wrong)).toEqual([]);
+  });
+
+  it('reads a part written as null as missing', () => {
+    const wrong = written({ type: 'lineSeries', series: null });
+
+    expect(missingPartsOf(wrong)).toEqual(['series']);
+    expect(() => bindingsOf(wrong)).not.toThrow();
+  });
+
+  it('finds no part missing from a widget written whole, and asks for its bindings', () => {
+    const whole = written({ type: 'lineSeries', series: [{ label: 'Asked', value: asked }] });
+
+    expect(missingPartsOf(whole)).toEqual([]);
+    expect(bindingsOf(whole)).toEqual([asked]);
+    expect(missingPartsOf(beside)).toEqual([]);
   });
 });
