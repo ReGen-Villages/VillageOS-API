@@ -289,6 +289,18 @@ describe('a card the section declares', () => {
       expect(screen.getByRole('button', { name: 'Temperature' })).toBeInTheDocument();
     });
 
+    it('leaves Escape to a panel inside a chart that has already taken it', () => {
+      drawCards();
+      fireEvent.click(screen.getByRole('button', { name: 'Temperature' }));
+      const taken = (event: Event) => event.preventDefault();
+      document.addEventListener('keydown', taken);
+
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+      document.removeEventListener('keydown', taken);
+
+      expect(screen.getByTestId('widget')).toBeInTheDocument();
+    });
+
     it('steps back on no other key', () => {
       drawCards();
       fireEvent.click(screen.getByRole('button', { name: 'Temperature' }));
