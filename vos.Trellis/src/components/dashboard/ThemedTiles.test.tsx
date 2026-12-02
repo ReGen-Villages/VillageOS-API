@@ -432,3 +432,17 @@ describe('a card the section declares', () => {
     });
   });
 });
+
+describe('the kinds of chart an opened topic offers as tiles', () => {
+  const kinds = ['lineSeries', 'columns', 'rangeBar', 'boxPlot', 'heatmap', 'stackedShares', 'divergingBar', 'densityGrid', 'depthProfile'];
+
+  it.each(kinds)('offers a %s as one tile named by its title', (kind) => {
+    const charted = [{ theme: 'Water', widgets: [{ type: kind, title: 'A chart' } as unknown as Widget] }];
+    render(<ThemedTiles sections={charted} themes={themes} wording={{}} context={context} translate={asWritten} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Water' }));
+
+    expect(screen.getByRole('button', { name: 'A chart' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open A chart' })).toBeNull();
+  });
+});
