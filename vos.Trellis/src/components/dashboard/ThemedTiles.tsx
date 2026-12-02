@@ -87,7 +87,8 @@ export function ThemedTiles({
   useEffect(() => {
     if (view.kind === 'grid') return;
     const stepBack = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setView(view.kind === 'widget' ? { kind: 'gallery', tile: view.tile } : { kind: 'grid' });
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      setView(view.kind === 'widget' ? { kind: 'gallery', tile: view.tile } : { kind: 'grid' });
     };
     window.addEventListener('keydown', stepBack);
     return () => window.removeEventListener('keydown', stepBack);
