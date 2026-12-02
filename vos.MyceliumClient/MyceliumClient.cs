@@ -492,6 +492,23 @@ public partial class MyceliumClient
         return await TrueUnlessNotFoundAsync(response);
     }
 
+    public virtual async Task<WrittenFact> WriteFactAsync(Guid thingId, string propertyName, object? value)
+    {
+        using var response = await _httpClient.PostAsync(
+            $"{_myceliumUrl}/api/things/{thingId}/properties/{NameInPath(propertyName)}/facts",
+            new StringContent(JsonSerializer.Serialize(new { Value = value }), Encoding.UTF8, "application/json"));
+        await EnsureSuccessCarryingTheReasonAsync(response);
+        var answer = await response.Content.ReadFromJsonAsync<JsonElement>();
+        return new WrittenFact(answer.GetProperty("sequenceNumber").GetInt64(), answer.GetProperty("value").Clone());
+    }
+
+    public virtual async Task<long> RetractPropertyAsync(Guid thingId, string propertyName)
+    {
+        using var response = await _httpClient.DeleteAsync($"{_myceliumUrl}/api/things/{thingId}/properties/{NameInPath(propertyName)}");
+        await EnsureSuccessCarryingTheReasonAsync(response);
+        return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("sequenceNumber").GetInt64();
+    }
+
     public virtual async Task<JsonElement> GetAllRelationshipsAsync()
     {
         var response = await _httpClient.GetAsync($"{_myceliumUrl}/api/relationships");
@@ -1063,6 +1080,8 @@ public sealed record ThingListNarrowing(
 // Matched is how many passed every narrowing before a limit cut the list, which the platform says only of a
 // capped list.
 public sealed record ListedThings(JsonElement Things, int? Matched);
+
+public sealed record WrittenFact(long SequenceNumber, JsonElement Value);
 
 public sealed record StateListNarrowing(
     string? AlsoIn = null,

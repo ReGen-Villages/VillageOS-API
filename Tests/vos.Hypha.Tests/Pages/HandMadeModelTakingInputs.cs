@@ -62,8 +62,7 @@ internal sealed class HandMadeModelTakingInputs
             return listed;
         }
 
-        var written = WrittenThing(path, "/facts");
-        if (request.Method == HttpMethod.Post && written is not null) return Written(request, body, () =>
+        if (request.Method == HttpMethod.Post && WrittenThing(path, "/facts") is { } written) return Written(request, body, () =>
         {
             var value = JsonDocument.Parse(body).RootElement.GetProperty("Value").GetDouble();
             if (written == ReservoirKind) _kindsLossFraction = value;
@@ -71,8 +70,7 @@ internal sealed class HandMadeModelTakingInputs
             return Json($$"""{"sequenceNumber":{{SequenceNumber}},"value":{{value.ToString(CultureInfo.InvariantCulture)}}}""", HttpStatusCode.Created);
         });
 
-        var retracted = WrittenThing(path, "");
-        if (request.Method == HttpMethod.Delete && retracted is not null) return Written(request, body, () =>
+        if (request.Method == HttpMethod.Delete && WrittenThing(path, "") is { } retracted) return Written(request, body, () =>
         {
             _statedLossFraction.Remove(retracted);
             return Json($$"""{"sequenceNumber":{{SequenceNumber}},"message":"Deleted"}""");

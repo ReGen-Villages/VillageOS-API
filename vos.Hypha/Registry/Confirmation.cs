@@ -12,7 +12,7 @@ public enum ConfirmationAnswer
     ShownButNotAsked,
 }
 
-public sealed record Confirmed(ConfirmationAnswer Answer, string Preview, string Digest)
+public sealed record Confirmed(ConfirmationAnswer Answer, string Preview, string Digest, bool PersonWasAsked = false)
 {
     public bool MayWrite => Answer == ConfirmationAnswer.Yes;
 
@@ -35,12 +35,12 @@ public static class Confirmation
         CancellationToken cancellationToken)
     {
         var digest = DigestOf(preview);
-        Confirmed Answered(ConfirmationAnswer answer) => new(answer, preview, digest);
+        Confirmed Answered(ConfirmationAnswer answer, bool personWasAsked = false) => new(answer, preview, digest, personWasAsked);
 
         if (call.Params?.RequestState == digest
             && call.Params.InputResponses is { } responses
             && responses.TryGetValue(Question, out var response))
-            return Answered(Accepted(response.Deserialize(InputResponse.ElicitResultJsonTypeInfo)));
+            return Answered(Accepted(response.Deserialize(InputResponse.ElicitResultJsonTypeInfo)), personWasAsked: true);
 
         var asking = new ElicitRequestParams { Message = preview, RequestedSchema = new() };
 
@@ -53,7 +53,7 @@ public static class Confirmation
         // SDK 2.4.0 never reaches this, because it turns the exception above into a request to an older client
         // itself; it stays so that, under an SDK which stops doing that, a person who can be asked still is.
         if (canAskThePerson)
-            return Answered(Accepted(await call.Server.ElicitAsync(asking, cancellationToken)));
+            return Answered(Accepted(await call.Server.ElicitAsync(asking, cancellationToken)), personWasAsked: true);
 
         if (!destroys || digestGiven == digest)
             return Answered(ConfirmationAnswer.Yes);
