@@ -822,6 +822,13 @@ describe('a widget written without a part its kind requires', () => {
     expect(bindingsOf(wrong)).toEqual([]);
   });
 
+  it('reads a part written as null as missing', () => {
+    const wrong = written({ type: 'lineSeries', series: null });
+
+    expect(missingPartsOf(wrong)).toEqual(['series']);
+    expect(() => bindingsOf(wrong)).not.toThrow();
+  });
+
   it('finds no part missing from a widget written whole, and asks for its bindings', () => {
     const whole = written({ type: 'lineSeries', series: [{ label: 'Asked', value: asked }] });
 
