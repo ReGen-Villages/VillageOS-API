@@ -159,7 +159,7 @@ describe('the themed cards', () => {
     fireEvent.click(screen.getByRole('button', { name: 'All Temperature charts' }));
     expect(screen.getAllByTestId('widget')).toHaveLength(4);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Back to the tiles' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the topics' }));
     expect(screen.queryByTestId('widget')).toBeNull();
     expect(screen.getByRole('button', { name: 'Temperature' })).toBeInTheDocument();
   });
@@ -320,7 +320,7 @@ describe('a card the section declares', () => {
       expect(screen.getByRole('button', { name: 'Open Monthly range' })).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole('button', { name: 'Open Monthly range' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Back to the tiles' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Back to the topics' }));
       expect(screen.getByRole('list')).toBeInTheDocument();
     });
 
@@ -331,6 +331,7 @@ describe('a card the section declares', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Monthly range öffnen' }));
 
       expect(screen.getByRole('button', { name: 'Alle Diagramme zu Temperature' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Zurück zu den Themen' })).toBeInTheDocument();
     });
 
     it('draws the facts as a row over the cards, not beside an opened topic, and as a list beside an opened chart', () => {
@@ -426,7 +427,7 @@ describe('a card the section declares', () => {
       expect(screen.queryByRole('list')).toBeNull();
 
       fireEvent.click(screen.getByRole('button', { name: 'All Temperature charts' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Back to the tiles' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Back to the topics' }));
       expect(entries()).toHaveLength(3);
     });
   });

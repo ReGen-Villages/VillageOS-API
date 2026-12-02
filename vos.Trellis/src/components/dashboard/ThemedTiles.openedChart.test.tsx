@@ -28,26 +28,50 @@ const sections: DashboardSection[] = [
 
 const context: ResolveContext = { index: buildModelIndex([], []), scopeId: null, reads: {} as ModelReads };
 
+function openTheTopic() {
+  render(
+    <ThemedTiles
+      sections={sections}
+      themes={[{ name: 'Water', colour: '#3B7DE0', icon: 'droplet', order: 1 }]}
+      wording={{}}
+      context={context}
+      translate={(text) => text}
+    />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Water' }));
+}
+
+const chart = () => screen.getByRole('img', { name: 'Monthly precipitation', hidden: true });
+const tableButton = () => screen.getByRole('button', { name: 'Table' });
+
 describe('a chart opened full width', () => {
-  it('keeps its table button, which shows the table of the chart\'s figures', () => {
-    render(
-      <ThemedTiles
-        sections={sections}
-        themes={[{ name: 'Water', colour: '#3B7DE0', icon: 'droplet', order: 1 }]}
-        wording={{}}
-        context={context}
-        translate={(text) => text}
-      />,
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Water' }));
+  it('shows its table in place of the chart on its table button, and the chart again on the next press', () => {
+    openTheTopic();
     fireEvent.click(screen.getByRole('button', { name: 'Open Monthly precipitation' }));
+    expect(chart()).toBeVisible();
+    expect(tableButton()).toHaveAttribute('aria-pressed', 'false');
 
-    const table = screen.getByRole('button', { name: 'Table' });
-    expect(table).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(tableButton());
 
-    fireEvent.click(table);
-
-    expect(table).toHaveAttribute('aria-pressed', 'true');
+    expect(chart()).not.toBeVisible();
     expect(screen.getByRole('table')).toBeVisible();
+    expect(tableButton()).toBeVisible();
+    expect(tableButton()).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(tableButton());
+
+    expect(chart()).toBeVisible();
+    expect(tableButton()).toHaveAttribute('aria-pressed', 'false');
+  });
+});
+
+describe('a chart in an opened topic\'s list of charts', () => {
+  it('keeps the chart drawn when its table is shown under it', () => {
+    openTheTopic();
+
+    fireEvent.click(tableButton());
+
+    expect(chart()).toBeVisible();
+    expect(tableButton()).toHaveAttribute('aria-pressed', 'true');
   });
 });
