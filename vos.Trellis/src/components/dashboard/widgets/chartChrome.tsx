@@ -1,4 +1,4 @@
-import { useContext, useState, type ReactNode, type SVGProps } from 'react';
+import { useContext, useState, type ReactNode, type SVGAttributes } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { SmallPicture } from './smallPicture';
@@ -27,7 +27,7 @@ export function HistoryWindow({ window }: { window: ReturnType<typeof windowOf> 
   );
 }
 
-export function AxisLabel(label: SVGProps<SVGTextElement>) {
+export function AxisLabel(label: SVGAttributes<SVGTextElement>) {
   return useContext(SmallPicture) === null ? <text {...label} /> : null;
 }
 
