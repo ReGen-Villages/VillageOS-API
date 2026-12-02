@@ -48,10 +48,16 @@ function tilesOf(sections: DashboardSection[], themes: DeclaredTheme[]): Tile[] 
     .sort((left, right) => (left.theme?.order ?? Infinity) - (right.theme?.order ?? Infinity));
 }
 
-function useCardFigures(section: DashboardSection, context: ResolveContext, translate: (text: string) => string): CardFigures | null {
+/** Every card's bindings are asked in one call, so a card and its strip entry read the same answers. */
+function useCardFigures(tiles: Tile[], context: ResolveContext, translate: (text: string) => string): (CardFigures | null)[] {
   const { i18n } = useTranslation();
-  const answers = answersOf(useBindings(cardBindings(section.card), context));
-  return answers === null ? null : cardFigures(section.card, answers, translate, i18n.language);
+  const asked = tiles.map((tile) => cardBindings(tile.section.card));
+  const answers = answersOf(useBindings(asked.flat(), context));
+  return tiles.map((tile, at) => {
+    if (answers === null) return null;
+    const from = asked.slice(0, at).reduce((before, bindings) => before + bindings.length, 0);
+    return cardFigures(tile.section.card, answers.slice(from, from + asked[at].length), translate, i18n.language);
+  });
 }
 
 export function ThemedTiles({
@@ -70,6 +76,7 @@ export function ThemedTiles({
 }) {
   const { t, i18n } = useTranslation();
   const tiles = useMemo(() => tilesOf(sections, themes), [sections, themes]);
+  const figures = useCardFigures(tiles, context, translate);
   const [view, setView] = useState<View>({ kind: 'grid' });
 
   if (tiles.length === 0) return null;
@@ -83,8 +90,7 @@ export function ThemedTiles({
               key={at}
               tile={tile}
               name={nameOf(tile.section, wording, i18n.language)}
-              context={context}
-              translate={translate}
+              figures={figures[at]}
               onOpen={() => setView({ kind: 'gallery', tile: at })}
             />
           ))}
@@ -95,8 +101,7 @@ export function ThemedTiles({
               key={at}
               tile={tile}
               name={nameOf(tile.section, wording, i18n.language)}
-              context={context}
-              translate={translate}
+              figures={figures[at]}
             />
           ))}
         </ul>
@@ -162,19 +167,16 @@ function isNotAssessed(section: DashboardSection, figures: CardFigures): boolean
 function ThemeCard({
   tile,
   name,
-  context,
-  translate,
+  figures,
   onOpen,
 }: {
   tile: Tile;
   name: string;
-  context: ResolveContext;
-  translate: (text: string) => string;
+  figures: CardFigures | null;
   onOpen: () => void;
 }) {
   const { t } = useTranslation();
   const { section, theme } = tile;
-  const figures = useCardFigures(section, context, translate);
   const figuresId = useId();
   const face = theme?.colour ?? NEUTRAL_FACE;
   const ink = inkFor(face) === 'dark' ? 'text-zinc-800' : 'text-white';
@@ -228,19 +230,8 @@ function ThemeCard({
   );
 }
 
-function StripEntry({
-  tile,
-  name,
-  context,
-  translate,
-}: {
-  tile: Tile;
-  name: string;
-  context: ResolveContext;
-  translate: (text: string) => string;
-}) {
+function StripEntry({ tile, name, figures }: { tile: Tile; name: string; figures: CardFigures | null }) {
   const { t } = useTranslation();
-  const figures = useCardFigures(tile.section, context, translate);
 
   return (
     <li className="flex items-baseline gap-2">
