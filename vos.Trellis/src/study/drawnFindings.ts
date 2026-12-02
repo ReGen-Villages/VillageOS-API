@@ -14,6 +14,7 @@ export function drawnFrom(
   return { findings: findingsFrom(answer, reduce), awaitsDiscovery: answer.awaitsDiscovery, answered: JSON.stringify(answer) };
 }
 
-export function afterReadingAgain(_drawn: DrawnFindings, readAgain: DrawnFindings): DrawnFindings {
-  return readAgain;
+/** The same object for the same answer, so a read that brought nothing new draws nothing again. */
+export function afterReadingAgain(drawn: DrawnFindings, readAgain: DrawnFindings): DrawnFindings {
+  return readAgain.answered === drawn.answered ? drawn : readAgain;
 }

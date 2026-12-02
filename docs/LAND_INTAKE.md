@@ -1318,6 +1318,12 @@ appears for the submitter with no code change, and a balance nobody assessed rea
 the same words on both. That works because the resolver opens no connection of its own: see
 [the Field Guide](FIELD_GUIDE.md#85-the-pages-and-their-addresses).
 
+**The answer says whether the site awaits discovery.** `awaitsDiscovery` is true while the site holds the
+state of the range the `awaitingDiscovery` role binds, and false once it has left it or where a model binds
+no such role. The service names no range: it reads the one the role binds. The site study's Data step reads
+the findings again every 15 seconds while the answer says true, says that discovery is still running, makes
+no read while its tab is hidden, and stops on a refusal with what it has drawn left in place.
+
 **The page lives as long as the submission does.** Nothing expires it and nothing stores a link. Once a
 rejected submission's retention period has run and `submissions dispose` has taken it out of the live
 model, the reference and the address name nothing, and the page says so in the same words as a reference

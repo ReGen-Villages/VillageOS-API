@@ -54,7 +54,7 @@ public sealed class SubmissionFindingsService(
             [.. things.Select(thing => thing.Clone())],
             [.. relationships.Select(edge => edge.Clone())],
             await RangesAsync(FindingsReader.JudgedThings(things), cancellation),
-            AwaitsDiscovery: false);
+            FindingsReader.HoldsState(things, siteId, declarations.AwaitingDiscoveryState));
     }
 
     // A reduction over one of the submission's own site's series, or null where the ticket was
