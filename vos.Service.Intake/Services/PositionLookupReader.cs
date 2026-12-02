@@ -34,13 +34,16 @@ public static class PositionLookupReader
     public const string WestLongitudeProperty = "boundsWestLongitude";
     public const string EastLongitudeProperty = "boundsEastLongitude";
 
+    // A snapshot carries only the relationships its rules name, and what a role binds is read from its `binds` relationship.
+    private static readonly RelationshipRule Bindings = new() { Predicate = RoleBindings.BindsPredicateName, Direction = "outgoing" };
+
     public static SubscriptionSelector Selector() => new()
     {
         Ids = RoleBindings.Identifiers(Roles),
         Names = [RoleBindings.BindsPredicateName],
         BoundArchetypes = RoleBindings.Identifiers(Roles),
         Traverse = [RoleBindings.FollowBindings, FollowFallbacks],
-        Relationships = [new RelationshipRule { PredicateRole = FallsBackToRole.Id }],
+        Relationships = [new RelationshipRule { PredicateRole = FallsBackToRole.Id }, Bindings],
     };
 
     // The parcel registers the model declares, in name order so two reads try them the same
@@ -67,7 +70,7 @@ public static class PositionLookupReader
         Names = [RoleBindings.BindsPredicateName, PlatformPredicates.Is],
         BoundTypes = RoleBindings.Identifiers(PlotsInViewLookupRole),
         Traverse = [RoleBindings.FollowBindings],
-        Relationships = [new RelationshipRule { Predicate = PlatformPredicates.Is }],
+        Relationships = [new RelationshipRule { Predicate = PlatformPredicates.Is }, Bindings],
     };
 
     public static IReadOnlyList<DeclaredPlotsLookup> PlotsInViewLookups(SnapshotDocument snapshot)
