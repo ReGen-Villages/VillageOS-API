@@ -3030,7 +3030,7 @@
       case "service":
         return resolveService(binding, context);
       case "history":
-        return resolveHistory(binding, context);
+        return resolveHistory(binding, context).catch(() => null);
     }
   }
   function resolveProperty(binding, context) {
@@ -3266,24 +3266,20 @@
     const offset = entity ? nullableNumber(effectiveProperties(entity, context.index)[UTC_OFFSET_PROPERTY]) : null;
     const steps = await resolveSteps(binding.steps, context);
     if (!steps) return null;
-    try {
-      const answer = await context.reads.reduce({
-        thingId: context.scopeId,
-        property: binding.property,
-        ...binding.windowSeconds !== void 0 ? { windowSeconds: binding.windowSeconds } : {},
-        ...binding.calendarYears !== void 0 ? { calendarYears: binding.calendarYears } : {},
-        ...binding.minimumDaysPerYear !== void 0 ? { minimumDaysPerYear: binding.minimumDaysPerYear } : {},
-        ...offset !== null ? { utcOffsetSeconds: offset } : {},
-        steps,
-        ...binding.bins ? { bins: binding.bins } : {},
-        ...binding.pairedWith ? { pairedWith: binding.pairedWith } : {}
-      });
-      if (binding.answer === "coverage")
-        return [{ samples: answer.Samples, unpairedSamples: answer.UnpairedSamples ?? 0, unusableSamples: answer.UnusableSamples }];
-      return answer.Groups.map((group) => ({ key: group.Key, value: group.Value }));
-    } catch {
-      return null;
-    }
+    const answer = await context.reads.reduce({
+      thingId: context.scopeId,
+      property: binding.property,
+      ...binding.windowSeconds !== void 0 ? { windowSeconds: binding.windowSeconds } : {},
+      ...binding.calendarYears !== void 0 ? { calendarYears: binding.calendarYears } : {},
+      ...binding.minimumDaysPerYear !== void 0 ? { minimumDaysPerYear: binding.minimumDaysPerYear } : {},
+      ...offset !== null ? { utcOffsetSeconds: offset } : {},
+      steps,
+      ...binding.bins ? { bins: binding.bins } : {},
+      ...binding.pairedWith ? { pairedWith: binding.pairedWith } : {}
+    });
+    if (binding.answer === "coverage")
+      return [{ samples: answer.Samples, unpairedSamples: answer.UnpairedSamples ?? 0, unusableSamples: answer.UnusableSamples }];
+    return answer.Groups.map((group) => ({ key: group.Key, value: group.Value }));
   }
   var STEP_PARAMETERS = ["percentile", "from", "to", "threshold"];
   async function resolveSteps(steps, context) {
