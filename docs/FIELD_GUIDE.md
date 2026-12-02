@@ -2964,6 +2964,9 @@ window is `bucketSeconds × (buckets + bucketsPerPoint − 1)`; an average over 
 refused rather than approximated. **`latest`** holds a series and resolves to its newest point, so
 the tile above a line asks the same question as the line. An outgoing `scope` narrows the members;
 an inbound one is refused; a refused question resolves to nothing rather than to an empty series.
+`useBinding` and `useBindings` alone hear a refused `history` question: the binding's state holds
+`error` and, in `failure`, the refusal in the service's words. Every other caller of the resolver, a
+page read as words among them, gets nothing for it.
 
 ```json
 { "type": "kpi", "title": "Water pumped", "format": "integer",
