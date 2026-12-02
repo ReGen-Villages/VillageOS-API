@@ -265,6 +265,83 @@ public class RetryTests
         gateway.AttemptsRecorded.Where(made => made.Index == 1).Select(made => made.Attempt.Status).Should().Equal(RunStatus.Failed, RunStatus.Succeeded);
     }
 
+    private static string ReadingOf(JsonElement envelope) => envelope.GetProperty("inputs").GetProperty("in").GetString()!;
+
+    [Fact]
+    public async Task With_one_item_at_once_the_other_items_are_called_while_the_first_waits_to_be_tried_again()
+    {
+        var (retry, gateway, executor) = Arrange(_ => Answer(), perItem: true,
+            policy: [("attempts", 2), ("pauseMinutes", 1), (ModelNames.ItemsAtOnce, 1)]);
+        var northCalls = 0;
+        gateway.OnCall = (_, envelope) => ReadingOf(envelope) == "North" && Interlocked.Increment(ref northCalls) == 1
+            ? FailureThatCanBeTriedAgain()
+            : Answer();
+
+        var result = await executor.RunAsync(retry.PipelineId,
+            JsonSerializer.SerializeToElement(new { seed = new[] { "North", "South", "East" } }), CancellationToken.None);
+
+        result.Success.Should().BeTrue();
+        ReadingsCalled(gateway).Should().Equal(new[] { "North", "South", "East", "North" },
+            "an item that waits to be tried again gives its place up, so its pause holds up no other item");
+    }
+
+    [Fact]
+    public async Task With_one_item_at_once_an_item_whose_pause_is_over_is_not_called_while_another_item_is_being_called()
+    {
+        var (retry, gateway, executor) = Arrange(_ => Answer(), perItem: true,
+            policy: [("attempts", 2), ("pauseMinutes", 0), (ModelNames.ItemsAtOnce, 1)]);
+        var southAnswer = new TaskCompletionSource<NodeCallResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var (northCalls, beingCalled, calledTogether) = (0, 0, 0);
+        gateway.OnCallAsync = async (_, envelope) =>
+        {
+            if (Interlocked.Increment(ref beingCalled) > 1) Interlocked.Exchange(ref calledTogether, 1);
+            try
+            {
+                if (ReadingOf(envelope) == "South") return await southAnswer.Task;
+                return Interlocked.Increment(ref northCalls) == 1 ? FailureThatCanBeTriedAgain() : Answer();
+            }
+            finally
+            {
+                Interlocked.Decrement(ref beingCalled);
+            }
+        };
+
+        var running = executor.RunAsync(retry.PipelineId,
+            JsonSerializer.SerializeToElement(new { seed = new[] { "North", "South" } }), CancellationToken.None);
+        await Settle.UntilAsync(() => ReadingsCalled(gateway).Contains("South"), "the second item is called");
+        await Settle.BeforeAssertingAbsenceAsync(TimeSpan.FromMilliseconds(100));
+        var calledTogetherWhileSouthWasUnanswered = Volatile.Read(ref calledTogether);
+        southAnswer.SetResult(Answer());
+        var result = await running;
+
+        calledTogetherWhileSouthWasUnanswered.Should().Be(0, "the first item takes a place again before its second attempt");
+        result.Success.Should().BeTrue();
+        ReadingsCalled(gateway).Count(reading => reading == "North").Should().Be(2);
+    }
+
+    [Fact]
+    public async Task An_item_recovered_in_the_middle_of_its_pause_waits_it_out_without_holding_a_place()
+    {
+        var (retry, gateway, executor) = Arrange(_ => Answer(), perItem: true,
+            policy: [("attempts", 3), ("pauseMinutes", 10), (ModelNames.ItemsAtOnce, 1)]);
+        var runId = Guid.NewGuid();
+        var readings = JsonSerializer.SerializeToElement(new[] { "North", "South", "East" });
+        var noon = new DateTimeOffset(2026, 10, 15, 12, 0, 0, TimeSpan.Zero);
+        gateway.Runs[runId] = (retry.PipelineId, JsonSerializer.SerializeToElement(new { seed = readings }));
+        gateway.Records[(runId, retry.In.Id)] = new NodeRecord(RunStatus.Succeeded, new Dictionary<string, JsonElement> { ["seed"] = readings });
+        gateway.Records[(runId, retry.Echo.Id)] = new NodeRecord(RunStatus.Running, new Dictionary<string, JsonElement>());
+        gateway.RecordItem(runId, retry.Echo.Id, new NodeRecord(RunStatus.Trying, new Dictionary<string, JsonElement>(),
+            [new AttemptRecord(1, noon.AddSeconds(-1), noon, RunStatus.Failed, "the service was away")], Number: new ItemNumber(0, 3)));
+
+        await executor.RecoverUnfinishedAsync();
+
+        await Settle.UntilAsync(() => gateway.RunStatusOf(runId) is RunStatus.Succeeded or RunStatus.Failed, "the run carries on to its end");
+        (gateway.RunStatusOf(runId), gateway.RunError).Should().Be((RunStatus.Succeeded, (string?)null));
+        ReadingsCalled(gateway).Should().Equal(new[] { "South", "East", "North" },
+            "the recovered item gives its place up for the rest of its pause");
+        gateway.AttemptsRecorded.Where(made => made.Index == 0).Select(made => made.Attempt.Number).Should().Equal(2);
+    }
+
     [Fact]
     public async Task The_broker_answering_for_a_service_it_cannot_reach_is_retried()
     {
