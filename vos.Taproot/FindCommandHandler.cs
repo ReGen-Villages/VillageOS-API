@@ -101,16 +101,9 @@ namespace vos.Taproot
             var thingIdStr = result.Id.ToString();
             var thingDisplay = _options.FormatIdentifier(thingName ?? "Unknown", result.Id);
 
-            var allRelationships = await _mycelium.GetAllRelationshipsAsync();
-
-            if (allRelationships.ValueKind != JsonValueKind.Array)
-            {
-                _writer.WriteLine($"No relationships found for thing '{thingDisplay}'");
-                return;
-            }
-
-            var nameMap = await _resolver.GetGuidToNameMapAsync();
-            var (asSubject, asTarget) = PartitionRelationships(allRelationships, thingIdStr);
+            var held = await ThingRelationships.OfAsync(_mycelium, result.Id);
+            var nameMap = held.Names.ToDictionary(named => named.Key.ToString(), named => named.Value);
+            var (asSubject, asTarget) = PartitionRelationships(held.Relationships.Select(each => each.AsAnswered), thingIdStr);
 
             if (asSubject.Count == 0 && asTarget.Count == 0)
             {
@@ -124,12 +117,12 @@ namespace vos.Taproot
         }
 
         private static (List<JsonElement> AsSubject, List<JsonElement> AsTarget) PartitionRelationships(
-            JsonElement allRelationships, string thingIdStr)
+            IEnumerable<JsonElement> relationshipsOfTheThing, string thingIdStr)
         {
             var asSubject = new List<JsonElement>();
             var asTarget = new List<JsonElement>();
 
-            foreach (var rel in allRelationships.EnumerateArray())
+            foreach (var rel in relationshipsOfTheThing)
             {
                 var subjectId = rel.TryGetProperty("SubjectId", out var subProp) ? subProp.GetString() : null;
                 var targetId = rel.TryGetProperty("TargetId", out var tarProp) ? tarProp.GetString() : null;
