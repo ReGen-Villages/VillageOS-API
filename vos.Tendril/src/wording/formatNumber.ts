@@ -41,9 +41,28 @@ export function formatNumberIn(value: number | null | undefined, format: NumberF
       return numberIn(value, language, { notation: 'compact', maximumFractionDigits: 1 });
     case 'bytes':
       return formatBytes(value, language);
+    case 'latitude':
+      return formatDegrees(value, 'N', 'S', language);
+    case 'longitude':
+      return formatDegrees(value, 'E', 'W', language);
+    case 'utcOffset':
+      return formatUtcOffset(value);
     default:
       return numberIn(value, language);
   }
+}
+
+function formatDegrees(value: number, positive: string, negative: string, language: string): string {
+  const degrees = numberIn(Math.abs(value), language, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return `${degrees}° ${value < 0 ? negative : positive}`;
+}
+
+function formatUtcOffset(seconds: number): string {
+  const wholeMinutes = Math.round(Math.abs(seconds) / 60);
+  const hours = Math.floor(wholeMinutes / 60);
+  const minutes = wholeMinutes % 60;
+  const sign = seconds < 0 ? '-' : '+';
+  return minutes === 0 ? `UTC${sign}${hours}` : `UTC${sign}${hours}:${String(minutes).padStart(2, '0')}`;
 }
 
 const BYTE_UNITS = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'];

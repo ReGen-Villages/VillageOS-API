@@ -15,6 +15,7 @@ import {
   type RelationSpecification,
   type RelationStep,
   type ScopeReference,
+  type SectionCard,
   type Widget,
 } from '../types/dashboard';
 import { BINDS_PREDICATE_NAME, DISPLAY_SETTINGS_ROLE_ID, PAGE_ROLE_ID, PREDICATE_ROLE_ID } from './platformRoles';
@@ -208,7 +209,8 @@ const REQUIRED_PARTS: Partial<Record<Widget['type'], readonly string[]>> = {
 function isWritten(widget: Widget, part: string): boolean {
   let held: unknown = widget;
   for (const name of part.split('.')) held = (held as Record<string, unknown> | null | undefined)?.[name];
-  return held !== undefined && held !== null;
+  if (held === undefined || held === null) return false;
+  return !Array.isArray(held) || held.every((entry) => entry !== undefined && entry !== null);
 }
 
 export function missingPartsOf(widget: Widget): string[] {
@@ -233,8 +235,15 @@ export function bindingsOf(widget: Widget): Binding[] {
   return slotsOf(widget).flatMap(withNested);
 }
 
+function cardBindings(card: SectionCard | undefined): Binding[] {
+  if (!card) return [];
+  return [card.reading, ...(card.detail?.figures ?? []).map((figure) => figure?.value), card.tick]
+    .filter((binding): binding is Binding => !!binding)
+    .flatMap(withNested);
+}
+
 function specificationBindings(specification: DashboardSpecification): Binding[] {
-  return specification.sections.flatMap((section) => section.widgets).flatMap(bindingsOf);
+  return specification.sections.flatMap((section) => [...section.widgets.flatMap(bindingsOf), ...cardBindings(section.card)]);
 }
 
 /** Each root-to-leaf path through a detail card's nested relations. A card walks them one after the

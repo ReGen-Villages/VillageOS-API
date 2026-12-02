@@ -3472,7 +3472,8 @@
   function isWritten(widget, part) {
     let held2 = widget;
     for (const name of part.split(".")) held2 = held2?.[name];
-    return held2 !== void 0 && held2 !== null;
+    if (held2 === void 0 || held2 === null) return false;
+    return !Array.isArray(held2) || held2.every((entry) => entry !== void 0 && entry !== null);
   }
   function missingPartsOf(widget) {
     const missing = [];
@@ -3489,8 +3490,12 @@
   function bindingsOf(widget) {
     return slotsOf(widget).flatMap(withNested);
   }
+  function cardBindings(card) {
+    if (!card) return [];
+    return [card.reading, ...(card.detail?.figures ?? []).map((figure) => figure?.value), card.tick].filter((binding) => !!binding).flatMap(withNested);
+  }
   function specificationBindings(specification) {
-    return specification.sections.flatMap((section) => section.widgets).flatMap(bindingsOf);
+    return specification.sections.flatMap((section) => [...section.widgets.flatMap(bindingsOf), ...cardBindings(section.card)]);
   }
   function detailWalks(relations) {
     if (!relations?.length) return [];
@@ -3761,9 +3766,26 @@
         return numberIn(value, language, { notation: "compact", maximumFractionDigits: 1 });
       case "bytes":
         return formatBytes(value, language);
+      case "latitude":
+        return formatDegrees(value, "N", "S", language);
+      case "longitude":
+        return formatDegrees(value, "E", "W", language);
+      case "utcOffset":
+        return formatUtcOffset(value);
       default:
         return numberIn(value, language);
     }
+  }
+  function formatDegrees(value, positive, negative, language) {
+    const degrees = numberIn(Math.abs(value), language, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return `${degrees}° ${value < 0 ? negative : positive}`;
+  }
+  function formatUtcOffset(seconds) {
+    const wholeMinutes = Math.round(Math.abs(seconds) / 60);
+    const hours = Math.floor(wholeMinutes / 60);
+    const minutes = wholeMinutes % 60;
+    const sign = seconds < 0 ? "-" : "+";
+    return minutes === 0 ? `UTC${sign}${hours}` : `UTC${sign}${hours}:${String(minutes).padStart(2, "0")}`;
   }
   var BYTE_UNITS = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
   var BYTE_FRACTION_DIGITS = 1;

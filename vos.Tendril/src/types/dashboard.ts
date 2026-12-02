@@ -35,7 +35,10 @@ export type NumberFormat =
   | 'hours'     // "2.8 h"
   | 'compact'   // 12_400 → "12.4k"
   | 'bytes'     // 32_500_000_000 → "30.3 GiB"
-  | 'money';
+  | 'money'
+  | 'latitude'   // signed degrees → "25.13° N"
+  | 'longitude'  // signed degrees → "55.34° E"
+  | 'utcOffset'; // seconds → "UTC+5:30"
 
 /** A step of a history reduction as the specification writes it. A parameter — a percentile, a band's bound, a
  *  threshold — is a number, or a binding onto the model's own value (a setpoint a Thing declares,
@@ -1138,6 +1141,17 @@ export interface DashboardSection {
   /** Marks the section whose `kpi` widgets are facts about the page's subject rather than a topic.
    *  No page of this build draws it apart from the other sections. */
   facts?: boolean;
+  card?: SectionCard;
+}
+
+export interface SectionCard {
+  reading?: Binding;
+  format?: NumberFormat;
+  unit?: string;
+  /** A sentence the specification's `translations` hold under `wordingKey`, with each figure put where the sentence names its `key`. */
+  detail?: { wordingKey: string; figures: { key: string; value: Binding; format?: NumberFormat }[] };
+  /** A `verdict` binding: the card is ticked when the model judges one of its states to hold. */
+  tick?: Binding;
 }
 
 /** Declares the entity type compared in the scope switcher + leaderboard. */

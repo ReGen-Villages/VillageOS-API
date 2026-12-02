@@ -46,4 +46,32 @@ describe('formatNumberIn', () => {
     expect(formatNumberIn(1024 ** 7, 'bytes', 'en')).toBe('1,048,576 PiB');
     expect(formatNumberIn(1536, 'bytes', 'de')).toBe('1,5 KiB');
   });
+
+  it('writes a latitude as two decimals of a degree and N or S', () => {
+    expect(formatNumberIn(25.13181, 'latitude', 'en')).toBe('25.13° N');
+    expect(formatNumberIn(-26.2041, 'latitude', 'en')).toBe('26.20° S');
+    expect(formatNumberIn(0, 'latitude', 'en')).toBe('0.00° N');
+    expect(formatNumberIn(25.13181, 'latitude', 'de')).toBe('25,13° N');
+    expect(formatNumberIn(null, 'latitude', 'en')).toBe('—');
+  });
+
+  it('writes a longitude as two decimals of a degree and E or W', () => {
+    expect(formatNumberIn(55.339806, 'longitude', 'en')).toBe('55.34° E');
+    expect(formatNumberIn(-0.1276, 'longitude', 'en')).toBe('0.13° W');
+    expect(formatNumberIn(0, 'longitude', 'en')).toBe('0.00° E');
+    expect(formatNumberIn(undefined, 'longitude', 'en')).toBe('—');
+  });
+
+  it('writes a number of seconds as the offset from UTC in hours and minutes', () => {
+    expect(formatNumberIn(14400, 'utcOffset', 'en')).toBe('UTC+4');
+    expect(formatNumberIn(19800, 'utcOffset', 'en')).toBe('UTC+5:30');
+    expect(formatNumberIn(-12600, 'utcOffset', 'en')).toBe('UTC-3:30');
+    expect(formatNumberIn(20700, 'utcOffset', 'en')).toBe('UTC+5:45');
+    expect(formatNumberIn(-18000, 'utcOffset', 'en')).toBe('UTC-5');
+    expect(formatNumberIn(34200, 'utcOffset', 'en')).toBe('UTC+9:30');
+    expect(formatNumberIn(3900, 'utcOffset', 'en')).toBe('UTC+1:05');
+    expect(formatNumberIn(19799, 'utcOffset', 'en')).toBe('UTC+5:30');
+    expect(formatNumberIn(0, 'utcOffset', 'en')).toBe('UTC+0');
+    expect(formatNumberIn(NaN, 'utcOffset', 'en')).toBe('—');
+  });
 });
