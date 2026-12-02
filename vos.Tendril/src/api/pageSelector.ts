@@ -191,12 +191,39 @@ function withNested(binding: Binding): Binding[] {
   return [binding, ...inner.filter((nested): nested is Binding => !!nested).flatMap(withNested)];
 }
 
-export function missingPartsOf(_widget: Widget): string[] {
-  return [];
+const REQUIRED_PARTS: Partial<Record<Widget['type'], readonly string[]>> = {
+  funnel: ['stages'],
+  bullet: ['rows'],
+  verdict: ['rows'],
+  working: ['rows'],
+  exceptionBar: ['buckets'],
+  lineSeries: ['series'],
+  stackedShares: ['classes'],
+  divergingBar: ['up', 'down'],
+  smallMultiples: ['bars', 'line'],
+  action: ['writes', 'writes.choices'],
+  form: ['fields'],
+};
+
+function isWritten(widget: Widget, part: string): boolean {
+  let held: unknown = widget;
+  for (const name of part.split('.')) held = (held as Record<string, unknown> | null | undefined)?.[name];
+  return held !== undefined && held !== null;
 }
 
-/** The bindings a widget declares in its own slots, without what is nested inside them. */
+export function missingPartsOf(widget: Widget): string[] {
+  const missing: string[] = [];
+  for (const part of REQUIRED_PARTS[widget.type] ?? []) {
+    const insideAMissingPart = missing.some((outer) => part.startsWith(`${outer}.`));
+    if (!insideAMissingPart && !isWritten(widget, part)) missing.push(part);
+  }
+  return missing;
+}
+
+/** The bindings a widget declares in its own slots, without what is nested inside them. A widget
+ *  written without a required part declares none, so one wrong widget stops no other widget's question. */
 export function slotsOf(widget: Widget): Binding[] {
+  if (missingPartsOf(widget).length > 0) return [];
   return (widgetBindings(widget) ?? []).filter((binding): binding is Binding => !!binding);
 }
 

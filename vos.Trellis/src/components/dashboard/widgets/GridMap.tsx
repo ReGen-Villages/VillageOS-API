@@ -7,7 +7,7 @@ import { useElementWidth } from '../../../hooks/useElementWidth';
 import { WidgetCard } from './WidgetCard';
 import { ChartTooltip, SeriesTable } from './chartChrome';
 import { rampColour } from './chartRamp';
-import { classHolding, drawnClassesOf, type DrawnClass } from './chartClasses';
+import { answeredRanges, classHolding, type DrawnClass } from './chartClasses';
 import { FALLBACK_WIDTH } from './chartFrame';
 import { MOST_CELLS_A_MAP_DRAWS, cellBounds, extentOf, mercator, outerRingsOf, shareOnScale } from './gridGeometry';
 import { formatNumber } from './format';
@@ -76,7 +76,8 @@ export function GridMap({ widget, context }: { widget: GridMapWidget; context: R
   const drawn = tooManyCells ? null : grid;
   const { cells, outlines } = useMemo(
     () => layOut(drawn, outerRingsOf(heldOutline.value), width), [drawn, heldOutline.value, width]);
-  const classKey = JSON.stringify(drawnClassesOf(widget.classes, classBounds));
+  const drawnInClasses = (widget.classes ?? []).length > 0;
+  const classKey = JSON.stringify(answeredRanges(widget.classes, classBounds));
   const classes = useMemo<DrawnClass[]>(() => JSON.parse(classKey), [classKey]);
 
   const range = useMemo(() => {
@@ -89,7 +90,7 @@ export function GridMap({ widget, context }: { widget: GridMapWidget; context: R
 
   // Built apart from the pointer, so moving over a large grid redraws the tooltip and not every cell.
   const drawnCells = useMemo(() => cells.map((cell) => {
-    const colour = classes.length > 0
+    const colour = drawnInClasses
       ? classHolding(classes, cell.value)?.colour
       : rampColour(shareOnScale(cell.value, floor, ceiling, scale), surface);
     if (!colour) return null;
@@ -107,7 +108,7 @@ export function GridMap({ widget, context }: { widget: GridMapWidget; context: R
         onMouseLeave={() => setActive(null)}
       />
     );
-  }), [cells, classes, floor, ceiling, scale, surface]);
+  }), [cells, drawnInClasses, classes, floor, ceiling, scale, surface]);
 
   return (
     <WidgetCard title={widget.title} hint={widget.hint}>
@@ -146,7 +147,7 @@ export function GridMap({ widget, context }: { widget: GridMapWidget; context: R
           </ChartTooltip>
         )}
       </div>
-      {classes.length > 0 ? (
+      {drawnInClasses ? (
         <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-zinc-500 dark:text-zinc-400">
           {classes.map((entry) => (
             <li key={entry.label} className="inline-flex items-center gap-1.5">

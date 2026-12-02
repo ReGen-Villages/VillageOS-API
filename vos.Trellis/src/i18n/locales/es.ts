@@ -455,6 +455,7 @@ export const es: PartialResources = {
       body: "Esta vista pide un widget de tipo \"{{kind}}\", que esta aplicación no sabe dibujar.",
       noKind: "ninguno indicado",
       unanswerable: "Esta vista pide \"{{words}}\", que esta aplicación no sabe responder.",
+      missingParts: "Esta vista describe un widget de tipo \"{{kind}}\" sin \"{{parts}}\", que ese tipo exige.",
     },
   },
   errorBoundary: {

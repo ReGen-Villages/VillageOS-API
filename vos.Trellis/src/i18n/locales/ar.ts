@@ -501,6 +501,7 @@ export const ar: WithArabicPluralForms<Resources> = {
       body: "تطلب هذه الواجهة أداة من نوع \"{{kind}}\"، وهو نوع لا يعرف هذا التطبيق رسمه.",
       noKind: "غير محدد",
       unanswerable: "تطلب هذه الواجهة \"{{words}}\"، وهو ما لا يعرف هذا التطبيق الإجابة عنه.",
+      missingParts: "تصف هذه الواجهة عنصرًا من النوع \"{{kind}}\" من دون \"{{parts}}\"، وهو ما يتطلبه هذا النوع.",
     },
   },
   errorBoundary: {

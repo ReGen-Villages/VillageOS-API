@@ -455,6 +455,7 @@ export const de: PartialResources = {
       body: "Diese Ansicht verlangt ein Widget der Art \"{{kind}}\", die diese Anwendung nicht zeichnen kann.",
       noKind: "keine angegeben",
       unanswerable: "Diese Ansicht verlangt \"{{words}}\", was diese Anwendung nicht beantworten kann.",
+      missingParts: "Diese Ansicht beschreibt ein Widget der Art \"{{kind}}\" ohne \"{{parts}}\", was diese Art verlangt.",
     },
   },
   errorBoundary: {

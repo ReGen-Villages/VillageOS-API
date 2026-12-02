@@ -454,6 +454,7 @@ export const en = {
       body: "This view asks for a widget of kind \"{{kind}}\", which this application does not know how to draw.",
       noKind: "none given",
       unanswerable: "This view asks for \"{{words}}\", which this application does not know how to answer.",
+      missingParts: "This view writes a widget of kind \"{{kind}}\" without \"{{parts}}\", which that kind requires.",
     },
   },
   errorBoundary: {
