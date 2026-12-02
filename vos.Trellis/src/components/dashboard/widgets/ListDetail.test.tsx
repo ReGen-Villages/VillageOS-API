@@ -68,6 +68,13 @@ describe('ListDetail', () => {
     expect(within(detail()).getByText('Upper')).toBeVisible();
   });
 
+  it('draws a field written without a label as its value alone, with no term', () => {
+    draw(rows, { ...widget, detail: [{ key: 'advice' }, { key: 'catchment', label: 'Catchment' }] });
+
+    expect(within(detail()).getByText('Fence the source.')).toBeVisible();
+    expect(within(detail()).getAllByRole('term')).toHaveLength(1);
+  });
+
   it('shows the pressed row in place of the one shown before', () => {
     draw();
 
