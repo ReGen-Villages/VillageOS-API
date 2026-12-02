@@ -14,6 +14,10 @@ vi.mock('../api/intakeApi', () => ({
   },
 }));
 
+vi.mock('../api/findingsApi', () => ({
+  findingsApi: { readWithTicket: vi.fn(), reduceWithTicket: vi.fn() },
+}));
+
 const shown = vi.hoisted(() => ({ onEdit: null as null | ((edit: unknown) => void) }));
 vi.mock('../components/map/MapView', () => ({
   MapView: ({ borderEditing }: { borderEditing?: { onEdit: (edit: unknown) => void } }) => {
@@ -22,7 +26,9 @@ vi.mock('../components/map/MapView', () => ({
   },
 }));
 
+import { findingsApi } from '../api/findingsApi';
 import { intakeApi } from '../api/intakeApi';
+import { LAND_INTAKE_ROLE } from '../api/landIntakeRoles';
 import { StudyPage } from './StudyPage';
 
 const LAST_ADDRESS_KEY = 'studyLastEmailAddress';
@@ -38,6 +44,8 @@ beforeEach(async () => {
     parcelLookup: false,
     placeSearch: true,
     areaMethod: 'meanSphereAreaMethod',
+    themes: [],
+    wording: {},
   } as unknown as FormOptions);
   vi.mocked(intakeApi.searchPlaces).mockResolvedValue({
     places: [{ name: 'Willow Bend Farm, Alentejo', latitude: 38.5, longitude: -7.9 }],
@@ -45,6 +53,16 @@ beforeEach(async () => {
   });
   vi.mocked(intakeApi.borderElevation).mockResolvedValue({ elevation: null, ticket: 'ticket-3' });
   vi.mocked(intakeApi.submitWithTicket).mockResolvedValue({ accepted: { reference: 'reference-1' }, ticket: 'ticket-4' });
+  vi.mocked(findingsApi.readWithTicket).mockResolvedValue({
+    findings: {
+      specification: JSON.stringify({ title: 'Site data', sections: [] }),
+      scopeId: 'site-1',
+      things: [],
+      relationships: [],
+      ranges: {},
+    },
+    ticket: 'ticket-5',
+  });
 });
 
 async function findAndConfirmSite() {
@@ -246,6 +264,82 @@ describe('the steps', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Data' }));
 
     await waitFor(() => expect(screen.queryByText('Location needed')).not.toBeInTheDocument());
+  });
+});
+
+describe('the Data step', () => {
+  async function confirmedIn(edition: 'Lite' | 'Pro') {
+    render(<StudyPage />);
+    await signIn();
+    fireEvent.click(screen.getByRole('button', { name: edition }));
+    await findAndConfirmSite();
+  }
+
+  it('opens in Pro once the site is confirmed, under the ticket the submission answered with, as the step in hand', async () => {
+    await confirmedIn('Pro');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Data' }));
+
+    expect(await screen.findByRole('heading', { name: 'Site data' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Data' })).toHaveAttribute('aria-current', 'step');
+    expect(screen.getByRole('button', { name: 'Location' })).not.toHaveAttribute('aria-current');
+    expect(findingsApi.readWithTicket).toHaveBeenCalledWith(
+      vi.mocked(intakeApi.submitWithTicket).mock.calls[0][0].submissionId,
+      'ana.ferreira@example.pt',
+      LAND_INTAKE_ROLE.SubmitterProDataPage,
+      'ticket-4',
+    );
+  });
+
+  it('is what Next opens in Pro', async () => {
+    await confirmedIn('Pro');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+
+    expect(await screen.findByRole('heading', { name: 'Site data' })).toBeInTheDocument();
+  });
+
+  it('is not marked as coming soon in Pro, and is in Lite', async () => {
+    render(<StudyPage />);
+    await signIn();
+
+    expect(screen.getByRole('button', { name: 'Data' })).toHaveAttribute('title', 'Coming soon');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pro' }));
+
+    expect(screen.getByRole('button', { name: 'Data' })).not.toHaveAttribute('title');
+    expect(screen.getByRole('button', { name: 'Village' })).toHaveAttribute('title', 'Coming soon');
+  });
+
+  it('stays not built in Lite with the site confirmed: nothing is read and Next waits', async () => {
+    await confirmedIn('Lite');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Data' }));
+
+    expect(screen.getByRole('button', { name: 'Location' })).toHaveAttribute('aria-current', 'step');
+    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+    expect(findingsApi.readWithTicket).not.toHaveBeenCalled();
+  });
+
+  it('gives way to Location when Lite is chosen while it is open', async () => {
+    await confirmedIn('Pro');
+    fireEvent.click(screen.getByRole('button', { name: 'Data' }));
+    await screen.findByRole('heading', { name: 'Site data' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lite' }));
+
+    expect(screen.getByRole('button', { name: 'Location' })).toHaveAttribute('aria-current', 'step');
+    expect(screen.queryByRole('heading', { name: 'Site data' })).toBeNull();
+  });
+
+  it('hands the ticket its read answered with back to Location', async () => {
+    await confirmedIn('Pro');
+    fireEvent.click(screen.getByRole('button', { name: 'Data' }));
+    await screen.findByRole('heading', { name: 'Site data' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Location' }));
+
+    await waitFor(() => expect(vi.mocked(intakeApi.borderElevation).mock.lastCall?.[1]).toBe('ticket-5'));
   });
 });
 
