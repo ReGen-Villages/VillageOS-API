@@ -31,7 +31,6 @@ import type {
   RelationSpecification,
   SmallMultiplesWidget,
   StackedSharesWidget,
-  TableColumn,
   TableWidget,
   VerdictWidget,
   WorkingWidget,
@@ -61,7 +60,7 @@ export function makeSpecificationTranslator(specification: DashboardSpecificatio
   }) as SpecificationTranslator;
 }
 
-function localizeColumns(columns: TableColumn[] | undefined, tr: SpecificationTranslator): TableColumn[] | undefined {
+function localizeColumns<Column extends { label?: string }>(columns: Column[] | undefined, tr: SpecificationTranslator): Column[] | undefined {
   return columns?.map((column) => ({ ...column, label: tr(column.label) }));
 }
 

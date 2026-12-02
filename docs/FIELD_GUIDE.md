@@ -2885,7 +2885,7 @@ wide table scrolls inside its card rather than pushing the page off the screen.
 worded by the cell its `label` names and carrying the cell its `badge` names in the colours of a table's
 badge column. The first row is chosen when the widget is drawn; the chosen row's `detail` fields are
 drawn beside the list, each described and formatted as a table column is, and a field whose cell is
-absent is left out. A `listDetail` written without `label` or `detail` draws the card naming the part.
+absent is left out. A field written without a `label` is drawn as its value alone. A `listDetail` written without `label` or `detail` draws the card naming the part.
 
 ### 90. How a binding reads a value
 A binding says where a widget's value comes from. Every binding reads **effective properties** —

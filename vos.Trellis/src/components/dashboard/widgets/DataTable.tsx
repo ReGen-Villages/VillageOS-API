@@ -206,7 +206,7 @@ function SpacerRow({ height, columnCount }: { height: number; columnCount: numbe
   );
 }
 
-export function TableCell({ row, column, max }: { row: Row; column: TableColumn; max?: number }) {
+export function TableCell({ row, column, max }: { row: Row; column: Omit<TableColumn, 'label'>; max?: number }) {
   const raw = row[column.key];
   if (column.render === 'id') {
     return <span className="font-mono text-[11.5px] text-zinc-600 dark:text-zinc-300">{String(raw ?? '')}</span>;

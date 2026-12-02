@@ -509,7 +509,7 @@ export interface TableWidget {
   rowDetail?: boolean;
 }
 
-export type ListDetailField = TableColumn;
+export type ListDetailField = Omit<TableColumn, 'label'> & { label?: string };
 
 export interface ListDetailWidget {
   type: 'listDetail';

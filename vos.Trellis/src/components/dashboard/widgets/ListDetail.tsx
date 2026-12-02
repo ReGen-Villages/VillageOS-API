@@ -28,11 +28,11 @@ export function ListDetail({ widget, context }: { widget: ListDetailWidget; cont
             ))}
           </ul>
           <div role="group" aria-label={String(chosen[widget.label.key] ?? '')}>
-            <dl className="flex flex-col gap-3">
+            <div className="flex flex-col gap-3">
               {widget.detail.filter((field) => isHeld(chosen[field.key])).map((field) => (
                 <DetailField key={field.key} field={field} row={chosen} />
               ))}
-            </dl>
+            </div>
           </div>
         </div>
       )}
@@ -62,12 +62,13 @@ function RowButton({ row, widget, pressed, onPress }: { row: Row; widget: ListDe
 }
 
 function DetailField({ field, row }: { field: ListDetailField; row: Row }) {
+  const value = 'text-[13px] leading-relaxed text-zinc-700 dark:text-zinc-200';
+  const cell = <TableCell row={row} column={field} />;
+  if (!field.label) return <div className={value}>{cell}</div>;
   return (
-    <div>
+    <dl>
       <dt className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">{field.label}</dt>
-      <dd className="text-[13px] leading-relaxed text-zinc-700 dark:text-zinc-200">
-        <TableCell row={row} column={field} />
-      </dd>
-    </div>
+      <dd className={value}>{cell}</dd>
+    </dl>
   );
 }
