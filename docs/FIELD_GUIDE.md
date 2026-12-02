@@ -3180,7 +3180,7 @@ one entry per theme in the themes' order (a dot in the theme's colour, the name 
 *not assessed*), and is not drawn while a section or one of its widgets is open. An opened section is
 headed by its name and the card's reading as the card showed it. A widget opened full width keeps that
 heading, offers the way back to the section by its name and the way back to the cards, and lists the
-page's facts beside the heading; the row of facts is drawn over the cards only. Escape steps back from
+page's facts beside the heading; the row of facts is drawn over the cards and over an opened section. Escape steps back from
 a widget to its section and from a section to the cards. A chart opened full width shows its table in
 place of the chart on its **Table** button and the chart again on the next press; everywhere else the
 table opens under the chart.
