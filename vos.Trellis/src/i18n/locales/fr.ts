@@ -502,8 +502,8 @@ export const fr: PartialResources = {
   tiles: {
     notAssessed: 'Non évalué',
     open: 'Ouvrir {{title}}',
-    backToGallery: 'Retour à la galerie',
-    backToTiles: 'Retour aux tuiles',
+    allCharts: 'Tous les graphiques : {{topic}}',
+    backToTopics: 'Retour aux thèmes',
   },
   map: {
     baseLayer: "Fond de carte",

@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { useContext, useState, type ReactNode } from 'react';
+import { TableInPlace, TableSlot } from './tableInPlace';
 
 /** `min-w-0` keeps the card in its column, because a grid item's minimum width is otherwise its content's, and
  *  a table with one long cell would take the page's width; bounded, the widget scrolls within the card. The
@@ -14,6 +15,8 @@ export function WidgetCard({
   right?: ReactNode;
   children: ReactNode;
 }) {
+  const place = useContext(TableInPlace);
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
   return (
     <div className="min-w-0 bg-white dark:bg-zinc-800 rounded-lg border border-zinc-200 dark:border-zinc-700 p-4">
       {(title || right) && (
@@ -29,7 +32,12 @@ export function WidgetCard({
           {right}
         </div>
       )}
-      {children}
+      {place === null ? children : (
+        <TableSlot.Provider value={slot}>
+          <div hidden={place.shown}>{children}</div>
+          <div ref={setSlot} />
+        </TableSlot.Provider>
+      )}
     </div>
   );
 }

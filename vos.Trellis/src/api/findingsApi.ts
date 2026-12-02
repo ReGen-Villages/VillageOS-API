@@ -1,6 +1,6 @@
 /**
  * A submitter reads their findings through the exchange a submission uses: a code sent to the address,
- * spent on a short-lived ticket, spent on one request. It proves this mailbox and the submission naming it,
+ * spent on a short-lived ticket that each answer renews. It proves this mailbox and the submission naming it,
  * because a reference alone is known to whoever submitted and to anyone who guessed it.
  */
 import { intakeApi, intakeRequest, renewedTicket } from './intakeApi';
