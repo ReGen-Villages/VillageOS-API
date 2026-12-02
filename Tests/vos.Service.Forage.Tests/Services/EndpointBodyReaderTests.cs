@@ -37,7 +37,7 @@ public class EndpointBodyReaderTests
             return Text(HttpStatusCode.OK, "{}");
         });
 
-        await Reader(handler, subdomain: "outside-calls").ReadAsync("hazard-division-search", Coordinates, default);
+        await Reader(handler, subdomain: "outside-calls").ReadAsync("hazard-division-search", Coordinates, null, default);
 
         path.Should().Be("/api/endpoints/outside-calls");
     }
@@ -52,7 +52,7 @@ public class EndpointBodyReaderTests
             return Text(HttpStatusCode.OK, """{"data": []}""");
         });
 
-        var answered = await Reader(handler).ReadAsync("hazard-division-search", Coordinates, default);
+        var answered = await Reader(handler).ReadAsync("hazard-division-search", Coordinates, null, default);
 
         answered.Should().Be("""{"data": []}""");
         body.Should().Contain("hazard-division-search").And.NotContain("subjectId");
@@ -66,7 +66,7 @@ public class EndpointBodyReaderTests
         var handler = new MockHttpMessageHandler(_ =>
             Text(HttpStatusCode.ServiceUnavailable, "portal is down for maintenance"));
 
-        var answered = await Reader(handler).ReadAsync("hazard-division-search", Coordinates, default);
+        var answered = await Reader(handler).ReadAsync("hazard-division-search", Coordinates, null, default);
 
         answered.Should().BeNull();
     }
@@ -76,7 +76,7 @@ public class EndpointBodyReaderTests
     {
         var handler = new MockHttpMessageHandler(_ => Text(HttpStatusCode.OK, ""));
 
-        var answered = await Reader(handler).ReadAsync("hazard-division-search", Coordinates, default);
+        var answered = await Reader(handler).ReadAsync("hazard-division-search", Coordinates, null, default);
 
         answered.Should().BeEmpty();
     }
@@ -90,7 +90,7 @@ public class EndpointBodyReaderTests
     {
         var log = new CapturingLogger<EndpointBodyReader>();
 
-        await Reader(new MockHttpMessageHandler(_ => Text(status, body)), log: log).ReadAsync("hazard-division-search", Coordinates, default);
+        await Reader(new MockHttpMessageHandler(_ => Text(status, body)), log: log).ReadAsync("hazard-division-search", Coordinates, null, default);
 
         log.Lines.Should().Equal($"Reading hazard-division-search through tributary was answered {(int)status}");
     }
@@ -100,7 +100,7 @@ public class EndpointBodyReaderTests
     {
         var handler = new MockHttpMessageHandler(_ => throw new HttpRequestException("connection refused"));
 
-        var answered = await Reader(handler).ReadAsync("area-name-at-position", Coordinates, default);
+        var answered = await Reader(handler).ReadAsync("area-name-at-position", Coordinates, null, default);
 
         answered.Should().BeNull();
     }
@@ -115,8 +115,26 @@ public class EndpointBodyReaderTests
         });
 
         var answered = await Reader(handler, TimeSpan.FromMilliseconds(50))
-            .ReadAsync("area-name-at-position", Coordinates, default);
+            .ReadAsync("area-name-at-position", Coordinates, null, default);
 
         answered.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task ReadAsync_AProviderStillQuietWhenTheCallersTimeIsUpAnswersNothing_AndLogsTheTimeItWasGiven()
+    {
+        var log = new CapturingLogger<EndpointBodyReader>();
+        var handler = MockHttpMessageHandler.ObservingCancellation(async (_, token) =>
+        {
+            await Task.Delay(Timeout.Infinite, token);
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        });
+
+        var reading = Reader(handler, TimeSpan.FromMinutes(5), log: log)
+            .ReadAsync("hazard-division-search", Coordinates, TimeSpan.FromMilliseconds(50), default);
+        await Settle.ForAsync(reading, "the read ends when the caller's time is up, not at the reader's own five minutes");
+
+        (await reading).Should().BeNull();
+        log.Lines.Should().ContainSingle().Which.Should().StartWith("Reading hazard-division-search through tributary was not answered within");
     }
 }

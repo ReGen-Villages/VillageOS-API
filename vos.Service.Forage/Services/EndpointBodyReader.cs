@@ -26,6 +26,7 @@ public sealed class EndpointBodyReader : MyceliumClientBase, IEndpointBodyReader
     public async Task<string?> ReadAsync(
         string endpointName,
         IReadOnlyDictionary<string, string> addressParameters,
+        TimeSpan? answerWithin,
         CancellationToken cancellationToken)
     {
         // Mycelium's limit on the passed-on request ends a call to a provider that goes quiet. This bound is
