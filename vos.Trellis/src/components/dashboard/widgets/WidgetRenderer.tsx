@@ -20,6 +20,7 @@ import { VerdictList } from './VerdictList';
 import { WorkingList } from './WorkingList';
 import { ExceptionBar } from './ExceptionBar';
 import { DataTable } from './DataTable';
+import { ListDetail } from './ListDetail';
 import { RangeBar } from './RangeBar';
 import { BoxPlot } from './BoxPlot';
 import { DepthProfile } from './DepthProfile';
@@ -78,6 +79,8 @@ export function WidgetRenderer({
       return <ExceptionBar widget={widget} context={context} />;
     case 'table':
       return <TableWidgetView widget={widget} context={context} openDetail={openDetail} />;
+    case 'listDetail':
+      return <ListDetail widget={widget} context={context} />;
     case 'rangeBar':
       return <RangeBar widget={widget} context={context} />;
     case 'boxPlot':

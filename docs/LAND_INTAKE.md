@@ -553,7 +553,9 @@ about the site — see [§8](#hazards).
 asks a country's land register for the legal parcel enclosing a clicked point — the French national
 cadastre is the one the seed registers — and `place-search` turns what somebody typed into positions.
 `plots-in-view` asks a register for the plots inside the map in view, and `border-elevation` answers a
-finished border's height at the centre of its box and its lowest and highest point.
+finished border's height at the centre of its box and its lowest and highest point. A border's body is
+read under the cap a submission's body has, so the largest border a submission may hold is answered; the
+other three bodies are read under the verification cap.
 All are called through the same fetching service, and none carries a `responseTransform`: no
 Thing exists to ingest onto at that point, so each carries its reshape under `lookupTransform` and
 the intake service applies it to the raw body. Where a register applies is a pair of latitude and longitude bounds on the

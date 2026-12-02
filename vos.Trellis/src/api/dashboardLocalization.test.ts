@@ -822,3 +822,43 @@ describe('localizeSpecification over a columns widget', () => {
     expect(localized?.value).toEqual(value);
   });
 });
+
+describe('a list with detail', () => {
+  const specification: DashboardSpecification = {
+    title: 'Springs',
+    sections: [
+      {
+        widgets: [
+          {
+            type: 'listDetail',
+            title: 'Springs assessed',
+            hint: 'by catchment',
+            rows: { kind: 'thingList', archetype: 'Spring' },
+            label: { key: 'name' },
+            badge: { key: 'level' },
+            detail: [{ key: 'advice', label: 'Advice' }, { key: 'level', label: 'Graded', render: 'badge' }],
+          },
+        ],
+      },
+    ],
+    translations: { nl: { 'Springs assessed': 'Beoordeelde bronnen', 'by catchment': 'per stroomgebied', Advice: 'Advies', Graded: 'Ingedeeld' } },
+  };
+
+  it('lists its title, its hint and each detail label as display strings', () => {
+    expect(displayStringsOf(specification)).toEqual(['Springs', 'Springs assessed', 'by catchment', 'Advice', 'Graded']);
+  });
+
+  it('words them in the page language and leaves the keys and the binding as written', () => {
+    const [widget] = localizeSpecification(specification, 'nl').sections[0].widgets;
+
+    expect(widget).toEqual({
+      type: 'listDetail',
+      title: 'Beoordeelde bronnen',
+      hint: 'per stroomgebied',
+      rows: { kind: 'thingList', archetype: 'Spring' },
+      label: { key: 'name' },
+      badge: { key: 'level' },
+      detail: [{ key: 'advice', label: 'Advies' }, { key: 'level', label: 'Ingedeeld', render: 'badge' }],
+    });
+  });
+});

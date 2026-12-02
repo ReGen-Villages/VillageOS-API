@@ -55,6 +55,21 @@ describe('a widget kind this build has no drawing for', () => {
     expect(screen.queryByText('Widget not drawn')).toBeNull();
     expect(screen.getByText('Throughput')).toBeInTheDocument();
   });
+
+  it('draws a list with detail without the notice', () => {
+    draw({ type: 'listDetail', title: 'Springs assessed', rows: { kind: 'thingList', archetype: 'Spring' }, label: { key: 'name' }, detail: [{ key: 'level', label: 'Graded' }] });
+
+    expect(screen.queryByText('Widget not drawn')).toBeNull();
+    expect(screen.getByText('Springs assessed')).toBeInTheDocument();
+  });
+
+  it('names the kind and the part of a list with detail written without its detail', () => {
+    draw({ type: 'listDetail', title: 'Springs assessed', rows: { kind: 'thingList', archetype: 'Spring' }, label: { key: 'name' } });
+
+    expect(screen.getByText('Widget not drawn')).toBeInTheDocument();
+    expect(screen.getByText(/listDetail.*detail/)).toBeInTheDocument();
+    expect(screen.queryByText('Springs assessed')).toBeNull();
+  });
 });
 
 // A widget whose binding this build cannot answer is refused rather than drawn, because drawing it
