@@ -705,6 +705,44 @@ public class PositionLookupEndpointTests
         asked.Should().Equal(BorderLookup, CentreLookup);
     }
 
+    private static string TheLineSayingNoElevationIsAvailable(IntakeWebApplicationFactory factory) =>
+        factory.Log.Lines.Should().ContainSingle(line => line.Contains("no elevation is available")).Which;
+
+    [Fact]
+    public async Task A_border_answered_that_none_is_available_in_a_model_declaring_no_lookup_is_logged_as_none_declared()
+    {
+        await using var factory = Answering(providerBody: """{"centre": 100}""");
+        using var client = factory.CreateClient();
+
+        await client.PostAsJsonAsync("/submissions/border-elevation", ASquareBorder);
+
+        TheLineSayingNoElevationIsAvailable(factory).Should().Contain("declares 0 elevation lookups and 0 answered");
+    }
+
+    [Fact]
+    public async Task A_border_every_lookup_answered_without_a_height_for_is_logged_with_how_many_were_declared_and_answered()
+    {
+        await using var factory = AnsweringPerSearch(ElevationFirstThenCentre(), _ => ModelStub.Json("{}"), []);
+        using var client = factory.CreateClient();
+
+        await client.PostAsJsonAsync("/submissions/border-elevation", ASquareBorder);
+
+        TheLineSayingNoElevationIsAvailable(factory).Should().Contain("declares 2 elevation lookups and 2 answered");
+    }
+
+    [Fact]
+    public async Task A_border_answered_with_its_heights_logs_nothing_about_elevation_being_unavailable()
+    {
+        await using var factory = AnsweringPerSearch(ElevationFirstThenCentre(),
+            _ => ModelStub.Json("""{"centre": 100, "low": 84, "high": 112}"""), []);
+        using var client = factory.CreateClient();
+
+        var response = await client.PostAsJsonAsync("/submissions/border-elevation", ASquareBorder);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        factory.Log.Lines.Should().NotContain(line => line.Contains("no elevation is available"));
+    }
+
     // A connection that dies mid-call surfaces as an exception rather than a status; the lookup treats
     // it as the provider being unaskable, never as the caller's fault.
     [Fact]
