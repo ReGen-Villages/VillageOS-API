@@ -892,6 +892,21 @@ describe('a topic section carrying a card', () => {
     expect(predicatesOf(selector)).toContain('judgedAbout');
   });
 
+  it('asks for the bindings nested inside a card\'s reading', () => {
+    const share: Binding = {
+      kind: 'ratio',
+      numerator: { kind: 'aggregate', archetype: 'WetDay', reduction: 'count' },
+      denominator: { kind: 'aggregate', archetype: 'RecordedDay', reduction: 'count' },
+    };
+
+    const selector = subscriptionForSpecification(
+      specificationWith({ sections: [{ theme: 'Rain', widgets: [widget], card: { reading: share } }] }),
+      SCOPE_ID,
+    );
+
+    expect(selector.types).toEqual(expect.arrayContaining(['WetDay', 'RecordedDay']));
+  });
+
   it('asks nothing more than the widgets of a section with no card', () => {
     const selector = subscriptionForSpecification(specificationWith({ sections: [{ theme: 'Rain', widgets: [widget] }] }), SCOPE_ID);
 
@@ -904,6 +919,7 @@ describe('a topic section carrying a card', () => {
     ['a reading and no detail or tick', { reading }, 'studiedBy'],
     ['a tick and no reading', { tick, detail }, 'judgedAbout'],
     ['a detail whose figures were not written', { reading, detail: { wordingKey: 'card.rain.detail' } }, 'studiedBy'],
+    ['a detail holding an empty figure', { reading, detail: { wordingKey: 'card.rain.detail', figures: [null] } }, 'studiedBy'],
   ])('reads a card with %s without an error', (_what, card, predicate) => {
     let selector: ReturnType<typeof subscriptionForSpecification> | undefined;
     const specification = specificationWith({ sections: [{ theme: 'Rain', widgets: [widget], card: card as never }] });

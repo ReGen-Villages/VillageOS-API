@@ -70,6 +70,7 @@ describe('formatNumberIn', () => {
     expect(formatNumberIn(-18000, 'utcOffset', 'en')).toBe('UTC-5');
     expect(formatNumberIn(34200, 'utcOffset', 'en')).toBe('UTC+9:30');
     expect(formatNumberIn(3900, 'utcOffset', 'en')).toBe('UTC+1:05');
+    expect(formatNumberIn(19799, 'utcOffset', 'en')).toBe('UTC+5:30');
     expect(formatNumberIn(0, 'utcOffset', 'en')).toBe('UTC+0');
     expect(formatNumberIn(NaN, 'utcOffset', 'en')).toBe('—');
   });
