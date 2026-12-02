@@ -289,32 +289,25 @@ public class RetryTests
     public async Task With_one_item_at_once_an_item_whose_pause_is_over_is_not_called_while_another_item_is_being_called()
     {
         var (retry, gateway, executor) = Arrange(_ => Answer(), perItem: true,
-            policy: [("attempts", 2), ("pauseMinutes", 0), (ModelNames.ItemsAtOnce, 1)]);
+            policy: [("attempts", 2), ("pauseMinutes", 1), (ModelNames.ItemsAtOnce, 1)]);
         var southAnswer = new TaskCompletionSource<NodeCallResult>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var (northCalls, beingCalled, calledTogether) = (0, 0, 0);
+        var northCalls = 0;
         gateway.OnCallAsync = async (_, envelope) =>
         {
-            if (Interlocked.Increment(ref beingCalled) > 1) Interlocked.Exchange(ref calledTogether, 1);
-            try
-            {
-                if (ReadingOf(envelope) == "South") return await southAnswer.Task;
-                return Interlocked.Increment(ref northCalls) == 1 ? FailureThatCanBeTriedAgain() : Answer();
-            }
-            finally
-            {
-                Interlocked.Decrement(ref beingCalled);
-            }
+            if (ReadingOf(envelope) == "South") return await southAnswer.Task;
+            return Interlocked.Increment(ref northCalls) == 1 ? FailureThatCanBeTriedAgain() : Answer();
         };
 
         var running = executor.RunAsync(retry.PipelineId,
             JsonSerializer.SerializeToElement(new { seed = new[] { "North", "South" } }), CancellationToken.None);
         await Settle.UntilAsync(() => ReadingsCalled(gateway).Contains("South"), "the second item is called");
         await Settle.BeforeAssertingAbsenceAsync(TimeSpan.FromMilliseconds(100));
-        var calledTogetherWhileSouthWasUnanswered = Volatile.Read(ref calledTogether);
+        var calledWhileSouthWasUnanswered = ReadingsCalled(gateway).ToArray();
         southAnswer.SetResult(Answer());
         var result = await running;
 
-        calledTogetherWhileSouthWasUnanswered.Should().Be(0, "the first item takes a place again before its second attempt");
+        calledWhileSouthWasUnanswered.Should().Equal(new[] { "North", "South" },
+            "the first item takes a place again before its second attempt, and the second item holds the only place");
         result.Success.Should().BeTrue();
         ReadingsCalled(gateway).Count(reading => reading == "North").Should().Be(2);
     }
