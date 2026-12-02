@@ -93,7 +93,7 @@ public sealed class WatershedModel
         if (bindsAHeightsSource) Bind(LandIntakeRoles.BorderElevation, HeightsSource);
         Thing(HeightsLicence, "heights source terms");
         Relate(HeightsSource, Needs, HeightsLicence);
-        HoldsHeightsBudgets((PerSecondBudgetName, 1, 1), ("heights budget per day", 1000, 86400));
+        HoldsHeightsBudgets((PerSecondBudgetName, 1, 1, 0.8), ("heights budget per day", 1000, 86400, 0.8));
 
         Thing(Study, "Willow Bend Site Study");
         Thing(Site, "Willow Bend");
@@ -173,19 +173,20 @@ public sealed class WatershedModel
     public bool AskedForTheHeightsBudgets =>
         SnapshotsAsked.Any(selector => selector.Contains(PlatformRoles.Licence.Id.ToString(), StringComparison.Ordinal));
 
-    public void HoldsHeightsBudgets(params (string Name, long? RequestCount, long? WindowSeconds)[] budgets)
+    public void HoldsHeightsBudgets(params (string Name, long? RequestCount, long? WindowSeconds, double? ArrivalMarginSeconds)[] budgets)
     {
         foreach (var held in _edges.Where(edge => edge.SubjectId == HeightsLicence && edge.PredicateId == Has).ToList())
         {
             _edges.Remove(held);
             _things.Remove(held.TargetId);
         }
-        foreach (var (name, requestCount, windowSeconds) in budgets)
+        foreach (var (name, requestCount, windowSeconds, arrivalMarginSeconds) in budgets)
         {
             var id = Guid.NewGuid();
             var stated = new Dictionary<string, SnapshotProperty>();
             if (requestCount is { } count) stated["requestCount"] = new(JsonSerializer.SerializeToElement(count), "vos.LongInteger", "Fact");
             if (windowSeconds is { } seconds) stated["windowSeconds"] = new(JsonSerializer.SerializeToElement(seconds), "vos.LongInteger", "Fact");
+            if (arrivalMarginSeconds is { } margin) stated["arrivalMarginSeconds"] = new(JsonSerializer.SerializeToElement(margin), "vos.Double", "Fact");
             Thing(id, name, properties: stated);
             Relate(HeightsLicence, Has, id);
         }

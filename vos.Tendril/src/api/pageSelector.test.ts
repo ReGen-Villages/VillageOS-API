@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { NAVIGATION_AND_SETTINGS, subscriptionForSpecification, type TraverseRule } from './pageSelector';
-import type { DashboardSpecification } from '../types/dashboard';
+import { NAVIGATION_AND_SETTINGS, bindingsOf, missingPartsOf, subscriptionForSpecification, type TraverseRule } from './pageSelector';
+import type { Binding, DashboardSpecification, Widget } from '../types/dashboard';
 import { NAMES_PROPERTY_OF_PREDICATE, PROPERTY_NAME_ROLE } from './propertyNames';
 import { BINDS_PREDICATE_NAME, DISPLAY_SETTINGS_ROLE_ID, PAGE_ROLE_ID, PREDICATE_ROLE_ID } from './platformRoles';
 
@@ -771,5 +771,161 @@ describe('subscriptionForSpec over a columns widget', () => {
     );
 
     expect(selector.types).toEqual(expect.arrayContaining(['Limit']));
+  });
+});
+
+describe('a widget written without a part its kind requires', () => {
+  const beside: Widget = {
+    type: 'table',
+    columns: [{ key: 'reference', label: 'Reference' }],
+    rows: { kind: 'stateList', state: 'open', archetype: 'Delivery', properties: ['reference'] },
+  };
+  const asked: Binding = { kind: 'property', thing: '$scope', property: 'asked' };
+  const written = (widget: object) => widget as Widget;
+
+  it.each([
+    ['funnel', ['stages']],
+    ['bullet', ['rows']],
+    ['verdict', ['rows']],
+    ['working', ['rows']],
+    ['exceptionBar', ['buckets']],
+    ['lineSeries', ['series']],
+    ['stackedShares', ['classes']],
+    ['divergingBar', ['up', 'down']],
+    ['smallMultiples', ['bars', 'line']],
+    ['action', ['writes']],
+    ['form', ['fields']],
+  ])('asks nothing for a %s written without %j, and still asks for the widget beside it', (type, parts) => {
+    const wrong = written({ type, title: 'Wrongly written' });
+    let selector: ReturnType<typeof subscriptionForSpecification> | undefined;
+
+    expect(() => { selector = subscriptionForSpecification(specificationWith({ sections: [{ widgets: [beside, wrong] }] }), null); }).not.toThrow();
+
+    expect(selector!.types).toContain('Delivery');
+    expect(missingPartsOf(wrong)).toEqual(parts);
+    expect(bindingsOf(wrong)).toEqual([]);
+  });
+
+  it('asks nothing for a widget holding one of its two required parts', () => {
+    const wrong = written({ type: 'divergingBar', up: { label: 'Above', value: asked } });
+
+    expect(missingPartsOf(wrong)).toEqual(['down']);
+    expect(() => bindingsOf(wrong)).not.toThrow();
+    expect(bindingsOf(wrong)).toEqual([]);
+  });
+
+  it('names the choices of an action that writes without any', () => {
+    const wrong = written({ type: 'action', rows: asked, writes: { property: 'decision' } });
+
+    expect(missingPartsOf(wrong)).toEqual(['writes.choices']);
+    expect(() => bindingsOf(wrong)).not.toThrow();
+    expect(bindingsOf(wrong)).toEqual([]);
+  });
+
+  it('reads a part written as null as missing', () => {
+    const wrong = written({ type: 'lineSeries', series: null });
+
+    expect(missingPartsOf(wrong)).toEqual(['series']);
+    expect(() => bindingsOf(wrong)).not.toThrow();
+  });
+
+  it('finds no part missing from a widget written whole, and asks for its bindings', () => {
+    const whole = written({ type: 'lineSeries', series: [{ label: 'Asked', value: asked }] });
+
+    expect(missingPartsOf(whole)).toEqual([]);
+    expect(bindingsOf(whole)).toEqual([asked]);
+    expect(missingPartsOf(beside)).toEqual([]);
+  });
+
+  it.each([
+    ['funnel', 'stages', { type: 'funnel', stages: [null] }],
+    ['bullet', 'rows', { type: 'bullet', rows: [null] }],
+    ['verdict', 'rows', { type: 'verdict', rows: [null] }],
+    ['working', 'rows', { type: 'working', rows: [null] }],
+    ['exceptionBar', 'buckets', { type: 'exceptionBar', buckets: [null] }],
+    ['lineSeries', 'series', { type: 'lineSeries', series: [{ label: 'Asked', value: asked }, null] }],
+    ['stackedShares', 'classes', { type: 'stackedShares', classes: [null] }],
+    ['action', 'writes.choices', { type: 'action', rows: asked, writes: { property: 'decision', choices: [null] } }],
+    ['form', 'fields', { type: 'form', fields: [undefined] }],
+  ])('asks nothing for a %s whose %s hold an empty entry, and still asks for the widget beside it', (_type, part, widget) => {
+    const wrong = written(widget);
+    let selector: ReturnType<typeof subscriptionForSpecification> | undefined;
+
+    expect(() => { selector = subscriptionForSpecification(specificationWith({ sections: [{ widgets: [beside, wrong] }] }), null); }).not.toThrow();
+
+    expect(selector?.types).toContain('Delivery');
+    expect(missingPartsOf(wrong)).toEqual([part]);
+    expect(bindingsOf(wrong)).toEqual([]);
+  });
+});
+
+describe('a topic section carrying a card', () => {
+  const widget: Widget = { type: 'kpi', title: 'Rain', value: { kind: 'aggregate', archetype: 'RainGauge', reduction: 'count' } };
+  const reading: Binding = { kind: 'related', via: [{ predicate: 'studiedBy', direction: 'in' }], property: 'annualRainfallMillimetres' };
+  const detail = {
+    wordingKey: 'card.rain.detail',
+    figures: [
+      { key: 'wettest', value: { kind: 'aggregate', archetype: 'WettestMonth', reduction: 'count' } as Binding },
+      { key: 'driest', value: { kind: 'property', thing: 'RainfallAssumptions', property: 'driestMonth' } as Binding, format: 'integer' as const },
+    ],
+  };
+  const tick: Binding = { kind: 'verdict', states: [{ state: 'RainDataFound', reads: 'found' }], via: [{ predicate: 'judgedAbout', direction: 'in' }] };
+  const predicatesOf = (selector: ReturnType<typeof subscriptionForSpecification>) => (selector.traverse ?? []).map((rule: TraverseRule) => rule.predicate);
+
+  it('asks for the reading and each detail figure the card binds, beside the section\'s widgets', () => {
+    const selector = subscriptionForSpecification(
+      specificationWith({ sections: [{ theme: 'Rain', widgets: [widget], card: { reading, format: 'integer', unit: 'mm', detail } }] }),
+      SCOPE_ID,
+    );
+
+    expect(predicatesOf(selector)).toContain('studiedBy');
+    expect(selector.types).toEqual(expect.arrayContaining(['RainGauge', 'WettestMonth']));
+    expect(selector.names).toContain('RainfallAssumptions');
+  });
+
+  it('asks for the verdict the card ticks on', () => {
+    const selector = subscriptionForSpecification(
+      specificationWith({ sections: [{ theme: 'Rain', widgets: [widget], card: { tick } }] }),
+      SCOPE_ID,
+    );
+
+    expect(predicatesOf(selector)).toContain('judgedAbout');
+  });
+
+  it('asks for the bindings nested inside a card\'s reading', () => {
+    const share: Binding = {
+      kind: 'ratio',
+      numerator: { kind: 'aggregate', archetype: 'WetDay', reduction: 'count' },
+      denominator: { kind: 'aggregate', archetype: 'RecordedDay', reduction: 'count' },
+    };
+
+    const selector = subscriptionForSpecification(
+      specificationWith({ sections: [{ theme: 'Rain', widgets: [widget], card: { reading: share } }] }),
+      SCOPE_ID,
+    );
+
+    expect(selector.types).toEqual(expect.arrayContaining(['WetDay', 'RecordedDay']));
+  });
+
+  it('asks nothing more than the widgets of a section with no card', () => {
+    const selector = subscriptionForSpecification(specificationWith({ sections: [{ theme: 'Rain', widgets: [widget] }] }), SCOPE_ID);
+
+    expect(selector.types).toEqual(['RainGauge']);
+    expect(predicatesOf(selector)).not.toContain('studiedBy');
+    expect(predicatesOf(selector)).not.toContain('judgedAbout');
+  });
+
+  it.each([
+    ['a reading and no detail or tick', { reading }, 'studiedBy'],
+    ['a tick and no reading', { tick, detail }, 'judgedAbout'],
+    ['a detail whose figures were not written', { reading, detail: { wordingKey: 'card.rain.detail' } }, 'studiedBy'],
+    ['a detail holding an empty figure', { reading, detail: { wordingKey: 'card.rain.detail', figures: [null] } }, 'studiedBy'],
+  ])('reads a card with %s without an error', (_what, card, predicate) => {
+    let selector: ReturnType<typeof subscriptionForSpecification> | undefined;
+    const specification = specificationWith({ sections: [{ theme: 'Rain', widgets: [widget], card: card as never }] });
+
+    expect(() => { selector = subscriptionForSpecification(specification, SCOPE_ID); }).not.toThrow();
+
+    expect(predicatesOf(selector!)).toContain(predicate);
   });
 });

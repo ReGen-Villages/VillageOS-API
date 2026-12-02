@@ -3456,14 +3456,46 @@
     }
     return [binding, ...inner.filter((nested) => !!nested).flatMap(withNested)];
   }
+  var REQUIRED_PARTS = {
+    funnel: ["stages"],
+    bullet: ["rows"],
+    verdict: ["rows"],
+    working: ["rows"],
+    exceptionBar: ["buckets"],
+    lineSeries: ["series"],
+    stackedShares: ["classes"],
+    divergingBar: ["up", "down"],
+    smallMultiples: ["bars", "line"],
+    action: ["writes", "writes.choices"],
+    form: ["fields"]
+  };
+  function isWritten(widget, part) {
+    let held2 = widget;
+    for (const name of part.split(".")) held2 = held2?.[name];
+    if (held2 === void 0 || held2 === null) return false;
+    return !Array.isArray(held2) || held2.every((entry) => entry !== void 0 && entry !== null);
+  }
+  function missingPartsOf(widget) {
+    const missing = [];
+    for (const part of REQUIRED_PARTS[widget.type] ?? []) {
+      const insideAMissingPart = missing.some((outer) => part.startsWith(`${outer}.`));
+      if (!insideAMissingPart && !isWritten(widget, part)) missing.push(part);
+    }
+    return missing;
+  }
   function slotsOf(widget) {
+    if (missingPartsOf(widget).length > 0) return [];
     return (widgetBindings(widget) ?? []).filter((binding) => !!binding);
   }
   function bindingsOf(widget) {
     return slotsOf(widget).flatMap(withNested);
   }
+  function cardBindings(card) {
+    if (!card) return [];
+    return [card.reading, ...(card.detail?.figures ?? []).map((figure) => figure?.value), card.tick].filter((binding) => !!binding).flatMap(withNested);
+  }
   function specificationBindings(specification) {
-    return specification.sections.flatMap((section) => section.widgets).flatMap(bindingsOf);
+    return specification.sections.flatMap((section) => [...section.widgets.flatMap(bindingsOf), ...cardBindings(section.card)]);
   }
   function detailWalks(relations) {
     if (!relations?.length) return [];
@@ -3567,7 +3599,7 @@
     return selector;
   }
   function predicatesAPressRelatesAlong(specification) {
-    return specification.sections.flatMap((section) => section.widgets).flatMap((widget) => widget.type === "action" && widget.writes.choicesFrom ? [widget.writes.choicesFrom.predicate] : []);
+    return specification.sections.flatMap((section) => section.widgets).filter((widget) => missingPartsOf(widget).length === 0).flatMap((widget) => widget.type === "action" && widget.writes.choicesFrom ? [widget.writes.choicesFrom.predicate] : []);
   }
   function offersLevers(specification) {
     return specificationBindings(specification).some((binding) => binding.kind === "verdict" && binding.states.some((state) => !!state.levers));
@@ -3734,9 +3766,26 @@
         return numberIn(value, language, { notation: "compact", maximumFractionDigits: 1 });
       case "bytes":
         return formatBytes(value, language);
+      case "latitude":
+        return formatDegrees(value, "N", "S", language);
+      case "longitude":
+        return formatDegrees(value, "E", "W", language);
+      case "utcOffset":
+        return formatUtcOffset(value);
       default:
         return numberIn(value, language);
     }
+  }
+  function formatDegrees(value, positive, negative, language) {
+    const degrees = numberIn(Math.abs(value), language, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return `${degrees}° ${value < 0 ? negative : positive}`;
+  }
+  function formatUtcOffset(seconds) {
+    const wholeMinutes = Math.round(Math.abs(seconds) / 60);
+    const hours = Math.floor(wholeMinutes / 60);
+    const minutes = wholeMinutes % 60;
+    const sign = seconds < 0 ? "-" : "+";
+    return minutes === 0 ? `UTC${sign}${hours}` : `UTC${sign}${hours}:${String(minutes).padStart(2, "0")}`;
   }
   var BYTE_UNITS = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
   var BYTE_FRACTION_DIGITS = 1;
@@ -3858,6 +3907,8 @@
   async function readWidget(widget, context) {
     const language = context.language ?? BASE_LANGUAGE;
     const titled = widget.title !== void 0 ? { title: widget.title } : {};
+    const missingParts = missingPartsOf(widget);
+    if (missingParts.length > 0) return { ...titled, type: widget.type, slots: [], missingParts };
     switch (widget.type) {
       case "kpi": {
         const value = await resolveBinding(widget.value, context);

@@ -5,6 +5,7 @@ import {
   BINDING_FIELD_KEYS,
   BINDING_KINDS,
   BINDING_SCHEMAS,
+  COLUMN_FIELDS,
   WIDGET_FIELD_KEYS,
   WIDGET_SCHEMAS,
   kindsForShape,
@@ -91,5 +92,17 @@ describe('what the designer offers for a chart over calendar years, a scaled lin
   it('offers a columns chart its one binding, its format and its unit, and no axis ends', () => {
     expect(keysOf(WIDGET_SCHEMAS.columns ?? [])).toEqual(['title', 'hint', 'value', 'format', 'unit']);
     expect(WIDGET_SCHEMAS.columns?.find((field) => field.key === 'value')).toMatchObject({ kind: 'binding', shape: 'number' });
+  });
+});
+
+describe('what the designer offers as a number format', () => {
+  it('offers the latitude, the longitude and the offset from UTC wherever it offers a format', () => {
+    const offered = [WIDGET_SCHEMAS.kpi, WIDGET_SCHEMAS.columns, COLUMN_FIELDS]
+      .map((fields) => fields.find((field) => field.key === 'format'));
+
+    for (const format of offered) {
+      expect(format).toMatchObject({ kind: 'choice' });
+      expect((format as { options: readonly string[] }).options).toEqual(expect.arrayContaining(['latitude', 'longitude', 'utcOffset']));
+    }
   });
 });

@@ -15,6 +15,7 @@ import {
   type RelationSpecification,
   type RelationStep,
   type ScopeReference,
+  type SectionCard,
   type Widget,
 } from '../types/dashboard';
 import { BINDS_PREDICATE_NAME, DISPLAY_SETTINGS_ROLE_ID, PAGE_ROLE_ID, PREDICATE_ROLE_ID } from './platformRoles';
@@ -191,8 +192,40 @@ function withNested(binding: Binding): Binding[] {
   return [binding, ...inner.filter((nested): nested is Binding => !!nested).flatMap(withNested)];
 }
 
-/** The bindings a widget declares in its own slots, without what is nested inside them. */
+const REQUIRED_PARTS: Partial<Record<Widget['type'], readonly string[]>> = {
+  funnel: ['stages'],
+  bullet: ['rows'],
+  verdict: ['rows'],
+  working: ['rows'],
+  exceptionBar: ['buckets'],
+  lineSeries: ['series'],
+  stackedShares: ['classes'],
+  divergingBar: ['up', 'down'],
+  smallMultiples: ['bars', 'line'],
+  action: ['writes', 'writes.choices'],
+  form: ['fields'],
+};
+
+function isWritten(widget: Widget, part: string): boolean {
+  let held: unknown = widget;
+  for (const name of part.split('.')) held = (held as Record<string, unknown> | null | undefined)?.[name];
+  if (held === undefined || held === null) return false;
+  return !Array.isArray(held) || held.every((entry) => entry !== undefined && entry !== null);
+}
+
+export function missingPartsOf(widget: Widget): string[] {
+  const missing: string[] = [];
+  for (const part of REQUIRED_PARTS[widget.type] ?? []) {
+    const insideAMissingPart = missing.some((outer) => part.startsWith(`${outer}.`));
+    if (!insideAMissingPart && !isWritten(widget, part)) missing.push(part);
+  }
+  return missing;
+}
+
+/** The bindings a widget declares in its own slots, without what is nested inside them. A widget
+ *  written without a required part declares none, so one wrong widget stops no other widget's question. */
 export function slotsOf(widget: Widget): Binding[] {
+  if (missingPartsOf(widget).length > 0) return [];
   return (widgetBindings(widget) ?? []).filter((binding): binding is Binding => !!binding);
 }
 
@@ -202,8 +235,15 @@ export function bindingsOf(widget: Widget): Binding[] {
   return slotsOf(widget).flatMap(withNested);
 }
 
+function cardBindings(card: SectionCard | undefined): Binding[] {
+  if (!card) return [];
+  return [card.reading, ...(card.detail?.figures ?? []).map((figure) => figure?.value), card.tick]
+    .filter((binding): binding is Binding => !!binding)
+    .flatMap(withNested);
+}
+
 function specificationBindings(specification: DashboardSpecification): Binding[] {
-  return specification.sections.flatMap((section) => section.widgets).flatMap(bindingsOf);
+  return specification.sections.flatMap((section) => [...section.widgets.flatMap(bindingsOf), ...cardBindings(section.card)]);
 }
 
 /** Each root-to-leaf path through a detail card's nested relations. A card walks them one after the
@@ -374,6 +414,7 @@ export function subscriptionForSpecification(
 function predicatesAPressRelatesAlong(specification: DashboardSpecification): string[] {
   return specification.sections
     .flatMap((section) => section.widgets)
+    .filter((widget) => missingPartsOf(widget).length === 0)
     .flatMap((widget) => (widget.type === 'action' && widget.writes.choicesFrom ? [widget.writes.choicesFrom.predicate] : []));
 }
 

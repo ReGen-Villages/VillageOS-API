@@ -119,7 +119,7 @@ public sealed class RequestBudgetHandleTests : IDisposable
 
         handled.Answers.Select(answer => answer.Status).Should().Equal(HttpStatusCode.OK, HttpStatusCode.OK);
         handled.Asked.Should().Be(2);
-        handled.Waits.Should().Equal(TimeSpan.FromSeconds(1.2));
+        handled.Waits.Should().Equal(TimeSpan.FromSeconds(1.8));
     }
 
     [Fact]
@@ -139,7 +139,7 @@ public sealed class RequestBudgetHandleTests : IDisposable
         var handled = await HandleAsync(calls: 2, [OneIn("20")], limitSeconds: null);
 
         handled.Answers.Select(answer => answer.Status).Should().Equal(HttpStatusCode.OK, HttpStatusCode.OK);
-        handled.Waits.Should().Equal(TimeSpan.FromSeconds(20.2));
+        handled.Waits.Should().Equal(TimeSpan.FromSeconds(20.8));
     }
 
     [Fact]
@@ -179,6 +179,16 @@ public sealed class RequestBudgetHandleTests : IDisposable
     public async Task A_budget_that_cannot_be_read_refuses_the_call_with_502_and_asks_nothing()
     {
         var handled = await HandleAsync(calls: 1, [new Budget(Guid.NewGuid(), "OpenTopoDataBudget", "0", "1")]);
+
+        handled.Answers[0].Status.Should().Be(HttpStatusCode.BadGateway);
+        handled.Answers[0].Body.Should().Contain("OpenTopoDataBudget");
+        handled.Asked.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task A_budget_stating_no_arrival_margin_refuses_the_call_with_502_and_asks_nothing()
+    {
+        var handled = await HandleAsync(calls: 1, [new Budget(Guid.NewGuid(), "OpenTopoDataBudget", "1", "1", ArrivalMarginSeconds: null)]);
 
         handled.Answers[0].Status.Should().Be(HttpStatusCode.BadGateway);
         handled.Answers[0].Body.Should().Contain("OpenTopoDataBudget");

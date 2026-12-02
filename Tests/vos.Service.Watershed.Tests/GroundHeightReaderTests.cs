@@ -17,9 +17,10 @@ public class GroundHeightReaderTests
 {
     private const string MyceliumUrl = "http://localhost:7243";
     private const string Endpoint = "a heights source";
-    private static readonly ProviderBudget OneASecond = new(Guid.NewGuid(), "one a second", 1, TimeSpan.FromSeconds(1));
-    private static readonly ProviderBudget OneInTwoSeconds = new(Guid.NewGuid(), "one in two seconds", 1, TimeSpan.FromSeconds(2));
-    private static readonly ProviderBudget AThousandADay = new(Guid.NewGuid(), "a thousand a day", 1000, TimeSpan.FromDays(1));
+    private static readonly TimeSpan Margin = TimeSpan.FromSeconds(0.8);
+    private static readonly ProviderBudget OneASecond = new(Guid.NewGuid(), "one a second", 1, TimeSpan.FromSeconds(1), Margin);
+    private static readonly ProviderBudget OneInTwoSeconds = new(Guid.NewGuid(), "one in two seconds", 1, TimeSpan.FromSeconds(2), Margin);
+    private static readonly ProviderBudget AThousandADay = new(Guid.NewGuid(), "a thousand a day", 1000, TimeSpan.FromDays(1), Margin);
     private static readonly ProviderBudget[] ProvidersBudgets = [OneASecond, AThousandADay];
 
     private sealed class Fetcher(Func<int, HttpResponseMessage>? answer = null)
@@ -86,14 +87,14 @@ public class GroundHeightReaderTests
         var joining = () => reader.Join(9, TimeSpan.FromSeconds(10), ProvidersBudgets);
 
         var answer = joining.Should().Throw<FailureCanBeTriedAgainException>().Which;
-        answer.Wait.Should().Be(TimeSpan.FromSeconds(24));
+        answer.Wait.Should().Be(TimeSpan.FromSeconds(36));
         answer.Message.Should().StartWith("The height line is full: 20 calls are ahead of this step's 9");
         fetcher.Asked.Should().BeEmpty();
     }
 
     [Theory]
-    [InlineData(33, false)]
-    [InlineData(34, true)]
+    [InlineData(50, false)]
+    [InlineData(51, true)]
     public void Before_any_call_is_timed_the_calls_start_a_second_and_the_margin_apart_under_a_budget_of_one_a_second(int secondsLeft, bool joins)
     {
         var reader = LineAnsweredBy(new Fetcher(), new SteppingClock());
@@ -104,7 +105,7 @@ public class GroundHeightReaderTests
         if (joins)
             joining.Should().NotThrow();
         else
-            joining.Should().Throw<FailureCanBeTriedAgainException>().Which.Wait.Should().Be(TimeSpan.FromSeconds(24));
+            joining.Should().Throw<FailureCanBeTriedAgainException>().Which.Wait.Should().Be(TimeSpan.FromSeconds(36));
     }
 
     [Fact]
@@ -113,10 +114,10 @@ public class GroundHeightReaderTests
         var reader = LineAnsweredBy(new Fetcher(), new SteppingClock());
         using var ahead = reader.Join(20, timeLeft: null, [OneInTwoSeconds]);
 
-        var joining = () => reader.Join(9, TimeSpan.FromSeconds(34), [OneInTwoSeconds]).Dispose();
-        var joiningAtOneASecond = () => reader.Join(9, TimeSpan.FromSeconds(34), [OneASecond]).Dispose();
+        var joining = () => reader.Join(9, TimeSpan.FromSeconds(51), [OneInTwoSeconds]).Dispose();
+        var joiningAtOneASecond = () => reader.Join(9, TimeSpan.FromSeconds(51), [OneASecond]).Dispose();
 
-        joining.Should().Throw<FailureCanBeTriedAgainException>().Which.Wait.Should().Be(TimeSpan.FromSeconds(44));
+        joining.Should().Throw<FailureCanBeTriedAgainException>().Which.Wait.Should().Be(TimeSpan.FromSeconds(56));
         joiningAtOneASecond.Should().NotThrow();
     }
 
@@ -185,7 +186,7 @@ public class GroundHeightReaderTests
 
         var answer = joining.Should().Throw<FailureCanBeTriedAgainException>().Which;
         answer.Message.Should().Contain("2 calls are ahead");
-        answer.Wait.Should().Be(TimeSpan.FromSeconds(3), "two calls a second and the margin apart take 2.4 s");
+        answer.Wait.Should().Be(TimeSpan.FromSeconds(4), "two calls a second and the margin apart take 3.6 s");
     }
 
     [Fact]

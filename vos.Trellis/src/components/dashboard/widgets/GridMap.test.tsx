@@ -91,6 +91,31 @@ describe('the grid map', () => {
     expect(screen.getByText('Low')).toBeTruthy();
   });
 
+  const unanswered: Binding = { kind: 'property', thing: '$scope', property: 'neverStated' };
+
+  it('leaves out a class whose written bound the model does not answer, from the cells and from the legend', () => {
+    values.set(JSON.stringify({ kind: 'const', value: 95 }), 95);
+    const { container } = draw({
+      ...widget,
+      classes: [
+        { label: 'Low', colour: '#a6d96a', to: unanswered },
+        { label: 'High', colour: '#d7191c', from: { kind: 'const', value: 95 } },
+      ],
+    });
+
+    expect(cellAt(container, 0, 0)).toBeNull();
+    expect(cellAt(container, 1, 2)!.getAttribute('fill')).toBe('#d7191c');
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['High']);
+  });
+
+  it('paints no cell and no colour ramp where classes are written and none is answered', () => {
+    const { container } = draw({ ...widget, classes: [{ label: 'Low', colour: '#a6d96a', to: unanswered }] });
+
+    expect(container.querySelectorAll('rect[data-row]')).toHaveLength(0);
+    expect(screen.queryAllByRole('listitem')).toHaveLength(0);
+    expect(screen.getByRole('list')).toBeInTheDocument();
+  });
+
   it('draws the site\'s outline dashed over the cells', () => {
     const { container } = draw();
 

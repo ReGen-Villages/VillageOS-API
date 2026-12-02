@@ -13,8 +13,9 @@ public sealed class ProviderBudgetLedgerTests : IDisposable
     private static readonly DateTimeOffset Start = new(2026, 11, 28, 12, 0, 0, TimeSpan.Zero);
     private static readonly TimeSpan PlentyOfTime = TimeSpan.FromSeconds(28);
 
-    private static readonly ProviderBudget OneASecond = new(Guid.NewGuid(), "OneASecond", 1, TimeSpan.FromSeconds(1));
-    private static readonly ProviderBudget TwoADay = new(Guid.NewGuid(), "TwoADay", 2, TimeSpan.FromDays(1));
+    private static readonly TimeSpan Margin = TimeSpan.FromSeconds(0.8);
+    private static readonly ProviderBudget OneASecond = new(Guid.NewGuid(), "OneASecond", 1, TimeSpan.FromSeconds(1), Margin);
+    private static readonly ProviderBudget TwoADay = new(Guid.NewGuid(), "TwoADay", 2, TimeSpan.FromDays(1), Margin);
 
     private readonly string _folder = Directory.CreateTempSubdirectory("tributary-request-budgets-").FullName;
 
@@ -56,9 +57,9 @@ public sealed class ProviderBudgetLedgerTests : IDisposable
         var second = ledger.TakeAsync([OneASecond], PlentyOfTime, CancellationToken.None);
         await Settle.ForAsync(clock.Waited, "the second call to wait for its slot");
 
-        (await clock.Waited).Should().Be(TimeSpan.FromSeconds(1.2), "calls start the window and the margin apart");
+        (await clock.Waited).Should().Be(TimeSpan.FromSeconds(1.8), "calls start the window and the margin apart");
         second.IsCompleted.Should().BeFalse();
-        clock.Advance(TimeSpan.FromSeconds(1.2));
+        clock.Advance(TimeSpan.FromSeconds(1.8));
         await Settle.ForAsync(second, "the second call to take its slot once its slot has come");
         (await second).Taken.Should().BeTrue();
     }
@@ -72,10 +73,10 @@ public sealed class ProviderBudgetLedgerTests : IDisposable
         clock.Advance(TimeSpan.FromMilliseconds(250));
 
         var refused = await ledger.TakeAsync([OneASecond], TimeSpan.FromMilliseconds(500), CancellationToken.None);
-        clock.Advance(TimeSpan.FromMilliseconds(950));
+        clock.Advance(TimeSpan.FromMilliseconds(1550));
         var afterTheWait = await ledger.TakeAsync([OneASecond], TimeSpan.Zero, CancellationToken.None);
 
-        refused.Should().Be(new BudgetSlot(false, TimeSpan.FromSeconds(1)));
+        refused.Should().Be(new BudgetSlot(false, TimeSpan.FromSeconds(2)));
         afterTheWait.Taken.Should().BeTrue("the refused call took no slot");
     }
 
@@ -109,14 +110,14 @@ public sealed class ProviderBudgetLedgerTests : IDisposable
     [Fact]
     public void A_call_with_room_in_its_budget_still_goes_after_a_slot_already_handed_out()
     {
-        var threeADay = new ProviderBudget(Guid.NewGuid(), "ThreeADay", 3, TimeSpan.FromDays(1));
+        var threeADay = new ProviderBudget(Guid.NewGuid(), "ThreeADay", 3, TimeSpan.FromDays(1), Margin);
         var ledger = Ledger(new FakeTimeProvider(Start));
         ledger.Reserve([OneASecond, threeADay], PlentyOfTime);
         var waiting = ledger.Reserve([OneASecond, threeADay], PlentyOfTime);
 
         var after = ledger.Reserve([threeADay], PlentyOfTime);
 
-        after.At.Should().Be(waiting.At).And.Be(Start + TimeSpan.FromSeconds(1.2));
+        after.At.Should().Be(waiting.At).And.Be(Start + TimeSpan.FromSeconds(1.8));
     }
 
     [Fact]

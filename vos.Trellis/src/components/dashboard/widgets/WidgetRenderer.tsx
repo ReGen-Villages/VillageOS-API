@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import {
   ActionList,
   RecordForm,
+  missingPartsOf,
   type ResolveContext,
   type Row,
   type TableWidget,
@@ -49,6 +50,8 @@ export function WidgetRenderer({
   /** The word for the compared entity while none is selected and several could be. */
   entityToChoose?: string;
 }) {
+  const missingParts = missingPartsOf(widget);
+  if (missingParts.length > 0) return <UnknownWidget reason={{ kind: widget.type, missingParts }} />;
   // Asked before anything resolves, because a widget drawn from a question this build only half
   // understands shows a figure rather than a gap — and a figure is read as an answer.
   const unanswered = unimplementedWordsIn(widget);
@@ -129,18 +132,22 @@ function ChooseOneEntity({ title, label }: { title?: string; label: string }) {
   );
 }
 
-/** The specification is model data, so it can name a kind misspelt or newer than this client, or ask in words
+/** The specification is model data, so it can name a kind misspelt or newer than this client, leave out a part its kind requires, or ask in words
  *  this client cannot answer; the view draws everything else and says what it left out, rather than leaving a
  *  gap an author cannot account for. */
-function UnknownWidget({ reason }: { reason: { unknownType: unknown } | { unanswered: string[] } }) {
+function UnknownWidget({ reason }: {
+  reason: { unknownType: unknown } | { unanswered: string[] } | { kind: string; missingParts: string[] };
+}) {
   const { t } = useTranslation();
   // A specification can leave the word out as easily as misspell it, and either way the reader is owed a
   // sentence in their own language rather than a gap where the word would be.
   const named = (word: unknown) =>
     typeof word === 'string' && word !== '' ? word : t('widgets.unknown.noKind');
-  const body = 'unanswered' in reason
-    ? t('widgets.unknown.unanswerable', { words: reason.unanswered.map(named).join(', ') })
-    : t('widgets.unknown.body', { kind: named(reason.unknownType) });
+  const body = 'missingParts' in reason
+    ? t('widgets.unknown.missingParts', { kind: reason.kind, parts: reason.missingParts.join(', ') })
+    : 'unanswered' in reason
+      ? t('widgets.unknown.unanswerable', { words: reason.unanswered.map(named).join(', ') })
+      : t('widgets.unknown.body', { kind: named(reason.unknownType) });
   return (
     <WidgetCard title={t('widgets.unknown.title')}>
       <p className="mt-2 text-[13px] leading-relaxed text-zinc-500 dark:text-zinc-400">{body}</p>

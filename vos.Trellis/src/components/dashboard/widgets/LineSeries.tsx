@@ -2,10 +2,11 @@ import { useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { LineSeriesWidget } from '@tendril-ui/tendril';
 import type { ResolveContext } from '@tendril-ui/tendril';
-import { asNumber, scaledRows, useBindings } from '@tendril-ui/tendril';
+import { scaledRows, useBindings } from '@tendril-ui/tendril';
 import { useElementWidth } from '../../../hooks/useElementWidth';
 import { WidgetCard } from './WidgetCard';
 import { AxisUnit, ChartBands, ChartTooltip, HistoryWindow, SeriesTable, ValueGridlines } from './chartChrome';
+import { answeredRanges } from './chartClasses';
 import { frameOf } from './chartFrame';
 import { linearScale, paddedDomain } from './chartScale';
 import { foldsByMonthOfYear, groupNamesOf, groupsByKey, inPlatformOrder, windowOf } from './historySeries';
@@ -49,11 +50,7 @@ export function LineSeries({ widget, context }: { widget: LineSeriesWidget; cont
   const byMonthOfYear = foldsByMonthOfYear(widget.series[0]?.value);
   const nameOf = groupNamesOf(widget.series[0]?.value, i18n.language);
 
-  const boundAt = (at: number) => asNumber(resolved[widget.series.length + at]?.value ?? null);
-  const bands = stated
-    .map((band, at) => ({ band, from: boundAt(at * 2), to: boundAt(at * 2 + 1) }))
-    .filter(({ band, from, to }) => (!band.from || from !== null) && (!band.to || to !== null))
-    .map(({ band, from, to }) => ({ label: band.label, colour: band.colour, from, to }));
+  const bands = answeredRanges(stated, resolved.slice(widget.series.length));
 
   const drawn = [
     ...series.flatMap((entry) => [...entry.groups.values()]),

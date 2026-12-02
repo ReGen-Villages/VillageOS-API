@@ -42,8 +42,8 @@ public class ProviderBudgetsTests
             Thing(PlatformRoles.Holding.Id, "Holding"),
             .. budgets ??
             [
-                Thing(PerSecond, "OpenTopoDataBudgetPerSecond", ("requestCount", "1"), ("windowSeconds", "1")),
-                Thing(PerDay, "OpenTopoDataBudgetPerDay", ("requestCount", "1000"), ("windowSeconds", "86400")),
+                Thing(PerSecond, "OpenTopoDataBudgetPerSecond", ("requestCount", "1"), ("windowSeconds", "1"), ("arrivalMarginSeconds", "0.8")),
+                Thing(PerDay, "OpenTopoDataBudgetPerDay", ("requestCount", "1000"), ("windowSeconds", "86400"), ("arrivalMarginSeconds", "0.8")),
             ],
         ],
         [
@@ -64,8 +64,8 @@ public class ProviderBudgetsTests
         read.UnreadableBudgetName.Should().BeNull();
         read.Budgets.Should().BeEquivalentTo(new[]
         {
-            new ProviderBudget(PerSecond, "OpenTopoDataBudgetPerSecond", 1, TimeSpan.FromSeconds(1)),
-            new ProviderBudget(PerDay, "OpenTopoDataBudgetPerDay", 1000, TimeSpan.FromDays(1)),
+            new ProviderBudget(PerSecond, "OpenTopoDataBudgetPerSecond", 1, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(0.8)),
+            new ProviderBudget(PerDay, "OpenTopoDataBudgetPerDay", 1000, TimeSpan.FromDays(1), TimeSpan.FromSeconds(0.8)),
         });
     }
 
@@ -114,9 +114,55 @@ public class ProviderBudgetsTests
     public void A_budget_whose_count_or_window_is_not_above_nothing_cannot_be_read(string count, string seconds)
     {
         var read = ProviderBudgets.Resolve(
-            Snapshot([Thing(PerSecond, "OpenTopoDataBudgetPerSecond", ("requestCount", count), ("windowSeconds", seconds))]),
+            Snapshot([Thing(PerSecond, "OpenTopoDataBudgetPerSecond", ("requestCount", count), ("windowSeconds", seconds), ("arrivalMarginSeconds", "0.8"))]),
             Registration);
 
+        read.UnreadableBudgetName.Should().Be("OpenTopoDataBudgetPerSecond");
+    }
+
+    private static SnapshotThing OneASecondWithMargin(Guid id, string name, string? margin) =>
+        margin is null
+            ? Thing(id, name, ("requestCount", "1"), ("windowSeconds", "1"))
+            : Thing(id, name, ("requestCount", "1"), ("windowSeconds", "1"), ("arrivalMarginSeconds", margin));
+
+    [Theory]
+    [InlineData("0.8", 1.8)]
+    [InlineData("0.25", 1.25)]
+    [InlineData("2", 3.0)]
+    [InlineData("0", 1.0)]
+    public void A_budget_spaces_calls_by_its_window_and_the_arrival_margin_its_Thing_states(string margin, double secondsApart)
+    {
+        var read = ProviderBudgets.Resolve(Snapshot([OneASecondWithMargin(PerSecond, "OpenTopoDataBudgetPerSecond", margin)]), Registration);
+
+        read.UnreadableBudgetName.Should().BeNull();
+        read.Budgets.Should().ContainSingle().Which.WindowWithMargin.Should().Be(TimeSpan.FromSeconds(secondsApart));
+    }
+
+    [Fact]
+    public void Two_budgets_of_one_licence_each_keep_their_own_margin()
+    {
+        var read = ProviderBudgets.Resolve(
+            Snapshot([
+                OneASecondWithMargin(PerSecond, "OpenTopoDataBudgetPerSecond", "0.8"),
+                OneASecondWithMargin(PerDay, "OpenTopoDataBudgetPerDay", "0.25"),
+            ]),
+            Registration);
+
+        read.Budgets.Should().HaveCount(2);
+        read.Budgets.Single(budget => budget.Id == PerSecond).WindowWithMargin.Should().Be(TimeSpan.FromSeconds(1.8));
+        read.Budgets.Single(budget => budget.Id == PerDay).WindowWithMargin.Should().Be(TimeSpan.FromSeconds(1.25));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("-0.1")]
+    [InlineData("\"wide\"")]
+    [InlineData("null")]
+    public void A_budget_stating_no_arrival_margin_or_one_below_nothing_cannot_be_read(string? margin)
+    {
+        var read = ProviderBudgets.Resolve(Snapshot([OneASecondWithMargin(PerSecond, "OpenTopoDataBudgetPerSecond", margin)]), Registration);
+
+        read.Budgets.Should().BeEmpty();
         read.UnreadableBudgetName.Should().Be("OpenTopoDataBudgetPerSecond");
     }
 }
