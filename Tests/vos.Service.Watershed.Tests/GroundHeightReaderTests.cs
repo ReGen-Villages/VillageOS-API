@@ -17,9 +17,10 @@ public class GroundHeightReaderTests
 {
     private const string MyceliumUrl = "http://localhost:7243";
     private const string Endpoint = "a heights source";
-    private static readonly ProviderBudget OneASecond = new(Guid.NewGuid(), "one a second", 1, TimeSpan.FromSeconds(1));
-    private static readonly ProviderBudget OneInTwoSeconds = new(Guid.NewGuid(), "one in two seconds", 1, TimeSpan.FromSeconds(2));
-    private static readonly ProviderBudget AThousandADay = new(Guid.NewGuid(), "a thousand a day", 1000, TimeSpan.FromDays(1));
+    private static readonly TimeSpan Margin = TimeSpan.FromSeconds(0.8);
+    private static readonly ProviderBudget OneASecond = new(Guid.NewGuid(), "one a second", 1, TimeSpan.FromSeconds(1), Margin);
+    private static readonly ProviderBudget OneInTwoSeconds = new(Guid.NewGuid(), "one in two seconds", 1, TimeSpan.FromSeconds(2), Margin);
+    private static readonly ProviderBudget AThousandADay = new(Guid.NewGuid(), "a thousand a day", 1000, TimeSpan.FromDays(1), Margin);
     private static readonly ProviderBudget[] ProvidersBudgets = [OneASecond, AThousandADay];
 
     private sealed class Fetcher(Func<int, HttpResponseMessage>? answer = null)

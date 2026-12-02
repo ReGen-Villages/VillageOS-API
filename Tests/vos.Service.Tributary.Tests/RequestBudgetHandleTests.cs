@@ -184,4 +184,14 @@ public sealed class RequestBudgetHandleTests : IDisposable
         handled.Answers[0].Body.Should().Contain("OpenTopoDataBudget");
         handled.Asked.Should().Be(0);
     }
+
+    [Fact]
+    public async Task A_budget_stating_no_arrival_margin_refuses_the_call_with_502_and_asks_nothing()
+    {
+        var handled = await HandleAsync(calls: 1, [new Budget(Guid.NewGuid(), "OpenTopoDataBudget", "1", "1", ArrivalMarginSeconds: null)]);
+
+        handled.Answers[0].Status.Should().Be(HttpStatusCode.BadGateway);
+        handled.Answers[0].Body.Should().Contain("OpenTopoDataBudget");
+        handled.Asked.Should().Be(0);
+    }
 }
