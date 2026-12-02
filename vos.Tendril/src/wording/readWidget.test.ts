@@ -155,6 +155,12 @@ describe('a widget written without a part its kind requires, read out for a read
 
     expect(await readWidget(widget, context('en'))).toEqual({ type: 'lineSeries', slots: [], missingParts: ['series'] });
   });
+
+  it('reads a line chart whose series hold an empty entry as nothing resolved, naming the series', async () => {
+    const widget = { type: 'lineSeries', title: 'Rain', series: [null] } as unknown as Widget;
+
+    expect(await readWidget(widget, context('en'))).toEqual({ type: 'lineSeries', title: 'Rain', slots: [], missingParts: ['series'] });
+  });
 });
 
 describe('a widget holding a value binding, read out for a reader with no screen', () => {
