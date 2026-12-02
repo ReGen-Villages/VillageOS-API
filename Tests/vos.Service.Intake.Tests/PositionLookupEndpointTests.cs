@@ -381,6 +381,91 @@ public class PositionLookupEndpointTests
         calls.Should().BeEmpty();
     }
 
+    private static StringContent ABorderOf(int corners, string? padding = null) =>
+        new(JsonSerializer.Serialize(new
+        {
+            boundary = Enumerable.Range(0, corners).Select(corner => new
+            {
+                latitude = 25.02 + 0.02 * Math.Sin(2 * Math.PI * corner / corners),
+                longitude = 55.42 + 0.02 * Math.Cos(2 * Math.PI * corner / corners),
+            }),
+            padding,
+        }), System.Text.Encoding.UTF8, "application/json");
+
+    [Theory]
+    [InlineData(30)]
+    [InlineData(SubmissionLimits.MostBoundaryCorners)]
+    public async Task A_border_whose_body_is_larger_than_a_verification_body_is_read_and_answered_with_its_heights(int corners)
+    {
+        var calls = new List<string>();
+        await using var factory = Answering(ElevationFirstThenCentre(),
+            providerBody: """{"centre": 100, "low": 84, "high": 112}""", endpointCalls: calls);
+        using var client = factory.CreateClient();
+        var border = ABorderOf(corners);
+        border.Headers.ContentLength.Should().BeGreaterThan(SubmissionLimits.MaximumVerificationBytes);
+
+        var response = await client.PostAsync("/submissions/border-elevation", border);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var answered = await response.Content.ReadFromJsonAsync<JsonElement>();
+        answered.GetProperty("elevationMetres").GetDouble().Should().Be(100);
+        answered.GetProperty("elevationMinimumMetres").GetDouble().Should().Be(84);
+        answered.GetProperty("elevationMaximumMetres").GetDouble().Should().Be(112);
+        answered.GetProperty("attribution").GetString().Should().Be("© the border heights");
+        calls.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task A_border_of_one_corner_more_than_a_submission_takes_is_refused_naming_the_corner_limit()
+    {
+        var calls = new List<string>();
+        await using var factory = Answering(ElevationFirstThenCentre(), providerBody: """{"centre": 1}""", endpointCalls: calls);
+        using var client = factory.CreateClient();
+
+        var response = await client.PostAsync("/submissions/border-elevation",
+            ABorderOf(SubmissionLimits.MostBoundaryCorners + 1));
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var refusal = await RefusalReading.ReadAsync(response);
+        refusal.Code.Should().Be(RefusalCode.FieldTooMany);
+        refusal.Values.GetProperty("field").GetString().Should().Be("boundary");
+        refusal.Values.GetProperty("most").GetInt32().Should().Be(SubmissionLimits.MostBoundaryCorners);
+        calls.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_border_elevation_body_beyond_the_submission_cap_is_refused_as_too_large_not_as_too_few_corners()
+    {
+        var calls = new List<string>();
+        await using var factory = Answering(ElevationFirstThenCentre(), providerBody: """{"centre": 1}""", endpointCalls: calls);
+        using var client = factory.CreateClient();
+
+        var response = await client.PostAsync("/submissions/border-elevation",
+            ABorderOf(4, padding: new string('x', (int)SubmissionLimits.MaximumBodyBytes)));
+
+        response.StatusCode.Should().Be(HttpStatusCode.RequestEntityTooLarge);
+        (await RefusalReading.ReadAsync(response)).Code.Should().Be(RefusalCode.SubmissionTooLarge);
+        calls.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_verification_body_larger_than_its_cap_is_still_not_read()
+    {
+        await using var factory = Answering();
+        using var client = factory.CreateClient();
+        var body = JsonSerializer.Serialize(new
+        {
+            emailAddress = "someone@example.org",
+            padding = new string('x', (int)SubmissionLimits.MaximumVerificationBytes),
+        });
+
+        var response = await client.PostAsync("/submissions/verification",
+            new StringContent(body, System.Text.Encoding.UTF8, "application/json"));
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await RefusalReading.ReadAsync(response)).Code.Should().Be(RefusalCode.EmailAddressMissing);
+    }
+
     private const string PlotsKind = "PlotsInViewLookup";
     private const string PlotsRegister = "emirate-plots";
 
