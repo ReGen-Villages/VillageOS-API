@@ -338,10 +338,8 @@ describe('the Data step', () => {
     await screen.findByRole('heading', { name: 'Site data' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Location' }));
-    fireEvent.change(await screen.findByRole('searchbox', { name: 'Address or coordinates' }), { target: { value: 'Willow Bend' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Find' }));
 
-    await waitFor(() => expect(vi.mocked(intakeApi.searchPlaces).mock.lastCall?.[1]).toBe('ticket-5'));
+    await waitFor(() => expect(vi.mocked(intakeApi.borderElevation).mock.lastCall?.[1]).toBe('ticket-5'));
   });
 });
 
