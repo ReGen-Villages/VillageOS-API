@@ -16,6 +16,7 @@ export const GEOJSON_DRAWN_IN: Record<Widget['type'], 'chartUnits' | 'map' | nul
   funnel: null,
   bullet: null,
   table: null,
+  listDetail: null,
   gantt: null,
   leaderboard: null,
   verdict: null,

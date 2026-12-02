@@ -120,6 +120,7 @@ function widgetBindings(widget: Widget): (Binding | undefined)[] {
     case 'funnel': return widget.stages.flatMap((stage) => [stage.count, stage.drill]);
     case 'bullet': return widget.rows.map((row) => row.value);
     case 'table': return [widget.rows];
+    case 'listDetail': return [widget.rows];
     case 'gantt': return [widget.rows];
     case 'leaderboard': return [widget.entities];
     case 'verdict': return widget.rows.map((row) => row.verdicts);
@@ -195,6 +196,7 @@ function withNested(binding: Binding): Binding[] {
 const REQUIRED_PARTS: Partial<Record<Widget['type'], readonly string[]>> = {
   funnel: ['stages'],
   bullet: ['rows'],
+  listDetail: ['label', 'detail'],
   verdict: ['rows'],
   working: ['rows'],
   exceptionBar: ['buckets'],

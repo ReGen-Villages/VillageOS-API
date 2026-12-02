@@ -838,6 +838,25 @@ describe('a widget written without a part its kind requires', () => {
   });
 
   it.each([
+    [['label', 'detail'], {}],
+    [['detail'], { label: { key: 'name' } }],
+    [['label'], { detail: [{ key: 'level', label: 'Level' }] }],
+    [['detail'], { label: { key: 'name' }, detail: [{ key: 'level', label: 'Level' }, null] }],
+  ])('asks nothing for a list with detail missing %j', (parts, held) => {
+    const wrong = written({ type: 'listDetail', rows: asked, ...held });
+
+    expect(missingPartsOf(wrong)).toEqual(parts);
+    expect(bindingsOf(wrong)).toEqual([]);
+  });
+
+  it('asks for the rows of a list with detail written whole', () => {
+    const whole = written({ type: 'listDetail', rows: asked, label: { key: 'name' }, detail: [{ key: 'level', label: 'Level' }] });
+
+    expect(missingPartsOf(whole)).toEqual([]);
+    expect(bindingsOf(whole)).toEqual([asked]);
+  });
+
+  it.each([
     ['funnel', 'stages', { type: 'funnel', stages: [null] }],
     ['bullet', 'rows', { type: 'bullet', rows: [null] }],
     ['verdict', 'rows', { type: 'verdict', rows: [null] }],
