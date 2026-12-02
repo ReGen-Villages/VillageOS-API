@@ -320,6 +320,21 @@ public class RetryTests
     }
 
     [Fact]
+    public async Task A_run_cancelled_while_an_item_waits_to_be_tried_again_ends_as_cancelled()
+    {
+        var (retry, gateway, executor) = Arrange(call => call < 2 ? Unreachable() : Answer(), clockRate: 600, perItem: true,
+            policy: [("attempts", 2), ("pauseMinutes", 600), (ModelNames.ItemsAtOnce, 1)]);
+        using var cancelling = new CancellationTokenSource();
+
+        var running = executor.RunAsync(retry.PipelineId, JsonSerializer.SerializeToElement(new { seed = new[] { "North" } }), cancelling.Token);
+        await Settle.UntilAsync(() => gateway.NodeStatuses.Contains(("Echo", RunStatus.Trying)), "the item pauses before its second attempt");
+        cancelling.Cancel();
+
+        var ending = () => running;
+        await ending.Should().ThrowAsync<OperationCanceledException>("the item gave its place up for the pause and holds none to give up again");
+    }
+
+    [Fact]
     public async Task An_item_recovered_in_the_middle_of_its_pause_waits_it_out_without_holding_a_place()
     {
         var (retry, gateway, executor) = Arrange(_ => Answer(), perItem: true,
