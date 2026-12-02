@@ -33,7 +33,8 @@ public class ThePressToolsTests
         var tools = (await server.Client.ListToolsAsync()).ToDictionary(tool => tool.Name, tool => tool.ProtocolTool.Annotations!);
 
         (await server.ListedToolNamesAsync()).Should().BeEquivalentTo(
-            ["list_models", "describe_model", "find_things", "list_relationships", "walk", "get_thing", "read_property", "list_pages", "read_page", "explain", "offered_choices", "press"]);
+            ["list_models", "describe_model", "find_things", "list_relationships", "walk", "get_thing", "read_property", "list_pages", "read_page", "explain", "offered_choices", "press",
+             "list_inputs", "compare", "set_input", "set_shared_input", "reset_input"]);
         tools["offered_choices"].ReadOnlyHint.Should().BeTrue();
         tools["press"].ReadOnlyHint.Should().BeFalse();
         tools["press"].DestructiveHint.Should().BeTrue();
@@ -45,7 +46,7 @@ public class ThePressToolsTests
         await using var server = await StartAsync(MyceliumFor(() => "viewer", ModelTakingPresses().Answer));
 
         (await server.ListedToolNamesAsync()).Should().BeEquivalentTo(
-            ["list_models", "describe_model", "find_things", "list_relationships", "walk", "get_thing", "read_property", "list_pages", "read_page", "explain", "offered_choices"]);
+            ["list_models", "describe_model", "find_things", "list_relationships", "walk", "get_thing", "read_property", "list_pages", "read_page", "explain", "offered_choices", "list_inputs", "compare"]);
     }
 
     [Fact]
@@ -54,7 +55,8 @@ public class ThePressToolsTests
         await using var server = await StartAsync(MyceliumFor(() => "editor", ModelTakingPresses(bindsThePageRole: false).Answer));
 
         (await server.ListedToolNamesAsync()).Should().BeEquivalentTo(
-            ["list_models", "describe_model", "find_things", "list_relationships", "walk", "get_thing", "read_property", "list_pages", "read_page", "explain"]);
+            ["list_models", "describe_model", "find_things", "list_relationships", "walk", "get_thing", "read_property", "list_pages", "read_page", "explain", "list_inputs", "compare",
+             "set_input", "set_shared_input", "reset_input"]);
     }
 
     [Fact]

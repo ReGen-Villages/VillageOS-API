@@ -4,9 +4,9 @@ using System.Text.Json;
 namespace vos.Pages.Tests;
 
 // Answers every selector with the whole hand-built model and keeps what it was asked.
-internal sealed class ReadsAnsweredFromMemory : IPageReads
+internal sealed class ReadsAnsweredFromMemory(SelectedThings? model = null) : IPageReads
 {
-    private readonly SelectedThings _selected = HandBuiltModel.Selected();
+    private readonly SelectedThings _selected = model ?? HandBuiltModel.Selected();
 
     public ConcurrentQueue<string> Selectors { get; } = new();
     public ConcurrentQueue<string> Got { get; } = new();
