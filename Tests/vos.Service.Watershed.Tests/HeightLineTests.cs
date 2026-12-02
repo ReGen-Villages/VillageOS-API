@@ -74,7 +74,7 @@ public class HeightLineTests
     public async Task The_line_judges_a_step_by_the_request_budgets_its_heights_source_is_used_under()
     {
         var model = new WatershedModel(Border);
-        model.HoldsHeightsBudgets(("one in two seconds", 1, 2));
+        model.HoldsHeightsBudgets(("one in two seconds", 1, 2, 0.8));
 
         var response = await new Step(model, callsAhead: 40).RunAsync();
 
@@ -84,12 +84,14 @@ public class HeightLineTests
     }
 
     [Theory]
-    [InlineData(1L, null)]
-    [InlineData(0L, 1L)]
-    public async Task A_budget_the_model_cannot_read_fails_the_step_naming_it_and_asks_for_no_heights(long? requestCount, long? windowSeconds)
+    [InlineData(1L, null, 0.8)]
+    [InlineData(0L, 1L, 0.8)]
+    [InlineData(1L, 1L, null)]
+    public async Task A_budget_the_model_cannot_read_fails_the_step_naming_it_and_asks_for_no_heights(
+        long? requestCount, long? windowSeconds, double? arrivalMarginSeconds)
     {
         var model = new WatershedModel(Border);
-        model.HoldsHeightsBudgets((WatershedModel.PerSecondBudgetName, requestCount, windowSeconds));
+        model.HoldsHeightsBudgets((WatershedModel.PerSecondBudgetName, requestCount, windowSeconds, arrivalMarginSeconds));
 
         var response = await new Step(model, callsAhead: 0).RunAsync();
 
