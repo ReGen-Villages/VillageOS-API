@@ -856,6 +856,18 @@ describe('a widget written without a part its kind requires', () => {
     expect(bindingsOf(whole)).toEqual([asked]);
   });
 
+  it('asks for each figure of a figures field beside the rows of a list with detail', () => {
+    const days: Binding = { kind: 'property', thing: '$scope', property: 'floodDaysPerYear' };
+    const level: Binding = { kind: 'property', thing: '$scope', property: 'floodLevelMetres' };
+    const whole = written({
+      type: 'listDetail', rows: asked, label: { key: 'name' },
+      detail: [{ key: 'level', label: 'Level' }, { wording: '{days} days at {level} m', figures: { days, level } }],
+    });
+
+    expect(missingPartsOf(whole)).toEqual([]);
+    expect(bindingsOf(whole)).toEqual([asked, days, level]);
+  });
+
   it.each([
     ['funnel', 'stages', { type: 'funnel', stages: [null] }],
     ['bullet', 'rows', { type: 'bullet', rows: [null] }],
