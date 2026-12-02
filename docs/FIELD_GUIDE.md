@@ -2846,7 +2846,8 @@ subject (chapter 94).
 `specification` that is not readable is still listed under the Thing's name and says so when opened; a
 description with no sections draws its title and says the view is empty; a widget of a kind this
 build does not know draws a card naming the kind, and every other widget draws; a widget written
-without a part its kind requires, such as a `lineSeries` with no `series`, asks nothing of the
+without a part its kind requires, such as a `lineSeries` with no `series`, or with a required list
+that holds an empty entry, asks nothing of the
 platform and draws a card naming the kind and the part; a binding that
 resolves to nothing reads as *absent*, never as zero. The seed validator resolves the model names a
 description holds; the set of widget and binding kinds is declared in Tendril (`vos.Tendril`), the
@@ -3161,7 +3162,12 @@ page language, then by the theme's name: its kpi widgets as the summary shown wh
 as the gallery a click opens, and a muted *not assessed* tile for a section with no widgets. A
 section carrying `facts: true` marks its kpi widgets as facts about the page's subject rather than a
 topic; no page of this build draws such a section apart from the others, so it renders as a list
-section. The signed-in pages draw no tiles, so a description naming a theme renders
+section. A section may also carry a `card`: a `reading` binding with its `format` and `unit`, a
+`detail` (a `wordingKey` naming a sentence in the description's `translations`, and the `figures` the
+sentence names, each a `key`, a `value` binding and a `format`), and a `tick`, a `verdict` binding.
+The page asks the platform for every binding a card holds; no page of this build draws a card yet.
+A `format` may be `latitude` or `longitude`, which read signed degrees as "25.13° N" and "55.34° E",
+or `utcOffset`, which reads a number of seconds as "UTC+5:30". The signed-in pages draw no tiles, so a description naming a theme renders
 there as a list of sections. The themes reach the public pages through the intake service's form
 route, found through the role.
 

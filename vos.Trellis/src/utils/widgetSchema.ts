@@ -10,7 +10,7 @@ import { en } from '../i18n/locales/en';
 
 const EVERY_NUMBER_FORMAT: Record<NumberFormat, true> = {
   integer: true, decimal1: true, decimal2: true, percent: true, percent1: true, percentOutOf100: true, hours: true,
-  compact: true, bytes: true, money: true,
+  compact: true, bytes: true, money: true, latitude: true, longitude: true, utcOffset: true,
 };
 const NUMBER_FORMATS = Object.keys(EVERY_NUMBER_FORMAT) as NumberFormat[];
 const DIRECTIONS = ['up-good', 'down-good', 'neither-good'] as const;
