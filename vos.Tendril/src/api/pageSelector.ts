@@ -405,6 +405,7 @@ export function subscriptionForSpecification(
 function predicatesAPressRelatesAlong(specification: DashboardSpecification): string[] {
   return specification.sections
     .flatMap((section) => section.widgets)
+    .filter((widget) => missingPartsOf(widget).length === 0)
     .flatMap((widget) => (widget.type === 'action' && widget.writes.choicesFrom ? [widget.writes.choicesFrom.predicate] : []));
 }
 
