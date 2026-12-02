@@ -167,7 +167,7 @@ public class HeightLineTests
 
             var answer = await (await second).Content.ReadFromJsonAsync<JsonElement>();
             answer.GetProperty("error").GetString().Should().StartWith($"The height line is full: {CallsOfOneStep} calls are ahead");
-            answer.GetProperty("retry").GetProperty("afterSeconds").GetDouble().Should().Be(Math.Ceiling(CallsOfOneStep * 1.2));
+            answer.GetProperty("retry").GetProperty("afterSeconds").GetDouble().Should().Be(Math.Ceiling(CallsOfOneStep * 1.8));
         }
         finally
         {

@@ -119,7 +119,7 @@ public sealed class RequestBudgetHandleTests : IDisposable
 
         handled.Answers.Select(answer => answer.Status).Should().Equal(HttpStatusCode.OK, HttpStatusCode.OK);
         handled.Asked.Should().Be(2);
-        handled.Waits.Should().Equal(TimeSpan.FromSeconds(1.2));
+        handled.Waits.Should().Equal(TimeSpan.FromSeconds(1.8));
     }
 
     [Fact]
