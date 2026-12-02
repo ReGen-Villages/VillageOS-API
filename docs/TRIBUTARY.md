@@ -472,8 +472,11 @@ provider that issues per-caller identifiers is served from the model with no cha
 ## A provider's request budgets
 
 A provider that limits how often it may be called says so in the model: its licence holds one
-`RequestBudget` for each limit, stating `requestCount` calls in `windowSeconds`. Open Topo Data's licence
-holds two: one call a second, and 1,000 calls a day. Tributary finds them in the read it already makes for
+`RequestBudget` for each limit, stating `requestCount` calls in `windowSeconds` and its
+`arrivalMarginSeconds`. Calls start the margin more than the window apart, so a delay on the way never
+brings two closer than the provider allows; a budget that states no margin cannot be read and the call
+is refused naming it. Open Topo Data's licence
+holds two: one call a second, and 1,000 calls a day, each with a margin of 0.8 seconds. Tributary finds them in the read it already makes for
 each call: from the registration and its templates through the `licence` role to the licences they need,
 then through the `holding` role to what each licence holds. It names neither predicate.
 
