@@ -90,6 +90,16 @@ describe('a chart in an opened topic', () => {
     expect(screen.getByRole('img', { name: 'Monthly precipitation' }).querySelectorAll('text').length).toBeGreaterThan(0);
   });
 
+  it.each(['Enter', ' '])('opens from the keyboard on the key "%s", and on no other key', (key) => {
+    openTheTopic();
+
+    fireEvent.keyDown(tile(), { key: 'a' });
+    expect(screen.queryByRole('button', { name: 'All Water charts' })).toBeNull();
+
+    fireEvent.keyDown(tile(), { key });
+    expect(screen.getByRole('button', { name: 'All Water charts' })).toBeInTheDocument();
+  });
+
   it('says it is waiting while its answers have not arrived, then draws the picture', () => {
     unanswered.add(rainQuestion);
     const { rerender } = openTheTopic();
