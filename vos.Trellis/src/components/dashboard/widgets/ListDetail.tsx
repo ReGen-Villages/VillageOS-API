@@ -80,7 +80,7 @@ function FiguresField({ field, context }: { field: ListDetailFiguresField; conte
   const names = Object.keys(field.figures);
   const answers = useBindings(names.map((name) => field.figures[name]), context);
   const worded = names.map((name, at) => [name, wordOf(answers[at].value, field.format)] as const);
-  const sentence = figuresSentence(field.wording, Object.fromEntries(worded));
+  const sentence = field.wording ? figuresSentence(field.wording, Object.fromEntries(worded)) : null;
   return sentence === null ? null : <Labelled label={field.label}>{sentence}</Labelled>;
 }
 
