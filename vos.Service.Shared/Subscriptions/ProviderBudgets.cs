@@ -6,7 +6,7 @@ namespace vos.Service.Shared.Subscriptions;
 public sealed record ProviderBudget(Guid Id, string Name, int RequestCount, TimeSpan Window)
 {
     // Calls start this much more than the window apart, so delays on the way never bring two closer than the provider allows.
-    public static readonly TimeSpan ArrivalMargin = TimeSpan.FromMilliseconds(200);
+    public static readonly TimeSpan ArrivalMargin = TimeSpan.FromMilliseconds(800);
 
     public TimeSpan WindowWithMargin => Window + ArrivalMargin;
 }

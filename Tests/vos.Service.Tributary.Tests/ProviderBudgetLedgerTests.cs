@@ -56,9 +56,9 @@ public sealed class ProviderBudgetLedgerTests : IDisposable
         var second = ledger.TakeAsync([OneASecond], PlentyOfTime, CancellationToken.None);
         await Settle.ForAsync(clock.Waited, "the second call to wait for its slot");
 
-        (await clock.Waited).Should().Be(TimeSpan.FromSeconds(1.2), "calls start the window and the margin apart");
+        (await clock.Waited).Should().Be(TimeSpan.FromSeconds(1.8), "calls start the window and the margin apart");
         second.IsCompleted.Should().BeFalse();
-        clock.Advance(TimeSpan.FromSeconds(1.2));
+        clock.Advance(TimeSpan.FromSeconds(1.8));
         await Settle.ForAsync(second, "the second call to take its slot once its slot has come");
         (await second).Taken.Should().BeTrue();
     }
@@ -72,10 +72,10 @@ public sealed class ProviderBudgetLedgerTests : IDisposable
         clock.Advance(TimeSpan.FromMilliseconds(250));
 
         var refused = await ledger.TakeAsync([OneASecond], TimeSpan.FromMilliseconds(500), CancellationToken.None);
-        clock.Advance(TimeSpan.FromMilliseconds(950));
+        clock.Advance(TimeSpan.FromMilliseconds(1550));
         var afterTheWait = await ledger.TakeAsync([OneASecond], TimeSpan.Zero, CancellationToken.None);
 
-        refused.Should().Be(new BudgetSlot(false, TimeSpan.FromSeconds(1)));
+        refused.Should().Be(new BudgetSlot(false, TimeSpan.FromSeconds(2)));
         afterTheWait.Taken.Should().BeTrue("the refused call took no slot");
     }
 
@@ -116,7 +116,7 @@ public sealed class ProviderBudgetLedgerTests : IDisposable
 
         var after = ledger.Reserve([threeADay], PlentyOfTime);
 
-        after.At.Should().Be(waiting.At).And.Be(Start + TimeSpan.FromSeconds(1.2));
+        after.At.Should().Be(waiting.At).And.Be(Start + TimeSpan.FromSeconds(1.8));
     }
 
     [Fact]
