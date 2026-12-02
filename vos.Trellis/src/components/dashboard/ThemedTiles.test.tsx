@@ -10,6 +10,11 @@ vi.mock('./widgets/WidgetRenderer', () => ({
   WidgetRenderer: ({ widget }: { widget: Widget }) => <div data-testid="widget">{widget.title}</div>,
 }));
 
+vi.mock('lucide-react/dynamic', () => ({
+  iconNames: ['droplet', 'thermometer'],
+  DynamicIcon: ({ name }: { name: string }) => <svg data-testid="theme-icon" data-icon={name} />,
+}));
+
 vi.mock('@tendril-ui/tendril', async (importOriginal) =>
   (await import('../../testBindingValues')).withAnsweredBindings(importOriginal));
 
@@ -105,6 +110,15 @@ describe('the themed cards', () => {
       'Temperature', 'Rain', 'Sunshine', 'Rock',
     ]);
     expect(cards[0]).toHaveStyle({ backgroundColor: '#F0A840' });
+  });
+
+  it('draws the icon its theme names, and none where the icon set has no such name or the theme is not declared', () => {
+    draw();
+
+    expect(within(screen.getByRole('button', { name: 'Temperature' })).getByTestId('theme-icon')).toHaveAttribute('data-icon', 'thermometer');
+    expect(within(screen.getByRole('group', { name: 'Rain' })).getByTestId('theme-icon')).toHaveAttribute('data-icon', 'droplet');
+    expect(within(screen.getByRole('button', { name: 'Sunshine' })).queryByTestId('theme-icon')).toBeNull();
+    expect(within(screen.getByRole('button', { name: 'Rock' })).queryByTestId('theme-icon')).toBeNull();
   });
 
   it('shows no summary of the section\'s figures while a card is hovered or focused', () => {
