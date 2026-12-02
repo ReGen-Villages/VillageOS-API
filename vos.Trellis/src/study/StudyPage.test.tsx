@@ -44,6 +44,7 @@ beforeEach(async () => {
     parcelLookup: false,
     placeSearch: true,
     areaMethod: 'meanSphereAreaMethod',
+    boundarySources: { drawn: 'source-drawn' },
     themes: [],
     wording: {},
   } as unknown as FormOptions);
