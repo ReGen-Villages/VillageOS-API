@@ -548,7 +548,7 @@ export const ar: WithArabicPluralForms<Resources> = {
   tiles: {
     notAssessed: "لم يُقيَّم",
     open: "فتح {{title}}",
-    backToGallery: "العودة إلى المعرض",
+    allCharts: "كل مخططات {{topic}}",
     backToTiles: "العودة إلى البلاطات",
   },
   map: {

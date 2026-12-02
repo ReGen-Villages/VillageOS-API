@@ -501,7 +501,7 @@ export const en = {
   tiles: {
     notAssessed: 'Not assessed',
     open: 'Open {{title}}',
-    backToGallery: 'Back to the gallery',
+    allCharts: 'All {{topic}} charts',
     backToTiles: 'Back to the tiles',
   },
   map: {

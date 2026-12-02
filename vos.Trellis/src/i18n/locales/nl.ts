@@ -502,7 +502,7 @@ export const nl: PartialResources = {
   tiles: {
     notAssessed: 'Niet beoordeeld',
     open: '{{title}} openen',
-    backToGallery: 'Terug naar de galerij',
+    allCharts: 'Alle grafieken van {{topic}}',
     backToTiles: 'Terug naar de tegels',
   },
   map: {

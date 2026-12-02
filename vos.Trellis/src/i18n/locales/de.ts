@@ -502,7 +502,7 @@ export const de: PartialResources = {
   tiles: {
     notAssessed: 'Nicht bewertet',
     open: '{{title}} öffnen',
-    backToGallery: 'Zurück zur Galerie',
+    allCharts: 'Alle Diagramme zu {{topic}}',
     backToTiles: 'Zurück zu den Kacheln',
   },
   map: {
