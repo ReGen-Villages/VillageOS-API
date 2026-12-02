@@ -502,8 +502,8 @@ export const nl: PartialResources = {
   tiles: {
     notAssessed: 'Niet beoordeeld',
     open: '{{title}} openen',
-    backToGallery: 'Terug naar de galerij',
-    backToTiles: 'Terug naar de tegels',
+    allCharts: 'Alle grafieken van {{topic}}',
+    backToTopics: 'Terug naar de onderwerpen',
   },
   map: {
     baseLayer: "Ondergrond",

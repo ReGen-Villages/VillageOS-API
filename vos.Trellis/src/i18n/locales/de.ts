@@ -502,8 +502,8 @@ export const de: PartialResources = {
   tiles: {
     notAssessed: 'Nicht bewertet',
     open: '{{title}} öffnen',
-    backToGallery: 'Zurück zur Galerie',
-    backToTiles: 'Zurück zu den Kacheln',
+    allCharts: 'Alle Diagramme zu {{topic}}',
+    backToTopics: 'Zurück zu den Themen',
   },
   map: {
     baseLayer: "Basiskarte",

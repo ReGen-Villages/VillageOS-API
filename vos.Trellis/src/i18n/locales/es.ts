@@ -502,8 +502,8 @@ export const es: PartialResources = {
   tiles: {
     notAssessed: 'Sin evaluar',
     open: 'Abrir {{title}}',
-    backToGallery: 'Volver a la galería',
-    backToTiles: 'Volver a los mosaicos',
+    allCharts: 'Todos los gráficos de {{topic}}',
+    backToTopics: 'Volver a los temas',
   },
   map: {
     baseLayer: "Capa base",
