@@ -334,12 +334,12 @@ describe('a card the section declares', () => {
       expect(screen.getByRole('button', { name: 'Zurück zu den Themen' })).toBeInTheDocument();
     });
 
-    it('draws the facts as a row over the cards, not beside an opened topic, and as a list beside an opened chart', () => {
+    it('draws the facts as a row over the cards and over an opened topic, and as a list beside an opened chart', () => {
       drawCards();
       expect(screen.getByTestId('facts')).toHaveTextContent('row');
 
       fireEvent.click(screen.getByRole('button', { name: 'Temperature' }));
-      expect(screen.queryByTestId('facts')).toBeNull();
+      expect(screen.getByTestId('facts')).toHaveTextContent('row');
 
       fireEvent.click(screen.getByRole('button', { name: 'Open Monthly range' }));
       expect(screen.getByTestId('facts')).toHaveTextContent('list');

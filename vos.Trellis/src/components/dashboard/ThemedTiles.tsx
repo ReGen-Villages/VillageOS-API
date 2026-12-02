@@ -78,7 +78,7 @@ export function ThemedTiles({
   context: ResolveContext;
   /** Words a card's unit, detail sentence and tick in the page language, from the specification's translations. */
   translate: (text: string) => string;
-  /** The page's facts, drawn as a row over the cards and as a list beside the heading of a chart opened full width. */
+  /** The page's facts, drawn as a row over the cards and over an opened topic, and as a list beside the heading of a chart opened full width. */
   facts?: (layout: FactsLayout) => ReactNode;
 }) {
   const { t, i18n } = useTranslation();
@@ -149,7 +149,7 @@ export function ThemedTiles({
     );
   }
 
-  return (
+  const openedTopic = (
     <div className="mt-4">
       <BackButton label={t('tiles.backToTopics')} onClick={() => setView({ kind: 'grid' })} />
       <div className="mb-3">
@@ -181,6 +181,13 @@ export function ThemedTiles({
         ))}
       </div>
     </div>
+  );
+
+  return (
+    <>
+      {facts?.('row')}
+      {openedTopic}
+    </>
   );
 }
 
