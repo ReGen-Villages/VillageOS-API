@@ -3362,7 +3362,7 @@
       case "table":
         return [widget.rows];
       case "listDetail":
-        return [widget.rows];
+        return [widget.rows, ...widget.detail.flatMap((field) => "figures" in field ? Object.values(field.figures) : [])];
       case "gantt":
         return [widget.rows];
       case "leaderboard":
