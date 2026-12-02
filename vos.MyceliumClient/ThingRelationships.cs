@@ -32,10 +32,7 @@ public static class RelationshipDirection
     public static bool IsOne(string direction) => direction is Outgoing or Incoming or Both;
 }
 
-public sealed class NoThingNamedException(string name) : Exception($"No Thing is named '{name}'.")
-{
-    public string Name { get; } = name;
-}
+public sealed class NoThingNamedException(string name) : Exception($"No Thing is named '{name}'.");
 
 public static class ThingRelationships
 {

@@ -282,12 +282,10 @@ public partial class MyceliumClient
     }
 
     public virtual async Task<JsonElement> GetThingsAsync(ThingListNarrowing narrowing) =>
-        (await ListThingsAsync(narrowing)).Things;
-
-    public virtual Task<ListedThings> GetThingsWithCountAsync(ThingListNarrowing narrowing) => ListThingsAsync(narrowing);
+        (await GetThingsWithCountAsync(narrowing)).Things;
 
     // The platform answers one name with the Thing itself or 404, before it reads any other narrowing, so only a lookup by name reads 404 as no Thing.
-    private async Task<ListedThings> ListThingsAsync(ThingListNarrowing narrowing)
+    public virtual async Task<ListedThings> GetThingsWithCountAsync(ThingListNarrowing narrowing)
     {
         var query = Query(
             ("name", narrowing.Names),
