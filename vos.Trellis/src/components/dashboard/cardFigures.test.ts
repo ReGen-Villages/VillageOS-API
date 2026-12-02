@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Binding, SectionCard } from '@tendril-ui/tendril';
-import { cardBindings, cardFigures } from './cardFigures';
+import { answersOf, cardBindings, cardFigures } from './cardFigures';
 
 const reading: Binding = { kind: 'const', value: 21.44 };
 const lowest: Binding = { kind: 'const', value: 3.2 };
@@ -31,6 +31,18 @@ describe('cardBindings', () => {
 
   it('asks nothing for a section with no card', () => {
     expect(cardBindings(undefined)).toEqual([undefined, undefined]);
+  });
+});
+
+describe('answersOf', () => {
+  const answered = { loading: false, error: false, value: 21.44 };
+
+  it('gives nothing while any answer is awaited', () => {
+    expect(answersOf([answered, { loading: true, error: false, value: null }])).toBeNull();
+  });
+
+  it('gives each answer in order once none is awaited, an absent one as null', () => {
+    expect(answersOf([answered, { loading: false, error: false, value: null }])).toEqual([21.44, null]);
   });
 });
 

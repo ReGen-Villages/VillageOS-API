@@ -125,6 +125,12 @@ describe('the themed cards', () => {
     expect(screen.queryByRole('button', { name: 'Rain' })).toBeNull();
   });
 
+  it('does not read "not assessed" on a section with widgets that declares no card', () => {
+    draw();
+
+    expect(within(screen.getByRole('button', { name: 'Temperature' })).queryByText('Not assessed')).toBeNull();
+  });
+
   it('opens every widget of the section on click, figures among them, one full width, and finds its way back', () => {
     draw();
 

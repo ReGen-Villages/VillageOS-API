@@ -12,7 +12,7 @@ import { useBindings } from '@tendril-ui/tendril';
 import type { DashboardSection, DeclaredTheme, TermWording } from '@tendril-ui/tendril';
 import { wordsInLanguage } from '@tendril-ui/tendril';
 import { inkFor } from '../../utils/colors';
-import { cardBindings, cardFigures, type CardFigures } from './cardFigures';
+import { answersOf, cardBindings, cardFigures, type CardFigures } from './cardFigures';
 import { WidgetRenderer } from './widgets/WidgetRenderer';
 
 /* Membership is asked once per tile on every render, against every name the icon set ships — a scan
@@ -48,12 +48,10 @@ function tilesOf(sections: DashboardSection[], themes: DeclaredTheme[]): Tile[] 
     .sort((left, right) => (left.theme?.order ?? Infinity) - (right.theme?.order ?? Infinity));
 }
 
-/** Nothing while an answer is awaited, so a card does not read "not assessed" before the model has answered. */
 function useCardFigures(section: DashboardSection, context: ResolveContext, translate: (text: string) => string): CardFigures | null {
   const { i18n } = useTranslation();
-  const states = useBindings(cardBindings(section.card), context);
-  if (states.some((state) => state.loading)) return null;
-  return cardFigures(section.card, states.map((state) => state.value), translate, i18n.language);
+  const answers = answersOf(useBindings(cardBindings(section.card), context));
+  return answers === null ? null : cardFigures(section.card, answers, translate, i18n.language);
 }
 
 export function ThemedTiles({

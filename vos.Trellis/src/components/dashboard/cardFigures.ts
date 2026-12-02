@@ -1,5 +1,5 @@
 import { asNumber, asRows, formatNumberIn } from '@tendril-ui/tendril';
-import type { Binding, BindingResult, SectionCard } from '@tendril-ui/tendril';
+import type { Binding, BindingResult, BindingState, SectionCard } from '@tendril-ui/tendril';
 
 export interface CardFigures {
   reading: string | null;
@@ -11,6 +11,11 @@ export interface CardFigures {
 
 export function cardBindings(card: SectionCard | undefined): (Binding | undefined)[] {
   return [card?.reading, card?.tick, ...(card?.detail?.figures ?? []).map((figure) => figure.value)];
+}
+
+/** Nothing while any answer is awaited, so a card does not read "not assessed" before the model has answered. */
+export function answersOf(states: readonly BindingState[]): BindingResult[] | null {
+  return states.some((state) => state.loading) ? null : states.map((state) => state.value);
 }
 
 /** `results` answer `cardBindings` in its order. */
