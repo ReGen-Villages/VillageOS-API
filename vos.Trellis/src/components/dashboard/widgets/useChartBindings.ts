@@ -3,7 +3,7 @@ import type { Binding, BindingState, ResolveContext } from '@tendril-ui/tendril'
 import { useBindings } from '@tendril-ui/tendril';
 import { SmallPicture, type Answers } from './smallPicture';
 
-export function arrivalOf(states: BindingState[]): Answers {
+function arrivalOf(states: BindingState[]): Answers {
   if (states.some((state) => state.error)) return 'failed';
   return states.some((state) => state.loading) ? 'waiting' : 'arrived';
 }
