@@ -3163,7 +3163,7 @@ Thing's own name — so a translation can never corrupt what a binding resolves;
 is model content, shown in the model's own language. The name of an input that would move a figure is the one exception, read
 from the model's own words by language rather than from the page. A term a form offers — a programme category, a
 hazard — states its words in a `wording` property the model carries, read in the reader's language, and
-is still submitted by its name.
+is submitted by its identifier.
 
 ### 94. Tiles, and what a page is sent
 A section may name a **theme** the model declares — a Thing under the archetype the `theme` role binds,
