@@ -39,7 +39,7 @@ export function DataPage({
 }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
-  // Strict mode runs an effect twice, and the first read spends the ticket, so the second run waits on the first read.
+  // Strict mode runs an effect twice; the second run waits on the first read, so the page is read once.
   const reading = useRef<{ submissionId: string; answer: Promise<Loaded> } | null>(null);
 
   useEffect(() => {
