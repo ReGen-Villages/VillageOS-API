@@ -129,6 +129,14 @@ describe('ListDetail', () => {
       expect(within(detail()).getByText('Fence the source.')).toBeVisible();
     });
 
+    it('is left out when it is written without wording, and the other fields are drawn', () => {
+      answered.figures = { floodDaysPerYear: 42, floodLevelMetres: 3.46 };
+      draw(rows, withFloodDays({ label: 'Flooding', figures: floodDays.figures }));
+
+      expect(within(detail()).queryByText('Flooding')).toBeNull();
+      expect(within(detail()).getByText('Fence the source.')).toBeVisible();
+    });
+
     it('is drawn only on the rows its rule names', () => {
       answered.figures = { floodDaysPerYear: 42, floodLevelMetres: 3.46 };
       draw(rows, withFloodDays({ ...floodDays, shownWhere: { key: 'level', equals: 'Low' } }));
