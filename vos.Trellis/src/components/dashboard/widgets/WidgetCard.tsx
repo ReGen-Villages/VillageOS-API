@@ -2,6 +2,9 @@ import { useContext, useState, type ReactNode } from 'react';
 import { SmallPicture } from './smallPicture';
 import { TableInPlace, TableSlot } from './tableInPlace';
 
+const PICTURE_HEIGHT = 168;
+const PICTURE_SCALE = 0.65;
+
 /** `min-w-0` keeps the card in its column, because a grid item's minimum width is otherwise its content's, and
  *  a table with one long cell would take the page's width; bounded, the widget scrolls within the card. The
  *  section bounds its columns too (`OperationsPage.Section`). */
@@ -22,7 +25,11 @@ export function WidgetCard({
   if (picture !== null) {
     return (
       <div className="min-w-0">
-        <div inert hidden={picture.answers !== 'arrived'}>{children}</div>
+        <div className="overflow-hidden" style={{ height: PICTURE_HEIGHT }} hidden={picture.answers !== 'arrived'}>
+          <div inert style={{ width: `${100 / PICTURE_SCALE}%`, transform: `scale(${PICTURE_SCALE})`, transformOrigin: 'top left' }}>
+            {children}
+          </div>
+        </div>
         <div className="mt-2 text-sm font-semibold text-zinc-900 dark:text-zinc-100">{title}</div>
         {right}
       </div>
