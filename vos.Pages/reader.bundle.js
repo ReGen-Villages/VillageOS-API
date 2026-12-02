@@ -3456,7 +3456,34 @@
     }
     return [binding, ...inner.filter((nested) => !!nested).flatMap(withNested)];
   }
+  var REQUIRED_PARTS = {
+    funnel: ["stages"],
+    bullet: ["rows"],
+    verdict: ["rows"],
+    working: ["rows"],
+    exceptionBar: ["buckets"],
+    lineSeries: ["series"],
+    stackedShares: ["classes"],
+    divergingBar: ["up", "down"],
+    smallMultiples: ["bars", "line"],
+    action: ["writes", "writes.choices"],
+    form: ["fields"]
+  };
+  function isWritten(widget, part) {
+    let held2 = widget;
+    for (const name of part.split(".")) held2 = held2?.[name];
+    return held2 !== void 0 && held2 !== null;
+  }
+  function missingPartsOf(widget) {
+    const missing = [];
+    for (const part of REQUIRED_PARTS[widget.type] ?? []) {
+      const insideAMissingPart = missing.some((outer) => part.startsWith(`${outer}.`));
+      if (!insideAMissingPart && !isWritten(widget, part)) missing.push(part);
+    }
+    return missing;
+  }
   function slotsOf(widget) {
+    if (missingPartsOf(widget).length > 0) return [];
     return (widgetBindings(widget) ?? []).filter((binding) => !!binding);
   }
   function bindingsOf(widget) {
@@ -3567,7 +3594,7 @@
     return selector;
   }
   function predicatesAPressRelatesAlong(specification) {
-    return specification.sections.flatMap((section) => section.widgets).flatMap((widget) => widget.type === "action" && widget.writes.choicesFrom ? [widget.writes.choicesFrom.predicate] : []);
+    return specification.sections.flatMap((section) => section.widgets).filter((widget) => missingPartsOf(widget).length === 0).flatMap((widget) => widget.type === "action" && widget.writes.choicesFrom ? [widget.writes.choicesFrom.predicate] : []);
   }
   function offersLevers(specification) {
     return specificationBindings(specification).some((binding) => binding.kind === "verdict" && binding.states.some((state) => !!state.levers));
@@ -3858,6 +3885,8 @@
   async function readWidget(widget, context) {
     const language = context.language ?? BASE_LANGUAGE;
     const titled = widget.title !== void 0 ? { title: widget.title } : {};
+    const missingParts = missingPartsOf(widget);
+    if (missingParts.length > 0) return { ...titled, type: widget.type, slots: [], missingParts };
     switch (widget.type) {
       case "kpi": {
         const value = await resolveBinding(widget.value, context);
