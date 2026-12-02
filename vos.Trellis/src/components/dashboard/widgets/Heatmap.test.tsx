@@ -4,6 +4,7 @@ import type { Binding, HeatmapWidget } from '@tendril-ui/tendril';
 import type { BindingResult, ResolveContext } from '@tendril-ui/tendril';
 
 import { values } from '../../../testBindingValues';
+import { expectASmallPictureOf } from '../../../testSmallPicture';
 
 vi.mock('@tendril-ui/tendril', async (importOriginal) =>
   (await import('../../../testBindingValues')).withAnsweredBindings(importOriginal));
@@ -288,5 +289,11 @@ describe('a heatmap drawn in classes', () => {
     expect(screen.queryAllByRole('listitem')).toHaveLength(0);
     expect(screen.queryByText('below an unanswered bound', { exact: false })).toBeNull();
     expect(screen.getByRole('list')).toBeInTheDocument();
+  });
+});
+
+describe('Heatmap as a small picture', () => {
+  it('draws its marks with no legend, labels, tooltip or table button', () => {
+    expectASmallPictureOf(<Heatmap widget={widget} context={{} as ResolveContext} />);
   });
 });

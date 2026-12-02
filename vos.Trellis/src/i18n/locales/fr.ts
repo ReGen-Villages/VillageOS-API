@@ -504,6 +504,8 @@ export const fr: PartialResources = {
     open: 'Ouvrir {{title}}',
     allCharts: 'Tous les graphiques : {{topic}}',
     backToTopics: 'Retour aux thèmes',
+    waiting: 'En attente de ses chiffres…',
+    failed: 'Lecture impossible. Appuyez pour redemander.',
   },
   map: {
     baseLayer: "Fond de carte",

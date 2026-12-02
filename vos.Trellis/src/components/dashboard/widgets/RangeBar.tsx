@@ -4,7 +4,7 @@ import type { RangeBarWidget, RangeSeries } from '@tendril-ui/tendril';
 import type { ResolveContext } from '@tendril-ui/tendril';
 import { useElementWidth } from '../../../hooks/useElementWidth';
 import { WidgetCard } from './WidgetCard';
-import { AxisUnit, ChartBands, ChartTooltip, HistoryWindow, MonthColumn, SeriesTable, ValueGridlines } from './chartChrome';
+import { AxisUnit, ChartBands, ChartLegend, ChartTooltip, HistoryWindow, MonthColumn, SeriesTable, ValueGridlines } from './chartChrome';
 import { frameOf } from './chartFrame';
 import { monthSlots } from './chartScale';
 import { windowOf } from './historySeries';
@@ -139,14 +139,14 @@ export function RangeBar({ widget, context }: { widget: RangeBarWidget; context:
           </ChartTooltip>
         )}
       </div>
-      <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+      <ChartLegend>
         {STATISTICS.map((statistic) => (
           <li key={statistic} className="inline-flex items-center gap-1.5">
             <StatisticKey statistic={statistic} />
             {label(statistic)}
           </li>
         ))}
-      </ul>
+      </ChartLegend>
       <SeriesTable
         caption={widget.title ?? ''}
         columns={STATISTICS.map(label)}

@@ -504,6 +504,8 @@ export const nl: PartialResources = {
     open: '{{title}} openen',
     allCharts: 'Alle grafieken van {{topic}}',
     backToTopics: 'Terug naar de onderwerpen',
+    waiting: 'Wacht op de cijfers…',
+    failed: 'Kon niet worden gelezen. Druk om opnieuw te vragen.',
   },
   map: {
     baseLayer: "Ondergrond",

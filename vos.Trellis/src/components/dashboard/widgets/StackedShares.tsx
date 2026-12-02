@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { StackedSharesCounted, StackedSharesWidget } from '@tendril-ui/tendril';
 import type { BindingResult, ResolveContext, Row } from '@tendril-ui/tendril';
-import { asRows, nullableNumber, useBindings } from '@tendril-ui/tendril';
+import { asRows, nullableNumber } from '@tendril-ui/tendril';
+import { useChartBindings } from './useChartBindings';
 import { useElementWidth } from '../../../hooks/useElementWidth';
 import { WidgetCard } from './WidgetCard';
-import { ChartTooltip, HistoryWindow, MonthColumn, SeriesTable, ValueGridlines } from './chartChrome';
+import { ChartLegend, ChartTooltip, HistoryWindow, MonthColumn, SeriesTable, ValueGridlines } from './chartChrome';
 import { frameOf } from './chartFrame';
 import { ANNUAL, monthSlots } from './chartScale';
 import { groupsByKey, monthNames, rowLabel, windowOf } from './historySeries';
@@ -66,7 +67,7 @@ export function StackedShares({ widget, context }: { widget: StackedSharesWidget
   const [active, setActive] = useState<number | null>(null);
 
   const listed = widget.counted ? [] : widget.classes;
-  const resolved = useBindings([
+  const resolved = useChartBindings([
     ...listed.flatMap((entry) => [entry.share, typeof entry.colour === 'object' ? entry.colour : undefined, entry.annual]),
     widget.counted?.counts, widget.counted?.annual, widget.counted?.groups,
   ], context);
@@ -166,14 +167,14 @@ export function StackedShares({ widget, context }: { widget: StackedSharesWidget
           </ChartTooltip>
         )}
       </div>
-      <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+      <ChartLegend>
         {classes.map((entry) => (
           <li key={entry.label} className="inline-flex items-center gap-1.5">
             <ClassSwatch colour={entry.colour} />
             {entry.label}
           </li>
         ))}
-      </ul>
+      </ChartLegend>
       <SeriesTable
         caption={widget.title ?? ''}
         columns={classes.map((entry) => entry.label)}

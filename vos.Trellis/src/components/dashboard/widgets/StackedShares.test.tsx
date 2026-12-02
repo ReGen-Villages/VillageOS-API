@@ -5,6 +5,7 @@ import type { ResolveContext } from '@tendril-ui/tendril';
 import i18n from '../../../i18n';
 
 import { values } from '../../../testBindingValues';
+import { expectASmallPictureOf } from '../../../testSmallPicture';
 
 vi.mock('@tendril-ui/tendril', async (importOriginal) =>
   (await import('../../../testBindingValues')).withAnsweredBindings(importOriginal));
@@ -263,5 +264,11 @@ describe('the stacked percentage bar from hours counted under each group Thing',
 
       expect(legend()).toEqual(['ComfortableAsItIs', 'CoolingSystemNeeded']);
     });
+  });
+});
+
+describe('StackedShares as a small picture', () => {
+  it('draws its marks with no legend, labels, tooltip or table button', () => {
+    expectASmallPictureOf(<StackedShares widget={widget} context={{} as ResolveContext} />);
   });
 });

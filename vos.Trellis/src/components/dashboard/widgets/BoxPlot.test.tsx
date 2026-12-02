@@ -4,6 +4,7 @@ import type { Binding, BoxPlotWidget, BoxSeries } from '@tendril-ui/tendril';
 import type { ResolveContext } from '@tendril-ui/tendril';
 
 import { values } from '../../../testBindingValues';
+import { expectASmallPictureOf } from '../../../testSmallPicture';
 
 vi.mock('@tendril-ui/tendril', async (importOriginal) =>
   (await import('../../../testBindingValues')).withAnsweredBindings(importOriginal));
@@ -148,5 +149,11 @@ describe('the box plot by month', () => {
     const { container } = draw({ ...widget, months: summer, annual: undefined });
 
     expect([...container.querySelectorAll('[data-month]')].map((month) => month.getAttribute('data-month'))).toEqual(['6', '7', '8']);
+  });
+});
+
+describe('BoxPlot as a small picture', () => {
+  it('draws its marks with no legend, labels, tooltip or table button', () => {
+    expectASmallPictureOf(<BoxPlot widget={widget} context={{} as ResolveContext} />);
   });
 });

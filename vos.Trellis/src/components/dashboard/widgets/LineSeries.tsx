@@ -2,10 +2,11 @@ import { useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { LineSeriesWidget } from '@tendril-ui/tendril';
 import type { ResolveContext } from '@tendril-ui/tendril';
-import { scaledRows, useBindings } from '@tendril-ui/tendril';
+import { scaledRows } from '@tendril-ui/tendril';
+import { useChartBindings } from './useChartBindings';
 import { useElementWidth } from '../../../hooks/useElementWidth';
 import { WidgetCard } from './WidgetCard';
-import { AxisUnit, ChartBands, ChartTooltip, HistoryWindow, SeriesTable, ValueGridlines } from './chartChrome';
+import { AxisLabel, AxisUnit, ChartBands, ChartLegend, ChartTooltip, HistoryWindow, SeriesTable, ValueGridlines } from './chartChrome';
 import { answeredRanges } from './chartClasses';
 import { frameOf } from './chartFrame';
 import { linearScale, paddedDomain } from './chartScale';
@@ -37,7 +38,7 @@ export function LineSeries({ widget, context }: { widget: LineSeriesWidget; cont
   const [active, setActive] = useState<number | null>(null);
 
   const stated = widget.bands ?? [];
-  const resolved = useBindings(
+  const resolved = useChartBindings(
     [...widget.series.map((entry) => entry.value), ...stated.flatMap((band) => [band.from, band.to])], context);
   const series = widget.series
     .map((entry, at) => ({
@@ -105,9 +106,9 @@ export function LineSeries({ widget, context }: { widget: LineSeriesWidget; cont
           {axisTicks.map((tick) => (
             <g key={tick.label}>
               <line x1={x(tick.at)} x2={x(tick.at)} y1={plotTop} y2={plotBottom} stroke="var(--chart-grid)" strokeWidth={1} />
-              <text x={x(tick.at)} y={plotBottom + 15} fontSize={10} textAnchor={labelAnchorAt(tick.at)} fill="var(--chart-ink-muted)">
+              <AxisLabel x={x(tick.at)} y={plotBottom + 15} fontSize={10} textAnchor={labelAnchorAt(tick.at)} fill="var(--chart-ink-muted)">
                 {tick.label}
-              </text>
+              </AxisLabel>
             </g>
           ))}
           {series.map((entry) => {
@@ -155,14 +156,14 @@ export function LineSeries({ widget, context }: { widget: LineSeriesWidget; cont
         )}
       </div>
       {series.length > 0 && (
-        <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+        <ChartLegend>
           {series.map((entry) => (
             <li key={entry.label} className="inline-flex items-center gap-1.5">
               <i className="inline-block h-0.5 w-3" style={{ background: `var(--series-${entry.slot})` }} aria-hidden="true" />
               {entry.label}
             </li>
           ))}
-        </ul>
+        </ChartLegend>
       )}
       <SeriesTable
         caption={widget.title ?? t('widgets.history.series')}
