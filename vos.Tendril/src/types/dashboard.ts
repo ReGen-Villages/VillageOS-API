@@ -509,7 +509,22 @@ export interface TableWidget {
   rowDetail?: boolean;
 }
 
-export type ListDetailField = Omit<TableColumn, 'label'> & { label?: string };
+export interface ShownWhere {
+  key: string;
+  equals: string | number;
+}
+
+export type ListDetailColumnField = Omit<TableColumn, 'label'> & { label?: string; shownWhere?: ShownWhere };
+
+export interface ListDetailFiguresField {
+  label?: string;
+  wording: string;
+  figures: Record<string, Binding>;
+  format?: NumberFormat;
+  shownWhere?: ShownWhere;
+}
+
+export type ListDetailField = ListDetailColumnField | ListDetailFiguresField;
 
 export interface ListDetailWidget {
   type: 'listDetail';

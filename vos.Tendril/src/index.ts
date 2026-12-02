@@ -20,6 +20,7 @@ export * from './utils/propertyMapper';
 export * from './utils/propertyOrigin';
 export * from './utils/rangeHelpers';
 export * from './wording/figureReadings';
+export * from './wording/figuresSentence';
 export * from './wording/formatNumber';
 export * from './wording/originSentence';
 export * from './wording/profileReading';
