@@ -31,10 +31,12 @@ public class WatershedReadsItsHeightsSourcesBudgetsTests : IClassFixture<TheEngi
         var perSecond = await _engine.DeclareAsync("heights budget per second", properties: new Dictionary<string, object?>
         {
             [ProviderBudgets.RequestCountProperty] = 1L, [ProviderBudgets.WindowSecondsProperty] = 1L,
+            [ProviderBudgets.ArrivalMarginSecondsProperty] = 0.8,
         });
         var perDay = await _engine.DeclareAsync("heights budget per day", properties: new Dictionary<string, object?>
         {
             [ProviderBudgets.RequestCountProperty] = 1000L, [ProviderBudgets.WindowSecondsProperty] = 86400L,
+            [ProviderBudgets.ArrivalMarginSecondsProperty] = 0.8,
         });
         await _engine.RelateAsync(terms, has, perSecond);
         await _engine.RelateAsync(terms, has, perDay);
@@ -53,8 +55,8 @@ public class WatershedReadsItsHeightsSourcesBudgetsTests : IClassFixture<TheEngi
 
         ProviderBudgets.Resolve(snapshot, heights).Budgets.Should().BeEquivalentTo(new[]
         {
-            new ProviderBudget(perSecond, "heights budget per second", 1, TimeSpan.FromSeconds(1)),
-            new ProviderBudget(perDay, "heights budget per day", 1000, TimeSpan.FromDays(1)),
+            new ProviderBudget(perSecond, "heights budget per second", 1, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(0.8)),
+            new ProviderBudget(perDay, "heights budget per day", 1000, TimeSpan.FromDays(1), TimeSpan.FromSeconds(0.8)),
         });
         snapshot.Things.Select(thing => thing.Id).Should().NotContain(new[] { elsewhere, elsewhereTerms, site, parcel },
             "the read follows the registration's own relationships out, never another Thing's in");

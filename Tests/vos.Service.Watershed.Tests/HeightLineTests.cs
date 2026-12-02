@@ -125,7 +125,7 @@ public class HeightLineTests
     public async Task The_time_left_counts_from_when_the_request_arrived(int modelReadSeconds, bool joins)
     {
         var model = new WatershedModel(Border);
-        var aCallAndTheWaitAfterIt = TimeSpan.FromSeconds(1) + ProviderBudget.ArrivalMargin;
+        var aCallAndTheWaitAfterIt = TimeSpan.FromSeconds(1.8);
         var callsAhead = (int)((BrokersLimit - PassedOnRequestDeadline.MarginForTheAnswer) / aCallAndTheWaitAfterIt) - CallsOfOneStep;
 
         var response = await new Step(model, callsAhead) { ModelReadTakes = TimeSpan.FromSeconds(modelReadSeconds) }.RunAsync();

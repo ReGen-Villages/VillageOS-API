@@ -64,8 +64,8 @@ public class ProviderBudgetsTests
         read.UnreadableBudgetName.Should().BeNull();
         read.Budgets.Should().BeEquivalentTo(new[]
         {
-            new ProviderBudget(PerSecond, "OpenTopoDataBudgetPerSecond", 1, TimeSpan.FromSeconds(1)),
-            new ProviderBudget(PerDay, "OpenTopoDataBudgetPerDay", 1000, TimeSpan.FromDays(1)),
+            new ProviderBudget(PerSecond, "OpenTopoDataBudgetPerSecond", 1, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(0.8)),
+            new ProviderBudget(PerDay, "OpenTopoDataBudgetPerDay", 1000, TimeSpan.FromDays(1), TimeSpan.FromSeconds(0.8)),
         });
     }
 

@@ -3,11 +3,9 @@ using vos.Service.Shared.Roles;
 
 namespace vos.Service.Shared.Subscriptions;
 
-public sealed record ProviderBudget(Guid Id, string Name, int RequestCount, TimeSpan Window)
+// Calls start the arrival margin more than the window apart, so delays on the way never bring two closer than the provider allows.
+public sealed record ProviderBudget(Guid Id, string Name, int RequestCount, TimeSpan Window, TimeSpan ArrivalMargin)
 {
-    // Calls start this much more than the window apart, so delays on the way never bring two closer than the provider allows.
-    public static readonly TimeSpan ArrivalMargin = TimeSpan.FromMilliseconds(800);
-
     public TimeSpan WindowWithMargin => Window + ArrivalMargin;
 }
 
@@ -18,6 +16,7 @@ public static class ProviderBudgets
 {
     public const string RequestCountProperty = "requestCount";
     public const string WindowSecondsProperty = "windowSeconds";
+    public const string ArrivalMarginSecondsProperty = "arrivalMarginSeconds";
 
     public static readonly IReadOnlyList<Guid> RoleIds = [PlatformRoles.Licence.Id, PlatformRoles.Holding.Id];
 
@@ -70,9 +69,11 @@ public static class ProviderBudgets
             var name = held.Name ?? heldId.ToString();
             var count = held.StatedWholeNumber(RequestCountProperty);
             var seconds = held.StatedWholeNumber(WindowSecondsProperty);
-            if (count is not (> 0 and <= int.MaxValue) || seconds is not > 0)
+            var marginSeconds = held.StatedNumber(ArrivalMarginSecondsProperty);
+            if (count is not (> 0 and <= int.MaxValue) || seconds is not > 0 || marginSeconds is not >= 0)
                 return new([], name);
-            budgets.Add(new ProviderBudget(heldId, name, (int)count.Value, TimeSpan.FromSeconds(seconds.Value)));
+            budgets.Add(new ProviderBudget(
+                heldId, name, (int)count.Value, TimeSpan.FromSeconds(seconds.Value), TimeSpan.FromSeconds(marginSeconds.Value)));
         }
         return new(budgets, null);
     }
