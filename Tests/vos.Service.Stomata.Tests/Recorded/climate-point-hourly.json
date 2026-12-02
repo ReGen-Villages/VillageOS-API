@@ -206,6 +206,10 @@
    "DehumidificationNeeded": 16.6,
    "HeatingNeeded": 14.9,
    "CoolingSystemNeeded": 34.7
+  },
+  "comfortableInClothing": {
+   "summerClothing": 7.0,
+   "winterClothing": 11.7
   }
  }
 }

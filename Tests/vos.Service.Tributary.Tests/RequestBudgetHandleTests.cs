@@ -119,7 +119,7 @@ public sealed class RequestBudgetHandleTests : IDisposable
 
         handled.Answers.Select(answer => answer.Status).Should().Equal(HttpStatusCode.OK, HttpStatusCode.OK);
         handled.Asked.Should().Be(2);
-        handled.Waits.Should().Equal(TimeSpan.FromSeconds(1));
+        handled.Waits.Should().Equal(TimeSpan.FromSeconds(1.2));
     }
 
     [Fact]
@@ -128,7 +128,7 @@ public sealed class RequestBudgetHandleTests : IDisposable
         var handled = await HandleAsync(calls: 2, [OneIn("86400")]);
 
         handled.Answers[1].Status.Should().Be(HttpStatusCode.TooManyRequests);
-        handled.Answers[1].RetryAfter.Should().Be("86400");
+        handled.Answers[1].RetryAfter.Should().Be("86401");
         handled.Answers[1].Body.Should().Contain("OpenTopoDataBudget");
         handled.Asked.Should().Be(1);
     }
@@ -139,7 +139,7 @@ public sealed class RequestBudgetHandleTests : IDisposable
         var handled = await HandleAsync(calls: 2, [OneIn("20")], limitSeconds: null);
 
         handled.Answers.Select(answer => answer.Status).Should().Equal(HttpStatusCode.OK, HttpStatusCode.OK);
-        handled.Waits.Should().Equal(TimeSpan.FromSeconds(20));
+        handled.Waits.Should().Equal(TimeSpan.FromSeconds(20.2));
     }
 
     [Fact]
@@ -148,7 +148,7 @@ public sealed class RequestBudgetHandleTests : IDisposable
         var handled = await HandleAsync(calls: 2, [OneIn("40")], limitSeconds: null);
 
         handled.Answers[1].Status.Should().Be(HttpStatusCode.TooManyRequests);
-        handled.Answers[1].RetryAfter.Should().Be("40");
+        handled.Answers[1].RetryAfter.Should().Be("41");
         handled.Asked.Should().Be(1);
     }
 
@@ -171,7 +171,7 @@ public sealed class RequestBudgetHandleTests : IDisposable
                 : Json("""{"features":[{"id":1},{"id":2}],"exceededTransferLimit":true}"""));
 
         handled.Answers[0].Status.Should().Be(HttpStatusCode.TooManyRequests);
-        handled.Answers[0].RetryAfter.Should().Be("86400");
+        handled.Answers[0].RetryAfter.Should().Be("86401");
         handled.Asked.Should().Be(1);
     }
 

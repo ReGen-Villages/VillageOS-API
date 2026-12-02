@@ -218,6 +218,69 @@ def asks_until_settled(mycelium, handler):
     return registered, pauses
 
 
+class ChecksEnded(Exception):
+    pass
+
+
+def keeps_registered(mycelium, handler, *, checks: int, every_seconds: int = 60):
+    """Runs the check loop for `checks` checks against `handler`; returns each pause it took and each request it sent."""
+    pauses, requests = [], []
+
+    async def sleep(seconds):
+        if len(pauses) == checks:
+            raise ChecksEnded
+        pauses.append(seconds)
+
+    def recorded(request):
+        requests.append(request)
+        return handler(request)
+
+    with pytest.raises(ChecksEnded):
+        run_against(recorded, lambda c: mycelium.keep_registered("Python", "h-1", every_seconds, client=c, sleep=sleep))
+    return pauses, requests
+
+
+def test_bug8767_a_registration_the_broker_no_longer_holds_is_made_again_at_the_next_check(mycelium):
+    held = []
+
+    def handle(request):
+        if request.method == "POST":
+            held.append(True)
+            return httpx.Response(200)
+        return httpx.Response(200 if held else 404)
+
+    _, requests = keeps_registered(mycelium, handle, checks=2)
+
+    assert [(r.method, r.url.path) for r in requests] == [
+        ("GET", "/api/mycelium/services/h-1"), ("POST", "/api/mycelium/register"), ("GET", "/api/mycelium/services/h-1")]
+
+
+def test_bug8767_a_registration_the_broker_still_holds_is_not_made_again(mycelium):
+    _, requests = keeps_registered(mycelium, lambda request: httpx.Response(200), checks=3)
+
+    assert [r.method for r in requests] == ["GET", "GET", "GET"]
+
+
+def test_bug8767_the_check_waits_the_frequency_the_host_was_given(mycelium):
+    pauses, _ = keeps_registered(mycelium, lambda request: httpx.Response(200), checks=2, every_seconds=10)
+
+    assert pauses == [10, 10]
+
+
+def test_bug8767_a_check_the_broker_does_not_answer_registers_nothing_and_checks_again(mycelium):
+    answers = iter([httpx.ConnectError("connection refused"), httpx.Response(503), httpx.Response(200)])
+
+    def handle(request):
+        answer = next(answers)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    _, requests = keeps_registered(mycelium, handle, checks=3)
+
+    assert [r.method for r in requests] == ["GET", "GET", "GET"]
+
+
 def test_bug8746_a_registration_the_starting_broker_refuses_is_asked_again_after_its_retry_after(mycelium):
     answers = iter([httpx.Response(503, headers={"Retry-After": "5"}), httpx.Response(503, headers={"Retry-After": "5"}), httpx.Response(200)])
 

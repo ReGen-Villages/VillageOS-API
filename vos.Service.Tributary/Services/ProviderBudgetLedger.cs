@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
-using vos.Service.Tributary.Helpers;
+using vos.Service.Shared.Subscriptions;
 
 namespace vos.Service.Tributary.Services;
 
@@ -66,7 +66,7 @@ public sealed class ProviderBudgetLedger(string directory, TimeProvider clock)
             foreach (var budget in budgets)
             {
                 var window = WindowOf(budget.Id, readBack);
-                window.Times.RemoveAll(time => time <= now - budget.Window);
+                window.Times.RemoveAll(time => time <= now - budget.WindowWithMargin);
                 if (EarliestSlot(window, budget) is var slot && slot > at) at = slot;
             }
 
@@ -125,7 +125,7 @@ public sealed class ProviderBudgetLedger(string directory, TimeProvider clock)
         var times = window.Times;
         if (times.Count == 0) return DateTimeOffset.MinValue;
         var afterTheLast = times[^1];
-        return times.Count < budget.RequestCount ? afterTheLast : Later(afterTheLast, times[^budget.RequestCount] + budget.Window);
+        return times.Count < budget.RequestCount ? afterTheLast : Later(afterTheLast, times[^budget.RequestCount] + budget.WindowWithMargin);
     }
 
     private static DateTimeOffset Later(DateTimeOffset first, DateTimeOffset second) => first > second ? first : second;

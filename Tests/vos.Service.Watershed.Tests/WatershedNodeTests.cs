@@ -127,6 +127,18 @@ public class WatershedNodeTests
     }
 
     [Fact]
+    public async Task The_sites_parts_are_found_through_the_holding_role_whatever_its_predicate_is_called()
+    {
+        var model = new WatershedModel(Border, hasName: "holds") { HeightAt = _ => 50 };
+
+        var response = await RunAsync(model);
+
+        response.Result.Should().Be(NodeResponse.Succeeded, response.Error);
+        model.Observed.Should().Contain(batch => batch.Thing == model.SlopeClassShares[0]);
+        model.Observed.Should().Contain(batch => batch.Thing == WatershedModel.Site);
+    }
+
+    [Fact]
     public async Task The_stamp_is_written_on_the_study_last_after_every_batch_reads_back()
     {
         var model = new WatershedModel(Border);
@@ -134,7 +146,7 @@ public class WatershedNodeTests
         var response = await RunAsync(model);
 
         response.Result.Should().Be(NodeResponse.Succeeded, response.Error);
-        model.Asked.TakeLast(3).Should().Equal(["snapshot", "time", "fragment"], "the stamp waits for the values to be read back");
+        model.Asked.TakeLast(2).Should().Equal(["snapshot", "fragment"], "the stamp waits for the values to be read back");
         StampOf(model.Fragments.Single()).GetProperty("typeInfo").GetString().Should().Be("vos.DateTime");
         model.Observed.Should().HaveCount(1 + model.SlopeClassShares.Count + model.AspectShares.Count);
     }
@@ -150,7 +162,17 @@ public class WatershedNodeTests
     }
 
     [Fact]
-    public async Task A_model_clock_that_cannot_be_read_can_be_tried_again_and_writes_no_stamp()
+    public async Task The_stamp_is_the_models_now_read_before_the_study_so_a_correction_made_during_the_run_is_later()
+    {
+        var model = new WatershedModel(Border) { ClockMovesOnOnceTheStudyIsRead = TimeSpan.FromMinutes(1) };
+
+        await RunAsync(model);
+
+        StampOf(model.Fragments.Single()).GetProperty("value").GetDateTimeOffset().Should().Be(WatershedModel.ModelNow);
+    }
+
+    [Fact]
+    public async Task A_model_clock_that_cannot_be_read_can_be_tried_again_before_anything_is_read_or_written_and_writes_no_stamp()
     {
         var model = new WatershedModel(Border) { TimeStatus = HttpStatusCode.ServiceUnavailable };
 
@@ -158,6 +180,8 @@ public class WatershedNodeTests
 
         response.Result.Should().Be(NodeResponse.Failed);
         response.Retry.Should().NotBeNull();
+        model.Asked.Should().NotContain("snapshot");
+        model.Observed.Should().BeEmpty();
         model.Fragments.Should().BeEmpty();
     }
 
@@ -402,9 +426,9 @@ public class WatershedNodeTests
     private static double?[] Values(JsonElement grid) =>
         [.. grid.GetProperty("values").EnumerateArray().Select(value => value.ValueKind == JsonValueKind.Null ? (double?)null : value.GetDouble())];
 
-    private static WatershedModel ABowlWithRunoffVocabulary(bool siteIsInAPlace = true, bool holdsRunoffClasses = true)
+    private static WatershedModel ABowlWithRunoffVocabulary(bool siteIsInAPlace = true, bool holdsRunoffClasses = true, string hasName = "has")
     {
-        var model = new WatershedModel(Border) { HeightAt = BowlAt };
+        var model = new WatershedModel(Border, hasName: hasName) { HeightAt = BowlAt };
         model.HoldsRunoffVocabulary(siteIsInAPlace, holdsRunoffClasses);
         return model;
     }
@@ -428,6 +452,19 @@ public class WatershedNodeTests
             Values(grid).Where(value => value is not null).Should().NotBeEmpty()
                 .And.OnlyContain(value => WatershedModel.RunoffGridCodes.Contains((long)value!.Value));
         }
+    }
+
+    [Fact]
+    public async Task The_rain_tables_intensities_are_found_through_the_holding_role_whatever_its_predicate_is_called()
+    {
+        var model = ABowlWithRunoffVocabulary(hasName: "holds");
+        model.HoldsRainTable(100);
+
+        var response = await RunAsync(model);
+
+        response.Result.Should().Be(NodeResponse.Succeeded, response.Error);
+        model.Observed.Should().Contain(batch => batch.Thing == WatershedModel.Site);
+        SiteBatch(model).Should().ContainKeys(RunoffGrids);
     }
 
     [Theory]
@@ -472,6 +509,66 @@ public class WatershedNodeTests
 
         response.Result.Should().Be(NodeResponse.Succeeded, response.Error);
         SiteBatch(model).Keys.Should().Contain("terrainHeightGrid").And.NotContain(RunoffGrids);
+        StampOf(model.Fragments.Single());
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task An_intensity_whose_rate_is_not_above_0_fails_the_step_with_no_retry_naming_it(double millimetresPerHour)
+    {
+        var model = ABowlWithRunoffVocabulary();
+        var (intensity, _) = model.HoldsRainTable(100)[0];
+        model.States(intensity, "millimetresPerHour", millimetresPerHour);
+
+        var response = await RunAsync(model);
+
+        response.Result.Should().Be(NodeResponse.Failed);
+        response.Retry.Should().BeNull();
+        response.Error.Should().Contain("100 mm/h over 5 minutes").And.Contain(intensity.ToString());
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    public async Task An_intensity_whose_duration_is_not_above_0_fails_the_step_with_no_retry_naming_it(double durationMinutes)
+    {
+        var model = ABowlWithRunoffVocabulary();
+        var (intensity, _) = model.HoldsRainTable(100)[0];
+        model.States(intensity, "durationMinutes", durationMinutes);
+
+        var response = await RunAsync(model);
+
+        response.Result.Should().Be(NodeResponse.Failed);
+        response.Retry.Should().BeNull();
+        response.Error.Should().Contain("100 mm/h over 5 minutes").And.Contain(intensity.ToString());
+    }
+
+    [Fact]
+    public async Task A_step_failed_by_an_intensity_writes_nothing_and_no_stamp()
+    {
+        var model = ABowlWithRunoffVocabulary();
+        var (intensity, _) = model.HoldsRainTable(100)[0];
+        model.States(intensity, "millimetresPerHour", 0);
+
+        await RunAsync(model);
+
+        model.Observed.Should().BeEmpty();
+        model.Fragments.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task An_intensity_not_above_0_on_a_table_the_site_does_not_use_fails_nothing()
+    {
+        var model = ABowlWithRunoffVocabulary();
+        model.HoldsRainTable(100);
+        var (unused, _) = model.HoldsRainTable(100, appliesIn: WatershedModel.Country)[0];
+        model.States(unused, "millimetresPerHour", 0);
+
+        var response = await RunAsync(model);
+
+        response.Result.Should().Be(NodeResponse.Succeeded, response.Error);
+        SiteBatch(model).Keys.Should().Contain(RunoffGrids);
         StampOf(model.Fragments.Single());
     }
 

@@ -25,6 +25,7 @@ import type {
   KpiWidget,
   LeaderboardWidget,
   LineSeriesWidget,
+  ColumnsWidget,
   RangeBarWidget,
   RelationSpecification,
   SmallMultiplesWidget,
@@ -245,6 +246,16 @@ function localizeWidget(widget: Widget, tr: SpecificationTranslator): Widget {
         hint: tr(widget.hint),
         unit: tr(widget.unit),
         series: widget.series.map((entry) => ({ ...entry, label: tr(entry.label) })),
+        bands: widget.bands?.map((band) => ({ ...band, label: tr(band.label) })),
+      };
+      return w;
+    }
+    case 'columns': {
+      const w: ColumnsWidget = {
+        ...widget,
+        title: tr(widget.title),
+        hint: tr(widget.hint),
+        unit: tr(widget.unit),
       };
       return w;
     }

@@ -28,6 +28,7 @@ import { GridMap } from './GridMap';
 import { ProfileLine } from './ProfileLine';
 import { RaisedSurface } from './RaisedSurface';
 import { LineSeries } from './LineSeries';
+import { Columns } from './Columns';
 import { Heatmap } from './Heatmap';
 import { StackedShares } from './StackedShares';
 import { DivergingBar } from './DivergingBar';
@@ -92,6 +93,8 @@ export function WidgetRenderer({
       return <RaisedSurface widget={widget} context={context} />;
     case 'lineSeries':
       return <LineSeries widget={widget} context={context} />;
+    case 'columns':
+      return <Columns widget={widget} context={context} />;
     case 'heatmap':
       return <Heatmap widget={widget} context={context} />;
     case 'stackedShares':

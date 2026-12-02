@@ -3270,7 +3270,9 @@
       const answer = await context.reads.reduce({
         thingId: context.scopeId,
         property: binding.property,
-        windowSeconds: binding.windowSeconds,
+        ...binding.windowSeconds !== void 0 ? { windowSeconds: binding.windowSeconds } : {},
+        ...binding.calendarYears !== void 0 ? { calendarYears: binding.calendarYears } : {},
+        ...binding.minimumDaysPerYear !== void 0 ? { minimumDaysPerYear: binding.minimumDaysPerYear } : {},
         ...offset !== null ? { utcOffsetSeconds: offset } : {},
         steps,
         ...binding.bins ? { bins: binding.bins } : {},
@@ -3404,7 +3406,12 @@
       case "raisedSurface":
         return [widget.surface];
       case "lineSeries":
-        return widget.series.map((entry) => entry.value);
+        return [
+          ...widget.series.map((entry) => entry.value),
+          ...(widget.bands ?? []).flatMap((band) => [band.from, band.to])
+        ];
+      case "columns":
+        return [widget.value];
       case "heatmap":
         return [
           widget.value,

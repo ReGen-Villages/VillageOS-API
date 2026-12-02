@@ -189,6 +189,52 @@ public class PublicPageProxyEndpointTests
     }
 
     [Fact]
+    public async Task The_refusal_of_a_question_that_is_not_an_object_names_both_windows_a_question_may_state()
+    {
+        var (factory, _) = Holding();
+        await using var held = factory;
+        using var client = factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/findings/{WillowBend.SubmissionId}/reduce")
+        {
+            Content = JsonContent.Create(new[] { "day", "Max" }),
+        };
+        request.Headers.Add(TicketHeader, await TicketFor(factory, client, ThisAddress));
+
+        var response = await client.SendAsync(request);
+
+        var refusal = await response.Content.ReadAsStringAsync();
+        refusal.Should().Contain("'windowSeconds' or 'calendarYears'");
+    }
+
+    [Fact]
+    public async Task A_question_over_calendar_years_reaches_the_platform_with_the_years_and_the_days_a_year_needs()
+    {
+        var (factory, broker) = Holding();
+        await using var held = factory;
+        using var client = factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/findings/{WillowBend.SubmissionId}/reduce")
+        {
+            Content = JsonContent.Create(new
+            {
+                property = "temperatureCelsius",
+                calendarYears = 10,
+                minimumDaysPerYear = 365,
+                steps = new[] { new { fold = "monthOfYear", function = "Average" } },
+            }),
+        };
+        request.Headers.Add(TicketHeader, await TicketFor(factory, client, ThisAddress));
+
+        var response = await client.SendAsync(request);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var asked = JsonDocument.Parse(broker.ReduceCalls.Single()).RootElement;
+        asked.GetProperty("thingId").GetGuid().Should().Be(ThisSite);
+        asked.GetProperty("calendarYears").GetInt32().Should().Be(10);
+        asked.GetProperty("minimumDaysPerYear").GetInt32().Should().Be(365);
+        asked.TryGetProperty("windowSeconds", out _).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Without_a_ticket_nothing_is_reduced()
     {
         var (factory, broker) = Holding();

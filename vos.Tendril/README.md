@@ -17,8 +17,8 @@ copy of its own.**
   - the **fields** either widget asks a person to fill before a press.
 - **Builds what a press posts**: the body, and the route the widget's `via` names. `offeredChoices`
   lists the choices a row is offered, `pressOf` composes the writes a press makes and sends nothing,
-  and `sendPress` sends them and stops at a refusal. `choiceLabelOf` words a drawn choice in a
-  language, the one wording the console's action list and the server share.
+  and `sendPress` sends them and stops at a refusal. `choiceLabelOf` words a drawn choice or an
+  asked field's option in a language, the one wording the console's widgets and the server share.
 - **Words a figure**: a number in the format and the language asked for, a verdict's sentence, the
   line saying where a value came from, and what a figure was worked out from. The console's KPI
   card, verdict list and working list take their text from these, and `readWidget` reads a whole

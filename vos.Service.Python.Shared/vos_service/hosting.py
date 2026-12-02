@@ -56,6 +56,8 @@ class ServiceHost:
         try:
             registered = await self.mycelium.register_until_settled(self.service_name, self.handler_id)
             print(f"{'registered' if registered else 'failed to register'} with mycelium as {self.handler_id}")
+            if registered:
+                await self.mycelium.keep_registered(self.service_name, self.handler_id, self.config.registration_check_seconds)
         except Exception as exc:
             print(f"registration failed: {exc}", file=sys.stderr)
 

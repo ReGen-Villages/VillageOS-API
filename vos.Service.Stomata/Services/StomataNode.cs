@@ -18,6 +18,8 @@ public sealed class StomataNode : DagNodeService
     public const string WindowsOpenOnHourlyAirReading = "windowsOpenOnHourlyAirHours";
     public const string WindowsOpenOnDailyAirReading = "windowsOpenOnDailyAirHours";
     public const string ElevationProperty = "climateDataElevationMetres";
+    public const string UtcOffsetProperty = "utcOffsetSeconds";
+    public const string PrevailingWindLeastSteadiness = "prevailingWindLeastSteadiness";
     public const string HourlyAirLimitParticulateMatterTen = "hourlyAirLimitParticulateMatterTenMicrogramsPerCubicMetre";
     public const string HourlyAirLimitParticulateMatterTwoAndAHalf = "hourlyAirLimitParticulateMatterTwoAndAHalfMicrogramsPerCubicMetre";
     public const string DailyAirLimitParticulateMatterTen = "whoDailyLimitParticulateMatterTenMicrogramsPerCubicMetre";
@@ -41,6 +43,15 @@ public sealed class StomataNode : DagNodeService
     public const string ComfortWithAirMovementOutline = "comfortZoneWithAirMovementOutline";
     public const string DirectEvaporativeCoolingOutline = "directEvaporativeCoolingOutline";
     public const string TwoStageEvaporativeCoolingOutline = "twoStageEvaporativeCoolingOutline";
+    public const string ComfortInSummerClothingOutline = "comfortZoneInSummerClothingOutline";
+    public const string ComfortInWinterClothingOutline = "comfortZoneInWinterClothingOutline";
+    public const string ComfortBandRelativeHumidity = "comfortBandRelativeHumidityPercent";
+    public const string SummerComfortLower = "summerComfortLowerCelsius";
+    public const string SummerComfortUpper = "summerComfortUpperCelsius";
+    public const string WinterComfortLower = "winterComfortLowerCelsius";
+    public const string WinterComfortUpper = "winterComfortUpperCelsius";
+    public const string ComfortableInSummerClothingReading = "comfortableInSummerClothingHours";
+    public const string ComfortableInWinterClothingReading = "comfortableInWinterClothingHours";
 
     public static readonly IReadOnlyList<string> ComfortInputs =
     [
@@ -50,11 +61,14 @@ public sealed class StomataNode : DagNodeService
     public static readonly IReadOnlyList<string> Outlines =
     [
         ComfortInStillAirOutline, ComfortWithAirMovementOutline, DirectEvaporativeCoolingOutline, TwoStageEvaporativeCoolingOutline,
+        ComfortInSummerClothingOutline, ComfortInWinterClothingOutline,
     ];
+
+    public static readonly IReadOnlyList<string> ComfortLimits = [SummerComfortLower, SummerComfortUpper, WinterComfortLower, WinterComfortUpper];
 
     private const string ServiceName = "Stomata";
 
-    private static readonly IReadOnlyList<Role> RolesRead = [.. StomataRoles.WindRose, StomataRoles.DesignStrategyGroup];
+    private static readonly IReadOnlyList<Role> RolesRead = [.. StomataRoles.WindRose, StomataRoles.DesignStrategyGroup, .. StomataRoles.MonthlyWind];
 
     private const string NoSubject =
         "Stomata works out the SiteStudy on its 'subject' input: its identifier, or an object naming it by \"id\".";
@@ -82,28 +96,49 @@ public sealed class StomataNode : DagNodeService
         var subject = context.Input(SubjectPort);
         var studyId = StudyOf(subject) ?? throw new NodeFailedException(NoSubject);
 
+        var modelNow = await ReadModelTimeAsync(cancellationToken)
+            ?? throw new FailureCanBeTriedAgainException("The model's clock could not be read, so the climate is worked out later.");
         var snapshot = await ReadAsync(studyId, cancellationToken);
         var study = snapshot.Things.FirstOrDefault(thing => thing.Id == studyId)
             ?? throw new NodeFailedException($"The model holds no study {studyId}, so there is no climate to work out.");
 
-        IReadOnlyDictionary<string, string> outlines = new Dictionary<string, string>();
+        var figures = ComfortFigures.None;
         if (SiteOf(snapshot, studyId) is { } siteId)
         {
             var groups = DesignStrategyGroups.From(snapshot);
             ReportGroupsNotTriedInTheirOwnPlace(groups);
-            (var readings, outlines) = await WorkOutAsync(studyId, siteId, WindRose.From(snapshot), groups, cancellationToken);
+            (var readings, figures, var sectorByMonth) = await WorkOutAsync(studyId, siteId, WindRose.From(snapshot), groups, cancellationToken);
             if (readings.Count > 0)
             {
                 Accept(await DepositReadingsAsync(siteId, readings, cancellationToken), "the hourly readings");
                 Accept(await ReportHistoryChangedAsync(siteId, cancellationToken), "the change to the site's history");
             }
+            if (sectorByMonth is not null) await WriteMonthsAsync(study, snapshot, sectorByMonth, cancellationToken);
         }
 
-        await StampAsync(study, outlines, cancellationToken);
+        await StampAsync(study, modelNow, figures, cancellationToken);
         return NodeResult.Ok(new Dictionary<string, object?> { [SubjectPort] = subject });
     }
 
-    private async Task<(List<ObservationSample> Readings, IReadOnlyDictionary<string, string> Outlines)> WorkOutAsync(
+    private async Task WriteMonthsAsync(
+        SnapshotThing study, SnapshotDocument snapshot, IReadOnlyDictionary<int, Guid> sectorByMonth, CancellationToken cancellationToken)
+    {
+        if (MonthlyPrevailingWinds.From(snapshot, study.Id, out var lacking) is not { } months)
+        {
+            Logger.LogWarning("Stomata writes no month's prevailing wind, because the model lacks {Lacking}.", lacking);
+            return;
+        }
+        if (months.Write(study.Name ?? study.Id.ToString(), sectorByMonth) is not { } write) return;
+
+        var answer = await AskToApplyFragmentAsync(
+            new StringContent(JsonSerializer.Serialize(write), Encoding.UTF8, "application/json"), BrokerPatience, cancellationToken);
+        if (!answer.IsDone)
+            throw (int)answer.Status >= 500
+                ? new FailureCanBeTriedAgainException($"The model could not take the months' prevailing wind: {answer.Body}")
+                : new NodeFailedException($"The model refused the months' prevailing wind: {answer.Body}");
+    }
+
+    private async Task<(List<ObservationSample> Readings, ComfortFigures Figures, IReadOnlyDictionary<int, Guid>? SectorByMonth)> WorkOutAsync(
         Guid studyId, Guid siteId, WindRose rose, DesignStrategyGroups groups, CancellationToken cancellationToken)
     {
         var studyInputs = new StudyInputs(await GetAsync(MyceliumRoutes.ThingProperties(studyId), cancellationToken) ?? Empty, ServiceName);
@@ -141,15 +176,38 @@ public sealed class StomataNode : DagNodeService
                 var humidityRatio = Psychrometrics.HumidityRatioGramsPerKilogram(celsius, humidity, metres);
                 readings.Add(new ObservationSample(HumidityRatioReading, humidityRatio, hour.At));
                 observed.Add((celsius, humidityRatio));
-                if (strategies is not null && groups.Of(new HourTests(strategies, celsius, humidity)) is { } group)
-                    readings.Add(new ObservationSample(DesignStrategyGroupReading, group.Id, hour.At));
+                if (strategies is not null)
+                {
+                    if (groups.Of(new HourTests(strategies, celsius, humidity)) is { } group)
+                        readings.Add(new ObservationSample(DesignStrategyGroupReading, group.Id, hour.At));
+                    readings.Add(new ObservationSample(ComfortableInSummerClothingReading,
+                        Mark(strategies.IsComfortableIn(strategies.Assumptions.SummerClothingClo, celsius, humidity, humidityRatio)), hour.At));
+                    readings.Add(new ObservationSample(ComfortableInWinterClothingReading,
+                        Mark(strategies.IsComfortableIn(strategies.Assumptions.WinterClothingClo, celsius, humidity, humidityRatio)), hour.At));
+                }
             }
             if (onHourlyAir[at] is { } hourly)
                 readings.Add(new ObservationSample(WindowsOpenOnHourlyAirReading, hourly, hour.At));
             if (onDailyAir[at] is { } daily)
                 readings.Add(new ObservationSample(WindowsOpenOnDailyAirReading, daily, hour.At));
         }
-        return (readings, strategies is null ? new Dictionary<string, string>() : OutlinesOf(new ZoneOutlines(strategies, observed)));
+        var figures = strategies is null
+            ? ComfortFigures.None
+            : new ComfortFigures(OutlinesOf(new ZoneOutlines(strategies, observed)), ComfortLimitsOf(strategies, studyInputs));
+        return (readings, figures, SectorByMonth(hours, rose, studyInputs, siteInputs));
+    }
+
+    private static IReadOnlyDictionary<int, Guid>? SectorByMonth(
+        IReadOnlyList<ClimateHour> hours, WindRose rose, StudyInputs studyInputs, StudyInputs siteInputs)
+    {
+        if (studyInputs.WaitingFor([PrevailingWindLeastSteadiness]).Count > 0 || siteInputs.WaitingFor([UtcOffsetProperty]).Count > 0)
+            return null;
+        var sectors = new Dictionary<int, Guid>();
+        foreach (var (month, bearing) in PrevailingWind.ByMonth(
+                     hours, TimeSpan.FromSeconds(siteInputs.Number(UtcOffsetProperty)), studyInputs.Number(PrevailingWindLeastSteadiness)))
+            if (rose.SectorOf(bearing) is { } sector)
+                sectors[month] = sector;
+        return sectors;
     }
 
     private void ReportGroupsNotTriedInTheirOwnPlace(DesignStrategyGroups groups)
@@ -177,7 +235,32 @@ public sealed class StomataNode : DagNodeService
         [ComfortWithAirMovementOutline] = zones.ComfortWithAirMovement(),
         [DirectEvaporativeCoolingOutline] = zones.DirectEvaporativeCooling(),
         [TwoStageEvaporativeCoolingOutline] = zones.TwoStageEvaporativeCooling(),
+        [ComfortInSummerClothingOutline] = zones.ComfortInSummerClothing(),
+        [ComfortInWinterClothingOutline] = zones.ComfortInWinterClothing(),
     };
+
+    private static Dictionary<string, double> ComfortLimitsOf(DesignStrategies strategies, StudyInputs inputs)
+    {
+        if (inputs.WaitingFor([ComfortBandRelativeHumidity]).Count > 0) return [];
+
+        var declaredHumidity = inputs.Number(ComfortBandRelativeHumidity);
+        var summer = strategies.ClothingZoneAt(strategies.Assumptions.SummerClothingClo, declaredHumidity);
+        var winter = strategies.ClothingZoneAt(strategies.Assumptions.WinterClothingClo, declaredHumidity);
+        return new()
+        {
+            [SummerComfortLower] = summer.CoolCelsius,
+            [SummerComfortUpper] = summer.WarmCelsius,
+            [WinterComfortLower] = winter.CoolCelsius,
+            [WinterComfortUpper] = winter.WarmCelsius,
+        };
+    }
+
+    private static double Mark(bool holds) => holds ? 1.0 : 0.0;
+
+    private sealed record ComfortFigures(IReadOnlyDictionary<string, string> Outlines, IReadOnlyDictionary<string, double> Limits)
+    {
+        public static readonly ComfortFigures None = new(new Dictionary<string, string>(), new Dictionary<string, double>());
+    }
 
     private static ParticulateLimits? LimitsOf(StudyInputs inputs, string ten, string twoAndAHalf) =>
         inputs.WaitingFor([ten, twoAndAHalf]).Count == 0 ? new ParticulateLimits(inputs.Number(ten), inputs.Number(twoAndAHalf)) : null;
@@ -218,18 +301,20 @@ public sealed class StomataNode : DagNodeService
         }
     }
 
+    public static SubscriptionSelector Selector(Guid studyId) => new()
+    {
+        Ids = [studyId, LandIntakeRoles.StudiedSite.Id, .. RoleBindings.Identifiers(RolesRead)],
+        Names = [RoleBindings.BindsPredicateName, RoleMembers.IsPredicateName],
+        BoundTypes = RoleBindings.Identifiers(RolesRead),
+        Traverse = [RoleBindings.FollowBindings, new TraverseRule { PredicateRole = PlatformRoles.Holding.Id }],
+        IncludeRelationships = true,
+    };
+
     private async Task<SnapshotDocument> ReadAsync(Guid studyId, CancellationToken cancellationToken)
     {
         try
         {
-            return (await _snapshots.ReadSnapshotAsync(new SubscriptionSelector
-            {
-                Ids = [studyId, LandIntakeRoles.StudiedSite.Id, .. RoleBindings.Identifiers(RolesRead)],
-                Names = [RoleBindings.BindsPredicateName, RoleMembers.IsPredicateName],
-                BoundTypes = RoleBindings.Identifiers(RolesRead),
-                Traverse = [RoleBindings.FollowBindings],
-                IncludeRelationships = true,
-            }, cancellationToken)).Snapshot;
+            return (await _snapshots.ReadSnapshotAsync(Selector(studyId), cancellationToken)).Snapshot;
         }
         catch (HttpRequestException unreachable) when (unreachable.StatusCode is null or >= HttpStatusCode.InternalServerError)
         {
@@ -258,15 +343,15 @@ public sealed class StomataNode : DagNodeService
         throw new NodeFailedException($"The model refused {what}: {answer.Refusal}");
     }
 
-    private async Task StampAsync(SnapshotThing study, IReadOnlyDictionary<string, string> outlines, CancellationToken cancellationToken)
+    private async Task StampAsync(
+        SnapshotThing study, ModelTimeReading modelNow, ComfortFigures figures, CancellationToken cancellationToken)
     {
-        var modelNow = await ReadModelTimeAsync(cancellationToken)
-            ?? throw new FailureCanBeTriedAgainException("The model's clock could not be read, so the study cannot be stamped worked out.");
         var properties = new Dictionary<string, object>
         {
             [StampProperty] = new { typeInfo = "vos.DateTime", value = modelNow.Now.UtcDateTime },
         };
-        foreach (var (name, outline) in outlines) properties[name] = new { typeInfo = "vos.GeoJson", value = outline };
+        foreach (var (name, outline) in figures.Outlines) properties[name] = new { typeInfo = "vos.GeoJson", value = outline };
+        foreach (var (name, limit) in figures.Limits) properties[name] = new { typeInfo = "vos.Double", value = limit };
         var fragment = new
         {
             Name = $"{study.Name} climate worked out",

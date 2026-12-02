@@ -8,18 +8,21 @@ found through the role that binds it, except `has`, which no role binds yet and 
 
 **The height grid** covers the border's box plus 30 % on each side, at least 400 m a side, with cells of at least 30 m
 and at most 28 points along a side. Its points run row by row from the south-west. The heights come from the source
-the `borderElevation` role binds, asked through the platform's fetcher at most 100 points a call and one second apart,
-because the free provider allows one call a second. Every ground step in one Watershed process shares that one line
-of calls. A point the provider holds no height for is open water at 0 m. A grid whose layout is the one the site
-already holds reuses the stored heights and asks for none, so an unchanged border makes no call.
+the `borderElevation` role binds, asked through the platform's fetcher at most 100 points a call, one call at a time.
+The fetcher keeps the provider's request budgets for every caller on the platform, so Watershed keeps no gap of its
+own. Every ground step in one Watershed process shares that one line of calls. A point the provider holds no height
+for is open water at 0 m. A grid whose layout is the one the site already holds reuses the stored heights and asks for
+none, so an unchanged border makes no call and reads no budget.
 
-**A line too long to wait in.** Before it joins the line, a step works out how long its calls would take behind those
-ahead of it. Each call costs the one-second gap plus the time the last call took, or the gap alone before any call
-has been timed. If that would pass the time left of `--passedOnRequestLimitSeconds`, less the 2 s the answer needs,
-the step makes no call and answers at once that it can be tried again after the calls ahead are done, for example
-"The height line is full: 27 calls are ahead of this step's 9, about 36 s at 1 s a call, past the 24 s left of the
-time the broker allows, so the ground is worked out after 27 s." A step with nothing ahead of it always joins, and
-with no limit given every step joins.
+**A line too long to wait in.** Before it joins the line, a step that will call reads the request budgets of the
+licence its heights source is used under, through the `licence` and `holding` roles. It then works out how long its
+calls would take behind those ahead of it: the fetcher starts at most a budget's count of calls in each of its
+windows and 0.2 s, and each call takes at least as long as the last one took. If that would pass the time left of
+`--passedOnRequestLimitSeconds`, less the 2 s the answer needs, the step makes no call and answers at once that it can
+be tried again after the calls ahead are done, for example "The height line is full: 27 calls are ahead of this step's
+9, about 42 s under the heights source's request budgets, past the 24 s left of the time the broker allows, so the
+ground is worked out after 33 s." A step with nothing ahead of it always joins, and with no limit given every step
+joins. A budget the model cannot read fails the step, because trying again would not mend the model.
 
 **From the grid** it works out slope by the Horn kernel, aspect where the slope is 1 % or more, drainage area by
 priority flood and steepest descent, and hollows filled by half a metre or more. It reads the figures over the cells
@@ -71,7 +74,8 @@ greatest longitude west of the site, else the one with no such longitude. Each R
 meets to take it, and a class that can be met more than one way has alternatives, each holding its own. A cell takes
 the class of highest order whose conditions hold, with all of one alternative's where it has any, and the cell holds
 that class's `gridCode`. A site in no Place with a table, or a model with no runoff class, gets no runoff grid. A
-table's intensities are reached along `has` by its name until the holding role replaces it (VillageOS 8417 and 8771).
+table's intensities are reached through the holding role. The table is read on the logarithms of its figures, so an
+intensity whose rate or duration is not above 0 fails the step with no retry, naming that intensity.
 
 **Standing water** gathers at the bottom of each hollow, the touching cells the levelling raised. The hollow's water is
 the runoff leaving it, less what the hollows above it keep. Each pit inside it, split from the next by a ridge, fills
@@ -83,7 +87,9 @@ along each cell's own route, which puts water on a shelf the hollow's whole flow
 **Writes.** The site's grids, profiles and figures go as one batch of observations, each share's values as one batch
 on that share, and each site layer feature's figures as one batch on that feature. Because a batch is accepted before
 it is stored, Watershed reads one value of each batch back, every 250 ms for at most 15 s, before it writes
-`groundWorkedOutAt` on the study as a fact. The stamp is the last write of every run, including a run with no border,
+`groundWorkedOutAt` on the study as a fact. The stamp is the model's time as the platform told it before Watershed read
+the study, never this machine's, so a correction made during a run is later than the stamp. A clock it cannot read fails
+the run before anything is read, as one the orchestrator may try again. The stamp is the last write of every run, including a run with no border,
 or with no heights source, no land cover and no site layer feature, where nothing else is written. It is what takes the study out of
 the range that started the run.
 
@@ -91,7 +97,7 @@ the range that started the run.
 failure the orchestrator may try again, and the stamp is not written. Any other refusal by the provider, or an
 answer holding fewer heights than points asked, fails the run.
 
-**Times.** Each run logs, at information level, how many milliseconds and calls each part took: the model read, the
+**Times.** Each run logs, at information level, how many milliseconds and calls each part took: the model clock read, the model read, the
 height calls, the land cover read, the observation writes, the read back, the pauses between read backs and the stamp.
 It also logs the run's total, which includes the computing between calls. A run that stops part way, cancelled or
 failed, still logs them and names the part it was in.

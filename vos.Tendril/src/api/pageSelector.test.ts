@@ -733,3 +733,43 @@ describe('what an application reads beside the page', () => {
     expect(selector.ids).toEqual(NAVIGATION_AND_SETTINGS.ids);
   });
 });
+
+describe('subscriptionForSpec over a lineSeries widget with bands', () => {
+  it('asks for each band\'s bounds beside the lines', () => {
+    const selector = subscriptionForSpecification(
+      specificationDrawing({
+              type: 'lineSeries',
+              title: 'Temperature',
+              series: [{ label: 'Daily high', value: { kind: 'aggregate', archetype: 'DailyHigh', reduction: 'count' } }],
+              bands: [
+                { label: 'Comfortable', from: { kind: 'aggregate', archetype: 'BandFrom', reduction: 'count' }, to: { kind: 'aggregate', archetype: 'BandTo', reduction: 'count' }, colour: '#0f0' },
+                { label: 'Above the limit', from: { kind: 'aggregate', archetype: 'LimitFrom', reduction: 'count' }, colour: '#f00' },
+              ],
+            }),
+      null,
+    );
+
+    expect(selector.types).toEqual(expect.arrayContaining(['DailyHigh', 'BandFrom', 'BandTo', 'LimitFrom']));
+  });
+});
+
+describe('subscriptionForSpec over a columns widget', () => {
+  it('asks for the binding the widget holds and the bindings nested in its steps', () => {
+    const selector = subscriptionForSpecification(
+      specificationDrawing({
+              type: 'columns',
+              title: 'Days above the limit',
+              value: {
+                kind: 'history', property: 'temperature', calendarYears: 10, minimumDaysPerYear: 365,
+                steps: [
+                  { fold: 'day', function: 'Max' },
+                  { fold: 'year', function: 'CountAbove', threshold: { kind: 'aggregate', archetype: 'Limit', reduction: 'count' } },
+                ],
+              },
+            }),
+      null,
+    );
+
+    expect(selector.types).toEqual(expect.arrayContaining(['Limit']));
+  });
+});

@@ -677,6 +677,35 @@ public class MyceliumClientTests
     }
 
     [Fact]
+    public async Task GetThingsAsync_SeveralNamesAnsweredNotFound_IsAnEmptyList()
+    {
+        var (client, _) = NewClient(req => req.RequestUri!.AbsolutePath == "/api/auth/token"
+            ? TokenResponse(ServiceToken)
+            : new HttpResponseMessage(HttpStatusCode.NotFound));
+
+        var answer = await client.GetThingsAsync(new ThingListNarrowing(Names: "Nobody,Nothing"));
+
+        answer.ValueKind.Should().Be(JsonValueKind.Array);
+        answer.GetArrayLength().Should().Be(0);
+    }
+
+    [Fact]
+    public async Task GetThingsAsync_AKindAnsweredNotFound_ThrowsCarryingThePlatformsReason()
+    {
+        var (client, _) = NewClient(req => req.RequestUri!.AbsolutePath == "/api/auth/token"
+            ? TokenResponse(ServiceToken)
+            : new HttpResponseMessage(HttpStatusCode.NotFound)
+            {
+                Content = new StringContent("{\"error\":\"This model holds no kind named \\\"Sprnig\\\"\"}")
+            });
+
+        var act = async () => await client.GetThingsAsync(new ThingListNarrowing(Type: "Sprnig"));
+
+        (await act.Should().ThrowAsync<HttpRequestException>().WithMessage("*no kind named*Sprnig*"))
+            .Which.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
     public async Task GetThingsAsync_OnRefusal_ThrowsCarryingThePlatformsReason()
     {
         var (client, _) = NewClient(req => req.RequestUri!.AbsolutePath == "/api/auth/token"

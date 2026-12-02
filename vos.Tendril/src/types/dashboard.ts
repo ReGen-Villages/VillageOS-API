@@ -254,6 +254,8 @@ export type Binding =
    *  the previous step's groups. Resolves to one row per group, `{ key, value }`, in the platform's
    *  order — a fold by month of year answers keys `1`–`12`, a composite fold `H,D`, `all` one row.
    *  The offset the calendar is folded in is read off the scope entity's {@link UTC_OFFSET_PROPERTY}.
+   *  The window is one of two: `windowSeconds` back from now, or the last `calendarYears` whole years in
+   *  that offset, leaving out a year with fewer than `minimumDaysPerYear` days of readings.
    *  Resolves to nothing where no scope entity is selected — a series is one Thing's — and where the
    *  platform refuses the question, which it does past ten thousand groups.
    *
@@ -267,7 +269,9 @@ export type Binding =
   | {
     kind: 'history';
     property: string;
-    windowSeconds: number;
+    windowSeconds?: number;
+    calendarYears?: number;
+    minimumDaysPerYear?: number;
     steps: HistoryStepBinding[];
     bins?: HistoryBins;
     pairedWith?: HistoryPairing;
@@ -791,25 +795,40 @@ export interface DepthProfileWidget {
 }
 
 /** One line of a series chart: what it is called in the legend, and the binding whose groups it
- *  joins — a `history` binding folded by a calendar period, so the keys order along the axis. */
+ *  joins — a `history` binding folded by a calendar period or by the months of the year. `scale`
+ *  multiplies each value for display in the unit the chart states, such as 3.6 for metres a second
+ *  drawn as kilometres an hour. */
 interface LineSeriesEntry {
   label: string;
   value: Binding;
+  scale?: number;
 }
 
 /** Several series over one calendar axis, one line with a point per group each, on one scale — the
  *  monthly means of the daily high, mean and low across the window. Series take the categorical
  *  palette in the order listed; the legend names them. A series the platform answered nothing for is
- *  left out. `floor` and `ceiling` fix the axis; absent, it fits the data. */
+ *  left out. `floor` and `ceiling` fix the axis; absent, it fits the data and the bands. */
 export interface LineSeriesWidget {
   type: 'lineSeries';
   title?: string;
   hint?: string;
   series: LineSeriesEntry[];
+  bands?: RangeBand[];
   format?: NumberFormat;
   unit?: string;
   floor?: number;
   ceiling?: number;
+}
+
+/** One bar per group of one `history` binding, in the order the platform answers the groups, each
+ *  rising from nought. A fold by month of year names its bars by month. */
+export interface ColumnsWidget {
+  type: 'columns';
+  title?: string;
+  hint?: string;
+  value: Binding;
+  format?: NumberFormat;
+  unit?: string;
 }
 
 /** Where the chart stands on Earth and in what clock, so it can draw when the sun rises and sets:
@@ -935,8 +954,8 @@ export interface SmallMultiplesWidget {
 export interface AskedValue {
   key: string;
   label: string;
-  /** How it is entered. 'choice' offers the rows `options` resolves to, by name, and takes one of
-   *  them; 'multichoice' offers the same rows and takes as many as are chosen; 'secret' is typed
+  /** How it is entered. 'choice' offers the rows `options` resolves to, by wording, and takes the
+   *  name of one of them; 'multichoice' offers the same rows and takes as many as are chosen; 'secret' is typed
    *  masked, for a password. Default 'text'. */
   kind?: 'text' | 'number' | 'datetime' | 'secret' | 'choice' | 'multichoice';
   options?: Binding;
@@ -1091,6 +1110,7 @@ export type Widget = Placed & (
   | ProfileLineWidget
   | RaisedSurfaceWidget
   | LineSeriesWidget
+  | ColumnsWidget
   | HeatmapWidget
   | StackedSharesWidget
   | DivergingBarWidget
@@ -1115,15 +1135,9 @@ export interface DashboardSection {
    *  assessed". A section naming no theme, and every section on a page that draws no themes, renders
    *  as a list. */
   theme?: string;
-  /** Marks the section whose `kpi` widgets are the facts about the land: the explore page draws them
-   *  as cards beside the map — the figure, the title, and where the model says it came from in place
-   *  of a tick — and not in the report beneath. The page draws the area, the coordinates and the
-   *  reference from what it knows itself, so this section carries only what the page cannot know. */
+  /** Marks the section whose `kpi` widgets are facts about the page's subject rather than a topic.
+   *  No page of this build draws it apart from the other sections. */
   facts?: boolean;
-  /** Names the section as a tab of the closing view over the land: the explore page draws every
-   *  section carrying one as a tab in a sheet along the bottom of the map, in specification order, and not in
-   *  the report beneath. The word is the tab's key; the section's title is what the tab reads. */
-  tab?: string;
 }
 
 /** Declares the entity type compared in the scope switcher + leaderboard. */

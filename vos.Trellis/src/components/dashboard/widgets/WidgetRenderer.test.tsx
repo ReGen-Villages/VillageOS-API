@@ -103,3 +103,36 @@ describe('a widget asking for binding vocabulary this build cannot answer', () =
     expect(screen.getByText('Throughput')).toBeInTheDocument();
   });
 });
+
+describe('the chart parts a page of calendar years, scaled lines and columns asks for', () => {
+  const overTheYear = { kind: 'history', property: 'rainfall', calendarYears: 10, minimumDaysPerYear: 365, steps: [{ fold: 'monthOfYear', function: 'Sum' }] };
+
+  it('draws a columns chart without the notice', () => {
+    draw({ type: 'columns', title: 'Monthly precipitation', unit: 'mm', value: overTheYear });
+
+    expect(screen.queryByText('Widget not drawn')).toBeNull();
+    expect(screen.getByRole('img', { name: 'Monthly precipitation' })).toBeInTheDocument();
+  });
+
+  it('draws a line chart over calendar years with a scaled line beside its unit', () => {
+    draw({ type: 'lineSeries', title: 'Wind speed', unit: 'km/h', series: [{ label: 'At ten metres', scale: 3.6, value: overTheYear }] });
+
+    expect(screen.queryByText('Widget not drawn')).toBeNull();
+    expect(screen.getByRole('img', { name: /^Wind speed/ })).toBeInTheDocument();
+  });
+
+  it('refuses a line chart whose scaled line has no unit beside it, naming the scale', () => {
+    draw({ type: 'lineSeries', title: 'Wind speed', series: [{ label: 'At ten metres', scale: 3.6, value: overTheYear }] });
+
+    expect(screen.getByText('Widget not drawn')).toBeInTheDocument();
+    expect(screen.getByText(/"scale"/)).toBeInTheDocument();
+    expect(screen.queryByText('Wind speed')).toBeNull();
+  });
+
+  it('refuses a chart whose history binding states two windows, naming both', () => {
+    draw({ type: 'columns', title: 'Monthly precipitation', value: { ...overTheYear, windowSeconds: 31_536_000 } });
+
+    expect(screen.getByText(/"windowSeconds, calendarYears"/)).toBeInTheDocument();
+    expect(screen.queryByText('Monthly precipitation')).toBeNull();
+  });
+});

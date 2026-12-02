@@ -151,7 +151,11 @@ export const WIDGET_SCHEMAS: Record<Widget['type'], FieldSpecification[]> = {
   ],
   profileLine: [title, hint, binding('profile', 'shape'), group('span', [binding('from', 'number'), binding('to', 'number')]), format, unit],
   raisedSurface: [title, hint, binding('surface', 'shape'), number('exaggeration'), format, unit],
-  lineSeries: [title, hint, list('series', [text('label'), binding('value', 'number')]), format, unit, floor, ceiling],
+  lineSeries: [
+    title, hint, list('series', [text('label'), binding('value', 'number'), number('scale')]), list('bands', rangeBand),
+    format, unit, floor, ceiling,
+  ],
+  columns: [title, hint, binding('value', 'number'), format, unit],
   heatmap: [
     title, hint, binding('value', 'number'),
     group('sun', [binding('latitude', 'number'), binding('longitude', 'number'), binding('utcOffsetSeconds', 'number')]),
@@ -196,7 +200,8 @@ export const BINDING_SCHEMAS: Record<Binding['kind'], FieldSpecification[]> = {
   latest: [binding('series', 'series')],
   service: [text('endpoint', 'endpoint', true), { key: 'body', kind: 'json' }, text('select', undefined, true)],
   history: [
-    property, number('windowSeconds'), list('steps', historyStep), group('bins', historyBins),
+    property, number('windowSeconds'), number('calendarYears'), number('minimumDaysPerYear'),
+    list('steps', historyStep), group('bins', historyBins),
     group('pairedWith', [property, group('bins', historyBins)]), choice('answer', HISTORY_ANSWERS),
   ],
 };

@@ -143,7 +143,11 @@ function widgetBindings(widget: Widget): (Binding | undefined)[] {
     case 'gridMap': return [widget.grid, widget.outline, ...(widget.classes ?? []).flatMap((entry) => [entry.from, entry.to])];
     case 'profileLine': return [widget.profile, widget.span?.from, widget.span?.to];
     case 'raisedSurface': return [widget.surface];
-    case 'lineSeries': return widget.series.map((entry) => entry.value);
+    case 'lineSeries': return [
+      ...widget.series.map((entry) => entry.value),
+      ...(widget.bands ?? []).flatMap((band) => [band.from, band.to]),
+    ];
+    case 'columns': return [widget.value];
     case 'heatmap': return [
       widget.value, widget.sun?.latitude, widget.sun?.longitude, widget.sun?.utcOffsetSeconds,
       ...(widget.classes ?? []).flatMap((entry) => [entry.from, entry.to]),
