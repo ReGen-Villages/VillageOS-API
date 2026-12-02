@@ -191,6 +191,10 @@ function withNested(binding: Binding): Binding[] {
   return [binding, ...inner.filter((nested): nested is Binding => !!nested).flatMap(withNested)];
 }
 
+export function missingPartsOf(_widget: Widget): string[] {
+  return [];
+}
+
 /** The bindings a widget declares in its own slots, without what is nested inside them. */
 export function slotsOf(widget: Widget): Binding[] {
   return (widgetBindings(widget) ?? []).filter((binding): binding is Binding => !!binding);

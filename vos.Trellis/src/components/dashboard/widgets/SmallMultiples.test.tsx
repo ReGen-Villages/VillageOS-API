@@ -127,4 +127,26 @@ describe('the small multiples', () => {
     expect(container.querySelectorAll('[data-month]')).toHaveLength(1);
     expect(container.querySelector('rect[data-band]')).toBeNull();
   });
+
+  it('leaves out the band whose written bound the model does not answer, from every panel and from the legend', () => {
+    const unanswered: Binding = { kind: 'property', thing: '$scope', property: 'neverStated' };
+    const withoutABand = draw({ ...widget, band: undefined });
+    const january = withoutABand.container.querySelector('[data-month="1"]')!.innerHTML;
+    withoutABand.unmount();
+
+    const { container } = draw({ ...widget, band: { label: 'Comfort band', colour: '#9ca3af', from: comfortLow, to: unanswered } });
+
+    expect(container.querySelector('rect[data-band]')).toBeNull();
+    expect(within(screen.getByRole('list')).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Relative humidity', 'Temperature']);
+    expect(container.querySelector('[data-month="1"]')!.innerHTML).toBe(january);
+  });
+
+  it('shades a band to the edge of each panel on the side the page leaves unwritten', () => {
+    const { container } = draw({ ...widget, band: { label: 'Comfort band', colour: '#9ca3af', from: comfortLow } });
+
+    const bands = container.querySelectorAll('rect[data-band]');
+    expect(bands).toHaveLength(12);
+    expect(Number(bands[0].getAttribute('height'))).toBeGreaterThan(0);
+    expect(within(screen.getByRole('list')).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Relative humidity', 'Temperature', 'Comfort band']);
+  });
 });

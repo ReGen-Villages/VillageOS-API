@@ -143,6 +143,20 @@ describe('a widget read out for a reader with no screen', () => {
   });
 });
 
+describe('a widget written without a part its kind requires, read out for a reader with no screen', () => {
+  it.each(['verdict', 'working'] as const)('reads a %s written without rows as nothing resolved, naming the missing part', async (type) => {
+    const widget = { type, title: 'Wrongly written' } as unknown as Widget;
+
+    expect(await readWidget(widget, context('en'))).toEqual({ type, title: 'Wrongly written', slots: [], missingParts: ['rows'] });
+  });
+
+  it('reads a line chart written without series the same way', async () => {
+    const widget = { type: 'lineSeries' } as unknown as Widget;
+
+    expect(await readWidget(widget, context('en'))).toEqual({ type: 'lineSeries', slots: [], missingParts: ['series'] });
+  });
+});
+
 describe('a widget holding a value binding, read out for a reader with no screen', () => {
   const shoreline = { type: 'Polygon', coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] };
   const holdingAShape: ResolveContext = {

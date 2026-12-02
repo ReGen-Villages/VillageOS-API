@@ -136,3 +136,51 @@ describe('the chart parts a page of calendar years, scaled lines and columns ask
     expect(screen.queryByText('Monthly precipitation')).toBeNull();
   });
 });
+
+describe('a widget written without a part its kind requires', () => {
+  const asked = { kind: 'property', thing: '$scope', property: 'asked' };
+
+  it.each([
+    ['funnel', 'stages'],
+    ['bullet', 'rows'],
+    ['verdict', 'rows'],
+    ['working', 'rows'],
+    ['exceptionBar', 'buckets'],
+    ['lineSeries', 'series'],
+    ['stackedShares', 'classes'],
+    ['divergingBar', 'up, down'],
+    ['smallMultiples', 'bars, line'],
+    ['action', 'writes'],
+    ['form', 'fields'],
+  ])('draws a card naming the kind %s and the missing %s, in place of the widget', (type, parts) => {
+    draw({ type, title: 'Wrongly written' });
+
+    expect(screen.getByText('Widget not drawn')).toBeInTheDocument();
+    expect(screen.getByText(`This view writes a widget of kind "${type}" without "${parts}", which that kind requires.`)).toBeInTheDocument();
+    expect(screen.queryByText('Wrongly written')).toBeNull();
+  });
+
+  it('names the choices of an action that writes without any', () => {
+    draw({ type: 'action', title: 'Decide', rows: asked, writes: { property: 'decision' } });
+
+    expect(screen.getByText('This view writes a widget of kind "action" without "writes.choices", which that kind requires.')).toBeInTheDocument();
+  });
+
+  it('names only the part left out where a kind requires two', () => {
+    draw({ type: 'divergingBar', title: 'Above and below', up: { label: 'Above', value: asked } });
+
+    expect(screen.getByText('This view writes a widget of kind "divergingBar" without "down", which that kind requires.')).toBeInTheDocument();
+  });
+
+  it('draws the widget beside it', () => {
+    render(
+      <>
+        <WidgetRenderer widget={{ type: 'lineSeries', title: 'Wrongly written' } as unknown as Widget} context={{} as ResolveContext} />
+        <WidgetRenderer widget={{ type: 'kpi', title: 'Stored', value: asked } as unknown as Widget} context={{} as ResolveContext} />
+      </>,
+    );
+
+    expect(screen.getByText('Stored')).toBeInTheDocument();
+    expect(screen.getByText(/without "series"/)).toBeInTheDocument();
+  });
+});

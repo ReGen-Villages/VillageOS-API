@@ -12,6 +12,8 @@ export function drawnClassesOf(classes: RangeBand[] | undefined, bounds: Binding
   }));
 }
 
+export const answeredRanges = drawnClassesOf;
+
 export function classHolding(classes: DrawnClass[], value: number): DrawnClass | undefined {
   return classes.find((entry) => (entry.from === null || value >= entry.from) && (entry.to === null || value < entry.to));
 }

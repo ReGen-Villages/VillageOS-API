@@ -261,4 +261,32 @@ describe('a heatmap drawn in classes', () => {
     expect(painted.every((cell) => cell.fillStyle === '#fdae61')).toBe(true);
     expect(painted.length).toBeLessThan(288);
   });
+
+  const unanswered = { kind: 'property', thing: '$scope', property: 'neverStated' } as const;
+
+  it('leaves out a class whose written bound the model does not answer, from the cells and from the legend', () => {
+    draw({
+      ...classed,
+      classes: [
+        { label: 'below an unanswered bound', to: unanswered, colour: '#000000' },
+        classed.classes![1],
+        { label: 'between 40 and an unanswered bound', from: { kind: 'const', value: 40 }, to: unanswered, colour: '#000000' },
+      ],
+    });
+
+    expect(painted.every((cell) => cell.fillStyle === '#fdae61')).toBe(true);
+    expect(painted.length).toBeLessThan(288);
+    const items = within(screen.getByRole('list')).getAllByRole('listitem').map((item) => item.textContent);
+    const from30To40 = monthByHour().filter((row) => row.value >= 30 && row.value < 40).length;
+    expect(items).toEqual([`30 to 40 ${Math.round((from30To40 / 288) * 100)}%`]);
+  });
+
+  it('paints no cell and no colour ramp where classes are written and none is answered', () => {
+    draw({ ...classed, classes: [{ label: 'below an unanswered bound', to: unanswered, colour: '#000000' }] });
+
+    expect(painted).toHaveLength(0);
+    expect(screen.queryAllByRole('listitem')).toHaveLength(0);
+    expect(screen.queryByText('below an unanswered bound', { exact: false })).toBeNull();
+    expect(screen.getByRole('list')).toBeInTheDocument();
+  });
 });
