@@ -1454,7 +1454,7 @@ public sealed class PipelineExecutor
                 return Failure(node, $"'{node.Name}' waits for the Thing reaching its port '{wait.PortName}', but what reached it names no Thing.");
         }
 
-        var result = await AttemptAsync(node, runId, inputs, index: null, total: 0, attemptsMade, rehearsal, cancellationToken);
+        var result = await AttemptAsync(node, runId, inputs, index: null, total: 0, attemptsMade, place: null, rehearsal, cancellationToken);
         if (!rehearsal) await RecordProducedAsync(runId, node, index: null, result, cancellationToken);
         return awaited is not null && result.Status == RunStatus.Succeeded
             ? result with { Status = RunStatus.Waiting, Awaits = awaited }
@@ -1585,7 +1585,8 @@ public sealed class PipelineExecutor
         DagNode node, Guid runId, IReadOnlyDictionary<string, JsonElement> baseInputs, string collectionPort, NumberedItem item,
         IReadOnlyList<AttemptRecord> attemptsMade, SemaphoreSlim itemGate, Action<NodeRunResult>? answered, bool rehearsal, CancellationToken cancellationToken)
     {
-        await itemGate.WaitAsync(cancellationToken);
+        var place = new ItemPlace(itemGate);
+        await place.TakeAsync(cancellationToken);
         try
         {
             var (index, total) = (item.Number.Index, item.Number.Total);
@@ -1599,7 +1600,7 @@ public sealed class PipelineExecutor
             var inputs = new Dictionary<string, JsonElement>(baseInputs, StringComparer.Ordinal) { [collectionPort] = item.Value };
             var attempted = item.ItemTransformError is { } itemTransformError
                 ? new NodeRunResult(node.NodeId, node.Name, RunStatus.Failed, NoOutputs, $"Wire transform failed: {itemTransformError}")
-                : await AttemptAsync(node, runId, inputs, index, total, attemptsMade, rehearsal, cancellationToken);
+                : await AttemptAsync(node, runId, inputs, index, total, attemptsMade, place, rehearsal, cancellationToken);
             var result = attempted with { Number = item.Number };
             await BestEffort(() => _gateway.SetNodeRunStatusAsync(runId, node.NodeId, node.Name, result.Status, result.Error, cancellationToken, index, total, result.Outputs,
                 result.Decision), "persist item terminal");
@@ -1609,7 +1610,26 @@ public sealed class PipelineExecutor
         }
         finally
         {
-            itemGate.Release();
+            place.GiveUp();
+        }
+    }
+
+    // A cancelled wait for a place leaves the item holding none, so giving up releases only a place that was taken.
+    private sealed class ItemPlace(SemaphoreSlim gate)
+    {
+        private bool _held;
+
+        public async Task TakeAsync(CancellationToken cancellationToken)
+        {
+            await gate.WaitAsync(cancellationToken);
+            _held = true;
+        }
+
+        public void GiveUp()
+        {
+            if (!_held) return;
+            _held = false;
+            gate.Release();
         }
     }
 
@@ -1661,7 +1681,7 @@ public sealed class PipelineExecutor
     // model clock. Any other answer from the service is final, a refusal among them.
     private async Task<NodeRunResult> AttemptAsync(
         DagNode node, Guid runId, IReadOnlyDictionary<string, JsonElement> inputs, int? index, int total,
-        IReadOnlyList<AttemptRecord> attemptsMade, bool rehearsal, CancellationToken cancellationToken)
+        IReadOnlyList<AttemptRecord> attemptsMade, ItemPlace? place, bool rehearsal, CancellationToken cancellationToken)
     {
         if (node.Retries is not { } policy)
             return (await CallOnceAsync(node, runId, inputs, index, rehearsal, cancellationToken)).Result;
@@ -1669,7 +1689,7 @@ public sealed class PipelineExecutor
         var firstStarted = attemptsMade.Count > 0 ? attemptsMade[0].StartedUtc : _clock.GetUtcNow();
         var number = attemptsMade.Count;
         if (attemptsMade.Count > 0)
-            await PauseUntilAsync(runId, attemptsMade[^1].FinishedUtc + policy.PauseBefore(number + 1, 0), cancellationToken);
+            await PauseWithoutAPlaceAsync(place, runId, attemptsMade[^1].FinishedUtc + policy.PauseBefore(number + 1, 0), cancellationToken);
 
         while (true)
         {
@@ -1685,8 +1705,15 @@ public sealed class PipelineExecutor
             var pause = policy.PauseBefore(number + 1, Random.Shared.NextDouble(), outcome.AskedWait, _clock.Rate);
             if (attempt.FinishedUtc + pause > firstStarted + policy.TryingTime) return outcome.Result;
             await BestEffort(() => _gateway.SetNodeRunStatusAsync(runId, node.NodeId, node.Name, RunStatus.Trying, null, cancellationToken, index, total), "persist node trying");
-            await PauseUntilAsync(runId, attempt.FinishedUtc + pause, cancellationToken);
+            await PauseWithoutAPlaceAsync(place, runId, attempt.FinishedUtc + pause, cancellationToken);
         }
+    }
+
+    private async Task PauseWithoutAPlaceAsync(ItemPlace? place, Guid runId, DateTimeOffset modelEnd, CancellationToken cancellationToken)
+    {
+        place?.GiveUp();
+        await PauseUntilAsync(runId, modelEnd, cancellationToken);
+        if (place is not null) await place.TakeAsync(cancellationToken);
     }
 
     // The pause is over when the model clock says so, not when the timer fires: a timer can fire a little early, and the
