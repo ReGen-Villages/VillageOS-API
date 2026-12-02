@@ -1,3 +1,4 @@
+import { asNumber, asRows, formatNumberIn } from '@tendril-ui/tendril';
 import type { Binding, BindingResult, SectionCard } from '@tendril-ui/tendril';
 
 export interface CardFigures {
@@ -8,15 +9,42 @@ export interface CardFigures {
   tickWords: string;
 }
 
-export function cardBindings(_card: SectionCard | undefined): (Binding | undefined)[] {
-  return [];
+export function cardBindings(card: SectionCard | undefined): (Binding | undefined)[] {
+  return [card?.reading, card?.tick, ...(card?.detail?.figures ?? []).map((figure) => figure.value)];
 }
 
+/** `results` answer `cardBindings` in its order. */
 export function cardFigures(
-  _card: SectionCard | undefined,
-  _results: readonly BindingResult[],
-  _translate: (text: string) => string,
-  _language: string,
+  card: SectionCard | undefined,
+  results: readonly BindingResult[],
+  translate: (text: string) => string,
+  language: string,
 ): CardFigures {
-  return { reading: null, unit: undefined, detail: null, ticked: false, tickWords: '' };
+  const [reading, tick, ...figures] = results;
+  const answered = asNumber(reading ?? null);
+  const held = asRows(tick ?? null);
+  const words = held[0]?.reads;
+  return {
+    reading: answered === null ? null : formatNumberIn(answered, card?.format, language),
+    unit: answered === null || card?.unit === undefined ? undefined : translate(card.unit),
+    detail: answered === null ? null : detailLine(card?.detail, figures, translate, language),
+    ticked: held.length > 0,
+    tickWords: typeof words === 'string' ? translate(words) : '',
+  };
+}
+
+function detailLine(
+  detail: SectionCard['detail'],
+  results: readonly BindingResult[],
+  translate: (text: string) => string,
+  language: string,
+): string | null {
+  if (detail === undefined) return null;
+  const texts = new Map<string, string>();
+  for (const [at, figure] of detail.figures.entries()) {
+    const answered = asNumber(results[at] ?? null);
+    if (answered === null) return null;
+    texts.set(figure.key, formatNumberIn(answered, figure.format, language));
+  }
+  return translate(detail.wordingKey).replace(/\{(\w+)\}/g, (named, key: string) => texts.get(key) ?? named);
 }

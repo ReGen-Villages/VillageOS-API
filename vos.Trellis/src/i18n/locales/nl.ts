@@ -500,7 +500,6 @@ export const nl: PartialResources = {
     loadFailed: "Kan model niet laden",
   },
   tiles: {
-    summary: 'Samenvatting',
     notAssessed: 'Niet beoordeeld',
     open: '{{title}} openen',
     backToGallery: 'Terug naar de galerij',

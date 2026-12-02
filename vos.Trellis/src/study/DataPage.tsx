@@ -1,5 +1,119 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { asNumber, useBindings } from '@tendril-ui/tendril';
+import type { DashboardSection, KpiWidget, ResolveContext, TemporalReduceQuery } from '@tendril-ui/tendril';
+import { localizeSpecification, makeSpecificationTranslator } from '../api/dashboardLocalization';
+import { findingsApi } from '../api/findingsApi';
+import { intakeApi, type FormOptions } from '../api/intakeApi';
+import { LAND_INTAKE_ROLE } from '../api/landIntakeRoles';
+import { reduceUnderTicket } from '../api/reduceUnderTicket';
+import { ThemedTiles } from '../components/dashboard/ThemedTiles';
+import { formatNumber } from '../components/dashboard/widgets/format';
+import { useResolveContext } from '../hooks/useDashboard';
+import { findingsFrom, type Findings } from '../publicPages/answeredFindings';
 import type { StudySession } from './SignIn';
 
-export function DataPage(_props: { session: StudySession; submissionId: string; ticket: { current: string } }) {
-  return null;
+interface Loaded {
+  findings: Findings;
+  form: FormOptions;
+}
+
+async function load(session: StudySession, submissionId: string, ticket: { current: string }): Promise<Loaded> {
+  const [form, read] = await Promise.all([
+    intakeApi.formOptions(),
+    findingsApi.readWithTicket(submissionId, session.emailAddress, LAND_INTAKE_ROLE.SubmitterProDataPage, ticket.current),
+  ]);
+  ticket.current = read.ticket;
+  const reduce = (query: TemporalReduceQuery) => reduceUnderTicket(query, submissionId, ticket);
+  return { findings: findingsFrom(read.findings, reduce), form };
+}
+
+export function DataPage({
+  session,
+  submissionId,
+  ticket,
+}: {
+  session: StudySession;
+  submissionId: string;
+  ticket: { current: string };
+}) {
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  // Strict mode runs an effect twice, and the first read spends the ticket, so the second run waits on the first read.
+  const reading = useRef<{ submissionId: string; answer: Promise<Loaded> } | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    if (reading.current?.submissionId !== submissionId) {
+      reading.current = { submissionId, answer: load(session, submissionId, ticket) };
+    }
+    reading.current.answer.then(
+      (answer) => live && setLoaded(answer),
+      (error: unknown) => live && setRefusal(error instanceof Error ? error.message : String(error)),
+    );
+    return () => {
+      live = false;
+    };
+  }, [session, submissionId, ticket]);
+
+  if (refusal !== null) {
+    return (
+      <p role="alert" className="px-6 py-4 text-red-700">
+        {refusal}
+      </p>
+    );
+  }
+  return loaded === null ? null : <Drawn findings={loaded.findings} form={loaded.form} />;
+}
+
+function Drawn({ findings, form }: Loaded) {
+  const { i18n } = useTranslation();
+  const specification = useMemo(
+    () => localizeSpecification(findings.specification, i18n.language),
+    [findings.specification, i18n.language],
+  );
+  const translate = useMemo(
+    () => makeSpecificationTranslator(findings.specification, i18n.language),
+    [findings.specification, i18n.language],
+  );
+  const context = useResolveContext(findings.index, findings.scopeId, specification.compare?.archetype, () => findings.reads);
+  const facts = specification.sections.find((section) => section.facts === true);
+
+  return (
+    <div className="px-6 py-4">
+      <h2 className="text-lg font-bold">{specification.title}</h2>
+      {facts !== undefined && <FactsRow section={facts} context={context} />}
+      <ThemedTiles
+        sections={specification.sections}
+        themes={form.themes}
+        wording={form.wording}
+        context={context}
+        translate={translate}
+      />
+    </div>
+  );
+}
+
+function FactsRow({ section, context }: { section: DashboardSection; context: ResolveContext }) {
+  const figures = section.widgets.filter((widget): widget is KpiWidget => widget.type === 'kpi');
+  const answers = useBindings(figures.map((figure) => figure.value), context);
+
+  return (
+    <section aria-label={section.title}>
+      <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-2">
+        {figures.map((figure, at) => {
+          const answered = asNumber(answers[at]?.value ?? null);
+          return (
+            <div key={at}>
+              <dt className="text-xs text-zinc-500 dark:text-zinc-400">{figure.title}</dt>
+              <dd className="text-sm font-semibold tabular-nums">
+                {formatNumber(answered, figure.format)}
+                {answered !== null && figure.unit ? ` ${figure.unit}` : ''}
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
+    </section>
+  );
 }
