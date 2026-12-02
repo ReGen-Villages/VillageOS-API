@@ -2881,6 +2881,12 @@ labels first, numbers as numbers, in the current sort and under the current sear
 named after the table. Every section column and every card declares a minimum width of zero, so a
 wide table scrolls inside its card rather than pushing the page off the screen.
 
+**A list with detail.** A `listDetail` draws the rows of its `rows` binding as a list of buttons, each
+worded by the cell its `label` names and carrying the cell its `badge` names in the colours of a table's
+badge column. The first row is chosen when the widget is drawn; the chosen row's `detail` fields are
+drawn beside the list, each described and formatted as a table column is, and a field whose cell is
+absent is left out. A `listDetail` written without `label` or `detail` draws the card naming the part.
+
 ### 90. How a binding reads a value
 A binding says where a widget's value comes from. Every binding reads **effective properties** —
 own values plus inherited overrides, own winning — so a widget reads what a Thing inherits from its

@@ -167,7 +167,7 @@ export function DataTable({
                       c.numeric ? 'text-right tabular-nums' : 'text-left'
                     }`}
                   >
-                    {renderCell(r, c, maxByKey[c.key])}
+                    <TableCell row={r} column={c} max={maxByKey[c.key]} />
                   </td>
                 ))}
               </tr>
@@ -206,7 +206,7 @@ function SpacerRow({ height, columnCount }: { height: number; columnCount: numbe
   );
 }
 
-function renderCell(row: Row, column: TableColumn, max?: number) {
+export function TableCell({ row, column, max }: { row: Row; column: TableColumn; max?: number }) {
   const raw = row[column.key];
   if (column.render === 'id') {
     return <span className="font-mono text-[11.5px] text-zinc-600 dark:text-zinc-300">{String(raw ?? '')}</span>;

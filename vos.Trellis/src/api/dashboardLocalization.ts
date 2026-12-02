@@ -25,6 +25,7 @@ import type {
   KpiWidget,
   LeaderboardWidget,
   LineSeriesWidget,
+  ListDetailWidget,
   ColumnsWidget,
   RangeBarWidget,
   RelationSpecification,
@@ -129,6 +130,15 @@ function localizeWidget(widget: Widget, tr: SpecificationTranslator): Widget {
         title: tr(widget.title),
         hint: tr(widget.hint),
         columns: localizeColumns(widget.columns, tr) ?? widget.columns,
+      };
+      return w;
+    }
+    case 'listDetail': {
+      const w: ListDetailWidget = {
+        ...widget,
+        title: tr(widget.title),
+        hint: tr(widget.hint),
+        detail: localizeColumns(widget.detail, tr) ?? widget.detail,
       };
       return w;
     }
