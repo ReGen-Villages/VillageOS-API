@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Moq;
 using Xunit;
 
@@ -13,7 +14,15 @@ public class FindCommandHandlerTests
     {
         _myceliumMock = new Mock<MyceliumClient>("https://localhost:7243") { CallBase = false };
         _writer = new StringWriter();
+        ThePlatformSelecting.Answers(_myceliumMock, () => _held, () => _named);
     }
+
+    private string _held = "[]";
+    private string _named = "[]";
+
+    private void TheThingHolds(JsonElement relationships) => _held = relationships.GetRawText();
+
+    private void TheFarEndsAreNamed(JsonElement things) => _named = things.GetRawText();
 
     private async Task ExecuteHandler(string arg)
     {
@@ -152,7 +161,7 @@ public class FindCommandHandlerTests
         _myceliumMock.Setup(b => b.GetThingAsync(thingId)).ReturnsAsync(thingJson);
 
         var emptyRelationships = JsonSerializer.Deserialize<JsonElement>("[]");
-        _myceliumMock.Setup(b => b.GetAllRelationshipsAsync()).ReturnsAsync(emptyRelationships);
+        TheThingHolds(emptyRelationships);
 
         await ExecuteHandler("relationships MyThing");
 
@@ -178,7 +187,7 @@ public class FindCommandHandlerTests
         var emptyRelationships = JsonSerializer.Deserialize<JsonElement>("[]");
 
         _myceliumMock.Setup(b => b.GetThingAsync(thingId)).ReturnsAsync(thingJson);
-        _myceliumMock.Setup(b => b.GetAllRelationshipsAsync()).ReturnsAsync(emptyRelationships);
+        TheThingHolds(emptyRelationships);
 
         await ExecuteHandler($"relationships {thingId}");
 
@@ -200,7 +209,7 @@ public class FindCommandHandlerTests
         ]");
 
         _myceliumMock.Setup(b => b.GetThingAsync(subjectId)).ReturnsAsync(thingJson);
-        _myceliumMock.Setup(b => b.GetAllRelationshipsAsync()).ReturnsAsync(relationshipsJson);
+        TheThingHolds(relationshipsJson);
 
         await ExecuteHandler($"relationships {subjectId}");
 
@@ -224,7 +233,7 @@ public class FindCommandHandlerTests
         ]");
 
         _myceliumMock.Setup(b => b.GetThingAsync(targetId)).ReturnsAsync(thingJson);
-        _myceliumMock.Setup(b => b.GetAllRelationshipsAsync()).ReturnsAsync(relationshipsJson);
+        TheThingHolds(relationshipsJson);
 
         await ExecuteHandler($"relationships {targetId}");
 
@@ -242,7 +251,7 @@ public class FindCommandHandlerTests
         var emptyRelationships = JsonSerializer.Deserialize<JsonElement>("[]");
 
         _myceliumMock.Setup(b => b.GetThingAsync(thingId)).ReturnsAsync(thingJson);
-        _myceliumMock.Setup(b => b.GetAllRelationshipsAsync()).ReturnsAsync(emptyRelationships);
+        TheThingHolds(emptyRelationships);
 
         await ExecuteHandler($"relations {thingId}");
 
@@ -289,9 +298,9 @@ public class FindCommandHandlerTests
             {{""Id"":""{relationshipId}"",""SubjectId"":""{subjectId}"",""TargetId"":""{targetId}"",""Name"":""Predicate""}}
         ]");
 
-        _myceliumMock.Setup(b => b.GetAllThingsAsync()).ReturnsAsync(thingsJson);
+        TheFarEndsAreNamed(thingsJson);
         _myceliumMock.Setup(b => b.GetThingAsync(subjectId)).ReturnsAsync(thingJson);
-        _myceliumMock.Setup(b => b.GetAllRelationshipsAsync()).ReturnsAsync(relationshipsJson);
+        TheThingHolds(relationshipsJson);
 
         await ExecuteHandler($"relationships {subjectId} --showguids");
 
@@ -317,9 +326,9 @@ public class FindCommandHandlerTests
             {{""Id"":""{relationshipId}"",""SubjectId"":""{subjectId}"",""TargetId"":""{targetId}"",""Name"":""Predicate""}}
         ]");
 
-        _myceliumMock.Setup(b => b.GetAllThingsAsync()).ReturnsAsync(thingsJson);
+        TheFarEndsAreNamed(thingsJson);
         _myceliumMock.Setup(b => b.GetThingAsync(subjectId)).ReturnsAsync(thingJson);
-        _myceliumMock.Setup(b => b.GetAllRelationshipsAsync()).ReturnsAsync(relationshipsJson);
+        TheThingHolds(relationshipsJson);
 
         await ExecuteHandler($"relationships {subjectId}");
 
@@ -381,9 +390,9 @@ public class FindCommandHandlerTests
             {{""Id"":""{rel2Id}"",""SubjectId"":""{otherId}"",""TargetId"":""{thingId}"",""Name"":""incoming""}}
         ]");
 
-        _myceliumMock.Setup(b => b.GetAllThingsAsync()).ReturnsAsync(thingsJson);
+        TheFarEndsAreNamed(thingsJson);
         _myceliumMock.Setup(b => b.GetThingAsync(thingId)).ReturnsAsync(thingJson);
-        _myceliumMock.Setup(b => b.GetAllRelationshipsAsync()).ReturnsAsync(relationshipsJson);
+        TheThingHolds(relationshipsJson);
 
         await ExecuteHandler($"relationships {thingId}");
 
@@ -395,19 +404,38 @@ public class FindCommandHandlerTests
     }
 
     [Fact]
-    public async Task FindRelationships_NonArrayRelationships_HandlesGracefully()
+    public async Task FindRelationships_ReadsOnlyTheThingsOwnRelationshipsAndTheThingsTheyName()
     {
         var thingId = Guid.NewGuid();
-        var thingJson = JsonSerializer.Deserialize<JsonElement>($@"{{""Id"":""{thingId}"",""Name"":""Test""}}");
-        var notArray = JsonSerializer.Deserialize<JsonElement>("{}");
-
-        _myceliumMock.Setup(b => b.GetThingAsync(thingId)).ReturnsAsync(thingJson);
-        _myceliumMock.Setup(b => b.GetAllRelationshipsAsync()).ReturnsAsync(notArray);
+        var otherId = Guid.NewGuid();
+        var predicateId = Guid.NewGuid();
+        var elsewhere = Guid.NewGuid();
+        _myceliumMock.Setup(b => b.GetThingAsync(thingId))
+            .ReturnsAsync(JsonSerializer.Deserialize<JsonElement>($@"{{""Id"":""{thingId}"",""Name"":""Center""}}"));
+        TheThingHolds(JsonSerializer.Deserialize<JsonElement>($@"[
+            {{""Id"":""{Guid.NewGuid()}"",""SubjectId"":""{thingId}"",""PredicateId"":""{predicateId}"",""TargetId"":""{otherId}""}},
+            {{""Id"":""{Guid.NewGuid()}"",""SubjectId"":""{elsewhere}"",""PredicateId"":""{predicateId}"",""TargetId"":""{elsewhere}""}}
+        ]"));
+        TheFarEndsAreNamed(JsonSerializer.Deserialize<JsonElement>($@"[
+            {{""Id"":""{otherId}"",""Name"":""Other""}},{{""Id"":""{predicateId}"",""Name"":""feeds""}},{{""Id"":""{elsewhere}"",""Name"":""Elsewhere""}}
+        ]"));
 
         await ExecuteHandler($"relationships {thingId}");
 
         var output = _writer.ToString();
-        Assert.Contains("No relationships found", output);
+        Assert.Contains("As Subject (1)", output);
+        Assert.Contains("Center --[feeds]--> Other", output);
+        Assert.DoesNotContain("Elsewhere", output);
+        _myceliumMock.Verify(b => b.GetAllRelationshipsAsync(), Times.Never);
+        _myceliumMock.Verify(b => b.GetAllThingsAsync(), Times.Never);
+        var selectors = _myceliumMock.Invocations
+            .Where(call => call.Method.Name == nameof(MyceliumClient.ReadSelectionAsync))
+            .Select(call => (JsonNode)call.Arguments[0]).ToList();
+        Assert.Equal(2, selectors.Count);
+        Assert.Equal([thingId.ToString()], selectors[0]["ids"]!.AsArray().Select(id => id!.GetValue<string>()));
+        Assert.Equal(
+            new[] { otherId.ToString(), predicateId.ToString() }.Order(),
+            selectors[1]["ids"]!.AsArray().Select(id => id!.GetValue<string>()).Order());
     }
 
     [Fact]
@@ -425,9 +453,9 @@ public class FindCommandHandlerTests
             {{""Id"":""{Guid.NewGuid()}"",""SubjectId"":""{subjectId}"",""TargetId"":""{target2Id}"",""Name"":""owns""}}
         ]");
 
-        _myceliumMock.Setup(b => b.GetAllThingsAsync()).ReturnsAsync(thingsJson);
+        TheFarEndsAreNamed(thingsJson);
         _myceliumMock.Setup(b => b.GetThingAsync(subjectId)).ReturnsAsync(thingJson);
-        _myceliumMock.Setup(b => b.GetAllRelationshipsAsync()).ReturnsAsync(relationshipsJson);
+        TheThingHolds(relationshipsJson);
 
         await ExecuteHandler($"relationships {subjectId}");
 
@@ -446,7 +474,7 @@ public class FindCommandHandlerTests
         var thingJson = JsonSerializer.Deserialize<JsonElement>($@"{{""Id"":""{thingId}"",""Name"":""Test""}}");
 
         _myceliumMock.Setup(b => b.GetThingAsync(thingId)).ReturnsAsync(thingJson);
-        _myceliumMock.Setup(b => b.GetAllRelationshipsAsync()).ThrowsAsync(new HttpRequestException("Connection failed"));
+        _myceliumMock.Setup(b => b.ReadSelectionAsync(It.IsAny<JsonNode>())).ThrowsAsync(new HttpRequestException("Connection failed"));
 
         await ExecuteHandler($"relationships {thingId}");
 
