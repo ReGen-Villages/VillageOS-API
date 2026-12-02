@@ -1732,6 +1732,7 @@ export const en = {
     noAddress: '—',
     version: 'Version:',
     editions: { lite: 'Lite', pro: 'Pro' },
+    data: { discoveryRunning: 'Discovery is still running. Values appear here as they arrive.' },
     location: {
       none: '—',
       findSentence: "Search for your site's address, or type its coordinates, to locate it on the map.",

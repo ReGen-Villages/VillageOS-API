@@ -1733,6 +1733,7 @@ export const fr: PartialResources = {
     noAddress: '—',
     version: 'Version :',
     editions: { lite: 'Lite', pro: 'Pro' },
+    data: { discoveryRunning: 'La découverte est toujours en cours. Les valeurs apparaissent ici à mesure qu’elles arrivent.' },
     location: {
       none: '—',
       findSentence: 'Recherchez l’adresse de votre terrain, ou saisissez ses coordonnées, pour le situer sur la carte.',

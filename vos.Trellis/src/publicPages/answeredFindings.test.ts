@@ -59,6 +59,7 @@ function answered(over: Partial<FindingsAnswer> = {}): FindingsAnswer {
         InheritedRanges: [],
       } as unknown as FindingsAnswer['ranges'][string],
     },
+    awaitsDiscovery: false,
     ...over,
   };
 }

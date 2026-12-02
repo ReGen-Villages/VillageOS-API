@@ -80,6 +80,13 @@ public sealed class BrokerSnapshot
         return this;
     }
 
+    public BrokerSnapshot InState(Guid id, string state)
+    {
+        var at = _things.FindIndex(thing => thing.Id == id);
+        _things[at] = _things[at] with { States = [.. _things[at].States, state] };
+        return this;
+    }
+
     // A Thing the model no longer holds — a submission cleared once its retention period ran.
     public BrokerSnapshot HoldingOwn(Guid id, string property, object value)
     {

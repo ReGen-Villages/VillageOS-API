@@ -65,7 +65,7 @@ public static class FindingsReader
                 $"the page the role {page.Word} binds carries no '{SpecificationProperty}', so there is "
                 + "nothing to draw. Seed the model from the analysis templates.");
 
-        return new SubmitterDeclarations(specification, Identifier(personal[0]), AddressOf(things, contactId));
+        return new SubmitterDeclarations(specification, Identifier(personal[0]), AddressOf(things, contactId), null);
     }
 
     public static SubscriptionSelector ContactSelector(Guid contactId) => new()

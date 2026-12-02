@@ -1843,6 +1843,7 @@ export const ar: WithArabicPluralForms<Resources> = {
     noAddress: '—',
     version: 'الإصدار:',
     editions: { lite: 'Lite', pro: 'Pro' },
+    data: { discoveryRunning: 'الاستكشاف ما زال جارياً. تظهر القيم هنا فور وصولها.' },
     location: {
       none: '—',
       findSentence: 'ابحث عن عنوان موقعك، أو اكتب إحداثياته، لتحديده على الخريطة.',
