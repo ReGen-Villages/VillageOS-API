@@ -567,7 +567,9 @@ further country's register is one more registration — data, not code.
 registration the role binds first and follows the predicate the `fallsBackTo` role binds from it. A
 search that is refused (one whose provider key is missing, for instance), cannot be reached or finds
 nothing hands the query to the next. Finding nothing in any search is answered as no places; every
-search being unreachable is answered as unavailable.
+search being unreachable is answered as unavailable. A border answered that no elevation is available
+is logged as a warning that says how many elevation lookups the model declares and how many answered
+without a height, so a model declaring none can be told from providers holding no height.
 
 **Plots in view come from every register that covers the view.** Each registration of the kind the
 `plotsInViewLookup` role binds states the closest zoom it answers from (`minimumZoom`) and the most plots

@@ -5,6 +5,7 @@ import type { HistoryStep } from '@tendril-ui/tendril';
 import type { ResolveContext } from '@tendril-ui/tendril';
 
 import { values } from '../../../testBindingValues';
+import { expectASmallPictureOf } from '../../../testSmallPicture';
 
 vi.mock('@tendril-ui/tendril', async (importOriginal) =>
   (await import('../../../testBindingValues')).withAnsweredBindings(importOriginal));
@@ -206,5 +207,11 @@ describe('the stacked range bar', () => {
 
     expect(screen.getAllByRole('img', { name: /Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec/ })).toHaveLength(11);
     expect(screen.queryByRole('img', { name: /Annual/ })).toBeNull();
+  });
+});
+
+describe('RangeBar as a small picture', () => {
+  it('draws its marks with no legend, labels, tooltip or table button', () => {
+    expectASmallPictureOf(<RangeBar widget={widget} context={{} as ResolveContext} />);
   });
 });

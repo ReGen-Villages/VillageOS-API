@@ -171,6 +171,20 @@ public sealed class DeclaredModel
         return this;
     }
 
+    // A seeded Thing keeps a value for a name its archetype declares under that archetype, with no property of its own.
+    public DeclaredModel StatingAsInheritedFrom(string archetype, string name, params (string Property, object Value)[] values)
+    {
+        var id = Id(name);
+        _things.RemoveAll(thing => thing.Id == id);
+        _things.Add(new SnapshotThing(id, name, false, [],
+            new Dictionary<string, InheritedPropertySet>
+            {
+                [Id(archetype).ToString()] = new(archetype, values.ToDictionary(stated => stated.Property, stated => Stated(stated.Value)), null),
+            },
+            [], []));
+        return this;
+    }
+
     public DeclaredModel Without(string name)
     {
         _things.RemoveAll(thing => thing.Name == name);

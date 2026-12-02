@@ -550,6 +550,8 @@ export const ar: WithArabicPluralForms<Resources> = {
     open: "فتح {{title}}",
     allCharts: "كل مخططات {{topic}}",
     backToTopics: "العودة إلى المواضيع",
+    waiting: "في انتظار الأرقام…",
+    failed: "تعذّرت القراءة. اضغط للطلب مجددًا.",
   },
   map: {
     baseLayer: "طبقة الأساس",

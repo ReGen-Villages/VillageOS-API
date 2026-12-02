@@ -503,6 +503,8 @@ export const en = {
     open: 'Open {{title}}',
     allCharts: 'All {{topic}} charts',
     backToTopics: 'Back to the topics',
+    waiting: 'Waiting for its figures…',
+    failed: 'Could not be read. Press to ask again.',
   },
   map: {
     baseLayer: "Base layer",

@@ -47,7 +47,7 @@ const tableButton = () => screen.getByRole('button', { name: 'Table' });
 describe('a chart opened full width', () => {
   it('shows its table in place of the chart on its table button, and the chart again on the next press', () => {
     openTheTopic();
-    fireEvent.click(screen.getByRole('button', { name: 'Open Monthly precipitation' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Monthly precipitation' }));
     expect(chart()).toBeVisible();
     expect(tableButton()).toHaveAttribute('aria-pressed', 'false');
 
@@ -62,16 +62,5 @@ describe('a chart opened full width', () => {
 
     expect(chart()).toBeVisible();
     expect(tableButton()).toHaveAttribute('aria-pressed', 'false');
-  });
-});
-
-describe('a chart in an opened topic\'s list of charts', () => {
-  it('keeps the chart drawn when its table is shown under it', () => {
-    openTheTopic();
-
-    fireEvent.click(tableButton());
-
-    expect(chart()).toBeVisible();
-    expect(tableButton()).toHaveAttribute('aria-pressed', 'true');
   });
 });
