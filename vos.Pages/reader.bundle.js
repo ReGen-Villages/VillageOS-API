@@ -3365,6 +3365,8 @@
         return widget.rows.map((row) => row.value);
       case "table":
         return [widget.rows];
+      case "listDetail":
+        return [widget.rows];
       case "gantt":
         return [widget.rows];
       case "leaderboard":
@@ -3459,6 +3461,7 @@
   var REQUIRED_PARTS = {
     funnel: ["stages"],
     bullet: ["rows"],
+    listDetail: ["label", "detail"],
     verdict: ["rows"],
     working: ["rows"],
     exceptionBar: ["buckets"],
@@ -3784,7 +3787,7 @@
     const wholeMinutes = Math.round(Math.abs(seconds) / 60);
     const hours = Math.floor(wholeMinutes / 60);
     const minutes = wholeMinutes % 60;
-    const sign = seconds < 0 ? "-" : "+";
+    const sign = seconds < 0 && wholeMinutes > 0 ? "-" : "+";
     return minutes === 0 ? `UTC${sign}${hours}` : `UTC${sign}${hours}:${String(minutes).padStart(2, "0")}`;
   }
   var BYTE_UNITS = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];

@@ -21,6 +21,7 @@ export const DEFAULT_SIZE: Record<Widget['type'], { width: number; height: numbe
   funnel: { width: 6, height: 8 },
   bullet: { width: 6, height: 6 },
   table: { width: 6, height: 8 },
+  listDetail: { width: 6, height: 8 },
   gantt: { width: 12, height: 7 },
   leaderboard: { width: 6, height: 7 },
   verdict: { width: 6, height: 5 },
