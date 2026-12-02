@@ -132,7 +132,7 @@ function ChooseOneEntity({ title, label }: { title?: string; label: string }) {
   );
 }
 
-/** The specification is model data, so it can name a kind misspelt or newer than this client, or ask in words
+/** The specification is model data, so it can name a kind misspelt or newer than this client, leave out a part its kind requires, or ask in words
  *  this client cannot answer; the view draws everything else and says what it left out, rather than leaving a
  *  gap an author cannot account for. */
 function UnknownWidget({ reason }: {
