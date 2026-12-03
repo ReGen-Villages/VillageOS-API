@@ -4161,22 +4161,32 @@
     };
   }
   var BOUND_NAMES = ["lowest", "highest", "stepSize"];
-  function declaredBounds(property, holderIds, index) {
+  function boundsDeclaredIn(index) {
+    const declared = /* @__PURE__ */ new Map();
     const namesPropertyOf = index.predicateNameToId.get(NAMES_PROPERTY_OF_PREDICATE);
-    if (!namesPropertyOf) return null;
-    const naming = index.relationshipsByPredicate.get(namesPropertyOf) ?? [];
-    const boundsByKind = /* @__PURE__ */ new Map();
+    if (!namesPropertyOf) return declared;
+    const kindsNamedFor = /* @__PURE__ */ new Map();
+    for (const relationship of index.relationshipsByPredicate.get(namesPropertyOf) ?? []) {
+      kindsNamedFor.set(relationship.SubjectId, [...kindsNamedFor.get(relationship.SubjectId) ?? [], relationship.TargetId]);
+    }
     for (const name of thingsOfArchetypeBoundBy(PROPERTY_NAME_ROLE, index)) {
       const properties = effectiveProperties(name, index);
-      if (properties[NAMED_PROPERTY] !== property) continue;
+      const property = properties[NAMED_PROPERTY];
+      if (typeof property !== "string") continue;
       const bounds = {};
       for (const bound of BOUND_NAMES) {
-        const declared = nullableNumber(properties[bound]);
-        if (declared !== null) bounds[bound] = declared;
+        const stated = nullableNumber(properties[bound]);
+        if (stated !== null) bounds[bound] = stated;
       }
       if (Object.keys(bounds).length === 0) continue;
-      for (const relationship of naming) if (relationship.SubjectId === name.Id) boundsByKind.set(relationship.TargetId, bounds);
+      const byKind = declared.get(property) ?? /* @__PURE__ */ new Map();
+      for (const kindId of kindsNamedFor.get(name.Id) ?? []) byKind.set(kindId, bounds);
+      declared.set(property, byKind);
     }
+    return declared;
+  }
+  function boundsOfTheNearestKind(boundsByKind, holderIds, index) {
+    if (!boundsByKind) return null;
     const seen = /* @__PURE__ */ new Set();
     let level = holderIds;
     while (level.length) {
@@ -4202,9 +4212,9 @@
       return parent !== void 0 && carriesTheName(parent, property, index, seen);
     });
   }
-  function statingOf(thing, property, index) {
+  function statingOf(thing, property, index, declared) {
     const because = effectiveDerivedDefinitions(thing, index)[property] !== void 0 ? "derived" : resolvedWriteKind(thing, property, index) === "ObservationOnly" ? "observationsOnly" : !carriesTheName(thing, property, index) ? "notCarried" : null;
-    const bounds = declaredBounds(property, [thing.Id], index);
+    const bounds = boundsOfTheNearestKind(declared.get(property), [thing.Id], index);
     return {
       canBeStated: because === null,
       ...because !== null ? { cannotBeStatedBecause: because } : {},
@@ -4218,10 +4228,11 @@
     const read = await inputsRead(index, thing, figure, language, ranges);
     const derivedFigures = Object.keys(effectiveDerivedDefinitions(thing, index));
     const values = effectiveProperties(thing, index);
+    const declared = boundsDeclaredIn(index);
     const inputs = read.inputs.map((input) => {
       const memberKind = input.heldByEachMemberOfKind;
       const holder = memberKind === void 0 ? thing : index.byName.get(memberKind);
-      return { ...input, ...holder ? statingOf(holder, input.term, index) : { canBeStated: false, cannotBeStatedBecause: "notCarried" } };
+      return { ...input, ...holder ? statingOf(holder, input.term, index, declared) : { canBeStated: false, cannotBeStatedBecause: "notCarried" } };
     });
     return {
       thing: read.thing,
@@ -4374,7 +4385,7 @@
         thing: { id: thing.Id, name: thing.Name, isKind: index.archetypeIds.has(thing.Id) },
         property,
         ...holdingOf(thing, property, index),
-        ...statingOf(thing, property, index)
+        ...statingOf(thing, property, index, boundsDeclaredIn(index))
       });
     },
     async figuresOfThing(key, thingId, language, host) {
