@@ -44,8 +44,15 @@ public class AThingsInputsAreListedComparedStatedAndResetOnTheTestSeedTests : IC
         var ways = listed.Structured.GetProperty("inputs").EnumerateArray()
             .SelectMany(input => input.GetProperty("toLeave").EnumerateArray()
                 .Where(leaving => leaving.GetProperty("state").GetString() == "WaterShortOfTarget")
-                .Select(leaving => $"{(leaving.GetProperty("direction").GetString() == "raise" ? "more" : "less")} {input.GetProperty("name").GetString()}"));
+                .Select(leaving => $"{(leaving.GetProperty("direction").GetString() == "raise" ? "more" : "less")} {AsThePageNames(input)}"));
         ways.Should().BeEquivalentTo(offered);
+    }
+
+    private static string AsThePageNames(JsonElement input)
+    {
+        if (input.TryGetProperty("name", out var declared) && declared.GetString() is { } name) return name;
+        var term = input.GetProperty("term").GetString()!;
+        return input.TryGetProperty("heldByEachMemberOfKind", out var memberKind) ? $"{term} · {memberKind.GetString()}" : term;
     }
 
     [FactAgainstTheEngine]
