@@ -80,6 +80,30 @@ describe('the link from a Thing to the page that edits its kind', () => {
     expect(linksOf('spring one', things, relationships).map((link) => link.pageId)).toEqual(['SpringLedger']);
   });
 
+  it('is drawn toward a page whose own kind reaches the kind the role binds through is', () => {
+    const [things, relationships] = modelWithOutsideEditors(
+      [thing('Reservoir'), thing('reservoir one'), thing('LedgerPage'), thing('ReservoirLedger', { address: '/reservoirs/{id}' })],
+      [
+        relates('reservoir one', 'is', 'Reservoir'), relates('Reservoir', 'tendedIn', 'ReservoirLedger'),
+        relates('ReservoirLedger', 'is', 'LedgerPage'), relates('LedgerPage', 'is', 'OutsidePage'),
+      ],
+    );
+
+    expect(linksOf('reservoir one', things, relationships).map((link) => link.pageId)).toEqual(['ReservoirLedger']);
+  });
+
+  it('is not drawn toward a Thing whose kinds are each other\'s kind and never reach the kind the role binds', () => {
+    const [things, relationships] = modelWithOutsideEditors(
+      [thing('Reservoir'), thing('reservoir one'), thing('Note'), thing('Memo'), thing('a note', { address: '/notes/{id}' })],
+      [
+        relates('reservoir one', 'is', 'Reservoir'), relates('Reservoir', 'tendedIn', 'a note'),
+        relates('a note', 'is', 'Note'), relates('Note', 'is', 'Memo'), relates('Memo', 'is', 'Note'),
+      ],
+    );
+
+    expect(linksOf('reservoir one', things, relationships)).toEqual([]);
+  });
+
   it('is not drawn in a model that binds neither role', () => {
     const [things, relationships] = modelWithOutsideEditors();
     const unbound = relationships.filter((relationship) => !Object.values(OUTSIDE_EDITOR_ROLE).includes(relationship.SubjectId as never));
