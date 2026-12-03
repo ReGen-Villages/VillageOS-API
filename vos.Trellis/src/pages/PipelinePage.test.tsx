@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, screen, fireEvent, waitFor, within } from '@testing-library/react';
 
 const declaredSubscriptions: unknown[] = [];
 const hearsNothing = () => () => {};
@@ -17,14 +17,13 @@ vi.mock('../api/relationshipApi', () => ({ relationshipApi: { create: vi.fn(), s
 vi.mock('../pipeline/stop', () => ({ stopRun: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('../hooks/useAuthentication', () => ({ useAuthentication: () => ({ role: 'editor' }) }));
 
-import { MemoryRouter } from 'react-router-dom';
 import { useModelStore } from '../stores/modelStore';
 import { ROLE } from '../pipeline/model';
 import { catalystFixture } from '../pipeline/catalysts.test.fixture';
 import { installResizeObserverDouble } from '../testResizeObserver';
 import { PIPELINE_PAGE } from '../pipeline/subscription';
 import { addToSubscription, removeFromSubscription } from '../hooks/useSse';
-import { PipelinePage } from './PipelinePage';
+import { renderPipelinePage } from './pipelinePage.test.fixture';
 
 const SEARCH_THE_OFFERED_KINDS = 'Search every Thing of the kinds the ports offer, not only what they offer';
 
@@ -40,7 +39,7 @@ describe('PipelinePage', () => {
   afterEach(() => restore());
 
   it('opens the first pipeline on arrival, saying its end stands for a system only a tell node wired on to it can tell', async () => {
-    render(<PipelinePage />);
+    renderPipelinePage();
     await waitFor(() => expect(screen.getByRole('button', { name: /Digest/ })).toHaveAttribute('aria-current', 'true'));
     expect(screen.getByRole('textbox', { name: 'Pipeline name' })).toHaveValue('Digest');
     expect(screen.getByText('Reporting office', { selector: 'div' })).toBeInTheDocument();
@@ -49,7 +48,7 @@ describe('PipelinePage', () => {
   });
 
   it('places a follow-on node from a pipeline row, a tell node from a system row and a stop node with its kind’s ports', async () => {
-    render(<PipelinePage />);
+    renderPipelinePage();
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Pipeline name' })).toHaveValue('Digest'));
     const kinds = () => [...document.querySelectorAll('.react-flow__node')].map((node) => node.querySelector('span.font-mono.text-zinc-400')?.textContent);
 
@@ -78,7 +77,7 @@ describe('PipelinePage', () => {
     relate('misdrawn-start', id.standsFor, id.reportingOffice);
     useModelStore.setState({ things, relationships, loaded: true });
 
-    render(<PipelinePage />);
+    renderPipelinePage();
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Pipeline name' })).toHaveValue('Digest'));
     expect(screen.queryByText(/starts nothing/)).toBeNull();
     fireEvent.click(within(screen.getByRole('complementary', { name: 'Pipelines' })).getByRole('button', { name: /Misdrawn/ }));
@@ -106,7 +105,7 @@ describe('PipelinePage', () => {
     }
     useModelStore.setState({ things, relationships, loaded: true });
 
-    render(<MemoryRouter><PipelinePage /></MemoryRouter>);
+    renderPipelinePage();
     const history = await screen.findByRole('combobox', { name: 'Run history' });
 
     fireEvent.change(history, { target: { value: 'by-hand' } });
@@ -133,7 +132,7 @@ describe('PipelinePage', () => {
     relate('held-up', id.has, 'held-up-at-the-end');
     useModelStore.setState({ things, relationships, loaded: true });
 
-    render(<MemoryRouter><PipelinePage /></MemoryRouter>);
+    renderPipelinePage();
     const history = await screen.findByRole('combobox', { name: 'Run history' });
     fireEvent.change(history, { target: { value: 'held-up' } });
 
@@ -159,7 +158,7 @@ describe('PipelinePage', () => {
     relate('in-line', 'of', id.digest);
     useModelStore.setState({ things, relationships, loaded: true });
 
-    render(<MemoryRouter><PipelinePage /></MemoryRouter>);
+    renderPipelinePage();
     fireEvent.change(await screen.findByRole('combobox', { name: 'Run history' }), { target: { value: 'in-line' } });
 
     expect(screen.getByText('Run queued…')).toHaveClass('text-amber-600');
@@ -169,7 +168,7 @@ describe('PipelinePage', () => {
 
   it('saves an Output rule and a choice set in the node inspector, and the wire it already had taken on success', async () => {
     const { id } = catalystFixture();
-    render(<PipelinePage />);
+    renderPipelinePage();
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Pipeline name' })).toHaveValue('Digest'));
     fireEvent.click(within(screen.getByRole('complementary', { name: 'Pipelines' })).getByRole('button', { name: /Readings arrive/ }));
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Pipeline name' })).toHaveValue('Readings arrive'));
@@ -195,14 +194,14 @@ describe('PipelinePage', () => {
   });
 
   it('declares the Things its roles reach, never the whole model', () => {
-    render(<PipelinePage />);
+    renderPipelinePage();
     expect(declaredSubscriptions).toContainEqual(PIPELINE_PAGE);
     expect(declaredSubscriptions).not.toContainEqual({ all: true });
   });
 
   it('saves what a node chose and a Thing its choice compares with, found by searching the offered kinds', async () => {
     const { id } = catalystFixture();
-    render(<PipelinePage />);
+    renderPipelinePage();
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Pipeline name' })).toHaveValue('Digest'));
 
     fireEvent.click(within(screen.getByRole('list', { name: 'Services' })).getByRole('button', { name: /intake/ }));
@@ -231,7 +230,7 @@ describe('PipelinePage', () => {
       relationships: [{ Id: 'stale-is', Name: '', SubjectId: 'stale', PredicateId: id.is, TargetId: id.rhythm, Properties: {} }],
       thingStates: new Map(),
     });
-    render(<PipelinePage />);
+    renderPipelinePage();
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Pipeline name' })).toHaveValue('Digest'));
     fireEvent.click(within(screen.getByRole('list', { name: 'Services' })).getByRole('button', { name: /intake/ }));
     fireEvent.click([...document.querySelectorAll('.react-flow__node')].filter((node) => /intake/.test(node.textContent ?? '')).at(-1)!);
@@ -263,7 +262,7 @@ describe('PipelinePage', () => {
     relate('reads-daily', id.offers, id.daily);
     useModelStore.setState({ things, relationships, loaded: true });
 
-    render(<PipelinePage />);
+    renderPipelinePage();
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Pipeline name' })).toHaveValue('Digest'));
     fireEvent.click([...document.querySelectorAll('.react-flow__node')].find((node) => /Reads daily/.test(node.textContent ?? ''))!);
     expect(screen.getByLabelText('Chosen for cadence')).toHaveValue(id.daily);
@@ -276,7 +275,7 @@ describe('PipelinePage', () => {
   });
 
   it('names a new pipeline from the roster and leaves the canvas empty for it', async () => {
-    render(<PipelinePage />);
+    renderPipelinePage();
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Pipeline name' })).toHaveValue('Digest'));
     const field = screen.getByRole('textbox', { name: 'Name a new pipeline' });
     fireEvent.change(field, { target: { value: 'Night watch' } });
@@ -292,7 +291,7 @@ describe('PipelinePage', () => {
       fireEvent.click(within(screen.getByRole('list', { name: 'Services' })).getByRole('button', { name: /intake/ }));
 
     async function openReadingsArrive() {
-      render(<MemoryRouter><PipelinePage /></MemoryRouter>);
+      renderPipelinePage();
       await waitFor(() => expect(screen.getByRole('textbox', { name: 'Pipeline name' })).toHaveValue('Digest'));
       fireEvent.click(within(screen.getByRole('complementary', { name: 'Pipelines' })).getByRole('button', { name: /Readings arrive/ }));
       await waitFor(() => expect(screen.getByRole('textbox', { name: 'Pipeline name' })).toHaveValue('Readings arrive'));
@@ -496,7 +495,7 @@ describe('PipelinePage', () => {
 
     it('says there are no services when the model holds no connection', () => {
       useModelStore.setState({ things: [], relationships: [], loaded: true });
-      render(<MemoryRouter><PipelinePage /></MemoryRouter>);
+      renderPipelinePage();
       expect(screen.getByText('No services available')).toBeInTheDocument();
     });
 
@@ -515,7 +514,7 @@ describe('PipelinePage', () => {
       relate('held-up', id.is, 'run-kind');
       relate('held-up', 'of', id.digest);
       useModelStore.setState({ things, relationships, loaded: true });
-      render(<MemoryRouter><PipelinePage /></MemoryRouter>);
+      renderPipelinePage();
       fireEvent.change(await screen.findByRole('combobox', { name: 'Run history' }), { target: { value: 'held-up' } });
 
       vi.mocked(stopRun).mockRejectedValueOnce(new Error('The run had already ended'));
@@ -526,6 +525,165 @@ describe('PipelinePage', () => {
       vi.mocked(stopRun).mockRejectedValueOnce('refused');
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
       await waitFor(() => expect(screen.getByText('Cancel failed.')).toBeInTheDocument());
+    });
+  });
+
+  describe('the address', () => {
+    const nameShown = () => screen.getByRole('textbox', { name: 'Pipeline name' });
+    const canvasNodes = () => [...document.querySelectorAll('.react-flow__node')];
+    const openFromTheList = (name: RegExp) =>
+      fireEvent.click(within(screen.getByRole('complementary', { name: 'Pipelines' })).getByRole('button', { name }));
+    const NOT_FOUND = 'No pipeline was found at this address.';
+    let asked: ReturnType<typeof vi.spyOn>;
+    beforeEach(() => { asked = vi.spyOn(window, 'confirm').mockReturnValue(true); });
+    afterEach(() => asked.mockRestore());
+
+    it('opens the pipeline it names, not the first in name order', async () => {
+      const { id } = catalystFixture();
+      const page = renderPipelinePage(`/pipelines/${id.refill}`);
+      await waitFor(() => expect(nameShown()).toHaveValue('Refill'));
+      expect(page.address()).toBe(`/pipelines/${id.refill}`);
+      expect(screen.queryByText(NOT_FOUND)).toBeNull();
+    });
+
+    it.each([
+      ['an identifier the model does not hold', () => 'held-by-nothing'],
+      ['a Thing that is not a pipeline', () => catalystFixture().id.reportingOffice],
+    ])('shows an empty canvas and says the pipeline was not found for %s', async (_, identifier) => {
+      const page = renderPipelinePage(`/pipelines/${identifier()}`);
+      await waitFor(() => expect(screen.getByText(NOT_FOUND)).toBeInTheDocument());
+      expect(canvasNodes()).toHaveLength(0);
+      expect(nameShown()).toHaveValue('New Pipeline');
+      expect(page.address()).toBe(`/pipelines/${identifier()}`);
+    });
+
+    it('judges the address only once the model has loaded', async () => {
+      const { id } = catalystFixture();
+      useModelStore.setState({ loaded: false });
+      renderPipelinePage(`/pipelines/${id.refill}`);
+      expect(screen.queryByText(NOT_FOUND)).toBeNull();
+      expect(nameShown()).toHaveValue('New Pipeline');
+
+      act(() => useModelStore.setState({ loaded: true }));
+      await waitFor(() => expect(nameShown()).toHaveValue('Refill'));
+    });
+
+    it('takes the address of the first pipeline when none is named, in place of the bare one', async () => {
+      const { id } = catalystFixture();
+      const page = renderPipelinePage('/pipelines');
+      await waitFor(() => expect(page.address()).toBe(`/pipelines/${id.digest}`));
+      expect(nameShown()).toHaveValue('Digest');
+
+      page.goBack();
+      expect(page.address()).toBe(`/pipelines/${id.digest}`);
+    });
+
+    it('follows a pipeline opened from the list, and Back returns to the one before', async () => {
+      const { id } = catalystFixture();
+      const page = renderPipelinePage(`/pipelines/${id.digest}`);
+      await waitFor(() => expect(nameShown()).toHaveValue('Digest'));
+
+      openFromTheList(/Refill/);
+      await waitFor(() => expect(nameShown()).toHaveValue('Refill'));
+      expect(page.address()).toBe(`/pipelines/${id.refill}`);
+
+      page.goBack();
+      await waitFor(() => expect(nameShown()).toHaveValue('Digest'));
+      expect(page.address()).toBe(`/pipelines/${id.digest}`);
+    });
+
+    it('shows the bare address for a new pipeline, and its identifier once it is first saved', async () => {
+      const { id } = catalystFixture();
+      const page = renderPipelinePage(`/pipelines/${id.digest}`);
+      await waitFor(() => expect(nameShown()).toHaveValue('Digest'));
+
+      fireEvent.click(screen.getByRole('button', { name: 'New' }));
+      await waitFor(() => expect(page.address()).toBe('/pipelines'));
+      expect(canvasNodes()).toHaveLength(0);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Place a stop node' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(page.address()).toMatch(/^\/pipelines\/[0-9a-f-]{36}$/));
+      expect(canvasNodes()).toHaveLength(1);
+      expect(screen.queryByText(NOT_FOUND)).toBeNull();
+
+      page.goBack();
+      await waitFor(() => expect(nameShown()).toHaveValue('Digest'));
+    });
+
+    describe('with unsaved drawing', () => {
+      async function drawOnDigest() {
+        const { id } = catalystFixture();
+        const page = renderPipelinePage(`/pipelines/${id.digest}`);
+        await waitFor(() => expect(nameShown()).toHaveValue('Digest'));
+        const before = canvasNodes().length;
+        fireEvent.click(screen.getByRole('button', { name: 'Place a stop node' }));
+        await waitFor(() => expect(canvasNodes()).toHaveLength(before + 1));
+        return { id, page, drawn: before + 1 };
+      }
+
+      it('asks before another pipeline is opened from the list, and keeps the drawing and the address when declined', async () => {
+        const { id, page, drawn } = await drawOnDigest();
+        asked.mockReturnValue(false);
+
+        openFromTheList(/Refill/);
+
+        expect(asked).toHaveBeenCalledWith('Discard the unsaved changes to this pipeline?');
+        expect(nameShown()).toHaveValue('Digest');
+        expect(canvasNodes()).toHaveLength(drawn);
+        expect(page.address()).toBe(`/pipelines/${id.digest}`);
+      });
+
+      it('opens the other pipeline when the person accepts, asking once', async () => {
+        const { id, page } = await drawOnDigest();
+
+        openFromTheList(/Refill/);
+
+        await waitFor(() => expect(nameShown()).toHaveValue('Refill'));
+        expect(asked).toHaveBeenCalledTimes(1);
+        expect(page.address()).toBe(`/pipelines/${id.refill}`);
+      });
+
+      it('asks before New empties the canvas', async () => {
+        const { id, page, drawn } = await drawOnDigest();
+        asked.mockReturnValue(false);
+
+        fireEvent.click(screen.getByRole('button', { name: 'New' }));
+
+        expect(asked).toHaveBeenCalledTimes(1);
+        expect(canvasNodes()).toHaveLength(drawn);
+        expect(page.address()).toBe(`/pipelines/${id.digest}`);
+      });
+
+      it('asks when Back names another pipeline, and returns to the drawn one when declined', async () => {
+        const { id } = catalystFixture();
+        const page = renderPipelinePage(`/pipelines/${id.digest}`);
+        await waitFor(() => expect(nameShown()).toHaveValue('Digest'));
+        openFromTheList(/Refill/);
+        await waitFor(() => expect(nameShown()).toHaveValue('Refill'));
+        const before = canvasNodes().length;
+        fireEvent.click(screen.getByRole('button', { name: 'Place a stop node' }));
+        await waitFor(() => expect(canvasNodes()).toHaveLength(before + 1));
+        asked.mockReturnValue(false);
+
+        page.goBack();
+
+        await waitFor(() => expect(page.address()).toBe(`/pipelines/${id.refill}`));
+        expect(asked).toHaveBeenCalledTimes(1);
+        expect(nameShown()).toHaveValue('Refill');
+        expect(canvasNodes()).toHaveLength(before + 1);
+      });
+    });
+
+    it('asks nothing when nothing is unsaved', async () => {
+      const { id } = catalystFixture();
+      renderPipelinePage(`/pipelines/${id.digest}`);
+      await waitFor(() => expect(nameShown()).toHaveValue('Digest'));
+
+      openFromTheList(/Refill/);
+
+      await waitFor(() => expect(nameShown()).toHaveValue('Refill'));
+      expect(asked).not.toHaveBeenCalled();
     });
   });
 });
