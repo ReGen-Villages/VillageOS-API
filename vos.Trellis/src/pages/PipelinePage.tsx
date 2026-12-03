@@ -80,7 +80,8 @@ export function PipelinePage() {
 
   const { pipelineId: addressedPipelineId } = useParams();
   const navigate = useNavigate();
-  const [addressedPipelineNotFound, setAddressedPipelineNotFound] = useState(false);
+  const addressedPipelineNotFound = loaded && addressedPipelineId !== undefined && editingPipelineId === null
+    && !model.isOf(addressedPipelineId, ROLE.Pipeline);
   // Set before each change of address the page makes itself, so only an address the person changed is judged.
   const onCanvas = useRef<{ pipelineId: string | undefined } | null>(null);
   const { dirty } = drawing;
@@ -92,7 +93,6 @@ export function PipelinePage() {
   const putOnCanvas = useCallback((pipelineId: string | undefined, newName?: string) => {
     const held = pipelineId !== undefined && load(pipelineId);
     if (!held) startNew(newName);
-    setAddressedPipelineNotFound(pipelineId !== undefined && !held);
     forgetRun();
     clearSelection();
     onCanvas.current = { pipelineId };
@@ -113,7 +113,6 @@ export function PipelinePage() {
     const savedPipelineId = await save();
     if (!savedPipelineId) return;
     forgetRun();
-    setAddressedPipelineNotFound(false);
     if (savedPipelineId !== addressedPipelineId) showAddressOf(savedPipelineId, { replace: true });
   }, [save, forgetRun, addressedPipelineId, showAddressOf]);
 
