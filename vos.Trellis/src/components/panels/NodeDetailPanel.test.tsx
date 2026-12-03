@@ -4,6 +4,7 @@ import type { VosRelationship, VosThing } from '@tendril-ui/tendril';
 import { NodeDetailPanel } from './NodeDetailPanel';
 import { thingApi } from '../../api/thingApi';
 import { useModelStore } from '../../stores/modelStore';
+import { modelWithOutsideEditors } from '../../api/outsideEditors.test.fixture';
 
 vi.mock('../../api/thingApi', () => ({
   thingApi: { getEffectiveProperties: vi.fn(), setProperty: vi.fn(), addProperty: vi.fn() },
@@ -54,6 +55,28 @@ async function editingProperties() {
   fireEvent.click(editToggle);
   await screen.findByLabelText('statedArea');
 }
+
+describe('the side panel of a Thing', () => {
+  const open = (thing: VosThing, things: VosThing[]) => render(
+    <NodeDetailPanel thing={thing} relationships={[]} allThings={new Map(things.map((held) => [held.Id, held]))}
+      onClose={vi.fn()} onSelectNode={vi.fn()} onDeleteProperty={vi.fn()} />,
+  );
+
+  it('links a Thing to the page that edits its kind', () => {
+    const [things, relationships] = modelWithOutsideEditors();
+    useModelStore.setState({ things, relationships });
+
+    open(things.find((held) => held.Id === 'spring one')!, things);
+
+    expect(screen.getByRole('link', { name: 'Open in Spring ledger' })).toHaveAttribute('href', '/springs/spring%20one');
+  });
+
+  it('draws no link for a Thing whose kind relates to no page', () => {
+    open(willowBend, [isPredicate, site, willowBend]);
+
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+});
 
 describe('the properties tab of a Thing, while editing', () => {
   it('offers no control to change an own value taken from readings only', async () => {
