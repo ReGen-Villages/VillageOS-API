@@ -1581,10 +1581,9 @@ public class MyceliumClientTests
             };
         });
 
-        var written = await client.WriteFactAsync(thingId, "has space", 0.25);
+        var sequenceNumber = await client.WriteFactAsync(thingId, "has space", 0.25);
 
-        written.SequenceNumber.Should().Be(4812);
-        written.Value.GetDouble().Should().Be(0.25);
+        sequenceNumber.Should().Be(4812);
         JsonDocument.Parse(sent!).RootElement.GetProperty("Value").GetDouble().Should().Be(0.25);
     }
 

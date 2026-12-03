@@ -60,7 +60,7 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
             composed["thing"] = asked.Named;
             return await WrittenOnceAgreedAsync(
                 asked, composed, $"state {Quoted(input)} as {value.GetRawText()} on Thing {asked.ThingId}",
-                async () => (await asked.Mycelium.WriteFactAsync(asked.ThingId, input, value)).SequenceNumber);
+                () => asked.Mycelium.WriteFactAsync(asked.ThingId, input, value));
         });
 
     [McpServerTool(Name = "set_shared_input", Title = "State an input on a kind", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = false)]
@@ -93,7 +93,7 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
             composed["thingsTakingTheValue"] = await ThingsTakingTheValueAsync(asked);
             return await WrittenOnceAgreedAsync(
                 asked, composed, $"state {Quoted(input)} as {value.GetRawText()} on the kind {asked.ThingId}, for every Thing that inherits it",
-                async () => (await asked.Mycelium.WriteFactAsync(asked.ThingId, input, value)).SequenceNumber);
+                () => asked.Mycelium.WriteFactAsync(asked.ThingId, input, value));
         });
 
     [McpServerTool(Name = "reset_input", Title = "Remove a Thing's own value for an input", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = false)]
