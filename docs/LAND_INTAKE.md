@@ -553,7 +553,9 @@ about the site — see [§8](#hazards).
 asks a country's land register for the legal parcel enclosing a clicked point — the French national
 cadastre is the one the seed registers — and `place-search` turns what somebody typed into positions.
 `plots-in-view` asks a register for the plots inside the map in view, and `border-elevation` answers a
-finished border's height at the centre of its box and its lowest and highest point.
+finished border's height at the centre of its box and its lowest and highest point. A border's body is
+read under the cap a submission's body has, so the largest border a submission may hold is answered; the
+other three bodies are read under the verification cap.
 All are called through the same fetching service, and none carries a `responseTransform`: no
 Thing exists to ingest onto at that point, so each carries its reshape under `lookupTransform` and
 the intake service applies it to the raw body. Where a register applies is a pair of latitude and longitude bounds on the
@@ -565,7 +567,9 @@ further country's register is one more registration — data, not code.
 registration the role binds first and follows the predicate the `fallsBackTo` role binds from it. A
 search that is refused (one whose provider key is missing, for instance), cannot be reached or finds
 nothing hands the query to the next. Finding nothing in any search is answered as no places; every
-search being unreachable is answered as unavailable.
+search being unreachable is answered as unavailable. A border answered that no elevation is available
+is logged as a warning that says how many elevation lookups the model declares and how many answered
+without a height, so a model declaring none can be told from providers holding no height.
 
 **Plots in view come from every register that covers the view.** Each registration of the kind the
 `plotsInViewLookup` role binds states the closest zoom it answers from (`minimumZoom`) and the most plots

@@ -26,12 +26,14 @@ public sealed class EndpointBodyReader : MyceliumClientBase, IEndpointBodyReader
     public async Task<string?> ReadAsync(
         string endpointName,
         IReadOnlyDictionary<string, string> addressParameters,
+        TimeSpan? answerWithin,
         CancellationToken cancellationToken)
     {
         // Mycelium's limit on the passed-on request ends a call to a provider that goes quiet. This bound is
         // the backstop for a broker that does not answer at all.
         using var bounded = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        bounded.CancelAfter(_timeout);
+        var within = answerWithin is { } left && left < _timeout ? left : _timeout;
+        bounded.CancelAfter(within);
 
         try
         {
@@ -51,7 +53,7 @@ public sealed class EndpointBodyReader : MyceliumClientBase, IEndpointBodyReader
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             Logger.LogWarning("Reading {Endpoint} through {Subdomain} was not answered within {Seconds} seconds",
-                endpointName, _fetcherSubdomain, _timeout.TotalSeconds);
+                endpointName, _fetcherSubdomain, within.TotalSeconds);
             return null;
         }
         catch (Exception exception)

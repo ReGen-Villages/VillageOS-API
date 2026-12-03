@@ -61,7 +61,7 @@ function formatUtcOffset(seconds: number): string {
   const wholeMinutes = Math.round(Math.abs(seconds) / 60);
   const hours = Math.floor(wholeMinutes / 60);
   const minutes = wholeMinutes % 60;
-  const sign = seconds < 0 ? '-' : '+';
+  const sign = seconds < 0 && wholeMinutes > 0 ? '-' : '+';
   return minutes === 0 ? `UTC${sign}${hours}` : `UTC${sign}${hours}:${String(minutes).padStart(2, '0')}`;
 }
 

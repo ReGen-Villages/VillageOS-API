@@ -2619,6 +2619,11 @@ names, an imported one reads the intake's own measure, and a plot reads the regi
 elevation is looked up for each finished border. **Confirm site** posts the submission, with the
 email as the contact's name, since the sign-in asks for none, and the site named after the parcel,
 else the plot pressed, else the address, else the project, and keeps an imported file as a document of the submission.
+**Data** opens in Pro once the site is confirmed and is not built in Lite. It reads the page bound to
+the Pro Data page role once, under the ticket the study holds, which every step renews from each
+answer and hands to the next. It draws the page's title, the section marked `facts` as one row of
+figures, then the themed sections as cards with a strip under them (chapter 94). A refusal is shown
+in the service's words in place of the page.
 Every request after sign-in carries the ticket, renewed from each answer, so the page is counted
 against the signed-in budget. A test reads the build's pages from `vite.public.config.ts` and walks every
 import of every script they load, and fails if one leads to the server client, the signed-in state,
@@ -2875,6 +2880,12 @@ CSV** control beside its footnote, writing the rows as shown — the drawn colum
 labels first, numbers as numbers, in the current sort and under the current search — to a file
 named after the table. Every section column and every card declares a minimum width of zero, so a
 wide table scrolls inside its card rather than pushing the page off the screen.
+
+**A list with detail.** A `listDetail` draws the rows of its `rows` binding as a list of buttons, each
+worded by the cell its `label` names and carrying the cell its `badge` names in the colours of a table's
+badge column. The first row is chosen when the widget is drawn; the chosen row's `detail` fields are
+drawn beside the list, each described and formatted as a table column is, and a field whose cell is
+absent is left out. A field written without a `label` is drawn as its value alone. A `listDetail` written without `label` or `detail` draws the card naming the part.
 
 ### 90. How a binding reads a value
 A binding says where a widget's value comes from. Every binding reads **effective properties** —
@@ -3157,15 +3168,32 @@ is still submitted by its name.
 ### 94. Tiles, and what a page is sent
 A section may name a **theme** the model declares — a Thing under the archetype the `theme` role binds,
 carrying `colour`, `icon`, `order` and `wording` — and a page that draws themes then draws the section
-as a tile, named by the section's own title where the page gives one, then by the theme's words in the
-page language, then by the theme's name: its kpi widgets as the summary shown while the tile is hovered or focused, every other widget
-as the gallery a click opens, and a muted *not assessed* tile for a section with no widgets. A
+as a card in the theme's colour, named by the section's own title where the page gives one, then by the theme's words in the
+page language, then by the theme's name. A click opens every widget of the section, its kpi widgets
+among them; a card over a section with no widgets is not a button. A
 section carrying `facts: true` marks its kpi widgets as facts about the page's subject rather than a
-topic; no page of this build draws such a section apart from the others, so it renders as a list
-section. A section may also carry a `card`: a `reading` binding with its `format` and `unit`, a
+topic; the site study's Data step draws them as one row under the page title, each with its title and
+its value in its format and unit. A section may also carry a `card`: a `reading` binding with its `format` and `unit`, a
 `detail` (a `wordingKey` naming a sentence in the description's `translations`, and the `figures` the
 sentence names, each a `key`, a `value` binding and a `format`), and a `tick`, a `verdict` binding.
-The page asks the platform for every binding a card holds; no page of this build draws a card yet.
+The page asks the platform for every binding a card holds. The card shows the theme's icon beside its
+name, the reading with its unit, and the detail sentence with each figure in place of its `{key}`, the
+unit and the sentence worded through the description's `translations`. A reading with no answer reads
+*not assessed*, with no detail line, as does a section with no card and no widgets; a detail line with
+any figure unanswered is left out whole. The card is ticked, in the verdict's own words, when the
+`tick` verdict holds a state, whether or not the reading has an answer. Under the cards a strip holds
+one entry per theme in the themes' order (a dot in the theme's colour, the name and the reading, or
+*not assessed*), and is not drawn while a section or one of its widgets is open. An opened section is
+headed by its name and the card's reading as the card showed it. A widget opened full width keeps that
+heading, offers the way back to the section by its name and the way back to the cards, and lists the
+page's facts beside the heading; the row of facts is drawn over the cards and over an opened section. Escape steps back from
+a widget to its section and from a section to the cards. A chart opened full width shows its table in
+place of the chart on its **Table** button and the chart again on the next press; everywhere else the
+table opens under the chart. An opened section offers each chart as a tile: the chart's small picture
+(its marks, with no legend, axis labels, tooltip or table), its title and the window its question
+covers, in words. Pressing a tile opens the chart full width. A tile whose answers have not arrived
+says it is waiting; one whose question failed says so, and pressing it asks the chart's questions again
+instead of opening it. A widget that is not a chart is drawn in full with its own button to open it.
 A `format` may be `latitude` or `longitude`, which read signed degrees as "25.13° N" and "55.34° E",
 or `utcOffset`, which reads a number of seconds as "UTC+5:30". The signed-in pages draw no tiles, so a description naming a theme renders
 there as a list of sections. The themes reach the public pages through the intake service's form

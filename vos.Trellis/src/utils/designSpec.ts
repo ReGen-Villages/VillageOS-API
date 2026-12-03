@@ -43,6 +43,7 @@ export function emptyWidget(kind: Widget['type'], title: string): Widget {
     case 'funnel': return { type: 'funnel', title, stages: [] };
     case 'bullet': return { type: 'bullet', title, rows: [] };
     case 'table': return { type: 'table', title, columns: [], rows: UNBOUND };
+    case 'listDetail': return { type: 'listDetail', title, rows: UNBOUND, label: { key: '' }, detail: [] };
     case 'gantt': return { type: 'gantt', title, rows: UNBOUND };
     case 'leaderboard': return { type: 'leaderboard', title, entities: UNBOUND, metrics: [] };
     case 'verdict': return { type: 'verdict', title, rows: [] };
@@ -75,6 +76,7 @@ export function unboundSlots(widget: Widget): string[] {
     case 'heatmap':
       return widget.value ? [] : ['value'];
     case 'table':
+    case 'listDetail':
     case 'gantt':
     case 'action':
     case 'depthProfile':

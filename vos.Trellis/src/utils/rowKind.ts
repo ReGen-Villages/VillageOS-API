@@ -5,6 +5,7 @@ import type { Binding, Widget } from '@tendril-ui/tendril';
 export function rowsBindingOf(widget: Widget): Binding | undefined {
   switch (widget.type) {
     case 'table':
+    case 'listDetail':
     case 'gantt':
     case 'action':
       return widget.rows;

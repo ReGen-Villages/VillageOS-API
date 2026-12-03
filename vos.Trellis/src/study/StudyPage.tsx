@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { DataPage } from './DataPage';
 import { LocationPage } from './LocationPage';
 import type { LocationSite } from './locationSite';
 import { SignIn, type StudySession } from './SignIn';
@@ -13,12 +14,13 @@ export function StudyPage() {
 function StudyFrame({ session }: { session: StudySession }) {
   const { t } = useTranslation();
   const [edition, setEdition] = useState<Edition>(() => editionChosen(localStorage));
-  // Location is the one step with a page so far.
-  const current: StudyStep = 'location';
+  const ticket = useRef(session.ticket);
+  const [opened, setOpened] = useState<StudyStep>('location');
   const [site, setSite] = useState<LocationSite | null>(null);
   const [confirmedSubmission, setConfirmedSubmission] = useState<string | null>(null);
   const locationConfirmed = confirmedSubmission !== null;
   const [locationNeeded, setLocationNeeded] = useState(false);
+  const current = canOpen(opened, locationConfirmed, edition) === true ? opened : 'location';
 
   function siteChanged(changed: LocationSite) {
     setSite(changed);
@@ -34,7 +36,9 @@ function StudyFrame({ session }: { session: StudySession }) {
   }
 
   function open(step: StudyStep) {
-    setLocationNeeded(canOpen(step, locationConfirmed) === 'locationNeeded');
+    const answer = canOpen(step, locationConfirmed, edition);
+    setLocationNeeded(answer === 'locationNeeded');
+    if (answer === true) setOpened(step);
   }
 
   return (
@@ -51,12 +55,17 @@ function StudyFrame({ session }: { session: StudySession }) {
             {t('study.locationNeeded')}
           </p>
         )}
-        <LocationPage
-          session={session}
-          site={site}
-          onSiteChange={siteChanged}
-          onConfirmed={setConfirmedSubmission}
-        />
+        {current === 'data' && confirmedSubmission !== null ? (
+          <DataPage session={session} submissionId={confirmedSubmission} ticket={ticket} />
+        ) : (
+          <LocationPage
+            session={session}
+            ticket={ticket}
+            site={site}
+            onSiteChange={siteChanged}
+            onConfirmed={setConfirmedSubmission}
+          />
+        )}
       </main>
 
       <footer className="flex flex-wrap items-center justify-between gap-4 border-t border-zinc-200 px-6 py-3 dark:border-zinc-800">
@@ -68,7 +77,7 @@ function StudyFrame({ session }: { session: StudySession }) {
                   type="button"
                   onClick={() => open(step)}
                   aria-current={step === current ? 'step' : undefined}
-                  title={canOpen(step, true) === 'notBuilt' ? t('study.comingSoon') : undefined}
+                  title={canOpen(step, true, edition) === 'notBuilt' ? t('study.comingSoon') : undefined}
                   className={`rounded-md px-3 py-1 text-sm ${step === current ? 'bg-zinc-800 text-white' : 'text-zinc-400'}`}
                 >
                   {t(`study.steps.${step}`)}
@@ -79,7 +88,8 @@ function StudyFrame({ session }: { session: StudySession }) {
         </nav>
         <button
           type="button"
-          disabled={next === undefined || canOpen(next, locationConfirmed) !== true}
+          disabled={next === undefined || canOpen(next, locationConfirmed, edition) !== true}
+          onClick={() => next !== undefined && open(next)}
           title={t('study.completeThisStep')}
           className="rounded-md bg-zinc-800 px-4 py-1 text-sm text-white disabled:opacity-40"
         >

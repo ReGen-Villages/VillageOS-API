@@ -1312,7 +1312,9 @@ its first answer, so a restart that caught the call may make it again (§16.3).
   chooses `fail` (any item fails → the node fails, and its failed items take its fail wires) or
   `continue` (failed items take the fail wires, and are dropped where there are none → node `partial`).
   The node property `itemsAtOnce` is the most of its items called at once. It is a whole number of at
-  least 1, and a box with none uses the orchestrator's own limit. It never raises that limit. A
+  least 1, and a box with none uses the orchestrator's own limit. It never raises that limit. An item
+  that waits to be tried again gives its place up for the pause and takes a place again before its
+  next attempt, so a pause holds up no other item. A
   pipeline's own `runsAtOnce`, a whole number of at least 1, is the most of its runs that go at once;
   a pipeline with none has no limit, and any other value refuses the drawing. A fresh start past the
   limit, a run started again included, is recorded queued with its `queueNumber` and begins in its

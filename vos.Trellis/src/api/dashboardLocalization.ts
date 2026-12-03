@@ -25,12 +25,12 @@ import type {
   KpiWidget,
   LeaderboardWidget,
   LineSeriesWidget,
+  ListDetailWidget,
   ColumnsWidget,
   RangeBarWidget,
   RelationSpecification,
   SmallMultiplesWidget,
   StackedSharesWidget,
-  TableColumn,
   TableWidget,
   VerdictWidget,
   WorkingWidget,
@@ -60,7 +60,7 @@ export function makeSpecificationTranslator(specification: DashboardSpecificatio
   }) as SpecificationTranslator;
 }
 
-function localizeColumns(columns: TableColumn[] | undefined, tr: SpecificationTranslator): TableColumn[] | undefined {
+function localizeColumns<Column extends { label?: string }>(columns: Column[] | undefined, tr: SpecificationTranslator): Column[] | undefined {
   return columns?.map((column) => ({ ...column, label: tr(column.label) }));
 }
 
@@ -129,6 +129,15 @@ function localizeWidget(widget: Widget, tr: SpecificationTranslator): Widget {
         title: tr(widget.title),
         hint: tr(widget.hint),
         columns: localizeColumns(widget.columns, tr) ?? widget.columns,
+      };
+      return w;
+    }
+    case 'listDetail': {
+      const w: ListDetailWidget = {
+        ...widget,
+        title: tr(widget.title),
+        hint: tr(widget.hint),
+        detail: localizeColumns(widget.detail, tr) ?? widget.detail,
       };
       return w;
     }
