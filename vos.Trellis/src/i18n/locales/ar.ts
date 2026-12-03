@@ -1455,6 +1455,8 @@ export const ar: WithArabicPluralForms<Resources> = {
     openRequest: "الطلب",
     openRequestTitle: "فتح الطلب الذي بدأ منه هذا التشغيل",
     unsavedChanges: "تغييرات غير محفوظة",
+    discardUnsavedChanges: "هل تريد تجاهل التغييرات غير المحفوظة في خط المعالجة هذا؟",
+    addressedPipelineNotFound: "لم يُعثر على خط معالجة في هذا العنوان.",
     saved: "محفوظ",
     parameters: "المعاملات",
     closeInspector: "إغلاق المفتّش",

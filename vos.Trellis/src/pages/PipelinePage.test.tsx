@@ -602,6 +602,7 @@ describe('PipelinePage', () => {
       expect(canvasNodes()).toHaveLength(0);
 
       fireEvent.click(screen.getByRole('button', { name: 'Place a stop node' }));
+      await waitFor(() => expect(canvasNodes()).toHaveLength(1));
       fireEvent.click(screen.getByRole('button', { name: 'Save' }));
       await waitFor(() => expect(page.address()).toMatch(/^\/pipelines\/[0-9a-f-]{36}$/));
       expect(canvasNodes()).toHaveLength(1);
