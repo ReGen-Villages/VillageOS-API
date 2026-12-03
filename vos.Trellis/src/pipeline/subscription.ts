@@ -1,4 +1,5 @@
 import { NAVIGATION_AND_SETTINGS } from '../api/dashboardSubscription';
+import { OUTSIDE_EDITOR_ROLE } from '../api/outsideEditors';
 import type { SubscriptionSelector } from '../types/subscription';
 import { ROLE } from './model';
 
@@ -20,10 +21,11 @@ export const FOLLOWED_ONE_STEP = [ROLE.StandsFor, ROLE.Choice, ROLE.ComparesWith
 const EVERY_ROLE = Object.values(ROLE);
 
 export const PIPELINE_PAGE: SubscriptionSelector = {
-  ids: [...NAVIGATION_AND_SETTINGS.ids!, ...EVERY_ROLE],
-  boundTypes: [...NAVIGATION_AND_SETTINGS.boundTypes!, ...KINDS_READ],
+  ids: [...NAVIGATION_AND_SETTINGS.ids!, ...EVERY_ROLE, OUTSIDE_EDITOR_ROLE.Page, OUTSIDE_EDITOR_ROLE.EditedIn],
+  boundTypes: [...NAVIGATION_AND_SETTINGS.boundTypes!, ...KINDS_READ, OUTSIDE_EDITOR_ROLE.Page],
   boundArchetypes: [
     ...NAVIGATION_AND_SETTINGS.boundArchetypes!,
+    OUTSIDE_EDITOR_ROLE.EditedIn,
     ...EVERY_ROLE.filter((role) => !(KINDS_READ as readonly string[]).includes(role)),
   ],
   names: [...NAVIGATION_AND_SETTINGS.names!, 'has', 'of'],

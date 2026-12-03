@@ -127,6 +127,7 @@ export const en = {
     showMore_one: "Show more ({{count}} remaining)",
     showMore_other: "Show more ({{count}} remaining)",
     showingFirst: "showing first {{count}}",
+    openIn: "Open in {{page}}",
   },
   dashboard: {
     engines: {

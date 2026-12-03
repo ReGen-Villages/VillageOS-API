@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ReactFlow, Background, Controls, type NodeTypes } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { useModelStore } from '../stores/modelStore';
+import { outsideEditorLinks } from '../api/outsideEditors';
 import { useThemeStore } from '../stores/themeStore';
 import { useSubscription } from '../hooks/useSse';
 import { usePipelineDrawing } from '../hooks/usePipelineDrawing';
@@ -167,6 +168,7 @@ export function PipelinePage() {
               waitChoices={waitChoices}
               onSetWait={drawing.setWait}
               relateChoices={relateChoices}
+              outsideEditorLinksOf={(thingId) => outsideEditorLinks(thingId, model, i18n.language)}
               onClose={selection.closeNodeInspector}
             />
           )}

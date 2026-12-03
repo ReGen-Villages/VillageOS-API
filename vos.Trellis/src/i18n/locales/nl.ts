@@ -134,6 +134,7 @@ export const nl: PartialResources = {
     showMore_one: "Meer tonen (nog {{count}})",
     showMore_other: "Meer tonen (nog {{count}})",
     showingFirst: "eerste {{count}} getoond",
+    openIn: "Openen in {{page}}",
   },
   dashboard: {
     engines: {
