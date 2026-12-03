@@ -145,9 +145,17 @@ class WhatTheSeedHoldsTests(unittest.TestCase):
         for word in ("page", "displaySettings", "propertyName", "connection", "service", "trigger", "httpTrigger",
                      "graphTrigger", "stateTrigger", "stateWatch", "range", "judgedThing", "callRecord",
                      "notifiedConnection", "completesWhen", "callCompletion", "whenTheServiceAnswers",
-                     "configuration", "operation", "predicate"):
+                     "configuration", "operation", "predicate", "assistantSettings"):
             with self.subTest(word):
                 self.assertEqual(1, len(self.seed.bound_by(word)))
+
+    def test_the_assistant_settings_state_the_most_steps_of_a_walk_under_a_kind_of_their_own(self):
+        (settings,) = self.seed.bound_by("assistantSettings")
+        (kind,) = self.seed.reached(settings["Id"], "is")
+        self.assertEqual("vos.Integer", kind["Properties"]["mostWalkSteps"]["typeInfo"])
+        stated = settings["InheritedOverrides"][kind["Id"]]["Properties"]["mostWalkSteps"]
+        self.assertEqual(B.MOST_WALK_STEPS, stated["value"])
+        self.assertLess(B.MOST_WALK_STEPS, 99)
 
     def test_the_service_kind_declares_what_the_platform_starts_a_service_from_and_starts_none_by_itself(self):
         (service_kind,) = self.seed.bound_by("service")
