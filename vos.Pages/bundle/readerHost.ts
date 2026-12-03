@@ -293,23 +293,35 @@ async function inputsRead(index: ModelIndex, thing: VosThing, figure: string | n
 
 const BOUND_NAMES = ['lowest', 'highest', 'stepSize'] as const;
 
-/** The bounds the nearest kind up the `is` chain from the holders declares for the property, on the Thing that names the property. */
-function declaredBounds(property: string, holderIds: string[], index: ModelIndex): Record<string, number> | null {
+type BoundsByKindByProperty = Map<string, Map<string, Record<string, number>>>;
+
+function boundsDeclaredIn(index: ModelIndex): BoundsByKindByProperty {
+  const declared: BoundsByKindByProperty = new Map();
   const namesPropertyOf = index.predicateNameToId.get(NAMES_PROPERTY_OF_PREDICATE);
-  if (!namesPropertyOf) return null;
-  const naming = index.relationshipsByPredicate.get(namesPropertyOf) ?? [];
-  const boundsByKind = new Map<string, Record<string, number>>();
+  if (!namesPropertyOf) return declared;
+  const kindsNamedFor = new Map<string, string[]>();
+  for (const relationship of index.relationshipsByPredicate.get(namesPropertyOf) ?? []) {
+    kindsNamedFor.set(relationship.SubjectId, [...(kindsNamedFor.get(relationship.SubjectId) ?? []), relationship.TargetId]);
+  }
   for (const name of thingsOfArchetypeBoundBy(PROPERTY_NAME_ROLE, index)) {
     const properties = effectiveProperties(name, index);
-    if (properties[NAMED_PROPERTY] !== property) continue;
+    const property = properties[NAMED_PROPERTY];
+    if (typeof property !== 'string') continue;
     const bounds: Record<string, number> = {};
     for (const bound of BOUND_NAMES) {
-      const declared = nullableNumber(properties[bound]);
-      if (declared !== null) bounds[bound] = declared;
+      const stated = nullableNumber(properties[bound]);
+      if (stated !== null) bounds[bound] = stated;
     }
     if (Object.keys(bounds).length === 0) continue;
-    for (const relationship of naming) if (relationship.SubjectId === name.Id) boundsByKind.set(relationship.TargetId, bounds);
+    const byKind = declared.get(property) ?? new Map<string, Record<string, number>>();
+    for (const kindId of kindsNamedFor.get(name.Id) ?? []) byKind.set(kindId, bounds);
+    declared.set(property, byKind);
   }
+  return declared;
+}
+
+function boundsOfTheNearestKind(boundsByKind: Map<string, Record<string, number>> | undefined, holderIds: string[], index: ModelIndex): Record<string, number> | null {
+  if (!boundsByKind) return null;
   const seen = new Set<string>();
   let level = holderIds;
   while (level.length) {
@@ -337,13 +349,13 @@ function carriesTheName(thing: VosThing, property: string, index: ModelIndex, se
   });
 }
 
-function statingOf(thing: VosThing, property: string, index: ModelIndex) {
+function statingOf(thing: VosThing, property: string, index: ModelIndex, declared: BoundsByKindByProperty) {
   const because =
     effectiveDerivedDefinitions(thing, index)[property] !== undefined ? 'derived'
     : resolvedWriteKind(thing, property, index) === 'ObservationOnly' ? 'observationsOnly'
     : !carriesTheName(thing, property, index) ? 'notCarried'
     : null;
-  const bounds = declaredBounds(property, [thing.Id], index);
+  const bounds = boundsOfTheNearestKind(declared.get(property), [thing.Id], index);
   return {
     canBeStated: because === null,
     ...(because !== null ? { cannotBeStatedBecause: because } : {}),
@@ -359,10 +371,11 @@ async function inputsListed(index: ModelIndex, thing: VosThing, figure: string |
   const read = await inputsRead(index, thing, figure, language, ranges);
   const derivedFigures = Object.keys(effectiveDerivedDefinitions(thing, index));
   const values = effectiveProperties(thing, index);
+  const declared = boundsDeclaredIn(index);
   const inputs = read.inputs.map((input) => {
     const memberKind = (input as { heldByEachMemberOfKind?: string }).heldByEachMemberOfKind;
     const holder = memberKind === undefined ? thing : index.byName.get(memberKind);
-    return { ...input, ...(holder ? statingOf(holder, input.term, index) : { canBeStated: false, cannotBeStatedBecause: 'notCarried' }) };
+    return { ...input, ...(holder ? statingOf(holder, input.term, index, declared) : { canBeStated: false, cannotBeStatedBecause: 'notCarried' }) };
   });
   return {
     thing: read.thing,
@@ -539,7 +552,7 @@ const pageReader = {
       thing: { id: thing.Id, name: thing.Name, isKind: index.archetypeIds.has(thing.Id) },
       property,
       ...holdingOf(thing, property, index),
-      ...statingOf(thing, property, index),
+      ...statingOf(thing, property, index, boundsDeclaredIn(index)),
     });
   },
 
