@@ -39,9 +39,9 @@ public class AThingsInputsAreListedComparedStatedAndResetOnTheTestSeedTests : IC
 
         page.IsError.Should().BeFalse(page.Text);
         listed.IsError.Should().BeFalse(listed.Text);
-        var offered = LeversOf(page.Structured).ToList();
+        var offered = LeversOf(page.TextAsJson).ToList();
         offered.Should().NotBeEmpty("the page offers the inputs that would take the meadow out of the state it holds");
-        var ways = listed.Structured.GetProperty("inputs").EnumerateArray()
+        var ways = listed.TextAsJson.GetProperty("inputs").EnumerateArray()
             .SelectMany(input => input.GetProperty("toLeave").EnumerateArray()
                 .Where(leaving => leaving.GetProperty("state").GetString() == "WaterShortOfTarget")
                 .Select(leaving => $"{(leaving.GetProperty("direction").GetString() == "raise" ? "more" : "less")} {AsThePageNames(input)}"));
@@ -64,7 +64,7 @@ public class AThingsInputsAreListedComparedStatedAndResetOnTheTestSeedTests : IC
         var listed = await server.CallAsync("list_inputs", new() { ["thing"] = Meadow, ["model"] = seed.ToString() });
 
         listed.IsError.Should().BeFalse(listed.Text);
-        var inputs = listed.Structured.GetProperty("inputs").EnumerateArray().ToList();
+        var inputs = listed.TextAsJson.GetProperty("inputs").EnumerateArray().ToList();
         JsonElement Input(string term) => inputs.First(input => input.GetProperty("term").GetString() == term);
 
         Input("areaHectares").GetProperty("held").GetString().Should().Be("statedOverInherited");
@@ -90,11 +90,11 @@ public class AThingsInputsAreListedComparedStatedAndResetOnTheTestSeedTests : IC
         var pond = await server.CallAsync("list_inputs", new() { ["thing"] = "Meadow pond", ["model"] = seed.ToString() });
 
         meadow.IsError.Should().BeFalse(meadow.Text);
-        var harvest = meadow.Structured.GetProperty("unknownFigures").EnumerateArray()
+        var harvest = meadow.TextAsJson.GetProperty("unknownFigures").EnumerateArray()
             .Single(figure => figure.GetProperty("figure").GetString() == "harvestM3PerYear");
         harvest.GetProperty("absent").EnumerateArray().Select(term => term.GetString()).Should().Equal("rainfallMillimetresPerYear");
         pond.IsError.Should().BeFalse(pond.Text);
-        pond.Structured.GetProperty("none").GetString().Should().Contain("Meadow pond");
+        pond.TextAsJson.GetProperty("none").GetString().Should().Contain("Meadow pond");
     }
 
     [FactAgainstTheEngine]
@@ -106,7 +106,7 @@ public class AThingsInputsAreListedComparedStatedAndResetOnTheTestSeedTests : IC
         var compared = await server.CallAsync("compare", new() { ["things"] = new[] { Meadow, Terrace }, ["model"] = seed.ToString() });
 
         compared.IsError.Should().BeFalse(compared.Text);
-        var things = compared.Structured.GetProperty("things").EnumerateArray().ToList();
+        var things = compared.TextAsJson.GetProperty("things").EnumerateArray().ToList();
         things.Select(one => one.GetProperty("thing").GetProperty("name").GetString()).Should().Equal(Meadow, Terrace);
         things.Should().OnlyContain(one => one.GetProperty("statesHeld").EnumerateArray().Any(state => state.GetString() == "WaterNotAssessed"));
         var daysOfSupply = things[0].GetProperty("figures").EnumerateArray().Single(figure => figure.GetProperty("figure").GetString() == "daysOfSupply");
@@ -125,11 +125,11 @@ public class AThingsInputsAreListedComparedStatedAndResetOnTheTestSeedTests : IC
         var compared = await server.CallAsync("compare", new() { ["things"] = new[] { "Ålvik", "Birchfield" }, ["page"] = "Catchments", ["model"] = seed.ToString() });
 
         compared.IsError.Should().BeFalse(compared.Text);
-        compared.Structured.GetProperty("things").EnumerateArray().Select(thing => thing.GetProperty("name").GetString()).Should().Equal("Ålvik", "Birchfield");
-        compared.Structured.GetProperty("rows").EnumerateArray()
+        compared.TextAsJson.GetProperty("things").EnumerateArray().Select(thing => thing.GetProperty("name").GetString()).Should().Equal("Ålvik", "Birchfield");
+        compared.TextAsJson.GetProperty("rows").EnumerateArray()
             .Should().NotBeEmpty().And.OnlyContain(row => row.GetProperty("values").GetArrayLength() == 2);
-        compared.Structured.GetProperty("rows").EnumerateArray().Select(row => row.GetProperty("kind").GetString()).Should().Contain("verdict");
-        compared.Structured.GetProperty("notCompared").EnumerateArray().Should().NotBeEmpty();
+        compared.TextAsJson.GetProperty("rows").EnumerateArray().Select(row => row.GetProperty("kind").GetString()).Should().Contain("verdict");
+        compared.TextAsJson.GetProperty("notCompared").EnumerateArray().Should().NotBeEmpty();
     }
 
     [FactAgainstTheEngine]
@@ -149,28 +149,28 @@ public class AThingsInputsAreListedComparedStatedAndResetOnTheTestSeedTests : IC
 
         var previewed = await server.CallAsync("set_input", Setting(preview: true));
         var previewedAgain = await server.CallAsync("set_input", Setting(preview: true));
-        var written = await server.CallAsync("set_input", Setting(preview: false, previewed.Structured.GetProperty("digest").GetString()));
+        var written = await server.CallAsync("set_input", Setting(preview: false, previewed.TextAsJson.GetProperty("digest").GetString()));
         var nothingMore = await server.CallAsync("reset_input", Resetting(preview: true));
-        var reset = await server.CallAsync("reset_input", Resetting(preview: false, nothingMore.Structured.GetProperty("digest").GetString()));
+        var reset = await server.CallAsync("reset_input", Resetting(preview: false, nothingMore.TextAsJson.GetProperty("digest").GetString()));
         var resetAgain = await server.CallAsync("reset_input", Resetting(preview: false));
 
         previewed.IsError.Should().BeFalse(previewed.Text);
-        previewedAgain.Structured.GetProperty("composed").GetProperty("modelSequenceNumber").GetInt64()
-            .Should().Be(previewed.Structured.GetProperty("composed").GetProperty("modelSequenceNumber").GetInt64(), "a preview writes nothing");
-        previewedAgain.Structured.GetProperty("digest").GetString().Should().Be(previewed.Structured.GetProperty("digest").GetString());
+        previewedAgain.TextAsJson.GetProperty("composed").GetProperty("modelSequenceNumber").GetInt64()
+            .Should().Be(previewed.TextAsJson.GetProperty("composed").GetProperty("modelSequenceNumber").GetInt64(), "a preview writes nothing");
+        previewedAgain.TextAsJson.GetProperty("digest").GetString().Should().Be(previewed.TextAsJson.GetProperty("digest").GetString());
 
         written.IsError.Should().BeFalse(written.Text);
-        written.Structured.GetProperty("written").GetBoolean().Should().BeTrue();
-        written.Structured.GetProperty("sequenceNumber").GetInt64()
-            .Should().BeGreaterThan(previewed.Structured.GetProperty("composed").GetProperty("modelSequenceNumber").GetInt64());
-        written.Structured.GetProperty("reported").GetBoolean().Should().BeTrue();
-        FigureIn(written.Structured.GetProperty("before"), IrrigationPerYear).Should().Be(45000);
-        FigureIn(written.Structured.GetProperty("after"), IrrigationPerYear).Should().Be(60000);
+        written.TextAsJson.GetProperty("written").GetBoolean().Should().BeTrue();
+        written.TextAsJson.GetProperty("sequenceNumber").GetInt64()
+            .Should().BeGreaterThan(previewed.TextAsJson.GetProperty("composed").GetProperty("modelSequenceNumber").GetInt64());
+        written.TextAsJson.GetProperty("reported").GetBoolean().Should().BeTrue();
+        FigureIn(written.TextAsJson.GetProperty("before"), IrrigationPerYear).Should().Be(45000);
+        FigureIn(written.TextAsJson.GetProperty("after"), IrrigationPerYear).Should().Be(60000);
 
         reset.IsError.Should().BeFalse(reset.Text);
-        reset.Structured.GetProperty("composed").GetProperty("returnsTo").GetDouble().Should().Be(1500);
-        FigureIn(reset.Structured.GetProperty("after"), IrrigationPerYear).Should().Be(45000);
-        resetAgain.Structured.GetProperty("nothingToReset").GetString().Should().Contain(Meadow);
+        reset.TextAsJson.GetProperty("composed").GetProperty("returnsTo").GetDouble().Should().Be(1500);
+        FigureIn(reset.TextAsJson.GetProperty("after"), IrrigationPerYear).Should().Be(45000);
+        resetAgain.TextAsJson.GetProperty("nothingToReset").GetString().Should().Contain(Meadow);
     }
 
     [FactAgainstTheEngine]
@@ -187,7 +187,7 @@ public class AThingsInputsAreListedComparedStatedAndResetOnTheTestSeedTests : IC
         {
             var shown = await server.CallAsync(tool, On(tool, thing, value, preview: true));
             shown.IsError.Should().BeFalse(shown.Text);
-            return await server.CallAsync(tool, On(tool, thing, value, preview: false, shown.Structured.GetProperty("digest").GetString()));
+            return await server.CallAsync(tool, On(tool, thing, value, preview: false, shown.TextAsJson.GetProperty("digest").GetString()));
         }
         (await WrittenAsync("set_input", Terrace, 500)).IsError.Should().BeFalse();
 
@@ -196,11 +196,11 @@ public class AThingsInputsAreListedComparedStatedAndResetOnTheTestSeedTests : IC
         var compared = await server.CallAsync("compare", new() { ["things"] = new[] { Meadow, Terrace }, ["model"] = seed.ToString() });
 
         previewed.IsError.Should().BeFalse(previewed.Text);
-        var taking = previewed.Structured.GetProperty("composed").GetProperty("thingsTakingTheValue");
+        var taking = previewed.TextAsJson.GetProperty("composed").GetProperty("thingsTakingTheValue");
         taking.GetProperty("count").GetInt32().Should().Be(3);
         taking.GetProperty("statingTheirOwn").GetInt32().Should().Be(1);
         written.IsError.Should().BeFalse(written.Text);
-        var things = compared.Structured.GetProperty("things").EnumerateArray().ToList();
+        var things = compared.TextAsJson.GetProperty("things").EnumerateArray().ToList();
         FigureIn(things[0], IrrigationPerYear).Should().Be(30000);
         FigureIn(things[1], IrrigationPerYear).Should().Be(6000);
     }

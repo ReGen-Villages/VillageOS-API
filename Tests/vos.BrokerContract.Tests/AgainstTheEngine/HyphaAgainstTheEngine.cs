@@ -9,7 +9,10 @@ using vos.Hypha;
 
 namespace vos.BrokerContract.Tests.AgainstTheEngine;
 
-public sealed record ToolAnswer(bool IsError, string Text, JsonElement Structured);
+public sealed record ToolAnswer(bool IsError, string Text, JsonElement Structured)
+{
+    public JsonElement TextAsJson => JsonDocument.Parse(Text).RootElement;
+}
 
 public sealed class HyphaAgainstTheEngine : IAsyncDisposable
 {

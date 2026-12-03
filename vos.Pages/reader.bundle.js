@@ -2397,6 +2397,23 @@
         return { origin: "unknown", assumedFrom: null };
     }
   }
+  function resolvedWriteKind(thing, property, lookup) {
+    const holder = holderOfName(thing, property, lookup, /* @__PURE__ */ new Set());
+    return holder ? storedWriteKind(holder, property) : void 0;
+  }
+  function holderOfName(thing, property, lookup, visiting) {
+    if (holdsName(thing, property)) return thing;
+    if (visiting.has(thing.Id)) return null;
+    visiting.add(thing.Id);
+    for (const parent of ancestorsInPrecedenceOrder(thing, lookup)) {
+      const holder = holderOfName(parent, property, lookup, visiting);
+      if (holder) return holder;
+    }
+    return null;
+  }
+  function holdsName(thing, property) {
+    return Object.hasOwn(thing.Properties ?? {}, property) || firstInStoredSets(thing.InheritedOverrides, (set) => Object.hasOwn(set.Properties ?? {}, property) ? true : void 0) === true;
+  }
   function statedBy(thing, property, lookup, visiting) {
     if (storedValue(thing, property) != null) return thing;
     if (visiting.has(thing.Id)) return null;
@@ -4143,6 +4160,133 @@
       leftOut: found.leftOut
     };
   }
+  var BOUND_NAMES = ["lowest", "highest", "stepSize"];
+  function declaredBounds(property, holderIds, index) {
+    const namesPropertyOf = index.predicateNameToId.get(NAMES_PROPERTY_OF_PREDICATE);
+    if (!namesPropertyOf) return null;
+    const naming = index.relationshipsByPredicate.get(namesPropertyOf) ?? [];
+    const boundsByKind = /* @__PURE__ */ new Map();
+    for (const name of thingsOfArchetypeBoundBy(PROPERTY_NAME_ROLE, index)) {
+      const properties = effectiveProperties(name, index);
+      if (properties[NAMED_PROPERTY] !== property) continue;
+      const bounds = {};
+      for (const bound of BOUND_NAMES) {
+        const declared = nullableNumber(properties[bound]);
+        if (declared !== null) bounds[bound] = declared;
+      }
+      if (Object.keys(bounds).length === 0) continue;
+      for (const relationship of naming) if (relationship.SubjectId === name.Id) boundsByKind.set(relationship.TargetId, bounds);
+    }
+    const seen = /* @__PURE__ */ new Set();
+    let level = holderIds;
+    while (level.length) {
+      for (const id of level) {
+        const bounds = boundsByKind.get(id);
+        if (bounds) return bounds;
+      }
+      const above = [];
+      for (const id of level) {
+        seen.add(id);
+        for (const parentId of index.isParents.get(id) ?? []) if (!seen.has(parentId)) above.push(parentId);
+      }
+      level = above;
+    }
+    return null;
+  }
+  function carriesTheName(thing, property, index, seen = /* @__PURE__ */ new Set()) {
+    if (seen.has(thing.Id)) return false;
+    seen.add(thing.Id);
+    if (Object.hasOwn(thing.Properties ?? {}, property) || Object.hasOwn(statedProperties(thing), property)) return true;
+    return (index.isParents.get(thing.Id) ?? []).some((parentId) => {
+      const parent = index.byId.get(parentId);
+      return parent !== void 0 && carriesTheName(parent, property, index, seen);
+    });
+  }
+  function statingOf(thing, property, index) {
+    const because = effectiveDerivedDefinitions(thing, index)[property] !== void 0 ? "derived" : resolvedWriteKind(thing, property, index) === "ObservationOnly" ? "observationsOnly" : !carriesTheName(thing, property, index) ? "notCarried" : null;
+    const bounds = declaredBounds(property, [thing.Id], index);
+    return {
+      canBeStated: because === null,
+      ...because !== null ? { cannotBeStatedBecause: because } : {},
+      ...bounds ? { bounds } : {}
+    };
+  }
+  function statesHeldBy(thing) {
+    return thing.States ?? [];
+  }
+  async function inputsListed(index, thing, figure, language, ranges) {
+    const read = await inputsRead(index, thing, figure, language, ranges);
+    const derivedFigures = Object.keys(effectiveDerivedDefinitions(thing, index));
+    const values = effectiveProperties(thing, index);
+    const inputs = read.inputs.map((input) => {
+      const memberKind = input.heldByEachMemberOfKind;
+      const holder = memberKind === void 0 ? thing : index.byName.get(memberKind);
+      return { ...input, ...holder ? statingOf(holder, input.term, index) : { canBeStated: false, cannotBeStatedBecause: "notCarried" } };
+    });
+    return {
+      thing: read.thing,
+      derivedFigures,
+      inputs,
+      leftOut: read.leftOut,
+      unknownFigures: (figure === null ? derivedFigures : [figure]).filter((one) => values[one] == null).map((one) => ({
+        figure: one,
+        absent: inputs.filter((input) => input.figure === one && input.value === null).map((input) => input.term)
+      }))
+    };
+  }
+  async function sectionsRead(index, page, scopeId, language, host) {
+    if (!page.specification) throw new Error(`The description of the page "${page.name}" could not be read.`);
+    const context = contextFor(index, scopeId, language, host, page.specification.compare?.archetype);
+    const sections = [];
+    for (const section of page.specification.sections) {
+      const widgets = [];
+      for (const widget of section.widgets) {
+        try {
+          widgets.push(await readWidget(widget, context));
+        } catch (refused) {
+          widgets.push({ type: widget.type, ...widget.title !== void 0 ? { title: widget.title } : {}, unreadable: refused instanceof Error ? refused.message : String(refused) });
+        }
+      }
+      sections.push({ ...section.title !== void 0 ? { title: section.title } : {}, widgets });
+    }
+    return sections;
+  }
+  function comparedRows(readings) {
+    const rows = [];
+    const notCompared = [];
+    readings[0].forEach((section, sectionAt) => section.widgets.forEach((first, widgetAt) => {
+      const each = readings.map((reading) => reading[sectionAt].widgets[widgetAt]);
+      const named = {
+        ...section.title !== void 0 ? { section: section.title } : {},
+        ...first.title !== void 0 ? { widget: first.title } : {}
+      };
+      const unreadable = each.find((widget) => widget.unreadable !== void 0)?.unreadable;
+      if (unreadable !== void 0) {
+        notCompared.push({ ...named, type: first.type, because: unreadable });
+      } else if (first.type === "kpi") {
+        rows.push({ ...named, kind: "figure", values: each.map(({ value, worded, unit }) => ({ value, worded, ...unit !== void 0 ? { unit } : {} })) });
+      } else if (first.type === "working") {
+        first.rows.forEach((row, rowAt) => rows.push({
+          ...named,
+          kind: "figure",
+          label: row.label,
+          values: each.map((widget) => widget.rows[rowAt]).map(({ value, worded, unit }) => ({ value, worded, ...unit !== void 0 ? { unit } : {} }))
+        }));
+      } else if (first.type === "verdict") {
+        first.rows.forEach((row, rowAt) => rows.push({
+          ...named,
+          kind: "verdict",
+          label: row.label,
+          values: each.map((widget) => ({
+            verdicts: widget.rows[rowAt].verdicts.map(({ state, sentence }) => ({ state, sentence }))
+          }))
+        }));
+      } else {
+        notCompared.push({ ...named, type: first.type });
+      }
+    }));
+    return { rows, notCompared };
+  }
   var pageReader = {
     tellWarningsTo(told) {
       toldOfAWarning = told;
@@ -4203,21 +4347,53 @@
     async readPage(key, pageId, scopeId, language, host) {
       const index = indexHeldAs(key);
       const page = pageOf(index, pageId);
-      if (!page.specification) throw new Error(`The description of the page "${page.name}" could not be read.`);
-      const context = contextFor(index, scopeId, language, host, page.specification.compare?.archetype);
-      const sections = [];
-      for (const section of page.specification.sections) {
-        const widgets = [];
-        for (const widget of section.widgets) {
-          try {
-            widgets.push(await readWidget(widget, context));
-          } catch (refused) {
-            widgets.push({ type: widget.type, ...widget.title !== void 0 ? { title: widget.title } : {}, unreadable: refused instanceof Error ? refused.message : String(refused) });
-          }
-        }
-        sections.push({ ...section.title !== void 0 ? { title: section.title } : {}, widgets });
-      }
-      return JSON.stringify({ page: page.name, scopeId, language, sections });
+      return JSON.stringify({ page: page.name, scopeId, language, sections: await sectionsRead(index, page, scopeId, language, host) });
+    },
+    async comparePage(key, pageId, scopeIdsJson, language, host) {
+      const index = indexHeldAs(key);
+      const page = pageOf(index, pageId);
+      const scopeIds = JSON.parse(scopeIdsJson);
+      const readings = [];
+      for (const scopeId of scopeIds) readings.push(await sectionsRead(index, page, scopeId, language, host));
+      return JSON.stringify({
+        page: page.name,
+        language,
+        things: scopeIds.map((scopeId) => ({ id: scopeId, name: thingOf(index, scopeId).Name })),
+        ...comparedRows(readings)
+      });
+    },
+    async listInputs(key, thingId, figure, language, host) {
+      const index = indexHeldAs(key);
+      const ranges = await readsAnsweredBy(host).thingRanges(thingId);
+      return JSON.stringify(await inputsListed(index, thingOf(index, thingId), figure, language, ranges));
+    },
+    inputOfThing(key, thingId, property) {
+      const index = indexHeldAs(key);
+      const thing = thingOf(index, thingId);
+      return JSON.stringify({
+        thing: { id: thing.Id, name: thing.Name, isKind: index.archetypeIds.has(thing.Id) },
+        property,
+        ...holdingOf(thing, property, index),
+        ...statingOf(thing, property, index)
+      });
+    },
+    async figuresOfThing(key, thingId, language, host) {
+      const index = indexHeldAs(key);
+      const thing = thingOf(index, thingId);
+      const ranges = await readsAnsweredBy(host).thingRanges(thingId);
+      const values = effectiveProperties(thing, index);
+      const held2 = new Set(statesHeldBy(thing));
+      return JSON.stringify({
+        thing: { id: thing.Id, name: thing.Name },
+        figures: Object.keys(effectiveDerivedDefinitions(thing, index)).map((figure) => ({
+          figure,
+          value: values[figure] ?? null,
+          worded: formatNumberIn(nullableNumber(values[figure]), void 0, language),
+          judgedBy: judgementsOf(thing, figure, ranges)
+        })),
+        statesHeld: [...held2],
+        ranges: everyRangeOf(ranges).map((range) => ({ state: range.Name, criteria: range.Criteria, held: held2.has(range.Name) }))
+      });
     },
     async inputsOfThing(key, thingId, figure, language, host) {
       const index = indexHeldAs(key);
