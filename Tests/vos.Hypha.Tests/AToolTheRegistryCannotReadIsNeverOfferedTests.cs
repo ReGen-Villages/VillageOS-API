@@ -31,7 +31,7 @@ public class AToolTheRegistryCannotReadIsNeverOfferedTests
         await using var server = await StartAsync(MyceliumFor(() => "admin"), configure: AToolServedByAHandler);
 
         (await server.ListedToolNamesAsync()).Should().BeEquivalentTo(
-            ["list_models", "describe_model", "find_things", "get_thing", "read_property", "list_pages", "read_page", "explain"]);
+            ["list_models", "describe_model", "find_things", "list_relationships", "walk", "get_thing", "read_property", "list_pages", "read_page", "explain"]);
     }
 
     [Fact]
