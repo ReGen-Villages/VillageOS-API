@@ -3,7 +3,6 @@ import {
   BASE_LANGUAGE,
   BINDING_KINDS,
   BINDS_PREDICATE_NAME,
-  GEOJSON_DRAWN_IN,
   IS_PREDICATE,
   NAMED_PROPERTY,
   NAMES_PROPERTY_OF_PREDICATE,
@@ -12,6 +11,7 @@ import {
   PROPERTY_NAME_ROLE,
   TENDRIL_NAMESPACE,
   TENDRIL_WORDS,
+  WIDGET_TYPES,
   asRows,
   asksOf,
   buildModelIndex,
@@ -572,8 +572,7 @@ function comparedRows(readings: SectionRead[][]) {
 
 const NOT_A_PAGE = 'The description cannot be read as a page';
 
-// GEOJSON_DRAWN_IN lists every type of widget, and the compiler holds it to that.
-const isATypeOfWidget = (type: unknown): boolean => typeof type === 'string' && Object.hasOwn(GEOJSON_DRAWN_IN, type);
+const isATypeOfWidget = (type: unknown): boolean => typeof type === 'string' && (WIDGET_TYPES as string[]).includes(type);
 
 function descriptionRead(descriptionJson: string): DashboardSpecification {
   const specification = parseSpecification(descriptionJson);

@@ -11,6 +11,7 @@ export * from './design/bindingKinds';
 export * from './design/designFindings';
 export * from './design/geoJsonDrawing';
 export * from './design/kindDeclarations';
+export * from './design/widgetTypes';
 export * from './design/kindHoldsProperty';
 export * from './design/rowKind';
 export * from './design/unboundSlots';
