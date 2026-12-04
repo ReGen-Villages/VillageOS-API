@@ -1357,6 +1357,8 @@ export const en = {
     openRequest: "Request",
     openRequestTitle: "Open the request this run started from",
     unsavedChanges: "unsaved changes",
+    discardUnsavedChanges: "Discard the unsaved changes to this pipeline?",
+    addressedPipelineNotFound: "No pipeline was found at this address.",
     saved: "saved",
     parameters: "Params",
     findings: "What stops this pipeline running",

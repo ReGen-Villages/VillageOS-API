@@ -1358,6 +1358,8 @@ export const es: PartialResources = {
     openRequest: "Solicitud",
     openRequestTitle: "Abrir la solicitud con la que empezó esta ejecución",
     unsavedChanges: "cambios sin guardar",
+    discardUnsavedChanges: "¿Descartar los cambios sin guardar de esta canalización?",
+    addressedPipelineNotFound: "No se encontró ninguna canalización en esta dirección.",
     saved: "guardado",
     parameters: "Parámetros",
     closeInspector: "Cerrar inspector",

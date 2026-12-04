@@ -1358,6 +1358,8 @@ export const fr: PartialResources = {
     openRequest: "Requête",
     openRequestTitle: "Ouvrir la requête qui a lancé cette exécution",
     unsavedChanges: "modifications non enregistrées",
+    discardUnsavedChanges: "Abandonner les modifications non enregistrées de ce pipeline ?",
+    addressedPipelineNotFound: "Aucun pipeline n'a été trouvé à cette adresse.",
     saved: "enregistré",
     parameters: "Paramètres",
     closeInspector: "Fermer l'inspecteur",

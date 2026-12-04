@@ -1358,6 +1358,8 @@ export const nl: PartialResources = {
     openRequest: "Verzoek",
     openRequestTitle: "Het verzoek openen waarmee deze uitvoering begon",
     unsavedChanges: "niet-opgeslagen wijzigingen",
+    discardUnsavedChanges: "De niet-opgeslagen wijzigingen in deze pijplijn weggooien?",
+    addressedPipelineNotFound: "Op dit adres is geen pijplijn gevonden.",
     saved: "opgeslagen",
     parameters: "Parameters",
     closeInspector: "Inspecteur sluiten",
