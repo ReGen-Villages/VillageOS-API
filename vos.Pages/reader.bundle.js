@@ -3672,6 +3672,7 @@
   var BINDING_KINDS = Object.keys(EVERY_BINDING_KIND);
 
   // vos.Tendril/src/utils/gridValue.ts
+  var MOST_CELLS_A_MAP_DRAWS = 1e4;
   var GRID_NUMBERS = ["originLatitude", "originLongitude", "cellSizeMetres", "latitudeStepDegrees", "longitudeStepDegrees"];
   function gridOf(value) {
     if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
@@ -3683,6 +3684,318 @@
     if (!Array.isArray(values) || values.length !== rows * columns) return null;
     if (!values.every((cell) => cell === null || typeof cell === "number" && Number.isFinite(cell))) return null;
     return held2;
+  }
+  function cellsIn(grid) {
+    return grid.rows * grid.columns;
+  }
+
+  // vos.Tendril/src/design/geoJsonDrawing.ts
+  function readsOnlyThePage(binding) {
+    if (binding.kind !== "value") return true;
+    return (binding.via?.length ?? 0) === 0 && (binding.thing === void 0 || binding.thing === SCOPE_REFERENCE);
+  }
+  var GEOJSON_DRAWN_IN = {
+    kpi: null,
+    funnel: null,
+    bullet: null,
+    table: null,
+    listDetail: null,
+    gantt: null,
+    leaderboard: null,
+    verdict: null,
+    working: null,
+    exceptionBar: null,
+    rangeBar: null,
+    boxPlot: null,
+    depthProfile: null,
+    polarShares: null,
+    densityGrid: "chartUnits",
+    gridMap: "map",
+    profileLine: null,
+    raisedSurface: null,
+    lineSeries: null,
+    columns: null,
+    heatmap: null,
+    stackedShares: null,
+    divergingBar: null,
+    smallMultiples: null,
+    action: null,
+    form: null
+  };
+
+  // vos.Tendril/src/design/rowKind.ts
+  function rowsBindingOf(widget) {
+    switch (widget.type) {
+      case "table":
+      case "listDetail":
+      case "gantt":
+      case "action":
+        return widget.rows;
+      case "leaderboard":
+        return widget.entities;
+      case "funnel":
+        return widget.stages.find((stage) => stage.drill)?.drill;
+      default:
+        return void 0;
+    }
+  }
+  function rowKindOf(rows, compareKind) {
+    if (!rows) return void 0;
+    if (rows.kind === "stateList" || rows.kind === "thingList") return rows.archetype;
+    if (rows.kind === "compareEntities") return compareKind;
+    return void 0;
+  }
+
+  // vos.Tendril/src/design/unboundSlots.ts
+  function unboundSlots(widget) {
+    switch (widget.type) {
+      case "kpi":
+      case "heatmap":
+        return widget.value ? [] : ["value"];
+      case "table":
+      case "listDetail":
+      case "gantt":
+      case "action":
+      case "depthProfile":
+        return widget.rows ? [] : ["rows"];
+      case "leaderboard":
+        return widget.entities ? [] : ["entities"];
+      case "densityGrid":
+        return widget.cells ? [] : ["cells"];
+      case "gridMap":
+        return widget.grid ? [] : ["grid"];
+      case "profileLine":
+        return widget.profile ? [] : ["profile"];
+      case "raisedSurface":
+        return widget.surface ? [] : ["surface"];
+      case "columns":
+        return widget.value ? [] : ["value"];
+      case "polarShares":
+        return [widget.counts ? null : "counts", widget.cells ? null : "cells"].filter((slot) => slot !== null);
+      case "rangeBar":
+      case "boxPlot":
+        return widget.months ? [] : ["months"];
+      case "divergingBar":
+        return [widget.up ? null : "up", widget.down ? null : "down"].filter((slot) => slot !== null);
+      case "smallMultiples":
+        return [widget.bars ? null : "bars", widget.line ? null : "line"].filter((slot) => slot !== null);
+      default:
+        return [];
+    }
+  }
+
+  // vos.Tendril/src/design/designFindings.ts
+  var UNBOUNDED_TEXT = 80;
+  var WORD_THE_NAVIGATION_DROPS = "Dashboard";
+  function kindOf(binding, context, rowKind) {
+    const path = "via" in binding ? binding.via : void 0;
+    if (path && path.length > 0) return path[path.length - 1].archetype;
+    if ("archetype" in binding && binding.archetype) return binding.archetype;
+    if (binding.kind === "compareEntities") return context.compareKind;
+    if ("thing" in binding && binding.thing && binding.thing !== "$scope") return void 0;
+    return rowKind ?? context.compareKind;
+  }
+  function kindHoldingTheStates(binding, kind) {
+    const selectsMembersOfTheState = binding.kind === "stateCount" || binding.kind === "stateList";
+    return selectsMembersOfTheState ? binding.archetype : kind;
+  }
+  function bindingsOf2(node, rowKind, underOptions, found) {
+    if (Array.isArray(node)) {
+      for (const entry of node) bindingsOf2(entry, rowKind, underOptions, found);
+      return;
+    }
+    if (!node || typeof node !== "object") return;
+    const held2 = node;
+    const isBinding = typeof held2.kind === "string" && BINDING_KINDS.includes(held2.kind);
+    if (isBinding) {
+      const binding = held2;
+      found.push({ binding, rowKind, underOptions });
+      const rowKindWithin = binding.kind === "stateList" || binding.kind === "thingList" ? binding.archetype : binding.kind === "compareEntities" ? void 0 : rowKind;
+      for (const [key, value] of Object.entries(held2)) {
+        if (key === "computed") bindingsOf2(value, rowKindWithin, underOptions, found);
+        else bindingsOf2(value, rowKind, underOptions, found);
+      }
+      return;
+    }
+    for (const [key, value] of Object.entries(held2)) bindingsOf2(value, rowKind, underOptions || key === "options", found);
+  }
+  function namedStatesOf(binding) {
+    const named = [];
+    if ("state" in binding && binding.state) named.push(binding.state);
+    if ("excludeState" in binding && binding.excludeState) named.push(binding.excludeState);
+    if ("inState" in binding && binding.inState) named.push(binding.inState);
+    if (binding.kind === "stateOf") named.push(...binding.states);
+    if (binding.kind === "verdict") named.push(...binding.states.map((candidate) => candidate.state));
+    return named;
+  }
+  function namedPropertiesOf(binding) {
+    switch (binding.kind) {
+      case "aggregate":
+        return binding.property ? [binding.property] : [];
+      case "history":
+        return [binding.property, binding.pairedWith?.property].filter((name) => !!name);
+      case "property":
+      case "working":
+      case "origin":
+        return binding.property ? [binding.property] : [];
+      case "timeseries":
+        return [binding.happenedAt, ...binding.property ? [binding.property] : []];
+      default:
+        return [];
+    }
+  }
+  function checkDesign(specification, name, context) {
+    const findings = [];
+    const refuse = (code, where, named) => findings.push({ severity: "refusal", code, ...where, ...named ? { named } : {} });
+    const warn = (code, where, named) => findings.push({ severity: "warning", code, ...where, ...named ? { named } : {} });
+    if (!specification.icon) refuse("pageWithoutAnIcon", {});
+    else if (context.iconsTaken.has(specification.icon)) refuse("iconAlreadyTaken", {}, specification.icon);
+    if (name.includes(WORD_THE_NAVIGATION_DROPS) || specification.title.includes(WORD_THE_NAVIGATION_DROPS)) refuse("nameCarriesDashboard", {}, name);
+    if (specification.compare && !context.isKind(specification.compare.archetype)) refuse("namesAnUnknownKind", {}, specification.compare.archetype);
+    const report = { refuse, warn };
+    specification.sections.forEach((section, sectionIndex) => {
+      section.widgets.forEach((widget, widgetIndex) => {
+        const where = { section: sectionIndex, widget: widgetIndex };
+        const rows = rowsBindingOf(widget);
+        const rowKind = rowKindOf(rows, context.compareKind);
+        if (unboundSlots(widget).length > 0) warn("widgetBoundToNothing", where);
+        if (widget.type === "table") checkTable(widget, rows, rowKind ? context.propertiesOf(rowKind) : void 0, where, report);
+        if (widget.type === "leaderboard") checkLeaderboard(widget, context, where, report);
+        const relatedAlong = widget.type === "action" ? widget.writes.choicesFrom?.predicate : void 0;
+        if (relatedAlong !== void 0 && !context.isPredicate(relatedAlong)) refuse("namesAnUnknownPredicate", where, relatedAlong);
+        const bindings = [];
+        bindingsOf2(widget, rowKind, false, bindings);
+        for (const held2 of bindings) {
+          checkTheKindsAndPredicatesNamed(held2.binding, context, where, report);
+          checkTheStatesAndPropertiesNamed(held2, context, where, report);
+        }
+        if (GEOJSON_DRAWN_IN[widget.type] === "map" && bindings.some((held2) => !readsOnlyThePage(held2.binding)))
+          refuse("mapReadsAcrossARelationship", where);
+        if (widget.type === "gridMap") checkTheGridSize(widget.grid, context, where, report);
+      });
+    });
+    return findings;
+  }
+  function checkTheGridSize(binding, context, where, { warn }) {
+    if (binding.kind !== "value" || !readsOnlyThePage(binding)) return;
+    const kind = kindOf(binding, context, void 0);
+    const held2 = kind ? context.propertiesOf(kind)?.find((candidate) => candidate.name === binding.property) : void 0;
+    const grid = gridOf(held2?.example);
+    if (grid && cellsIn(grid) > MOST_CELLS_A_MAP_DRAWS) warn("gridOverTheMostAMapDraws", where, String(cellsIn(grid)));
+  }
+  function checkTable(widget, rows, rowProperties, where, { refuse, warn }) {
+    if (widget.visibleRows === void 0) refuse("tableWithoutARowCap", where);
+    const carried = /* @__PURE__ */ new Set([
+      ...widget.columns.map((column) => column.key),
+      ...rows && "computed" in rows ? (rows.computed ?? []).map((column) => column.key) : []
+    ]);
+    if (widget.sortKey && !carried.has(widget.sortKey)) refuse("sortKeyNoColumnCarries", where, widget.sortKey);
+    if (!rowProperties) return;
+    for (const key of widget.searchKeys ?? [])
+      if (!carried.has(key) && !rowProperties.some((property) => property.name === key)) refuse("searchKeyNoRowCarries", where, key);
+    for (const column of widget.columns) {
+      const property = rowProperties.find((candidate) => candidate.name === column.key);
+      if (typeof property?.example === "string" && property.example.length > UNBOUNDED_TEXT) warn("columnOnAnUnboundedValue", where, column.key);
+    }
+  }
+  function checkLeaderboard(widget, context, where, { refuse }) {
+    if (widget.entities?.kind !== "compareEntities" || !context.compareKind) return;
+    const compared = context.propertiesOf(context.compareKind);
+    for (const key of widget.entities.properties) {
+      const property = compared?.find((candidate) => candidate.name === key);
+      if (property && !property.numeric && typeof property.example === "string") refuse("comparedPropertyIsText", where, key);
+    }
+  }
+  function checkTheKindsAndPredicatesNamed(binding, context, where, { refuse }) {
+    if ("archetype" in binding && binding.archetype && !context.isKind(binding.archetype)) refuse("namesAnUnknownKind", where, binding.archetype);
+    if ("scope" in binding && binding.scope && !context.isPredicate(binding.scope.viaPredicate)) refuse("namesAnUnknownPredicate", where, binding.scope.viaPredicate);
+    if (!("via" in binding)) return;
+    for (const step of binding.via ?? []) {
+      if (step.predicate && !context.isPredicate(step.predicate)) refuse("namesAnUnknownPredicate", where, step.predicate);
+      if (step.archetype && !context.isKind(step.archetype)) refuse("namesAnUnknownKind", where, step.archetype);
+    }
+  }
+  function checkTheStatesAndPropertiesNamed({ binding, rowKind, underOptions }, context, where, { refuse, warn }) {
+    const kind = kindOf(binding, context, rowKind);
+    const holdingStates = kindHoldingTheStates(binding, kind);
+    const states = holdingStates ? context.statesOf(holdingStates) : void 0;
+    if (states) {
+      for (const state of namedStatesOf(binding)) if (!states.includes(state)) refuse("namesAnUnknownState", where, state);
+    }
+    if (kind) {
+      for (const property of namedPropertiesOf(binding)) if (context.holdsProperty(kind, property) === false) refuse("namesAnUnknownProperty", where, property);
+    }
+    if (context.compareKind && !underOptions && (binding.kind === "stateCount" || binding.kind === "stateList") && !binding.scope) warn("stateBindingWithoutScope", where);
+  }
+
+  // vos.Tendril/src/design/kindDeclarations.ts
+  var NOT_OFFERED = /* @__PURE__ */ new Set(["name_prefix", "geometry", "footprint", "__geometry_envelope"]);
+  function isOffered(name) {
+    return !name.startsWith("__") && !NOT_OFFERED.has(name);
+  }
+  function kindNamed(kind, modelIndex) {
+    const thing = modelIndex.byName.get(kind);
+    return thing && modelIndex.archetypeIds.has(thing.Id) ? thing : void 0;
+  }
+  function propertiesOf(kind, modelIndex) {
+    const start = kindNamed(kind, modelIndex);
+    if (!start) return [];
+    const example = thingsOfArchetype(kind, modelIndex)[0];
+    const exampleValues = example ? effectiveProperties(example, modelIndex) : {};
+    const offered = [];
+    const seen = /* @__PURE__ */ new Set();
+    const visited = /* @__PURE__ */ new Set();
+    const queue = [start];
+    while (queue.length > 0) {
+      const declaring = queue.shift();
+      if (visited.has(declaring.Id)) continue;
+      visited.add(declaring.Id);
+      for (const [name, declared] of Object.entries(declaring.Properties)) {
+        if (!isOffered(name) || seen.has(name)) continue;
+        seen.add(name);
+        const value = name in exampleValues ? exampleValues[name] : declared;
+        offered.push({
+          name,
+          declaredBy: declaring.Name,
+          example: value,
+          numeric: typeof value === "number" || typeof declared === "number"
+        });
+      }
+      for (const parentId of modelIndex.isParents.get(declaring.Id) ?? []) {
+        const parent = modelIndex.byId.get(parentId);
+        if (parent) queue.push(parent);
+      }
+    }
+    return offered;
+  }
+  function statesOf(ranges) {
+    const names = new Set(ranges.OwnRanges.map((range) => range.Name));
+    const walk = (sets) => {
+      for (const set of sets) {
+        for (const range of set.Ranges) names.add(range.Name);
+        walk(set.Inherited ?? []);
+      }
+    };
+    walk(ranges.InheritedRanges);
+    return [...names].sort((a, b) => a.localeCompare(b));
+  }
+
+  // vos.Tendril/src/design/kindHoldsProperty.ts
+  function kindHoldsProperty(kind, property, modelIndex) {
+    const first = modelIndex.byName.get(kind);
+    const waiting = [...first ? [first.Id] : [], ...modelIndex.otherTypesByName.get(kind) ?? []].filter((id) => modelIndex.archetypeIds.has(id));
+    if (waiting.length === 0) return void 0;
+    const seen = /* @__PURE__ */ new Set();
+    while (waiting.length > 0) {
+      const id = waiting.pop();
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const declaring = modelIndex.byId.get(id);
+      if (!declaring) continue;
+      if (Object.hasOwn(declaring.Properties, property) || declaring.DerivedProperties && Object.hasOwn(declaring.DerivedProperties, property)) return true;
+      waiting.push(...modelIndex.isParents.get(id) ?? []);
+    }
+    return false;
   }
 
   // vos.Tendril/src/widgets/writeRequest.ts
@@ -4395,6 +4708,63 @@
     }));
     return { rows, notCompared };
   }
+  var NOT_A_PAGE = "The description cannot be read as a page";
+  var isATypeOfWidget = (type) => typeof type === "string" && Object.hasOwn(GEOJSON_DRAWN_IN, type);
+  function descriptionRead(descriptionJson) {
+    const specification = parseSpecification(descriptionJson);
+    if (!specification) throw new Error(`${NOT_A_PAGE}: it has to be a JSON object holding a list of sections.`);
+    if (typeof specification.title !== "string") throw new Error(`${NOT_A_PAGE}: it has no title.`);
+    for (const section of specification.sections) {
+      if (!section || !Array.isArray(section.widgets)) throw new Error(`${NOT_A_PAGE}: a section holds no list of widgets.`);
+      for (const widget of section.widgets) {
+        if (!widget || !isATypeOfWidget(widget.type)) throw new Error(`${NOT_A_PAGE}: ${quoted(String(widget?.type))} is not a type of widget.`);
+        const unknown = slotsOf(widget).find((binding) => !BINDING_KINDS.includes(binding.kind));
+        if (unknown) throw new Error(`${NOT_A_PAGE}: ${quoted(String(unknown.kind))} is not a kind of binding.`);
+      }
+    }
+    return specification;
+  }
+  function findingsOf(specification, name, answers) {
+    try {
+      return checkDesign(specification, name, answers);
+    } catch (unreadable2) {
+      throw new Error(`${NOT_A_PAGE}: ${unreadable2 instanceof Error ? unreadable2.message : String(unreadable2)}`);
+    }
+  }
+  function namesAskedOf(specification, name) {
+    const asked = /* @__PURE__ */ new Set();
+    const noted = (named) => {
+      asked.add(named);
+      return true;
+    };
+    findingsOf(specification, name, {
+      isKind: noted,
+      isPredicate: noted,
+      statesOf: () => void 0,
+      propertiesOf: () => void 0,
+      holdsProperty: () => void 0,
+      iconsTaken: /* @__PURE__ */ new Set(),
+      compareKind: specification.compare?.archetype
+    });
+    return [...asked].filter((named) => typeof named === "string");
+  }
+  async function statesRead(kind, host) {
+    try {
+      return statesOf(JSON.parse(await host.get(`/api/things/${kind.Id}/ranges`)));
+    } catch {
+      throw new Error(`The states of the kind ${quoted(kind.Name)} could not be read, so the description was not checked.`);
+    }
+  }
+  function findingPlaced(finding, specification) {
+    const section = finding.section === void 0 ? void 0 : specification.sections[finding.section];
+    const widget = finding.widget === void 0 ? void 0 : section?.widgets[finding.widget];
+    return {
+      code: finding.code,
+      ...finding.named ? { named: finding.named } : {},
+      ...section?.title ? { section: section.title } : {},
+      ...widget?.title ? { widget: widget.title } : {}
+    };
+  }
   var pageReader = {
     tellWarningsTo(told) {
       toldOfAWarning = told;
@@ -4516,6 +4886,56 @@
     },
     pageRole() {
       return PAGE_ROLE_ID;
+    },
+    /** What a description needs sent to be checked: the pages, and the kinds and predicates it names.
+     *  A kind comes with the kinds above it. No Thing of a kind is asked for, so the cost does not
+     *  grow with the model. */
+    selectorForDescription(name, descriptionJson) {
+      const selector = {
+        ...NAVIGATION_AND_SETTINGS,
+        names: [.../* @__PURE__ */ new Set([...NAVIGATION_AND_SETTINGS.names, ...namesAskedOf(descriptionRead(descriptionJson), name)])],
+        includeLaterMatches: false
+      };
+      return JSON.stringify(selector);
+    },
+    async checkDescription(key, name, descriptionJson, host) {
+      const index = indexHeldAs(key);
+      const specification = descriptionRead(descriptionJson);
+      const kindNamed2 = (kind) => {
+        const thing = index.byName.get(kind);
+        return thing && index.archetypeIds.has(thing.Id) ? thing : void 0;
+      };
+      const iconsTaken = new Set(discoverDashboardsFromIndex(index).map((page) => page.specification?.icon).filter((icon) => !!icon));
+      const answersWith = (statesOfKind) => ({
+        isKind: (kind) => !!kindNamed2(kind),
+        isPredicate: (predicate) => index.predicateNameToId.has(predicate),
+        statesOf: statesOfKind,
+        propertiesOf: (kind) => kindNamed2(kind) ? propertiesOf(kind, index) : void 0,
+        holdsProperty: (kind, property) => kindHoldsProperty(kind, property, index),
+        iconsTaken,
+        compareKind: specification.compare?.archetype
+      });
+      const kindsWithAStateNamed = /* @__PURE__ */ new Set();
+      const everyStateNotingTheKind = (kind) => Object.assign([], {
+        includes: () => {
+          kindsWithAStateNamed.add(kind);
+          return true;
+        }
+      });
+      findingsOf(specification, name, answersWith(everyStateNotingTheKind));
+      const states = /* @__PURE__ */ new Map();
+      for (const kind of kindsWithAStateNamed) {
+        const held2 = kindNamed2(kind);
+        if (held2) states.set(kind, await statesRead(held2, host));
+      }
+      const findings = findingsOf(specification, name, answersWith((kind) => states.get(kind)));
+      const placedWhere = (severity) => findings.filter((finding) => finding.severity === severity).map((finding) => findingPlaced(finding, specification));
+      const refusals = placedWhere("refusal");
+      return JSON.stringify({
+        refusals,
+        warnings: placedWhere("warning"),
+        ...refusals.length === 0 ? { description: JSON.stringify({ ...specification, designed: true }) } : {}
+      });
     },
     async listActions(key, pageId, widgetTitle, scopeId, row, limit, language, host) {
       const { page, context } = pageInHand(key, pageId, scopeId, language, host);
