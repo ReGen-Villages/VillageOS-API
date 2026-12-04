@@ -58,25 +58,9 @@ public class ReferenceProxyForwardsWhatTheConsoleAsksForTests
     private static string? UpstreamBehindTheProxy(string path) =>
         ForwardedByBlocksNamingAPath().GetValueOrDefault(path) ?? ForwardedByTheBlockNamingNoPath(MainHost());
 
-    // A path is forwarded by a handle block naming it, or by one naming a matcher that lists it.
-    private static Dictionary<string, string> ForwardedByBlocksNamingAPath()
-    {
-        var caddyfile = ReferenceCaddyfile();
-        var pathsByMatcher = Regex.Matches(caddyfile, @"(?<matcher>@\w+) path (?<paths>(?:/[a-z]+/\*[ \t]*)+)")
-            .ToDictionary(
-                match => match.Groups["matcher"].Value,
-                match => Regex.Matches(match.Groups["paths"].Value, @"(?<path>/[a-z]+)/\*").Select(path => path.Groups["path"].Value).ToArray());
-
-        var forwarded = new Dictionary<string, string>();
-        foreach (Match handle in Regex.Matches(
-                     caddyfile,
-                     @"handle(?:_path)? (?:(?<path>/[a-z]+)/\*|(?<matcher>@\w+)) \{\s*reverse_proxy " + Upstream))
-        {
-            var paths = handle.Groups["path"].Success ? [handle.Groups["path"].Value] : pathsByMatcher[handle.Groups["matcher"].Value];
-            foreach (var path in paths) forwarded[path] = UpstreamOf(handle);
-        }
-        return forwarded;
-    }
+    private static Dictionary<string, string> ForwardedByBlocksNamingAPath() =>
+        Regex.Matches(ReferenceCaddyfile(), @"handle(?:_path)? (?<path>/[a-z]+)/\* \{\s*reverse_proxy " + Upstream)
+            .ToDictionary(handle => handle.Groups["path"].Value, UpstreamOf);
 
     private static string? ForwardedByTheBlockNamingNoPath(string site)
     {
