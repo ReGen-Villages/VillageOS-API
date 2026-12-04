@@ -9,9 +9,9 @@ namespace vos.Hypha.Tools.Pages;
 // Every path and identifier a press sends comes out of a page description, which is the model's data, so each is checked again here as it is sent.
 public sealed class MyceliumPageWrites(MyceliumClient mycelium, ActivityReport report, string reason) : IPageWrites
 {
-    private const string TimeType = "vos.DateTime";
-
     private readonly List<Task<bool>> _reports = [];
+
+    public long? SequenceNumberOfTheStamp { get; private set; }
 
     public async Task<bool> EveryReportTakenAsync() => (await Task.WhenAll(_reports)).All(taken => taken);
 
@@ -66,7 +66,7 @@ public sealed class MyceliumPageWrites(MyceliumClient mycelium, ActivityReport r
         var thing = Identifier(thingId, "row");
         await ReportedAsync(
             $"set property {JsonSerializer.Serialize(property)} on Thing {thing}",
-            () => mycelium.SetPropertyAsync(thing, property, TimeType, at));
+            async () => SequenceNumberOfTheStamp = await mycelium.WriteFactAsync(thing, property, at));
     }
 
     public void RecordAction(string description, bool succeeded) => _reports.Add(report.ReportAsync(WithTheReason(description), succeeded));

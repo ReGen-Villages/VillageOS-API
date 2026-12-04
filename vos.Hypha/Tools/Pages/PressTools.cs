@@ -61,6 +61,7 @@ public sealed class PressTools(ModelClients clients, PageReader reader, ILogger<
         + "nothing. With preview false it composes the press again and writes it only once the person has agreed: where the chat "
         + "application cannot ask the person, show them the writes and call again with confirm_digest set to the digest. "
         + "A decision a press records is not undone by any tool. A row already decided is refused with what was decided. "
+        + "A press that stamps the row answers the sequence number of the stamp, its last write. "
         + "A choice or a form that asks a secret is never pressed here.")]
     [RequiresPolicy(MyceliumPolicy.ModifyData)]
     [RequiresBoundRole(PageRoles.Page)]
@@ -113,7 +114,9 @@ public sealed class PressTools(ModelClients clients, PageReader reader, ILogger<
             if (answer["error"] is { } error)
                 throw new McpException($"The press was refused, and nothing after the refused write was sent: {JsonSerializer.Serialize(error.ToString())}");
 
-            return PageTools.Answered(new JsonObject { ["sent"] = true, ["composed"] = composed, ["answer"] = answer, ["reported"] = reported }, reads);
+            var sent = new JsonObject { ["sent"] = true, ["composed"] = composed, ["answer"] = answer, ["reported"] = reported };
+            if (writes.SequenceNumberOfTheStamp is { } sequenceNumber) sent["sequenceNumber"] = sequenceNumber;
+            return PageTools.Answered(sent, reads);
         });
 
     private async Task<(string PageId, string? ScopeId)> PageOfTheModelAsync(
