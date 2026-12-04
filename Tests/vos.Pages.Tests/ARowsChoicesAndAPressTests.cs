@@ -87,6 +87,34 @@ public class ARowsChoicesAndAPressTests
     }
 
     [Fact]
+    public async Task What_each_choice_is_listed_as_writing_is_what_a_press_on_it_composes()
+    {
+        using var reader = new PageReader();
+        var springs = (await ListedOnTheCatchmentsPageAsync(reader)).GetProperty("actionLists")[0];
+
+        foreach (var choice in springs.GetProperty("choices").EnumerateArray())
+        {
+            var key = choice.GetProperty("key").GetString()!;
+            var answers = key == FlowTest ? """{"days": "3", "reservoir": "North pond"}""" : "{}";
+            var composed = (await ComposedOnColdSpringAsync(reader, key, answers)).GetProperty("writes").EnumerateArray().Select(write => write.GetProperty("write").GetString() switch
+            {
+                "post" => $"post {write.GetProperty("via").GetString()}",
+                "relate" => $"relate {write.GetProperty("predicate").GetString()} {write.GetProperty("targetId").GetString()}",
+                _ => $"stamp {write.GetProperty("property").GetString()}",
+            });
+            var listed = choice.GetProperty("writes").EnumerateArray().Select(write => write.GetProperty("write").GetString() switch
+            {
+                "post" => $"post {write.GetProperty("via").GetString()}",
+                "relate" => $"relate {write.GetProperty("predicate").GetString()} {write.GetProperty("to").GetProperty("id").GetString()}",
+                _ => $"stamp {write.GetProperty("property").GetString()}",
+            });
+
+            Assert.Equal(composed, listed);
+        }
+        Assert.Equal(5, springs.GetProperty("choices").GetArrayLength());
+    }
+
+    [Fact]
     public async Task With_no_row_named_a_choice_that_asks_for_itself_says_its_Things_are_read_for_a_row_and_gives_none()
     {
         using var reader = new PageReader();
