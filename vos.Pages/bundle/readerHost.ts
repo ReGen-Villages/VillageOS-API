@@ -19,6 +19,7 @@ import {
   choiceLabelOf,
   chooses,
   complete,
+  designFindingSentence,
   discoverDashboardsFromIndex,
   effectiveDerivedDefinitions,
   effectiveProperties,
@@ -623,7 +624,7 @@ async function statesRead(kind: VosThing, host: Host): Promise<string[]> {
   }
 }
 
-function findingPlaced(finding: DesignFinding, specification: DashboardSpecification) {
+function findingPlaced(finding: DesignFinding, specification: DashboardSpecification, language: string) {
   const section = finding.section === undefined ? undefined : specification.sections[finding.section];
   const widget: { title?: string } | undefined = finding.widget === undefined ? undefined : section?.widgets[finding.widget];
   return {
@@ -631,6 +632,7 @@ function findingPlaced(finding: DesignFinding, specification: DashboardSpecifica
     ...(finding.named ? { named: finding.named } : {}),
     ...(section?.title ? { section: section.title } : {}),
     ...(widget?.title ? { widget: widget.title } : {}),
+    sentence: designFindingSentence(finding, language),
   };
 }
 
@@ -783,7 +785,7 @@ const pageReader = {
     return JSON.stringify(selector);
   },
 
-  async checkDescription(key: string, name: string, descriptionJson: string, host: Host): Promise<string> {
+  async checkDescription(key: string, name: string, descriptionJson: string, language: string, host: Host): Promise<string> {
     const index = indexHeldAs(key);
     const specification = descriptionRead(descriptionJson);
     const kindNamed = (kind: string) => {
@@ -801,15 +803,11 @@ const pageReader = {
       compareKind: specification.compare?.archetype,
     });
 
-    // The check asks a kind's states for every binding, and only `includes` shows that a binding names one, so only those kinds cost a request.
     const kindsWithAStateNamed = new Set<string>();
-    const everyStateNotingTheKind = (kind: string): string[] => Object.assign([] as string[], {
-      includes: () => {
-        kindsWithAStateNamed.add(kind);
-        return true;
-      },
-    });
-    findingsOf(specification, name, answersWith(everyStateNotingTheKind));
+    findingsOf(specification, name, answersWith((kind) => {
+      kindsWithAStateNamed.add(kind);
+      return undefined;
+    }));
     const states = new Map<string, string[]>();
     for (const kind of kindsWithAStateNamed) {
       const held = kindNamed(kind);
@@ -818,7 +816,7 @@ const pageReader = {
 
     const findings = findingsOf(specification, name, answersWith((kind) => states.get(kind)));
     const placedWhere = (severity: DesignFinding['severity']) =>
-      findings.filter((finding) => finding.severity === severity).map((finding) => findingPlaced(finding, specification));
+      findings.filter((finding) => finding.severity === severity).map((finding) => findingPlaced(finding, specification, language));
     const refusals = placedWhere('refusal');
     return JSON.stringify({
       refusals,

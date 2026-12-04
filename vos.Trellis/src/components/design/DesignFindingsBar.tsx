@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
-import type { DesignFinding } from '@tendril-ui/tendril';
+import { designFindingSentence, type DesignFinding } from '@tendril-ui/tendril';
 import type { DesignSelection } from '../../utils/designEdits';
 
 /** What the page would be refused for, and what is worth saying, under the canvas. Each finding
@@ -34,7 +34,7 @@ export function DesignFindingsBar({ findings, onSelect }: { findings: DesignFind
             finding.severity === 'refusal' ? 'text-red-700 dark:text-red-400' : 'text-amber-700 dark:text-amber-400',
           )}
         >
-          {t(`design.finding.${finding.code}`, { named: finding.named ?? '' })}
+          {designFindingSentence(finding)}
         </button>
       ))}
     </footer>

@@ -1,3 +1,6 @@
+import i18next from 'i18next';
+import { BASE_LANGUAGE } from '../i18n/languages';
+import { TENDRIL_NAMESPACE } from '../i18n/words';
 import type { Binding, DashboardSpecification, Widget } from '../types/dashboard';
 import { MOST_CELLS_A_MAP_DRAWS, cellsIn, gridOf } from '../utils/gridValue';
 import { BINDING_KINDS } from './bindingKinds';
@@ -36,6 +39,17 @@ export interface DesignFinding {
   widget?: number;
   /** The word the finding is about, where there is one. */
   named?: string;
+}
+
+/** The page reader's i18next escapes a name for a web page and has no fallback language, so both are set here. */
+export function designFindingSentence(finding: Pick<DesignFinding, 'code' | 'named'>, language?: string): string {
+  return i18next.t(`designFinding.${finding.code}`, {
+    named: finding.named ?? '',
+    ns: TENDRIL_NAMESPACE,
+    lng: language,
+    fallbackLng: BASE_LANGUAGE,
+    interpolation: { escapeValue: false },
+  });
 }
 
 export interface PropertyCandidate {
@@ -236,8 +250,9 @@ function checkTheStatesAndPropertiesNamed(
 ) {
   const kind = kindOf(binding, context, rowKind);
   const holdingStates = kindHoldingTheStates(binding, kind);
-  const states = holdingStates ? context.statesOf(holdingStates) : undefined;
-  if (states) for (const state of namedStatesOf(binding)) if (!states.includes(state)) refuse('namesAnUnknownState', where, state);
+  const namedStates = namedStatesOf(binding);
+  const states = holdingStates && namedStates.length > 0 ? context.statesOf(holdingStates) : undefined;
+  if (states) for (const state of namedStates) if (!states.includes(state)) refuse('namesAnUnknownState', where, state);
   if (kind) for (const property of namedPropertiesOf(binding)) if (context.holdsProperty(kind, property) === false) refuse('namesAnUnknownProperty', where, property);
   if (context.compareKind && !underOptions && (binding.kind === 'stateCount' || binding.kind === 'stateList') && !binding.scope) warn('stateBindingWithoutScope', where);
 }
