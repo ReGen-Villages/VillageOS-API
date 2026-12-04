@@ -1,7 +1,9 @@
 import i18next from 'i18next';
 import {
   BASE_LANGUAGE,
+  BINDING_KINDS,
   BINDS_PREDICATE_NAME,
+  GEOJSON_DRAWN_IN,
   IS_PREDICATE,
   NAMED_PROPERTY,
   NAMES_PROPERTY_OF_PREDICATE,
@@ -13,6 +15,7 @@ import {
   asRows,
   asksOf,
   buildModelIndex,
+  checkDesign,
   choiceLabelOf,
   chooses,
   complete,
@@ -23,10 +26,13 @@ import {
   formRequest,
   formatNumberIn,
   inputsOf,
+  kindHoldsProperty,
   nameOf,
   nullableNumber,
   offeredChoices,
+  parseSpecification,
   pressOf,
+  propertiesOf,
   readWidget,
   resolveBinding,
   resolvedWriteKind,
@@ -34,7 +40,9 @@ import {
   routeFor,
   scopeEntities,
   sendPress,
+  slotsOf,
   statedProperties,
+  statesOf,
   subscriptionForSpecification,
   thingsInStatePath,
   thingsOfArchetypeBoundBy,
@@ -45,6 +53,9 @@ import {
   type ActionWidget,
   type AskedValue,
   type DashboardDescriptor,
+  type DashboardSpecification,
+  type DesignCheckContext,
+  type DesignFinding,
   type Entered,
   type FormWidget,
   type ModelIndex,
@@ -558,6 +569,71 @@ function comparedRows(readings: SectionRead[][]) {
   return { rows, notCompared };
 }
 
+const NOT_A_PAGE = 'The description cannot be read as a page';
+
+// GEOJSON_DRAWN_IN lists every type of widget, and the compiler holds it to that.
+const isATypeOfWidget = (type: unknown): boolean => typeof type === 'string' && Object.hasOwn(GEOJSON_DRAWN_IN, type);
+
+function descriptionRead(descriptionJson: string): DashboardSpecification {
+  const specification = parseSpecification(descriptionJson);
+  if (!specification) throw new Error(`${NOT_A_PAGE}: it has to be a JSON object holding a list of sections.`);
+  if (typeof specification.title !== 'string') throw new Error(`${NOT_A_PAGE}: it has no title.`);
+  for (const section of specification.sections) {
+    if (!section || !Array.isArray(section.widgets)) throw new Error(`${NOT_A_PAGE}: a section holds no list of widgets.`);
+    for (const widget of section.widgets) {
+      if (!widget || !isATypeOfWidget(widget.type)) throw new Error(`${NOT_A_PAGE}: ${quoted(String(widget?.type))} is not a type of widget.`);
+      const unknown = slotsOf(widget).find((binding) => !BINDING_KINDS.includes(binding.kind));
+      if (unknown) throw new Error(`${NOT_A_PAGE}: ${quoted(String(unknown.kind))} is not a kind of binding.`);
+    }
+  }
+  return specification;
+}
+
+function findingsOf(specification: DashboardSpecification, name: string, answers: DesignCheckContext): DesignFinding[] {
+  try {
+    return checkDesign(specification, name, answers);
+  } catch (unreadable) {
+    throw new Error(`${NOT_A_PAGE}: ${unreadable instanceof Error ? unreadable.message : String(unreadable)}`);
+  }
+}
+
+function namesAskedOf(specification: DashboardSpecification, name: string): string[] {
+  const asked = new Set<unknown>();
+  const noted = (named: unknown) => {
+    asked.add(named);
+    return true;
+  };
+  findingsOf(specification, name, {
+    isKind: noted,
+    isPredicate: noted,
+    statesOf: () => undefined,
+    propertiesOf: () => undefined,
+    holdsProperty: () => undefined,
+    iconsTaken: new Set(),
+    compareKind: specification.compare?.archetype,
+  });
+  return [...asked].filter((named): named is string => typeof named === 'string');
+}
+
+async function statesRead(kind: VosThing, host: Host): Promise<string[]> {
+  try {
+    return statesOf(JSON.parse(await host.get(`/api/things/${kind.Id}/ranges`)) as ThingRangesResponse);
+  } catch {
+    throw new Error(`The states of the kind ${quoted(kind.Name)} could not be read, so the description was not checked.`);
+  }
+}
+
+function findingPlaced(finding: DesignFinding, specification: DashboardSpecification) {
+  const section = finding.section === undefined ? undefined : specification.sections[finding.section];
+  const widget: { title?: string } | undefined = finding.widget === undefined ? undefined : section?.widgets[finding.widget];
+  return {
+    code: finding.code,
+    ...(finding.named ? { named: finding.named } : {}),
+    ...(section?.title ? { section: section.title } : {}),
+    ...(widget?.title ? { widget: widget.title } : {}),
+  };
+}
+
 const pageReader = {
   tellWarningsTo(told: (warning: string) => void): void {
     toldOfAWarning = told;
@@ -695,6 +771,62 @@ const pageReader = {
 
   pageRole(): string {
     return PAGE_ROLE_ID;
+  },
+
+  /** What a description needs sent to be checked: the pages, and the kinds and predicates it names.
+   *  A kind comes with the kinds above it. No Thing of a kind is asked for, so the cost does not
+   *  grow with the model. */
+  selectorForDescription(name: string, descriptionJson: string): string {
+    const selector: SubscriptionSelector = {
+      ...NAVIGATION_AND_SETTINGS,
+      names: [...new Set([...NAVIGATION_AND_SETTINGS.names!, ...namesAskedOf(descriptionRead(descriptionJson), name)])],
+      includeLaterMatches: false,
+    };
+    return JSON.stringify(selector);
+  },
+
+  async checkDescription(key: string, name: string, descriptionJson: string, host: Host): Promise<string> {
+    const index = indexHeldAs(key);
+    const specification = descriptionRead(descriptionJson);
+    const kindNamed = (kind: string) => {
+      const thing = index.byName.get(kind);
+      return thing && index.archetypeIds.has(thing.Id) ? thing : undefined;
+    };
+    const iconsTaken = new Set(discoverDashboardsFromIndex(index).map((page) => page.specification?.icon).filter((icon): icon is string => !!icon));
+    const answersWith = (statesOfKind: DesignCheckContext['statesOf']): DesignCheckContext => ({
+      isKind: (kind) => !!kindNamed(kind),
+      isPredicate: (predicate) => index.predicateNameToId.has(predicate),
+      statesOf: statesOfKind,
+      propertiesOf: (kind) => (kindNamed(kind) ? propertiesOf(kind, index) : undefined),
+      holdsProperty: (kind, property) => kindHoldsProperty(kind, property, index),
+      iconsTaken,
+      compareKind: specification.compare?.archetype,
+    });
+
+    // The check asks a kind's states for every binding, and only `includes` shows that a binding names one, so only those kinds cost a request.
+    const kindsWithAStateNamed = new Set<string>();
+    const everyStateNotingTheKind = (kind: string): string[] => Object.assign([] as string[], {
+      includes: () => {
+        kindsWithAStateNamed.add(kind);
+        return true;
+      },
+    });
+    findingsOf(specification, name, answersWith(everyStateNotingTheKind));
+    const states = new Map<string, string[]>();
+    for (const kind of kindsWithAStateNamed) {
+      const held = kindNamed(kind);
+      if (held) states.set(kind, await statesRead(held, host));
+    }
+
+    const findings = findingsOf(specification, name, answersWith((kind) => states.get(kind)));
+    const placedWhere = (severity: DesignFinding['severity']) =>
+      findings.filter((finding) => finding.severity === severity).map((finding) => findingPlaced(finding, specification));
+    const refusals = placedWhere('refusal');
+    return JSON.stringify({
+      refusals,
+      warnings: placedWhere('warning'),
+      ...(refusals.length === 0 ? { description: JSON.stringify({ ...specification, designed: true }) } : {}),
+    });
   },
 
   async listActions(key: string, pageId: string, widgetTitle: string | null, scopeId: string | null, row: string | null, limit: number, language: string, host: Host): Promise<string> {
