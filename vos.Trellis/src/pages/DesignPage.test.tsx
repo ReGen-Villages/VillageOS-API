@@ -25,6 +25,7 @@ import { modelApi } from '../api/modelApi';
 import { useModelStore } from '../stores/modelStore';
 import { PAGE_ROLE_ID } from '@tendril-ui/tendril';
 import { WIDGET_KINDS } from '../utils/gridLayout';
+import i18n from '../i18n';
 import { en } from '../i18n/locales/en';
 import { DASHBOARD_SPECIFICATION_PROPERTY } from '@tendril-ui/tendril';
 import { DesignPage } from './DesignPage';
@@ -99,8 +100,9 @@ function renderAt(path: string) {
 const written = () => JSON.parse(vi.mocked(thingApi.setProperty).mock.calls[0][3] as string);
 
 describe('DesignPage', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks();
+    await i18n.changeLanguage('en');
     vi.stubGlobal('crypto', { randomUUID: () => 'minted-id' });
     vi.mocked(thingApi.setProperty).mockResolvedValue({ Id: 'page-reservoirs', Name: 'Reservoirs', Properties: {} });
     vi.mocked(modelApi.applyFragment).mockResolvedValue({ thingsCreated: 1, thingsUpdated: 0, relationshipsCreated: 1, things: [] });
@@ -169,11 +171,18 @@ describe('DesignPage', () => {
     ]);
   });
 
-  it('refuses a name a page already stands under', () => {
+  it('refuses a name a page already stands under, naming that page', () => {
     renderAt('/design/springs');
     fireEvent.change(screen.getByLabelText('Page name'), { target: { value: 'Reservoirs' } });
     expect(screen.getByRole('button', { name: 'Keep as a page' })).toBeDisabled();
-    expect(screen.getByText(/already carries the name/)).toBeInTheDocument();
+    expect(screen.getByText('The page “Reservoirs” already carries this name or title.')).toBeInTheDocument();
+  });
+
+  it('words the refusal of a name a page already stands under in the console’s language', async () => {
+    await i18n.changeLanguage('de');
+    renderAt('/design/springs');
+    fireEvent.change(screen.getByLabelText('Seitenname'), { target: { value: 'Reservoirs' } });
+    expect(screen.getByText('Die Seite „Reservoirs“ trägt diesen Namen oder Titel bereits.')).toBeInTheDocument();
   });
 
   it('starts a new page from a name as one empty section', () => {

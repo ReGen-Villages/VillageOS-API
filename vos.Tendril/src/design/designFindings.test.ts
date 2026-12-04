@@ -175,6 +175,11 @@ describe('the sentence of a finding', () => {
     expect(designFindingSentence({ code: 'pageWithoutAnIcon' }, 'tlh')).toBe('The page names no icon.');
   });
 
+  it('names the page that holds a name or a title, and the seed’s page that is not replaced', () => {
+    expect(designFindingSentence({ code: 'nameOrTitleHeldByAPage', named: 'Reservoir watch' })).toBe('The page “Reservoir watch” already carries this name or title.');
+    expect(designFindingSentence({ code: 'replacesAPageTheSeedPublished', named: 'Catchments' })).toBe('The page “Catchments” is the seed’s and is not replaced; publish under a new name.');
+  });
+
   it('is held for every finding in every language, and keeps the name where the base sentence has one', () => {
     for (const [language, words] of Object.entries(TENDRIL_WORDS)) {
       for (const code of DESIGN_FINDING_CODES) {
