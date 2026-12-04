@@ -26,6 +26,6 @@ export const TENDRIL_WORDS: Readonly<Record<string, TendrilWords>> = {
   ar: { stateCountMissing: 'تعذّرت قراءة عدد الأشياء في «{{state}}».', showDecided: 'إظهار ما تقرّر', cancel: 'إلغاء', cannotRelate: 'لا تستطيع هذه الصفحة ربط صف عبر «{{predicate}}».', rosterUnreadable: 'تعذّرت قراءة القائمة للاختيار منها.', cannotPress: 'لا تستطيع هذه الصفحة إرسال تغييرات.', designFinding: DESIGN_FINDING_WORDS.ar },
 };
 
-export function tendrilWord(key: keyof TendrilWords, values?: Record<string, unknown>): string {
+export function tendrilWord(key: Exclude<keyof TendrilWords, 'designFinding'>, values?: Record<string, unknown>): string {
   return i18next.t(key, { ...values, ns: TENDRIL_NAMESPACE });
 }
