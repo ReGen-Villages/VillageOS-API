@@ -37,7 +37,7 @@ public class ThePressToolsTests
 
         (await server.ListedToolNamesAsync()).Should().BeEquivalentTo(
             ["list_models", "describe_model", "find_things", "list_relationships", "walk", "get_thing", "read_property", "list_pages", "read_page", "explain", "list_actions", "press",
-             "list_inputs", "compare", "set_input", "set_shared_input", "reset_input"]);
+             "publish_page", "list_inputs", "compare", "set_input", "set_shared_input", "reset_input"]);
         tools["list_actions"].ReadOnlyHint.Should().BeTrue();
         tools["press"].ReadOnlyHint.Should().BeFalse();
         tools["press"].DestructiveHint.Should().BeTrue();
