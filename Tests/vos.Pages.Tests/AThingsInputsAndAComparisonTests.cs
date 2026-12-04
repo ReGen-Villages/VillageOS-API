@@ -64,6 +64,21 @@ public class AThingsInputsAndAComparisonTests
     }
 
     [Fact]
+    public async Task An_input_the_definition_declares_no_direction_for_is_left_out_with_the_reason()
+    {
+        using var reader = new PageReader();
+        var reads = new ReadsAnsweredFromMemory(HandBuiltModel.SelectedWithAnInputOfNoDeclaredDirection());
+
+        var read = Parsed(await reader.ListInputsAsync(HandBuiltModel.AsenReservoirId, HandBuiltModel.SpareDepth, English, reads, s_none));
+
+        var leftOut = Assert.Single(read.GetProperty("leftOut").EnumerateArray());
+        Assert.Equal(
+            (HandBuiltModel.SpareDepth, HandBuiltModel.Level, "noDirection"),
+            (leftOut.GetProperty("figure").GetString(), leftOut.GetProperty("term").GetString(), leftOut.GetProperty("reason").GetString()));
+        Assert.Equal([HandBuiltModel.Depth], read.GetProperty("inputs").EnumerateArray().Select(input => input.GetProperty("term").GetString()));
+    }
+
+    [Fact]
     public async Task The_figures_a_Thing_derives_are_named_and_a_Thing_that_derives_none_names_none()
     {
         using var reader = new PageReader();

@@ -225,6 +225,21 @@ internal static class HandBuiltModel
         return new SelectedThings(things.ToJsonString(), relationships.ToJsonString());
     }
 
+    public const string SpareDepth = "spareDepthMetres";
+
+    public static SelectedThings SelectedWithAnInputOfNoDeclaredDirection()
+    {
+        var selected = SelectedWithDeclaredInputs();
+        var things = JsonNode.Parse(selected.ThingsJson)!.AsArray();
+        things.Single(thing => (string?)thing!["Id"] == ReservoirKindId)!["DerivedProperties"]![SpareDepth] = new JsonObject
+        {
+            ["Expression"] = $"{Depth} - {Level}",
+            ["Reads"] = new JsonArray(Depth, Level),
+            ["RisesWith"] = new JsonArray(Depth),
+        };
+        return new SelectedThings(things.ToJsonString(), selected.RelationshipsJson);
+    }
+
     public const string UsableCapacity = "usableCubicMetres";
     public const string Inflow = "inflowLitresPerDay";
 

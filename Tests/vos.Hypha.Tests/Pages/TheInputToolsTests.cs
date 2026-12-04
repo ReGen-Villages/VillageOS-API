@@ -57,6 +57,20 @@ public class TheInputToolsTests
     }
 
     [Fact]
+    public async Task An_input_the_definition_declares_no_direction_for_is_listed_as_left_out_with_the_reason()
+    {
+        var model = new HandMadeModelTakingInputs { DerivesAFigureFromAnInputOfNoDeclaredDirection = true };
+        await using var server = await StartAsync(MyceliumFor(() => "viewer", model.Answer));
+
+        var answer = Parsed(await server.Client.CallToolAsync("list_inputs", new Dictionary<string, object?> { ["thing"] = NorthPond, ["figure"] = Headroom }));
+
+        var leftOut = answer.GetProperty("leftOut").EnumerateArray().Should().ContainSingle().Subject;
+        leftOut.GetProperty("term").GetString().Should().Be(Level);
+        leftOut.GetProperty("reason").GetString().Should().Be("noDirection");
+        answer.GetProperty("inputs").EnumerateArray().Select(input => input.GetProperty("term").GetString()).Should().Equal(Capacity);
+    }
+
+    [Fact]
     public async Task A_Thing_with_no_derived_figure_answers_that_it_has_none()
     {
         await using var server = await StartAsync(MyceliumFor(() => "viewer", new HandMadeModelTakingInputs().Answer));
@@ -203,14 +217,16 @@ public class TheInputToolsTests
         model.Writes.Should().ContainSingle();
     }
 
-    [Fact]
-    public async Task A_value_outside_the_declared_bounds_is_named_in_the_preview()
+    [Theory]
+    [InlineData(0.9, "0.9 is above the highest", "0.5")]
+    [InlineData(-0.1, "-0.1 is below the lowest", "0")]
+    public async Task A_value_outside_the_declared_bounds_is_named_in_the_preview(double stated, string words, string bound)
     {
         await using var server = await StartAsync(MyceliumFor(() => "editor", new HandMadeModelTakingInputs().Answer));
 
-        var previewed = Parsed(await server.Client.CallToolAsync("set_input", Setting(0.9)));
+        var previewed = Parsed(await server.Client.CallToolAsync("set_input", Setting(stated)));
 
-        previewed.GetProperty("composed").GetProperty("outsideBounds").GetString().Should().Contain("0.9").And.Contain("0.5");
+        previewed.GetProperty("composed").GetProperty("outsideBounds").GetString().Should().Contain(words).And.EndWith($", {bound}.");
     }
 
     [Fact]
@@ -235,6 +251,8 @@ public class TheInputToolsTests
     [InlineData(Level, 2.0, "Observations only")]
     [InlineData("depthMetres", 2.0, "neither carries nor inherits")]
     [InlineData(LossFraction, "a third", "number")]
+    [InlineData(LossFraction, true, "true or false")]
+    [InlineData(LossFraction, new[] { 0.2 }, "reset_input removes a value")]
     public async Task An_input_that_cannot_be_stated_is_refused_in_words_and_nothing_is_written(string input, object value, string words)
     {
         var model = new HandMadeModelTakingInputs();
@@ -364,6 +382,21 @@ public class TheInputToolsTests
 
         refused.IsError.Should().BeTrue();
         TextOf(refused).Should().Contain("North pond").And.Contain("set_input");
+        model.Writes.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_value_for_one_Thing_asked_of_a_kind_is_refused_naming_the_tool_for_a_kind()
+    {
+        var model = new HandMadeModelTakingInputs();
+        await using var server = await StartAsync(MyceliumFor(() => "editor", model.Answer));
+        var arguments = Setting(0.15);
+        arguments["thing"] = ReservoirKind;
+
+        var refused = await server.Client.CallToolAsync("set_input", arguments);
+
+        refused.IsError.Should().BeTrue();
+        TextOf(refused).Should().Contain("Reservoir is a kind").And.Contain("set_shared_input");
         model.Writes.Should().BeEmpty();
     }
 

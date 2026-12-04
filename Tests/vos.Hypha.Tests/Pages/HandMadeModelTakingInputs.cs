@@ -17,6 +17,7 @@ internal sealed class HandMadeModelTakingInputs
     public const string Capacity = "capacityCubicMetres";
     public const string Usable = "usableCubicMetres";
     public const string Level = "levelMetres";
+    public const string Headroom = "headroomCubicMetres";
     public const double HighestLossFraction = 0.5;
 
     private const string PredicateRoleId = "86743302-6588-5a93-b6a5-0dde78b092c1";
@@ -39,6 +40,7 @@ internal sealed class HandMadeModelTakingInputs
     public bool TakesReports { get; init; } = true;
     public string? RefusesWritesBecause { get; init; }
     public int? ThingsOfTheKind { get; init; }
+    public bool DerivesAFigureFromAnInputOfNoDeclaredDirection { get; init; }
 
     public void TheKindNowSupplies(double lossFraction)
     {
@@ -156,6 +158,14 @@ internal sealed class HandMadeModelTakingInputs
                 ["Scope"] = "PerInstance",
             },
         };
+        if (DerivesAFigureFromAnInputOfNoDeclaredDirection)
+            kind["DerivedProperties"]![Headroom] = new JsonObject
+            {
+                ["Expression"] = $"{Capacity} - {Level}",
+                ["Reads"] = new JsonArray(Capacity, Level),
+                ["RisesWith"] = new JsonArray(Capacity),
+                ["Scope"] = "PerInstance",
+            };
         return kind;
     }
 
