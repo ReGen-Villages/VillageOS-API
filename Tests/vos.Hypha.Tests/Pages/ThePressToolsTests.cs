@@ -18,6 +18,7 @@ public class ThePressToolsTests
     private const string ColdSpring = "d5abcde5-800f-578f-8cb8-89b66825f468";
     private const string DecidedAs = "ae41e56e-ac72-5396-9c35-657dcb561b1c";
     private const string Capped = "2420729f-9c3e-5e20-a37c-41bfaaea0e39";
+    private const string Tapped = "bd8e352e-5658-547f-97b0-390dc939bf7f";
     private const string Reason = "The spring runs dry each August";
     private const string HandMadePage = HandMadePages.FirstPageId;
     private const string Waiting = "Waiting";
@@ -33,20 +34,59 @@ public class ThePressToolsTests
         var tools = (await server.Client.ListToolsAsync()).ToDictionary(tool => tool.Name, tool => tool.ProtocolTool.Annotations!);
 
         (await server.ListedToolNamesAsync()).Should().BeEquivalentTo(
-            ["list_models", "describe_model", "find_things", "list_relationships", "walk", "get_thing", "read_property", "list_pages", "read_page", "explain", "offered_choices", "press",
+            ["list_models", "describe_model", "find_things", "list_relationships", "walk", "get_thing", "read_property", "list_pages", "read_page", "explain", "list_actions", "press",
              "list_inputs", "compare", "set_input", "set_shared_input", "reset_input"]);
-        tools["offered_choices"].ReadOnlyHint.Should().BeTrue();
+        tools["list_actions"].ReadOnlyHint.Should().BeTrue();
         tools["press"].ReadOnlyHint.Should().BeFalse();
         tools["press"].DestructiveHint.Should().BeTrue();
     }
 
     [Fact]
-    public async Task A_viewer_is_listed_the_choices_and_not_the_press()
+    public async Task A_viewer_is_listed_the_actions_and_not_the_press()
     {
         await using var server = await StartAsync(MyceliumFor(() => "viewer", ModelTakingPresses().Answer));
 
         (await server.ListedToolNamesAsync()).Should().BeEquivalentTo(
-            ["list_models", "describe_model", "find_things", "list_relationships", "walk", "get_thing", "read_property", "list_pages", "read_page", "explain", "offered_choices", "list_inputs", "compare"]);
+            ["list_models", "describe_model", "find_things", "list_relationships", "walk", "get_thing", "read_property", "list_pages", "read_page", "explain", "list_actions", "list_inputs", "compare"]);
+    }
+
+    [Fact]
+    public async Task The_actions_of_a_page_are_each_action_list_with_its_waiting_rows_and_choices_and_each_form_with_its_fields()
+    {
+        await using var server = await StartAsync(MyceliumFor(() => "viewer", ModelTakingPresses().Answer));
+
+        var listed = Parsed(await server.Client.CallToolAsync("list_actions", new Dictionary<string, object?> { ["page"] = "Catchments" }));
+
+        var springs = listed.GetProperty("actionLists").EnumerateArray().Should().ContainSingle().Subject;
+        springs.GetProperty("rows").EnumerateArray().Select(row => row.GetProperty("name").GetString()).Should().Equal("Cold spring", "Fern spring", "Rock spring");
+        springs.GetProperty("choices").EnumerateArray().Should().OnlyContain(choice => choice.GetProperty("writes").GetArrayLength() > 0);
+        listed.GetProperty("forms").EnumerateArray().Should().ContainSingle()
+            .Which.GetProperty("asks").EnumerateArray().Select(field => field.GetProperty("key").GetString()).Should().Equal("name", "flowM3PerDay", "catchment", "seenAt");
+    }
+
+    [Fact]
+    public async Task The_actions_of_a_page_show_as_many_rows_as_the_limit_and_say_how_many_more_wait()
+    {
+        await using var server = await StartAsync(MyceliumFor(() => "viewer", ModelTakingPresses().Answer));
+
+        var springs = Parsed(await server.Client.CallToolAsync("list_actions", new Dictionary<string, object?> { ["page"] = "Catchments", ["limit"] = 1 }))
+            .GetProperty("actionLists")[0];
+
+        springs.GetProperty("rows").GetArrayLength().Should().Be(1);
+        springs.GetProperty("rowsNotShown").GetInt32().Should().Be(2);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(501)]
+    public async Task A_limit_outside_what_the_server_lists_is_refused(int limit)
+    {
+        await using var server = await StartAsync(MyceliumFor(() => "viewer", ModelTakingPresses().Answer));
+
+        var answer = await server.Client.CallToolAsync("list_actions", new Dictionary<string, object?> { ["page"] = "Catchments", ["limit"] = limit });
+
+        answer.IsError.Should().BeTrue();
+        TextOf(answer).Should().Contain("500");
     }
 
     [Fact]
@@ -64,10 +104,10 @@ public class ThePressToolsTests
     {
         await using var server = await StartAsync(MyceliumFor(() => "viewer", ModelTakingPresses().Answer));
 
-        var offered = Parsed(await server.Client.CallToolAsync("offered_choices", new Dictionary<string, object?>
+        var offered = Parsed(await server.Client.CallToolAsync("list_actions", new Dictionary<string, object?>
         {
             ["page"] = "Catchments", ["widget"] = Springs, ["row"] = "Cold spring",
-        }));
+        })).GetProperty("actionLists")[0];
 
         offered.GetProperty("choices").EnumerateArray().Select(choice => choice.GetProperty("key").GetString())
             .Should().BeEquivalentTo(["listed:0", Capped, "2ab3fd24-8196-5c5e-8007-7883d6bc293f", "listed:1", "listed:2"]);
@@ -87,10 +127,10 @@ public class ThePressToolsTests
             return model.Answer(request);
         }));
 
-        var offered = Parsed(await server.Client.CallToolAsync("offered_choices", new Dictionary<string, object?>
+        var offered = Parsed(await server.Client.CallToolAsync("list_actions", new Dictionary<string, object?>
         {
             ["page"] = "Catchments", ["widget"] = Springs, ["row"] = "Cold spring", ["scope"] = scopes[0].GetProperty("name").GetString(),
-        }));
+        })).GetProperty("actionLists")[0];
 
         offered.GetProperty("choices").GetArrayLength().Should().BePositive();
         selected.Should().Contain(body => body.Contains(forOne) && !body.Contains(forAnother));
@@ -185,14 +225,110 @@ public class ThePressToolsTests
     }
 
     [Fact]
-    public async Task A_listed_choice_that_relates_the_row_to_no_Thing_is_not_sent()
+    public async Task A_listed_choice_in_the_place_of_a_Thing_the_model_offers_relates_the_row_to_that_Thing_and_stamps_it()
     {
         var model = ModelTakingPresses();
         await using var server = await StartAsync(MyceliumFor(() => "editor", model.Answer));
 
-        var answer = await server.Client.CallToolAsync("press", Pressing("listed:0", preview: false, digest: await DigestOfAsync(server, "listed:0")));
+        var answer = await PressedAsync(server, "listed:0");
+
+        answer.GetProperty("sent").GetBoolean().Should().BeTrue();
+        model.Writes.Select(write => write.Route).Should().Equal("POST /api/relationships", $"PUT /api/things/{ColdSpring}/properties");
+        JsonDocument.Parse(model.Writes[0].Body).RootElement.GetProperty("TargetId").GetString().Should().Be(Tapped);
+    }
+
+    [Fact]
+    public async Task A_forms_press_previewed_answers_its_post_and_a_digest_and_sends_nothing()
+    {
+        var model = ModelTakingPresses();
+        await using var server = await StartAsync(MyceliumFor(() => "editor", model.Answer));
+
+        var previewed = Parsed(await server.Client.CallToolAsync("press", PressingTheForm(MossSpring())));
+
+        previewed.GetProperty("sent").GetBoolean().Should().BeFalse();
+        previewed.GetProperty("digest").GetString().Should().NotBeNullOrEmpty();
+        previewed.GetProperty("composed").GetProperty("writes").GetRawText().Should().Be(
+            """[{"write":"post","via":"echo","body":{"view":"reportSpring","name":"Moss spring","flowM3PerDay":4.5,"catchment":"Upper terrace"}}]""");
+        model.Writes.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_forms_press_sent_with_the_digest_it_was_shown_posts_the_form_and_reports_the_post_with_the_reason()
+    {
+        var model = ModelTakingPresses();
+        await using var server = await StartAsync(MyceliumFor(() => "editor", model.Answer));
+        var digest = Parsed(await server.Client.CallToolAsync("press", PressingTheForm(MossSpring()))).GetProperty("digest").GetString();
+
+        var answer = Parsed(await server.Client.CallToolAsync("press", PressingTheForm(MossSpring(), preview: false, digest: digest)));
+
+        answer.GetProperty("sent").GetBoolean().Should().BeTrue();
+        model.Writes.Should().ContainSingle().Which.Should().Be(
+            ("POST /api/endpoints/echo", """{"view":"reportSpring","name":"Moss spring","flowM3PerDay":4.5,"catchment":"Upper terrace"}"""));
+        model.Reports.Should().ContainSingle().Which.Should().Contain("send a form to echo").And.Contain(QuotedInAReport(Reason));
+    }
+
+    [Fact]
+    public async Task A_forms_press_sent_without_the_digest_is_shown_and_not_posted()
+    {
+        var model = ModelTakingPresses();
+        await using var server = await StartAsync(MyceliumFor(() => "editor", model.Answer));
+
+        var answer = Parsed(await server.Client.CallToolAsync("press", PressingTheForm(MossSpring(), preview: false)));
+
+        answer.GetProperty("sent").GetBoolean().Should().BeFalse();
+        answer.GetProperty("refusal").GetString().Should().Contain(Confirmation.DigestParameter);
+        model.Writes.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("name", null, "\"name\"")]
+    [InlineData("catchment", "A catchment the model does not hold", "\"A catchment the model does not hold\"")]
+    public async Task A_forms_press_with_a_required_field_missing_or_an_option_its_field_does_not_offer_is_refused_and_nothing_is_posted(
+        string field, string? answered, string named)
+    {
+        var model = ModelTakingPresses();
+        await using var server = await StartAsync(MyceliumFor(() => "editor", model.Answer));
+        var answers = MossSpring();
+        if (answered is null) answers.Remove(field);
+        else answers[field] = answered;
+
+        var answer = await server.Client.CallToolAsync("press", PressingTheForm(answers, preview: false));
 
         answer.IsError.Should().BeTrue();
+        TextOf(answer).Should().Contain(named);
+        model.Writes.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_press_on_a_row_already_decided_writes_nothing_and_says_what_was_decided()
+    {
+        var model = ModelTakingPresses();
+        await using var server = await StartAsync(MyceliumFor(() => "editor", model.Answer));
+        var arguments = Pressing(Capped, preview: false);
+        arguments["row"] = "Old spring";
+
+        var answer = await server.Client.CallToolAsync("press", arguments);
+
+        answer.IsError.Should().BeTrue();
+        TextOf(answer).Should().Contain("Old spring").And.Contain("already decided").And.Contain("capped");
+        model.Writes.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("press")]
+    [InlineData("list_actions")]
+    public async Task A_page_the_model_does_not_hold_is_refused_saying_a_page_the_platform_declares_is_worked_in_the_console(string tool)
+    {
+        var model = ModelTakingPresses();
+        await using var server = await StartAsync(MyceliumFor(() => "editor", model.Answer));
+        var arguments = Pressing(Capped, preview: false);
+        arguments["page"] = "A page the model does not hold";
+        if (tool == "list_actions") arguments = new Dictionary<string, object?> { ["page"] = arguments["page"] };
+
+        var answer = await server.Client.CallToolAsync(tool, arguments);
+
+        answer.IsError.Should().BeTrue();
+        TextOf(answer).Should().Contain("\"A page the model does not hold\"").And.Contain("A page the platform declares is not a Thing of the model");
         model.Writes.Should().BeEmpty();
     }
 
@@ -356,6 +492,19 @@ public class ThePressToolsTests
             ["page"] = s_catchmentsPage, ["widget"] = Springs, ["row"] = ColdSpring, ["choice"] = choice, ["reason"] = Reason, ["preview"] = preview,
         };
         if (answers is not null) arguments["answers"] = answers;
+        if (digest is not null) arguments[Confirmation.DigestParameter] = digest;
+        return arguments;
+    }
+
+    private static Dictionary<string, object> MossSpring() =>
+        new() { ["name"] = "Moss spring", ["flowM3PerDay"] = 4.5, ["catchment"] = "Upper terrace" };
+
+    private static Dictionary<string, object?> PressingTheForm(Dictionary<string, object> answers, bool preview = true, string? digest = null)
+    {
+        var arguments = new Dictionary<string, object?>
+        {
+            ["page"] = s_catchmentsPage, ["widget"] = "Report a spring", ["answers"] = answers, ["reason"] = Reason, ["preview"] = preview,
+        };
         if (digest is not null) arguments[Confirmation.DigestParameter] = digest;
         return arguments;
     }
