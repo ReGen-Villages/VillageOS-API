@@ -171,6 +171,75 @@ internal static class HandBuiltModel
         return new SelectedThings(things.ToJsonString(), relationships.ToJsonString());
     }
 
+    public const string PropertyNameRoleId = "a44ad23e-44ed-5992-8360-1fdabc1a6240";
+    public const string Headroom = "headroomMetres";
+    public const string Level = "levelMetres";
+    public const string Depth = "depthMetres";
+
+    private const string NamesPropertyOfId = "00000000-0000-4000-8000-000000000003";
+    private const string PropertyNameKindId = "00000000-0000-4000-8000-000000000015";
+    private const string LossFractionNameId = "00000000-0000-4000-8000-000000000301";
+
+    public static SelectedThings SelectedWithDeclaredInputs()
+    {
+        var selected = Selected();
+        var things = JsonNode.Parse(selected.ThingsJson)!.AsArray();
+        var relationships = JsonNode.Parse(selected.RelationshipsJson)!.AsArray();
+
+        var reservoirKind = things.Single(thing => (string?)thing!["Id"] == ReservoirKindId)!;
+        reservoirKind["Properties"]![Level] = new JsonObject { ["typeInfo"] = "vos.Double", ["value"] = null, ["writeKind"] = "ObservationOnly" };
+        reservoirKind["DerivedProperties"]![Headroom] = new JsonObject
+        {
+            ["Expression"] = $"{Depth} - {Level}",
+            ["Reads"] = new JsonArray(Depth, Level),
+            ["RisesWith"] = new JsonArray(Depth),
+            ["FallsWith"] = new JsonArray(Level),
+        };
+        things.Single(thing => (string?)thing!["Id"] == AsenReservoirId)!["States"] = new JsonArray(RunningLow);
+
+        things.Add(Thing(PropertyNameRoleId, "PropertyName"));
+        things.Add(Thing(NamesPropertyOfId, "namesPropertyOf"));
+        things.Add(Thing(PropertyNameKindId, "PropertyName", isKind: true));
+        things.Add(Thing(
+            LossFractionNameId, "Reservoir lossFraction",
+            ("namedProperty", "vos.String", "lossFraction"), ("lowest", "vos.Double", 0.0), ("highest", "vos.Double", 0.5), ("stepSize", "vos.Double", 0.01)));
+
+        foreach (var (subject, predicate, target) in new[]
+                 {
+                     (PropertyNameRoleId, IsId, RoleKindId), (PropertyNameRoleId, BindsId, PropertyNameKindId),
+                     (NamesPropertyOfId, IsId, PredicateKindId), (LossFractionNameId, IsId, PropertyNameKindId),
+                     (LossFractionNameId, NamesPropertyOfId, ReservoirKindId),
+                 })
+            relationships.Add(new JsonObject
+            {
+                ["Id"] = $"00000000-0000-4000-9000-{relationships.Count:D12}",
+                ["Name"] = null,
+                ["SubjectId"] = subject,
+                ["PredicateId"] = predicate,
+                ["TargetId"] = target,
+                ["Properties"] = new JsonObject(),
+                ["InheritedOverrides"] = null,
+                ["States"] = new JsonArray(),
+            });
+
+        return new SelectedThings(things.ToJsonString(), relationships.ToJsonString());
+    }
+
+    public const string SpareDepth = "spareDepthMetres";
+
+    public static SelectedThings SelectedWithAnInputOfNoDeclaredDirection()
+    {
+        var selected = SelectedWithDeclaredInputs();
+        var things = JsonNode.Parse(selected.ThingsJson)!.AsArray();
+        things.Single(thing => (string?)thing!["Id"] == ReservoirKindId)!["DerivedProperties"]![SpareDepth] = new JsonObject
+        {
+            ["Expression"] = $"{Depth} - {Level}",
+            ["Reads"] = new JsonArray(Depth, Level),
+            ["RisesWith"] = new JsonArray(Depth),
+        };
+        return new SelectedThings(things.ToJsonString(), selected.RelationshipsJson);
+    }
+
     public const string UsableCapacity = "usableCubicMetres";
     public const string Inflow = "inflowLitresPerDay";
 

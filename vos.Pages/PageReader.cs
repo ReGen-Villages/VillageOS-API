@@ -102,6 +102,41 @@ public sealed class PageReader : IDisposable
             return (string)await (Task<object>)_engine.Script.pageReader.inputsOfThing(held, thingId, figure, language, host);
         });
 
+    public Task<string> ListInputsAsync(string thingId, string? figure, string language, IPageReads reads, CancellationToken cancellation) =>
+        WithTheThingHeldAsync(thingId, reads, cancellation, async held =>
+        {
+            var host = new ReadsForTheEngine(reads, cancellation);
+            return (string)await (Task<object>)_engine.Script.pageReader.listInputs(held, thingId, figure, language, host);
+        });
+
+    public Task<string> InputOfAsync(string thingId, string property, IPageReads reads, CancellationToken cancellation) =>
+        WithTheThingHeldAsync(thingId, reads, cancellation, held =>
+            Task.FromResult((string)_engine.Script.pageReader.inputOfThing(held, thingId, property)));
+
+    public Task<string> FiguresOfAsync(string thingId, string language, IPageReads reads, CancellationToken cancellation) =>
+        WithTheThingHeldAsync(thingId, reads, cancellation, async held =>
+        {
+            var host = new ReadsForTheEngine(reads, cancellation);
+            return (string)await (Task<object>)_engine.Script.pageReader.figuresOfThing(held, thingId, language, host);
+        });
+
+    // The page's Things are fetched once for all the Things compared.
+    public Task<string> ComparePageAsync(
+        string pageId, IReadOnlyList<string> scopeIds, string language, IPageReads reads, CancellationToken cancellation) =>
+        InTheReadersWordsAsync(async () =>
+        {
+            var held = await HoldAsync(await PageSelectorAsync(pageId, scopeIds, reads, cancellation), reads, cancellation);
+            try
+            {
+                var host = new ReadsForTheEngine(reads, cancellation);
+                return (string)await (Task<object>)_engine.Script.pageReader.comparePage(held, pageId, JsonSerializer.Serialize(scopeIds), language, host);
+            }
+            finally
+            {
+                Release(held);
+            }
+        });
+
     public Task<string> OriginOfAsync(string thingId, string property, IPageReads reads, CancellationToken cancellation) =>
         WithTheThingHeldAsync(thingId, reads, cancellation, held =>
             Task.FromResult((string)_engine.Script.pageReader.originOf(held, thingId, property)));

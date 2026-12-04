@@ -86,9 +86,11 @@ public sealed class TheEngine : IAsyncLifetime
     private string SeedsDirectory => _host.Services.GetRequiredService<IConfiguration>()["Seeds:Directory"]!;
 #endif
 
-    public async Task<HttpClient> EditorAsync()
+    public async Task<HttpClient> EditorAsync() => await EditorOfAsync(await TheModelIdAsync());
+
+    public async Task<HttpClient> EditorOfAsync(Guid modelId)
     {
-        var token = await TokenOfANewKeyAsync(new { Name = $"editor {Guid.NewGuid():N}", Role = EditorRole, ModelId = await TheModelIdAsync() });
+        var token = await TokenOfANewKeyAsync(new { Name = $"editor {Guid.NewGuid():N}", Role = EditorRole, ModelId = modelId });
         return Holding(token);
     }
 

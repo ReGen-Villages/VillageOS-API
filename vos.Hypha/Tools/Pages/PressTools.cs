@@ -72,7 +72,7 @@ public sealed class PressTools(ModelClients clients, PageReader reader, ILogger<
         CancellationToken cancellation = default) =>
         PageTools.InWordsAsync(async () =>
         {
-            var because = ReasonGiven(reason);
+            var because = ReasonGiven(reason, "A press");
             var mycelium = await clients.ForAsync(model);
             var reads = new MyceliumPageReads(mycelium);
             var asked = language ?? DefaultLanguage;
@@ -107,10 +107,10 @@ public sealed class PressTools(ModelClients clients, PageReader reader, ILogger<
             return PageTools.Answered(new JsonObject { ["sent"] = true, ["composed"] = composed, ["answer"] = answer, ["reported"] = reported }, reads);
         });
 
-    private static string ReasonGiven(string? reason) =>
+    internal static string ReasonGiven(string? reason, string whatNeedsIt) =>
         reason?.Trim() is { Length: > 0 and <= LongestReason } trimmed
             ? trimmed
-            : throw new McpException($"A press needs a reason, in the person's words, of at most {LongestReason} characters.");
+            : throw new McpException($"{whatNeedsIt} needs a reason, in the person's words, of at most {LongestReason} characters.");
 
     private static JsonObject Unsent(JsonObject composed, string digest) =>
         new() { ["sent"] = false, ["composed"] = composed.DeepClone(), ["digest"] = digest };
