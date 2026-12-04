@@ -5,33 +5,25 @@
 # Replace the hostnames and the intake and feedback ports with the deployment's own. The broker knows nothing
 # about hostnames — this file is deliberately the only place the split exists.
 
-# The main host: the GUI and the broker's API.
+# The main host: the broker, and the feedback relay beside it.
 app.example.org {
 	encode gzip
 
-	# The broker's API, and the satellite map tiles a signed-in page asks this host for. The broker answers
-	# HTTPS alone, with a certificate of its own on loopback; the proxy checks it against a copy of that
-	# certificate, whose path replaces the one below.
-	@broker path /api/* /basemaps/*
-	handle @broker {
-		reverse_proxy https://localhost:7243 {
-			transport http {
-				tls_trust_pool file /srv/villageos/broker-certificate.pem
-			}
-		}
-	}
-
-	# The feedback relay, on the GUI's own host so a report is posted without crossing origins. The
+	# The feedback relay, on the console's own host so a report is posted without crossing origins. The
 	# prefix is taken off, so the relay answers /reports.
 	handle_path /feedback/* {
 		reverse_proxy localhost:7310
 	}
 
-	# The GUI is the built single-page app; every non-API path falls through to it.
+	# Every other path is the broker's: its API, the map tiles, and each console it serves, so a console keeps
+	# the broker's headers and caching. The broker answers HTTPS alone, with a certificate of its own on
+	# loopback; the proxy checks it against a copy of that certificate, whose path replaces the one below.
 	handle {
-		root * /srv/villageos/trellis
-		try_files {path} /index.html
-		file_server
+		reverse_proxy https://localhost:7243 {
+			transport http {
+				tls_trust_pool file /srv/villageos/broker-certificate.pem
+			}
+		}
 	}
 }
 
