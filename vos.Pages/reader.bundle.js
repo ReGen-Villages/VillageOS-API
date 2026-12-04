@@ -2490,7 +2490,9 @@
       stateBindingWithoutScope: "A state count or list on a comparing page names no scope, so the switcher cannot narrow it.",
       widgetBoundToNothing: "A widget is bound to nothing and draws a placeholder.",
       mapReadsAcrossARelationship: "A map reads a shape or grid across a relationship; it reads only the page’s own Thing, since a related Thing’s shapes may be in a chart’s units, not on the ground.",
-      gridOverTheMostAMapDraws: "A Thing of this kind holds a grid of {{named}} cells, more than a grid map draws, so the map shows a note instead of its cells."
+      gridOverTheMostAMapDraws: "A Thing of this kind holds a grid of {{named}} cells, more than a grid map draws, so the map shows a note instead of its cells.",
+      nameOrTitleHeldByAPage: "The page “{{named}}” already carries this name or title.",
+      replacesAPageTheSeedPublished: "The page “{{named}}” is the seed’s and is not replaced; publish under a new name."
     },
     de: {
       namesAnUnknownKind: "Benennt die Art „{{named}}“, die das Modell nicht erklärt.",
@@ -2508,7 +2510,9 @@
       stateBindingWithoutScope: "Eine Zustandszählung oder -liste auf einer vergleichenden Seite nennt keinen Bereich, daher kann der Umschalter sie nicht eingrenzen.",
       widgetBoundToNothing: "Ein Widget ist an nichts gebunden und zeichnet einen Platzhalter.",
       mapReadsAcrossARelationship: "Eine Karte liest eine Form oder ein Raster über eine Beziehung; sie liest nur das eigene Ding der Seite, da die Formen eines verbundenen Dings in Diagrammeinheiten statt auf dem Boden liegen können.",
-      gridOverTheMostAMapDraws: "Ein Ding dieser Art hat ein Raster mit {{named}} Zellen, mehr als eine Rasterkarte zeichnet, daher zeigt die Karte statt der Zellen einen Hinweis."
+      gridOverTheMostAMapDraws: "Ein Ding dieser Art hat ein Raster mit {{named}} Zellen, mehr als eine Rasterkarte zeichnet, daher zeigt die Karte statt der Zellen einen Hinweis.",
+      nameOrTitleHeldByAPage: "Die Seite „{{named}}“ trägt diesen Namen oder Titel bereits.",
+      replacesAPageTheSeedPublished: "Die Seite „{{named}}“ stammt aus dem Seed und wird nicht ersetzt; unter einem neuen Namen veröffentlichen."
     },
     es: {
       namesAnUnknownKind: "Nombra el tipo «{{named}}», que el modelo no declara.",
@@ -2526,7 +2530,9 @@
       stateBindingWithoutScope: "Un recuento o lista de estado en una página comparativa no nombra ningún ámbito, así que el selector no puede acotarlo.",
       widgetBoundToNothing: "Un widget no está vinculado a nada y dibuja un marcador.",
       mapReadsAcrossARelationship: "Un mapa lee una forma o una cuadrícula a través de una relación; solo lee la Cosa propia de la página, porque las formas de una Cosa relacionada pueden estar en unidades del gráfico y no sobre el terreno.",
-      gridOverTheMostAMapDraws: "Una Cosa de este tipo tiene una cuadrícula de {{named}} celdas, más de las que dibuja un mapa de cuadrícula, así que el mapa muestra una nota en lugar de sus celdas."
+      gridOverTheMostAMapDraws: "Una Cosa de este tipo tiene una cuadrícula de {{named}} celdas, más de las que dibuja un mapa de cuadrícula, así que el mapa muestra una nota en lugar de sus celdas.",
+      nameOrTitleHeldByAPage: "La página «{{named}}» ya lleva este nombre o título.",
+      replacesAPageTheSeedPublished: "La página «{{named}}» es de la semilla y no se reemplaza; publique con otro nombre."
     },
     fr: {
       namesAnUnknownKind: "Nomme le type « {{named}} », que le modèle ne déclare pas.",
@@ -2544,7 +2550,9 @@
       stateBindingWithoutScope: "Un compte ou une liste d’état sur une page comparative ne nomme aucune portée, le sélecteur ne peut donc pas le restreindre.",
       widgetBoundToNothing: "Un widget n’est lié à rien et dessine un substitut.",
       mapReadsAcrossARelationship: "Une carte lit une forme ou une grille à travers une relation ; elle ne lit que la Chose propre de la page, car les formes d’une Chose liée peuvent être en unités du graphique et non sur le terrain.",
-      gridOverTheMostAMapDraws: "Une Chose de ce type tient une grille de {{named}} cellules, plus qu’une carte en grille n’en dessine, donc la carte affiche une note au lieu de ses cellules."
+      gridOverTheMostAMapDraws: "Une Chose de ce type tient une grille de {{named}} cellules, plus qu’une carte en grille n’en dessine, donc la carte affiche une note au lieu de ses cellules.",
+      nameOrTitleHeldByAPage: "La page « {{named}} » porte déjà ce nom ou ce titre.",
+      replacesAPageTheSeedPublished: "La page « {{named}} » vient de la graine et n’est pas remplacée ; publiez sous un nouveau nom."
     },
     it: {
       namesAnUnknownKind: "Nomina il tipo “{{named}}”, che il modello non dichiara.",
@@ -2562,7 +2570,9 @@
       stateBindingWithoutScope: "Un conteggio o un elenco di stato su una pagina di confronto non nomina alcun ambito, quindi il selettore non può restringerlo.",
       widgetBoundToNothing: "Un widget non è legato a niente e disegna un segnaposto.",
       mapReadsAcrossARelationship: "Una mappa legge una forma o una griglia attraverso una relazione; legge solo la Cosa propria della pagina, perché le forme di una Cosa collegata possono essere in unità del grafico e non sul terreno.",
-      gridOverTheMostAMapDraws: "Una Cosa di questo tipo ha una griglia di {{named}} celle, più di quante ne disegni una mappa a griglia, quindi la mappa mostra una nota al posto delle celle."
+      gridOverTheMostAMapDraws: "Una Cosa di questo tipo ha una griglia di {{named}} celle, più di quante ne disegni una mappa a griglia, quindi la mappa mostra una nota al posto delle celle.",
+      nameOrTitleHeldByAPage: "La pagina “{{named}}” porta già questo nome o titolo.",
+      replacesAPageTheSeedPublished: "La pagina “{{named}}” viene dal seme e non viene sostituita; pubblica con un nuovo nome."
     },
     nl: {
       namesAnUnknownKind: "Noemt de soort “{{named}}”, die het model niet verklaart.",
@@ -2580,7 +2590,9 @@
       stateBindingWithoutScope: "Een toestandstelling of -lijst op een vergelijkende pagina noemt geen bereik, dus de schakelaar kan hem niet beperken.",
       widgetBoundToNothing: "Een widget is aan niets gebonden en tekent een tijdelijke aanduiding.",
       mapReadsAcrossARelationship: "Een kaart leest een vorm of raster via een relatie; ze leest alleen het eigen Ding van de pagina, omdat de vormen van een gekoppeld Ding in grafiekeenheden kunnen staan in plaats van op de grond.",
-      gridOverTheMostAMapDraws: "Een Ding van deze soort heeft een raster van {{named}} cellen, meer dan een rasterkaart tekent, dus de kaart toont een opmerking in plaats van de cellen."
+      gridOverTheMostAMapDraws: "Een Ding van deze soort heeft een raster van {{named}} cellen, meer dan een rasterkaart tekent, dus de kaart toont een opmerking in plaats van de cellen.",
+      nameOrTitleHeldByAPage: "De pagina “{{named}}” draagt deze naam of titel al.",
+      replacesAPageTheSeedPublished: "De pagina “{{named}}” komt uit de seed en wordt niet vervangen; publiceer onder een nieuwe naam."
     },
     ar: {
       namesAnUnknownKind: "يسمّي النوع «{{named}}» الذي لا يعلنه النموذج.",
@@ -2598,7 +2610,9 @@
       stateBindingWithoutScope: "عدّ حالة أو قائمة حالة في صفحة مقارنة لا تسمّي نطاقًا، فلا يمكن للمبدّل تضييقها.",
       widgetBoundToNothing: "عنصر غير مرتبط بشيء ويرسم عنصرًا نائبًا.",
       mapReadsAcrossARelationship: "خريطة تقرأ شكلًا أو شبكة عبر علاقة؛ إنها تقرأ فقط الشيء الخاص بالصفحة، لأن أشكال الشيء المرتبط قد تكون بوحدات المخطط لا على الأرض.",
-      gridOverTheMostAMapDraws: "شيء من هذا النوع يحمل شبكة من {{named}} خلية، أكثر مما ترسمه الخريطة الشبكية، لذلك تعرض الخريطة ملاحظة بدلًا من خلاياها."
+      gridOverTheMostAMapDraws: "شيء من هذا النوع يحمل شبكة من {{named}} خلية، أكثر مما ترسمه الخريطة الشبكية، لذلك تعرض الخريطة ملاحظة بدلًا من خلاياها.",
+      nameOrTitleHeldByAPage: "الصفحة «{{named}}» تحمل هذا الاسم أو العنوان بالفعل.",
+      replacesAPageTheSeedPublished: "الصفحة «{{named}}» من البذرة ولا تُستبدل؛ انشر باسم جديد."
     }
   };
 
@@ -4170,6 +4184,19 @@
     return false;
   }
 
+  // vos.Tendril/src/design/publishedPageFindings.ts
+  function checkAgainstPublishedPages(name, title, pages, replaced) {
+    const findings = [];
+    const replacedPage = replaced === void 0 ? void 0 : pages.find((page) => page.id === replaced);
+    if (replacedPage && !replacedPage.designed) findings.push({ severity: "refusal", code: "replacesAPageTheSeedPublished", named: replacedPage.name });
+    const asked = [name, title].filter((word) => !!word);
+    for (const page of pages) {
+      if (page.id === replaced) continue;
+      if (asked.includes(page.name) || !!page.title && asked.includes(page.title)) findings.push({ severity: "refusal", code: "nameOrTitleHeldByAPage", named: page.name });
+    }
+    return findings;
+  }
+
   // vos.Tendril/src/widgets/writeRequest.ts
   function chosen(entered, key) {
     const value = entered[key];
@@ -4896,6 +4923,21 @@
     }
     return specification;
   }
+  function pageNamedIn(replaces, published) {
+    const named = published.find((page) => page.id === replaces) ?? published.find((page) => page.name === replaces);
+    if (!named) throw new Error(`No page is published as ${quoted(replaces)}, so there is nothing for replaces to name.`);
+    return named;
+  }
+  function inKeyOrder(value) {
+    if (Array.isArray(value)) return value.map(inKeyOrder);
+    if (!value || typeof value !== "object") return value;
+    const keys = Object.keys(value).sort();
+    return Object.fromEntries(keys.map((key) => [key, inKeyOrder(value[key])]));
+  }
+  function describesTheSamePage(held2, sent) {
+    const compared = (specification) => JSON.stringify(inKeyOrder({ ...specification, designed: void 0 }));
+    return compared(held2) === compared(sent);
+  }
   function findingsOf(specification, name, answers) {
     try {
       return checkDesign(specification, name, answers);
@@ -5064,19 +5106,28 @@
     selectorForDescription(name, descriptionJson) {
       const selector = {
         ...NAVIGATION_AND_SETTINGS,
-        names: [.../* @__PURE__ */ new Set([...NAVIGATION_AND_SETTINGS.names, ...namesAskedOf(descriptionRead(descriptionJson), name)])],
+        names: [.../* @__PURE__ */ new Set([...NAVIGATION_AND_SETTINGS.names, ...namesAskedOf(descriptionRead(descriptionJson), name ?? "")])],
         includeLaterMatches: false
       };
       return JSON.stringify(selector);
     },
-    async checkDescription(key, name, descriptionJson, language, host) {
+    async checkDescription(key, nameAsked, descriptionJson, replaces, language, host) {
       const index = indexHeldAs(key);
       const specification = descriptionRead(descriptionJson);
+      const published = discoverDashboardsFromIndex(index);
+      const replaced = replaces === null ? void 0 : pageNamedIn(replaces, published);
+      const asked = nameAsked?.trim() ?? "";
+      if (replaced && asked && asked !== replaced.name) throw new Error("With replaces the page keeps its name; leave name out.");
+      if (!replaced && !asked) throw new Error("A new page needs a name.");
+      const name = replaced?.name ?? asked;
+      const publishedUnderTheName = replaced ? void 0 : published.find((page) => page.name === name);
+      if (publishedUnderTheName?.specification && describesTheSamePage(publishedUnderTheName.specification, specification))
+        return JSON.stringify({ refusals: [], warnings: [], name, alreadyPublished: { id: publishedUnderTheName.id, name } });
       const kindNamed2 = (kind) => {
         const thing = index.byName.get(kind);
         return thing && index.archetypeIds.has(thing.Id) ? thing : void 0;
       };
-      const iconsTaken = new Set(discoverDashboardsFromIndex(index).map((page) => page.specification?.icon).filter((icon) => !!icon));
+      const iconsTaken = new Set(published.filter((page) => page.id !== replaced?.id).map((page) => page.specification?.icon).filter((icon) => !!icon));
       const answersWith = (statesOfKind) => ({
         isKind: (kind) => !!kindNamed2(kind),
         isPredicate: (predicate) => index.predicateNameToId.has(predicate),
@@ -5096,12 +5147,24 @@
         const held2 = kindNamed2(kind);
         if (held2) states.set(kind, await statesRead(held2, host));
       }
-      const findings = findingsOf(specification, name, answersWith((kind) => states.get(kind)));
+      const heldByPublishedPages = checkAgainstPublishedPages(
+        name,
+        specification.title,
+        published.map((page) => ({ id: page.id, name: page.name, title: page.specification?.title, designed: page.specification?.designed === true })),
+        replaced?.id
+      );
+      const findings = [...findingsOf(specification, name, answersWith((kind) => states.get(kind))), ...heldByPublishedPages];
+      const pageKind = thingIdBoundBy(PAGE_ROLE_ID, index);
+      const isPredicate = index.predicateNameToId.get(IS_PREDICATE);
       const placedWhere = (severity) => findings.filter((finding) => finding.severity === severity).map((finding) => findingPlaced(finding, specification, language));
       const refusals = placedWhere("refusal");
       return JSON.stringify({
         refusals,
         warnings: placedWhere("warning"),
+        name,
+        ...replaced ? { replaces: { id: replaced.id, name: replaced.name } } : {},
+        ...pageKind ? { pageKind } : {},
+        ...isPredicate ? { isPredicate } : {},
         ...refusals.length === 0 ? { description: JSON.stringify({ ...specification, designed: true }) } : {}
       });
     },
