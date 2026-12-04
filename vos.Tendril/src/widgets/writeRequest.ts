@@ -66,7 +66,7 @@ export function asksOf(widget: ActionWidget, choice: ActionChoice): AskedValue[]
 }
 
 /** One button on a row: the choice it makes, and the Thing a press relates the row to where the
- *  model offered it rather than the specification.
+ *  model offered it, also where a listed choice takes that Thing's place.
  *
  *  `key` names the choice to a caller that lists the choices in one call and presses one in another:
  *  the Thing a choice the model offered stands for, otherwise the place of a listed choice in the
