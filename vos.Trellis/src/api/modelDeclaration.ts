@@ -4,16 +4,7 @@ import { IS_PREDICATE } from '@tendril-ui/tendril';
 import type { ModelIndex } from '@tendril-ui/tendril';
 import { thingIdsOfArchetype, thingsOfArchetype } from '@tendril-ui/tendril';
 import type { ThingRangesResponse, InheritedRangeSetDto } from '@tendril-ui/tendril';
-import { effectiveProperties } from '@tendril-ui/tendril';
-
-export interface PropertyCandidate {
-  name: string;
-  /** The kind that declares it — the kind asked about, or one above it. */
-  declaredBy: string;
-  /** A value read off one instance, so a reader can tell `capacity` on one kind from another. */
-  example: unknown;
-  numeric: boolean;
-}
+import { effectiveProperties, type PropertyCandidate } from '@tendril-ui/tendril';
 
 export interface EdgeCandidate {
   predicate: string;

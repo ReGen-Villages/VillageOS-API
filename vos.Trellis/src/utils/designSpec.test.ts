@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { GRID_COLUMNS, type DashboardSpecification, type Widget } from '@tendril-ui/tendril';
+import { GRID_COLUMNS, unboundSlots, type DashboardSpecification, type Widget } from '@tendril-ui/tendril';
 import { WIDGET_KINDS } from './gridLayout';
-import { emptyWidget, isKeptPage, newPage, nextPlacement, openedForDesign, unboundSlots } from './designSpec';
+import { emptyWidget, isKeptPage, newPage, nextPlacement, openedForDesign } from './designSpec';
 
 const figure = (title: string): Widget => ({ type: 'kpi', title, value: { kind: 'const', value: 1 } });
 

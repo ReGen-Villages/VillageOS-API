@@ -16,7 +16,7 @@ import { useEndpoints } from '../hooks/useEndpoints';
 import { DEFAULT_SIZE } from '../utils/gridLayout';
 import { emptyWidget, nextPlacement } from '../utils/designSpec';
 import { readyToKeep } from '../utils/rowProperties';
-import { checkDesign, type DesignCheckContext } from '../utils/designFindings';
+import { checkDesign, type DesignCheckContext } from '@tendril-ui/tendril';
 import { offersFor } from '../components/design/designOffers';
 import type { BindingContext } from '../components/design/bindingContext';
 import { withPlacements, withSectionAdded, withWidgetAdded } from '../utils/designEdits';

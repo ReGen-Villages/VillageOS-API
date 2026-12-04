@@ -1,11 +1,9 @@
-import type { Binding, DashboardSpecification, Widget } from '@tendril-ui/tendril';
+import type { Binding, DashboardSpecification, Widget } from '../types/dashboard';
+import { MOST_CELLS_A_MAP_DRAWS, cellsIn, gridOf } from '../utils/gridValue';
+import { BINDING_KINDS } from './bindingKinds';
 import { GEOJSON_DRAWN_IN, readsOnlyThePage } from './geoJsonDrawing';
-import { cellsIn, gridOf } from '@tendril-ui/tendril';
-import { MOST_CELLS_A_MAP_DRAWS } from '../components/dashboard/widgets/gridGeometry';
-import type { PropertyCandidate } from '../api/modelDeclaration';
-import { unboundSlots } from './designSpec';
-import { BINDING_KINDS } from './widgetSchema';
 import { rowKindOf, rowsBindingOf } from './rowKind';
+import { unboundSlots } from './unboundSlots';
 
 /** Nothing checks a specification written in a browser as the seed validation checks a seeded one, so its
  *  rules are carried here and judged before the page is written. A refusal stops the write; a warning does not. */
@@ -38,6 +36,15 @@ export interface DesignFinding {
   widget?: number;
   /** The word the finding is about, where there is one. */
   named?: string;
+}
+
+export interface PropertyCandidate {
+  name: string;
+  /** The kind that declares it — the kind asked about, or one above it. */
+  declaredBy: string;
+  /** A value read off one instance, so a reader can tell `capacity` on one kind from another. */
+  example: unknown;
+  numeric: boolean;
 }
 
 export interface DesignCheckContext {

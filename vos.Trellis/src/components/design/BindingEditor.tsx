@@ -1,9 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import { Plus } from 'lucide-react';
-import type { Binding, ComputedColumn, PropertyFilter, RelationStep, ScopeReference } from '@tendril-ui/tendril';
+import { rowKindOf, type Binding, type ComputedColumn, type PropertyFilter, type RelationStep, type ScopeReference } from '@tendril-ui/tendril';
 import { BINDING_SCHEMAS, FILTER_OPERATORS, STEP_DIRECTIONS, kindsForShape, type BindingShape, type FieldSpecification } from '../../utils/widgetSchema';
 import type { EdgeCandidate } from '../../api/modelDeclaration';
-import { rowKindOf } from '../../utils/rowKind';
 import { edgesByPredicate, kindReachedBy } from './designOffers';
 import type { BindingContext } from './bindingContext';
 import { ChoiceField, Field, TextField } from './DesignFields';

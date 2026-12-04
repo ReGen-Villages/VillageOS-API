@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
-import type { DesignFinding } from '../../utils/designFindings';
+import type { DesignFinding } from '@tendril-ui/tendril';
 import type { DesignSelection } from '../../utils/designEdits';
 
 /** What the page would be refused for, and what is worth saying, under the canvas. Each finding
