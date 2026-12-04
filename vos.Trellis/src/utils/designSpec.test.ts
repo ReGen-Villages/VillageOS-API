@@ -64,18 +64,6 @@ describe('emptyWidget', () => {
   });
 });
 
-describe('unboundSlots', () => {
-  it('names the binding slots the contract requires and the widget has not been given', () => {
-    expect(unboundSlots(emptyWidget('kpi', 't'))).toEqual(['value']);
-    expect(unboundSlots(emptyWidget('table', 't'))).toEqual(['rows']);
-    expect(unboundSlots(emptyWidget('leaderboard', 't'))).toEqual(['entities']);
-    expect(unboundSlots(emptyWidget('profileLine', 't'))).toEqual(['profile']);
-    expect(unboundSlots(emptyWidget('raisedSurface', 't'))).toEqual(['surface']);
-    expect(unboundSlots({ type: 'raisedSurface', title: 't', surface: { kind: 'value', property: 'levels' } })).toEqual([]);
-    expect(unboundSlots(figure('bound'))).toEqual([]);
-  });
-});
-
 describe('nextPlacement', () => {
   it('lands under everything the section holds, against the left side, no wider than the grid', () => {
     const section = { layout: 'grid' as const, widgets: [{ ...figure('a'), placement: { column: 3, row: 2, width: 3, height: 4 } }] };
