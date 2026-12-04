@@ -16,7 +16,7 @@ import { useEndpoints } from '../hooks/useEndpoints';
 import { DEFAULT_SIZE } from '../utils/gridLayout';
 import { emptyWidget, nextPlacement } from '../utils/designSpec';
 import { readyToKeep } from '../utils/rowProperties';
-import { checkDesign, type DesignCheckContext } from '@tendril-ui/tendril';
+import { checkDesign, kindHoldsProperty, type DesignCheckContext } from '@tendril-ui/tendril';
 import { offersFor } from '../components/design/designOffers';
 import type { BindingContext } from '../components/design/bindingContext';
 import { withPlacements, withSectionAdded, withWidgetAdded } from '../utils/designEdits';
@@ -115,6 +115,7 @@ function DesignWorkbench({ opened, started, pages }: { opened?: DesignablePage; 
       isPredicate: (predicate) => modelIndex.predicateNameToId.has(predicate),
       statesOf,
       propertiesOf: (kind) => (isKind(kind) ? offers.propertiesOf(kind) : undefined),
+      holdsProperty: (kind, property) => kindHoldsProperty(kind, property, modelIndex),
       iconsTaken: new Set(pages.filter((page) => page.id !== source.id).map((page) => page.specification.icon).filter((icon): icon is string => !!icon)),
       compareKind,
     };

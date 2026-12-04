@@ -10,6 +10,7 @@ export * from './api/stateQuery';
 export * from './design/bindingKinds';
 export * from './design/designFindings';
 export * from './design/geoJsonDrawing';
+export * from './design/kindHoldsProperty';
 export * from './design/rowKind';
 export * from './design/unboundSlots';
 export * from './hooks/useAskedOptions';

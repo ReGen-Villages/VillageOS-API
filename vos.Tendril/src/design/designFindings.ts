@@ -55,6 +55,8 @@ export interface DesignCheckContext {
   statesOf: (kind: string) => string[] | undefined;
   /** What a kind declares, or undefined where the kind is not known. */
   propertiesOf: (kind: string) => PropertyCandidate[] | undefined;
+  /** Whether a kind holds a property, or undefined where the kind is not known. */
+  holdsProperty: (kind: string, property: string) => boolean | undefined;
   /** The icons the other pages ask for. */
   iconsTaken: Set<string>;
   compareKind?: string;
@@ -69,6 +71,8 @@ const WORD_THE_NAVIGATION_DROPS = 'Dashboard';
 type Where = { section?: number; widget?: number };
 
 function kindOf(binding: Binding, context: DesignCheckContext, rowKind: string | undefined): string | undefined {
+  const path = 'via' in binding ? binding.via : undefined;
+  if (path && path.length > 0) return path[path.length - 1].archetype;
   if ('archetype' in binding && binding.archetype) return binding.archetype;
   if (binding.kind === 'compareEntities') return context.compareKind;
   if ('thing' in binding && binding.thing && binding.thing !== '$scope') return undefined;
@@ -234,7 +238,6 @@ function checkTheStatesAndPropertiesNamed(
   const holdingStates = kindHoldingTheStates(binding, kind);
   const states = holdingStates ? context.statesOf(holdingStates) : undefined;
   if (states) for (const state of namedStatesOf(binding)) if (!states.includes(state)) refuse('namesAnUnknownState', where, state);
-  const declared = kind ? context.propertiesOf(kind) : undefined;
-  if (declared) for (const property of namedPropertiesOf(binding)) if (!declared.some((candidate) => candidate.name === property)) warn('namesAnUnknownProperty', where, property);
+  if (kind) for (const property of namedPropertiesOf(binding)) if (context.holdsProperty(kind, property) === false) refuse('namesAnUnknownProperty', where, property);
   if (context.compareKind && !underOptions && (binding.kind === 'stateCount' || binding.kind === 'stateList') && !binding.scope) warn('stateBindingWithoutScope', where);
 }
