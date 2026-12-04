@@ -21,6 +21,7 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="Recorded\catchments.recorded.json" CopyToOutputDirectory="PreserveNewest"/>
+    <None Include="..\..\vos.Tendril\src\widgets\aFormsPress.case.json" Link="Shared\aFormsPress.case.json" CopyToOutputDirectory="PreserveNewest"/>
     <None Include="Wording\cases.js" CopyToOutputDirectory="PreserveNewest"/>
     <None Include="Wording\worded-by-the-pinned-engine.json" CopyToOutputDirectory="PreserveNewest"/>
   </ItemGroup>

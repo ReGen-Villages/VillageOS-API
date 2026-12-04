@@ -150,14 +150,14 @@ public sealed class PageReader : IDisposable
         });
 
     // A listed choice is keyed by its place in the page description, so its key holds only while the description is unchanged.
-    public Task<string> OfferedChoicesAsync(
-        string pageId, string widget, string? scopeId, string row, string language, IPageReads reads, CancellationToken cancellation) =>
+    public Task<string> ListActionsAsync(
+        string pageId, string? widget, string? scopeId, string? row, int mostRows, string language, IPageReads reads, CancellationToken cancellation) =>
         WithThePageHeldAsync(pageId, scopeId, reads, cancellation, async (held, host) =>
-            (string)await (Task<object>)_engine.Script.pageReader.offeredChoices(held, pageId, widget, scopeId, row, language, host));
+            (string)await (Task<object>)_engine.Script.pageReader.listActions(held, pageId, widget, scopeId, row, mostRows, language, host));
 
-    // Nothing is sent, and a choice that asks a secret is refused before its answers are read.
+    // Nothing is sent, and a choice or a form that asks a secret is refused before its answers are read.
     public Task<string> ComposePressAsync(
-        string pageId, string widget, string? scopeId, string row, string choice, string answersJson, string language,
+        string pageId, string widget, string? scopeId, string? row, string? choice, string answersJson, string language,
         IPageReads reads, CancellationToken cancellation) =>
         WithThePageHeldAsync(pageId, scopeId, reads, cancellation, async (held, host) =>
             (string)await (Task<object>)_engine.Script.pageReader.composePress(held, pageId, widget, scopeId, row, choice, answersJson, language, host));

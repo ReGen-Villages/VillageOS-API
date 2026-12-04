@@ -66,7 +66,7 @@ export function asksOf(widget: ActionWidget, choice: ActionChoice): AskedValue[]
 }
 
 /** One button on a row: the choice it makes, and the Thing a press relates the row to where the
- *  model offered it rather than the specification.
+ *  model offered it, also where a listed choice takes that Thing's place.
  *
  *  `key` names the choice to a caller that lists the choices in one call and presses one in another:
  *  the Thing a choice the model offered stands for, otherwise the place of a listed choice in the
@@ -87,7 +87,7 @@ export function offeredChoices(widget: ActionWidget, drawn: Row[], wordsOf: (row
   const fromTheModel = drawn.map((row): OfferedChoice => {
     const replacing = listed.find((choice) => choice.target !== undefined && choice.target === row.name);
     const drawnId = String(row.id ?? '');
-    return replacing ? asListed(replacing) : { key: drawnId, choice: { label: wordsOf(row) }, drawnId };
+    return replacing ? { ...asListed(replacing), drawnId } : { key: drawnId, choice: { label: wordsOf(row) }, drawnId };
   });
   const listedOnly = listed
     .filter((choice) => choice.target === undefined || !drawnNames.has(choice.target))
@@ -101,7 +101,7 @@ export function choiceLabelOf(drawn: Row, language: string): string {
 }
 
 /** Where a press is posted, or nothing where it relates the row to a drawn Thing instead. */
-function routeFor(widget: ActionWidget, offered: OfferedChoice): string | undefined {
+export function routeFor(widget: ActionWidget, offered: OfferedChoice): string | undefined {
   if (offered.choice.via) return offered.choice.via;
   return offered.drawnId === undefined ? widget.writes.via : undefined;
 }
