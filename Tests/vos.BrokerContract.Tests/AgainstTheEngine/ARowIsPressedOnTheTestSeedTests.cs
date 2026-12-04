@@ -1,3 +1,4 @@
+using System.Text.Json;
 using FluentAssertions;
 using vos.Tests.Shared;
 using Xunit;
@@ -21,7 +22,7 @@ public class ARowIsPressedOnTheTestSeedTests : IClassFixture<TheEngine>
         await using var server = await HyphaAgainstTheEngine.StartAsync(_engine, "editor");
         var offered = await server.CallAsync("list_actions", new() { ["page"] = Page, ["widget"] = Springs, ["row"] = ColdSpring, ["model"] = seed });
         offered.IsError.Should().BeFalse(offered.Text);
-        var capped = offered.Structured.GetProperty("actionLists")[0].GetProperty("choices").EnumerateArray()
+        var capped = Answered(offered).GetProperty("actionLists")[0].GetProperty("choices").EnumerateArray()
             .Single(choice => choice.TryGetProperty("standsFor", out var thing) && thing.GetProperty("name").GetString() == "capped")
             .GetProperty("key").GetString();
         Dictionary<string, object?> Capping(string? digest) => new()
@@ -31,17 +32,20 @@ public class ARowIsPressedOnTheTestSeedTests : IClassFixture<TheEngine>
         };
         var previewed = await server.CallAsync("press", Capping(digest: null));
         previewed.IsError.Should().BeFalse(previewed.Text);
-        var digest = previewed.Structured.GetProperty("digest").GetString();
+        var digest = Answered(previewed).GetProperty("digest").GetString();
 
         var pressed = await server.CallAsync("press", Capping(digest));
         var waiting = await server.CallAsync("list_actions", new() { ["page"] = Page, ["model"] = seed });
         var again = await server.CallAsync("press", Capping(digest));
 
         pressed.IsError.Should().BeFalse(pressed.Text);
-        pressed.Structured.GetProperty("sent").GetBoolean().Should().BeTrue();
-        waiting.Structured.GetProperty("actionLists")[0].GetProperty("rows").EnumerateArray().Select(row => row.GetProperty("name").GetString())
+        Answered(pressed).GetProperty("sent").GetBoolean().Should().BeTrue();
+        waiting.IsError.Should().BeFalse(waiting.Text);
+        Answered(waiting).GetProperty("actionLists")[0].GetProperty("rows").EnumerateArray().Select(row => row.GetProperty("name").GetString())
             .Should().NotContain(ColdSpring).And.NotBeEmpty();
         again.IsError.Should().BeTrue();
         again.Text.Should().Contain(ColdSpring).And.Contain("already decided").And.Contain("capped");
     }
+
+    private static JsonElement Answered(ToolAnswer answer) => JsonDocument.Parse(answer.Text).RootElement;
 }
