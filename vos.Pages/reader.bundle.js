@@ -4345,9 +4345,9 @@
         ...section.title !== void 0 ? { section: section.title } : {},
         ...first.title !== void 0 ? { widget: first.title } : {}
       };
-      const unreadable = each.find((widget) => widget.unreadable !== void 0)?.unreadable;
-      if (unreadable !== void 0) {
-        notCompared.push({ ...named, type: first.type, because: unreadable });
+      const unreadable2 = each.find((widget) => widget.unreadable !== void 0)?.unreadable;
+      if (unreadable2 !== void 0) {
+        notCompared.push({ ...named, type: first.type, because: unreadable2 });
       } else if (first.type === "kpi") {
         rows.push({ ...named, kind: "figure", values: each.map(({ value, worded, unit }) => ({ value, worded, ...unit !== void 0 ? { unit } : {} })) });
       } else if (first.type === "working") {
