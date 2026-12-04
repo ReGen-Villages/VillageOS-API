@@ -2472,6 +2472,136 @@
     return walk(data.InheritedRanges);
   }
 
+  // vos.Tendril/src/i18n/designFindingWords.ts
+  var DESIGN_FINDING_WORDS = {
+    en: {
+      namesAnUnknownKind: "Names the kind “{{named}}”, which the model does not declare.",
+      namesAnUnknownPredicate: "Names the link “{{named}}”, which the model holds no relationship under.",
+      namesAnUnknownState: "Reads the state “{{named}}”, which the kind does not derive.",
+      namesAnUnknownProperty: "Reads the property “{{named}}”, which the kind does not declare.",
+      sortKeyNoColumnCarries: "Sorts by “{{named}}”, which no column carries.",
+      searchKeyNoRowCarries: "Searches on “{{named}}”, which no row carries.",
+      tableWithoutARowCap: "A table states no row cap, so it does not decide its height.",
+      pageWithoutAnIcon: "The page names no icon.",
+      iconAlreadyTaken: "The icon “{{named}}” is one another page already asks for.",
+      nameCarriesDashboard: "The name “{{named}}” carries the word the navigation drops.",
+      comparedPropertyIsText: "Compares on “{{named}}”, which reads as text; a compared property is asked only for numbers.",
+      columnOnAnUnboundedValue: "A column on “{{named}}”, a value the model puts no bound on, decides the page’s width.",
+      stateBindingWithoutScope: "A state count or list on a comparing page names no scope, so the switcher cannot narrow it.",
+      widgetBoundToNothing: "A widget is bound to nothing and draws a placeholder.",
+      mapReadsAcrossARelationship: "A map reads a shape or grid across a relationship; it reads only the page’s own Thing, since a related Thing’s shapes may be in a chart’s units, not on the ground.",
+      gridOverTheMostAMapDraws: "A Thing of this kind holds a grid of {{named}} cells, more than a grid map draws, so the map shows a note instead of its cells."
+    },
+    de: {
+      namesAnUnknownKind: "Benennt die Art „{{named}}“, die das Modell nicht erklärt.",
+      namesAnUnknownPredicate: "Benennt die Verbindung „{{named}}“, unter der das Modell keine Beziehung hält.",
+      namesAnUnknownState: "Liest den Zustand „{{named}}“, den die Art nicht ableitet.",
+      namesAnUnknownProperty: "Liest die Eigenschaft „{{named}}“, die die Art nicht erklärt.",
+      sortKeyNoColumnCarries: "Sortiert nach „{{named}}“, was keine Spalte trägt.",
+      searchKeyNoRowCarries: "Durchsucht nach „{{named}}“, was keine Zeile trägt.",
+      tableWithoutARowCap: "Eine Tabelle nennt keine Zeilenobergrenze und legt daher ihre Höhe nicht fest.",
+      pageWithoutAnIcon: "Die Seite nennt kein Symbol.",
+      iconAlreadyTaken: "Das Symbol „{{named}}“ wird bereits von einer anderen Seite verlangt.",
+      nameCarriesDashboard: "Der Name „{{named}}“ trägt das Wort, das die Navigation weglässt.",
+      comparedPropertyIsText: "Vergleicht nach „{{named}}“, das sich als Text liest; eine verglichene Eigenschaft wird nur nach Zahlen gefragt.",
+      columnOnAnUnboundedValue: "Eine Spalte auf „{{named}}“, einem Wert ohne Grenze im Modell, bestimmt die Seitenbreite.",
+      stateBindingWithoutScope: "Eine Zustandszählung oder -liste auf einer vergleichenden Seite nennt keinen Bereich, daher kann der Umschalter sie nicht eingrenzen.",
+      widgetBoundToNothing: "Ein Widget ist an nichts gebunden und zeichnet einen Platzhalter.",
+      mapReadsAcrossARelationship: "Eine Karte liest eine Form oder ein Raster über eine Beziehung; sie liest nur das eigene Ding der Seite, da die Formen eines verbundenen Dings in Diagrammeinheiten statt auf dem Boden liegen können.",
+      gridOverTheMostAMapDraws: "Ein Ding dieser Art hat ein Raster mit {{named}} Zellen, mehr als eine Rasterkarte zeichnet, daher zeigt die Karte statt der Zellen einen Hinweis."
+    },
+    es: {
+      namesAnUnknownKind: "Nombra el tipo «{{named}}», que el modelo no declara.",
+      namesAnUnknownPredicate: "Nombra el enlace «{{named}}», bajo el que el modelo no tiene ninguna relación.",
+      namesAnUnknownState: "Lee el estado «{{named}}», que el tipo no deriva.",
+      namesAnUnknownProperty: "Lee la propiedad «{{named}}», que el tipo no declara.",
+      sortKeyNoColumnCarries: "Ordena por «{{named}}», que ninguna columna lleva.",
+      searchKeyNoRowCarries: "Busca en «{{named}}», que ninguna fila lleva.",
+      tableWithoutARowCap: "Una tabla no indica un límite de filas, así que no decide su altura.",
+      pageWithoutAnIcon: "La página no nombra ningún icono.",
+      iconAlreadyTaken: "El icono «{{named}}» ya lo pide otra página.",
+      nameCarriesDashboard: "El nombre «{{named}}» lleva la palabra que la navegación omite.",
+      comparedPropertyIsText: "Compara por «{{named}}», que se lee como texto; a una propiedad comparada solo se le piden números.",
+      columnOnAnUnboundedValue: "Una columna sobre «{{named}}», un valor sin límite en el modelo, decide el ancho de la página.",
+      stateBindingWithoutScope: "Un recuento o lista de estado en una página comparativa no nombra ningún ámbito, así que el selector no puede acotarlo.",
+      widgetBoundToNothing: "Un widget no está vinculado a nada y dibuja un marcador.",
+      mapReadsAcrossARelationship: "Un mapa lee una forma o una cuadrícula a través de una relación; solo lee la Cosa propia de la página, porque las formas de una Cosa relacionada pueden estar en unidades del gráfico y no sobre el terreno.",
+      gridOverTheMostAMapDraws: "Una Cosa de este tipo tiene una cuadrícula de {{named}} celdas, más de las que dibuja un mapa de cuadrícula, así que el mapa muestra una nota en lugar de sus celdas."
+    },
+    fr: {
+      namesAnUnknownKind: "Nomme le type « {{named}} », que le modèle ne déclare pas.",
+      namesAnUnknownPredicate: "Nomme le lien « {{named}} », sous lequel le modèle ne tient aucune relation.",
+      namesAnUnknownState: "Lit l’état « {{named}} », que le type ne dérive pas.",
+      namesAnUnknownProperty: "Lit la propriété « {{named}} », que le type ne déclare pas.",
+      sortKeyNoColumnCarries: "Trie par « {{named}} », qu’aucune colonne ne porte.",
+      searchKeyNoRowCarries: "Recherche sur « {{named}} », qu’aucune ligne ne porte.",
+      tableWithoutARowCap: "Un tableau ne fixe aucun plafond de lignes, il ne décide donc pas sa hauteur.",
+      pageWithoutAnIcon: "La page ne nomme aucune icône.",
+      iconAlreadyTaken: "L’icône « {{named}} » est déjà demandée par une autre page.",
+      nameCarriesDashboard: "Le nom « {{named}} » porte le mot que la navigation omet.",
+      comparedPropertyIsText: "Compare sur « {{named}} », qui se lit comme du texte ; une propriété comparée n’est demandée qu’en nombres.",
+      columnOnAnUnboundedValue: "Une colonne sur « {{named}} », une valeur sans borne dans le modèle, décide la largeur de la page.",
+      stateBindingWithoutScope: "Un compte ou une liste d’état sur une page comparative ne nomme aucune portée, le sélecteur ne peut donc pas le restreindre.",
+      widgetBoundToNothing: "Un widget n’est lié à rien et dessine un substitut.",
+      mapReadsAcrossARelationship: "Une carte lit une forme ou une grille à travers une relation ; elle ne lit que la Chose propre de la page, car les formes d’une Chose liée peuvent être en unités du graphique et non sur le terrain.",
+      gridOverTheMostAMapDraws: "Une Chose de ce type tient une grille de {{named}} cellules, plus qu’une carte en grille n’en dessine, donc la carte affiche une note au lieu de ses cellules."
+    },
+    it: {
+      namesAnUnknownKind: "Nomina il tipo “{{named}}”, che il modello non dichiara.",
+      namesAnUnknownPredicate: "Nomina il collegamento “{{named}}”, sotto cui il modello non ha alcuna relazione.",
+      namesAnUnknownState: "Legge lo stato “{{named}}”, che il tipo non deriva.",
+      namesAnUnknownProperty: "Legge la proprietà “{{named}}”, che il tipo non dichiara.",
+      sortKeyNoColumnCarries: "Ordina per “{{named}}”, che nessuna colonna porta.",
+      searchKeyNoRowCarries: "Cerca su “{{named}}”, che nessuna riga porta.",
+      tableWithoutARowCap: "Una tabella non indica un limite di righe, quindi non decide la propria altezza.",
+      pageWithoutAnIcon: "La pagina non nomina alcuna icona.",
+      iconAlreadyTaken: "L’icona “{{named}}” è già richiesta da un’altra pagina.",
+      nameCarriesDashboard: "Il nome “{{named}}” porta la parola che la navigazione omette.",
+      comparedPropertyIsText: "Confronta su “{{named}}”, che si legge come testo; a una proprietà confrontata si chiedono solo numeri.",
+      columnOnAnUnboundedValue: "Una colonna su “{{named}}”, un valore senza limite nel modello, decide la larghezza della pagina.",
+      stateBindingWithoutScope: "Un conteggio o un elenco di stato su una pagina di confronto non nomina alcun ambito, quindi il selettore non può restringerlo.",
+      widgetBoundToNothing: "Un widget non è legato a niente e disegna un segnaposto.",
+      mapReadsAcrossARelationship: "Una mappa legge una forma o una griglia attraverso una relazione; legge solo la Cosa propria della pagina, perché le forme di una Cosa collegata possono essere in unità del grafico e non sul terreno.",
+      gridOverTheMostAMapDraws: "Una Cosa di questo tipo ha una griglia di {{named}} celle, più di quante ne disegni una mappa a griglia, quindi la mappa mostra una nota al posto delle celle."
+    },
+    nl: {
+      namesAnUnknownKind: "Noemt de soort “{{named}}”, die het model niet verklaart.",
+      namesAnUnknownPredicate: "Noemt de koppeling “{{named}}”, waaronder het model geen relatie heeft.",
+      namesAnUnknownState: "Leest de toestand “{{named}}”, die de soort niet afleidt.",
+      namesAnUnknownProperty: "Leest de eigenschap “{{named}}”, die de soort niet verklaart.",
+      sortKeyNoColumnCarries: "Sorteert op “{{named}}”, dat geen kolom draagt.",
+      searchKeyNoRowCarries: "Zoekt op “{{named}}”, dat geen rij draagt.",
+      tableWithoutARowCap: "Een tabel noemt geen rijlimiet en bepaalt dus haar hoogte niet.",
+      pageWithoutAnIcon: "De pagina noemt geen pictogram.",
+      iconAlreadyTaken: "Het pictogram “{{named}}” wordt al door een andere pagina gevraagd.",
+      nameCarriesDashboard: "De naam “{{named}}” draagt het woord dat de navigatie weglaat.",
+      comparedPropertyIsText: "Vergelijkt op “{{named}}”, dat als tekst leest; aan een vergeleken eigenschap worden alleen getallen gevraagd.",
+      columnOnAnUnboundedValue: "Een kolom op “{{named}}”, een waarde zonder grens in het model, bepaalt de paginabreedte.",
+      stateBindingWithoutScope: "Een toestandstelling of -lijst op een vergelijkende pagina noemt geen bereik, dus de schakelaar kan hem niet beperken.",
+      widgetBoundToNothing: "Een widget is aan niets gebonden en tekent een tijdelijke aanduiding.",
+      mapReadsAcrossARelationship: "Een kaart leest een vorm of raster via een relatie; ze leest alleen het eigen Ding van de pagina, omdat de vormen van een gekoppeld Ding in grafiekeenheden kunnen staan in plaats van op de grond.",
+      gridOverTheMostAMapDraws: "Een Ding van deze soort heeft een raster van {{named}} cellen, meer dan een rasterkaart tekent, dus de kaart toont een opmerking in plaats van de cellen."
+    },
+    ar: {
+      namesAnUnknownKind: "يسمّي النوع «{{named}}» الذي لا يعلنه النموذج.",
+      namesAnUnknownPredicate: "يسمّي الرابط «{{named}}» الذي لا يحمل النموذج أي علاقة تحته.",
+      namesAnUnknownState: "يقرأ الحالة «{{named}}» التي لا يشتقها النوع.",
+      namesAnUnknownProperty: "يقرأ الخاصية «{{named}}» التي لا يعلنها النوع.",
+      sortKeyNoColumnCarries: "يرتب حسب «{{named}}» الذي لا يحمله أي عمود.",
+      searchKeyNoRowCarries: "يبحث في «{{named}}» الذي لا يحمله أي صف.",
+      tableWithoutARowCap: "لا يحدد الجدول سقفًا للصفوف، فلا يقرر ارتفاعه.",
+      pageWithoutAnIcon: "لا تسمّي الصفحة أيقونة.",
+      iconAlreadyTaken: "الأيقونة «{{named}}» تطلبها صفحة أخرى بالفعل.",
+      nameCarriesDashboard: "يحمل الاسم «{{named}}» الكلمة التي يحذفها التنقل.",
+      comparedPropertyIsText: "يقارن على «{{named}}» الذي يُقرأ نصًا؛ ولا يُطلب من خاصية مقارنة إلا الأرقام.",
+      columnOnAnUnboundedValue: "عمود على «{{named}}»، وهي قيمة لا يحدّها النموذج، يقرر عرض الصفحة.",
+      stateBindingWithoutScope: "عدّ حالة أو قائمة حالة في صفحة مقارنة لا تسمّي نطاقًا، فلا يمكن للمبدّل تضييقها.",
+      widgetBoundToNothing: "عنصر غير مرتبط بشيء ويرسم عنصرًا نائبًا.",
+      mapReadsAcrossARelationship: "خريطة تقرأ شكلًا أو شبكة عبر علاقة؛ إنها تقرأ فقط الشيء الخاص بالصفحة، لأن أشكال الشيء المرتبط قد تكون بوحدات المخطط لا على الأرض.",
+      gridOverTheMostAMapDraws: "شيء من هذا النوع يحمل شبكة من {{named}} خلية، أكثر مما ترسمه الخريطة الشبكية، لذلك تعرض الخريطة ملاحظة بدلًا من خلاياها."
+    }
+  };
+
   // vos.Tendril/src/i18n/words.ts
   var TENDRIL_NAMESPACE = "tendril";
   var en = {
@@ -2480,16 +2610,17 @@
     cancel: "Cancel",
     cannotRelate: "This page cannot relate a row along “{{predicate}}”.",
     rosterUnreadable: "The list to choose from could not be read.",
-    cannotPress: "This page cannot send changes."
+    cannotPress: "This page cannot send changes.",
+    designFinding: DESIGN_FINDING_WORDS.en
   };
   var TENDRIL_WORDS = {
     en,
-    de: { stateCountMissing: "Die Anzahl der Dinge in „{{state}}“ konnte nicht gelesen werden.", showDecided: "Entschiedene zeigen", cancel: "Abbrechen", cannotRelate: "Diese Seite kann eine Zeile nicht über „{{predicate}}“ verknüpfen.", rosterUnreadable: "Die Liste zur Auswahl konnte nicht gelesen werden.", cannotPress: "Diese Seite kann keine Änderungen senden." },
-    es: { stateCountMissing: "No se ha podido leer el número de cosas en «{{state}}».", showDecided: "Mostrar decididos", cancel: "Cancelar", cannotRelate: "Esta página no puede relacionar una fila mediante «{{predicate}}».", rosterUnreadable: "No se ha podido leer la lista para elegir.", cannotPress: "Esta página no puede enviar cambios." },
-    fr: { stateCountMissing: "Le nombre de choses dans « {{state}} » n’a pas pu être lu.", showDecided: "Afficher les décidés", cancel: "Annuler", cannotRelate: "Cette page ne peut pas relier une ligne par « {{predicate}} ».", rosterUnreadable: "La liste où choisir n’a pas pu être lue.", cannotPress: "Cette page ne peut pas envoyer de modifications." },
-    it: { stateCountMissing: "Impossibile leggere il numero di cose in «{{state}}».", showDecided: "Mostra decisi", cancel: "Annulla", cannotRelate: "Questa pagina non può collegare una riga tramite «{{predicate}}».", rosterUnreadable: "Impossibile leggere l’elenco da cui scegliere.", cannotPress: "Questa pagina non può inviare modifiche." },
-    nl: { stateCountMissing: "Het aantal dingen in ‘{{state}}’ kon niet worden gelezen.", showDecided: "Besliste tonen", cancel: "Annuleren", cannotRelate: "Deze pagina kan een rij niet verbinden via ‘{{predicate}}’.", rosterUnreadable: "De lijst om uit te kiezen kon niet worden gelezen.", cannotPress: "Deze pagina kan geen wijzigingen verzenden." },
-    ar: { stateCountMissing: "تعذّرت قراءة عدد الأشياء في «{{state}}».", showDecided: "إظهار ما تقرّر", cancel: "إلغاء", cannotRelate: "لا تستطيع هذه الصفحة ربط صف عبر «{{predicate}}».", rosterUnreadable: "تعذّرت قراءة القائمة للاختيار منها.", cannotPress: "لا تستطيع هذه الصفحة إرسال تغييرات." }
+    de: { stateCountMissing: "Die Anzahl der Dinge in „{{state}}“ konnte nicht gelesen werden.", showDecided: "Entschiedene zeigen", cancel: "Abbrechen", cannotRelate: "Diese Seite kann eine Zeile nicht über „{{predicate}}“ verknüpfen.", rosterUnreadable: "Die Liste zur Auswahl konnte nicht gelesen werden.", cannotPress: "Diese Seite kann keine Änderungen senden.", designFinding: DESIGN_FINDING_WORDS.de },
+    es: { stateCountMissing: "No se ha podido leer el número de cosas en «{{state}}».", showDecided: "Mostrar decididos", cancel: "Cancelar", cannotRelate: "Esta página no puede relacionar una fila mediante «{{predicate}}».", rosterUnreadable: "No se ha podido leer la lista para elegir.", cannotPress: "Esta página no puede enviar cambios.", designFinding: DESIGN_FINDING_WORDS.es },
+    fr: { stateCountMissing: "Le nombre de choses dans « {{state}} » n’a pas pu être lu.", showDecided: "Afficher les décidés", cancel: "Annuler", cannotRelate: "Cette page ne peut pas relier une ligne par « {{predicate}} ».", rosterUnreadable: "La liste où choisir n’a pas pu être lue.", cannotPress: "Cette page ne peut pas envoyer de modifications.", designFinding: DESIGN_FINDING_WORDS.fr },
+    it: { stateCountMissing: "Impossibile leggere il numero di cose in «{{state}}».", showDecided: "Mostra decisi", cancel: "Annulla", cannotRelate: "Questa pagina non può collegare una riga tramite «{{predicate}}».", rosterUnreadable: "Impossibile leggere l’elenco da cui scegliere.", cannotPress: "Questa pagina non può inviare modifiche.", designFinding: DESIGN_FINDING_WORDS.it },
+    nl: { stateCountMissing: "Het aantal dingen in ‘{{state}}’ kon niet worden gelezen.", showDecided: "Besliste tonen", cancel: "Annuleren", cannotRelate: "Deze pagina kan een rij niet verbinden via ‘{{predicate}}’.", rosterUnreadable: "De lijst om uit te kiezen kon niet worden gelezen.", cannotPress: "Deze pagina kan geen wijzigingen verzenden.", designFinding: DESIGN_FINDING_WORDS.nl },
+    ar: { stateCountMissing: "تعذّرت قراءة عدد الأشياء في «{{state}}».", showDecided: "إظهار ما تقرّر", cancel: "إلغاء", cannotRelate: "لا تستطيع هذه الصفحة ربط صف عبر «{{predicate}}».", rosterUnreadable: "تعذّرت قراءة القائمة للاختيار منها.", cannotPress: "لا تستطيع هذه الصفحة إرسال تغييرات.", designFinding: DESIGN_FINDING_WORDS.ar }
   };
   function tendrilWord(key, values) {
     return instance.t(key, { ...values, ns: TENDRIL_NAMESPACE });
@@ -3785,6 +3916,15 @@
   }
 
   // vos.Tendril/src/design/designFindings.ts
+  function designFindingSentence(finding, language) {
+    return instance.t(`designFinding.${finding.code}`, {
+      named: finding.named ?? "",
+      ns: TENDRIL_NAMESPACE,
+      lng: language,
+      fallbackLng: BASE_LANGUAGE,
+      interpolation: { escapeValue: false }
+    });
+  }
   var UNBOUNDED_TEXT = 80;
   var WORD_THE_NAVIGATION_DROPS = "Dashboard";
   function kindOf(binding, context, rowKind) {
@@ -3918,9 +4058,10 @@
   function checkTheStatesAndPropertiesNamed({ binding, rowKind, underOptions }, context, where, { refuse, warn }) {
     const kind = kindOf(binding, context, rowKind);
     const holdingStates = kindHoldingTheStates(binding, kind);
-    const states = holdingStates ? context.statesOf(holdingStates) : void 0;
+    const namedStates = namedStatesOf(binding);
+    const states = holdingStates && namedStates.length > 0 ? context.statesOf(holdingStates) : void 0;
     if (states) {
-      for (const state of namedStatesOf(binding)) if (!states.includes(state)) refuse("namesAnUnknownState", where, state);
+      for (const state of namedStates) if (!states.includes(state)) refuse("namesAnUnknownState", where, state);
     }
     if (kind) {
       for (const property of namedPropertiesOf(binding)) if (context.holdsProperty(kind, property) === false) refuse("namesAnUnknownProperty", where, property);
@@ -3979,6 +4120,37 @@
     walk(ranges.InheritedRanges);
     return [...names].sort((a, b) => a.localeCompare(b));
   }
+
+  // vos.Tendril/src/design/widgetTypes.ts
+  var EVERY_WIDGET_TYPE = {
+    kpi: true,
+    funnel: true,
+    bullet: true,
+    table: true,
+    listDetail: true,
+    gantt: true,
+    leaderboard: true,
+    verdict: true,
+    working: true,
+    exceptionBar: true,
+    rangeBar: true,
+    boxPlot: true,
+    depthProfile: true,
+    polarShares: true,
+    densityGrid: true,
+    gridMap: true,
+    profileLine: true,
+    raisedSurface: true,
+    lineSeries: true,
+    columns: true,
+    heatmap: true,
+    stackedShares: true,
+    divergingBar: true,
+    smallMultiples: true,
+    action: true,
+    form: true
+  };
+  var WIDGET_TYPES = Object.keys(EVERY_WIDGET_TYPE);
 
   // vos.Tendril/src/design/kindHoldsProperty.ts
   function kindHoldsProperty(kind, property, modelIndex) {
@@ -4709,7 +4881,7 @@
     return { rows, notCompared };
   }
   var NOT_A_PAGE = "The description cannot be read as a page";
-  var isATypeOfWidget = (type) => typeof type === "string" && Object.hasOwn(GEOJSON_DRAWN_IN, type);
+  var isATypeOfWidget = (type) => typeof type === "string" && WIDGET_TYPES.includes(type);
   function descriptionRead(descriptionJson) {
     const specification = parseSpecification(descriptionJson);
     if (!specification) throw new Error(`${NOT_A_PAGE}: it has to be a JSON object holding a list of sections.`);
@@ -4755,14 +4927,15 @@
       throw new Error(`The states of the kind ${quoted(kind.Name)} could not be read, so the description was not checked.`);
     }
   }
-  function findingPlaced(finding, specification) {
+  function findingPlaced(finding, specification, language) {
     const section = finding.section === void 0 ? void 0 : specification.sections[finding.section];
     const widget = finding.widget === void 0 ? void 0 : section?.widgets[finding.widget];
     return {
       code: finding.code,
       ...finding.named ? { named: finding.named } : {},
       ...section?.title ? { section: section.title } : {},
-      ...widget?.title ? { widget: widget.title } : {}
+      ...widget?.title ? { widget: widget.title } : {},
+      sentence: designFindingSentence(finding, language)
     };
   }
   var pageReader = {
@@ -4887,9 +5060,7 @@
     pageRole() {
       return PAGE_ROLE_ID;
     },
-    /** What a description needs sent to be checked: the pages, and the kinds and predicates it names.
-     *  A kind comes with the kinds above it. No Thing of a kind is asked for, so the cost does not
-     *  grow with the model. */
+    /** No Thing of a kind is asked for, so the cost does not grow with the model. */
     selectorForDescription(name, descriptionJson) {
       const selector = {
         ...NAVIGATION_AND_SETTINGS,
@@ -4898,7 +5069,7 @@
       };
       return JSON.stringify(selector);
     },
-    async checkDescription(key, name, descriptionJson, host) {
+    async checkDescription(key, name, descriptionJson, language, host) {
       const index = indexHeldAs(key);
       const specification = descriptionRead(descriptionJson);
       const kindNamed2 = (kind) => {
@@ -4916,20 +5087,17 @@
         compareKind: specification.compare?.archetype
       });
       const kindsWithAStateNamed = /* @__PURE__ */ new Set();
-      const everyStateNotingTheKind = (kind) => Object.assign([], {
-        includes: () => {
-          kindsWithAStateNamed.add(kind);
-          return true;
-        }
-      });
-      findingsOf(specification, name, answersWith(everyStateNotingTheKind));
+      findingsOf(specification, name, answersWith((kind) => {
+        kindsWithAStateNamed.add(kind);
+        return void 0;
+      }));
       const states = /* @__PURE__ */ new Map();
       for (const kind of kindsWithAStateNamed) {
         const held2 = kindNamed2(kind);
         if (held2) states.set(kind, await statesRead(held2, host));
       }
       const findings = findingsOf(specification, name, answersWith((kind) => states.get(kind)));
-      const placedWhere = (severity) => findings.filter((finding) => finding.severity === severity).map((finding) => findingPlaced(finding, specification));
+      const placedWhere = (severity) => findings.filter((finding) => finding.severity === severity).map((finding) => findingPlaced(finding, specification, language));
       const refusals = placedWhere("refusal");
       return JSON.stringify({
         refusals,
