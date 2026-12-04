@@ -110,6 +110,33 @@ public class TheInputToolsTests
     }
 
     [Fact]
+    public async Task A_comparison_on_a_page_answers_one_table_with_a_row_for_a_figure()
+    {
+        await using var server = await StartAsync(MyceliumFor(() => "viewer", new HandMadeModelTakingInputs().Answer));
+
+        var answer = Parsed(await server.Client.CallToolAsync(
+            "compare", new Dictionary<string, object?> { ["things"] = new[] { "North pond", "South pond" }, ["page"] = PondCapacityPage }));
+
+        answer.GetProperty("things").EnumerateArray().Select(thing => thing.GetProperty("id").GetString()).Should().Equal(NorthPond, SouthPond);
+        var row = answer.GetProperty("rows").EnumerateArray().Should().ContainSingle().Subject;
+        row.GetProperty("kind").GetString().Should().Be("figure");
+        row.GetProperty("widget").GetString().Should().Be("Capacity");
+        row.GetProperty("values").EnumerateArray().Select(value => value.GetProperty("value").GetDouble()).Should().Equal(100, 100);
+    }
+
+    [Fact]
+    public async Task A_comparison_on_a_page_of_a_Thing_the_page_does_not_compare_is_refused_naming_it()
+    {
+        await using var server = await StartAsync(MyceliumFor(() => "viewer", new HandMadeModelTakingInputs().Answer));
+
+        var refused = await server.Client.CallToolAsync(
+            "compare", new Dictionary<string, object?> { ["things"] = new[] { NorthPond, LossFractionName }, ["page"] = PondCapacityPage });
+
+        refused.IsError.Should().BeTrue();
+        TextOf(refused).Should().Contain("No Thing the page compares").And.Contain(LossFractionName);
+    }
+
+    [Fact]
     public async Task A_preview_answers_exactly_what_would_be_written_with_a_digest_and_writes_nothing()
     {
         var model = new HandMadeModelTakingInputs();

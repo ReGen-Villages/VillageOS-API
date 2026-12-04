@@ -12,6 +12,7 @@ internal sealed class HandMadeModelTakingInputs
     public const string NorthPond = "00000000-0000-4000-8000-000000000301";
     public const string SouthPond = "00000000-0000-4000-8000-000000000302";
     public const string LossFractionName = "00000000-0000-4000-8000-000000000401";
+    public const string PondCapacityPage = "Pond capacity";
 
     public const string LossFraction = "lossFraction";
     public const string Capacity = "capacityCubicMetres";
@@ -20,6 +21,7 @@ internal sealed class HandMadeModelTakingInputs
     public const string Headroom = "headroomCubicMetres";
     public const double HighestLossFraction = 0.5;
 
+    private const string PageRoleId = "a18768bc-b4e7-513c-864f-842d674c1858";
     private const string PredicateRoleId = "86743302-6588-5a93-b6a5-0dde78b092c1";
     private const string PropertyNameRoleId = "a44ad23e-44ed-5992-8360-1fdabc1a6240";
     private const string IsId = "00000000-0000-4000-8000-000000000001";
@@ -28,6 +30,22 @@ internal sealed class HandMadeModelTakingInputs
     private const string RoleKind = "00000000-0000-4000-8000-000000000011";
     private const string PredicateKind = "00000000-0000-4000-8000-000000000012";
     private const string PropertyNameKind = "00000000-0000-4000-8000-000000000015";
+    private const string PageKind = "00000000-0000-4000-8000-000000000013";
+    private const string PondCapacityPageId = "00000000-0000-4000-8000-000000000101";
+
+    private static readonly string s_pondCapacity = JsonSerializer.Serialize(new
+    {
+        title = PondCapacityPage,
+        compare = new { label = "Reservoir", archetype = "Reservoir" },
+        sections = new object[]
+        {
+            new
+            {
+                title = "Capacity",
+                widgets = new object[] { new { type = "kpi", title = "Capacity", value = new { kind = "property", thing = "$scope", property = Capacity } } },
+            },
+        },
+    });
     private const double PondCapacity = 100;
 
     private readonly Dictionary<string, double> _statedLossFraction = new() { [SouthPond] = 0.2 };
@@ -108,6 +126,8 @@ internal sealed class HandMadeModelTakingInputs
     {
         var things = new JsonArray(
             Thing(PredicateRoleId, "Predicate"), Thing(PropertyNameRoleId, "PropertyName"),
+            Thing(PageRoleId, "Page"), Thing(PageKind, "Page", isKind: true),
+            Thing(PondCapacityPageId, PondCapacityPage, properties: new JsonObject { ["specification"] = Typed("vos.String", s_pondCapacity) }),
             Thing(IsId, "is"), Thing(BindsId, "binds"), Thing(NamesPropertyOfId, "namesPropertyOf"),
             Thing(RoleKind, "Role", isKind: true), Thing(PredicateKind, "Predicate", isKind: true), Thing(PropertyNameKind, "PropertyName", isKind: true),
             Kind(), Pond(NorthPond, "North pond"), Pond(SouthPond, "South pond"),
@@ -123,6 +143,7 @@ internal sealed class HandMadeModelTakingInputs
         foreach (var (subject, predicate, target) in new[]
                  {
                      (PredicateRoleId, IsId, RoleKind), (PropertyNameRoleId, IsId, RoleKind),
+                     (PageRoleId, IsId, RoleKind), (PageRoleId, BindsId, PageKind), (PondCapacityPageId, IsId, PageKind),
                      (PredicateRoleId, BindsId, PredicateKind), (PropertyNameRoleId, BindsId, PropertyNameKind),
                      (IsId, IsId, PredicateKind), (BindsId, IsId, PredicateKind), (NamesPropertyOfId, IsId, PredicateKind),
                      (NorthPond, IsId, ReservoirKind), (SouthPond, IsId, ReservoirKind),
