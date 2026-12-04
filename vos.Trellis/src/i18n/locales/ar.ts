@@ -164,6 +164,7 @@ export const ar: WithArabicPluralForms<Resources> = {
     showMore_few: 'عرض المزيد (بقي {{count}})',
     showMore_many: 'عرض المزيد (بقي {{count}})',
     showingFirst: "عرض أول {{count}}",
+    openIn: "فتح في {{page}}",
   },
   dashboard: {
     engines: {

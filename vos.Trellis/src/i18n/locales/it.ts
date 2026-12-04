@@ -134,6 +134,7 @@ export const it: PartialResources = {
     showMore_one: "Mostra altro ({{count}} rimanente)",
     showMore_other: "Mostra altro ({{count}} rimanenti)",
     showingFirst: "mostrando i primi {{count}}",
+    openIn: "Apri in {{page}}",
   },
   dashboard: {
     engines: {

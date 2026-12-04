@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { subscriptionForSpecification } from './dashboardSubscription';
+import { NAVIGATION_AND_SETTINGS, subscriptionForSpecification } from './dashboardSubscription';
+import { OUTSIDE_EDITOR_ROLE } from './outsideEditors';
 import { LAND_INTAKE_ROLE } from './landIntakeRoles';
 
 describe('the decisions a detail card explains', () => {
@@ -21,5 +22,21 @@ describe('the decisions a detail card explains', () => {
     ]));
     expect(selector.traverse?.at(-1)).toEqual({ predicate: 'binds', direction: 'outgoing', depth: 1 });
     expect(selector.names).toContain('binds');
+  });
+});
+
+describe('the pages that edit a kind outside the console', () => {
+  it('are asked for by every dashboard, with the predicate a kind relates to one along', () => {
+    const selector = subscriptionForSpecification({ title: 'Ops', sections: [] }, null);
+
+    expect(selector.ids).toEqual(expect.arrayContaining([OUTSIDE_EDITOR_ROLE.Page, OUTSIDE_EDITOR_ROLE.EditedIn]));
+    expect(selector.boundTypes).toContain(OUTSIDE_EDITOR_ROLE.Page);
+    expect(selector.traverse?.at(-1)).toEqual({ predicate: 'binds', direction: 'outgoing', depth: 1 });
+  });
+
+  it('are added to what the specification already asks for', () => {
+    const selector = subscriptionForSpecification({ title: 'Ops', sections: [] }, null);
+
+    expect(selector.boundTypes).toEqual(expect.arrayContaining(NAVIGATION_AND_SETTINGS.boundTypes!));
   });
 });
