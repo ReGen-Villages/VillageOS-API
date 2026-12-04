@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useParams, type NavigateOptions } from 'react-router-dom';
 import { ReactFlow, Background, Controls, type NodeTypes } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { useModelStore } from '../stores/modelStore';
@@ -9,6 +10,7 @@ import { usePipelineRun } from '../hooks/usePipelineRun';
 import { usePipelineSelection } from '../hooks/usePipelineSelection';
 import { PIPELINE_PAGE } from '../pipeline/subscription';
 import { PipelineModel, ROLE } from '../pipeline/model';
+import { pipelineAddress } from '../pipeline/address';
 import { takenOnOf } from '../pipeline/serialize';
 import type { WireData } from '../pipeline/wireDrawing';
 import { catalystRail, outputRail } from '../pipeline/catalysts';
@@ -43,7 +45,7 @@ export function PipelinePage() {
   const connections = useMemo(() => model.connections(), [model]);
   const offersWait = useMemo(() => model.boundTo(ROLE.PipelineWait) !== undefined, [model]);
   const offersRelate = useMemo(() => model.boundTo(ROLE.PipelineRelate) !== undefined, [model]);
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const relateChoices = useMemo(() => relateChoicesOf(model, i18n.language), [model, i18n.language]);
   const waitChoices = useMemo(
     () => ({ states: model.declaredStates(), predicatesFrom: (kindId: string | undefined) => model.predicatesFollowedFrom(kindId) }),
@@ -76,29 +78,72 @@ export function PipelinePage() {
   const selection = usePipelineSelection({ model, nodes, edges, outputs, currentNodes });
   const { selectedNode, selectedEdge, clearSelection } = selection;
 
-  const openPipeline = useCallback((pipelineId: string) => {
-    if (!load(pipelineId)) return;
+  const { pipelineId: addressedPipelineId } = useParams();
+  const navigate = useNavigate();
+  const addressedPipelineNotFound = loaded && addressedPipelineId !== undefined && editingPipelineId === null
+    && !model.isOf(addressedPipelineId, ROLE.Pipeline);
+  // Set before each change of address the page makes itself, so only an address the person changed is judged.
+  const onCanvas = useRef<{ pipelineId: string | undefined } | null>(null);
+  const { dirty } = drawing;
+  const mayDiscardTheDrawing = useCallback(
+    () => !dirty || window.confirm(t('pipeline.discardUnsavedChanges')),
+    [dirty, t],
+  );
+
+  const putOnCanvas = useCallback((pipelineId: string | undefined, newName?: string) => {
+    const held = pipelineId !== undefined && load(pipelineId);
+    if (!held) startNew(newName);
     forgetRun();
     clearSelection();
-  }, [load, forgetRun, clearSelection]);
+    onCanvas.current = { pipelineId };
+  }, [load, startNew, forgetRun, clearSelection]);
+
+  const showAddressOf = useCallback((pipelineId: string | undefined, options?: NavigateOptions) => {
+    onCanvas.current = { pipelineId };
+    void navigate(pipelineAddress(pipelineId), options);
+  }, [navigate]);
+
+  const openPipeline = useCallback((pipelineId: string) => {
+    if (pipelineId === editingPipelineId || !mayDiscardTheDrawing()) return;
+    putOnCanvas(pipelineId);
+    showAddressOf(pipelineId);
+  }, [editingPipelineId, mayDiscardTheDrawing, putOnCanvas, showAddressOf]);
 
   const onSave = useCallback(async () => {
-    if (await save()) forgetRun();
-  }, [save, forgetRun]);
+    const savedPipelineId = await save();
+    if (!savedPipelineId) return;
+    forgetRun();
+    if (savedPipelineId !== addressedPipelineId) showAddressOf(savedPipelineId, { replace: true });
+  }, [save, forgetRun, addressedPipelineId, showAddressOf]);
 
   const onNew = useCallback((newName?: string) => {
-    startNew(newName);
-    forgetRun();
-  }, [startNew, forgetRun]);
+    if (!mayDiscardTheDrawing()) return;
+    putOnCanvas(undefined, newName);
+    showAddressOf(undefined);
+  }, [mayDiscardTheDrawing, putOnCanvas, showAddressOf]);
 
-  // The first pipeline opens on arrival, once the model has loaded; a model holding none leaves the
-  // empty canvas, where naming a new one still works.
-  const openedOnArrival = useRef(false);
+  // The router applies a change of address after the page's own state, so the address is judged only when it changed.
+  const judgedAddress = useRef<{ pipelineId: string | undefined } | null>(null);
   useEffect(() => {
-    if (openedOnArrival.current || !loaded || pipelines.length === 0) return;
-    openedOnArrival.current = true;
-    openPipeline(pipelines[0].id);
-  }, [loaded, pipelines, openPipeline]);
+    if (!loaded) return;
+    if (judgedAddress.current && judgedAddress.current.pipelineId === addressedPipelineId) return;
+    const shown = onCanvas.current;
+    if (!shown && addressedPipelineId === undefined) {
+      // A model holding no pipeline leaves the empty canvas, and the first to arrive opens.
+      if (pipelines.length === 0) return;
+      judgedAddress.current = { pipelineId: undefined };
+      putOnCanvas(pipelines[0].id);
+      showAddressOf(pipelines[0].id, { replace: true });
+      return;
+    }
+    judgedAddress.current = { pipelineId: addressedPipelineId };
+    if (shown && shown.pipelineId === addressedPipelineId) return;
+    if (shown && !mayDiscardTheDrawing()) {
+      showAddressOf(shown.pipelineId, { replace: true });
+      return;
+    }
+    putOnCanvas(addressedPipelineId);
+  }, [loaded, addressedPipelineId, pipelines, mayDiscardTheDrawing, putOnCanvas, showAddressOf]);
 
   return (
     <div className="flex h-full flex-col md:flex-row">
@@ -118,7 +163,7 @@ export function PipelinePage() {
           runs={run.runs}
           runId={run.runId}
           chosenRunRequest={run.chosenRunRequest}
-          error={error}
+          error={error ?? (addressedPipelineNotFound ? t('pipeline.addressedPipelineNotFound') : null)}
           onNew={onNew}
           onUndo={drawing.onUndo}
           onSave={onSave}

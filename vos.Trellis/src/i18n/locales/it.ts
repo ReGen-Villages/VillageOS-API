@@ -1357,6 +1357,8 @@ export const it: PartialResources = {
     openRequest: "Richiesta",
     openRequestTitle: "Apri la richiesta da cui è partita questa esecuzione",
     unsavedChanges: "modifiche non salvate",
+    discardUnsavedChanges: "Scartare le modifiche non salvate di questa pipeline?",
+    addressedPipelineNotFound: "Nessuna pipeline trovata a questo indirizzo.",
     saved: "salvato",
     parameters: "Parametri",
     closeInspector: "Chiudi ispettore",
