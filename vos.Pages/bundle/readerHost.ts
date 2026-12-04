@@ -773,9 +773,7 @@ const pageReader = {
     return PAGE_ROLE_ID;
   },
 
-  /** What a description needs sent to be checked: the pages, and the kinds and predicates it names.
-   *  A kind comes with the kinds above it. No Thing of a kind is asked for, so the cost does not
-   *  grow with the model. */
+  /** No Thing of a kind is asked for, so the cost does not grow with the model. */
   selectorForDescription(name: string, descriptionJson: string): string {
     const selector: SubscriptionSelector = {
       ...NAVIGATION_AND_SETTINGS,
