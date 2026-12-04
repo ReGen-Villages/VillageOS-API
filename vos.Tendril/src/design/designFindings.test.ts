@@ -13,6 +13,8 @@ const context: DesignCheckContext = {
       : kind === 'Reservoir'
         ? [{ name: 'capacity', declaredBy: 'Reservoir', example: 900, numeric: true }]
         : undefined,
+  holdsProperty: (kind, property) =>
+    kind === 'Spring' ? ['flow', 'note', 'region'].includes(property) : kind === 'Reservoir' ? property === 'capacity' : undefined,
   iconsTaken: new Set(['droplets']),
   compareKind: 'Reservoir',
 };
@@ -61,13 +63,24 @@ describe('a widget', () => {
     expect(checkDesign(page(figure('a', { kind: 'stateCount', state: 'gushing', archetype: 'Spring', scope: { viaPredicate: 'feeds' } })), 'Springs', unread)).toEqual([]);
   });
 
-  it('warns about a property the kind does not declare, since a computed value answers to a name the declarations do not list', () => {
-    const found = codes(page(figure('a', { kind: 'property', thing: '$scope', property: 'depth' })));
-    expect(found).toContain('warning:namesAnUnknownProperty:depth');
-    expect(found.filter((each) => each.startsWith('refusal'))).toEqual([]);
+  it('refuses a property the kind does not hold, and nothing where the kind is not known', () => {
+    expect(codes(page(figure('a', { kind: 'property', thing: '$scope', property: 'depth' })))).toEqual(['refusal:namesAnUnknownProperty:depth']);
+    expect(codes(page(figure('a', { kind: 'property', thing: '$scope', property: 'capacity' })))).toEqual([]);
+    expect(codes(page(figure('a', { kind: 'aggregate', archetype: 'Village', reduction: 'sum', property: 'depth', scope: { viaPredicate: 'supplies' } })))).toEqual([]);
   });
 
-  it('warns about a paired property the kind does not declare, as it does the first', () => {
+  it('judges a binding with a path on the kind its last step names, not on the kind the page compares', () => {
+    const fromTheSprings = (property: string): Binding => ({ kind: 'working', property, via: [{ predicate: 'supplies' }, { predicate: 'feeds', direction: 'in', archetype: 'Spring' }] });
+
+    expect(codes(page(figure('a', fromTheSprings('flow'))))).toEqual([]);
+    expect(codes(page(figure('a', fromTheSprings('capacity'))))).toEqual(['refusal:namesAnUnknownProperty:capacity']);
+  });
+
+  it('refuses nothing on a binding whose path ends at a step that names no kind', () => {
+    expect(codes(page(figure('a', { kind: 'working', property: 'depth', via: [{ predicate: 'feeds', direction: 'in', archetype: 'Spring' }, { predicate: 'supplies' }] })))).toEqual([]);
+  });
+
+  it('refuses a paired property the kind does not hold, as it does the first', () => {
     const found = codes(page({
       type: 'densityGrid', title: 'g', across: { label: 'Capacity' }, up: { label: 'Depth' },
       cells: {
@@ -75,8 +88,8 @@ describe('a widget', () => {
         bins: { width: 10 }, pairedWith: { property: 'depth', bins: { width: 1 } },
       },
     }));
-    expect(found).toContain('warning:namesAnUnknownProperty:depth');
-    expect(found).not.toContain('warning:namesAnUnknownProperty:capacity');
+    expect(found).toContain('refusal:namesAnUnknownProperty:depth');
+    expect(found).not.toContain('refusal:namesAnUnknownProperty:capacity');
   });
 
   it('refuses a map that reads its grid or outline from anything but the page\'s own Thing', () => {
