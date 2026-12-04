@@ -1,31 +1,23 @@
 import { describe, it, expect } from 'vitest';
+import seed from '../../../Tests/vos.Tests.Shared/Fixtures/Catchments.seed.json';
 import { buildModelIndex } from '../api/dashboardApi';
-import { IS_PREDICATE, type DashboardSpecification } from '../types/dashboard';
+import { DASHBOARD_SPECIFICATION_PROPERTY, type DashboardSpecification } from '../types/dashboard';
 import type { VosRelationship, VosThing } from '../types/vos';
-import theCatchmentsPage from './theCatchmentsPageChecked.case.json';
 import { checkDesign, type DesignCheckContext } from './designFindings';
 import { kindHoldsProperty } from './kindHoldsProperty';
 
-const named = (names: string[]) => Object.fromEntries(names.map((name) => [name, 0]));
+const PAGE_NAME = 'Catchments';
 
-const things: VosThing[] = [
-  { Id: IS_PREDICATE, Name: IS_PREDICATE, Properties: {} },
-  ...theCatchmentsPage.model.kinds.map((kind) => ({
-    Id: kind.name,
-    Name: kind.name,
-    IsArchetype: true,
-    Properties: named(kind.properties),
-    DerivedProperties: named(kind.derivedProperties),
-  }) as unknown as VosThing),
-];
-const relationships = theCatchmentsPage.model.kinds.flatMap((kind) =>
-  kind.is.map((above) => ({ Id: `${kind.name}-is-${above}`, SubjectId: kind.name, PredicateId: IS_PREDICATE, TargetId: above, Properties: {} }) as VosRelationship));
+const things = (seed.Things as unknown as VosThing[]).map((one) => ({ ...one, Properties: one.Properties ?? {} }));
+const relationships = seed.Relationships.map((one) => ({ Id: one.Id, SubjectId: one.Subject, PredicateId: one.Predicate, TargetId: one.Target, Properties: {} }) as VosRelationship);
 const modelIndex = buildModelIndex(things, relationships);
 
-const specification = theCatchmentsPage.specification as unknown as DashboardSpecification;
+const stored = things.find((one) => one.Name === PAGE_NAME && DASHBOARD_SPECIFICATION_PROPERTY in one.Properties)!.Properties[DASHBOARD_SPECIFICATION_PROPERTY] as { value: string };
+const specification = JSON.parse(stored.value) as DashboardSpecification;
+
 const context: DesignCheckContext = {
-  isKind: (name) => theCatchmentsPage.model.kinds.some((kind) => kind.name === name),
-  isPredicate: (name) => theCatchmentsPage.model.predicates.includes(name),
+  isKind: (name) => kindHoldsProperty(name, '', modelIndex) !== undefined,
+  isPredicate: (name) => modelIndex.predicateNameToId.has(name),
   statesOf: () => undefined,
   propertiesOf: () => undefined,
   holdsProperty: (kind, property) => kindHoldsProperty(kind, property, modelIndex),
@@ -34,7 +26,7 @@ const context: DesignCheckContext = {
 };
 
 describe('the Catchments page of the test seed', () => {
-  const refusalsOf = (page: DashboardSpecification) => checkDesign(page, theCatchmentsPage.name, context).filter((finding) => finding.severity === 'refusal');
+  const refusalsOf = (page: DashboardSpecification) => checkDesign(page, PAGE_NAME, context).filter((finding) => finding.severity === 'refusal');
   const twoTablesWithoutARowCap = [
     { severity: 'refusal', code: 'tableWithoutARowCap', section: 3, widget: 0 },
     { severity: 'refusal', code: 'tableWithoutARowCap', section: 3, widget: 1 },
