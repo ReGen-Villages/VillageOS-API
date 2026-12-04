@@ -170,6 +170,42 @@ public class ARowsChoicesAndAPressTests
     }
 
     [Fact]
+    public async Task A_page_asked_for_one_form_by_its_title_lists_that_form_alone()
+    {
+        using var reader = new PageReader();
+
+        var listed = JsonDocument.Parse(await reader.ListActionsAsync(
+            CatchmentsPage, ReportASpring, null, null, MostRows, English, RecordedModel.OfTheCatchmentsSeed(), s_none)).RootElement;
+
+        Assert.Empty(listed.GetProperty("actionLists").EnumerateArray());
+        Assert.Equal(ReportASpring, Assert.Single(listed.GetProperty("forms").EnumerateArray()).GetProperty("widget").GetString());
+    }
+
+    [Fact]
+    public async Task An_action_list_that_cannot_be_read_is_listed_as_unreadable_beside_the_ones_that_can()
+    {
+        using var reader = new PageReader();
+
+        var listed = JsonDocument.Parse(await reader.ListActionsAsync(
+            HandBuiltModel.ReservoirLevelsPageId, null, null, null, MostRows, English, new ReadsAnsweredFromMemory(), s_none)).RootElement;
+
+        var actionLists = listed.GetProperty("actionLists").EnumerateArray().ToList();
+        Assert.Contains(actionLists, actionList => actionList.TryGetProperty("unreadable", out _));
+        Assert.Contains(actionLists, actionList => actionList.TryGetProperty("rows", out _) && actionList.GetProperty("widget").GetString() == HandBuiltModel.GateWidget);
+    }
+
+    [Fact]
+    public async Task A_press_on_a_widget_that_is_neither_an_action_list_nor_a_form_is_refused_with_its_title()
+    {
+        using var reader = new PageReader();
+
+        var refused = await Assert.ThrowsAsync<PageNotReadException>(() => reader.ComposePressAsync(
+            CatchmentsPage, "Every catchment", null, ColdSpring, Capped, "{}", English, RecordedModel.OfTheCatchmentsSeed(), s_none));
+
+        Assert.Equal("Only an action list or a form is pressed, and this widget is neither: \"Every catchment\"", refused.Message);
+    }
+
+    [Fact]
     public async Task A_row_named_without_its_widget_is_refused()
     {
         using var reader = new PageReader();
