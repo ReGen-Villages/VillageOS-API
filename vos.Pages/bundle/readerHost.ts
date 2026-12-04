@@ -15,6 +15,7 @@ import {
   asRows,
   asksOf,
   buildModelIndex,
+  checkAgainstPublishedPages,
   checkDesign,
   choiceLabelOf,
   chooses,
@@ -45,6 +46,7 @@ import {
   statedProperties,
   statesOf,
   subscriptionForSpecification,
+  thingIdBoundBy,
   thingsInStatePath,
   thingsOfArchetypeBoundBy,
   unwrapRelationship,
@@ -589,6 +591,25 @@ function descriptionRead(descriptionJson: string): DashboardSpecification {
   return specification;
 }
 
+function pageNamedIn(replaces: string, published: DashboardDescriptor[]): DashboardDescriptor {
+  const named = published.find((page) => page.id === replaces) ?? published.find((page) => page.name === replaces);
+  if (!named) throw new Error(`No page is published as ${quoted(replaces)}, so there is nothing for replaces to name.`);
+  return named;
+}
+
+function inKeyOrder(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(inKeyOrder);
+  if (!value || typeof value !== 'object') return value;
+  const keys = Object.keys(value).sort();
+  return Object.fromEntries(keys.map((key) => [key, inKeyOrder((value as Record<string, unknown>)[key])]));
+}
+
+/** Compared as JSON values, so the order a description lists its keys in and the designer's mark do not tell two descriptions apart. */
+function describesTheSamePage(held: DashboardSpecification, sent: DashboardSpecification): boolean {
+  const compared = (specification: DashboardSpecification) => JSON.stringify(inKeyOrder({ ...specification, designed: undefined }));
+  return compared(held) === compared(sent);
+}
+
 function findingsOf(specification: DashboardSpecification, name: string, answers: DesignCheckContext): DesignFinding[] {
   try {
     return checkDesign(specification, name, answers);
@@ -775,23 +796,34 @@ const pageReader = {
   },
 
   /** No Thing of a kind is asked for, so the cost does not grow with the model. */
-  selectorForDescription(name: string, descriptionJson: string): string {
+  selectorForDescription(name: string | null, descriptionJson: string): string {
     const selector: SubscriptionSelector = {
       ...NAVIGATION_AND_SETTINGS,
-      names: [...new Set([...NAVIGATION_AND_SETTINGS.names!, ...namesAskedOf(descriptionRead(descriptionJson), name)])],
+      names: [...new Set([...NAVIGATION_AND_SETTINGS.names!, ...namesAskedOf(descriptionRead(descriptionJson), name ?? '')])],
       includeLaterMatches: false,
     };
     return JSON.stringify(selector);
   },
 
-  async checkDescription(key: string, name: string, descriptionJson: string, language: string, host: Host): Promise<string> {
+  async checkDescription(key: string, nameAsked: string | null, descriptionJson: string, replaces: string | null, language: string, host: Host): Promise<string> {
     const index = indexHeldAs(key);
     const specification = descriptionRead(descriptionJson);
+    const published = discoverDashboardsFromIndex(index);
+    const replaced = replaces === null ? undefined : pageNamedIn(replaces, published);
+    const asked = nameAsked?.trim() ?? '';
+    if (replaced && asked && asked !== replaced.name) throw new Error('With replaces the page keeps its name; leave name out.');
+    if (!replaced && !asked) throw new Error('A new page needs a name.');
+    const name = replaced?.name ?? asked;
+
+    const publishedUnderTheName = replaced ? undefined : published.find((page) => page.name === name);
+    if (publishedUnderTheName?.specification && describesTheSamePage(publishedUnderTheName.specification, specification))
+      return JSON.stringify({ refusals: [], warnings: [], name, alreadyPublished: { id: publishedUnderTheName.id, name } });
+
     const kindNamed = (kind: string) => {
       const thing = index.byName.get(kind);
       return thing && index.archetypeIds.has(thing.Id) ? thing : undefined;
     };
-    const iconsTaken = new Set(discoverDashboardsFromIndex(index).map((page) => page.specification?.icon).filter((icon): icon is string => !!icon));
+    const iconsTaken = new Set(published.filter((page) => page.id !== replaced?.id).map((page) => page.specification?.icon).filter((icon): icon is string => !!icon));
     const answersWith = (statesOfKind: DesignCheckContext['statesOf']): DesignCheckContext => ({
       isKind: (kind) => !!kindNamed(kind),
       isPredicate: (predicate) => index.predicateNameToId.has(predicate),
@@ -813,13 +845,25 @@ const pageReader = {
       if (held) states.set(kind, await statesRead(held, host));
     }
 
-    const findings = findingsOf(specification, name, answersWith((kind) => states.get(kind)));
+    const heldByPublishedPages = checkAgainstPublishedPages(
+      name,
+      specification.title,
+      published.map((page) => ({ id: page.id, name: page.name, title: page.specification?.title, designed: page.specification?.designed === true })),
+      replaced?.id,
+    );
+    const findings = [...findingsOf(specification, name, answersWith((kind) => states.get(kind))), ...heldByPublishedPages];
+    const pageKind = thingIdBoundBy(PAGE_ROLE_ID, index);
+    const isPredicate = index.predicateNameToId.get(IS_PREDICATE);
     const placedWhere = (severity: DesignFinding['severity']) =>
       findings.filter((finding) => finding.severity === severity).map((finding) => findingPlaced(finding, specification, language));
     const refusals = placedWhere('refusal');
     return JSON.stringify({
       refusals,
       warnings: placedWhere('warning'),
+      name,
+      ...(replaced ? { replaces: { id: replaced.id, name: replaced.name } } : {}),
+      ...(pageKind ? { pageKind } : {}),
+      ...(isPredicate ? { isPredicate } : {}),
       ...(refusals.length === 0 ? { description: JSON.stringify({ ...specification, designed: true }) } : {}),
     });
   },
