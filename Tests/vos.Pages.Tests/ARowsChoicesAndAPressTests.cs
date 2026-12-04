@@ -134,7 +134,7 @@ public class ARowsChoicesAndAPressTests
         using var reader = new PageReader();
 
         var listed = JsonDocument.Parse(await reader.ListActionsAsync(
-            HandBuiltModel.ReadOnlyPageId, null, null, null, MostRows, English, new ReadsAnsweredFromMemory(), s_none)).RootElement;
+            HandBuiltModel.ReservoirCapacitiesPageId, null, null, null, MostRows, English, new ReadsAnsweredFromMemory(), s_none)).RootElement;
 
         Assert.Empty(listed.GetProperty("actionLists").EnumerateArray());
         Assert.Empty(listed.GetProperty("forms").EnumerateArray());
