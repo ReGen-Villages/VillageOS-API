@@ -19,6 +19,8 @@ public class ThePressToolsTests
     private const string DecidedAs = "ae41e56e-ac72-5396-9c35-657dcb561b1c";
     private const string Capped = "2420729f-9c3e-5e20-a37c-41bfaaea0e39";
     private const string Tapped = "bd8e352e-5658-547f-97b0-390dc939bf7f";
+    private const string StampOfColdSpring = $"POST /api/things/{ColdSpring}/properties/decidedAt/facts";
+    private const long StampSequenceNumber = 4711;
     private const string Reason = "The spring runs dry each August";
     private const string HandMadePage = HandMadePages.FirstPageId;
     private const string Waiting = "Waiting";
@@ -174,10 +176,11 @@ public class ThePressToolsTests
 
         answer.GetProperty("sent").GetBoolean().Should().BeTrue();
         model.Writes.Select(write => write.Route).Should().Equal(
-            "POST /api/relationships", $"PUT /api/things/{ColdSpring}/properties");
+            "POST /api/relationships", StampOfColdSpring);
+        answer.GetProperty("sequenceNumber").GetInt64().Should().Be(StampSequenceNumber);
         JsonDocument.Parse(model.Writes[0].Body).RootElement.Should().BeEquivalentTo(JsonDocument.Parse(
             $$"""{"SubjectId":"{{ColdSpring}}","PredicateId":"{{DecidedAs}}","TargetId":"{{Capped}}"}""").RootElement, options => options.ComparingByMembers<JsonElement>());
-        model.Writes[1].Body.Should().Contain("\"decidedAt\"").And.Contain("vos.DateTime");
+        JsonDocument.Parse(model.Writes[1].Body).RootElement.GetProperty("Value").TryGetDateTimeOffset(out _).Should().BeTrue();
         model.Reports.Should().HaveCount(2).And.OnlyContain(report => report.Contains(QuotedInAReport(Reason)));
         model.Reports[0].Should().Contain($"relate Thing {ColdSpring} to Thing {Capped}");
         model.Reports[1].Should().Contain($"set property \\u0022decidedAt\\u0022 on Thing {ColdSpring}");
@@ -206,7 +209,7 @@ public class ThePressToolsTests
         var answer = await PressedAsync(server, "listed:1", new Dictionary<string, object> { ["days"] = 3, ["reservoir"] = "North pond" });
 
         answer.GetProperty("answer").GetProperty("said").GetString().Should().Be("A flow test is booked");
-        model.Writes.Select(write => write.Route).Should().Equal("POST /api/endpoints/echo", $"PUT /api/things/{ColdSpring}/properties");
+        model.Writes.Select(write => write.Route).Should().Equal("POST /api/endpoints/echo", StampOfColdSpring);
         JsonDocument.Parse(model.Writes[0].Body).RootElement.GetRawText().Should().Be("""{"view":"flowTest","record":"Cold spring","days":3,"reservoir":"North pond"}""");
         model.Reports[0].Should().Contain("send a form to echo").And.Contain(QuotedInAReport(Reason));
     }
@@ -233,7 +236,7 @@ public class ThePressToolsTests
         var answer = await PressedAsync(server, "listed:0");
 
         answer.GetProperty("sent").GetBoolean().Should().BeTrue();
-        model.Writes.Select(write => write.Route).Should().Equal("POST /api/relationships", $"PUT /api/things/{ColdSpring}/properties");
+        model.Writes.Select(write => write.Route).Should().Equal("POST /api/relationships", StampOfColdSpring);
         JsonDocument.Parse(model.Writes[0].Body).RootElement.GetProperty("TargetId").GetString().Should().Be(Tapped);
     }
 
@@ -262,6 +265,7 @@ public class ThePressToolsTests
         var answer = Parsed(await server.Client.CallToolAsync("press", PressingTheForm(MossSpring(), preview: false, digest: digest)));
 
         answer.GetProperty("sent").GetBoolean().Should().BeTrue();
+        answer.TryGetProperty("sequenceNumber", out _).Should().BeFalse("a press that only posts makes no write whose answer carries a sequence number");
         model.Writes.Should().ContainSingle().Which.Should().Be(
             ("POST /api/endpoints/echo", """{"view":"reportSpring","name":"Moss spring","flowM3PerDay":4.5,"catchment":"Upper terrace"}"""));
         model.Reports.Should().ContainSingle().Which.Should().Contain("send a form to echo").And.Contain(QuotedInAReport(Reason));
@@ -568,6 +572,11 @@ public class ThePressToolsTests
                 return takingWrites
                     ? Json("""{"Id":"00000000-0000-4000-9000-000000009999"}""")
                     : Json("""{"error":"This key may not relate these Things"}""", HttpStatusCode.Forbidden);
+            }
+            if (request.Method == HttpMethod.Post && path.EndsWith("/facts", StringComparison.Ordinal))
+            {
+                Writes.Add(($"POST {path}", body));
+                return Json($$"""{"sequenceNumber":{{StampSequenceNumber}},"value":null}""", HttpStatusCode.Created);
             }
             if (request.Method == HttpMethod.Put || (request.Method == HttpMethod.Post && path.StartsWith("/api/endpoints/", StringComparison.Ordinal)))
             {

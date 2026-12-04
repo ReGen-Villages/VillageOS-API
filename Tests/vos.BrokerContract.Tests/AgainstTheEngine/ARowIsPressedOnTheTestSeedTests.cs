@@ -40,6 +40,7 @@ public class ARowIsPressedOnTheTestSeedTests : IClassFixture<TheEngine>
 
         pressed.IsError.Should().BeFalse(pressed.Text);
         Answered(pressed).GetProperty("sent").GetBoolean().Should().BeTrue();
+        Answered(pressed).GetProperty("sequenceNumber").GetInt64().Should().BePositive();
         waiting.IsError.Should().BeFalse(waiting.Text);
         Answered(waiting).GetProperty("actionLists")[0].GetProperty("rows").EnumerateArray().Select(row => row.GetProperty("name").GetString())
             .Should().NotContain(ColdSpring).And.NotBeEmpty();
