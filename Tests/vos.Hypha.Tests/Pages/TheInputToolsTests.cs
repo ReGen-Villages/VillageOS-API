@@ -110,7 +110,8 @@ public class TheInputToolsTests
         composed.GetProperty("held").GetString().Should().Be("inheritedOnly");
         composed.GetProperty("from").GetDouble().Should().Be(0.1);
         composed.GetProperty("to").GetDouble().Should().Be(0.3);
-        composed.GetProperty("modelSequenceNumber").GetInt64().Should().Be(1);
+        composed.TryGetProperty("modelSequenceNumber", out _).Should().BeFalse("what the person agrees to does not change with the rest of the model");
+        previewed.GetProperty("modelSequenceNumber").GetInt64().Should().Be(1);
         previewed.GetProperty("before").GetProperty("figures")[0].GetProperty("value").GetDouble().Should().Be(90);
         model.Writes.Should().BeEmpty();
         model.Reports.Should().BeEmpty();
@@ -172,7 +173,24 @@ public class TheInputToolsTests
     }
 
     [Fact]
-    public async Task A_model_changed_between_the_two_calls_of_a_confirmation_is_shown_again_with_a_new_digest_and_not_written()
+    public async Task What_the_person_was_shown_changing_between_the_two_calls_of_a_confirmation_is_shown_again_with_a_new_digest_and_not_written()
+    {
+        var model = new HandMadeModelTakingInputs();
+        await using var server = await StartAsync(MyceliumFor(() => "editor", model.Answer));
+        var shown = Parsed(await server.Client.CallToolAsync("set_input", Setting(0.3))).GetProperty("digest").GetString()!;
+        model.TheKindNowSupplies(0.15);
+
+        var answer = Parsed(await server.Client.CallToolAsync("set_input", Setting(0.3, preview: false, digest: shown)));
+
+        answer.GetProperty("written").GetBoolean().Should().BeFalse();
+        answer.GetProperty("digest").GetString().Should().NotBe(shown);
+        answer.GetProperty("refusal").GetString().Should().Contain(Confirmation.DigestParameter);
+        answer.GetProperty("composed").GetProperty("from").GetDouble().Should().Be(0.15);
+        model.Writes.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_change_elsewhere_in_the_model_between_the_two_calls_of_a_confirmation_still_writes()
     {
         var model = new HandMadeModelTakingInputs();
         await using var server = await StartAsync(MyceliumFor(() => "editor", model.Answer));
@@ -181,10 +199,8 @@ public class TheInputToolsTests
 
         var answer = Parsed(await server.Client.CallToolAsync("set_input", Setting(0.3, preview: false, digest: shown)));
 
-        answer.GetProperty("written").GetBoolean().Should().BeFalse();
-        answer.GetProperty("digest").GetString().Should().NotBe(shown);
-        answer.GetProperty("refusal").GetString().Should().Contain(Confirmation.DigestParameter);
-        model.Writes.Should().BeEmpty();
+        answer.GetProperty("written").GetBoolean().Should().BeTrue();
+        model.Writes.Should().ContainSingle();
     }
 
     [Fact]

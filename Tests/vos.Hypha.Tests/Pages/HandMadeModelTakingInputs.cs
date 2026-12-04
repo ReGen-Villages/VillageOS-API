@@ -40,6 +40,12 @@ internal sealed class HandMadeModelTakingInputs
     public string? RefusesWritesBecause { get; init; }
     public int? ThingsOfTheKind { get; init; }
 
+    public void TheKindNowSupplies(double lossFraction)
+    {
+        _kindsLossFraction = lossFraction;
+        SequenceNumber++;
+    }
+
     public HttpResponseMessage Answer(HttpRequestMessage request)
     {
         var path = request.RequestUri!.AbsolutePath;

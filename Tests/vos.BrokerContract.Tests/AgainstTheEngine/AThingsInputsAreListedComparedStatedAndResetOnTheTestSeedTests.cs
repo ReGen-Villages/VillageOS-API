@@ -155,14 +155,14 @@ public class AThingsInputsAreListedComparedStatedAndResetOnTheTestSeedTests : IC
         var resetAgain = await server.CallAsync("reset_input", Resetting(preview: false));
 
         previewed.IsError.Should().BeFalse(previewed.Text);
-        previewedAgain.TextAsJson.GetProperty("composed").GetProperty("modelSequenceNumber").GetInt64()
-            .Should().Be(previewed.TextAsJson.GetProperty("composed").GetProperty("modelSequenceNumber").GetInt64(), "a preview writes nothing");
+        previewedAgain.TextAsJson.GetProperty("modelSequenceNumber").GetInt64()
+            .Should().Be(previewed.TextAsJson.GetProperty("modelSequenceNumber").GetInt64(), "a preview writes nothing");
         previewedAgain.TextAsJson.GetProperty("digest").GetString().Should().Be(previewed.TextAsJson.GetProperty("digest").GetString());
 
         written.IsError.Should().BeFalse(written.Text);
         written.TextAsJson.GetProperty("written").GetBoolean().Should().BeTrue();
         written.TextAsJson.GetProperty("sequenceNumber").GetInt64()
-            .Should().BeGreaterThan(previewed.TextAsJson.GetProperty("composed").GetProperty("modelSequenceNumber").GetInt64());
+            .Should().BeGreaterThan(previewed.TextAsJson.GetProperty("modelSequenceNumber").GetInt64());
         written.TextAsJson.GetProperty("reported").GetBoolean().Should().BeTrue();
         FigureIn(written.TextAsJson.GetProperty("before"), IrrigationPerYear).Should().Be(45000);
         FigureIn(written.TextAsJson.GetProperty("after"), IrrigationPerYear).Should().Be(60000);
