@@ -74,7 +74,7 @@ public class ADescriptionCheckedTests
         var reads = new ReadsAnsweredFromMemory();
 
         Task<PageNotReadException> RefusedAsync(string description) =>
-            Assert.ThrowsAsync<PageNotReadException>(() => reader.CheckDescriptionAsync(PageName, description, English, reads, s_none));
+            Assert.ThrowsAsync<PageNotReadException>(() => reader.CheckDescriptionAsync(PageName, description, null, English, reads, s_none));
 
         var notJson = await RefusedAsync("{ this is not a page description");
         var unknownWidget = await RefusedAsync(Described(new { type = "gauge", title = "Level" }));
@@ -103,7 +103,7 @@ public class ADescriptionCheckedTests
         using var reader = new PageReader();
         var description = Described(new { type = "kpi", title = "Bound", value = new { kind = "stateCount", state = "Bound", archetype = "Role" } });
 
-        var refused = await Assert.ThrowsAsync<PageNotReadException>(() => reader.CheckDescriptionAsync(PageName, description, English, new ReadsAnsweredFromMemory(), s_none));
+        var refused = await Assert.ThrowsAsync<PageNotReadException>(() => reader.CheckDescriptionAsync(PageName, description, null, English, new ReadsAnsweredFromMemory(), s_none));
 
         Assert.Equal("The states of the kind \"Role\" could not be read, so the description was not checked.", refused.Message);
     }
@@ -250,7 +250,7 @@ public class ADescriptionCheckedTests
     });
 
     private static async Task<JsonElement> CheckedAsync(PageReader reader, string description, ReadsAnsweredFromMemory reads, string language = English) =>
-        JsonDocument.Parse(await reader.CheckDescriptionAsync(PageName, description, language, reads, s_none)).RootElement;
+        JsonDocument.Parse(await reader.CheckDescriptionAsync(PageName, description, null, language, reads, s_none)).RootElement;
 
     private static IEnumerable<string?> Sentences(JsonElement answer, string severity) =>
         answer.GetProperty(severity).EnumerateArray().Select(finding => finding.GetProperty("sentence").GetString());
