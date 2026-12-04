@@ -54,4 +54,18 @@ describe('whether a kind holds a property', () => {
     expect(kindHoldsProperty('Reservoir', 'linerMaterial', twoNamedAlike)).toBe(true);
     expect(kindHoldsProperty('Reservoir', 'capacityM3', twoNamedAlike)).toBe(true);
   });
+
+  it('is no, and ends, where the kinds above form a loop', () => {
+    const looped = buildModelIndex(things, [...relationships, is('water-body', 'reservoir')]);
+
+    expect(kindHoldsProperty('Reservoir', 'capacityM4', looped)).toBe(false);
+    expect(kindHoldsProperty('Reservoir', 'surveyedAt', looped)).toBe(true);
+  });
+
+  it('passes over a kind above that the model does not hold', () => {
+    const withAMissingKind = buildModelIndex(things, [...relationships, is('reservoir', 'kind-the-model-does-not-hold')]);
+
+    expect(kindHoldsProperty('Reservoir', 'capacityM4', withAMissingKind)).toBe(false);
+    expect(kindHoldsProperty('Reservoir', 'surveyedAt', withAMissingKind)).toBe(true);
+  });
 });
