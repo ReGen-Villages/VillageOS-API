@@ -414,8 +414,7 @@ async function sectionsRead(index: ModelIndex, page: DashboardDescriptor, scopeI
 
 type LabelledRow = { label: string; [part: string]: unknown };
 
-/** One row for each figure and each verdict the page shows, with what every Thing reads there; a widget that draws a chart or a table,
- *  or that could not be read for one of the Things, is named and not compared. */
+/** A chart or a table has no one value for each Thing to set in a row, so it is named and not compared. */
 function comparedRows(readings: SectionRead[][]) {
   const rows: Record<string, unknown>[] = [];
   const notCompared: Record<string, unknown>[] = [];
