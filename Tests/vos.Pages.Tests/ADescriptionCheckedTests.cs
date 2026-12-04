@@ -8,6 +8,7 @@ public class ADescriptionCheckedTests
 {
     private const string PageName = "Reservoir watch";
     private const string Operator = "operator";
+    private const string English = "en";
     private static readonly CancellationToken s_none = CancellationToken.None;
 
     [Fact]
@@ -72,19 +73,27 @@ public class ADescriptionCheckedTests
         using var reader = new PageReader();
         var reads = new ReadsAnsweredFromMemory();
 
-        var notJson = await Assert.ThrowsAsync<PageNotReadException>(() => reader.CheckDescriptionAsync(PageName, "{ this is not a page description", reads, s_none));
-        var unknownWidget = await Assert.ThrowsAsync<PageNotReadException>(() => reader.CheckDescriptionAsync(
-            PageName, Described(new { type = "gauge", title = "Level" }), reads, s_none));
-        var unknownBinding = await Assert.ThrowsAsync<PageNotReadException>(() => reader.CheckDescriptionAsync(
-            PageName, Described(new { type = "kpi", title = "Level", value = new { kind = "thingsList", archetype = "Reservoir" } }), reads, s_none));
+        Task<PageNotReadException> RefusedAsync(string description) =>
+            Assert.ThrowsAsync<PageNotReadException>(() => reader.CheckDescriptionAsync(PageName, description, English, reads, s_none));
 
-        var tableWithoutColumns = await Assert.ThrowsAsync<PageNotReadException>(() => reader.CheckDescriptionAsync(
-            PageName, Described(new { type = "table", title = "Every reservoir", visibleRows = 5, rows = new { kind = "thingList", archetype = "Reservoir" } }), reads, s_none));
+        var notJson = await RefusedAsync("{ this is not a page description");
+        var unknownWidget = await RefusedAsync(Described(new { type = "gauge", title = "Level" }));
+        var unknownBinding = await RefusedAsync(Described(new { type = "kpi", title = "Level", value = new { kind = "thingsList", archetype = "Reservoir" } }));
+        var tableWithoutColumns = await RefusedAsync(
+            Described(new { type = "table", title = "Every reservoir", visibleRows = 5, rows = new { kind = "thingList", archetype = "Reservoir" } }));
+        var withoutATitle = await RefusedAsync("""{ "icon": "droplet", "sections": [] }""");
+        var sectionWithoutWidgets = await RefusedAsync($$"""{ "title": "{{PageName}}", "sections": [{ "title": "Watch" }] }""");
+        var sectionThatIsNothing = await RefusedAsync($$"""{ "title": "{{PageName}}", "sections": [null] }""");
+        var widgetThatIsNothing = await RefusedAsync($$"""{ "title": "{{PageName}}", "sections": [{ "title": "Watch", "widgets": [null] }] }""");
 
         Assert.StartsWith("The description cannot be read as a page", notJson.Message, StringComparison.Ordinal);
         Assert.Contains("\"gauge\"", unknownWidget.Message, StringComparison.Ordinal);
         Assert.Contains("\"thingsList\"", unknownBinding.Message, StringComparison.Ordinal);
         Assert.StartsWith("The description cannot be read as a page", tableWithoutColumns.Message, StringComparison.Ordinal);
+        Assert.EndsWith("it has no title.", withoutATitle.Message, StringComparison.Ordinal);
+        Assert.EndsWith("a section holds no list of widgets.", sectionWithoutWidgets.Message, StringComparison.Ordinal);
+        Assert.EndsWith("a section holds no list of widgets.", sectionThatIsNothing.Message, StringComparison.Ordinal);
+        Assert.EndsWith("is not a type of widget.", widgetThatIsNothing.Message, StringComparison.Ordinal);
         Assert.Empty(reads.Selectors);
     }
 
@@ -94,7 +103,7 @@ public class ADescriptionCheckedTests
         using var reader = new PageReader();
         var description = Described(new { type = "kpi", title = "Bound", value = new { kind = "stateCount", state = "Bound", archetype = "Role" } });
 
-        var refused = await Assert.ThrowsAsync<PageNotReadException>(() => reader.CheckDescriptionAsync(PageName, description, new ReadsAnsweredFromMemory(), s_none));
+        var refused = await Assert.ThrowsAsync<PageNotReadException>(() => reader.CheckDescriptionAsync(PageName, description, English, new ReadsAnsweredFromMemory(), s_none));
 
         Assert.Equal("The states of the kind \"Role\" could not be read, so the description was not checked.", refused.Message);
     }
@@ -146,6 +155,63 @@ public class ADescriptionCheckedTests
         Assert.Empty(Found(answer, "refusals"));
     }
 
+    [Fact]
+    public async Task A_finding_is_answered_with_the_designers_sentence_in_the_language_asked()
+    {
+        using var reader = new PageReader();
+        var description = Described(new { type = "kpi", title = "Every basin", value = new { kind = "aggregate", archetype = "Basin", reduction = "count" } });
+
+        var inEnglish = await CheckedAsync(reader, description, new ReadsAnsweredFromMemory());
+        var inGerman = await CheckedAsync(reader, description, new ReadsAnsweredFromMemory(), "de");
+
+        Assert.Equal(["Names the kind “Basin”, which the model does not declare."], Sentences(inEnglish, "refusals"));
+        Assert.Equal(["Benennt die Art „Basin“, die das Modell nicht erklärt."], Sentences(inGerman, "refusals"));
+        Assert.Equal<(string, string?, string?)[]>(Found(inEnglish, "refusals"), Found(inGerman, "refusals"));
+    }
+
+    [Fact]
+    public async Task A_warning_carries_its_sentence_too()
+    {
+        using var reader = new PageReader();
+
+        var answer = await CheckedAsync(reader, Described(new { type = "kpi", title = "Not bound yet" }), new ReadsAnsweredFromMemory());
+
+        Assert.Equal(["A widget is bound to nothing and draws a placeholder."], Sentences(answer, "warnings"));
+    }
+
+    [Fact]
+    public async Task A_language_without_words_answers_the_sentence_in_the_base_language()
+    {
+        using var reader = new PageReader();
+        var description = Described(new { type = "kpi", title = "Every basin", value = new { kind = "aggregate", archetype = "Basin", reduction = "count" } });
+
+        var answer = await CheckedAsync(reader, description, new ReadsAnsweredFromMemory(), "tlh");
+
+        Assert.Equal(["Names the kind “Basin”, which the model does not declare."], Sentences(answer, "refusals"));
+    }
+
+    [Fact]
+    public async Task A_regional_language_answers_the_sentence_in_its_language()
+    {
+        using var reader = new PageReader();
+        var description = Described(new { type = "kpi", title = "Every basin", value = new { kind = "aggregate", archetype = "Basin", reduction = "count" } });
+
+        var answer = await CheckedAsync(reader, description, new ReadsAnsweredFromMemory(), "de-AT");
+
+        Assert.Equal(["Benennt die Art „Basin“, die das Modell nicht erklärt."], Sentences(answer, "refusals"));
+    }
+
+    [Fact]
+    public async Task A_name_is_written_in_the_sentence_as_it_was_sent()
+    {
+        using var reader = new PageReader();
+        var description = Described(new { type = "kpi", title = "Pumps", value = new { kind = "aggregate", archetype = "Pump & <valve>", reduction = "count" } });
+
+        var answer = await CheckedAsync(reader, description, new ReadsAnsweredFromMemory());
+
+        Assert.Equal(["Names the kind “Pump & <valve>”, which the model does not declare."], Sentences(answer, "refusals"));
+    }
+
     private static readonly string s_rankedByOperator = JsonSerializer.Serialize(new
     {
         title = PageName,
@@ -183,8 +249,11 @@ public class ADescriptionCheckedTests
         sections = new object[] { new { title = "Watch", widgets } },
     });
 
-    private static async Task<JsonElement> CheckedAsync(PageReader reader, string description, ReadsAnsweredFromMemory reads) =>
-        JsonDocument.Parse(await reader.CheckDescriptionAsync(PageName, description, reads, s_none)).RootElement;
+    private static async Task<JsonElement> CheckedAsync(PageReader reader, string description, ReadsAnsweredFromMemory reads, string language = English) =>
+        JsonDocument.Parse(await reader.CheckDescriptionAsync(PageName, description, language, reads, s_none)).RootElement;
+
+    private static IEnumerable<string?> Sentences(JsonElement answer, string severity) =>
+        answer.GetProperty(severity).EnumerateArray().Select(finding => finding.GetProperty("sentence").GetString());
 
     private static (string Code, string? Named, string? Widget)[] Found(JsonElement answer, string severity) =>
         [.. answer.GetProperty(severity).EnumerateArray().Select(finding => (

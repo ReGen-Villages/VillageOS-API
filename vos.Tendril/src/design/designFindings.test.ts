@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Binding, DashboardSpecification, Widget } from '../types/dashboard';
-import { checkDesign, type DesignCheckContext, type DesignFindingCode } from './designFindings';
+import { TENDRIL_WORDS } from '../i18n/words';
+import { DESIGN_FINDING_CODES, checkDesign, designFindingSentence, type DesignCheckContext, type DesignFindingCode } from './designFindings';
 
 /** A catchment: springs (flow, a long note) and reservoirs (capacity), springs feed reservoirs. */
 const context: DesignCheckContext = {
@@ -61,6 +62,26 @@ describe('a widget', () => {
     expect(codes(page(figure('a', { kind: 'stateCount', state: 'anything', archetype: 'Village', scope: { viaPredicate: 'supplies' } })))).toEqual([]);
     const unread: DesignCheckContext = { ...context, statesOf: () => undefined };
     expect(checkDesign(page(figure('a', { kind: 'stateCount', state: 'gushing', archetype: 'Spring', scope: { viaPredicate: 'feeds' } })), 'Springs', unread)).toEqual([]);
+  });
+
+  it('asks for the states of a kind only where a binding names a state', () => {
+    const asked: string[] = [];
+    const noting: DesignCheckContext = {
+      ...context,
+      statesOf: (kind) => {
+        asked.push(kind);
+        return context.statesOf(kind);
+      },
+    };
+    checkDesign(
+      page(
+        figure('Reservoirs', { kind: 'aggregate', archetype: 'Reservoir', reduction: 'count' }),
+        figure('Flowing', { kind: 'stateCount', state: 'flowing', archetype: 'Spring', scope: { viaPredicate: 'feeds', direction: 'in' } }),
+      ),
+      'Springs',
+      noting,
+    );
+    expect(asked).toEqual(['Spring']);
   });
 
   it('refuses a property the kind does not hold, and nothing where the kind is not known', () => {
@@ -142,5 +163,24 @@ describe('a widget', () => {
     each('stateBindingWithoutScope', page(figure('a', { kind: 'stateCount', state: 'flowing', archetype: 'Spring' })));
     const form: Widget = { type: 'form', title: 'f', fields: [{ key: 'to', label: 'To', kind: 'choice', options: { kind: 'stateList', state: 'flowing', archetype: 'Spring' } }], submit: 'Go', writes: { via: 'intake', act: 'move' } };
     expect(codes(page(form))).toEqual([]);
+  });
+});
+
+describe('the sentence of a finding', () => {
+  it('holds the name it is about, written as it was sent', () => {
+    expect(designFindingSentence({ code: 'namesAnUnknownKind', named: 'Pump & <valve>' })).toBe('Names the kind “Pump & <valve>”, which the model does not declare.');
+  });
+
+  it('is answered in the base language where the language asked has no words', () => {
+    expect(designFindingSentence({ code: 'pageWithoutAnIcon' }, 'tlh')).toBe('The page names no icon.');
+  });
+
+  it('is held for every finding in every language, and keeps the name where the base sentence has one', () => {
+    for (const [language, words] of Object.entries(TENDRIL_WORDS)) {
+      for (const code of DESIGN_FINDING_CODES) {
+        expect(words.designFinding[code], `${language} ${code}`).toBeTruthy();
+        expect(words.designFinding[code].includes('{{named}}'), `${language} ${code}`).toBe(TENDRIL_WORDS.en.designFinding[code].includes('{{named}}'));
+      }
+    }
   });
 });
