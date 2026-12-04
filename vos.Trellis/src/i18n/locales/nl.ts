@@ -825,7 +825,7 @@ export const nl: PartialResources = {
       namesAnUnknownKind: 'Noemt de soort “{{named}}”, die het model niet verklaart.',
       namesAnUnknownPredicate: 'Noemt de koppeling “{{named}}”, waaronder het model geen relatie heeft.',
       namesAnUnknownState: 'Leest de toestand “{{named}}”, die de soort niet afleidt.',
-      namesAnUnknownProperty: 'Leest de eigenschap “{{named}}”, die de soort niet verklaart; een door het platform berekende waarde kan er nog op antwoorden.',
+      namesAnUnknownProperty: 'Leest de eigenschap “{{named}}”, die de soort niet verklaart.',
       sortKeyNoColumnCarries: 'Sorteert op “{{named}}”, dat geen kolom draagt.',
       searchKeyNoRowCarries: 'Zoekt op “{{named}}”, dat geen rij draagt.',
       tableWithoutARowCap: 'Een tabel noemt geen rijlimiet en bepaalt dus haar hoogte niet.',

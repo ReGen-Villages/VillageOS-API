@@ -824,7 +824,7 @@ export const en = {
       namesAnUnknownKind: 'Names the kind “{{named}}”, which the model does not declare.',
       namesAnUnknownPredicate: 'Names the link “{{named}}”, which the model holds no relationship under.',
       namesAnUnknownState: 'Reads the state “{{named}}”, which the kind does not derive.',
-      namesAnUnknownProperty: 'Reads the property “{{named}}”, which the kind does not declare; a value the platform works out may still answer to it.',
+      namesAnUnknownProperty: 'Reads the property “{{named}}”, which the kind does not declare.',
       sortKeyNoColumnCarries: 'Sorts by “{{named}}”, which no column carries.',
       searchKeyNoRowCarries: 'Searches on “{{named}}”, which no row carries.',
       tableWithoutARowCap: 'A table states no row cap, so it does not decide its height.',

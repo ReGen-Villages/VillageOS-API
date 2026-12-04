@@ -825,7 +825,7 @@ export const de: PartialResources = {
       namesAnUnknownKind: 'Benennt die Art „{{named}}“, die das Modell nicht erklärt.',
       namesAnUnknownPredicate: 'Benennt die Verbindung „{{named}}“, unter der das Modell keine Beziehung hält.',
       namesAnUnknownState: 'Liest den Zustand „{{named}}“, den die Art nicht ableitet.',
-      namesAnUnknownProperty: 'Liest die Eigenschaft „{{named}}“, die die Art nicht erklärt; ein von der Plattform berechneter Wert kann dennoch darauf antworten.',
+      namesAnUnknownProperty: 'Liest die Eigenschaft „{{named}}“, die die Art nicht erklärt.',
       sortKeyNoColumnCarries: 'Sortiert nach „{{named}}“, was keine Spalte trägt.',
       searchKeyNoRowCarries: 'Durchsucht nach „{{named}}“, was keine Zeile trägt.',
       tableWithoutARowCap: 'Eine Tabelle nennt keine Zeilenobergrenze und legt daher ihre Höhe nicht fest.',
