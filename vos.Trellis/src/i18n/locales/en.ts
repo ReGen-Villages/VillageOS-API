@@ -736,7 +736,6 @@ export const en = {
       keepAs: 'Keep as a page',
       pageName: 'Page name',
       pageNamePlaceholder: 'A name for the page',
-      nameTaken: 'A page already carries the name “{{name}}”.',
       removePage: 'Remove page',
       icon: 'Icon',
       compareLabel: 'Compares (label)',

@@ -815,7 +815,6 @@ export const ar: WithArabicPluralForms<Resources> = {
       keepAs: 'حفظ كصفحة',
       pageName: 'اسم الصفحة',
       pageNamePlaceholder: 'اسم للصفحة',
-      nameTaken: 'توجد صفحة تحمل الاسم «{{name}}» بالفعل.',
       removePage: 'إزالة الصفحة',
       icon: 'الأيقونة',
       compareLabel: 'يقارن (التسمية)',

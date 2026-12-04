@@ -737,7 +737,6 @@ export const fr: PartialResources = {
       keepAs: 'Conserver comme page',
       pageName: 'Nom de la page',
       pageNamePlaceholder: 'Un nom pour la page',
-      nameTaken: 'Une page porte déjà le nom « {{name}} ».',
       removePage: 'Retirer la page',
       icon: 'Icône',
       compareLabel: 'Compare (libellé)',

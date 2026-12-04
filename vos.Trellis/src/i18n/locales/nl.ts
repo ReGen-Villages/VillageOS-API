@@ -737,7 +737,6 @@ export const nl: PartialResources = {
       keepAs: 'Bewaren als pagina',
       pageName: 'Paginanaam',
       pageNamePlaceholder: 'Een naam voor de pagina',
-      nameTaken: 'Er is al een pagina met de naam “{{name}}”.',
       removePage: 'Pagina verwijderen',
       icon: 'Pictogram',
       compareLabel: 'Vergelijkt (label)',

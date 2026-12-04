@@ -28,6 +28,8 @@ export const DESIGN_FINDING_CODES = [
   'widgetBoundToNothing',
   'mapReadsAcrossARelationship',
   'gridOverTheMostAMapDraws',
+  'nameOrTitleHeldByAPage',
+  'replacesAPageTheSeedPublished',
 ] as const;
 
 export type DesignFindingCode = (typeof DESIGN_FINDING_CODES)[number];
