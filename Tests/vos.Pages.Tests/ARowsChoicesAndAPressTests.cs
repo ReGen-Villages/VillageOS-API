@@ -182,16 +182,20 @@ public class ARowsChoicesAndAPressTests
     }
 
     [Fact]
-    public async Task An_action_list_that_cannot_be_read_is_listed_as_unreadable_beside_the_ones_that_can()
+    public async Task An_action_list_that_cannot_be_read_is_listed_as_unreadable_beside_the_form_that_can()
     {
         using var reader = new PageReader();
+        var stateReadsFail = new ReadsAnsweredFromMemory { EachReadWaitsFor = Task.FromException(new HttpRequestException("The states cannot be read")) };
 
         var listed = JsonDocument.Parse(await reader.ListActionsAsync(
-            HandBuiltModel.ReservoirLevelsPageId, null, null, null, MostRows, English, new ReadsAnsweredFromMemory(), s_none)).RootElement;
+            HandBuiltModel.ReservoirsToDrainPageId, null, null, null, MostRows, English, stateReadsFail, s_none)).RootElement;
 
-        var actionLists = listed.GetProperty("actionLists").EnumerateArray().ToList();
-        Assert.Contains(actionLists, actionList => actionList.TryGetProperty("unreadable", out _));
-        Assert.Contains(actionLists, actionList => actionList.TryGetProperty("rows", out _) && actionList.GetProperty("widget").GetString() == HandBuiltModel.GateWidget);
+        var unreadable = Assert.Single(listed.GetProperty("actionLists").EnumerateArray());
+        Assert.Equal(HandBuiltModel.DrainWidget, unreadable.GetProperty("widget").GetString());
+        Assert.Contains("The states cannot be read", unreadable.GetProperty("unreadable").GetString());
+        var form = Assert.Single(listed.GetProperty("forms").EnumerateArray());
+        Assert.Equal(HandBuiltModel.GateCodeForm, form.GetProperty("widget").GetString());
+        Assert.True(form.TryGetProperty("asks", out _));
     }
 
     [Fact]
