@@ -26,8 +26,8 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
     private const string HowAChangeIsAgreed =
         "With preview true, the default, it answers exactly what would be written, the Thing's figures and states now, and a "
         + "digest, and writes nothing. With preview false it writes only once the person has agreed: where the chat application "
-        + "cannot ask the person, show them the preview and call again with confirm_digest set to the digest. If the model "
-        + "changed in between, the change is shown again with a new digest. The answer gives the figures and states before and "
+        + "cannot ask the person, show them the preview and call again with confirm_digest set to the digest. If what was "
+        + "shown changed in between, the change is shown again with a new digest. The answer gives the figures and states before and "
         + "after, the write's sequence number, and whether the reason was kept in the operator activity record.";
 
     private static readonly JsonSerializerOptions s_shownIndented = new() { WriteIndented = true };
@@ -179,6 +179,7 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
             ["write"] = "state", ["input"] = asked.Input, ["held"] = asked.Held["held"]!.DeepClone(),
             ["from"] = asked.Held["value"]?.DeepClone(), ["to"] = JsonNode.Parse(value.GetRawText()),
         };
+        if (asked.Held["inheritedFrom"] is { } from) composed["inheritedFrom"] = from.DeepClone();
         if (OutsideBounds(asked, value) is { } outside) composed["outsideBounds"] = outside;
         return composed;
     }
@@ -229,16 +230,18 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
     private async Task<JsonElement> WrittenOnceAgreedAsync(Asked asked, JsonObject composed, string described, Func<Task<long>> write)
     {
         var before = await FiguresAsync(asked, asked.Reads);
-        composed["modelSequenceNumber"] = asked.Reads.SequenceNumberLastRead;
         var shown = "This change would be written:\n" + composed.ToJsonString(s_shownIndented);
+        var figuresAndStatesNow = before.ToJsonString();
         JsonObject Unwritten(string digest) => new()
         {
-            ["written"] = false, ["composed"] = composed.DeepClone(), ["digest"] = digest, ["before"] = before.DeepClone(),
+            ["written"] = false, ["composed"] = composed.DeepClone(), ["digest"] = digest,
+            ["modelSequenceNumber"] = asked.Reads.SequenceNumberLastRead, ["before"] = before.DeepClone(),
         };
 
-        if (asked.Preview) return PageTools.Answered(Unwritten(Confirmation.DigestOf(shown)), asked.Reads);
+        if (asked.Preview) return PageTools.Answered(Unwritten(Confirmation.DigestOf(shown, figuresAndStatesNow)), asked.Reads);
 
-        var confirmed = await Confirmation.AskAsync(asked.Call, shown, destroys: true, asked.DigestGiven, asked.Cancellation);
+        var confirmed = await Confirmation.AskAsync(
+            asked.Call, shown, destroys: true, asked.DigestGiven, asked.Cancellation, restsOn: figuresAndStatesNow);
         if (!confirmed.MayWrite)
         {
             var notWritten = Unwritten(confirmed.Digest);

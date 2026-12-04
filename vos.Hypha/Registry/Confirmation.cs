@@ -32,9 +32,9 @@ public static class Confirmation
 
     public static async Task<Confirmed> AskAsync(
         RequestContext<CallToolRequestParams> call, string preview, bool destroys, string? digestGiven,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, string restsOn = "")
     {
-        var digest = DigestOf(preview);
+        var digest = DigestOf(preview, restsOn);
         Confirmed Answered(ConfirmationAnswer answer, bool personWasAsked = false) => new(answer, preview, digest, personWasAsked);
 
         if (call.Params?.RequestState == digest
@@ -61,8 +61,9 @@ public static class Confirmation
         return Answered(ConfirmationAnswer.ShownButNotAsked);
     }
 
-    public static string DigestOf(string preview) =>
-        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(preview)))[..16];
+    // What a change rests on is agreed to with it but is too long to put in the question the person is asked.
+    public static string DigestOf(string preview, string restsOn = "") =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(preview + restsOn)))[..16];
 
     private static ConfirmationAnswer Accepted(ElicitResult? result) =>
         result?.IsAccepted == true ? ConfirmationAnswer.Yes : ConfirmationAnswer.No;
