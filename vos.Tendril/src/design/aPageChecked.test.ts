@@ -8,6 +8,7 @@ const context: DesignCheckContext = {
   isPredicate: (name) => aPageChecked.model.predicates.includes(name),
   statesOf: () => undefined,
   propertiesOf: () => undefined,
+  holdsProperty: () => undefined,
   iconsTaken: new Set(),
 };
 

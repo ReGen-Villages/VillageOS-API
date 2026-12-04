@@ -227,6 +227,26 @@ describe('DesignPage', () => {
     expect(screen.getByRole('button', { name: 'Keep' })).toBeDisabled();
   });
 
+  it.each([
+    { property: 'depth', kept: false },
+    { property: 'flow', kept: true },
+  ])('keeps a page summing $property over springs, which declare flow: $kept', ({ property, kept }) => {
+    const summing = { ...DESIGNED, sections: [{ ...DESIGNED.sections[0], widgets: [{ ...DESIGNED.sections[0].widgets[0], value: { kind: 'aggregate', archetype: 'Spring', reduction: 'sum', property } }] }] };
+    useModelStore.setState((held) => ({
+      things: [
+        ...held.things.filter((one) => one.Id !== 'page-reservoirs' && one.Id !== 'spring'),
+        thing('page-reservoirs', 'Reservoirs', { [DASHBOARD_SPECIFICATION_PROPERTY]: JSON.stringify(summing) }),
+        thing('spring', 'Spring', { flow: 0 }, true),
+      ],
+    }));
+
+    renderAt('/design/reservoirs');
+
+    expect(screen.queryAllByRole('button', { name: new RegExp(`“${property}”`) })).toHaveLength(kept ? 0 : 1);
+    expect(screen.queryAllByText('The page can be kept.')).toHaveLength(kept ? 1 : 0);
+    expect(screen.queryAllByTitle('The page cannot be kept until each refusal under the canvas is put right.').length > 0).toBe(!kept);
+  });
+
   it('opens the words in every language from the header and keeps one written into its locale', async () => {
     renderAt('/design/reservoirs');
     fireEvent.click(screen.getByRole('button', { name: 'The words in every language' }));
