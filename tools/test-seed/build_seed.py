@@ -409,7 +409,7 @@ def catchments_page():
                 catchment_figure("Silt depth", "siltDepthMetres", "m"),
             ]},
             {"title": "Catchments", "layout": "single", "widgets": [
-                {"type": "table", "title": "Every catchment", "rowDetail": True,
+                {"type": "table", "title": "Every catchment", "rowDetail": True, "visibleRows": 8,
                  "columns": [{"key": "name", "label": "Catchment"},
                              {"key": "site", "label": "Site"},
                              {"key": "areaHectares", "label": "Area", "numeric": True, "format": "decimal1"},
@@ -421,7 +421,7 @@ def catchments_page():
                               {"key": "condition",
                                "value": {"kind": "stateOf",
                                          "states": ["WaterShortOfTarget", "WaterResilient", "WaterNotAssessed"]}}]}},
-                {"type": "table", "title": "Awaiting a survey",
+                {"type": "table", "title": "Awaiting a survey", "visibleRows": 8,
                  "columns": [{"key": "name", "label": "Catchment"},
                              {"key": "areaHectares", "label": "Area", "numeric": True, "format": "decimal1"}],
                  "rows": {"kind": "stateList", "state": "CatchmentAwaitingSurvey", "archetype": "Catchment",

@@ -1,0 +1,46 @@
+import { describe, it, expect } from 'vitest';
+import type { Binding, Widget } from '../types/dashboard';
+import { unboundSlots } from './unboundSlots';
+
+const bound: Binding = { kind: 'const', value: 1 };
+const widget = (type: string, slots: string[] = []) =>
+  ({ type, title: 't', ...Object.fromEntries(slots.map((slot) => [slot, bound])) }) as unknown as Widget;
+
+const slotsByType: [string, string[]][] = [
+  ['kpi', ['value']],
+  ['heatmap', ['value']],
+  ['table', ['rows']],
+  ['listDetail', ['rows']],
+  ['gantt', ['rows']],
+  ['action', ['rows']],
+  ['depthProfile', ['rows']],
+  ['leaderboard', ['entities']],
+  ['densityGrid', ['cells']],
+  ['gridMap', ['grid']],
+  ['profileLine', ['profile']],
+  ['raisedSurface', ['surface']],
+  ['columns', ['value']],
+  ['polarShares', ['counts', 'cells']],
+  ['rangeBar', ['months']],
+  ['boxPlot', ['months']],
+  ['divergingBar', ['up', 'down']],
+  ['smallMultiples', ['bars', 'line']],
+];
+
+describe('the slots a widget still waits for', () => {
+  it.each(slotsByType)('are every slot of a %s given none', (type, slots) => {
+    expect(unboundSlots(widget(type))).toEqual(slots);
+  });
+
+  it.each(slotsByType)('are none for a %s given each', (type, slots) => {
+    expect(unboundSlots(widget(type, slots))).toEqual([]);
+  });
+
+  it.each(slotsByType.filter(([, slots]) => slots.length > 1))('are only the second for a %s given the first', (type, slots) => {
+    expect(unboundSlots(widget(type, slots.slice(0, 1)))).toEqual(slots.slice(1));
+  });
+
+  it('are none for a form, which is given no slot', () => {
+    expect(unboundSlots(widget('form'))).toEqual([]);
+  });
+});

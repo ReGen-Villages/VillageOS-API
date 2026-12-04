@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { en } from '../i18n/locales/en';
+import { BINDING_KINDS } from '@tendril-ui/tendril';
 import { WIDGET_KINDS } from './gridLayout';
 import {
   BINDING_FIELD_KEYS,
-  BINDING_KINDS,
   BINDING_SCHEMAS,
   COLUMN_FIELDS,
   WIDGET_FIELD_KEYS,

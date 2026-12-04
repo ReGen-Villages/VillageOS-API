@@ -825,7 +825,7 @@ export const it: PartialResources = {
       namesAnUnknownKind: 'Nomina il tipo “{{named}}”, che il modello non dichiara.',
       namesAnUnknownPredicate: 'Nomina il collegamento “{{named}}”, sotto cui il modello non ha alcuna relazione.',
       namesAnUnknownState: 'Legge lo stato “{{named}}”, che il tipo non deriva.',
-      namesAnUnknownProperty: 'Legge la proprietà “{{named}}”, che il tipo non dichiara; un valore calcolato dalla piattaforma può ancora rispondervi.',
+      namesAnUnknownProperty: 'Legge la proprietà “{{named}}”, che il tipo non dichiara.',
       sortKeyNoColumnCarries: 'Ordina per “{{named}}”, che nessuna colonna porta.',
       searchKeyNoRowCarries: 'Cerca su “{{named}}”, che nessuna riga porta.',
       tableWithoutARowCap: 'Una tabella non indica un limite di righe, quindi non decide la propria altezza.',

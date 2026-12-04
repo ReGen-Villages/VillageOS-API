@@ -3648,6 +3648,29 @@
     return encodeURIComponent(value).replace(/%20/g, "+").replace(/[!'()~]/g, (kept) => `%${kept.charCodeAt(0).toString(16).toUpperCase()}`);
   }
 
+  // vos.Tendril/src/design/bindingKinds.ts
+  var EVERY_BINDING_KIND = {
+    const: true,
+    stateCount: true,
+    stateList: true,
+    thingList: true,
+    aggregate: true,
+    property: true,
+    related: true,
+    value: true,
+    stateOf: true,
+    verdict: true,
+    working: true,
+    origin: true,
+    ratio: true,
+    compareEntities: true,
+    timeseries: true,
+    latest: true,
+    service: true,
+    history: true
+  };
+  var BINDING_KINDS = Object.keys(EVERY_BINDING_KIND);
+
   // vos.Tendril/src/utils/gridValue.ts
   var GRID_NUMBERS = ["originLatitude", "originLongitude", "cellSizeMetres", "latitudeStepDegrees", "longitudeStepDegrees"];
   function gridOf(value) {

@@ -907,7 +907,7 @@ export const ar: WithArabicPluralForms<Resources> = {
       namesAnUnknownKind: 'يسمّي النوع «{{named}}» الذي لا يعلنه النموذج.',
       namesAnUnknownPredicate: 'يسمّي الرابط «{{named}}» الذي لا يحمل النموذج أي علاقة تحته.',
       namesAnUnknownState: 'يقرأ الحالة «{{named}}» التي لا يشتقها النوع.',
-      namesAnUnknownProperty: 'يقرأ الخاصية «{{named}}» التي لا يعلنها النوع؛ وقد تجيب عنها قيمة تحسبها المنصة.',
+      namesAnUnknownProperty: 'يقرأ الخاصية «{{named}}» التي لا يعلنها النوع.',
       sortKeyNoColumnCarries: 'يرتب حسب «{{named}}» الذي لا يحمله أي عمود.',
       searchKeyNoRowCarries: 'يبحث في «{{named}}» الذي لا يحمله أي صف.',
       tableWithoutARowCap: 'لا يحدد الجدول سقفًا للصفوف، فلا يقرر ارتفاعه.',

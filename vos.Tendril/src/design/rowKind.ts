@@ -1,4 +1,4 @@
-import type { Binding, Widget } from '@tendril-ui/tendril';
+import type { Binding, Widget } from '../types/dashboard';
 
 /** Answered once, because the panel offering row keys and the builder resolving `$scope` in a column both ask. */
 
