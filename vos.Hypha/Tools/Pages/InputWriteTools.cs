@@ -36,7 +36,10 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
     [Description(
         "States a value for one input on one Thing, as a fact, over any value the Thing inherits. " + HowAChangeIsAgreed
         + " An input that takes Observations only, a derived property, a value of the wrong type and a property the Thing "
-        + "neither carries nor inherits are each refused in words. reset_input removes the value again.")]
+        + "neither carries nor inherits are each refused in words. The answer reports the value the input held before as "
+        + "composed.from. To put the change back: where composed.held is inheritedOnly or notHeld, the Thing stated no "
+        + "value of its own, and reset_input removes the value so the inherited one returns; otherwise call set_input "
+        + "again with that value.")]
     [RequiresPolicy(MyceliumPolicy.WritePropertyFact)]
     public Task<JsonElement> SetInputAsync(
         RequestContext<CallToolRequestParams> call,
@@ -68,7 +71,8 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
         "States a value for one input on a kind, which changes it for every Thing of the kind that states no value of its "
         + "own. The preview and the answer say how many Things take the kind's value and how many state their own; past the "
         + "most it counts, they say how many Things are of the kind. " + HowAChangeIsAgreed
-        + " The value the kind held before is not kept by this tool.")]
+        + " The answer reports the value the kind held before as composed.from. To put the change back, call "
+        + "set_shared_input again with that value.")]
     [RequiresPolicy(MyceliumPolicy.WritePropertyFact)]
     public Task<JsonElement> SetSharedInputAsync(
         RequestContext<CallToolRequestParams> call,
@@ -100,7 +104,8 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
     [Description(
         "Removes the value a Thing states for one input, so the value it inherits returns. A Thing that states no value of its "
         + "own answers that there is nothing to reset, and nothing is written. " + HowAChangeIsAgreed
-        + " The value removed is not kept by this tool.")]
+        + " The answer reports the value removed as composed.from. To put the change back, call set_input with that "
+        + "value.")]
     [RequiresPolicy(MyceliumPolicy.WritePropertyFact)]
     public Task<JsonElement> ResetInputAsync(
         RequestContext<CallToolRequestParams> call,

@@ -30,6 +30,21 @@ public class TheInputToolsTests
     }
 
     [Fact]
+    public async Task Each_writing_tool_says_how_its_change_is_put_back_from_the_value_its_answer_reports()
+    {
+        await using var server = await StartAsync(MyceliumFor(() => "editor", new HandMadeModelTakingInputs().Answer));
+
+        var described = (await server.Client.ListToolsAsync()).ToDictionary(tool => tool.Name, tool => tool.Description);
+
+        s_writingTools.Should().OnlyContain(tool => described[tool].Contains("as composed.from. To put the change back"));
+        s_writingTools.Should().OnlyContain(tool => !described[tool].Contains("not kept"));
+        described["set_input"].Should().Contain("call set_input again with that value")
+            .And.Contain("where composed.held is inheritedOnly or notHeld").And.Contain("reset_input removes the value");
+        described["set_shared_input"].Should().Contain("call set_shared_input again with that value");
+        described["reset_input"].Should().Contain("call set_input with that value");
+    }
+
+    [Fact]
     public async Task A_viewer_who_may_not_write_a_fact_is_listed_the_reading_tools_and_none_that_writes()
     {
         await using var server = await StartAsync(MyceliumFor(() => "viewer", new HandMadeModelTakingInputs().Answer));
@@ -186,6 +201,17 @@ public class TheInputToolsTests
         answer.GetProperty("sequenceNumber").GetInt64().Should().Be(2);
         answer.GetProperty("before").GetProperty("figures")[0].GetProperty("value").GetDouble().Should().Be(90);
         answer.GetProperty("after").GetProperty("figures")[0].GetProperty("value").GetDouble().Should().Be(70);
+    }
+
+    [Fact]
+    public async Task A_value_written_on_a_Thing_that_only_inherited_answers_the_inherited_value_as_from_and_that_the_Thing_stated_none()
+    {
+        await using var server = await StartAsync(MyceliumFor(() => "editor", new HandMadeModelTakingInputs().Answer));
+
+        var composed = (await WrittenAsync(server, "set_input", Setting(0.3))).GetProperty("composed");
+
+        composed.GetProperty("held").GetString().Should().Be("inheritedOnly");
+        composed.GetProperty("from").GetDouble().Should().Be(0.1);
     }
 
     [Fact]
