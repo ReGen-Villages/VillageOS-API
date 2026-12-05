@@ -40,8 +40,10 @@ public class TheInputToolsTests
         s_writingTools.Should().OnlyContain(tool => !described[tool].Contains("not kept"));
         described["set_input"].Should().Contain("call set_input again with that value")
             .And.Contain("where composed.held is inheritedOnly or notHeld").And.Contain("reset_input removes the value");
-        described["set_shared_input"].Should().Contain("call set_shared_input again with that value");
-        described["reset_input"].Should().Contain("call set_input with that value");
+        described["set_shared_input"].Should().Contain("call set_shared_input again with that value")
+            .And.Contain("where composed.held is inheritedOnly or notHeld").And.Contain("reset_input on the kind removes the value");
+        described["reset_input"].Should().Contain("call set_input with that value")
+            .And.Contain("set_shared_input when the value was removed from a kind");
     }
 
     [Fact]
@@ -469,6 +471,36 @@ public class TheInputToolsTests
     }
 
     [Fact]
+    public async Task A_shared_value_on_a_kind_that_only_inherited_answers_the_wider_kinds_value_as_from_and_that_the_kind_stated_none()
+    {
+        var model = new HandMadeModelTakingInputs { HoldsAKindThatOnlyInherits = true };
+        await using var server = await StartAsync(MyceliumFor(() => "editor", model.Answer));
+
+        var composed = Parsed(await server.Client.CallToolAsync("set_shared_input", SettingShared(0.15, CoveredReservoirKind))).GetProperty("composed");
+
+        composed.GetProperty("held").GetString().Should().Be("inheritedOnly");
+        composed.GetProperty("from").GetDouble().Should().Be(0.1);
+        model.Writes.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_reset_on_a_kind_removes_the_value_stated_on_the_kind_and_answers_the_wider_kinds_value_that_returns()
+    {
+        var model = new HandMadeModelTakingInputs { HoldsAKindThatOnlyInherits = true };
+        await using var server = await StartAsync(MyceliumFor(() => "editor", model.Answer));
+        await WrittenAsync(server, "set_shared_input", SettingShared(0.15, CoveredReservoirKind));
+
+        var answer = await WrittenAsync(server, "reset_input", Resetting(CoveredReservoirKind));
+
+        answer.GetProperty("written").GetBoolean().Should().BeTrue();
+        model.Writes.Should().HaveCount(2);
+        model.Writes[^1].Route.Should().Be($"DELETE /api/things/{CoveredReservoirKind}/properties/{LossFraction}");
+        var composed = answer.GetProperty("composed");
+        composed.GetProperty("from").GetDouble().Should().Be(0.15);
+        composed.GetProperty("returnsTo").GetDouble().Should().Be(0.1);
+    }
+
+    [Fact]
     public async Task A_value_for_one_Thing_asked_of_a_kind_is_refused_naming_the_tool_for_a_kind()
     {
         var model = new HandMadeModelTakingInputs();
@@ -494,9 +526,9 @@ public class TheInputToolsTests
         return arguments;
     }
 
-    private static Dictionary<string, object?> SettingShared(double value) => new()
+    private static Dictionary<string, object?> SettingShared(double value, string kind = ReservoirKind) => new()
     {
-        ["kind"] = ReservoirKind, ["input"] = LossFraction, ["value"] = value, ["reason"] = Reason, ["preview"] = true,
+        ["kind"] = kind, ["input"] = LossFraction, ["value"] = value, ["reason"] = Reason, ["preview"] = true,
     };
 
     private static Dictionary<string, object?> Resetting(string thing, bool preview = true) => new()

@@ -9,6 +9,7 @@ namespace vos.Hypha.Tests.Pages;
 internal sealed class HandMadeModelTakingInputs
 {
     public const string ReservoirKind = "00000000-0000-4000-8000-000000000014";
+    public const string CoveredReservoirKind = "00000000-0000-4000-8000-000000000016";
     public const string NorthPond = "00000000-0000-4000-8000-000000000301";
     public const string SouthPond = "00000000-0000-4000-8000-000000000302";
     public const string LossFractionName = "00000000-0000-4000-8000-000000000401";
@@ -59,6 +60,7 @@ internal sealed class HandMadeModelTakingInputs
     public string? RefusesWritesBecause { get; init; }
     public int? ThingsOfTheKind { get; init; }
     public bool DerivesAFigureFromAnInputOfNoDeclaredDirection { get; init; }
+    public bool HoldsAKindThatOnlyInherits { get; init; }
 
     public void TheKindNowSupplies(double lossFraction)
     {
@@ -87,6 +89,8 @@ internal sealed class HandMadeModelTakingInputs
             listed.Headers.Add("X-Total-Count", (ThingsOfTheKind ?? 2).ToString(CultureInfo.InvariantCulture));
             return listed;
         }
+        if (request.Method == HttpMethod.Get && path == "/api/things" && request.RequestUri.Query.Contains("type=Covered"))
+            return Json("[]");
 
         if (request.Method == HttpMethod.Post && WrittenThing(path, "/facts") is { } written) return Written(request, body, () =>
         {
@@ -138,10 +142,12 @@ internal sealed class HandMadeModelTakingInputs
                 ["highest"] = Typed("vos.Double", HighestLossFraction),
                 ["stepSize"] = Typed("vos.Double", 0.01),
             }));
+        if (HoldsAKindThatOnlyInherits) things.Add(CoveredReservoir());
 
         var relationships = new JsonArray();
         foreach (var (subject, predicate, target) in new[]
                  {
+                     (CoveredReservoirKind, IsId, ReservoirKind),
                      (PredicateRoleId, IsId, RoleKind), (PropertyNameRoleId, IsId, RoleKind),
                      (PageRoleId, IsId, RoleKind), (PageRoleId, BindsId, PageKind), (PondCapacityPageId, IsId, PageKind),
                      (PredicateRoleId, BindsId, PredicateKind), (PropertyNameRoleId, BindsId, PropertyNameKind),
@@ -149,11 +155,14 @@ internal sealed class HandMadeModelTakingInputs
                      (NorthPond, IsId, ReservoirKind), (SouthPond, IsId, ReservoirKind),
                      (LossFractionName, IsId, PropertyNameKind), (LossFractionName, NamesPropertyOfId, ReservoirKind),
                  })
+        {
+            if (subject == CoveredReservoirKind && !HoldsAKindThatOnlyInherits) continue;
             relationships.Add(new JsonObject
             {
                 ["Id"] = $"00000000-0000-4000-9000-{relationships.Count:D12}", ["Name"] = null, ["SubjectId"] = subject, ["PredicateId"] = predicate,
                 ["TargetId"] = target, ["Properties"] = new JsonObject(), ["InheritedOverrides"] = null, ["States"] = new JsonArray(),
             });
+        }
 
         return new JsonObject { ["things"] = things, ["relationships"] = relationships }.ToJsonString();
     }
@@ -186,6 +195,21 @@ internal sealed class HandMadeModelTakingInputs
                 ["Reads"] = new JsonArray(Capacity, Level),
                 ["RisesWith"] = new JsonArray(Capacity),
                 ["Scope"] = "PerInstance",
+            };
+        return kind;
+    }
+
+    private JsonObject CoveredReservoir()
+    {
+        var kind = Thing(CoveredReservoirKind, "Covered reservoir", isKind: true);
+        if (_statedLossFraction.TryGetValue(CoveredReservoirKind, out var own))
+            kind["InheritedOverrides"] = new JsonObject
+            {
+                [ReservoirKind] = new JsonObject
+                {
+                    ["SourceId"] = ReservoirKind, ["SourceName"] = "Reservoir",
+                    ["Properties"] = new JsonObject { [LossFraction] = Typed("vos.Double", own) }, ["Inherited"] = null,
+                },
             };
         return kind;
     }

@@ -71,8 +71,9 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
         "States a value for one input on a kind, which changes it for every Thing of the kind that states no value of its "
         + "own. The preview and the answer say how many Things take the kind's value and how many state their own; past the "
         + "most it counts, they say how many Things are of the kind. " + HowAChangeIsAgreed
-        + " The answer reports the value the kind held before as composed.from. To put the change back, call "
-        + "set_shared_input again with that value.")]
+        + " The answer reports the value the kind held before as composed.from. To put the change back: where "
+        + "composed.held is inheritedOnly or notHeld, the kind stated no value of its own, and reset_input on the kind "
+        + "removes the value so the inherited one returns; otherwise call set_shared_input again with that value.")]
     [RequiresPolicy(MyceliumPolicy.WritePropertyFact)]
     public Task<JsonElement> SetSharedInputAsync(
         RequestContext<CallToolRequestParams> call,
@@ -105,7 +106,7 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
         "Removes the value a Thing states for one input, so the value it inherits returns. A Thing that states no value of its "
         + "own answers that there is nothing to reset, and nothing is written. " + HowAChangeIsAgreed
         + " The answer reports the value removed as composed.from. To put the change back, call set_input with that "
-        + "value.")]
+        + "value, or set_shared_input when the value was removed from a kind.")]
     [RequiresPolicy(MyceliumPolicy.WritePropertyFact)]
     public Task<JsonElement> ResetInputAsync(
         RequestContext<CallToolRequestParams> call,
