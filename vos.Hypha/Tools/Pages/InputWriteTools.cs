@@ -104,7 +104,8 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
     [McpServerTool(Name = "reset_input", Title = "Remove a Thing's own value for an input", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = false)]
     [Description(
         "Removes the value a Thing states for one input, so the value it inherits returns. A Thing that states no value of its "
-        + "own answers that there is nothing to reset, and nothing is written. " + HowAChangeIsAgreed
+        + "own answers that there is nothing to reset, and nothing is written. For a kind, the preview and the answer name "
+        + "the kind and say how many Things take its value and how many state their own. " + HowAChangeIsAgreed
         + " The answer reports the value removed as composed.from. To put the change back, call set_input with that "
         + "value, or set_shared_input when the value was removed from a kind.")]
     [RequiresPolicy(MyceliumPolicy.WritePropertyFact)]
@@ -132,12 +133,14 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
 
             var composed = new JsonObject
             {
-                ["write"] = "remove", ["thing"] = asked.Named, ["input"] = input, ["held"] = held,
+                ["write"] = "remove", [asked.IsKind ? "kind" : "thing"] = asked.Named, ["input"] = input, ["held"] = held,
                 ["from"] = asked.Held["value"]?.DeepClone(), ["returnsTo"] = asked.Held["inheritedValue"]?.DeepClone(),
             };
             if (asked.Held["inheritedFrom"] is { } from) composed["inheritedFrom"] = from.DeepClone();
+            if (asked.IsKind) composed["thingsTakingTheValue"] = await ThingsTakingTheValueAsync(asked);
+            var statedOn = asked.IsKind ? $"the kind {asked.ThingId}, for every Thing that inherits it" : $"Thing {asked.ThingId}";
             return await WrittenOnceAgreedAsync(
-                asked, composed, $"remove the value of {QuotedText.Of(input)} stated on Thing {asked.ThingId}",
+                asked, composed, $"remove the value of {QuotedText.Of(input)} stated on {statedOn}",
                 () => asked.Mycelium.RetractPropertyAsync(asked.ThingId, input));
         });
 
