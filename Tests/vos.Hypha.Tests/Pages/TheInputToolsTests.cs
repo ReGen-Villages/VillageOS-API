@@ -43,7 +43,8 @@ public class TheInputToolsTests
         described["set_shared_input"].Should().Contain("call set_shared_input again with that value")
             .And.Contain("where composed.held is inheritedOnly or notHeld").And.Contain("reset_input on the kind removes the value");
         described["reset_input"].Should().Contain("call set_input with that value")
-            .And.Contain("set_shared_input when the value was removed from a kind");
+            .And.Contain("set_shared_input when the value was removed from a kind")
+            .And.Contain("For a kind, the preview and the answer name the kind and say how many Things take its value");
     }
 
     [Fact]
@@ -498,6 +499,49 @@ public class TheInputToolsTests
         var composed = answer.GetProperty("composed");
         composed.GetProperty("from").GetDouble().Should().Be(0.15);
         composed.GetProperty("returnsTo").GetDouble().Should().Be(0.1);
+    }
+
+    [Fact]
+    public async Task A_reset_on_a_kind_shows_the_kind_and_how_many_Things_take_its_value()
+    {
+        var model = new HandMadeModelTakingInputs { HoldsAKindThatOnlyInherits = true };
+        await using var server = await StartAsync(MyceliumFor(() => "editor", model.Answer));
+        await WrittenAsync(server, "set_shared_input", SettingShared(0.15, CoveredReservoirKind));
+
+        var composed = Parsed(await server.Client.CallToolAsync("reset_input", Resetting(CoveredReservoirKind))).GetProperty("composed");
+
+        composed.GetProperty("kind").GetProperty("name").GetString().Should().Be("Covered reservoir");
+        composed.TryGetProperty("thing", out _).Should().BeFalse();
+        var taking = composed.GetProperty("thingsTakingTheValue");
+        taking.GetProperty("count").GetInt32().Should().Be(1);
+        taking.GetProperty("statingTheirOwn").GetInt32().Should().Be(0);
+    }
+
+    [Fact]
+    public async Task The_record_of_a_reset_on_a_kind_says_the_kind_and_every_Thing_that_inherits_it()
+    {
+        var model = new HandMadeModelTakingInputs { HoldsAKindThatOnlyInherits = true };
+        await using var server = await StartAsync(MyceliumFor(() => "editor", model.Answer));
+        await WrittenAsync(server, "set_shared_input", SettingShared(0.15, CoveredReservoirKind));
+
+        await WrittenAsync(server, "reset_input", Resetting(CoveredReservoirKind));
+
+        JsonDocument.Parse(model.Reports[^1]).RootElement.GetProperty("description").GetString()
+            .Should().Contain($"stated on the kind {CoveredReservoirKind}, for every Thing that inherits it, sequence number");
+    }
+
+    [Fact]
+    public async Task A_reset_on_a_Thing_that_is_not_a_kind_names_the_Thing_and_counts_nothing()
+    {
+        var model = new HandMadeModelTakingInputs();
+        await using var server = await StartAsync(MyceliumFor(() => "editor", model.Answer));
+
+        var composed = (await WrittenAsync(server, "reset_input", Resetting(SouthPond))).GetProperty("composed");
+
+        composed.GetProperty("thing").GetProperty("name").GetString().Should().Be("South pond");
+        composed.TryGetProperty("kind", out _).Should().BeFalse();
+        composed.TryGetProperty("thingsTakingTheValue", out _).Should().BeFalse();
+        DescriptionRecorded(model).Should().Contain($"stated on Thing {SouthPond}, sequence number");
     }
 
     [Fact]

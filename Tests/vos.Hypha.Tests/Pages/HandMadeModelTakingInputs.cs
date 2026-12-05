@@ -12,6 +12,7 @@ internal sealed class HandMadeModelTakingInputs
     public const string CoveredReservoirKind = "00000000-0000-4000-8000-000000000016";
     public const string NorthPond = "00000000-0000-4000-8000-000000000301";
     public const string SouthPond = "00000000-0000-4000-8000-000000000302";
+    public const string EastPond = "00000000-0000-4000-8000-000000000303";
     public const string LossFractionName = "00000000-0000-4000-8000-000000000401";
     public const string PondCapacityPage = "Pond capacity";
 
@@ -90,7 +91,7 @@ internal sealed class HandMadeModelTakingInputs
             return listed;
         }
         if (request.Method == HttpMethod.Get && path == "/api/things" && request.RequestUri.Query.Contains("type=Covered"))
-            return Json("[]");
+            return Json(new JsonArray(Pond(EastPond, "East pond")).ToJsonString());
 
         if (request.Method == HttpMethod.Post && WrittenThing(path, "/facts") is { } written) return Written(request, body, () =>
         {
@@ -142,12 +143,16 @@ internal sealed class HandMadeModelTakingInputs
                 ["highest"] = Typed("vos.Double", HighestLossFraction),
                 ["stepSize"] = Typed("vos.Double", 0.01),
             }));
-        if (HoldsAKindThatOnlyInherits) things.Add(CoveredReservoir());
+        if (HoldsAKindThatOnlyInherits)
+        {
+            things.Add(CoveredReservoir());
+            things.Add(Pond(EastPond, "East pond"));
+        }
 
         var relationships = new JsonArray();
         foreach (var (subject, predicate, target) in new[]
                  {
-                     (CoveredReservoirKind, IsId, ReservoirKind),
+                     (CoveredReservoirKind, IsId, ReservoirKind), (EastPond, IsId, CoveredReservoirKind),
                      (PredicateRoleId, IsId, RoleKind), (PropertyNameRoleId, IsId, RoleKind),
                      (PageRoleId, IsId, RoleKind), (PageRoleId, BindsId, PageKind), (PondCapacityPageId, IsId, PageKind),
                      (PredicateRoleId, BindsId, PredicateKind), (PropertyNameRoleId, BindsId, PropertyNameKind),
@@ -156,7 +161,7 @@ internal sealed class HandMadeModelTakingInputs
                      (LossFractionName, IsId, PropertyNameKind), (LossFractionName, NamesPropertyOfId, ReservoirKind),
                  })
         {
-            if (subject == CoveredReservoirKind && !HoldsAKindThatOnlyInherits) continue;
+            if (subject is CoveredReservoirKind or EastPond && !HoldsAKindThatOnlyInherits) continue;
             relationships.Add(new JsonObject
             {
                 ["Id"] = $"00000000-0000-4000-9000-{relationships.Count:D12}", ["Name"] = null, ["SubjectId"] = subject, ["PredicateId"] = predicate,
