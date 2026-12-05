@@ -67,7 +67,7 @@ public sealed class ServiceCallTools(ModelClients clients, TimeProvider? clock =
                 (int)_clock.GetElapsedTime(started).TotalSeconds,
                 Settled: !read.Calls.Any(call => call.StillGoing),
                 SawLast: string.Join(", ", read.Calls.Select(call =>
-                    $"{ServiceCalls.Quoted(call.Connection.Name)}: {ServiceCalls.StateInWords(call.State)}")));
+                    $"{QuotedText.Of(call.Connection.Name)}: {ServiceCalls.StateInWords(call.State)}")));
         var shown = new ShownServiceCalls(read.Thing, read.Calls, read.WaitingForThisThing, waited);
 
         var words = ServiceCalls.InWords(read);

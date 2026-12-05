@@ -62,8 +62,8 @@ public sealed class PublishTools(ModelClients clients, PageReader reader, ILogge
             var publishedAs = (string)check["name"]!;
             var replaced = check["replaces"] as JsonObject;
             var publishes = replaced is null
-                ? $"This makes a new page, named \"{publishedAs}\""
-                : $"This replaces the description of the page \"{publishedAs}\"";
+                ? $"This makes a new page, named {QuotedText.Of(publishedAs)}"
+                : $"This replaces the description of the page {QuotedText.Of(publishedAs)}";
             JsonObject Unwritten() => new()
             {
                 ["written"] = false,
@@ -111,10 +111,10 @@ public sealed class PublishTools(ModelClients clients, PageReader reader, ILogge
             }
 
             var described = replaced is null
-                ? $"publish the page {JsonSerializer.Serialize(publishedAs)} as Thing {pageId}"
-                : $"replace the description of the page {JsonSerializer.Serialize(publishedAs)}, Thing {pageId}";
+                ? $"publish the page {QuotedText.Of(publishedAs)} as Thing {pageId}"
+                : $"replace the description of the page {QuotedText.Of(publishedAs)}, Thing {pageId}";
             var report = new ActivityReport(mycelium, reportLogger);
-            string Reported() => $"{described}, through an assistant, because: {JsonSerializer.Serialize(because)}";
+            string Reported() => $"{described}, through an assistant, because: {QuotedText.Of(because)}";
             try
             {
                 await write();

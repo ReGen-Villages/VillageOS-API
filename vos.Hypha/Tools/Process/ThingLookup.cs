@@ -48,7 +48,7 @@ public static class ThingLookup
         {
             var kindsOfIt = kinds[candidate].OfType<string>().Order(StringComparer.Ordinal).ToList();
             return kindsOfIt.Count > 0
-                ? $"{candidate} (of kind {string.Join(", ", kindsOfIt.Select(ServiceCalls.Quoted))})"
+                ? $"{candidate} (of kind {string.Join(", ", kindsOfIt.Select(QuotedText.Of))})"
                 : candidate.ToString();
         });
     }

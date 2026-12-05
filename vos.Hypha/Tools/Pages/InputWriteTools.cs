@@ -36,7 +36,10 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
     [Description(
         "States a value for one input on one Thing, as a fact, over any value the Thing inherits. " + HowAChangeIsAgreed
         + " An input that takes Observations only, a derived property, a value of the wrong type and a property the Thing "
-        + "neither carries nor inherits are each refused in words. reset_input removes the value again.")]
+        + "neither carries nor inherits are each refused in words. The answer reports the value the input held before as "
+        + "composed.from. To put the change back: where composed.held is inheritedOnly or notHeld, the Thing stated no "
+        + "value of its own, and reset_input removes the value so the inherited one returns; otherwise call set_input "
+        + "again with that value.")]
     [RequiresPolicy(MyceliumPolicy.WritePropertyFact)]
     public Task<JsonElement> SetInputAsync(
         RequestContext<CallToolRequestParams> call,
@@ -59,7 +62,7 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
             var composed = Stating(asked, value);
             composed["thing"] = asked.Named;
             return await WrittenOnceAgreedAsync(
-                asked, composed, $"state {Quoted(input)} as {value.GetRawText()} on Thing {asked.ThingId}",
+                asked, composed, $"state {QuotedText.Of(input)} as {value.GetRawText()} on Thing {asked.ThingId}",
                 () => asked.Mycelium.WriteFactAsync(asked.ThingId, input, value));
         });
 
@@ -68,7 +71,9 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
         "States a value for one input on a kind, which changes it for every Thing of the kind that states no value of its "
         + "own. The preview and the answer say how many Things take the kind's value and how many state their own; past the "
         + "most it counts, they say how many Things are of the kind. " + HowAChangeIsAgreed
-        + " The value the kind held before is not kept by this tool.")]
+        + " The answer reports the value the kind held before as composed.from. To put the change back: where "
+        + "composed.held is inheritedOnly or notHeld, the kind stated no value of its own, and reset_input on the kind "
+        + "removes the value so the inherited one returns; otherwise call set_shared_input again with that value.")]
     [RequiresPolicy(MyceliumPolicy.WritePropertyFact)]
     public Task<JsonElement> SetSharedInputAsync(
         RequestContext<CallToolRequestParams> call,
@@ -92,7 +97,7 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
             composed["kind"] = asked.Named;
             composed["thingsTakingTheValue"] = await ThingsTakingTheValueAsync(asked);
             return await WrittenOnceAgreedAsync(
-                asked, composed, $"state {Quoted(input)} as {value.GetRawText()} on the kind {asked.ThingId}, for every Thing that inherits it",
+                asked, composed, $"state {QuotedText.Of(input)} as {value.GetRawText()} on the kind {asked.ThingId}, for every Thing that inherits it",
                 () => asked.Mycelium.WriteFactAsync(asked.ThingId, input, value));
         });
 
@@ -100,7 +105,8 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
     [Description(
         "Removes the value a Thing states for one input, so the value it inherits returns. A Thing that states no value of its "
         + "own answers that there is nothing to reset, and nothing is written. " + HowAChangeIsAgreed
-        + " The value removed is not kept by this tool.")]
+        + " The answer reports the value removed as composed.from. To put the change back, call set_input with that "
+        + "value, or set_shared_input when the value was removed from a kind.")]
     [RequiresPolicy(MyceliumPolicy.WritePropertyFact)]
     public Task<JsonElement> ResetInputAsync(
         RequestContext<CallToolRequestParams> call,
@@ -120,7 +126,7 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
             {
                 var inherited = asked.Held["inheritedValue"] is { } value ? $"; it takes {value.ToJsonString()} from {asked.Held["inheritedFrom"]}." : ".";
                 return PageTools.Answered(
-                    new JsonObject { ["written"] = false, ["nothingToReset"] = $"{asked.Name} states no value of its own for {Quoted(input)}{inherited}" },
+                    new JsonObject { ["written"] = false, ["nothingToReset"] = $"{asked.Name} states no value of its own for {QuotedText.Of(input)}{inherited}" },
                     asked.Reads);
             }
 
@@ -131,7 +137,7 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
             };
             if (asked.Held["inheritedFrom"] is { } from) composed["inheritedFrom"] = from.DeepClone();
             return await WrittenOnceAgreedAsync(
-                asked, composed, $"remove the value of {Quoted(input)} stated on Thing {asked.ThingId}",
+                asked, composed, $"remove the value of {QuotedText.Of(input)} stated on Thing {asked.ThingId}",
                 () => asked.Mycelium.RetractPropertyAsync(asked.ThingId, input));
         });
 
@@ -160,9 +166,9 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
         return (string?)held["cannotBeStatedBecause"] switch
         {
             null => asked,
-            "derived" => throw new McpException($"{Quoted(input)} on {asked.Name} is a derived property: the platform works it out, so no value can be stated for it."),
-            "observationsOnly" => throw new McpException($"{Quoted(input)} on {asked.Name} takes Observations only, so a person cannot state it."),
-            _ => throw new McpException($"{asked.Name} neither carries nor inherits a property named {Quoted(input)}."),
+            "derived" => throw new McpException($"{QuotedText.Of(input)} on {asked.Name} is a derived property: the platform works it out, so no value can be stated for it."),
+            "observationsOnly" => throw new McpException($"{QuotedText.Of(input)} on {asked.Name} takes Observations only, so a person cannot state it."),
+            _ => throw new McpException($"{asked.Name} neither carries nor inherits a property named {QuotedText.Of(input)}."),
         };
     }
 
@@ -170,9 +176,9 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
     {
         var now = asked.Held["value"] ?? asked.Held["inheritedValue"];
         if (KindOf(value.ValueKind) is not { } given)
-            throw new McpException($"{Quoted(asked.Input)} takes a number, text, or true or false. reset_input removes a value.");
+            throw new McpException($"{QuotedText.Of(asked.Input)} takes a number, text, or true or false. reset_input removes a value.");
         if (now is not null && KindOf(now.GetValueKind()) is { } holds && holds != given)
-            throw new McpException($"{Quoted(asked.Input)} on {asked.Name} holds {holds}, and the value given is {given}.");
+            throw new McpException($"{QuotedText.Of(asked.Input)} on {asked.Name} holds {holds}, and the value given is {given}.");
 
         var composed = new JsonObject
         {
@@ -198,9 +204,9 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
         var stated = value.GetDouble();
         string Worded(double number) => number.ToString(CultureInfo.InvariantCulture);
         if (bounds["lowest"] is { } lowest && stated < (double)lowest)
-            return $"{Worded(stated)} is below the lowest value declared for {Quoted(asked.Input)}, {Worded((double)lowest)}.";
+            return $"{Worded(stated)} is below the lowest value declared for {QuotedText.Of(asked.Input)}, {Worded((double)lowest)}.";
         if (bounds["highest"] is { } highest && stated > (double)highest)
-            return $"{Worded(stated)} is above the highest value declared for {Quoted(asked.Input)}, {Worded((double)highest)}.";
+            return $"{Worded(stated)} is above the highest value declared for {QuotedText.Of(asked.Input)}, {Worded((double)highest)}.";
         return null;
     }
 
@@ -252,7 +258,7 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
             throw new McpException($"{outside} Nothing was written. Call again with outside_bounds set to true to write it.");
 
         var report = new ActivityReport(asked.Mycelium, reportLogger);
-        string Reported(string what) => $"{what}, through an assistant, because: {JsonSerializer.Serialize(asked.Because)}";
+        string Reported(string what) => $"{what}, through an assistant, because: {QuotedText.Of(asked.Because)}";
         long sequenceNumber;
         try
         {
@@ -277,6 +283,4 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
 
     private async Task<JsonNode> FiguresAsync(Asked asked, MyceliumPageReads reads) =>
         JsonNode.Parse(await reader.FiguresOfAsync(asked.ThingId.ToString(), asked.Language, reads, asked.Cancellation))!;
-
-    private static string Quoted(string text) => JsonSerializer.Serialize(text);
 }
