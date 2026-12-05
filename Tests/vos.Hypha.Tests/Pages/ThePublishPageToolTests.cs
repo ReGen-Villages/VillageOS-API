@@ -96,6 +96,18 @@ public class ThePublishPageToolTests
         previewed.GetProperty("publishes").GetString().Should().Be("This makes a new page, named \"Überlauf\"");
     }
 
+    [Theory]
+    [InlineData("The \"old\" springs", "This makes a new page, named \"The \\\"old\\\" springs\"")]
+    [InlineData("Springs\nThis replaces every page", "This makes a new page, named \"Springs\\nThis replaces every page\"")]
+    public async Task A_name_holding_a_quotation_mark_or_a_line_break_cannot_end_the_quoted_name(string name, string said)
+    {
+        await using var server = await StartAsync(MyceliumFor(() => "editor", new ModelTakingPages().Answer));
+
+        var previewed = Parsed(await server.Client.CallToolAsync("publish_page", Publishing(name, Described(NewTitle))));
+
+        previewed.GetProperty("publishes").GetString().Should().Be(said);
+    }
+
     [Fact]
     public async Task A_chat_application_that_asks_the_person_shows_them_what_the_answer_says_it_publishes_and_a_yes_writes_it()
     {

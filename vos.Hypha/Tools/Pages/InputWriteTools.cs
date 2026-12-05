@@ -59,7 +59,7 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
             var composed = Stating(asked, value);
             composed["thing"] = asked.Named;
             return await WrittenOnceAgreedAsync(
-                asked, composed, $"state {Quoted(input)} as {value.GetRawText()} on Thing {asked.ThingId}",
+                asked, composed, $"state {QuotedText.Of(input)} as {value.GetRawText()} on Thing {asked.ThingId}",
                 () => asked.Mycelium.WriteFactAsync(asked.ThingId, input, value));
         });
 
@@ -92,7 +92,7 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
             composed["kind"] = asked.Named;
             composed["thingsTakingTheValue"] = await ThingsTakingTheValueAsync(asked);
             return await WrittenOnceAgreedAsync(
-                asked, composed, $"state {Quoted(input)} as {value.GetRawText()} on the kind {asked.ThingId}, for every Thing that inherits it",
+                asked, composed, $"state {QuotedText.Of(input)} as {value.GetRawText()} on the kind {asked.ThingId}, for every Thing that inherits it",
                 () => asked.Mycelium.WriteFactAsync(asked.ThingId, input, value));
         });
 
@@ -120,7 +120,7 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
             {
                 var inherited = asked.Held["inheritedValue"] is { } value ? $"; it takes {value.ToJsonString()} from {asked.Held["inheritedFrom"]}." : ".";
                 return PageTools.Answered(
-                    new JsonObject { ["written"] = false, ["nothingToReset"] = $"{asked.Name} states no value of its own for {Quoted(input)}{inherited}" },
+                    new JsonObject { ["written"] = false, ["nothingToReset"] = $"{asked.Name} states no value of its own for {QuotedText.Of(input)}{inherited}" },
                     asked.Reads);
             }
 
@@ -131,7 +131,7 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
             };
             if (asked.Held["inheritedFrom"] is { } from) composed["inheritedFrom"] = from.DeepClone();
             return await WrittenOnceAgreedAsync(
-                asked, composed, $"remove the value of {Quoted(input)} stated on Thing {asked.ThingId}",
+                asked, composed, $"remove the value of {QuotedText.Of(input)} stated on Thing {asked.ThingId}",
                 () => asked.Mycelium.RetractPropertyAsync(asked.ThingId, input));
         });
 
@@ -160,9 +160,9 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
         return (string?)held["cannotBeStatedBecause"] switch
         {
             null => asked,
-            "derived" => throw new McpException($"{Quoted(input)} on {asked.Name} is a derived property: the platform works it out, so no value can be stated for it."),
-            "observationsOnly" => throw new McpException($"{Quoted(input)} on {asked.Name} takes Observations only, so a person cannot state it."),
-            _ => throw new McpException($"{asked.Name} neither carries nor inherits a property named {Quoted(input)}."),
+            "derived" => throw new McpException($"{QuotedText.Of(input)} on {asked.Name} is a derived property: the platform works it out, so no value can be stated for it."),
+            "observationsOnly" => throw new McpException($"{QuotedText.Of(input)} on {asked.Name} takes Observations only, so a person cannot state it."),
+            _ => throw new McpException($"{asked.Name} neither carries nor inherits a property named {QuotedText.Of(input)}."),
         };
     }
 
@@ -170,9 +170,9 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
     {
         var now = asked.Held["value"] ?? asked.Held["inheritedValue"];
         if (KindOf(value.ValueKind) is not { } given)
-            throw new McpException($"{Quoted(asked.Input)} takes a number, text, or true or false. reset_input removes a value.");
+            throw new McpException($"{QuotedText.Of(asked.Input)} takes a number, text, or true or false. reset_input removes a value.");
         if (now is not null && KindOf(now.GetValueKind()) is { } holds && holds != given)
-            throw new McpException($"{Quoted(asked.Input)} on {asked.Name} holds {holds}, and the value given is {given}.");
+            throw new McpException($"{QuotedText.Of(asked.Input)} on {asked.Name} holds {holds}, and the value given is {given}.");
 
         var composed = new JsonObject
         {
@@ -198,9 +198,9 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
         var stated = value.GetDouble();
         string Worded(double number) => number.ToString(CultureInfo.InvariantCulture);
         if (bounds["lowest"] is { } lowest && stated < (double)lowest)
-            return $"{Worded(stated)} is below the lowest value declared for {Quoted(asked.Input)}, {Worded((double)lowest)}.";
+            return $"{Worded(stated)} is below the lowest value declared for {QuotedText.Of(asked.Input)}, {Worded((double)lowest)}.";
         if (bounds["highest"] is { } highest && stated > (double)highest)
-            return $"{Worded(stated)} is above the highest value declared for {Quoted(asked.Input)}, {Worded((double)highest)}.";
+            return $"{Worded(stated)} is above the highest value declared for {QuotedText.Of(asked.Input)}, {Worded((double)highest)}.";
         return null;
     }
 
@@ -252,7 +252,7 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
             throw new McpException($"{outside} Nothing was written. Call again with outside_bounds set to true to write it.");
 
         var report = new ActivityReport(asked.Mycelium, reportLogger);
-        string Reported(string what) => $"{what}, through an assistant, because: {JsonSerializer.Serialize(asked.Because)}";
+        string Reported(string what) => $"{what}, through an assistant, because: {QuotedText.Of(asked.Because)}";
         long sequenceNumber;
         try
         {
@@ -277,6 +277,4 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
 
     private async Task<JsonNode> FiguresAsync(Asked asked, MyceliumPageReads reads) =>
         JsonNode.Parse(await reader.FiguresOfAsync(asked.ThingId.ToString(), asked.Language, reads, asked.Cancellation))!;
-
-    private static string Quoted(string text) => JsonSerializer.Serialize(text);
 }

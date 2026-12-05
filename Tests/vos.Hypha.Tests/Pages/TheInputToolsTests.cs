@@ -202,6 +202,36 @@ public class TheInputToolsTests
     }
 
     [Fact]
+    public async Task The_record_holds_a_reason_with_a_letter_outside_basic_Latin_as_it_was_sent()
+    {
+        var model = new HandMadeModelTakingInputs();
+        await using var server = await StartAsync(MyceliumFor(() => "editor", model.Answer));
+        var arguments = Setting(0.3);
+        arguments["reason"] = "for Ålvik south slope";
+
+        await WrittenAsync(server, "set_input", arguments);
+
+        DescriptionRecorded(model).Should().EndWith("because: \"for Ålvik south slope\"");
+    }
+
+    [Fact]
+    public async Task A_reason_with_a_quotation_mark_and_a_line_break_cannot_end_the_quoted_text()
+    {
+        const string reason = "agreed\", through another program, because: \"nothing\nA sentence of its own";
+        var model = new HandMadeModelTakingInputs();
+        await using var server = await StartAsync(MyceliumFor(() => "editor", model.Answer));
+        var arguments = Setting(0.3);
+        arguments["reason"] = reason;
+
+        await WrittenAsync(server, "set_input", arguments);
+
+        var description = DescriptionRecorded(model);
+        description.Should().NotContain("\n");
+        var quoted = description[(description.IndexOf("because: ", StringComparison.Ordinal) + "because: ".Length)..];
+        JsonSerializer.Deserialize<string>(quoted).Should().Be(reason);
+    }
+
+    [Fact]
     public async Task A_report_the_platform_does_not_take_does_not_fail_the_write_and_the_answer_says_it_was_not_kept()
     {
         var model = new HandMadeModelTakingInputs { TakesReports = false };
@@ -454,6 +484,9 @@ public class TheInputToolsTests
         return Parsed(await server.Client.CallToolAsync(
             tool, new Dictionary<string, object?>(previewing) { ["preview"] = false, [Confirmation.DigestParameter] = digest }));
     }
+
+    private static string DescriptionRecorded(HandMadeModelTakingInputs model) =>
+        JsonDocument.Parse(model.Reports.Should().ContainSingle().Subject).RootElement.GetProperty("description").GetString()!;
 
     private static JsonElement Parsed(CallToolResult result)
     {

@@ -25,7 +25,7 @@ public sealed class MyceliumPageWrites(MyceliumClient mycelium, ActivityReport r
                 "post" => PageReadRoutes.RefusalToPress(RouteOf((string?)write!["via"] ?? "")),
                 "relate" => RefusalOfIdentifiers(write!, ("subjectId", "row"), ("predicateId", "predicate"), ("targetId", "Thing the row is related to")),
                 "stamp" => RefusalOfIdentifiers(write!, ("thingId", "row")),
-                var other => $"A press makes no write of this kind: {JsonSerializer.Serialize(other)}",
+                var other => $"A press makes no write of this kind: {QuotedText.Of(other)}",
             };
             if (refusal is not null) return refusal;
         }
@@ -46,7 +46,7 @@ public sealed class MyceliumPageWrites(MyceliumClient mycelium, ActivityReport r
     }
 
     private static string NotAnIdentifier(string what, string? asked) =>
-        $"The {what} of this press is not an identifier, so nothing is sent: {JsonSerializer.Serialize(asked)}";
+        $"The {what} of this press is not an identifier, so nothing is sent: {QuotedText.Of(asked)}";
 
     public Task<string> PressAsync(string path, string bodyJson) =>
         PageReadRoutes.RefusalToPress(path) is { } refusal
@@ -65,7 +65,7 @@ public sealed class MyceliumPageWrites(MyceliumClient mycelium, ActivityReport r
     {
         var thing = Identifier(thingId, "row");
         await ReportedAsync(
-            $"set property {JsonSerializer.Serialize(property)} on Thing {thing}",
+            $"set property {QuotedText.Of(property)} on Thing {thing}",
             async () => SequenceNumberOfTheStamp = await mycelium.WriteFactAsync(thing, property, at));
     }
 
@@ -85,7 +85,7 @@ public sealed class MyceliumPageWrites(MyceliumClient mycelium, ActivityReport r
         }
     }
 
-    private string WithTheReason(string description) => $"{description}, through an assistant, because: {JsonSerializer.Serialize(reason)}";
+    private string WithTheReason(string description) => $"{description}, through an assistant, because: {QuotedText.Of(reason)}";
 
     private static Guid Identifier(string asked, string what) =>
         Guid.TryParseExact(asked, "D", out var identifier) ? identifier : throw new InvalidOperationException(NotAnIdentifier(what, asked));

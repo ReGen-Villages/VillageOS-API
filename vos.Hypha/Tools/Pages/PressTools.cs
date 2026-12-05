@@ -112,7 +112,7 @@ public sealed class PressTools(ModelClients clients, PageReader reader, ILogger<
             var answer = JsonNode.Parse(await reader.SendPressAsync(composed["writes"]!.ToJsonString(), writes))!.AsObject();
             var reported = await writes.EveryReportTakenAsync();
             if (answer["error"] is { } error)
-                throw new McpException($"The press was refused, and nothing after the refused write was sent: {JsonSerializer.Serialize(error.ToString())}");
+                throw new McpException($"The press was refused, and nothing after the refused write was sent: {QuotedText.Of(error.ToString())}");
 
             var sent = new JsonObject { ["sent"] = true, ["composed"] = composed, ["answer"] = answer, ["reported"] = reported };
             if (writes.SequenceNumberOfTheStamp is { } sequenceNumber) sent["sequenceNumber"] = sequenceNumber;
