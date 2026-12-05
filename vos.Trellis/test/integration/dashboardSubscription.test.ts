@@ -54,6 +54,7 @@ describe('the subscription a dashboard opens', () => {
   let token: string;
   let published: { name: string; specification: DashboardSpecification }[];
   let modelSize: number;
+  let identifiersInTheModel: Set<string>;
 
   beforeAll(async () => {
     token = await login();
@@ -61,6 +62,7 @@ describe('the subscription a dashboard opens', () => {
     if (!response.ok) throw new Error(`Could not read the model: ${response.status}`);
     const things = (await response.json()) as VosThing[];
     modelSize = things.length;
+    identifiersInTheModel = new Set(things.map((thing) => thing.Id));
     published = specificationsIn(things);
     if (!published.length) {
       throw new Error('The signed-in model publishes no dashboard, so there is no subscription to derive.');
@@ -79,14 +81,16 @@ describe('the subscription a dashboard opens', () => {
     }
   });
 
-  // The page reads a Thing that a binding names outright only from what it was sent.
-  it('carries every Thing the specifications name', async () => {
+  // The page reads a Thing that a binding names outright only from what it was sent. The client asks for
+  // some roles on every page, and a model that declares none of them is still a valid model.
+  it('carries every Thing the specifications name that the model holds', async () => {
     for (const { name, specification } of published) {
       const selector = subscriptionForSpecification(specification, null);
       const opened = await open(selector, token);
       try {
         const sent = new Set(opened.snapshot.things.flatMap((thing) => [thing.Id, thing.Name]));
-        const named = [...(selector.ids ?? []), ...(selector.names ?? [])];
+        const identifiersHeld = (selector.ids ?? []).filter((id) => identifiersInTheModel.has(id));
+        const named = [...identifiersHeld, ...(selector.names ?? [])];
         expect(named.filter((ref) => !sent.has(ref)), `${name} names these and was not sent them`)
           .toEqual([]);
       } finally {
