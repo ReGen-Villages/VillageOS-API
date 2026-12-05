@@ -1,6 +1,7 @@
 import i18next from 'i18next';
 import {
   BASE_LANGUAGE,
+  BINDING_KINDS,
   BINDS_PREDICATE_NAME,
   IS_PREDICATE,
   NAMED_PROPERTY,
@@ -10,12 +11,16 @@ import {
   PROPERTY_NAME_ROLE,
   TENDRIL_NAMESPACE,
   TENDRIL_WORDS,
+  WIDGET_TYPES,
   asRows,
   asksOf,
   buildModelIndex,
+  checkAgainstPublishedPages,
+  checkDesign,
   choiceLabelOf,
   chooses,
   complete,
+  designFindingSentence,
   discoverDashboardsFromIndex,
   effectiveDerivedDefinitions,
   effectiveProperties,
@@ -23,10 +28,13 @@ import {
   formRequest,
   formatNumberIn,
   inputsOf,
+  kindHoldsProperty,
   nameOf,
   nullableNumber,
   offeredChoices,
+  parseSpecification,
   pressOf,
+  propertiesOf,
   readWidget,
   resolveBinding,
   resolvedWriteKind,
@@ -34,8 +42,11 @@ import {
   routeFor,
   scopeEntities,
   sendPress,
+  slotsOf,
   statedProperties,
+  statesOf,
   subscriptionForSpecification,
+  thingIdBoundBy,
   thingsInStatePath,
   thingsOfArchetypeBoundBy,
   unwrapRelationship,
@@ -45,6 +56,9 @@ import {
   type ActionWidget,
   type AskedValue,
   type DashboardDescriptor,
+  type DashboardSpecification,
+  type DesignCheckContext,
+  type DesignFinding,
   type Entered,
   type FormWidget,
   type ModelIndex,
@@ -558,6 +572,90 @@ function comparedRows(readings: SectionRead[][]) {
   return { rows, notCompared };
 }
 
+const NOT_A_PAGE = 'The description cannot be read as a page';
+
+const isATypeOfWidget = (type: unknown): boolean => typeof type === 'string' && (WIDGET_TYPES as string[]).includes(type);
+
+function descriptionRead(descriptionJson: string): DashboardSpecification {
+  const specification = parseSpecification(descriptionJson);
+  if (!specification) throw new Error(`${NOT_A_PAGE}: it has to be a JSON object holding a list of sections.`);
+  if (typeof specification.title !== 'string') throw new Error(`${NOT_A_PAGE}: it has no title.`);
+  for (const section of specification.sections) {
+    if (!section || !Array.isArray(section.widgets)) throw new Error(`${NOT_A_PAGE}: a section holds no list of widgets.`);
+    for (const widget of section.widgets) {
+      if (!widget || !isATypeOfWidget(widget.type)) throw new Error(`${NOT_A_PAGE}: ${quoted(String(widget?.type))} is not a type of widget.`);
+      const unknown = slotsOf(widget).find((binding) => !BINDING_KINDS.includes(binding.kind));
+      if (unknown) throw new Error(`${NOT_A_PAGE}: ${quoted(String(unknown.kind))} is not a kind of binding.`);
+    }
+  }
+  return specification;
+}
+
+function pageNamedIn(replaces: string, published: DashboardDescriptor[]): DashboardDescriptor {
+  const named = published.find((page) => page.id === replaces) ?? published.find((page) => page.name === replaces);
+  if (!named) throw new Error(`No page is published as ${quoted(replaces)}, so there is nothing for replaces to name.`);
+  return named;
+}
+
+function inKeyOrder(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(inKeyOrder);
+  if (!value || typeof value !== 'object') return value;
+  const keys = Object.keys(value).sort();
+  return Object.fromEntries(keys.map((key) => [key, inKeyOrder((value as Record<string, unknown>)[key])]));
+}
+
+/** Compared as JSON values, so the order a description lists its keys in and the designer's mark do not tell two descriptions apart. */
+function describesTheSamePage(held: DashboardSpecification, sent: DashboardSpecification): boolean {
+  const compared = (specification: DashboardSpecification) => JSON.stringify(inKeyOrder({ ...specification, designed: undefined }));
+  return compared(held) === compared(sent);
+}
+
+function findingsOf(specification: DashboardSpecification, name: string, answers: DesignCheckContext): DesignFinding[] {
+  try {
+    return checkDesign(specification, name, answers);
+  } catch (unreadable) {
+    throw new Error(`${NOT_A_PAGE}: ${unreadable instanceof Error ? unreadable.message : String(unreadable)}`);
+  }
+}
+
+function namesAskedOf(specification: DashboardSpecification, name: string): string[] {
+  const asked = new Set<unknown>();
+  const noted = (named: unknown) => {
+    asked.add(named);
+    return true;
+  };
+  findingsOf(specification, name, {
+    isKind: noted,
+    isPredicate: noted,
+    statesOf: () => undefined,
+    propertiesOf: () => undefined,
+    holdsProperty: () => undefined,
+    iconsTaken: new Set(),
+    compareKind: specification.compare?.archetype,
+  });
+  return [...asked].filter((named): named is string => typeof named === 'string');
+}
+
+async function statesRead(kind: VosThing, host: Host): Promise<string[]> {
+  try {
+    return statesOf(JSON.parse(await host.get(`/api/things/${kind.Id}/ranges`)) as ThingRangesResponse);
+  } catch {
+    throw new Error(`The states of the kind ${quoted(kind.Name)} could not be read, so the description was not checked.`);
+  }
+}
+
+function findingPlaced(finding: DesignFinding, specification: DashboardSpecification, language: string) {
+  const section = finding.section === undefined ? undefined : specification.sections[finding.section];
+  const widget: { title?: string } | undefined = finding.widget === undefined ? undefined : section?.widgets[finding.widget];
+  return {
+    code: finding.code,
+    ...(finding.named ? { named: finding.named } : {}),
+    ...(section?.title ? { section: section.title } : {}),
+    ...(widget?.title ? { widget: widget.title } : {}),
+    sentence: designFindingSentence(finding, language),
+  };
+}
+
 const pageReader = {
   tellWarningsTo(told: (warning: string) => void): void {
     toldOfAWarning = told;
@@ -695,6 +793,79 @@ const pageReader = {
 
   pageRole(): string {
     return PAGE_ROLE_ID;
+  },
+
+  /** No Thing of a kind is asked for, so the cost does not grow with the model. */
+  selectorForDescription(name: string | null, descriptionJson: string): string {
+    const selector: SubscriptionSelector = {
+      ...NAVIGATION_AND_SETTINGS,
+      names: [...new Set([...NAVIGATION_AND_SETTINGS.names!, ...namesAskedOf(descriptionRead(descriptionJson), name ?? '')])],
+      includeLaterMatches: false,
+    };
+    return JSON.stringify(selector);
+  },
+
+  async checkDescription(key: string, nameAsked: string | null, descriptionJson: string, replaces: string | null, language: string, host: Host): Promise<string> {
+    const index = indexHeldAs(key);
+    const specification = descriptionRead(descriptionJson);
+    const published = discoverDashboardsFromIndex(index);
+    const replaced = replaces === null ? undefined : pageNamedIn(replaces, published);
+    const asked = nameAsked?.trim() ?? '';
+    if (replaced && asked && asked !== replaced.name) throw new Error('With replaces the page keeps its name; leave name out.');
+    if (!replaced && !asked) throw new Error('A new page needs a name.');
+    const name = replaced?.name ?? asked;
+
+    const publishedUnderTheName = replaced ? undefined : published.find((page) => page.name === name);
+    if (publishedUnderTheName?.specification && describesTheSamePage(publishedUnderTheName.specification, specification))
+      return JSON.stringify({ refusals: [], warnings: [], name, alreadyPublished: { id: publishedUnderTheName.id, name } });
+
+    const kindNamed = (kind: string) => {
+      const thing = index.byName.get(kind);
+      return thing && index.archetypeIds.has(thing.Id) ? thing : undefined;
+    };
+    const iconsTaken = new Set(published.filter((page) => page.id !== replaced?.id).map((page) => page.specification?.icon).filter((icon): icon is string => !!icon));
+    const answersWith = (statesOfKind: DesignCheckContext['statesOf']): DesignCheckContext => ({
+      isKind: (kind) => !!kindNamed(kind),
+      isPredicate: (predicate) => index.predicateNameToId.has(predicate),
+      statesOf: statesOfKind,
+      propertiesOf: (kind) => (kindNamed(kind) ? propertiesOf(kind, index) : undefined),
+      holdsProperty: (kind, property) => kindHoldsProperty(kind, property, index),
+      iconsTaken,
+      compareKind: specification.compare?.archetype,
+    });
+
+    const kindsWithAStateNamed = new Set<string>();
+    findingsOf(specification, name, answersWith((kind) => {
+      kindsWithAStateNamed.add(kind);
+      return undefined;
+    }));
+    const states = new Map<string, string[]>();
+    for (const kind of kindsWithAStateNamed) {
+      const held = kindNamed(kind);
+      if (held) states.set(kind, await statesRead(held, host));
+    }
+
+    const heldByPublishedPages = checkAgainstPublishedPages(
+      name,
+      specification.title,
+      published.map((page) => ({ id: page.id, name: page.name, title: page.specification?.title, designed: page.specification?.designed === true })),
+      replaced?.id,
+    );
+    const findings = [...findingsOf(specification, name, answersWith((kind) => states.get(kind))), ...heldByPublishedPages];
+    const pageKind = thingIdBoundBy(PAGE_ROLE_ID, index);
+    const isPredicate = index.predicateNameToId.get(IS_PREDICATE);
+    const placedWhere = (severity: DesignFinding['severity']) =>
+      findings.filter((finding) => finding.severity === severity).map((finding) => findingPlaced(finding, specification, language));
+    const refusals = placedWhere('refusal');
+    return JSON.stringify({
+      refusals,
+      warnings: placedWhere('warning'),
+      name,
+      ...(replaced ? { replaces: { id: replaced.id, name: replaced.name } } : {}),
+      ...(pageKind ? { pageKind } : {}),
+      ...(isPredicate ? { isPredicate } : {}),
+      ...(refusals.length === 0 ? { description: JSON.stringify({ ...specification, designed: true }) } : {}),
+    });
   },
 
   async listActions(key: string, pageId: string, widgetTitle: string | null, scopeId: string | null, row: string | null, limit: number, language: string, host: Host): Promise<string> {

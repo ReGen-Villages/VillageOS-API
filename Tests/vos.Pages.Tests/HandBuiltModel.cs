@@ -33,7 +33,7 @@ internal static class HandBuiltModel
     private const string RoleKindId = "00000000-0000-4000-8000-000000000011";
     private const string PredicateKindId = "00000000-0000-4000-8000-000000000012";
     private const string PageKindId = "00000000-0000-4000-8000-000000000013";
-    private const string ReservoirKindId = "00000000-0000-4000-8000-000000000014";
+    public const string ReservoirKindId = "00000000-0000-4000-8000-000000000014";
     private const string SettingsId = "00000000-0000-4000-8000-000000000021";
 
     private static readonly object s_reservoirLevels = new
