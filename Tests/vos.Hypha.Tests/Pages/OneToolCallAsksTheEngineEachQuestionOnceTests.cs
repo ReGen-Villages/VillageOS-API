@@ -189,7 +189,7 @@ public class OneToolCallAsksTheEngineEachQuestionOnceTests
             var number = Interlocked.Increment(ref _answers);
             await _released.Task;
             return request.RequestUri.AbsolutePath == "/api/snapshots"
-                ? Json($$"""{"watermark":{{number}},"snapshot":{"things":[{{number}}],"relationships":[]}}""")
+                ? Json($$"""{"snapshot":{"relationships":[],"things":[{{number}}]},"watermark":{{number}}}""")
                 : Json($$"""{"answer":{{number}}}""");
         }
     }
