@@ -1,6 +1,7 @@
 using System.Text.Json;
 using vos.Service.Shared.Roles;
 using vos.Service.Shared.Subscriptions;
+using vos.StableIdentifiers;
 
 namespace vos.Service.Stomata.Services;
 

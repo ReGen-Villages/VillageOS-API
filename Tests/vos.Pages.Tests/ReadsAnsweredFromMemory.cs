@@ -26,6 +26,14 @@ internal sealed class ReadsAnsweredFromMemory(SelectedThings? model = null) : IP
         await EachReadWaitsFor;
         if (path.StartsWith($"/api/states/{HandBuiltModel.RunningLow}/things", StringComparison.Ordinal))
             return JsonSerializer.Serialize(new { StateName = HandBuiltModel.RunningLow, Count = ReservoirsRunningLow });
+        if (path == $"/api/things/{HandBuiltModel.ReservoirKindId}/ranges")
+            return JsonSerializer.Serialize(new
+            {
+                ThingId = HandBuiltModel.ReservoirKindId,
+                ThingName = "Reservoir",
+                OwnRanges = new[] { new { Name = HandBuiltModel.RunningLow } },
+                InheritedRanges = Array.Empty<object>(),
+            });
         throw new HttpRequestException($"The hand-built model answers nothing at {path}");
     }
 

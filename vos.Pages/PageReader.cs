@@ -167,6 +167,22 @@ public sealed class PageReader : IDisposable
         InTheReadersWordsAsync(async () =>
             (string)await (Task<object>)_engine.Script.pageReader.sendPress(writesJson, new WritesForTheEngine(writes)));
 
+    public Task<string> CheckDescriptionAsync(
+        string? name, string descriptionJson, string? replaces, string language, IPageReads reads, CancellationToken cancellation) =>
+        InTheReadersWordsAsync(async () =>
+        {
+            var held = await HoldAsync((string)_engine.Script.pageReader.selectorForDescription(name, descriptionJson), reads, cancellation);
+            try
+            {
+                return (string)await (Task<object>)_engine.Script.pageReader.checkDescription(
+                    held, name, descriptionJson, replaces, language, new ReadsForTheEngine(reads, cancellation));
+            }
+            finally
+            {
+                Release(held);
+            }
+        });
+
     public void Dispose() => _engine.Dispose();
 
     internal string PageRoleTheReaderUses() => (string)_engine.Script.pageReader.pageRole();
