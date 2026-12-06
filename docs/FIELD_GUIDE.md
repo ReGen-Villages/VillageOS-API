@@ -2886,11 +2886,7 @@ wide table scrolls inside its card rather than pushing the page off the screen.
 worded by the cell its `label` names and carrying the cell its `badge` names in the colours of a table's
 badge column. The first row is chosen when the widget is drawn; the chosen row's `detail` fields are
 drawn beside the list, each described and formatted as a table column is, and a field whose cell is
-absent is left out. A field written without a `label` is drawn as its value alone. A field written
-with `wording` and `figures` is a sentence: each `{name}` in the wording is replaced by the answer of
-the binding `figures` holds under that name, in the field's `format`, and the field is left out while
-any of them has no answer. Any field may state `shownWhere`, a row `key` and the value it `equals`,
-and is then drawn only for a chosen row whose cell at that key is that value. A `listDetail` written without `label` or `detail` draws the card naming the part.
+absent is left out. A field written without a `label` is drawn as its value alone. A `listDetail` written without `label` or `detail` draws the card naming the part.
 
 ### 90. How a binding reads a value
 A binding says where a widget's value comes from. Every binding reads **effective properties** —
@@ -2969,9 +2965,6 @@ window is `bucketSeconds × (buckets + bucketsPerPoint − 1)`; an average over 
 refused rather than approximated. **`latest`** holds a series and resolves to its newest point, so
 the tile above a line asks the same question as the line. An outgoing `scope` narrows the members;
 an inbound one is refused; a refused question resolves to nothing rather than to an empty series.
-`useBinding` and `useBindings` alone hear a refused `history` question: the binding's state holds
-`error` and, in `failure`, the refusal in the service's words. Every other caller of the resolver, a
-page read as words among them, gets nothing for it.
 
 ```json
 { "type": "kpi", "title": "Water pumped", "format": "integer",
