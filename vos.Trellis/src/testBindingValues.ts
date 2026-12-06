@@ -4,7 +4,8 @@ import type { BindingResult } from '@tendril-ui/tendril';
 
 export const values = new Map<string, BindingResult>();
 export const unanswered = new Set<string>();
-export const failed = new Set<string>();
+/** A failed question, with the words the service refused it in where it gave any. */
+export const failed = new Map<string, string | undefined>();
 
 /** One entry each time a component that asks is drawn afresh, which is when the real hook sends its questions. */
 export const asked: string[] = [];
@@ -21,6 +22,7 @@ function useBindings(bindings: (Binding | undefined)[]) {
       loading: unanswered.has(key),
       error: failed.has(key),
       value: binding && arrived ? (values.get(key) ?? null) : null,
+      ...(failed.get(key) ? { failure: failed.get(key) } : {}),
     };
   });
 }
