@@ -128,24 +128,17 @@ def build(manifest, subdomain, name, port=None, program=None):
 
     required_inputs = [p for p in manifest["ports"] if p["direction"] == "in" and p["required"]]
     outputs = [p for p in manifest["ports"] if p["direction"] == "out"]
-    column = 0
-    nodes = []
-    if required_inputs:
-        input_node = k.thing(G.stable_id(TAG, "node", subdomain, "input"), "Input", G.canvas_position(column))
-        k.rel(input_node, v.is_, v.PipelineNode)
-        k.rel(input_node, v.is_, v.PipelineInput)
-        nodes.append(input_node)
-        column += 1
     settings = {s["name"]: typed_setting(setting_value(s)) for s in manifest["settings"]}
-    service_node = k.thing(G.stable_id(TAG, "node", subdomain, "service"), name, {**G.canvas_position(column), **settings})
+    # An optional in port stays unbound, because a run started by hand sends every parameter it asks for, empty or not.
+    if required_inputs:
+        settings["parameterBindings"] = typed(json.dumps({p["portName"]: p["portName"] for p in required_inputs}), "vos.String")
+    service_node = k.thing(G.stable_id(TAG, "node", subdomain, "service"), name, {**G.canvas_position(0), **settings})
     k.rel(service_node, v.is_, v.PipelineNode)
     k.rel(service_node, v.has, d["connection"])
-    nodes.append(service_node)
-    output_node = k.thing(G.stable_id(TAG, "node", subdomain, "output"), "Output", G.canvas_position(column + 1))
+    output_node = k.thing(G.stable_id(TAG, "node", subdomain, "output"), "Output", G.canvas_position(1))
     k.rel(output_node, v.is_, v.PipelineNode)
     k.rel(output_node, v.is_, v.PipelineOutput)
-    nodes.append(output_node)
-    for node in nodes:
+    for node in (service_node, output_node):
         k.rel(d["pipeline"], v.has, node)
 
     def wire(source, out_port, target, in_port, taken):
@@ -160,9 +153,6 @@ def build(manifest, subdomain, name, port=None, program=None):
         k.rel(wid, v.output_connector, in_port)
         k.rel(wid, v.taken_on, v.results[taken])
 
-    for p in required_inputs:
-        filled_from = G.declare_port(k, v, port_ids, input_node, f"{subdomain}.input", p["portName"], "out", p["type"], False, False, tag=TAG)
-        wire(input_node, filled_from, service_node, d["ports"][(p["portName"], "in")], "success")
     for p in outputs:
         delivered_to = G.declare_port(k, v, port_ids, output_node, f"{subdomain}.output", p["portName"], "in", p["type"], False, False, tag=TAG)
         wire(service_node, d["ports"][(p["portName"], "out")], output_node, delivered_to, "success")
