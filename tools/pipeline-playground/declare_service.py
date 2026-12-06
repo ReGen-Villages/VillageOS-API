@@ -110,6 +110,7 @@ def build(manifest, subdomain, name, port=None, program=None):
         service_properties["ServicePort"] = typed(port, "vos.LongInteger")
     d["service"] = k.thing(G.stable_id(TAG, "service", subdomain), f"{name} service", service_properties)
     k.rel(d["service"], v.is_, v.Service)
+    k.rel(d["service"], v.has, v.error_port)
     port_ids = {}
     for p in manifest["ports"]:
         G.declare_port(k, v, port_ids, d["service"], subdomain, p["portName"], p["direction"], p["type"],
