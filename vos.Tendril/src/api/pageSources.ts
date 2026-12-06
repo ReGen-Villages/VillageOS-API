@@ -1,12 +1,14 @@
 import type { SourcesSpecification, Widget } from '../types/dashboard';
+import { wordingIn, wordsInLanguage } from '../i18n/termWording';
 import { effectiveProperties } from '../utils/propertyMapper';
 import { thingIdBoundBy, type ModelIndex } from './dashboardApi';
 import { bindingsOf } from './pageSelector';
 
-/** One coverage of a page's subject: the source it is read from, and the property names that source provides. */
+/** One coverage of a page's subject: the source it is read from, the credit line of each licence that source
+ *  needs, and the property names it provides. */
 export interface PageSource {
   name: string;
-  attribution: string | null;
+  credits: string[];
   resolved: boolean;
   propertyNames: string[];
 }
@@ -27,11 +29,17 @@ function textOf(value: unknown): string | null {
   return typeof value === 'string' && value !== '' ? value : null;
 }
 
-export function pageSourcesOf(sources: SourcesSpecification | undefined, subjectId: string | null, index: ModelIndex): PageSource[] {
+export function pageSourcesOf(
+  sources: SourcesSpecification | undefined,
+  subjectId: string | null,
+  index: ModelIndex,
+  language: string,
+): PageSource[] {
   if (!sources || !subjectId) return [];
   const coveragesOf = along(sources.coverage, true, index);
   const sourcesOf = along(sources.source, false, index);
   const variablesOf = along(sources.variable, false, index);
+  const licencesOf = along(sources.licence, false, index);
   const valueOf = (id: string, property: string) => {
     const thing = index.byId.get(id);
     return thing ? effectiveProperties(thing, index)[property] : undefined;
@@ -42,8 +50,8 @@ export function pageSourcesOf(sources: SourcesSpecification | undefined, subject
       const source = index.byId.get(sourceId);
       if (!source) return [];
       return [{
-        name: source.Name,
-        attribution: textOf(valueOf(sourceId, sources.attribution)),
+        name: wordsInLanguage(wordingIn(valueOf(sourceId, sources.name)) ?? undefined, language) ?? source.Name,
+        credits: licencesOf(sourceId).flatMap((licenceId) => textOf(valueOf(licenceId, sources.credit)) ?? []),
         resolved,
         propertyNames: variablesOf(sourceId).flatMap((variableId) => textOf(valueOf(variableId, sources.propertyName)) ?? []),
       }];
@@ -59,8 +67,8 @@ export function sourcesWaitedFor(rows: PageSource[], propertyNames: readonly str
   return [...new Set(providing(rows, propertyNames).filter((row) => !row.resolved).map((row) => row.name))];
 }
 
-export function attributionsToCredit(rows: PageSource[], propertyNames: readonly string[]): string[] {
-  return [...new Set(providing(rows, propertyNames).flatMap((row) => (row.resolved && row.attribution ? [row.attribution] : [])))];
+export function creditsFor(rows: PageSource[], propertyNames: readonly string[]): string[] {
+  return [...new Set(providing(rows, propertyNames).flatMap((row) => (row.resolved ? row.credits : [])))];
 }
 
 export function historyPropertiesOf(widgets: readonly Widget[]): string[] {

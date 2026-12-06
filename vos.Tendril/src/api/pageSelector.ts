@@ -327,6 +327,7 @@ function sourceRules(sources: SourcesSpecification | undefined): TraverseRule[] 
     { predicateRole: sources.coverage, direction: 'incoming', depth: 1 },
     { predicateRole: sources.source, direction: 'outgoing', depth: 1 },
     { predicateRole: sources.variable, direction: 'outgoing', depth: 1 },
+    { predicateRole: sources.licence, direction: 'outgoing', depth: 1 },
   ];
 }
 
@@ -409,7 +410,7 @@ export function subscriptionForSpecification(
       ...(scopeId ? [scopeId] : []),
       ...named.ids,
       ...(levers ? [PROPERTY_NAME_ROLE] : []),
-      ...(sources ? [sources.coverage, sources.source, sources.variable] : []),
+      ...(sources ? [sources.coverage, sources.source, sources.variable, sources.licence] : []),
       ...alsoRead,
     ])],
     boundTypes: [...NAVIGATION_AND_SETTINGS.boundTypes!, ...(levers ? [PROPERTY_NAME_ROLE] : [])],

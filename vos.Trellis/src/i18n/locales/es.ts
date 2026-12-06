@@ -509,7 +509,7 @@ export const es: PartialResources = {
     failed: 'No se pudo leer. Pulse para volver a pedirlo.',
     askAgain: 'Pulse para volver a pedirlo.',
     waitingFor: 'Esperando a {{sources}}…',
-    credit: 'Datos: {{attributions}}',
+    credit: 'Datos: {{credits}}',
   },
   map: {
     baseLayer: "Capa base",

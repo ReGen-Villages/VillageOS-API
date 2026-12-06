@@ -508,7 +508,7 @@ export const en = {
     failed: 'Could not be read. Press to ask again.',
     askAgain: 'Press to ask again.',
     waitingFor: 'Waiting for {{sources}}…',
-    credit: 'Data: {{attributions}}',
+    credit: 'Data: {{credits}}',
   },
   map: {
     baseLayer: "Base layer",

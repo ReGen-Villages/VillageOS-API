@@ -156,6 +156,7 @@ public static class FindingsReader
                 new SourceStep(sources.GetProperty("coverage").GetGuid(), "incoming"),
                 new SourceStep(sources.GetProperty("source").GetGuid(), "outgoing"),
                 new SourceStep(sources.GetProperty("variable").GetGuid(), "outgoing"),
+                new SourceStep(sources.GetProperty("licence").GetGuid(), "outgoing"),
             ]
             : [];
 

@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { ArrowLeft, Check, Maximize2 } from 'lucide-react';
 import { DynamicIcon, iconNames, type IconName } from 'lucide-react/dynamic';
 import type { PageSource, ResolveContext, SourcesSpecification } from '@tendril-ui/tendril';
-import { attributionsToCredit, historyPropertiesOf, pageSourcesOf, sourcesWaitedFor, useBindings } from '@tendril-ui/tendril';
+import { creditsFor, historyPropertiesOf, pageSourcesOf, sourcesWaitedFor, useBindings } from '@tendril-ui/tendril';
 import type { DashboardSection, DeclaredTheme, TermWording, Widget } from '@tendril-ui/tendril';
 import { wordsInLanguage } from '@tendril-ui/tendril';
 import { inkFor } from '../../utils/colors';
@@ -87,8 +87,8 @@ export function ThemedTiles({
   const tiles = useMemo(() => tilesOf(sections, themes), [sections, themes]);
   const figures = useCardFigures(tiles, context, translate);
   const pageSources = useMemo(
-    () => pageSourcesOf(sources, context.scopeId, context.index),
-    [sources, context.scopeId, context.index],
+    () => pageSourcesOf(sources, context.scopeId, context.index, i18n.language),
+    [sources, context.scopeId, context.index, i18n.language],
   );
   const [view, setView] = useState<View>({ kind: 'grid' });
 
@@ -187,7 +187,7 @@ export function ThemedTiles({
           </div>
         ))}
       </div>
-      <Credit attributions={attributionsToCredit(pageSources, historyPropertiesOf(gallery))} />
+      <Credit credits={creditsFor(pageSources, historyPropertiesOf(gallery))} />
     </div>
   );
 
@@ -208,10 +208,10 @@ function listed(items: string[], language: string): string {
   return new Intl.ListFormat(language, { type: 'conjunction' }).format(items);
 }
 
-function Credit({ attributions }: { attributions: string[] }) {
+function Credit({ credits }: { credits: string[] }) {
   const { t, i18n } = useTranslation();
-  if (attributions.length === 0) return null;
-  return <p className="mt-4 text-xs text-zinc-500 dark:text-zinc-400">{t('tiles.credit', { attributions: listed(attributions, i18n.language) })}</p>;
+  if (credits.length === 0) return null;
+  return <p className="mt-4 text-xs text-zinc-500 dark:text-zinc-400">{t('tiles.credit', { credits: listed(credits, i18n.language) })}</p>;
 }
 
 function ChartTile({

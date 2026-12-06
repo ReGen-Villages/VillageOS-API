@@ -1279,9 +1279,11 @@ export interface SourcesSpecification {
   coverage: string;
   source: string;
   variable: string;
+  licence: string;
   resolvedAt: string;
-  attribution: string;
+  name: string;
   propertyName: string;
+  credit: string;
 }
 
 export interface DashboardDescriptor {
