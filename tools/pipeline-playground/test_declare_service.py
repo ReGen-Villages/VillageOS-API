@@ -207,17 +207,20 @@ class EmptySeedTests(unittest.TestCase):
                      "decisionPath", "comparesWith", "httpTrigger", "configuration", "operation", "predicate"):
             self.assertEqual(len(bound_in_seed(self.seed, word)), 1, word)
 
-    def test_the_input_node_fills_each_required_in_port_and_the_output_node_takes_every_out_port_and_the_error(self):
+    def test_the_service_node_binds_each_required_in_port_to_the_run_parameter_of_its_name_and_no_input_node_is_drawn(self):
+        [node] = [t for t in things_named(self.seed, "Raster reader") if "operation" in t["Properties"]]
+        self.assertEqual(json.loads(value(node, "parameterBindings") or "{}"), {"raster": "raster"})
+        self.assertEqual(things_named(self.seed, "Input"), [])
+
+    def test_the_output_node_takes_every_out_port_and_the_error(self):
         wires = [t for t in self.seed["Things"] if " to " in t["Name"] and "fromPath" in t["Properties"]]
         self.assertEqual(sorted(t["Name"] for t in wires),
-                         ["Input.raster to Raster reader.raster", "Raster reader.error to Output.error",
-                          "Raster reader.result to Output.result"])
+                         ["Raster reader.error to Output.error", "Raster reader.result to Output.result"])
         [success] = bound_in_seed(self.seed, "success")
         [fail] = bound_in_seed(self.seed, "fail")
         taken = {t["Name"]: [r["Target"] for r in rels_of(self.seed, t["Id"], "takenOn")] for t in wires}
         self.assertEqual(taken["Raster reader.error to Output.error"], [fail])
         self.assertEqual(taken["Raster reader.result to Output.result"], [success])
-        self.assertEqual(taken["Input.raster to Raster reader.raster"], [success])
         [error_port] = bound_in_seed(self.seed, "errorPort")
         [error_wire] = [t for t in wires if t["Name"].startswith("Raster reader.error")]
         self.assertEqual([r["Target"] for r in rels_of(self.seed, error_wire["Id"], "inputConnector")], [error_port])
@@ -315,9 +318,9 @@ class SeedAlreadyDeclaringTheServiceTests(unittest.TestCase):
     def test_the_pipeline_runs_the_seeds_own_connection_and_its_wires_reach_the_seeds_own_ports(self):
         [node] = [t for t in things_named(self.seed, "Raster reader") if "operation" in t["Properties"]]
         self.assertEqual([r["Target"] for r in rels_of(self.seed, node["Id"], "has") if r["Target"] == "v-connection"], ["v-connection"])
+        self.assertEqual(json.loads(value(node, "parameterBindings") or "{}"), {"raster": "raster"})
         wires = {t["Name"]: t for t in self.seed["Things"] if " to " in t["Name"] and "fromPath" in t["Properties"]}
-        into_raster = wires["Input.raster to Raster reader.raster"]
-        self.assertEqual([r["Target"] for r in rels_of(self.seed, into_raster["Id"], "outputConnector")], ["v-port-raster"])
+        self.assertNotIn("Input.raster to Raster reader.raster", wires)
         from_result = wires["Raster reader.result to Output.result"]
         self.assertEqual([r["Target"] for r in rels_of(self.seed, from_result["Id"], "inputConnector")], ["v-port-result"])
 
