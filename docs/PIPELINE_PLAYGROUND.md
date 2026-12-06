@@ -43,16 +43,17 @@ on arrival. On the right are the **outputs** and, under them, the **services**.
     names no connection along notifies".
   - A predicate that names a connection along `notifies` is one relationship row, and the connection it
     names has no row of its own. The orchestrator's resumption and stop-request connections, and a
-    connection an external system is told through, are left off, because no run starts from them.
+    predicate an external system is told through with the connection it names, are left off, because no
+    run starts from them.
   - A state row whose entries go to a service other than the orchestrator names that service in its cell,
     links its drawing, and offers **Handle with the orchestrator**, which rebinds the state's connection
     so entering the state starts the drawing. A state row watched through one connection also offers
     **Call settings**, the settings of that connection's calls.
 - **Roster (left, beside the catalysts)** — the model's pipelines. Click one to open it.
 - **Outputs (right)** — the answer, which places the Output node; the other pipelines, each placing a
-  follow-on node; the external systems told through a connection, each placing a tell node; under
-  *Steps the orchestrator runs*, a wait box and a relate box; and under *Stopping runs*, a stop node. Each
-  is offered only where the model binds its kind.
+  follow-on node; the external systems told through a predicate that names a connection along
+  `notifies`, each placing a tell node; under *Steps the orchestrator runs*, a wait box and a relate box;
+  and under *Stopping runs*, a stop node. Each is offered only where the model binds its kind.
 - **Services (right, beneath)** — each entry is a service that declares at least one port, which you can
   drop as a node. Click one to add it to the canvas.
 - **Wire ports** — drag from a node's output handle (right) to another node's input handle (left). Wires are
@@ -126,7 +127,7 @@ These bind inputs to **run parameters** — the **Params** bar appears above the
 | Pipeline | What it shows |
 |----------|---------------|
 | **Readings Arrive** | A start standing for the kind of message the `Sensor gateway` sends — a batch of readings arriving at a connection — ending at the answer. |
-| **Daily Report** | A tell node, *The office is told*, stands for the `Reporting office`, an external system, and tells it the report; it passes the report on to the Output node, *Reported*. The office is told through `tells Reporting office`, a connection bound to the `Publish` stand-in, which the catalyst rail leaves off because no run starts from it; a run writes a sent message the server delivers to it once. |
+| **Daily Report** | A tell node, *The office is told*, stands for the `Reporting office`, an external system, and tells it the report; it passes the report on to the Output node, *Reported*. The office is told through `tells Reporting office`, a predicate that names the connection `tells Reporting office connection` along `notifies`, bound to the `Publish` stand-in. The catalyst rail leaves both off because no run starts from them; a run relates a sent message to the office along the predicate, and the server delivers it to that connection once. |
 
 ### A drawing that branches
 

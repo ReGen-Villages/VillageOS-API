@@ -1100,10 +1100,10 @@ The **Pipelines** page in the console is the editor.
   service the catalyst is sent to (grey), or *nothing*. A relationship row for a connection used as a
   predicate that names no connection along `notifies` reads *nothing*, with a tooltip saying the
   platform calls nothing for it, and offers no start node. A predicate that names a connection along
-  `notifies` is one relationship row, and that connection has no row of its own. Three connections are
-  left out, because no run starts from them: the orchestrator's resumption connection, which a waiting
-  node run is answered through, its stop-request connection, and a connection an external system is
-  told through. A state row whose entries go to a service other than the orchestrator names that
+  `notifies` is one relationship row, and that connection has no row of its own. The orchestrator's
+  resumption connection, which a waiting node run is answered through, its stop-request connection, and
+  the predicate an external system is told through with the connection it names are left out, because
+  no run starts from them. A state row whose entries go to a service other than the orchestrator names that
   service in its cell, keeps its drawing as the row's link, and offers **Handle with the
   orchestrator**, which rebinds the state's connection. A state row watched through one connection
   also offers **Call settings**, which opens the settings of that connection's calls (chapter 86a).
@@ -1114,7 +1114,7 @@ The **Pipelines** page in the console is the editor.
   the catalysts the **roster** lists the model's pipelines; one opens from it, and the first opens on
   arrival.
 - **The outputs**, in the rail on the right, offer the answer, the other pipelines, the external
-  systems told through a connection, under *Steps the orchestrator runs* a wait box and a relate box,
+  systems told through a predicate that names a connection along `notifies`, under *Steps the orchestrator runs* a wait box and a relate box,
   and under *Stopping runs* a stop. The answer places the **Output node**, where every path ends, and
   the value wired into it becomes the run's published result. A pipeline row places a **follow-on
   node**, a system row a **tell node**, the two steps a **wait node** and a **relate node**, each with
@@ -1196,8 +1196,9 @@ why. A rule that does not compile refuses the run before anything runs. Without 
 carrying into the Output node fails the run.
 
 **Telling, starting and stopping.** A **tell node** stands for an external system and sends it what
-reached the node, as a sent message the server delivers once along the connection the system is told
-through; a system naming no such connection refuses the run. A **follow-on node** stands for a
+reached the node, as a sent message related to the system along the predicate the system is told
+through, which the server delivers once to the connection that predicate names along `notifies`; a
+system told through no predicate that names a connection refuses the run. A **follow-on node** stands for a
 pipeline and starts a run of it, the new run related to this one. A **stop node** takes one Thing or a
 list and a reason, writes a stop request for each, and answers how many it wrote; its own run is never
 stopped by them. Each answers success or fail, passes on what reached it, and carries on towards the

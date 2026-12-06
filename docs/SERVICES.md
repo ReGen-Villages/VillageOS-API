@@ -1659,10 +1659,13 @@ same change to the other.
 
 **A tell node** — of the kind the `pipelineTell` role binds — stands for an external system and sends it
 what reached the node: it writes a Thing under the archetype the `sentMessage` role binds, holding that
-value, held on the run along `has` and related to the system along the connection the system is told
-through (the predicate the `toldThrough` role binds), the message and its relationships as one fragment.
-The broker delivers it once, as it does any relationship written along a connection. A system naming
-no such connection refuses the run. The node answers success or fail, passes on what reached it, and
+value, held on the run along `has` and related to the system along the predicate the system is told
+through (reached along the predicate the `toldThrough` role binds), the message and its relationships as
+one fragment. The broker delivers it once to the connection that predicate names along `notifies`, as it
+does any relationship written along a predicate that names one. Only the told-through predicate's own
+`notifies` is read, not one on a kind it `is`, because the drawing's snapshot reaches the predicate's
+own connection and not a kind's; `PipelineDagBuilder.RelatingOf` reads a relate box's predicate the same
+way. A system told through no predicate that names a connection refuses the run. The node answers success or fail, passes on what reached it, and
 carries on towards the Output node.
 
 *Internals:* `IMyceliumGateway` is the seam between orchestration and HTTP (so `PipelineExecutor` is

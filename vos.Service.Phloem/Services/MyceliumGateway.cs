@@ -63,7 +63,8 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         // Things, and a role missing from the snapshot has to mean the model binds it to nothing. The rules run in
         // order: the `has` walk, then one `is` step for the kind a service or node is, then one `has` step for that
         // kind's ports, which the walk from the pipeline never reaches because includeIsAncestors closes over `is`
-        // only after the traversal.
+        // only after the traversal. The told-through step comes before the notifies step, so a told-through predicate's
+        // connection is read.
         // Only outgoing relationships travel: every edge the drawing is read along runs outward from a Thing in the
         // answer, and without the rule the broker also returns every `is` written to an ancestor such as Connection.
         var selector = new
@@ -79,8 +80,8 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
                 new { predicateRole = PipelineRoles.InputConnector.Id, direction = "outgoing", depth = 1 },
                 new { predicateRole = PipelineRoles.OutputConnector.Id, direction = "outgoing", depth = 1 },
                 new { predicateRole = PipelineRoles.StandsFor.Id, direction = "outgoing", depth = 1 },
-                new { predicateRole = PipelineRoles.NotifiedConnection.Id, direction = "outgoing", depth = 1 },
                 new { predicateRole = PipelineRoles.ToldThrough.Id, direction = "outgoing", depth = 1 },
+                new { predicateRole = PipelineRoles.NotifiedConnection.Id, direction = "outgoing", depth = 1 },
                 new { predicateRole = PipelineRoles.Choice.Id, direction = "outgoing", depth = 1 },
                 new { predicateRole = PipelineRoles.CompletionRange.Id, direction = "outgoing", depth = 1 },
                 new { predicateRole = PipelineRoles.ComparesWith.Id, direction = "outgoing", depth = 1 },
@@ -716,7 +717,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
             (messageId, await ResolveByNameAsync(PlatformPredicates.Is, cancellationToken), messageKind),
             (runId, await ResolveByNameAsync(ModelNames.Has, cancellationToken), messageId),
         ], cancellationToken);
-        await RelateAsync(messageId, telling.ConnectionId, telling.SystemId, cancellationToken);
+        await RelateAsync(messageId, telling.PredicateId, telling.SystemId, cancellationToken);
     }
 
     public async Task<NodeCallResult> CallAsync(string subdomain, JsonElement envelope, CancellationToken cancellationToken)

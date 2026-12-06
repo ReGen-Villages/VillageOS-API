@@ -36,7 +36,7 @@ public class PipelineModelTests
     }
 
     [Fact]
-    public void Build_ATellNode_TellsTheSystemItStandsForThroughTheConnectionItNames_AndCallsNoService()
+    public void Build_ATellNode_TellsTheSystemItStandsForAlongThePredicateThatNamesItsConnection_AndCallsNoService()
     {
         var telling = TestGraphs.TellingPipeline();
 
@@ -44,7 +44,7 @@ public class PipelineModelTests
 
         var tell = dag.Node(telling.Fixture.Get(TestGraphs.TellNode).Id)!;
         tell.Kind.Should().Be(DagNodeKind.Tell);
-        tell.Tells.Should().Be(new Telling(telling.SystemId, "Reporting office", telling.ConnectionId));
+        tell.Tells.Should().Be(new Telling(telling.SystemId, "Reporting office", telling.PredicateId));
         tell.Subdomain.Should().BeEmpty();
         dag.Problems.Should().BeEmpty();
     }
@@ -97,12 +97,12 @@ public class PipelineModelTests
     }
 
     [Fact]
-    public void Build_ATellNodeStandingForASystemThatNamesNoConnection_IsRefusedNamingTheSystem()
+    public void Build_ATellNodeStandingForASystemToldThroughNoPredicateNamingAConnection_IsRefusedNamingTheSystem()
     {
         var telling = TestGraphs.TellingPipeline(namesItsConnection: false);
 
         PipelineDagBuilder.Build(telling.Fixture.Build(), telling.PipelineId).Problems
-            .Should().ContainMatch("*'Reporting office'*names no connection it is told through*");
+            .Should().ContainMatch("*'Reporting office'*is told through no predicate that names a connection*");
     }
 
     [Fact] // A boundary pipeline validates: every wire connects real ports and the graph is acyclic.
@@ -776,7 +776,7 @@ public class PipelineModelTests
         fx.Rel(fx.Get(TestGraphs.TellNode), fx.Get("has"), unfilled);
 
         DagValidator.Validate(PipelineDagBuilder.Build(fx.Build(), telling.PipelineId)).Should()
-            .ContainMatch("*'Reporting office'*names no connection*")
+            .ContainMatch("*'Reporting office'*is told through no predicate that names a connection*")
             .And.ContainMatch($"*'{TestGraphs.TellNode}' needs its port 'context' filled*");
     }
 

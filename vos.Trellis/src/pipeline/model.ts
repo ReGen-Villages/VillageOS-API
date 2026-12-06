@@ -60,7 +60,7 @@ export const ROLE = {
   RequestedBy: 'f0511a24-8925-5ac0-8f8e-971202c1741a',
   // A run a person started again reaches the run it repeats.
   RepeatedRun: '7a0975c1-510c-5585-b39e-31995807083f',
-  // Nodes the orchestrator runs itself, calling no service, and the connection a system is told through.
+  // Nodes the orchestrator runs itself, calling no service, and the predicate a system is told through.
   PipelineTell: '7fed4d74-0cb1-547d-85d8-bbcfc5992667',
   PipelineFollowOn: '0ed6e1fc-cbac-5d4e-b3f0-ef83f4a09e43',
   PipelineStop: 'a5f12016-a3f9-505c-95c7-d211fd84b8f2',
@@ -159,7 +159,7 @@ interface ExternalSystemInformation {
   name: string;
   sends: MessageKindInformation[];
   told: MessageKindInformation[];
-  toldThroughConnectionId?: string;
+  toldThroughPredicateId?: string;
 }
 
 /** A connection as a catalyst: how it is reached, what it calls, and what it starts. */
@@ -514,13 +514,14 @@ export class PipelineModel implements OutsideEditors {
         .sort((a, b) => a.name.localeCompare(b.name));
     return this.thingsOf(ROLE.ExternalSystem)
       .map((system) => {
-        const through = this.firstReachedThatIs(system.Id, ROLE.ToldThrough, ROLE.Connection);
+        const through = this.reachedAlong(system.Id, ROLE.ToldThrough)
+          .find((predicate) => this.firstReachedThatIs(predicate.Id, ROLE.NotifiedConnection, ROLE.Connection));
         return {
           id: system.Id,
           name: system.Name,
           sends: kinds(system.Id, ROLE.Sends),
           told: kinds(system.Id, ROLE.Told),
-          ...(through ? { toldThroughConnectionId: through.Id } : {}),
+          ...(through ? { toldThroughPredicateId: through.Id } : {}),
         };
       })
       .sort((a, b) => a.name.localeCompare(b.name));

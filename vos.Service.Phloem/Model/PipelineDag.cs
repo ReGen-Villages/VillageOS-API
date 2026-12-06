@@ -21,8 +21,8 @@ public sealed record DagPort(Guid Id, string PortName, string Direction, string 
 // service itself.
 public enum DagNodeKind { Service, Input, Output, Tell, FollowOn, Stop, Wait, Relate }
 
-// The external system an end node stands for, and the connection that system is told through.
-public sealed record Telling(Guid SystemId, string SystemName, Guid ConnectionId);
+// The external system an end node stands for, and the predicate a message to it is related along.
+public sealed record Telling(Guid SystemId, string SystemName, Guid PredicateId);
 
 // The pipeline an end node stands for: a run reaching the end starts a run of it with what reached the end.
 public sealed record Starting(Guid PipelineId, string PipelineName);
