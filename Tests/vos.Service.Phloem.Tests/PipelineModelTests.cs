@@ -36,7 +36,7 @@ public class PipelineModelTests
     }
 
     [Fact]
-    public void Build_ATellNode_TellsTheSystemItStandsForThroughTheConnectionItNames_AndCallsNoService()
+    public void Build_ATellNode_TellsTheSystemItStandsForAlongThePredicateThatNamesItsConnection_AndCallsNoService()
     {
         var telling = TestGraphs.TellingPipeline();
 
