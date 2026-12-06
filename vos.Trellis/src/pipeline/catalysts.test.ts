@@ -95,8 +95,8 @@ describe('the rail of catalysts', () => {
     expect(group('relationships').map((each) => each.what)).toEqual(['balances', 'feeds', 'overflows']);
   });
 
-  it('leaves out the orchestrator\'s own connections and the connection a system is told through, which no run starts from', () => {
-    for (const thingId of [id.resumes, id.stops, id.stopsCalled, id.officeLine]) expect(rowFor(thingId)).toBeUndefined();
+  it('leaves out the orchestrator\'s own connections and the predicate a system is told through with its connection, which no run starts from', () => {
+    for (const thingId of [id.resumes, id.stops, id.stopsCalled, id.officeLine, id.officeLineConnection]) expect(rowFor(thingId)).toBeUndefined();
   });
 
   it('orders the states by the kind they judge, then by name', () => {
@@ -184,6 +184,19 @@ describe('the rail of outputs', () => {
       ['stop', ''],
     ]);
     expect(rows.find((row) => row.name === 'Reporting office')?.told).toEqual(['daily digest']);
+  });
+
+  // Phloem reads a drawing through a snapshot that reaches the told-through predicate's own connection, not a kind's.
+  it('offers no system whose told-through predicate names a connection only through a kind it is', () => {
+    const { things, relationships } = catalystFixture();
+    const kind = { Id: 'line kind', Name: 'line kind', Properties: {}, IsArchetype: true };
+    const moved = relationships.map((edge) => edge.SubjectId === id.officeLine && edge.PredicateId === id.notifies
+      ? { ...edge, SubjectId: kind.Id } : edge);
+    const placed = { Id: 'office line is line kind', Name: '', SubjectId: id.officeLine, PredicateId: id.is, TargetId: kind.Id, Properties: {} };
+
+    const rows = outputRail(new PipelineModel([...things, kind], [...moved, placed]), null);
+
+    expect(rows.map((row) => row.name)).not.toContain('Reporting office');
   });
 
   it('offers every pipeline while none is open', () => {

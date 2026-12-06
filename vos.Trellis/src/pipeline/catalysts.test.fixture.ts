@@ -17,6 +17,7 @@ interface CatalystFixture {
     | 'watcher' | 'watchesRunningLow' | 'runningLowBinding' | 'conductor' | 'surplus' | 'drought' | 'storeSurplus'
     | 'dry' | 'watchesDry' | 'resumes' | 'everyHour' | 'readingsWire' | 'takenOn' | 'success' | 'fail'
     | 'offers' | 'comparesWith' | 'daily' | 'rhythm' | 'weekly' | 'tellKind' | 'followOnKind' | 'stopKind' | 'officeLine'
+    | 'officeLineConnection' | 'notifies'
     | 'stops' | 'stopsCalled' | 'balances' | 'balancesCalled' | 'overflows' | 'overflowsCalled' | 'tally',
     string
   >;
@@ -138,10 +139,13 @@ export function catalystFixture({
   const dailyDigest = thing('daily digest');
   relate(dailyDigest, is, kindArchetype);
   relate(reportingOffice, tells, dailyDigest);
-  // Reached by a trigger, as every connection a template declares is, though a system is only told through it.
+  const notifies = thing('alerts', playing(ROLE.NotifiedConnection));
   const officeLine = thing('office line');
-  relate(officeLine, is, connectionArchetype);
-  relate(officeLine, triggeredBy, graph);
+  // Reached by a trigger, as every connection a template declares is, though a system is only told through it.
+  const officeLineConnection = thing('office line called');
+  relate(officeLineConnection, is, connectionArchetype);
+  relate(officeLineConnection, triggeredBy, graph);
+  relate(officeLine, notifies, officeLineConnection);
   relate(reportingOffice, thing('reachedThrough', playing(ROLE.ToldThrough)), officeLine);
 
   const nodeKind = (name: string, roleId: string) => {
@@ -175,7 +179,6 @@ export function catalystFixture({
   const resumes = connection('resumes', graph, conductor, playing(ROLE.RunResumption));
   const stops = connection('stops', graph, conductor, playing(ROLE.RunStopping));
 
-  const notifies = thing('alerts', playing(ROLE.NotifiedConnection));
   const stopsCalled = connection('stops called', graph, conductor);
   relate(stops, notifies, stopsCalled);
   const balancer = service('Balancer');
@@ -263,7 +266,7 @@ export function catalystFixture({
       readingsStart, readingsEnd, refillStart, digestEnd, standsFor, is, has, binds: BINDS_ID,
       watcher, watchesRunningLow, runningLowBinding: bindings.get(watchesRunningLow)!, conductor, surplus, drought, storeSurplus,
       dry, watchesDry, resumes, everyHour, readingsWire, takenOn, success, fail,
-      offers, comparesWith, daily, rhythm, weekly, tellKind, followOnKind, stopKind, officeLine,
+      offers, comparesWith, daily, rhythm, weekly, tellKind, followOnKind, stopKind, officeLine, officeLineConnection, notifies,
       stops, stopsCalled, balances, balancesCalled, overflows, overflowsCalled, tally,
     },
   };
