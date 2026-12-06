@@ -24,6 +24,7 @@ CADENCE = "f3883eaf-4e52-5c0c-887b-1bc696578812"
 SENDS = "ab3334f4-cb8e-5513-94b4-43debdb73acd"
 TOLD = "08104fb0-e74f-511a-9598-62c20da9083c"
 TOLD_THROUGH = "d94c1844-76e6-56fa-ae38-d10405d52826"
+NOTIFIED_CONNECTION = "8ac302e3-3de9-51db-8960-65f33396838e"
 ARRIVES_AT = "79f0afcb-8c66-53dd-8081-43af167fc07a"
 STANDS_FOR = "4277647a-93f8-5860-8717-da2a12673dbf"
 CHOICE = "043b23a9-d2e8-5a8a-b81c-1a56bf0f525a"
@@ -150,6 +151,11 @@ class Model:
         return [self.things[r["Target"]] for r in self.bysubj.get(subj, [])
                 if r["Predicate"] == predicate and r["Target"] in self.things]
 
+    def told_through(self, system_id):
+        """What a tell node standing for the system relates a sent message along, as Phloem's TellingOf
+        reads it, or None when a run could not tell the system."""
+        return next((c for c in self.reached_along(system_id, TOLD_THROUGH) if self.is_of(c["Id"], CONNECTION)), None)
+
     def wires(self, subj):
         out = []
         for held in self.outgoing(subj, "has"):
@@ -270,8 +276,7 @@ def main():
                     may = any(sid in [k["Id"] for k in m.reached_along(s["Id"], SENDS if is_start else TOLD)]
                               for s in m.things.values() if m.is_of(s["Id"], EXTERNAL_SYSTEM))
                 elif m.is_of(sid, EXTERNAL_SYSTEM):
-                    may = bool(m.reached_along(sid, SENDS)) if is_start else any(
-                        m.is_of(c["Id"], CONNECTION) for c in m.reached_along(sid, TOLD_THROUGH))
+                    may = bool(m.reached_along(sid, SENDS)) if is_start else m.told_through(sid) is not None
                 elif m.is_of(sid, PIPELINE):
                     may = True
                 elif m.is_of(sid, CONNECTION) or m.is_of(sid, CADENCE):
