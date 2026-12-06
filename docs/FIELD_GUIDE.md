@@ -3162,8 +3162,8 @@ submit label, and the detail block's labels. Model vocabulary is never looked up
 state names, archetypes, property names, predicate names, row keys, colours, formats, the page
 Thing's own name — so a translation can never corrupt what a binding resolves; and resolved row data
 is model content, shown in the model's own language. The name of an input that would move a figure is the one exception, read
-from the model's own words by language rather than from the page. A term a form offers — a programme category, a
-hazard — states its words in a `wording` property the model carries, read in the reader's language, and
+from the model's own words by language rather than from the page. A term a form or an asked field offers — a programme
+category, a hazard, a predicate offered to travel with the site — states its words in a `wording` property the model carries, read in the reader's language, and
 is still submitted by its name.
 
 ### 94. Tiles, and what a page is sent
@@ -3518,6 +3518,24 @@ psychrometric chart's own units, air temperature in °C across and humidity rati
 rounded to a hundredth. An evaporative outline is drawn over the temperatures and humidity ratios the site
 recorded. An empty outline, `{"type":"Polygon","coordinates":[]}`, means no hour qualified: that cooling
 brings no air in the site's recorded range into the summer zone.
+
+Stomata also relates each month of the study to the WindDirectionSector its wind prevails from. For
+each month in the site's own time, every hour the site holds with both a direction and a speed adds its
+speed times the unit vector of its direction, which is the rule of the yearly
+`prevailingWindFromDegrees`. Every paired hour is read, not only complete years; on a site holding
+exactly ten complete years, as Tributary fetches, both figures read the same hours. The bearing goes to
+its sector by `centreDegrees`, by the rule the wind rose cells use, and a month whose steadiness is
+under `prevailingWindLeastSteadiness` holds no sector. One write per run makes the study's
+MonthlyPrevailingWind Things that are missing, relates each changed sector along `prevailsFrom`, and
+retracts the sector it replaces; a run that changes nothing writes nothing. A read of the model at an
+earlier instant holds the replaced sector only with `retracted=true`. With the limit or the site's
+`utcOffsetSeconds` unknown, no month is written; with the vocabulary missing, a warning names what is
+missing. Either way, the rest of the run goes on.
+
+Stomata stamps `climateWorkedOutAt` with the model instant it read before it read the study's inputs,
+so a correction made during a run is later than the stamp and calls the step again. A model clock
+Stomata cannot read fails the call before anything is read or deposited, as one the orchestrator may
+try again.
 
 Every threshold these read is an assumption on the study, so nothing that reads one holds a number of
 its own. A study that moves its frost threshold recomputes its frost days.

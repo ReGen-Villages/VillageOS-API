@@ -14,7 +14,10 @@ The generator writes the same content to either of two places:
 - **`PipelinePlayground` seed** — a small standalone model (`generate.py --out PipelinePlayground.seed.json`,
   placed in the server's seeds directory). Load this to work with just the pipelines, nothing else.
 - **A site seed** — the generator can also merge the same services and pipelines into a site model
-  (`generate.py --into`), so you can build pipelines alongside real building data.
+  (`generate.py --into`), so you can build pipelines alongside real building data. The merge reuses
+  the site model's own vocabulary and adds no `is` that the site's own kinds already reach, so a
+  predicate the site already places under a narrower kind of predicate is not placed under `Predicate`
+  a second time.
 
 Beside the examples, `declare_service.py` declares one service of your own in a seed from its
 `GET /manifest`, with a published pipeline that runs it; the tool's

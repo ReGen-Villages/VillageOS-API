@@ -34,6 +34,7 @@ The .NET services:
 | `EnergyBalance` | Computes solar and other generation against consumption: the share of consumption covered, and whether the site is net-positive. It runs as a pipeline node only, with its inputs supplied on wired ports. |
 | `WaterReserve` | Computes the emergency reserve, days of supply and share of annual consumption. It runs as a pipeline node only, with its inputs supplied on wired ports. |
 | `Transect` | Measures the Parcel on its `subject` input with the area method the model configures, using `BorderArea` from `vos.Service.Shared` as the intake does, and writes `measuredAreaHectares` and `areaMeasuredWith` in one fragment that retracts the parcel's edge to every other method. A pipeline node only. |
+| `Stomata` | Works out the climate of the SiteStudy on its `subject` input from its site's hourly history: each hour's wind rose cell, humidity ratio, design-strategy group, and windows open on the hour's air and on the day's, written through the bulk route, then the study's four comfort and evaporative cooling outlines and each month's prevailing wind sector, with `climateWorkedOutAt` at the model's time. A pipeline node only. |
 | `ModelBridge` | A generic **bridge between the model and a pipeline**, as a node. With node param `mode:"read"` it outputs a Thing's property value; with `mode:"write"` it writes its `value` input onto a Thing's property as a Fact. The Thing and the property are named in the node params (`thingId`, `property`). See [`MODELBRIDGE.md`](MODELBRIDGE.md). |
 | `Phloem` | The pipeline orchestrator (§16). |
 | `Xylem` | Takes a building-model upload, runs the ingest tool and applies the result to the model. |
@@ -291,7 +292,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway
 ### Registration sequence
 
 Registration is for a service started outside Mycelium. Echo, Phloem,
-EnergyBalance, WaterReserve, Transect and ModelBridge register on start. The other
+EnergyBalance, WaterReserve, Transect, Stomata and ModelBridge register on start. The other
 services are launched by Mycelium from the model's declaration and make no
 registration call.
 
@@ -464,7 +465,7 @@ a test can reach it — code inside an entry point cannot be called from a test.
 
 A service that is one pipeline node and nothing else takes all these steps from one call,
 `DagNodeHost.Run(args, serviceName, logFileName, createNode)` in `vos.Service.Shared/DagNode`. That
-call is the whole of ModelBridge's, EnergyBalance's, WaterReserve's and Transect's `Program.cs`. Echo, Delta,
+call is the whole of ModelBridge's, EnergyBalance's, WaterReserve's, Transect's and Stomata's `Program.cs`. Echo, Delta,
 Tributary, Forage, Metabolism, Phloem and Xylem map a `/health` of their own, and Echo and Phloem
 make their own registration call on start; a new service uses the shared calls.
 
@@ -1141,9 +1142,11 @@ covered there.
 
 A handler usually reacts to model changes (via subscriptions, §5.1) and writes results back.
 `MyceliumClientBase` ships a helper for each of the three write kinds, so every microservice's
-`MyceliumClient` inherits them — no per-service plumbing. Each validates its outbound payload against
-an embedded contract schema (§9) before the call and surfaces failures as an `HttpRequestException`
-carrying the `StatusCode`.
+`MyceliumClient` inherits them — no per-service plumbing. Each that sends a body validates it against
+an embedded contract schema (§9) before the call. The first four surface failures as an
+`HttpRequestException` carrying the `StatusCode`; the last two answer with a `BrokerAnswer` instead:
+whether the broker accepted the request, the broker's words, whether the request can be tried again
+(a status of 500 or more, or the broker not reached), and the broker's `Retry-After`.
 
 | Helper | Write kind | Route | Returns |
 |---|---|---|---|
@@ -1151,6 +1154,8 @@ carrying the `StatusCode`.
 | `RecordObservationAsync(thingId, property, value, observedAt?)` | **Observation** (single) | `POST …/properties/{p}/observations` → 202 | — |
 | `RecordObservationsAsync(thingId, samples)` | **Observation** (batch) | `POST …/{id}/observations` → 202 | accepted count |
 | `DepositSedimentAsync(readings)` | **Sediment** — bulk historical, straight to sealed Sapwood | `POST /api/sediment` → 202 | `SedimentDepositResult` |
+| `DepositReadingsAsync(subjectId, readings)` | **Sediment**, for a service writing a long history: split into requests of at most 50,000 readings, each checked against `sediment-deposit-request` | `POST /api/sediment` → 202 per request | `BrokerAnswer` |
+| `ReportHistoryChangedAsync(thingId)` | Asks the platform to judge a Thing's history again after a deposit | `POST /api/things/{id}/history/changed` | `BrokerAnswer` |
 
 ```csharp
 long seq = await mycelium.SetFactAsync(thingId, "status", "active");
@@ -1541,7 +1546,8 @@ binds; the run itself keeps `parameters` as given and writes `finishedUtc` when 
 **The broker retires finished runs.** The orchestrator reads no finished run and deletes none. The run
 kind's template declares, along the predicate the `retiringState` role binds, the state a run must be
 in and for how many seconds of model time; the shared site template retires a run 30 model days after
-it succeeded or was cancelled, and 90 after it failed or was refused. The broker then retracts the run
+it succeeded, was cancelled or was rehearsed, and 90 after it failed, was refused or could not be
+rehearsed. The broker then retracts the run
 with its node runs and their attempts, which it holds along `has`. A stop request the run's maker wrote
 goes with it too; one a person wrote stays, with its reason, and only the relationship to it goes. A
 run still queued, running, waiting or trying is in neither state and stays, and so does a run that a

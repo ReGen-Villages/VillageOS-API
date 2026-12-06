@@ -17,7 +17,7 @@ none, so an unchanged border makes no call and reads no budget.
 **A line too long to wait in.** Before it joins the line, a step that will call reads the request budgets of the
 licence its heights source is used under, through the `licence` and `holding` roles. It then works out how long its
 calls would take behind those ahead of it: the fetcher starts at most a budget's count of calls in each of its
-windows and 0.2 s, and each call takes at least as long as the last one took. If that would pass the time left of
+windows and its margin, and each call takes at least as long as the last one took. If that would pass the time left of
 `--passedOnRequestLimitSeconds`, less the 2 s the answer needs, the step makes no call and answers at once that it can
 be tried again after the calls ahead are done, for example "The height line is full: 27 calls are ahead of this step's
 9, about 42 s under the heights source's request budgets, past the 24 s left of the time the broker allows, so the

@@ -566,7 +566,8 @@ further country's register is one more registration — data, not code.
 **Place searches and border elevations are asked in the model's order.** The intake service asks the
 registration the role binds first and follows the predicate the `fallsBackTo` role binds from it. A
 search that is refused (one whose provider key is missing, for instance), cannot be reached or finds
-nothing hands the query to the next. Finding nothing in any search is answered as no places; every
+nothing hands the query to the next. A call the provider's request budgets hold back is refused in
+the same way (Tributary answers 429), so it falls back too. Finding nothing in any search is answered as no places; every
 search being unreachable is answered as unavailable. A border answered that no elevation is available
 is logged as a warning that says how many elevation lookups the model declares and how many answered
 without a height, so a model declaring none can be told from providers holding no height.
