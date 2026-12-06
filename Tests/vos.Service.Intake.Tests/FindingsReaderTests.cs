@@ -307,6 +307,7 @@ public class FindingsReaderTests
     private static readonly Guid CoverageRole = Guid.NewGuid();
     private static readonly Guid SourceRole = Guid.NewGuid();
     private static readonly Guid VariableRole = Guid.NewGuid();
+    private static readonly Guid LicenceRole = Guid.NewGuid();
 
     private static string WithSources(string specification)
     {
@@ -316,9 +317,11 @@ public class FindingsReaderTests
             ["coverage"] = CoverageRole.ToString(),
             ["source"] = SourceRole.ToString(),
             ["variable"] = VariableRole.ToString(),
+            ["licence"] = LicenceRole.ToString(),
             ["resolvedAt"] = "resolvedAt",
-            ["attribution"] = "attribution",
+            ["name"] = "wording",
             ["propertyName"] = "propertyName",
+            ["credit"] = "creditLine",
         };
         return page.ToJsonString();
     }
@@ -330,7 +333,7 @@ public class FindingsReaderTests
 
         var selector = FindingsReader.FindingsSelector(ThisSite, WithSources(BrokerSnapshot.PageSpecification));
 
-        selector.Ids.Should().Equal(ThisSite, CoverageRole, SourceRole, VariableRole);
+        selector.Ids.Should().Equal(ThisSite, CoverageRole, SourceRole, VariableRole, LicenceRole);
         selector.Names.Should().Contain(RoleBindings.BindsPredicateName);
         selector.Traverse!.Take(plain.Traverse!.Count).Should().BeEquivalentTo(plain.Traverse, options => options.WithStrictOrdering());
         selector.Traverse!.Skip(plain.Traverse!.Count).Should().BeEquivalentTo(
@@ -338,6 +341,7 @@ public class FindingsReaderTests
                 new TraverseRule { PredicateRole = CoverageRole, Direction = "incoming", Depth = 1 },
                 new TraverseRule { PredicateRole = SourceRole, Direction = "outgoing", Depth = 1 },
                 new TraverseRule { PredicateRole = VariableRole, Direction = "outgoing", Depth = 1 },
+                new TraverseRule { PredicateRole = LicenceRole, Direction = "outgoing", Depth = 1 },
                 RoleBindings.FollowBindings,
             ],
             options => options.WithStrictOrdering());
@@ -347,6 +351,8 @@ public class FindingsReaderTests
             new { Predicate = "", PredicateRole = SourceRole, Direction = "outgoing" }, options => options.ExcludingMissingMembers());
         selector.Relationships.Should().ContainEquivalentOf(
             new { Predicate = "", PredicateRole = VariableRole, Direction = "outgoing" }, options => options.ExcludingMissingMembers());
+        selector.Relationships.Should().ContainEquivalentOf(
+            new { Predicate = "", PredicateRole = LicenceRole, Direction = "outgoing" }, options => options.ExcludingMissingMembers());
         selector.Relationships.Should().ContainEquivalentOf(
             new { Predicate = RoleBindings.BindsPredicateName, Direction = "outgoing" }, options => options.ExcludingMissingMembers());
     }

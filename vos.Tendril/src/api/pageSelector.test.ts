@@ -965,13 +965,16 @@ describe('a page naming where its figures come from', () => {
   const COVERAGE_ROLE = 'bbbbbbbb-0000-4000-8000-000000000001';
   const SOURCE_ROLE = 'bbbbbbbb-0000-4000-8000-000000000002';
   const VARIABLE_ROLE = 'bbbbbbbb-0000-4000-8000-000000000003';
+  const LICENCE_ROLE = 'bbbbbbbb-0000-4000-8000-000000000004';
   const sources = {
     coverage: COVERAGE_ROLE,
     source: SOURCE_ROLE,
     variable: VARIABLE_ROLE,
+    licence: LICENCE_ROLE,
     resolvedAt: 'resolvedAt',
-    attribution: 'attribution',
+    name: 'wording',
     propertyName: 'propertyName',
+    credit: 'creditLine',
   };
   const walking = specificationDrawing({
     type: 'kpi',
@@ -979,15 +982,16 @@ describe('a page naming where its figures come from', () => {
     value: { kind: 'related', via: [{ predicate: 'feeds', direction: 'in' }] },
   });
 
-  it("asks for the subject's coverages, their sources and what those provide, each step by its role, after the walks and before the bindings", () => {
+  it("asks for the subject's coverages, their sources, what those provide and their licences, each step by its role, after the walks and before the bindings", () => {
     const selector = subscriptionForSpecification({ ...walking, sources }, SCOPE_ID);
 
-    expect(selector.ids).toEqual(expect.arrayContaining([COVERAGE_ROLE, SOURCE_ROLE, VARIABLE_ROLE]));
+    expect(selector.ids).toEqual(expect.arrayContaining([COVERAGE_ROLE, SOURCE_ROLE, VARIABLE_ROLE, LICENCE_ROLE]));
     expect(selector.traverse).toEqual([
       { predicate: 'feeds', direction: 'incoming', depth: 1 },
       { predicateRole: COVERAGE_ROLE, direction: 'incoming', depth: 1 },
       { predicateRole: SOURCE_ROLE, direction: 'outgoing', depth: 1 },
       { predicateRole: VARIABLE_ROLE, direction: 'outgoing', depth: 1 },
+      { predicateRole: LICENCE_ROLE, direction: 'outgoing', depth: 1 },
       { predicate: BINDS_PREDICATE_NAME, direction: 'outgoing', depth: 1 },
     ]);
     expect(selector.names).toEqual(['is', 'binds', 'feeds']);

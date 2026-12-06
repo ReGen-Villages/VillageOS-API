@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { VosRelationship, VosThing } from '../types/vos';
 import type { SourcesSpecification, Widget } from '../types/dashboard';
 import { buildModelIndex } from './dashboardApi';
-import { attributionsToCredit, historyPropertiesOf, pageSourcesOf, sourcesWaitedFor } from './pageSources';
+import { creditsFor, historyPropertiesOf, pageSourcesOf, sourcesWaitedFor } from './pageSources';
 
 const thing = (Id: string, Name: string, Properties: Record<string, unknown> = {}): VosThing =>
   ({ Id, Name, Properties }) as unknown as VosThing;
@@ -13,10 +13,15 @@ const sources: SourcesSpecification = {
   coverage: 'coverage-role',
   source: 'source-role',
   variable: 'variable-role',
+  licence: 'licence-role',
   resolvedAt: 'resolvedAt',
-  attribution: 'attribution',
+  name: 'wording',
   propertyName: 'propertyName',
+  credit: 'creditLine',
 };
+
+const OPEN_CREDIT = 'Contains open data';
+const SURVEY_CREDIT = 'Survey office, reproduced with permission';
 
 // The predicates carry words no reader here knows, so only the roles can find them.
 function modelWhere(waitingCoverageResolved: boolean) {
@@ -25,17 +30,21 @@ function modelWhere(waitingCoverageResolved: boolean) {
     thing('coverage-role', 'CoverageRole'),
     thing('source-role', 'SourceRole'),
     thing('variable-role', 'VariableRole'),
+    thing('licence-role', 'LicenceRole'),
     thing('first-step', 'reachesTheSite'),
     thing('second-step', 'isReadFrom'),
     thing('third-step', 'offers'),
+    thing('fourth-step', 'isGrantedUnder'),
     thing('site', 'SITE-1'),
     thing('other-site', 'SITE-2'),
     thing('resolved-coverage', 'Coverage A', { resolvedAt: '2026-12-01T00:00:00Z' }),
     thing('waiting-coverage', 'Coverage B', waitingCoverageResolved ? { resolvedAt: '2026-12-02T00:00:00Z' } : {}),
     thing('other-coverage', 'Coverage C', { resolvedAt: '2026-12-01T00:00:00Z' }),
-    thing('source-a', 'Source A', { attribution: 'Source A, open licence' }),
-    thing('source-b', 'Source B', { attribution: 'Source B, open licence' }),
-    thing('source-c', 'Source C', { attribution: 'Source C, open licence' }),
+    thing('source-a', 'Source A'),
+    thing('source-b', 'Source B', { wording: JSON.stringify({ en: 'Wind readings', de: 'Windmessungen' }) }),
+    thing('source-c', 'Source C'),
+    thing('open-licence', 'Open licence', { creditLine: OPEN_CREDIT }),
+    thing('survey-licence', 'Survey licence', { creditLine: SURVEY_CREDIT }),
     thing('temperature', 'Temperature', { propertyName: 'temperatureCelsius' }),
     thing('rain', 'Rain', { propertyName: 'precipitationMillimetres' }),
     thing('wind', 'Wind', { propertyName: 'windSpeedMetresPerSecond' }),
@@ -44,6 +53,7 @@ function modelWhere(waitingCoverageResolved: boolean) {
     edge('coverage-role', 'binds', 'first-step'),
     edge('source-role', 'binds', 'second-step'),
     edge('variable-role', 'binds', 'third-step'),
+    edge('licence-role', 'binds', 'fourth-step'),
     edge('resolved-coverage', 'first-step', 'site'),
     edge('waiting-coverage', 'first-step', 'site'),
     edge('other-coverage', 'first-step', 'other-site'),
@@ -54,6 +64,10 @@ function modelWhere(waitingCoverageResolved: boolean) {
     edge('source-a', 'third-step', 'rain'),
     edge('source-b', 'third-step', 'wind'),
     edge('source-c', 'third-step', 'temperature'),
+    edge('source-a', 'fourth-step', 'open-licence'),
+    edge('source-a', 'fourth-step', 'survey-licence'),
+    edge('source-b', 'fourth-step', 'open-licence'),
+    edge('source-c', 'fourth-step', 'survey-licence'),
   ];
   return buildModelIndex(things, relationships);
 }
@@ -61,54 +75,68 @@ function modelWhere(waitingCoverageResolved: boolean) {
 const byName = <Row extends { name: string }>(rows: Row[]) => [...rows].sort((left, right) => left.name.localeCompare(right.name));
 
 describe("the rows of a page's sources part", () => {
-  it("answers each coverage of the subject with its source's name and attribution, whether it resolved, and the property names the source provides", () => {
-    const rows = pageSourcesOf(sources, 'site', modelWhere(false));
+  it("answers each coverage of the subject with its source's name, the credit line of each licence it needs, whether it resolved, and the property names the source provides", () => {
+    const rows = pageSourcesOf(sources, 'site', modelWhere(false), 'en');
 
     expect(byName(rows)).toEqual([
-      { name: 'Source A', attribution: 'Source A, open licence', resolved: true, propertyNames: ['temperatureCelsius', 'precipitationMillimetres'] },
-      { name: 'Source B', attribution: 'Source B, open licence', resolved: false, propertyNames: ['windSpeedMetresPerSecond'] },
+      { name: 'Source A', credits: [OPEN_CREDIT, SURVEY_CREDIT], resolved: true, propertyNames: ['temperatureCelsius', 'precipitationMillimetres'] },
+      { name: 'Wind readings', credits: [OPEN_CREDIT], resolved: false, propertyNames: ['windSpeedMetresPerSecond'] },
     ]);
   });
 
+  it("names a source by its words in the page language, the base language's where it has none in that language, and by its name where it has no words", () => {
+    const namesIn = (language: string) => byName(pageSourcesOf(sources, 'site', modelWhere(false), language)).map((row) => row.name);
+
+    expect(namesIn('de')).toEqual(['Source A', 'Windmessungen']);
+    expect(namesIn('de-CH')).toEqual(['Source A', 'Windmessungen']);
+    expect(namesIn('fr')).toEqual(['Source A', 'Wind readings']);
+  });
+
   it('answers nothing for a page with no sources part or no subject', () => {
-    expect(pageSourcesOf(undefined, 'site', modelWhere(false))).toEqual([]);
-    expect(pageSourcesOf(sources, null, modelWhere(false))).toEqual([]);
+    expect(pageSourcesOf(undefined, 'site', modelWhere(false), 'en')).toEqual([]);
+    expect(pageSourcesOf(sources, null, modelWhere(false), 'en')).toEqual([]);
   });
 
   it('answers nothing where a role binds no predicate', () => {
-    expect(pageSourcesOf({ ...sources, coverage: 'a-role-the-model-lacks' }, 'site', modelWhere(false))).toEqual([]);
+    expect(pageSourcesOf({ ...sources, coverage: 'a-role-the-model-lacks' }, 'site', modelWhere(false), 'en')).toEqual([]);
+  });
+
+  it('credits nothing where the licence role binds no predicate', () => {
+    const rows = pageSourcesOf({ ...sources, licence: 'a-role-the-model-lacks' }, 'site', modelWhere(false), 'en');
+
+    expect(rows.map((row) => row.credits)).toEqual([[], []]);
   });
 });
 
 describe('the sources a chart waits for', () => {
   it('names each source that provides one of the properties and whose coverage has not resolved', () => {
-    const rows = pageSourcesOf(sources, 'site', modelWhere(false));
+    const rows = pageSourcesOf(sources, 'site', modelWhere(false), 'en');
 
-    expect(sourcesWaitedFor(rows, ['windSpeedMetresPerSecond', 'temperatureCelsius'])).toEqual(['Source B']);
+    expect(sourcesWaitedFor(rows, ['windSpeedMetresPerSecond', 'temperatureCelsius'])).toEqual(['Wind readings']);
     expect(sourcesWaitedFor(rows, ['temperatureCelsius'])).toEqual([]);
   });
 
   it('names none once every such coverage has resolved', () => {
-    const rows = pageSourcesOf(sources, 'site', modelWhere(true));
+    const rows = pageSourcesOf(sources, 'site', modelWhere(true), 'en');
 
     expect(sourcesWaitedFor(rows, ['windSpeedMetresPerSecond'])).toEqual([]);
   });
 });
 
-describe('the attributions a topic credits', () => {
-  it('lists the attribution of each resolved source that provides one of the properties, each once', () => {
-    const rows = pageSourcesOf(sources, 'site', modelWhere(false));
+describe('the credit lines a topic shows', () => {
+  it('lists the credit line of each licence a resolved source providing one of the properties needs', () => {
+    const rows = pageSourcesOf(sources, 'site', modelWhere(false), 'en');
 
-    expect(attributionsToCredit(rows, ['temperatureCelsius', 'precipitationMillimetres', 'windSpeedMetresPerSecond']))
-      .toEqual(['Source A, open licence']);
-    expect(attributionsToCredit(rows, ['windSpeedMetresPerSecond'])).toEqual([]);
+    expect(creditsFor(rows, ['temperatureCelsius', 'precipitationMillimetres', 'windSpeedMetresPerSecond']))
+      .toEqual([OPEN_CREDIT, SURVEY_CREDIT]);
+    expect(creditsFor(rows, ['windSpeedMetresPerSecond'])).toEqual([]);
   });
 
-  it('credits a source once however many of its coverages resolved', () => {
-    const rows = pageSourcesOf(sources, 'site', modelWhere(false));
-    const twice = [...rows, ...rows];
+  it('credits a licence once however many resolved sources need it', () => {
+    const rows = pageSourcesOf(sources, 'site', modelWhere(true), 'en');
 
-    expect(attributionsToCredit(twice, ['temperatureCelsius'])).toEqual(['Source A, open licence']);
+    expect(creditsFor(rows, ['temperatureCelsius', 'windSpeedMetresPerSecond'])).toEqual([OPEN_CREDIT, SURVEY_CREDIT]);
+    expect(creditsFor([...rows, ...rows], ['windSpeedMetresPerSecond'])).toEqual([OPEN_CREDIT]);
   });
 });
 
