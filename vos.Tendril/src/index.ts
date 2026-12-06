@@ -4,6 +4,7 @@ export * from './api/dashboardApi';
 export * from './api/dashboardWrites';
 export * from './api/modelReads';
 export * from './api/pageSelector';
+export * from './api/pageSources';
 export * from './api/platformRoles';
 export * from './api/propertyNames';
 export * from './api/stateQuery';

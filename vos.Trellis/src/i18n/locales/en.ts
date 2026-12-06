@@ -507,6 +507,8 @@ export const en = {
     waiting: 'Waiting for its figures…',
     failed: 'Could not be read. Press to ask again.',
     askAgain: 'Press to ask again.',
+    waitingFor: 'Waiting for {{sources}}…',
+    credit: 'Data: {{attributions}}',
   },
   map: {
     baseLayer: "Base layer",

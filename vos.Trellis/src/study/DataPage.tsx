@@ -88,6 +88,7 @@ function Drawn({ findings, form }: Loaded) {
         wording={form.wording}
         context={context}
         translate={translate}
+        sources={specification.sources}
         facts={facts === undefined ? undefined : (layout) => <Facts section={facts} context={context} layout={layout} />}
       />
     </div>

@@ -508,6 +508,8 @@ export const fr: PartialResources = {
     waiting: 'En attente de ses chiffres…',
     failed: 'Lecture impossible. Appuyez pour redemander.',
     askAgain: 'Appuyez pour redemander.',
+    waitingFor: 'En attente de {{sources}}…',
+    credit: 'Données : {{attributions}}',
   },
   map: {
     baseLayer: "Fond de carte",

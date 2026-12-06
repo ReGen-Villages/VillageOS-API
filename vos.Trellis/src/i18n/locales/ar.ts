@@ -554,6 +554,8 @@ export const ar: WithArabicPluralForms<Resources> = {
     waiting: "في انتظار الأرقام…",
     failed: "تعذّرت القراءة. اضغط للطلب مجددًا.",
     askAgain: "اضغط للطلب مجددًا.",
+    waitingFor: "بانتظار {{sources}}…",
+    credit: "البيانات: {{attributions}}",
   },
   map: {
     baseLayer: "طبقة الأساس",

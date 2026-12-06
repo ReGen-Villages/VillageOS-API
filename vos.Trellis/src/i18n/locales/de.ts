@@ -508,6 +508,8 @@ export const de: PartialResources = {
     waiting: 'Die Werte werden noch geladen…',
     failed: 'Konnte nicht gelesen werden. Zum erneuten Abrufen drücken.',
     askAgain: 'Zum erneuten Abrufen drücken.',
+    waitingFor: 'Warten auf {{sources}}…',
+    credit: 'Daten: {{attributions}}',
   },
   map: {
     baseLayer: "Basiskarte",

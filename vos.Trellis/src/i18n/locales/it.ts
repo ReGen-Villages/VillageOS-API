@@ -508,6 +508,8 @@ export const it: PartialResources = {
     waiting: 'In attesa dei dati…',
     failed: 'Lettura non riuscita. Premi per richiedere di nuovo.',
     askAgain: 'Premi per richiedere di nuovo.',
+    waitingFor: 'In attesa di {{sources}}…',
+    credit: 'Dati: {{attributions}}',
   },
   map: {
     baseLayer: "Livello base",

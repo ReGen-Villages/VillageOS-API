@@ -508,6 +508,8 @@ export const nl: PartialResources = {
     waiting: 'Wacht op de cijfers…',
     failed: 'Kon niet worden gelezen. Druk om opnieuw te vragen.',
     askAgain: 'Druk om opnieuw te vragen.',
+    waitingFor: 'Wachten op {{sources}}…',
+    credit: 'Gegevens: {{attributions}}',
   },
   map: {
     baseLayer: "Ondergrond",

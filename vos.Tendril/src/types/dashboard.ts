@@ -1271,6 +1271,17 @@ export interface DashboardSpecification {
   /** Marks a page the Design page kept. Like `composed`, it is what lets the console offer to
    *  rename or remove the page and leave a seeded one alone. */
   designed?: true;
+  sources?: SourcesSpecification;
+}
+
+/** Each step is the identifier of the role that binds its predicate, so a model may call the predicate anything. */
+export interface SourcesSpecification {
+  coverage: string;
+  source: string;
+  variable: string;
+  resolvedAt: string;
+  attribution: string;
+  propertyName: string;
 }
 
 export interface DashboardDescriptor {
