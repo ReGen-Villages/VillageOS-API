@@ -35,6 +35,17 @@ describe('tableToCsv', () => {
 
     expect(text.split('\r\n')[1]).toBe('A,');
   });
+
+  it('writes a column naming a wordingKey as its words in the language asked for, then the English words, then its own cell (Test Case 9635)', () => {
+    const worded: TableColumn[] = [{ key: 'name', label: 'Catchment', wordingKey: 'wording' }];
+    const text = tableToCsv(worded, [
+      { name: 'NorthRidge', wording: JSON.stringify({ en: 'North ridge', de: 'Nordkamm' }) },
+      { name: 'SouthRidge', wording: JSON.stringify({ en: 'South ridge' }) },
+      { name: 'EastRidge' },
+    ], 'de');
+
+    expect(text).toBe('Catchment\r\nNordkamm\r\nSouth ridge\r\nEastRidge\r\n');
+  });
 });
 
 describe('csvFileName', () => {
