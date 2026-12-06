@@ -9,6 +9,8 @@ import { PREDICATE_ROLE_ID } from '@tendril-ui/tendril';
 import { PipelineModel, ROLE, judgeConnection, portOf, typesCompatible, wireEnds } from './model';
 import { loadPipeline } from './serialize';
 import { playing, withRoles } from './roles.test.fixture';
+import { outsideEditorLinks } from '../api/outsideEditors';
+import { modelWithOutsideEditors } from '../api/outsideEditors.test.fixture';
 
 // Every archetype here has a name the editor has never seen and says what it is through its role Thing, so a
 // fixture that resolves at all shows that nothing is found by name.
@@ -747,5 +749,18 @@ describe('how often a cadence comes due', () => {
   it('reads no interval where a cadence states none, or one that is not a positive number', () => {
     expect(cadences(['none', {}], ['zero', { Properties: { intervalMinutes: 0 } }], ['word', { Properties: { intervalMinutes: 'often' } }])
       .map((cadence) => cadence.everyMinutes)).toEqual([0, 0, 0]);
+  });
+});
+
+describe('the pages that edit a kind outside the console', () => {
+  it('are read off the pipeline model as off any other', () => {
+    const model = new PipelineModel(...modelWithOutsideEditors(
+      [{ Id: 'a note', Name: 'a note', Properties: { address: '/notes/{id}' } }],
+      [{ Id: 'r', SubjectId: 'Spring', PredicateId: 'tendedIn', TargetId: 'a note', Properties: {} }],
+    ));
+
+    expect(outsideEditorLinks('spring one', model, 'en')).toEqual([
+      { pageId: 'SpringLedger', page: 'Spring ledger', address: '/springs/spring%20one' },
+    ]);
   });
 });

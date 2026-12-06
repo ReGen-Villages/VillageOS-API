@@ -23,7 +23,8 @@ function inspect(nodeId: string, data: PipelineNodeData, handlers: Partial<Param
     offeredByPort={{}} widerList={[nearest, cheapest, site]} onWiden={vi.fn()} nameOf={(id) => names.get(id) ?? id}
     standsForOptions={[]} onSetStandsFor={vi.fn()}
     onSetPorts={vi.fn()} onSetBinding={vi.fn()} onSetChosen={vi.fn()} onSetChoices={vi.fn()} onSetRule={vi.fn()}
-    waitChoices={NO_WAIT_CHOICES} onSetWait={vi.fn()} relateChoices={NO_RELATE_CHOICES} onClose={vi.fn()} {...handlers} />);
+    waitChoices={NO_WAIT_CHOICES} onSetWait={vi.fn()} relateChoices={NO_RELATE_CHOICES} outsideEditorLinksOf={() => []}
+    onClose={vi.fn()} {...handlers} />);
 }
 
 const passing = (prefix: string, portName: string) =>
@@ -102,6 +103,23 @@ describe('NodeInspector', () => {
 
     expect(screen.getByLabelText('Tells')).toHaveValue('site');
     expect(screen.getByRole('option', { name: 'North field' })).toBeInTheDocument();
+  });
+
+  const linkTo = (thingId: string) => [{ pageId: 'FieldLedger', page: 'Field ledger', address: `/fields/${thingId}` }];
+
+  it('links what a node stands for to the page that edits its kind', () => {
+    inspect('tell', { label: 'Tell', kind: 'tell', ports: [], standsForId: 'site' }, { outsideEditorLinksOf: linkTo });
+
+    expect(screen.getByRole('link', { name: 'Open in Field ledger' })).toHaveAttribute('href', '/fields/site');
+  });
+
+  it('links each Thing the node chose to the page that edits its kind, and nothing where it chose none', () => {
+    inspect('decide', decide({ chosen: { 'decide.strategy': 's2' } }), {
+      offeredByPort: { 'decide.strategy': [nearest, cheapest], 'decide.limit': [site] },
+      outsideEditorLinksOf: linkTo,
+    });
+
+    expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/fields/s2']);
   });
 
   it('adds, renames and removes what a tell node passes on as an in port and an out port together', () => {
@@ -214,7 +232,7 @@ describe('NodeInspector', () => {
     const { unmount } = render(<NodeInspector nodeId="decide" data={decide({ choices })} wiredInputs={new Set()}
       offeredByPort={offering.offeredByPort} widerList={[nearest, cheapest, site]} onWiden={onWiden} nameOf={(id) => names.get(id) ?? id}
       standsForOptions={[]} onSetStandsFor={vi.fn()} onSetPorts={vi.fn()} onSetBinding={vi.fn()} onSetChosen={vi.fn()} onSetChoices={vi.fn()} onSetRule={vi.fn()}
-      waitChoices={NO_WAIT_CHOICES} onSetWait={vi.fn()} relateChoices={NO_RELATE_CHOICES} onClose={vi.fn()} />);
+      waitChoices={NO_WAIT_CHOICES} onSetWait={vi.fn()} relateChoices={NO_RELATE_CHOICES} outsideEditorLinksOf={() => []} onClose={vi.fn()} />);
     expect(onWiden).toHaveBeenLastCalledWith(false);
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
 

@@ -5,6 +5,8 @@ import { CopyIdButton, EditModeToggle } from './DetailPanelControls';
 import { EditablePropertyList } from './EditablePropertyList';
 import { thingTakesReadingsOnly, withDeclaredTypes, type EditableProperty } from './editableProperties';
 import { useModelIndex } from '../../hooks/useDashboard';
+import { outsideEditorLinks, outsideEditorsIn } from '../../api/outsideEditors';
+import { OutsideEditorLinks } from '../common/OutsideEditorLinks';
 import { RelationshipList } from './RelationshipList';
 import { RetypeRow } from './RetypeRow';
 import { EditableThingName } from './EditableThingName';
@@ -43,7 +45,7 @@ interface Props {
 }
 
 export function NodeDetailPanel({ thing, relationships, allThings, onClose, onSelectNode, onDeleteProperty, onDeleteThing, onRenamed, statesVersion }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [tab, setTab] = useState<'properties' | 'relationships' | 'ranges' | '3d'>('ranges');
   const [effectiveProperties, setEffectiveProperties] = useState<Record<string, EffectiveProperty> | null>(null);
   const [expandedValue, setExpandedValue] = useState<{ name: string; value: string } | null>(null);
@@ -82,7 +84,8 @@ export function NodeDetailPanel({ thing, relationships, allThings, onClose, onSe
   const [propertiesVersion, setPropertiesVersion] = useState(0);
   const ownProperties = thing.Properties ? Object.entries(thing.Properties) : [];
   const ownPropertyCount = ownProperties.length;
-  const takesReadingsOnly = thingTakesReadingsOnly(thing, useModelIndex());
+  const modelIndex = useModelIndex();
+  const takesReadingsOnly = thingTakesReadingsOnly(thing, modelIndex);
   const props = withDeclaredTypes(ownProperties, effectiveProperties, takesReadingsOnly);
 
   useEffect(() => {
@@ -110,6 +113,7 @@ export function NodeDetailPanel({ thing, relationships, allThings, onClose, onSe
         <div className="min-w-0">
           <EditableThingName thingId={thing.Id} name={thing.Name} onRenamed={onRenamed} />
           <CopyIdButton id={thing.Id} />
+          <OutsideEditorLinks links={outsideEditorLinks(thing.Id, outsideEditorsIn(modelIndex), i18n.language)} />
         </div>
         <div className="flex items-center gap-1">
           {onDeleteThing && <DeleteThingButton onDelete={() => onDeleteThing(thing.Id, thing.Name)} />}

@@ -1,5 +1,6 @@
 import type { VosThing, VosRelationship } from '@tendril-ui/tendril';
 import { NOTIFIED_CONNECTION_ROLE_ID, PREDICATE_ROLE_ID, statedProperties, wordingIn, wordsInLanguage } from '@tendril-ui/tendril';
+import { OUTSIDE_EDITOR_ROLE, type OutsideEditors } from '../api/outsideEditors';
 
 // Reads the graph as Phloem does. `is`, `has`, `of` and `binds` are the platform's own predicates and are
 // matched by name; every other role is a Thing under a fixed identifier that binds what plays it along `binds`,
@@ -249,7 +250,7 @@ export interface ConnectionInformation {
   ports: PortInformation[];
 }
 
-export class PipelineModel {
+export class PipelineModel implements OutsideEditors {
   private readonly things: VosThing[];
   private readonly byId: Map<string, VosThing>;
   // Relationships indexed by subject, so a traversal costs a node's own relationships rather than every relationship in the model.
@@ -611,6 +612,17 @@ export class PipelineModel {
     const result = archetypeId !== undefined && this.isBeneath(thingId, archetypeId, new Set([thingId]));
     this.roleCache.set(key, result);
     return result;
+  }
+
+  kindsOf(thingId: string): string[] {
+    return this.outgoing(thingId, 'is').map((kind) => kind.Id);
+  }
+
+  pagesOf(kindId: string): VosThing[] {
+    const predicateId = this.boundTo(OUTSIDE_EDITOR_ROLE.EditedIn);
+    return (this.bySubject.get(kindId) ?? [])
+      .filter((related) => related.PredicateId === predicateId && this.isOf(related.TargetId, OUTSIDE_EDITOR_ROLE.Page))
+      .flatMap((related) => this.byId.get(related.TargetId) ?? []);
   }
 
   private isBeneath(thingId: string, archetypeId: string, seen: Set<string>): boolean {

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { GRID_COLUMNS, type DashboardSpecification, type Widget } from '@tendril-ui/tendril';
+import { GRID_COLUMNS, unboundSlots, type DashboardSpecification, type Widget } from '@tendril-ui/tendril';
 import { WIDGET_KINDS } from './gridLayout';
-import { emptyWidget, isKeptPage, newPage, nextPlacement, openedForDesign, unboundSlots } from './designSpec';
+import { emptyWidget, isKeptPage, newPage, nextPlacement, openedForDesign } from './designSpec';
 
 const figure = (title: string): Widget => ({ type: 'kpi', title, value: { kind: 'const', value: 1 } });
 
@@ -61,18 +61,6 @@ describe('emptyWidget', () => {
       expect(widget.type).toBe(kind);
       expect(widget.title).toBe('Untitled');
     }
-  });
-});
-
-describe('unboundSlots', () => {
-  it('names the binding slots the contract requires and the widget has not been given', () => {
-    expect(unboundSlots(emptyWidget('kpi', 't'))).toEqual(['value']);
-    expect(unboundSlots(emptyWidget('table', 't'))).toEqual(['rows']);
-    expect(unboundSlots(emptyWidget('leaderboard', 't'))).toEqual(['entities']);
-    expect(unboundSlots(emptyWidget('profileLine', 't'))).toEqual(['profile']);
-    expect(unboundSlots(emptyWidget('raisedSurface', 't'))).toEqual(['surface']);
-    expect(unboundSlots({ type: 'raisedSurface', title: 't', surface: { kind: 'value', property: 'levels' } })).toEqual([]);
-    expect(unboundSlots(figure('bound'))).toEqual([]);
   });
 });
 

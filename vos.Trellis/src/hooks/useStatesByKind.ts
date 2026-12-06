@@ -1,7 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
-import type { ModelIndex } from '@tendril-ui/tendril';
+import { statesOf, type ModelIndex } from '@tendril-ui/tendril';
 import { rangeApi } from '../api/rangeApi';
-import { statesOf } from '../api/modelDeclaration';
 
 /** Read once per kind and kept with the index it was read against. A kind asked about before its answer
  *  arrives reads as deriving nothing, and the asker redraws when the answer comes. */

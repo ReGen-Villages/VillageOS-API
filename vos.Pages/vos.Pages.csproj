@@ -15,6 +15,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\vos.StableIdentifiers\vos.StableIdentifiers.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <EmbeddedResource Include="reader.bundle.js" LogicalName="vos.Pages.reader.bundle.js" />
   </ItemGroup>
 

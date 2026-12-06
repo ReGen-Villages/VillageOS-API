@@ -10,7 +10,11 @@ internal static class HandMadePages
     private const string PageRoleId = "a18768bc-b4e7-513c-864f-842d674c1858";
     private const string PredicateRoleId = "86743302-6588-5a93-b6a5-0dde78b092c1";
 
-    public static string Selection(params (string Id, string Name, string Description)[] pages)
+    public static string Selection(params (string Id, string Name, string Description)[] pages) => Selected(bindsThePageRole: true, pages);
+
+    public static string SelectionBindingNoKindToThePageRole() => Selected(bindsThePageRole: false, []);
+
+    private static string Selected(bool bindsThePageRole, (string Id, string Name, string Description)[] pages)
     {
         JsonObject Thing(string id, string name, bool isKind = false, JsonObject? properties = null) => new()
         {
@@ -33,8 +37,9 @@ internal static class HandMadePages
             Thing(roleKind, "Role", isKind: true), Thing(predicateKind, "Predicate", isKind: true), Thing(pageKind, "Page", isKind: true));
         var relationships = new JsonArray(
             Relates(1, PageRoleId, isId, roleKind), Relates(2, PredicateRoleId, isId, roleKind),
-            Relates(3, PageRoleId, bindsId, pageKind), Relates(4, PredicateRoleId, bindsId, predicateKind),
+            Relates(4, PredicateRoleId, bindsId, predicateKind),
             Relates(5, isId, isId, predicateKind), Relates(6, bindsId, isId, predicateKind));
+        if (bindsThePageRole) relationships.Add(Relates(3, PageRoleId, bindsId, pageKind));
         foreach (var (id, name, description) in pages)
         {
             things.Add(Thing(id, name, properties: new JsonObject { ["specification"] = new JsonObject { ["typeInfo"] = "vos.String", ["value"] = description } }));

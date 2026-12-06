@@ -101,16 +101,9 @@ namespace vos.Taproot
             var thingIdStr = result.Id.ToString();
             var thingDisplay = _options.FormatIdentifier(thingName ?? "Unknown", result.Id);
 
-            var allRelationships = await _mycelium.GetAllRelationshipsAsync();
-
-            if (allRelationships.ValueKind != JsonValueKind.Array)
-            {
-                _writer.WriteLine($"No relationships found for thing '{thingDisplay}'");
-                return;
-            }
-
-            var nameMap = await _resolver.GetGuidToNameMapAsync();
-            var (asSubject, asTarget) = PartitionRelationships(allRelationships, thingIdStr);
+            var held = await ThingRelationships.OfAsync(_mycelium, result.Id);
+            var nameMap = held.Names.ToDictionary(named => named.Key.ToString(), named => named.Value);
+            var (asSubject, asTarget) = PartitionRelationships(held.Relationships.Select(each => each.AsAnswered), thingIdStr);
 
             if (asSubject.Count == 0 && asTarget.Count == 0)
             {
@@ -124,12 +117,12 @@ namespace vos.Taproot
         }
 
         private static (List<JsonElement> AsSubject, List<JsonElement> AsTarget) PartitionRelationships(
-            JsonElement allRelationships, string thingIdStr)
+            IEnumerable<JsonElement> relationshipsOfTheThing, string thingIdStr)
         {
             var asSubject = new List<JsonElement>();
             var asTarget = new List<JsonElement>();
 
-            foreach (var rel in allRelationships.EnumerateArray())
+            foreach (var rel in relationshipsOfTheThing)
             {
                 var subjectId = rel.TryGetProperty("SubjectId", out var subProp) ? subProp.GetString() : null;
                 var targetId = rel.TryGetProperty("TargetId", out var tarProp) ? tarProp.GetString() : null;
@@ -164,8 +157,7 @@ namespace vos.Taproot
             string thingName, string thingIdStr, bool isSubject)
         {
             var id = rel.GetProperty("Id").GetString();
-            var predicateId = rel.TryGetProperty("PredicateId", out var pp) ? pp.GetString() : null;
-            var predicate = ResolveName(predicateId, nameMap);
+            var predicate = ResolveName(rel.GetProperty("PredicateId").GetString()!, nameMap);
 
             var (subjectDisplay, targetDisplay) = isSubject
                 ? GetDisplaysForSubjectRole(rel, nameMap, thingName, thingIdStr)
@@ -187,11 +179,10 @@ namespace vos.Taproot
             JsonElement rel, Dictionary<string, string> nameMap,
             string thingName, string thingIdStr)
         {
-            var targetId = rel.TryGetProperty("TargetId", out var tp) ? tp.GetString() : "unknown";
-            var targetName = ResolveName(targetId, nameMap);
+            var targetId = rel.GetProperty("TargetId").GetString()!;
             return (
                 _options.FormatIdentifier(thingName, thingIdStr),
-                _options.FormatIdentifier(targetName, targetId ?? "unknown")
+                _options.FormatIdentifier(ResolveName(targetId, nameMap), targetId)
             );
         }
 
@@ -199,20 +190,15 @@ namespace vos.Taproot
             JsonElement rel, Dictionary<string, string> nameMap,
             string thingName, string thingIdStr)
         {
-            var subjectId = rel.TryGetProperty("SubjectId", out var sp) ? sp.GetString() : "unknown";
-            var subjectName = ResolveName(subjectId, nameMap);
+            var subjectId = rel.GetProperty("SubjectId").GetString()!;
             return (
-                _options.FormatIdentifier(subjectName, subjectId ?? "unknown"),
+                _options.FormatIdentifier(ResolveName(subjectId, nameMap), subjectId),
                 _options.FormatIdentifier(thingName, thingIdStr)
             );
         }
 
-        private static string ResolveName(string? id, Dictionary<string, string> nameMap)
-        {
-            if (id == null)
-                return "unknown";
-            return nameMap.TryGetValue(id.ToLowerInvariant(), out var name) ? name : id;
-        }
+        private static string ResolveName(string id, Dictionary<string, string> nameMap) =>
+            nameMap.TryGetValue(id.ToLowerInvariant(), out var name) ? name : id;
 
         private void ShowUsage()
         {

@@ -14,6 +14,11 @@ public class ARowsChoicesAndAPressTests
     private const string Left = "2ab3fd24-8196-5c5e-8007-7883d6bc293f";
     private const string FlowTest = "listed:1";
     private const string RecordAsReviewed = "listed:2";
+    private const string TapForTheReservoir = "listed:0";
+    private const string Tapped = "bd8e352e-5658-547f-97b0-390dc939bf7f";
+    private const string OldSpring = "f2a57e59-064c-5215-a563-f00dc8b91d19";
+    private const string ReportASpring = "Report a spring";
+    private const int MostRows = 50;
     private static readonly CancellationToken s_none = CancellationToken.None;
 
     [Fact]
@@ -35,8 +40,269 @@ public class ARowsChoicesAndAPressTests
                 [RecordAsReviewed] = "Record as reviewed",
             },
             choices);
-        Assert.Equal(ColdSpring, offered.GetProperty("row").GetProperty("id").GetString());
-        Assert.Equal("Cold spring", offered.GetProperty("row").GetProperty("name").GetString());
+        var row = Assert.Single(offered.GetProperty("rows").EnumerateArray());
+        Assert.Equal(ColdSpring, row.GetProperty("id").GetString());
+        Assert.Equal("Cold spring", row.GetProperty("name").GetString());
+    }
+
+    [Fact]
+    public async Task A_listed_choice_in_the_place_of_a_Thing_the_model_offers_stands_for_that_Thing_and_relates_the_row_to_it()
+    {
+        using var reader = new PageReader();
+
+        var tap = ChoiceKeyed(await OfferedOnColdSpringAsync(reader, English), TapForTheReservoir);
+        var composed = await ComposedOnColdSpringAsync(reader, TapForTheReservoir, "{}");
+
+        Assert.Equal(Tapped, tap.GetProperty("standsFor").GetProperty("id").GetString());
+        Assert.Equal(
+            JsonSerializer.Serialize(new object[]
+            {
+                new { write = "relate", predicate = "decidedAs", subjectId = ColdSpring, predicateId = DecidedAs, targetId = Tapped },
+                new { write = "stamp", thingId = ColdSpring, property = "decidedAt" },
+            }),
+            composed.GetProperty("writes").GetRawText());
+    }
+
+    [Fact]
+    public async Task A_page_lists_each_action_list_with_its_waiting_rows_and_each_choice_with_where_it_writes()
+    {
+        using var reader = new PageReader();
+
+        var listed = await ListedOnTheCatchmentsPageAsync(reader);
+
+        var springs = Assert.Single(listed.GetProperty("actionLists").EnumerateArray());
+        Assert.Equal(Springs, springs.GetProperty("widget").GetString());
+        Assert.Equal(["Cold spring", "Fern spring", "Rock spring"], springs.GetProperty("rows").EnumerateArray().Select(row => row.GetProperty("name").GetString()));
+        Assert.Equal(0, springs.GetProperty("rowsNotShown").GetInt32());
+        Assert.Equal(
+            JsonSerializer.Serialize(new object[]
+            {
+                new { write = "relate", predicate = "decidedAs", to = new { id = Capped, name = "capped" } },
+                new { write = "stamp", property = "decidedAt" },
+            }),
+            ChoiceKeyed(springs, Capped).GetProperty("writes").GetRawText());
+        Assert.Equal(
+            JsonSerializer.Serialize(new object[] { new { write = "post", via = "echo" }, new { write = "stamp", property = "decidedAt" } }),
+            ChoiceKeyed(springs, FlowTest).GetProperty("writes").GetRawText());
+    }
+
+    [Fact]
+    public async Task What_each_choice_is_listed_as_writing_is_what_a_press_on_it_composes()
+    {
+        using var reader = new PageReader();
+        var springs = (await ListedOnTheCatchmentsPageAsync(reader)).GetProperty("actionLists")[0];
+
+        foreach (var choice in springs.GetProperty("choices").EnumerateArray())
+        {
+            var key = choice.GetProperty("key").GetString()!;
+            var answers = key == FlowTest ? """{"days": "3", "reservoir": "North pond"}""" : "{}";
+            var composed = (await ComposedOnColdSpringAsync(reader, key, answers)).GetProperty("writes").EnumerateArray().Select(write => write.GetProperty("write").GetString() switch
+            {
+                "post" => $"post {write.GetProperty("via").GetString()}",
+                "relate" => $"relate {write.GetProperty("predicate").GetString()} {write.GetProperty("targetId").GetString()}",
+                _ => $"stamp {write.GetProperty("property").GetString()}",
+            });
+            var listed = choice.GetProperty("writes").EnumerateArray().Select(write => write.GetProperty("write").GetString() switch
+            {
+                "post" => $"post {write.GetProperty("via").GetString()}",
+                "relate" => $"relate {write.GetProperty("predicate").GetString()} {write.GetProperty("to").GetProperty("id").GetString()}",
+                _ => $"stamp {write.GetProperty("property").GetString()}",
+            });
+
+            Assert.Equal(composed, listed);
+        }
+        Assert.Equal(5, springs.GetProperty("choices").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task With_no_row_named_a_choice_that_asks_for_itself_says_its_Things_are_read_for_a_row_and_gives_none()
+    {
+        using var reader = new PageReader();
+
+        var springs = (await ListedOnTheCatchmentsPageAsync(reader)).GetProperty("actionLists")[0];
+
+        var reservoir = ChoiceKeyed(springs, FlowTest).GetProperty("asks")[1];
+        Assert.False(reservoir.TryGetProperty("from", out _));
+        Assert.True(reservoir.GetProperty("fromReadForARow").GetBoolean());
+    }
+
+    [Fact]
+    public async Task A_page_lists_each_form_with_its_fields_the_Things_a_field_is_chosen_from_and_where_it_posts()
+    {
+        using var reader = new PageReader();
+
+        var form = Assert.Single((await ListedOnTheCatchmentsPageAsync(reader)).GetProperty("forms").EnumerateArray());
+
+        Assert.Equal(ReportASpring, form.GetProperty("widget").GetString());
+        Assert.Equal("Send the report", form.GetProperty("label").GetString());
+        var fields = form.GetProperty("asks").EnumerateArray().ToList();
+        Assert.Equal(["name", "flowM3PerDay", "catchment", "seenAt"], fields.Select(field => field.GetProperty("key").GetString()));
+        Assert.Equal(["text", "number", "choice", "datetime"], fields.Select(field => field.GetProperty("kind").GetString()));
+        Assert.True(fields[3].GetProperty("optional").GetBoolean());
+        Assert.Contains("Upper terrace", fields[2].GetProperty("from").EnumerateArray().Select(catchment => catchment.GetProperty("name").GetString()));
+        Assert.Equal(JsonSerializer.Serialize(new object[] { new { write = "post", via = "echo" } }), form.GetProperty("writes").GetRawText());
+        Assert.True(form.GetProperty("pressable").GetBoolean());
+    }
+
+    [Fact]
+    public async Task A_page_shows_as_many_rows_of_an_action_list_as_asked_and_says_how_many_more_wait()
+    {
+        using var reader = new PageReader();
+
+        var springs = JsonDocument.Parse(await reader.ListActionsAsync(CatchmentsPage, null, null, null, 2, English, RecordedModel.OfTheCatchmentsSeed(), s_none))
+            .RootElement.GetProperty("actionLists")[0];
+
+        Assert.Equal(["Cold spring", "Fern spring"], springs.GetProperty("rows").EnumerateArray().Select(row => row.GetProperty("name").GetString()));
+        Assert.Equal(1, springs.GetProperty("rowsNotShown").GetInt32());
+    }
+
+    [Fact]
+    public async Task A_page_with_no_action_list_and_no_form_says_so_in_words()
+    {
+        using var reader = new PageReader();
+
+        var listed = JsonDocument.Parse(await reader.ListActionsAsync(
+            HandBuiltModel.ReservoirCapacitiesPageId, null, null, null, MostRows, English, new ReadsAnsweredFromMemory(), s_none)).RootElement;
+
+        Assert.Empty(listed.GetProperty("actionLists").EnumerateArray());
+        Assert.Empty(listed.GetProperty("forms").EnumerateArray());
+        Assert.Equal("This page holds no action list and no form, so there is nothing on it to press.", listed.GetProperty("nothingToPress").GetString());
+    }
+
+    [Fact]
+    public async Task A_page_asked_for_one_form_by_its_title_lists_that_form_alone()
+    {
+        using var reader = new PageReader();
+
+        var listed = JsonDocument.Parse(await reader.ListActionsAsync(
+            CatchmentsPage, ReportASpring, null, null, MostRows, English, RecordedModel.OfTheCatchmentsSeed(), s_none)).RootElement;
+
+        Assert.Empty(listed.GetProperty("actionLists").EnumerateArray());
+        Assert.Equal(ReportASpring, Assert.Single(listed.GetProperty("forms").EnumerateArray()).GetProperty("widget").GetString());
+    }
+
+    [Fact]
+    public async Task An_action_list_that_cannot_be_read_is_listed_as_unreadable_beside_the_form_that_can()
+    {
+        using var reader = new PageReader();
+        var stateReadsFail = new ReadsAnsweredFromMemory { EachReadWaitsFor = Task.FromException(new HttpRequestException("The states cannot be read")) };
+
+        var listed = JsonDocument.Parse(await reader.ListActionsAsync(
+            HandBuiltModel.ReservoirsToDrainPageId, null, null, null, MostRows, English, stateReadsFail, s_none)).RootElement;
+
+        var unreadable = Assert.Single(listed.GetProperty("actionLists").EnumerateArray());
+        Assert.Equal(HandBuiltModel.DrainWidget, unreadable.GetProperty("widget").GetString());
+        Assert.Contains("The states cannot be read", unreadable.GetProperty("unreadable").GetString());
+        var form = Assert.Single(listed.GetProperty("forms").EnumerateArray());
+        Assert.Equal(HandBuiltModel.GateCodeForm, form.GetProperty("widget").GetString());
+        Assert.True(form.TryGetProperty("asks", out _));
+    }
+
+    [Fact]
+    public async Task A_press_on_a_widget_that_is_neither_an_action_list_nor_a_form_is_refused_with_its_title()
+    {
+        using var reader = new PageReader();
+
+        var refused = await Assert.ThrowsAsync<PageNotReadException>(() => reader.ComposePressAsync(
+            CatchmentsPage, "Every catchment", null, ColdSpring, Capped, "{}", English, RecordedModel.OfTheCatchmentsSeed(), s_none));
+
+        Assert.Equal("Only an action list or a form is pressed, and this widget is neither: \"Every catchment\"", refused.Message);
+    }
+
+    [Fact]
+    public async Task A_row_named_without_its_widget_is_refused()
+    {
+        using var reader = new PageReader();
+
+        var refused = await Assert.ThrowsAsync<PageNotReadException>(() =>
+            reader.ListActionsAsync(CatchmentsPage, null, null, ColdSpring, MostRows, English, RecordedModel.OfTheCatchmentsSeed(), s_none));
+
+        Assert.Equal("A row is named with the action widget that lists it.", refused.Message);
+    }
+
+    [Theory]
+    [InlineData("Old spring")]
+    [InlineData(OldSpring)]
+    public async Task A_row_already_decided_is_refused_saying_what_was_decided(string row)
+    {
+        using var reader = new PageReader();
+
+        var refused = await Assert.ThrowsAsync<PageNotReadException>(() => reader.ComposePressAsync(
+            CatchmentsPage, Springs, null, row, Capped, "{}", English, RecordedModel.OfTheCatchmentsSeed(), s_none));
+
+        Assert.Equal($"The row \"Old spring\" was already decided: \"capped\". It was asked as: {JsonSerializer.Serialize(row)}", refused.Message);
+    }
+
+    [Fact]
+    public async Task A_forms_press_posts_the_body_of_the_shared_case_to_the_route_the_form_names()
+    {
+        using var reader = new PageReader();
+        var shared = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Shared", "aFormsPress.case.json"))).RootElement;
+
+        var composed = await ComposedOnTheFormAsync(reader, shared.GetProperty("answers").GetRawText());
+
+        Assert.Equal(
+            JsonSerializer.Serialize(new object[] { new { write = "post", via = "echo", body = shared.GetProperty("posted") } }),
+            composed.GetProperty("writes").GetRawText());
+        Assert.Equal(ReportASpring, composed.GetProperty("widget").GetString());
+        Assert.False(composed.TryGetProperty("row", out _));
+    }
+
+    [Theory]
+    [InlineData("""{"flowM3PerDay": "4", "catchment": "Upper terrace"}""", "\"name\"")]
+    [InlineData("""{"name": "Moss spring", "flowM3PerDay": "4", "catchment": "Upper terrace", "depth": "2"}""", "\"depth\"")]
+    [InlineData("""{"name": "Moss spring", "flowM3PerDay": "4", "catchment": "A catchment the model does not hold"}""", "\"A catchment the model does not hold\"")]
+    public async Task A_forms_press_is_refused_an_answer_missing_one_not_asked_for_or_one_its_field_does_not_offer(string answers, string named)
+    {
+        using var reader = new PageReader();
+
+        var refused = await Assert.ThrowsAsync<PageNotReadException>(() => ComposedOnTheFormAsync(reader, answers));
+
+        Assert.Contains(named, refused.Message);
+    }
+
+    [Fact]
+    public async Task A_form_that_asks_a_secret_is_listed_as_not_pressable_and_a_press_on_it_never_reads_the_answers()
+    {
+        using var reader = new PageReader();
+        var model = new ReadsAnsweredFromMemory();
+
+        var listed = JsonDocument.Parse(await reader.ListActionsAsync(
+            HandBuiltModel.ReservoirsToDrainPageId, null, null, null, MostRows, English, model, s_none)).RootElement;
+        var refused = await Assert.ThrowsAsync<PageNotReadException>(() => reader.ComposePressAsync(
+            HandBuiltModel.ReservoirsToDrainPageId, HandBuiltModel.GateCodeForm, null, null, null, """{"gateCode": "4711-secret"}""", English, model, s_none));
+
+        var form = Assert.Single(listed.GetProperty("forms").EnumerateArray());
+        Assert.False(form.GetProperty("pressable").GetBoolean());
+        Assert.Contains("secret", form.GetProperty("notPressable").GetString());
+        Assert.DoesNotContain("4711-secret", refused.Message);
+        Assert.Contains("secret", refused.Message);
+    }
+
+    [Theory]
+    [InlineData(ColdSpring, null, "A press on a form names no row and no choice.")]
+    [InlineData(null, "listed:0", "A press on a form names no row and no choice.")]
+    public async Task A_forms_press_that_names_a_row_or_a_choice_is_refused(string? row, string? choice, string words)
+    {
+        using var reader = new PageReader();
+
+        var refused = await Assert.ThrowsAsync<PageNotReadException>(() => reader.ComposePressAsync(
+            CatchmentsPage, ReportASpring, null, row, choice, "{}", English, RecordedModel.OfTheCatchmentsSeed(), s_none));
+
+        Assert.Equal(words, refused.Message);
+    }
+
+    [Theory]
+    [InlineData(null, Capped)]
+    [InlineData(ColdSpring, null)]
+    public async Task A_press_on_an_action_list_that_names_no_row_or_no_choice_is_refused(string? row, string? choice)
+    {
+        using var reader = new PageReader();
+
+        var refused = await Assert.ThrowsAsync<PageNotReadException>(() => reader.ComposePressAsync(
+            CatchmentsPage, Springs, null, row, choice, "{}", English, RecordedModel.OfTheCatchmentsSeed(), s_none));
+
+        Assert.Equal("A press on an action list names the row and the choice.", refused.Message);
     }
 
     [Fact]
@@ -76,9 +342,9 @@ public class ARowsChoicesAndAPressTests
         using var reader = new PageReader();
         var model = RecordedModel.OfTheCatchmentsSeed();
 
-        var byName = await reader.OfferedChoicesAsync(CatchmentsPage, Springs, null, "Cold spring", English, model, s_none);
+        var byName = await reader.ListActionsAsync(CatchmentsPage, Springs, null, "Cold spring", MostRows, English, model, s_none);
 
-        Assert.Equal(JsonDocument.Parse(await reader.OfferedChoicesAsync(CatchmentsPage, Springs, null, ColdSpring, English, model, s_none)).RootElement.ToString(),
+        Assert.Equal(JsonDocument.Parse(await reader.ListActionsAsync(CatchmentsPage, Springs, null, ColdSpring, MostRows, English, model, s_none)).RootElement.ToString(),
             JsonDocument.Parse(byName).RootElement.ToString());
     }
 
@@ -91,7 +357,7 @@ public class ARowsChoicesAndAPressTests
         using var reader = new PageReader();
 
         var refused = await Assert.ThrowsAsync<PageNotReadException>(() =>
-            reader.OfferedChoicesAsync(CatchmentsPage, Springs, null, row, English, RecordedModel.OfTheCatchmentsSeed(), s_none));
+            reader.ListActionsAsync(CatchmentsPage, Springs, null, row, MostRows, English, RecordedModel.OfTheCatchmentsSeed(), s_none));
 
         Assert.EndsWith(JsonSerializer.Serialize(row), refused.Message);
     }
@@ -104,7 +370,7 @@ public class ARowsChoicesAndAPressTests
         using var reader = new PageReader();
 
         var refused = await Assert.ThrowsAsync<PageNotReadException>(() =>
-            reader.OfferedChoicesAsync(CatchmentsPage, widget, null, ColdSpring, English, RecordedModel.OfTheCatchmentsSeed(), s_none));
+            reader.ListActionsAsync(CatchmentsPage, widget, null, ColdSpring, MostRows, English, RecordedModel.OfTheCatchmentsSeed(), s_none));
 
         Assert.EndsWith(JsonSerializer.Serialize(widget), refused.Message);
     }
@@ -182,8 +448,7 @@ public class ARowsChoicesAndAPressTests
         using var reader = new PageReader();
         var model = new ReadsAnsweredFromMemory();
 
-        var offered = JsonDocument.Parse(await reader.OfferedChoicesAsync(
-            HandBuiltModel.ReservoirLevelsPageId, HandBuiltModel.GateWidget, null, HandBuiltModel.AsenReservoirId, English, model, s_none)).RootElement;
+        var offered = await OfferedOnARowAsync(reader, HandBuiltModel.ReservoirLevelsPageId, HandBuiltModel.GateWidget, HandBuiltModel.AsenReservoirId, English, model);
         var refused = await Assert.ThrowsAsync<PageNotReadException>(() => reader.ComposePressAsync(
             HandBuiltModel.ReservoirLevelsPageId, HandBuiltModel.GateWidget, null, HandBuiltModel.AsenReservoirId, "listed:0",
             """{"gateCode": "4711-secret"}""", English, model, s_none));
@@ -201,8 +466,7 @@ public class ARowsChoicesAndAPressTests
         using var reader = new PageReader();
         var model = new ReadsAnsweredFromMemory();
 
-        var offered = JsonDocument.Parse(await reader.OfferedChoicesAsync(
-            HandBuiltModel.ReservoirsToDrainPageId, HandBuiltModel.DrainWidget, null, HandBuiltModel.AsenReservoirId, English, model, s_none)).RootElement;
+        var offered = await OfferedOnARowAsync(reader, HandBuiltModel.ReservoirsToDrainPageId, HandBuiltModel.DrainWidget, HandBuiltModel.AsenReservoirId, English, model);
 
         Assert.Equal(3, offered.GetProperty("choices").GetArrayLength());
         Assert.All(offered.GetProperty("choices").EnumerateArray(), choice => Assert.Equal("into", Assert.Single(choice.GetProperty("asks").EnumerateArray()).GetProperty("key").GetString()));
@@ -245,8 +509,22 @@ public class ARowsChoicesAndAPressTests
         Assert.Equal(PageRoles.Page, reader.PageRoleTheReaderUses());
     }
 
-    private static async Task<JsonElement> OfferedOnColdSpringAsync(PageReader reader, string language) =>
-        JsonDocument.Parse(await reader.OfferedChoicesAsync(CatchmentsPage, Springs, null, ColdSpring, language, RecordedModel.OfTheCatchmentsSeed(), s_none)).RootElement;
+    private static Task<JsonElement> OfferedOnColdSpringAsync(PageReader reader, string language) =>
+        OfferedOnARowAsync(reader, CatchmentsPage, Springs, ColdSpring, language, RecordedModel.OfTheCatchmentsSeed());
+
+    private static async Task<JsonElement> OfferedOnARowAsync(PageReader reader, string page, string widget, string row, string language, IPageReads model)
+    {
+        var listed = JsonDocument.Parse(await reader.ListActionsAsync(page, widget, null, row, MostRows, language, model, s_none)).RootElement;
+        Assert.Empty(listed.GetProperty("forms").EnumerateArray());
+        return Assert.Single(listed.GetProperty("actionLists").EnumerateArray());
+    }
+
+    private static async Task<JsonElement> ListedOnTheCatchmentsPageAsync(PageReader reader) =>
+        JsonDocument.Parse(await reader.ListActionsAsync(CatchmentsPage, null, null, null, MostRows, English, RecordedModel.OfTheCatchmentsSeed(), s_none)).RootElement;
+
+    private static async Task<JsonElement> ComposedOnTheFormAsync(PageReader reader, string answersJson) =>
+        JsonDocument.Parse(await reader.ComposePressAsync(
+            CatchmentsPage, ReportASpring, null, null, null, answersJson, English, RecordedModel.OfTheCatchmentsSeed(), s_none)).RootElement;
 
     private static async Task<JsonElement> ComposedOnColdSpringAsync(PageReader reader, string choice, string answersJson) =>
         JsonDocument.Parse(await reader.ComposePressAsync(

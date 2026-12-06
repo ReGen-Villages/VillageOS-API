@@ -102,6 +102,41 @@ public sealed class PageReader : IDisposable
             return (string)await (Task<object>)_engine.Script.pageReader.inputsOfThing(held, thingId, figure, language, host);
         });
 
+    public Task<string> ListInputsAsync(string thingId, string? figure, string language, IPageReads reads, CancellationToken cancellation) =>
+        WithTheThingHeldAsync(thingId, reads, cancellation, async held =>
+        {
+            var host = new ReadsForTheEngine(reads, cancellation);
+            return (string)await (Task<object>)_engine.Script.pageReader.listInputs(held, thingId, figure, language, host);
+        });
+
+    public Task<string> InputOfAsync(string thingId, string property, IPageReads reads, CancellationToken cancellation) =>
+        WithTheThingHeldAsync(thingId, reads, cancellation, held =>
+            Task.FromResult((string)_engine.Script.pageReader.inputOfThing(held, thingId, property)));
+
+    public Task<string> FiguresOfAsync(string thingId, string language, IPageReads reads, CancellationToken cancellation) =>
+        WithTheThingHeldAsync(thingId, reads, cancellation, async held =>
+        {
+            var host = new ReadsForTheEngine(reads, cancellation);
+            return (string)await (Task<object>)_engine.Script.pageReader.figuresOfThing(held, thingId, language, host);
+        });
+
+    // The page's Things are fetched once for all the Things compared.
+    public Task<string> ComparePageAsync(
+        string pageId, IReadOnlyList<string> scopeIds, string language, IPageReads reads, CancellationToken cancellation) =>
+        InTheReadersWordsAsync(async () =>
+        {
+            var held = await HoldAsync(await PageSelectorAsync(pageId, scopeIds, reads, cancellation), reads, cancellation);
+            try
+            {
+                var host = new ReadsForTheEngine(reads, cancellation);
+                return (string)await (Task<object>)_engine.Script.pageReader.comparePage(held, pageId, JsonSerializer.Serialize(scopeIds), language, host);
+            }
+            finally
+            {
+                Release(held);
+            }
+        });
+
     public Task<string> OriginOfAsync(string thingId, string property, IPageReads reads, CancellationToken cancellation) =>
         WithTheThingHeldAsync(thingId, reads, cancellation, held =>
             Task.FromResult((string)_engine.Script.pageReader.originOf(held, thingId, property)));
@@ -115,14 +150,14 @@ public sealed class PageReader : IDisposable
         });
 
     // A listed choice is keyed by its place in the page description, so its key holds only while the description is unchanged.
-    public Task<string> OfferedChoicesAsync(
-        string pageId, string widget, string? scopeId, string row, string language, IPageReads reads, CancellationToken cancellation) =>
+    public Task<string> ListActionsAsync(
+        string pageId, string? widget, string? scopeId, string? row, int mostRows, string language, IPageReads reads, CancellationToken cancellation) =>
         WithThePageHeldAsync(pageId, scopeId, reads, cancellation, async (held, host) =>
-            (string)await (Task<object>)_engine.Script.pageReader.offeredChoices(held, pageId, widget, scopeId, row, language, host));
+            (string)await (Task<object>)_engine.Script.pageReader.listActions(held, pageId, widget, scopeId, row, mostRows, language, host));
 
-    // Nothing is sent, and a choice that asks a secret is refused before its answers are read.
+    // Nothing is sent, and a choice or a form that asks a secret is refused before its answers are read.
     public Task<string> ComposePressAsync(
-        string pageId, string widget, string? scopeId, string row, string choice, string answersJson, string language,
+        string pageId, string widget, string? scopeId, string? row, string? choice, string answersJson, string language,
         IPageReads reads, CancellationToken cancellation) =>
         WithThePageHeldAsync(pageId, scopeId, reads, cancellation, async (held, host) =>
             (string)await (Task<object>)_engine.Script.pageReader.composePress(held, pageId, widget, scopeId, row, choice, answersJson, language, host));
@@ -131,6 +166,22 @@ public sealed class PageReader : IDisposable
     public Task<string> SendPressAsync(string writesJson, IPageWrites writes) =>
         InTheReadersWordsAsync(async () =>
             (string)await (Task<object>)_engine.Script.pageReader.sendPress(writesJson, new WritesForTheEngine(writes)));
+
+    public Task<string> CheckDescriptionAsync(
+        string? name, string descriptionJson, string? replaces, string language, IPageReads reads, CancellationToken cancellation) =>
+        InTheReadersWordsAsync(async () =>
+        {
+            var held = await HoldAsync((string)_engine.Script.pageReader.selectorForDescription(name, descriptionJson), reads, cancellation);
+            try
+            {
+                return (string)await (Task<object>)_engine.Script.pageReader.checkDescription(
+                    held, name, descriptionJson, replaces, language, new ReadsForTheEngine(reads, cancellation));
+            }
+            finally
+            {
+                Release(held);
+            }
+        });
 
     public void Dispose() => _engine.Dispose();
 

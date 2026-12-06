@@ -92,13 +92,17 @@ public sealed class PageTools(ModelClients clients, PageReader reader)
         InWordsAsync(async () =>
         {
             var mycelium = await clients.ForAsync(model);
-            var resolved = await new NameResolver(mycelium).FindThingAsync(thing);
-            if (!resolved.IsSuccess) throw new McpException(resolved.ErrorMessage ?? $"No Thing is named \"{thing}\".");
-
+            var thingId = await ThingAskedAsync(mycelium, thing);
             var reads = new MyceliumPageReads(mycelium);
-            var explained = await reader.ExplainAsync(resolved.Id.ToString(), figure, language ?? DefaultLanguage, reads, cancellation);
+            var explained = await reader.ExplainAsync(thingId, figure, language ?? DefaultLanguage, reads, cancellation);
             return Answered(JsonNode.Parse(explained)!.AsObject(), reads);
         });
+
+    internal static async Task<string> ThingAskedAsync(MyceliumClient mycelium, string thing)
+    {
+        var resolved = await new NameResolver(mycelium).FindThingAsync(thing);
+        return resolved.IsSuccess ? resolved.Id.ToString() : throw new McpException(resolved.ErrorMessage ?? $"No Thing is named \"{thing}\".");
+    }
 
     internal static async Task<JsonElement> InWordsAsync(Func<Task<JsonElement>> read)
     {
@@ -113,9 +117,10 @@ public sealed class PageTools(ModelClients clients, PageReader reader)
     }
 
     internal static async Task<(string PageId, IReadOnlyList<string?> ScopeIds)> PageAndScopesAsync(
-        PageReader reader, string page, IReadOnlyList<string> scopes, string language, MyceliumPageReads reads, CancellationToken cancellation)
+        PageReader reader, string page, IReadOnlyList<string> scopes, string language, MyceliumPageReads reads, CancellationToken cancellation,
+        string? saidWhereNoPageIsFound = null)
     {
-        var found = OneNamed(page, await reader.ListPagesAsync(language, reads, cancellation), one => one.Id, one => one.Name, "page");
+        var found = OneNamed(page, await reader.ListPagesAsync(language, reads, cancellation), one => one.Id, one => one.Name, "page", saidWhereNoPageIsFound);
         if (!found.Readable) throw new McpException($"The description of the page \"{found.Name}\" could not be read, so the page cannot be.");
         if (scopes.Count == 0) return (found.Id, [null]);
 
@@ -123,7 +128,7 @@ public sealed class PageTools(ModelClients clients, PageReader reader)
         return (found.Id, scopes.Select(scope => (string?)OneNamed(scope, compared, one => one.Id, one => one.Name, "Thing the page compares").Id).ToList());
     }
 
-    internal static T OneNamed<T>(string asked, IReadOnlyList<T> among, Func<T, string> idOf, Func<T, string> nameOf, string what)
+    internal static T OneNamed<T>(string asked, IReadOnlyList<T> among, Func<T, string> idOf, Func<T, string> nameOf, string what, string? saidWhereNone = null)
     {
         var byId = among.Where(one => string.Equals(idOf(one), asked, StringComparison.OrdinalIgnoreCase)).ToList();
         if (byId.Count == 1) return byId[0];
@@ -132,7 +137,7 @@ public sealed class PageTools(ModelClients clients, PageReader reader)
         return byName.Count switch
         {
             1 => byName[0],
-            0 => throw new McpException($"No {what} has the identifier or the name \"{asked}\"."),
+            0 => throw new McpException($"No {what} has the identifier or the name \"{asked}\".{(saidWhereNone is null ? "" : " " + saidWhereNone)}"),
             _ => throw new McpException(
                 $"More than one {what} is named \"{asked}\". Ask by identifier: {string.Join(", ", byName.Select(idOf))}."),
         };
