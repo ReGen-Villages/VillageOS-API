@@ -22,7 +22,7 @@ interface Props {
   /** Whether a choice is searching the wider list, so the page can fetch it and let it go again. */
   onWiden: (widened: boolean) => void;
   nameOf: (thingId: string) => string;
-  /** What a tell or follow-on node may stand for: the systems told through a connection, or the other pipelines. */
+  /** What a tell or follow-on node may stand for: the systems told through a predicate naming a connection, or the other pipelines. */
   standsForOptions: PipelineNamed[];
   onSetStandsFor: (nodeId: string, thingId: string) => void;
   onSetPorts: (nodeId: string, ports: PortInformation[]) => void;

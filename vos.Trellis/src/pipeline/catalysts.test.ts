@@ -172,7 +172,7 @@ describe('the rail of catalysts', () => {
 describe('the rail of outputs', () => {
   const { model, id } = catalystFixture();
 
-  it('offers the answer, every other pipeline to start, every system told through a connection, and stopping runs', () => {
+  it('offers the answer, every other pipeline to start, every system told through a predicate naming a connection, and stopping runs', () => {
     const rows = outputRail(model, id.readingsArrive);
     expect(rows.map((row) => [row.kind, row.name])).toEqual([
       ['answer', ''],
