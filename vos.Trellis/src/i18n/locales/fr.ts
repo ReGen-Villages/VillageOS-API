@@ -134,6 +134,7 @@ export const fr: PartialResources = {
     showMore_one: "Afficher plus ({{count}} restant)",
     showMore_other: "Afficher plus ({{count}} restants)",
     showingFirst: "affichage des {{count}} premiers",
+    openIn: "Ouvrir dans {{page}}",
   },
   dashboard: {
     engines: {
@@ -502,8 +503,10 @@ export const fr: PartialResources = {
   tiles: {
     notAssessed: 'Non évalué',
     open: 'Ouvrir {{title}}',
-    backToGallery: 'Retour à la galerie',
-    backToTiles: 'Retour aux tuiles',
+    allCharts: 'Tous les graphiques : {{topic}}',
+    backToTopics: 'Retour aux thèmes',
+    waiting: 'En attente de ses chiffres…',
+    failed: 'Lecture impossible. Appuyez pour redemander.',
   },
   map: {
     baseLayer: "Fond de carte",
@@ -734,7 +737,6 @@ export const fr: PartialResources = {
       keepAs: 'Conserver comme page',
       pageName: 'Nom de la page',
       pageNamePlaceholder: 'Un nom pour la page',
-      nameTaken: 'Une page porte déjà le nom « {{name}} ».',
       removePage: 'Retirer la page',
       icon: 'Icône',
       compareLabel: 'Compare (libellé)',
@@ -817,24 +819,6 @@ export const fr: PartialResources = {
     findings: {
       none: 'La page peut être conservée.',
       refused: 'La page ne peut être conservée tant que chaque refus sous le canevas n’est pas corrigé.',
-    },
-    finding: {
-      namesAnUnknownKind: 'Nomme le type « {{named}} », que le modèle ne déclare pas.',
-      namesAnUnknownPredicate: 'Nomme le lien « {{named}} », sous lequel le modèle ne tient aucune relation.',
-      namesAnUnknownState: 'Lit l’état « {{named}} », que le type ne dérive pas.',
-      namesAnUnknownProperty: 'Lit la propriété « {{named}} », que le type ne déclare pas ; une valeur calculée par la plateforme peut encore y répondre.',
-      sortKeyNoColumnCarries: 'Trie par « {{named}} », qu’aucune colonne ne porte.',
-      searchKeyNoRowCarries: 'Recherche sur « {{named}} », qu’aucune ligne ne porte.',
-      tableWithoutARowCap: 'Un tableau ne fixe aucun plafond de lignes, il ne décide donc pas sa hauteur.',
-      pageWithoutAnIcon: 'La page ne nomme aucune icône.',
-      iconAlreadyTaken: 'L’icône « {{named}} » est déjà demandée par une autre page.',
-      nameCarriesDashboard: 'Le nom « {{named}} » porte le mot que la navigation omet.',
-      comparedPropertyIsText: 'Compare sur « {{named}} », qui se lit comme du texte ; une propriété comparée n’est demandée qu’en nombres.',
-      columnOnAnUnboundedValue: 'Une colonne sur « {{named}} », une valeur sans borne dans le modèle, décide la largeur de la page.',
-      stateBindingWithoutScope: 'Un compte ou une liste d’état sur une page comparative ne nomme aucune portée, le sélecteur ne peut donc pas le restreindre.',
-      widgetBoundToNothing: 'Un widget n’est lié à rien et dessine un substitut.',
-      mapReadsAcrossARelationship: 'Une carte lit une forme ou une grille à travers une relation ; elle ne lit que la Chose propre de la page, car les formes d’une Chose liée peuvent être en unités du graphique et non sur le terrain.',
-      gridOverTheMostAMapDraws: 'Une Chose de ce type tient une grille de {{named}} cellules, plus qu’une carte en grille n’en dessine, donc la carte affiche une note au lieu de ses cellules.',
     },
     translations: {
       title: 'Les mots dans chaque langue',
@@ -1355,6 +1339,8 @@ export const fr: PartialResources = {
     openRequest: "Requête",
     openRequestTitle: "Ouvrir la requête qui a lancé cette exécution",
     unsavedChanges: "modifications non enregistrées",
+    discardUnsavedChanges: "Abandonner les modifications non enregistrées de ce pipeline ?",
+    addressedPipelineNotFound: "Aucun pipeline n'a été trouvé à cette adresse.",
     saved: "enregistré",
     parameters: "Paramètres",
     closeInspector: "Fermer l'inspecteur",

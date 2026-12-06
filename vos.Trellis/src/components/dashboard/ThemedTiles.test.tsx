@@ -156,10 +156,10 @@ describe('the themed cards', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open Degree days' }));
     expect(screen.getAllByTestId('widget').map((widget) => widget.textContent)).toEqual(['Degree days']);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Back to the gallery' }));
+    fireEvent.click(screen.getByRole('button', { name: 'All Temperature charts' }));
     expect(screen.getAllByTestId('widget')).toHaveLength(4);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Back to the tiles' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the topics' }));
     expect(screen.queryByTestId('widget')).toBeNull();
     expect(screen.getByRole('button', { name: 'Temperature' })).toBeInTheDocument();
   });
@@ -233,8 +233,118 @@ describe('a card the section declares', () => {
   }
 
   function drawCards(translate: (text: string) => string = asWritten) {
-    render(<ThemedTiles sections={carded()} themes={themes} wording={{}} context={context} translate={translate} />);
+    render(
+      <ThemedTiles
+        sections={carded()}
+        themes={themes}
+        wording={{}}
+        context={context}
+        translate={translate}
+        facts={(layout) => <p data-testid="facts">{layout}</p>}
+      />,
+    );
   }
+
+  describe('opened', () => {
+    const escape = () => fireEvent.keyDown(window, { key: 'Escape' });
+
+    it('is headed by the topic\'s words and the card\'s reading with its unit', () => {
+      drawCards();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Temperature' }));
+
+      expect(screen.getByRole('heading')).toHaveTextContent(/^Temperature\s*21\.4 °C$/);
+    });
+
+    it('is headed by the topic\'s words and "not assessed" where the card reads so', () => {
+      drawCards();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Sun' }));
+
+      expect(screen.getByRole('heading')).toHaveTextContent(/^Sun\s*Not assessed$/);
+    });
+
+    it('keeps the heading on a chart opened full width', () => {
+      drawCards();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Temperature' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Open Monthly range' }));
+
+      expect(screen.getByRole('heading')).toHaveTextContent(/^Temperature\s*21\.4 °C$/);
+    });
+
+    it('steps back on Escape from a chart to its topic, from the topic to the cards, and no further', () => {
+      drawCards();
+      fireEvent.click(screen.getByRole('button', { name: 'Temperature' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Open Monthly range' }));
+
+      escape();
+      expect(screen.getByRole('button', { name: 'Open Monthly range' })).toBeInTheDocument();
+
+      escape();
+      expect(screen.queryByTestId('widget')).toBeNull();
+      expect(screen.getByRole('list')).toBeInTheDocument();
+
+      escape();
+      expect(screen.getByRole('button', { name: 'Temperature' })).toBeInTheDocument();
+    });
+
+    it('leaves Escape to a panel inside a chart that has already taken it', () => {
+      drawCards();
+      fireEvent.click(screen.getByRole('button', { name: 'Temperature' }));
+      const taken = (event: Event) => event.preventDefault();
+      document.addEventListener('keydown', taken);
+
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+      document.removeEventListener('keydown', taken);
+
+      expect(screen.getByTestId('widget')).toBeInTheDocument();
+    });
+
+    it('steps back on no other key', () => {
+      drawCards();
+      fireEvent.click(screen.getByRole('button', { name: 'Temperature' }));
+
+      fireEvent.keyDown(window, { key: 'Enter' });
+
+      expect(screen.getByTestId('widget')).toBeInTheDocument();
+    });
+
+    it('offers the way back to the topic by its name from a chart, and the way back to the cards from both', () => {
+      drawCards();
+      fireEvent.click(screen.getByRole('button', { name: 'Temperature' }));
+      expect(screen.queryByRole('button', { name: 'All Temperature charts' })).toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Open Monthly range' }));
+      fireEvent.click(screen.getByRole('button', { name: 'All Temperature charts' }));
+      expect(screen.getByRole('button', { name: 'Open Monthly range' })).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Open Monthly range' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Back to the topics' }));
+      expect(screen.getByRole('list')).toBeInTheDocument();
+    });
+
+    it('words the way back to the topic in the page language chosen', async () => {
+      await i18n.changeLanguage('de');
+      drawCards();
+      fireEvent.click(screen.getByRole('button', { name: 'Temperature' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Monthly range öffnen' }));
+
+      expect(screen.getByRole('button', { name: 'Alle Diagramme zu Temperature' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Zurück zu den Themen' })).toBeInTheDocument();
+    });
+
+    it('draws the facts as a row over the cards and over an opened topic, and as a list beside an opened chart', () => {
+      drawCards();
+      expect(screen.getByTestId('facts')).toHaveTextContent('row');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Temperature' }));
+      expect(screen.getByTestId('facts')).toHaveTextContent('row');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Open Monthly range' }));
+      expect(screen.getByTestId('facts')).toHaveTextContent('list');
+    });
+  });
 
   it('shows the topic\'s words, its reading in its format with its unit, and its detail line', () => {
     drawCards();
@@ -316,9 +426,23 @@ describe('a card the section declares', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Open Monthly range' }));
       expect(screen.queryByRole('list')).toBeNull();
 
-      fireEvent.click(screen.getByRole('button', { name: 'Back to the gallery' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Back to the tiles' }));
+      fireEvent.click(screen.getByRole('button', { name: 'All Temperature charts' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Back to the topics' }));
       expect(entries()).toHaveLength(3);
     });
+  });
+});
+
+describe('the kinds of chart an opened topic offers as tiles', () => {
+  const kinds = ['lineSeries', 'columns', 'rangeBar', 'boxPlot', 'heatmap', 'stackedShares', 'divergingBar', 'densityGrid', 'depthProfile'];
+
+  it.each(kinds)('offers a %s as one tile named by its title', (kind) => {
+    const charted = [{ theme: 'Water', widgets: [{ type: kind, title: 'A chart' } as unknown as Widget] }];
+    render(<ThemedTiles sections={charted} themes={themes} wording={{}} context={context} translate={asWritten} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Water' }));
+
+    expect(screen.getByRole('button', { name: 'A chart' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open A chart' })).toBeNull();
   });
 });

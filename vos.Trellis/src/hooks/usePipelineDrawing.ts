@@ -211,7 +211,7 @@ export function usePipelineDrawing({ model, connections, setError }: PipelineDra
       takenOn: (e.data as WireData | undefined)?.takenOn,
     }));
 
-  /** Answers whether the save went through. */
+  /** Answers the saved pipeline's identifier, or null when the save was refused. */
   const save = useCallback(async () => {
     // Copied before the save, so the state the platform confirms is the one sent, whatever the canvas holds by then.
     const attempt = structuredClone(current());
@@ -224,12 +224,12 @@ export function usePipelineDrawing({ model, connections, setError }: PipelineDra
       setThingIdByCanvasId(saved.nodeIdMap);
       setNodes((ns) => ns.map((n) => ({ ...n, data: { ...n.data, status: undefined, progress: undefined } })));
       commitBaseline(attempt);
-      return true;
+      return saved.pipelineId;
     } catch (e) {
       setError(e instanceof Error ? e.message : t('pipeline.saveFailed'));
       // Only a pipeline already saved has a confirmed state to go back to; a canvas never saved keeps what was drawn.
       if (editingPipelineId && rollBack()) setSavedId(editingPipelineId);
-      return false;
+      return null;
     } finally {
       setBusy(false);
     }

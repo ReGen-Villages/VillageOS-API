@@ -1,15 +1,14 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Binding, GridMapWidget, GridValue, ResolveContext } from '@tendril-ui/tendril';
-import { cellsIn, gridOf, useBindings } from '@tendril-ui/tendril';
-import { readsOnlyThePage } from '../../../utils/geoJsonDrawing';
+import { MOST_CELLS_A_MAP_DRAWS, cellsIn, gridOf, readsOnlyThePage, useBindings } from '@tendril-ui/tendril';
 import { useElementWidth } from '../../../hooks/useElementWidth';
 import { WidgetCard } from './WidgetCard';
 import { ChartTooltip, SeriesTable } from './chartChrome';
 import { rampColour } from './chartRamp';
 import { answeredRanges, classHolding, type DrawnClass } from './chartClasses';
 import { FALLBACK_WIDTH } from './chartFrame';
-import { MOST_CELLS_A_MAP_DRAWS, cellBounds, extentOf, mercator, outerRingsOf, shareOnScale } from './gridGeometry';
+import { cellBounds, extentOf, mercator, outerRingsOf, shareOnScale } from './gridGeometry';
 import { formatNumber } from './format';
 import { useChartSurface } from './useChartSurface';
 

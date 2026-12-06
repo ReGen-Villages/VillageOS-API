@@ -131,9 +131,12 @@ public class PhloemReadsAWiresPortsTests : IClassFixture<TheEngine>
         var systemArchetype = await _engine.PlayingAsync(PipelineRoles.ExternalSystem, "ExternalSystem", isArchetype: true);
         var office = await _engine.DeclareAsync($"Reporting office {Guid.NewGuid():N}");
         await _engine.RelateAsync(office, @is, systemArchetype);
-        var tellsTheOfficeConnection = await _engine.DeclareAsync($"tells the office {Guid.NewGuid():N}");
+        var notifies = await _engine.PlayingAsync(PipelineRoles.NotifiedConnection, "notifies");
+        var predicateTheOfficeIsToldThrough = await _engine.DeclareAsync($"tells the office {Guid.NewGuid():N}");
+        var tellsTheOfficeConnection = await _engine.DeclareAsync($"tells the office connection {Guid.NewGuid():N}");
         await _engine.RelateAsync(tellsTheOfficeConnection, @is, connectionArchetype);
-        await _engine.RelateAsync(office, toldThrough, tellsTheOfficeConnection);
+        await _engine.RelateAsync(predicateTheOfficeIsToldThrough, notifies, tellsTheOfficeConnection);
+        await _engine.RelateAsync(office, toldThrough, predicateTheOfficeIsToldThrough);
         var tell = await _engine.DeclareAsync("The office is told");
         await _engine.RelateAsync(tell, @is, tellArchetype);
         await _engine.RelateAsync(tell, standsFor, office);
@@ -150,7 +153,7 @@ public class PhloemReadsAWiresPortsTests : IClassFixture<TheEngine>
         await _engine.RelateAsync(pipeline, has, tell);
         await WireAsync("text to the office", reverse, textOut, tell, toldIn, success);
         await WireAsync("told to the end", tell, toldOut, end, reached, success);
-        return new TextStudio(pipeline, uppercase, reverse, textOut, textIn, shout, loud, tell, office, tellsTheOfficeConnection);
+        return new TextStudio(pipeline, uppercase, reverse, textOut, textIn, shout, loud, tell, office, predicateTheOfficeIsToldThrough);
     }
 
     private async Task<PipelineDag> ReadAsync(Guid pipeline) => PipelineDagBuilder.Build(await LoadAsync(pipeline), pipeline);
@@ -225,7 +228,7 @@ public class PhloemReadsAWiresPortsTests : IClassFixture<TheEngine>
     }
 
     [FactAgainstTheEngine]
-    public async Task A_tell_node_is_read_as_one_with_the_system_it_stands_for_and_the_connection_that_system_is_told_through()
+    public async Task A_tell_node_is_read_as_one_with_the_system_it_stands_for_and_the_predicate_that_names_the_connection_it_is_told_through()
     {
         var studio = await DrawTextStudioAsync(uppercaseChooses: false, tellsTheOffice: true);
 
@@ -234,6 +237,6 @@ public class PhloemReadsAWiresPortsTests : IClassFixture<TheEngine>
         DagValidator.Validate(dag).Should().BeEmpty();
         var tell = dag.Node(studio.Tell!.Value)!;
         tell.Kind.Should().Be(DagNodeKind.Tell);
-        (tell.Tells!.SystemId, tell.Tells.ConnectionId).Should().Be((studio.Office!.Value, studio.TellsTheOffice!.Value));
+        (tell.Tells!.SystemId, tell.Tells.PredicateId).Should().Be((studio.Office!.Value, studio.TellsTheOffice!.Value));
     }
 }

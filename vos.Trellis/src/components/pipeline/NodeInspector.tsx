@@ -5,6 +5,8 @@ import { passedOn, removePassedOn, renamePassedOn } from '../../pipeline/passedO
 import type { RelateChoices } from '../../pipeline/relate';
 import type { VosThing } from '@tendril-ui/tendril';
 import { dropAt, replaceAt } from '../../utils/listEdits';
+import type { OutsideEditorLink } from '../../api/outsideEditors';
+import { OutsideEditorLinks } from '../common/OutsideEditorLinks';
 import { ThingPicker } from '../common/ThingPicker';
 import type { PipelineNodeData } from './PipelineNodeView';
 
@@ -20,7 +22,7 @@ interface Props {
   /** Whether a choice is searching the wider list, so the page can fetch it and let it go again. */
   onWiden: (widened: boolean) => void;
   nameOf: (thingId: string) => string;
-  /** What a tell or follow-on node may stand for: the systems told through a connection, or the other pipelines. */
+  /** What a tell or follow-on node may stand for: the systems told through a predicate naming a connection, or the other pipelines. */
   standsForOptions: PipelineNamed[];
   onSetStandsFor: (nodeId: string, thingId: string) => void;
   onSetPorts: (nodeId: string, ports: PortInformation[]) => void;
@@ -31,6 +33,7 @@ interface Props {
   waitChoices: WaitChoices;
   onSetWait: (nodeId: string, wait: WaitSetting) => void;
   relateChoices: RelateChoices;
+  outsideEditorLinksOf: (thingId: string) => OutsideEditorLink[];
   onClose: () => void;
 }
 
@@ -52,7 +55,8 @@ const NO_FAILURE_REACHED = '$count(failures) = 0';
  *  node holds. */
 export function NodeInspector({
   nodeId, data, wiredInputs, offeredByPort, widerList, onWiden, nameOf, standsForOptions, onSetStandsFor,
-  onSetPorts, onSetBinding, onSetChosen, onSetChoices, onSetRule, waitChoices, onSetWait, relateChoices, onClose,
+  onSetPorts, onSetBinding, onSetChosen, onSetChoices, onSetRule, waitChoices, onSetWait, relateChoices,
+  outsideEditorLinksOf, onClose,
 }: Props) {
   const { t } = useTranslation();
   const [searchingChoices, setSearchingChoices] = useState<ReadonlySet<string>>(new Set());
@@ -86,6 +90,7 @@ export function NodeInspector({
         <span className="truncate">{data.label}</span>
         <button onClick={onClose} aria-label={t('pipeline.closeInspector')} className="text-zinc-400 hover:text-zinc-600">×</button>
       </div>
+      {data.standsForId && <OutsideEditorLinks links={outsideEditorLinksOf(data.standsForId)} />}
       {data.kind === 'wait' ? (
         <WaitSettings nodeId={nodeId} data={data} choices={waitChoices} nameOf={nameOf} onSetWait={onSetWait} />
       ) : data.kind === 'relate' ? (
@@ -176,18 +181,21 @@ export function NodeInspector({
             <>
               <div className="text-zinc-400 mt-2">{t('pipeline.chosenLabel')}</div>
               {offeringInputs.map((p) => (
-                <label key={p.portId} className="flex items-center gap-1">
-                  <span className="w-16 truncate text-zinc-600 dark:text-zinc-300">{p.portName}</span>
-                  <select
-                    aria-label={t('pipeline.chosenFor', { port: p.portName })}
-                    value={chosen[p.portId] ?? ''}
-                    onChange={(e) => choose(p.portId, e.target.value)}
-                    className={FIELD}
-                  >
-                    <option value="">{t('pipeline.nothingChosen')}</option>
-                    {offeredByPort[p.portId].map((thing) => <option key={thing.Id} value={thing.Id}>{thing.Name}</option>)}
-                  </select>
-                </label>
+                <div key={p.portId}>
+                  <label className="flex items-center gap-1">
+                    <span className="w-16 truncate text-zinc-600 dark:text-zinc-300">{p.portName}</span>
+                    <select
+                      aria-label={t('pipeline.chosenFor', { port: p.portName })}
+                      value={chosen[p.portId] ?? ''}
+                      onChange={(e) => choose(p.portId, e.target.value)}
+                      className={FIELD}
+                    >
+                      <option value="">{t('pipeline.nothingChosen')}</option>
+                      {offeredByPort[p.portId].map((thing) => <option key={thing.Id} value={thing.Id}>{thing.Name}</option>)}
+                    </select>
+                  </label>
+                  {chosen[p.portId] && <OutsideEditorLinks links={outsideEditorLinksOf(chosen[p.portId])} />}
+                </div>
               ))}
             </>
           )}

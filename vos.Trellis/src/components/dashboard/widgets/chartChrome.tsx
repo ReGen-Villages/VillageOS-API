@@ -1,5 +1,8 @@
-import { useState, type ReactNode } from 'react';
+import { useContext, useState, type ReactNode, type SVGAttributes } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
+import { SmallPicture } from './smallPicture';
+import { TableInPlace, TableSlot } from './tableInPlace';
 import type { NumberFormat } from '@tendril-ui/tendril';
 import type { windowOf } from './historySeries';
 import { formatNumber } from './format';
@@ -24,6 +27,15 @@ export function HistoryWindow({ window }: { window: ReturnType<typeof windowOf> 
   );
 }
 
+export function AxisLabel(label: SVGAttributes<SVGTextElement>) {
+  return useContext(SmallPicture) === null ? <text {...label} /> : null;
+}
+
+export function ChartLegend({ children }: { children: ReactNode }) {
+  if (useContext(SmallPicture) !== null) return null;
+  return <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-zinc-500 dark:text-zinc-400">{children}</ul>;
+}
+
 /** The readout for the mark under the pointer or the focus, beside it. Every value it shows is also
  *  in the chart's table twin, so it enhances the chart and gates nothing. */
 export function ChartTooltip({
@@ -39,6 +51,7 @@ export function ChartTooltip({
   title: string;
   children: ReactNode;
 }) {
+  if (useContext(SmallPicture) !== null) return null;
   const flipped = left > width * FLIP_PAST;
   return (
     <div
@@ -70,16 +83,21 @@ export function SeriesTable({
   hiddenUntilShown?: boolean;
 }) {
   const { t } = useTranslation();
-  const [shown, setShown] = useState(false);
+  const place = useContext(TableInPlace);
+  const slot = useContext(TableSlot);
+  const picture = useContext(SmallPicture);
+  const [shownUnder, setShownUnder] = useState(false);
+  const shown = place?.shown ?? shownUnder;
+  const setShown = place?.setShown ?? setShownUnder;
   // The hiding class sits on a block rather than on the table: a table never lays out narrower than its
   // cells, so a one-pixel table is still as wide as its values and widens the page on a phone.
-  return (
+  const buttonAndTable = (
     <>
       <div className="mt-2 flex justify-end">
         <button
           type="button"
           aria-pressed={shown}
-          onClick={() => setShown((was) => !was)}
+          onClick={() => setShown(!shown)}
           className="text-[11px] text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
         >
           {t('widgets.table.toggle')}
@@ -108,6 +126,9 @@ export function SeriesTable({
       )}
     </>
   );
+  if (picture !== null) return null;
+  if (place === null) return buttonAndTable;
+  return slot === null ? null : createPortal(buttonAndTable, slot);
 }
 
 export function ValueGridlines({
@@ -126,9 +147,9 @@ export function ValueGridlines({
   return ticks.map((tick) => (
     <g key={tick}>
       <line x1={left} x2={right} y1={y(tick)} y2={y(tick)} stroke="var(--chart-grid)" strokeWidth={1} />
-      <text x={left - 6} y={y(tick) + 3.5} fontSize={10} textAnchor="end" fill="var(--chart-ink-muted)" className="tabular-nums">
+      <AxisLabel x={left - 6} y={y(tick) + 3.5} fontSize={10} textAnchor="end" fill="var(--chart-ink-muted)" className="tabular-nums">
         {formatNumber(tick, format)}
-      </text>
+      </AxisLabel>
     </g>
   ));
 }
@@ -172,9 +193,9 @@ export function MonthColumn({
     >
       <rect x={left - 6} y={plotTop} width={markWidth + 12} height={plotHeight} fill="transparent" />
       {children}
-      <text x={centre} y={plotBottom + 15} fontSize={10} textAnchor="middle" fill="var(--chart-ink-muted)">
+      <AxisLabel x={centre} y={plotBottom + 15} fontSize={10} textAnchor="middle" fill="var(--chart-ink-muted)">
         {name}
-      </text>
+      </AxisLabel>
       {active && (
         <rect x={left - 3} y={plotTop} width={markWidth + 6} height={plotHeight} fill="none" stroke="var(--chart-ink-muted)" strokeWidth={1} rx={3} />
       )}
@@ -185,9 +206,9 @@ export function MonthColumn({
 export function AxisUnit({ unit, left, plotBottom }: { unit: string | undefined; left: number; plotBottom: number }) {
   if (!unit) return null;
   return (
-    <text x={left - 6} y={plotBottom + 15} fontSize={10} textAnchor="end" fill="var(--chart-ink-muted)">
+    <AxisLabel x={left - 6} y={plotBottom + 15} fontSize={10} textAnchor="end" fill="var(--chart-ink-muted)">
       {unit}
-    </text>
+    </AxisLabel>
   );
 }
 
@@ -214,9 +235,9 @@ export function ChartBands({
     return (
       <g key={band.label}>
         <rect data-band={band.label} x={left} y={top} width={right - left} height={Math.max(0, bottom - top)} fill={band.colour} opacity={0.3} />
-        <text x={atTheRight ? right - 4 : left + 4} y={top + 11} fontSize={10} textAnchor={atTheRight ? 'end' : 'start'} fill="var(--chart-ink-muted)">
+        <AxisLabel x={atTheRight ? right - 4 : left + 4} y={top + 11} fontSize={10} textAnchor={atTheRight ? 'end' : 'start'} fill="var(--chart-ink-muted)">
           {band.label}
-        </text>
+        </AxisLabel>
       </g>
     );
   });

@@ -1,5 +1,6 @@
 import type { VosThing, VosRelationship } from '@tendril-ui/tendril';
 import { NOTIFIED_CONNECTION_ROLE_ID, PREDICATE_ROLE_ID, statedProperties, wordingIn, wordsInLanguage } from '@tendril-ui/tendril';
+import { OUTSIDE_EDITOR_ROLE, type OutsideEditors } from '../api/outsideEditors';
 
 // Reads the graph as Phloem does. `is`, `has`, `of` and `binds` are the platform's own predicates and are
 // matched by name; every other role is a Thing under a fixed identifier that binds what plays it along `binds`,
@@ -59,7 +60,7 @@ export const ROLE = {
   RequestedBy: 'f0511a24-8925-5ac0-8f8e-971202c1741a',
   // A run a person started again reaches the run it repeats.
   RepeatedRun: '7a0975c1-510c-5585-b39e-31995807083f',
-  // Nodes the orchestrator runs itself, calling no service, and the connection a system is told through.
+  // Nodes the orchestrator runs itself, calling no service, and the predicate a system is told through.
   PipelineTell: '7fed4d74-0cb1-547d-85d8-bbcfc5992667',
   PipelineFollowOn: '0ed6e1fc-cbac-5d4e-b3f0-ef83f4a09e43',
   PipelineStop: 'a5f12016-a3f9-505c-95c7-d211fd84b8f2',
@@ -158,7 +159,7 @@ interface ExternalSystemInformation {
   name: string;
   sends: MessageKindInformation[];
   told: MessageKindInformation[];
-  toldThroughConnectionId?: string;
+  toldThroughPredicateId?: string;
 }
 
 /** A connection as a catalyst: how it is reached, what it calls, and what it starts. */
@@ -249,7 +250,7 @@ export interface ConnectionInformation {
   ports: PortInformation[];
 }
 
-export class PipelineModel {
+export class PipelineModel implements OutsideEditors {
   private readonly things: VosThing[];
   private readonly byId: Map<string, VosThing>;
   // Relationships indexed by subject, so a traversal costs a node's own relationships rather than every relationship in the model.
@@ -513,13 +514,14 @@ export class PipelineModel {
         .sort((a, b) => a.name.localeCompare(b.name));
     return this.thingsOf(ROLE.ExternalSystem)
       .map((system) => {
-        const through = this.firstReachedThatIs(system.Id, ROLE.ToldThrough, ROLE.Connection);
+        const through = this.reachedAlong(system.Id, ROLE.ToldThrough)
+          .find((predicate) => this.firstReachedThatIs(predicate.Id, ROLE.NotifiedConnection, ROLE.Connection));
         return {
           id: system.Id,
           name: system.Name,
           sends: kinds(system.Id, ROLE.Sends),
           told: kinds(system.Id, ROLE.Told),
-          ...(through ? { toldThroughConnectionId: through.Id } : {}),
+          ...(through ? { toldThroughPredicateId: through.Id } : {}),
         };
       })
       .sort((a, b) => a.name.localeCompare(b.name));
@@ -611,6 +613,17 @@ export class PipelineModel {
     const result = archetypeId !== undefined && this.isBeneath(thingId, archetypeId, new Set([thingId]));
     this.roleCache.set(key, result);
     return result;
+  }
+
+  kindsOf(thingId: string): string[] {
+    return this.outgoing(thingId, 'is').map((kind) => kind.Id);
+  }
+
+  pagesOf(kindId: string): VosThing[] {
+    const predicateId = this.boundTo(OUTSIDE_EDITOR_ROLE.EditedIn);
+    return (this.bySubject.get(kindId) ?? [])
+      .filter((related) => related.PredicateId === predicateId && this.isOf(related.TargetId, OUTSIDE_EDITOR_ROLE.Page))
+      .flatMap((related) => this.byId.get(related.TargetId) ?? []);
   }
 
   private isBeneath(thingId: string, archetypeId: string, seen: Set<string>): boolean {

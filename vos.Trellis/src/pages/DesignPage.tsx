@@ -16,7 +16,7 @@ import { useEndpoints } from '../hooks/useEndpoints';
 import { DEFAULT_SIZE } from '../utils/gridLayout';
 import { emptyWidget, nextPlacement } from '../utils/designSpec';
 import { readyToKeep } from '../utils/rowProperties';
-import { checkDesign, type DesignCheckContext } from '../utils/designFindings';
+import { checkAgainstPublishedPages, checkDesign, designFindingSentence, kindHoldsProperty, type DesignCheckContext } from '@tendril-ui/tendril';
 import { offersFor } from '../components/design/designOffers';
 import type { BindingContext } from '../components/design/bindingContext';
 import { withPlacements, withSectionAdded, withWidgetAdded } from '../utils/designEdits';
@@ -102,7 +102,16 @@ function DesignWorkbench({ opened, started, pages }: { opened?: DesignablePage; 
   const [busy, setBusy] = useState(false);
 
   const trimmed = name.trim();
-  const nameTaken = pages.some((page) => page.name === trimmed || page.specification.title === trimmed);
+  const pagesHoldingTheName = useMemo(
+    () =>
+      checkAgainstPublishedPages(
+        trimmed,
+        trimmed,
+        pages.map((page) => ({ id: page.id, name: page.name, title: page.specification.title, designed: page.specification.designed === true })),
+      ),
+    [trimmed, pages],
+  );
+  const nameTaken = pagesHoldingTheName.length > 0;
   const keepsInPlace = !source.seeded && source.id !== null;
 
   const checkContext = useMemo<DesignCheckContext>(() => {
@@ -115,6 +124,7 @@ function DesignWorkbench({ opened, started, pages }: { opened?: DesignablePage; 
       isPredicate: (predicate) => modelIndex.predicateNameToId.has(predicate),
       statesOf,
       propertiesOf: (kind) => (isKind(kind) ? offers.propertiesOf(kind) : undefined),
+      holdsProperty: (kind, property) => kindHoldsProperty(kind, property, modelIndex),
       iconsTaken: new Set(pages.filter((page) => page.id !== source.id).map((page) => page.specification.icon).filter((icon): icon is string => !!icon)),
       compareKind,
     };
@@ -256,9 +266,10 @@ function DesignWorkbench({ opened, started, pages }: { opened?: DesignablePage; 
             )}
           </div>
           {source.seeded && <p className="basis-full text-xs text-zinc-500 dark:text-zinc-400">{t('design.seededNotice')}</p>}
-          {!keepsInPlace && nameTaken && (
-            <p className="basis-full text-xs text-amber-700 dark:text-amber-400">{t('design.properties.nameTaken', { name: trimmed })}</p>
-          )}
+          {!keepsInPlace &&
+            pagesHoldingTheName.map((finding, position) => (
+              <p key={position} className="basis-full text-xs text-amber-700 dark:text-amber-400">{designFindingSentence(finding)}</p>
+            ))}
         </header>
 
         <DesignCanvas

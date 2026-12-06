@@ -1100,10 +1100,10 @@ The **Pipelines** page in the console is the editor.
   service the catalyst is sent to (grey), or *nothing*. A relationship row for a connection used as a
   predicate that names no connection along `notifies` reads *nothing*, with a tooltip saying the
   platform calls nothing for it, and offers no start node. A predicate that names a connection along
-  `notifies` is one relationship row, and that connection has no row of its own. Three connections are
-  left out, because no run starts from them: the orchestrator's resumption connection, which a waiting
-  node run is answered through, its stop-request connection, and a connection an external system is
-  told through. A state row whose entries go to a service other than the orchestrator names that
+  `notifies` is one relationship row, and that connection has no row of its own. The orchestrator's
+  resumption connection, which a waiting node run is answered through, its stop-request connection, and
+  the predicate an external system is told through with the connection it names are left out, because
+  no run starts from them. A state row whose entries go to a service other than the orchestrator names that
   service in its cell, keeps its drawing as the row's link, and offers **Handle with the
   orchestrator**, which rebinds the state's connection. A state row watched through one connection
   also offers **Call settings**, which opens the settings of that connection's calls (chapter 86a).
@@ -1114,7 +1114,7 @@ The **Pipelines** page in the console is the editor.
   the catalysts the **roster** lists the model's pipelines; one opens from it, and the first opens on
   arrival.
 - **The outputs**, in the rail on the right, offer the answer, the other pipelines, the external
-  systems told through a connection, under *Steps the orchestrator runs* a wait box and a relate box,
+  systems told through a predicate that names a connection along `notifies`, under *Steps the orchestrator runs* a wait box and a relate box,
   and under *Stopping runs* a stop. The answer places the **Output node**, where every path ends, and
   the value wired into it becomes the run's published result. A pipeline row places a **follow-on
   node**, a system row a **tell node**, the two steps a **wait node** and a **relate node**, each with
@@ -1196,8 +1196,9 @@ why. A rule that does not compile refuses the run before anything runs. Without 
 carrying into the Output node fails the run.
 
 **Telling, starting and stopping.** A **tell node** stands for an external system and sends it what
-reached the node, as a sent message the server delivers once along the connection the system is told
-through; a system naming no such connection refuses the run. A **follow-on node** stands for a
+reached the node, as a sent message related to the system along the predicate the system is told
+through, which the server delivers once to the connection that predicate names along `notifies`; a
+system told through no predicate that names a connection refuses the run. A **follow-on node** stands for a
 pipeline and starts a run of it, the new run related to this one. A **stop node** takes one Thing or a
 list and a reason, writes a stop request for each, and answers how many it wrote; its own run is never
 stopped by them. Each answers success or fail, passes on what reached it, and carries on towards the
@@ -3190,7 +3191,17 @@ unit and the sentence worded through the description's `translations`. A reading
 any figure unanswered is left out whole. The card is ticked, in the verdict's own words, when the
 `tick` verdict holds a state, whether or not the reading has an answer. Under the cards a strip holds
 one entry per theme in the themes' order (a dot in the theme's colour, the name and the reading, or
-*not assessed*), and is not drawn while a section or one of its widgets is open.
+*not assessed*), and is not drawn while a section or one of its widgets is open. An opened section is
+headed by its name and the card's reading as the card showed it. A widget opened full width keeps that
+heading, offers the way back to the section by its name and the way back to the cards, and lists the
+page's facts beside the heading; the row of facts is drawn over the cards and over an opened section. Escape steps back from
+a widget to its section and from a section to the cards. A chart opened full width shows its table in
+place of the chart on its **Table** button and the chart again on the next press; everywhere else the
+table opens under the chart. An opened section offers each chart as a tile: the chart's small picture
+(its marks, with no legend, axis labels, tooltip or table), its title and the window its question
+covers, in words. Pressing a tile opens the chart full width. A tile whose answers have not arrived
+says it is waiting; one whose question failed says so, and pressing it asks the chart's questions again
+instead of opening it. A widget that is not a chart is drawn in full with its own button to open it.
 A `format` may be `latitude` or `longitude`, which read signed degrees as "25.13° N" and "55.34° E",
 or `utcOffset`, which reads a number of seconds as "UTC+5:30". The signed-in pages draw no tiles, so a description naming a theme renders
 there as a list of sections. The themes reach the public pages through the intake service's form

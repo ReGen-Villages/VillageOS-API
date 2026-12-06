@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import type { Binding, DashboardSpecification, Widget } from '@tendril-ui/tendril';
-import { checkDesign, type DesignCheckContext, type DesignFindingCode } from './designFindings';
+import type { Binding, DashboardSpecification, Widget } from '../types/dashboard';
+import { TENDRIL_WORDS } from '../i18n/words';
+import { DESIGN_FINDING_CODES, checkDesign, designFindingSentence, type DesignCheckContext, type DesignFindingCode } from './designFindings';
 
 /** A catchment: springs (flow, a long note) and reservoirs (capacity), springs feed reservoirs. */
 const context: DesignCheckContext = {
@@ -13,6 +14,8 @@ const context: DesignCheckContext = {
       : kind === 'Reservoir'
         ? [{ name: 'capacity', declaredBy: 'Reservoir', example: 900, numeric: true }]
         : undefined,
+  holdsProperty: (kind, property) =>
+    kind === 'Spring' ? ['flow', 'note', 'region'].includes(property) : kind === 'Reservoir' ? property === 'capacity' : undefined,
   iconsTaken: new Set(['droplets']),
   compareKind: 'Reservoir',
 };
@@ -61,13 +64,44 @@ describe('a widget', () => {
     expect(checkDesign(page(figure('a', { kind: 'stateCount', state: 'gushing', archetype: 'Spring', scope: { viaPredicate: 'feeds' } })), 'Springs', unread)).toEqual([]);
   });
 
-  it('warns about a property the kind does not declare, since a computed value answers to a name the declarations do not list', () => {
-    const found = codes(page(figure('a', { kind: 'property', thing: '$scope', property: 'depth' })));
-    expect(found).toContain('warning:namesAnUnknownProperty:depth');
-    expect(found.filter((each) => each.startsWith('refusal'))).toEqual([]);
+  it('asks for the states of a kind only where a binding names a state', () => {
+    const asked: string[] = [];
+    const noting: DesignCheckContext = {
+      ...context,
+      statesOf: (kind) => {
+        asked.push(kind);
+        return context.statesOf(kind);
+      },
+    };
+    checkDesign(
+      page(
+        figure('Reservoirs', { kind: 'aggregate', archetype: 'Reservoir', reduction: 'count' }),
+        figure('Flowing', { kind: 'stateCount', state: 'flowing', archetype: 'Spring', scope: { viaPredicate: 'feeds', direction: 'in' } }),
+      ),
+      'Springs',
+      noting,
+    );
+    expect(asked).toEqual(['Spring']);
   });
 
-  it('warns about a paired property the kind does not declare, as it does the first', () => {
+  it('refuses a property the kind does not hold, and nothing where the kind is not known', () => {
+    expect(codes(page(figure('a', { kind: 'property', thing: '$scope', property: 'depth' })))).toEqual(['refusal:namesAnUnknownProperty:depth']);
+    expect(codes(page(figure('a', { kind: 'property', thing: '$scope', property: 'capacity' })))).toEqual([]);
+    expect(codes(page(figure('a', { kind: 'aggregate', archetype: 'Village', reduction: 'sum', property: 'depth', scope: { viaPredicate: 'supplies' } })))).toEqual([]);
+  });
+
+  it('judges a binding with a path on the kind its last step names, not on the kind the page compares', () => {
+    const fromTheSprings = (property: string): Binding => ({ kind: 'working', property, via: [{ predicate: 'supplies' }, { predicate: 'feeds', direction: 'in', archetype: 'Spring' }] });
+
+    expect(codes(page(figure('a', fromTheSprings('flow'))))).toEqual([]);
+    expect(codes(page(figure('a', fromTheSprings('capacity'))))).toEqual(['refusal:namesAnUnknownProperty:capacity']);
+  });
+
+  it('refuses nothing on a binding whose path ends at a step that names no kind', () => {
+    expect(codes(page(figure('a', { kind: 'working', property: 'depth', via: [{ predicate: 'feeds', direction: 'in', archetype: 'Spring' }, { predicate: 'supplies' }] })))).toEqual([]);
+  });
+
+  it('refuses a paired property the kind does not hold, as it does the first', () => {
     const found = codes(page({
       type: 'densityGrid', title: 'g', across: { label: 'Capacity' }, up: { label: 'Depth' },
       cells: {
@@ -75,8 +109,8 @@ describe('a widget', () => {
         bins: { width: 10 }, pairedWith: { property: 'depth', bins: { width: 1 } },
       },
     }));
-    expect(found).toContain('warning:namesAnUnknownProperty:depth');
-    expect(found).not.toContain('warning:namesAnUnknownProperty:capacity');
+    expect(found).toContain('refusal:namesAnUnknownProperty:depth');
+    expect(found).not.toContain('refusal:namesAnUnknownProperty:capacity');
   });
 
   it('refuses a map that reads its grid or outline from anything but the page\'s own Thing', () => {
@@ -129,5 +163,29 @@ describe('a widget', () => {
     each('stateBindingWithoutScope', page(figure('a', { kind: 'stateCount', state: 'flowing', archetype: 'Spring' })));
     const form: Widget = { type: 'form', title: 'f', fields: [{ key: 'to', label: 'To', kind: 'choice', options: { kind: 'stateList', state: 'flowing', archetype: 'Spring' } }], submit: 'Go', writes: { via: 'intake', act: 'move' } };
     expect(codes(page(form))).toEqual([]);
+  });
+});
+
+describe('the sentence of a finding', () => {
+  it('holds the name it is about, written as it was sent', () => {
+    expect(designFindingSentence({ code: 'namesAnUnknownKind', named: 'Pump & <valve>' })).toBe('Names the kind “Pump & <valve>”, which the model does not declare.');
+  });
+
+  it('is answered in the base language where the language asked has no words', () => {
+    expect(designFindingSentence({ code: 'pageWithoutAnIcon' }, 'tlh')).toBe('The page names no icon.');
+  });
+
+  it('names the page that holds a name or a title, and the seed’s page that is not replaced', () => {
+    expect(designFindingSentence({ code: 'nameOrTitleHeldByAPage', named: 'Reservoir watch' })).toBe('The page “Reservoir watch” already carries this name or title.');
+    expect(designFindingSentence({ code: 'replacesAPageTheSeedPublished', named: 'Catchments' })).toBe('The page “Catchments” is the seed’s and is not replaced; publish under a new name.');
+  });
+
+  it('is held for every finding in every language, and keeps the name where the base sentence has one', () => {
+    for (const [language, words] of Object.entries(TENDRIL_WORDS)) {
+      for (const code of DESIGN_FINDING_CODES) {
+        expect(words.designFinding[code], `${language} ${code}`).toBeTruthy();
+        expect(words.designFinding[code].includes('{{named}}'), `${language} ${code}`).toBe(TENDRIL_WORDS.en.designFinding[code].includes('{{named}}'));
+      }
+    }
   });
 });

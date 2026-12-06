@@ -1312,7 +1312,9 @@ its first answer, so a restart that caught the call may make it again (§16.3).
   chooses `fail` (any item fails → the node fails, and its failed items take its fail wires) or
   `continue` (failed items take the fail wires, and are dropped where there are none → node `partial`).
   The node property `itemsAtOnce` is the most of its items called at once. It is a whole number of at
-  least 1, and a box with none uses the orchestrator's own limit. It never raises that limit. A
+  least 1, and a box with none uses the orchestrator's own limit. It never raises that limit. An item
+  that waits to be tried again gives its place up for the pause and takes a place again before its
+  next attempt, so a pause holds up no other item. A
   pipeline's own `runsAtOnce`, a whole number of at least 1, is the most of its runs that go at once;
   a pipeline with none has no limit, and any other value refuses the drawing. A fresh start past the
   limit, a run started again included, is recorded queued with its `queueNumber` and begins in its
@@ -1657,10 +1659,13 @@ same change to the other.
 
 **A tell node** — of the kind the `pipelineTell` role binds — stands for an external system and sends it
 what reached the node: it writes a Thing under the archetype the `sentMessage` role binds, holding that
-value, held on the run along `has` and related to the system along the connection the system is told
-through (the predicate the `toldThrough` role binds), the message and its relationships as one fragment.
-The broker delivers it once, as it does any relationship written along a connection. A system naming
-no such connection refuses the run. The node answers success or fail, passes on what reached it, and
+value, held on the run along `has` and related to the system along the predicate the system is told
+through (reached along the predicate the `toldThrough` role binds), the message and its relationships as
+one fragment. The broker delivers it once to the connection that predicate names along `notifies`, as it
+does any relationship written along a predicate that names one. Only the told-through predicate's own
+`notifies` is read, not one on a kind it `is`, because the drawing's snapshot reaches the predicate's
+own connection and not a kind's; `PipelineDagBuilder.RelatingOf` reads a relate box's predicate the same
+way. A system told through no predicate that names a connection refuses the run. The node answers success or fail, passes on what reached it, and
 carries on towards the Output node.
 
 *Internals:* `IMyceliumGateway` is the seam between orchestration and HTTP (so `PipelineExecutor` is

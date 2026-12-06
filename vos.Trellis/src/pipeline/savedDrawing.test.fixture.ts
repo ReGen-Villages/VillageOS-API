@@ -146,7 +146,7 @@ export async function recordTheSavedDrawing(): Promise<SavedDrawing> {
     wire(1, 'wait.thing.out', 2, 'relate.thing.in');
     wire(2, 'relate.thing.out', 3, endPort.portId);
 
-    let saved = false;
+    let saved: string | null = null;
     await act(async () => { saved = await result.current.save(); });
     if (!saved) throw new Error(`The page refused to save the drawing: ${JSON.stringify(setError.mock.calls)}`);
   } finally {

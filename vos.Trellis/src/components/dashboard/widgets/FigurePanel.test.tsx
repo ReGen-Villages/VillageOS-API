@@ -74,6 +74,14 @@ describe('a figure opened up', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it('takes Escape for itself, so a page behind it does not also step back', () => {
+    show(COUNTED);
+
+    const leftForOthers = fireEvent.keyDown(document.body, { key: 'Escape' });
+
+    expect(leftForOthers).toBe(false);
+  });
+
   it('narrows the rows to what the reader searched for, and clearing brings them all back', () => {
     show(COUNTED);
 

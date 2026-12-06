@@ -70,33 +70,6 @@ export function emptyWidget(kind: Widget['type'], title: string): Widget {
   }
 }
 
-export function unboundSlots(widget: Widget): string[] {
-  switch (widget.type) {
-    case 'kpi':
-    case 'heatmap':
-      return widget.value ? [] : ['value'];
-    case 'table':
-    case 'listDetail':
-    case 'gantt':
-    case 'action':
-    case 'depthProfile':
-      return widget.rows ? [] : ['rows'];
-    case 'leaderboard': return widget.entities ? [] : ['entities'];
-    case 'densityGrid': return widget.cells ? [] : ['cells'];
-    case 'gridMap': return widget.grid ? [] : ['grid'];
-    case 'profileLine': return widget.profile ? [] : ['profile'];
-    case 'raisedSurface': return widget.surface ? [] : ['surface'];
-    case 'columns': return widget.value ? [] : ['value'];
-    case 'polarShares': return [widget.counts ? null : 'counts', widget.cells ? null : 'cells'].filter((slot): slot is string => slot !== null);
-    case 'rangeBar':
-    case 'boxPlot':
-      return widget.months ? [] : ['months'];
-    case 'divergingBar': return [widget.up ? null : 'up', widget.down ? null : 'down'].filter((slot): slot is string => slot !== null);
-    case 'smallMultiples': return [widget.bars ? null : 'bars', widget.line ? null : 'line'].filter((slot): slot is string => slot !== null);
-    default: return [];
-  }
-}
-
 /** Where a widget of this size lands when it is added without being dropped: under everything the
  *  section holds, against the left side. */
 export function nextPlacement(section: DashboardSection, size: { width: number; height: number }): Placement {

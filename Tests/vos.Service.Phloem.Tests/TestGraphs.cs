@@ -408,22 +408,25 @@ public static class TestGraphs
     public const string TellNode = "Tell the office";
     public const string FollowOnNode = "Follow on";
 
-    public sealed record TellingFixture(GraphFixture Fixture, Guid PipelineId, Guid SystemId, Guid ConnectionId);
+    public sealed record TellingFixture(GraphFixture Fixture, Guid PipelineId, Guid SystemId, Guid PredicateId);
 
-    // In → Echo → a tell node standing for an external system → Out. Unless told otherwise the system names the
-    // connection it is told through, along the predicate bound to that role.
+    // In → Echo → a tell node standing for an external system → Out. Unless told otherwise the system is told
+    // through a predicate that names its connection along the predicate bound to the notified-connection role.
     public static TellingFixture TellingPipeline(bool namesItsConnection = true)
     {
         var (fx, pipelineId) = BoundaryPipelineThrough((PipelineRoles.PipelineTell, TellNode));
         var isPredicate = fx.Get("is");
         var standsFor = fx.Playing("standsFor", PipelineRoles.StandsFor);
         var toldThrough = fx.Playing("toldThrough", PipelineRoles.ToldThrough);
+        var notifies = fx.Playing("notifies", PipelineRoles.NotifiedConnection);
         var systemKind = fx.Playing("Neighbour", PipelineRoles.ExternalSystem);
         var system = fx.Thing("Reporting office");
         fx.Rel(system, isPredicate, systemKind);
         fx.Rel(fx.Get(TellNode), standsFor, system);
         var tells = fx.Thing("tellsReportingOffice");
-        fx.Rel(tells, isPredicate, fx.Get("PlatformServiceConnection"));
+        var connection = fx.Thing("tellsReportingOffice connection");
+        fx.Rel(connection, isPredicate, fx.Get("PlatformServiceConnection"));
+        fx.Rel(tells, notifies, connection);
         if (namesItsConnection) fx.Rel(system, toldThrough, tells);
         return new TellingFixture(fx, pipelineId, system.Id, tells.Id);
     }

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { ActionChoice, ActionWidget, FormWidget } from '../types/dashboard';
 import type { ModelReads } from '../api/modelReads';
+import aFormsPress from './aFormsPress.case.json';
 import { choiceLabelOf, complete, formRequest, nameOf, offeredChoices, pressOf, sendPress, type Entered, type OfferedChoice, type PressWrite } from './writeRequest';
 
 const DECIDE: ActionWidget = {
@@ -102,6 +103,12 @@ describe('what a form sends', () => {
     expect(complete(BOOK.fields, { spring: 'SPRING-1', catchments: [' ', ''], litres: '3' })).toBe(false);
   });
 
+  it('sends the body of the case the page reader’s tests share, for the same answers', () => {
+    const widget = aFormsPress.widget as FormWidget;
+
+    expect(formRequest(widget, aFormsPress.answers, widget.writes.act)).toEqual(aFormsPress.posted);
+  });
+
   it('posts the preview under its own act with what is filled so far', () => {
     expect(formRequest(BOOK, { spring: 'SPRING-1' }, 'cover')).toEqual({ view: 'cover', spring: 'SPRING-1' });
   });
@@ -133,6 +140,63 @@ describe('the choices a row is offered', () => {
       ['Fenced', 'c2'],
       ['Close it', 'listed:1'],
     ]);
+  });
+});
+
+describe('a listed choice that takes the place of a Thing the model offers', () => {
+  const tapping: ActionWidget = {
+    type: 'action',
+    title: 'Springs waiting for a decision',
+    rows: { kind: 'stateList', state: 'SpringAwaitingDecision' },
+    writes: {
+      choicesFrom: { from: { kind: 'thingList', archetype: 'SpringDecision' }, predicate: 'decidedAs' },
+      stamps: 'decidedAt',
+      choices: [{ label: 'Tap for the reservoir', target: 'tapped' }],
+    },
+  };
+  const drawn = [{ id: 'd-tapped', name: 'tapped' }, { id: 'd-capped', name: 'capped' }];
+  const coldSpring = { id: 's1', name: 'Cold spring' };
+  const predicates = (predicate: string) => (predicate === 'decidedAs' ? 'p-decided' : undefined);
+  const listedInItsPlace = (widget: ActionWidget) =>
+    offeredChoices(widget, drawn, (row) => String(row.name)).find((choice) => choice.key === 'listed:0')!;
+  const withNoListedChoice = (widget: ActionWidget): ActionWidget => ({ ...widget, writes: { ...widget.writes, choices: [] } });
+  const theThingsOwnChoice = (widget: ActionWidget) =>
+    offeredChoices(withNoListedChoice(widget), drawn, (row) => String(row.name)).find((choice) => choice.drawnId === 'd-tapped')!;
+  const pressed = (widget: ActionWidget, offered: OfferedChoice) => pressOf(widget, coldSpring, offered, {}, predicates);
+
+  it('stands for that Thing, and keeps the key of its place in the page description', () => {
+    expect(listedInItsPlace(tapping)).toEqual({ key: 'listed:0', choice: tapping.writes.choices[0], drawnId: 'd-tapped' });
+  });
+
+  it('makes the writes the Thing’s own choice makes: the row related to it, then stamped', () => {
+    expect(pressed(tapping, listedInItsPlace(tapping))).toEqual(pressed(tapping, theThingsOwnChoice(tapping)));
+    expect(pressed(tapping, listedInItsPlace(tapping))).toEqual({
+      writes: [
+        { write: 'relate', predicate: 'decidedAs', subjectId: 's1', predicateId: 'p-decided', targetId: 'd-tapped' },
+        { write: 'stamp', thingId: 's1', property: 'decidedAt' },
+      ],
+    });
+  });
+
+  it('relates the row and posts nothing where the widget names a route', () => {
+    const withARoute: ActionWidget = { ...tapping, writes: { ...tapping.writes, via: 'decisions' } };
+
+    expect(pressed(withARoute, listedInItsPlace(withARoute))).toEqual(pressed(withARoute, theThingsOwnChoice(withARoute)));
+    expect(pressed(withARoute, listedInItsPlace(withARoute))).toMatchObject({ writes: [{ write: 'relate', targetId: 'd-tapped' }, { write: 'stamp' }] });
+  });
+
+  it('posts to its own route where the choice names one, unlike the Thing’s own choice', () => {
+    const promoting: ActionWidget = {
+      ...tapping,
+      writes: { ...tapping.writes, choices: [{ label: 'Promote', target: 'tapped', via: '/api/model/promote' }] },
+    };
+
+    expect(pressed(promoting, listedInItsPlace(promoting))).toEqual({
+      writes: [
+        { write: 'post', via: '/api/model/promote', body: { record: 'Cold spring', recordId: 's1', reason: 'tapped' } },
+        { write: 'stamp', thingId: 's1', property: 'decidedAt' },
+      ],
+    });
   });
 });
 

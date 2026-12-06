@@ -7,7 +7,7 @@ import { findingsApi } from '../api/findingsApi';
 import { intakeApi, type FormOptions } from '../api/intakeApi';
 import { LAND_INTAKE_ROLE } from '../api/landIntakeRoles';
 import { reduceUnderTicket } from '../api/reduceUnderTicket';
-import { ThemedTiles } from '../components/dashboard/ThemedTiles';
+import { ThemedTiles, type FactsLayout } from '../components/dashboard/ThemedTiles';
 import { formatNumber } from '../components/dashboard/widgets/format';
 import { useResolveContext } from '../hooks/useDashboard';
 import { findingsFrom, type Findings } from '../publicPages/answeredFindings';
@@ -39,7 +39,7 @@ export function DataPage({
 }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
-  // Strict mode runs an effect twice, and the first read spends the ticket, so the second run waits on the first read.
+  // Strict mode runs an effect twice; the second run waits on the first read, so the page is read once.
   const reading = useRef<{ submissionId: string; answer: Promise<Loaded> } | null>(null);
 
   useEffect(() => {
@@ -82,25 +82,25 @@ function Drawn({ findings, form }: Loaded) {
   return (
     <div className="px-6 py-4">
       <h2 className="text-lg font-bold">{specification.title}</h2>
-      {facts !== undefined && <FactsRow section={facts} context={context} />}
       <ThemedTiles
         sections={specification.sections}
         themes={form.themes}
         wording={form.wording}
         context={context}
         translate={translate}
+        facts={facts === undefined ? undefined : (layout) => <Facts section={facts} context={context} layout={layout} />}
       />
     </div>
   );
 }
 
-function FactsRow({ section, context }: { section: DashboardSection; context: ResolveContext }) {
+function Facts({ section, context, layout }: { section: DashboardSection; context: ResolveContext; layout: FactsLayout }) {
   const figures = section.widgets.filter((widget): widget is KpiWidget => widget.type === 'kpi');
   const answers = useBindings(figures.map((figure) => figure.value), context);
 
   return (
     <section aria-label={section.title}>
-      <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-2">
+      <dl className={layout === 'row' ? 'mt-3 flex flex-wrap gap-x-8 gap-y-2' : 'grid grid-cols-2 gap-x-6 gap-y-1 text-right'}>
         {figures.map((figure, at) => {
           const answered = asNumber(answers[at]?.value ?? null);
           return (

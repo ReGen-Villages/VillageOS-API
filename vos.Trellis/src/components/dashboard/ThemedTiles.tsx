@@ -3,16 +3,18 @@
  * adding one is a template edit. A card shows what the section's `card` declares, a click opens the section's
  * widgets, and a strip under the grid repeats each reading. A section naming no theme is not drawn here.
  */
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, Check, Maximize2 } from 'lucide-react';
 import { DynamicIcon, iconNames, type IconName } from 'lucide-react/dynamic';
 import type { ResolveContext } from '@tendril-ui/tendril';
 import { useBindings } from '@tendril-ui/tendril';
-import type { DashboardSection, DeclaredTheme, TermWording } from '@tendril-ui/tendril';
+import type { DashboardSection, DeclaredTheme, TermWording, Widget } from '@tendril-ui/tendril';
 import { wordsInLanguage } from '@tendril-ui/tendril';
 import { inkFor } from '../../utils/colors';
 import { answersOf, cardBindings, cardFigures, type CardFigures } from './cardFigures';
+import { DRAWN_AS_SMALL_PICTURES, SmallPicture, type Answers } from './widgets/smallPicture';
+import { TableInPlace } from './widgets/tableInPlace';
 import { WidgetRenderer } from './widgets/WidgetRenderer';
 
 /* Membership is asked once per tile on every render, against every name the icon set ships — a scan
@@ -60,12 +62,15 @@ function useCardFigures(tiles: Tile[], context: ResolveContext, translate: (text
   });
 }
 
+export type FactsLayout = 'row' | 'list';
+
 export function ThemedTiles({
   sections,
   themes,
   wording,
   context,
   translate,
+  facts,
 }: {
   sections: DashboardSection[];
   themes: DeclaredTheme[];
@@ -73,17 +78,30 @@ export function ThemedTiles({
   context: ResolveContext;
   /** Words a card's unit, detail sentence and tick in the page language, from the specification's translations. */
   translate: (text: string) => string;
+  /** The page's facts, drawn as a row over the cards and over an opened topic, and as a list beside the heading of a chart opened full width. */
+  facts?: (layout: FactsLayout) => ReactNode;
 }) {
   const { t, i18n } = useTranslation();
   const tiles = useMemo(() => tilesOf(sections, themes), [sections, themes]);
   const figures = useCardFigures(tiles, context, translate);
   const [view, setView] = useState<View>({ kind: 'grid' });
 
+  useEffect(() => {
+    if (view.kind === 'grid') return;
+    const stepBack = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      setView(view.kind === 'widget' ? { kind: 'gallery', tile: view.tile } : { kind: 'grid' });
+    };
+    window.addEventListener('keydown', stepBack);
+    return () => window.removeEventListener('keydown', stepBack);
+  }, [view]);
+
   if (tiles.length === 0) return null;
 
   if (view.kind === 'grid') {
     return (
       <>
+        {facts?.('row')}
         <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
           {tiles.map((tile, at) => (
             <ThemeCard
@@ -116,19 +134,39 @@ export function ThemedTiles({
   if (view.kind === 'widget') {
     return (
       <div className="mt-4">
-        <BackButton label={t('tiles.backToGallery')} onClick={() => setView({ kind: 'gallery', tile: view.tile })} />
-        <h3 className="mb-3 text-base font-semibold text-zinc-900 dark:text-zinc-100">{heading}</h3>
-        <WidgetRenderer widget={gallery[view.card]} context={context} />
+        <div className="flex flex-wrap gap-x-4">
+          <BackButton label={t('tiles.allCharts', { topic: heading })} onClick={() => setView({ kind: 'gallery', tile: view.tile })} />
+          <BackButton label={t('tiles.backToTopics')} onClick={() => setView({ kind: 'grid' })} />
+        </div>
+        <div className="mb-3 flex flex-wrap items-start justify-between gap-4">
+          <TopicHeading name={heading} section={section} figures={figures[view.tile]} />
+          {facts?.('list')}
+        </div>
+        <ChartOrItsTable>
+          <WidgetRenderer widget={gallery[view.card]} context={context} />
+        </ChartOrItsTable>
       </div>
     );
   }
 
-  return (
+  const openedTopic = (
     <div className="mt-4">
-      <BackButton label={t('tiles.backToTiles')} onClick={() => setView({ kind: 'grid' })} />
-      <h3 className="mb-3 text-base font-semibold text-zinc-900 dark:text-zinc-100">{heading}</h3>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {gallery.map((widget, at) => (
+      <BackButton label={t('tiles.backToTopics')} onClick={() => setView({ kind: 'grid' })} />
+      <div className="mb-3">
+        <TopicHeading name={heading} section={section} figures={figures[view.tile]} />
+      </div>
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+        {gallery.map((widget, at) => DRAWN_AS_SMALL_PICTURES.has(widget.type) && (
+          <ChartTile
+            key={at}
+            widget={widget}
+            context={context}
+            onOpen={() => setView({ kind: 'widget', tile: view.tile, card: at })}
+          />
+        ))}
+      </div>
+      <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {gallery.map((widget, at) => !DRAWN_AS_SMALL_PICTURES.has(widget.type) && (
           <div key={at} className="relative">
             <WidgetRenderer widget={widget} context={context} />
             <button
@@ -142,6 +180,51 @@ export function ThemedTiles({
           </div>
         ))}
       </div>
+    </div>
+  );
+
+  return (
+    <>
+      {facts?.('row')}
+      {openedTopic}
+    </>
+  );
+}
+
+function ChartOrItsTable({ children }: { children: ReactNode }) {
+  const [shown, setShown] = useState(false);
+  return <TableInPlace.Provider value={{ shown, setShown }}>{children}</TableInPlace.Provider>;
+}
+
+function ChartTile({ widget, context, onOpen }: { widget: Widget; context: ResolveContext; onOpen: () => void }) {
+  const { t } = useTranslation();
+  const [answers, setAnswers] = useState<Answers>('waiting');
+  const [timesAsked, setTimesAsked] = useState(1);
+  const picture = useMemo(() => ({ answers, report: setAnswers }), [answers]);
+  const press = () => {
+    if (answers !== 'failed') return onOpen();
+    setAnswers('waiting');
+    setTimesAsked((times) => times + 1);
+  };
+
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      aria-label={widget.title ?? ''}
+      onClick={press}
+      onKeyDown={(event) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        press();
+      }}
+      className="cursor-pointer rounded-lg border border-zinc-200 bg-white p-3 text-left hover:border-zinc-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-zinc-700 dark:bg-zinc-800"
+    >
+      <SmallPicture.Provider value={picture}>
+        <WidgetRenderer key={timesAsked} widget={widget} context={context} />
+      </SmallPicture.Provider>
+      {answers === 'waiting' && <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{t('tiles.waiting')}</p>}
+      {answers === 'failed' && <p className="mt-1 text-xs text-red-700 dark:text-red-400">{t('tiles.failed')}</p>}
     </div>
   );
 }
@@ -230,6 +313,25 @@ function ThemeCard({
   );
 }
 
+function readingWords(section: DashboardSection, figures: CardFigures, notAssessed: string): string {
+  if (isNotAssessed(section, figures)) return notAssessed;
+  return [figures.reading, figures.unit].filter((part) => part !== null && part !== undefined).join(' ');
+}
+
+function TopicHeading({ name, section, figures }: { name: string; section: DashboardSection; figures: CardFigures | null }) {
+  const { t } = useTranslation();
+  return (
+    <h3 className="flex items-baseline gap-3 text-base font-semibold text-zinc-900 dark:text-zinc-100">
+      <span>{name}</span>
+      {figures !== null && (
+        <span className="text-sm font-normal tabular-nums text-zinc-600 dark:text-zinc-400">
+          {readingWords(section, figures, t('tiles.notAssessed'))}
+        </span>
+      )}
+    </h3>
+  );
+}
+
 function StripEntry({ tile, name, figures }: { tile: Tile; name: string; figures: CardFigures | null }) {
   const { t } = useTranslation();
 
@@ -243,9 +345,7 @@ function StripEntry({ tile, name, figures }: { tile: Tile; name: string; figures
       <span className="text-zinc-600 dark:text-zinc-400">{name}</span>
       {figures !== null && (
         <span className="ml-auto font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
-          {isNotAssessed(tile.section, figures)
-            ? t('tiles.notAssessed')
-            : [figures.reading, figures.unit].filter((part) => part !== null && part !== undefined).join(' ')}
+          {readingWords(tile.section, figures, t('tiles.notAssessed'))}
         </span>
       )}
     </li>

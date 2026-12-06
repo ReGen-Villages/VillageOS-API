@@ -4,9 +4,9 @@ using System.Text.Json;
 namespace vos.Pages.Tests;
 
 // Answers every selector with the whole hand-built model and keeps what it was asked.
-internal sealed class ReadsAnsweredFromMemory : IPageReads
+internal sealed class ReadsAnsweredFromMemory(SelectedThings? model = null) : IPageReads
 {
-    private readonly SelectedThings _selected = HandBuiltModel.Selected();
+    private readonly SelectedThings _selected = model ?? HandBuiltModel.Selected();
 
     public ConcurrentQueue<string> Selectors { get; } = new();
     public ConcurrentQueue<string> Got { get; } = new();
@@ -26,6 +26,14 @@ internal sealed class ReadsAnsweredFromMemory : IPageReads
         await EachReadWaitsFor;
         if (path.StartsWith($"/api/states/{HandBuiltModel.RunningLow}/things", StringComparison.Ordinal))
             return JsonSerializer.Serialize(new { StateName = HandBuiltModel.RunningLow, Count = ReservoirsRunningLow });
+        if (path == $"/api/things/{HandBuiltModel.ReservoirKindId}/ranges")
+            return JsonSerializer.Serialize(new
+            {
+                ThingId = HandBuiltModel.ReservoirKindId,
+                ThingName = "Reservoir",
+                OwnRanges = new[] { new { Name = HandBuiltModel.RunningLow } },
+                InheritedRanges = Array.Empty<object>(),
+            });
         throw new HttpRequestException($"The hand-built model answers nothing at {path}");
     }
 

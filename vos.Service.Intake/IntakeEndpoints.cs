@@ -200,7 +200,13 @@ internal static class IntakeEndpoints
         app.MapPost("/submissions/border-elevation", async (
             HttpContext context, PositionLookupService lookups, ILogger<SubmissionIntakeService> logger) =>
         {
-            var border = (await ReadAsync<ElevationAsked>(context))?.Boundary;
+            if (context.Request.ContentLength > SubmissionLimits.MaximumBodyBytes)
+                return Refused(context, "the body is beyond the cap",
+                    Results.Json(
+                        new Refusal(RefusalCode.SubmissionTooLarge, "The border is larger than this service takes."),
+                        statusCode: StatusCodes.Status413PayloadTooLarge));
+
+            var border = (await ReadJsonAsync<ElevationAsked>(context))?.Boundary;
             if (border is null || border.Count < 3)
                 return Refused(context, "the border had fewer than three corners",
                     Results.BadRequest(new Refusal(RefusalCode.BoundaryTooFewCorners,
@@ -217,6 +223,10 @@ internal static class IntakeEndpoints
             try
             {
                 var answered = await lookups.ElevationAsync(border, context.RequestAborted);
+                if (answered.Outcome == LookupOutcome.NothingAvailable)
+                    logger.LogWarning(
+                        "A border was answered that no elevation is available: the model declares {Declared} elevation lookups and {Answered} answered without a height",
+                        answered.LookupsDeclared, answered.LookupsAnswered);
                 return answered.Outcome switch
                 {
                     LookupOutcome.Found => Results.Ok(new
@@ -776,10 +786,11 @@ internal static class IntakeEndpoints
 
     // The two verification bodies are an address and a code. Anything that does not read as one is nothing
     // rather than an exception, and the route says which field is missing.
-    private static async Task<T?> ReadAsync<T>(HttpContext context) where T : class
-    {
-        if (context.Request.ContentLength > SubmissionLimits.MaximumVerificationBytes) return null;
+    private static async Task<T?> ReadAsync<T>(HttpContext context) where T : class =>
+        context.Request.ContentLength > SubmissionLimits.MaximumVerificationBytes ? null : await ReadJsonAsync<T>(context);
 
+    private static async Task<T?> ReadJsonAsync<T>(HttpContext context) where T : class
+    {
         try { return await context.Request.ReadFromJsonAsync<T>(context.RequestAborted); }
         catch (JsonException) { return null; }
         catch (BadHttpRequestException) { return null; }

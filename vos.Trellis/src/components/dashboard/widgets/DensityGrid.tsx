@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Binding, BindingResult, DensityGridAxis, DensityGridWidget } from '@tendril-ui/tendril';
 import type { ResolveContext } from '@tendril-ui/tendril';
-import { asRows, nullableNumber, useBindings } from '@tendril-ui/tendril';
+import { asRows, nullableNumber } from '@tendril-ui/tendril';
+import { useChartBindings } from './useChartBindings';
 import { useElementWidth } from '../../../hooks/useElementWidth';
 import { WidgetCard } from './WidgetCard';
-import { ChartTooltip, HistoryWindow, SeriesTable } from './chartChrome';
+import { AxisLabel, ChartLegend, ChartTooltip, HistoryWindow, SeriesTable } from './chartChrome';
 import { FALLBACK_WIDTH } from './chartFrame';
 import { rampColour } from './chartRamp';
 import { linearScale, niceTicks } from './chartScale';
@@ -78,7 +79,7 @@ export function DensityGrid({ widget, context }: { widget: DensityGridWidget; co
   const [active, setActive] = useState<Cell | null>(null);
   const surface = useChartSurface();
   const outlines = widget.outlines ?? [];
-  const [counts, coverage, ...outlineValues] = useBindings([widget.cells, widget.coverage, ...outlines.map((outline) => outline.shape)], context);
+  const [counts, coverage, ...outlineValues] = useChartBindings([widget.cells, widget.coverage, ...outlines.map((outline) => outline.shape)], context);
 
   const byMonth = widget.cells.kind === 'history' && widget.cells.steps[0]?.fold === 'monthOfYear,cell';
   const cells = byMonth ? [] : cellsOf(groupsByKey(counts.value));
@@ -127,22 +128,22 @@ export function DensityGrid({ widget, context }: { widget: DensityGridWidget; co
             {niceTicks(upFloor, upCeiling, TICKS).filter((tick) => tick >= upFloor && tick <= upCeiling).map((tick) => (
               <g key={`up-${tick}`}>
                 <line x1={LEFT_GUTTER} x2={width - RIGHT_GUTTER} y1={y(tick)} y2={y(tick)} stroke="var(--chart-grid)" strokeWidth={1} />
-                <text x={LEFT_GUTTER - 6} y={y(tick) + 3.5} fontSize={10} textAnchor="end" fill="var(--chart-ink-muted)" className="tabular-nums">
+                <AxisLabel x={LEFT_GUTTER - 6} y={y(tick) + 3.5} fontSize={10} textAnchor="end" fill="var(--chart-ink-muted)" className="tabular-nums">
                   {formatNumber(tick)}
-                </text>
+                </AxisLabel>
               </g>
             ))}
             {niceTicks(acrossFloor, acrossCeiling, TICKS).filter((tick) => tick >= acrossFloor && tick <= acrossCeiling).map((tick) => (
-              <text key={`across-${tick}`} x={x(tick)} y={TOP_GUTTER + PLOT_HEIGHT + 14} fontSize={10} textAnchor="middle" fill="var(--chart-ink-muted)" className="tabular-nums">
+              <AxisLabel key={`across-${tick}`} x={x(tick)} y={TOP_GUTTER + PLOT_HEIGHT + 14} fontSize={10} textAnchor="middle" fill="var(--chart-ink-muted)" className="tabular-nums">
                 {formatNumber(tick)}
-              </text>
+              </AxisLabel>
             ))}
-            <text x={(LEFT_GUTTER + width - RIGHT_GUTTER) / 2} y={height - 4} fontSize={10} textAnchor="middle" fill="var(--chart-ink-muted)">
+            <AxisLabel x={(LEFT_GUTTER + width - RIGHT_GUTTER) / 2} y={height - 4} fontSize={10} textAnchor="middle" fill="var(--chart-ink-muted)">
               {`${widget.across.label}${widget.across.unit ? ` (${widget.across.unit})` : ''}`}
-            </text>
-            <text x={10} y={TOP_GUTTER + PLOT_HEIGHT / 2} fontSize={10} textAnchor="middle" fill="var(--chart-ink-muted)" transform={`rotate(-90 10 ${TOP_GUTTER + PLOT_HEIGHT / 2})`}>
+            </AxisLabel>
+            <AxisLabel x={10} y={TOP_GUTTER + PLOT_HEIGHT / 2} fontSize={10} textAnchor="middle" fill="var(--chart-ink-muted)" transform={`rotate(-90 10 ${TOP_GUTTER + PLOT_HEIGHT / 2})`}>
               {`${widget.up.label}${widget.up.unit ? ` (${widget.up.unit})` : ''}`}
-            </text>
+            </AxisLabel>
             {cells.map((cell) => (
               <rect
                 key={`${cell.across},${cell.up}`}
@@ -179,14 +180,14 @@ export function DensityGrid({ widget, context }: { widget: DensityGridWidget; co
         </div>
       )}
       {shapes.length > 0 && (
-        <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+        <ChartLegend>
           {shapes.map((shape) => (
             <li key={shape.label} className="inline-flex items-center gap-1.5">
               <i className="inline-block h-0.5 w-3" style={{ background: shape.colour }} aria-hidden="true" />
               {shape.label}
             </li>
           ))}
-        </ul>
+        </ChartLegend>
       )}
       {unpaired > 0 && (
         <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">

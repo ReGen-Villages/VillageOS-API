@@ -134,6 +134,7 @@ export const nl: PartialResources = {
     showMore_one: "Meer tonen (nog {{count}})",
     showMore_other: "Meer tonen (nog {{count}})",
     showingFirst: "eerste {{count}} getoond",
+    openIn: "Openen in {{page}}",
   },
   dashboard: {
     engines: {
@@ -502,8 +503,10 @@ export const nl: PartialResources = {
   tiles: {
     notAssessed: 'Niet beoordeeld',
     open: '{{title}} openen',
-    backToGallery: 'Terug naar de galerij',
-    backToTiles: 'Terug naar de tegels',
+    allCharts: 'Alle grafieken van {{topic}}',
+    backToTopics: 'Terug naar de onderwerpen',
+    waiting: 'Wacht op de cijfers…',
+    failed: 'Kon niet worden gelezen. Druk om opnieuw te vragen.',
   },
   map: {
     baseLayer: "Ondergrond",
@@ -734,7 +737,6 @@ export const nl: PartialResources = {
       keepAs: 'Bewaren als pagina',
       pageName: 'Paginanaam',
       pageNamePlaceholder: 'Een naam voor de pagina',
-      nameTaken: 'Er is al een pagina met de naam “{{name}}”.',
       removePage: 'Pagina verwijderen',
       icon: 'Pictogram',
       compareLabel: 'Vergelijkt (label)',
@@ -817,24 +819,6 @@ export const nl: PartialResources = {
     findings: {
       none: 'De pagina kan worden bewaard.',
       refused: 'De pagina kan pas worden bewaard als elke weigering onder het canvas is verholpen.',
-    },
-    finding: {
-      namesAnUnknownKind: 'Noemt de soort “{{named}}”, die het model niet verklaart.',
-      namesAnUnknownPredicate: 'Noemt de koppeling “{{named}}”, waaronder het model geen relatie heeft.',
-      namesAnUnknownState: 'Leest de toestand “{{named}}”, die de soort niet afleidt.',
-      namesAnUnknownProperty: 'Leest de eigenschap “{{named}}”, die de soort niet verklaart; een door het platform berekende waarde kan er nog op antwoorden.',
-      sortKeyNoColumnCarries: 'Sorteert op “{{named}}”, dat geen kolom draagt.',
-      searchKeyNoRowCarries: 'Zoekt op “{{named}}”, dat geen rij draagt.',
-      tableWithoutARowCap: 'Een tabel noemt geen rijlimiet en bepaalt dus haar hoogte niet.',
-      pageWithoutAnIcon: 'De pagina noemt geen pictogram.',
-      iconAlreadyTaken: 'Het pictogram “{{named}}” wordt al door een andere pagina gevraagd.',
-      nameCarriesDashboard: 'De naam “{{named}}” draagt het woord dat de navigatie weglaat.',
-      comparedPropertyIsText: 'Vergelijkt op “{{named}}”, dat als tekst leest; aan een vergeleken eigenschap worden alleen getallen gevraagd.',
-      columnOnAnUnboundedValue: 'Een kolom op “{{named}}”, een waarde zonder grens in het model, bepaalt de paginabreedte.',
-      stateBindingWithoutScope: 'Een toestandstelling of -lijst op een vergelijkende pagina noemt geen bereik, dus de schakelaar kan hem niet beperken.',
-      widgetBoundToNothing: 'Een widget is aan niets gebonden en tekent een tijdelijke aanduiding.',
-      mapReadsAcrossARelationship: 'Een kaart leest een vorm of raster via een relatie; ze leest alleen het eigen Ding van de pagina, omdat de vormen van een gekoppeld Ding in grafiekeenheden kunnen staan in plaats van op de grond.',
-      gridOverTheMostAMapDraws: 'Een Ding van deze soort heeft een raster van {{named}} cellen, meer dan een rasterkaart tekent, dus de kaart toont een opmerking in plaats van de cellen.',
     },
     translations: {
       title: 'De woorden in elke taal',
@@ -1355,6 +1339,8 @@ export const nl: PartialResources = {
     openRequest: "Verzoek",
     openRequestTitle: "Het verzoek openen waarmee deze uitvoering begon",
     unsavedChanges: "niet-opgeslagen wijzigingen",
+    discardUnsavedChanges: "De niet-opgeslagen wijzigingen in deze pijplijn weggooien?",
+    addressedPipelineNotFound: "Op dit adres is geen pijplijn gevonden.",
     saved: "opgeslagen",
     parameters: "Parameters",
     closeInspector: "Inspecteur sluiten",

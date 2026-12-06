@@ -109,7 +109,7 @@ public sealed class ForageSteps : DagNodeService
         var siteId = ThingIdOn(context, "site");
         var coverage = await SiteCoverageAsync(siteId, cancellationToken);
         var address = new Dictionary<string, string>(coverage.Address, StringComparer.OrdinalIgnoreCase);
-        foreach (var (name, value) in await _divisions.RegionAsync(siteId, coverage, cancellationToken) ?? new Dictionary<string, string>())
+        foreach (var (name, value) in await _divisions.RegionAsync(siteId, coverage, context.Deadline, cancellationToken) ?? new Dictionary<string, string>())
             address[name] = value;
         return NodeResult.Ok(("address", (object?)Json(address)));
     }

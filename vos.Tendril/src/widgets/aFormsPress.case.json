@@ -1,0 +1,17 @@
+{
+  "widget": {
+    "type": "form",
+    "title": "Report a spring",
+    "submit": "Send the report",
+    "fields": [
+      { "key": "name", "label": "Name of the spring" },
+      { "key": "flowM3PerDay", "label": "Flow in cubic metres a day", "kind": "number" },
+      { "key": "catchment", "label": "Catchment it feeds", "kind": "choice", "options": { "kind": "thingList", "archetype": "Catchment" } },
+      { "key": "seenAt", "label": "When it was seen", "kind": "datetime", "optional": true }
+    ],
+    "preview": { "act": "checkSpring", "label": "Check the report" },
+    "writes": { "via": "echo", "act": "reportSpring", "archetype": "Spring" }
+  },
+  "answers": { "name": "Moss spring", "flowM3PerDay": "4.5", "catchment": "Upper terrace", "seenAt": "" },
+  "posted": { "view": "reportSpring", "name": "Moss spring", "flowM3PerDay": 4.5, "catchment": "Upper terrace" }
+}

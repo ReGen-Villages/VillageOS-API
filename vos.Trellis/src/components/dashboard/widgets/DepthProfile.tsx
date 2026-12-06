@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import type { DepthProfileWidget } from '@tendril-ui/tendril';
 import type { ResolveContext } from '@tendril-ui/tendril';
-import { asRows, nullableNumber, useBindings } from '@tendril-ui/tendril';
+import { asRows, nullableNumber } from '@tendril-ui/tendril';
+import { useChartBindings } from './useChartBindings';
 import { useElementWidth } from '../../../hooks/useElementWidth';
 import { WidgetCard } from './WidgetCard';
-import { ChartTooltip, SeriesTable } from './chartChrome';
+import { AxisLabel, ChartLegend, ChartTooltip, SeriesTable } from './chartChrome';
 import { FALLBACK_WIDTH } from './chartFrame';
 import { linearScale, niceTicks } from './chartScale';
 import { formatNumber } from './format';
@@ -24,7 +25,7 @@ type Layer = { label: string; order: number; values: (number | null)[] };
 export function DepthProfile({ widget, context }: { widget: DepthProfileWidget; context: ResolveContext }) {
   const [measure, measuredWidth] = useElementWidth();
   const [active, setActive] = useState<string | null>(null);
-  const [rows] = useBindings([widget.rows], context);
+  const [rows] = useChartBindings([widget.rows], context);
 
   const layers: Layer[] = asRows(rows.value)
     .map((row, at) => ({
@@ -64,9 +65,9 @@ export function DepthProfile({ widget, context }: { widget: DepthProfileWidget; 
           {ticks.map((tick) => (
             <g key={tick}>
               <line x1={x(tick)} x2={x(tick)} y1={TOP_GUTTER} y2={plotBottom} stroke="var(--chart-grid)" strokeWidth={1} />
-              <text x={x(tick)} y={plotBottom + 14} fontSize={10} textAnchor="middle" fill="var(--chart-ink-muted)" className="tabular-nums">
+              <AxisLabel x={x(tick)} y={plotBottom + 14} fontSize={10} textAnchor="middle" fill="var(--chart-ink-muted)" className="tabular-nums">
                 {formatNumber(tick, widget.format)}
-              </text>
+              </AxisLabel>
             </g>
           ))}
           {layers.map((layer, at) => {
@@ -86,9 +87,9 @@ export function DepthProfile({ widget, context }: { widget: DepthProfileWidget; 
                 className="outline-none"
               >
                 <rect x={0} y={top} width={width} height={ROW_HEIGHT} fill="transparent" />
-                <text x={LEFT_GUTTER - 6} y={top + ROW_HEIGHT / 2 + 3.5} fontSize={10} textAnchor="end" fill="var(--chart-ink-muted)">
+                <AxisLabel x={LEFT_GUTTER - 6} y={top + ROW_HEIGHT / 2 + 3.5} fontSize={10} textAnchor="end" fill="var(--chart-ink-muted)">
                   {layer.label}
-                </text>
+                </AxisLabel>
                 {widget.parts.map((part, partAt) => {
                   const value = layer.values[partAt];
                   if (value === null) return null;
@@ -128,14 +129,14 @@ export function DepthProfile({ widget, context }: { widget: DepthProfileWidget; 
           </ChartTooltip>
         )}
       </div>
-      <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+      <ChartLegend>
         {widget.parts.map((part) => (
           <li key={part.key} className="inline-flex items-center gap-1.5">
             <PartSwatch colour={part.colour} />
             {part.label}
           </li>
         ))}
-      </ul>
+      </ChartLegend>
       <SeriesTable
         caption={widget.title ?? ''}
         columns={widget.parts.map((part) => part.label)}

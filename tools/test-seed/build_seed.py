@@ -30,6 +30,7 @@ COMMITTED_SEED_WITH_AN_UNREADABLE_PAGE = SEED_FOLDER / f"{SEED_NAME}WithAnUnread
 ECHO_SUBDOMAIN = "echo"
 ECHO_PORT = 5790
 TARGET_DAYS_OF_SUPPLY = 14
+MOST_WALK_STEPS = 3
 
 LANGUAGES_WORDED = ("en", "de", "ar")
 
@@ -408,7 +409,7 @@ def catchments_page():
                 catchment_figure("Silt depth", "siltDepthMetres", "m"),
             ]},
             {"title": "Catchments", "layout": "single", "widgets": [
-                {"type": "table", "title": "Every catchment", "rowDetail": True,
+                {"type": "table", "title": "Every catchment", "rowDetail": True, "visibleRows": 8,
                  "columns": [{"key": "name", "label": "Catchment"},
                              {"key": "site", "label": "Site"},
                              {"key": "areaHectares", "label": "Area", "numeric": True, "format": "decimal1"},
@@ -420,7 +421,7 @@ def catchments_page():
                               {"key": "condition",
                                "value": {"kind": "stateOf",
                                          "states": ["WaterShortOfTarget", "WaterResilient", "WaterNotAssessed"]}}]}},
-                {"type": "table", "title": "Awaiting a survey",
+                {"type": "table", "title": "Awaiting a survey", "visibleRows": 8,
                  "columns": [{"key": "name", "label": "Catchment"},
                              {"key": "areaHectares", "label": "Area", "numeric": True, "format": "decimal1"}],
                  "rows": {"kind": "stateList", "state": "CatchmentAwaitingSurvey", "archetype": "Catchment",
@@ -503,6 +504,13 @@ def declare_pages(model, with_an_unreadable_page):
     }))
 
 
+def declare_assistant_settings(model):
+    model.kind("AssistantPerformanceSettings", {"mostWalkSteps": declared("vos.Integer", "FactOnly")})
+    settings = model.member("AssistantPerformanceSettings", "Assistant performance settings",
+                            stated={"mostWalkSteps": typed(MOST_WALK_STEPS, "vos.Integer")})
+    model.kit.bind("assistantSettings", settings)
+
+
 def build(with_an_unreadable_page=False):
     model = Model()
     declare_kinds(model)
@@ -511,6 +519,7 @@ def build(with_an_unreadable_page=False):
     ranges = declare_range_things(model)
     declare_service_calls(model, ranges)
     declare_pages(model, with_an_unreadable_page)
+    declare_assistant_settings(model)
     model.place_under_roots()
     return model.kit
 

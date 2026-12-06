@@ -5,6 +5,7 @@ import type { BindingResult, ResolveContext } from '@tendril-ui/tendril';
 import type { HistoryStep } from '@tendril-ui/tendril';
 
 import { values } from '../../../testBindingValues';
+import { expectASmallPictureOf } from '../../../testSmallPicture';
 
 vi.mock('@tendril-ui/tendril', async (importOriginal) =>
   (await import('../../../testBindingValues')).withAnsweredBindings(importOriginal));
@@ -142,5 +143,11 @@ describe('the columns chart', () => {
     draw(byMonth);
 
     expect(screen.getByRole('img', { name: 'Monthly precipitation' })).toBeInTheDocument();
+  });
+});
+
+describe('Columns as a small picture', () => {
+  it('draws its marks with no legend, labels, tooltip or table button', () => {
+    expectASmallPictureOf(<Columns widget={byMonth} context={{} as ResolveContext} />);
   });
 });

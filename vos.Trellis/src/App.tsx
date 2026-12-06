@@ -26,6 +26,7 @@ const TemporalPage = lazy(() => import('./pages/TemporalPage').then(m => ({ defa
 const PropertySearchPage = lazy(() => import('./pages/PropertySearchPage').then(m => ({ default: m.PropertySearchPage })));
 const ThingSearchPage = lazy(() => import('./pages/ThingSearchPage').then(m => ({ default: m.ThingSearchPage })));
 const ModelPage = lazy(() => import('./pages/ModelPage').then(m => ({ default: m.ModelPage })));
+import { PIPELINES_ROUTE } from './pipeline/address';
 const PipelinePage = lazy(() => import('./pages/PipelinePage').then(m => ({ default: m.PipelinePage })));
 const LogPage = lazy(() => import('./pages/LogPage').then(m => ({ default: m.LogPage })));
 const RequestsPage = lazy(() => import('./pages/RequestsPage').then(m => ({ default: m.RequestsPage })));
@@ -63,7 +64,7 @@ function AuthenticatedApp() {
             <Route path="/properties" element={<PropertySearchPage />} />
             <Route path="/things" element={<ThingSearchPage />} />
             <Route path="/model" element={<ModelPage />} />
-            <Route path="/pipelines" element={<PipelinePage />} />
+            <Route path={PIPELINES_ROUTE} element={<PipelinePage />} />
             <Route path="/logs" element={<LogPage />} />
             <Route path="/requests" element={<RequestsPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />

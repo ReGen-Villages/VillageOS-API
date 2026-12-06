@@ -252,12 +252,12 @@ public class CommandHandlerTests
         var reader = new StringReader("");
         var writer = new StringWriter();
         var handler = CreateHandler(reader, writer);
-        var thingsArray = JsonSerializer.Deserialize<JsonElement>("[]");
-        _myceliumMock.Setup(b => b.GetAllThingsAsync()).ReturnsAsync(thingsArray);
+        _myceliumMock.Setup(b => b.GetThingsWithCountAsync(It.IsAny<ThingListNarrowing>()))
+            .ReturnsAsync(new ListedThings(JsonSerializer.Deserialize<JsonElement>("[]"), null));
 
         await handler.HandleCommandAsync("find", "thing Test");
 
-        _myceliumMock.Verify(b => b.GetAllThingsAsync(), Times.Once);
+        _myceliumMock.Verify(b => b.GetThingsWithCountAsync(It.Is<ThingListNarrowing>(narrowing => narrowing.NameContains == "Test")), Times.Once);
     }
 
     [Fact]

@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NAVIGATION_AND_SETTINGS } from '../api/dashboardSubscription';
+import { OUTSIDE_EDITOR_ROLE } from '../api/outsideEditors';
 import { ROLE } from './model';
 import { FOLLOWED_ONE_STEP, KINDS_READ, PIPELINE_PAGE } from './subscription';
 
@@ -54,6 +55,12 @@ describe('the Pipelines page subscription', () => {
     expect(PIPELINE_PAGE.traverse).toEqual(expect.arrayContaining(FOLLOWED_ONE_STEP.map((role) => ({ predicateRole: role }))));
     expect(FOLLOWED_ONE_STEP).toEqual(expect.arrayContaining([ROLE.StandsFor, ROLE.Choice, ROLE.ComparesWith]));
     expect(PIPELINE_PAGE.includeLaterMatches).toBe(true);
+  });
+
+  it('asks for the pages that edit a kind outside the console and the predicate a kind relates to one along', () => {
+    expect(PIPELINE_PAGE.ids).toEqual(expect.arrayContaining([OUTSIDE_EDITOR_ROLE.Page, OUTSIDE_EDITOR_ROLE.EditedIn]));
+    expect(PIPELINE_PAGE.boundTypes).toContain(OUTSIDE_EDITOR_ROLE.Page);
+    expect(PIPELINE_PAGE.boundArchetypes).toContain(OUTSIDE_EDITOR_ROLE.EditedIn);
   });
 
   it('asks for the built-in predicates the page matches by name', () => {

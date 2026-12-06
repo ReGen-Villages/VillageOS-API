@@ -1,9 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import { ArrowDown, ArrowUp, Trash2, X } from 'lucide-react';
-import type { Binding, CompareConfiguration, DashboardSpecification } from '@tendril-ui/tendril';
+import { rowKindOf, rowsBindingOf, type Binding, type CompareConfiguration, type DashboardSpecification } from '@tendril-ui/tendril';
 import { nextPlacement } from '../../utils/designSpec';
 import { WIDGET_SCHEMAS } from '../../utils/widgetSchema';
-import { rowKindOf, rowsBindingOf } from '../../utils/rowKind';
 import type { BindingContext } from './bindingContext';
 import { FieldControl } from './FieldControls';
 import { DetailEditor } from './DetailEditor';
