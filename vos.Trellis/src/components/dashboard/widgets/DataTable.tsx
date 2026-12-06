@@ -8,7 +8,7 @@ import { useBinding } from '@tendril-ui/tendril';
 import { useElementHeight } from '../../../hooks/useElementHeight';
 import { triggerDownload } from '../../../utils/logDownload';
 import { formatNumber, badgeTone, columnMaxima } from './format';
-import { csvFileName, tableToCsv } from './tableToCsv';
+import { csvFileName, shownCell, tableToCsv } from './tableToCsv';
 
 /* One body row of the visibleRows cap: the 1.5 line box at the table font, plus the py-2 padding
    and bottom border of the cells below. In em, so the cap follows the font size — which is why
@@ -60,7 +60,7 @@ export function DataTable({
   /** What the table is called, which names the file it downloads as. */
   title?: string;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { loading, value } = useBinding(rowsBinding, context);
   const [headerReference, headerHeight] = useElementHeight();
   /* Measured from whichever row is at the top of the window, and only until a height comes back:
@@ -77,12 +77,12 @@ export function DataTable({
   });
 
   const sorted = useMemo(() => {
-    const column = columns.find((c) => c.key === sort.key);
-    const copy = [...rows];
-    copy.sort((a, b) => {
-      let x = a[sort.key];
-      let y = b[sort.key];
-      if (column?.numeric) {
+    const column: Omit<TableColumn, 'label'> = columns.find((c) => c.key === sort.key) ?? { key: sort.key };
+    const byCell = rows.map((row) => ({ row, cell: shownCell(row, column, i18n.language) }));
+    byCell.sort((a, b) => {
+      let x = a.cell;
+      let y = b.cell;
+      if (column.numeric) {
         x = Number(x) || 0;
         y = Number(y) || 0;
         return ((x as number) - (y as number)) * sort.direction;
@@ -91,8 +91,8 @@ export function DataTable({
       const sy = String(y ?? '').toLowerCase();
       return (sx < sy ? -1 : sx > sy ? 1 : 0) * sort.direction;
     });
-    return copy;
-  }, [rows, sort, columns]);
+    return byCell.map(({ row }) => row);
+  }, [rows, sort, columns, i18n.language]);
 
   const maxByKey = useMemo(() => columnMaxima(rows, columns), [rows, columns]);
 
@@ -182,7 +182,7 @@ export function DataTable({
           type="button"
           data-download
           onClick={() => triggerDownload(
-            new Blob([tableToCsv(columns, sorted)], { type: 'text/csv;charset=utf-8' }),
+            new Blob([tableToCsv(columns, sorted, i18n.language)], { type: 'text/csv;charset=utf-8' }),
             csvFileName(title),
           )}
           className="inline-flex items-center gap-1 text-[11px] text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200"
@@ -207,7 +207,8 @@ function SpacerRow({ height, columnCount }: { height: number; columnCount: numbe
 }
 
 export function TableCell({ row, column, max }: { row: Row; column: Omit<TableColumn, 'label'>; max?: number }) {
-  const raw = row[column.key];
+  const { i18n } = useTranslation();
+  const raw = shownCell(row, column, i18n.language);
   if (column.render === 'id') {
     return <span className="font-mono text-[11.5px] text-zinc-600 dark:text-zinc-300">{String(raw ?? '')}</span>;
   }
