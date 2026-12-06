@@ -154,7 +154,9 @@ class Model:
     def told_through(self, system_id):
         """What a tell node standing for the system relates a sent message along, as Phloem's TellingOf
         reads it, or None when a run could not tell the system."""
-        return next((c for c in self.reached_along(system_id, TOLD_THROUGH) if self.is_of(c["Id"], CONNECTION)), None)
+        return next((predicate for predicate in self.reached_along(system_id, TOLD_THROUGH)
+                     if any(self.is_of(c["Id"], CONNECTION) for c in self.reached_along(predicate["Id"], NOTIFIED_CONNECTION))),
+                    None)
 
     def wires(self, subj):
         out = []
@@ -259,8 +261,8 @@ def main():
                         problems.append(f"[{pipe['Name']}] required input '{p['portName']}' on '{n['name']}' unwired/unbound")
 
         # What each node stands for (model.ts endInformation): a start may stand for a kind some system sends, a
-        # system that sends, an HTTP connection, a cadence or a pipeline; a tell node for a system naming the connection it is
-        # told through (Phloem refuses the run otherwise), a follow-on node for a pipeline. The Output node stands
+        # system that sends, an HTTP connection, a cadence or a pipeline; a tell node for a system told through a predicate
+        # that names its connection along notifies (Phloem refuses the run otherwise), a follow-on node for a pipeline. The Output node stands
         # for nothing, as Phloem reads it.
         stands = []
         for t in node_things:
