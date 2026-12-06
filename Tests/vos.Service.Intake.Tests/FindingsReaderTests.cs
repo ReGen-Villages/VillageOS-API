@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using FluentAssertions;
 using vos.Service.Intake.Services;
 using vos.Service.Shared.Roles;
@@ -301,6 +302,62 @@ public class FindingsReaderTests
         selector.Ids.Should().Equal(ThisSite);
         selector.Names.Should().NotContain(FindingsReader.NamesPropertyOfPredicate)
             .And.NotContain(RoleBindings.BindsPredicateName);
+    }
+
+    private static readonly Guid CoverageRole = Guid.NewGuid();
+    private static readonly Guid SourceRole = Guid.NewGuid();
+    private static readonly Guid VariableRole = Guid.NewGuid();
+
+    private static string WithSources(string specification)
+    {
+        var page = JsonNode.Parse(specification)!.AsObject();
+        page["sources"] = new JsonObject
+        {
+            ["coverage"] = CoverageRole.ToString(),
+            ["source"] = SourceRole.ToString(),
+            ["variable"] = VariableRole.ToString(),
+            ["resolvedAt"] = "resolvedAt",
+            ["attribution"] = "attribution",
+            ["propertyName"] = "propertyName",
+        };
+        return page.ToJsonString();
+    }
+
+    [Fact]
+    public void A_page_writing_sources_follows_each_step_after_its_walks_by_the_role_that_binds_its_predicate()
+    {
+        var plain = FindingsReader.FindingsSelector(ThisSite, BrokerSnapshot.PageSpecification);
+
+        var selector = FindingsReader.FindingsSelector(ThisSite, WithSources(BrokerSnapshot.PageSpecification));
+
+        selector.Ids.Should().Equal(ThisSite, CoverageRole, SourceRole, VariableRole);
+        selector.Names.Should().Contain(RoleBindings.BindsPredicateName);
+        selector.Traverse!.Take(plain.Traverse!.Count).Should().BeEquivalentTo(plain.Traverse, options => options.WithStrictOrdering());
+        selector.Traverse!.Skip(plain.Traverse!.Count).Should().BeEquivalentTo(
+            [
+                new TraverseRule { PredicateRole = CoverageRole, Direction = "incoming", Depth = 1 },
+                new TraverseRule { PredicateRole = SourceRole, Direction = "outgoing", Depth = 1 },
+                new TraverseRule { PredicateRole = VariableRole, Direction = "outgoing", Depth = 1 },
+                RoleBindings.FollowBindings,
+            ],
+            options => options.WithStrictOrdering());
+        selector.Relationships.Should().ContainEquivalentOf(
+            new { Predicate = "", PredicateRole = CoverageRole, Direction = "incoming" }, options => options.ExcludingMissingMembers());
+        selector.Relationships.Should().ContainEquivalentOf(
+            new { Predicate = "", PredicateRole = SourceRole, Direction = "outgoing" }, options => options.ExcludingMissingMembers());
+        selector.Relationships.Should().ContainEquivalentOf(
+            new { Predicate = "", PredicateRole = VariableRole, Direction = "outgoing" }, options => options.ExcludingMissingMembers());
+        selector.Relationships.Should().ContainEquivalentOf(
+            new { Predicate = RoleBindings.BindsPredicateName, Direction = "outgoing" }, options => options.ExcludingMissingMembers());
+    }
+
+    [Fact]
+    public void A_page_writing_no_sources_follows_no_role()
+    {
+        var selector = FindingsReader.FindingsSelector(ThisSite, BrokerSnapshot.PageSpecification);
+
+        selector.Traverse!.Should().NotContain(rule => rule.PredicateRole != null);
+        selector.Relationships!.Should().NotContain(rule => rule.PredicateRole != null);
     }
 
     // A selector naming the archetypes would answer with every Thing of that kind, which in a staging
