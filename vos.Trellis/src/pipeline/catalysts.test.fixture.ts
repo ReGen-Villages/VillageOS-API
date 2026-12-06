@@ -141,7 +141,7 @@ export function catalystFixture({
   relate(reportingOffice, tells, dailyDigest);
   const notifies = thing('alerts', playing(ROLE.NotifiedConnection));
   const officeLine = thing('office line');
-  // Reached by a trigger, as every connection a template declares is, though a system is only told through it.
+  // Reached by a trigger, as every connection a template declares is, though only a sent message is delivered to it.
   const officeLineConnection = thing('office line called');
   relate(officeLineConnection, is, connectionArchetype);
   relate(officeLineConnection, triggeredBy, graph);

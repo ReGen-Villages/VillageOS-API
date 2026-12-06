@@ -97,7 +97,7 @@ public class PipelineModelTests
     }
 
     [Fact]
-    public void Build_ATellNodeStandingForASystemThatNamesNoConnection_IsRefusedNamingTheSystem()
+    public void Build_ATellNodeStandingForASystemToldThroughNoPredicateNamingAConnection_IsRefusedNamingTheSystem()
     {
         var telling = TestGraphs.TellingPipeline(namesItsConnection: false);
 

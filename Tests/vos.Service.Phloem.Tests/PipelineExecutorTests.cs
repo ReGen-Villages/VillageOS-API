@@ -515,7 +515,7 @@ public class PipelineExecutorTests
     }
 
     [Fact]
-    public async Task RunAsync_ATellNodeStandingForASystemThatNamesNoConnection_FailsBeforeAnyNodeRuns()
+    public async Task RunAsync_ATellNodeStandingForASystemToldThroughNoPredicateNamingAConnection_FailsBeforeAnyNodeRuns()
     {
         var telling = TestGraphs.TellingPipeline(namesItsConnection: false);
         var gateway = new FakeGateway(telling.Fixture.Build());

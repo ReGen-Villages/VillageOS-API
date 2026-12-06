@@ -459,7 +459,7 @@ public static class PipelineDagBuilder
             .FirstOrDefault(target => graph.OutgoingAlong(target, PipelineRoles.NotifiedConnection)
                 .Any(connection => graph.IsOf(connection, PipelineRoles.Connection)))
             ?? throw new PipelineModelException(
-                $"Node '{tellNode.Name}' stands for '{system.Name}', which names no connection it is told through, "
+                $"Node '{tellNode.Name}' stands for '{system.Name}', which is told through no predicate that names a connection, "
                 + "so nothing could send it what reaches the node.");
         return new Telling(system.Id, system.Name, predicate.Id);
     }
