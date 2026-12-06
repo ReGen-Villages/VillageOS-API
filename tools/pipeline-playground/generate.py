@@ -101,12 +101,21 @@ PREDICATE_ROLE = {
     "startedBy": "startingRun",
     "repeats": "repeatedRun",
     "notifies": "notifiedConnection",
+    "runsAs": "runMode",
 }
 
 # The two results a wire is taken on, and the error port every service node has without declaring it.
 RESULT_ROLE = {"success": "success", "fail": "fail"}
 ERROR_PORT_ROLE = "errorPort"
 STOPPING_CONNECTION_ROLE = "runStopping"
+ORCHESTRATOR_ROLE = "orchestrator"
+DAEMON_RUN_MODE_ROLE = "daemonRunMode"
+
+# Kept equal to what tools/seed-migrate/pipeline-enable.js writes in the broker's repository; the program path
+# assumes this checkout sits beside the broker's.
+ORCHESTRATOR_PROGRAM = "../../VillageOS-API/vos.Service.Phloem/bin/Debug/net10.0/vos.Service.Phloem.dll"
+ORCHESTRATOR_SUBDOMAIN = "phloem"
+ORCHESTRATOR_PORT = 7410
 
 # The three roots every archetype sits under: what a model sets up, what then happens there, and what a
 # relationship runs along.
@@ -161,6 +170,7 @@ class Kit:
         self.role_things = set()  # ids of the role Things, which a target holds under the same ids or not at all
         self.predicates = set()   # ids of every predicate declared, whether or not a relationship runs along it
         self.held_by_shared = {}  # id of a Thing a shared Thing holds -> the holder
+        self.instance_of_shared = {}  # id of a Thing that is a shared kind -> that kind
         self._name = {}           # id -> Name (for readable relationship labels)
 
     def thing(self, tid, name, properties=None, shared=False, archetype=False):
@@ -286,6 +296,37 @@ def graph_connection_notified_by(k, v, predicate, graph, service, connection_id)
     return connection
 
 
+def declare_orchestrator(k, v):
+    """The orchestrator a seed loaded on its own needs before a run can start: the kind of service the
+    orchestrator role binds, naming its program; its service, which the broker starts with itself on its port as
+    a daemon; and the connection reaching it over HTTP at its subdomain. A target binding its own orchestrator
+    keeps it, so this service then stands for the one the target holds and the connection is not added. Returns
+    the service and the kind of run mode."""
+    runs_as = k.predicate("runsAs")
+    run_mode = k.thing(stable_id(_TAG, "archetype", "ServiceRunMode"), "ServiceRunMode", shared=True, archetype=True)
+    daemon = k.bind(DAEMON_RUN_MODE_ROLE, k.thing(stable_id(_TAG, "runMode", "daemon"), "daemon", shared=True))
+    k.rel(daemon, v.is_, run_mode)
+    prototype = k.bind(ORCHESTRATOR_ROLE, k.thing(
+        stable_id(_TAG, "archetype", "Phloem prototype"), "Phloem prototype",
+        {"ExecutablePath": typed(ORCHESTRATOR_PROGRAM, "vos.String")}, shared=True, archetype=True))
+    k.rel(prototype, v.is_, v.Service)
+    service = k.thing(stable_id(_TAG, "service", "orchestrator"), "Orchestrator service", {
+        "ServicePort": typed(ORCHESTRATOR_PORT, "vos.LongInteger"),
+        "AutoStart": typed(True, "vos.Boolean"),
+        "SentItsRelationshipsAtLoad": typed(False, "vos.Boolean"),
+    })
+    k.rel(service, v.is_, prototype)
+    k.rel(service, runs_as, daemon)
+    k.instance_of_shared[service] = prototype
+    connection = k.thing(stable_id(_TAG, "connection", ORCHESTRATOR_SUBDOMAIN), "Phloem",
+                         {"Subdomain": typed(ORCHESTRATOR_SUBDOMAIN, "vos.String")})
+    k.held_by_shared[connection] = prototype
+    k.rel(connection, v.is_, v.Connection)
+    k.rel(connection, v.triggered_by, v.http)
+    k.rel(connection, v.has, service)
+    return service, run_mode
+
+
 def place_under_roots(k, v, configured=(), operational=()):
     """The three roots every archetype sits under, and where each Thing declared so far goes: the drawing
     vocabulary and `configured` under Configuration, `operational` under Operation, every predicate under
@@ -367,9 +408,7 @@ def build():
     # connection the predicate names; that connection has no subdomain, so no HTTP request reaches it.
     stops = k.bind(STOPPING_CONNECTION_ROLE, k.thing(stable_id(_TAG, "connection", "stops"), "stops", shared=True))
     k.predicates.add(stops)
-    orchestrator = k.thing(stable_id(_TAG, "service", "orchestrator"), "Orchestrator service")
-    k.held_by_shared[orchestrator] = stops
-    k.rel(orchestrator, is_, Service)
+    orchestrator, run_mode = declare_orchestrator(k, v)
     stops_connection = graph_connection_notified_by(k, v, stops, graph, orchestrator, stable_id(_TAG, "connection", "stops connection"))
     k.held_by_shared[stops_connection] = stops
 
@@ -553,7 +592,7 @@ def build():
                         k.rel(item_id, is_, NodeRun)
                         k.rel(run_id, has, item_id)
 
-    place_under_roots(k, v, configured=(ExternalSystem, MessageKind, Cadence, strategy_kind),
+    place_under_roots(k, v, configured=(ExternalSystem, MessageKind, Cadence, strategy_kind, run_mode),
                       operational=(PipelineRun, NodeRun, SentMessage, StopRequest))
     return k
 
@@ -609,8 +648,9 @@ def merge_into(kit, seed, found=None):
 
     `found` maps a kit Thing's id to the target's own Thing standing for it, found by the caller in a way of
     its own. The target's Thing is kept as it is, with every relationship it already has; the kit adds only
-    what reaches it from a Thing the target did not hold."""
-    found = found or {}
+    what reaches it from a Thing the target did not hold. A kit Thing that is a shared kind the target holds
+    stands for the target's first Thing of that kind, found the same way."""
+    found = dict(found or {})
     seed.setdefault("Things", [])
     seed.setdefault("Relationships", [])
     roles = _roles_in(seed)
@@ -634,6 +674,15 @@ def merge_into(kit, seed, found=None):
             existing = by_name.get(kit.things[sid]["Name"])
         if existing and existing != sid:
             remap[sid] = existing
+    is_ids = {t["Id"] for t in seed["Things"] if t["Name"] == "is"}
+    archetype_ids = {t["Id"] for t in seed["Things"] if t.get("IsArchetype")}
+    for instance, kind in kit.instance_of_shared.items():
+        if kind in remap and instance not in found:
+            standing = next((r.get("Subject") for r in seed["Relationships"]
+                             if r.get("Predicate") in is_ids and r.get("Target") == remap[kind]
+                             and r.get("Subject") not in archetype_ids), None)
+            if standing:
+                found[instance] = standing
     remap.update(found)
 
     def m(i):

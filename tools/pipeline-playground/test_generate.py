@@ -35,7 +35,8 @@ def value(properties, name):
 
 
 EVERY_ROLE = (set(G.ARCHETYPE_ROLE.values()) | set(G.PREDICATE_ROLE.values()) | set(G.ROOT_ROLE.values())
-              | set(G.TRIGGER_ROLE.values()) | set(G.RESULT_ROLE.values()) | {G.ERROR_PORT_ROLE, G.STOPPING_CONNECTION_ROLE})
+              | set(G.TRIGGER_ROLE.values()) | set(G.RESULT_ROLE.values())
+              | {G.ERROR_PORT_ROLE, G.STOPPING_CONNECTION_ROLE, G.ORCHESTRATOR_ROLE, G.DAEMON_RUN_MODE_ROLE})
 SHARED_BY_EVERY_MODEL = {G.role_id(word) for word in EVERY_ROLE | {"role"}}
 
 
