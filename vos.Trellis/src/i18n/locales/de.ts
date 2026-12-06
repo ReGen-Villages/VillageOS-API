@@ -507,6 +507,7 @@ export const de: PartialResources = {
     backToTopics: 'Zurück zu den Themen',
     waiting: 'Die Werte werden noch geladen…',
     failed: 'Konnte nicht gelesen werden. Zum erneuten Abrufen drücken.',
+    askAgain: 'Zum erneuten Abrufen drücken.',
   },
   map: {
     baseLayer: "Basiskarte",

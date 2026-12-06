@@ -553,6 +553,7 @@ export const ar: WithArabicPluralForms<Resources> = {
     backToTopics: "العودة إلى المواضيع",
     waiting: "في انتظار الأرقام…",
     failed: "تعذّرت القراءة. اضغط للطلب مجددًا.",
+    askAgain: "اضغط للطلب مجددًا.",
   },
   map: {
     baseLayer: "طبقة الأساس",

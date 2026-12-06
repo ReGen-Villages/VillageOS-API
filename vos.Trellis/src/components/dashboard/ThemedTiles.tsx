@@ -3,7 +3,7 @@
  * adding one is a template edit. A card shows what the section's `card` declares, a click opens the section's
  * widgets, and a strip under the grid repeats each reading. A section naming no theme is not drawn here.
  */
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, Check, Maximize2 } from 'lucide-react';
 import { DynamicIcon, iconNames, type IconName } from 'lucide-react/dynamic';
@@ -199,8 +199,13 @@ function ChartOrItsTable({ children }: { children: ReactNode }) {
 function ChartTile({ widget, context, onOpen }: { widget: Widget; context: ResolveContext; onOpen: () => void }) {
   const { t } = useTranslation();
   const [answers, setAnswers] = useState<Answers>('waiting');
+  const [failure, setFailure] = useState<string>();
   const [timesAsked, setTimesAsked] = useState(1);
-  const picture = useMemo(() => ({ answers, report: setAnswers }), [answers]);
+  const report = useCallback((reported: Answers, words?: string) => {
+    setAnswers(reported);
+    setFailure(words);
+  }, []);
+  const picture = useMemo(() => ({ answers, report }), [answers, report]);
   const press = () => {
     if (answers !== 'failed') return onOpen();
     setAnswers('waiting');
@@ -224,7 +229,8 @@ function ChartTile({ widget, context, onOpen }: { widget: Widget; context: Resol
         <WidgetRenderer key={timesAsked} widget={widget} context={context} />
       </SmallPicture.Provider>
       {answers === 'waiting' && <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{t('tiles.waiting')}</p>}
-      {answers === 'failed' && <p className="mt-1 text-xs text-red-700 dark:text-red-400">{t('tiles.failed')}</p>}
+      {answers === 'failed' && failure && <p className="mt-1 text-xs text-red-700 dark:text-red-400">{failure}</p>}
+      {answers === 'failed' && <p className="mt-1 text-xs text-red-700 dark:text-red-400">{failure ? t('tiles.askAgain') : t('tiles.failed')}</p>}
     </div>
   );
 }

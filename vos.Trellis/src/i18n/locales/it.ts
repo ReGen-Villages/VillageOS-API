@@ -507,6 +507,7 @@ export const it: PartialResources = {
     backToTopics: 'Torna agli argomenti',
     waiting: 'In attesa dei dati…',
     failed: 'Lettura non riuscita. Premi per richiedere di nuovo.',
+    askAgain: 'Premi per richiedere di nuovo.',
   },
   map: {
     baseLayer: "Livello base",

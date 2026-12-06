@@ -507,6 +507,7 @@ export const es: PartialResources = {
     backToTopics: 'Volver a los temas',
     waiting: 'Esperando sus cifras…',
     failed: 'No se pudo leer. Pulse para volver a pedirlo.',
+    askAgain: 'Pulse para volver a pedirlo.',
   },
   map: {
     baseLayer: "Capa base",

@@ -506,6 +506,7 @@ export const en = {
     backToTopics: 'Back to the topics',
     waiting: 'Waiting for its figures…',
     failed: 'Could not be read. Press to ask again.',
+    askAgain: 'Press to ask again.',
   },
   map: {
     baseLayer: "Base layer",

@@ -507,6 +507,7 @@ export const fr: PartialResources = {
     backToTopics: 'Retour aux thèmes',
     waiting: 'En attente de ses chiffres…',
     failed: 'Lecture impossible. Appuyez pour redemander.',
+    askAgain: 'Appuyez pour redemander.',
   },
   map: {
     baseLayer: "Fond de carte",
