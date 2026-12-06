@@ -69,6 +69,21 @@ public class FindingsReaderTests
     }
 
     [Fact]
+    public void A_state_held_by_another_thing_the_site_reaches_is_not_the_sites_own()
+    {
+        var study = BrokerSnapshot.StudyOf(WillowBend.SubmissionId);
+        using var whole = BrokerSnapshot.WithTwoSubmissions()
+            .InState(ThisSite, "EveryReadAnswered")
+            .InState(study, "FirstReadOutstanding")
+            .Parsed();
+        using var model = OnlyReaching(whole.RootElement, ThisSite);
+        var things = FindingsReader.ThingsToAnswerWith(model.RootElement, BrokerSnapshot.ContactArchetype);
+
+        Identifiers(things).Should().Contain(study);
+        FindingsReader.HoldsState(things, ThisSite, "FirstReadOutstanding").Should().BeFalse();
+    }
+
+    [Fact]
     public void It_refuses_a_model_binding_the_page_asked_for_to_nothing()
     {
         using var model = BrokerSnapshot.WithTwoSubmissions().Unbound(LandIntakeRoles.SubmitterProDataPage).Parsed();
