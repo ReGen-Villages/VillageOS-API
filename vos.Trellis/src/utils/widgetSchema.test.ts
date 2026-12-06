@@ -93,6 +93,14 @@ describe('what the designer offers for a chart over calendar years, a scaled lin
     expect(keysOf(WIDGET_SCHEMAS.columns ?? [])).toEqual(['title', 'hint', 'value', 'format', 'unit']);
     expect(WIDGET_SCHEMAS.columns?.find((field) => field.key === 'value')).toMatchObject({ kind: 'binding', shape: 'number' });
   });
+
+  it('offers a table column, a list-and-detail label and a depth profile the row key holding their words (Test Cases 9635, 9636, 9637)', () => {
+    const label = WIDGET_SCHEMAS.listDetail?.find((field) => field.key === 'label');
+    const offered = [COLUMN_FIELDS, label?.kind === 'group' ? label.of : [], WIDGET_SCHEMAS.depthProfile ?? []]
+      .map((fields) => fields.find((field) => field.key === 'wordingKey'));
+
+    for (const wordingKey of offered) expect(wordingKey).toMatchObject({ kind: 'text', offers: 'rowKey' });
+  });
 });
 
 describe('what the designer offers as a number format', () => {
