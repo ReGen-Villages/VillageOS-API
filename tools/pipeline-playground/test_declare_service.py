@@ -164,7 +164,8 @@ class EmptySeedTests(unittest.TestCase):
     def test_one_port_thing_per_manifest_port_with_the_manifests_properties(self):
         [service] = things_named(self.seed, "Raster reader service")
         [port_archetype] = bound_in_seed(self.seed, "port")
-        held = [r["Target"] for r in rels_of(self.seed, service["Id"], "has")]
+        [error_port] = bound_in_seed(self.seed, "errorPort")
+        held = [r["Target"] for r in rels_of(self.seed, service["Id"], "has") if r["Target"] != error_port]
         ports = {value(t, "portName"): t for t in self.seed["Things"] if t["Id"] in held}
         self.assertEqual(set(ports), {"raster", "lon", "bbox", "result"})
         for port in ports.values():
@@ -172,6 +173,20 @@ class EmptySeedTests(unittest.TestCase):
         self.assertEqual(ports["raster"]["Properties"]["required"], {"typeInfo": "vos.Boolean", "value": True})
         self.assertEqual(value(ports["bbox"], "type"), "array")
         self.assertEqual(value(ports["result"], "direction"), "out")
+
+    def test_the_service_holds_the_bound_error_port_its_node_wires_to_the_output_node(self):
+        [service] = things_named(self.seed, "Raster reader service")
+        [error_port] = bound_in_seed(self.seed, "errorPort")
+        self.assertEqual(len(rels_of(self.seed, service["Id"], "has", error_port)), 1)
+
+    def test_the_validator_refuses_the_error_wire_of_a_service_that_does_not_hold_the_bound_error_port(self):
+        [service] = things_named(self.seed, "Raster reader service")
+        [error_port] = bound_in_seed(self.seed, "errorPort")
+        held_error_port = rels_of(self.seed, service["Id"], "has", error_port)
+        self.seed["Relationships"] = [r for r in self.seed["Relationships"] if r not in held_error_port]
+        run = validate(self.seed)
+        self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
+        self.assertIn("takes its value from 'error', which is not an out port of 'Raster reader'", run.stdout)
 
     def test_the_service_node_carries_each_setting(self):
         [node] = [t for t in things_named(self.seed, "Raster reader") if "operation" in t["Properties"]]
@@ -292,7 +307,8 @@ class SeedAlreadyDeclaringTheServiceTests(unittest.TestCase):
         self.assertEqual([r for r in self.seed["Relationships"] if r["Subject"] == "v-connection" and r["Id"] not in ("r1", "r2")], [])
 
     def test_the_ports_the_seed_lacks_are_added_to_its_own_service(self):
-        added = [r["Target"] for r in rels_of(self.seed, "v-service", "has") if r["Target"] != "v-port-result"]
+        [error_port] = bound_in_seed(self.seed, "errorPort")
+        added = [r["Target"] for r in rels_of(self.seed, "v-service", "has") if r["Target"] not in ("v-port-result", error_port)]
         names = {value(t, "portName") for t in self.seed["Things"] if t["Id"] in added}
         self.assertEqual(names, {"lon", "bbox"})
 
