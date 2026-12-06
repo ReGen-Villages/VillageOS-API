@@ -455,12 +455,13 @@ public static class PipelineDagBuilder
             .FirstOrDefault(target => graph.IsOf(target, PipelineRoles.ExternalSystem));
         if (system is null) return null;
 
-        var connection = graph.OutgoingAlong(system, PipelineRoles.ToldThrough)
-            .FirstOrDefault(target => graph.IsOf(target, PipelineRoles.Connection))
+        var predicate = graph.OutgoingAlong(system, PipelineRoles.ToldThrough)
+            .FirstOrDefault(target => graph.OutgoingAlong(target, PipelineRoles.NotifiedConnection)
+                .Any(connection => graph.IsOf(connection, PipelineRoles.Connection)))
             ?? throw new PipelineModelException(
                 $"Node '{tellNode.Name}' stands for '{system.Name}', which names no connection it is told through, "
                 + "so nothing could send it what reaches the node.");
-        return new Telling(system.Id, system.Name, connection.Id);
+        return new Telling(system.Id, system.Name, predicate.Id);
     }
 
     // Parse the node's parameterBindings property — a JSON object mapping input-port name → the

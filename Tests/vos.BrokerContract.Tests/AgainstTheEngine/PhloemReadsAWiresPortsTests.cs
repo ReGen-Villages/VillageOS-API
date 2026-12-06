@@ -237,6 +237,6 @@ public class PhloemReadsAWiresPortsTests : IClassFixture<TheEngine>
         DagValidator.Validate(dag).Should().BeEmpty();
         var tell = dag.Node(studio.Tell!.Value)!;
         tell.Kind.Should().Be(DagNodeKind.Tell);
-        (tell.Tells!.SystemId, tell.Tells.ConnectionId).Should().Be((studio.Office!.Value, studio.TellsTheOffice!.Value));
+        (tell.Tells!.SystemId, tell.Tells.PredicateId).Should().Be((studio.Office!.Value, studio.TellsTheOffice!.Value));
     }
 }

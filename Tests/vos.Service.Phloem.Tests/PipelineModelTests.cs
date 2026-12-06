@@ -44,7 +44,7 @@ public class PipelineModelTests
 
         var tell = dag.Node(telling.Fixture.Get(TestGraphs.TellNode).Id)!;
         tell.Kind.Should().Be(DagNodeKind.Tell);
-        tell.Tells.Should().Be(new Telling(telling.SystemId, "Reporting office", telling.ConnectionId));
+        tell.Tells.Should().Be(new Telling(telling.SystemId, "Reporting office", telling.PredicateId));
         tell.Subdomain.Should().BeEmpty();
         dag.Problems.Should().BeEmpty();
     }

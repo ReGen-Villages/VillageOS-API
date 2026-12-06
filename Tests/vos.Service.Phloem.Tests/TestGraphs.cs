@@ -408,7 +408,7 @@ public static class TestGraphs
     public const string TellNode = "Tell the office";
     public const string FollowOnNode = "Follow on";
 
-    public sealed record TellingFixture(GraphFixture Fixture, Guid PipelineId, Guid SystemId, Guid ConnectionId);
+    public sealed record TellingFixture(GraphFixture Fixture, Guid PipelineId, Guid SystemId, Guid PredicateId);
 
     // In → Echo → a tell node standing for an external system → Out. Unless told otherwise the system is told
     // through a predicate that names its connection along the predicate bound to the notified-connection role.

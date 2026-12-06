@@ -364,8 +364,8 @@ public class MyceliumGatewayTests
         rules.Select(rule => rule.TryGetProperty("predicateRole", out var role) ? role.GetString() : rule.GetProperty("predicate").GetString())
             .Should().Equal(ModelNames.Has, PlatformPredicates.Is, ModelNames.Has, ModelNames.Binds,
                 PipelineRoles.InputConnector.Id.ToString(), PipelineRoles.OutputConnector.Id.ToString(), PipelineRoles.StandsFor.Id.ToString(),
-                PipelineRoles.NotifiedConnection.Id.ToString(),
-                PipelineRoles.ToldThrough.Id.ToString(), PipelineRoles.Choice.Id.ToString(), PipelineRoles.CompletionRange.Id.ToString(),
+                PipelineRoles.ToldThrough.Id.ToString(), PipelineRoles.NotifiedConnection.Id.ToString(),
+                PipelineRoles.Choice.Id.ToString(), PipelineRoles.CompletionRange.Id.ToString(),
                 PipelineRoles.ComparesWith.Id.ToString(), PipelineRoles.ReachedAlong.Id.ToString(), ModelNames.Has);
         rules.Take(3).Select(rule => rule.GetProperty("depth").GetInt32()).Should().Equal(8, 1, 1);
         rules.Should().OnlyContain(rule => rule.GetProperty("direction").GetString() == "outgoing");
@@ -914,7 +914,7 @@ public class MyceliumGatewayTests
 
         var toTheSystem = await ReadJson(RequestsTo(handler, "/api/relationships", HttpMethod.Post).Single());
         (toTheSystem.GetProperty("subjectId").GetGuid(), toTheSystem.GetProperty("predicateId").GetGuid(), toTheSystem.GetProperty("targetId").GetGuid())
-            .Should().Be((messageId, telling.ConnectionId, telling.SystemId));
+            .Should().Be((messageId, telling.PredicateId, telling.SystemId));
         handler.Requests.Last().RequestUri!.AbsolutePath.Should().Be("/api/relationships");
     }
 
