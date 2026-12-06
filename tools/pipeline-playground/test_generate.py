@@ -840,6 +840,110 @@ class ModelRootsTests(unittest.TestCase):
         self.assertIn(configuration, is_ancestors(seed["Things"], seed["Relationships"], pipeline))
 
 
+def related_along(seed, subject, word):
+    """The Things a Thing reaches along the predicate the role for `word` binds."""
+    predicates = bound_in_seed(seed, word)
+    return [r["Target"] for r in seed["Relationships"] if r["Subject"] == subject and r["Predicate"] in predicates]
+
+
+def held_in_seed(seed, holder):
+    has = {t["Id"] for t in seed["Things"] if t["Name"] == "has"}
+    return [r["Target"] for r in seed["Relationships"] if r["Subject"] == holder and r["Predicate"] in has]
+
+
+def connections_at(seed, subdomain):
+    return [t["Id"] for t in seed["Things"] if value(t.get("Properties"), "Subdomain") == subdomain]
+
+
+class TheStandaloneSeedStartsARunTests(unittest.TestCase):
+    """A seed written with --out is loaded as the only model, so it declares the orchestrator the broker
+    starts and reaches under its subdomain, and the role through which the orchestrator finds itself."""
+
+    def setUp(self):
+        G.set_namespace(None)
+        self.seed = G.as_fragment(G.build())
+        self.things = {t["Id"]: t for t in self.seed["Things"]}
+
+    def kinds_of(self, tid):
+        return {tid} | is_ancestors(self.seed["Things"], self.seed["Relationships"], tid)
+
+    def orchestrator_service(self):
+        connections = connections_at(self.seed, "phloem")
+        self.assertEqual(len(connections), 1, "one connection is reached under phloem")
+        services = held_in_seed(self.seed, connections[0])
+        self.assertEqual(len(services), 1, "the phloem connection holds one service")
+        return connections[0], services[0]
+
+    def test_the_orchestrator_role_binds_a_kind_of_service_naming_the_program_it_runs_from(self):
+        orchestrators = bound_in_seed(self.seed, "orchestrator")
+        self.assertEqual(len(orchestrators), 1)
+        [service_archetype] = bound_in_seed(self.seed, "service")
+        self.assertIn(service_archetype, self.kinds_of(orchestrators[0]))
+        self.assertTrue(value(self.things[orchestrators[0]]["Properties"], "ExecutablePath").endswith("vos.Service.Phloem.dll"))
+
+    def test_the_broker_finds_an_endpoint_under_phloem_reached_over_http_started_with_the_broker_on_its_port(self):
+        connection, service = self.orchestrator_service()
+        self.assertEqual(related_along(self.seed, connection, "trigger"), bound_in_seed(self.seed, "httpTrigger"))
+        self.assertEqual(set(bound_in_seed(self.seed, "orchestrator")) & self.kinds_of(service), set(bound_in_seed(self.seed, "orchestrator")))
+        properties = self.things[service]["Properties"]
+        self.assertEqual(value(properties, "ServicePort"), 7410)
+        self.assertIs(value(properties, "AutoStart"), True)
+        self.assertIs(value(properties, "SentItsRelationshipsAtLoad"), False)
+
+    def test_the_orchestrator_runs_as_a_daemon(self):
+        _, service = self.orchestrator_service()
+        daemons = bound_in_seed(self.seed, "daemonRunMode")
+        self.assertEqual(len(daemons), 1)
+        run_modes = [mode for kind in self.kinds_of(service) for mode in related_along(self.seed, kind, "runMode")]
+        self.assertEqual(run_modes, daemons)
+
+    def test_the_stop_connection_holds_the_orchestrator_service(self):
+        _, service = self.orchestrator_service()
+        [stops] = bound_in_seed(self.seed, "runStopping")
+        [stops_connection] = related_along(self.seed, stops, "notifiedConnection")
+        self.assertEqual(held_in_seed(self.seed, stops_connection), [service])
+
+
+def seed_binding_its_own_orchestrator():
+    return {"Name": "Target", "Things": [
+        {"Id": "target-binds", "Name": "binds", "Properties": {}},
+        {"Id": "target-is", "Name": "is", "Properties": {}},
+        {"Id": "target-has", "Name": "has", "Properties": {}},
+        {"Id": G.role_id("orchestrator"), "Name": "Orchestrator", "Properties": {}},
+        {"Id": "target-prototype", "Name": "Pipeline runner prototype", "IsArchetype": True, "Properties": {}},
+        {"Id": "target-service", "Name": "Pipeline runner", "Properties": {}},
+        {"Id": "target-connection", "Name": "Pipeline runner connection",
+         "Properties": {"Subdomain": G.typed("phloem", "vos.String")}},
+    ], "Relationships": [
+        {"Id": "target-binding", "Name": "", "Subject": G.role_id("orchestrator"), "Predicate": "target-binds",
+         "Target": "target-prototype", "Properties": {}},
+        {"Id": "target-service-is", "Name": "", "Subject": "target-service", "Predicate": "target-is",
+         "Target": "target-prototype", "Properties": {}},
+        {"Id": "target-connection-has", "Name": "", "Subject": "target-connection", "Predicate": "target-has",
+         "Target": "target-service", "Properties": {}},
+    ]}
+
+
+class AMergeIntoAModelBindingItsOwnOrchestratorTests(unittest.TestCase):
+    def setUp(self):
+        G.set_namespace(None)
+        self.kit = G.build()
+        self.seed = seed_binding_its_own_orchestrator()
+        G.merge_into(self.kit, self.seed)
+
+    def test_no_second_orchestrator_connection_or_kind_is_added(self):
+        self.assertEqual(connections_at(self.seed, "phloem"), ["target-connection"])
+        self.assertEqual(bound_in_seed(self.seed, "orchestrator"), ["target-prototype"])
+        added_services = [t["Name"] for t in self.seed["Things"]
+                          if "target-prototype" in is_ancestors(self.seed["Things"], self.seed["Relationships"], t["Id"])]
+        self.assertEqual(added_services, ["Pipeline runner"])
+
+    def test_the_stop_connection_holds_the_models_own_orchestrator_service(self):
+        [stops] = bound_in_seed(self.seed, "runStopping")
+        [stops_connection] = related_along(self.seed, stops, "notifiedConnection")
+        self.assertEqual(held_in_seed(self.seed, stops_connection), ["target-service"])
+
+
 class SeedWritingTests(unittest.TestCase):
     def test_a_seed_naming_a_thing_outside_ascii_is_written_back_byte_for_byte(self):
         import json, os, tempfile
