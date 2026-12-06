@@ -102,7 +102,7 @@ public class PipelineModelTests
         var telling = TestGraphs.TellingPipeline(namesItsConnection: false);
 
         PipelineDagBuilder.Build(telling.Fixture.Build(), telling.PipelineId).Problems
-            .Should().ContainMatch("*'Reporting office'*names no connection it is told through*");
+            .Should().ContainMatch("*'Reporting office'*is told through no predicate that names a connection*");
     }
 
     [Fact] // A boundary pipeline validates: every wire connects real ports and the graph is acyclic.
@@ -776,7 +776,7 @@ public class PipelineModelTests
         fx.Rel(fx.Get(TestGraphs.TellNode), fx.Get("has"), unfilled);
 
         DagValidator.Validate(PipelineDagBuilder.Build(fx.Build(), telling.PipelineId)).Should()
-            .ContainMatch("*'Reporting office'*names no connection*")
+            .ContainMatch("*'Reporting office'*is told through no predicate that names a connection*")
             .And.ContainMatch($"*'{TestGraphs.TellNode}' needs its port 'context' filled*");
     }
 
