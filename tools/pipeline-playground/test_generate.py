@@ -313,7 +313,7 @@ class CatalystVocabularyTests(unittest.TestCase):
         [is_] = [tid for tid, t in self.kit.things.items() if t["Name"] == "is"]
         connections = {r["Subject"] for r in self.kit.rels.values() if r["Predicate"] == is_ and r["Target"] == connection_archetype}
         notified = {r["Target"] for r in self.kit.rels.values() if r["Predicate"] in self.bound("notifiedConnection")}
-        for connection in connections - set(self.told_through().values()) - notified:
+        for connection in connections - notified:
             self.assertEqual(self.triggers_of(connection), ["http"], self.kit.things[connection]["Name"])
 
     def notified_connection_of(self, predicate):
