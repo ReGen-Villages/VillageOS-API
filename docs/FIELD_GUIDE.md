@@ -873,7 +873,10 @@ the port but will not answer, and it is left alone rather than duplicated. A ser
 start three times waits out a cooldown. Every launched service runs under a memory ceiling, so one
 that allocates without end fails on its own rather than taking the host down. Health is checked
 every fifteen seconds; a service the model declares is shown as stopped rather than removed, while
-a service that announced itself from outside is removed after three consecutive failures.
+a service that announced itself from outside is removed after three consecutive failures. Such a
+service checks every `--registrationCheckSeconds`, 60 by default, that the server still holds its
+registration, and registers again when the server answers that it holds none, as it does after a
+restart or that removal. A check that gets no answer changes nothing, and the next one still runs.
 
 ### 34. Reading live data: subscriptions
 A service that needs live model data does not poll. It opens a **subscription** with a
@@ -1031,7 +1034,9 @@ Its boxes, in order:
 
 1. **Resolve region** reads the site's places, the sources covering them, and their registrations in
    one snapshot. A failed read writes nothing, because an unreachable server must never read as "no
-   source covers this site"; the box fails and may be tried again.
+   source covers this site"; the box fails and may be tried again. It also works out the site's
+   administrative division with up to three outside lookups; a lookup that is slow or refused leaves
+   the division out and does not fail the box.
 2. **Plan calls** records one coverage per call it plans: a Thing per site and source that says whether
    the call answered, when, how many attempts, and why not. Its identifier is worked out from the site
    and the source, and the record and its relationships go in one write, so writing it twice changes
@@ -1164,7 +1169,8 @@ The **Pipelines** page in the console is the editor.
   refuse (with the reason), a wait or relate node with nothing wired into its port, and a limit that is
   not a whole number of minutes above zero each disable Run and say why.
 - **Save and undo.** Saving an opened pipeline updates it in place. Every edit is optimistic and
-  can be undone; a save the server refuses rolls the canvas back to the last saved state.
+  can be undone; a save the server refuses rolls the canvas back to the last saved state. Opening
+  another pipeline, **New** and the browser's Back each ask before unsaved drawing is discarded.
 - **History** lists a pipeline's past runs; picking one replays each node's status onto the canvas.
 
 ### 42. Running one
@@ -1472,6 +1478,15 @@ states, and a delete control.
 
 ![A relationship selected: subject, predicate and target as links, the Ranges and Properties tabs beneath](assets/trellis-graph-edge-selected.png)
 
+**A page outside the console.** A kind may relate, along the predicate the `editedIn` role binds, to a
+page that edits its members: a Thing under the kind the `outsideEditor` role binds. For a Thing under
+such a kind, the panel shows a link under the Thing's name, **Open in** and the page's wording, read from
+the nearest kinds along `is` that relate to a page. The link opens in a new tab at the page's `address`
+with the Thing's identifier in place of `{id}`. An address is accepted only when it is a path on this
+host that holds `{id}`, does not start with `/api`, and holds no space, control character or backslash.
+The Thing detail window shows the same link, and so does the Pipelines page's step inspector, under the
+node's name for the Thing the node stands for and under each Thing a step chose.
+
 **Right-click a node** for a menu: view details, expand its relationships, show or hide the logical
 Things under it, view it in 3D, copy its identifier, and delete it after a confirmation. Right-click
 the background for the predicate menu (chapter 50). Click the empty background to
@@ -1661,7 +1676,9 @@ page is opened as a copy and never written over; a page the console kept is edit
 binding is chosen from the model's own words — its kinds, properties, links and states — with what each
 costs to read said beside it, and the page's words can be given in every language. What the seed's
 validation would refuse the Design page refuses first, and warns about the rest, so a kept page never
-draws *absent* for a name nothing holds. A map reading a shape or a grid across a relationship, or
+draws *absent* for a name nothing holds. It also refuses a binding that reads a property the kind does
+not hold, stored or derived, on the kind or a kind above it; a binding with a path is judged on the kind
+its last step names. A map reading a shape or a grid across a relationship, or
 from a Thing it names, is refused, and a grid map bound to a grid larger than a map draws is warned
 about where a Thing of the page's kind already holds one.
 
@@ -2407,8 +2424,9 @@ service it started and asks every other known service to stop, and reports any t
 ![A deployment: one proxy hears the internet; everything else answers only on the machine itself](assets/field-guide-deployment.svg)
 
 **One host, one proxy.** The reference deployment puts a reverse proxy in front: one hostname
-sends `/api` and `/basemaps` to the server, over a secure connection whose certificate the proxy
-checks, `/feedback` to the feedback relay, and every other path to the built console; a second hostname sends everything to the intake service. The proxy provisions its own
+sends `/feedback` to the feedback relay and every other path to the server, over a secure connection
+whose certificate the proxy checks; the server answers its API and serves the console and any further
+console its settings name. A second hostname sends everything to the intake service. The proxy provisions its own
 certificates. Every service answers only on the machine itself and is unreachable except through the
 proxy; the server itself never reads a request's host name.
 
@@ -2554,6 +2572,11 @@ vos.Tendril/
     │                              where a press posts
     ├── hooks/                     resolving a binding again when what its answer reads moves
     ├── widgets/                   the action list, the form and the fields they ask for
+    ├── wording/                   a figure in words: numbers in a format, a verdict's
+    │                              sentence, where a value came from, a widget read out
+    ├── design/                    the page check and what it rests on: the binding kinds,
+    │                              the kind of a row, the slots a widget still waits for,
+    │                              whether a kind holds a property
     ├── utils/                     effective properties, a value's origin, finding a range
     └── i18n/                      Tendril's own words, in every language the console offers
 ```
@@ -2600,7 +2623,8 @@ effects on a live change, the decimal precisions, and which properties a load se
 | `/compose` | Compose |
 | `/design`, `/design/{page}` | Design: a new page, or one of the model's opened for editing |
 | `/intake` | The land-intake wizard |
-| `/graph`, `/model`, `/temporal`, `/things`, `/properties`, `/pipelines`, `/logs` | As chapter 46 describes them |
+| `/graph`, `/model`, `/temporal`, `/things`, `/properties`, `/logs` | As chapter 46 describes them |
+| `/pipelines`, `/pipelines/{pipeline}` | The Pipelines page, open on the pipeline whose identifier the address names; `/pipelines` alone settles on the first pipeline in name order. An address naming no pipeline the model holds shows an empty canvas and says so, and a pipeline not yet saved shows `/pipelines` until its first save |
 | `/requests` | The request log; `?connection=` narrows it to one connection and `?entry=` opens one request |
 
 Every address renders only after sign-in; an unauthenticated visitor sees the sign-in form whatever
@@ -2857,7 +2881,8 @@ that holds an empty entry, asks nothing of the
 platform and draws a card naming the kind and the part; a binding that
 resolves to nothing reads as *absent*, never as zero. The seed validator resolves the model names a
 description holds; the set of widget and binding kinds is declared in Tendril (`vos.Tendril`), the
-package the console reads pages with, and is checked by the console.
+package the console reads pages with, and the page check that holds a description to them is part of
+Tendril too; the console runs it in the designer.
 The console holds no domain word of its own — every noun a reader sees is the description's — and a
 test over the source fails on a widget named for what one model measures.
 
@@ -3021,7 +3046,7 @@ every value it draws, opened from its **Table** button, so nothing a chart shows
 | `depthProfile` | A `rows` binding drawn one row a layer, top down by `orderKey`, each named by `labelKey`; several `parts` stack across a row, and one part draws a bar from the floor |
 | `divergingBar` | Twelve months, `up` rising and `down` falling from one line on one scale — cooling and heating degree days — each side's `threshold` bound to the model's value for the legend |
 | `smallMultiples` | Twelve monthly panels, each `bars` by hour on one scale and a `line` through the hours on another, with a `band` behind the line, left out where the model does not answer a bound it states; each scale shared across the panels |
-| `gridMap` | A `vos.Grid` as cells on a Web Mercator map with no imagery, the page Thing's own outline dashed over them. `grid` and `outline` are `value` bindings on the page's own Thing, never across a relationship. `classes` colour each cell by the first class holding its value, a class whose stated bound the model does not answer left out; otherwise one hue runs from `floor` to `ceiling`, `linear` or `logarithmic`. An unknown cell is blank. A grid of more than 10,000 cells is not drawn: the widget says how many cells it holds and the most it draws, and its table follows the same rule |
+| `gridMap` | A `vos.Grid` as cells on a Web Mercator map with no imagery, the page Thing's own outline dashed over them. `grid` and `outline` are `value` bindings on the page's own Thing, never across a relationship. `classes` colour each cell by the first class holding its value, a class whose stated bound the model does not answer left out, and a map none of whose classes is answered paints no cell; otherwise one hue runs from `floor` to `ceiling`, `linear` or `logarithmic`. An unknown cell is blank. A grid of more than 10,000 cells is not drawn: the widget says how many cells it holds and the most it draws, and its table follows the same rule |
 | `profileLine` | A grid's values along a line, from a one-row (west to east) or one-column (south to north) `vos.Grid` the page's own Thing holds, read through a `value` binding, each point a cell's size further along. The stretch from `span.from` to `span.to` metres is shaded, and its lowest, highest and difference are written under the chart; with no span, the whole line's. A value not known leaves a gap. A grid of more than one row and more than one column is not drawn, and the widget says it reads one row or one column. What the values are is the page's to say, in its title and `unit` |
 | `raisedSurface` | A `vos.Grid` the page's own Thing holds, read through a `value` binding, as a raised surface in 3D, shaded on one hue from the lowest value to the highest. Each point rises by its value above the lowest, times `exaggeration` (one when left out); the box stays between eight hundredths and four tenths of the grid's larger side. A value not known leaves a hole. A grid of one row or one column is not drawn, and the widget says it needs two of each; a grid with no known value is not drawn, and the widget says so. Where the browser gives no WebGL 2 context, or the 3D drawing cannot be loaded, the widget says it could not be shown, and its lowest and highest values and its table stay. The 3D drawing loads only when shown, and its table follows the grid map's limit of cells |
 
@@ -3196,7 +3221,10 @@ covers, in words. Pressing a tile opens the chart full width. A tile whose answe
 says it is waiting; one whose question failed says so, and pressing it asks the chart's questions again
 instead of opening it. A widget that is not a chart is drawn in full with its own button to open it.
 A `format` may be `latitude` or `longitude`, which read signed degrees as "25.13° N" and "55.34° E",
-or `utcOffset`, which reads a number of seconds as "UTC+5:30". The signed-in pages draw no tiles, so a description naming a theme renders
+or `utcOffset`, which reads a number of seconds as "UTC+5:30", rounded to the minute, so an offset
+within half a minute of nought reads "UTC+0". A format may show the value it is given in another unit,
+with that unit's label beside it; a figure worked out from several values, a judged threshold or an
+aggregate comes from the model, never from the page. The signed-in pages draw no tiles, so a description naming a theme renders
 there as a list of sections. The themes reach the public pages through the intake service's form
 route, found through the role.
 
@@ -3394,6 +3422,19 @@ on its own study. Where no source for the value is recorded, the table says so.
 | `whoDailyLimitParticulateMatterTwoAndAHalfMicrogramsPerCubicMetre` | 15 µg/m³ | A day whose mean passes it counts as a day over the limit for the finer particles | No source recorded |
 | `dustEventLevelMicrogramsPerCubicMetre` | 100 µg/m³ | A day whose mean reaches it is a dust-event day | No source recorded |
 | `heavyHazeOpticalThickness` | 0.5 | An hour at or above it is a heavy-haze hour | No source recorded |
+| `frostOccursFromDaysPerYear` | 1 day | The frost days a year from which the study says frost occurs | A judgement; no standard found |
+| `hotDaysAreCommonFromDaysPerYear` | 30 days | The hot days a year from which the study says hot days are common | A judgement; no standard found |
+| `heatStressOccursFromDaysPerYear` | 1 day | The heat-stress days a year from which the study says heat stress occurs | A judgement; no standard found |
+| `dustEventsAreCommonFromDaysPerYear` | 10 days | The dust-event days a year from which the study says dust events are common | A judgement; no standard found |
+| `heavyHazeIsCommonFromHoursPerYear` | 438 hours | The heavy-haze hours a year from which the study says heavy haze is common: 5 % of a year | A judgement; no standard found |
+| `mostlyComfortableWithoutASystemFromPercent` | 50 % | The share of hours comfortable without a system from which the study says the site mostly is | A judgement; no standard found |
+| `windowsCanUsuallyBeOpenFromPercent` | 75 % | The share of hours with windows open on the hourly air from which the study says windows can usually be open | A judgement; no standard found |
+| `oftenComfortableInClothingFromPercent` | 20 % | The share of hours comfortable in summer clothing from which the study says the site often is | A judgement; no standard found |
+| `strongSolarResourceFromKilowattHoursPerSquareMetrePerDay` | 4.5 kWh per m² a day | The mean daily sunlight on a flat surface from which the study says the solar resource is strong | A judgement; no standard found |
+| `daysOverADailyParticulateLimitAllowedPerYear` | 3.65 days | The days a year over a daily particle limit the study allows before it says the limit is passed | The WHO global air quality guidelines of 2021 state their 24-hour levels as the 99th percentile, so 1 % of a year |
+| `stormForceGustKilometresPerHour` | 89 km/h | The yearly peak gust from which the study says the site sees storm-force gusts | Force 10 on the Beaufort scale; that scale is for sustained wind and is read here against gusts |
+| `windWorthHarvestingFromKilometresPerHour` | 12.3 km/h | The mean wind speed from which the study says the wind is worth harvesting | The US Department of Energy's small-wind guidance of 4.0 m/s at about 30 m, scaled to 10 m by the one-seventh power rule |
+| `hyperAridBelowAridityIndex`, `aridBelowAridityIndex`, `semiAridBelowAridityIndex`, `drySubHumidBelowAridityIndex` | 0.05, 0.2, 0.5, 0.65 | The `aridityIndex` under which a site is hyper-arid, arid, semi-arid and dry sub-humid; each class starts where the one before ends | The UNEP World Atlas of Desertification, 1992 |
 | `hazeAirMass` | 1.5 | The air mass the direct sunlight lost at the mean haze is worked out at: (1 − e^(−air mass × mean optical thickness)) × 100 % | No source recorded |
 
 The class sets the climate charts colour by (`TemperatureClass`, `RelativeHumidityClass`,
@@ -3510,6 +3551,8 @@ and those Stomata works out from them.
 | `windowsOpenOnHourlyAirPercent`, `windowsOpenOnDailyAirPercent` | The share of the hours the hourly `windowsOpenOnHourlyAirHours` and `windowsOpenOnDailyAirHours` readings mark, averaged for each year and then across the years. Stomata writes both; its README names the limits each reads | An hour's air and a day's air are judged against different limits, so each has its own share |
 | `frostDaysPerYear` | Each day's lowest temperature; the days at or below `frostCelsius`, counted for each year; the yearly counts averaged | The figure describes a typical year, not any single one |
 | `hotDaysPerYear` | Each day's highest temperature; the days above `hotDayCelsius`, counted for each year; the yearly counts averaged | As above |
+| `referenceEvaporationMillimetresPerYear` | The site's reference evaporation, totalled for each year; the yearly totals averaged | As above |
+| `aridityIndex` | `precipitationMillimetresPerYear` divided by `referenceEvaporationMillimetresPerYear` | The rain a year set against the water the air could take up, which the aridity classes read |
 
 Stomata also draws the study's outlines each time it stamps it, so they always come from the inputs
 it was stamped with: `comfortZoneInStillAirOutline`, `comfortZoneWithAirMovementOutline`,
@@ -3518,6 +3561,19 @@ psychrometric chart's own units, air temperature in °C across and humidity rati
 rounded to a hundredth. An evaporative outline is drawn over the temperatures and humidity ratios the site
 recorded. An empty outline, `{"type":"Polygon","coordinates":[]}`, means no hour qualified: that cooling
 brings no air in the site's recorded range into the summer zone.
+
+Two more outlines, `comfortZoneInSummerClothingOutline` and `comfortZoneInWinterClothingOutline`, are
+drawn against relative humidity: air temperature in °C across and relative humidity in percent up, one
+row at each 5 % where the predicted mean vote in that clothing is −0.5 and +0.5 in still air, each row cut
+off where its air holds `comfortHumidityRatioLimitGramsPerKilogram` at the site's air pressure. With the
+stamp Stomata also writes `summerComfortLowerCelsius`, `summerComfortUpperCelsius`,
+`winterComfortLowerCelsius` and `winterComfortUpperCelsius`: the temperatures where the vote in that
+clothing is −0.5 and +0.5 in still air at the study's `comfortBandRelativeHumidityPercent`. The humidity
+ratio limit does not cut these four, and a study that declares no such humidity gets no limit. For each
+hour with a temperature and a humidity it writes `comfortableInSummerClothingHours` and
+`comfortableInWinterClothingHours`: 1 when the vote at that hour's own temperature and humidity, in still
+air and in that clothing, is within −0.5 to +0.5 and its humidity ratio is within the limit, else 0. A study
+that loses an input keeps the limits and outlines it was last given.
 
 Stomata also relates each month of the study to the WindDirectionSector its wind prevails from. For
 each month in the site's own time, every hour the site holds with both a direction and a speed adds its

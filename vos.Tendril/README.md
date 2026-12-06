@@ -22,7 +22,8 @@ copy of its own.**
 - **Words a figure**: a number in the format and the language asked for, a verdict's sentence, the
   line saying where a value came from, and what a figure was worked out from. The console's KPI
   card, verdict list and working list take their text from these, and `readWidget` reads a whole
-  widget out for a program with no screen. It reads a profile line as its span, its lowest, highest
+  widget out for a program with no screen. A widget written without a part its kind requires is
+  read out with no slots and a `missingParts` list naming the parts. It reads a profile line as its span, its lowest, highest
   and difference, and those in words, from the same function the chart uses.
 - **Reads a grid**: `gridOf` reads a `vos.Grid` value, or nothing for a value that is not one, and
   `cellsIn` counts its cells.
@@ -30,6 +31,9 @@ copy of its own.**
   the selector the platform reads.
 - **Names a figure's inputs**: `inputsOf` walks a Thing's derived figures to the inputs at the
   bottom, says which way each moves the figure, and names the ones it leaves out with the reason.
+- **Checks a page**: `checkDesign` takes a page description and a context and returns findings; a
+  finding either refuses the page or warns. `kindHoldsProperty` answers from the model index whether a
+  kind holds a property: the kind or a kind above it on its `is` chain declares it, stored or derived.
 
 ## Two entries
 

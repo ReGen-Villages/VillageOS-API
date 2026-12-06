@@ -5,16 +5,15 @@ main one. The split lives in the reverse proxy and nowhere else.**
 
 ## What the Caddyfile does
 
-- `app.example.org` — `/api/*` and `/basemaps/*` go to the broker at `https://localhost:7243`;
-  `/basemaps/*` carries the satellite map tiles a signed-in page asks for. The proxy checks the
-  broker's certificate against the file the Caddyfile names (`/srv/villageos/broker-certificate.pem`).
-  `/feedback/*` goes to the feedback relay on `localhost:7310` with the prefix removed; every other
-  path serves the built console (`vos.Trellis`'s build output).
+- `app.example.org` — `/feedback/*` goes to the feedback relay on `localhost:7310` with the prefix
+  removed; every other path goes to the broker at `https://localhost:7243`, which serves its API, the
+  satellite map tiles a signed-in page asks for under `/basemaps/*`, the console, and each further
+  console named in its `Consoles` setting. The proxy checks the broker's certificate against the file
+  the Caddyfile names (`/srv/villageos/broker-certificate.pem`), and serves no file itself.
 - `intake.example.org` — everything goes to the intake service on `localhost:7300`.
 - TLS terminates at the proxy for both hosts. Caddy provisions and renews the certificates itself.
 
-Replace the hostnames and the intake and feedback ports with the deployment's own, put the console's
-build output where `root` points, put a copy of the certificate the broker presents at the path the
+Replace the hostnames and the intake and feedback ports with the deployment's own, put a copy of the certificate the broker presents at the path the
 Caddyfile names, and run `caddy run --config deploy/Caddyfile`. For the development certificate,
 `dotnet dev-certs https --export-path broker-certificate.pem --format PEM --no-password` writes it,
 with a key file beside it that is not needed and should be deleted.
