@@ -2639,7 +2639,8 @@ footer and kept per browser, Lite until Pro is chosen, and a step whose page is 
 shown greyed. **Location**, the same in both editions, finds the site from one box that takes an
 address or coordinates, then gives it a border in one of three ways: drawn on the map (a border that
 crosses itself is refused), imported from a parcel file the intake reads (its largest area; a border
-whose centre is more than 300 m from the site moves the site there), or a plot pressed among the
+whose centre is more than 300 m from the site moves the site there, and the box then shows the site's
+address, or its coordinates where it has none), or a plot pressed among the
 register's plots in view from zoom 15. A drawn border is measured with the area method the form
 names, an imported one reads the intake's own measure, and a plot reads the register's area. The
 elevation is looked up for each finished border. **Confirm site** posts the submission, with the
@@ -2649,7 +2650,9 @@ else the plot pressed, else the address, else the project, and keeps an imported
 the Pro Data page role once, under the ticket the study holds, which every step renews from each
 answer and hands to the next. It draws the page's title, the section marked `facts` as one row of
 figures, then the themed sections as cards with a strip under them (chapter 94). A refusal is shown
-in the service's words in place of the page.
+in the service's words in place of the page. While the findings say the site awaits discovery, a line
+under the title says discovery is still running and the step reads the findings again every 15
+seconds, as the Land Intake guide describes.
 Every request after sign-in carries the ticket, renewed from each answer, so the page is counted
 against the signed-in budget. A test reads the build's pages from `vite.public.config.ts` and walks every
 import of every script they load, and fails if one leads to the server client, the signed-in state,
@@ -2909,9 +2912,11 @@ named after the table. Every section column and every card declares a minimum wi
 wide table scrolls inside its card rather than pushing the page off the screen.
 
 **A list with detail.** A `listDetail` draws the rows of its `rows` binding as a list of buttons, each
-worded by the cell its `label` names and carrying the cell its `badge` names in the colours of a table's
+worded by the words in the page language from the cell `label.wordingKey` names, where it names one,
+then the base language's words, then the cell `label.key` names, and carrying the cell its `badge` names in the colours of a table's
 badge column. The first row is chosen when the widget is drawn; the chosen row's `detail` fields are
-drawn beside the list, each described and formatted as a table column is, and a field whose cell is
+drawn beside the list as a group named the same way as the row, each described and formatted as a
+table column is, a `wordingKey` included, and a field whose cell is
 absent is left out. A field written without a `label` is drawn as its value alone. A field written
 with `wording` and `figures` is a sentence: each `{name}` in the wording is replaced by the answer of
 the binding `figures` holds under that name, in the field's `format`, and the field is left out while
@@ -2984,6 +2989,10 @@ and a status cell has to be single-valued.
         "value": { "kind": "stateOf", "states": ["failed", "running", "idle"] } } ] } }
 ```
 
+A column may name a `wordingKey`, a cell holding the Thing's `wording` (a `related` walk with
+`"property": "wording"`). The column then shows, sorts by and exports its words in the page language,
+then the base language's words, then its own cell.
+
 ### 91. Series and charts
 **`timeseries`** is the bucketed reduction: the members of an archetype folded into fixed time
 buckets across a trailing window, with `happenedAt` naming the property each member carries its
@@ -3051,7 +3060,7 @@ every value it draws, opened from its **Table** button, so nothing a chart shows
 | `stackedShares` | Twelve bars stacked from the `share` of each of the `classes` listed, each a `ShareWithin` per month, colours and bounds bound to the class Things; a class may bind an `annual` share, the same question folded by `all`, drawn as a column after December. Nothing is scaled to a hundred, so classes that do not sum to one draw a bar that stops short. Alternatively `counted` takes the classes from the model: `groups` is a row binding, one row per group Thing, with its order, label and colour under `orderKey`, `labelKey` and `colourKey`, and `wordingKey` optionally naming a column whose words in the page language label the group; `counts` is folded by `monthOfYear,value` and counted, `annual` by `value`; each share is a group's hours over the hours counted under a declared group, so these bars reach the top. With `counted`, `classes` is not read |
 | `polarShares` | A rose of the hours counted under each cell Thing: `counts` is a `history` binding folded by `value` (one rose) or `monthOfYear,value` (a rose a month, all on one scale) and counted; `cells` is a row binding, one row per cell Thing, whose `id` the counts are keyed by. Each cell sits in the sector its row's `bearingKey` names (degrees, nought north, clockwise) and stacks outward by `classOrderKey`, labelled and coloured by `classLabelKey` and `classColourKey`; `classWordingKey` optionally names a column holding the class Thing's wording, whose words in the page language label the class. A wedge's reach is its share of the hours counted under a declared cell |
 | `densityGrid` | The hours two readings of one Thing spent in each cell of their bins, shaded by each cell's share of the hours counted. `cells` is a `history` binding whose first step is `cell`, counted; `across` and `up` name the two properties and their units. `outlines` draw a GeoJSON Polygon (filled faintly) or LineString (unfilled) that a `value` binding reads in the chart's own units. `coverage` is the same binding with `answer: 'coverage'`, and a note says how many readings had no partner at their instant |
-| `depthProfile` | A `rows` binding drawn one row a layer, top down by `orderKey`, each named by `labelKey`; several `parts` stack across a row, and one part draws a bar from the floor |
+| `depthProfile` | A `rows` binding drawn one row a layer, top down by `orderKey`, each named by its words in the page language from the `wordingKey` cell where the widget names one, then by `labelKey`; several `parts` stack across a row, and one part draws a bar from the floor |
 | `divergingBar` | Twelve months, `up` rising and `down` falling from one line on one scale — cooling and heating degree days — each side's `threshold` bound to the model's value for the legend |
 | `smallMultiples` | Twelve monthly panels, each `bars` by hour on one scale and a `line` through the hours on another, with a `band` behind the line, left out where the model does not answer a bound it states; each scale shared across the panels |
 | `gridMap` | A `vos.Grid` as cells on a Web Mercator map with no imagery, the page Thing's own outline dashed over them. `grid` and `outline` are `value` bindings on the page's own Thing, never across a relationship. `classes` colour each cell by the first class holding its value, a class whose stated bound the model does not answer left out, and a map none of whose classes is answered paints no cell; otherwise one hue runs from `floor` to `ceiling`, `linear` or `logarithmic`. An unknown cell is blank. A grid of more than 10,000 cells is not drawn: the widget says how many cells it holds and the most it draws, and its table follows the same rule |
@@ -3194,7 +3203,9 @@ labels, a verdict's `reads` and `levers` wordings, an origin's wordings, a form'
 submit label, and the detail block's labels. Model vocabulary is never looked up — binding values,
 state names, archetypes, property names, predicate names, row keys, colours, formats, the page
 Thing's own name — so a translation can never corrupt what a binding resolves; and resolved row data
-is model content, shown in the model's own language. The name of an input that would move a figure is the one exception, read
+is model content, shown in the model's own language. A row's label is shown in the page language where
+the page names a `wordingKey` holding the Thing's `wording`: what the binding resolves stays the same in
+every language, and only the drawing picks the language. The name of an input that would move a figure is the one exception, read
 from the model's own words by language rather than from the page. A term a form or an asked field offers — a programme
 category, a hazard, a predicate offered to travel with the site — states its words in a `wording` property the model carries, read in the reader's language, and
 is still submitted by its name.
@@ -3228,6 +3239,17 @@ table opens under the chart. An opened section offers each chart as a tile: the 
 covers, in words. Pressing a tile opens the chart full width. A tile whose answers have not arrived
 says it is waiting; one whose question failed says so, and pressing it asks the chart's questions again
 instead of opening it. A widget that is not a chart is drawn in full with its own button to open it.
+A page may write a `sources` part. It names four steps by the identifiers of the roles that bind their
+predicates: `coverage`, from the page's subject inbound to each coverage of it; `source`, from a
+coverage to its source; `variable`, from a source to each variable it provides; and `licence`, from a
+source to its licence. It also names the property read at each stop: `resolvedAt` on a coverage,
+`name` on a source (the source's wording, translated), `propertyName` on a variable and `credit` on a
+licence. The console's page selector and the intake service's findings reading both follow the four
+steps, one hop each, after the page's own walks. On such a page a waiting tile names each source that
+provides a property its chart asks the history of and whose coverage has not resolved, by its words in
+the page language, or by its name where it has none; and an opened section draws one line under its
+widgets listing the credit line of the licence of each resolved source its charts read, each credit
+line once. A page without the part draws no such line, and its waiting tiles read as before.
 A `format` may be `latitude` or `longitude`, which read signed degrees as "25.13° N" and "55.34° E",
 or `utcOffset`, which reads a number of seconds as "UTC+5:30", rounded to the minute, so an offset
 within half a minute of nought reads "UTC+0". A format may show the value it is given in another unit,
