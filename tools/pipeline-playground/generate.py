@@ -79,6 +79,7 @@ ARCHETYPE_ROLE = {
     "StopRequest": "stopRequest",
     "Cadence": "cadence",
     "DecisionPath": "decisionPath",
+    "RelationshipRule": "relationshipRule",
 }
 
 PREDICATE_ROLE = {
@@ -102,6 +103,10 @@ PREDICATE_ROLE = {
     "repeats": "repeatedRun",
     "notifies": "notifiedConnection",
     "runsAs": "runMode",
+    "requires": "requires",
+    "along": "along",
+    "arrivingAlong": "arrivingAlong",
+    "reaching": "reaching",
 }
 
 # The two results a wire is taken on, and the error port every service node has without declaring it.
@@ -252,13 +257,18 @@ def declare_dag_vocabulary(k):
 
     # Every service's connection is an HTTP connection at its subdomain, which is what makes it a catalyst
     # the Pipelines page lists. The trigger is a Thing the connection relates to, as the platform reads it.
+    v.ConnectionTrigger = k.thing(stable_id(_TAG, "archetype", "ConnectionTrigger"), "ConnectionTrigger", shared=True, archetype=True)
     v.http = k.thing(stable_id(_TAG, "trigger", "http"), "http", shared=True)
     k.bind(TRIGGER_ROLE["http"], v.http)
+    k.rel(v.http, v.is_, v.ConnectionTrigger)
     k.rel(v.PipelineInput, v.is_, v.PipelineNode)  # boundary nodes are pipeline nodes too
     k.rel(v.PipelineOutput, v.is_, v.PipelineNode)
 
+    v.Result = k.thing(stable_id(_TAG, "archetype", "Result"), "Result", shared=True, archetype=True)
     v.results = {word: k.bind(role, k.thing(stable_id(_TAG, "result", word), word, shared=True))
                  for word, role in RESULT_ROLE.items()}
+    for result in v.results.values():
+        k.rel(result, v.is_, v.Result)
     v.error_port = k.thing(stable_id(_TAG, "port", "error"), "error", {
         "portName": typed("error", "vos.String"),
         "direction": typed("out", "vos.String"),
@@ -327,6 +337,26 @@ def declare_orchestrator(k, v):
     return service, run_mode
 
 
+def require_each_role_to_bind_one(k, v, Role, binds, roots):
+    """The relationship rule vocabulary seed validation reads, found on a merge through its roles, and the rule
+    RoleBindsOne it judges every role by: one binding of a Thing under a root, because a reader takes the first
+    binding it meets. Returns the RelationshipRule archetype."""
+    count = {"typeInfo": "vos.LongInteger"}
+    k.thing(stable_id(_TAG, "archetype", "RelationshipRule"), "RelationshipRule",
+            {"minimum": dict(count), "maximum": dict(count)}, shared=True, archetype=True)
+    RelationshipRule = k.archetype("RelationshipRule")
+    requires, along, reaching = k.predicate("requires"), k.predicate("along"), k.predicate("reaching")
+    k.predicate("arrivingAlong")
+    rule = k.thing(stable_id(_TAG, "rule", "RoleBindsOne"), "RoleBindsOne",
+                   {"minimum": typed(1, "vos.LongInteger"), "maximum": typed(1, "vos.LongInteger")}, shared=True)
+    k.rel(rule, v.is_, RelationshipRule)
+    k.rel(Role, requires, rule)
+    k.rel(rule, along, binds)
+    for root in roots:
+        k.rel(rule, reaching, root)
+    return RelationshipRule
+
+
 def place_under_roots(k, v, configured=(), operational=()):
     """The three roots every archetype sits under, and where each Thing declared so far goes: the drawing
     vocabulary and `configured` under Configuration, `operational` under Operation, every predicate under
@@ -339,13 +369,15 @@ def place_under_roots(k, v, configured=(), operational=()):
     Predicate = k.bind(ROOT_ROLE["Predicate"],
                        k.thing(stable_id(_TAG, "archetype", "Predicate"), "Predicate", shared=True, archetype=True))
     binds = k.thing(stable_id(_TAG, "predicate", "binds"), "binds", shared=True)
-    for archetype in (v.Pipeline, v.PipelineNode, v.Port, v.Service, v.Connection, v.PipelineWire, v.DecisionPath, *configured):
+    Role = k.thing(ROLE_ARCHETYPE, "Role", archetype=True)
+    RelationshipRule = require_each_role_to_bind_one(k, v, Role, binds, (Configuration, Operation, Predicate))
+    for archetype in (v.Pipeline, v.PipelineNode, v.Port, v.Service, v.Connection, v.PipelineWire, v.DecisionPath,
+                      v.ConnectionTrigger, v.Result, RelationshipRule, *configured):
         k.rel(archetype, v.is_, Configuration)
     for archetype in operational:
         k.rel(archetype, v.is_, Operation)
     for predicate in (binds, *sorted(k.predicates)):
         k.rel(predicate, v.is_, Predicate)
-    Role = k.thing(ROLE_ARCHETYPE, "Role", archetype=True)
     k.rel(Role, v.is_, Configuration)
     for role in sorted(k.role_things):
         k.rel(role, v.is_, Role)
@@ -391,6 +423,7 @@ def build():
     # A connection a predicate names along notifies is called when a relationship is written, not reached at a subdomain.
     graph = k.thing(stable_id(_TAG, "trigger", "graph"), "graph", shared=True)
     k.bind(TRIGGER_ROLE["graph"], graph)
+    k.rel(graph, is_, v.ConnectionTrigger)
     for kind in run_by_the_orchestrator.values():
         k.rel(kind, is_, PipelineNode)
 
