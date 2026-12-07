@@ -1,10 +1,12 @@
 using System.Text.Json;
 using FluentAssertions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using vos.Service.Phloem.Execution;
 using vos.Service.Phloem.Model;
 using vos.Service.Shared;
+using vos.Tests.Shared;
 using Xunit;
 
 namespace vos.Service.Phloem.Tests;
@@ -18,7 +20,7 @@ public class WaitTimeLimitTests
 
     private const long NinetyMinutes = 90;
 
-    private static Setup Arrange(object? waitsAtMostMinutes = null, double rate = 1)
+    private static Setup Arrange(object? waitsAtMostMinutes = null, double rate = 1, ILogger<PipelineExecutor>? logger = null)
     {
         var box = TestGraphs.WaitBoxPipeline(reportsAFailure: true, waitsAtMostMinutes: waitsAtMostMinutes);
         var gateway = new FakeGateway(box.Fixture.Build())
@@ -29,7 +31,7 @@ public class WaitTimeLimitTests
         var real = new FakeTimeProvider(new DateTimeOffset(2026, 11, 17, 21, 0, 0, TimeSpan.Zero));
         var clock = new ModelClock(real);
         clock.AnchorTo(Noon, rate);
-        return new Setup(box, gateway, new PipelineExecutor(gateway, NullLogger<PipelineExecutor>.Instance, clock), real, clock);
+        return new Setup(box, gateway, new PipelineExecutor(gateway, logger ?? NullLogger<PipelineExecutor>.Instance, clock), real, clock);
     }
 
     private static async Task<Guid> AWaitingRunAsync(Setup setup) =>
@@ -52,6 +54,24 @@ public class WaitTimeLimitTests
         waited.Error.Should().Be($"'{TestGraphs.WaitBox}' waited 90 model minutes for 'Submission 12' to enter 'decided', and it did not.");
         setup.Gateway.Called.Should().Equal("report");
         setup.Executor.WaitsHeldWithATimeLimit.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Task8555_A_failed_end_of_one_expired_wait_is_logged_and_the_next_expired_wait_still_ends()
+    {
+        var logger = new CapturingLogger<PipelineExecutor>();
+        var setup = Arrange(NinetyMinutes, logger: logger);
+        var first = await AWaitingRunAsync(setup);
+        setup.Real.Advance(TimeSpan.FromMinutes(1));
+        var second = await AWaitingRunAsync(setup);
+        setup.Gateway.RecordReadFailureOf = runId => runId == first ? new InvalidOperationException("The model did not answer.") : null;
+
+        setup.Real.Advance(TimeSpan.FromMinutes(92));
+        (await setup.Executor.ExpireDueWaitsAsync(CancellationToken.None)).Should().Be(2);
+
+        logger.ErrorLines.Should().ContainSingle().Which.Should()
+            .Contain($"Ending the wait of node {setup.Box.Wait.Id} in run {first} once its time passed failed").And.Contain("The model did not answer.");
+        setup.Gateway.Records[(second, setup.Box.Wait.Id)].Status.Should().Be(RunStatus.Failed);
     }
 
     [Fact]
