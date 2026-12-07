@@ -213,112 +213,112 @@ export function PipelinePage() {
           onStop={() => void stopTracedRuns()}
         />
       ) : (
-      <div className="flex-1 min-w-0 min-h-0 flex flex-col">
-        <PipelineToolbar
-          name={drawing.name}
-          onNameChange={drawing.setName}
-          canUndo={drawing.canUndo}
-          dirty={drawing.dirty}
-          busy={drawing.busy}
-          nodeCount={nodes.length}
-          savedId={savedId}
-          published={published}
-          draftOf={liveName}
-          findings={drawing.validationIssues}
-          runActive={run.runActive}
-          runs={run.runs}
-          runId={run.runId}
-          chosenRunRequest={run.chosenRunRequest}
-          error={error ?? (addressedPipelineNotFound ? t('pipeline.addressedPipelineNotFound') : null)}
-          onNew={onNew}
-          onUndo={drawing.onUndo}
-          onSave={onSave}
-          onRun={run.onRun}
-          onTry={run.onTry}
-          onPublish={() => void onPublish()}
-          onDiscardDraft={() => void onDiscardDraft()}
-          onCancel={run.onCancel}
-          onSelectRun={run.onSelectRun}
-        />
-        <RunParametersBar parameterKeys={run.parameterKeys} values={run.runParameterValues} onChange={run.setRunParameter} />
-        <div className="flex-1 relative">
-          <ReactFlow
-            nodes={drawing.canvasNodes}
-            edges={drawing.canvasEdges}
-            onNodesChange={drawing.onNodesChange}
-            onEdgesChange={drawing.onEdgesChange}
-            onConnect={drawing.onConnect}
-            onNodeDragStart={drawing.onNodeDragStart}
-            onNodesDelete={drawing.onNodesDelete}
-            onEdgesDelete={drawing.onEdgesDelete}
-            onNodeClick={(_, node) => selection.selectNode(node.id)}
-            onEdgeClick={(_, edge) => selection.selectEdge(edge.id)}
-            onPaneClick={clearSelection}
-            nodeTypes={nodeTypes}
-            colorMode={theme}
-            fitView
-          >
-            <Background />
-            <Controls />
-          </ReactFlow>
-          {selectedNode && (
-            <NodeInspector
-              key={selectedNode.id}
-              nodeId={selectedNode.id}
-              data={selectedNode.data as unknown as PipelineNodeData}
-              wiredInputs={selection.wiredInputs}
-              offeredByPort={selection.offeredByPort}
-              widerList={selection.widerList}
-              onWiden={selection.setWidened}
-              nameOf={selection.nameOf}
-              standsForOptions={selection.standsForOptions}
-              onSetStandsFor={drawing.setStandsFor}
-              onSetPorts={drawing.setDeclaredPorts}
-              onSetBinding={drawing.setBinding}
-              onSetChosen={drawing.setChosen}
-              onSetChoices={drawing.setChoices}
-              onSetRule={drawing.setRule}
-              waitChoices={waitChoices}
-              onSetWait={drawing.setWait}
-              relateChoices={relateChoices}
-              onSetRetry={drawing.setRetry}
-              attempts={run.runId ? model.attemptsOf(run.runId, thingIdByCanvasId[selectedNode.id] ?? selectedNode.id) : undefined}
-              outsideEditorLinksOf={(thingId) => outsideEditorLinks(thingId, model, i18n.language)}
-              onClose={selection.closeNodeInspector}
-            />
-          )}
-          {selectedEdge && (
-            <WireInspector
-              wireId={selectedEdge.id}
-              fromPortName={selection.portNameOf(selectedEdge.source, selectedEdge.sourceHandle)}
-              toPortName={selection.portNameOf(selectedEdge.target, selectedEdge.targetHandle)}
-              paths={(selectedEdge.data as WireData | undefined) ?? {}}
-              onSetPath={drawing.setEdgePath}
-              results={selection.resultsOf(selectedEdge.source)}
-              takenOn={takenOnOf((selectedEdge.data as WireData | undefined)?.takenOn, model)}
-              onSetTakenOn={drawing.setEdgeTakenOn}
-              onClose={selection.closeWireInspector}
-            />
-          )}
-          {settingsOfConnection && (
-            <ConnectionSettingsPanel
-              key={settingsOfConnection.Id}
-              model={model}
-              connection={settingsOfConnection}
-              mayChange={mayChangeData(role)}
-              onClose={() => setSettingsOfConnectionId(null)}
-            />
-          )}
-          {nodes.length === 0 && <EmptyCanvasHint hasServices={connections.length > 0} />}
+        <div className="flex-1 min-w-0 min-h-0 flex flex-col">
+          <PipelineToolbar
+            name={drawing.name}
+            onNameChange={drawing.setName}
+            canUndo={drawing.canUndo}
+            dirty={drawing.dirty}
+            busy={drawing.busy}
+            nodeCount={nodes.length}
+            savedId={savedId}
+            published={published}
+            draftOf={liveName}
+            findings={drawing.validationIssues}
+            runActive={run.runActive}
+            runs={run.runs}
+            runId={run.runId}
+            chosenRunRequest={run.chosenRunRequest}
+            error={error ?? (addressedPipelineNotFound ? t('pipeline.addressedPipelineNotFound') : null)}
+            onNew={onNew}
+            onUndo={drawing.onUndo}
+            onSave={onSave}
+            onRun={run.onRun}
+            onTry={run.onTry}
+            onPublish={() => void onPublish()}
+            onDiscardDraft={() => void onDiscardDraft()}
+            onCancel={run.onCancel}
+            onSelectRun={run.onSelectRun}
+          />
+          <RunParametersBar parameterKeys={run.parameterKeys} values={run.runParameterValues} onChange={run.setRunParameter} />
+          <div className="flex-1 relative">
+            <ReactFlow
+              nodes={drawing.canvasNodes}
+              edges={drawing.canvasEdges}
+              onNodesChange={drawing.onNodesChange}
+              onEdgesChange={drawing.onEdgesChange}
+              onConnect={drawing.onConnect}
+              onNodeDragStart={drawing.onNodeDragStart}
+              onNodesDelete={drawing.onNodesDelete}
+              onEdgesDelete={drawing.onEdgesDelete}
+              onNodeClick={(_, node) => selection.selectNode(node.id)}
+              onEdgeClick={(_, edge) => selection.selectEdge(edge.id)}
+              onPaneClick={clearSelection}
+              nodeTypes={nodeTypes}
+              colorMode={theme}
+              fitView
+            >
+              <Background />
+              <Controls />
+            </ReactFlow>
+            {selectedNode && (
+              <NodeInspector
+                key={selectedNode.id}
+                nodeId={selectedNode.id}
+                data={selectedNode.data as unknown as PipelineNodeData}
+                wiredInputs={selection.wiredInputs}
+                offeredByPort={selection.offeredByPort}
+                widerList={selection.widerList}
+                onWiden={selection.setWidened}
+                nameOf={selection.nameOf}
+                standsForOptions={selection.standsForOptions}
+                onSetStandsFor={drawing.setStandsFor}
+                onSetPorts={drawing.setDeclaredPorts}
+                onSetBinding={drawing.setBinding}
+                onSetChosen={drawing.setChosen}
+                onSetChoices={drawing.setChoices}
+                onSetRule={drawing.setRule}
+                waitChoices={waitChoices}
+                onSetWait={drawing.setWait}
+                relateChoices={relateChoices}
+                onSetRetry={drawing.setRetry}
+                attempts={run.runId ? model.attemptsOf(run.runId, thingIdByCanvasId[selectedNode.id] ?? selectedNode.id) : undefined}
+                outsideEditorLinksOf={(thingId) => outsideEditorLinks(thingId, model, i18n.language)}
+                onClose={selection.closeNodeInspector}
+              />
+            )}
+            {selectedEdge && (
+              <WireInspector
+                wireId={selectedEdge.id}
+                fromPortName={selection.portNameOf(selectedEdge.source, selectedEdge.sourceHandle)}
+                toPortName={selection.portNameOf(selectedEdge.target, selectedEdge.targetHandle)}
+                paths={(selectedEdge.data as WireData | undefined) ?? {}}
+                onSetPath={drawing.setEdgePath}
+                results={selection.resultsOf(selectedEdge.source)}
+                takenOn={takenOnOf((selectedEdge.data as WireData | undefined)?.takenOn, model)}
+                onSetTakenOn={drawing.setEdgeTakenOn}
+                onClose={selection.closeWireInspector}
+              />
+            )}
+            {settingsOfConnection && (
+              <ConnectionSettingsPanel
+                key={settingsOfConnection.Id}
+                model={model}
+                connection={settingsOfConnection}
+                mayChange={mayChangeData(role)}
+                onClose={() => setSettingsOfConnectionId(null)}
+              />
+            )}
+            {nodes.length === 0 && <EmptyCanvasHint hasServices={connections.length > 0} />}
+          </div>
+          <FindingsAndRunPanel
+            findings={drawing.validationIssues}
+            runId={run.runId}
+            liveRunStatus={run.liveRunStatus}
+            runActive={run.runActive}
+            nodes={nodes}
+          />
         </div>
-        <FindingsAndRunPanel
-          findings={drawing.validationIssues}
-          runId={run.runId}
-          liveRunStatus={run.liveRunStatus}
-          runActive={run.runActive}
-          nodes={nodes}
-        />
-      </div>
       )}
       {!tracedThingId && (
         <OutputRail
