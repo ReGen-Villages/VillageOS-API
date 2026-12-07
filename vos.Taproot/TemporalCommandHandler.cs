@@ -29,43 +29,24 @@ public class TemporalCommandHandler
 
     public async Task ExecuteAsync()
     {
-        try
-        {
-            await Subcommands.RunAsync(_arg, _commandHandlers, ShowHelp);
-        }
-        catch (Exception ex)
-        {
-            _writer.WriteLine($"Error: {OperatorMessage.For(ex)}");
-        }
+        await Subcommands.RunAsync(_arg, _commandHandlers, Usage);
     }
 
     private async Task HandleSnapshotAsync(string[] args)
     {
-        var timestamp = ParseOptionalTimestamp(args, 0);
-        if (timestamp.HasError)
-        {
-            WriteTimestampError(args[0]);
-            return;
-        }
-
-        var result = await _client.GetModelAtTimeAsync(timestamp.Value);
+        var timestamp = args.Length > 0 ? ParseTimestampOrNow(args[0]) : null;
+        var result = await _client.GetModelAtTimeAsync(timestamp);
         CommandParser.WriteFormattedJson(_writer, result);
     }
 
     private async Task HandleHistoryAsync(string[] args)
     {
         if (args.Length < 2)
-        {
-            _writer.WriteLine("Usage: temporal history <thing> <property-name> [startTime] [endTime]");
-            return;
-        }
+            throw new CommandRefusedException("Usage: temporal history <thing> <property-name> [startTime] [endTime]");
 
         var resolveResult = await _resolver.ResolveThingAsync(args[0]);
         if (!resolveResult.IsSuccess)
-        {
-            _writer.WriteLine(resolveResult.ErrorMessage);
-            return;
-        }
+            throw new CommandRefusedException(resolveResult.ErrorMessage);
 
         var timeRange = ParseTimeRange(args, 2);
         var result = await _client.GetPropertyVersionsAsync(resolveResult.Id, args[1], timeRange.Start, timeRange.End);
@@ -75,30 +56,16 @@ public class TemporalCommandHandler
     private async Task HandleAtAsync(string[] args)
     {
         if (args.Length < 2)
-        {
-            _writer.WriteLine("Usage: temporal at <thing> <timestamp>");
-            return;
-        }
+            throw new CommandRefusedException("Usage: temporal at <thing> <timestamp>");
 
         var resolveResult = await _resolver.ResolveThingAsync(args[0]);
         if (!resolveResult.IsSuccess)
-        {
-            _writer.WriteLine(resolveResult.ErrorMessage);
-            return;
-        }
+            throw new CommandRefusedException(resolveResult.ErrorMessage);
 
         var timestamp = ParseTimestampOrNow(args[1]);
-        if (timestamp.HasError)
-        {
-            WriteTimestampError(args[1]);
-            return;
-        }
-
-        var result = await _client.GetThingAtTimeAsync(resolveResult.Id, timestamp.Value);
-        if (result == null)
-            _writer.WriteLine($"Thing not found: {resolveResult.Id}");
-        else
-            CommandParser.WriteFormattedJson(_writer, result.Value);
+        var result = await _client.GetThingAtTimeAsync(resolveResult.Id, timestamp)
+            ?? throw new CommandRefusedException($"Thing not found: {resolveResult.Id}");
+        CommandParser.WriteFormattedJson(_writer, result);
     }
 
     private async Task HandleMutationsAsync(string[] args)
@@ -128,91 +95,65 @@ public class TemporalCommandHandler
         }
     }
 
-    private async Task<bool> HandleModelMutationsAsync(string[] args)
+    private async Task HandleModelMutationsAsync(string[] args)
     {
         var timeRange = ParseTimeRange(args, 0);
         var result = await _client.GetModelMutationsAsync(timeRange.Start, timeRange.End);
         CommandParser.WriteFormattedJson(_writer, result);
-        return true;
     }
 
-    private async Task<bool> HandleThingMutationsAsync(string[] args)
+    private async Task HandleThingMutationsAsync(string[] args)
     {
         if (args.Length < 1)
-        {
-            _writer.WriteLine("Usage: temporal mutations thing <thing> [startTime] [endTime]");
-            return true;
-        }
+            throw new CommandRefusedException("Usage: temporal mutations thing <thing> [startTime] [endTime]");
 
         var resolveResult = await _resolver.ResolveThingAsync(args[0]);
         if (!resolveResult.IsSuccess)
-        {
-            _writer.WriteLine(resolveResult.ErrorMessage);
-            return true;
-        }
+            throw new CommandRefusedException(resolveResult.ErrorMessage);
 
         var timeRange = ParseTimeRange(args, 1);
         var result = await _client.GetThingMutationsAsync(resolveResult.Id, timeRange.Start, timeRange.End);
         CommandParser.WriteFormattedJson(_writer, result);
-        return true;
     }
 
-    private async Task<bool> HandleRelationshipMutationsAsync(string[] args)
+    private async Task HandleRelationshipMutationsAsync(string[] args)
     {
         if (args.Length < 1)
-        {
-            _writer.WriteLine("Usage: temporal mutations relationship <relationship-id> [startTime] [endTime]");
-            return true;
-        }
+            throw new CommandRefusedException("Usage: temporal mutations relationship <relationship-id> [startTime] [endTime]");
 
         if (!Guid.TryParse(args[0], out var relationshipId))
-        {
-            _writer.WriteLine($"Invalid relationship ID: {args[0]}");
-            return true;
-        }
+            throw new CommandRefusedException($"Invalid relationship ID: {args[0]}");
 
         var timeRange = ParseTimeRange(args, 1);
         var result = await _client.GetRelationshipMutationsAsync(relationshipId, timeRange.Start, timeRange.End);
         CommandParser.WriteFormattedJson(_writer, result);
-        return true;
     }
 
-    private async Task<bool> HandleImplicitThingMutationsAsync(string[] args)
+    private async Task HandleImplicitThingMutationsAsync(string[] args)
     {
         var resolveResult = await _resolver.ResolveThingAsync(args[0]);
-        if (resolveResult.IsSuccess)
-        {
-            var timeRange = ParseTimeRange(args, 1);
-            var result = await _client.GetThingMutationsAsync(resolveResult.Id, timeRange.Start, timeRange.End);
-            CommandParser.WriteFormattedJson(_writer, result);
-        }
-        else
-        {
-            _writer.WriteLine(resolveResult.ErrorMessage);
-            _writer.WriteLine();
-            _writer.WriteLine("Usage: temporal mutations [model|thing <name>|relationship <id>] [startTime] [endTime]");
-            _writer.WriteLine("  Omit type to show all model mutations");
-        }
-        return true;
+        if (!resolveResult.IsSuccess)
+            throw new CommandRefusedException($"""
+                {resolveResult.ErrorMessage}
+
+                Usage: temporal mutations [model|thing <name>|relationship <id>] [startTime] [endTime]
+                  Omit type to show all model mutations
+                """);
+
+        var timeRange = ParseTimeRange(args, 1);
+        var result = await _client.GetThingMutationsAsync(resolveResult.Id, timeRange.Start, timeRange.End);
+        CommandParser.WriteFormattedJson(_writer, result);
     }
 
-    private TimestampResult ParseOptionalTimestamp(string[] args, int index)
-    {
-        if (args.Length <= index)
-            return TimestampResult.Success(null);
-
-        return ParseTimestampOrNow(args[index]);
-    }
-
-    private TimestampResult ParseTimestampOrNow(string input)
+    private static DateTime? ParseTimestampOrNow(string input)
     {
         if (input.Equals("now", StringComparison.OrdinalIgnoreCase))
-            return TimestampResult.Success(null);
+            return null;
 
         if (Timestamps.TryParse(input, out var parsed))
-            return TimestampResult.Success(parsed);
+            return parsed;
 
-        return TimestampResult.Error();
+        throw new CommandRefusedException($"Invalid timestamp: {input}{Environment.NewLine}{Timestamps.ExpectedForm}");
     }
 
     private TimeRange ParseTimeRange(string[] args, int startIndex)
@@ -228,52 +169,30 @@ public class TemporalCommandHandler
         return new TimeRange(start, end);
     }
 
-    private void WriteTimestampError(string input)
-    {
-        _writer.WriteLine($"Invalid timestamp: {input}");
-        _writer.WriteLine(Timestamps.ExpectedForm);
-    }
+    private const string Usage = """
+        Temporal query commands:
 
-    private void ShowHelp()
-    {
-        _writer.WriteLine("Temporal query commands:");
-        _writer.WriteLine();
-        _writer.WriteLine("  temporal snapshot [timestamp]");
-        _writer.WriteLine("    Get a complete snapshot of the model at a point in time.");
-        _writer.WriteLine("    Use 'now' or omit timestamp for current state.");
-        _writer.WriteLine();
-        _writer.WriteLine("  temporal history <thing> <property> [startTime] [endTime]");
-        _writer.WriteLine("    Show change history for a property within a time range.");
-        _writer.WriteLine();
-        _writer.WriteLine("  temporal at <thing> <timestamp>");
-        _writer.WriteLine("    Show the state of a thing at a specific time.");
-        _writer.WriteLine();
-        _writer.WriteLine("  temporal mutations [model|thing <name>|relationship <id>] [startTime] [endTime]");
-        _writer.WriteLine("    Show all property mutations within a time range.");
-        _writer.WriteLine("    - mutations             Show all mutations across the model");
-        _writer.WriteLine("    - mutations model       Same as above");
-        _writer.WriteLine("    - mutations <name>      Show mutations for a thing by name or ID");
-        _writer.WriteLine("    - mutations thing <name>  Show mutations for a thing");
-        _writer.WriteLine("    - mutations rel <id>    Show mutations for a relationship");
-        _writer.WriteLine();
-        _writer.WriteLine("Note: <thing> can be a GUID or a unique name.");
-        _writer.WriteLine("Timestamps use ISO 8601 format: 2026-01-15T12:30:00Z");
-    }
+          temporal snapshot [timestamp]
+            Get a complete snapshot of the model at a point in time.
+            Use 'now' or omit timestamp for current state.
 
-    private readonly struct TimestampResult
-    {
-        public DateTime? Value { get; }
-        public bool HasError { get; }
+          temporal history <thing> <property> [startTime] [endTime]
+            Show change history for a property within a time range.
 
-        private TimestampResult(DateTime? value, bool hasError)
-        {
-            Value = value;
-            HasError = hasError;
-        }
+          temporal at <thing> <timestamp>
+            Show the state of a thing at a specific time.
 
-        public static TimestampResult Success(DateTime? value) => new(value, false);
-        public static TimestampResult Error() => new(null, true);
-    }
+          temporal mutations [model|thing <name>|relationship <id>] [startTime] [endTime]
+            Show all property mutations within a time range.
+            - mutations             Show all mutations across the model
+            - mutations model       Same as above
+            - mutations <name>      Show mutations for a thing by name or ID
+            - mutations thing <name>  Show mutations for a thing
+            - mutations rel <id>    Show mutations for a relationship
+
+        Note: <thing> can be a GUID or a unique name.
+        Timestamps use ISO 8601 format: 2026-01-15T12:30:00Z
+        """;
 
     private readonly struct TimeRange
     {

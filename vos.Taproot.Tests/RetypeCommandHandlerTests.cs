@@ -22,7 +22,8 @@ public class RetypeCommandHandlerTests
     private static string Edge(Guid id, Guid subj, Guid pred, Guid tgt) =>
         $"{{\"Id\":\"{id}\",\"SubjectId\":\"{subj}\",\"PredicateId\":\"{pred}\",\"TargetId\":\"{tgt}\"}}";
 
-    private Task Execute(string arg) => new RetypeCommandHandler(arg, _writer, _mycelium.Object).ExecuteAsync();
+    private Task Execute(string arg) =>
+        CommandHandler.RunAsync(new RetypeCommandHandler(arg, _writer, _mycelium.Object).ExecuteAsync, _writer);
 
     private void SetupModel(params string[] edges)
     {

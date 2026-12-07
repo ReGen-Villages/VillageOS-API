@@ -11,60 +11,46 @@ namespace vos.Taproot
 
         public async Task ExecuteAsync()
         {
-            try
+            var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (tok.Length == 0)
+                throw new CommandRefusedException(Usage);
+
+            var cmd = tok[0];
+
+            switch (cmd)
             {
-                var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                if (tok.Length == 0)
-                {
-                    ShowUsage();
-                    return;
-                }
+                case "things":
+                    await ListThingsAsync(tok.Skip(1).ToArray());
+                    break;
 
-                var cmd = tok[0];
+                case "relations":
+                    await ListRelationsAsync();
+                    break;
 
-                switch (cmd)
-                {
-                    case "things":
-                        await ListThingsAsync(tok.Skip(1).ToArray());
-                        break;
+                case "predicates":
+                    await ListPredicatesAsync();
+                    break;
 
-                    case "relations":
-                        await ListRelationsAsync();
-                        break;
+                case "handlers":
+                    await ListHandlersAsync();
+                    break;
 
-                    case "predicates":
-                        await ListPredicatesAsync();
-                        break;
+                case "services":
+                    await ListServicesAsync();
+                    break;
 
-                    case "handlers":
-                        await ListHandlersAsync();
-                        break;
+                case "agents":
+                    await ListAgentsAsync();
+                    break;
 
-                    case "services":
-                        await ListServicesAsync();
-                        break;
-
-                    case "agents":
-                        await ListAgentsAsync();
-                        break;
-
-                    default:
-                        ShowUsage();
-                        break;
-                }
-            }
-            catch (Exception ex)
-            {
-                _writer.WriteLine("Error: " + OperatorMessage.For(ex));
+                default:
+                    throw new CommandRefusedException(Usage);
             }
         }
 
         private async Task ListThingsAsync(string[] options)
         {
             var narrowing = await ParseNarrowingAsync(options);
-            if (narrowing is null)
-                return;
-
             var things = narrowing.IsEmpty
                 ? await _mycelium.GetAllThingsAsync()
                 : await _mycelium.GetThingsAsync(narrowing);
@@ -90,17 +76,14 @@ namespace vos.Taproot
         }
 
         // Null when --within named something the model does not hold, which has been written out.
-        private async Task<ThingListNarrowing?> ParseNarrowingAsync(string[] options)
+        private async Task<ThingListNarrowing> ParseNarrowingAsync(string[] options)
         {
             Guid? within = null;
             if (CommandOptions.Value(options, "--within") is { } container)
             {
                 var resolved = await _resolver.ResolveThingAsync(container);
                 if (!resolved.IsSuccess)
-                {
-                    _writer.WriteLine($"Error: {resolved.ErrorMessage}");
-                    return null;
-                }
+                    throw new CommandRefusedException(resolved.ErrorMessage);
                 within = resolved.Id;
             }
 
@@ -393,18 +376,17 @@ namespace vos.Taproot
             return "N/A";
         }
 
-        private void ShowUsage()
-        {
-            _writer.WriteLine("Usage: list things [--showguids] [--type=<kind>] [--within=<thing>] [--limit=N] [--properties=a,b] [--name=x,y]");
-            _writer.WriteLine("                                    - List things, narrowed to a kind, a container, a count, some properties or some names");
-            _writer.WriteLine("       list relations [--showguids] - List all relationships");
-            _writer.WriteLine("       list predicates              - List all predicates");
-            _writer.WriteLine("       list handlers [--showguids]  - List all handlers");
-            _writer.WriteLine("       list services [--showguids]  - List all registered services (with daemon state)");
-            _writer.WriteLine("       list agents [--showguids]    - Alias for list services");
-            _writer.WriteLine();
-            _writer.WriteLine("Options:");
-            _writer.WriteLine("  --showguids, -g  Show GUIDs in addition to names");
-        }
+        private const string Usage = """
+            Usage: list things [--showguids] [--type=<kind>] [--within=<thing>] [--limit=N] [--properties=a,b] [--name=x,y]
+                                                - List things, narrowed to a kind, a container, a count, some properties or some names
+                   list relations [--showguids] - List all relationships
+                   list predicates              - List all predicates
+                   list handlers [--showguids]  - List all handlers
+                   list services [--showguids]  - List all registered services (with daemon state)
+                   list agents [--showguids]    - Alias for list services
+
+            Options:
+              --showguids, -g  Show GUIDs in addition to names
+            """;
     }
 }

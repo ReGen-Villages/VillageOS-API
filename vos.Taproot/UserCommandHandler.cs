@@ -24,60 +24,48 @@ public class UserCommandHandler
 
     public async Task ExecuteAsync()
     {
-        try
-        {
-            var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (tok.Length == 0) { ShowUsage(); return; }
+        var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (tok.Length == 0)
+            throw new CommandRefusedException(Usage);
 
-            switch (tok[0])
-            {
-                case "list":
-                    await ListAsync();
-                    break;
-                case "active":
-                    await ActiveAsync();
-                    break;
-                case "create" when tok.Length >= 3:
-                    await CreateAsync(tok[1], tok[2], RestOfTheLine(tok, 3));
-                    break;
-                case "create":
-                    _writer.WriteLine("Usage: user create <username> <role> [<model name>]");
-                    break;
-                case "grant" or "revoke" when tok.Length >= 3:
-                    await SayAsync(new { view = tok[0], record = tok[1], model = RestOfTheLine(tok, 2) });
-                    break;
-                case "grant" or "revoke":
-                    _writer.WriteLine($"Usage: user {tok[0]} <username> <model name>");
-                    break;
-                case "role" when tok.Length >= 3:
-                    await SayAsync(new { view = "change-role", record = tok[1], role = tok[2] });
-                    break;
-                case "role":
-                    _writer.WriteLine("Usage: user role <username> <admin|editor|viewer>");
-                    break;
-                case "reset-password" when tok.Length >= 2:
-                    await SayAsync(new { view = "reset-password", record = tok[1], password = Prompt("New password: ") });
-                    break;
-                case "reset-password":
-                    _writer.WriteLine("Usage: user reset-password <username>");
-                    break;
-                case "delete" when tok.Length >= 2:
-                    await SayAsync(new { view = "delete", record = tok[1] });
-                    break;
-                case "delete":
-                    _writer.WriteLine("Usage: user delete <username>");
-                    break;
-                case "change-password" when tok.Length >= 2:
-                    await ChangePasswordAsync(tok[1]);
-                    break;
-                default:
-                    ShowUsage();
-                    break;
-            }
-        }
-        catch (Exception ex)
+        switch (tok[0])
         {
-            _writer.WriteLine("Error: " + OperatorMessage.For(ex));
+            case "list":
+                await ListAsync();
+                break;
+            case "active":
+                await ActiveAsync();
+                break;
+            case "create" when tok.Length >= 3:
+                await CreateAsync(tok[1], tok[2], RestOfTheLine(tok, 3));
+                break;
+            case "create":
+                throw new CommandRefusedException("Usage: user create <username> <role> [<model name>]");
+            case "grant" or "revoke" when tok.Length >= 3:
+                await SayAsync(new { view = tok[0], record = tok[1], model = RestOfTheLine(tok, 2) });
+                break;
+            case "grant" or "revoke":
+                throw new CommandRefusedException($"Usage: user {tok[0]} <username> <model name>");
+            case "role" when tok.Length >= 3:
+                await SayAsync(new { view = "change-role", record = tok[1], role = tok[2] });
+                break;
+            case "role":
+                throw new CommandRefusedException("Usage: user role <username> <admin|editor|viewer>");
+            case "reset-password" when tok.Length >= 2:
+                await SayAsync(new { view = "reset-password", record = tok[1], password = Prompt("New password: ") });
+                break;
+            case "reset-password":
+                throw new CommandRefusedException("Usage: user reset-password <username>");
+            case "delete" when tok.Length >= 2:
+                await SayAsync(new { view = "delete", record = tok[1] });
+                break;
+            case "delete":
+                throw new CommandRefusedException("Usage: user delete <username>");
+            case "change-password" when tok.Length >= 2:
+                await ChangePasswordAsync(tok[1]);
+                break;
+            default:
+                throw new CommandRefusedException(Usage);
         }
     }
 
@@ -144,10 +132,7 @@ public class UserCommandHandler
     private async Task ChangePasswordAsync(string userId)
     {
         if (!Guid.TryParse(userId, out var id))
-        {
-            _writer.WriteLine("Usage: user change-password <user-guid>");
-            return;
-        }
+            throw new CommandRefusedException("Usage: user change-password <user-guid>");
 
         var currentPassword = Prompt("Current password: ");
         var newPassword = Prompt("New password: ");
@@ -156,17 +141,16 @@ public class UserCommandHandler
         _writer.WriteLine("Password changed.");
     }
 
-    private void ShowUsage()
-    {
-        _writer.WriteLine("Usage:");
-        _writer.WriteLine("  user list                                  - Every account, its role and the models it may enter");
-        _writer.WriteLine("  user active                                - How many accounts are active now, and which");
-        _writer.WriteLine("  user create <username> <role> [<model name>] - Add an account; prompts for its first password");
-        _writer.WriteLine("  user grant <username> <model name>         - Let an account enter a model");
-        _writer.WriteLine("  user revoke <username> <model name>        - Take a model off an account");
-        _writer.WriteLine("  user role <username> <admin|editor|viewer> - Change an account's role");
-        _writer.WriteLine("  user reset-password <username>             - Set a password the person must then change");
-        _writer.WriteLine("  user delete <username>                     - Remove an account");
-        _writer.WriteLine("  user change-password <user-guid>           - Change your own password");
-    }
+    private const string Usage = """
+        Usage:
+          user list                                  - Every account, its role and the models it may enter
+          user active                                - How many accounts are active now, and which
+          user create <username> <role> [<model name>] - Add an account; prompts for its first password
+          user grant <username> <model name>         - Let an account enter a model
+          user revoke <username> <model name>        - Take a model off an account
+          user role <username> <admin|editor|viewer> - Change an account's role
+          user reset-password <username>             - Set a password the person must then change
+          user delete <username>                     - Remove an account
+          user change-password <user-guid>           - Change your own password
+        """;
 }
