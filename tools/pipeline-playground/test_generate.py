@@ -697,7 +697,7 @@ class CatalystVocabularyTests(unittest.TestCase):
         self.assertIn((stops_connection, is_, connection), self.kit.rels)
         self.assertIn((stops_connection, triggered_by, graph), self.kit.rels)
         [orchestrator] = self.held_by(stops_connection)
-        self.assertIn((orchestrator, is_, service), self.kit.rels)
+        self.assertIn(service, is_ancestors(list(self.kit.things.values()), list(self.kit.rels.values()), orchestrator))
         self.assertNotIn("Subdomain", self.kit.things[stops_connection]["Properties"])
 
     def test_a_run_reaches_the_run_that_started_it_and_the_run_it_repeats_along_predicates_the_model_binds(self):
