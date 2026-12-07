@@ -1,10 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { PipelineRoster } from './PipelineRoster';
 
 const pipelines = [
-  { id: 'a', name: 'Readings arrive', nodeCount: 2 },
-  { id: 'b', name: 'Refill', nodeCount: 1 },
+  { id: 'a', name: 'Readings arrive', nodeCount: 2, draft: true },
+  { id: 'b', name: 'Refill', nodeCount: 1, draft: false },
 ];
 
 describe('PipelineRoster', () => {
@@ -34,5 +34,11 @@ describe('PipelineRoster', () => {
     fireEvent.keyDown(field, { key: 'Enter' });
     expect(onCreate).toHaveBeenCalledWith('Digest');
     expect(field).toHaveValue('');
+  });
+
+  it('marks a pipeline that has a draft or was never published', () => {
+    render(<PipelineRoster pipelines={pipelines} openedPipelineId={null} onOpen={vi.fn()} onCreate={vi.fn()} tracedThings={[]} onTrace={vi.fn()} />);
+    expect(within(screen.getByRole('button', { name: /Readings arrive/ })).getByText('draft')).toBeInTheDocument();
+    expect(within(screen.getByRole('button', { name: /Refill/ })).queryByText('draft')).toBeNull();
   });
 });

@@ -84,7 +84,7 @@ describe('PipelinePage', () => {
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Pipeline name' })).toHaveValue('Misdrawn'));
     expect(screen.getByRole('list', { name: 'What stops this pipeline running' }))
       .toHaveTextContent("'From the office' is where this pipeline starts and stands for 'Reporting office', which starts nothing");
-    expect(screen.getByRole('button', { name: 'Run' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Try it' })).toBeDisabled();
   });
 
   it('links a run chosen from the history to the request it started from, and a run no request started to nothing', async () => {
@@ -370,7 +370,7 @@ describe('PipelinePage', () => {
       await waitFor(() => expect(screen.getByText('Save failed.')).toBeInTheDocument());
     });
 
-    it('offers a box for each run parameter a node is bound to, and runs with what was typed, read as JSON when it is', async () => {
+    it('offers a box for each run parameter a node is bound to, and tries the pipeline with what was typed, read as JSON when it is', async () => {
       const { pipelineApi } = await import('../api/pipelineApi');
       vi.mocked(pipelineApi.spawnAsync).mockResolvedValueOnce({ runId: 'run-from-the-page' } as never);
       const { id } = catalystFixture();
@@ -383,9 +383,9 @@ describe('PipelinePage', () => {
 
       const parameter = within(screen.getByText('rhythms').closest('label')!).getByRole('textbox');
       fireEvent.change(parameter, { target: { value: '["daily","hourly"]' } });
-      fireEvent.click(screen.getByRole('button', { name: 'Run' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Try it' }));
 
-      await waitFor(() => expect(vi.mocked(pipelineApi.spawnAsync)).toHaveBeenCalledWith(id.readingsArrive, { rhythms: ['daily', 'hourly'] }));
+      await waitFor(() => expect(vi.mocked(pipelineApi.spawnAsync)).toHaveBeenCalledWith(id.readingsArrive, { rhythms: ['daily', 'hourly'] }, true));
       expect(await screen.findByText('Run starting…')).toBeInTheDocument();
       expect(screen.getByText('intake: pending')).toBeInTheDocument();
     });
@@ -406,11 +406,11 @@ describe('PipelinePage', () => {
       const { pipelineApi } = await import('../api/pipelineApi');
       await openReadingsArrive();
       vi.mocked(pipelineApi.spawnAsync).mockRejectedValueOnce(new Error('No orchestrator is running'));
-      fireEvent.click(screen.getByRole('button', { name: 'Run' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Try it' }));
       await waitFor(() => expect(screen.getByText('No orchestrator is running')).toBeInTheDocument());
 
       vi.mocked(pipelineApi.spawnAsync).mockRejectedValueOnce('refused');
-      fireEvent.click(screen.getByRole('button', { name: 'Run' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Try it' }));
       await waitFor(() => expect(screen.getByText('Run failed.')).toBeInTheDocument());
     });
 
@@ -607,6 +607,72 @@ describe('PipelinePage', () => {
       await waitFor(() => expect(page.address()).toBe(`/pipelines/${id.digest}`));
       expect(screen.getByRole('combobox', { name: 'Run history' })).toHaveValue('held-up');
       await waitFor(() => expect(document.querySelector('.ring-amber-400')).not.toBeNull());
+    });
+  });
+
+  describe('a draft of a live pipeline', () => {
+    function digestIsLiveWithADraft() {
+      const { things, relationships, id, model } = catalystFixture();
+      const relate = (subject: string, predicate: string, target: string) =>
+        relationships.push({ Id: `${subject}-${predicate}-${target}`, Name: '', SubjectId: subject, PredicateId: predicate, TargetId: target, Properties: {} });
+      const digest = things.find((thing) => thing.Id === id.digest)!;
+      digest.Properties = { ...digest.Properties, published: true };
+      things.push(
+        { Id: 'revises', Name: 'revises', Properties: {} },
+        { Id: ROLE.Revises, Name: 'revises role', Properties: {} },
+        { Id: 'digest-draft', Name: 'Digest', Properties: { published: false } },
+      );
+      relate(ROLE.Revises, id.binds, 'revises');
+      relate('digest-draft', id.is, model.kindsOf(id.digest)[0]);
+      relate('digest-draft', 'revises', id.digest);
+      useModelStore.setState({ things, relationships, loaded: true });
+      return id;
+    }
+    const digestRow = () => within(screen.getByRole('complementary', { name: 'Pipelines' })).getByRole('button', { name: /Digest/ });
+
+    it('opens the draft in place of the live pipeline, says whose draft it is, and lists the live pipeline once, marked', async () => {
+      const id = digestIsLiveWithADraft();
+      const page = renderPipelinePage(`/pipelines/${id.digest}`);
+
+      await waitFor(() => expect(page.address()).toBe('/pipelines/digest-draft'));
+      expect(screen.getByText('Draft of Digest')).toBeInTheDocument();
+      expect(digestRow()).toHaveAttribute('aria-current', 'true');
+      expect(within(digestRow()).getByText('draft')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Try it' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Publish' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Run' })).toBeNull();
+    });
+
+    it('discards the draft after one question, and opens the live pipeline', async () => {
+      const { thingApi } = await import('../api/thingApi');
+      const asked = vi.spyOn(window, 'confirm').mockReturnValue(true);
+      const id = digestIsLiveWithADraft();
+      const page = renderPipelinePage(`/pipelines/${id.digest}`);
+      await waitFor(() => expect(page.address()).toBe('/pipelines/digest-draft'));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Discard draft' }));
+
+      expect(asked).toHaveBeenCalledWith('Discard the draft of Digest? Its changes cannot be got back.');
+      await waitFor(() => expect(page.address()).toBe(`/pipelines/${id.digest}`));
+      expect(vi.mocked(thingApi.remove)).toHaveBeenLastCalledWith('digest-draft');
+      expect(screen.queryByText('Draft of Digest')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Run' })).toBeInTheDocument();
+      asked.mockRestore();
+    });
+
+    it('keeps the draft when the question is declined', async () => {
+      const { thingApi } = await import('../api/thingApi');
+      const asked = vi.spyOn(window, 'confirm').mockReturnValue(false);
+      const id = digestIsLiveWithADraft();
+      const page = renderPipelinePage(`/pipelines/${id.digest}`);
+      await waitFor(() => expect(page.address()).toBe('/pipelines/digest-draft'));
+      vi.mocked(thingApi.remove).mockClear();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Discard draft' }));
+
+      expect(vi.mocked(thingApi.remove)).not.toHaveBeenCalled();
+      expect(page.address()).toBe('/pipelines/digest-draft');
+      asked.mockRestore();
     });
   });
 
