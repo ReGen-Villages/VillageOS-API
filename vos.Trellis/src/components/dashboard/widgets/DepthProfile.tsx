@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { DepthProfileWidget } from '@tendril-ui/tendril';
 import type { ResolveContext } from '@tendril-ui/tendril';
 import { asRows, nullableNumber } from '@tendril-ui/tendril';
@@ -9,6 +10,7 @@ import { AxisLabel, ChartLegend, ChartTooltip, SeriesTable } from './chartChrome
 import { FALLBACK_WIDTH } from './chartFrame';
 import { linearScale, niceTicks } from './chartScale';
 import { formatNumber } from './format';
+import { rowLabel } from './rowLabel';
 
 const ROW_HEIGHT = 22;
 const ROW_GAP = 6;
@@ -26,10 +28,11 @@ export function DepthProfile({ widget, context }: { widget: DepthProfileWidget; 
   const [measure, measuredWidth] = useElementWidth();
   const [active, setActive] = useState<string | null>(null);
   const [rows] = useChartBindings([widget.rows], context);
+  const { i18n } = useTranslation();
 
   const layers: Layer[] = asRows(rows.value)
     .map((row, at) => ({
-      label: String(row[widget.labelKey] ?? ''),
+      label: rowLabel(row, widget.labelKey, widget.wordingKey, i18n.language),
       order: widget.orderKey ? (nullableNumber(row[widget.orderKey]) ?? Infinity) : at,
       values: widget.parts.map((part) => nullableNumber(row[part.key])),
     }))

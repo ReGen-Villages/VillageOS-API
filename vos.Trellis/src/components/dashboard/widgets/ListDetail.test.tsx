@@ -1,5 +1,5 @@
-import { describe, it, expect, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ListDetailWidget, ResolveContext, Row } from '@tendril-ui/tendril';
 
 const answered: { rows: Row[]; figures: Record<string, number | null> } = { rows: [], figures: {} };
@@ -10,7 +10,7 @@ vi.mock('@tendril-ui/tendril', async (importOriginal) => ({
     figures.map((figure) => ({ loading: false, error: false, value: answered.figures[figure.property] ?? null })),
 }));
 
-import '../../../i18n';
+import i18n from '../../../i18n';
 
 const { ListDetail } = await import('./ListDetail');
 
@@ -162,5 +162,33 @@ describe('ListDetail', () => {
     expect(screen.getByText('No rows.')).toBeVisible();
     expect(screen.queryByRole('button')).toBeNull();
     expect(screen.queryByRole('group')).toBeNull();
+  });
+});
+
+describe('ListDetail label naming a wordingKey (Test Case 9636)', () => {
+  const worded: ListDetailWidget = { ...widget, title: 'Hazards assessed', label: { key: 'hazard', wordingKey: 'hazardWording' }, badge: undefined };
+  const hazards: Row[] = [
+    { id: 'h1', hazard: 'extreme-heat', hazardWording: JSON.stringify({ en: 'Extreme heat', de: 'Extreme Hitze' }), advice: 'Shade the yards.' },
+    { id: 'h2', hazard: 'wildfire', hazardWording: JSON.stringify({ en: 'Wildfire' }), advice: 'Clear the margins.' },
+    { id: 'h3', hazard: 'drought', advice: 'Store water.' },
+  ];
+
+  afterEach(async () => {
+    await act(() => i18n.changeLanguage('en'));
+  });
+
+  it('words each row and the chosen row by its words in the page language, then the English words, then the label cell', async () => {
+    await act(() => i18n.changeLanguage('de'));
+    draw(hazards, worded);
+
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Extreme Hitze', 'Wildfire', 'drought']);
+    expect(screen.getByRole('group')).toHaveAccessibleName('Extreme Hitze');
+  });
+
+  it('words each row by its label cell where the label names no wordingKey', async () => {
+    await act(() => i18n.changeLanguage('de'));
+    draw(hazards, { ...worded, label: { key: 'hazard' } });
+
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['extreme-heat', 'wildfire', 'drought']);
   });
 });

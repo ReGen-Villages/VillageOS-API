@@ -6,16 +6,18 @@ import type {
 import { asRows, figuresSentence, useBinding, useBindings } from '@tendril-ui/tendril';
 import { TableCell } from './DataTable';
 import { badgeTone, formatNumber } from './format';
+import { rowLabel } from './rowLabel';
 import { WidgetCard } from './WidgetCard';
 
 const isHeld = (cell: unknown) => cell !== undefined && cell !== null && cell !== '';
 const isShownOn = (row: Row, field: ListDetailField) => !field.shownWhere || row[field.shownWhere.key] === field.shownWhere.equals;
 
 export function ListDetail({ widget, context }: { widget: ListDetailWidget; context: ResolveContext }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const rows = asRows(useBinding(widget.rows, context).value);
   const [chosenAt, setChosenAt] = useState(0);
   const chosen = rows[chosenAt] ?? rows[0];
+  const labelOf = (row: Row) => rowLabel(row, widget.label.key, widget.label.wordingKey, i18n.language);
 
   return (
     <WidgetCard title={widget.title} hint={widget.hint}>
@@ -26,11 +28,11 @@ export function ListDetail({ widget, context }: { widget: ListDetailWidget; cont
           <ul className="flex flex-col gap-1">
             {rows.map((row, at) => (
               <li key={String(row.id ?? at)}>
-                <RowButton row={row} widget={widget} pressed={row === chosen} onPress={() => setChosenAt(at)} />
+                <RowButton row={row} label={labelOf(row)} widget={widget} pressed={row === chosen} onPress={() => setChosenAt(at)} />
               </li>
             ))}
           </ul>
-          <div role="group" aria-label={String(chosen[widget.label.key] ?? '')}>
+          <div role="group" aria-label={labelOf(chosen)}>
             <div className="flex flex-col gap-3">
               {widget.detail.filter((field) => isShownOn(chosen, field)).map((field, at) =>
                 'figures' in field ? (
@@ -47,7 +49,7 @@ export function ListDetail({ widget, context }: { widget: ListDetailWidget; cont
   );
 }
 
-function RowButton({ row, widget, pressed, onPress }: { row: Row; widget: ListDetailWidget; pressed: boolean; onPress: () => void }) {
+function RowButton({ row, label, widget, pressed, onPress }: { row: Row; label: string; widget: ListDetailWidget; pressed: boolean; onPress: () => void }) {
   const badge = widget.badge ? row[widget.badge.key] : undefined;
   return (
     <button
@@ -60,7 +62,7 @@ function RowButton({ row, widget, pressed, onPress }: { row: Row; widget: ListDe
           : 'border-zinc-200 hover:border-zinc-400 dark:border-zinc-700'
       }`}
     >
-      <span className="text-zinc-900 dark:text-zinc-100">{String(row[widget.label.key] ?? '')}</span>
+      <span className="text-zinc-900 dark:text-zinc-100">{label}</span>
       {isHeld(badge) && (
         <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-bold ${badgeTone(String(badge))}`}>{String(badge)}</span>
       )}
