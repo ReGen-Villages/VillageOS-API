@@ -1,5 +1,9 @@
 import type { GridValue } from '../types/vos';
 
+/** Above this a grid map draws no cells. Measured in Chrome on a production build, a first draw at this count
+ *  stays well under half a second, while a grid at the platform's own limit freezes the page for seconds. */
+export const MOST_CELLS_A_MAP_DRAWS = 10_000;
+
 const GRID_NUMBERS = ['originLatitude', 'originLongitude', 'cellSizeMetres', 'latitudeStepDegrees', 'longitudeStepDegrees'] as const;
 
 /** A `vos.Grid` as the platform writes it, or nothing for a value that is not one. */

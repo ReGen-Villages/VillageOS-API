@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\vos.Service.Auth\vos.Service.Auth.csproj" />
+    <ProjectReference Include="..\vos.StableIdentifiers\vos.StableIdentifiers.csproj" />
   </ItemGroup>
 
   <ItemGroup>

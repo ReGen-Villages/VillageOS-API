@@ -11,8 +11,8 @@ import { STATISTICS } from '../components/dashboard/widgets/RangeBar';
 import { PARTS } from '../components/dashboard/widgets/BoxPlot';
 import { SIDES } from '../components/dashboard/widgets/DivergingBar';
 import { WIDGET_KINDS } from '../utils/gridLayout';
-import { BINDING_FIELD_KEYS, BINDING_KINDS, WIDGET_FIELD_KEYS } from '../utils/widgetSchema';
-import { DESIGN_FINDING_CODES } from '../utils/designFindings';
+import { BINDING_FIELD_KEYS, WIDGET_FIELD_KEYS } from '../utils/widgetSchema';
+import { BINDING_KINDS } from '@tendril-ui/tendril';
 import { LOADING_STAGES } from '../components/model/LoadingOverlay';
 import { REFUSAL_CODES } from '../api/refusals';
 import { PIPELINE_DECLARATIONS } from '../pipeline/serialize';
@@ -52,7 +52,6 @@ const BUILT_FROM = {
   'design.bindingCost': [...BINDING_KINDS],
   'design.widgetField': [...WIDGET_FIELD_KEYS],
   'design.bindingField': [...BINDING_FIELD_KEYS],
-  'design.finding': [...DESIGN_FINDING_CODES],
   'modelPage.stage': [...LOADING_STAGES],
   refusal: [...REFUSAL_CODES],
   'pipeline.declarations': [...PIPELINE_DECLARATIONS],

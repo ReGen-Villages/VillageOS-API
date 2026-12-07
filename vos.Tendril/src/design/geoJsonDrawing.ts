@@ -1,4 +1,4 @@
-import { SCOPE_REFERENCE, type Binding, type Widget } from '@tendril-ui/tendril';
+import { SCOPE_REFERENCE, type Binding, type Widget } from '../types/dashboard';
 
 /** Whether a `value` binding reads the page's own Thing. A related Thing is reached by a relationship or by name,
  *  never as the page itself, so a map holding to this never draws a related Thing's chart-unit shapes on the ground. */

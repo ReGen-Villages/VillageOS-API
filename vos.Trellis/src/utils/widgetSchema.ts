@@ -1,4 +1,4 @@
-import type { Binding, NumberFormat, Widget } from '@tendril-ui/tendril';
+import { BINDING_KINDS, type Binding, type NumberFormat, type Widget } from '@tendril-ui/tendril';
 import type { HistoryFold, HistoryFunction } from '@tendril-ui/tendril';
 import { en } from '../i18n/locales/en';
 
@@ -209,8 +209,6 @@ export const BINDING_SCHEMAS: Record<Binding['kind'], FieldSpecification[]> = {
     group('pairedWith', [property, group('bins', historyBins)]), choice('answer', HISTORY_ANSWERS),
   ],
 };
-
-export const BINDING_KINDS = Object.keys(BINDING_SCHEMAS) as Binding['kind'][];
 
 /** What each kind resolves to, so a slot can offer the kinds that fit it first. */
 const SHAPES: Record<Binding['kind'], BindingShape[]> = {

@@ -347,7 +347,7 @@ def build():
     k.things[StopRequest]["Properties"]["reason"] = typed("", "vos.String")
     Cadence = k.archetype("Cadence")
 
-    # A system's told-through connection is written along rather than reached at a subdomain.
+    # A connection a predicate names along notifies is called when a relationship is written, not reached at a subdomain.
     graph = k.thing(stable_id(_TAG, "trigger", "graph"), "graph", shared=True)
     k.bind(TRIGGER_ROLE["graph"], graph)
     for kind in run_by_the_orchestrator.values():
@@ -419,14 +419,9 @@ def build():
             k.rel(system_id, sends, kind_by_key[key])
         for key in system["told"]:
             k.rel(system_id, told, kind_by_key[key])
-        # A system that is told something names the connection its messages go out through: a predicate the
-        # orchestrator writes a sent message along, bound to the service that sends it. It stays a connection
-        # itself because the orchestrator and the Pipelines page find it as one (VillageOS-API Task 8624).
         if system.get("toldThrough"):
             through_id = k.thing(stable_id(_TAG, "told-through", system["key"]), f"tells {system['label']}")
-            k.rel(through_id, is_, Connection)
-            k.rel(through_id, triggered_by, graph)
-            k.rel(through_id, has, service_by_key[system["toldThrough"]])
+            k.predicates.add(through_id)
             graph_connection_notified_by(k, v, through_id, graph, service_by_key[system["toldThrough"]],
                                          stable_id(_TAG, "told-through", system["key"], "connection"))
             k.rel(system_id, told_through, through_id)

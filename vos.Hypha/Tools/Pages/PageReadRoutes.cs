@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace vos.Hypha.Tools.Pages;
@@ -23,7 +22,7 @@ public static partial class PageReadRoutes
     public static string? RefusalToPress(string path) =>
         ServiceEndpoint().IsMatch(path) || PressablePlatformRoutes.Contains(path)
             ? null
-            : $"A press is not posted to {JsonSerializer.Serialize(path)}. It is posted to a service under /api/endpoints/, "
+            : $"A press is not posted to {QuotedText.Of(path)}. It is posted to a service under /api/endpoints/, "
               + $"or to one of these platform routes: {string.Join(", ", PressablePlatformRoutes)}.";
 
     private static readonly IReadOnlyList<string> PressablePlatformRoutes = ["/api/model/promote"];

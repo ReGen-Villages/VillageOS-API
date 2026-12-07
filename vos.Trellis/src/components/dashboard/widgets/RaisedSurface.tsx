@@ -1,13 +1,12 @@
 import { Suspense, lazy, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { RaisedSurfaceWidget, ResolveContext } from '@tendril-ui/tendril';
-import { cellsIn, gridOf, useBindings } from '@tendril-ui/tendril';
+import { MOST_CELLS_A_MAP_DRAWS, cellsIn, gridOf, useBindings } from '@tendril-ui/tendril';
 import { ErrorBoundary } from '../../common/ErrorBoundary';
 import { canDrawIn3D } from './canDrawIn3D';
 import { WidgetCard } from './WidgetCard';
 import { SeriesTable } from './chartChrome';
 import { rampColour } from './chartRamp';
-import { MOST_CELLS_A_MAP_DRAWS } from './gridGeometry';
 import { hasTwoRowsAndColumns, raisedSurfaceOf, type RaisedSurface as Surface } from './surfaceGeometry';
 import { formatNumber } from './format';
 import { useChartSurface } from './useChartSurface';

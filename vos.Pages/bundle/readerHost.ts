@@ -1,38 +1,54 @@
 import i18next from 'i18next';
 import {
   BASE_LANGUAGE,
+  BINDING_KINDS,
   BINDS_PREDICATE_NAME,
   IS_PREDICATE,
+  NAMED_PROPERTY,
   NAMES_PROPERTY_OF_PREDICATE,
   NAVIGATION_AND_SETTINGS,
   PAGE_ROLE_ID,
   PROPERTY_NAME_ROLE,
   TENDRIL_NAMESPACE,
   TENDRIL_WORDS,
+  WIDGET_TYPES,
   asRows,
   asksOf,
   buildModelIndex,
+  checkAgainstPublishedPages,
+  checkDesign,
   choiceLabelOf,
   chooses,
   complete,
+  designFindingSentence,
   discoverDashboardsFromIndex,
   effectiveDerivedDefinitions,
   effectiveProperties,
   findRange,
+  formRequest,
   formatNumberIn,
   inputsOf,
+  kindHoldsProperty,
   nameOf,
   nullableNumber,
   offeredChoices,
+  parseSpecification,
   pressOf,
+  propertiesOf,
   readWidget,
   resolveBinding,
+  resolvedWriteKind,
   rostersForRow,
+  routeFor,
   scopeEntities,
   sendPress,
+  slotsOf,
   statedProperties,
+  statesOf,
   subscriptionForSpecification,
+  thingIdBoundBy,
   thingsInStatePath,
+  thingsOfArchetypeBoundBy,
   unwrapRelationship,
   unwrapThing,
   valueOrigin,
@@ -40,7 +56,11 @@ import {
   type ActionWidget,
   type AskedValue,
   type DashboardDescriptor,
+  type DashboardSpecification,
+  type DesignCheckContext,
+  type DesignFinding,
   type Entered,
+  type FormWidget,
   type ModelIndex,
   type ModelReads,
   type OfferedChoice,
@@ -51,6 +71,7 @@ import {
   type SubscriptionSelector,
   type ThingRangesResponse,
   type VosThing,
+  type Widget,
 } from '../../vos.Tendril/src/reader';
 
 /** What the C# side answers: a GET of a path on Mycelium, or a POST of a JSON body to one. The reader
@@ -132,22 +153,46 @@ function writesAnsweredBy(writes: Writes): ModelReads {
 
 const quoted = (value: string): string => JSON.stringify(value);
 
-function actionWidgetOf(page: DashboardDescriptor, title: string): ActionWidget {
-  const titled = page.specification!.sections.flatMap((section) => section.widgets).filter((widget) => widget.title === title);
-  const actions = titled.filter((widget): widget is ActionWidget => widget.type === 'action');
-  if (actions.length === 1) return actions[0];
-  if (actions.length > 1) throw new Error(`More than one action widget on the page "${page.name}" has the title ${quoted(title)}`);
-  if (titled.length > 0) throw new Error(`Only an action widget offers choices, and this widget is not one: ${quoted(title)}`);
+type PressedWidget = ActionWidget | FormWidget;
+
+const isAnActionList = (widget: Widget): widget is ActionWidget => widget.type === 'action';
+const isPressed = (widget: Widget): widget is PressedWidget => widget.type === 'action' || widget.type === 'form';
+
+function widgetsOf(page: DashboardDescriptor): Widget[] {
+  return page.specification!.sections.flatMap((section) => section.widgets);
+}
+
+function oneTitled<Found extends Widget>(page: DashboardDescriptor, title: string, isOne: (widget: Widget) => widget is Found, called: string, notOne: string): Found {
+  const titled = widgetsOf(page).filter((widget) => widget.title === title);
+  const found = titled.filter(isOne);
+  if (found.length === 1) return found[0];
+  if (found.length > 1) throw new Error(`More than one ${called} on the page "${page.name}" has the title ${quoted(title)}`);
+  if (titled.length > 0) throw new Error(`${notOne}: ${quoted(title)}`);
   throw new Error(`No widget on the page "${page.name}" has the title ${quoted(title)}`);
 }
 
-function rowOf(widget: ActionWidget, rows: Row[], asked: string): Row {
+const actionWidgetOf = (page: DashboardDescriptor, title: string): ActionWidget =>
+  oneTitled(page, title, isAnActionList, 'action widget', 'Only an action widget offers choices, and this widget is not one');
+
+const pressedWidgetOf = (page: DashboardDescriptor, title: string): PressedWidget =>
+  oneTitled(page, title, isPressed, 'action list or form', 'Only an action list or a form is pressed, and this widget is neither');
+
+function rowsMatching(widget: ActionWidget, rows: Row[], asked: string): Row[] {
   const byId = rows.filter((row) => String(row.id ?? '').toLowerCase() === asked.toLowerCase());
-  if (byId.length === 1) return byId[0];
-  const byName = rows.filter((row) => nameOf(widget, row) === asked);
-  if (byName.length === 1) return byName[0];
-  if (byName.length > 1) {
-    throw new Error(`More than one row of this widget is named so. Ask by identifier, one of ${byName.map((row) => quoted(String(row.id ?? ''))).join(', ')}: ${quoted(asked)}`);
+  return byId.length === 1 ? byId : rows.filter((row) => nameOf(widget, row) === asked);
+}
+
+async function rowOf(widget: ActionWidget, rows: Row[], asked: string, context: ResolveContext): Promise<Row> {
+  const matching = rowsMatching(widget, rows, asked);
+  if (matching.length === 1) return matching[0];
+  if (matching.length > 1) {
+    throw new Error(`More than one row of this widget is named so. Ask by identifier, one of ${matching.map((row) => quoted(String(row.id ?? ''))).join(', ')}: ${quoted(asked)}`);
+  }
+  if (widget.decided) {
+    const decided = rowsMatching(widget, asRows(await resolveBinding(widget.decided.rows, context)), asked);
+    if (decided.length === 1) {
+      throw new Error(`The row ${quoted(nameOf(widget, decided[0]))} was already decided: ${quoted(String(decided[0][widget.decided.decision] ?? ''))}. It was asked as: ${quoted(asked)}`);
+    }
   }
   throw new Error(`The widget lists no row with this identifier or name: ${quoted(asked)}`);
 }
@@ -156,35 +201,49 @@ const SECRET_REFUSED = 'It asks a secret, which is not sent through this program
 
 const asksASecret = (fields: AskedValue[]): boolean => fields.some((field) => field.kind === 'secret');
 
-interface RowInHand {
+function pageInHand(key: string, pageId: string, scopeId: string | null, language: string, host: Host) {
+  const index = indexHeldAs(key);
+  const page = pageOf(index, pageId);
+  if (!page.specification) throw new Error(`The description of the page "${page.name}" could not be read.`);
+  return { page, context: contextFor(index, scopeId, language, host, page.specification.compare?.archetype) };
+}
+
+interface ActionListInHand {
   widget: ActionWidget;
-  row: Row;
+  rows: Row[];
   offered: OfferedChoice[];
   drawn: Row[];
   context: ResolveContext;
 }
 
-async function rowInHand(key: string, pageId: string, widgetTitle: string, scopeId: string | null, asked: string, language: string, host: Host): Promise<RowInHand> {
-  const index = indexHeldAs(key);
-  const page = pageOf(index, pageId);
-  if (!page.specification) throw new Error(`The description of the page "${page.name}" could not be read.`);
-  const widget = actionWidgetOf(page, widgetTitle);
-  const context = contextFor(index, scopeId, language, host, page.specification.compare?.archetype);
-  const row = rowOf(widget, asRows(await resolveBinding(widget.rows, context)), asked);
+interface RowInHand extends ActionListInHand {
+  row: Row;
+}
+
+async function actionListInHand(widget: ActionWidget, context: ResolveContext, language: string): Promise<ActionListInHand> {
+  const rows = asRows(await resolveBinding(widget.rows, context));
   const drawn = widget.writes.choicesFrom ? asRows(await resolveBinding(widget.writes.choicesFrom.from, context)) : [];
-  return { widget, row, drawn, context, offered: offeredChoices(widget, drawn, (thing) => choiceLabelOf(thing, language)) };
+  return { widget, rows, drawn, context, offered: offeredChoices(widget, drawn, (thing) => choiceLabelOf(thing, language)) };
+}
+
+async function rowInHand(page: DashboardDescriptor, widgetTitle: string, asked: string, context: ResolveContext, language: string): Promise<RowInHand> {
+  const inHand = await actionListInHand(actionWidgetOf(page, widgetTitle), context, language);
+  return { ...inHand, row: await rowOf(inHand.widget, inHand.rows, asked, context) };
+}
+
+function rostersOfFields(fields: AskedValue[], context: ResolveContext): Promise<Row[][]> {
+  return Promise.all(fields.map(async (field) => (chooses(field) && field.options ? asRows(await resolveBinding(field.options, context)) : [])));
 }
 
 /** The Things each field of a choice is chosen from: read for the row where the choice asks for itself,
  *  and once for the widget otherwise, as the console reads them. */
 async function rostersOf(inHand: RowInHand, choice: OfferedChoice): Promise<Row[][]> {
   const fields = asksOf(inHand.widget, choice.choice);
-  if (choice.choice.asks) return rostersForRow(fields, inHand.context, String(inHand.row.id ?? ''));
-  return Promise.all(fields.map(async (field) => (chooses(field) && field.options ? asRows(await resolveBinding(field.options, inHand.context)) : [])));
+  return choice.choice.asks ? rostersForRow(fields, inHand.context, String(inHand.row.id ?? '')) : rostersOfFields(fields, inHand.context);
 }
 
-function rowNamed(inHand: RowInHand) {
-  return { id: String(inHand.row.id ?? ''), name: nameOf(inHand.widget, inHand.row) };
+function rowNamed(widget: ActionWidget, row: Row) {
+  return { id: String(row.id ?? ''), name: nameOf(widget, row) };
 }
 
 function choiceKeyed(inHand: RowInHand, choiceKey: string): OfferedChoice {
@@ -193,18 +252,82 @@ function choiceKeyed(inHand: RowInHand, choiceKey: string): OfferedChoice {
   return offered;
 }
 
-function standsFor(inHand: RowInHand, offered: OfferedChoice) {
+function thingStoodFor(inHand: ActionListInHand, offered: OfferedChoice) {
   const drawn = inHand.drawn.find((thing) => String(thing.id ?? '') === offered.drawnId);
-  return drawn ? { standsFor: { id: String(drawn.id), name: String(drawn.name ?? '') } } : {};
+  return drawn ? { id: String(drawn.id), name: String(drawn.name ?? '') } : undefined;
 }
 
+function standsFor(inHand: ActionListInHand, offered: OfferedChoice) {
+  const thing = thingStoodFor(inHand, offered);
+  return thing ? { standsFor: thing } : {};
+}
+
+function writesOfChoice(inHand: ActionListInHand, offered: OfferedChoice) {
+  const route = routeFor(inHand.widget, offered);
+  const first = route
+    ? { write: 'post', via: route }
+    : { write: 'relate', predicate: inHand.widget.writes.choicesFrom?.predicate ?? '', to: thingStoodFor(inHand, offered) };
+  return [first, ...(inHand.widget.writes.stamps ? [{ write: 'stamp', property: inHand.widget.writes.stamps }] : [])];
+}
+
+function asksListed(fields: AskedValue[], rosters: Row[][] | undefined) {
+  return fields.map((field, position) => ({
+    key: field.key,
+    label: field.label,
+    kind: field.kind ?? 'text',
+    optional: field.optional === true,
+    ...(chooses(field) ? (rosters ? { from: rosters[position] } : { fromReadForARow: true }) : {}),
+  }));
+}
+
+const notPressableWhere = (secret: boolean) => ({ pressable: !secret, ...(secret ? { notPressable: SECRET_REFUSED } : {}) });
+
+async function choicesListed(inHand: ActionListInHand, row?: Row) {
+  const choices = [];
+  let widgetRosters: Promise<Row[][]> | undefined;
+  for (const offered of inHand.offered) {
+    const fields = asksOf(inHand.widget, offered.choice);
+    const secret = asksASecret(fields);
+    const rosters = secret
+      ? fields.map(() => [])
+      : !offered.choice.asks
+        ? await (widgetRosters ??= rostersOfFields(fields, inHand.context))
+        : row
+          ? await rostersForRow(fields, inHand.context, String(row.id ?? ''))
+          : undefined;
+    choices.push({
+      key: offered.key,
+      label: offered.choice.label,
+      ...standsFor(inHand, offered),
+      asks: asksListed(fields, rosters),
+      writes: writesOfChoice(inHand, offered),
+      ...notPressableWhere(secret),
+    });
+  }
+  return choices;
+}
+
+async function formListed(widget: FormWidget, context: ResolveContext) {
+  const secret = asksASecret(widget.fields);
+  const rosters = secret ? widget.fields.map(() => []) : await rostersOfFields(widget.fields, context);
+  return {
+    widget: widget.title,
+    label: widget.submit,
+    asks: asksListed(widget.fields, rosters),
+    writes: [{ write: 'post', via: widget.writes.via }],
+    ...notPressableWhere(secret),
+  };
+}
+
+const unreadable = (widget: PressedWidget, refused: unknown) => ({ widget: widget.title, unreadable: refused instanceof Error ? refused.message : String(refused) });
+
 /** What was answered, each value as the console holds a typed one: as text, or a list of names. */
-function enteredFrom(answersJson: string, fields: AskedValue[], rosters: Row[][]): Entered {
+function enteredFrom(answersJson: string, fields: AskedValue[], rosters: Row[][], asking: 'choice' | 'form'): Entered {
   const answers: Record<string, unknown> = JSON.parse(answersJson);
   const entered: Entered = {};
   for (const [answeredKey, value] of Object.entries(answers)) {
     const position = fields.findIndex((field) => field.key === answeredKey);
-    if (position < 0) throw new Error(`The choice does not ask for this: ${quoted(answeredKey)}`);
+    if (position < 0) throw new Error(`The ${asking} does not ask for this: ${quoted(answeredKey)}`);
     const values = Array.isArray(value) ? value.map(String) : value === null || value === undefined ? [] : [String(value)];
     if (chooses(fields[position])) {
       const offeredNames = new Set(rosters[position].map((thing) => String(thing.name ?? '')));
@@ -214,7 +337,7 @@ function enteredFrom(answersJson: string, fields: AskedValue[], rosters: Row[][]
     entered[answeredKey] = Array.isArray(value) ? values : (values[0] ?? '');
   }
   const missing = fields.filter((field) => !complete([field], entered)).map((field) => quoted(field.key));
-  if (missing.length > 0) throw new Error(`The choice needs an answer for each of these: ${missing.join(', ')}`);
+  if (missing.length > 0) throw new Error(`The ${asking} needs an answer for each of these: ${missing.join(', ')}`);
   return entered;
 }
 
@@ -288,6 +411,251 @@ async function inputsRead(index: ModelIndex, thing: VosThing, figure: string | n
   };
 }
 
+const BOUND_NAMES = ['lowest', 'highest', 'stepSize'] as const;
+
+type BoundsByKindByProperty = Map<string, Map<string, Record<string, number>>>;
+
+function boundsDeclaredIn(index: ModelIndex): BoundsByKindByProperty {
+  const declared: BoundsByKindByProperty = new Map();
+  const namesPropertyOf = index.predicateNameToId.get(NAMES_PROPERTY_OF_PREDICATE);
+  if (!namesPropertyOf) return declared;
+  const kindsNamedFor = new Map<string, string[]>();
+  for (const relationship of index.relationshipsByPredicate.get(namesPropertyOf) ?? []) {
+    kindsNamedFor.set(relationship.SubjectId, [...(kindsNamedFor.get(relationship.SubjectId) ?? []), relationship.TargetId]);
+  }
+  for (const name of thingsOfArchetypeBoundBy(PROPERTY_NAME_ROLE, index)) {
+    const properties = effectiveProperties(name, index);
+    const property = properties[NAMED_PROPERTY];
+    if (typeof property !== 'string') continue;
+    const bounds: Record<string, number> = {};
+    for (const bound of BOUND_NAMES) {
+      const stated = nullableNumber(properties[bound]);
+      if (stated !== null) bounds[bound] = stated;
+    }
+    if (Object.keys(bounds).length === 0) continue;
+    const byKind = declared.get(property) ?? new Map<string, Record<string, number>>();
+    for (const kindId of kindsNamedFor.get(name.Id) ?? []) byKind.set(kindId, bounds);
+    declared.set(property, byKind);
+  }
+  return declared;
+}
+
+function boundsOfTheNearestKind(boundsByKind: Map<string, Record<string, number>> | undefined, holderIds: string[], index: ModelIndex): Record<string, number> | null {
+  if (!boundsByKind) return null;
+  const seen = new Set<string>();
+  let level = holderIds;
+  while (level.length) {
+    for (const id of level) {
+      const bounds = boundsByKind.get(id);
+      if (bounds) return bounds;
+    }
+    const above: string[] = [];
+    for (const id of level) {
+      seen.add(id);
+      for (const parentId of index.isParents.get(id) ?? []) if (!seen.has(parentId)) above.push(parentId);
+    }
+    level = above;
+  }
+  return null;
+}
+
+function carriesTheName(thing: VosThing, property: string, index: ModelIndex, seen = new Set<string>()): boolean {
+  if (seen.has(thing.Id)) return false;
+  seen.add(thing.Id);
+  if (Object.hasOwn(thing.Properties ?? {}, property) || Object.hasOwn(statedProperties(thing), property)) return true;
+  return (index.isParents.get(thing.Id) ?? []).some((parentId) => {
+    const parent = index.byId.get(parentId);
+    return parent !== undefined && carriesTheName(parent, property, index, seen);
+  });
+}
+
+function statingOf(thing: VosThing, property: string, index: ModelIndex, declared: BoundsByKindByProperty) {
+  const because =
+    effectiveDerivedDefinitions(thing, index)[property] !== undefined ? 'derived'
+    : resolvedWriteKind(thing, property, index) === 'ObservationOnly' ? 'observationsOnly'
+    : !carriesTheName(thing, property, index) ? 'notCarried'
+    : null;
+  const bounds = boundsOfTheNearestKind(declared.get(property), [thing.Id], index);
+  return {
+    canBeStated: because === null,
+    ...(because !== null ? { cannotBeStatedBecause: because } : {}),
+    ...(bounds ? { bounds } : {}),
+  };
+}
+
+function statesHeldBy(thing: VosThing): string[] {
+  return (thing as VosThing & { States?: string[] }).States ?? [];
+}
+
+async function inputsListed(index: ModelIndex, thing: VosThing, figure: string | null, language: string, ranges: ThingRangesResponse | null) {
+  const read = await inputsRead(index, thing, figure, language, ranges);
+  const derivedFigures = Object.keys(effectiveDerivedDefinitions(thing, index));
+  const values = effectiveProperties(thing, index);
+  const declared = boundsDeclaredIn(index);
+  const inputs = read.inputs.map((input) => {
+    const memberKind = (input as { heldByEachMemberOfKind?: string }).heldByEachMemberOfKind;
+    const holder = memberKind === undefined ? thing : index.byName.get(memberKind);
+    return { ...input, ...(holder ? statingOf(holder, input.term, index, declared) : { canBeStated: false, cannotBeStatedBecause: 'notCarried' }) };
+  });
+  return {
+    thing: read.thing,
+    derivedFigures,
+    inputs,
+    leftOut: read.leftOut,
+    unknownFigures: (figure === null ? derivedFigures : [figure])
+      .filter((one) => values[one] == null)
+      .map((one) => ({
+        figure: one,
+        absent: inputs.filter((input) => input.figure === one && (input as { value?: unknown }).value === null).map((input) => input.term),
+      })),
+  };
+}
+
+type WidgetRead = { type: string; title?: string; unreadable?: string; [part: string]: unknown };
+type SectionRead = { title?: string; widgets: WidgetRead[] };
+
+async function sectionsRead(index: ModelIndex, page: DashboardDescriptor, scopeId: string | null, language: string, host: Host): Promise<SectionRead[]> {
+  if (!page.specification) throw new Error(`The description of the page "${page.name}" could not be read.`);
+  const context = contextFor(index, scopeId, language, host, page.specification.compare?.archetype);
+  const sections: SectionRead[] = [];
+  for (const section of page.specification.sections) {
+    const widgets: WidgetRead[] = [];
+    for (const widget of section.widgets) {
+      try {
+        widgets.push(await readWidget(widget, context) as unknown as WidgetRead);
+      } catch (refused) {
+        widgets.push({ type: widget.type, ...(widget.title !== undefined ? { title: widget.title } : {}), unreadable: refused instanceof Error ? refused.message : String(refused) });
+      }
+    }
+    sections.push({ ...(section.title !== undefined ? { title: section.title } : {}), widgets });
+  }
+  return sections;
+}
+
+type LabelledRow = { label: string; [part: string]: unknown };
+
+/** A chart or a table has no one value for each Thing to set in a row, so it is named and not compared. */
+function comparedRows(readings: SectionRead[][]) {
+  const rows: Record<string, unknown>[] = [];
+  const notCompared: Record<string, unknown>[] = [];
+  readings[0].forEach((section, sectionAt) => section.widgets.forEach((first, widgetAt) => {
+    const each = readings.map((reading) => reading[sectionAt].widgets[widgetAt]);
+    const named = {
+      ...(section.title !== undefined ? { section: section.title } : {}),
+      ...(first.title !== undefined ? { widget: first.title } : {}),
+    };
+    const unreadable = each.find((widget) => widget.unreadable !== undefined)?.unreadable;
+    if (unreadable !== undefined) {
+      notCompared.push({ ...named, type: first.type, because: unreadable });
+    } else if (first.type === 'kpi') {
+      rows.push({ ...named, kind: 'figure', values: each.map(({ value, worded, unit }) => ({ value, worded, ...(unit !== undefined ? { unit } : {}) })) });
+    } else if (first.type === 'working') {
+      (first.rows as LabelledRow[]).forEach((row, rowAt) => rows.push({
+        ...named,
+        kind: 'figure',
+        label: row.label,
+        values: each.map((widget) => (widget.rows as LabelledRow[])[rowAt]).map(({ value, worded, unit }) => ({ value, worded, ...(unit !== undefined ? { unit } : {}) })),
+      }));
+    } else if (first.type === 'verdict') {
+      (first.rows as LabelledRow[]).forEach((row, rowAt) => rows.push({
+        ...named,
+        kind: 'verdict',
+        label: row.label,
+        values: each.map((widget) => ({
+          verdicts: ((widget.rows as LabelledRow[])[rowAt].verdicts as { state: string; sentence: string }[]).map(({ state, sentence }) => ({ state, sentence })),
+        })),
+      }));
+    } else {
+      notCompared.push({ ...named, type: first.type });
+    }
+  }));
+  return { rows, notCompared };
+}
+
+const NOT_A_PAGE = 'The description cannot be read as a page';
+
+const isATypeOfWidget = (type: unknown): boolean => typeof type === 'string' && (WIDGET_TYPES as string[]).includes(type);
+
+function descriptionRead(descriptionJson: string): DashboardSpecification {
+  const specification = parseSpecification(descriptionJson);
+  if (!specification) throw new Error(`${NOT_A_PAGE}: it has to be a JSON object holding a list of sections.`);
+  if (typeof specification.title !== 'string') throw new Error(`${NOT_A_PAGE}: it has no title.`);
+  for (const section of specification.sections) {
+    if (!section || !Array.isArray(section.widgets)) throw new Error(`${NOT_A_PAGE}: a section holds no list of widgets.`);
+    for (const widget of section.widgets) {
+      if (!widget || !isATypeOfWidget(widget.type)) throw new Error(`${NOT_A_PAGE}: ${quoted(String(widget?.type))} is not a type of widget.`);
+      const unknown = slotsOf(widget).find((binding) => !BINDING_KINDS.includes(binding.kind));
+      if (unknown) throw new Error(`${NOT_A_PAGE}: ${quoted(String(unknown.kind))} is not a kind of binding.`);
+    }
+  }
+  return specification;
+}
+
+function pageNamedIn(replaces: string, published: DashboardDescriptor[]): DashboardDescriptor {
+  const named = published.find((page) => page.id === replaces) ?? published.find((page) => page.name === replaces);
+  if (!named) throw new Error(`No page is published as ${quoted(replaces)}, so there is nothing for replaces to name.`);
+  return named;
+}
+
+function inKeyOrder(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(inKeyOrder);
+  if (!value || typeof value !== 'object') return value;
+  const keys = Object.keys(value).sort();
+  return Object.fromEntries(keys.map((key) => [key, inKeyOrder((value as Record<string, unknown>)[key])]));
+}
+
+/** Compared as JSON values, so the order a description lists its keys in and the designer's mark do not tell two descriptions apart. */
+function describesTheSamePage(held: DashboardSpecification, sent: DashboardSpecification): boolean {
+  const compared = (specification: DashboardSpecification) => JSON.stringify(inKeyOrder({ ...specification, designed: undefined }));
+  return compared(held) === compared(sent);
+}
+
+function findingsOf(specification: DashboardSpecification, name: string, answers: DesignCheckContext): DesignFinding[] {
+  try {
+    return checkDesign(specification, name, answers);
+  } catch (unreadable) {
+    throw new Error(`${NOT_A_PAGE}: ${unreadable instanceof Error ? unreadable.message : String(unreadable)}`);
+  }
+}
+
+function namesAskedOf(specification: DashboardSpecification, name: string): string[] {
+  const asked = new Set<unknown>();
+  const noted = (named: unknown) => {
+    asked.add(named);
+    return true;
+  };
+  findingsOf(specification, name, {
+    isKind: noted,
+    isPredicate: noted,
+    statesOf: () => undefined,
+    propertiesOf: () => undefined,
+    holdsProperty: () => undefined,
+    iconsTaken: new Set(),
+    compareKind: specification.compare?.archetype,
+  });
+  return [...asked].filter((named): named is string => typeof named === 'string');
+}
+
+async function statesRead(kind: VosThing, host: Host): Promise<string[]> {
+  try {
+    return statesOf(JSON.parse(await host.get(`/api/things/${kind.Id}/ranges`)) as ThingRangesResponse);
+  } catch {
+    throw new Error(`The states of the kind ${quoted(kind.Name)} could not be read, so the description was not checked.`);
+  }
+}
+
+function findingPlaced(finding: DesignFinding, specification: DashboardSpecification, language: string) {
+  const section = finding.section === undefined ? undefined : specification.sections[finding.section];
+  const widget: { title?: string } | undefined = finding.widget === undefined ? undefined : section?.widgets[finding.widget];
+  return {
+    code: finding.code,
+    ...(finding.named ? { named: finding.named } : {}),
+    ...(section?.title ? { section: section.title } : {}),
+    ...(widget?.title ? { widget: widget.title } : {}),
+    sentence: designFindingSentence(finding, language),
+  };
+}
+
 const pageReader = {
   tellWarningsTo(told: (warning: string) => void): void {
     toldOfAWarning = told;
@@ -357,21 +725,57 @@ const pageReader = {
   async readPage(key: string, pageId: string, scopeId: string | null, language: string, host: Host): Promise<string> {
     const index = indexHeldAs(key);
     const page = pageOf(index, pageId);
-    if (!page.specification) throw new Error(`The description of the page "${page.name}" could not be read.`);
-    const context = contextFor(index, scopeId, language, host, page.specification.compare?.archetype);
-    const sections = [];
-    for (const section of page.specification.sections) {
-      const widgets = [];
-      for (const widget of section.widgets) {
-        try {
-          widgets.push(await readWidget(widget, context));
-        } catch (refused) {
-          widgets.push({ type: widget.type, ...(widget.title !== undefined ? { title: widget.title } : {}), unreadable: refused instanceof Error ? refused.message : String(refused) });
-        }
-      }
-      sections.push({ ...(section.title !== undefined ? { title: section.title } : {}), widgets });
-    }
-    return JSON.stringify({ page: page.name, scopeId, language, sections });
+    return JSON.stringify({ page: page.name, scopeId, language, sections: await sectionsRead(index, page, scopeId, language, host) });
+  },
+
+  async comparePage(key: string, pageId: string, scopeIdsJson: string, language: string, host: Host): Promise<string> {
+    const index = indexHeldAs(key);
+    const page = pageOf(index, pageId);
+    const scopeIds: string[] = JSON.parse(scopeIdsJson);
+    const readings: SectionRead[][] = [];
+    for (const scopeId of scopeIds) readings.push(await sectionsRead(index, page, scopeId, language, host));
+    return JSON.stringify({
+      page: page.name,
+      language,
+      things: scopeIds.map((scopeId) => ({ id: scopeId, name: thingOf(index, scopeId).Name })),
+      ...comparedRows(readings),
+    });
+  },
+
+  async listInputs(key: string, thingId: string, figure: string | null, language: string, host: Host): Promise<string> {
+    const index = indexHeldAs(key);
+    const ranges = await readsAnsweredBy(host).thingRanges(thingId);
+    return JSON.stringify(await inputsListed(index, thingOf(index, thingId), figure, language, ranges));
+  },
+
+  inputOfThing(key: string, thingId: string, property: string): string {
+    const index = indexHeldAs(key);
+    const thing = thingOf(index, thingId);
+    return JSON.stringify({
+      thing: { id: thing.Id, name: thing.Name, isKind: index.archetypeIds.has(thing.Id) },
+      property,
+      ...holdingOf(thing, property, index),
+      ...statingOf(thing, property, index, boundsDeclaredIn(index)),
+    });
+  },
+
+  async figuresOfThing(key: string, thingId: string, language: string, host: Host): Promise<string> {
+    const index = indexHeldAs(key);
+    const thing = thingOf(index, thingId);
+    const ranges = await readsAnsweredBy(host).thingRanges(thingId);
+    const values = effectiveProperties(thing, index);
+    const held = new Set(statesHeldBy(thing));
+    return JSON.stringify({
+      thing: { id: thing.Id, name: thing.Name },
+      figures: Object.keys(effectiveDerivedDefinitions(thing, index)).map((figure) => ({
+        figure,
+        value: values[figure] ?? null,
+        worded: formatNumberIn(nullableNumber(values[figure]), undefined, language),
+        judgedBy: judgementsOf(thing, figure, ranges),
+      })),
+      statesHeld: [...held],
+      ranges: everyRangeOf(ranges).map((range) => ({ state: range.Name, criteria: range.Criteria, held: held.has(range.Name) })),
+    });
   },
 
   async inputsOfThing(key: string, thingId: string, figure: string | null, language: string, host: Host): Promise<string> {
@@ -391,45 +795,131 @@ const pageReader = {
     return PAGE_ROLE_ID;
   },
 
-  async offeredChoices(key: string, pageId: string, widgetTitle: string, scopeId: string | null, row: string, language: string, host: Host): Promise<string> {
-    const inHand = await rowInHand(key, pageId, widgetTitle, scopeId, row, language, host);
-    const choices = [];
-    let widgetRosters: Promise<Row[][]> | undefined;
-    for (const offered of inHand.offered) {
-      const fields = asksOf(inHand.widget, offered.choice);
-      const secret = asksASecret(fields);
-      const rosters = secret
-        ? fields.map(() => [])
-        : await (offered.choice.asks ? rostersOf(inHand, offered) : (widgetRosters ??= rostersOf(inHand, offered)));
-      choices.push({
-        key: offered.key,
-        label: offered.choice.label,
-        ...standsFor(inHand, offered),
-        asks: fields.map((field, position) => ({
-          key: field.key,
-          label: field.label,
-          kind: field.kind ?? 'text',
-          optional: field.optional === true,
-          ...(chooses(field) ? { from: rosters[position] } : {}),
-        })),
-        pressable: !secret,
-        ...(secret ? { notPressable: SECRET_REFUSED } : {}),
-      });
-    }
-    return JSON.stringify({ widget: widgetTitle, row: rowNamed(inHand), choices });
+  /** No Thing of a kind is asked for, so the cost does not grow with the model. */
+  selectorForDescription(name: string | null, descriptionJson: string): string {
+    const selector: SubscriptionSelector = {
+      ...NAVIGATION_AND_SETTINGS,
+      names: [...new Set([...NAVIGATION_AND_SETTINGS.names!, ...namesAskedOf(descriptionRead(descriptionJson), name ?? '')])],
+      includeLaterMatches: false,
+    };
+    return JSON.stringify(selector);
   },
 
-  async composePress(key: string, pageId: string, widgetTitle: string, scopeId: string | null, row: string, choiceKey: string, answersJson: string, language: string, host: Host): Promise<string> {
-    const inHand = await rowInHand(key, pageId, widgetTitle, scopeId, row, language, host);
+  async checkDescription(key: string, nameAsked: string | null, descriptionJson: string, replaces: string | null, language: string, host: Host): Promise<string> {
+    const index = indexHeldAs(key);
+    const specification = descriptionRead(descriptionJson);
+    const published = discoverDashboardsFromIndex(index);
+    const replaced = replaces === null ? undefined : pageNamedIn(replaces, published);
+    const asked = nameAsked?.trim() ?? '';
+    if (replaced && asked && asked !== replaced.name) throw new Error('With replaces the page keeps its name; leave name out.');
+    if (!replaced && !asked) throw new Error('A new page needs a name.');
+    const name = replaced?.name ?? asked;
+
+    const publishedUnderTheName = replaced ? undefined : published.find((page) => page.name === name);
+    if (publishedUnderTheName?.specification && describesTheSamePage(publishedUnderTheName.specification, specification))
+      return JSON.stringify({ refusals: [], warnings: [], name, alreadyPublished: { id: publishedUnderTheName.id, name } });
+
+    const kindNamed = (kind: string) => {
+      const thing = index.byName.get(kind);
+      return thing && index.archetypeIds.has(thing.Id) ? thing : undefined;
+    };
+    const iconsTaken = new Set(published.filter((page) => page.id !== replaced?.id).map((page) => page.specification?.icon).filter((icon): icon is string => !!icon));
+    const answersWith = (statesOfKind: DesignCheckContext['statesOf']): DesignCheckContext => ({
+      isKind: (kind) => !!kindNamed(kind),
+      isPredicate: (predicate) => index.predicateNameToId.has(predicate),
+      statesOf: statesOfKind,
+      propertiesOf: (kind) => (kindNamed(kind) ? propertiesOf(kind, index) : undefined),
+      holdsProperty: (kind, property) => kindHoldsProperty(kind, property, index),
+      iconsTaken,
+      compareKind: specification.compare?.archetype,
+    });
+
+    const kindsWithAStateNamed = new Set<string>();
+    findingsOf(specification, name, answersWith((kind) => {
+      kindsWithAStateNamed.add(kind);
+      return undefined;
+    }));
+    const states = new Map<string, string[]>();
+    for (const kind of kindsWithAStateNamed) {
+      const held = kindNamed(kind);
+      if (held) states.set(kind, await statesRead(held, host));
+    }
+
+    const heldByPublishedPages = checkAgainstPublishedPages(
+      name,
+      specification.title,
+      published.map((page) => ({ id: page.id, name: page.name, title: page.specification?.title, designed: page.specification?.designed === true })),
+      replaced?.id,
+    );
+    const findings = [...findingsOf(specification, name, answersWith((kind) => states.get(kind))), ...heldByPublishedPages];
+    const pageKind = thingIdBoundBy(PAGE_ROLE_ID, index);
+    const isPredicate = index.predicateNameToId.get(IS_PREDICATE);
+    const placedWhere = (severity: DesignFinding['severity']) =>
+      findings.filter((finding) => finding.severity === severity).map((finding) => findingPlaced(finding, specification, language));
+    const refusals = placedWhere('refusal');
+    return JSON.stringify({
+      refusals,
+      warnings: placedWhere('warning'),
+      name,
+      ...(replaced ? { replaces: { id: replaced.id, name: replaced.name } } : {}),
+      ...(pageKind ? { pageKind } : {}),
+      ...(isPredicate ? { isPredicate } : {}),
+      ...(refusals.length === 0 ? { description: JSON.stringify({ ...specification, designed: true }) } : {}),
+    });
+  },
+
+  async listActions(key: string, pageId: string, widgetTitle: string | null, scopeId: string | null, row: string | null, limit: number, language: string, host: Host): Promise<string> {
+    const { page, context } = pageInHand(key, pageId, scopeId, language, host);
+    if (row !== null) {
+      if (widgetTitle === null) throw new Error('A row is named with the action widget that lists it.');
+      const inHand = await rowInHand(page, widgetTitle, row, context, language);
+      const listed = { widget: widgetTitle, rows: [rowNamed(inHand.widget, inHand.row)], rowsNotShown: 0, choices: await choicesListed(inHand, inHand.row) };
+      return JSON.stringify({ page: page.name, actionLists: [listed], forms: [] });
+    }
+    const pressed = widgetTitle === null ? widgetsOf(page).filter(isPressed) : [pressedWidgetOf(page, widgetTitle)];
+    const actionLists: object[] = [];
+    const forms: object[] = [];
+    for (const widget of pressed) {
+      try {
+        if (widget.type === 'form') {
+          forms.push(await formListed(widget, context));
+        } else {
+          const inHand = await actionListInHand(widget, context, language);
+          actionLists.push({
+            widget: widget.title,
+            rows: inHand.rows.slice(0, limit).map((waiting) => rowNamed(widget, waiting)),
+            rowsNotShown: Math.max(0, inHand.rows.length - limit),
+            choices: await choicesListed(inHand),
+          });
+        }
+      } catch (refused) {
+        (widget.type === 'form' ? forms : actionLists).push(unreadable(widget, refused));
+      }
+    }
+    const nothingToPress = pressed.length === 0 ? { nothingToPress: 'This page holds no action list and no form, so there is nothing on it to press.' } : {};
+    return JSON.stringify({ page: page.name, actionLists, forms, ...nothingToPress });
+  },
+
+  async composePress(key: string, pageId: string, widgetTitle: string, scopeId: string | null, row: string | null, choiceKey: string | null, answersJson: string, language: string, host: Host): Promise<string> {
+    const { page, context } = pageInHand(key, pageId, scopeId, language, host);
+    const pressed = pressedWidgetOf(page, widgetTitle);
+    if (pressed.type === 'form') {
+      if (row !== null || choiceKey !== null) throw new Error('A press on a form names no row and no choice.');
+      if (asksASecret(pressed.fields)) throw new Error(`${SECRET_REFUSED} The form: ${quoted(widgetTitle)}`);
+      const filled = enteredFrom(answersJson, pressed.fields, await rostersOfFields(pressed.fields, context), 'form');
+      return JSON.stringify({ widget: widgetTitle, writes: [{ write: 'post', via: pressed.writes.via, body: formRequest(pressed, filled, pressed.writes.act) }] });
+    }
+    if (row === null || choiceKey === null) throw new Error('A press on an action list names the row and the choice.');
+    const inHand = await rowInHand(page, widgetTitle, row, context, language);
     const offered = choiceKeyed(inHand, choiceKey);
     const fields = asksOf(inHand.widget, offered.choice);
     if (asksASecret(fields)) throw new Error(`${SECRET_REFUSED} The choice: ${quoted(offered.choice.label)}`);
-    const entered = enteredFrom(answersJson, fields, await rostersOf(inHand, offered));
+    const entered = enteredFrom(answersJson, fields, await rostersOf(inHand, offered), 'choice');
     const composed = pressOf(inHand.widget, inHand.row, offered, entered, (predicate) => inHand.context.index.predicateNameToId.get(predicate));
     if ('refusal' in composed) throw new Error(composed.refusal);
     return JSON.stringify({
       widget: widgetTitle,
-      row: rowNamed(inHand),
+      row: rowNamed(inHand.widget, inHand.row),
       choice: { key: offered.key, label: offered.choice.label, ...standsFor(inHand, offered) },
       writes: composed.writes,
     });

@@ -480,7 +480,7 @@ public class PipelineExecutorTests
         result.Success.Should().BeTrue();
         var sent = gateway.MessagesSent.Should().ContainSingle().Subject;
         sent.RunId.Should().Be(result.RunId);
-        sent.Telling.Should().Be(new Telling(telling.SystemId, "Reporting office", telling.ConnectionId));
+        sent.Telling.Should().Be(new Telling(telling.SystemId, "Reporting office", telling.PredicateId));
         sent.Payload.GetProperty("result").GetString().Should().Be("world");
         result.Nodes.Single(node => node.Name == TestGraphs.TellNode).Status.Should().Be(RunStatus.Succeeded);
         gateway.Called.Should().Equal(["ech"], "a tell node calls no service");
@@ -515,7 +515,7 @@ public class PipelineExecutorTests
     }
 
     [Fact]
-    public async Task RunAsync_ATellNodeStandingForASystemThatNamesNoConnection_FailsBeforeAnyNodeRuns()
+    public async Task RunAsync_ATellNodeStandingForASystemToldThroughNoPredicateNamingAConnection_FailsBeforeAnyNodeRuns()
     {
         var telling = TestGraphs.TellingPipeline(namesItsConnection: false);
         var gateway = new FakeGateway(telling.Fixture.Build());

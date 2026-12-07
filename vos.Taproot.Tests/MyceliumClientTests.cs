@@ -1565,6 +1565,81 @@ public class MyceliumClientTests
     }
 
     [Fact]
+    public async Task WriteFactAsync_PostsTheValueToThePropertysFactsAndKeepsTheSequenceNumberAnswered()
+    {
+        var thingId = Guid.NewGuid();
+        string? sent = null;
+        var (client, _) = NewClient(req =>
+        {
+            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            req.Method.Should().Be(HttpMethod.Post);
+            req.RequestUri!.AbsoluteUri.Should().Be($"{MyceliumUrl}/api/things/{thingId}/properties/has%20space/facts");
+            sent = req.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+            return new HttpResponseMessage(HttpStatusCode.Created)
+            {
+                Content = new StringContent("""{"sequenceNumber":4812,"value":0.25}""", Encoding.UTF8, "application/json"),
+            };
+        });
+
+        var sequenceNumber = await client.WriteFactAsync(thingId, "has space", 0.25);
+
+        sequenceNumber.Should().Be(4812);
+        JsonDocument.Parse(sent!).RootElement.GetProperty("Value").GetDouble().Should().Be(0.25);
+    }
+
+    [Fact]
+    public async Task WriteFactAsync_ARefusalCarriesThePlatformsReason()
+    {
+        var (client, _) = NewClient(req =>
+            req.RequestUri!.AbsolutePath == "/api/auth/token"
+                ? TokenResponse(ServiceToken)
+                : new HttpResponseMessage(HttpStatusCode.MethodNotAllowed)
+                {
+                    Content = new StringContent("""{"error":"'quantityM3' takes Observations only."}""", Encoding.UTF8, "application/json"),
+                });
+
+        var refused = await client.Invoking(c => c.WriteFactAsync(Guid.NewGuid(), "quantityM3", 12.0))
+            .Should().ThrowAsync<HttpRequestException>();
+
+        refused.Which.Message.Should().Contain("'quantityM3' takes Observations only.");
+    }
+
+    [Fact]
+    public async Task RetractPropertyAsync_DeletesThePropertyAndKeepsTheSequenceNumberAnswered()
+    {
+        var thingId = Guid.NewGuid();
+        var (client, _) = NewClient(req =>
+        {
+            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            req.Method.Should().Be(HttpMethod.Delete);
+            req.RequestUri!.AbsoluteUri.Should().Be($"{MyceliumUrl}/api/things/{thingId}/properties/has%20space");
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"sequenceNumber":4813,"message":"Deleted"}""", Encoding.UTF8, "application/json"),
+            };
+        });
+
+        (await client.RetractPropertyAsync(thingId, "has space")).Should().Be(4813);
+    }
+
+    [Fact]
+    public async Task RetractPropertyAsync_ARefusalCarriesThePlatformsReason()
+    {
+        var (client, _) = NewClient(req =>
+            req.RequestUri!.AbsolutePath == "/api/auth/token"
+                ? TokenResponse(ServiceToken)
+                : new HttpResponseMessage(HttpStatusCode.BadRequest)
+                {
+                    Content = new StringContent("""{"error":"'North pond' holds no value of its own for 'lossFraction'."}""", Encoding.UTF8, "application/json"),
+                });
+
+        var refused = await client.Invoking(c => c.RetractPropertyAsync(Guid.NewGuid(), "lossFraction"))
+            .Should().ThrowAsync<HttpRequestException>();
+
+        refused.Which.Message.Should().Contain("holds no value of its own");
+    }
+
+    [Fact]
     public async Task DeleteRelationshipAsync_DeletesAtRelationshipEndpoint()
     {
         var id = Guid.NewGuid();
