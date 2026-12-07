@@ -16,6 +16,7 @@ import { requestStop } from '../pipeline/stop';
 import type { TracedRun } from '../pipeline/model';
 import { TracePanel } from '../components/pipeline/TracePanel';
 import { takenOnOf } from '../pipeline/serialize';
+import { rosterOf } from '../pipeline/drafts';
 import type { WireData } from '../pipeline/wireDrawing';
 import { catalystRail, outputRail } from '../pipeline/catalysts';
 import { relateChoicesOf } from '../pipeline/relate';
@@ -55,24 +56,21 @@ export function PipelinePage() {
     () => ({ states: model.declaredStates(), predicatesFrom: (kindId: string | undefined) => model.predicatesFollowedFrom(kindId) }),
     [model],
   );
-  const pipelines = useMemo(
-    () => model.thingsOf(ROLE.Pipeline)
-      .map((pipeline) => ({
-        id: pipeline.Id,
-        name: pipeline.Name,
-        nodeCount: model.outgoing(pipeline.Id, 'has').filter((held) => model.isOf(held.Id, ROLE.PipelineNode)).length,
-      }))
-      .sort((a, b) => a.name.localeCompare(b.name)),
-    [model],
-  );
+  const pipelines = useMemo(() => rosterOf(model), [model]);
+  // A live pipeline being edited opens as its draft, so the live one keeps running as it was.
+  const openedFor = useCallback((pipelineId: string) => model.draftOf(pipelineId) ?? pipelineId, [model]);
 
   const [error, setError] = useState<string | null>(null);
   const [settingsOfConnectionId, setSettingsOfConnectionId] = useState<string | null>(null);
   const settingsOfConnection = settingsOfConnectionId ? model.thing(settingsOfConnectionId) : undefined;
   const { role } = useAuthentication();
   const drawing = usePipelineDrawing({ model, connections, setError });
-  const { nodes, edges, setNodes, savedId, editingPipelineId, thingIdByCanvasId, currentNodes, load, save, startNew } = drawing;
-  const run = usePipelineRun({ model, savedId, nodes, setNodes, thingIdByCanvasId, setError });
+  const {
+    nodes, edges, setNodes, savedId, editingPipelineId, livePipelineId, published, thingIdByCanvasId, currentNodes, load, save, startNew,
+    publish, discardDraft,
+  } = drawing;
+  const liveName = livePipelineId ? model.thing(livePipelineId)?.Name : undefined;
+  const run = usePipelineRun({ model, savedId, livePipelineId, nodes, setNodes, thingIdByCanvasId, setError });
   const { forgetRun, onSelectRun } = run;
 
   // Everything that sets a run off and everything one may leave behind, read again on every model flush,
@@ -110,17 +108,34 @@ export function PipelinePage() {
   }, [navigate]);
 
   const openPipeline = useCallback((pipelineId: string) => {
-    if (pipelineId === editingPipelineId || !mayDiscardTheDrawing()) return;
-    putOnCanvas(pipelineId);
-    showAddressOf(pipelineId);
-  }, [editingPipelineId, mayDiscardTheDrawing, putOnCanvas, showAddressOf]);
+    const opened = openedFor(pipelineId);
+    if (opened === editingPipelineId || !mayDiscardTheDrawing()) return;
+    putOnCanvas(opened);
+    showAddressOf(opened);
+  }, [openedFor, editingPipelineId, mayDiscardTheDrawing, putOnCanvas, showAddressOf]);
+
+  const showAfterWriting = useCallback((shownPipelineId: string, canvasRenamed: boolean) => {
+    forgetRun();
+    if (canvasRenamed) clearSelection();
+    if (shownPipelineId !== addressedPipelineId) showAddressOf(shownPipelineId, { replace: true });
+  }, [forgetRun, clearSelection, addressedPipelineId, showAddressOf]);
 
   const onSave = useCallback(async () => {
+    const madeADraft = published;
     const savedPipelineId = await save();
-    if (!savedPipelineId) return;
-    forgetRun();
-    if (savedPipelineId !== addressedPipelineId) showAddressOf(savedPipelineId, { replace: true });
-  }, [save, forgetRun, addressedPipelineId, showAddressOf]);
+    if (savedPipelineId) showAfterWriting(savedPipelineId, madeADraft);
+  }, [published, save, showAfterWriting]);
+
+  const onPublish = useCallback(async () => {
+    const shownPipelineId = await publish();
+    if (shownPipelineId) showAfterWriting(shownPipelineId, true);
+  }, [publish, showAfterWriting]);
+
+  const onDiscardDraft = useCallback(async () => {
+    if (!window.confirm(t('pipeline.discardDraftQuestion', { name: liveName }))) return;
+    const shownPipelineId = await discardDraft();
+    if (shownPipelineId) showAfterWriting(shownPipelineId, true);
+  }, [discardDraft, liveName, showAfterWriting, t]);
 
   const openTrace = useCallback((thingId: string) => {
     void navigate(traceAddress(thingId));
@@ -129,13 +144,14 @@ export function PipelinePage() {
   // The drawing stays while a trace is shown, so unsaved changes are asked about only when a run replaces it.
   const openTracedRun = useCallback((traced: TracedRun) => {
     if (!traced.pipelineId) return;
-    if (traced.pipelineId !== editingPipelineId) {
+    const opened = openedFor(traced.pipelineId);
+    if (opened !== editingPipelineId) {
       if (!mayDiscardTheDrawing()) return;
-      putOnCanvas(traced.pipelineId);
+      putOnCanvas(opened);
     }
-    showAddressOf(traced.pipelineId);
+    showAddressOf(opened);
     onSelectRun(traced.runId);
-  }, [editingPipelineId, mayDiscardTheDrawing, putOnCanvas, showAddressOf, onSelectRun]);
+  }, [openedFor, editingPipelineId, mayDiscardTheDrawing, putOnCanvas, showAddressOf, onSelectRun]);
 
   const stopTracedRuns = useCallback(async () => {
     if (!tracedThingId) return;
@@ -163,8 +179,9 @@ export function PipelinePage() {
       // A model holding no pipeline leaves the empty canvas, and the first to arrive opens.
       if (pipelines.length === 0) return;
       judgedAddress.current = { pipelineId: undefined };
-      putOnCanvas(pipelines[0].id);
-      showAddressOf(pipelines[0].id, { replace: true });
+      const first = openedFor(pipelines[0].id);
+      putOnCanvas(first);
+      showAddressOf(first, { replace: true });
       return;
     }
     judgedAddress.current = { pipelineId: addressedPipelineId };
@@ -173,8 +190,10 @@ export function PipelinePage() {
       showAddressOf(shown.pipelineId, { replace: true });
       return;
     }
-    putOnCanvas(addressedPipelineId);
-  }, [loaded, tracedThingId, addressedPipelineId, pipelines, mayDiscardTheDrawing, putOnCanvas, showAddressOf]);
+    const opened = addressedPipelineId === undefined ? undefined : openedFor(addressedPipelineId);
+    putOnCanvas(opened);
+    if (opened !== addressedPipelineId) showAddressOf(opened, { replace: true });
+  }, [loaded, tracedThingId, addressedPipelineId, pipelines, openedFor, mayDiscardTheDrawing, putOnCanvas, showAddressOf]);
 
   return (
     <div className="flex h-full flex-col md:flex-row">
@@ -182,7 +201,7 @@ export function PipelinePage() {
         <CatalystRail groups={catalysts} onPlace={drawing.placeStart} onOpenPipeline={openPipeline} onHandOver={drawing.handOver} onShowSettings={setSettingsOfConnectionId} />
       )}
       <PipelineRoster
-        pipelines={pipelines} openedPipelineId={tracedThingId ? null : editingPipelineId} onOpen={openPipeline} onCreate={onNew}
+        pipelines={pipelines} openedPipelineId={tracedThingId ? null : (livePipelineId ?? editingPipelineId)} onOpen={openPipeline} onCreate={onNew}
         tracedThings={tracedThings} onTrace={openTrace}
       />
       {tracedThingId ? (
@@ -203,6 +222,8 @@ export function PipelinePage() {
           busy={drawing.busy}
           nodeCount={nodes.length}
           savedId={savedId}
+          published={published}
+          draftOf={liveName}
           findings={drawing.validationIssues}
           runActive={run.runActive}
           runs={run.runs}
@@ -213,6 +234,9 @@ export function PipelinePage() {
           onUndo={drawing.onUndo}
           onSave={onSave}
           onRun={run.onRun}
+          onTry={run.onTry}
+          onPublish={() => void onPublish()}
+          onDiscardDraft={() => void onDiscardDraft()}
           onCancel={run.onCancel}
           onSelectRun={run.onSelectRun}
         />

@@ -64,6 +64,8 @@ export const ROLE = {
   // A run reaches the Thing it is about, and a node run each Thing it produced.
   RunSubject: 'b0ca501e-b643-5197-aa2f-ea26b02ebce4',
   ProducedThing: 'ea6e3988-2f5c-557e-818d-408bb7a2edd5',
+  // A draft reaches the live pipeline it was drawn from, and each of its nodes the live node it copies.
+  Revises: 'c4a7c3fc-ba84-532c-8789-426855376abb',
   // Nodes the orchestrator runs itself, calling no service, and the predicate a system is told through.
   PipelineTell: '7fed4d74-0cb1-547d-85d8-bbcfc5992667',
   PipelineFollowOn: '0ed6e1fc-cbac-5d4e-b3f0-ef83f4a09e43',
@@ -107,6 +109,11 @@ const INTERVAL_MINUTES_PROPERTY = 'intervalMinutes';
 /** Written by the orchestrator onto a run it starts from a request; the request log is outside the model,
  *  so the run names the entry rather than relating to it. */
 const REQUEST_ID_PROPERTY = 'requestId';
+
+/** The orchestrator writes a flag as text and the page writes one as a boolean. */
+function isTrue(value: unknown): boolean {
+  return value === true || value === 'true';
+}
 
 export const GOING_STATUSES: readonly string[] = ['queued', 'running', 'waiting', 'trying'];
 
@@ -195,6 +202,9 @@ export interface RunInformation {
   startedUtc: string;
   /** The request-log entry the run started from, where a request started it. */
   requestId?: string;
+  rehearsal?: boolean;
+  /** Listed on a draft: a run of the live pipeline it revises. */
+  live?: boolean;
 }
 
 export interface TracedNode {
@@ -414,6 +424,24 @@ export class PipelineModel implements OutsideEditors {
       if (subject) out.push(subject);
     }
     return out;
+  }
+
+  /** Only a published pipeline is started by the model; a draft runs only as a rehearsal. */
+  isPublished(pipelineId: string): boolean {
+    return isTrue(this.stated(pipelineId).published);
+  }
+
+  draftOf(livePipelineId: string): string | undefined {
+    return this.reachingAlong(livePipelineId, ROLE.Revises).find((draft) => this.isOf(draft.Id, ROLE.Pipeline))?.Id;
+  }
+
+  /** Undefined for a draft whose live pipeline has gone, which is then read as never published. */
+  liveOf(draftId: string): string | undefined {
+    return this.reachedAlong(draftId, ROLE.Revises).find((live) => this.isOf(live.Id, ROLE.Pipeline))?.Id;
+  }
+
+  revisedNode(draftNodeId: string): string | undefined {
+    return this.reachedAlong(draftNodeId, ROLE.Revises).find((live) => this.isOf(live.Id, ROLE.PipelineNode))?.Id;
   }
 
   /** Every Thing that `is` what the role binds — the members, never the archetype itself. */
@@ -845,6 +873,7 @@ export class PipelineModel implements OutsideEditors {
         status: String(stated.status ?? ''),
         startedUtc: String(stated.startedUtc ?? ''),
         ...(typeof requestId === 'string' && requestId ? { requestId } : {}),
+        ...(isTrue(stated.rehearsal) ? { rehearsal: true } : {}),
       });
     }
     return runs.sort((a, b) => b.startedUtc.localeCompare(a.startedUtc));

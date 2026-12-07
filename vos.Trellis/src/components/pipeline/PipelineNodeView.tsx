@@ -29,6 +29,7 @@ export interface PipelineNodeData {
   waitsForName?: string;
   relating?: string;
   retry?: RetrySettings;
+  revises?: string;
   /** The sentence the orchestrator wrote on the node run of the chosen run. */
   error?: string;
   attemptsMade?: number;
