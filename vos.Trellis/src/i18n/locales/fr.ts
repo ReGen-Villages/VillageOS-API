@@ -507,6 +507,9 @@ export const fr: PartialResources = {
     backToTopics: 'Retour aux thèmes',
     waiting: 'En attente de ses chiffres…',
     failed: 'Lecture impossible. Appuyez pour redemander.',
+    askAgain: 'Appuyez pour redemander.',
+    waitingFor: 'En attente de {{sources}}…',
+    credit: 'Données : {{credits}}',
   },
   map: {
     baseLayer: "Fond de carte",
@@ -1717,6 +1720,7 @@ export const fr: PartialResources = {
     noAddress: '—',
     version: 'Version :',
     editions: { lite: 'Lite', pro: 'Pro' },
+    data: { discoveryRunning: 'La découverte est toujours en cours. Les valeurs apparaissent ici à mesure qu’elles arrivent.' },
     location: {
       none: '—',
       findSentence: 'Recherchez l’adresse de votre terrain, ou saisissez ses coordonnées, pour le situer sur la carte.',

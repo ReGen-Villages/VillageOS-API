@@ -16,6 +16,7 @@ import {
   type RelationStep,
   type ScopeReference,
   type SectionCard,
+  type SourcesSpecification,
   type Widget,
 } from '../types/dashboard';
 import { BINDS_PREDICATE_NAME, DISPLAY_SETTINGS_ROLE_ID, PAGE_ROLE_ID, PREDICATE_ROLE_ID } from './platformRoles';
@@ -120,7 +121,8 @@ function widgetBindings(widget: Widget): (Binding | undefined)[] {
     case 'funnel': return widget.stages.flatMap((stage) => [stage.count, stage.drill]);
     case 'bullet': return widget.rows.map((row) => row.value);
     case 'table': return [widget.rows];
-    case 'listDetail': return [widget.rows];
+    case 'listDetail':
+      return [widget.rows, ...widget.detail.flatMap((field) => ('figures' in field ? Object.values(field.figures) : []))];
     case 'gantt': return [widget.rows];
     case 'leaderboard': return [widget.entities];
     case 'verdict': return widget.rows.map((row) => row.verdicts);
@@ -318,6 +320,17 @@ function walkRules(walks: RelationStep[][]): NamedTraverseRule[] {
   return rules;
 }
 
+/** A coverage relates to the subject it covers, so the first step is followed inbound. */
+function sourceRules(sources: SourcesSpecification | undefined): TraverseRule[] {
+  if (!sources) return [];
+  return [
+    { predicateRole: sources.coverage, direction: 'incoming', depth: 1 },
+    { predicateRole: sources.source, direction: 'outgoing', depth: 1 },
+    { predicateRole: sources.variable, direction: 'outgoing', depth: 1 },
+    { predicateRole: sources.licence, direction: 'outgoing', depth: 1 },
+  ];
+}
+
 /**
  * The binding kinds that read a type's members out of what the page holds.
  *
@@ -379,11 +392,13 @@ export function subscriptionForSpecification(
 ): SubscriptionSelector {
   const named = namedThings(specification);
   const levers = offersLevers(specification);
+  const sources = specification.sources;
   // Followed last, and the roles to the Things they bind after that, so no walk the specification takes
   // is applied to what the roles reach.
-  const traverse = [
+  const traverse: TraverseRule[] = [
     ...scopeRules(specification),
     ...walkRules(specificationWalks(specification)),
+    ...sourceRules(sources),
     ...(levers ? [ruleFor(NAMES_PROPERTY_OF_PREDICATE, 'out', 1)] : []),
     ruleFor(BINDS_PREDICATE_NAME, 'out', 1),
   ];
@@ -395,6 +410,7 @@ export function subscriptionForSpecification(
       ...(scopeId ? [scopeId] : []),
       ...named.ids,
       ...(levers ? [PROPERTY_NAME_ROLE] : []),
+      ...(sources ? [sources.coverage, sources.source, sources.variable, sources.licence] : []),
       ...alsoRead,
     ])],
     boundTypes: [...NAVIGATION_AND_SETTINGS.boundTypes!, ...(levers ? [PROPERTY_NAME_ROLE] : [])],
@@ -402,7 +418,7 @@ export function subscriptionForSpecification(
     types: drawnTypes(specification, scopeId),
     names: [...new Set([
       ...NAVIGATION_AND_SETTINGS.names!,
-      ...traverse.map((rule) => rule.predicate),
+      ...traverse.flatMap((rule) => (rule.predicate ? [rule.predicate] : [])),
       ...named.names,
       ...predicatesAPressRelatesAlong(specification),
     ])],

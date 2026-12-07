@@ -12,6 +12,7 @@ export function useChartBindings(bindings: (Binding | undefined)[], context: Res
   const states = useBindings(bindings, context);
   const report = useContext(SmallPicture)?.report;
   const arrival = arrivalOf(states);
-  useEffect(() => report?.(arrival), [report, arrival]);
+  const failure = states.find((state) => state.failure)?.failure;
+  useEffect(() => report?.(arrival, failure), [report, arrival, failure]);
   return states;
 }

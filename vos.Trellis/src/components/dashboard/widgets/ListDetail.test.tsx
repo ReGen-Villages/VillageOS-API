@@ -1,14 +1,16 @@
-import { describe, it, expect, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ListDetailWidget, ResolveContext, Row } from '@tendril-ui/tendril';
 
-const answered: { rows: Row[] } = { rows: [] };
+const answered: { rows: Row[]; figures: Record<string, number | null> } = { rows: [], figures: {} };
 vi.mock('@tendril-ui/tendril', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tendril-ui/tendril')>()),
   useBinding: () => ({ loading: false, error: false, value: answered.rows }),
+  useBindings: (figures: { property: string }[]) =>
+    figures.map((figure) => ({ loading: false, error: false, value: answered.figures[figure.property] ?? null })),
 }));
 
-import '../../../i18n';
+import i18n from '../../../i18n';
 
 const { ListDetail } = await import('./ListDetail');
 
@@ -97,11 +99,96 @@ describe('ListDetail', () => {
     expect(within(detail()).queryByText('Catchment')).toBeNull();
   });
 
+  describe('a figures field', () => {
+    const floodDays = {
+      label: 'Flooding',
+      wording: '{days} days a year at or above {level} m',
+      figures: {
+        days: { kind: 'property', thing: '$scope', property: 'floodDaysPerYear' },
+        level: { kind: 'property', thing: '$scope', property: 'floodLevelMetres' },
+      },
+      format: 'decimal1',
+    } as const;
+    const withFloodDays = (field: object): ListDetailWidget =>
+      ({ ...widget, detail: [{ key: 'advice', label: 'Advice' }, field] }) as ListDetailWidget;
+
+    it('draws its sentence with each figure in its place, in its format, under its label', () => {
+      answered.figures = { floodDaysPerYear: 42, floodLevelMetres: 3.46 };
+      draw(rows, withFloodDays(floodDays));
+
+      expect(within(detail()).getByText('Flooding')).toBeVisible();
+      expect(within(detail()).getByText('42.0 days a year at or above 3.5 m')).toBeVisible();
+    });
+
+    it('is left out, label and sentence, while a figure has no answer, and the other fields are drawn', () => {
+      answered.figures = { floodDaysPerYear: 42, floodLevelMetres: null };
+      draw(rows, withFloodDays(floodDays));
+
+      expect(within(detail()).queryByText('Flooding')).toBeNull();
+      expect(within(detail()).queryByText(/days a year/)).toBeNull();
+      expect(within(detail()).getByText('Fence the source.')).toBeVisible();
+    });
+
+    it('is left out when it is written without wording, and the other fields are drawn', () => {
+      answered.figures = { floodDaysPerYear: 42, floodLevelMetres: 3.46 };
+      draw(rows, withFloodDays({ label: 'Flooding', figures: floodDays.figures }));
+
+      expect(within(detail()).queryByText('Flooding')).toBeNull();
+      expect(within(detail()).getByText('Fence the source.')).toBeVisible();
+    });
+
+    it('is drawn only on the rows its rule names', () => {
+      answered.figures = { floodDaysPerYear: 42, floodLevelMetres: 3.46 };
+      draw(rows, withFloodDays({ ...floodDays, shownWhere: { key: 'level', equals: 'Low' } }));
+      expect(within(detail()).queryByText(/days a year/)).toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: /South spring/ }));
+      expect(within(detail()).getByText('42.0 days a year at or above 3.5 m')).toBeVisible();
+    });
+  });
+
+  it('draws a plain field only on the rows its rule names', () => {
+    draw(rows, { ...widget, detail: [{ key: 'advice', label: 'Advice', shownWhere: { key: 'level', equals: 'High' } }] });
+    expect(within(detail()).getByText('Fence the source.')).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: /South spring/ }));
+    expect(within(detail()).queryByText('Advice')).toBeNull();
+    expect(within(detail()).queryByText('Nothing to do.')).toBeNull();
+  });
+
   it('says a list with no rows is empty and draws no detail', () => {
     draw([]);
 
     expect(screen.getByText('No rows.')).toBeVisible();
     expect(screen.queryByRole('button')).toBeNull();
     expect(screen.queryByRole('group')).toBeNull();
+  });
+});
+
+describe('ListDetail label naming a wordingKey (Test Case 9636)', () => {
+  const worded: ListDetailWidget = { ...widget, title: 'Hazards assessed', label: { key: 'hazard', wordingKey: 'hazardWording' }, badge: undefined };
+  const hazards: Row[] = [
+    { id: 'h1', hazard: 'extreme-heat', hazardWording: JSON.stringify({ en: 'Extreme heat', de: 'Extreme Hitze' }), advice: 'Shade the yards.' },
+    { id: 'h2', hazard: 'wildfire', hazardWording: JSON.stringify({ en: 'Wildfire' }), advice: 'Clear the margins.' },
+    { id: 'h3', hazard: 'drought', advice: 'Store water.' },
+  ];
+
+  afterEach(async () => {
+    await act(() => i18n.changeLanguage('en'));
+  });
+
+  it('words each row and the chosen row by its words in the page language, then the English words, then the label cell', async () => {
+    await act(() => i18n.changeLanguage('de'));
+    draw(hazards, worded);
+
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Extreme Hitze', 'Wildfire', 'drought']);
+    expect(screen.getByRole('group')).toHaveAccessibleName('Extreme Hitze');
+  });
+
+  it('words each row by its label cell where the label names no wordingKey', async () => {
+    await act(() => i18n.changeLanguage('de'));
+    draw(hazards, { ...worded, label: { key: 'hazard' } });
+
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['extreme-heat', 'wildfire', 'drought']);
   });
 });

@@ -4,7 +4,7 @@ export interface SearchRequest {
   readonly text: string;
   readonly now: number;
   readonly lastSearchAt: number | null;
-  readonly currentAddress: string | null;
+  readonly currentSiteText: string | null;
 }
 
 export type SearchDecision =
@@ -16,10 +16,10 @@ export type SearchDecision =
 /** The place search the intake forwards to allows one request a second, so each waits a little past that. */
 const SEARCH_SPACING_MILLISECONDS = 1100;
 
-export function searchOnSubmit({ text, now, lastSearchAt, currentAddress }: SearchRequest): SearchDecision {
+export function searchOnSubmit({ text, now, lastSearchAt, currentSiteText }: SearchRequest): SearchDecision {
   const query = text.trim();
   if (!query) return { kind: 'empty' };
-  if (query === currentAddress) return { kind: 'unchanged' };
+  if (query === currentSiteText) return { kind: 'unchanged' };
   const typed = positionFromText(query);
   if (typed.kind === 'position') return typed;
   const since = lastSearchAt === null ? SEARCH_SPACING_MILLISECONDS : now - lastSearchAt;

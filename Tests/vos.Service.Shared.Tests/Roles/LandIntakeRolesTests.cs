@@ -42,6 +42,7 @@ public class LandIntakeRolesTests
     [InlineData("landCoverRaster", "e04416cd-ece6-5a3b-895f-5a550f4a1065")]
     [InlineData("licence", "bfb62f83-4059-5c4d-93bb-2f2cee7a4e6f")]
     [InlineData("holding", "d04c93e4-ff1c-50f8-92bb-facbf2c208ff")]
+    [InlineData("awaitingDiscovery", "27ac891f-4f5e-5c34-8aee-f64dc4c1e120")]
     public void The_derivation_agrees_with_the_identifiers_the_templates_declare(string word, string declared)
     {
         RoleIdentity.Of(word).Should().Be(Guid.Parse(declared));

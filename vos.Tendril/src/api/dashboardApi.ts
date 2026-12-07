@@ -855,6 +855,10 @@ export function rowOfThing(id: string, name: string, context: ResolveContext): R
   return { id, name, ...(held ? effectiveProperties(held, context.index) : {}) };
 }
 
+export function resolveBindingOrRefusal(binding: Binding, context: ResolveContext): Promise<BindingResult> {
+  return binding.kind === 'history' ? resolveHistory(binding, context) : resolveBinding(binding, context);
+}
+
 export async function resolveBinding(binding: Binding, context: ResolveContext): Promise<BindingResult> {
   switch (binding.kind) {
     case 'const':
@@ -916,7 +920,8 @@ export async function resolveBinding(binding: Binding, context: ResolveContext):
       return resolveService(binding, context);
 
     case 'history':
-      return resolveHistory(binding, context);
+      // A page read as words and a question nested in another must get nothing for a refusal, not fail whole.
+      return resolveHistory(binding, context).catch(() => null);
   }
 }
 
@@ -1201,9 +1206,7 @@ async function resolveTimeseries(
 }
 
 /** The platform's reduction over one property's history on the scope entity, as rows keyed the way
- *  the platform keyed the groups. The calendar offset is the entity's own where it states one. A
- *  question the platform refuses resolves to nothing rather than to an empty series, as a bucketed
- *  one does. */
+ *  the platform keyed the groups. The calendar offset is the entity's own where it states one. */
 async function resolveHistory(
   binding: Extract<Binding, { kind: 'history' }>,
   context: ResolveContext,
@@ -1213,24 +1216,20 @@ async function resolveHistory(
   const offset = entity ? nullableNumber(effectiveProperties(entity, context.index)[UTC_OFFSET_PROPERTY]) : null;
   const steps = await resolveSteps(binding.steps, context);
   if (!steps) return null;
-  try {
-    const answer = await context.reads.reduce({
-      thingId: context.scopeId,
-      property: binding.property,
-      ...(binding.windowSeconds !== undefined ? { windowSeconds: binding.windowSeconds } : {}),
-      ...(binding.calendarYears !== undefined ? { calendarYears: binding.calendarYears } : {}),
-      ...(binding.minimumDaysPerYear !== undefined ? { minimumDaysPerYear: binding.minimumDaysPerYear } : {}),
-      ...(offset !== null ? { utcOffsetSeconds: offset } : {}),
-      steps,
-      ...(binding.bins ? { bins: binding.bins } : {}),
-      ...(binding.pairedWith ? { pairedWith: binding.pairedWith } : {}),
-    });
-    if (binding.answer === 'coverage')
-      return [{ samples: answer.Samples, unpairedSamples: answer.UnpairedSamples ?? 0, unusableSamples: answer.UnusableSamples }];
-    return answer.Groups.map((group) => ({ key: group.Key, value: group.Value }));
-  } catch {
-    return null;
-  }
+  const answer = await context.reads.reduce({
+    thingId: context.scopeId,
+    property: binding.property,
+    ...(binding.windowSeconds !== undefined ? { windowSeconds: binding.windowSeconds } : {}),
+    ...(binding.calendarYears !== undefined ? { calendarYears: binding.calendarYears } : {}),
+    ...(binding.minimumDaysPerYear !== undefined ? { minimumDaysPerYear: binding.minimumDaysPerYear } : {}),
+    ...(offset !== null ? { utcOffsetSeconds: offset } : {}),
+    steps,
+    ...(binding.bins ? { bins: binding.bins } : {}),
+    ...(binding.pairedWith ? { pairedWith: binding.pairedWith } : {}),
+  });
+  if (binding.answer === 'coverage')
+    return [{ samples: answer.Samples, unpairedSamples: answer.UnpairedSamples ?? 0, unusableSamples: answer.UnusableSamples }];
+  return answer.Groups.map((group) => ({ key: group.Key, value: group.Value }));
 }
 
 const STEP_PARAMETERS = ['percentile', 'from', 'to', 'threshold'] as const;

@@ -299,6 +299,54 @@ public class FindingsEndpointTests
         (await response.Content.ReadAsStringAsync()).Should().NotContain("subscription");
     }
 
+    private static readonly Guid FirstReadOutstanding = new("77777777-0000-4000-8000-000000000001");
+
+    private static BrokerSnapshot WithARangeTheAwaitingDiscoveryRoleBinds() =>
+        BrokerSnapshot.WithTwoSubmissions()
+            .Thing(FirstReadOutstanding, "FirstReadOutstanding")
+            .Bound(LandIntakeRoles.AwaitingDiscovery, FirstReadOutstanding);
+
+    private static async Task<bool> AwaitsDiscoveryAsync(BrokerSnapshot model)
+    {
+        await using var factory = Holding(model);
+        using var client = factory.CreateClient();
+
+        var answered = await (await AskAsync(factory, client, WillowBend.SubmissionId, ThisAddress))
+            .Content.ReadFromJsonAsync<JsonElement>();
+
+        return answered.GetProperty("awaitsDiscovery").GetBoolean();
+    }
+
+    [Fact]
+    public async Task A_site_holding_the_state_the_awaiting_discovery_role_binds_is_answered_as_awaiting_discovery() =>
+        (await AwaitsDiscoveryAsync(WithARangeTheAwaitingDiscoveryRoleBinds().InState(ThisSite, "FirstReadOutstanding")))
+            .Should().BeTrue();
+
+    [Fact]
+    public async Task A_site_holding_only_another_state_is_answered_as_not_awaiting_discovery() =>
+        (await AwaitsDiscoveryAsync(WithARangeTheAwaitingDiscoveryRoleBinds().InState(ThisSite, "EveryReadAnswered")))
+            .Should().BeFalse();
+
+    [Fact]
+    public async Task Another_site_awaiting_discovery_does_not_make_this_one_await_it() =>
+        (await AwaitsDiscoveryAsync(WithARangeTheAwaitingDiscoveryRoleBinds().InState(OtherSite, "FirstReadOutstanding")))
+            .Should().BeFalse();
+
+    [Fact]
+    public async Task A_model_binding_no_awaiting_discovery_role_answers_the_page_and_that_the_site_does_not_await_discovery()
+    {
+        var model = BrokerSnapshot.WithTwoSubmissions().InState(ThisSite, "FirstReadOutstanding");
+        await using var factory = Holding(model);
+        using var client = factory.CreateClient();
+
+        var response = await AskAsync(factory, client, WillowBend.SubmissionId, ThisAddress);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var answered = await response.Content.ReadFromJsonAsync<JsonElement>();
+        answered.GetProperty("awaitsDiscovery").GetBoolean().Should().BeFalse();
+        Identifiers(answered, "things").Should().Contain(ThisSite.ToString());
+    }
+
     // A verdict the model holds still reads without the target it names, so a Thing whose ranges the
     // broker will not answer about leaves that row without its figure rather than refusing the page.
     [Fact]

@@ -861,4 +861,25 @@ describe('a list with detail', () => {
       detail: [{ key: 'advice', label: 'Advies' }, { key: 'level', label: 'Ingedeeld', render: 'badge' }],
     });
   });
+
+  it('words a figures field\'s label and wording, and leaves its figures and its rule as written', () => {
+    const days = { kind: 'property', thing: '$scope', property: 'floodDaysPerYear' } as const;
+    const shownWhere = { key: 'level', equals: 'High' };
+    const withFigures: DashboardSpecification = {
+      ...specification,
+      sections: [{
+        ...specification.sections[0],
+        widgets: [{
+          type: 'listDetail', rows: { kind: 'thingList', archetype: 'Spring' }, label: { key: 'name' },
+          detail: [{ label: 'Advice', wording: '{days} days a year', figures: { days }, shownWhere }],
+        }],
+      }],
+      translations: { nl: { Advice: 'Advies', '{days} days a year': '{days} dagen per jaar' } },
+    };
+
+    expect(displayStringsOf(withFigures)).toContain('{days} days a year');
+    expect(localizeSpecification(withFigures, 'nl').sections[0].widgets[0]).toMatchObject({
+      detail: [{ label: 'Advies', wording: '{days} dagen per jaar', figures: { days }, shownWhere }],
+    });
+  });
 });

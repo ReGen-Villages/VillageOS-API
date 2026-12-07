@@ -277,3 +277,57 @@ describe('DataTable wording', () => {
     expect(container.textContent).toBe('Aucune ligne.');
   });
 });
+
+describe('DataTable column naming a wordingKey (Test Case 9635)', () => {
+  const wordedColumns: TableColumn[] = [
+    { key: 'hazard', label: 'Hazard', wordingKey: 'hazardWording' },
+    { key: 'score', label: 'Score', numeric: true },
+  ];
+  const hazards: Row[] = [
+    { id: 'h1', hazard: 'extreme-heat', hazardWording: JSON.stringify({ en: 'Extreme heat', de: 'Extreme Hitze' }), score: 5 },
+    { id: 'h2', hazard: 'wildfire', hazardWording: JSON.stringify({ en: 'Wildfire' }), score: 2 },
+    { id: 'h3', hazard: 'flood', hazardWording: JSON.stringify({ en: 'Flood', de: 'Hochwasser' }), score: 3 },
+    { id: 'h4', hazard: 'landslide', hazardWording: JSON.stringify({ en: 'Landslide', de: 'Erdrutsch' }), score: 4 },
+    { id: 'h5', hazard: 'drought', score: 1 },
+  ];
+
+  async function drawIn(language: string) {
+    await act(() => i18n.changeLanguage(language));
+    return render(<DataTable columns={wordedColumns} rows={hazards} context={{} as ResolveContext} sortKey="hazard" sortDirection="ascending" />);
+  }
+
+  const shownHazards = (container: HTMLElement) =>
+    Array.from(container.querySelectorAll('tbody tr td:first-child')).map((cell) => cell.textContent);
+
+  beforeEach(() => {
+    vi.mocked(triggerDownload).mockClear();
+  });
+
+  afterEach(async () => {
+    await act(() => i18n.changeLanguage('en'));
+  });
+
+  it('shows each row by its words in the page language, then the English words, then its own cell, sorted by what it shows', async () => {
+    const { container } = await drawIn('de');
+
+    expect(shownHazards(container)).toEqual(['drought', 'Erdrutsch', 'Extreme Hitze', 'Hochwasser', 'Wildfire']);
+  });
+
+  it('downloads the words it shows', async () => {
+    const { container } = await drawIn('de');
+
+    fireEvent.click(container.querySelector('button[data-download]')!);
+
+    const [blob] = vi.mocked(triggerDownload).mock.calls[0];
+    expect(await blob.text()).toBe('Hazard,Score\r\ndrought,1\r\nErdrutsch,4\r\nExtreme Hitze,5\r\nHochwasser,3\r\nWildfire,2\r\n');
+  });
+
+  it('shows the cell itself in a column naming no wordingKey', async () => {
+    await act(() => i18n.changeLanguage('de'));
+    const { container } = render(
+      <DataTable columns={[{ key: 'hazard', label: 'Hazard' }]} rows={hazards} context={{} as ResolveContext} sortKey="hazard" sortDirection="ascending" />,
+    );
+
+    expect(shownHazards(container)).toEqual(['drought', 'extreme-heat', 'flood', 'landslide', 'wildfire']);
+  });
+});
