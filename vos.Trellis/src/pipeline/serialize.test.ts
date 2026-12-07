@@ -282,6 +282,25 @@ describe('savePipeline — boundary nodes', () => {
 
     expect(thingRemove.mock.calls.map((call) => call[0])).toEqual(['IN.topic']);
   });
+
+  it('saves a node placed on the page into the same Thing on a second save, keeping its port', async () => {
+    const { T, R, port, things, relationships } = graphWithVocabulary();
+    T('BP', 'Boundary'); R('BP', 'is', 'arch-pipeline');
+    T('first-save', 'Start'); R('first-save', 'is', 'arch-input'); R('BP', 'has', 'first-save');
+    port('seed-port', 'seed', 'out', 'first-save');
+    const model = new PipelineModel(...withRoles(things, relationships));
+    const placed: EditorNode = {
+      id: 'n1', label: 'Start', connectionId: '', x: 0, y: 0, kind: 'input',
+      ports: [{ portId: 'seed-port', portName: 'seed', direction: 'out', type: 'any', required: false }],
+    };
+
+    const saved = await savePipeline('Boundary', [placed], [], model, 'BP', { thingIdByCanvasId: { n1: 'first-save' } });
+
+    const frag: Frag = JSON.parse(applyFragment.mock.calls[0][0]);
+    expect(frag.Things.filter((t) => t.Name === 'Start').map((t) => t.Id)).toEqual(['first-save']);
+    expect(saved.nodeIdMap).toEqual({ n1: 'first-save' });
+    expect(thingRemove).not.toHaveBeenCalled();
+  });
 });
 
 // Drawn as land intake draws "Wait until the site is discovered": the box's ports are its kind's, and it names its
