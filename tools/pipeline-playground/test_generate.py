@@ -37,16 +37,16 @@ def value(properties, name):
 EVERY_ROLE = (set(G.ARCHETYPE_ROLE.values()) | set(G.PREDICATE_ROLE.values()) | set(G.ROOT_ROLE.values())
               | set(G.TRIGGER_ROLE.values()) | set(G.RESULT_ROLE.values())
               | {G.ERROR_PORT_ROLE, G.STOPPING_CONNECTION_ROLE, G.ORCHESTRATOR_ROLE, G.DAEMON_RUN_MODE_ROLE})
-SHARED_BY_EVERY_MODEL = {G.role_id(word) for word in EVERY_ROLE | {"role"}}
+SHARED_BY_EVERY_MODEL = {G.role_id(word) for word in EVERY_ROLE | {"role"}} | set(G.SITE_TEMPLATE_ID.values())
 
 
 class NamespaceTests(unittest.TestCase):
-    def test_two_namespaces_share_no_thing_ids_but_the_role_things(self):
+    def test_two_namespaces_share_no_thing_ids_but_the_role_things_and_the_site_template_things(self):
         alpha = build_with_namespace("Alpha")
         beta = build_with_namespace("Beta")
         self.assertTrue(alpha.things and beta.things)
         self.assertEqual(set(alpha.things) & set(beta.things), SHARED_BY_EVERY_MODEL,
-                         "namespaced builds share only the role Things and Role, which every model declares alike")
+                         "namespaced builds share only the role Things, Role and the site template's Things, which every model declares alike")
 
     def test_same_namespace_is_stable(self):
         first = build_with_namespace("Alpha")

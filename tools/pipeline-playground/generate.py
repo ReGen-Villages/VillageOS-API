@@ -55,6 +55,19 @@ def role_id(word):
 ROLE_ARCHETYPE = role_id("role")
 
 
+def site_template_id(name):
+    """The identifier the VillageOS site template derives for a Thing it declares."""
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"villageos:site-analysis:{name}"))
+
+
+# The template declared ConnectionTrigger before it derived identifiers from names.
+SITE_TEMPLATE_ID = {
+    "ConnectionTrigger": "e4707266-8ff4-5a62-b377-28d10e6ce7e4",
+    "Result": site_template_id("Result"),
+    "RoleBindsOne": site_template_id("RoleBindsOne"),
+}
+
+
 def role_name(word):
     return word[0].upper() + word[1:]
 
@@ -176,6 +189,7 @@ class Kit:
         self.predicates = set()   # ids of every predicate declared, whether or not a relationship runs along it
         self.held_by_shared = {}  # id of a Thing a shared Thing holds -> the holder
         self.instance_of_shared = {}  # id of a Thing that is a shared kind -> that kind
+        self.site_template_things = set()  # ids a target holds under the site template's identifier or not at all
         self._name = {}           # id -> Name (for readable relationship labels)
 
     def thing(self, tid, name, properties=None, shared=False, archetype=False):
@@ -208,6 +222,12 @@ class Kit:
         self.role_things.add(role)
         self.rel(role, binds, tid)
         self.role_of[tid] = role
+        return tid
+
+    def site_template_thing(self, name, properties=None, archetype=False):
+        """A Thing the site template declares and no role binds, under the template's identifier."""
+        tid = self.thing(SITE_TEMPLATE_ID[name], name, properties, shared=True, archetype=archetype)
+        self.site_template_things.add(tid)
         return tid
 
     def predicate(self, name):
@@ -257,14 +277,14 @@ def declare_dag_vocabulary(k):
 
     # Every service's connection is an HTTP connection at its subdomain, which is what makes it a catalyst
     # the Pipelines page lists. The trigger is a Thing the connection relates to, as the platform reads it.
-    v.ConnectionTrigger = k.thing(stable_id(_TAG, "archetype", "ConnectionTrigger"), "ConnectionTrigger", shared=True, archetype=True)
+    v.ConnectionTrigger = k.site_template_thing("ConnectionTrigger", archetype=True)
     v.http = k.thing(stable_id(_TAG, "trigger", "http"), "http", shared=True)
     k.bind(TRIGGER_ROLE["http"], v.http)
     k.rel(v.http, v.is_, v.ConnectionTrigger)
     k.rel(v.PipelineInput, v.is_, v.PipelineNode)  # boundary nodes are pipeline nodes too
     k.rel(v.PipelineOutput, v.is_, v.PipelineNode)
 
-    v.Result = k.thing(stable_id(_TAG, "archetype", "Result"), "Result", shared=True, archetype=True)
+    v.Result = k.site_template_thing("Result", archetype=True)
     v.results = {word: k.bind(role, k.thing(stable_id(_TAG, "result", word), word, shared=True))
                  for word, role in RESULT_ROLE.items()}
     for result in v.results.values():
@@ -347,8 +367,8 @@ def require_each_role_to_bind_one(k, v, Role, binds, roots):
     RelationshipRule = k.archetype("RelationshipRule")
     requires, along, reaching = k.predicate("requires"), k.predicate("along"), k.predicate("reaching")
     k.predicate("arrivingAlong")
-    rule = k.thing(stable_id(_TAG, "rule", "RoleBindsOne"), "RoleBindsOne",
-                   {"minimum": typed(1, "vos.LongInteger"), "maximum": typed(1, "vos.LongInteger")}, shared=True)
+    rule = k.site_template_thing("RoleBindsOne",
+                                 {"minimum": typed(1, "vos.LongInteger"), "maximum": typed(1, "vos.LongInteger")})
     k.rel(rule, v.is_, RelationshipRule)
     k.rel(Role, requires, rule)
     k.rel(rule, along, binds)
@@ -676,8 +696,9 @@ def merge_into(kit, seed, found=None):
     it: a Thing playing a role is found through what the target's role Thing binds, so a model that renamed
     one keeps its name, and the built-in `is`/`has`/`of`/`binds` predicates are found by name. A Thing the
     target has under the same name but has never bound comes to play the role as it reconciles, because the
-    binding is the only thing that says what it is for. A role Thing is matched by its identifier alone and
-    a target's own is kept, since every model declares it under the same one.
+    binding is the only thing that says what it is for. A role Thing, and a Thing the site template declares
+    that no role binds, is matched by its identifier alone and a target's own is kept, since every model
+    declares it under the same one.
 
     `found` maps a kit Thing's id to the target's own Thing standing for it, found by the caller in a way of
     its own. The target's Thing is kept as it is, with every relationship it already has; the kit adds only
@@ -700,7 +721,7 @@ def merge_into(kit, seed, found=None):
     rel_keys = {(r.get("Subject"), r.get("Predicate"), r.get("Target")) for r in seed["Relationships"]}
 
     remap = {}
-    for sid in kit.shared:
+    for sid in kit.shared - kit.site_template_things:
         role = kit.role_of.get(sid)
         existing = bound_by_role.get(role) if role else None
         if existing is None:
@@ -728,7 +749,8 @@ def merge_into(kit, seed, found=None):
     added_things = 0
     added = []
     for tid, t in kit.things.items():
-        if tid in remap or tid in held_by_a_kept_holder or (tid in thing_ids and (tid in kit.role_things or tid == ROLE_ARCHETYPE)):
+        if tid in remap or tid in held_by_a_kept_holder or (tid in thing_ids and (
+                tid in kit.role_things or tid == ROLE_ARCHETYPE or tid in kit.site_template_things)):
             continue
         if tid in thing_ids:
             for i, existing in enumerate(seed["Things"]):
