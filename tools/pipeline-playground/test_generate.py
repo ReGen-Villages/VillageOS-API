@@ -886,17 +886,54 @@ class EachRoleBindsOneTests(unittest.TestCase):
         G.merge_into(G.build(), without)
         self.assertEqual(len(self.rules_named_role_binds_one(without)), 1, "merged into a seed without the rule")
 
+        rule = SITE_TEMPLATE_IDENTIFIER["RoleBindsOne"]
         holding = {"Name": "Target",
                    "Things": [{"Id": "target-binds", "Name": "binds", "Properties": {}},
                               {"Id": "target-requires", "Name": "requires", "Properties": {}},
                               {"Id": G.role_id("requires"), "Name": "Requires", "Properties": {}},
                               {"Id": G.ROLE_ARCHETYPE, "Name": "Role", "IsArchetype": True, "Properties": {}},
-                              {"Id": "target-rule", "Name": "RoleBindsOne", "Properties": {}}],
+                              {"Id": rule, "Name": "RoleBindsOne", "Properties": {}}],
                    "Relationships": [{"Id": "b1", "Name": "", "Subject": G.role_id("requires"), "Predicate": "target-binds", "Target": "target-requires", "Properties": {}},
-                                     {"Id": "r1", "Name": "", "Subject": G.ROLE_ARCHETYPE, "Predicate": "target-requires", "Target": "target-rule", "Properties": {}}]}
+                                     {"Id": "r1", "Name": "", "Subject": G.ROLE_ARCHETYPE, "Predicate": "target-requires", "Target": rule, "Properties": {}}]}
         G.merge_into(G.build(), holding)
-        self.assertEqual([t["Id"] for t in self.rules_named_role_binds_one(holding)], ["target-rule"])
-        self.assertEqual(related_along(holding, G.ROLE_ARCHETYPE, "requires"), ["target-rule"])
+        self.assertEqual([t["Id"] for t in self.rules_named_role_binds_one(holding)], [rule])
+        self.assertEqual(related_along(holding, G.ROLE_ARCHETYPE, "requires"), [rule])
+
+
+SITE_TEMPLATE_IDENTIFIER = {"ConnectionTrigger": "e4707266-8ff4-5a62-b377-28d10e6ce7e4",
+                            "Result": "fb82a508-e401-59e1-979e-0ed7b591f879",
+                            "RoleBindsOne": "6c90c6a3-a03c-546f-aa41-5ab5cd36ef6b"}
+
+
+class SiteTemplateIdentifierTests(unittest.TestCase):
+    """The kinds the site template declares and no role binds are found by the template's identifier, never by
+    name, since a model may hold another Thing of the same name."""
+
+    def test_a_seed_written_alone_in_any_namespace_writes_each_kind_under_the_site_template_identifier(self):
+        for namespace in (None, "Alpha"):
+            kit = build_with_namespace(namespace)
+            for name, identifier in SITE_TEMPLATE_IDENTIFIER.items():
+                self.assertEqual([tid for tid, t in kit.things.items() if t["Name"] == name], [identifier], (namespace, name))
+
+    def test_a_merge_passes_over_a_target_thing_named_like_a_kind_under_another_identifier(self):
+        others = {"target-trigger": "ConnectionTrigger", "target-result": "Result", "target-rule": "RoleBindsOne"}
+        seed = {"Name": "Target", "Things": [{"Id": tid, "Name": name, "Properties": {}} for tid, name in others.items()],
+                "Relationships": []}
+        G.merge_into(G.build(), seed)
+
+        held = {t["Id"] for t in seed["Things"]}
+        self.assertTrue(set(SITE_TEMPLATE_IDENTIFIER.values()) <= held)
+        self.assertEqual([r["Name"] for r in seed["Relationships"] if r["Subject"] in others or r["Target"] in others], [])
+        [success] = bound_in_seed(seed, "success")
+        self.assertIn(SITE_TEMPLATE_IDENTIFIER["Result"], is_ancestors(seed["Things"], seed["Relationships"], success))
+
+    def test_a_merge_keeps_the_targets_own_thing_under_a_site_template_identifier(self):
+        own = {"Id": SITE_TEMPLATE_IDENTIFIER["Result"], "Name": "Result", "IsArchetype": True,
+               "_comment": "the target's own", "Properties": {}}
+        seed = {"Name": "Target", "Things": [dict(own)], "Relationships": []}
+        G.merge_into(G.build(), seed)
+
+        self.assertEqual([t for t in seed["Things"] if t["Name"] == "Result"], [own])
 
 
 def related_along(seed, subject, word):
