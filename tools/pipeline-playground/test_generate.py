@@ -841,6 +841,64 @@ class ModelRootsTests(unittest.TestCase):
         self.assertIn(configuration, is_ancestors(seed["Things"], seed["Relationships"], pipeline))
 
 
+class EachRoleBindsOneTests(unittest.TestCase):
+    """A reader takes the first Thing a role binds, so seed validation holds each role to one binding of a Thing
+    under a root through the rule RoleBindsOne, which a seed written on its own declares as the site template does."""
+
+    def setUp(self):
+        G.set_namespace(None)
+        self.seed = G.as_fragment(G.build())
+
+    def roots_of(self, seed):
+        return {root for word in ("configuration", "operation", "predicate") for root in bound_in_seed(seed, word)}
+
+    def rules_named_role_binds_one(self, seed):
+        return [t for t in seed["Things"] if t["Name"] == "RoleBindsOne"]
+
+    def test_a_seed_written_alone_declares_role_binds_one_once_along_binds_reaching_the_three_roots(self):
+        rules = self.rules_named_role_binds_one(self.seed)
+        self.assertEqual(len(rules), 1, "RoleBindsOne is declared once")
+        [rule] = rules
+        for word in ("relationshipRule", "requires", "along", "arrivingAlong", "reaching"):
+            self.assertEqual(len(bound_in_seed(self.seed, word)), 1, word)
+        [relationship_rule] = bound_in_seed(self.seed, "relationshipRule")
+        things = {t["Id"]: t for t in self.seed["Things"]}
+        self.assertEqual(set(things[relationship_rule]["Properties"]), {"minimum", "maximum"})
+        self.assertIn(relationship_rule, is_ancestors(self.seed["Things"], self.seed["Relationships"], rule["Id"]))
+        self.assertEqual(related_along(self.seed, G.ROLE_ARCHETYPE, "requires"), [rule["Id"]])
+        binds = [t["Id"] for t in self.seed["Things"] if t["Name"] == "binds"]
+        self.assertEqual(related_along(self.seed, rule["Id"], "along"), binds)
+        self.assertEqual(set(related_along(self.seed, rule["Id"], "reaching")), self.roots_of(self.seed))
+        self.assertEqual((value(rule["Properties"], "minimum"), value(rule["Properties"], "maximum")), (1, 1))
+
+    def test_every_role_in_a_seed_written_alone_binds_exactly_one_thing_under_a_root(self):
+        things, rels = self.seed["Things"], self.seed["Relationships"]
+        roots = self.roots_of(self.seed)
+        names = {t["Id"]: t["Name"] for t in things}
+        binds = {t["Id"] for t in things if t["Name"] == "binds"}
+        for role in sorted(G._roles_in(self.seed)):
+            bound = [r["Target"] for r in rels if r["Subject"] == role and r["Predicate"] in binds]
+            under_a_root = [tid for tid in bound if tid in roots or roots & is_ancestors(things, rels, tid)]
+            self.assertEqual(len(under_a_root), 1, f"{names[role]} binds {[names[tid] for tid in bound]}")
+
+    def test_a_merge_declares_role_binds_one_once_whether_or_not_the_target_holds_it(self):
+        without = {"Name": "Target", "Things": [], "Relationships": []}
+        G.merge_into(G.build(), without)
+        self.assertEqual(len(self.rules_named_role_binds_one(without)), 1, "merged into a seed without the rule")
+
+        holding = {"Name": "Target",
+                   "Things": [{"Id": "target-binds", "Name": "binds", "Properties": {}},
+                              {"Id": "target-requires", "Name": "requires", "Properties": {}},
+                              {"Id": G.role_id("requires"), "Name": "Requires", "Properties": {}},
+                              {"Id": G.ROLE_ARCHETYPE, "Name": "Role", "IsArchetype": True, "Properties": {}},
+                              {"Id": "target-rule", "Name": "RoleBindsOne", "Properties": {}}],
+                   "Relationships": [{"Id": "b1", "Name": "", "Subject": G.role_id("requires"), "Predicate": "target-binds", "Target": "target-requires", "Properties": {}},
+                                     {"Id": "r1", "Name": "", "Subject": G.ROLE_ARCHETYPE, "Predicate": "target-requires", "Target": "target-rule", "Properties": {}}]}
+        G.merge_into(G.build(), holding)
+        self.assertEqual([t["Id"] for t in self.rules_named_role_binds_one(holding)], ["target-rule"])
+        self.assertEqual(related_along(holding, G.ROLE_ARCHETYPE, "requires"), ["target-rule"])
+
+
 def related_along(seed, subject, word):
     """The Things a Thing reaches along the predicate the role for `word` binds."""
     predicates = bound_in_seed(seed, word)
