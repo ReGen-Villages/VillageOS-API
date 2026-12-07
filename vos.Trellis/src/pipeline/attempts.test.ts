@@ -42,6 +42,10 @@ describe('the attempts a node run made', () => {
     expect(model.attemptsOf('run', 'nowhere')).toEqual([]);
   });
 
+  it('counts the attempts of every node the run reached in one reading, keyed by its node', () => {
+    expect(retriedRun().attemptCounts('run')).toEqual({ fetch: 2, billing: 0 });
+  });
+
   it('reads the sentence a node run ended with, keyed by its node', () => {
     expect(retriedRun().nodeRunErrors('run')).toEqual({ billing: 'Billing does not rehearse.' });
   });

@@ -28,7 +28,7 @@ describe('usePipelineRun', () => {
     expect(vi.mocked(requestStop)).not.toHaveBeenCalled();
   });
 
-  it('paints the status the run holds for a node, and leaves a node the run holds nothing for as it was', () => {
+  function paintedFromARunHeldUpAtTheEnd(attemptsAtTheEnd = 0) {
     const { things, relationships, id } = catalystFixture();
     const relate = (subject: string, predicate: string, target: string) =>
       relationships.push({ Id: `${subject}-${predicate}-${target}`, Name: '', SubjectId: subject, PredicateId: predicate, TargetId: target, Properties: {} });
@@ -38,11 +38,19 @@ describe('usePipelineRun', () => {
       { Id: ROLE.PipelineRun, Name: 'pipelineRun role', Properties: {} },
       { Id: 'held-up', Name: 'run 3', Properties: { status: 'waiting', startedUtc: '2026-10-15T09:00:00Z' } },
       { Id: 'held-up-at-the-end', Name: 'The office is told run', Properties: { nodeId: id.digestEnd, status: 'waiting' } },
+      { Id: 'attempt-kind', Name: 'Try', IsArchetype: true, Properties: {} },
+      { Id: ROLE.Attempt, Name: 'attempt role', Properties: {} },
     );
     relate(ROLE.PipelineRun, id.binds, 'run-kind');
+    relate(ROLE.Attempt, id.binds, 'attempt-kind');
     relate('held-up', id.is, 'run-kind');
     relate('held-up', 'of', id.digest);
     relate('held-up', id.has, 'held-up-at-the-end');
+    for (let number = 1; number <= attemptsAtTheEnd; number++) {
+      things.push({ Id: `attempt-${number}`, Name: `Attempt ${number}`, Properties: { number: String(number), status: 'failed' } });
+      relate(`attempt-${number}`, id.is, 'attempt-kind');
+      relate('held-up-at-the-end', id.has, `attempt-${number}`);
+    }
     const model = new PipelineModel(things, relationships);
     const nodes = [node(id.digestEnd, 'The office is told'), node('untouched', 'A node the run never reached')];
     const setNodes = vi.fn();
@@ -52,10 +60,20 @@ describe('usePipelineRun', () => {
 
     act(() => result.current.onSelectRun('held-up'));
     const paint = setNodes.mock.calls.at(-1)![0] as (current: Node[]) => Node[];
-    const painted = paint(nodes);
+    return { nodes, painted: paint(nodes) };
+  }
+
+  it('paints the status the run holds for a node, and leaves a node the run holds nothing for as it was', () => {
+    const { nodes, painted } = paintedFromARunHeldUpAtTheEnd();
 
     expect(painted[0].data.status).toBe('waiting');
     expect(painted[1]).toBe(nodes[1]);
+  });
+
+  it('paints how many attempts the run has made at a node', () => {
+    const { painted } = paintedFromARunHeldUpAtTheEnd(2);
+
+    expect(painted[0].data.attemptsMade).toBe(2);
   });
 });
 
