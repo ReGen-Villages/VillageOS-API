@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { draftCopy, onToTheLivePipeline, rosterOf } from './drafts';
 import { liveAndDraft } from './drafts.test.fixture';
+import { outputRail } from './catalysts';
+import type { PipelineModel } from './model';
 import type { EditorEdge, EditorNode } from './serialize';
 
 const sequence = () => {
@@ -166,5 +168,28 @@ describe('PipelineModel — drafts', () => {
 
     expect(model.runsOf('D')).toMatchObject([{ runId: 'rehearsal-run', rehearsal: true }]);
     expect(model.runsOf('L')[0].rehearsal).toBeFalsy();
+  });
+
+  it('says whether a pipeline a follow-on node stands for is published, so publishing it clears the finding', () => {
+    const model = liveAndDraft();
+
+    expect(['L', 'P', 'Q'].map((id) => model.endInformation(id).published)).toEqual([true, true, false]);
+  });
+});
+
+describe('the follow-on options — drafts', () => {
+  const offered = (model: PipelineModel, opened: string | null) =>
+    outputRail(model, opened).filter((row) => row.kind === 'pipeline').map((row) => row.id);
+
+  it('offers a live pipeline and a pipeline never published, and not the draft of a live pipeline, which Publish retracts', () => {
+    expect(offered(liveAndDraft(), null)).toEqual(['P', 'L', 'Q']);
+  });
+
+  it('offers a draft whose live pipeline has gone, which is read as never published', () => {
+    expect(offered(liveAndDraft({ liveRetracted: true }), null)).toEqual(['P', 'D', 'Q']);
+  });
+
+  it('does not offer an open draft the live pipeline it revises, which Publish would make start itself', () => {
+    expect(offered(liveAndDraft(), 'D')).toEqual(['P', 'Q']);
   });
 });

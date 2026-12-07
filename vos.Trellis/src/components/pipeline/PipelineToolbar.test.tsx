@@ -55,6 +55,22 @@ describe('PipelineToolbar — drafts and Try it', () => {
     expect(button('Publish')).toHaveAttribute('title', 'Nothing is wired into the port of “Wait”, so it has no Thing to wait for.');
   });
 
+  it('withholds Run and Publish but not Try it while a node follows on to a draft, which a rehearsal never starts', () => {
+    const followsOn = { kind: 'follows-on-to-a-draft', message: "'Next' starts 'Refill', which is not published, so its run would be refused." };
+    shown({ savedId: 'L', published: true, findings: [followsOn] });
+
+    expect(button('Run')).toBeDisabled();
+    expect(button('Try it')).toBeEnabled();
+    expect(button('Try it')).not.toHaveAttribute('title');
+  });
+
+  it('withholds Publish on a draft that follows on to a draft, and still offers Try it', () => {
+    shown({ draftOf: 'Readings arrive', findings: [{ kind: 'follows-on-to-a-draft', message: "'Next' starts 'Refill', which is not published." }] });
+
+    expect(button('Publish')).toBeDisabled();
+    expect(button('Try it')).toBeEnabled();
+  });
+
   it('hands each press to the page', () => {
     const pressed = shown({ draftOf: 'Readings arrive' });
 

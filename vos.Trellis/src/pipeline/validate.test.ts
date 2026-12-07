@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { validatePipeline, validateEnds, type ValidationNode, type ValidationEdge } from './validate';
+import { validatePipeline, validateEnds, holdsARehearsal, type ValidationNode, type ValidationEdge } from './validate';
 import type { NodeKind } from './model';
 
 const port = (portName: string, direction: 'in' | 'out', required = false, portId = portName): ValidationNode['ports'][number] => ({
@@ -113,6 +113,21 @@ describe('validateEnds', () => {
       node('stop', 'stop'),
       { id: 'service', label: 'Echo', ports: [] },
     ], [])).toEqual([]);
+  });
+
+  it('finds a follow-on node standing for a pipeline not yet published, whose run Phloem refuses, naming the pipeline', () => {
+    const issues = validateEnds([node('next', 'followOn', { name: 'Refill', kind: 'pipeline', mayStart: true, mayEnd: false, published: false })], []);
+    expect(issues).toEqual([{ kind: 'follows-on-to-a-draft', nodeId: 'next', named: 'Refill', message: expect.stringContaining('Refill') }]);
+  });
+
+  it('finds nothing once the pipeline the follow-on node stands for is published', () => {
+    expect(validateEnds([node('next', 'followOn', { name: 'Refill', kind: 'pipeline', mayStart: true, mayEnd: false, published: true })], [])).toEqual([]);
+  });
+
+  it('holds back a rehearsal for every finding but a follow-on to a draft, since a rehearsal starts no other pipeline', () => {
+    expect(holdsARehearsal({ kind: 'follows-on-to-a-draft' })).toBe(false);
+    expect(holdsARehearsal({ kind: 'end-cannot-end' })).toBe(true);
+    expect(holdsARehearsal({})).toBe(true);
   });
 });
 

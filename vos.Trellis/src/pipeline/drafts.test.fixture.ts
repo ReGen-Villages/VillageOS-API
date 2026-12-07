@@ -26,6 +26,7 @@ export function liveAndDraft({ liveRetracted = false, bindsRevises = true } = {}
   T('arch-choice', 'Branch', playing(ROLE.DecisionPath));
   T('arch-run', 'Execution', playing(ROLE.PipelineRun));
   T('arch-node-run', 'Step execution', playing(ROLE.NodeRun));
+  T('arch-follow-on', 'Next workflow', playing(ROLE.PipelineFollowOn)); R('arch-follow-on', 'is', 'arch-node');
   T('revises', 'reworks', bindsRevises ? playing(ROLE.Revises) : {});
 
   if (!liveRetracted) {
