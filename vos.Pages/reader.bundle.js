@@ -3703,6 +3703,15 @@
     }
     return rules;
   }
+  function sourceRules(sources) {
+    if (!sources) return [];
+    return [
+      { predicateRole: sources.coverage, direction: "incoming", depth: 1 },
+      { predicateRole: sources.source, direction: "outgoing", depth: 1 },
+      { predicateRole: sources.variable, direction: "outgoing", depth: 1 },
+      { predicateRole: sources.licence, direction: "outgoing", depth: 1 }
+    ];
+  }
   var READS_ITS_TYPE_LOCALLY = /* @__PURE__ */ new Set(["thingList", "aggregate", "stateList"]);
   function drawnTypes(specification, scopeId) {
     const types = /* @__PURE__ */ new Set();
@@ -3730,9 +3739,11 @@
   function subscriptionForSpecification(specification, scopeId, alsoRead = []) {
     const named = namedThings(specification);
     const levers = offersLevers(specification);
+    const sources = specification.sources;
     const traverse = [
       ...scopeRules(specification),
       ...walkRules(specificationWalks(specification)),
+      ...sourceRules(sources),
       ...levers ? [ruleFor(NAMES_PROPERTY_OF_PREDICATE, "out", 1)] : [],
       ruleFor(BINDS_PREDICATE_NAME, "out", 1)
     ];
@@ -3742,6 +3753,7 @@
         ...scopeId ? [scopeId] : [],
         ...named.ids,
         ...levers ? [PROPERTY_NAME_ROLE] : [],
+        ...sources ? [sources.coverage, sources.source, sources.variable, sources.licence] : [],
         ...alsoRead
       ])],
       boundTypes: [...NAVIGATION_AND_SETTINGS.boundTypes, ...levers ? [PROPERTY_NAME_ROLE] : []],
@@ -3749,7 +3761,7 @@
       types: drawnTypes(specification, scopeId),
       names: [.../* @__PURE__ */ new Set([
         ...NAVIGATION_AND_SETTINGS.names,
-        ...traverse.map((rule) => rule.predicate),
+        ...traverse.flatMap((rule) => rule.predicate ? [rule.predicate] : []),
         ...named.names,
         ...predicatesAPressRelatesAlong(specification)
       ])],
