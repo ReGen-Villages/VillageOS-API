@@ -36,8 +36,7 @@ public class EnginesCommandHandler
                 await ListDerivedPropertyReactorsAsync();
                 break;
             default:
-                ShowUsage();
-                break;
+                throw new CommandRefusedException(Usage);
         }
     }
 
@@ -149,11 +148,10 @@ public class EnginesCommandHandler
         return $"{value:F1} {unit}";
     }
 
-    private void ShowUsage()
-    {
-        _writer.WriteLine("Usage:");
-        _writer.WriteLine("  engines            - Both engines' totals for the current model");
-        _writer.WriteLine("  engines ranges     - Every range reactor: owner, watches, edges, footprint");
-        _writer.WriteLine("  engines derived    - Every derived-property reactor: owner, declaration, watches, members, footprint");
-    }
+    private const string Usage = """
+        Usage:
+          engines            - Both engines' totals for the current model
+          engines ranges     - Every range reactor: owner, watches, edges, footprint
+          engines derived    - Every derived-property reactor: owner, declaration, watches, members, footprint
+        """;
 }

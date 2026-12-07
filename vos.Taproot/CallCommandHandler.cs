@@ -13,17 +13,11 @@ public class CallCommandHandler : CommandHandlerWithOutputOptions
     {
         var parts = _arg.Split(' ', 3, StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length < 3)
-        {
-            ShowUsage();
-            return;
-        }
+            throw new CommandRefusedException(Usage);
 
         var body = parts[2].Trim();
         if (!CommandParser.IsJson(body))
-        {
-            _writer.WriteLine("Error: the body is not JSON. Nothing was sent.");
-            return;
-        }
+            throw new CommandRefusedException("the body is not JSON. Nothing was sent.");
 
         switch (parts[0].ToLowerInvariant())
         {
@@ -34,8 +28,7 @@ public class CallCommandHandler : CommandHandlerWithOutputOptions
                 await RequestServiceAsync(parts[1], body);
                 break;
             default:
-                ShowUsage();
-                break;
+                throw new CommandRefusedException(Usage);
         }
     }
 
@@ -46,20 +39,16 @@ public class CallCommandHandler : CommandHandlerWithOutputOptions
         if (resolved.IsSuccess)
             handlerId = resolved.Id;
         else if (!Guid.TryParse(handler, out handlerId))
-        {
-            _writer.WriteLine($"Error: {resolved.ErrorMessage}");
-            return;
-        }
+            throw new CommandRefusedException(resolved.ErrorMessage);
 
         CommandParser.WriteJsonOrText(_writer, await _mycelium.RequestServiceAsync(handlerId, body));
     }
 
-    private void ShowUsage()
-    {
-        _writer.WriteLine("Usage: call endpoint <subdomain> <json>   - Post a body to an endpoint service and print its answer");
-        _writer.WriteLine("       call service <handler> <json>     - Post a body to a handler's daemon, starting it if needed");
-        _writer.WriteLine();
-        _writer.WriteLine("The body is the rest of the line and must be JSON; it is sent as typed.");
-        _writer.WriteLine("<handler> can be a GUID or a unique name.");
-    }
+    private const string Usage = """
+        Usage: call endpoint <subdomain> <json>   - Post a body to an endpoint service and print its answer
+               call service <handler> <json>     - Post a body to a handler's daemon, starting it if needed
+
+        The body is the rest of the line and must be JSON; it is sent as typed.
+        <handler> can be a GUID or a unique name.
+        """;
 }

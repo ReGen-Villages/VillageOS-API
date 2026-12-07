@@ -12,20 +12,16 @@ namespace vos.Taproot
             var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
             if (tok.Length < 3)
-            {
-                _writer.WriteLine("Usage: set <thingNameOrId> <propertyName> <value> [--showguids]");
-                _writer.WriteLine();
-                _writer.WriteLine("Options:");
-                _writer.WriteLine("  --showguids, -g  Show GUIDs in addition to names");
-                return;
-            }
+                throw new CommandRefusedException("""
+                    Usage: set <thingNameOrId> <propertyName> <value> [--showguids]
+
+                    Options:
+                      --showguids, -g  Show GUIDs in addition to names
+                    """);
 
             var result = await _resolver.ResolveThingAsync(tok[0]);
             if (!result.IsSuccess)
-            {
-                _writer.WriteLine($"Error: {result.ErrorMessage}");
-                return;
-            }
+                throw new CommandRefusedException(result.ErrorMessage);
             var id = result.Id;
 
             var name = tok[1];

@@ -168,7 +168,7 @@ namespace vos.Taproot
             if (_commandHandlers.TryGetValue(cmd, out var handler))
                 await handler(cmd, arg ?? string.Empty);
             else
-                _writer.WriteLine("Unknown command; type help for list of commands.");
+                throw new CommandRefusedException("Unknown command; type help for list of commands.");
         }
 
         private async Task ShutdownMyceliumAsync()
@@ -186,7 +186,7 @@ namespace vos.Taproot
             }
             catch (HttpRequestException refused)
             {
-                _writer.WriteLine($"Failed to initiate Mycelium shutdown: {OperatorMessage.For(refused)}");
+                throw new CommandRefusedException($"Failed to initiate Mycelium shutdown: {OperatorMessage.For(refused)}");
             }
         }
 
@@ -194,10 +194,7 @@ namespace vos.Taproot
         {
             var parts = arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length == 0 || parts[0].ToLowerInvariant() != "model")
-            {
-                _writer.WriteLine("Usage: clear model");
-                return;
-            }
+                throw new CommandRefusedException("Usage: clear model");
 
             await _mycelium.ClearModelAsync();
             _writer.WriteLine("Model cleared. All things and relationships have been removed.");

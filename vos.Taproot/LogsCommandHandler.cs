@@ -23,10 +23,7 @@ public class LogsCommandHandler
     {
         var tokens = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (tokens.Length == 0)
-        {
-            ShowUsage();
-            return;
-        }
+            throw new CommandRefusedException(Usage);
 
         var options = new LogOptions(tokens.Skip(1));
         switch (tokens[0].ToLowerInvariant())
@@ -41,8 +38,7 @@ public class LogsCommandHandler
                 await DownloadAsync(options);
                 break;
             default:
-                ShowUsage();
-                break;
+                throw new CommandRefusedException(Usage);
         }
     }
 
@@ -51,10 +47,7 @@ public class LogsCommandHandler
         var answer = await _mycelium.GetLogTailAsync(options.Lines, options.Service);
         var file = answer.GetStringOrDefault("file", "");
         if (file.Length == 0)
-        {
-            _writer.WriteLine("No log file found.");
-            return;
-        }
+            throw new CommandRefusedException("No log file found.");
 
         var lines = answer.TryGetProperty("lines", out var found) && found.ValueKind == JsonValueKind.Array
             ? found.EnumerateArray().Select(line => line.GetString() ?? "").ToList()
@@ -96,15 +89,14 @@ public class LogsCommandHandler
         _writer.WriteLine($"Log saved to {destination}");
     }
 
-    private void ShowUsage()
-    {
-        _writer.WriteLine("Usage: logs tail [--lines=N] [--service=<name>]        - The last lines of the log");
-        _writer.WriteLine("       logs follow [--for=SECONDS] [--service=<name>]  - Print lines as they are appended, then return");
-        _writer.WriteLine("       logs download [--service=<name>] [file]         - Save the whole current log file");
-        _writer.WriteLine();
-        _writer.WriteLine("Without --service the Mycelium's own log is read; with it, the named service daemon's.");
-        _writer.WriteLine($"A follow ends after --for seconds (default {DefaultFollowSeconds}).");
-    }
+    private static readonly string Usage = $"""
+        Usage: logs tail [--lines=N] [--service=<name>]        - The last lines of the log
+               logs follow [--for=SECONDS] [--service=<name>]  - Print lines as they are appended, then return
+               logs download [--service=<name>] [file]         - Save the whole current log file
+
+        Without --service the Mycelium's own log is read; with it, the named service daemon's.
+        A follow ends after --for seconds (default {DefaultFollowSeconds}).
+        """;
 
     private sealed class LogOptions(IEnumerable<string> tokens)
     {

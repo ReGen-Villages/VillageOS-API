@@ -36,17 +36,14 @@ public class PipelineCommandHandler : CommandHandlerWithOutputOptions
             ["run"] = RunAsync,
             ["cancel"] = CancelAsync,
             ["history"] = HistoryAsync,
-        }, ShowUsage);
+        }, Usage);
     }
 
     private async Task ListAsync()
     {
         var model = await ModelSnapshot.ReadAsync(_mycelium);
         if (BoundBy(model, PipelineRoleId) is not { } archetype)
-        {
-            _writer.WriteLine("This model binds no archetype to the pipeline role.");
-            return;
-        }
+            throw new CommandRefusedException("This model binds no archetype to the pipeline role.");
 
         var pipelines = await _mycelium.GetThingsAsync(new ThingListNarrowing(Type: NameOf(model, archetype)));
         if (pipelines.GetArrayLength() == 0)
@@ -63,26 +60,17 @@ public class PipelineCommandHandler : CommandHandlerWithOutputOptions
     private async Task RunAsync(string[] args)
     {
         if (args.Length == 0)
-        {
-            _writer.WriteLine("Usage: pipeline run <pipeline> [json parameters] [--wait]");
-            return;
-        }
+            throw new CommandRefusedException("Usage: pipeline run <pipeline> [json parameters] [--wait]");
 
         var resolved = await _resolver.ResolveThingAsync(args[0]);
         if (!resolved.IsSuccess)
-        {
-            _writer.WriteLine($"Error: {resolved.ErrorMessage}");
-            return;
-        }
+            throw new CommandRefusedException(resolved.ErrorMessage);
 
         var wait = CommandOptions.Has(args, "--wait");
         var parameters = string.Join(" ", args.Skip(1).Where(token => !token.Equals("--wait", StringComparison.OrdinalIgnoreCase)));
         if (parameters.Length == 0) parameters = "{}";
         if (!CommandParser.IsJson(parameters))
-        {
-            _writer.WriteLine("Error: the parameters are not JSON. Nothing was sent.");
-            return;
-        }
+            throw new CommandRefusedException("the parameters are not JSON. Nothing was sent.");
 
         var body = $"{{\"pipelineId\":\"{resolved.Id}\",\"parameters\":{parameters},\"async\":{(wait ? "false" : "true")}}}";
         CommandParser.WriteJsonOrText(_writer, await _mycelium.PostToEndpointAsync(OrchestratorSubdomain, body));
@@ -91,20 +79,14 @@ public class PipelineCommandHandler : CommandHandlerWithOutputOptions
     private async Task CancelAsync(string[] args)
     {
         if (args.Length == 0 || !Guid.TryParse(args[0], out var runId))
-        {
-            _writer.WriteLine("Usage: pipeline cancel <run-id> [reason]");
-            return;
-        }
+            throw new CommandRefusedException("Usage: pipeline cancel <run-id> [reason]");
 
         var model = await ModelSnapshot.ReadAsync(_mycelium);
         var isPredicate = OneNamed(model, IsPredicateName);
         var kind = BoundBy(model, StopRequestRoleId);
         var stops = BoundBy(model, RunStoppingRoleId);
         if (isPredicate is null || kind is null || stops is null)
-        {
-            _writer.WriteLine("Error: this model binds nothing to stopping a run, so no stop request was written.");
-            return;
-        }
+            throw new CommandRefusedException("this model binds nothing to stopping a run, so no stop request was written.");
 
         var reason = args.Length > 1 ? string.Join(" ", args.Skip(1)) : "Cancelled from Taproot.";
         var request = Identifier(await _mycelium.CreateThingAsync("Stop request", false), "Id");
@@ -117,24 +99,15 @@ public class PipelineCommandHandler : CommandHandlerWithOutputOptions
     private async Task HistoryAsync(string[] args)
     {
         if (args.Length == 0)
-        {
-            _writer.WriteLine("Usage: pipeline history <pipeline>");
-            return;
-        }
+            throw new CommandRefusedException("Usage: pipeline history <pipeline>");
 
         var resolved = await _resolver.ResolveThingAsync(args[0]);
         if (!resolved.IsSuccess)
-        {
-            _writer.WriteLine($"Error: {resolved.ErrorMessage}");
-            return;
-        }
+            throw new CommandRefusedException(resolved.ErrorMessage);
 
         var model = await ModelSnapshot.ReadAsync(_mycelium);
         if (BoundBy(model, PipelineRunRoleId) is not { } runArchetype)
-        {
-            _writer.WriteLine("This model binds no archetype to the pipeline run role.");
-            return;
-        }
+            throw new CommandRefusedException("This model binds no archetype to the pipeline run role.");
 
         var ofThisPipeline = model.Relationships.EnumerateArray()
             .Where(edge => Target(edge) == resolved.Id && NameOf(model, Predicate(edge)) == OfPredicateName)
@@ -164,15 +137,14 @@ public class PipelineCommandHandler : CommandHandlerWithOutputOptions
             _writer.WriteLine($"  {run.Started,-28} {run.Status,-10} {run.Id}{(run.Request is null ? "" : $"  request {run.Request}")}");
     }
 
-    private void ShowUsage()
-    {
-        _writer.WriteLine("Usage: pipeline list [--showguids]               - Every pipeline the model holds");
-        _writer.WriteLine("       pipeline run <pipeline> [json parameters] [--wait]");
-        _writer.WriteLine("                                                 - Start a run; --wait prints the per-node result instead of the run id");
-        _writer.WriteLine("       pipeline cancel <run-id> [reason]         - Ask a running, waiting or trying pipeline to stop");
-        _writer.WriteLine("       pipeline history <pipeline>               - The runs of a pipeline, newest first");
-        _writer.WriteLine();
-        _writer.WriteLine("<pipeline> can be a GUID or a unique name. Pipelines and runs are found through the role");
-        _writer.WriteLine("Things the model binds their archetypes to, never by an archetype's name.");
-    }
+    private const string Usage = """
+        Usage: pipeline list [--showguids]               - Every pipeline the model holds
+               pipeline run <pipeline> [json parameters] [--wait]
+                                                         - Start a run; --wait prints the per-node result instead of the run id
+               pipeline cancel <run-id> [reason]         - Ask a running, waiting or trying pipeline to stop
+               pipeline history <pipeline>               - The runs of a pipeline, newest first
+
+        <pipeline> can be a GUID or a unique name. Pipelines and runs are found through the role
+        Things the model binds their archetypes to, never by an archetype's name.
+        """;
 }

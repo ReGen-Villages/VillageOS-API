@@ -12,10 +12,7 @@ namespace vos.Taproot
             var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
             if (tok.Length == 0)
-            {
-                ShowUsage();
-                return;
-            }
+                throw new CommandRefusedException(Usage);
 
             var cmd = tok[0];
             tok = tok.Skip(1).ToArray();
@@ -40,26 +37,19 @@ namespace vos.Taproot
                     break;
 
                 default:
-                    ShowUsage();
-                    break;
+                    throw new CommandRefusedException(Usage);
             }
         }
 
         private async Task DeleteThingAsync(string[] tok)
         {
             if (tok.Length == 0)
-            {
-                _writer.WriteLine("Usage: delete thing <nameOrId> [--showguids]");
-                return;
-            }
+                throw new CommandRefusedException("Usage: delete thing <nameOrId> [--showguids]");
 
             var thingName = tok[0];
             var result = await _resolver.ResolveThingAsync(tok[0]);
             if (!result.IsSuccess)
-            {
-                _writer.WriteLine($"Error: {result.ErrorMessage}");
-                return;
-            }
+                throw new CommandRefusedException(result.ErrorMessage);
             var id = result.Id;
 
             if (Guid.TryParse(tok[0], out _))
@@ -67,57 +57,36 @@ namespace vos.Taproot
                 thingName = await _resolver.ResolveNameAsync(id);
             }
 
-            if (await _mycelium.DeleteThingAsync(id))
-            {
-                var display = _options.FormatIdentifier(thingName, id);
-                _writer.WriteLine($"Deleted thing {display}");
-            }
-            else
-            {
-                var display = _options.FormatIdentifier(thingName, id);
-                _writer.WriteLine($"Thing {display} not found");
-            }
+            var display = _options.FormatIdentifier(thingName, id);
+            if (!await _mycelium.DeleteThingAsync(id))
+                throw new CommandRefusedException($"Thing {display} not found");
+
+            _writer.WriteLine($"Deleted thing {display}");
         }
 
         private async Task DeleteRelationshipAsync(string[] tok)
         {
             if (tok.Length == 0)
-            {
-                _writer.WriteLine("Usage: delete relationship <id> [--showguids]");
-                return;
-            }
+                throw new CommandRefusedException("Usage: delete relationship <id> [--showguids]");
 
             if (!Guid.TryParse(tok[0], out var id))
-            {
-                _writer.WriteLine($"Error: Invalid GUID format: {tok[0]}");
-                return;
-            }
+                throw new CommandRefusedException($"Invalid GUID format: {tok[0]}");
 
-            if (await _mycelium.DeleteRelationshipAsync(id))
-            {
-                var display = _options.ShowGuids ? id.ToString() : "relationship";
-                _writer.WriteLine($"Deleted {display}");
-            }
-            else
-            {
-                _writer.WriteLine($"Relationship {id} not found");
-            }
+            if (!await _mycelium.DeleteRelationshipAsync(id))
+                throw new CommandRefusedException($"Relationship {id} not found");
+
+            var display = _options.ShowGuids ? id.ToString() : "relationship";
+            _writer.WriteLine($"Deleted {display}");
         }
 
         private async Task DeletePropertyAsync(string[] tok)
         {
             if (tok.Length < 2)
-            {
-                _writer.WriteLine("Usage: delete property <thingNameOrId> <propertyName> [--showguids]");
-                return;
-            }
+                throw new CommandRefusedException("Usage: delete property <thingNameOrId> <propertyName> [--showguids]");
 
             var result = await _resolver.ResolveThingAsync(tok[0]);
             if (!result.IsSuccess)
-            {
-                _writer.WriteLine($"Error: {result.ErrorMessage}");
-                return;
-            }
+                throw new CommandRefusedException(result.ErrorMessage);
             var thingId = result.Id;
 
             var propertyName = tok[1];
@@ -125,47 +94,36 @@ namespace vos.Taproot
             var thingName = await _resolver.ResolveNameAsync(thingId);
             var thingDisplay = _options.FormatIdentifier(thingName, thingId);
 
-            if (await _mycelium.DeletePropertyAsync(thingId, propertyName))
-            {
-                _writer.WriteLine($"Deleted property '{propertyName}' from thing {thingDisplay}");
-            }
-            else
-            {
-                _writer.WriteLine($"Property '{propertyName}' not found on thing {thingDisplay}");
-            }
+            if (!await _mycelium.DeletePropertyAsync(thingId, propertyName))
+                throw new CommandRefusedException($"Property '{propertyName}' not found on thing {thingDisplay}");
+
+            _writer.WriteLine($"Deleted property '{propertyName}' from thing {thingDisplay}");
         }
 
         private async Task DeleteRelPropertyAsync(string[] tok)
         {
             if (tok.Length < 2)
-            {
-                _writer.WriteLine("Usage: delete rel-property <relationshipId> <propertyName>");
-                return;
-            }
+                throw new CommandRefusedException("Usage: delete rel-property <relationshipId> <propertyName>");
 
             if (!Guid.TryParse(tok[0], out var relId))
-            {
-                _writer.WriteLine("Error: relationship must be specified by GUID.");
-                return;
-            }
+                throw new CommandRefusedException("relationship must be specified by GUID.");
 
-            if (await _mycelium.DeleteRelationshipPropertyAsync(relId, tok[1]))
-                _writer.WriteLine($"Deleted property '{tok[1]}' from relationship {relId}");
-            else
-                _writer.WriteLine($"Property '{tok[1]}' not found on relationship {relId}");
+            if (!await _mycelium.DeleteRelationshipPropertyAsync(relId, tok[1]))
+                throw new CommandRefusedException($"Property '{tok[1]}' not found on relationship {relId}");
+
+            _writer.WriteLine($"Deleted property '{tok[1]}' from relationship {relId}");
         }
 
-        private void ShowUsage()
-        {
-            _writer.WriteLine("Usage: delete thing <nameOrId> [--showguids]               - Delete a thing by name or ID");
-            _writer.WriteLine("       delete relationship <id> [--showguids]              - Delete a relationship by ID");
-            _writer.WriteLine("       delete property <thing> <propName> [--showguids]    - Delete a property from a thing");
-            _writer.WriteLine("       delete rel-property <relId> <propName>              - Delete a property from a relationship");
-            _writer.WriteLine();
-            _writer.WriteLine("Note: <thing> can be either a GUID or a unique name.");
-            _writer.WriteLine();
-            _writer.WriteLine("Options:");
-            _writer.WriteLine("  --showguids, -g  Show GUIDs in addition to names");
-        }
+        private const string Usage = """
+            Usage: delete thing <nameOrId> [--showguids]               - Delete a thing by name or ID
+                   delete relationship <id> [--showguids]              - Delete a relationship by ID
+                   delete property <thing> <propName> [--showguids]    - Delete a property from a thing
+                   delete rel-property <relId> <propName>              - Delete a property from a relationship
+
+            Note: <thing> can be either a GUID or a unique name.
+
+            Options:
+              --showguids, -g  Show GUIDs in addition to names
+            """;
     }
 }

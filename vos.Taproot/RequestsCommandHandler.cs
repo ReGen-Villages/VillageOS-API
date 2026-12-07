@@ -29,10 +29,7 @@ public class RequestsCommandHandler
     {
         var tokens = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (tokens.Length == 0)
-        {
-            ShowUsage();
-            return;
-        }
+            throw new CommandRefusedException(Usage);
 
         var arguments = tokens.Skip(1).ToArray();
         switch (tokens[0].ToLowerInvariant())
@@ -41,15 +38,13 @@ public class RequestsCommandHandler
             case "follow": await FollowAsync(arguments); break;
             case "download": await DownloadAsync(arguments); break;
             case "show": await ShowAsync(arguments); break;
-            default: ShowUsage(); break;
+            default: throw new CommandRefusedException(Usage);
         }
     }
 
     private async Task LatestAsync(string[] arguments)
     {
-        var (resolved, connection) = await TryResolveConnectionAsync(arguments);
-        if (!resolved) return;
-
+        var connection = await ResolveConnectionAsync(arguments);
         var entries = await _mycelium.GetLatestRequestsAsync(CommandOptions.Number(arguments, "--limit"), connection);
         if (entries.GetArrayLength() == 0)
         {
@@ -63,9 +58,7 @@ public class RequestsCommandHandler
 
     private async Task FollowAsync(string[] arguments)
     {
-        var (resolved, connection) = await TryResolveConnectionAsync(arguments);
-        if (!resolved) return;
-
+        var connection = await ResolveConnectionAsync(arguments);
         var seconds = CommandOptions.Number(arguments, "--for") ?? DefaultFollowSeconds;
         using var window = new CancellationTokenSource(TimeSpan.FromSeconds(seconds));
         try
@@ -87,10 +80,8 @@ public class RequestsCommandHandler
     {
         var hour = CommandOptions.Value(arguments, "--hour");
         if (await _mycelium.DownloadRequestsAsync(hour) is not { } download)
-        {
-            _writer.WriteLine(hour is null ? "No requests were recorded this hour." : $"No requests were recorded in hour {hour}.");
-            return;
-        }
+            throw new CommandRefusedException(
+                hour is null ? "No requests were recorded this hour." : $"No requests were recorded in hour {hour}.");
 
         var destination = CommandOptions.Positional(arguments).FirstOrDefault() ?? download.FileName;
         await using (var content = download.Content)
@@ -105,10 +96,7 @@ public class RequestsCommandHandler
     private async Task ShowAsync(string[] arguments)
     {
         if (arguments.Length == 0 || !Guid.TryParse(arguments[0], out var id))
-        {
-            _writer.WriteLine("Usage: requests show <request-id>");
-            return;
-        }
+            throw new CommandRefusedException("Usage: requests show <request-id>");
 
         JsonElement? found;
         try
@@ -117,15 +105,12 @@ public class RequestsCommandHandler
         }
         catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Gone)
         {
-            _writer.WriteLine($"Request {id} is no longer kept: it was made before the period the request log keeps.");
-            return;
+            throw new CommandRefusedException(
+                $"Request {id} is no longer kept: it was made before the period the request log keeps.");
         }
 
         if (found is not { } entry)
-        {
-            _writer.WriteLine($"No request {id} is in the log you may read.");
-            return;
-        }
+            throw new CommandRefusedException($"No request {id} is in the log you may read.");
 
         _writer.WriteLine($"Request {id}");
         _writer.WriteLine($"  Time:          {TimeOf(entry)}");
@@ -146,15 +131,14 @@ public class RequestsCommandHandler
             _writer.WriteLine($"  {label + ":",-15}{value.GetString()}");
     }
 
-    private async Task<(bool Resolved, Guid? Connection)> TryResolveConnectionAsync(string[] arguments)
+    private async Task<Guid?> ResolveConnectionAsync(string[] arguments)
     {
-        if (CommandOptions.Value(arguments, "--connection") is not { } named) return (true, null);
+        if (CommandOptions.Value(arguments, "--connection") is not { } named) return null;
 
         var resolved = await _resolver.ResolveThingAsync(named);
-        if (resolved.IsSuccess) return (true, resolved.Id);
+        if (resolved.IsSuccess) return resolved.Id;
 
-        _writer.WriteLine($"Error: {resolved.ErrorMessage}");
-        return (false, null);
+        throw new CommandRefusedException(resolved.ErrorMessage);
     }
 
     private static string Line(JsonElement entry) =>
@@ -166,15 +150,14 @@ public class RequestsCommandHandler
 
     private static long DurationOf(JsonElement entry) => entry.GetProperty("DurationMilliseconds").GetInt64();
 
-    private void ShowUsage()
-    {
-        _writer.WriteLine("Usage: requests latest [--limit=N] [--connection=<connection>]   - The newest requests of the last day, oldest first");
-        _writer.WriteLine("       requests follow [--for=SECONDS] [--connection=<connection>] - Print requests as they are recorded, then return");
-        _writer.WriteLine("       requests download [--hour=yyyyMMddHH] [file]              - Save one hour's requests, this hour's by default");
-        _writer.WriteLine("       requests show <request-id>                                - One request in full");
-        _writer.WriteLine();
-        _writer.WriteLine("<connection> can be a GUID or a unique name. A line reads: time, status (0 when nothing");
-        _writer.WriteLine("answered), how long the service took, the connection, the request's identifier.");
-        _writer.WriteLine($"A follow ends after --for seconds (default {DefaultFollowSeconds}).");
-    }
+    private static readonly string Usage = $"""
+        Usage: requests latest [--limit=N] [--connection=<connection>]   - The newest requests of the last day, oldest first
+               requests follow [--for=SECONDS] [--connection=<connection>] - Print requests as they are recorded, then return
+               requests download [--hour=yyyyMMddHH] [file]              - Save one hour's requests, this hour's by default
+               requests show <request-id>                                - One request in full
+
+        <connection> can be a GUID or a unique name. A line reads: time, status (0 when nothing
+        answered), how long the service took, the connection, the request's identifier.
+        A follow ends after --for seconds (default {DefaultFollowSeconds}).
+        """;
 }

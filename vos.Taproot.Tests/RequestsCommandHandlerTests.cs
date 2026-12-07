@@ -211,11 +211,12 @@ public class RequestsCommandHandlerTests
     }
 
     [Fact]
-    public async Task Show_WithoutAnIdentifier_ShowsItsUsage()
+    public async Task Show_WithoutAnIdentifier_IsReportedFailedWithItsUsage()
     {
-        await Execute("show gauges");
+        var succeeded = await Execute("show gauges");
 
-        _writer.ToString().Should().Be("Usage: requests show <request-id>\n");
+        succeeded.Should().BeFalse();
+        _writer.ToString().Should().Be("Error: Usage: requests show <request-id>\n");
         _myceliumMock.Verify(c => c.GetRequestAsync(It.IsAny<Guid>()), Times.Never);
     }
 

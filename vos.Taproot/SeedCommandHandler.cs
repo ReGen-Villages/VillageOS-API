@@ -19,7 +19,7 @@ public class SeedCommandHandler
     public async Task ExecuteAsync()
     {
         var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (tok.Length == 0) { ShowUsage(); return; }
+        if (tok.Length == 0) throw new CommandRefusedException(Usage);
 
         switch (tok[0])
         {
@@ -39,8 +39,7 @@ public class SeedCommandHandler
                 await ReloadSeedsAsync();
                 break;
             default:
-                ShowUsage();
-                break;
+                throw new CommandRefusedException(Usage);
         }
     }
 
@@ -86,13 +85,12 @@ public class SeedCommandHandler
         _writer.WriteLine("Seeds reloaded.");
     }
 
-    private void ShowUsage()
-    {
-        _writer.WriteLine("Usage:");
-        _writer.WriteLine("  seed status               - Show seed loading status");
-        _writer.WriteLine("  seed list                 - List available library seeds");
-        _writer.WriteLine("  seed load <name>          - Load a library seed by name");
-        _writer.WriteLine("  seed save <name>          - Save current model as a library seed");
-        _writer.WriteLine("  seed reload               - Reload seeds from the seeds directory");
-    }
+    private const string Usage = """
+        Usage:
+          seed status               - Show seed loading status
+          seed list                 - List available library seeds
+          seed load <name>          - Load a library seed by name
+          seed save <name>          - Save current model as a library seed
+          seed reload               - Reload seeds from the seeds directory
+        """;
 }

@@ -22,10 +22,7 @@ public class EventsCommandHandler
     {
         var tokens = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (tokens.Length == 0 || !tokens[0].Equals("watch", StringComparison.OrdinalIgnoreCase))
-        {
-            ShowUsage();
-            return;
-        }
+            throw new CommandRefusedException(Usage);
 
         var seconds = CommandOptions.Number(tokens.Skip(1), "--for") ?? DefaultWatchSeconds;
         var received = 0;
@@ -47,10 +44,9 @@ public class EventsCommandHandler
             : $"Watched {received} event(s) in {seconds} s.");
     }
 
-    private void ShowUsage()
-    {
-        _writer.WriteLine("Usage: events watch [--for=SECONDS]   - Print each model event as it arrives, then return");
-        _writer.WriteLine();
-        _writer.WriteLine($"A watch ends after --for seconds (default {DefaultWatchSeconds}).");
-    }
+    private static readonly string Usage = $"""
+        Usage: events watch [--for=SECONDS]   - Print each model event as it arrives, then return
+
+        A watch ends after --for seconds (default {DefaultWatchSeconds}).
+        """;
 }

@@ -18,7 +18,7 @@ public class ModelCommandHandler
     public async Task ExecuteAsync()
     {
         var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (tok.Length == 0) { ShowUsage(); return; }
+        if (tok.Length == 0) throw new CommandRefusedException(Usage);
 
         switch (tok[0])
         {
@@ -29,8 +29,7 @@ public class ModelCommandHandler
                 await SwitchModelAsync(tok[1]);
                 break;
             default:
-                ShowUsage();
-                break;
+                throw new CommandRefusedException(Usage);
         }
     }
 
@@ -58,12 +57,7 @@ public class ModelCommandHandler
         {
             var models = await _mycelium.ListModelsAsync();
             var match = FindModelByName(models, modelIdOrName);
-            if (match == null)
-            {
-                _writer.WriteLine($"Model not found: {modelIdOrName}");
-                return;
-            }
-            modelId = match.Value;
+            modelId = match ?? throw new CommandRefusedException($"Model not found: {modelIdOrName}");
         }
 
         await _mycelium.SwitchModelAsync(modelId);
@@ -83,10 +77,9 @@ public class ModelCommandHandler
         return null;
     }
 
-    private void ShowUsage()
-    {
-        _writer.WriteLine("Usage:");
-        _writer.WriteLine("  model list                - List available models");
-        _writer.WriteLine("  model switch <id|name>    - Switch to a different model");
-    }
+    private const string Usage = """
+        Usage:
+          model list                - List available models
+          model switch <id|name>    - Switch to a different model
+        """;
 }

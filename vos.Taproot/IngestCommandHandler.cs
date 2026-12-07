@@ -23,23 +23,18 @@ public class IngestCommandHandler
     {
         var tokens = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var filePath = tokens.FirstOrDefault(t => !t.StartsWith("--"));
-        if (string.IsNullOrEmpty(filePath)) { ShowUsage(); return; }
+        if (string.IsNullOrEmpty(filePath)) throw new CommandRefusedException(Usage);
 
         string? Flag(string key) => tokens.FirstOrDefault(t => t.StartsWith(key))?.Substring(key.Length);
         bool Has(string flag) => tokens.Any(t => t.Equals(flag, StringComparison.OrdinalIgnoreCase));
 
         var url = Flag("--url=") ?? Environment.GetEnvironmentVariable("VOS_INGEST_URL");
         if (string.IsNullOrWhiteSpace(url))
-        {
-            _writer.WriteLine("Error: ingestion service URL required (--url=<xylem-url> or the VOS_INGEST_URL environment variable).");
-            return;
-        }
+            throw new CommandRefusedException(
+                "ingestion service URL required (--url=<xylem-url> or the VOS_INGEST_URL environment variable).");
 
         if (!File.Exists(filePath))
-        {
-            _writer.WriteLine($"Error: File not found: {filePath}");
-            return;
-        }
+            throw new CommandRefusedException($"File not found: {filePath}");
 
         var name = Flag("--name=") ?? Path.GetFileNameWithoutExtension(filePath);
         var mode = Has("--new") ? "new-model" : "merge";
@@ -56,7 +51,7 @@ public class IngestCommandHandler
             var err = result.TryGetProperty("error", out var e) && e.ValueKind == JsonValueKind.String
                 ? e.GetString()
                 : "ingest failed";
-            return $"Ingest failed: {err}";
+            throw new CommandRefusedException($"Ingest failed: {err}");
         }
 
         int? Count(string name) =>
@@ -75,11 +70,10 @@ public class IngestCommandHandler
                $"{updated} updated, {relationships} relationship(s) created.";
     }
 
-    private void ShowUsage()
-    {
-        _writer.WriteLine("Usage: ingest <file.ifc> [--new] [--name=<model>] [--url=<xylem-url>]");
-        _writer.WriteLine("  Uploads an IFC to the Xylem ingestion service, which parses it and applies the graph to the model.");
-        _writer.WriteLine("  --new replaces the model with a fresh one; the default merges (idempotent upsert).");
-        _writer.WriteLine("  Service URL from --url or the VOS_INGEST_URL environment variable.");
-    }
+    private const string Usage = """
+        Usage: ingest <file.ifc> [--new] [--name=<model>] [--url=<xylem-url>]
+          Uploads an IFC to the Xylem ingestion service, which parses it and applies the graph to the model.
+          --new replaces the model with a fresh one; the default merges (idempotent upsert).
+          Service URL from --url or the VOS_INGEST_URL environment variable.
+        """;
 }

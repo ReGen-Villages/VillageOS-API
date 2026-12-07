@@ -33,23 +33,17 @@ public class RangeCommandHandler
 
     public async Task ExecuteAsync()
     {
-        await Subcommands.RunAsync(_arg, _commandHandlers, ShowHelp);
+        await Subcommands.RunAsync(_arg, _commandHandlers, Usage);
     }
 
     private async Task HandleCreateAsync(string[] args)
     {
         if (args.Length < 3)
-        {
-            ShowCreateUsage();
-            return;
-        }
+            throw new CommandRefusedException(CreateUsage);
 
         var resolveResult = await _resolver.ResolveThingAsync(args[0]);
         if (!resolveResult.IsSuccess)
-        {
-            _writer.WriteLine(resolveResult.ErrorMessage);
-            return;
-        }
+            throw new CommandRefusedException(resolveResult.ErrorMessage);
 
         var options = ParseCreateOptions(args);
         var result = await _client.CreateRangeAsync(
@@ -107,19 +101,15 @@ public class RangeCommandHandler
     private async Task HandleListAsync(string[] args)
     {
         if (args.Length < 1)
-        {
-            _writer.WriteLine("Usage: range list <thing>");
-            _writer.WriteLine("   or: range list relationship <id>");
-            return;
-        }
+            throw new CommandRefusedException("""
+                Usage: range list <thing>
+                   or: range list relationship <id>
+                """);
 
         if (args[0].Equals("relationship", StringComparison.OrdinalIgnoreCase))
         {
             if (args.Length < 2 || !Guid.TryParse(args[1], out var relationshipId))
-            {
-                _writer.WriteLine("Usage: range list relationship <id>");
-                return;
-            }
+                throw new CommandRefusedException("Usage: range list relationship <id>");
 
             CommandParser.WriteFormattedJson(_writer, await _client.GetRelationshipRangesAsync(relationshipId));
             return;
@@ -127,10 +117,7 @@ public class RangeCommandHandler
 
         var resolveResult = await _resolver.ResolveThingAsync(args[0]);
         if (!resolveResult.IsSuccess)
-        {
-            _writer.WriteLine(resolveResult.ErrorMessage);
-            return;
-        }
+            throw new CommandRefusedException(resolveResult.ErrorMessage);
 
         var result = await _client.GetRangesAsync(resolveResult.Id);
         CommandParser.WriteFormattedJson(_writer, result);
@@ -139,51 +126,36 @@ public class RangeCommandHandler
     private async Task HandleGetAsync(string[] args)
     {
         if (args.Length < 2)
-        {
-            _writer.WriteLine("Usage: range get <thing> <range-name>");
-            return;
-        }
+            throw new CommandRefusedException("Usage: range get <thing> <range-name>");
 
         var resolveResult = await _resolver.ResolveThingAsync(args[0]);
         if (!resolveResult.IsSuccess)
-        {
-            _writer.WriteLine(resolveResult.ErrorMessage);
-            return;
-        }
+            throw new CommandRefusedException(resolveResult.ErrorMessage);
 
-        var result = await _client.GetRangeAsync(resolveResult.Id, args[1]);
-        if (result == null)
-            _writer.WriteLine($"Range not found: {args[1]}");
-        else
-            CommandParser.WriteFormattedJson(_writer, result.Value);
+        var result = await _client.GetRangeAsync(resolveResult.Id, args[1])
+            ?? throw new CommandRefusedException($"Range not found: {args[1]}");
+        CommandParser.WriteFormattedJson(_writer, result);
     }
 
     private async Task HandleDeleteAsync(string[] args)
     {
         if (args.Length < 2)
-        {
-            _writer.WriteLine("Usage: range delete <thing> <range-name>");
-            return;
-        }
+            throw new CommandRefusedException("Usage: range delete <thing> <range-name>");
 
         var resolveResult = await _resolver.ResolveThingAsync(args[0]);
         if (!resolveResult.IsSuccess)
-        {
-            _writer.WriteLine(resolveResult.ErrorMessage);
-            return;
-        }
+            throw new CommandRefusedException(resolveResult.ErrorMessage);
 
-        var success = await _client.DeleteRangeAsync(resolveResult.Id, args[1]);
-        _writer.WriteLine(success ? $"Deleted range '{args[1]}'" : $"Range not found: {args[1]}");
+        if (!await _client.DeleteRangeAsync(resolveResult.Id, args[1]))
+            throw new CommandRefusedException($"Range not found: {args[1]}");
+
+        _writer.WriteLine($"Deleted range '{args[1]}'");
     }
 
     private async Task HandleValidateAsync(string[] args)
     {
         if (args.Length < 1)
-        {
-            ShowValidateUsage();
-            return;
-        }
+            throw new CommandRefusedException(ValidateUsage);
 
         var criteria = string.Join(" ", args);
         var result = await _client.ValidateCriteriaAsync(criteria);
@@ -195,64 +167,61 @@ public class RangeCommandHandler
         if (result.TryGetProperty("isValid", out var isValid) && isValid.GetBoolean())
             _writer.WriteLine("Criteria is valid.");
         else if (result.TryGetProperty("error", out var error))
-            _writer.WriteLine($"Invalid criteria: {error.GetString()}");
+            throw new CommandRefusedException($"Invalid criteria: {error.GetString()}");
     }
 
-    private void ShowCreateUsage()
-    {
-        _writer.WriteLine("Usage: range create <thing> <name> <criteria> [options]");
-        _writer.WriteLine();
-        _writer.WriteLine("Options:");
-        _writer.WriteLine("  --property <name>    Property this range describes");
-        _writer.WriteLine("  --bounds-min <val>   Minimum numeric bound");
-        _writer.WriteLine("  --bounds-max <val>   Maximum numeric bound");
-        _writer.WriteLine();
-        _writer.WriteLine("Examples:");
-        _writer.WriteLine("  range create Sensor1 overheating \"temp > 100\"");
-        _writer.WriteLine("  range create Sensor1 nominal \"temp >= 20 AND temp <= 80\" --property temp --bounds-min 20 --bounds-max 80");
-    }
+    private const string CreateUsage = """
+        Usage: range create <thing> <name> <criteria> [options]
 
-    private void ShowValidateUsage()
-    {
-        _writer.WriteLine("Usage: range validate <criteria>");
-        _writer.WriteLine();
-        _writer.WriteLine("Example: range validate \"temp > 100 AND rpm < 5000\"");
-    }
+        Options:
+          --property <name>    Property this range describes
+          --bounds-min <val>   Minimum numeric bound
+          --bounds-max <val>   Maximum numeric bound
 
-    private void ShowHelp()
-    {
-        _writer.WriteLine("Expected range commands:");
-        _writer.WriteLine();
-        _writer.WriteLine("  range create <thing> <name> <criteria> [options]");
-        _writer.WriteLine("    Create an expected range on a thing.");
-        _writer.WriteLine("    Options:");
-        _writer.WriteLine("      --property <name>    Property this range describes");
-        _writer.WriteLine("      --bounds-min <val>   Minimum numeric bound");
-        _writer.WriteLine("      --bounds-max <val>   Maximum numeric bound");
-        _writer.WriteLine();
-        _writer.WriteLine("  range list <thing>");
-        _writer.WriteLine("    List all ranges for a thing.");
-        _writer.WriteLine();
-        _writer.WriteLine("  range list relationship <id>");
-        _writer.WriteLine("    List the ranges a relationship carries of its own.");
-        _writer.WriteLine();
-        _writer.WriteLine("  range get <thing> <name>");
-        _writer.WriteLine("    Get a specific range by name.");
-        _writer.WriteLine();
-        _writer.WriteLine("  range delete <thing> <name>");
-        _writer.WriteLine("    Delete a range from a thing.");
-        _writer.WriteLine();
-        _writer.WriteLine("  range validate <criteria>");
-        _writer.WriteLine("    Validate criteria syntax without creating a range.");
-        _writer.WriteLine();
-        _writer.WriteLine("Criteria DSL Examples:");
-        _writer.WriteLine("  \"temp > 100\"                     Simple comparison");
-        _writer.WriteLine("  \"temp > 100 AND rpm < 5000\"      Compound expression");
-        _writer.WriteLine("  \"status IN ('active', 'pending')\" Membership test");
-        _writer.WriteLine("  \"[connected_to.Sensor].temp > 50\" Related thing reference");
-        _writer.WriteLine();
-        _writer.WriteLine("Note: <thing> can be a GUID or a unique name.");
-    }
+        Examples:
+          range create Sensor1 overheating "temp > 100"
+          range create Sensor1 nominal "temp >= 20 AND temp <= 80" --property temp --bounds-min 20 --bounds-max 80
+        """;
+
+    private const string ValidateUsage = """
+        Usage: range validate <criteria>
+
+        Example: range validate "temp > 100 AND rpm < 5000"
+        """;
+
+    private const string Usage = """
+        Expected range commands:
+
+          range create <thing> <name> <criteria> [options]
+            Create an expected range on a thing.
+            Options:
+              --property <name>    Property this range describes
+              --bounds-min <val>   Minimum numeric bound
+              --bounds-max <val>   Maximum numeric bound
+
+          range list <thing>
+            List all ranges for a thing.
+
+          range list relationship <id>
+            List the ranges a relationship carries of its own.
+
+          range get <thing> <name>
+            Get a specific range by name.
+
+          range delete <thing> <name>
+            Delete a range from a thing.
+
+          range validate <criteria>
+            Validate criteria syntax without creating a range.
+
+        Criteria DSL Examples:
+          "temp > 100"                     Simple comparison
+          "temp > 100 AND rpm < 5000"      Compound expression
+          "status IN ('active', 'pending')" Membership test
+          "[connected_to.Sensor].temp > 50" Related thing reference
+
+        Note: <thing> can be a GUID or a unique name.
+        """;
 
     private class CreateRangeOptions
     {

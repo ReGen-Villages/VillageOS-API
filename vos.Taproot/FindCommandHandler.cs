@@ -14,10 +14,7 @@ namespace vos.Taproot
             var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
             if (tok.Length == 0)
-            {
-                ShowUsage();
-                return;
-            }
+                throw new CommandRefusedException(Usage);
 
             var cmd = tok[0];
             tok = tok.Skip(1).ToArray();
@@ -35,18 +32,14 @@ namespace vos.Taproot
                     break;
 
                 default:
-                    ShowUsage();
-                    break;
+                    throw new CommandRefusedException(Usage);
             }
         }
 
         private async Task FindThingsAsync(string[] tok)
         {
             if (tok.Length == 0)
-            {
-                _writer.WriteLine("Usage: find thing <pattern> [--showguids]");
-                return;
-            }
+                throw new CommandRefusedException("Usage: find thing <pattern> [--showguids]");
 
             var pattern = string.Join(" ", tok);
             if (await ThingSearch.ByPartOfANameAsync(_mycelium, pattern) is not { } found)
@@ -71,26 +64,16 @@ namespace vos.Taproot
         private async Task FindRelationshipsAsync(string[] tok)
         {
             if (tok.Length == 0)
-            {
-                _writer.WriteLine("Usage: find relationships <thingNameOrId> [--showguids]");
-                return;
-            }
+                throw new CommandRefusedException("Usage: find relationships <thingNameOrId> [--showguids]");
 
             var result = await _resolver.ResolveThingAsync(tok[0]);
             if (!result.IsSuccess)
-            {
-                _writer.WriteLine($"Error: {result.ErrorMessage}");
-                return;
-            }
+                throw new CommandRefusedException(result.ErrorMessage);
 
-            var thing = await _mycelium.GetThingAsync(result.Id);
-            if (thing == null)
-            {
-                _writer.WriteLine($"Thing {result.Id} not found");
-                return;
-            }
+            var thing = await _mycelium.GetThingAsync(result.Id)
+                ?? throw new CommandRefusedException($"Thing {result.Id} not found");
 
-            var thingName = thing.Value.TryGetProperty("Name", out var nameProp) ? nameProp.GetString() : "Unknown";
+            var thingName = thing.TryGetProperty("Name", out var nameProp) ? nameProp.GetString() : "Unknown";
             var thingIdStr = result.Id.ToString();
             var thingDisplay = _options.FormatIdentifier(thingName ?? "Unknown", result.Id);
 
@@ -193,13 +176,12 @@ namespace vos.Taproot
         private static string ResolveName(string id, Dictionary<string, string> nameMap) =>
             nameMap.TryGetValue(id.ToLowerInvariant(), out var name) ? name : id;
 
-        private void ShowUsage()
-        {
-            _writer.WriteLine("Usage: find thing <pattern> [--showguids]           - Find things by name pattern");
-            _writer.WriteLine("       find relationships <nameOrId> [--showguids]  - Find all relationships for a thing");
-            _writer.WriteLine();
-            _writer.WriteLine("Options:");
-            _writer.WriteLine("  --showguids, -g  Show GUIDs in addition to names");
-        }
+        private const string Usage = """
+            Usage: find thing <pattern> [--showguids]           - Find things by name pattern
+                   find relationships <nameOrId> [--showguids]  - Find all relationships for a thing
+
+            Options:
+              --showguids, -g  Show GUIDs in addition to names
+            """;
     }
 }

@@ -32,10 +32,7 @@ public class StateCommandHandler
     public async Task ExecuteAsync()
     {
         if (!CommandParser.TryParseSubcommand(_arg, out var subcommand, out var subArgs))
-        {
-            ShowHelp();
-            return;
-        }
+            throw new CommandRefusedException(Usage);
 
         await ExecuteSubcommandAsync(subcommand, subArgs);
     }
@@ -51,18 +48,14 @@ public class StateCommandHandler
     private async Task HandleGetAsync(string[] args)
     {
         if (args.Length < 1)
-        {
-            _writer.WriteLine("Usage: state get <thing>");
-            _writer.WriteLine("   or: state <thing>");
-            return;
-        }
+            throw new CommandRefusedException("""
+                Usage: state get <thing>
+                   or: state <thing>
+                """);
 
         var resolveResult = await _resolver.ResolveThingAsync(args[0]);
         if (!resolveResult.IsSuccess)
-        {
-            _writer.WriteLine(resolveResult.ErrorMessage);
-            return;
-        }
+            throw new CommandRefusedException(resolveResult.ErrorMessage);
 
         var result = await _client.GetStatesAsync(resolveResult.Id);
         CommandParser.WriteFormattedJson(_writer, result);
@@ -71,10 +64,7 @@ public class StateCommandHandler
     private async Task HandleRelationshipAsync(string[] args)
     {
         if (args.Length < 1 || !Guid.TryParse(args[0], out var relationshipId))
-        {
-            _writer.WriteLine("Usage: state relationship <id>");
-            return;
-        }
+            throw new CommandRefusedException("Usage: state relationship <id>");
 
         CommandParser.WriteFormattedJson(_writer, await _client.GetRelationshipStatesAsync(relationshipId));
     }
@@ -82,20 +72,15 @@ public class StateCommandHandler
     private async Task HandleHistoryAsync(string[] args)
     {
         if (args.Length < 1)
-        {
-            _writer.WriteLine("Usage: state history <thing> [start] [end]");
-            _writer.WriteLine("Each recorded change of state: when, what was entered and left, and why. A range keeps history only when it names a State Thing.");
-            return;
-        }
+            throw new CommandRefusedException("""
+                Usage: state history <thing> [start] [end]
+                Each recorded change of state: when, what was entered and left, and why. A range keeps history only when it names a State Thing.
+                """);
 
         var resolved = await _resolver.ResolveThingAsync(args[0]);
         if (!resolved.IsSuccess)
-        {
-            _writer.WriteLine(resolved.ErrorMessage);
-            return;
-        }
-        if (!TryParseWindow(args, 1, out var from, out var to))
-            return;
+            throw new CommandRefusedException(resolved.ErrorMessage);
+        var (from, to) = ParseWindow(args, 1);
 
         var answer = await _client.GetStateTransitionsAsync(resolved.Id, from, to);
         var thingName = answer.GetStringOrDefault("ThingName");
@@ -126,20 +111,15 @@ public class StateCommandHandler
     private async Task HandleOccurrencesAsync(string[] args)
     {
         if (args.Length < 2)
-        {
-            _writer.WriteLine("Usage: state occurrences <thing> <state-name> [start] [end]");
-            _writer.WriteLine("Each recorded spell the thing has spent in the state.");
-            return;
-        }
+            throw new CommandRefusedException("""
+                Usage: state occurrences <thing> <state-name> [start] [end]
+                Each recorded spell the thing has spent in the state.
+                """);
 
         var resolved = await _resolver.ResolveThingAsync(args[0]);
         if (!resolved.IsSuccess)
-        {
-            _writer.WriteLine(resolved.ErrorMessage);
-            return;
-        }
-        if (!TryParseWindow(args, 2, out var from, out var to))
-            return;
+            throw new CommandRefusedException(resolved.ErrorMessage);
+        var (from, to) = ParseWindow(args, 2);
 
         var stateName = args[1];
         var answer = await _client.GetStateOccurrencesAsync(resolved.Id, stateName, from, to);
@@ -149,10 +129,12 @@ public class StateCommandHandler
         var occurrences = Rows(answer, "Occurrences");
         if (occurrences.Count == 0)
         {
-            _writer.WriteLine(
-                Rows(coverage, "RangesKeepingNoHistory").Any(range => range.GetString() == stateName) ? $"'{stateName}' keeps no history on {thingName}."
-                : Rows(coverage, "RangesKeepingHistory").Any(range => range.GetString() == stateName) ? $"Never in '{stateName}' in the window."
-                : $"{thingName} has no range '{stateName}'.");
+            if (Rows(coverage, "RangesKeepingNoHistory").Any(range => range.GetString() == stateName))
+                _writer.WriteLine($"'{stateName}' keeps no history on {thingName}.");
+            else if (Rows(coverage, "RangesKeepingHistory").Any(range => range.GetString() == stateName))
+                _writer.WriteLine($"Never in '{stateName}' in the window.");
+            else
+                throw new CommandRefusedException($"{thingName} has no range '{stateName}'.");
             return;
         }
 
@@ -163,22 +145,18 @@ public class StateCommandHandler
         }
     }
 
-    private bool TryParseWindow(string[] args, int startIndex, out DateTime? from, out DateTime? to)
+    private static (DateTime? From, DateTime? To) ParseWindow(string[] args, int startIndex)
     {
-        from = null;
-        to = null;
+        DateTime? from = null;
+        DateTime? to = null;
         for (var index = startIndex; index < args.Length && index < startIndex + 2; index++)
         {
             if (!Timestamps.TryParse(args[index], out var parsed))
-            {
-                _writer.WriteLine($"Invalid timestamp: {args[index]}");
-                _writer.WriteLine(Timestamps.ExpectedForm);
-                return false;
-            }
+                throw new CommandRefusedException($"Invalid timestamp: {args[index]}{Environment.NewLine}{Timestamps.ExpectedForm}");
             if (index == startIndex) from = parsed;
             else to = parsed;
         }
-        return true;
+        return (from, to);
     }
 
     private void WriteWindow(JsonElement coverage, string heading) =>
@@ -198,15 +176,14 @@ public class StateCommandHandler
     private async Task HandleQueryAsync(string[] args)
     {
         if (args.Length < 1)
-        {
-            _writer.WriteLine("Usage: state query <state-name> [--type=<kind>] [--also-in=a,b] [--not-in=c] [--within=<thing>]");
-            _writer.WriteLine("                                [--limit=N] [--properties=a,b] [--include-archetypes] [--count]");
-            _writer.WriteLine();
-            _writer.WriteLine("Find the things currently in the specified state.");
-            _writer.WriteLine("The kinds those things are — the archetypes — are left out unless --include-archetypes asks for them.");
-            _writer.WriteLine("--count answers how many, and none of the things themselves.");
-            return;
-        }
+            throw new CommandRefusedException("""
+                Usage: state query <state-name> [--type=<kind>] [--also-in=a,b] [--not-in=c] [--within=<thing>]
+                                               [--limit=N] [--properties=a,b] [--include-archetypes] [--count]
+
+                Find the things currently in the specified state.
+                The kinds those things are — the archetypes — are left out unless --include-archetypes asks for them.
+                --count answers how many, and none of the things themselves.
+                """);
 
         var options = args.Skip(1).ToArray();
         StateListNarrowing? narrowing = null;
@@ -217,10 +194,7 @@ public class StateCommandHandler
             {
                 var resolved = await _resolver.ResolveThingAsync(container);
                 if (!resolved.IsSuccess)
-                {
-                    _writer.WriteLine($"Error: {resolved.ErrorMessage}");
-                    return;
-                }
+                    throw new CommandRefusedException(resolved.ErrorMessage);
                 within = resolved.Id;
             }
 
@@ -242,29 +216,28 @@ public class StateCommandHandler
             CommandParser.WriteFormattedJson(_writer, result);
     }
 
-    private void ShowHelp()
-    {
-        _writer.WriteLine("State query commands:");
-        _writer.WriteLine();
-        _writer.WriteLine("  state get <thing>");
-        _writer.WriteLine("  state <thing>");
-        _writer.WriteLine("    Get current states for a thing (evaluates all ranges).");
-        _writer.WriteLine();
-        _writer.WriteLine("  state relationship <id>");
-        _writer.WriteLine("    Get current states for a relationship (its own ranges).");
-        _writer.WriteLine();
-        _writer.WriteLine("  state history <thing> [start] [end]");
-        _writer.WriteLine("    Each recorded change of state: when, what was entered and left, and why. Names the ranges that keep no history.");
-        _writer.WriteLine();
-        _writer.WriteLine("  state occurrences <thing> <state-name> [start] [end]");
-        _writer.WriteLine("    Each recorded spell the thing has spent in the state.");
-        _writer.WriteLine();
-        _writer.WriteLine("  state query <state-name> [--type=<kind>] [--also-in=a,b] [--not-in=c] [--within=<thing>]");
-        _writer.WriteLine("                           [--limit=N] [--properties=a,b] [--include-archetypes] [--count]");
-        _writer.WriteLine("  state find <state-name>");
-        _writer.WriteLine("    Find the things currently in the specified state, narrowed as the options say.");
-        _writer.WriteLine("    The kinds those things are — the archetypes — are left out unless asked for; --count answers how many.");
-        _writer.WriteLine();
-        _writer.WriteLine("Note: <thing> can be a GUID or a unique name.");
-    }
+    private const string Usage = """
+        State query commands:
+
+          state get <thing>
+          state <thing>
+            Get current states for a thing (evaluates all ranges).
+
+          state relationship <id>
+            Get current states for a relationship (its own ranges).
+
+          state history <thing> [start] [end]
+            Each recorded change of state: when, what was entered and left, and why. Names the ranges that keep no history.
+
+          state occurrences <thing> <state-name> [start] [end]
+            Each recorded spell the thing has spent in the state.
+
+          state query <state-name> [--type=<kind>] [--also-in=a,b] [--not-in=c] [--within=<thing>]
+                                   [--limit=N] [--properties=a,b] [--include-archetypes] [--count]
+          state find <state-name>
+            Find the things currently in the specified state, narrowed as the options say.
+            The kinds those things are — the archetypes — are left out unless asked for; --count answers how many.
+
+        Note: <thing> can be a GUID or a unique name.
+        """;
 }

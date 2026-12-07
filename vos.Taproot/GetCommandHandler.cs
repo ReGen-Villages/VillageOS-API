@@ -14,10 +14,7 @@ namespace vos.Taproot
             var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
             if (tok.Length == 0)
-            {
-                ShowUsage();
-                return;
-            }
+                throw new CommandRefusedException(Usage);
 
             var cmd = tok[0];
             tok = tok.Skip(1).ToArray();
@@ -34,32 +31,23 @@ namespace vos.Taproot
                     break;
 
                 default:
-                    ShowUsage();
-                    break;
+                    throw new CommandRefusedException(Usage);
             }
         }
 
         private async Task GetThingAsync(string[] tok)
         {
             if (tok.Length == 0)
-            {
-                _writer.WriteLine("Usage: get thing <nameOrId> [--showguids]");
-                return;
-            }
+                throw new CommandRefusedException("Usage: get thing <nameOrId> [--showguids]");
 
             var read = await ThingReads.OneAsync(_mycelium, tok[0]);
             if (read.Refusal is { } refusal)
-            {
-                _writer.WriteLine($"Error: {refusal}");
-                return;
-            }
+                throw new CommandRefusedException(refusal);
 
             if (read.Thing is not { } thing)
             {
                 var thingName = await _resolver.ResolveNameAsync(read.Id);
-                var display = _options.FormatIdentifier(thingName, read.Id);
-                _writer.WriteLine($"Thing {display} not found");
-                return;
+                throw new CommandRefusedException($"Thing {_options.FormatIdentifier(thingName, read.Id)} not found");
             }
 
             var json = JsonSerializer.Serialize(thing, new JsonSerializerOptions { WriteIndented = true });
@@ -70,28 +58,20 @@ namespace vos.Taproot
         private async Task GetRelationshipAsync(string[] tok)
         {
             if (tok.Length == 0 || !Guid.TryParse(tok[0], out var id))
-            {
-                _writer.WriteLine("Usage: get relationship <id>");
-                return;
-            }
+                throw new CommandRefusedException("Usage: get relationship <id>");
 
-            var relationship = await _mycelium.GetRelationshipAsync(id);
-            if (relationship == null)
-            {
-                _writer.WriteLine($"Relationship {id} not found");
-                return;
-            }
+            var relationship = await _mycelium.GetRelationshipAsync(id)
+                ?? throw new CommandRefusedException($"Relationship {id} not found");
 
-            CommandParser.WriteFormattedJson(_writer, relationship.Value);
+            CommandParser.WriteFormattedJson(_writer, relationship);
         }
 
-        private void ShowUsage()
-        {
-            _writer.WriteLine("Usage: get thing <nameOrId> [--showguids]     - Get a thing by name or ID");
-            _writer.WriteLine("       get relationship <id>                  - Get a relationship by ID, with its properties");
-            _writer.WriteLine();
-            _writer.WriteLine("Options:");
-            _writer.WriteLine("  --showguids, -g  Show GUIDs in addition to names");
-        }
+        private const string Usage = """
+            Usage: get thing <nameOrId> [--showguids]     - Get a thing by name or ID
+                   get relationship <id>                  - Get a relationship by ID, with its properties
+
+            Options:
+              --showguids, -g  Show GUIDs in addition to names
+            """;
     }
 }

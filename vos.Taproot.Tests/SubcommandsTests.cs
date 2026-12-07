@@ -4,8 +4,9 @@ namespace vos.Taproot.Tests;
 
 public class SubcommandsTests
 {
+    private const string Usage = "Usage: list <word>";
+
     private readonly List<string> _ran = [];
-    private int _usageShown;
 
     private Task Run(string arg) => Subcommands.RunAsync(arg, new Dictionary<string, Func<string[], Task>>(StringComparer.OrdinalIgnoreCase)
     {
@@ -14,7 +15,7 @@ public class SubcommandsTests
             _ran.Add("list " + string.Join(",", args));
             return Task.CompletedTask;
         },
-    }, () => _usageShown++);
+    }, Usage);
 
     [Fact]
     public async Task A_named_subcommand_runs_with_the_words_after_it()
@@ -22,7 +23,6 @@ public class SubcommandsTests
         await Run("list one two");
 
         Assert.Equal(["list one,two"], _ran);
-        Assert.Equal(0, _usageShown);
     }
 
     [Fact]
@@ -37,11 +37,11 @@ public class SubcommandsTests
     [InlineData("")]
     [InlineData("   ")]
     [InlineData("unknown")]
-    public async Task No_subcommand_or_an_unknown_one_shows_usage_and_runs_nothing(string arg)
+    public async Task No_subcommand_or_an_unknown_one_is_refused_with_the_usage_and_runs_nothing(string arg)
     {
-        await Run(arg);
+        var refusal = await Assert.ThrowsAsync<CommandRefusedException>(() => Run(arg));
 
+        Assert.Equal(Usage, refusal.Message);
         Assert.Empty(_ran);
-        Assert.Equal(1, _usageShown);
     }
 }

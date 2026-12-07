@@ -24,14 +24,14 @@ public class RetypeCommandHandler
     public async Task ExecuteAsync()
     {
         var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (tok.Length < 2) { ShowUsage(); return; }
+        if (tok.Length < 2) throw new CommandRefusedException(Usage);
 
         var thing = await _resolver.ResolveThingAsync(tok[0]);
-        if (!thing.IsSuccess) { _writer.WriteLine($"Error: {thing.ErrorMessage}"); return; }
+        if (!thing.IsSuccess) throw new CommandRefusedException(thing.ErrorMessage);
         var isPred = await _resolver.ResolveThingAsync("is");
-        if (!isPred.IsSuccess) { _writer.WriteLine("Error: no 'is' predicate found in the model."); return; }
+        if (!isPred.IsSuccess) throw new CommandRefusedException("no 'is' predicate found in the model.");
         var newType = await _resolver.ResolveThingAsync(tok[^1]);
-        if (!newType.IsSuccess) { _writer.WriteLine($"Error: {newType.ErrorMessage}"); return; }
+        if (!newType.IsSuccess) throw new CommandRefusedException(newType.ErrorMessage);
 
         var (thingId, isId, newTypeId) = (thing.Id, isPred.Id, newType.Id);
 
@@ -49,13 +49,13 @@ public class RetypeCommandHandler
         if (tok.Length >= 3)
         {
             var oldType = await _resolver.ResolveThingAsync(tok[1]);
-            if (!oldType.IsSuccess) { _writer.WriteLine($"Error: {oldType.ErrorMessage}"); return; }
+            if (!oldType.IsSuccess) throw new CommandRefusedException(oldType.ErrorMessage);
             toRemove = typeEdges.Where(e => e.Target == oldType.Id).ToList();
         }
         else if (typeEdges.Count > 1)
         {
-            _writer.WriteLine($"Error: '{tok[0]}' has multiple types ({typeEdges.Count}); specify which to change: retype <thing> <old> <new>.");
-            return;
+            throw new CommandRefusedException(
+                $"'{tok[0]}' has multiple types ({typeEdges.Count}); specify which to change: retype <thing> <old> <new>.");
         }
         else
         {
@@ -67,10 +67,9 @@ public class RetypeCommandHandler
         _writer.WriteLine($"Retyped {tok[0]} as {tok[^1]} (replaced {toRemove.Count} type edge(s)).");
     }
 
-    private void ShowUsage()
-    {
-        _writer.WriteLine("Usage: retype <thing> <new-archetype>");
-        _writer.WriteLine("       retype <thing> <old-archetype> <new-archetype>   (when the Thing has multiple types)");
-        _writer.WriteLine("  Changes one is-edge to a different archetype; a Thing's other types are left intact.");
-    }
+    private const string Usage = """
+        Usage: retype <thing> <new-archetype>
+               retype <thing> <old-archetype> <new-archetype>   (when the Thing has multiple types)
+          Changes one is-edge to a different archetype; a Thing's other types are left intact.
+        """;
 }
