@@ -177,3 +177,29 @@ describe('a relate box before a run', () => {
     expect(validatePipeline([start, { ...relate({}), waitsAtMostMinutes: 30 }], [intoTheRelate])).toEqual([]);
   });
 });
+
+describe('the retry settings a node carries', () => {
+  const retrying = (retry: ValidationNode['retry']): ValidationNode => ({ id: 'fetch', label: 'Fetch', ports: [], retry });
+  const retryIssues = (retry: ValidationNode['retry']) =>
+    validatePipeline([retrying(retry)], []).filter((issue) => issue.kind === 'retry-out-of-range');
+
+  it.each([
+    ['no attempt', { attempts: 0 }],
+    ['part of an attempt', { attempts: 2.5 }],
+    ['a pause below nothing', { attempts: 3, pauseMinutes: -1 }],
+    ['a pause that shrinks', { attempts: 3, pauseGrowth: 0.5 }],
+    ['a spread below nothing', { attempts: 3, pauseSpread: -0.1 }],
+    ['no time to try in', { attempts: 3, tryingMinutes: 0 }],
+    ['text that is no number', { attempts: 3, pauseMinutes: Number.NaN }],
+  ])('reports %s, which the orchestrator refuses before anything runs', (_, retry) => {
+    expect(retryIssues(retry)).toEqual([expect.objectContaining({ nodeId: 'fetch', message: expect.stringContaining('Fetch') })]);
+  });
+
+  it('accepts the bounds themselves', () => {
+    expect(retryIssues({ attempts: 1, pauseMinutes: 0, pauseGrowth: 1, pauseSpread: 0, tryingMinutes: 0.5 })).toEqual([]);
+  });
+
+  it('judges no other number while the count is empty, because the orchestrator then reads none of them', () => {
+    expect(retryIssues({ pauseGrowth: 0.5 })).toEqual([]);
+  });
+});

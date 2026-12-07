@@ -1051,3 +1051,56 @@ describe('nodes the orchestrator runs', () => {
     expect(applyFragment).not.toHaveBeenCalled();
   });
 });
+
+function buildModelWithRetries(retry: Record<string, unknown>): PipelineModel {
+  const { T, R, port, things, relationships } = graphWithVocabulary();
+  T('svc', 'svc'); R('svc', 'is', 'arch-service');
+  port('svc.in', 'in', 'in', 'svc');
+  T('conn', 'conn', { Subdomain: 'fetch' }); R('conn', 'is', 'arch-connection'); R('conn', 'has', 'svc');
+  T('P', 'Fetch the forecast'); R('P', 'is', 'arch-pipeline');
+  T('FETCH', 'Fetch', retry); R('FETCH', 'is', 'arch-node'); R('FETCH', 'has', 'conn'); R('P', 'has', 'FETCH');
+  return new PipelineModel(...withRoles(things, relationships));
+}
+
+describe('the retry settings of a node that calls a service', () => {
+  const stated = { attempts: '4', pauseMinutes: '2', pauseGrowth: '1.5', pauseSpread: '0.25', tryingMinutes: '120' };
+
+  it('keeps each retry number through a load and a save, the count whole and the rest decimal', async () => {
+    const model = buildModelWithRetries(stated);
+    const loaded = loadPipeline('P', model)!;
+
+    await savePipeline(loaded.name, loaded.nodes, loaded.edges, model, 'P');
+
+    expect(loaded.nodes[0].retry).toEqual({ attempts: 4, pauseMinutes: 2, pauseGrowth: 1.5, pauseSpread: 0.25, tryingMinutes: 120 });
+    const frag: Frag = JSON.parse(applyFragment.mock.calls[0][0]);
+    expect(frag.Things.find((t) => t.Id === 'FETCH')!.Properties).toMatchObject({
+      attempts: { typeInfo: 'vos.Integer', value: 4 },
+      pauseMinutes: { typeInfo: 'vos.Double', value: 2 },
+      pauseGrowth: { typeInfo: 'vos.Double', value: 1.5 },
+      pauseSpread: { typeInfo: 'vos.Double', value: 0.25 },
+      tryingMinutes: { typeInfo: 'vos.Double', value: 120 },
+    });
+  });
+
+  it('writes a cleared retry number empty, so the orchestrator falls back to its default', async () => {
+    const model = buildModelWithRetries(stated);
+    const loaded = loadPipeline('P', model)!;
+    const cleared = loaded.nodes.map((n) => ({ ...n, retry: { ...n.retry, pauseGrowth: undefined } }));
+
+    await savePipeline(loaded.name, cleared, loaded.edges, model, 'P');
+
+    const frag: Frag = JSON.parse(applyFragment.mock.calls[0][0]);
+    expect(frag.Things.find((t) => t.Id === 'FETCH')!.Properties.pauseGrowth).toEqual({ typeInfo: 'vos.Double', value: null });
+  });
+
+  it('writes no retry number for a node that carries none', async () => {
+    const model = buildModelWithRetries({});
+    const loaded = loadPipeline('P', model)!;
+
+    await savePipeline(loaded.name, loaded.nodes, loaded.edges, model, 'P');
+
+    expect(loaded.nodes[0].retry).toBeUndefined();
+    const frag: Frag = JSON.parse(applyFragment.mock.calls[0][0]);
+    expect(Object.keys(frag.Things.find((t) => t.Id === 'FETCH')!.Properties).sort()).toEqual(['x', 'y']);
+  });
+});

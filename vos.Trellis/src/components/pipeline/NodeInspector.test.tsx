@@ -361,3 +361,51 @@ describe('a relate box in the inspector', () => {
     expect(onSetWait).toHaveBeenLastCalledWith('relate', { waitsAtMostMinutes: undefined });
   });
 });
+
+describe('the retry settings of a node that calls a service', () => {
+  const RETRY_LABELS = ['Attempts', 'Pause before the second attempt (minutes)', 'Pause grows by', 'Pause spread', 'Keeps trying for (minutes)'];
+
+  it('offers the count and greys out the other four while the count is empty, because the orchestrator reads none of them then', () => {
+    inspect('decide', decide());
+
+    expect(screen.getByLabelText('Attempts')).toBeEnabled();
+    for (const label of RETRY_LABELS.slice(1)) expect(screen.getByLabelText(label)).toBeDisabled();
+  });
+
+  it('sets each number, keeping the others, and empties one whose field is cleared', () => {
+    const onSetRetry = vi.fn();
+    inspect('decide', decide({ retry: { attempts: 3, pauseMinutes: 2 } }), { onSetRetry });
+
+    fireEvent.change(screen.getByLabelText('Pause grows by'), { target: { value: '1.5' } });
+    expect(onSetRetry).toHaveBeenLastCalledWith('decide', { attempts: 3, pauseMinutes: 2, pauseGrowth: 1.5 });
+    fireEvent.change(screen.getByLabelText('Pause before the second attempt (minutes)'), { target: { value: '' } });
+    expect(onSetRetry).toHaveBeenLastCalledWith('decide', { attempts: 3, pauseMinutes: undefined });
+  });
+
+  it('says which failures are tried again', () => {
+    inspect('decide', decide());
+
+    expect(screen.getByText(/never reached its service is tried again/)).toBeInTheDocument();
+  });
+
+  it('offers no retry settings on a node the orchestrator runs itself', () => {
+    inspect('wait', { label: 'Wait', kind: 'wait', ports: [] });
+
+    expect(screen.queryByLabelText('Attempts')).toBeNull();
+  });
+
+  it('lists each attempt of the chosen run, with how it ended and its error', () => {
+    const attempts = [
+      { number: 1, startedUtc: '2030-06-01T12:00:00Z', finishedUtc: '2030-06-01T12:00:03Z', status: 'failed', error: 'connection refused' },
+      { number: 2, startedUtc: '2030-06-01T12:01:00Z', finishedUtc: '2030-06-01T12:01:05Z', status: 'succeeded' },
+    ];
+    inspect('decide', decide({ retry: { attempts: 3 } }), { attempts });
+
+    const rows = within(screen.getByRole('list', { name: 'Attempts in this run' })).getAllByRole('listitem');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent('1');
+    expect(rows[0]).toHaveTextContent('failed');
+    expect(rows[0]).toHaveTextContent('connection refused');
+    expect(rows[1]).toHaveTextContent('succeeded');
+  });
+});
