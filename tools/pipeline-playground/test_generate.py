@@ -390,9 +390,13 @@ class CatalystVocabularyTests(unittest.TestCase):
         seed = {"Name": "Target",
                 "Things": [{"Id": "target-binds", "Name": "binds", "Properties": {}},
                            {"Id": G.role_id("runStopping"), "Name": "RunStopping", "Properties": {}},
-                           {"Id": "target-stops", "Name": "halts", "Properties": {}}],
+                           {"Id": "target-stops", "Name": "halts", "Properties": {}},
+                           {"Id": G.role_id("orchestrator"), "Name": "Orchestrator", "Properties": {}},
+                           {"Id": "target-runner", "Name": "runner", "IsArchetype": True, "Properties": {}}],
                 "Relationships": [{"Id": "target-binding", "Name": "", "Subject": G.role_id("runStopping"),
-                                   "Predicate": "target-binds", "Target": "target-stops", "Properties": {}}]}
+                                   "Predicate": "target-binds", "Target": "target-stops", "Properties": {}},
+                                  {"Id": "target-orchestrator-binding", "Name": "", "Subject": G.role_id("orchestrator"),
+                                   "Predicate": "target-binds", "Target": "target-runner", "Properties": {}}]}
         G.merge_into(self.kit, seed)
 
         self.assertEqual([t for t in seed["Things"] if t["Name"] == "stops connection"], [])

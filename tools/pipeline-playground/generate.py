@@ -691,6 +691,10 @@ def _roles_in(seed):
             if r.get("Predicate") in is_ids and r.get("Target") == ROLE_ARCHETYPE}
 
 
+class MergeRefused(ValueError):
+    pass
+
+
 def merge_into(kit, seed, found=None):
     """Merge the kit into a loaded seed in place, reusing the target's own vocabulary instead of duplicating
     it: a Thing playing a role is found through what the target's role Thing binds, so a model that renamed
@@ -717,6 +721,11 @@ def merge_into(kit, seed, found=None):
     for r in seed["Relationships"]:
         if r.get("Predicate") in binds_ids:
             bound_by_role.setdefault(r.get("Subject"), r.get("Target"))
+    if role_id(STOPPING_CONNECTION_ROLE) in bound_by_role and role_id(ORCHESTRATOR_ROLE) not in bound_by_role:
+        raise MergeRefused(
+            f"{seed.get('Name', 'the seed')} binds the {STOPPING_CONNECTION_ROLE} role but not the {ORCHESTRATOR_ROLE} "
+            f"role, so runs would go through the playground's orchestrator and stop requests through its own: "
+            f"bind both roles or neither")
     thing_ids = {t["Id"] for t in seed["Things"]}
     rel_keys = {(r.get("Subject"), r.get("Predicate"), r.get("Target")) for r in seed["Relationships"]}
 
@@ -851,7 +860,10 @@ def main():
             dt, dr = remove_from(kit, seed)
             print(f"Removed {dt} things, {dr} relationships from {seed.get('Name', args.into)}.")
         else:
-            dt, dr = merge_into(kit, seed)
+            try:
+                dt, dr = merge_into(kit, seed)
+            except MergeRefused as refused:
+                parser.error(str(refused))
             print(f"Merged into {seed.get('Name', args.into)}: +{dt} things, +{dr} relationships.")
         dump_seed(seed, args.into)
 

@@ -275,9 +275,13 @@ def main():
         print(f"Removed {things} things, {relationships} relationships from {seed.get('Name', args.into)}.")
     else:
         found = already_declared(seed, declared, args.subdomain)
-        for line in describe(seed, kit, declared, found):
+        lines = describe(seed, kit, declared, found)
+        try:
+            things, relationships = G.merge_into(kit, seed, found)
+        except G.MergeRefused as refused:
+            parser.error(str(refused))
+        for line in lines:
             print(line)
-        things, relationships = G.merge_into(kit, seed, found)
         print(f"Merged into {seed.get('Name', args.into)}: +{things} things, +{relationships} relationships.")
     G.dump_seed(seed, args.into)
 
