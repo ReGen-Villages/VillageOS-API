@@ -69,9 +69,11 @@ public sealed class PipelineExecutor
     // reaches the pipeline as the run param `subject` — the name the page gives a start node's port — as
     // one value carrying the Thing's id and name, so a wire narrows it to either by its from-path.
     // waitsForItsPlace: a run no place is free for is answered only once it has ended, rather than as soon as it is queued.
+    // recorded: given the run's refusal, or null, once the run is recorded, so a caller can wait for that and not for the sweep.
     public async Task<PipelineRunResult> RunAsync(
         Guid pipelineId, JsonElement runParams, CancellationToken cancellationToken, Guid? runId = null, RunSubject? subject = null,
-        Guid? requestId = null, Guid? startedBy = null, bool rehearsal = false, Guid? callRecordId = null, bool waitsForItsPlace = false)
+        Guid? requestId = null, Guid? startedBy = null, bool rehearsal = false, Guid? callRecordId = null, bool waitsForItsPlace = false,
+        TaskCompletionSource<string?>? recorded = null)
     {
         var rid = runId ?? Guid.NewGuid();
         if (!await _beginnings.UntilSettledAsync(cancellationToken)) return PipelineRunResult.Failed(rid, pipelineId, Stopping);
@@ -99,6 +101,7 @@ public sealed class PipelineExecutor
                 Report(rid, callRecordId, RunStatus.Failed, refusal ?? error.Message);
                 return PipelineRunResult.Failed(rid, pipelineId, refusal ?? error.Message);
             }
+            recorded?.TrySetResult(refusal);
             Report(rid, callRecordId, dag is null ? RunStatus.Refused : RunStatus.Running, refusal);
             if (dag is null) return PipelineRunResult.Failed(rid, pipelineId, refusal!);
             if (queueNumber is null) return await SweepAsync(rid, dag, runParams, new Progress(_clock), rehearsal, callRecordId, cancellationToken);
@@ -1348,30 +1351,44 @@ public sealed class PipelineExecutor
         }
     }
 
-    // The next run is recorded and swept on its own, as a run a state entry starts is, so this run carries on without
-    // waiting for it. The subject carries over; what reached the node is the new run's parameters.
-    private NodeRunResult StartFollowOn(
+    // The next run is swept on its own, as a run a state entry starts is, so this run waits only until the next is
+    // recorded. The subject carries over; what reached the node is the new run's parameters.
+    private async Task<NodeRunResult> StartFollowOnAsync(
         PipelineDag dag, DagNode node, Starting starting, Guid runId,
-        IReadOnlyDictionary<DagWire, WireDelivery> deliveries, JsonElement runParams)
+        IReadOnlyDictionary<DagWire, WireDelivery> deliveries, JsonElement runParams, CancellationToken cancellationToken)
     {
+        NodeRunResult NotStarted(string why) => Failure(node, $"'{starting.PipelineName}' could not be started from '{node.Name}': {why}");
+
         Dictionary<string, JsonElement> reached;
+        var nextRunId = Guid.NewGuid();
+        string? refusal;
         try
         {
             reached = AssembleInputs(dag, node, deliveries, runParams);
+            var parameters = JsonSerializer.SerializeToElement(reached);
+            var subject = SubjectCarriedBy(runParams);
+            var recorded = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    var ended = await RunAsync(starting.PipelineId, parameters, CancellationToken.None, nextRunId, subject, startedBy: runId, recorded: recorded);
+                    recorded.TrySetResult(ended.Error);
+                }
+                catch (Exception ex)
+                {
+                    recorded.TrySetException(ex);
+                    _logger.LogError(ex, "Run {NextRunId} of '{Pipeline}', started from run {RunId}, failed to run", nextRunId, starting.PipelineName, runId);
+                }
+            });
+            refusal = await recorded.Task.WaitAsync(cancellationToken);
         }
         catch (Exception ex)
         {
-            return Failure(node, $"'{starting.PipelineName}' could not be started from '{node.Name}': {ex.Message}");
+            return NotStarted(ex.Message);
         }
+        if (refusal is not null) return NotStarted(refusal);
 
-        var parameters = JsonSerializer.SerializeToElement(reached);
-        var subject = SubjectCarriedBy(runParams);
-        var nextRunId = Guid.NewGuid();
-        _ = Task.Run(async () =>
-        {
-            try { await RunAsync(starting.PipelineId, parameters, CancellationToken.None, nextRunId, subject, startedBy: runId); }
-            catch (Exception ex) { _logger.LogError(ex, "Run {NextRunId} of '{Pipeline}', started from run {RunId}, failed to run", nextRunId, starting.PipelineName, runId); }
-        });
         reached[ModelNames.StartedRun] = JsonSerializer.SerializeToElement(nextRunId.ToString());
         return new NodeRunResult(node.NodeId, node.Name, RunStatus.Succeeded, reached, null);
     }
@@ -1419,7 +1436,7 @@ public sealed class PipelineExecutor
                 _ when rehearsal => Rehearse(dag, node, deliveries, runParams),
                 { Kind: DagNodeKind.Stop } => await StopThingsAsync(dag, node, runId, deliveries, runParams, cancellationToken),
                 { Tells: { } telling } => await TellAsync(dag, node, telling, runId, deliveries, runParams, cancellationToken),
-                _ => StartFollowOn(dag, node, node.Starts!, runId, deliveries, runParams),
+                _ => await StartFollowOnAsync(dag, node, node.Starts!, runId, deliveries, runParams, cancellationToken),
             };
 
         Dictionary<string, JsonElement> inputs;
