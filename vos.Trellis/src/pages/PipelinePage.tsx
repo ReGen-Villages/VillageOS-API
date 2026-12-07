@@ -213,6 +213,8 @@ export function PipelinePage() {
               waitChoices={waitChoices}
               onSetWait={drawing.setWait}
               relateChoices={relateChoices}
+              onSetRetry={drawing.setRetry}
+              attempts={run.runId ? model.attemptsOf(run.runId, thingIdByCanvasId[selectedNode.id] ?? selectedNode.id) : undefined}
               outsideEditorLinksOf={(thingId) => outsideEditorLinks(thingId, model, i18n.language)}
               onClose={selection.closeNodeInspector}
             />

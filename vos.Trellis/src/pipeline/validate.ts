@@ -1,4 +1,5 @@
 import { wireEnds, type EndKind, type NodeKind, type PortInformation } from './model';
+import { retryIsOutOfRange, type RetrySettings } from './retry';
 import i18n from '../i18n';
 
 // Says why a pipeline will not run before Run is pressed, rather than a service call failing with no word; it
@@ -14,6 +15,7 @@ export interface ValidationNode {
   standsFor?: { name: string; kind: EndKind; mayStart: boolean; mayEnd: boolean };
   waitsFor?: string;
   waitsAtMostMinutes?: number;
+  retry?: RetrySettings;
   /** Absent until a relate box stands for something. */
   relates?: { refusal?: string };
 }
@@ -29,7 +31,7 @@ type ValidationIssue =
   | { kind: 'unbound-required-input'; nodeId: string; port: string; message: string }
   | {
       kind: 'wait-without-state' | 'wait-without-thing' | 'wait-limit-not-whole-minutes'
-        | 'relate-without-predicate' | 'relate-refused' | 'relate-without-thing';
+        | 'relate-without-predicate' | 'relate-refused' | 'relate-without-thing' | 'retry-out-of-range';
       nodeId: string;
       message: string;
     }
@@ -141,6 +143,10 @@ export function validatePipeline(nodes: ValidationNode[], edges: ValidationEdge[
         message: i18n.t('pipeline.waitLimitNotWholeMinutes', { node: n.label, minutes: limit }),
       });
   }
+
+  for (const n of nodes)
+    if (retryIsOutOfRange(n.retry))
+      issues.push({ kind: 'retry-out-of-range', nodeId: n.id, message: i18n.t('pipeline.retryOutOfRange', { node: n.label }) });
 
   return issues;
 }

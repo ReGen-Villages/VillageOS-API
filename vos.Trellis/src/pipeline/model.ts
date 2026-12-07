@@ -32,6 +32,7 @@ export const ROLE = {
   PipelineRun: 'b682b68f-0101-5ab4-a7a9-13c3e43df873',
   // The orchestrator's record of one node's progress in a run, which the run holds along `has`.
   NodeRun: 'ca731d14-5acb-5236-b0da-fe8b0836d0d7',
+  Attempt: 'd3014b77-c8f2-51d8-bb74-098c26296944',
   Range: 'c081de17-c325-55b7-99ca-16fb835ae545',
   // A system outside the platform that sends it messages or is sent them, and a kind of message crossing
   // that boundary.
@@ -189,6 +190,14 @@ export interface RunInformation {
   startedUtc: string;
   /** The request-log entry the run started from, where a request started it. */
   requestId?: string;
+}
+
+export interface AttemptInformation {
+  number: number;
+  startedUtc: string;
+  finishedUtc: string;
+  status: string;
+  error?: string;
 }
 
 export interface RunARestartStopped {
@@ -763,6 +772,38 @@ export class PipelineModel implements OutsideEditors {
       out[nodeId] = entry;
     }
     return out;
+  }
+
+  nodeRunErrors(runId: string): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const nodeRun of this.wholeNodeRuns(runId)) {
+      const { nodeId, error } = this.stated(nodeRun.Id);
+      if (typeof nodeId === 'string' && nodeId && typeof error === 'string' && error) out[nodeId] = error;
+    }
+    return out;
+  }
+
+  attemptsOf(runId: string, nodeId: string): AttemptInformation[] {
+    const nodeRun = this.wholeNodeRuns(runId).find((held) => this.stated(held.Id).nodeId === nodeId);
+    if (!nodeRun) return [];
+    return this.outgoing(nodeRun.Id, 'has')
+      .filter((held) => this.isOf(held.Id, ROLE.Attempt))
+      .map((attempt) => {
+        const stated = this.stated(attempt.Id);
+        const error = typeof stated.error === 'string' && stated.error ? { error: stated.error } : {};
+        return {
+          number: Number(stated.number),
+          startedUtc: String(stated.startedUtc ?? ''),
+          finishedUtc: String(stated.finishedUtc ?? ''),
+          status: String(stated.status ?? ''),
+          ...error,
+        };
+      })
+      .sort((a, b) => a.number - b.number);
+  }
+
+  private wholeNodeRuns(runId: string): VosThing[] {
+    return this.outgoing(runId, 'has').filter((held) => this.stated(held.Id).index === undefined);
   }
 
   runStatus(runId: string): string | undefined {

@@ -5,6 +5,7 @@ import {
   NODE_KIND_ROLE, PipelineModel, ROLE, WIRE_TEXT_FIELDS, portsAreTheKinds, wireTextFrom,
   type ChoiceInformation, type NodeKind, type PortInformation, type WireTextField,
 } from './model';
+import { RETRY_FIELDS, retrySettingsOf, type RetrySettings } from './retry';
 import type { VosTypeName } from '../utils/constants';
 import i18n from '../i18n';
 
@@ -42,6 +43,8 @@ export interface EditorNode {
   waitsFor?: string;
   follows?: string;
   waitsAtMostMinutes?: number;
+  /** Only a node that calls a service is retried. */
+  retry?: RetrySettings;
 }
 
 export interface EditorEdge {
@@ -227,6 +230,13 @@ function pipelineFragment(
       if (n.waitsAtMostMinutes !== undefined) props.waitsAtMostMinutes = env(INTEGER, n.waitsAtMostMinutes);
       else if (model.stated(thingId).waitsAtMostMinutes !== undefined) props.waitsAtMostMinutes = env(INTEGER, null);
     }
+    if (!n.kind)
+      for (const field of RETRY_FIELDS) {
+        const type = field === 'attempts' ? INTEGER : DOUBLE;
+        const value = n.retry?.[field];
+        if (value !== undefined) props[field] = env(type, value);
+        else if (model.stated(thingId)[field] !== undefined) props[field] = env(type, null);
+      }
     // Each kind's archetype is itself a pipeline node archetype, so a node of a kind is typed by its kind alone.
     const archetype = n.kind ? roles.kindArchetype(n.kind)! : nodeArchetype;
     addHeldThing(fragment, roles, pipelineId, { Id: thingId, Name: n.label, Properties: props }, archetype);
@@ -437,9 +447,11 @@ export function loadPipeline(pipelineId: string, model: PipelineModel): LoadedPi
 
     const conn = model.outgoing(t.Id, 'has').find((c) => model.isOf(c.Id, ROLE.Connection));
     const ports = conn ? connectionsById.get(conn.Id)?.ports ?? [] : [];
+    const retry = retrySettingsOf(stated);
     return {
       ...base, connectionId: conn?.Id ?? '', ports,
       choices: model.choicesOf(t.Id), chosen: model.chosenForEachInPort(t.Id, ports),
+      ...(retry ? { retry } : {}),
     };
   });
 

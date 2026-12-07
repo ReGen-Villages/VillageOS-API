@@ -7,6 +7,8 @@ import { stopRun } from '../pipeline/stop';
 import { pipelineApi } from '../api/pipelineApi';
 import type { PipelineNodeData } from '../components/pipeline/PipelineNodeView';
 
+const NO_RUN_PAINTED = { status: undefined, progress: undefined, error: undefined, attemptsMade: undefined };
+
 interface PipelineRunInputs {
   model: PipelineModel;
   savedId: string | null;
@@ -36,7 +38,7 @@ export function usePipelineRun({ model, savedId, nodes, setNodes, thingIdByCanva
   const chosenRunRequest = runs.find((r) => r.runId === runId)?.requestId;
 
   const clearStatuses = useCallback(() => {
-    setNodes((ns) => ns.map((n) => ({ ...n, data: { ...n.data, status: undefined, progress: undefined } })));
+    setNodes((ns) => ns.map((n) => ({ ...n, data: { ...n.data, ...NO_RUN_PAINTED } })));
   }, [setNodes]);
 
   const onSelectRun = useCallback((id: string) => {
@@ -53,7 +55,7 @@ export function usePipelineRun({ model, savedId, nodes, setNodes, thingIdByCanva
   const onRun = useCallback(async () => {
     if (!savedId) return;
     setError(null);
-    setNodes((ns) => ns.map((n) => ({ ...n, data: { ...n.data, status: undefined, progress: undefined } })));
+    clearStatuses();
     try {
       // Started without waiting: the run's identifier comes back at once, and the effect below lights up the
       // nodes as the run goes. A parameter that reads as JSON is passed as that value, so a list such as
@@ -64,7 +66,7 @@ export function usePipelineRun({ model, savedId, nodes, setNodes, thingIdByCanva
     } catch (e) {
       setError(e instanceof Error ? e.message : t('pipeline.runFailed'));
     }
-  }, [savedId, setNodes, parameterKeys, runParameterValues, setError, t]);
+  }, [savedId, clearStatuses, parameterKeys, runParameterValues, setError, t]);
 
   const onCancel = useCallback(async () => {
     if (!runId) return;
@@ -83,13 +85,20 @@ export function usePipelineRun({ model, savedId, nodes, setNodes, thingIdByCanva
     const statuses = model.nodeRunStatuses(runId);
     const progress = model.nodeRunProgress(runId);
     if (Object.keys(statuses).length === 0 && Object.keys(progress).length === 0) return;
+    const errors = model.nodeRunErrors(runId);
     setNodes((ns) => ns.map((n) => {
       const thingId = thingIdByCanvasId[n.id] ?? n.id;
       const status = statuses[thingId];
       const prog = progress[thingId];
       if (status === undefined && prog === undefined) return n;
       const d = n.data as unknown as PipelineNodeData;
-      return { ...n, data: { ...n.data, status: status ?? d.status, progress: prog } };
+      return {
+        ...n,
+        data: {
+          ...n.data, status: status ?? d.status, progress: prog, error: errors[thingId],
+          attemptsMade: model.attemptsOf(runId, thingId).length,
+        },
+      };
     }));
   }, [runId, model, thingIdByCanvasId, setNodes]);
 

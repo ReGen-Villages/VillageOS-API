@@ -23,7 +23,7 @@ function inspect(nodeId: string, data: PipelineNodeData, handlers: Partial<Param
     offeredByPort={{}} widerList={[nearest, cheapest, site]} onWiden={vi.fn()} nameOf={(id) => names.get(id) ?? id}
     standsForOptions={[]} onSetStandsFor={vi.fn()}
     onSetPorts={vi.fn()} onSetBinding={vi.fn()} onSetChosen={vi.fn()} onSetChoices={vi.fn()} onSetRule={vi.fn()}
-    waitChoices={NO_WAIT_CHOICES} onSetWait={vi.fn()} relateChoices={NO_RELATE_CHOICES} outsideEditorLinksOf={() => []}
+    waitChoices={NO_WAIT_CHOICES} onSetWait={vi.fn()} relateChoices={NO_RELATE_CHOICES} onSetRetry={vi.fn()} outsideEditorLinksOf={() => []}
     onClose={vi.fn()} {...handlers} />);
 }
 
@@ -232,7 +232,7 @@ describe('NodeInspector', () => {
     const { unmount } = render(<NodeInspector nodeId="decide" data={decide({ choices })} wiredInputs={new Set()}
       offeredByPort={offering.offeredByPort} widerList={[nearest, cheapest, site]} onWiden={onWiden} nameOf={(id) => names.get(id) ?? id}
       standsForOptions={[]} onSetStandsFor={vi.fn()} onSetPorts={vi.fn()} onSetBinding={vi.fn()} onSetChosen={vi.fn()} onSetChoices={vi.fn()} onSetRule={vi.fn()}
-      waitChoices={NO_WAIT_CHOICES} onSetWait={vi.fn()} relateChoices={NO_RELATE_CHOICES} outsideEditorLinksOf={() => []} onClose={vi.fn()} />);
+      waitChoices={NO_WAIT_CHOICES} onSetWait={vi.fn()} relateChoices={NO_RELATE_CHOICES} onSetRetry={vi.fn()} outsideEditorLinksOf={() => []} onClose={vi.fn()} />);
     expect(onWiden).toHaveBeenLastCalledWith(false);
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
 
@@ -363,7 +363,7 @@ describe('a relate box in the inspector', () => {
 });
 
 describe('the retry settings of a node that calls a service', () => {
-  const RETRY_LABELS = ['Attempts', 'Pause before the second attempt (minutes)', 'Pause grows by', 'Pause spread', 'Keeps trying for (minutes)'];
+  const RETRY_LABELS = ['Attempts', 'Pause before the second attempt (minutes)', 'Pause grows by', 'Random share added to the pause', 'Keeps trying for (minutes)'];
 
   it('offers the count and greys out the other four while the count is empty, because the orchestrator reads none of them then', () => {
     inspect('decide', decide());

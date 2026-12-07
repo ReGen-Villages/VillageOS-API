@@ -2,6 +2,7 @@ import { Handle, Position, type NodeProps } from '@xyflow/react';
 import clsx from 'clsx';
 import { useTranslation } from 'react-i18next';
 import type { ChoiceInformation, EndInformation, EndKind, NodeKind, NodeRunProgress, PortInformation } from '../../pipeline/model';
+import type { RetrySettings } from '../../pipeline/retry';
 
 export interface PipelineNodeData {
   label: string;
@@ -27,18 +28,30 @@ export interface PipelineNodeData {
   waitsAtMostMinutes?: number;
   waitsForName?: string;
   relating?: string;
+  retry?: RetrySettings;
+  /** The sentence the orchestrator wrote on the node run of the chosen run. */
+  error?: string;
+  attemptsMade?: number;
   [key: string]: unknown;
 }
 
 const STATUS_RING: Record<string, string> = {
   running: 'ring-2 ring-blue-400 animate-pulse',
+  trying: 'ring-2 ring-violet-400 animate-pulse',
   waiting: 'ring-2 ring-amber-400',
   succeeded: 'ring-2 ring-green-500',
+  rehearsed: 'ring-2 ring-teal-500',
   failed: 'ring-2 ring-red-500',
+  interrupted: 'ring-2 ring-red-400 ring-offset-1',
+  refused: 'ring-2 ring-rose-600',
+  cannotRehearse: 'ring-2 ring-rose-400 ring-offset-1',
   skipped: 'ring-2 ring-zinc-400 opacity-60',
+  notTaken: 'ring-2 ring-zinc-300 opacity-50',
   cancelled: 'ring-2 ring-amber-500 opacity-60',
   partial: 'ring-2 ring-orange-400',
 };
+
+const SHOWS_ITS_ERROR = new Set(['refused', 'cannotRehearse']);
 
 const END_KIND_LABEL_KEY = {
   messageKind: 'pipeline.endKind.messageKind',
@@ -132,6 +145,14 @@ export function PipelineNodeView({ data }: NodeProps) {
           ))}
         </div>
       </div>
+      {d.status === 'trying' && d.attemptsMade !== undefined && d.retry?.attempts !== undefined && (
+        <p className="px-3 pb-1 text-[11px] text-violet-600 dark:text-violet-300">
+          {t('pipeline.attemptsMade', { made: d.attemptsMade, allowed: d.retry.attempts })}
+        </p>
+      )}
+      {d.status && SHOWS_ITS_ERROR.has(d.status) && d.error && (
+        <p className="px-3 pb-2 text-[11px] leading-snug text-rose-600 dark:text-rose-300 break-words">{d.error}</p>
+      )}
       {d.note && (
         <p className="px-3 pb-2 text-[10px] leading-snug text-zinc-400 break-words">{d.note}</p>
       )}
