@@ -194,4 +194,17 @@ describe('a widget holding a value binding, read out for a reader with no screen
 
     expect(await readWidget(widget, holdingAShape)).toMatchObject({ type: 'kpi', worded: '—', value: shoreline, origin: [] });
   });
+
+  it('reads a figure whose history question the platform refuses as holding nothing, and does not fail', async () => {
+    const refused: ResolveContext = {
+      ...holdingAShape,
+      reads: { reduce: () => Promise.reject(new Error('429: the request budget is spent')) } as unknown as ModelReads,
+    };
+    const widget: Widget = {
+      type: 'kpi', title: 'Daily high',
+      value: { kind: 'history', property: 'temperatureCelsius', windowSeconds: 86400, steps: [{ fold: 'day', function: 'Max' }] },
+    };
+
+    expect(await readWidget(widget, refused)).toMatchObject({ type: 'kpi', title: 'Daily high', value: null });
+  });
 });

@@ -121,7 +121,8 @@ export const WIDGET_SCHEMAS: Record<Widget['type'], FieldSpecification[]> = {
     choice('sortDirection', SORT_DIRECTIONS), number('visibleRows'), boolean('searchable'), strings('searchKeys', 'rowKey'), boolean('rowDetail'),
   ],
   listDetail: [
-    title, hint, binding('rows', 'rows'), group('label', [text('key', 'rowKey', true)]), group('badge', [text('key', 'rowKey', true)]),
+    title, hint, binding('rows', 'rows'), group('label', [text('key', 'rowKey', true), text('wordingKey', 'rowKey', true)]),
+    group('badge', [text('key', 'rowKey', true)]),
     { key: 'detail', kind: 'columns' },
   ],
   gantt: [title, hint, binding('rows', 'rows'), strings('ticks'), number('now')],
@@ -136,8 +137,8 @@ export const WIDGET_SCHEMAS: Record<Widget['type'], FieldSpecification[]> = {
   rangeBar: [title, hint, group('months', rangeSeries), group('annual', rangeSeries), list('bands', rangeBand), format, unit, floor, ceiling],
   boxPlot: [title, hint, group('months', boxSeries), group('annual', boxSeries), list('bands', rangeBand), format, unit, floor, ceiling],
   depthProfile: [
-    title, hint, binding('rows', 'rows'), text('labelKey', 'rowKey', true), text('orderKey', 'rowKey', true),
-    list('parts', [text('label'), text('key', 'rowKey', true), text('colour', undefined, true)]), format, unit, floor, ceiling,
+    title, hint, binding('rows', 'rows'), text('labelKey', 'rowKey', true), text('wordingKey', 'rowKey', true),
+    text('orderKey', 'rowKey', true), list('parts', [text('label'), text('key', 'rowKey', true), text('colour', undefined, true)]), format, unit, floor, ceiling,
   ],
   polarShares: [
     title, hint, binding('counts', 'series'), binding('cells', 'rows'), text('bearingKey', 'rowKey', true),
@@ -240,7 +241,9 @@ export function kindsForShape(shape: BindingShape): Binding['kind'][] {
 }
 
 /** The column fields a table's columns and a funnel's drill columns are edited with. */
-export const COLUMN_FIELDS: FieldSpecification[] = [text('key', 'rowKey', true), text('label'), boolean('numeric'), format, choice('render', RENDERS)];
+export const COLUMN_FIELDS: FieldSpecification[] = [
+  text('key', 'rowKey', true), text('label'), boolean('numeric'), format, choice('render', RENDERS), text('wordingKey', 'rowKey', true),
+];
 
 /** Every key a schema names, at every depth, so the words for each can be held to exist. */
 function keysAtEveryDepth(schemas: FieldSpecification[][]): string[] {

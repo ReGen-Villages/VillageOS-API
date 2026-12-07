@@ -507,6 +507,9 @@ export const it: PartialResources = {
     backToTopics: 'Torna agli argomenti',
     waiting: 'In attesa dei dati…',
     failed: 'Lettura non riuscita. Premi per richiedere di nuovo.',
+    askAgain: 'Premi per richiedere di nuovo.',
+    waitingFor: 'In attesa di {{sources}}…',
+    credit: 'Dati: {{credits}}',
   },
   map: {
     baseLayer: "Livello base",
@@ -1760,6 +1763,7 @@ export const it: PartialResources = {
     noAddress: '—',
     version: 'Versione:',
     editions: { lite: 'Lite', pro: 'Pro' },
+    data: { discoveryRunning: 'La scoperta è ancora in corso. I valori compaiono qui man mano che arrivano.' },
     location: {
       none: '—',
       findSentence: 'Cerca l’indirizzo del tuo terreno, o scrivi le sue coordinate, per trovarlo sulla mappa.',

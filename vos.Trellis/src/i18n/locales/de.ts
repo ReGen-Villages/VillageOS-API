@@ -507,6 +507,9 @@ export const de: PartialResources = {
     backToTopics: 'Zurück zu den Themen',
     waiting: 'Die Werte werden noch geladen…',
     failed: 'Konnte nicht gelesen werden. Zum erneuten Abrufen drücken.',
+    askAgain: 'Zum erneuten Abrufen drücken.',
+    waitingFor: 'Warten auf {{sources}}…',
+    credit: 'Daten: {{credits}}',
   },
   map: {
     baseLayer: "Basiskarte",
@@ -1760,6 +1763,7 @@ export const de: PartialResources = {
     noAddress: '—',
     version: 'Version:',
     editions: { lite: 'Lite', pro: 'Pro' },
+    data: { discoveryRunning: 'Der Abruf läuft noch. Werte erscheinen hier, sobald sie eintreffen.' },
     location: {
       none: '—',
       findSentence: 'Suchen Sie die Adresse Ihres Standorts oder geben Sie seine Koordinaten ein, um ihn auf der Karte zu finden.',

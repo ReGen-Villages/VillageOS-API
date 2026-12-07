@@ -507,6 +507,9 @@ export const nl: PartialResources = {
     backToTopics: 'Terug naar de onderwerpen',
     waiting: 'Wacht op de cijfers…',
     failed: 'Kon niet worden gelezen. Druk om opnieuw te vragen.',
+    askAgain: 'Druk om opnieuw te vragen.',
+    waitingFor: 'Wachten op {{sources}}…',
+    credit: 'Gegevens: {{credits}}',
   },
   map: {
     baseLayer: "Ondergrond",
@@ -1760,6 +1763,7 @@ export const nl: PartialResources = {
     noAddress: '—',
     version: 'Versie:',
     editions: { lite: 'Lite', pro: 'Pro' },
+    data: { discoveryRunning: 'De ontdekking loopt nog. Waarden verschijnen hier zodra ze binnenkomen.' },
     location: {
       none: '—',
       findSentence: 'Zoek het adres van uw terrein, of typ de coördinaten, om het op de kaart te vinden.',

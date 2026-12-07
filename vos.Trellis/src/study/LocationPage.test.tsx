@@ -342,6 +342,58 @@ describe('importing a parcel file', () => {
     expect(sitesShown.at(-1)).toMatchObject({ parcelName: 'North field', borderSource: 'imported' });
   });
 
+  const searchBox = () => screen.getByRole<HTMLInputElement>('searchbox', { name: 'Address or coordinates' });
+  const fileRead = () =>
+    vi.mocked(intakeApi.readFile).mockResolvedValue({
+      largestArea: { name: 'North field', boundary: BORDER, hectares: 10.14 },
+      ticket: 'ticket-2',
+    });
+
+  it('fills the empty search box with the border’s centre, as the Coordinates fact shows it', async () => {
+    fileRead();
+    await opened();
+
+    choose();
+
+    const coordinates = (await screen.findByRole('definition', { name: 'Coordinates' })).textContent;
+    expect(coordinates).toMatch(/^25\.\d{5}°N, 55\.\d{5}°E$/);
+    expect(searchBox().value).toBe(coordinates);
+  });
+
+  it('keeps the address a search found in the search box', async () => {
+    fileRead();
+    vi.mocked(intakeApi.searchPlaces).mockResolvedValue({
+      places: [{ name: 'Al Awir 2, Dubai', latitude: 25.15, longitude: 55.55 }],
+      ticket: 'ticket-2',
+    });
+    await opened();
+    fireEvent.change(searchBox(), { target: { value: 'Al Awir' } });
+    press('Find');
+    await screen.findByRole('definition', { name: 'Address' });
+
+    choose();
+
+    await screen.findByRole('definition', { name: 'Site area' });
+    expect(searchBox().value).toBe('Al Awir 2, Dubai');
+    expect(fact('Address')).toHaveTextContent('Al Awir 2, Dubai');
+  });
+
+  it('asks no search and keeps the border when Find is pressed on the coordinates it filled in', async () => {
+    fileRead();
+    await opened();
+    choose();
+    await screen.findByRole('definition', { name: 'Site area' });
+    expect(searchBox().value).not.toBe('');
+    const shownBefore = sitesShown.length;
+
+    press('Find');
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+    expect(intakeApi.searchPlaces).not.toHaveBeenCalled();
+    expect(sitesShown).toHaveLength(shownBefore);
+    expect(fact('Site area')).toHaveTextContent('10.1 ha (from file)');
+  });
+
   it('says so when the file holds no polygon, and when the intake refuses it', async () => {
     vi.mocked(intakeApi.readFile)
       .mockResolvedValueOnce({ largestArea: null, ticket: 'ticket-2' })

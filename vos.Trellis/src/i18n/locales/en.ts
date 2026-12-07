@@ -506,6 +506,9 @@ export const en = {
     backToTopics: 'Back to the topics',
     waiting: 'Waiting for its figures…',
     failed: 'Could not be read. Press to ask again.',
+    askAgain: 'Press to ask again.',
+    waitingFor: 'Waiting for {{sources}}…',
+    credit: 'Data: {{credits}}',
   },
   map: {
     baseLayer: "Base layer",
@@ -1759,6 +1762,7 @@ export const en = {
     noAddress: '—',
     version: 'Version:',
     editions: { lite: 'Lite', pro: 'Pro' },
+    data: { discoveryRunning: 'Discovery is still running. Values appear here as they arrive.' },
     location: {
       none: '—',
       findSentence: "Search for your site's address, or type its coordinates, to locate it on the map.",

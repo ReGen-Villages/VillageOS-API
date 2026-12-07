@@ -553,6 +553,9 @@ export const ar: WithArabicPluralForms<Resources> = {
     backToTopics: "العودة إلى المواضيع",
     waiting: "في انتظار الأرقام…",
     failed: "تعذّرت القراءة. اضغط للطلب مجددًا.",
+    askAgain: "اضغط للطلب مجددًا.",
+    waitingFor: "بانتظار {{sources}}…",
+    credit: "البيانات: {{credits}}",
   },
   map: {
     baseLayer: "طبقة الأساس",
@@ -1874,6 +1877,7 @@ export const ar: WithArabicPluralForms<Resources> = {
     noAddress: '—',
     version: 'الإصدار:',
     editions: { lite: 'Lite', pro: 'Pro' },
+    data: { discoveryRunning: 'الاستكشاف ما زال جارياً. تظهر القيم هنا فور وصولها.' },
     location: {
       none: '—',
       findSentence: 'ابحث عن عنوان موقعك، أو اكتب إحداثياته، لتحديده على الخريطة.',
