@@ -6,7 +6,7 @@ const answered = vi.fn<(binding: Binding, context: ResolveContext) => Promise<Bi
 // The file Tendril's own hooks import, so the mock reaches the call `useBinding` makes.
 vi.mock('../../../vos.Tendril/src/api/dashboardApi', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tendril-ui/tendril')>()),
-  resolveBinding: (binding: Binding, context: ResolveContext) => answered(binding, context),
+  resolveBindingOrRefusal: (binding: Binding, context: ResolveContext) => answered(binding, context),
 }));
 // The test setup's translations load Tendril before the mock above exists.
 vi.resetModules();

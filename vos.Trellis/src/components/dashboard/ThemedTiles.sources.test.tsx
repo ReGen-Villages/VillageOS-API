@@ -103,7 +103,7 @@ beforeEach(async () => {
   await i18n.changeLanguage('en');
 });
 
-function page(context: ResolveContext, written: SourcesSpecification | undefined = sources) {
+function page(context: ResolveContext, written: SourcesSpecification | undefined) {
   return (
     <ThemedTiles
       sections={sections}

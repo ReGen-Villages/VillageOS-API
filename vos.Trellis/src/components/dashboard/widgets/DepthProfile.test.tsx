@@ -127,7 +127,7 @@ describe('the depth profile naming a wordingKey (Test Case 9637)', () => {
     const { container } = draw(worded);
 
     expect(layers(container)).toEqual(['0 bis 5 cm', '5–15 cm', 'From15To30Centimetres']);
-    expect(within(screen.getByRole('table')).getAllByRole('row')[1].textContent).toBe('0 bis 5 cm8.1');
+    expect(within(screen.getByRole('table')).getAllByRole('row')[1].textContent).toBe('0 bis 5 cm8,1');
   });
 
   it('labels each layer by its label cell where the widget names no wordingKey', async () => {
