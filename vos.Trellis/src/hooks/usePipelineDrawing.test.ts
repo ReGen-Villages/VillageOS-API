@@ -136,6 +136,19 @@ describe('usePipelineDrawing', () => {
     expect(result.current.canUndo).toBe(true);
   });
 
+  it('keeps a node’s retry settings on the node as an undo step, and marks the pipeline unsaved', () => {
+    const { result, id } = drawing();
+    act(() => { result.current.load(id.readingsArrive); });
+    const nodeId = result.current.nodes[0].id;
+
+    act(() => result.current.setRetry(nodeId, { attempts: 3, pauseMinutes: 2 }));
+
+    expect((result.current.nodes[0].data as PipelineNodeData).retry).toEqual({ attempts: 3, pauseMinutes: 2 });
+    expect(result.current.savedId).toBeNull();
+    act(() => result.current.onUndo());
+    expect((result.current.nodes[0].data as PipelineNodeData).retry).toBeUndefined();
+  });
+
   it('leaves the canvas as it is when asked to open a pipeline the model does not hold', () => {
     const { result, id } = drawing();
     act(() => { result.current.load(id.readingsArrive); });
@@ -249,6 +262,21 @@ describe('usePipelineDrawing — drafts', () => {
 
     expect(setError).toHaveBeenLastCalledWith('The live pipeline could not be written.');
     expect(vi.mocked(retractPipeline)).not.toHaveBeenCalled();
+    expect(result.current.editingPipelineId).toBe('D');
+  });
+
+  it('says why a discard failed and keeps the draft open', async () => {
+    vi.mocked(retractPipeline).mockRejectedValueOnce(new Error('The draft could not be removed.'));
+    const setError = vi.fn();
+    const model = liveAndDraft();
+    const { result } = renderHook(() => usePipelineDrawing({ model, connections: [], setError }));
+    act(() => { result.current.load('D'); });
+    let shown: string | null | undefined;
+
+    await act(async () => { shown = await result.current.discardDraft(); });
+
+    expect(setError).toHaveBeenLastCalledWith('The draft could not be removed.');
+    expect(shown).toBeNull();
     expect(result.current.editingPipelineId).toBe('D');
   });
 });

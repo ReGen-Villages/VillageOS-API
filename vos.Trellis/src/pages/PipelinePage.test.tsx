@@ -597,6 +597,17 @@ describe('PipelinePage', () => {
       expect(vi.mocked(requestStop)).toHaveBeenCalledTimes(1);
     });
 
+    it('says why the runs about the Thing could not be stopped', async () => {
+      const { requestStop } = await import('../pipeline/stop');
+      vi.mocked(requestStop).mockRejectedValueOnce(new Error('The stop request was refused'));
+      withARunAboutASite();
+      renderPipelinePage('/pipelines/trace/site');
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Stop every run about North site' }));
+
+      await waitFor(() => expect(screen.getByText('The stop request was refused')).toBeInTheDocument());
+    });
+
     it('opens a run chosen from the trace in its pipeline, with the run painted', async () => {
       const id = withARunAboutASite();
       const page = renderPipelinePage('/pipelines/trace/site');
@@ -658,6 +669,22 @@ describe('PipelinePage', () => {
       expect(screen.queryByText('Draft of Digest')).toBeNull();
       expect(screen.getByRole('button', { name: 'Run' })).toBeInTheDocument();
       asked.mockRestore();
+    });
+
+    it('publishes the draft onto the live pipeline and opens the live pipeline at its own address', async () => {
+      const { thingApi } = await import('../api/thingApi');
+      const id = digestIsLiveWithADraft();
+      const page = renderPipelinePage(`/pipelines/${id.digest}`);
+      await waitFor(() => expect(page.address()).toBe('/pipelines/digest-draft'));
+      const publish = screen.getByRole('button', { name: 'Publish' });
+      expect(publish).toBeEnabled();
+
+      fireEvent.click(publish);
+
+      await waitFor(() => expect(page.address()).toBe(`/pipelines/${id.digest}`));
+      expect(vi.mocked(thingApi.remove)).toHaveBeenLastCalledWith('digest-draft');
+      expect(screen.queryByText('Draft of Digest')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Run' })).toBeInTheDocument();
     });
 
     it('keeps the draft when the question is declined', async () => {
