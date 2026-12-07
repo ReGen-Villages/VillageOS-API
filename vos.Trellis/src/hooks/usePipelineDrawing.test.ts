@@ -178,6 +178,19 @@ describe('usePipelineDrawing — drafts', () => {
     expect(result.current.nodes.map((n) => n.id)).toEqual(nodes.map((n) => n.id));
   });
 
+  it('saves a new draft a second time into the Things its first save wrote', async () => {
+    vi.mocked(savePipeline).mockImplementation(async (_name, nodes) =>
+      ({ pipelineId: 'new-draft', nodeIdMap: Object.fromEntries(nodes.map((n) => [n.id, `thing-${n.id}`])) }));
+    const { result } = opened('L');
+
+    await act(async () => { await result.current.save(); });
+    await act(async () => { await result.current.save(); });
+
+    const [, nodes, , , existing, options] = vi.mocked(savePipeline).mock.calls[1];
+    expect(existing).toBe('new-draft');
+    expect(options?.thingIdByCanvasId).toEqual(Object.fromEntries(nodes.map((n) => [n.id, `thing-${n.id}`])));
+  });
+
   it('saves a draft in place, its nodes still revising the live nodes', async () => {
     vi.mocked(savePipeline).mockResolvedValue({ pipelineId: 'D', nodeIdMap: { 'D.S': 'D.S' } });
     const { result } = opened('D');
