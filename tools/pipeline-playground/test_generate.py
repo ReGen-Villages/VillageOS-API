@@ -34,6 +34,19 @@ def value(properties, name):
     return entry["value"] if isinstance(entry, dict) else ""
 
 
+def seed_binding_run_stopping_without_the_orchestrator():
+    return {"Name": "Target",
+            "Things": [{"Id": "target-binds", "Name": "binds", "Properties": {}},
+                       {"Id": "target-has", "Name": "has", "Properties": {}},
+                       {"Id": G.role_id("runStopping"), "Name": "RunStopping", "Properties": {}},
+                       {"Id": "target-stops", "Name": "halts", "Properties": {}},
+                       {"Id": "target-orchestrator", "Name": "runsPipeline service", "Properties": {}}],
+            "Relationships": [{"Id": "target-binding", "Name": "", "Subject": G.role_id("runStopping"),
+                               "Predicate": "target-binds", "Target": "target-stops", "Properties": {}},
+                              {"Id": "target-holds", "Name": "", "Subject": "target-stops",
+                               "Predicate": "target-has", "Target": "target-orchestrator", "Properties": {}}]}
+
+
 EVERY_ROLE = (set(G.ARCHETYPE_ROLE.values()) | set(G.PREDICATE_ROLE.values()) | set(G.ROOT_ROLE.values())
               | set(G.TRIGGER_ROLE.values()) | set(G.RESULT_ROLE.values())
               | {G.ERROR_PORT_ROLE, G.STOPPING_CONNECTION_ROLE, G.ORCHESTRATOR_ROLE, G.DAEMON_RUN_MODE_ROLE})
@@ -214,22 +227,34 @@ class RoleBindingTests(unittest.TestCase):
         held = [r["Target"] for r in seed["Relationships"] if r["Subject"] == "target-stop" and r["Predicate"] == "target-has"]
         self.assertEqual(held, ["target-things"])
 
-    def test_merge_keeps_the_service_of_a_stopping_connection_the_target_binds_and_adds_none_of_its_own(self):
-        seed = {"Name": "Target",
-                "Things": [{"Id": "target-binds", "Name": "binds", "Properties": {}},
-                           {"Id": "target-has", "Name": "has", "Properties": {}},
-                           {"Id": G.role_id("runStopping"), "Name": "RunStopping", "Properties": {}},
-                           {"Id": "target-stops", "Name": "halts", "Properties": {}},
-                           {"Id": "target-orchestrator", "Name": "runsPipeline service", "Properties": {}}],
-                "Relationships": [{"Id": "target-binding", "Name": "", "Subject": G.role_id("runStopping"),
-                                   "Predicate": "target-binds", "Target": "target-stops", "Properties": {}},
-                                  {"Id": "target-holds", "Name": "", "Subject": "target-stops",
-                                   "Predicate": "target-has", "Target": "target-orchestrator", "Properties": {}}]}
-        G.merge_into(G.build(), seed)
+    def test_a_merge_into_a_target_binding_run_stopping_without_the_orchestrator_role_is_refused_naming_both(self):
+        import copy
+        seed = seed_binding_run_stopping_without_the_orchestrator()
+        held = copy.deepcopy(seed)
 
-        held = [r["Target"] for r in seed["Relationships"] if r["Subject"] == "target-stops" and r["Predicate"] == "target-has"]
-        self.assertEqual(held, ["target-orchestrator"])
-        self.assertEqual([t for t in seed["Things"] if t["Name"] == "Orchestrator service"], [])
+        with self.assertRaises(ValueError) as refused:
+            G.merge_into(G.build(), seed)
+
+        self.assertIn("runStopping", str(refused.exception))
+        self.assertIn("orchestrator", str(refused.exception))
+        self.assertEqual(seed, held)
+
+    def test_the_generator_refuses_such_a_target_naming_both_roles_and_leaves_the_seed_as_it_was(self):
+        import os, subprocess, sys, tempfile
+        with tempfile.TemporaryDirectory() as scratch:
+            path = os.path.join(scratch, "Target.seed.json")
+            G.dump_seed(seed_binding_run_stopping_without_the_orchestrator(), path)
+            with open(path, encoding="utf-8") as written:
+                held = written.read()
+
+            run = subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "generate.py"),
+                                  "--into", path, "--no-backup"], capture_output=True, text=True)
+
+            self.assertEqual(run.returncode, 2, run.stdout + run.stderr)
+            self.assertIn("runStopping", run.stderr)
+            self.assertIn("orchestrator", run.stderr)
+            with open(path, encoding="utf-8") as written:
+                self.assertEqual(written.read(), held)
 
     def test_remove_leaves_the_stop_kind_its_ports(self):
         seed = {"Name": "Target", "Things": [], "Relationships": []}

@@ -13,6 +13,7 @@ from unittest import mock
 
 import declare_service as D
 import generate as G
+from test_generate import seed_binding_run_stopping_without_the_orchestrator
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -408,6 +409,26 @@ class CommandLineTests(unittest.TestCase):
             removed = self.run_tool("--manifest", manifest, "--subdomain", "raster", "--into", seed, "--remove")
             self.assertEqual(removed.returncode, 0, removed.stdout + removed.stderr)
             self.assertEqual(things_named(G.load_seed(seed), "Raster reader pipeline"), [])
+
+    def test_the_tool_refuses_a_seed_binding_run_stopping_without_the_orchestrator_naming_both_and_reports_no_addition(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            manifest = os.path.join(scratch, "manifest.json")
+            with open(manifest, "w", encoding="utf-8") as f:
+                json.dump(RASTER_MANIFEST, f)
+            seed = os.path.join(scratch, "Target.seed.json")
+            G.dump_seed(seed_binding_run_stopping_without_the_orchestrator(), seed)
+            with open(seed, encoding="utf-8") as f:
+                held = f.read()
+
+            run = self.run_tool("--manifest", manifest, "--subdomain", "raster", "--port", "5110",
+                                "--program", "/srv/raster/app.py", "--into", seed, "--no-backup")
+
+            self.assertEqual(run.returncode, 2, run.stdout + run.stderr)
+            self.assertIn("runStopping", run.stderr)
+            self.assertIn("orchestrator", run.stderr)
+            self.assertNotIn("added", run.stdout)
+            with open(seed, encoding="utf-8") as f:
+                self.assertEqual(f.read(), held)
 
     def test_declaring_needs_the_port_and_the_program(self):
         with tempfile.TemporaryDirectory() as scratch:
