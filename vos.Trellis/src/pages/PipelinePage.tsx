@@ -11,7 +11,10 @@ import { usePipelineRun } from '../hooks/usePipelineRun';
 import { usePipelineSelection } from '../hooks/usePipelineSelection';
 import { PIPELINE_PAGE } from '../pipeline/subscription';
 import { PipelineModel, ROLE } from '../pipeline/model';
-import { pipelineAddress } from '../pipeline/address';
+import { pipelineAddress, traceAddress } from '../pipeline/address';
+import { requestStop } from '../pipeline/stop';
+import type { TracedRun } from '../pipeline/model';
+import { TracePanel } from '../components/pipeline/TracePanel';
 import { takenOnOf } from '../pipeline/serialize';
 import type { WireData } from '../pipeline/wireDrawing';
 import { catalystRail, outputRail } from '../pipeline/catalysts';
@@ -70,7 +73,7 @@ export function PipelinePage() {
   const drawing = usePipelineDrawing({ model, connections, setError });
   const { nodes, edges, setNodes, savedId, editingPipelineId, thingIdByCanvasId, currentNodes, load, save, startNew } = drawing;
   const run = usePipelineRun({ model, savedId, nodes, setNodes, thingIdByCanvasId, setError });
-  const { forgetRun } = run;
+  const { forgetRun, onSelectRun } = run;
 
   // Everything that sets a run off and everything one may leave behind, read again on every model flush,
   // because each group is a walk of the model.
@@ -79,8 +82,10 @@ export function PipelinePage() {
   const selection = usePipelineSelection({ model, nodes, edges, outputs, currentNodes });
   const { selectedNode, selectedEdge, clearSelection } = selection;
 
-  const { pipelineId: addressedPipelineId } = useParams();
+  const { pipelineId: addressedPipelineId, tracedThingId } = useParams();
   const navigate = useNavigate();
+  const tracedThings = useMemo(() => model.tracedThings(), [model]);
+  const trace = useMemo(() => (tracedThingId ? model.traceOf(tracedThingId) : []), [model, tracedThingId]);
   const addressedPipelineNotFound = loaded && addressedPipelineId !== undefined && editingPipelineId === null
     && !model.isOf(addressedPipelineId, ROLE.Pipeline);
   // Set before each change of address the page makes itself, so only an address the person changed is judged.
@@ -117,6 +122,31 @@ export function PipelinePage() {
     if (savedPipelineId !== addressedPipelineId) showAddressOf(savedPipelineId, { replace: true });
   }, [save, forgetRun, addressedPipelineId, showAddressOf]);
 
+  const openTrace = useCallback((thingId: string) => {
+    void navigate(traceAddress(thingId));
+  }, [navigate]);
+
+  // The drawing stays while a trace is shown, so unsaved changes are asked about only when a run replaces it.
+  const openTracedRun = useCallback((traced: TracedRun) => {
+    if (!traced.pipelineId) return;
+    if (traced.pipelineId !== editingPipelineId) {
+      if (!mayDiscardTheDrawing()) return;
+      putOnCanvas(traced.pipelineId);
+    }
+    showAddressOf(traced.pipelineId);
+    onSelectRun(traced.runId);
+  }, [editingPipelineId, mayDiscardTheDrawing, putOnCanvas, showAddressOf, onSelectRun]);
+
+  const stopTracedRuns = useCallback(async () => {
+    if (!tracedThingId) return;
+    setError(null);
+    try {
+      await requestStop(tracedThingId, t('pipeline.trace.stopReason'), model);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t('pipeline.trace.stopFailed'));
+    }
+  }, [tracedThingId, model, t]);
+
   const onNew = useCallback((newName?: string) => {
     if (!mayDiscardTheDrawing()) return;
     putOnCanvas(undefined, newName);
@@ -126,7 +156,7 @@ export function PipelinePage() {
   // The router applies a change of address after the page's own state, so the address is judged only when it changed.
   const judgedAddress = useRef<{ pipelineId: string | undefined } | null>(null);
   useEffect(() => {
-    if (!loaded) return;
+    if (!loaded || tracedThingId !== undefined) return;
     if (judgedAddress.current && judgedAddress.current.pipelineId === addressedPipelineId) return;
     const shown = onCanvas.current;
     if (!shown && addressedPipelineId === undefined) {
@@ -144,12 +174,26 @@ export function PipelinePage() {
       return;
     }
     putOnCanvas(addressedPipelineId);
-  }, [loaded, addressedPipelineId, pipelines, mayDiscardTheDrawing, putOnCanvas, showAddressOf]);
+  }, [loaded, tracedThingId, addressedPipelineId, pipelines, mayDiscardTheDrawing, putOnCanvas, showAddressOf]);
 
   return (
     <div className="flex h-full flex-col md:flex-row">
-      <CatalystRail groups={catalysts} onPlace={drawing.placeStart} onOpenPipeline={openPipeline} onHandOver={drawing.handOver} onShowSettings={setSettingsOfConnectionId} />
-      <PipelineRoster pipelines={pipelines} openedPipelineId={editingPipelineId} onOpen={openPipeline} onCreate={onNew} />
+      {!tracedThingId && (
+        <CatalystRail groups={catalysts} onPlace={drawing.placeStart} onOpenPipeline={openPipeline} onHandOver={drawing.handOver} onShowSettings={setSettingsOfConnectionId} />
+      )}
+      <PipelineRoster
+        pipelines={pipelines} openedPipelineId={tracedThingId ? null : editingPipelineId} onOpen={openPipeline} onCreate={onNew}
+        tracedThings={tracedThings} onTrace={openTrace}
+      />
+      {tracedThingId ? (
+        <TracePanel
+          thingName={model.thing(tracedThingId)?.Name ?? tracedThingId}
+          runs={trace}
+          error={error}
+          onOpenRun={openTracedRun}
+          onStop={() => void stopTracedRuns()}
+        />
+      ) : (
       <div className="flex-1 min-w-0 min-h-0 flex flex-col">
         <PipelineToolbar
           name={drawing.name}
@@ -251,11 +295,14 @@ export function PipelinePage() {
           nodes={nodes}
         />
       </div>
-      <OutputRail
-        outputs={outputs} connections={connections} onPlaceOutput={drawing.placeOutput} onAddService={drawing.addNode}
-        offersWait={offersWait} onPlaceWait={drawing.placeWait}
-        offersRelate={offersRelate} onPlaceRelate={drawing.placeRelate}
-      />
+      )}
+      {!tracedThingId && (
+        <OutputRail
+          outputs={outputs} connections={connections} onPlaceOutput={drawing.placeOutput} onAddService={drawing.addNode}
+          offersWait={offersWait} onPlaceWait={drawing.placeWait}
+          offersRelate={offersRelate} onPlaceRelate={drawing.placeRelate}
+        />
+      )}
     </div>
   );
 }

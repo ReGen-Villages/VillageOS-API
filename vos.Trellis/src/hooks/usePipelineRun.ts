@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetState
 import { useTranslation } from 'react-i18next';
 import type { Node } from '@xyflow/react';
 import { parseParameterValue } from '../pages/parseParamValue';
-import { PipelineModel } from '../pipeline/model';
-import { stopRun } from '../pipeline/stop';
+import { GOING_STATUSES, PipelineModel } from '../pipeline/model';
+import { requestStop } from '../pipeline/stop';
 import { pipelineApi } from '../api/pipelineApi';
 import type { PipelineNodeData } from '../components/pipeline/PipelineNodeView';
 
@@ -33,7 +33,7 @@ export function usePipelineRun({ model, savedId, nodes, setNodes, thingIdByCanva
   }, [nodes]);
 
   const liveRunStatus = runId ? model.runStatus(runId) : undefined;
-  const runActive = !!runId && (liveRunStatus === undefined || ['queued', 'running', 'waiting', 'trying'].includes(liveRunStatus));
+  const runActive = !!runId && (liveRunStatus === undefined || GOING_STATUSES.includes(liveRunStatus));
   const runs = useMemo(() => (savedId ? model.runsOf(savedId) : []), [savedId, model]);
   const chosenRunRequest = runs.find((r) => r.runId === runId)?.requestId;
 
@@ -71,7 +71,7 @@ export function usePipelineRun({ model, savedId, nodes, setNodes, thingIdByCanva
   const onCancel = useCallback(async () => {
     if (!runId) return;
     try {
-      await stopRun(runId, t('pipeline.cancelledFromThePage'), model);
+      await requestStop(runId, t('pipeline.cancelledFromThePage'), model);
     } catch (e) {
       setError(e instanceof Error ? e.message : t('pipeline.cancelFailed'));
     }

@@ -16,7 +16,9 @@ export const KINDS_READ = [
   ROLE.ExternalSystem, ROLE.MessageKind, ROLE.Cadence, ROLE.Orchestrator, ROLE.CallCompletion,
 ] as const;
 
-export const FOLLOWED_ONE_STEP = [ROLE.StandsFor, ROLE.Choice, ROLE.ComparesWith, ROLE.Trigger, ROLE.JudgedThing] as const;
+export const FOLLOWED_ONE_STEP = [
+  ROLE.StandsFor, ROLE.Choice, ROLE.ComparesWith, ROLE.Trigger, ROLE.JudgedThing, ROLE.RunSubject, ROLE.ProducedThing,
+] as const;
 
 const EVERY_ROLE = Object.values(ROLE);
 

@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
 import { NewNameField } from '../common/NewNameField';
 import { SidePanel } from '../common/SidePanel';
+import { TraceField } from './TraceField';
 
 interface PipelineListing {
   id: string;
@@ -14,12 +15,14 @@ interface Props {
   openedPipelineId: string | null;
   onOpen: (pipelineId: string) => void;
   onCreate: (name: string) => void;
+  tracedThings: { id: string; name: string }[];
+  onTrace: (thingId: string) => void;
 }
 
 const ROSTER_BOUNDS = { initial: 208, min: 160, max: 480 };
 
 /** Every pipeline the model holds, and the field that names a new one. */
-export function PipelineRoster({ pipelines, openedPipelineId, onOpen, onCreate }: Props) {
+export function PipelineRoster({ pipelines, openedPipelineId, onOpen, onCreate, tracedThings, onTrace }: Props) {
   const { t } = useTranslation();
 
   return (
@@ -55,6 +58,7 @@ export function PipelineRoster({ pipelines, openedPipelineId, onOpen, onCreate }
         addLabel={() => t('pipeline.roster.addPipeline')}
         onName={onCreate}
       />
+      <TraceField tracedThings={tracedThings} onTrace={onTrace} />
     </SidePanel>
   );
 }

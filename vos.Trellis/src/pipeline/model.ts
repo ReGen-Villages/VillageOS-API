@@ -61,6 +61,9 @@ export const ROLE = {
   RequestedBy: 'f0511a24-8925-5ac0-8f8e-971202c1741a',
   // A run a person started again reaches the run it repeats.
   RepeatedRun: '7a0975c1-510c-5585-b39e-31995807083f',
+  // A run reaches the Thing it is about, and a node run each Thing it produced.
+  RunSubject: 'b0ca501e-b643-5197-aa2f-ea26b02ebce4',
+  ProducedThing: 'ea6e3988-2f5c-557e-818d-408bb7a2edd5',
   // Nodes the orchestrator runs itself, calling no service, and the predicate a system is told through.
   PipelineTell: '7fed4d74-0cb1-547d-85d8-bbcfc5992667',
   PipelineFollowOn: '0ed6e1fc-cbac-5d4e-b3f0-ef83f4a09e43',
@@ -104,6 +107,8 @@ const INTERVAL_MINUTES_PROPERTY = 'intervalMinutes';
 /** Written by the orchestrator onto a run it starts from a request; the request log is outside the model,
  *  so the run names the entry rather than relating to it. */
 const REQUEST_ID_PROPERTY = 'requestId';
+
+export const GOING_STATUSES: readonly string[] = ['queued', 'running', 'waiting', 'trying'];
 
 /** What a boundary node may stand for, told by what the Thing it points at is. */
 export type EndKind = 'messageKind' | 'externalSystem' | 'httpConnection' | 'state' | 'relationship' | 'pipeline' | 'cadence' | 'other';
@@ -190,6 +195,22 @@ export interface RunInformation {
   startedUtc: string;
   /** The request-log entry the run started from, where a request started it. */
   requestId?: string;
+}
+
+export interface TracedNode {
+  nodeId: string;
+  name: string;
+  status: string;
+}
+
+export interface TracedRun extends RunInformation {
+  pipelineId?: string;
+  pipelineName: string;
+  about: boolean;
+  /** The names of the nodes whose runs produced the Thing. */
+  producedBy: string[];
+  going: boolean;
+  nodes: TracedNode[];
 }
 
 export interface AttemptInformation {
@@ -827,6 +848,61 @@ export class PipelineModel implements OutsideEditors {
       });
     }
     return runs.sort((a, b) => b.startedUtc.localeCompare(a.startedUtc));
+  }
+
+  /** Only kept runs, because clearing a run removes the relationships the trace follows. */
+  traceOf(thingId: string): TracedRun[] {
+    const about = new Set(this.reachingAlong(thingId, ROLE.RunSubject).map((run) => run.Id));
+    const producedBy = new Map<string, Set<string>>();
+    for (const nodeRun of this.reachingAlong(thingId, ROLE.ProducedThing)) {
+      const nodeName = this.nodeName(String(this.stated(nodeRun.Id).nodeId ?? ''));
+      for (const run of this.subjectsReaching(nodeRun.Id, 'has')) {
+        producedBy.set(run.Id, (producedBy.get(run.Id) ?? new Set()).add(nodeName));
+      }
+    }
+    return [...new Set([...about, ...producedBy.keys()])]
+      .filter((runId) => this.isOf(runId, ROLE.PipelineRun))
+      .map((runId) => this.tracedRun(runId, about.has(runId), [...(producedBy.get(runId) ?? [])]))
+      .sort((a, b) => b.startedUtc.localeCompare(a.startedUtc));
+  }
+
+  private tracedRun(runId: string, about: boolean, producedBy: string[]): TracedRun {
+    const stated = this.stated(runId);
+    const status = String(stated.status ?? '');
+    const pipeline = this.outgoing(runId, 'of')[0];
+    const nodes = this.wholeNodeRuns(runId)
+      .map((nodeRun) => this.stated(nodeRun.Id))
+      .filter((nodeRun) => typeof nodeRun.nodeId === 'string' && nodeRun.nodeId)
+      .sort((a, b) => String(a.startedUtc ?? '').localeCompare(String(b.startedUtc ?? '')))
+      .map((nodeRun) => ({ nodeId: String(nodeRun.nodeId), name: this.nodeName(String(nodeRun.nodeId)), status: String(nodeRun.status ?? '') }));
+    return {
+      runId, status, startedUtc: String(stated.startedUtc ?? ''),
+      ...(pipeline ? { pipelineId: pipeline.Id } : {}),
+      pipelineName: pipeline?.Name ?? '',
+      about, producedBy, going: GOING_STATUSES.includes(status), nodes,
+    };
+  }
+
+  private nodeName(nodeId: string): string {
+    return this.byId.get(nodeId)?.Name ?? nodeId;
+  }
+
+  private subjectsReaching(targetId: string, predicateName: string): VosThing[] {
+    return (this.byTarget.get(targetId) ?? [])
+      .filter((relationship) => this.byId.get(relationship.PredicateId)?.Name === predicateName)
+      .flatMap((relationship) => this.byId.get(relationship.SubjectId) ?? []);
+  }
+
+  tracedThings(): { id: string; name: string }[] {
+    const predicates = new Set([this.boundTo(ROLE.RunSubject), this.boundTo(ROLE.ProducedThing)].filter(Boolean));
+    const found = new Map<string, string>();
+    for (const relationships of this.bySubject.values()) {
+      for (const relationship of relationships) {
+        const target = predicates.has(relationship.PredicateId) ? this.byId.get(relationship.TargetId) : undefined;
+        if (target) found.set(target.Id, target.Name);
+      }
+    }
+    return [...found].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
   }
 
   /** Runs, newest first, that the orchestrator will start again or carry on: failed with a node a restart caught in
