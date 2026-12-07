@@ -27,7 +27,7 @@ public class FindCommandHandlerTests
     private async Task ExecuteHandler(string arg)
     {
         var handler = new FindCommandHandler(arg, _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
     }
 
     [Fact]

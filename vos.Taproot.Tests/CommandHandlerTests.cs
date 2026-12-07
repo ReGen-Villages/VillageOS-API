@@ -107,15 +107,14 @@ public class CommandHandlerTests
     }
 
     [Fact]
-    public async Task HandleCommandAsync_Retry_IsRoutedToTheRetryHandler()
+    public async Task RunAsync_Retry_IsRoutedToTheRetryHandler()
     {
+        _myceliumMock.Setup(b => b.GetTokenAsync()).ReturnsAsync("test-token");
         var writer = new StringWriter();
-        var handler = CreateHandler(new StringReader(""), writer);
 
-        await handler.HandleCommandAsync("retry", "call not-an-id");
+        await CreateHandler(new StringReader("retry call not-an-id\nexit\n"), writer).RunAsync();
 
-        Assert.DoesNotContain("Unknown command", writer.ToString());
-        Assert.Contains("not a record identifier", writer.ToString());
+        Assert.Contains("Error: 'not-an-id' is not a record identifier", writer.ToString());
     }
 
     [Fact]
@@ -128,15 +127,14 @@ public class CommandHandlerTests
     }
 
     [Fact]
-    public async Task HandleCommandAsync_Pipeline_IsRoutedToThePipelineHandler()
+    public async Task RunAsync_Pipeline_IsRoutedToThePipelineHandler()
     {
+        _myceliumMock.Setup(b => b.GetTokenAsync()).ReturnsAsync("test-token");
         var writer = new StringWriter();
-        var handler = CreateHandler(new StringReader(""), writer);
 
-        await handler.HandleCommandAsync("pipeline", "cancel not-an-id");
+        await CreateHandler(new StringReader("pipeline cancel not-an-id\nexit\n"), writer).RunAsync();
 
-        Assert.DoesNotContain("Unknown command", writer.ToString());
-        Assert.Contains("Usage: pipeline cancel", writer.ToString());
+        Assert.Contains("Error: Usage: pipeline cancel", writer.ToString());
     }
 
     [Fact]
@@ -177,15 +175,30 @@ public class CommandHandlerTests
     }
 
     [Fact]
-    public async Task HandleCommandAsync_UnknownCommand_DisplaysErrorMessage()
+    public async Task Bug9067_AnUnknownCommand_IsReportedFailedWithOneErrorLine()
     {
-        var reader = new StringReader("");
+        _myceliumMock.Setup(b => b.GetTokenAsync()).ReturnsAsync("test-token");
+        var reports = RecordReports();
         var writer = new StringWriter();
-        var handler = CreateHandler(reader, writer);
 
-        await handler.HandleCommandAsync("unknowncommand", null);
+        await CreateHandler(new StringReader("unknowncommand\nexit\n"), writer).RunAsync();
 
-        Assert.Contains("Unknown command", writer.ToString());
+        Assert.Contains(("action", "unknowncommand", false), reports);
+        Assert.Contains("Error: Unknown command; type help for list of commands.", writer.ToString());
+    }
+
+    [Fact]
+    public async Task Bug9067_ClearWithoutModel_IsReportedFailedWithErrorBeforeTheUsage()
+    {
+        _myceliumMock.Setup(b => b.GetTokenAsync()).ReturnsAsync("test-token");
+        var reports = RecordReports();
+        var writer = new StringWriter();
+
+        await CreateHandler(new StringReader("clear things\nexit\n"), writer).RunAsync();
+
+        Assert.Contains(("action", "clear things", false), reports);
+        Assert.Contains("Error: Usage: clear model", writer.ToString());
+        _myceliumMock.Verify(b => b.ClearModelAsync(), Times.Never);
     }
 
     [Fact]
@@ -274,16 +287,14 @@ public class CommandHandlerTests
     }
 
     [Fact]
-    public async Task HandleCommandAsync_Plant_IsAliasForDeserialize()
+    public async Task RunAsync_Plant_IsAliasForDeserialize()
     {
-        var reader = new StringReader("");
+        _myceliumMock.Setup(b => b.GetTokenAsync()).ReturnsAsync("test-token");
         var writer = new StringWriter();
-        var handler = CreateHandler(reader, writer);
 
-        await handler.HandleCommandAsync("plant", "");
+        await CreateHandler(new StringReader("plant\nexit\n"), writer).RunAsync();
 
-        var output = writer.ToString();
-        Assert.Contains("Usage:", output);
+        Assert.Contains("Error: Usage: plant <file>", writer.ToString());
     }
 
     [Fact]
@@ -377,7 +388,7 @@ public class CommandHandlerTests
         await CreateHandler(new StringReader("list things\nhelp\nexit\n"), new StringWriter()).RunAsync();
 
         Assert.Equal(
-            [("sign-in", null, null), ("action", "list things", null), ("sign-out", null, null)],
+            [("sign-in", null, null), ("action", "list things", true), ("sign-out", null, null)],
             reports);
     }
 
@@ -391,6 +402,48 @@ public class CommandHandlerTests
         await CreateHandler(new StringReader("clear model\nexit\n"), new StringWriter()).RunAsync();
 
         Assert.Contains(("action", "clear model", false), reports);
+    }
+
+    [Fact]
+    public async Task Bug8569_AHandlerCommandThatThrows_IsReportedFailedAndPrintsOneErrorLine()
+    {
+        _myceliumMock.Setup(b => b.GetTokenAsync()).ReturnsAsync("test-token");
+        _myceliumMock.Setup(b => b.CreateThingAsync("Pump", false))
+            .ThrowsAsync(new InvalidOperationException("the name is taken"));
+        var reports = RecordReports();
+        var writer = new StringWriter();
+
+        await CreateHandler(new StringReader("create thing Pump\nexit\n"), writer).RunAsync();
+
+        Assert.Contains(("action", "create thing Pump", false), reports);
+        Assert.Single(writer.ToString().Split('\n'), line => line.Contains("Error:"));
+        Assert.Contains("Error: " + OperatorMessage.For(new InvalidOperationException("the name is taken")), writer.ToString());
+    }
+
+    [Fact]
+    public async Task Bug8569_ACommandThatReturns_IsReportedSucceeded()
+    {
+        _myceliumMock.Setup(b => b.GetTokenAsync()).ReturnsAsync("test-token");
+        _myceliumMock.Setup(b => b.GetAllThingsAsync()).ReturnsAsync(JsonDocument.Parse("[]").RootElement);
+        var reports = RecordReports();
+
+        await CreateHandler(new StringReader("list things\nexit\n"), new StringWriter()).RunAsync();
+
+        Assert.Contains(("action", "list things", true), reports);
+    }
+
+    [Fact]
+    public async Task Bug8569_ACommandToABrokerThatCannotBeReached_PrintsErrorAndTheReason()
+    {
+        var unreachable = new HttpRequestException("Connection refused");
+        _myceliumMock.Setup(b => b.GetTokenAsync()).ReturnsAsync("test-token");
+        _myceliumMock.Setup(b => b.ClearModelAsync()).ThrowsAsync(unreachable);
+        var writer = new StringWriter();
+
+        await CreateHandler(new StringReader("clear model\nexit\n"), writer).RunAsync();
+
+        Assert.Contains("Error: " + OperatorMessage.For(unreachable), writer.ToString());
+        Assert.DoesNotContain("Error communicating with Mycelium", writer.ToString());
     }
 
     [Fact]
@@ -503,30 +556,32 @@ public class CommandHandlerTests
     }
 
     [Fact]
-    public async Task HandleCommandAsync_Shutdown_WhenRefused_SaysWhyAndDoesNotSayItStarted()
+    public async Task Bug9067_AShutdownTheBrokerRefuses_IsReportedFailedAndDoesNotSayItStarted()
     {
-        var reader = new StringReader("");
-        var writer = new StringWriter();
+        _myceliumMock.Setup(b => b.GetTokenAsync()).ReturnsAsync("test-token");
         _myceliumMock.Setup(b => b.ShutdownMyceliumAsync()).ThrowsAsync(
             new HttpRequestException("403 Forbidden", inner: null, System.Net.HttpStatusCode.Forbidden));
-        var handler = CreateHandler(reader, writer);
+        var reports = RecordReports();
+        var writer = new StringWriter();
 
-        await handler.HandleCommandAsync("shutdown", null);
+        await CreateHandler(new StringReader("shutdown\nexit\n"), writer).RunAsync();
 
-        Assert.Contains("Failed to initiate Mycelium shutdown: 403 Forbidden", writer.ToString());
+        Assert.Contains(("action", "shutdown", false), reports);
+        Assert.Contains("Error: Failed to initiate Mycelium shutdown: 403 Forbidden", writer.ToString());
         Assert.DoesNotContain("shutdown initiated", writer.ToString());
     }
 
     [Fact]
-    public async Task HandleCommandAsync_Shutdown_WhenConnectionClosed_ShowsInitiated()
+    public async Task Bug9067_AShutdownWhoseConnectionDrops_SaysItStartedAndIsReportedSucceeded()
     {
-        var reader = new StringReader("");
-        var writer = new StringWriter();
+        _myceliumMock.Setup(b => b.GetTokenAsync()).ReturnsAsync("test-token");
         _myceliumMock.Setup(b => b.ShutdownMyceliumAsync()).ThrowsAsync(new HttpRequestException("Connection closed"));
-        var handler = CreateHandler(reader, writer);
+        var reports = RecordReports();
+        var writer = new StringWriter();
 
-        await handler.HandleCommandAsync("shutdown", null);
+        await CreateHandler(new StringReader("shutdown\nexit\n"), writer).RunAsync();
 
+        Assert.Contains(("action", "shutdown", true), reports);
         Assert.Contains("Mycelium shutdown initiated (connection closed)", writer.ToString());
     }
 
@@ -545,27 +600,14 @@ public class CommandHandlerTests
     }
 
     [Fact]
-    public async Task HandleCommandAsync_Clear_WithoutModel_ShowsUsage()
+    public async Task RunAsync_ClearWithNothingAfterIt_PrintsErrorAndTheUsage()
     {
-        var reader = new StringReader("");
+        _myceliumMock.Setup(b => b.GetTokenAsync()).ReturnsAsync("test-token");
         var writer = new StringWriter();
-        var handler = CreateHandler(reader, writer);
 
-        await handler.HandleCommandAsync("clear", "");
+        await CreateHandler(new StringReader("clear\nexit\n"), writer).RunAsync();
 
-        Assert.Contains("Usage: clear model", writer.ToString());
-    }
-
-    [Fact]
-    public async Task HandleCommandAsync_Clear_WithInvalidArg_ShowsUsage()
-    {
-        var reader = new StringReader("");
-        var writer = new StringWriter();
-        var handler = CreateHandler(reader, writer);
-
-        await handler.HandleCommandAsync("clear", "invalid");
-
-        Assert.Contains("Usage: clear model", writer.ToString());
+        Assert.Contains("Error: Usage: clear model", writer.ToString());
     }
 
     [Fact]

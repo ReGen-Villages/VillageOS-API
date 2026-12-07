@@ -22,27 +22,14 @@ public class ApplyCommandHandler
     {
         var filePath = _arg.Trim();
         if (string.IsNullOrEmpty(filePath))
-        {
-            ShowUsage();
-            return;
-        }
+            throw new CommandRefusedException(Usage);
 
-        try
-        {
-            if (!File.Exists(filePath))
-            {
-                _writer.WriteLine($"Error: File not found: {filePath}");
-                return;
-            }
+        if (!File.Exists(filePath))
+            throw new CommandRefusedException($"File not found: {filePath}");
 
-            var fragmentJson = await File.ReadAllTextAsync(filePath);
-            var result = await _mycelium.ApplyFragmentAsync(fragmentJson);
-            _writer.WriteLine(FormatCounts(result, filePath));
-        }
-        catch (Exception ex)
-        {
-            _writer.WriteLine($"Error: {OperatorMessage.For(ex)}");
-        }
+        var fragmentJson = await File.ReadAllTextAsync(filePath);
+        var result = await _mycelium.ApplyFragmentAsync(fragmentJson);
+        _writer.WriteLine(FormatCounts(result, filePath));
     }
 
     private static string FormatCounts(JsonElement result, string filePath)
@@ -57,10 +44,9 @@ public class ApplyCommandHandler
                $"{Count("relationshipsCreated")} relationship(s) created.";
     }
 
-    private void ShowUsage()
-    {
-        _writer.WriteLine("Usage: apply <file.json>   - Upsert a fragment (Things + Relationships) into the live model");
-        _writer.WriteLine("  File shape: { \"Name\", \"Things\": [ {Id, Name, Properties} ], \"Relationships\": [ {Name, Subject, Predicate, Target} ] }");
-        _writer.WriteLine("  Idempotent: re-applying the same fragment neither duplicates nor errors.");
-    }
+    private const string Usage = """
+        Usage: apply <file.json>   - Upsert a fragment (Things + Relationships) into the live model
+          File shape: { "Name", "Things": [ {Id, Name, Properties} ], "Relationships": [ {Name, Subject, Predicate, Target} ] }
+          Idempotent: re-applying the same fragment neither duplicates nor errors.
+        """;
 }
