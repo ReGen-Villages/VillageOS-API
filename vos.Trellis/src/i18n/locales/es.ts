@@ -1343,6 +1343,7 @@ export const es: PartialResources = {
     endCannotEnd: "«{{node}}» es donde termina este pipeline y representa «{{named}}», que una ejecución no puede dejar tras de sí",
     endTellsThroughANode: "«{{node}}» es el nodo de salida y representa «{{named}}»; un nodo de aviso conectado después de él avisa a un sistema",
     endStartsThroughANode: "«{{node}}» es el nodo de salida y representa «{{named}}»; un nodo de continuación conectado después de él inicia un pipeline",
+    followsOnToADraft: "«{{node}}» inicia «{{named}}», que no está publicado, así que su ejecución se rechazaría. Publica primero «{{named}}»; Probar no inicia ningún otro pipeline.",
     new: "Nuevo",
     undo: "Deshacer",
     undoTitle: "Deshacer (Ctrl/Cmd+Z)",

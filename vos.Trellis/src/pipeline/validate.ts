@@ -12,7 +12,7 @@ export interface ValidationNode {
   parameterBindings?: Record<string, string>;
   kind?: NodeKind;
   /** What a node stands for, and which end it may be. */
-  standsFor?: { name: string; kind: EndKind; mayStart: boolean; mayEnd: boolean };
+  standsFor?: { name: string; kind: EndKind; mayStart: boolean; mayEnd: boolean; published?: boolean };
   waitsFor?: string;
   waitsAtMostMinutes?: number;
   retry?: RetrySettings;
@@ -47,7 +47,11 @@ type ValidationIssue =
 
 type EndIssue =
   | { kind: 'start-cannot-start'; nodeId: string; named: string; message: string }
-  | { kind: 'end-cannot-end'; nodeId: string; named: string; message: string };
+  | { kind: 'end-cannot-end'; nodeId: string; named: string; message: string }
+  | { kind: 'follows-on-to-a-draft'; nodeId: string; named: string; message: string };
+
+/** A rehearsal starts no other pipeline, so a follow-on to a draft holds back only a real run. */
+export const holdsARehearsal = (issue: { kind?: string }) => issue.kind !== 'follows-on-to-a-draft';
 
 const key = (nodeId: string, port: string) => `${nodeId} ${port}`;
 
@@ -58,7 +62,8 @@ const whyNoEnd = (kind: EndKind) =>
 
 /** Whether each end of the drawing stands for something a run may come from or leave behind. A boundary
  *  node standing for nothing is fine: at the start it is a run started by hand, at the end the answer.
- *  Judged on the drawing, before anything runs, because the orchestrator reads none of this. */
+ *  Judged on the drawing, before anything runs, because the orchestrator reads none of this. A follow-on node
+ *  standing for a pipeline not yet published is a finding too, because Phloem refuses that pipeline's run. */
 export function validateEnds(nodes: ValidationNode[], _edges: ValidationEdge[]): EndIssue[] {
   const issues: EndIssue[] = [];
   for (const node of nodes) {
@@ -72,6 +77,11 @@ export function validateEnds(nodes: ValidationNode[], _edges: ValidationEdge[]):
       issues.push({
         kind: 'end-cannot-end', nodeId: node.id, named: node.standsFor.name,
         message: i18n.t(whyNoEnd(node.standsFor.kind), { node: node.label, named: node.standsFor.name }),
+      });
+    if (node.kind === 'followOn' && node.standsFor.published === false)
+      issues.push({
+        kind: 'follows-on-to-a-draft', nodeId: node.id, named: node.standsFor.name,
+        message: i18n.t('pipeline.followsOnToADraft', { node: node.label, named: node.standsFor.name }),
       });
   }
   return issues;

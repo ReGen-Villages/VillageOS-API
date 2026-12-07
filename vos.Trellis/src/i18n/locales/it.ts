@@ -1343,6 +1343,7 @@ export const it: PartialResources = {
     endCannotEnd: "«{{node}}» è dove finisce questa pipeline e rappresenta «{{named}}», che un’esecuzione non può lasciare dietro di sé",
     endTellsThroughANode: "«{{node}}» è il nodo di uscita e rappresenta «{{named}}»; un nodo di avviso collegato dopo di esso avvisa un sistema",
     endStartsThroughANode: "«{{node}}» è il nodo di uscita e rappresenta «{{named}}»; un nodo di seguito collegato dopo di esso avvia una pipeline",
+    followsOnToADraft: "«{{node}}» avvia «{{named}}», che non è pubblicata, quindi la sua esecuzione verrebbe rifiutata. Pubblica prima «{{named}}»; Prova non avvia nessun’altra pipeline.",
     new: "Nuovo",
     undo: "Annulla",
     undoTitle: "Annulla (Ctrl/Cmd+Z)",

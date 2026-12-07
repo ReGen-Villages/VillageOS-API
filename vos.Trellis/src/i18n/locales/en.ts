@@ -1342,6 +1342,7 @@ export const en = {
     endCannotEnd: "'{{node}}' is where this pipeline ends and stands for '{{named}}', which a run cannot leave behind",
     endTellsThroughANode: "'{{node}}' is the Output node and stands for '{{named}}'; a tell node wired on to it tells a system",
     endStartsThroughANode: "'{{node}}' is the Output node and stands for '{{named}}'; a follow-on node wired on to it starts a pipeline",
+    followsOnToADraft: "'{{node}}' starts '{{named}}', which is not published, so its run would be refused. Publish '{{named}}' first; Try it starts no other pipeline.",
     new: "New",
     undo: "Undo",
     undoTitle: "Undo (Ctrl/Cmd+Z)",

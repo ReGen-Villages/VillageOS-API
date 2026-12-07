@@ -137,6 +137,8 @@ export interface EndInformation {
   kind: EndKind;
   mayStart: boolean;
   mayEnd: boolean;
+  /** Set only for a pipeline. */
+  published?: boolean;
 }
 
 export interface PipelineNamed {
@@ -627,7 +629,7 @@ export class PipelineModel implements OutsideEditors {
     if (this.isOf(thingId, ROLE.ExternalSystem))
       return { ...named, kind: 'externalSystem', mayStart: this.reachedAlong(thingId, ROLE.Sends).length > 0, mayEnd: false };
     if (this.isOf(thingId, ROLE.Pipeline))
-      return { ...named, kind: 'pipeline', mayStart: true, mayEnd: false };
+      return { ...named, kind: 'pipeline', mayStart: true, mayEnd: false, published: this.isPublished(thingId) };
     if (this.isOf(thingId, ROLE.Range))
       return { ...named, kind: 'state', mayStart: true, mayEnd: false };
     if (this.isOf(thingId, ROLE.Cadence))

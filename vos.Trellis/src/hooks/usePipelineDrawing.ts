@@ -61,7 +61,7 @@ export function usePipelineDrawing({ model, connections, setError }: PipelineDra
       return {
         id: n.id, label: d.label, ports: d.ports, parameterBindings: d.parameterBindings, kind: d.kind, waitsFor: d.waitsFor,
         waitsAtMostMinutes: d.waitsAtMostMinutes, retry: d.retry,
-        ...(stood ? { standsFor: { name: stood.name, kind: stood.kind, mayStart: stood.mayStart, mayEnd: stood.mayEnd } } : {}),
+        ...(stood ? { standsFor: { name: stood.name, kind: stood.kind, mayStart: stood.mayStart, mayEnd: stood.mayEnd, published: stood.published } } : {}),
       };
     });
     const validationEdges = edges.map((e) => ({

@@ -1343,6 +1343,7 @@ export const nl: PartialResources = {
     endCannotEnd: "‘{{node}}’ is waar deze pipeline eindigt en staat voor ‘{{named}}’, dat een uitvoering niet kan achterlaten",
     endTellsThroughANode: "‘{{node}}’ is de uitvoerknoop en staat voor ‘{{named}}’; een meldknoop die erna is aangesloten, meldt het aan een systeem",
     endStartsThroughANode: "‘{{node}}’ is de uitvoerknoop en staat voor ‘{{named}}’; een vervolgknoop die erna is aangesloten, start een pipeline",
+    followsOnToADraft: "‘{{node}}’ start ‘{{named}}’, dat niet gepubliceerd is, dus de uitvoering ervan zou worden geweigerd. Publiceer eerst ‘{{named}}’; Uitproberen start geen andere pipeline.",
     new: "Nieuw",
     undo: "Ongedaan maken",
     undoTitle: "Ongedaan maken (Ctrl/Cmd+Z)",

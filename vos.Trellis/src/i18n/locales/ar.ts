@@ -1441,6 +1441,7 @@ export const ar: WithArabicPluralForms<Resources> = {
     endCannotEnd: "«{{node}}» هو نهاية خط المعالجة هذا ويمثّل «{{named}}»، الذي لا يمكن للتشغيل أن يتركه خلفه",
     endTellsThroughANode: "«{{node}}» هو عقدة الإخراج ويمثّل «{{named}}»؛ عقدة إبلاغ موصولة بعده هي التي تُبلغ نظامًا",
     endStartsThroughANode: "«{{node}}» هو عقدة الإخراج ويمثّل «{{named}}»؛ عقدة متابعة موصولة بعده هي التي تبدأ خط معالجة",
+    followsOnToADraft: "«{{node}}» يبدأ «{{named}}»، وهو غير منشور، لذا سيُرفض تشغيله. انشر «{{named}}» أولًا؛ «جرّبه» لا يبدأ أي خط معالجة آخر.",
     new: "جديد",
     undo: "تراجع",
     undoTitle: "تراجع (Ctrl/Cmd+Z)",

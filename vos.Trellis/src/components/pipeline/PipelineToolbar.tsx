@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { Play, Save, FilePlus, Ban, History, Undo2, ArrowLeftRight, FlaskConical, Upload, Trash2 } from 'lucide-react';
 import type { RunInformation } from '../../pipeline/model';
+import { holdsARehearsal } from '../../pipeline/validate';
 
 interface PipelineToolbarProperties {
   name: string;
@@ -15,7 +16,7 @@ interface PipelineToolbarProperties {
   published: boolean;
   /** The live pipeline's name, while a draft of it is open. */
   draftOf?: string;
-  findings: { message: string }[];
+  findings: { kind?: string; message: string }[];
   runActive: boolean;
   runs: RunInformation[];
   runId: string | null;
@@ -37,8 +38,11 @@ export function PipelineToolbar({
   error, onNew, onUndo, onSave, onRun, onTry, onPublish, onDiscardDraft, onCancel, onSelectRun,
 }: PipelineToolbarProperties) {
   const { t } = useTranslation();
+  const tryFindings = findings.filter(holdsARehearsal);
   const withheld = busy || !savedId || findings.length > 0;
-  const findingsTitle = findings.length > 0 ? findings.map((i) => i.message).join('\n') : undefined;
+  const tryWithheld = busy || !savedId || tryFindings.length > 0;
+  const titleOf = (listed: { message: string }[]) => (listed.length > 0 ? listed.map((i) => i.message).join('\n') : undefined);
+  const findingsTitle = titleOf(findings);
   const runLabel = (r: RunInformation) => [
     ...(r.rehearsal ? [t('pipeline.rehearsalLabel')] : []),
     ...(r.live ? [t('pipeline.liveLabel')] : []),
@@ -87,8 +91,8 @@ export function PipelineToolbar({
           )}
           <button
             onClick={onTry}
-            disabled={withheld}
-            title={findingsTitle}
+            disabled={tryWithheld}
+            title={titleOf(tryFindings)}
             className="flex items-center gap-1 px-3 py-1 text-sm rounded border border-green-600 text-green-700 dark:text-green-400 disabled:opacity-50"
           >
             <FlaskConical size={14} /> {t('pipeline.tryIt')}

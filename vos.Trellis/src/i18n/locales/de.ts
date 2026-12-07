@@ -1343,6 +1343,7 @@ export const de: PartialResources = {
     endCannotEnd: "„{{node}}“ ist das Ende dieser Pipeline und steht für „{{named}}“, das ein Lauf nicht hinterlassen kann",
     endTellsThroughANode: "„{{node}}“ ist der Ausgabeknoten und steht für „{{named}}“; ein daran angeschlossener Meldeknoten benachrichtigt ein System",
     endStartsThroughANode: "„{{node}}“ ist der Ausgabeknoten und steht für „{{named}}“; ein daran angeschlossener Folgeknoten startet eine Pipeline",
+    followsOnToADraft: "„{{node}}“ startet „{{named}}“, das nicht veröffentlicht ist, daher würde dessen Lauf abgelehnt. Veröffentlichen Sie zuerst „{{named}}“; Ausprobieren startet keine andere Pipeline.",
     new: "Neu",
     undo: "Rückgängig",
     undoTitle: "Rückgängig (Strg/Cmd+Z)",
