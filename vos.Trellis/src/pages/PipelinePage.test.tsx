@@ -14,7 +14,7 @@ vi.mock('../api/pipelineApi', () => ({ pipelineApi: { spawnAsync: vi.fn(), cance
 vi.mock('../api/modelApi', () => ({ modelApi: { applyFragment: vi.fn().mockResolvedValue({}) } }));
 vi.mock('../api/thingApi', () => ({ thingApi: { create: vi.fn(), addProperty: vi.fn(), setProperty: vi.fn(), remove: vi.fn() } }));
 vi.mock('../api/relationshipApi', () => ({ relationshipApi: { create: vi.fn(), setProperty: vi.fn(), remove: vi.fn() } }));
-vi.mock('../pipeline/stop', () => ({ stopRun: vi.fn().mockResolvedValue(undefined) }));
+vi.mock('../pipeline/stop', () => ({ requestStop: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('../hooks/useAuthentication', () => ({ useAuthentication: () => ({ role: 'editor' }) }));
 
 import { useModelStore } from '../stores/modelStore';
@@ -500,7 +500,7 @@ describe('PipelinePage', () => {
     });
 
     it('says why a run could not be cancelled', async () => {
-      const { stopRun } = await import('../pipeline/stop');
+      const { requestStop } = await import('../pipeline/stop');
       const { things, relationships, id } = catalystFixture();
       const relate = (subject: string, predicate: string, target: string) =>
         relationships.push({ Id: `${subject}-${predicate}-${target}`, Name: '', SubjectId: subject, PredicateId: predicate, TargetId: target, Properties: {} });
@@ -517,14 +517,96 @@ describe('PipelinePage', () => {
       renderPipelinePage();
       fireEvent.change(await screen.findByRole('combobox', { name: 'Run history' }), { target: { value: 'held-up' } });
 
-      vi.mocked(stopRun).mockRejectedValueOnce(new Error('The run had already ended'));
+      vi.mocked(requestStop).mockRejectedValueOnce(new Error('The run had already ended'));
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
       await waitFor(() => expect(screen.getByText('The run had already ended')).toBeInTheDocument());
-      expect(vi.mocked(stopRun)).toHaveBeenCalledWith('held-up', 'Cancelled from the Pipelines page.', expect.anything());
+      expect(vi.mocked(requestStop)).toHaveBeenCalledWith('held-up', 'Cancelled from the Pipelines page.', expect.anything());
 
-      vi.mocked(stopRun).mockRejectedValueOnce('refused');
+      vi.mocked(requestStop).mockRejectedValueOnce('refused');
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
       await waitFor(() => expect(screen.getByText('Cancel failed.')).toBeInTheDocument());
+    });
+  });
+
+  describe('the trace of a Thing', () => {
+    let asked: ReturnType<typeof vi.spyOn>;
+    beforeEach(() => { asked = vi.spyOn(window, 'confirm').mockReturnValue(true); });
+    afterEach(() => asked.mockRestore());
+
+    function withARunAboutASite() {
+      const { things, relationships, id } = catalystFixture();
+      const relate = (subject: string, predicate: string, target: string) =>
+        relationships.push({ Id: `${subject}-${predicate}-${target}`, Name: '', SubjectId: subject, PredicateId: predicate, TargetId: target, Properties: {} });
+      things.push(
+        { Id: 'of', Name: 'of', Properties: {} },
+        { Id: 'about', Name: 'about', Properties: {} },
+        { Id: 'run-kind', Name: 'Execution', IsArchetype: true, Properties: {} },
+        { Id: ROLE.PipelineRun, Name: 'pipelineRun role', Properties: {} },
+        { Id: ROLE.RunSubject, Name: 'runSubject role', Properties: {} },
+        { Id: 'site', Name: 'North site', Properties: {} },
+        { Id: 'held-up', Name: 'run 3', Properties: { status: 'waiting', startedUtc: '2026-10-15T09:00:00Z' } },
+        { Id: 'held-up-at-the-end', Name: 'The office is told run', Properties: { nodeId: id.digestEnd, status: 'waiting', startedUtc: '2026-10-15T09:00:01Z' } },
+      );
+      relate(ROLE.PipelineRun, id.binds, 'run-kind');
+      relate(ROLE.RunSubject, id.binds, 'about');
+      relate('held-up', id.is, 'run-kind');
+      relate('held-up', 'of', id.digest);
+      relate('held-up', id.has, 'held-up-at-the-end');
+      relate('held-up', 'about', 'site');
+      useModelStore.setState({ things, relationships, loaded: true });
+      return id;
+    }
+
+    it('opens from the field at the foot of the roster, at its own address, listing each run with what it is to the Thing', async () => {
+      withARunAboutASite();
+      const page = renderPipelinePage();
+      await waitFor(() => expect(screen.getByRole('textbox', { name: 'Pipeline name' })).toHaveValue('Digest'));
+
+      fireEvent.change(screen.getByRole('textbox', { name: 'Trace a Thing' }), { target: { value: 'north' } });
+      fireEvent.click(within(screen.getByRole('list', { name: 'Things to trace' })).getByRole('button', { name: 'North site' }));
+
+      await waitFor(() => expect(page.address()).toBe('/pipelines/trace/site'));
+      const trace = screen.getByRole('region', { name: 'Trace of North site' });
+      expect(within(trace).getByText('About it')).toBeInTheDocument();
+      expect(within(trace).getByText('The office is told: waiting')).toBeInTheDocument();
+      expect(within(trace).getByText(/lists only the runs still kept/)).toBeInTheDocument();
+    });
+
+    it('says no kept run is about a Thing or produced it', async () => {
+      withARunAboutASite();
+      renderPipelinePage('/pipelines/trace/held-by-nothing');
+
+      expect(await screen.findByText('No kept run is about this Thing or produced it.')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Stop every run about/ })).toBeNull();
+    });
+
+    it('stops every run about the Thing with one request, after asking once how many it stops', async () => {
+      const { requestStop } = await import('../pipeline/stop');
+      vi.mocked(requestStop).mockClear();
+      withARunAboutASite();
+      renderPipelinePage('/pipelines/trace/site');
+      const stop = await screen.findByRole('button', { name: 'Stop every run about North site' });
+
+      asked.mockReturnValueOnce(false);
+      fireEvent.click(stop);
+      expect(asked).toHaveBeenCalledWith('Stop 1 run about North site?');
+      expect(vi.mocked(requestStop)).not.toHaveBeenCalled();
+
+      fireEvent.click(stop);
+      await waitFor(() => expect(vi.mocked(requestStop)).toHaveBeenCalledWith('site', 'Stopped from the trace on the Pipelines page.', expect.anything()));
+      expect(vi.mocked(requestStop)).toHaveBeenCalledTimes(1);
+    });
+
+    it('opens a run chosen from the trace in its pipeline, with the run painted', async () => {
+      const id = withARunAboutASite();
+      const page = renderPipelinePage('/pipelines/trace/site');
+
+      const trace = await screen.findByRole('region', { name: 'Trace of North site' });
+      fireEvent.click(within(trace).getByRole('button', { name: /^Digest/ }));
+
+      await waitFor(() => expect(page.address()).toBe(`/pipelines/${id.digest}`));
+      expect(screen.getByRole('combobox', { name: 'Run history' })).toHaveValue('held-up');
+      await waitFor(() => expect(document.querySelector('.ring-amber-400')).not.toBeNull());
     });
   });
 

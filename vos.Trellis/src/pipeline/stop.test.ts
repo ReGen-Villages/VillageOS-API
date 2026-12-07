@@ -13,7 +13,7 @@ vi.mock('../api/relationshipApi', () => ({
 import type { VosThing } from '@tendril-ui/tendril';
 import { PipelineModel, ROLE } from './model';
 import { playing, withRoles } from './roles.test.fixture';
-import { stopRun } from './stop';
+import { requestStop } from './stop';
 import { thingApi } from '../api/thingApi';
 import { relationshipApi } from '../api/relationshipApi';
 
@@ -31,7 +31,7 @@ describe('stopping a run from the page', () => {
   beforeEach(() => vi.clearAllMocks());
 
   it('writes a stop request of the bound kind with its reason, then relates it to the run along the bound connection', async () => {
-    await stopRun('run-9', 'Cancelled from the Pipelines page', model(true));
+    await requestStop('run-9', 'Cancelled from the Pipelines page', model(true));
 
     expect(vi.mocked(relationshipApi.create).mock.calls).toEqual([
       ['request-1', 'is', 'kind-stop'],
@@ -44,7 +44,7 @@ describe('stopping a run from the page', () => {
   });
 
   it('refuses a model that binds nothing to stopping runs, writing nothing', async () => {
-    await expect(stopRun('run-9', 'reason', model(false))).rejects.toThrow();
+    await expect(requestStop('run-9', 'reason', model(false))).rejects.toThrow();
 
     expect(thingApi.create).not.toHaveBeenCalled();
     expect(relationshipApi.create).not.toHaveBeenCalled();

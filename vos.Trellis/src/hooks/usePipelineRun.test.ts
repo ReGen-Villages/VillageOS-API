@@ -3,12 +3,12 @@ import { act, renderHook } from '@testing-library/react';
 import type { Node } from '@xyflow/react';
 
 vi.mock('../api/pipelineApi', () => ({ pipelineApi: { spawnAsync: vi.fn(), cancel: vi.fn() } }));
-vi.mock('../pipeline/stop', () => ({ stopRun: vi.fn() }));
+vi.mock('../pipeline/stop', () => ({ requestStop: vi.fn() }));
 
 import { PipelineModel, ROLE } from '../pipeline/model';
 import { catalystFixture } from '../pipeline/catalysts.test.fixture';
 import { pipelineApi } from '../api/pipelineApi';
-import { stopRun } from '../pipeline/stop';
+import { requestStop } from '../pipeline/stop';
 import { usePipelineRun } from './usePipelineRun';
 
 const node = (id: string, label: string): Node => ({ id, position: { x: 0, y: 0 }, data: { label, ports: [] } });
@@ -24,7 +24,7 @@ describe('usePipelineRun', () => {
     await act(() => result.current.onCancel());
 
     expect(vi.mocked(pipelineApi.spawnAsync)).not.toHaveBeenCalled();
-    expect(vi.mocked(stopRun)).not.toHaveBeenCalled();
+    expect(vi.mocked(requestStop)).not.toHaveBeenCalled();
   });
 
   it('paints the status the run holds for a node, and leaves a node the run holds nothing for as it was', () => {
