@@ -853,6 +853,16 @@ export class PipelineModel implements OutsideEditors {
       .sort((a, b) => a.number - b.number);
   }
 
+  attemptCounts(runId: string): Record<string, number> {
+    const out: Record<string, number> = {};
+    for (const nodeRun of this.wholeNodeRuns(runId)) {
+      const { nodeId } = this.stated(nodeRun.Id);
+      if (typeof nodeId === 'string' && nodeId)
+        out[nodeId] = this.outgoing(nodeRun.Id, 'has').filter((held) => this.isOf(held.Id, ROLE.Attempt)).length;
+    }
+    return out;
+  }
+
   private wholeNodeRuns(runId: string): VosThing[] {
     return this.outgoing(runId, 'has').filter((held) => this.stated(held.Id).index === undefined);
   }

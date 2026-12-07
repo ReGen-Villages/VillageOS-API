@@ -97,6 +97,7 @@ export function usePipelineRun({ model, savedId, livePipelineId, nodes, setNodes
     const progress = model.nodeRunProgress(runId);
     if (Object.keys(statuses).length === 0 && Object.keys(progress).length === 0) return;
     const errors = model.nodeRunErrors(runId);
+    const attemptCounts = model.attemptCounts(runId);
     // A run of the live pipeline names the live nodes, which a draft's nodes reach along revises.
     const ranAs = (drawnId: string) =>
       (statuses[drawnId] === undefined && progress[drawnId] === undefined ? model.revisedNode(drawnId) : undefined) ?? drawnId;
@@ -110,7 +111,7 @@ export function usePipelineRun({ model, savedId, livePipelineId, nodes, setNodes
         ...n,
         data: {
           ...n.data, status: status ?? d.status, progress: prog, error: errors[thingId],
-          attemptsMade: model.attemptsOf(runId, thingId).length,
+          attemptsMade: attemptCounts[thingId] ?? 0,
         },
       };
     }));
