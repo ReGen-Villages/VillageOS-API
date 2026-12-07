@@ -16,11 +16,8 @@ public class StateCommandHandlerTests
         _writer = new StringWriter();
     }
 
-    private async Task ExecuteHandler(string arg)
-    {
-        var handler = new StateCommandHandler(arg, _writer, _myceliumMock.Object);
-        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
-    }
+    private Task<bool> ExecuteHandler(string arg) =>
+        CommandHandler.RunAsync(new StateCommandHandler(arg, _writer, _myceliumMock.Object).ExecuteAsync, _writer);
 
     [Fact]
     public async Task Execute_NoArgs_ShowsHelp()
@@ -69,14 +66,14 @@ public class StateCommandHandlerTests
     }
 
     [Fact]
-    public async Task Get_ResolveFails_PrintsErrorAndDoesNotCallMycelium()
+    public async Task Bug9067_Get_ResolveFails_IsReportedFailedWithErrorAndDoesNotCallMycelium()
     {
         _myceliumMock.Setup(b => b.GetAllThingsAsync()).ReturnsAsync(Parse("[]"));
 
-        await ExecuteHandler("get nonexistent");
+        var succeeded = await ExecuteHandler("get nonexistent");
 
-        var output = _writer.ToString();
-        Assert.DoesNotContain("Error:", output);
+        Assert.False(succeeded);
+        Assert.StartsWith("Error: No thing found with name 'nonexistent'.", _writer.ToString());
         _myceliumMock.Verify(b => b.GetStatesAsync(It.IsAny<Guid>()), Times.Never);
     }
 
@@ -265,17 +262,18 @@ public class StateCommandHandlerTests
     }
 
     [Fact]
-    public async Task Occurrences_OfANameThatIsNoRangeOfTheThing_SaysSoInsteadOfNever()
+    public async Task Bug9067_Occurrences_OfANameThatIsNoRangeOfTheThing_IsReportedFailedSayingSo()
     {
         var thingId = SetupSensor();
         _myceliumMock.Setup(b => b.GetStateOccurrencesAsync(thingId, "frozen", null, null))
             .ReturnsAsync(Parse("{\"ThingName\":\"Sensor1\",\"StateName\":\"frozen\"," + Coverage("\"hot\"", "\"cold\"") + ",\"Occurrences\":[]}"));
 
-        await ExecuteHandler("occurrences Sensor1 frozen");
+        var succeeded = await ExecuteHandler("occurrences Sensor1 frozen");
 
+        Assert.False(succeeded);
         Assert.Equal(
             "Sensor1 in 'frozen' from 2026-09-20T07:00:00Z to 2026-09-20T12:00:00Z\n"
-            + "Sensor1 has no range 'frozen'.\n",
+            + "Error: Sensor1 has no range 'frozen'.\n",
             _writer.ToString());
     }
 

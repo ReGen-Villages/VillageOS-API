@@ -11,8 +11,40 @@ public class RetryCommandHandlerTests
     private readonly Mock<MyceliumClient> _myceliumMock = new("https://localhost:7243") { CallBase = false };
     private readonly StringWriter _writer = new();
 
-    private Task Execute(string arg) =>
+    private Task<bool> Execute(string arg) =>
         CommandHandler.RunAsync(new RetryCommandHandler(arg, _writer, _myceliumMock.Object).ExecuteAsync, _writer);
+
+    [Theory]
+    [InlineData(HttpStatusCode.Conflict, "The call is no longer failed or blocked, so it was not retried.")]
+    [InlineData(HttpStatusCode.Forbidden, "This account may not change the model, so the call was not retried.")]
+    public async Task Bug9067_ARetryTheBrokerRefuses_IsReportedFailedWithOneErrorLineHoldingTheRefusalAndTheReason(
+        HttpStatusCode status, string refusal)
+    {
+        var refused = new HttpRequestException($"{(int)status} {status}: the broker's reason", null, status);
+        _myceliumMock.Setup(c => c.RetryCallAsync(RecordId, null)).ThrowsAsync(refused);
+
+        var succeeded = await Execute($"call {RecordId}");
+
+        succeeded.Should().BeFalse();
+        _writer.ToString().Should().Contain($"Error: {refusal} The broker answered: {OperatorMessage.For(refused)}");
+    }
+
+    [Fact]
+    public async Task Bug9067_ARecordThatIsNotAnIdentifier_IsReportedFailed()
+    {
+        var succeeded = await Execute("call Estimate-Rainfall");
+
+        succeeded.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Bug9067_WrongArguments_AreReportedFailedWithErrorBeforeTheUsage()
+    {
+        var succeeded = await Execute("call");
+
+        succeeded.Should().BeFalse();
+        _writer.ToString().Should().StartWith("Error: Usage: retry call <recordId> [reason]");
+    }
 
     [Theory]
     [InlineData("")]

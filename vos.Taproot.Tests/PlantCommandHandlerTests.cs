@@ -18,11 +18,8 @@ public class PlantCommandHandlerTests : IDisposable
         Directory.CreateDirectory(_tempDir);
     }
 
-    private async Task ExecuteHandler(string arg)
-    {
-        var handler = new PlantCommandHandler(arg, _writer, _myceliumMock.Object);
-        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
-    }
+    private Task<bool> ExecuteHandler(string arg) =>
+        CommandHandler.RunAsync(new PlantCommandHandler(arg, _writer, _myceliumMock.Object).ExecuteAsync, _writer);
 
     private string CreateSeedFile(string name, string content)
     {
@@ -237,7 +234,7 @@ public class PlantCommandHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task Execute_WhenPropertyModeSetFails_ShowsWarningAndContinues()
+    public async Task Bug9067_WhenAPropertysModeIsNotSet_SetsTheRestWarnsAndIsReportedFailedNamingIt()
     {
         var thingId1 = Guid.NewGuid();
         var thingId2 = Guid.NewGuid();
@@ -258,11 +255,14 @@ public class PlantCommandHandlerTests : IDisposable
         _myceliumMock.Setup(b => b.SetPropertyModeAsync(thingId2, "PropA", "FullHistory", null, null, null))
             .ReturnsAsync(modeResult);
 
-        await ExecuteHandler($"{seedPath} FullHistory");
+        var succeeded = await ExecuteHandler($"{seedPath} FullHistory");
 
         var output = _writer.ToString();
+        Assert.False(succeeded);
         Assert.Contains("Warning: Could not set mode for Thing1.Prop1", output);
         Assert.Contains("Configured 1 properties across 1 things to FullHistory mode", output);
+        Assert.EndsWith("Error: The mode was not set for Thing1.Prop1.\n", output);
+        _myceliumMock.Verify(b => b.SetPropertyModeAsync(thingId2, "PropA", "FullHistory", null, null, null), Times.Once);
     }
 
     [Fact]

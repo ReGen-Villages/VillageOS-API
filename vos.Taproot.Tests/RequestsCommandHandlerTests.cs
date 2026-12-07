@@ -19,7 +19,7 @@ public class RequestsCommandHandlerTests
     private readonly Mock<MyceliumClient> _myceliumMock = new("https://localhost:7243") { CallBase = false };
     private readonly StringWriter _writer = new();
 
-    private Task Execute(string arg) =>
+    private Task<bool> Execute(string arg) =>
         CommandHandler.RunAsync(new RequestsCommandHandler(arg, _writer, _myceliumMock.Object).ExecuteAsync, _writer);
 
     private static string Entry(Guid id, int status = 200, long durationMilliseconds = 12, string? caller = null, Guid? subject = null) =>
@@ -77,12 +77,13 @@ public class RequestsCommandHandlerTests
     }
 
     [Fact]
-    public async Task Latest_WhenTheLastDayHoldsNothing_SaysSo()
+    public async Task Bug9067_Latest_WhenTheLastDayHoldsNothing_SaysSoAndIsReportedSucceeded()
     {
         _myceliumMock.Setup(c => c.GetLatestRequestsAsync(null, null)).ReturnsAsync(Parse("[]"));
 
-        await Execute("latest");
+        var succeeded = await Execute("latest");
 
+        succeeded.Should().BeTrue();
         _writer.ToString().Should().Be("No requests in the last day.\n");
     }
 
@@ -103,13 +104,14 @@ public class RequestsCommandHandlerTests
     }
 
     [Fact]
-    public async Task Follow_EndsWhenTheWindowClosesOnAStreamThatNeverEnds()
+    public async Task Bug9067_Follow_EndsWhenTheWindowClosesOnAStreamThatNeverEndsAndIsReportedSucceeded()
     {
         _myceliumMock.Setup(c => c.FollowRequestsAsync(null, It.IsAny<CancellationToken>()))
             .Returns((Guid? _, CancellationToken token) => EndlessAfter(token, new ServerSentEvent("request", Entry(FirstRequestId).ReplaceLineEndings(""))));
 
-        await Execute("follow --for=1");
+        var succeeded = await Execute("follow --for=1");
 
+        succeeded.Should().BeTrue();
         _writer.ToString().Should().Contain(FirstRequestId.ToString()).And.EndWith("Followed for 1 s.\n");
     }
 
@@ -135,23 +137,25 @@ public class RequestsCommandHandlerTests
     }
 
     [Fact]
-    public async Task Download_OfAnHourNothingWasRecordedIn_SaysSoAndWritesNoFile()
+    public async Task Bug9067_Download_OfAnHourNothingWasRecordedIn_IsReportedFailedSayingSo()
     {
         _myceliumMock.Setup(c => c.DownloadRequestsAsync("2001010100")).ReturnsAsync((LogDownload?)null);
 
-        await Execute("download --hour=2001010100");
+        var succeeded = await Execute("download --hour=2001010100");
 
-        _writer.ToString().Should().Be("No requests were recorded in hour 2001010100.\n");
+        succeeded.Should().BeFalse();
+        _writer.ToString().Should().Be("Error: No requests were recorded in hour 2001010100.\n");
     }
 
     [Fact]
-    public async Task Download_WithNoHour_SaysNothingWasRecordedThisHour()
+    public async Task Bug9067_Download_WithNoHour_IsReportedFailedSayingNothingWasRecordedThisHour()
     {
         _myceliumMock.Setup(c => c.DownloadRequestsAsync(null)).ReturnsAsync((LogDownload?)null);
 
-        await Execute("download");
+        var succeeded = await Execute("download");
 
-        _writer.ToString().Should().Be("No requests were recorded this hour.\n");
+        succeeded.Should().BeFalse();
+        _writer.ToString().Should().Be("Error: No requests were recorded this hour.\n");
     }
 
     [Fact]
@@ -183,25 +187,27 @@ public class RequestsCommandHandlerTests
     }
 
     [Fact]
-    public async Task Show_OfAnEntryNotShown_SaysSo()
+    public async Task Bug9067_Show_OfAnEntryNotShown_IsReportedFailed()
     {
         _myceliumMock.Setup(c => c.GetRequestAsync(FirstRequestId)).ReturnsAsync((JsonElement?)null);
 
-        await Execute($"show {FirstRequestId}");
+        var succeeded = await Execute($"show {FirstRequestId}");
 
-        _writer.ToString().Should().Be($"No request {FirstRequestId} is in the log you may read.\n");
+        succeeded.Should().BeFalse();
+        _writer.ToString().Should().Be($"Error: No request {FirstRequestId} is in the log you may read.\n");
     }
 
     [Fact]
-    public async Task Show_OfAnEntryPastTheRetentionPeriod_SaysItIsNoLongerKept()
+    public async Task Bug9067_Show_OfAnEntryPastTheRetentionPeriod_IsReportedFailedSayingItIsNoLongerKept()
     {
         _myceliumMock.Setup(c => c.GetRequestAsync(FirstRequestId))
             .ThrowsAsync(new HttpRequestException("410 Gone", null, HttpStatusCode.Gone));
 
-        await Execute($"show {FirstRequestId}");
+        var succeeded = await Execute($"show {FirstRequestId}");
 
+        succeeded.Should().BeFalse();
         _writer.ToString().Should().Be(
-            $"Request {FirstRequestId} is no longer kept: it was made before the period the request log keeps.\n");
+            $"Error: Request {FirstRequestId} is no longer kept: it was made before the period the request log keeps.\n");
     }
 
     [Fact]

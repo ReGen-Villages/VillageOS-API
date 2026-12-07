@@ -109,8 +109,8 @@ public class SubmissionsCommandHandlerTests
         return properties;
     }
 
-    private async Task Run(string arg) =>
-        await CommandHandler.RunAsync(new SubmissionsCommandHandler(arg, _writer, _mycelium.Object).ExecuteAsync, _writer);
+    private Task<bool> Run(string arg) =>
+        CommandHandler.RunAsync(new SubmissionsCommandHandler(arg, _writer, _mycelium.Object).ExecuteAsync, _writer);
 
     [Fact]
     public async Task A_submission_nobody_has_decided_about_is_listed_as_waiting()
@@ -496,7 +496,7 @@ public class SubmissionsCommandHandlerTests
     // Binding the role to two predicates would leave a reader with two answers and no way to choose, so it
     // takes none.
     [Fact]
-    public async Task A_model_binding_the_disposition_predicate_role_twice_writes_nothing()
+    public async Task Bug9067_A_model_binding_the_disposition_predicate_role_twice_writes_nothing_and_says_no_rejection_was_made()
     {
         AModelWithOneSubmission();
         var second = new Guid("11111111-0000-0000-0000-00000000000a");
@@ -508,9 +508,10 @@ public class SubmissionsCommandHandlerTests
             Edge(PromotedId, IsId, DispositionArchetypeId),
         ]);
 
-        await Run($"reject {SubmissionId}");
+        var succeeded = await Run($"reject {SubmissionId}");
 
-        Assert.Contains("binds no predicate", _writer.ToString());
+        Assert.False(succeeded);
+        Assert.Equal("Error: This model binds no predicate to the role resolvedAs.\n", _writer.ToString());
         _mycelium.Verify(client => client.CreateRelationshipAsync(
             It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<Guid>()), Times.Never);
     }
@@ -589,14 +590,16 @@ public class SubmissionsCommandHandlerTests
     // The period is measured from the decision, so a rejection carrying no instant cannot be judged due.
     // Clearing it anyway would take a submission on the strength of a value nobody wrote.
     [Fact]
-    public async Task A_rejected_submission_with_no_recorded_decision_time_is_left_where_it_is()
+    public async Task Bug9067_A_rejected_submission_with_no_recorded_decision_time_is_left_where_it_is_and_the_disposal_is_reported_failed()
     {
         AModelWithOneSubmission(disposition: RejectedId);
 
-        await Run("dispose has,studies");
+        var succeeded = await Run("dispose has,studies");
 
+        Assert.False(succeeded);
         VerifyNothingWasPruned();
         Assert.Contains("no instant", _writer.ToString());
+        Assert.EndsWith("Error: Not disposed of: Willow Bend Submission.\n", _writer.ToString());
     }
 
     // The period is the model's to name and this reads whatever it holds, so a period that is not a number

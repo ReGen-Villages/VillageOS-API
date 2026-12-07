@@ -11,7 +11,7 @@ public class EventsCommandHandlerTests
     private readonly StringWriter _writer = new();
     private static readonly DateTime Noon = new(2026, 9, 20, 12, 0, 0);
 
-    private Task Execute(string arg) =>
+    private Task<bool> Execute(string arg) =>
         CommandHandler.RunAsync(new EventsCommandHandler(arg, _writer, _myceliumMock.Object, () => Noon).ExecuteAsync, _writer);
 
     [Fact]
@@ -38,13 +38,14 @@ public class EventsCommandHandlerTests
     }
 
     [Fact]
-    public async Task Watch_EndsWhenTheWindowClosesAndSaysWhenNothingArrived()
+    public async Task Bug9067_Watch_EndsWhenTheWindowClosesSaysWhenNothingArrivedAndIsReportedSucceeded()
     {
         _myceliumMock.Setup(c => c.WatchEventsAsync(It.IsAny<CancellationToken>()))
             .Returns((CancellationToken token) => EndlessAfter(token));
 
-        await Execute("watch --for=1");
+        var succeeded = await Execute("watch --for=1");
 
+        succeeded.Should().BeTrue();
         _writer.ToString().Should().Be("Nothing happened in 1 s.\n");
     }
 
