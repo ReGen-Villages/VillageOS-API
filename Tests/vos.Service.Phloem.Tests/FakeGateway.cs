@@ -170,6 +170,7 @@ internal sealed class FakeGateway : IMyceliumGateway
     public Dictionary<(Guid RunId, Guid NodeId), NodeRecord> Records { get; } = new();
     private readonly Dictionary<(Guid RunId, Guid NodeId), SortedList<int, NodeRecord>> _itemRecords = new();
     public Exception? RecordReadFailure { get; set; }
+    public Func<Guid, Exception?> RecordReadFailureOf { get; set; } = _ => null;
 
     public Func<Guid, string, bool> RefuseNodeRunWrite { get; set; } = (_, _) => false;
 
@@ -302,7 +303,7 @@ internal sealed class FakeGateway : IMyceliumGateway
             Interlocked.Increment(ref _recordReadsHeld);
             await (HonoursCancellation ? RecordReadHeldUntil.WaitAsync(ct) : RecordReadHeldUntil);
         }
-        if (RecordReadFailure is { } failure) throw failure;
+        if ((RecordReadFailure ?? RecordReadFailureOf(runId)) is { } failure) throw failure;
         lock (_model)
         {
             if (!Runs.TryGetValue(runId, out var run)) return null;
