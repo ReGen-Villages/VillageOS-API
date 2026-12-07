@@ -1871,6 +1871,7 @@ The key is exchanged for a short-lived pass, renewed on its own. Up and Down rec
 `help` prints the whole reference, grouped as the next chapter groups it; `exit` leaves. Taproot
 reports each session and every command to the server, so a model that names recipients for operator
 alerts hears of them; a password, key or token typed on a line is masked before the line is reported.
+A command that fails or is refused prints its reason after `Error: ` and is reported as failed.
 
 **Naming a Thing.** Wherever a Thing is named you may give its identifier or its name. The name is
 matched exactly, case included, so two Things whose names differ only in case are two different
@@ -1905,7 +1906,7 @@ written `2026-01-15T12:30:00Z`, in universal time, or as `now`.
 | `range validate <criterion>` | Whether a criterion parses, and where it went wrong |
 | `state <thing>` | The states a Thing holds and every range's evaluation |
 | `state query <state> [--type=] [--within=] [--limit=] [--properties=] [--name=] [--also-in=a,b] [--not-in=c] [--include-archetypes] [--count]` | Every Thing in a state, narrowed as `list things` is, and further to those also in or not in other states; kinds left out unless asked for; `--count` prints how many alone |
-| `state history <thing> [start] [end]`, `state occurrences <thing> <state> [start] [end]` | Each change of state the platform records for a range that keeps state history — when, what was entered and left, and the property change that caused it — and each spell spent in one state, an open one named as such. `state history` prints the window, then `Keeps no history: <ranges>.` when any range of the Thing keeps none, then each change; with no change it says `No state changes in the window.`, or `No range on <thing> keeps state history.` when none does. `state occurrences` answers `'<state>' keeps no history on <thing>.` for a range keeping none, and `<thing> has no range '<state>'.` for a name that is no range of the Thing |
+| `state history <thing> [start] [end]`, `state occurrences <thing> <state> [start] [end]` | Each change of state the platform records for a range that keeps state history — when, what was entered and left, and the property change that caused it — and each spell spent in one state, an open one named as such. `state history` prints the window, then `Keeps no history: <ranges>.` when any range of the Thing keeps none, then each change; with no change it says `No state changes in the window.`, or `No range on <thing> keeps state history.` when none does. `state occurrences` answers `'<state>' keeps no history on <thing>.` for a range keeping none, and refuses a name that is no range of the Thing with `Error: <thing> has no range '<state>'.` |
 | `engines [ranges \| derived]` | What the two engines carry, and each reactor in detail |
 | `snapshots` | What subscription snapshots have cost against the writers |
 | `list handlers`, `list services` (`list agents`) | Every connection bound to a service with what the platform resolves for it; every registered service with its running state, endpoint, health, request statistics (count, average milliseconds, errors, last request) and, while running, its process id, whether it was started outside the Mycelium and its last contact; a failure count when not zero |
@@ -2047,7 +2048,7 @@ it:
 > range create Sensor overheating "temp > 100"
 > range create Sensor nominal "temp >= 20 AND temp <= 80" --property temp --bounds-min 20 --bounds-max 80
 > range validate "temp >> 100"
-Invalid criteria: Parse error at position 5: Unexpected character '>'
+Error: Invalid criteria: Parse error at position 5: Unexpected character '>'
 
 > state Sensor
 {
@@ -2911,7 +2912,11 @@ wide table scrolls inside its card rather than pushing the page off the screen.
 worded by the cell its `label` names and carrying the cell its `badge` names in the colours of a table's
 badge column. The first row is chosen when the widget is drawn; the chosen row's `detail` fields are
 drawn beside the list, each described and formatted as a table column is, and a field whose cell is
-absent is left out. A field written without a `label` is drawn as its value alone. A `listDetail` written without `label` or `detail` draws the card naming the part.
+absent is left out. A field written without a `label` is drawn as its value alone. A field written
+with `wording` and `figures` is a sentence: each `{name}` in the wording is replaced by the answer of
+the binding `figures` holds under that name, in the field's `format`, and the field is left out while
+any name the wording holds has no answer. Any field may state `shownWhere`, a row `key` and the value
+it `equals`; it is then drawn only for a chosen row whose cell at that key is that value. A `listDetail` written without `label` or `detail` draws the card naming the part.
 
 ### 90. How a binding reads a value
 A binding says where a widget's value comes from. Every binding reads **effective properties** —
@@ -2990,6 +2995,9 @@ window is `bucketSeconds × (buckets + bucketsPerPoint − 1)`; an average over 
 refused rather than approximated. **`latest`** holds a series and resolves to its newest point, so
 the tile above a line asks the same question as the line. An outgoing `scope` narrows the members;
 an inbound one is refused; a refused question resolves to nothing rather than to an empty series.
+Only `useBinding` and `useBindings` hear a refused `history` question: the binding's state holds
+`error`, and `failure` holds the refusal in the service's words. Every other caller of the resolver
+gets nothing for it, a page read as words among them.
 
 ```json
 { "type": "kpi", "title": "Water pumped", "format": "integer",
