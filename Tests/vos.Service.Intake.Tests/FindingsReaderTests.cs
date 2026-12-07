@@ -39,6 +39,52 @@ public class FindingsReaderTests
 
     // A deployment that was never seeded for this, not a request anybody can correct.
     [Fact]
+    public void It_reads_the_name_of_the_range_the_awaiting_discovery_role_binds()
+    {
+        var range = Guid.NewGuid();
+        using var model = BrokerSnapshot.WithTwoSubmissions()
+            .Thing(range, "FirstReadOutstanding")
+            .Bound(LandIntakeRoles.AwaitingDiscovery, range)
+            .Parsed();
+
+        var declared = FindingsReader.ReadDeclarations(model.RootElement, ThisContact, LandIntakeRoles.SubmitterProDataPage);
+
+        declared.AwaitingDiscoveryState.Should().Be("FirstReadOutstanding");
+    }
+
+    [Fact]
+    public void It_reads_no_state_from_a_model_binding_the_awaiting_discovery_role_to_two_ranges()
+    {
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        using var model = BrokerSnapshot.WithTwoSubmissions()
+            .Thing(first, "FirstReadOutstanding")
+            .Thing(second, "SecondReadOutstanding")
+            .Bound(LandIntakeRoles.AwaitingDiscovery, first)
+            .Bound(LandIntakeRoles.AwaitingDiscovery, second)
+            .Parsed();
+
+        var declared = FindingsReader.ReadDeclarations(model.RootElement, ThisContact, LandIntakeRoles.SubmitterProDataPage);
+
+        declared.AwaitingDiscoveryState.Should().BeNull();
+    }
+
+    [Fact]
+    public void A_state_held_by_another_thing_the_site_reaches_is_not_the_sites_own()
+    {
+        var study = BrokerSnapshot.StudyOf(WillowBend.SubmissionId);
+        using var whole = BrokerSnapshot.WithTwoSubmissions()
+            .InState(ThisSite, "EveryReadAnswered")
+            .InState(study, "FirstReadOutstanding")
+            .Parsed();
+        using var model = OnlyReaching(whole.RootElement, ThisSite);
+        var things = FindingsReader.ThingsToAnswerWith(model.RootElement, BrokerSnapshot.ContactArchetype);
+
+        Identifiers(things).Should().Contain(study);
+        FindingsReader.HoldsState(things, ThisSite, "FirstReadOutstanding").Should().BeFalse();
+    }
+
+    [Fact]
     public void It_refuses_a_model_binding_the_page_asked_for_to_nothing()
     {
         using var model = BrokerSnapshot.WithTwoSubmissions().Unbound(LandIntakeRoles.SubmitterProDataPage).Parsed();
@@ -208,12 +254,13 @@ public class FindingsReaderTests
     // relationships: the contact's own relationships would say what its site holds, to a read that answers
     // nobody.
     [Fact]
-    public void The_declaration_read_asks_for_the_page_asked_for_the_personal_detail_role_and_the_one_contact_and_nothing_else()
+    public void The_declaration_read_asks_for_the_page_asked_for_the_two_roles_it_reads_and_the_one_contact_and_nothing_else()
     {
         var selector = FindingsReader.DeclarationSelector(ThisContact, LandIntakeRoles.SubmitterLiteDataPage);
 
         selector.Ids.Should().Equal(
-            ThisContact, LandIntakeRoles.SubmitterLiteDataPage.Id, FindingsReader.PersonalDetailRole.Id);
+            ThisContact, LandIntakeRoles.SubmitterLiteDataPage.Id, FindingsReader.PersonalDetailRole.Id,
+            LandIntakeRoles.AwaitingDiscovery.Id);
         selector.Names.Should().Equal(RoleBindings.BindsPredicateName);
         selector.Traverse.Should().Equal(RoleBindings.FollowBindings);
         selector.Relationships.Should().ContainSingle()

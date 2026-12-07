@@ -44,7 +44,7 @@ public static class FindingsReader
     // travel, so the contact's own relationships stay out of a read that answers nothing to anybody.
     public static SubscriptionSelector DeclarationSelector(Guid contactId, Role page) => new()
     {
-        Ids = [contactId, page.Id, PersonalDetailRole.Id],
+        Ids = [contactId, page.Id, PersonalDetailRole.Id, LandIntakeRoles.AwaitingDiscovery.Id],
         Names = [RoleBindings.BindsPredicateName],
         Traverse = [RoleBindings.FollowBindings],
         IncludeIsAncestors = false,
@@ -65,8 +65,22 @@ public static class FindingsReader
                 $"the page the role {page.Word} binds carries no '{SpecificationProperty}', so there is "
                 + "nothing to draw. Seed the model from the analysis templates.");
 
-        return new SubmitterDeclarations(specification, Identifier(personal[0]), AddressOf(things, contactId));
+        var awaitingDiscovery = Bound(snapshot, things, LandIntakeRoles.AwaitingDiscovery);
+
+        return new SubmitterDeclarations(
+            specification,
+            Identifier(personal[0]),
+            AddressOf(things, contactId),
+            awaitingDiscovery.Length == 1 ? FieldText(awaitingDiscovery[0], "Name") : null);
     }
+
+    public static bool HoldsState(IEnumerable<JsonElement> things, Guid thingId, string? state) =>
+        state is not null
+        && things.Any(thing =>
+            Identifier(thing) == thingId
+            && MyceliumClientBase.TryGetPropertyCaseInsensitive(thing, "States", out var states)
+            && states.ValueKind == JsonValueKind.Array
+            && states.EnumerateArray().Any(held => held.GetString() == state));
 
     public static SubscriptionSelector ContactSelector(Guid contactId) => new()
     {

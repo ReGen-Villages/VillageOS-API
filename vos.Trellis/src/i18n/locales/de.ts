@@ -1720,6 +1720,7 @@ export const de: PartialResources = {
     noAddress: '—',
     version: 'Version:',
     editions: { lite: 'Lite', pro: 'Pro' },
+    data: { discoveryRunning: 'Der Abruf läuft noch. Werte erscheinen hier, sobald sie eintreffen.' },
     location: {
       none: '—',
       findSentence: 'Suchen Sie die Adresse Ihres Standorts oder geben Sie seine Koordinaten ein, um ihn auf der Karte zu finden.',

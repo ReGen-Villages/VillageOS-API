@@ -1720,6 +1720,7 @@ export const nl: PartialResources = {
     noAddress: '—',
     version: 'Versie:',
     editions: { lite: 'Lite', pro: 'Pro' },
+    data: { discoveryRunning: 'De ontdekking loopt nog. Waarden verschijnen hier zodra ze binnenkomen.' },
     location: {
       none: '—',
       findSentence: 'Zoek het adres van uw terrein, of typ de coördinaten, om het op de kaart te vinden.',

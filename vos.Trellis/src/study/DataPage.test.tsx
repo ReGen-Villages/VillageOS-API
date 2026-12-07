@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen, within } from '@testing-library/react';
 import type { VosThing } from '@tendril-ui/tendril';
 import i18n from '../i18n';
 import type { FormOptions } from '../api/intakeApi';
@@ -43,7 +43,10 @@ const SPECIFICATION = {
   },
 };
 
-function answered(specification: string = JSON.stringify(SPECIFICATION)): FindingsAnswer {
+function answered(
+  specification: string = JSON.stringify(SPECIFICATION),
+  { awaitsDiscovery = false, distanceKilometres }: { awaitsDiscovery?: boolean; distanceKilometres?: number } = {},
+): FindingsAnswer {
   const site: VosThing = {
     Id: SITE,
     Name: 'Willow Bend',
@@ -51,9 +54,30 @@ function answered(specification: string = JSON.stringify(SPECIFICATION)): Findin
       dataLatitude: held(38.5012),
       dataElevationMetres: held(87.4),
       meanTemperatureCelsius: held(21.44),
+      ...(distanceKilometres === undefined ? {} : { dataDistanceKilometres: held(distanceKilometres) }),
     },
   } as unknown as VosThing;
-  return { specification, scopeId: SITE, things: [site], relationships: [], ranges: {} };
+  return { specification, scopeId: SITE, things: [site], relationships: [], ranges: {}, awaitsDiscovery };
+}
+
+const reads = (...answers: FindingsAnswer[]) => {
+  const read = vi.mocked(findingsApi.readWithTicket);
+  answers.forEach((findings, at) =>
+    at === answers.length - 1
+      ? read.mockResolvedValue({ findings, ticket: 'ticket-5' })
+      : read.mockResolvedValueOnce({ findings, ticket: 'ticket-5' }),
+  );
+};
+const awaiting = (distanceKilometres?: number) => answered(undefined, { awaitsDiscovery: true, distanceKilometres });
+const discovered = (distanceKilometres?: number) => answered(undefined, { awaitsDiscovery: false, distanceKilometres });
+const DISCOVERY_RUNNING = 'Discovery is still running. Values appear here as they arrive.';
+const distance = () => screen.getByText('Distance from the site').nextElementSibling;
+const fifteenSeconds = () => act(() => vi.advanceTimersByTimeAsync(15_000));
+function showTheTab(hidden: boolean) {
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+  return act(async () => {
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
 }
 
 function draw(ticket = { current: 'ticket-4' }) {
@@ -139,5 +163,105 @@ describe('the Data step', () => {
     expect(screen.getByText('Breitengrad')).toBeInTheDocument();
     const card = screen.getByRole('group', { name: 'Temperatur und Behaglichkeit' });
     expect(await within(card).findByText('Grad Celsius')).toBeInTheDocument();
+  });
+});
+
+describe('the Data step while the site awaits discovery', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+  });
+
+  afterEach(async () => {
+    await showTheTab(false);
+    vi.useRealTimers();
+  });
+
+  it('shows a value written after the step opened, 15 seconds later and without leaving the step', async () => {
+    reads(awaiting(), awaiting(4.26));
+    draw();
+    await screen.findByRole('heading', { name: 'Site data' });
+    expect(distance()).toHaveTextContent('—');
+
+    await fifteenSeconds();
+
+    expect(distance()).toHaveTextContent('4.3 km');
+    expect(findingsApi.readWithTicket).toHaveBeenLastCalledWith(
+      'submission-1', 'ana.ferreira@example.pt', LAND_INTAKE_ROLE.SubmitterProDataPage, 'ticket-5',
+    );
+  });
+
+  it('says discovery is still running while the answer says so, in the page language', async () => {
+    reads(awaiting());
+    draw();
+
+    expect(await screen.findByRole('status')).toHaveTextContent(DISCOVERY_RUNNING);
+
+    await act(() => i18n.changeLanguage('de'));
+    expect(screen.getByRole('status')).toHaveTextContent('Der Abruf läuft noch.');
+  });
+
+  it('says nothing of discovery and reads once when the first answer says the site does not await it', async () => {
+    reads(discovered());
+    draw();
+    await screen.findByRole('heading', { name: 'Site data' });
+
+    await fifteenSeconds();
+    await fifteenSeconds();
+
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(findingsApi.readWithTicket).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops the line and reads no more once an answer says the site no longer awaits discovery', async () => {
+    reads(awaiting(), discovered(4.26));
+    draw();
+    await screen.findByRole('status');
+
+    await fifteenSeconds();
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(distance()).toHaveTextContent('4.3 km');
+
+    await fifteenSeconds();
+    await fifteenSeconds();
+    expect(findingsApi.readWithTicket).toHaveBeenCalledTimes(2);
+  });
+
+  it('makes no read while the tab is hidden, and one at once when it is shown again', async () => {
+    reads(awaiting(), awaiting(4.26));
+    draw();
+    await screen.findByRole('status');
+
+    await showTheTab(true);
+    await fifteenSeconds();
+    await fifteenSeconds();
+    expect(findingsApi.readWithTicket).toHaveBeenCalledTimes(1);
+
+    await showTheTab(false);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(findingsApi.readWithTicket).toHaveBeenCalledTimes(2);
+    expect(distance()).toHaveTextContent('4.3 km');
+
+    await act(() => vi.advanceTimersByTimeAsync(14_000));
+    expect(findingsApi.readWithTicket).toHaveBeenCalledTimes(2);
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(findingsApi.readWithTicket).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps what is drawn and reads no more when a repeated read is refused', async () => {
+    vi.mocked(findingsApi.readWithTicket)
+      .mockResolvedValueOnce({ findings: awaiting(), ticket: 'ticket-5' })
+      .mockRejectedValue(new Error('Too many requests.'));
+    draw();
+    await screen.findByRole('status');
+
+    await fifteenSeconds();
+    await fifteenSeconds();
+    await fifteenSeconds();
+
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Site data' })).toBeInTheDocument();
+    expect(screen.getByText('Latitude')).toBeInTheDocument();
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(findingsApi.readWithTicket).toHaveBeenCalledTimes(2);
   });
 });
