@@ -507,6 +507,9 @@ export const es: PartialResources = {
     backToTopics: 'Volver a los temas',
     waiting: 'Esperando sus cifras…',
     failed: 'No se pudo leer. Pulse para volver a pedirlo.',
+    askAgain: 'Pulse para volver a pedirlo.',
+    waitingFor: 'Esperando a {{sources}}…',
+    credit: 'Datos: {{credits}}',
   },
   map: {
     baseLayer: "Capa base",
@@ -1717,6 +1720,7 @@ export const es: PartialResources = {
     noAddress: '—',
     version: 'Versión:',
     editions: { lite: 'Lite', pro: 'Pro' },
+    data: { discoveryRunning: 'El descubrimiento sigue en curso. Los valores aparecen aquí a medida que llegan.' },
     location: {
       none: '—',
       findSentence: 'Busque la dirección de su terreno o escriba sus coordenadas para situarlo en el mapa.',

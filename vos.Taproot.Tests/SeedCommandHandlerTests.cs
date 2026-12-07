@@ -19,7 +19,7 @@ public class SeedCommandHandlerTests
     private async Task ExecuteHandler(string arg)
     {
         var handler = new SeedCommandHandler(arg, _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
     }
 
     [Fact]

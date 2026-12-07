@@ -21,11 +21,8 @@ public class IngestCommandHandlerTests : IDisposable
         Environment.SetEnvironmentVariable("VOS_INGEST_URL", null);
     }
 
-    private async Task Execute(string arg)
-    {
-        var handler = new IngestCommandHandler(arg, _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
-    }
+    private Task<bool> Execute(string arg) =>
+        CommandHandler.RunAsync(new IngestCommandHandler(arg, _writer, _myceliumMock.Object).ExecuteAsync, _writer);
 
     private string WriteIfc(string name = "model.ifc")
     {
@@ -159,15 +156,16 @@ public class IngestCommandHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task Ingest_service_failure_prints_the_error()
+    public async Task Bug9067_An_ingest_the_service_answers_as_failed_is_reported_failed_with_its_error()
     {
         var path = WriteIfc();
         _myceliumMock.Setup(m => m.IngestIfcAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
             .ReturnsAsync(Result(false, error: "xbim parse error"));
 
-        await Execute($"{path} --url={Url}");
+        var succeeded = await Execute($"{path} --url={Url}");
 
-        _writer.ToString().Should().Contain("xbim parse error");
+        succeeded.Should().BeFalse();
+        _writer.ToString().Should().Contain("Error: Ingest failed: xbim parse error");
     }
 
     public void Dispose()

@@ -19,8 +19,10 @@ public sealed record Findings(
     Guid ScopeId,
     IReadOnlyList<JsonElement> Things,
     IReadOnlyList<JsonElement> Relationships,
-    IReadOnlyDictionary<string, JsonElement> Ranges);
+    IReadOnlyDictionary<string, JsonElement> Ranges,
+    bool AwaitsDiscovery);
 
 // What the model says about answering somebody who holds no account: which page they may read,
 // which Things never travel, and — for the one submission being asked about — the address it names.
-public sealed record SubmitterDeclarations(string Specification, Guid PersonalDetailArchetype, string? ContactAddress);
+public sealed record SubmitterDeclarations(
+    string Specification, Guid PersonalDetailArchetype, string? ContactAddress, string? AwaitingDiscoveryState);

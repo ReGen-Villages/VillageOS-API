@@ -23,28 +23,20 @@ public class EnginesCommandHandler
 
     public async Task ExecuteAsync()
     {
-        try
+        var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        switch (tok.Length == 0 ? "" : tok[0])
         {
-            var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            switch (tok.Length == 0 ? "" : tok[0])
-            {
-                case "":
-                    await ShowTotalsAsync();
-                    break;
-                case "ranges":
-                    await ListRangeReactorsAsync();
-                    break;
-                case "derived":
-                    await ListDerivedPropertyReactorsAsync();
-                    break;
-                default:
-                    ShowUsage();
-                    break;
-            }
-        }
-        catch (Exception ex)
-        {
-            _writer.WriteLine("Error: " + OperatorMessage.For(ex));
+            case "":
+                await ShowTotalsAsync();
+                break;
+            case "ranges":
+                await ListRangeReactorsAsync();
+                break;
+            case "derived":
+                await ListDerivedPropertyReactorsAsync();
+                break;
+            default:
+                throw new CommandRefusedException(Usage);
         }
     }
 
@@ -156,11 +148,10 @@ public class EnginesCommandHandler
         return $"{value:F1} {unit}";
     }
 
-    private void ShowUsage()
-    {
-        _writer.WriteLine("Usage:");
-        _writer.WriteLine("  engines            - Both engines' totals for the current model");
-        _writer.WriteLine("  engines ranges     - Every range reactor: owner, watches, edges, footprint");
-        _writer.WriteLine("  engines derived    - Every derived-property reactor: owner, declaration, watches, members, footprint");
-    }
+    private const string Usage = """
+        Usage:
+          engines            - Both engines' totals for the current model
+          engines ranges     - Every range reactor: owner, watches, edges, footprint
+          engines derived    - Every derived-property reactor: owner, declaration, watches, members, footprint
+        """;
 }

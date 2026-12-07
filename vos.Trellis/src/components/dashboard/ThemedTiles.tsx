@@ -3,12 +3,12 @@
  * adding one is a template edit. A card shows what the section's `card` declares, a click opens the section's
  * widgets, and a strip under the grid repeats each reading. A section naming no theme is not drawn here.
  */
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, Check, Maximize2 } from 'lucide-react';
 import { DynamicIcon, iconNames, type IconName } from 'lucide-react/dynamic';
-import type { ResolveContext } from '@tendril-ui/tendril';
-import { useBindings } from '@tendril-ui/tendril';
+import type { PageSource, ResolveContext, SourcesSpecification } from '@tendril-ui/tendril';
+import { creditsFor, historyPropertiesOf, pageSourcesOf, sourcesWaitedFor, useBindings } from '@tendril-ui/tendril';
 import type { DashboardSection, DeclaredTheme, TermWording, Widget } from '@tendril-ui/tendril';
 import { wordsInLanguage } from '@tendril-ui/tendril';
 import { inkFor } from '../../utils/colors';
@@ -71,6 +71,7 @@ export function ThemedTiles({
   context,
   translate,
   facts,
+  sources,
 }: {
   sections: DashboardSection[];
   themes: DeclaredTheme[];
@@ -80,10 +81,15 @@ export function ThemedTiles({
   translate: (text: string) => string;
   /** The page's facts, drawn as a row over the cards and over an opened topic, and as a list beside the heading of a chart opened full width. */
   facts?: (layout: FactsLayout) => ReactNode;
+  sources?: SourcesSpecification;
 }) {
   const { t, i18n } = useTranslation();
   const tiles = useMemo(() => tilesOf(sections, themes), [sections, themes]);
   const figures = useCardFigures(tiles, context, translate);
+  const pageSources = useMemo(
+    () => pageSourcesOf(sources, context.scopeId, context.index, i18n.language),
+    [sources, context.scopeId, context.index, i18n.language],
+  );
   const [view, setView] = useState<View>({ kind: 'grid' });
 
   useEffect(() => {
@@ -161,6 +167,7 @@ export function ThemedTiles({
             key={at}
             widget={widget}
             context={context}
+            pageSources={pageSources}
             onOpen={() => setView({ kind: 'widget', tile: view.tile, card: at })}
           />
         ))}
@@ -180,6 +187,7 @@ export function ThemedTiles({
           </div>
         ))}
       </div>
+      <Credit credits={creditsFor(pageSources, historyPropertiesOf(gallery))} />
     </div>
   );
 
@@ -196,11 +204,37 @@ function ChartOrItsTable({ children }: { children: ReactNode }) {
   return <TableInPlace.Provider value={{ shown, setShown }}>{children}</TableInPlace.Provider>;
 }
 
-function ChartTile({ widget, context, onOpen }: { widget: Widget; context: ResolveContext; onOpen: () => void }) {
-  const { t } = useTranslation();
+function listed(items: string[], language: string): string {
+  return new Intl.ListFormat(language, { type: 'conjunction' }).format(items);
+}
+
+function Credit({ credits }: { credits: string[] }) {
+  const { t, i18n } = useTranslation();
+  if (credits.length === 0) return null;
+  return <p className="mt-4 text-xs text-zinc-500 dark:text-zinc-400">{t('tiles.credit', { credits: listed(credits, i18n.language) })}</p>;
+}
+
+function ChartTile({
+  widget,
+  context,
+  pageSources,
+  onOpen,
+}: {
+  widget: Widget;
+  context: ResolveContext;
+  pageSources: PageSource[];
+  onOpen: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const waitedFor = useMemo(() => sourcesWaitedFor(pageSources, historyPropertiesOf([widget])), [pageSources, widget]);
   const [answers, setAnswers] = useState<Answers>('waiting');
+  const [failure, setFailure] = useState<string>();
   const [timesAsked, setTimesAsked] = useState(1);
-  const picture = useMemo(() => ({ answers, report: setAnswers }), [answers]);
+  const report = useCallback((reported: Answers, words?: string) => {
+    setAnswers(reported);
+    setFailure(words);
+  }, []);
+  const picture = useMemo(() => ({ answers, report }), [answers, report]);
   const press = () => {
     if (answers !== 'failed') return onOpen();
     setAnswers('waiting');
@@ -223,8 +257,13 @@ function ChartTile({ widget, context, onOpen }: { widget: Widget; context: Resol
       <SmallPicture.Provider value={picture}>
         <WidgetRenderer key={timesAsked} widget={widget} context={context} />
       </SmallPicture.Provider>
-      {answers === 'waiting' && <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{t('tiles.waiting')}</p>}
-      {answers === 'failed' && <p className="mt-1 text-xs text-red-700 dark:text-red-400">{t('tiles.failed')}</p>}
+      {answers === 'waiting' && (
+        <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+          {waitedFor.length > 0 ? t('tiles.waitingFor', { sources: listed(waitedFor, i18n.language) }) : t('tiles.waiting')}
+        </p>
+      )}
+      {answers === 'failed' && failure && <p className="mt-1 text-xs text-red-700 dark:text-red-400">{failure}</p>}
+      {answers === 'failed' && <p className="mt-1 text-xs text-red-700 dark:text-red-400">{failure ? t('tiles.askAgain') : t('tiles.failed')}</p>}
     </div>
   );
 }

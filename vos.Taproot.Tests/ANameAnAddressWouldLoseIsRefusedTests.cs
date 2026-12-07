@@ -170,7 +170,7 @@ public class ANameAnAddressWouldLoseIsRefusedTests
         var (client, mycelium) = APlatform();
         var writer = new StringWriter();
 
-        await new DeleteCommandHandler($"property {Spring} ..", writer, client).ExecuteAsync();
+        await CommandHandler.RunAsync(new DeleteCommandHandler($"property {Spring} ..", writer, client).ExecuteAsync, writer);
 
         writer.ToString().Should().StartWith("Error:").And.Contain("'.' or '..'");
         AskedOf(mycelium).Should().NotContain(request => request.Method == HttpMethod.Delete);

@@ -21,7 +21,8 @@ public class PipelineCommandHandlerTests
     private readonly Mock<MyceliumClient> _myceliumMock = new("https://localhost:7243") { CallBase = false };
     private readonly StringWriter _writer = new();
 
-    private Task Execute(string arg) => new PipelineCommandHandler(arg, _writer, _myceliumMock.Object).ExecuteAsync();
+    private Task Execute(string arg) =>
+        CommandHandler.RunAsync(new PipelineCommandHandler(arg, _writer, _myceliumMock.Object).ExecuteAsync, _writer);
 
     private static string Thing(Guid id, string name, bool isArchetype = false) =>
         $"{{\"Id\":\"{id}\",\"Name\":\"{name}\",\"IsArchetype\":{(isArchetype ? "true" : "false")},\"Properties\":{{}}}}";

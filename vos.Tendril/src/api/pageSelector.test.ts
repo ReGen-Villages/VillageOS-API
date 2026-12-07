@@ -856,6 +856,18 @@ describe('a widget written without a part its kind requires', () => {
     expect(bindingsOf(whole)).toEqual([asked]);
   });
 
+  it('asks for each figure of a figures field beside the rows of a list with detail', () => {
+    const days: Binding = { kind: 'property', thing: '$scope', property: 'floodDaysPerYear' };
+    const level: Binding = { kind: 'property', thing: '$scope', property: 'floodLevelMetres' };
+    const whole = written({
+      type: 'listDetail', rows: asked, label: { key: 'name' },
+      detail: [{ key: 'level', label: 'Level' }, { wording: '{days} days at {level} m', figures: { days, level } }],
+    });
+
+    expect(missingPartsOf(whole)).toEqual([]);
+    expect(bindingsOf(whole)).toEqual([asked, days, level]);
+  });
+
   it.each([
     ['funnel', 'stages', { type: 'funnel', stages: [null] }],
     ['bullet', 'rows', { type: 'bullet', rows: [null] }],
@@ -946,5 +958,49 @@ describe('a topic section carrying a card', () => {
     expect(() => { selector = subscriptionForSpecification(specification, SCOPE_ID); }).not.toThrow();
 
     expect(predicatesOf(selector!)).toContain(predicate);
+  });
+});
+
+describe('a page naming where its figures come from', () => {
+  const COVERAGE_ROLE = 'bbbbbbbb-0000-4000-8000-000000000001';
+  const SOURCE_ROLE = 'bbbbbbbb-0000-4000-8000-000000000002';
+  const VARIABLE_ROLE = 'bbbbbbbb-0000-4000-8000-000000000003';
+  const LICENCE_ROLE = 'bbbbbbbb-0000-4000-8000-000000000004';
+  const sources = {
+    coverage: COVERAGE_ROLE,
+    source: SOURCE_ROLE,
+    variable: VARIABLE_ROLE,
+    licence: LICENCE_ROLE,
+    resolvedAt: 'resolvedAt',
+    name: 'wording',
+    propertyName: 'propertyName',
+    credit: 'creditLine',
+  };
+  const walking = specificationDrawing({
+    type: 'kpi',
+    title: 'Springs',
+    value: { kind: 'related', via: [{ predicate: 'feeds', direction: 'in' }] },
+  });
+
+  it("asks for the subject's coverages, their sources, what those provide and their licences, each step by its role, after the walks and before the bindings", () => {
+    const selector = subscriptionForSpecification({ ...walking, sources }, SCOPE_ID);
+
+    expect(selector.ids).toEqual(expect.arrayContaining([COVERAGE_ROLE, SOURCE_ROLE, VARIABLE_ROLE, LICENCE_ROLE]));
+    expect(selector.traverse).toEqual([
+      { predicate: 'feeds', direction: 'incoming', depth: 1 },
+      { predicateRole: COVERAGE_ROLE, direction: 'incoming', depth: 1 },
+      { predicateRole: SOURCE_ROLE, direction: 'outgoing', depth: 1 },
+      { predicateRole: VARIABLE_ROLE, direction: 'outgoing', depth: 1 },
+      { predicateRole: LICENCE_ROLE, direction: 'outgoing', depth: 1 },
+      { predicate: BINDS_PREDICATE_NAME, direction: 'outgoing', depth: 1 },
+    ]);
+    expect(selector.names).toEqual(['is', 'binds', 'feeds']);
+  });
+
+  it('asks for nothing more where the page writes no sources part', () => {
+    const selector = subscriptionForSpecification(walking, SCOPE_ID);
+
+    expect(selector.ids).toEqual([...NAVIGATION_AND_SETTINGS.ids!, SCOPE_ID]);
+    expect(selector.traverse?.some((rule) => rule.predicateRole !== undefined)).toBe(false);
   });
 });

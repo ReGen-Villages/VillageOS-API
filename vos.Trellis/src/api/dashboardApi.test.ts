@@ -2619,6 +2619,12 @@ describe('history reads the platform reduction over a property series', () => {
     expect(await resolveBinding(monthlyHigh, siteContext('site1'))).toBeNull();
   });
 
+  it('resolves a ratio of two refused questions to nothing, and does not fail', async () => {
+    vi.mocked(temporalApi.reduce).mockRejectedValue(new Error('429: the request budget is spent'));
+
+    expect(await resolveBinding({ kind: 'ratio', numerator: monthlyHigh, denominator: monthlyHigh }, siteContext('site1'))).toBeNull();
+  });
+
   it('asks one question once however many widgets bind to it in a refresh', async () => {
     const context = siteContext('site1');
 

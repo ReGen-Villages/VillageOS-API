@@ -116,7 +116,7 @@ describe('a chart in an opened topic', () => {
   });
 
   it('says it could not be read when a question failed, and a press asks again instead of opening it', () => {
-    failed.add(rainQuestion);
+    failed.set(rainQuestion, undefined);
     openTheTopic();
     expect(within(tile()).getByText('Could not be read. Press to ask again.')).toBeVisible();
     expect(picture()).not.toBeVisible();
@@ -134,6 +134,19 @@ describe('a chart in an opened topic', () => {
     expect(screen.getByRole('button', { name: 'All Water charts' })).toBeInTheDocument();
   });
 
+  it('shows the words a refused question was answered with above "Press to ask again."', () => {
+    const words = 'The history holds fewer calendar years than the question asks for.';
+    failed.set(rainQuestion, words);
+    openTheTopic();
+
+    const said = within(tile()).getByText(words);
+    const askAgain = within(tile()).getByText('Press to ask again.');
+    expect(said).toBeVisible();
+    expect(askAgain).toBeVisible();
+    expect(said.compareDocumentPosition(askAgain) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(tile()).queryByText('Could not be read. Press to ask again.')).toBeNull();
+  });
+
   it('words the waiting and the failed tile in the page language', async () => {
     await i18n.changeLanguage('de');
     unanswered.add(rainQuestion);
@@ -141,9 +154,13 @@ describe('a chart in an opened topic', () => {
     expect(within(tile()).getByText('Die Werte werden noch geladen…')).toBeVisible();
 
     unanswered.clear();
-    failed.add(rainQuestion);
+    failed.set(rainQuestion, undefined);
     rerender(topic());
     expect(within(tile()).getByText('Konnte nicht gelesen werden. Zum erneuten Abrufen drücken.')).toBeVisible();
+
+    failed.set(rainQuestion, 'Die Abfrage wurde abgelehnt.');
+    fireEvent.click(tile());
+    expect(within(tile()).getByText('Zum erneuten Abrufen drücken.')).toBeVisible();
   });
 });
 
