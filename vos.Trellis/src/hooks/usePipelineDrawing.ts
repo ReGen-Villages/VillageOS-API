@@ -246,7 +246,7 @@ export function usePipelineDrawing({ model, connections, setError }: PipelineDra
       const draft = live ? draftCopy(drawn, liveNodeOf) : undefined;
       const saved = draft
         ? await savePipeline(name, draft.nodes, draft.edges, model, undefined, { revises: live })
-        : await savePipeline(name, drawn.nodes, drawn.edges, model, editingPipelineId ?? undefined);
+        : await savePipeline(name, drawn.nodes, drawn.edges, model, editingPipelineId ?? undefined, { thingIdByCanvasId });
       setEditingPipelineId(saved.pipelineId);
       setSavedId(saved.pipelineId);
       setThingIdByCanvasId(saved.nodeIdMap);

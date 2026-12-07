@@ -94,6 +94,7 @@ interface SavedPipeline {
 interface SaveOptions {
   /** The live pipeline a new draft is drawn from. */
   revises?: string;
+  thingIdByCanvasId?: Record<string, string>;
 }
 
 // An existing pipeline is updated in place, so its nodes keep their identifiers and removed nodes and wires are
@@ -110,10 +111,11 @@ export async function savePipeline(
   const roles = rolesForSaving(nodes, model, options);
   const pipelineId = existingPipelineId ?? crypto.randomUUID();
 
-  // A loaded node keeps its Thing id (see loadPipeline), so saving the fragment updates that Thing instead of adding a duplicate.
+  // A node keeps the Thing it was loaded or last saved into, so saving the fragment updates that Thing instead of adding a duplicate.
   const nodeThingId = new Map<string, string>();
   for (const n of nodes)
-    nodeThingId.set(n.id, model.isOf(n.id, ROLE.PipelineNode) ? n.id : crypto.randomUUID());
+    nodeThingId.set(n.id,
+      options.thingIdByCanvasId?.[n.id] ?? (model.isOf(n.id, ROLE.PipelineNode) ? n.id : crypto.randomUUID()));
 
   const pipeline = { name, pipelineId, isNew: existingPipelineId === undefined, revises: options.revises };
   const fragment = pipelineFragment(pipeline, nodes, nodeThingId, roles, model);
