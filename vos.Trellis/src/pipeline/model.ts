@@ -32,6 +32,7 @@ export const ROLE = {
   PipelineRun: 'b682b68f-0101-5ab4-a7a9-13c3e43df873',
   // The orchestrator's record of one node's progress in a run, which the run holds along `has`.
   NodeRun: 'ca731d14-5acb-5236-b0da-fe8b0836d0d7',
+  Attempt: 'd3014b77-c8f2-51d8-bb74-098c26296944',
   Range: 'c081de17-c325-55b7-99ca-16fb835ae545',
   // A system outside the platform that sends it messages or is sent them, and a kind of message crossing
   // that boundary.
@@ -60,6 +61,11 @@ export const ROLE = {
   RequestedBy: 'f0511a24-8925-5ac0-8f8e-971202c1741a',
   // A run a person started again reaches the run it repeats.
   RepeatedRun: '7a0975c1-510c-5585-b39e-31995807083f',
+  // A run reaches the Thing it is about, and a node run each Thing it produced.
+  RunSubject: 'b0ca501e-b643-5197-aa2f-ea26b02ebce4',
+  ProducedThing: 'ea6e3988-2f5c-557e-818d-408bb7a2edd5',
+  // A draft reaches the live pipeline it was drawn from, and each of its nodes the live node it copies.
+  Revises: 'c4a7c3fc-ba84-532c-8789-426855376abb',
   // Nodes the orchestrator runs itself, calling no service, and the predicate a system is told through.
   PipelineTell: '7fed4d74-0cb1-547d-85d8-bbcfc5992667',
   PipelineFollowOn: '0ed6e1fc-cbac-5d4e-b3f0-ef83f4a09e43',
@@ -104,6 +110,13 @@ const INTERVAL_MINUTES_PROPERTY = 'intervalMinutes';
  *  so the run names the entry rather than relating to it. */
 const REQUEST_ID_PROPERTY = 'requestId';
 
+/** The orchestrator writes a flag as text and the page writes one as a boolean. */
+function isTrue(value: unknown): boolean {
+  return value === true || value === 'true';
+}
+
+export const GOING_STATUSES: readonly string[] = ['queued', 'running', 'waiting', 'trying'];
+
 /** What a boundary node may stand for, told by what the Thing it points at is. */
 export type EndKind = 'messageKind' | 'externalSystem' | 'httpConnection' | 'state' | 'relationship' | 'pipeline' | 'cadence' | 'other';
 
@@ -124,6 +137,8 @@ export interface EndInformation {
   kind: EndKind;
   mayStart: boolean;
   mayEnd: boolean;
+  /** Set only for a pipeline. */
+  published?: boolean;
 }
 
 export interface PipelineNamed {
@@ -189,6 +204,33 @@ export interface RunInformation {
   startedUtc: string;
   /** The request-log entry the run started from, where a request started it. */
   requestId?: string;
+  rehearsal?: boolean;
+  /** Listed on a draft: a run of the live pipeline it revises. */
+  live?: boolean;
+}
+
+export interface TracedNode {
+  nodeId: string;
+  name: string;
+  status: string;
+}
+
+export interface TracedRun extends RunInformation {
+  pipelineId?: string;
+  pipelineName: string;
+  about: boolean;
+  /** The names of the nodes whose runs produced the Thing. */
+  producedBy: string[];
+  going: boolean;
+  nodes: TracedNode[];
+}
+
+export interface AttemptInformation {
+  number: number;
+  startedUtc: string;
+  finishedUtc: string;
+  status: string;
+  error?: string;
 }
 
 export interface RunARestartStopped {
@@ -386,6 +428,24 @@ export class PipelineModel implements OutsideEditors {
     return out;
   }
 
+  /** Only a published pipeline is started by the model; a draft runs only as a rehearsal. */
+  isPublished(pipelineId: string): boolean {
+    return isTrue(this.stated(pipelineId).published);
+  }
+
+  draftOf(livePipelineId: string): string | undefined {
+    return this.reachingAlong(livePipelineId, ROLE.Revises).find((draft) => this.isOf(draft.Id, ROLE.Pipeline))?.Id;
+  }
+
+  /** Undefined for a draft whose live pipeline has gone, which is then read as never published. */
+  liveOf(draftId: string): string | undefined {
+    return this.reachedAlong(draftId, ROLE.Revises).find((live) => this.isOf(live.Id, ROLE.Pipeline))?.Id;
+  }
+
+  revisedNode(draftNodeId: string): string | undefined {
+    return this.reachedAlong(draftNodeId, ROLE.Revises).find((live) => this.isOf(live.Id, ROLE.PipelineNode))?.Id;
+  }
+
   /** Every Thing that `is` what the role binds — the members, never the archetype itself. */
   thingsOf(roleId: string): VosThing[] {
     return this.things.filter((t) => !t.IsArchetype && this.isOf(t.Id, roleId));
@@ -569,7 +629,7 @@ export class PipelineModel implements OutsideEditors {
     if (this.isOf(thingId, ROLE.ExternalSystem))
       return { ...named, kind: 'externalSystem', mayStart: this.reachedAlong(thingId, ROLE.Sends).length > 0, mayEnd: false };
     if (this.isOf(thingId, ROLE.Pipeline))
-      return { ...named, kind: 'pipeline', mayStart: true, mayEnd: false };
+      return { ...named, kind: 'pipeline', mayStart: true, mayEnd: false, published: this.isPublished(thingId) };
     if (this.isOf(thingId, ROLE.Range))
       return { ...named, kind: 'state', mayStart: true, mayEnd: false };
     if (this.isOf(thingId, ROLE.Cadence))
@@ -765,6 +825,48 @@ export class PipelineModel implements OutsideEditors {
     return out;
   }
 
+  nodeRunErrors(runId: string): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const nodeRun of this.wholeNodeRuns(runId)) {
+      const { nodeId, error } = this.stated(nodeRun.Id);
+      if (typeof nodeId === 'string' && nodeId && typeof error === 'string' && error) out[nodeId] = error;
+    }
+    return out;
+  }
+
+  attemptsOf(runId: string, nodeId: string): AttemptInformation[] {
+    const nodeRun = this.wholeNodeRuns(runId).find((held) => this.stated(held.Id).nodeId === nodeId);
+    if (!nodeRun) return [];
+    return this.outgoing(nodeRun.Id, 'has')
+      .filter((held) => this.isOf(held.Id, ROLE.Attempt))
+      .map((attempt) => {
+        const stated = this.stated(attempt.Id);
+        const error = typeof stated.error === 'string' && stated.error ? { error: stated.error } : {};
+        return {
+          number: Number(stated.number),
+          startedUtc: String(stated.startedUtc ?? ''),
+          finishedUtc: String(stated.finishedUtc ?? ''),
+          status: String(stated.status ?? ''),
+          ...error,
+        };
+      })
+      .sort((a, b) => a.number - b.number);
+  }
+
+  attemptCounts(runId: string): Record<string, number> {
+    const out: Record<string, number> = {};
+    for (const nodeRun of this.wholeNodeRuns(runId)) {
+      const { nodeId } = this.stated(nodeRun.Id);
+      if (typeof nodeId === 'string' && nodeId)
+        out[nodeId] = this.outgoing(nodeRun.Id, 'has').filter((held) => this.isOf(held.Id, ROLE.Attempt)).length;
+    }
+    return out;
+  }
+
+  private wholeNodeRuns(runId: string): VosThing[] {
+    return this.outgoing(runId, 'has').filter((held) => this.stated(held.Id).index === undefined);
+  }
+
   runStatus(runId: string): string | undefined {
     const s = this.stated(runId).status;
     return typeof s === 'string' ? s : undefined;
@@ -783,9 +885,65 @@ export class PipelineModel implements OutsideEditors {
         status: String(stated.status ?? ''),
         startedUtc: String(stated.startedUtc ?? ''),
         ...(typeof requestId === 'string' && requestId ? { requestId } : {}),
+        ...(isTrue(stated.rehearsal) ? { rehearsal: true } : {}),
       });
     }
     return runs.sort((a, b) => b.startedUtc.localeCompare(a.startedUtc));
+  }
+
+  /** Only kept runs, because clearing a run removes the relationships the trace follows. */
+  traceOf(thingId: string): TracedRun[] {
+    const about = new Set(this.reachingAlong(thingId, ROLE.RunSubject).map((run) => run.Id));
+    const producedBy = new Map<string, Set<string>>();
+    for (const nodeRun of this.reachingAlong(thingId, ROLE.ProducedThing)) {
+      const nodeName = this.nodeName(String(this.stated(nodeRun.Id).nodeId ?? ''));
+      for (const run of this.subjectsReaching(nodeRun.Id, 'has')) {
+        producedBy.set(run.Id, (producedBy.get(run.Id) ?? new Set()).add(nodeName));
+      }
+    }
+    return [...new Set([...about, ...producedBy.keys()])]
+      .filter((runId) => this.isOf(runId, ROLE.PipelineRun))
+      .map((runId) => this.tracedRun(runId, about.has(runId), [...(producedBy.get(runId) ?? [])]))
+      .sort((a, b) => b.startedUtc.localeCompare(a.startedUtc));
+  }
+
+  private tracedRun(runId: string, about: boolean, producedBy: string[]): TracedRun {
+    const stated = this.stated(runId);
+    const status = String(stated.status ?? '');
+    const pipeline = this.outgoing(runId, 'of')[0];
+    const nodes = this.wholeNodeRuns(runId)
+      .map((nodeRun) => this.stated(nodeRun.Id))
+      .filter((nodeRun) => typeof nodeRun.nodeId === 'string' && nodeRun.nodeId)
+      .sort((a, b) => String(a.startedUtc ?? '').localeCompare(String(b.startedUtc ?? '')))
+      .map((nodeRun) => ({ nodeId: String(nodeRun.nodeId), name: this.nodeName(String(nodeRun.nodeId)), status: String(nodeRun.status ?? '') }));
+    return {
+      runId, status, startedUtc: String(stated.startedUtc ?? ''),
+      ...(pipeline ? { pipelineId: pipeline.Id } : {}),
+      pipelineName: pipeline?.Name ?? '',
+      about, producedBy, going: GOING_STATUSES.includes(status), nodes,
+    };
+  }
+
+  private nodeName(nodeId: string): string {
+    return this.byId.get(nodeId)?.Name ?? nodeId;
+  }
+
+  private subjectsReaching(targetId: string, predicateName: string): VosThing[] {
+    return (this.byTarget.get(targetId) ?? [])
+      .filter((relationship) => this.byId.get(relationship.PredicateId)?.Name === predicateName)
+      .flatMap((relationship) => this.byId.get(relationship.SubjectId) ?? []);
+  }
+
+  tracedThings(): { id: string; name: string }[] {
+    const predicates = new Set([this.boundTo(ROLE.RunSubject), this.boundTo(ROLE.ProducedThing)].filter(Boolean));
+    const found = new Map<string, string>();
+    for (const relationships of this.bySubject.values()) {
+      for (const relationship of relationships) {
+        const target = predicates.has(relationship.PredicateId) ? this.byId.get(relationship.TargetId) : undefined;
+        if (target) found.set(target.Id, target.Name);
+      }
+    }
+    return [...found].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
   }
 
   /** Runs, newest first, that the orchestrator will start again or carry on: failed with a node a restart caught in

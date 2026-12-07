@@ -226,7 +226,15 @@ describe('EntityDetailWindow', () => {
     open();
 
     await screen.findAllByText('CATCHMENT-7');
-    expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.queryByRole('link', { name: /^Open in/ })).toBeNull();
+  });
+
+  it('links every Thing to its trace on the Pipelines page, in a tab of its own as the page links are', async () => {
+    open();
+
+    const trace = await screen.findByRole('link', { name: 'Trace in Pipelines' });
+    expect(trace).toHaveAttribute('href', '/pipelines/trace/catchment');
+    expect(trace).toHaveAttribute('target', '_blank');
   });
 
   it('names the ranges whose history is never kept, so an absent change reads as not kept rather than never happened', async () => {

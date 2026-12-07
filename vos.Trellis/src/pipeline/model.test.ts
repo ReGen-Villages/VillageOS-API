@@ -233,7 +233,7 @@ describe('the vocabulary the editor holds', () => {
     ROLE.Range, ROLE.MessageKind, ROLE.Orchestrator,
     ROLE.Trigger, ROLE.HttpTrigger, ROLE.GraphTrigger, ROLE.StateTrigger,
     ROLE.JudgedThing, ROLE.Sends, ROLE.Told, ROLE.ArrivesAt, ROLE.RunResumption,
-    ROLE.CallCompletion, ROLE.CompletesWhen, ROLE.WirePredicate,
+    ROLE.CallCompletion, ROLE.CompletesWhen, ROLE.WirePredicate, ROLE.Revises,
   ]);
 
   it('reads every shared role under the identifier the orchestrator reads it by', () => {
@@ -254,6 +254,7 @@ describe('the vocabulary the editor holds', () => {
     [ROLE.CallCompletion, 'callCompletion'],
     [ROLE.CompletesWhen, 'completesWhen'],
     [ROLE.WirePredicate, 'wirePredicate'],
+    [ROLE.Revises, 'revises'],
   ])('names the role %s by the version 5 identifier of its word, %s', (roleId, word) => {
     expect(roleId).toBe(roleIdentityOf(word));
   });

@@ -191,11 +191,13 @@ export interface OutputRow {
 /** What a run may leave behind: the answer to whatever started it, another pipeline started by a follow-on node,
  *  a system told by a tell node, and the runs a stop node stops. Each node is offered only where the model binds its
  *  kind, a system only where it is told through a predicate naming its connection, and a stop node only where a request can
- *  name the run that wrote it, since Phloem refuses each of those otherwise. The open pipeline is not offered to itself. */
+ *  name the run that wrote it, since Phloem refuses each of those otherwise. The open pipeline is not offered to itself,
+ *  nor an open draft to the live pipeline it revises; a draft of a live pipeline is not offered, as Publish retracts it. */
 export function outputRail(model: PipelineModel, openedPipelineId: string | null): OutputRow[] {
+  const itself = openedPipelineId ? [openedPipelineId, model.liveOf(openedPipelineId)] : [];
   const pipelines = model.boundTo(ROLE.PipelineFollowOn)
     ? model.thingsOf(ROLE.Pipeline)
-      .filter((pipeline) => pipeline.Id !== openedPipelineId)
+      .filter((pipeline) => !itself.includes(pipeline.Id) && !model.liveOf(pipeline.Id))
       .map((pipeline) => ({ id: pipeline.Id, kind: 'pipeline' as const, name: pipeline.Name }))
       .sort((a, b) => a.name.localeCompare(b.name))
     : [];

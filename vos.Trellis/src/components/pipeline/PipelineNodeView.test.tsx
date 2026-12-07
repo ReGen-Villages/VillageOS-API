@@ -52,4 +52,30 @@ describe('PipelineNodeView', () => {
     const shown = [...container.querySelectorAll('span.font-mono')].map((span) => span.textContent).filter((text) => text?.includes('/'));
     expect(shown).toEqual(badge === null ? [] : [badge]);
   });
+
+  const shownAt = (data: Record<string, unknown>) => {
+    const props = { id: 'fetch', data: { label: 'Fetch', subdomain: 'fetch', ports: [], ...data } } as unknown as NodeProps;
+    return render(<ReactFlowProvider><PipelineNodeView {...props} /></ReactFlowProvider>);
+  };
+
+  it.each(['trying', 'notTaken', 'interrupted', 'refused', 'rehearsed', 'cannotRehearse'])(
+    'rings a node the orchestrator marked %s, so every status it writes is shown',
+    (status) => {
+      const { container } = shownAt({ status });
+
+      expect((container.firstChild as HTMLElement).className).toMatch(/\bring-2\b/);
+    },
+  );
+
+  it.each(['refused', 'cannotRehearse'])('shows the sentence the orchestrator wrote on a %s node', (status) => {
+    const { getByText } = shownAt({ status, error: 'Billing does not rehearse.' });
+
+    expect(getByText('Billing does not rehearse.')).toBeInTheDocument();
+  });
+
+  it('says how many of its attempts a trying node has made', () => {
+    const { getByText } = shownAt({ status: 'trying', attemptsMade: 2, retry: { attempts: 5 } });
+
+    expect(getByText('2 of 5 attempts made')).toBeInTheDocument();
+  });
 });
