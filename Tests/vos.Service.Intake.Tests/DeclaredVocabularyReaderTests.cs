@@ -216,7 +216,7 @@ public class DeclaredVocabularyReaderTests
     {
         var demands = DeclaredVocabularyReader.Read(DeclaredModel.Seeded().Build()).WaterDemands;
 
-        demands.Select(demand => demand.Name).Should().Equal("domestic-demand", "irrigation-demand");
+        demands.Select(demand => demand.Name).Should().Equal("DomesticDemand", "IrrigationDemand");
         demands.Select(demand => demand.ServingOrder).Should().Equal(1, 2);
     }
 

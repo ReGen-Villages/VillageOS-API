@@ -285,14 +285,14 @@ describe('MapView', () => {
     );
 
     const transform = maps[0].options.transformRequest as (url: string) => { headers?: unknown } | undefined;
-    expect(transform('/basemaps/satellite-tiles/3/4/5')?.headers).toEqual({ Authorization: 'Bearer the-token' });
+    expect(transform('/basemaps/SatelliteTiles/3/4/5')?.headers).toEqual({ Authorization: 'Bearer the-token' });
   });
 
   it('sends nothing extra from a page nobody signed in to', () => {
     render(<MapView {...POSITION} sources={[STREETS]} />);
 
     const transform = maps[0].options.transformRequest as (url: string) => unknown;
-    expect(transform('/basemaps/satellite-tiles/3/4/5')).toBeUndefined();
+    expect(transform('/basemaps/SatelliteTiles/3/4/5')).toBeUndefined();
   });
 
   // A provider's terms can require its credit on the map whenever its imagery is shown, and in a screenshot of it.

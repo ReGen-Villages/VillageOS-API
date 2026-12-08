@@ -841,9 +841,9 @@ public class SubmissionFragmentComposerTests
     {
         var composed = Compose(WillowBend.Submission());
 
-        ServedBefore(composed, "domestic-demand").Should().BeEmpty();
-        ServedBefore(composed, "irrigation-demand").Should()
-            .Equal(Named(composed, "Willow Bend Site Study domestic-demand").Id);
+        ServedBefore(composed, "DomesticDemand").Should().BeEmpty();
+        ServedBefore(composed, "IrrigationDemand").Should()
+            .Equal(Named(composed, "Willow Bend Site Study DomesticDemand").Id);
     }
 
     private static IEnumerable<Guid> ServedBefore(ComposedSubmission composed, string demand) =>
@@ -862,8 +862,9 @@ public class SubmissionFragmentComposerTests
 
         composed.Fragment.Relationships.Should()
             .NotContain(edge => edge.Predicate == WillowBend.ServedAfterPredicateId);
-        composed.Fragment.Things.Should()
-            .NotContain(thing => thing.Name!.EndsWith("-demand", StringComparison.Ordinal));
+        var demandKinds = WillowBend.KnownVocabulary.WaterDemands.Select(demand => demand.Id).ToHashSet();
+        composed.Fragment.Relationships.Should()
+            .NotContain(edge => edge.Predicate == WillowBend.IsPredicateId && demandKinds.Contains(edge.Target));
     }
 
     [Fact]

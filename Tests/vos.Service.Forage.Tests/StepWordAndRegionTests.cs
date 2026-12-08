@@ -123,15 +123,15 @@ public class StepWordAndRegionTests
         answer.GetProperty("error").GetString().Should().Contain("'steady' on WillowBend").And.Contain("the platform's words");
     }
 
-    private const string AreaNameEndpoint = "area-name-at-position";
-    private const string SearchEndpoint = "hazard-division-search";
+    private const string AreaNameEndpoint = "AreaNameAtPosition";
+    private const string SearchEndpoint = "HazardDivisionSearch";
 
     [Fact]
     public async Task Resolve_region_adds_the_division_it_works_out_to_the_sites_address_values()
     {
-        var ids = new[] { "WillowBend", "Earth", "isIn", "covers", "resolvedBy", "ThinkHazard", "hazard-grading", AreaNameEndpoint, SearchEndpoint }
+        var ids = new[] { "WillowBend", "Earth", "isIn", "covers", "resolvedBy", "ThinkHazard", "HazardGrading", AreaNameEndpoint, SearchEndpoint }
             .ToDictionary(name => name, _ => Guid.NewGuid(), StringComparer.Ordinal);
-        Edge[] edges = [new Edge("WillowBend", "isIn", "Earth"), new Edge("ThinkHazard", "covers", "Earth"), new Edge("ThinkHazard", "resolvedBy", "hazard-grading")];
+        Edge[] edges = [new Edge("WillowBend", "isIn", "Earth"), new Edge("ThinkHazard", "covers", "Earth"), new Edge("ThinkHazard", "resolvedBy", "HazardGrading")];
         Binding[] lookups = [new Binding(CoveringSourceResolver.AreaNameLookupRole, AreaNameEndpoint), new Binding(CoveringSourceResolver.HazardDivisionLookupRole, SearchEndpoint)];
         Carrying[] lookupSettings =
         [
