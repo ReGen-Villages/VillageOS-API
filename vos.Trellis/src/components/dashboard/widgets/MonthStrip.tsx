@@ -21,7 +21,7 @@ const ARROW_LENGTH = 14;
 const ICON_SIZE = 12;
 const ICON_NAMES: ReadonlySet<string> = new Set(iconNames);
 
-type Month = { key: string; name: string; value: number | null; low: number | null; note: number | null; bearing: number | null };
+type Month = { key: string; name: string; shortName: string; value: number | null; low: number | null; note: number | null; bearing: number | null };
 
 export function MonthStrip({ widget, context }: { widget: MonthStripWidget; context: ResolveContext }) {
   const { t, i18n } = useTranslation();
@@ -49,6 +49,7 @@ export function MonthStrip({ widget, context }: { widget: MonthStripWidget; cont
     return {
       key,
       name: modelName(at + 1) ?? shortName,
+      shortName,
       value: scaled(values),
       low: scaled(lows),
       note: notes.get(key) ?? null,
@@ -98,7 +99,7 @@ export function MonthStrip({ widget, context }: { widget: MonthStripWidget; cont
                 markWidth={barWidth}
                 plotTop={plotTop}
                 plotBottom={plotBottom}
-                name={month.name}
+                name={month.shortName}
                 readOut={`${month.name}: ${readOut(month)}`}
                 active={active === month.key}
                 onActive={(on) => setActive(on ? month.key : null)}

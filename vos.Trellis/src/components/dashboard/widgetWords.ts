@@ -19,16 +19,12 @@ export interface WidgetWords {
   says: string[];
 }
 
-function listsMonths(widget: Widget): boolean {
-  return widget.type === 'monthStrip' && (widget.figures ?? []).some((figure) => figure.months !== undefined);
-}
-
 function figureBinding(figure: WidgetFigure): Binding | undefined {
   return figure.value ?? figure.months?.atOrAbove ?? figure.months?.below;
 }
 
 export function widgetWordBindings(widget: Widget): (Binding | undefined)[] {
-  const strip = listsMonths(widget) && widget.type === 'monthStrip' ? widget : undefined;
+  const strip = widget.type === 'monthStrip' && (widget.figures ?? []).some((figure) => figure.months !== undefined) ? widget : undefined;
   return [strip?.value, strip?.monthWords?.rows, ...(widget.figures ?? []).map(figureBinding)];
 }
 
