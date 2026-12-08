@@ -99,6 +99,24 @@ describe('a widget read out for a reader with no screen', () => {
     });
   });
 
+  it('reads a worked figure written with no unit as a row with no unit at all', async () => {
+    const widget: Widget = {
+      type: 'working',
+      title: 'How it was worked out',
+      rows: [{
+        label: 'Drawn',
+        value: { kind: 'property', thing: '$scope', property: 'drawnLitresPerDay' },
+        working: { kind: 'working', thing: '$scope', property: 'daysOfSupply' },
+        format: 'integer',
+      }],
+    };
+
+    const read = await readWidget(widget, context('en'));
+
+    expect(read).toMatchObject({ type: 'working', rows: [{ label: 'Drawn', value: 900, worded: '900' }] });
+    expect((read as { rows: object[] }).rows[0]).not.toHaveProperty('unit');
+  });
+
   it('reads a table as the rows its binding resolved to and the columns it declares, with no sentence', async () => {
     const columns = [{ key: 'name', label: 'Reservoir' }, { key: 'storedLitres', label: 'Stored', numeric: true, format: 'integer' as const }];
     const widget: Widget = { type: 'table', title: 'Reservoirs', columns, rows: { kind: 'thingList', archetype: 'Reservoir' } };

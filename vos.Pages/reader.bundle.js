@@ -2883,7 +2883,7 @@
   }
   function containerFor(scope, context) {
     if (!scope || !context.scopeId || scope.direction === "in") return null;
-    return { within: context.scopeId, withinPredicate: scope.viaPredicate };
+    return { within: context.scopeId };
   }
   async function stateMemberIds(state, context) {
     return new Set((await context.reads.thingsInState(state)).Things?.map((t2) => t2.Id) ?? []);
@@ -3323,11 +3323,12 @@
     if (response.Count === void 0) throw new Error(tendrilWord("stateCountMissing", { state: binding.state }));
     return response.Count;
   }
-  async function resolveStateList(binding, context) {
+  async function resolveStateList(binding, context, thingId) {
     const container = containerFor(binding.scope, context);
     const members = container ? null : scopeMemberIds(binding.scope, context);
     const response = await context.reads.thingsInState(binding.state, {
       type: binding.archetype,
+      thing: thingId,
       // A Thing in a later stage still holds every earlier stage's state, so excluding the next stage's state keeps only the Things that reached this stage and no further.
       notIn: binding.excludeState ? [binding.excludeState] : void 0,
       // A cap the server applied would keep its first rows before the scope is narrowed here, so the cap is applied after narrowing.
@@ -3510,6 +3511,7 @@
   };
   var UNBOUNDED_DEPTH = 2147483647;
   var IDENTIFIER = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  var hasTheShapeOfAnIdentifier = (reference) => IDENTIFIER.test(reference);
   function ruleFor(predicate, direction, depth) {
     const followed = direction === "in" ? "incoming" : "outgoing";
     return { predicate, direction: followed, depth };
@@ -3733,8 +3735,8 @@
       if (thing && thing !== SCOPE_REFERENCE) referenced.add(thing);
     }
     return {
-      ids: [...referenced].filter((reference) => IDENTIFIER.test(reference)),
-      names: [...referenced].filter((reference) => !IDENTIFIER.test(reference))
+      ids: [...referenced].filter(hasTheShapeOfAnIdentifier),
+      names: [...referenced].filter((reference) => !hasTheShapeOfAnIdentifier(reference))
     };
   }
   function subscriptionForSpecification(specification, scopeId, alsoRead = []) {
@@ -3748,7 +3750,7 @@
       ...levers ? [ruleFor(NAMES_PROPERTY_OF_PREDICATE, "out", 1)] : [],
       ruleFor(BINDS_PREDICATE_NAME, "out", 1)
     ];
-    const selector = {
+    return {
       ids: [.../* @__PURE__ */ new Set([
         ...NAVIGATION_AND_SETTINGS.ids,
         ...scopeId ? [scopeId] : [],
@@ -3767,10 +3769,9 @@
         ...predicatesAPressRelatesAlong(specification)
       ])],
       includeLaterMatches: true,
-      includeObservations: true
+      includeObservations: true,
+      traverse
     };
-    if (traverse.length) selector.traverse = traverse;
-    return selector;
   }
   function predicatesAPressRelatesAlong(specification) {
     return specification.sections.flatMap((section) => section.widgets).filter((widget) => missingPartsOf(widget).length === 0).flatMap((widget) => widget.type === "action" && widget.writes.choicesFrom ? [widget.writes.choicesFrom.predicate] : []);
@@ -3788,10 +3789,8 @@
     if (narrowing.alsoIn?.length) ask("alsoIn", narrowing.alsoIn.join(","));
     if (narrowing.notIn?.length) ask("notIn", narrowing.notIn.join(","));
     if (narrowing.type) ask("type", narrowing.type);
-    if (narrowing.within && narrowing.withinPredicate) {
-      ask("within", narrowing.within);
-      ask("withinPredicate", narrowing.withinPredicate);
-    }
+    if (narrowing.within) ask("within", narrowing.within);
+    if (narrowing.thing) ask("thing", narrowing.thing);
     if (narrowing.includeArchetypes) ask("includeArchetypes", "true");
     if (narrowing.limit !== void 0) ask("limit", String(narrowing.limit));
     if (narrowing.properties?.length) ask("properties", narrowing.properties.join(","));
@@ -4608,14 +4607,18 @@
     const byId = rows.filter((row) => String(row.id ?? "").toLowerCase() === asked.toLowerCase());
     return byId.length === 1 ? byId : rows.filter((row) => nameOf(widget, row) === asked);
   }
-  async function rowOf(widget, rows, asked, context) {
+  var readsOneRow = (binding) => binding.kind === "stateList" && binding.limit === void 0;
+  async function rowsOf(binding, context, thingId) {
+    return asRows(await (thingId !== void 0 && readsOneRow(binding) ? resolveStateList(binding, context, thingId) : resolveBinding(binding, context)));
+  }
+  async function rowOf(widget, rows, asked, context, thingId) {
     const matching = rowsMatching(widget, rows, asked);
     if (matching.length === 1) return matching[0];
     if (matching.length > 1) {
       throw new Error(`More than one row of this widget is named so. Ask by identifier, one of ${matching.map((row) => quoted(String(row.id ?? ""))).join(", ")}: ${quoted(asked)}`);
     }
     if (widget.decided) {
-      const decided = rowsMatching(widget, asRows(await resolveBinding(widget.decided.rows, context)), asked);
+      const decided = rowsMatching(widget, await rowsOf(widget.decided.rows, context, thingId), asked);
       if (decided.length === 1) {
         throw new Error(`The row ${quoted(nameOf(widget, decided[0]))} was already decided: ${quoted(String(decided[0][widget.decided.decision] ?? ""))}. It was asked as: ${quoted(asked)}`);
       }
@@ -4630,14 +4633,16 @@
     if (!page.specification) throw new Error(`The description of the page "${page.name}" could not be read.`);
     return { page, context: contextFor(index, scopeId, language, host, page.specification.compare?.archetype) };
   }
-  async function actionListInHand(widget, context, language) {
-    const rows = asRows(await resolveBinding(widget.rows, context));
+  async function actionListInHand(widget, context, language, thingId) {
+    const rows = await rowsOf(widget.rows, context, thingId);
     const drawn = widget.writes.choicesFrom ? asRows(await resolveBinding(widget.writes.choicesFrom.from, context)) : [];
     return { widget, rows, drawn, context, offered: offeredChoices(widget, drawn, (thing) => choiceLabelOf(thing, language)) };
   }
   async function rowInHand(page, widgetTitle, asked, context, language) {
-    const inHand = await actionListInHand(actionWidgetOf(page, widgetTitle), context, language);
-    return { ...inHand, row: await rowOf(inHand.widget, inHand.rows, asked, context) };
+    const widget = actionWidgetOf(page, widgetTitle);
+    const thingId = hasTheShapeOfAnIdentifier(asked) && readsOneRow(widget.rows) ? asked : void 0;
+    const inHand = await actionListInHand(widget, context, language, thingId);
+    return { ...inHand, row: await rowOf(widget, inHand.rows, asked, context, thingId) };
   }
   function rostersOfFields(fields, context) {
     return Promise.all(fields.map(async (field) => chooses(field) && field.options ? asRows(await resolveBinding(field.options, context)) : []));
