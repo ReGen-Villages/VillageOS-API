@@ -24,11 +24,17 @@ public class RecordedCoverageTests
 {
     private const string ResolvedAt = "resolvedAt";
     private const string Attempts = "attempts";
+    private const string AppliesTo = "appliesTo";
+    private const string SourcedFrom = "sourcedFrom";
+
+    private static ModelBuilder BindingTheCoveragePredicates() => new ModelBuilder()
+        .Bound(LandIntakeRoles.AppliesTo, AppliesTo)
+        .Bound(LandIntakeRoles.SourcedFrom, SourcedFrom);
 
     private static ModelBuilder CoverageOf(string coverage, string subject, string source)
-        => new ModelBuilder()
-            .Relate(coverage, CoveringSourceResolver.AppliesToPredicate, subject)
-            .Relate(coverage, CoveringSourceResolver.SourcedFromPredicate, source);
+        => BindingTheCoveragePredicates()
+            .Relate(coverage, AppliesTo, subject)
+            .Relate(coverage, SourcedFrom, source);
 
     [Fact]
     public void AModelRecordingNoCoverage_ReadsNone()
@@ -101,8 +107,8 @@ public class RecordedCoverageTests
     public void OneSourceAnsweringForSeveralAssessmentsIsRecordedAgainstEachOfThem()
     {
         var model = CoverageOf("WillowBend/flood", "WillowBendFlood", "ThinkHazard")
-            .Relate("WillowBend/landslide", CoveringSourceResolver.AppliesToPredicate, "WillowBendLandslide")
-            .Relate("WillowBend/landslide", CoveringSourceResolver.SourcedFromPredicate, "ThinkHazard")
+            .Relate("WillowBend/landslide", AppliesTo, "WillowBendLandslide")
+            .Relate("WillowBend/landslide", SourcedFrom, "ThinkHazard")
             .Carrying("WillowBend/flood", ResolvedAt, "2026-08-27T09:00:00Z");
 
         var recorded = CoveringSourceResolver.RecordedCoverageIn(model.Build());
@@ -118,18 +124,16 @@ public class RecordedCoverageTests
     [Fact]
     public void ACoverageReachingNoSourceIsLeftOut()
     {
-        var model = new ModelBuilder()
-            .Relate("WillowBend/climate", CoveringSourceResolver.AppliesToPredicate, "WillowBend");
+        var model = BindingTheCoveragePredicates()
+            .Relate("WillowBend/climate", AppliesTo, "WillowBend");
 
         CoveringSourceResolver.RecordedCoverageIn(model.Build()).Should().BeEmpty();
     }
 
     private static ModelBuilder WholeVocabulary()
     {
-        var model = new ModelBuilder();
+        var model = BindingTheCoveragePredicates();
         model.Id(PlatformPredicates.Is);
-        model.Id(CoveringSourceResolver.AppliesToPredicate);
-        model.Id(CoveringSourceResolver.SourcedFromPredicate);
         return model.Archetype("SourceCoverage").Bound(CoveringSourceResolver.SourceCoverageRole, "SourceCoverage");
     }
 
@@ -153,8 +157,8 @@ public class RecordedCoverageTests
         var vocabulary = CoveringSourceResolver.CoverageVocabularyIn(model.Build())!;
 
         vocabulary.Is.Should().Be(model.Id(PlatformPredicates.Is));
-        vocabulary.AppliesTo.Should().Be(model.Id(CoveringSourceResolver.AppliesToPredicate));
-        vocabulary.SourcedFrom.Should().Be(model.Id(CoveringSourceResolver.SourcedFromPredicate));
+        vocabulary.AppliesTo.Should().Be(model.Id(AppliesTo));
+        vocabulary.SourcedFrom.Should().Be(model.Id(SourcedFrom));
     }
 
     [Fact]
@@ -169,37 +173,26 @@ public class RecordedCoverageTests
     // subject nor its source, and no later run can tell it from one that was never minted at all.
     [Theory]
     [InlineData(PlatformPredicates.Is)]
-    [InlineData(CoveringSourceResolver.AppliesToPredicate)]
-    [InlineData(CoveringSourceResolver.SourcedFromPredicate)]
+    [InlineData(AppliesTo)]
+    [InlineData(SourcedFrom)]
     public void AModelMissingAnyEdgeAMintWritesIsRefused(string missing)
     {
         var model = new ModelBuilder();
-        foreach (var predicate in new[]
-                 {
-                     PlatformPredicates.Is,
-                     CoveringSourceResolver.AppliesToPredicate,
-                     CoveringSourceResolver.SourcedFromPredicate,
-                 })
-            if (predicate != missing) model.Id(predicate);
+        model.Id(AppliesTo);
+        model.Id(SourcedFrom);
+        if (missing != PlatformPredicates.Is) model.Id(PlatformPredicates.Is);
+        if (missing != AppliesTo) model.Bound(LandIntakeRoles.AppliesTo, AppliesTo);
+        if (missing != SourcedFrom) model.Bound(LandIntakeRoles.SourcedFrom, SourcedFrom);
         model.Archetype("SourceCoverage").Bound(CoveringSourceResolver.SourceCoverageRole, "SourceCoverage");
 
         CoveringSourceResolver.CoverageVocabularyIn(model.Build()).Should().BeNull();
     }
 
-    [Theory]
-    [InlineData(PlatformPredicates.Is)]
-    [InlineData(CoveringSourceResolver.AppliesToPredicate)]
-    [InlineData(CoveringSourceResolver.SourcedFromPredicate)]
-    public void AnEdgeNamedInAnotherCaseIsNotTheEdgeAMintWrites(string recased)
+    [Fact]
+    public void AnIsNamedInAnotherCaseIsNotTheEdgeAMintWrites()
     {
-        var model = new ModelBuilder();
-        foreach (var predicate in new[]
-                 {
-                     PlatformPredicates.Is,
-                     CoveringSourceResolver.AppliesToPredicate,
-                     CoveringSourceResolver.SourcedFromPredicate,
-                 })
-            model.Id(predicate == recased ? predicate.ToUpperInvariant() : predicate);
+        var model = BindingTheCoveragePredicates();
+        model.Id(PlatformPredicates.Is.ToUpperInvariant());
         model.Archetype("SourceCoverage").Bound(CoveringSourceResolver.SourceCoverageRole, "SourceCoverage");
 
         CoveringSourceResolver.CoverageVocabularyIn(model.Build()).Should().BeNull("Thing names are matched exactly, case included");
@@ -213,12 +206,12 @@ public class RecordedCoverageTests
         var traverse = CoveringSourceResolver.SelectorFor(Guid.NewGuid()).Traverse;
 
         traverse.Should().NotBeNull("a selector that traverses nothing reaches no coverage at all");
-        var names = traverse!.Select(rule => rule.Predicate).ToList();
+        var has = traverse!.FindIndex(rule => rule.Predicate == CoveringSourceResolver.HasPredicate);
+        var appliesTo = traverse.FindIndex(rule => rule.PredicateRole == LandIntakeRoles.AppliesTo.Id);
+        var sourcedFrom = traverse.FindIndex(rule => rule.PredicateRole == LandIntakeRoles.SourcedFrom.Id);
 
-        names.IndexOf(CoveringSourceResolver.AppliesToPredicate)
-            .Should().BeGreaterThan(names.IndexOf(CoveringSourceResolver.HasPredicate));
-        names.IndexOf(CoveringSourceResolver.SourcedFromPredicate)
-            .Should().BeGreaterThan(names.IndexOf(CoveringSourceResolver.AppliesToPredicate));
+        appliesTo.Should().BeGreaterThan(has);
+        sourcedFrom.Should().BeGreaterThan(appliesTo);
     }
 
     public static TheoryData<string, SubscriptionSelector> BothReads() => new()

@@ -1,6 +1,7 @@
 using FluentAssertions;
 using vos.Service.Forage.Helpers;
 using vos.Service.Shared;
+using vos.Service.Shared.Roles;
 using vos.Service.Shared.Subscriptions;
 using Xunit;
 
@@ -189,13 +190,11 @@ public class SourceReachTests
         predicates.IndexOf(CoveringSourceResolver.IsInPredicate)
             .Should().BeLessThan(predicates.IndexOf(CoveringSourceResolver.HasPredicate));
         predicates.IndexOf(CoveringSourceResolver.HasPredicate)
-            .Should().BeLessThan(predicates.IndexOf(CoveringSourceResolver.AppliesToPredicate));
+            .Should().BeLessThan(selector.Traverse!.FindIndex(rule => rule.PredicateRole == LandIntakeRoles.AppliesTo.Id));
 
         var nesting = selector.Traverse!.Single(rule => rule.Predicate == CoveringSourceResolver.IsInPredicate);
         nesting.Direction.Should().Be("incoming", "the edge runs site -> place, and the set holds the places");
         nesting.Depth.Should().BeGreaterThan(1);
-        selector.Traverse!.Single(rule => rule.Predicate == CoveringSourceResolver.AppliesToPredicate)
-            .Direction.Should().Be("incoming");
         selector.IncludeRelationships.Should().BeTrue();
     }
 
@@ -212,7 +211,9 @@ public class SourceReachTests
 
         selector.BoundArchetypes.Should().Equal(CoveringSourceResolver.SourceCoverageRole.Id);
         selector.BoundTypes.Should().BeNullOrEmpty();
-        selector.Ids.Should().Equal(source, CoveringSourceResolver.SiteRole.Id, CoveringSourceResolver.SourceCoverageRole.Id);
+        selector.Ids.Should().Equal(
+            source, CoveringSourceResolver.SiteRole.Id, CoveringSourceResolver.SourceCoverageRole.Id,
+            LandIntakeRoles.AppliesTo.Id, LandIntakeRoles.SourcedFrom.Id);
         selector.Traverse.Should().Contain(RoleBindings.FollowBindings);
         selector.Names.Should().Contain(RoleBindings.BindsPredicateName);
         selector.Names.Should().Contain(new[]
@@ -223,8 +224,6 @@ public class SourceReachTests
             CoveringSourceResolver.ResolvesOntoPredicate,
             CoveringSourceResolver.HasPredicate,
             PlatformPredicates.Is,
-            CoveringSourceResolver.AppliesToPredicate,
-            CoveringSourceResolver.SourcedFromPredicate,
         });
     }
 
@@ -234,7 +233,7 @@ public class SourceReachTests
         var selector = CoveringSourceResolver.SelectorForSource(Guid.NewGuid());
 
         selector.Relationships.Should().NotBeNullOrEmpty();
-        selector.Relationships!.Select(rule => rule.Predicate).Should().BeEquivalentTo(
+        selector.Relationships!.Where(rule => rule.PredicateRole == null).Select(rule => rule.Predicate).Should().BeEquivalentTo(
         [
             RoleBindings.BindsPredicateName,
             CoveringSourceResolver.CoversPredicate,
@@ -243,10 +242,7 @@ public class SourceReachTests
             CoveringSourceResolver.IsInPredicate,
             PlatformPredicates.Is,
             CoveringSourceResolver.HasPredicate,
-            CoveringSourceResolver.AppliesToPredicate,
-            CoveringSourceResolver.SourcedFromPredicate,
         ]);
         selector.Relationships.Should().OnlyContain(rule => rule.Direction == "outgoing");
-        selector.Relationships.Should().OnlyContain(rule => rule.PredicateRole == null);
     }
 }
