@@ -58,7 +58,7 @@ public class PhloemReadsBackARunWhoseKindsKeepNoHistoryTests : IClassFixture<The
             })).EnsureSuccessStatusCode();
             await _engine.BindAsync(role, kindId);
         }
-        await _engine.PlayingAsync(PipelineRoles.Orchestrator, "Phloem prototype", isArchetype: true);
+        await _engine.PlayingAsync(PipelineRoles.Orchestrator, "PhloemPrototype", isArchetype: true);
 
         return await _engine.DeclareAsync($"Pipeline {Guid.NewGuid():N}");
     }

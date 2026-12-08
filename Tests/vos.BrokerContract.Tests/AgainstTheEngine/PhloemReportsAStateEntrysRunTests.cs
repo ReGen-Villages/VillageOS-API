@@ -110,7 +110,7 @@ public sealed class PhloemReportsAStateEntrysRunTests : IClassFixture<TheEngine>
             await vocabulary.PlayingAsync(PlatformRoles.CallRecord, "handledBy");
             await vocabulary.PlayingAsync(PipelineRoles.PipelineRun, "PipelineRun", isArchetype: true);
             await vocabulary.PlayingAsync(PipelineRoles.NodeRun, "NodeRun", isArchetype: true);
-            await vocabulary.PlayingAsync(PipelineRoles.Orchestrator, "Phloem prototype", isArchetype: true);
+            await vocabulary.PlayingAsync(PipelineRoles.Orchestrator, "PhloemPrototype", isArchetype: true);
             await vocabulary.PlayingAsync(PipelineRoles.RunSubject, "about");
             var pipelineKind = await vocabulary.PlayingAsync(PipelineRoles.Pipeline, "Pipeline", isArchetype: true);
             var node = await vocabulary.PlayingAsync(PipelineRoles.PipelineNode, "PipelineNode", isArchetype: true);
