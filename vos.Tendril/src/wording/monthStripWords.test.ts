@@ -5,7 +5,6 @@ const NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', '
 const named = (month: number) => NAMES[month - 1];
 const spanned = (first: string, last: string) => `${first} to ${last}`;
 const listed = (words: string[]) => new Intl.ListFormat('en', { style: 'long', type: 'conjunction' }).format(words);
-const same = (text: string) => text;
 
 function figures(entries: Record<string, FigureWords>): Map<string, FigureWords> {
   return new Map(Object.entries(entries));
@@ -87,33 +86,25 @@ describe('widgetSentences', () => {
   const hot = { reads: 'Afternoons are above {veryHot} in {hotMonths}.' };
   const pleasant = { reads: '{pleasantMonths} are the pleasant months.', whenEmpty: 'There is no cool season to speak of.' };
 
-  it('reads each sentence in the page language with its figures put in', () => {
-    const translate = (text: string) => (text === hot.reads ? 'Nachmittags über {veryHot} von {hotMonths}.' : text);
-
-    expect(widgetSentences([hot], figures({ veryHot: { words: '38 °C' }, hotMonths: { words: 'May to September' } }), translate))
-      .toEqual(['Nachmittags über 38 °C von May to September.']);
+  it('puts its figures into each sentence', () => {
+    expect(widgetSentences([hot], figures({ veryHot: { words: '38 °C' }, hotMonths: { words: 'May to September' } })))
+      .toEqual(['Afternoons are above 38 °C in May to September.']);
   });
 
   it('leaves out a sentence with any figure unanswered and keeps the others', () => {
-    expect(widgetSentences([hot, pleasant], figures({ veryHot: null, hotMonths: { words: 'July' }, pleasantMonths: { words: 'January' } }), same))
+    expect(widgetSentences([hot, pleasant], figures({ veryHot: null, hotMonths: { words: 'July' }, pleasantMonths: { words: 'January' } })))
       .toEqual(['January are the pleasant months.']);
   });
 
   it('reads the sentence for an empty list where a list it names is empty', () => {
-    expect(widgetSentences([pleasant], figures({ pleasantMonths: { emptyList: true } }), same)).toEqual(['There is no cool season to speak of.']);
+    expect(widgetSentences([pleasant], figures({ pleasantMonths: { emptyList: true } }))).toEqual(['There is no cool season to speak of.']);
   });
 
   it('leaves out a sentence naming an empty list where it has no sentence for one', () => {
-    expect(widgetSentences([hot], figures({ veryHot: { words: '38 °C' }, hotMonths: { emptyList: true } }), same)).toEqual([]);
-  });
-
-  it('translates the sentence for an empty list', () => {
-    const translate = (text: string) => (text === pleasant.whenEmpty ? 'Keine kühle Jahreszeit.' : text);
-
-    expect(widgetSentences([pleasant], figures({ pleasantMonths: { emptyList: true } }), translate)).toEqual(['Keine kühle Jahreszeit.']);
+    expect(widgetSentences([hot], figures({ veryHot: { words: '38 °C' }, hotMonths: { emptyList: true } }))).toEqual([]);
   });
 
   it('says nothing for a widget with no sentences', () => {
-    expect(widgetSentences(undefined, figures({}), same)).toEqual([]);
+    expect(widgetSentences(undefined, figures({}))).toEqual([]);
   });
 });

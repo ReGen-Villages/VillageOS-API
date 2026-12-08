@@ -33,8 +33,7 @@ export function wordedText(text: string | undefined, figures: ReadonlyMap<string
 export function widgetSentences(
   says: readonly WidgetSentence[] | undefined,
   figures: ReadonlyMap<string, FigureWords>,
-  translate: (text: string) => string,
 ): string[] {
-  void says; void figures; void translate;
+  void says; void figures;
   return ['not built'];
 }
