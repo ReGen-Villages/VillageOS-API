@@ -22,7 +22,7 @@ const context: DesignCheckContext = {
 
 const page = (...widgets: Widget[]): DashboardSpecification => ({ title: 'Springs', icon: 'waves', sections: [{ layout: 'grid', widgets }] });
 const figure = (title: string, value: Binding): Widget => ({ type: 'kpi', title, value });
-const codes = (specification: DashboardSpecification, name = 'Springs') => checkDesign(specification, name, context).map((finding) => `${finding.severity}:${finding.code}${finding.named ? ':' + finding.named : ''}`);
+const codes = (specification: DashboardSpecification, name = 'Springs', checkedAgainst = context) => checkDesign(specification, name, checkedAgainst).map((finding) => `${finding.severity}:${finding.code}${finding.named ? ':' + finding.named : ''}`);
 
 describe('the page', () => {
   it('is kept as it is when it breaks no rule', () => {
@@ -152,11 +152,34 @@ describe('a widget', () => {
     each('columnOnAnUnboundedValue', page({ type: 'table', title: 't', columns: [{ key: 'note', label: 'Note' }], rows: { kind: 'thingList', archetype: 'Spring' }, visibleRows: 5 }));
   });
 
-  it('refuses a compared property that reads as text, but only on a page that compares', () => {
+  it('refuses a compared property a Thing holds as text, on a kind that declares no type for it, but only on a page that compares', () => {
     const text: DesignCheckContext = { ...context, propertiesOf: () => [{ name: 'name', declaredBy: 'Reservoir', example: 'RES-1', numeric: false }] };
     const board: Widget = { type: 'leaderboard', title: 'l', entities: { kind: 'compareEntities', properties: ['name'] }, metrics: [] };
-    expect(checkDesign(page(board), 'Springs', text).map((finding) => finding.code)).toContain('comparedPropertyIsText');
-    expect(checkDesign(page(board), 'Springs', { ...text, compareKind: undefined }).map((finding) => finding.code)).not.toContain('comparedPropertyIsText');
+    expect(checkDesign(page(board), 'Springs', text).map((finding) => finding.code)).toContain('comparedPropertyIsNotANumber');
+    expect(checkDesign(page(board), 'Springs', { ...text, compareKind: undefined }).map((finding) => finding.code)).not.toContain('comparedPropertyIsNotANumber');
+  });
+
+  const rankedByOperator = page({ type: 'leaderboard', title: 'l', entities: { kind: 'compareEntities', properties: ['operator'] }, metrics: [] });
+  const declaring = (declaredType: string, example: unknown = null, numeric = false): DesignCheckContext => ({
+    ...context,
+    propertiesOf: () => [{ name: 'operator', declaredBy: 'Reservoir', example, numeric, declaredType }],
+  });
+  const comparedFindings = (checkedAgainst: DesignCheckContext) =>
+    codes(rankedByOperator, 'Springs', checkedAgainst).filter((code) => code.includes('comparedProperty'));
+
+  it.each(['vos.String', 'vos.DateTime', 'vos.Guid', 'vos.IfcGeometry', 'vos.GeoJson', 'vos.Grid', 'vos.DerivedSet'])(
+    'refuses a compared property its kind declares %s, with no value in hand',
+    (type) => {
+      expect(comparedFindings(declaring(type))).toEqual(['refuse:comparedPropertyIsNotANumber:operator']);
+    },
+  );
+
+  it.each([[null], [true], [false]])('accepts a compared property declared a yes or no, with %s in hand', (example) => {
+    expect(comparedFindings(declaring('vos.Boolean', example))).toEqual([]);
+  });
+
+  it.each(['vos.Integer', 'vos.Double', 'vos.DerivedDecimal', 'vos.DecimalExpression'])('accepts a compared property declared %s, with no value in hand', (type) => {
+    expect(comparedFindings(declaring(type, null, true))).toEqual([]);
   });
 
   it('warns about a state binding on a comparing page that names no scope, but not for a roster a field picks from', () => {
@@ -169,6 +192,18 @@ describe('a widget', () => {
 describe('the sentence of a finding', () => {
   it('holds the name it is about, written as it was sent', () => {
     expect(designFindingSentence({ code: 'namesAnUnknownKind', named: 'Pump & <valve>' })).toBe('Names the kind “Pump & <valve>”, which the model does not declare.');
+  });
+
+  it.each([
+    ['en', 'Compares on “operator”, which is not a number; a compared property is asked only for numbers.'],
+    ['de', 'Vergleicht nach „operator“, das keine Zahl ist; eine verglichene Eigenschaft wird nur nach Zahlen gefragt.'],
+    ['es', 'Compara por «operator», que no es un número; a una propiedad comparada solo se le piden números.'],
+    ['fr', 'Compare sur « operator », qui n’est pas un nombre ; une propriété comparée n’est demandée qu’en nombres.'],
+    ['it', 'Confronta su “operator”, che non è un numero; a una proprietà confrontata si chiedono solo numeri.'],
+    ['nl', 'Vergelijkt op “operator”, dat geen getal is; aan een vergeleken eigenschap worden alleen getallen gevraagd.'],
+    ['ar', 'يقارن على «operator» الذي ليس رقمًا؛ ولا يُطلب من خاصية مقارنة إلا الأرقام.'],
+  ])('says in %s that a compared property is not a number', (language, sentence) => {
+    expect(designFindingSentence({ code: 'comparedPropertyIsNotANumber', named: 'operator' }, language)).toBe(sentence);
   });
 
   it('is answered in the base language where the language asked has no words', () => {
