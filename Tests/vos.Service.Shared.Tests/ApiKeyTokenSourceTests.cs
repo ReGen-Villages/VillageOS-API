@@ -88,18 +88,37 @@ public class ApiKeyTokenSourceTests
         (await source.GetTokenAsync()).Should().BeNull();
     }
 
-    [Fact]
-    public async Task ATokenStatingNoExpiry_IsNotHeld()
+    [Theory]
+    [InlineData(120)]
+    [InlineData(600)]
+    public async Task TheTokenIsHeldForTheLifetimeTheAnswerStates_NotTheOneItCarries(int expiresInSeconds)
     {
         var now = Start;
-        var unbounded = TestTokens.Jwt(new Dictionary<string, object> { ["vos:scope"] = "endpoint:test:*" });
-        var (source, handler) = Build(_ => Minted(unbounded), () => now);
+        var minted = TestTokens.For(Guid.NewGuid(), Start.AddMinutes(5));
+        var (source, handler) = Build(_ => TokenRoute.Granted(minted, expiresInSeconds), () => now);
+
+        await source.GetTokenAsync();
+        now = Start.AddSeconds(expiresInSeconds - 31);
+        await source.GetTokenAsync();
+        handler.Requests.Should().ContainSingle("the token is held until shortly before the lifetime the answer states");
+
+        now = Start.AddSeconds(expiresInSeconds - 30);
+        await source.GetTokenAsync();
+        handler.Requests.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task AnAnswerStatingNoLifetime_IsNotHeld()
+    {
+        var now = Start;
+        var minted = TestTokens.For(Guid.NewGuid(), Start.AddMinutes(5));
+        var (source, handler) = Build(_ => TokenRoute.GrantedStatingNoLifetime(minted), () => now);
 
         (await source.GetTokenAsync()).Should().BeNull();
         now = Start.AddMinutes(1);
         (await source.GetTokenAsync()).Should().BeNull();
 
-        handler.Requests.Should().HaveCount(2, "a token with no stated end is never held, so a later ask exchanges anew");
+        handler.Requests.Should().HaveCount(2, "an answer with no stated lifetime is never held, so a later ask exchanges anew");
     }
 
     // Asking runs on the caller's thread as far as the wait for the exchange, so the second ask below is
@@ -138,11 +157,13 @@ public class ApiKeyTokenSourceTests
     }
 
     [Fact]
-    public async Task AnAnswerWhoseTokenIsNotAJwt_IsNotHeld()
+    public async Task ATokenThatIsNotAJwt_IsHeldForTheStatedLifetime()
     {
-        var (source, _) = Build(_ => Minted("not-a-jwt"));
+        var (source, handler) = Build(_ => Minted("not-a-jwt"));
 
-        (await source.GetTokenAsync()).Should().BeNull();
+        (await source.GetTokenAsync()).Should().Be("not-a-jwt");
+        (await source.GetTokenAsync()).Should().Be("not-a-jwt");
+        handler.Requests.Should().ContainSingle();
     }
 
     [Fact]
