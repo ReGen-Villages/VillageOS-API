@@ -24,12 +24,12 @@ public class AThingIsFoundByPartOfItsNameTests
         Func<HttpRequestMessage, HttpResponseMessage> answer)
     {
         var mycelium = new MockHttpMessageHandler(request =>
-            request.RequestUri!.AbsolutePath == "/api/auth/token" ? Json("""{"token":"a-token"}""") : answer(request));
+            request.RequestUri!.AbsolutePath == TokenRoute.Path ? TokenRoute.Granted("a-token") : answer(request));
         return (new MyceliumClient(MyceliumUrl, "an-api-key", mycelium), mycelium);
     }
 
     private static List<HttpRequestMessage> AskedOf(MockHttpMessageHandler mycelium) =>
-        mycelium.Requests.Where(request => request.RequestUri!.AbsolutePath != "/api/auth/token").ToList();
+        mycelium.Requests.Where(request => request.RequestUri!.AbsolutePath != TokenRoute.Path).ToList();
 
     [Fact]
     public async Task A_list_read_carries_the_part_of_a_name_and_answers_the_count_the_platform_gives()

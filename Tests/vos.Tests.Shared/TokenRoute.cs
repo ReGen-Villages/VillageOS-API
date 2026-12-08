@@ -13,12 +13,16 @@ public static class TokenRoute
     public const string TokenExchangeGrant = "urn:ietf:params:oauth:grant-type:token-exchange";
     public const string AccessTokenType = "urn:ietf:params:oauth:token-type:access_token";
 
-    public static HttpResponseMessage Granted(string accessToken) => Answer(HttpStatusCode.OK, new Dictionary<string, object>
-    {
-        ["access_token"] = accessToken,
-        ["token_type"] = "Bearer",
-        ["expires_in"] = 300,
-    });
+    public static HttpResponseMessage Granted(string accessToken, int expiresInSeconds = 300) =>
+        Answer(HttpStatusCode.OK, new Dictionary<string, object>
+        {
+            ["access_token"] = accessToken,
+            ["token_type"] = "Bearer",
+            ["expires_in"] = expiresInSeconds,
+        });
+
+    public static HttpResponseMessage GrantedStatingNoLifetime(string accessToken) =>
+        Answer(HttpStatusCode.OK, new Dictionary<string, object> { ["access_token"] = accessToken, ["token_type"] = "Bearer" });
 
     public static HttpResponseMessage Refused(HttpStatusCode status, string error, string description) =>
         Answer(status, new Dictionary<string, object> { ["error"] = error, ["error_description"] = description });

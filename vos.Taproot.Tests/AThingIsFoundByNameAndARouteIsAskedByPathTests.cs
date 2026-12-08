@@ -22,13 +22,13 @@ public class AThingIsFoundByNameAndARouteIsAskedByPathTests
         Func<HttpRequestMessage, HttpResponseMessage> answer)
     {
         var mycelium = new MockHttpMessageHandler(request =>
-            request.RequestUri!.AbsolutePath == "/api/auth/token" ? Json("""{"token":"a-token"}""") : answer(request));
+            request.RequestUri!.AbsolutePath == TokenRoute.Path ? TokenRoute.Granted("a-token") : answer(request));
         var client = new MyceliumClient(MyceliumUrl, "an-api-key", mycelium);
         return (new NameResolver(client), client, mycelium);
     }
 
     private static IEnumerable<HttpRequestMessage> AskedOf(MockHttpMessageHandler mycelium) =>
-        mycelium.Requests.Where(request => request.RequestUri!.AbsolutePath != "/api/auth/token");
+        mycelium.Requests.Where(request => request.RequestUri!.AbsolutePath != TokenRoute.Path);
 
     [Fact]
     public async Task A_name_one_Thing_holds_is_found_by_asking_for_that_name_alone()

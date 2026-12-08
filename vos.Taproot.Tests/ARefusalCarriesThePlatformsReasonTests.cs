@@ -131,11 +131,8 @@ public class ARefusalCarriesThePlatformsReasonTests
 
     private static MyceliumClient AClientThePlatformAnswers(HttpStatusCode status)
     {
-        var handler = new MockHttpMessageHandler(request => request.RequestUri!.AbsolutePath == "/api/auth/token"
-            ? new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent("""{"token":"a-token"}""", Encoding.UTF8, "application/json"),
-            }
+        var handler = new MockHttpMessageHandler(request => request.RequestUri!.AbsolutePath == TokenRoute.Path
+            ? TokenRoute.Granted("a-token")
             : new HttpResponseMessage(status)
             {
                 Content = new StringContent(
