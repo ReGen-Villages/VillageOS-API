@@ -1,6 +1,5 @@
 import i18next from 'i18next';
-import { BASE_LANGUAGE } from '../i18n/languages';
-import { TENDRIL_NAMESPACE } from '../i18n/words';
+import { TENDRIL_NAMESPACE, TENDRIL_SENTENCE_OPTIONS } from '../i18n/words';
 import type { Binding, DashboardSpecification, Widget } from '../types/dashboard';
 import { MOST_CELLS_A_MAP_DRAWS, cellsIn, gridOf } from '../utils/gridValue';
 import { BINDING_KINDS } from './bindingKinds';
@@ -43,14 +42,12 @@ export interface DesignFinding {
   named?: string;
 }
 
-/** The page reader's i18next escapes a name for a web page and has no fallback language, so both are set here. */
 export function designFindingSentence(finding: Pick<DesignFinding, 'code' | 'named'>, language?: string): string {
   return i18next.t(`designFinding.${finding.code}`, {
     named: finding.named ?? '',
     ns: TENDRIL_NAMESPACE,
     lng: language,
-    fallbackLng: BASE_LANGUAGE,
-    interpolation: { escapeValue: false },
+    ...TENDRIL_SENTENCE_OPTIONS,
   });
 }
 
