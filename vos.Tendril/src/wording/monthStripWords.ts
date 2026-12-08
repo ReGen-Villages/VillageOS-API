@@ -1,4 +1,5 @@
 import type { WidgetSentence } from '../types/dashboard';
+import { figuresSentence } from './figuresSentence';
 
 /** January is 1. */
 export type MonthNumber = number;
@@ -43,16 +44,8 @@ export function monthSpans(
 
 export function wordedText(text: string | undefined, figures: ReadonlyMap<string, FigureWords>): string | null {
   if (text === undefined) return null;
-  let unanswered = false;
-  const filled = text.replace(NAMED_PLACE, (named, key: string) => {
-    const figure = figures.get(key);
-    if (!figure || !('words' in figure)) {
-      unanswered = true;
-      return named;
-    }
-    return figure.words;
-  });
-  return unanswered ? null : filled;
+  const words = Object.fromEntries([...figures].map(([key, figure]) => [key, figure && 'words' in figure ? figure.words : null]));
+  return figuresSentence(text, words);
 }
 
 export function widgetSentences(
