@@ -31,6 +31,7 @@ import type {
   RelationSpecification,
   SmallMultiplesWidget,
   StackedSharesWidget,
+  TableColumn,
   TableWidget,
   VerdictWidget,
   WorkingWidget,
@@ -60,7 +61,7 @@ export function makeSpecificationTranslator(specification: DashboardSpecificatio
   }) as SpecificationTranslator;
 }
 
-function localizeColumns<Column extends { label?: string }>(columns: Column[] | undefined, tr: SpecificationTranslator): Column[] | undefined {
+function localizeColumns(columns: TableColumn[] | undefined, tr: SpecificationTranslator): TableColumn[] | undefined {
   return columns?.map((column) => ({ ...column, label: tr(column.label) }));
 }
 
@@ -137,7 +138,9 @@ function localizeWidget(widget: Widget, tr: SpecificationTranslator): Widget {
         ...widget,
         title: tr(widget.title),
         hint: tr(widget.hint),
-        detail: localizeColumns(widget.detail, tr) ?? widget.detail,
+        detail: widget.detail.map((field) =>
+          'figures' in field ? { ...field, label: tr(field.label), wording: tr(field.wording) } : { ...field, label: tr(field.label) },
+        ),
       };
       return w;
     }

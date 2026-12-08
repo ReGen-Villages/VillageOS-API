@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { validatePipeline, validateEnds, type ValidationNode, type ValidationEdge } from './validate';
+import { validatePipeline, validateEnds, holdsARehearsal, type ValidationNode, type ValidationEdge } from './validate';
 import type { NodeKind } from './model';
 
 const port = (portName: string, direction: 'in' | 'out', required = false, portId = portName): ValidationNode['ports'][number] => ({
@@ -114,6 +114,21 @@ describe('validateEnds', () => {
       { id: 'service', label: 'Echo', ports: [] },
     ], [])).toEqual([]);
   });
+
+  it('finds a follow-on node standing for a pipeline not yet published, whose run Phloem refuses, naming the pipeline', () => {
+    const issues = validateEnds([node('next', 'followOn', { name: 'Refill', kind: 'pipeline', mayStart: true, mayEnd: false, published: false })], []);
+    expect(issues).toEqual([{ kind: 'follows-on-to-a-draft', nodeId: 'next', named: 'Refill', message: expect.stringContaining('Refill') }]);
+  });
+
+  it('finds nothing once the pipeline the follow-on node stands for is published', () => {
+    expect(validateEnds([node('next', 'followOn', { name: 'Refill', kind: 'pipeline', mayStart: true, mayEnd: false, published: true })], [])).toEqual([]);
+  });
+
+  it('holds back a rehearsal for every finding but a follow-on to a draft, since a rehearsal starts no other pipeline', () => {
+    expect(holdsARehearsal({ kind: 'follows-on-to-a-draft' })).toBe(false);
+    expect(holdsARehearsal({ kind: 'end-cannot-end' })).toBe(true);
+    expect(holdsARehearsal({})).toBe(true);
+  });
 });
 
 describe('a wait box before a run', () => {
@@ -175,5 +190,31 @@ describe('a relate box before a run', () => {
 
   it('accepts a relate box standing for a predicate the orchestrator accepts, wired, with a whole limit', () => {
     expect(validatePipeline([start, { ...relate({}), waitsAtMostMinutes: 30 }], [intoTheRelate])).toEqual([]);
+  });
+});
+
+describe('the retry settings a node carries', () => {
+  const retrying = (retry: ValidationNode['retry']): ValidationNode => ({ id: 'fetch', label: 'Fetch', ports: [], retry });
+  const retryIssues = (retry: ValidationNode['retry']) =>
+    validatePipeline([retrying(retry)], []).filter((issue) => issue.kind === 'retry-out-of-range');
+
+  it.each([
+    ['no attempt', { attempts: 0 }],
+    ['part of an attempt', { attempts: 2.5 }],
+    ['a pause below nothing', { attempts: 3, pauseMinutes: -1 }],
+    ['a pause that shrinks', { attempts: 3, pauseGrowth: 0.5 }],
+    ['a spread below nothing', { attempts: 3, pauseSpread: -0.1 }],
+    ['no time to try in', { attempts: 3, tryingMinutes: 0 }],
+    ['text that is no number', { attempts: 3, pauseMinutes: Number.NaN }],
+  ])('reports %s, which the orchestrator refuses before anything runs', (_, retry) => {
+    expect(retryIssues(retry)).toEqual([expect.objectContaining({ nodeId: 'fetch', message: expect.stringContaining('Fetch') })]);
+  });
+
+  it('accepts the bounds themselves', () => {
+    expect(retryIssues({ attempts: 1, pauseMinutes: 0, pauseGrowth: 1, pauseSpread: 0, tryingMinutes: 0.5 })).toEqual([]);
+  });
+
+  it('judges no other number while the count is empty, because the orchestrator then reads none of them', () => {
+    expect(retryIssues({ pauseGrowth: 0.5 })).toEqual([]);
   });
 });

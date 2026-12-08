@@ -9,7 +9,8 @@ import { WidgetCard } from './WidgetCard';
 import { ChartLegend, ChartTooltip, HistoryWindow, MonthColumn, SeriesTable, ValueGridlines } from './chartChrome';
 import { frameOf } from './chartFrame';
 import { ANNUAL, monthSlots } from './chartScale';
-import { groupsByKey, monthNames, rowLabel, windowOf } from './historySeries';
+import { groupsByKey, monthNames, windowOf } from './historySeries';
+import { rowLabel } from './rowLabel';
 import { formatNumber } from './format';
 
 const WIDEST_BAR = 28;

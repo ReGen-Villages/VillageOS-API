@@ -25,7 +25,8 @@ public class GetThingPrintsWhatItPrintedBeforeTests
                 ? Json("""{"token":"a-token"}""")
                 : platform(request) ?? new HttpResponseMessage(HttpStatusCode.NotFound));
         var writer = new StringWriter();
-        await new GetCommandHandler(arguments, writer, new MyceliumClient(MyceliumUrl, "an-api-key", mycelium)).ExecuteAsync();
+        await CommandHandler.RunAsync(
+            new GetCommandHandler(arguments, writer, new MyceliumClient(MyceliumUrl, "an-api-key", mycelium)).ExecuteAsync, writer);
         return writer.ToString();
     }
 
@@ -112,6 +113,6 @@ public class GetThingPrintsWhatItPrintedBeforeTests
         var printed = await PrintedByAsync($"thing {Spring}", request =>
             request.RequestUri!.PathAndQuery == "/api/things" ? Json("[]") : null);
 
-        printed.Should().Be($"Thing {Spring} not found" + Environment.NewLine);
+        printed.Should().Be($"Error: Thing {Spring} not found" + Environment.NewLine);
     }
 }

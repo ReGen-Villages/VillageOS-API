@@ -30,21 +30,14 @@ public class SubmissionsCommandHandler(string arg, TextWriter writer, MyceliumCl
 
     public async Task ExecuteAsync()
     {
-        try
+        await Subcommands.RunAsync(arg, new Dictionary<string, Func<string[], Task>>(StringComparer.OrdinalIgnoreCase)
         {
-            await Subcommands.RunAsync(arg, new Dictionary<string, Func<string[], Task>>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["list"] = _ => ListAsync(),
-                ["reject"] = RejectAsync,
-                ["decide"] = DecideAsync,
-                ["promote"] = PromoteAsync,
-                ["dispose"] = DisposeAsync,
-            }, ShowHelp);
-        }
-        catch (Exception exception)
-        {
-            writer.WriteLine($"Error: {OperatorMessage.For(exception)}");
-        }
+            ["list"] = _ => ListAsync(),
+            ["reject"] = RejectAsync,
+            ["decide"] = DecideAsync,
+            ["promote"] = PromoteAsync,
+            ["dispose"] = DisposeAsync,
+        }, Usage);
     }
 
     // One submission as a reviewer needs to judge it: when it arrived, what it proposes, and what
@@ -79,26 +72,19 @@ public class SubmissionsCommandHandler(string arg, TextWriter writer, MyceliumCl
     private async Task RejectAsync(string[] args)
     {
         if (args.Length == 0)
-        {
-            writer.WriteLine("Usage: submissions reject <submission>   - move a submission to a disposable state");
-            return;
-        }
+            throw new CommandRefusedException("Usage: submissions reject <submission>   - move a submission to a disposable state");
 
         var model = await ModelSnapshot.ReadAsync(client);
         // Everything after the subcommand, because a submission's name is the site's followed by a word and
         // the parser splits on spaces. Nothing follows it, so there is nothing to take the rest from it.
-        if (Identify(model, string.Join(' ', args)) is not { } submission)
-            return;
+        var submission = Identify(model, string.Join(' ', args));
 
         var disposable = DispositionsIn(model)
             .FirstOrDefault(one => Value(model, one.Id, ColdStoragePeriodProperty) != null);
         if (disposable == default)
-        {
-            writer.WriteLine(
+            throw new CommandRefusedException(
                 "This model declares no disposition that names a period after which a submission goes, "
                 + "so there is nothing for a rejection to mean here.");
-            return;
-        }
 
         await ResolveAsync(model, submission, disposable);
         writer.WriteLine($"Rejected: {submission.Name} is now '{disposable.Name}'.");
@@ -107,24 +93,17 @@ public class SubmissionsCommandHandler(string arg, TextWriter writer, MyceliumCl
     private async Task DecideAsync(string[] args)
     {
         if (args.Length < 2)
-        {
-            writer.WriteLine("Usage: submissions decide <disposition> <submission>   - record any disposition this model holds");
-            return;
-        }
+            throw new CommandRefusedException("Usage: submissions decide <disposition> <submission>   - record any disposition this model holds");
 
         var model = await ModelSnapshot.ReadAsync(client);
         var held = DispositionsIn(model).ToList();
         var chosen = held.Where(one => one.Name == args[0] || one.Id.ToString() == args[0]).ToList();
         if (chosen.Count != 1)
-        {
-            writer.WriteLine(chosen.Count == 0
+            throw new CommandRefusedException(chosen.Count == 0
                 ? $"This model holds no disposition '{args[0]}'. It holds: {string.Join(", ", held.Select(one => one.Name))}."
                 : $"'{args[0]}' answers {chosen.Count} dispositions, so it does not say which. Give its identifier.");
-            return;
-        }
 
-        if (Identify(model, string.Join(' ', args[1..])) is not { } submission)
-            return;
+        var submission = Identify(model, string.Join(' ', args[1..]));
 
         await ResolveAsync(model, submission, chosen[0]);
         writer.WriteLine($"Decided: {submission.Name} is now '{chosen[0].Name}'.");
@@ -133,27 +112,21 @@ public class SubmissionsCommandHandler(string arg, TextWriter writer, MyceliumCl
     private async Task PromoteAsync(string[] args)
     {
         if (args.Length < 4)
-        {
-            writer.WriteLine("Usage: submissions promote <submission> <template> <predicates> <project name>");
-            writer.WriteLine(
-                "  <predicates> is a comma-separated list saying what belongs with the site. They are the "
-                + "model's own vocabulary, so they are named rather than assumed.");
-            writer.WriteLine("  The submission is given as an identifier here, because the name is what takes");
-            writer.WriteLine("  the rest of the line. Reject takes a name.");
-            return;
-        }
+            throw new CommandRefusedException("""
+                Usage: submissions promote <submission> <template> <predicates> <project name>
+                  <predicates> is a comma-separated list saying what belongs with the site. They are the model's own vocabulary, so they are named rather than assumed.
+                  The submission is given as an identifier here, because the name is what takes
+                  the rest of the line. Reject takes a name.
+                """);
 
         var model = await ModelSnapshot.ReadAsync(client);
-        if (Identify(model, args[0]) is not { } submission)
-            return;
+        var submission = Identify(model, args[0]);
 
         var promotedTerm = DispositionsIn(model)
             .FirstOrDefault(one => Value(model, one.Id, ColdStoragePeriodProperty) == null);
         if (promotedTerm == default)
-        {
-            writer.WriteLine("This model declares no disposition that keeps a submission, so a promotion could not be recorded here.");
-            return;
-        }
+            throw new CommandRefusedException(
+                "This model declares no disposition that keeps a submission, so a promotion could not be recorded here.");
 
         var followed = args[2].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         // The project's name is whatever is left, so a model can be called what a planner would call it.
@@ -176,20 +149,14 @@ public class SubmissionsCommandHandler(string arg, TextWriter writer, MyceliumCl
     private async Task DisposeAsync(string[] args)
     {
         if (args.Length == 0)
-        {
-            writer.WriteLine("Usage: submissions dispose <predicates>   - clear every rejected submission whose period has run");
-            writer.WriteLine(
-                "  <predicates> is a comma-separated list saying what belongs with the site, as promote takes "
-                + "it. The predicate reaching the site is added to it: that one the model marks.");
-            return;
-        }
+            throw new CommandRefusedException("""
+                Usage: submissions dispose <predicates>   - clear every rejected submission whose period has run
+                  <predicates> is a comma-separated list saying what belongs with the site, as promote takes it. The predicate reaching the site is added to it: that one the model marks.
+                """);
 
         var model = await ModelSnapshot.ReadAsync(client);
         if (BoundBy(model, ProposedSiteRoleId) is not { } proposes)
-        {
-            writer.WriteLine($"This model binds no predicate to the role {ProposedSiteRoleWord}.");
-            return;
-        }
+            throw new CommandRefusedException($"This model binds no predicate to the role {ProposedSiteRoleWord}.");
 
         string[] followed =
         [
@@ -200,6 +167,7 @@ public class SubmissionsCommandHandler(string arg, TextWriter writer, MyceliumCl
         var now = DateTime.UtcNow;
         var taken = 0;
         var notYetDue = 0;
+        var leftWhereTheyAre = new List<string>();
 
         foreach (var submission in SubmissionsIn(model).ToList())
         {
@@ -211,6 +179,7 @@ public class SubmissionsCommandHandler(string arg, TextWriter writer, MyceliumCl
                 writer.WriteLine(
                     $"'{NameOf(model, decided)}' names '{period}' as its period, which is not a number of days, "
                     + $"so {submission.Name} was left where it is.");
+                leftWhereTheyAre.Add(submission.Name);
                 continue;
             }
 
@@ -223,6 +192,7 @@ public class SubmissionsCommandHandler(string arg, TextWriter writer, MyceliumCl
                 writer.WriteLine(
                     $"{submission.Name} carries no instant this can read as when it was decided, so there is "
                     + "nowhere to count its period from and it was left where it is.");
+                leftWhereTheyAre.Add(submission.Name);
                 continue;
             }
 
@@ -243,6 +213,8 @@ public class SubmissionsCommandHandler(string arg, TextWriter writer, MyceliumCl
             : $"Took {taken} submission(s) out of this model.");
         if (notYetDue > 0)
             writer.WriteLine($"{notYetDue} rejected submission(s) not yet due.");
+        if (leftWhereTheyAre.Count > 0)
+            throw new CommandRefusedException($"Not disposed of: {string.Join(", ", leftWhereTheyAre)}.");
     }
 
     // What a prune says it took, as the broker named it. Read from the answer rather than from what
@@ -261,10 +233,7 @@ public class SubmissionsCommandHandler(string arg, TextWriter writer, MyceliumCl
     private async Task ResolveAsync(ModelSnapshot model, Submission submission, (Guid Id, string Name) disposition)
     {
         if (BoundBy(model, DispositionPredicateRoleId) is not { } predicate)
-        {
-            writer.WriteLine($"This model binds no predicate to the role {DispositionPredicateRoleWord}.");
-            return;
-        }
+            throw new CommandRefusedException($"This model binds no predicate to the role {DispositionPredicateRoleWord}.");
 
         await client.CreateRelationshipAsync(submission.Id, predicate, disposition.Id);
         await StampResolvedAtAsync(submission);
@@ -273,7 +242,7 @@ public class SubmissionsCommandHandler(string arg, TextWriter writer, MyceliumCl
     private Task StampResolvedAtAsync(Submission submission) =>
         client.SetPropertyAsync(submission.Id, ResolvedAtProperty, "vos.DateTime", DateTime.UtcNow.ToString("O"));
 
-    private Submission? Identify(ModelSnapshot model, string named)
+    private static Submission Identify(ModelSnapshot model, string named)
     {
         var submissions = SubmissionsIn(model).ToList();
         var found = Guid.TryParse(named, out var id)
@@ -282,16 +251,12 @@ public class SubmissionsCommandHandler(string arg, TextWriter writer, MyceliumCl
                 string.Equals(one.Name, named, StringComparison.Ordinal)
                 || string.Equals(one.SubmissionId, named, StringComparison.OrdinalIgnoreCase)).ToList();
 
-        switch (found.Count)
+        return found.Count switch
         {
-            case 1: return found[0];
-            case 0:
-                writer.WriteLine($"No submission here answers to '{named}'.");
-                return null;
-            default:
-                writer.WriteLine($"'{named}' answers {found.Count} submissions, so it does not say which.");
-                return null;
-        }
+            1 => found[0],
+            0 => throw new CommandRefusedException($"No submission here answers to '{named}'."),
+            _ => throw new CommandRefusedException($"'{named}' answers {found.Count} submissions, so it does not say which."),
+        };
     }
 
     private static IEnumerable<Submission> SubmissionsIn(ModelSnapshot model)
@@ -343,18 +308,17 @@ public class SubmissionsCommandHandler(string arg, TextWriter writer, MyceliumCl
         }
     }
 
-    private void ShowHelp()
-    {
-        writer.WriteLine("Submission review commands:");
-        writer.WriteLine("  submissions list                                      - what has arrived, and its state");
-        writer.WriteLine("  submissions reject <submission>                       - move one to a disposable state");
-        writer.WriteLine("  submissions decide <disposition> <submission>         - record any disposition this model holds");
-        writer.WriteLine("  submissions promote <submission> <template> <predicates> <project name>");
-        writer.WriteLine("                                                        - copy one into a project model of its own");
-        writer.WriteLine("  submissions dispose <predicates>                      - clear every rejection whose period has run");
-        writer.WriteLine();
-        writer.WriteLine("  A submission is identified by its identifier, its name, or the identifier it was");
-        writer.WriteLine("  submitted under. A name may contain spaces where it ends the line — which it does");
-        writer.WriteLine("  for reject and decide, and does not for promote. Promoting twice produces one project.");
-    }
+    private const string Usage = """
+        Submission review commands:
+          submissions list                                      - what has arrived, and its state
+          submissions reject <submission>                       - move one to a disposable state
+          submissions decide <disposition> <submission>         - record any disposition this model holds
+          submissions promote <submission> <template> <predicates> <project name>
+                                                                - copy one into a project model of its own
+          submissions dispose <predicates>                      - clear every rejection whose period has run
+
+          A submission is identified by its identifier, its name, or the identifier it was
+          submitted under. A name may contain spaces where it ends the line — which it does
+          for reject and decide, and does not for promote. Promoting twice produces one project.
+        """;
 }

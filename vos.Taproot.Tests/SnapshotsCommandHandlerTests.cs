@@ -20,7 +20,7 @@ public class SnapshotsCommandHandlerTests
     private async Task ExecuteHandler(string arg)
     {
         var handler = new SnapshotsCommandHandler(arg, _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
     }
 
     private void MyceliumReports(long resolutions, long retries, long lockedPasses) =>

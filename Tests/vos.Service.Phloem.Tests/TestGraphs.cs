@@ -407,6 +407,8 @@ public static class TestGraphs
 
     public const string TellNode = "Tell the office";
     public const string FollowOnNode = "Follow on";
+    public const string NextNode = "Carry on";
+    public const string NextSubdomain = "nxt";
 
     public sealed record TellingFixture(GraphFixture Fixture, Guid PipelineId, Guid SystemId, Guid PredicateId);
 
@@ -482,14 +484,26 @@ public static class TestGraphs
 
     public sealed record StartingFixture(GraphFixture Fixture, Guid PipelineId, Guid NextPipelineId);
 
-    // In → Echo → a follow-on node standing for another pipeline, or for its own → Out.
-    public static StartingFixture StartingPipeline(bool itself = false, string? transformIntoTheFollowOn = null)
+    // In → Echo → a follow-on node standing for another pipeline, or for its own → Out. The other pipeline's one node
+    // calls the service at NextSubdomain with the run parameter nextReads.
+    public static StartingFixture StartingPipeline(bool itself = false, string? transformIntoTheFollowOn = null,
+        bool nextPublished = true, string nextReads = "result")
     {
         var (fx, pipelineId) = BoundaryPipelineThrough((PipelineRoles.PipelineFollowOn, FollowOnNode));
         var standsFor = fx.Playing("standsFor", PipelineRoles.StandsFor);
         var next = fx.Thing("What follows");
         fx.Rel(next, fx.Get("is"), fx.Get("Pipeline"));
-        fx.Publish(next);
+        if (nextPublished) fx.Publish(next);
+        var nextService = fx.Thing("nextSvc");
+        fx.Rel(nextService, fx.Get("is"), fx.Get("EchoProto"));
+        var nextConnection = fx.Thing("nextConn", ("Subdomain", NextSubdomain));
+        fx.Rel(nextConnection, fx.Get("is"), fx.Get("PlatformServiceConnection"));
+        fx.Rel(nextConnection, fx.Get("has"), nextService);
+        var nextNode = fx.Thing(NextNode, (ModelNames.ParameterBindings, JsonSerializer.Serialize(new { message = nextReads })));
+        fx.Rel(nextNode, fx.Get("is"), fx.Get("PipelineNode"));
+        fx.Rel(nextNode, fx.Get("has"), nextConnection);
+        fx.Rel(next, fx.Get("has"), nextNode);
+        fx.EndEveryPath(next);
         fx.Rel(fx.Get(FollowOnNode), standsFor, itself ? fx.Get("BoundaryDemo") : next);
         if (transformIntoTheFollowOn is not null)
         {

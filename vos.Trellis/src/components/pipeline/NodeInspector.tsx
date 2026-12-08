@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { ChoiceInformation, DeclaredState, PipelineNamed, PortInformation } from '../../pipeline/model';
+import type { AttemptInformation, ChoiceInformation, DeclaredState, PipelineNamed, PortInformation } from '../../pipeline/model';
+import { RETRY_FIELDS, type RetryField, type RetrySettings } from '../../pipeline/retry';
 import { passedOn, removePassedOn, renamePassedOn } from '../../pipeline/passedOn';
 import type { RelateChoices } from '../../pipeline/relate';
 import type { VosThing } from '@tendril-ui/tendril';
@@ -33,6 +34,9 @@ interface Props {
   waitChoices: WaitChoices;
   onSetWait: (nodeId: string, wait: WaitSetting) => void;
   relateChoices: RelateChoices;
+  onSetRetry: (nodeId: string, retry: RetrySettings) => void;
+  /** The node's attempts in the chosen run, absent when no run is chosen. */
+  attempts?: AttemptInformation[];
   outsideEditorLinksOf: (thingId: string) => OutsideEditorLink[];
   onClose: () => void;
 }
@@ -56,7 +60,7 @@ const NO_FAILURE_REACHED = '$count(failures) = 0';
 export function NodeInspector({
   nodeId, data, wiredInputs, offeredByPort, widerList, onWiden, nameOf, standsForOptions, onSetStandsFor,
   onSetPorts, onSetBinding, onSetChosen, onSetChoices, onSetRule, waitChoices, onSetWait, relateChoices,
-  outsideEditorLinksOf, onClose,
+  onSetRetry, attempts, outsideEditorLinksOf, onClose,
 }: Props) {
   const { t } = useTranslation();
   const [searchingChoices, setSearchingChoices] = useState<ReadonlySet<string>>(new Set());
@@ -244,6 +248,64 @@ export function NodeInspector({
           )}
         </div>
       )}
+      {!data.kind && <RetryFields nodeId={nodeId} retry={data.retry ?? {}} onSetRetry={onSetRetry} />}
+      {attempts && attempts.length > 0 && <AttemptList attempts={attempts} />}
+    </div>
+  );
+}
+
+const RETRY_FIELD_LABEL_KEY = {
+  attempts: 'pipeline.retry.attempts',
+  pauseMinutes: 'pipeline.retry.pauseMinutes',
+  pauseGrowth: 'pipeline.retry.pauseGrowth',
+  pauseSpread: 'pipeline.retry.pauseSpread',
+  tryingMinutes: 'pipeline.retry.tryingMinutes',
+} as const satisfies Record<RetryField, string>;
+
+function RetryFields({ nodeId, retry, onSetRetry }: { nodeId: string; retry: RetrySettings; onSetRetry: (nodeId: string, retry: RetrySettings) => void }) {
+  const { t } = useTranslation();
+  const set = (field: RetryField, raw: string) => onSetRetry(nodeId, { ...retry, [field]: raw === '' ? undefined : Number(raw) });
+  return (
+    <div className="mt-2 pt-2 border-t border-zinc-200 dark:border-zinc-700 flex flex-col gap-1">
+      <div className="text-zinc-400">{t('pipeline.retry.heading')}</div>
+      {RETRY_FIELDS.map((field) => (
+        <label key={field} className="flex items-center gap-1">
+          <span className="w-28 text-zinc-400">{t(RETRY_FIELD_LABEL_KEY[field])}</span>
+          <input
+            type="number"
+            min={field === 'attempts' || field === 'pauseGrowth' ? 1 : 0}
+            step={field === 'attempts' ? 1 : 'any'}
+            aria-label={t(RETRY_FIELD_LABEL_KEY[field])}
+            disabled={field !== 'attempts' && retry.attempts === undefined}
+            value={retry[field] ?? ''}
+            onChange={(e) => set(field, e.target.value)}
+            className={`${FIELD} disabled:opacity-40`}
+          />
+        </label>
+      ))}
+      <p className="text-[11px] leading-snug text-zinc-500 dark:text-zinc-400">{t('pipeline.retry.whatIsTriedAgain')}</p>
+    </div>
+  );
+}
+
+function AttemptList({ attempts }: { attempts: AttemptInformation[] }) {
+  const { t } = useTranslation();
+  return (
+    <div className="mt-2 pt-2 border-t border-zinc-200 dark:border-zinc-700">
+      <div className="text-zinc-400">{t('pipeline.attempts.heading')}</div>
+      <ul aria-label={t('pipeline.attempts.heading')} className="flex flex-col gap-1">
+        {attempts.map((attempt) => (
+          <li key={attempt.number} className="flex flex-col">
+            <span>
+              {t('pipeline.attempts.row', {
+                number: attempt.number, status: attempt.status,
+                started: attempt.startedUtc.slice(11, 19), finished: attempt.finishedUtc.slice(11, 19),
+              })}
+            </span>
+            {attempt.error && <span className="text-rose-600 dark:text-rose-300 break-words">{attempt.error}</span>}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

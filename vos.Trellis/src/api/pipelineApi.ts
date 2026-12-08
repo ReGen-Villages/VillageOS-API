@@ -32,9 +32,12 @@ export const pipelineApi = {
 
   /** Phloem answers at once and runs the pipeline behind, so the editor shows each step over the model
    *  stream rather than waiting for the result. */
-  spawnAsync: (pipelineId: string, parameters: Record<string, unknown> = {}) =>
+  /** A rehearsal calls only the services that can rehearse and writes nothing but the run record. */
+  spawnAsync: (pipelineId: string, parameters: Record<string, unknown> = {}, rehearsal = false) =>
     apiClient.action(`start pipeline ${pipelineId}`, () =>
-      apiClient.post<PipelineSpawnAccepted>('/api/endpoints/phloem', { pipelineId, parameters, async: true }),
+      apiClient.post<PipelineSpawnAccepted>('/api/endpoints/phloem', {
+        pipelineId, parameters, async: true, ...(rehearsal ? { rehearsal: true } : {}),
+      }),
     ),
 
   startAgain: (runId: string) =>

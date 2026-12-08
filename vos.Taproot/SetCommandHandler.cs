@@ -9,40 +9,29 @@ namespace vos.Taproot
 
         public async Task ExecuteAsync()
         {
-            try
-            {
-                var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
-                if (tok.Length < 3)
-                {
-                    _writer.WriteLine("Usage: set <thingNameOrId> <propertyName> <value> [--showguids]");
-                    _writer.WriteLine();
-                    _writer.WriteLine("Options:");
-                    _writer.WriteLine("  --showguids, -g  Show GUIDs in addition to names");
-                    return;
-                }
+            if (tok.Length < 3)
+                throw new CommandRefusedException("""
+                    Usage: set <thingNameOrId> <propertyName> <value> [--showguids]
 
-                var result = await _resolver.ResolveThingAsync(tok[0]);
-                if (!result.IsSuccess)
-                {
-                    _writer.WriteLine($"Error: {result.ErrorMessage}");
-                    return;
-                }
-                var id = result.Id;
+                    Options:
+                      --showguids, -g  Show GUIDs in addition to names
+                    """);
 
-                var name = tok[1];
-                var value = tok[2];
+            var result = await _resolver.ResolveThingAsync(tok[0]);
+            if (!result.IsSuccess)
+                throw new CommandRefusedException(result.ErrorMessage);
+            var id = result.Id;
 
-                await _mycelium.SetPropertyAsync(id, name, "string", value);
+            var name = tok[1];
+            var value = tok[2];
 
-                var thingName = await _resolver.ResolveNameAsync(id);
-                var thingDisplay = _options.FormatIdentifier(thingName, id);
-                _writer.WriteLine($"Set {name} = {value} on {thingDisplay}");
-            }
-            catch (Exception ex)
-            {
-                _writer.WriteLine("Error: " + OperatorMessage.For(ex));
-            }
+            await _mycelium.SetPropertyAsync(id, name, "string", value);
+
+            var thingName = await _resolver.ResolveNameAsync(id);
+            var thingDisplay = _options.FormatIdentifier(thingName, id);
+            _writer.WriteLine($"Set {name} = {value} on {thingDisplay}");
         }
     }
 }

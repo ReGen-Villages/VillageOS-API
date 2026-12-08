@@ -26,7 +26,7 @@ import {
 } from './locationSite';
 import { searchOnSubmit } from './placeSearch';
 import type { StudySession } from './SignIn';
-import { coordinatesText, elevationText, hectaresText, type Elevation } from './siteFacts';
+import { coordinatesText, elevationText, hectaresText, searchBoxText, type Elevation } from './siteFacts';
 
 const MapView = lazy(() => import('../components/map/MapView').then((module) => ({ default: module.MapView })));
 
@@ -100,7 +100,7 @@ export function LocationPage({
       text: query,
       now: Date.now(),
       lastSearchAt: lastSearchAt.current,
-      currentAddress: site?.address ?? null,
+      currentSiteText: site === null ? null : searchBoxText(site),
     });
     if (decision.kind === 'empty') return setSearchNotice(t('study.location.searchEmpty'));
     if (decision.kind === 'unchanged') return;
@@ -170,7 +170,9 @@ export function LocationPage({
       ticket.current = renewed;
       if (largestArea === null) return setFileNotice(t('study.location.noPolygon'));
       setImportedFile(file);
-      choose(borderImported(site, largestArea));
+      const imported = borderImported(site, largestArea);
+      choose(imported);
+      setQuery(searchBoxText(imported));
     } catch (error) {
       setFileNotice(t('study.location.fileUnreadable', { reason: messageOf(error) }));
     }

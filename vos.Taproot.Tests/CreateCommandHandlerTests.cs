@@ -22,7 +22,7 @@ public class CreateCommandHandlerTests
         _myceliumMock.Setup(b => b.CreateThingAsync("Reservoir", true)).ReturnsAsync(json);
 
         var handler = new CreateCommandHandler("thing Reservoir --archetype", _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
 
         _myceliumMock.Verify(b => b.CreateThingAsync("Reservoir", true), Times.Once);
         Assert.Contains("Created Thing", _writer.ToString());
@@ -34,7 +34,7 @@ public class CreateCommandHandlerTests
     public async Task CreateThing_Usage_NamesTheArchetypeOption(string arguments)
     {
         var handler = new CreateCommandHandler(arguments, _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
 
         Assert.Contains("--archetype", _writer.ToString());
     }
@@ -47,7 +47,7 @@ public class CreateCommandHandlerTests
         _myceliumMock.Setup(b => b.CreateThingAsync("MyThing", false)).ReturnsAsync(json);
 
         var handler = new CreateCommandHandler("thing MyThing", _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
 
         _myceliumMock.Verify(b => b.CreateThingAsync("MyThing", false), Times.Once);
         Assert.Contains("Created Thing", _writer.ToString());
@@ -59,7 +59,7 @@ public class CreateCommandHandlerTests
     public async Task CreateThing_NoName_ShowsUsage()
     {
         var handler = new CreateCommandHandler("thing", _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
 
         Assert.Contains("Usage:", _writer.ToString());
     }
@@ -75,7 +75,7 @@ public class CreateCommandHandlerTests
         _myceliumMock.Setup(b => b.CreateRelationshipAsync(subjectId, predicateId, targetId)).ReturnsAsync(json);
 
         var handler = new CreateCommandHandler($"relation {subjectId} {predicateId} {targetId}", _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
 
         _myceliumMock.Verify(b => b.CreateRelationshipAsync(subjectId, predicateId, targetId), Times.Once);
         Assert.Contains("Created Relationship", _writer.ToString());
@@ -88,7 +88,7 @@ public class CreateCommandHandlerTests
         _myceliumMock.Setup(b => b.GetAllThingsAsync()).ReturnsAsync(things);
 
         var handler = new CreateCommandHandler($"relation not-a-thing {Guid.NewGuid()} {Guid.NewGuid()}", _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
 
         Assert.Contains("Error", _writer.ToString());
         Assert.Contains("subject", _writer.ToString().ToLower());
@@ -110,7 +110,7 @@ public class CreateCommandHandlerTests
         _myceliumMock.Setup(b => b.CreateRelationshipAsync(subjectId, predicateId, targetId)).ReturnsAsync(json);
 
         var handler = new CreateCommandHandler("relation Subject Predicate Target", _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
 
         _myceliumMock.Verify(b => b.CreateRelationshipAsync(subjectId, predicateId, targetId), Times.Once);
         Assert.Contains("Created Relationship", _writer.ToString());
@@ -126,7 +126,7 @@ public class CreateCommandHandlerTests
         _myceliumMock.Setup(b => b.GetAllThingsAsync()).ReturnsAsync(things);
 
         var handler = new CreateCommandHandler($"relation Duplicate Other {Guid.NewGuid()}", _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
 
         Assert.Contains("Ambiguous", _writer.ToString());
     }
@@ -135,7 +135,7 @@ public class CreateCommandHandlerTests
     public async Task CreateRelation_InsufficientArgs_ShowsUsage()
     {
         var handler = new CreateCommandHandler("relation onlyOneArg", _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
 
         Assert.Contains("Usage:", _writer.ToString());
     }
@@ -149,7 +149,7 @@ public class CreateCommandHandlerTests
         _myceliumMock.Setup(b => b.AddPropertyAsync(thingId, "trees", "int", "120")).ReturnsAsync(json);
 
         var handler = new CreateCommandHandler($"property {thingId} trees int 120", _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
 
         _myceliumMock.Verify(b => b.AddPropertyAsync(thingId, "trees", "int", "120"), Times.Once);
         _myceliumMock.Verify(b => b.SetPropertyAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<object?>()), Times.Never);
@@ -167,7 +167,7 @@ public class CreateCommandHandlerTests
         _myceliumMock.Setup(b => b.AddPropertyAsync(thingId, "TestProp", "string", "TestValue")).ReturnsAsync(json);
 
         var handler = new CreateCommandHandler("property MyThing TestProp string TestValue", _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
 
         _myceliumMock.Verify(b => b.AddPropertyAsync(thingId, "TestProp", "string", "TestValue"), Times.Once);
         Assert.Contains("Added property", _writer.ToString());
@@ -181,7 +181,7 @@ public class CreateCommandHandlerTests
             .ThrowsAsync(new HttpRequestException("400 Bad Request: {\"error\":\"Invalid type specified.\"}"));
 
         var handler = new CreateCommandHandler($"property {thingId} trees banana 120", _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
 
         Assert.Contains("Error:", _writer.ToString());
         Assert.Contains("Invalid type specified", _writer.ToString());
@@ -191,7 +191,7 @@ public class CreateCommandHandlerTests
     public async Task CreateProperty_InvalidArgCount_ShowsUsage()
     {
         var handler = new CreateCommandHandler("property onlyOneArg", _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
 
         Assert.Contains("Usage:", _writer.ToString());
     }
@@ -200,7 +200,7 @@ public class CreateCommandHandlerTests
     public async Task UnknownSubCommand_ShowsUsage()
     {
         var handler = new CreateCommandHandler("unknownsubcommand", _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
 
         Assert.Contains("Usage:", _writer.ToString());
     }
@@ -213,7 +213,7 @@ public class CreateCommandHandlerTests
         _myceliumMock.Setup(b => b.CreateThingAsync("MyThing", false)).ReturnsAsync(json);
 
         var handler = new CreateCommandHandler("thing MyThing --showguids", _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
 
         var output = _writer.ToString();
         Assert.Contains("Created Thing", output);
@@ -229,7 +229,7 @@ public class CreateCommandHandlerTests
         _myceliumMock.Setup(b => b.CreateThingAsync("MyThing", false)).ReturnsAsync(json);
 
         var handler = new CreateCommandHandler("thing MyThing", _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
 
         var output = _writer.ToString();
         Assert.Contains("Created Thing", output);
@@ -253,7 +253,7 @@ public class CreateCommandHandlerTests
         _myceliumMock.Setup(b => b.CreateRelationshipAsync(subjectId, predicateId, targetId)).ReturnsAsync(json);
 
         var handler = new CreateCommandHandler("relation Subject Predicate Target --showguids", _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
 
         var output = _writer.ToString();
         Assert.Contains("Created Relationship", output);
@@ -278,7 +278,7 @@ public class CreateCommandHandlerTests
         _myceliumMock.Setup(b => b.CreateRelationshipAsync(subjectId, predicateId, targetId)).ReturnsAsync(json);
 
         var handler = new CreateCommandHandler("relation Subject Predicate Target", _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
 
         var output = _writer.ToString();
         Assert.Contains("Created Relationship", output);
@@ -298,7 +298,7 @@ public class CreateCommandHandlerTests
         _myceliumMock.Setup(b => b.SetPropertyAsync(thingId, "TestProp", "System.String", "TestValue")).ReturnsAsync(json);
 
         var handler = new CreateCommandHandler("property MyThing TestProp System.String TestValue --showguids", _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
 
         var output = _writer.ToString();
         Assert.Contains("Added property", output);
@@ -317,7 +317,7 @@ public class CreateCommandHandlerTests
         _myceliumMock.Setup(b => b.SetPropertyAsync(thingId, "TestProp", "System.String", "TestValue")).ReturnsAsync(json);
 
         var handler = new CreateCommandHandler("property MyThing TestProp System.String TestValue", _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
 
         var output = _writer.ToString();
         Assert.Contains("Added property", output);
@@ -335,7 +335,7 @@ public class CreateCommandHandlerTests
         _myceliumMock.Setup(b => b.GetAllThingsAsync()).ReturnsAsync(things);
 
         var handler = new CreateCommandHandler($"relation Subject NonExistentPredicate Target", _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
 
         var output = _writer.ToString();
         Assert.Contains("Error", output);
@@ -352,7 +352,7 @@ public class CreateCommandHandlerTests
         _myceliumMock.Setup(b => b.GetAllThingsAsync()).ReturnsAsync(things);
 
         var handler = new CreateCommandHandler($"relation Subject Predicate NonExistentTarget", _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
 
         var output = _writer.ToString();
         Assert.Contains("Error", output);
@@ -363,7 +363,7 @@ public class CreateCommandHandlerTests
     public async Task CreateRelation_TwoArgs_ShowsUsage()
     {
         var handler = new CreateCommandHandler("relation arg1 arg2", _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
 
         Assert.Contains("Usage:", _writer.ToString());
     }
@@ -384,7 +384,7 @@ public class CreateCommandHandlerTests
         _myceliumMock.Setup(b => b.CreateRelationshipAsync(subjectId, predicateId, targetId)).ReturnsAsync(json);
 
         var handler = new CreateCommandHandler($"relation {subjectId} Predicate {targetId}", _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
 
         _myceliumMock.Verify(b => b.CreateRelationshipAsync(subjectId, predicateId, targetId), Times.Once);
         Assert.Contains("Created Relationship", _writer.ToString());
@@ -406,7 +406,7 @@ public class CreateCommandHandlerTests
         _myceliumMock.Setup(b => b.CreateRelationshipAsync(subjectId, predicateId, targetId)).ReturnsAsync(json);
 
         var handler = new CreateCommandHandler("relation Alice likes Bob", _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
 
         var output = _writer.ToString();
         Assert.Contains("Alice", output);
@@ -421,7 +421,7 @@ public class CreateCommandHandlerTests
         _myceliumMock.Setup(b => b.GetAllThingsAsync()).ReturnsAsync(things);
 
         var handler = new CreateCommandHandler("property NonExistent TestProp System.String Value", _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
 
         var output = _writer.ToString();
         Assert.Contains("Error", output);
@@ -431,7 +431,7 @@ public class CreateCommandHandlerTests
     public async Task CreateProperty_ThreeArgs_ShowsUsage()
     {
         var handler = new CreateCommandHandler("property arg1 arg2 arg3", _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
 
         Assert.Contains("Usage:", _writer.ToString());
     }

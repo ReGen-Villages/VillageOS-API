@@ -158,13 +158,6 @@ public class RunTokenTests
         var drawing = starting.Fixture;
         var next = drawing.Get("What follows");
         drawing.State(next, ModelNames.RunsAtOnce, 1);
-        var begins = drawing.Thing("What follows begins");
-        drawing.Rel(begins, drawing.Get("is"), drawing.Get("PipelineInput"));
-        var port = drawing.Thing("begins.result", ("direction", "out"), ("type", "any"), ("portName", "result"));
-        drawing.Rel(port, drawing.Get("is"), drawing.Get("Port"));
-        drawing.Rel(begins, drawing.Get("has"), port);
-        drawing.Rel(next, drawing.Get("has"), begins);
-        drawing.EndEveryPath(next);
         var gateway = new FakeGateway(drawing.Build()) { FreshGraph = drawing.Build, OnCall = (_, _) => Succeeding };
         var executor = new PipelineExecutor(gateway, NullLogger<PipelineExecutor>.Instance, new ModelClock());
         var (heldByAnother, _) = await HoldAsync();

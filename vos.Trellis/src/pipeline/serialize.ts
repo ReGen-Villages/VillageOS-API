@@ -5,6 +5,7 @@ import {
   NODE_KIND_ROLE, PipelineModel, ROLE, WIRE_TEXT_FIELDS, portsAreTheKinds, wireTextFrom,
   type ChoiceInformation, type NodeKind, type PortInformation, type WireTextField,
 } from './model';
+import { RETRY_FIELDS, retrySettingsOf, type RetrySettings } from './retry';
 import type { VosTypeName } from '../utils/constants';
 import i18n from '../i18n';
 
@@ -42,6 +43,10 @@ export interface EditorNode {
   waitsFor?: string;
   follows?: string;
   waitsAtMostMinutes?: number;
+  /** Only a node that calls a service is retried. */
+  retry?: RetrySettings;
+  /** On a draft, the live node this node was copied from. */
+  revises?: string;
 }
 
 export interface EditorEdge {
@@ -86,6 +91,12 @@ interface SavedPipeline {
   nodeIdMap: Record<string, string>;
 }
 
+interface SaveOptions {
+  /** The live pipeline a new draft is drawn from. */
+  revises?: string;
+  thingIdByCanvasId?: Record<string, string>;
+}
+
 // An existing pipeline is updated in place, so its nodes keep their identifiers and removed nodes and wires are
 // retracted. The Things go in one fragment that is safe to apply twice; wires are written after it, once every
 // port they relate to exists.
@@ -95,16 +106,19 @@ export async function savePipeline(
   edges: EditorEdge[],
   model: PipelineModel,
   existingPipelineId?: string,
+  options: SaveOptions = {},
 ): Promise<SavedPipeline> {
-  const roles = rolesForSaving(nodes, model);
+  const roles = rolesForSaving(nodes, model, options);
   const pipelineId = existingPipelineId ?? crypto.randomUUID();
 
-  // A loaded node keeps its Thing id (see loadPipeline), so saving the fragment updates that Thing instead of adding a duplicate.
+  // A node keeps the Thing it was loaded or last saved into, so saving the fragment updates that Thing instead of adding a duplicate.
   const nodeThingId = new Map<string, string>();
   for (const n of nodes)
-    nodeThingId.set(n.id, model.isOf(n.id, ROLE.PipelineNode) ? n.id : crypto.randomUUID());
+    nodeThingId.set(n.id,
+      options.thingIdByCanvasId?.[n.id] ?? (model.isOf(n.id, ROLE.PipelineNode) ? n.id : crypto.randomUUID()));
 
-  const fragment = pipelineFragment(name, pipelineId, nodes, nodeThingId, roles, model);
+  const pipeline = { name, pipelineId, isNew: existingPipelineId === undefined, revises: options.revises };
+  const fragment = pipelineFragment(pipeline, nodes, nodeThingId, roles, model);
   await modelApi.applyFragment(JSON.stringify({ Name: name, Things: fragment.things, Relationships: fragment.relationships }));
 
   const persistedNodeIds = existingPipelineId
@@ -131,10 +145,11 @@ interface SavingRoles {
   portArchetype: string | undefined;
   standsForId: string | undefined;
   choiceArchetype: string | undefined;
+  revisesId: string | undefined;
   kindArchetype: (kind: NodeKind) => string | undefined;
 }
 
-function rolesForSaving(nodes: EditorNode[], model: PipelineModel): SavingRoles {
+function rolesForSaving(nodes: EditorNode[], model: PipelineModel, options: SaveOptions): SavingRoles {
   const isId = model.predicateIdByName('is');
   const hasId = model.predicateIdByName('has');
   const wireId = model.boundTo(ROLE.WirePredicate);
@@ -176,10 +191,13 @@ function rolesForSaving(nodes: EditorNode[], model: PipelineModel): SavingRoles 
   if ((waits.length > 0 && (!model.boundTo(ROLE.CompletionRange) || !model.boundTo(ROLE.AwaitsThrough)))
       || (waits.some((n) => n.follows) && !model.boundTo(ROLE.ReachedAlong)))
     throw new Error(i18n.t('pipeline.noWaitRoles'));
+  const revisesId = model.boundTo(ROLE.Revises);
+  if ((options.revises || nodes.some((n) => n.revises)) && !revisesId)
+    throw new Error(i18n.t('pipeline.noRevisesRole'));
 
   return {
     isId, hasId, wireId, pipelineArchetype, nodeArchetype, wireArchetype, inputConnector, outputConnector, takenOnId,
-    portArchetype, standsForId, choiceArchetype, kindArchetype,
+    portArchetype, standsForId, choiceArchetype, revisesId, kindArchetype,
   };
 }
 
@@ -204,18 +222,27 @@ function addHeldThing(fragment: PipelineFragment, roles: SavingRoles, ownerId: s
   fragment.relationships.push({ Name: 'has', Subject: ownerId, Predicate: roles.hasId, Target: thing.Id });
 }
 
+interface PipelineBeingSaved {
+  name: string;
+  pipelineId: string;
+  isNew: boolean;
+  revises: string | undefined;
+}
+
 function pipelineFragment(
-  name: string, pipelineId: string, nodes: EditorNode[], nodeThingId: Map<string, string>, roles: SavingRoles, model: PipelineModel,
+  { name, pipelineId, isNew, revises }: PipelineBeingSaved, nodes: EditorNode[], nodeThingId: Map<string, string>,
+  roles: SavingRoles, model: PipelineModel,
 ): PipelineFragment {
   const { isId, pipelineArchetype, nodeArchetype } = roles;
   const fragment: PipelineFragment = {
-    // Every pipeline the page saves is live until drafts and Publish reach the page.
-    things: [{ Id: pipelineId, Name: name, Properties: { published: env(BOOLEAN, true) } }],
+    // A new pipeline is a draft until it is published; a fragment keeps a saved pipeline's value it leaves out.
+    things: [{ Id: pipelineId, Name: name, Properties: isNew ? { published: env(BOOLEAN, false) } : {} }],
     relationships: [{ Name: 'is', Subject: pipelineId, Predicate: isId, Target: pipelineArchetype }],
     portsToRetract: [],
     choicesToRetract: [],
     standsForToRetract: [],
   };
+  if (revises) fragment.relationships.push({ Name: 'revises', Subject: pipelineId, Predicate: roles.revisesId!, Target: revises });
   for (const n of nodes) {
     const thingId = nodeThingId.get(n.id)!;
     const props: Record<string, unknown> = { x: env(DOUBLE, n.x), y: env(DOUBLE, n.y) };
@@ -227,9 +254,18 @@ function pipelineFragment(
       if (n.waitsAtMostMinutes !== undefined) props.waitsAtMostMinutes = env(INTEGER, n.waitsAtMostMinutes);
       else if (model.stated(thingId).waitsAtMostMinutes !== undefined) props.waitsAtMostMinutes = env(INTEGER, null);
     }
+    if (!n.kind)
+      for (const field of RETRY_FIELDS) {
+        const type = field === 'attempts' ? INTEGER : DOUBLE;
+        const value = n.retry?.[field];
+        if (value !== undefined) props[field] = env(type, value);
+        else if (model.stated(thingId)[field] !== undefined) props[field] = env(type, null);
+      }
     // Each kind's archetype is itself a pipeline node archetype, so a node of a kind is typed by its kind alone.
     const archetype = n.kind ? roles.kindArchetype(n.kind)! : nodeArchetype;
     addHeldThing(fragment, roles, pipelineId, { Id: thingId, Name: n.label, Properties: props }, archetype);
+    if (n.revises)
+      fragment.relationships.push({ Name: 'revises', Subject: thingId, Predicate: roles.revisesId!, Target: n.revises });
 
     if (n.kind) addNodeOfAKind(n, n.kind, thingId, roles, model, fragment);
     else addConnectionNode(n, thingId, roles, model, fragment);
@@ -362,6 +398,26 @@ async function retractWhatTheCanvasDropped(
     }
 }
 
+/** For a pipeline never published, whose drawing is already saved. */
+export async function publishPipeline(pipelineId: string, name: string): Promise<void> {
+  await modelApi.applyFragment(JSON.stringify({
+    Name: name,
+    Things: [{ Id: pipelineId, Name: name, Properties: { published: env(BOOLEAN, true) } }],
+    Relationships: [],
+  }));
+}
+
+/** Removes a draft once it is published or discarded. */
+export async function retractPipeline(pipelineId: string, model: PipelineModel): Promise<void> {
+  for (const nodeId of model.outgoing(pipelineId, 'has').filter((t) => model.isOf(t.Id, ROLE.PipelineNode)).map((t) => t.Id)) {
+    for (const wire of model.outgoingWires(nodeId)) await thingApi.remove(wire.wireId);
+    for (const held of model.ownPortRelationships(nodeId)) await thingApi.remove(held.portId);
+    for (const choice of model.choicesOf(nodeId)) await thingApi.remove(choice.id);
+    await thingApi.remove(nodeId);
+  }
+  await thingApi.remove(pipelineId);
+}
+
 async function relateEachWait(nodes: EditorNode[], nodeThingId: Map<string, string>, model: PipelineModel): Promise<void> {
   for (const n of nodes) {
     if (n.kind !== 'wait') continue;
@@ -413,12 +469,14 @@ export function loadPipeline(pipelineId: string, model: PipelineModel): LoadedPi
 
   const nodes: EditorNode[] = nodeThings.map((t, i) => {
     const stated = model.stated(t.Id);
+    const revises = model.revisedNode(t.Id);
     const base = {
       id: t.Id,
       label: t.Name,
       x: Number(stated.x ?? i * 280),
       y: Number(stated.y ?? 80),
       parameterBindings: parseParameterBindings(stated.parameterBindings),
+      ...(revises ? { revises } : {}),
     };
     const kind = model.nodeKind(t.Id);
     if (kind) {
@@ -437,9 +495,11 @@ export function loadPipeline(pipelineId: string, model: PipelineModel): LoadedPi
 
     const conn = model.outgoing(t.Id, 'has').find((c) => model.isOf(c.Id, ROLE.Connection));
     const ports = conn ? connectionsById.get(conn.Id)?.ports ?? [] : [];
+    const retry = retrySettingsOf(stated);
     return {
       ...base, connectionId: conn?.Id ?? '', ports,
       choices: model.choicesOf(t.Id), chosen: model.chosenForEachInPort(t.Id, ports),
+      ...(retry ? { retry } : {}),
     };
   });
 

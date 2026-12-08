@@ -11,56 +11,43 @@ namespace vos.Taproot
 
         public async Task ExecuteAsync()
         {
-            try
+            var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+            if (tok.Length == 0)
+                throw new CommandRefusedException(Usage);
+
+            var cmd = tok[0];
+            tok = tok.Skip(1).ToArray();
+
+            switch (cmd)
             {
-                var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                case "property":
+                    await QueryByPropertyAsync(tok);
+                    break;
 
-                if (tok.Length == 0)
-                {
-                    ShowUsage();
-                    return;
-                }
+                case "predicate":
+                    await QueryByPredicateAsync(tok);
+                    break;
 
-                var cmd = tok[0];
-                tok = tok.Skip(1).ToArray();
+                case "stats":
+                    await ShowStatsAsync();
+                    break;
 
-                switch (cmd)
-                {
-                    case "property":
-                        await QueryByPropertyAsync(tok);
-                        break;
+                case "path":
+                    throw new CommandRefusedException("""
+                        query path is not available in remote mode.
+                        This feature requires local graph traversal.
+                        """);
 
-                    case "predicate":
-                        await QueryByPredicateAsync(tok);
-                        break;
-
-                    case "stats":
-                        await ShowStatsAsync();
-                        break;
-
-                    case "path":
-                        _writer.WriteLine("Error: query path is not available in remote mode.");
-                        _writer.WriteLine("This feature requires local graph traversal.");
-                        break;
-
-                    default:
-                        ShowUsage();
-                        break;
-                }
-            }
-            catch (Exception ex)
-            {
-                _writer.WriteLine("Error: " + OperatorMessage.For(ex));
+                default:
+                    throw new CommandRefusedException(Usage);
             }
         }
 
         private async Task QueryByPropertyAsync(string[] tok)
         {
             if (tok.Length < 2)
-            {
-                _writer.WriteLine("Usage: query property <name> <value> [--showguids]");
-                return;
-            }
+                throw new CommandRefusedException("Usage: query property <name> <value> [--showguids]");
 
             var propertyName = tok[0];
             var propertyValue = string.Join(" ", tok.Skip(1));
@@ -173,10 +160,7 @@ namespace vos.Taproot
         private async Task QueryByPredicateAsync(string[] tok)
         {
             if (tok.Length == 0)
-            {
-                _writer.WriteLine("Usage: query predicate <predicateName> [--showguids]");
-                return;
-            }
+                throw new CommandRefusedException("Usage: query predicate <predicateName> [--showguids]");
 
             var predicateName = string.Join(" ", tok);
             var matches = await FindRelationshipsByPredicateAsync(predicateName);
@@ -313,17 +297,16 @@ namespace vos.Taproot
             }
         }
 
-        private void ShowUsage()
-        {
-            _writer.WriteLine("Usage: query <command> [arguments] [--showguids]");
-            _writer.WriteLine();
-            _writer.WriteLine("Commands:");
-            _writer.WriteLine("  property <name> <value>   - Find things with a specific property value");
-            _writer.WriteLine("  predicate <name>          - Find all relationships with a specific predicate");
-            _writer.WriteLine("  stats                     - Show model statistics");
-            _writer.WriteLine();
-            _writer.WriteLine("Options:");
-            _writer.WriteLine("  --showguids, -g  Show GUIDs in addition to names");
-        }
+        private const string Usage = """
+            Usage: query <command> [arguments] [--showguids]
+
+            Commands:
+              property <name> <value>   - Find things with a specific property value
+              predicate <name>          - Find all relationships with a specific predicate
+              stats                     - Show model statistics
+
+            Options:
+              --showguids, -g  Show GUIDs in addition to names
+            """;
     }
 }

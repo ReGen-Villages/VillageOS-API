@@ -485,6 +485,9 @@ export interface TableColumn {
   format?: NumberFormat;
   /** 'badge' renders a status pill; 'agebar' renders value + inline severity bar; default text. */
   render?: 'text' | 'badge' | 'agebar' | 'id';
+  /** A column holding the Thing's `wording`; the column shows, sorts by and exports its words in the page
+   *  language, and the `key` column's cell where it has none. */
+  wordingKey?: string;
 }
 
 export interface TableWidget {
@@ -509,14 +512,31 @@ export interface TableWidget {
   rowDetail?: boolean;
 }
 
-export type ListDetailField = Omit<TableColumn, 'label'> & { label?: string };
+export interface ShownWhere {
+  key: string;
+  equals: string | number;
+}
+
+export type ListDetailColumnField = Omit<TableColumn, 'label'> & { label?: string; shownWhere?: ShownWhere };
+
+export interface ListDetailFiguresField {
+  label?: string;
+  wording: string;
+  figures: Record<string, Binding>;
+  format?: NumberFormat;
+  shownWhere?: ShownWhere;
+}
+
+export type ListDetailField = ListDetailColumnField | ListDetailFiguresField;
 
 export interface ListDetailWidget {
   type: 'listDetail';
   title?: string;
   hint?: string;
   rows: Binding;
-  label: { key: string };
+  /** `wordingKey` names a column holding the Thing's `wording`; its words in the page language label the
+   *  row, and the `key` column does where it has none. */
+  label: { key: string; wordingKey?: string };
   badge?: { key: string };
   detail: ListDetailField[];
 }
@@ -801,6 +821,9 @@ export interface DepthProfileWidget {
   hint?: string;
   rows: Binding;
   labelKey: string;
+  /** A column holding the layer Thing's `wording`; its words in the page language label the layer, and
+   *  the `labelKey` column does where it has none. */
+  wordingKey?: string;
   orderKey?: string;
   parts: DepthProfilePart[];
   format?: NumberFormat;
@@ -1256,6 +1279,19 @@ export interface DashboardSpecification {
   /** Marks a page the Design page kept. Like `composed`, it is what lets the console offer to
    *  rename or remove the page and leave a seeded one alone. */
   designed?: true;
+  sources?: SourcesSpecification;
+}
+
+/** Each step is the identifier of the role that binds its predicate, so a model may call the predicate anything. */
+export interface SourcesSpecification {
+  coverage: string;
+  source: string;
+  variable: string;
+  licence: string;
+  resolvedAt: string;
+  name: string;
+  propertyName: string;
+  credit: string;
 }
 
 export interface DashboardDescriptor {

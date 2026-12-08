@@ -44,7 +44,7 @@ public static class FindingsReader
     // travel, so the contact's own relationships stay out of a read that answers nothing to anybody.
     public static SubscriptionSelector DeclarationSelector(Guid contactId, Role page) => new()
     {
-        Ids = [contactId, page.Id, PersonalDetailRole.Id],
+        Ids = [contactId, page.Id, PersonalDetailRole.Id, LandIntakeRoles.AwaitingDiscovery.Id],
         Names = [RoleBindings.BindsPredicateName],
         Traverse = [RoleBindings.FollowBindings],
         IncludeIsAncestors = false,
@@ -65,8 +65,22 @@ public static class FindingsReader
                 $"the page the role {page.Word} binds carries no '{SpecificationProperty}', so there is "
                 + "nothing to draw. Seed the model from the analysis templates.");
 
-        return new SubmitterDeclarations(specification, Identifier(personal[0]), AddressOf(things, contactId));
+        var awaitingDiscovery = Bound(snapshot, things, LandIntakeRoles.AwaitingDiscovery);
+
+        return new SubmitterDeclarations(
+            specification,
+            Identifier(personal[0]),
+            AddressOf(things, contactId),
+            awaitingDiscovery.Length == 1 ? FieldText(awaitingDiscovery[0], "Name") : null);
     }
+
+    public static bool HoldsState(IEnumerable<JsonElement> things, Guid thingId, string? state) =>
+        state is not null
+        && things.Any(thing =>
+            Identifier(thing) == thingId
+            && MyceliumClientBase.TryGetPropertyCaseInsensitive(thing, "States", out var states)
+            && states.ValueKind == JsonValueKind.Array
+            && states.EnumerateArray().Any(held => held.GetString() == state));
 
     public static SubscriptionSelector ContactSelector(Guid contactId) => new()
     {
@@ -91,9 +105,11 @@ public static class FindingsReader
         using var parsed = JsonDocument.Parse(specification);
         var walked = WalksIn(parsed.RootElement);
         var offersLevers = OffersLevers(parsed.RootElement);
+        var sourceSteps = SourceStepsIn(parsed.RootElement);
+        var readsBindings = offersLevers || sourceSteps.Count > 0;
         return new SubscriptionSelector
         {
-            Ids = offersLevers ? [siteId, PropertyNameRole.Id] : [siteId],
+            Ids = [siteId, .. offersLevers ? [PropertyNameRole.Id] : Array.Empty<Guid>(), .. sourceSteps.Select(step => step.Role)],
             // A predicate is a Thing, and what draws the reading reads a relationship's predicate by looking that
             // Thing up. Asked for alongside the relationships they join, or an `is` relationship is one nothing can read
             // and no Thing can be told what it is.
@@ -101,7 +117,8 @@ public static class FindingsReader
             [
                 .. walked.Select(walk => walk.Predicate)
                     .Append(PlatformPredicates.Is)
-                    .Concat(offersLevers ? [NamesPropertyOfPredicate, RoleBindings.BindsPredicateName] : [])
+                    .Concat(offersLevers ? [NamesPropertyOfPredicate] : [])
+                    .Concat(readsBindings ? [RoleBindings.BindsPredicateName] : [])
                     .Distinct(),
             ],
             // The names are followed to their archetypes last, and the role to the archetype it binds after
@@ -114,9 +131,11 @@ public static class FindingsReader
                     Direction = walk.Inbound ? "incoming" : "outgoing",
                     Depth = int.MaxValue,
                 }),
+                .. sourceSteps.Select(step => new TraverseRule { PredicateRole = step.Role, Direction = step.Direction, Depth = 1 }),
                 .. offersLevers
-                    ? [new TraverseRule { Predicate = NamesPropertyOfPredicate, Direction = "outgoing", Depth = 1 }, RoleBindings.FollowBindings]
+                    ? [new TraverseRule { Predicate = NamesPropertyOfPredicate, Direction = "outgoing", Depth = 1 }]
                     : Array.Empty<TraverseRule>(),
+                .. readsBindings ? [RoleBindings.FollowBindings] : Array.Empty<TraverseRule>(),
             ],
             BoundTypes = offersLevers ? [PropertyNameRole.Id] : null,
             // Only the relationships the walks followed, and each reached Thing's own `is`. The archetypes are
@@ -130,16 +149,30 @@ public static class FindingsReader
                     Direction = walk.Inbound ? "incoming" : "outgoing",
                 }),
                 new RelationshipRule { Predicate = PlatformPredicates.Is, Direction = "outgoing" },
+                .. sourceSteps.Select(step => new RelationshipRule { PredicateRole = step.Role, Direction = step.Direction }),
                 .. offersLevers
-                    ?
-                    [
-                        new RelationshipRule { Predicate = NamesPropertyOfPredicate, Direction = "outgoing" },
-                        new RelationshipRule { Predicate = RoleBindings.BindsPredicateName, Direction = "outgoing" },
-                    ]
+                    ? [new RelationshipRule { Predicate = NamesPropertyOfPredicate, Direction = "outgoing" }]
+                    : Array.Empty<RelationshipRule>(),
+                .. readsBindings
+                    ? [new RelationshipRule { Predicate = RoleBindings.BindsPredicateName, Direction = "outgoing" }]
                     : Array.Empty<RelationshipRule>(),
             ],
         };
     }
+
+    private sealed record SourceStep(Guid Role, string Direction);
+
+    // A coverage relates to the site it covers, so the first step is followed inbound from the site.
+    private static List<SourceStep> SourceStepsIn(JsonElement specification) =>
+        specification.TryGetProperty("sources", out var sources) && sources.ValueKind == JsonValueKind.Object
+            ?
+            [
+                new SourceStep(sources.GetProperty("coverage").GetGuid(), "incoming"),
+                new SourceStep(sources.GetProperty("source").GetGuid(), "outgoing"),
+                new SourceStep(sources.GetProperty("variable").GetGuid(), "outgoing"),
+                new SourceStep(sources.GetProperty("licence").GetGuid(), "outgoing"),
+            ]
+            : [];
 
     private static bool OffersLevers(JsonElement element) => element.ValueKind switch
     {
