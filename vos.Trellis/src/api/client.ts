@@ -2,6 +2,8 @@ import i18n from '../i18n';
 
 const BASE_URL = import.meta.env.VITE_BROKER_URL || '';
 const API_KEY = import.meta.env.VITE_API_KEY || '';
+const KEY_PREFIX_LENGTH = 17;
+const KEY_TOKEN_REPLACEMENT_LEAD_SECONDS = 60;
 
 /** Tells the broker which program a person used, which it says when it tells the people the model names
  *  that someone signed in, signed out or acted. */
@@ -225,21 +227,28 @@ class ApiClient {
     }
 
     if (API_KEY) {
-      const parameters = this.currentModelId ? `?modelId=${this.currentModelId}` : '';
-      const response = await fetch(`${BASE_URL}/api/auth/token${parameters}`, {
+      const fields = new URLSearchParams({ grant_type: 'client_credentials' });
+      if (this.currentModelId) fields.set('model', this.currentModelId);
+      const response = await fetch(`${BASE_URL}/oauth/token`, {
         method: 'POST',
-        headers: { 'X-API-Key': API_KEY },
+        headers: {
+          Authorization: `Basic ${btoa(`${API_KEY.slice(0, KEY_PREFIX_LENGTH)}:${API_KEY}`)}`,
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: fields.toString(),
       });
-      if (!response.ok) {
+      const data = response.ok ? await response.json() : null;
+      if (typeof data?.access_token !== 'string') {
         this.token = null;
         this.tokenExpiry = null;
         if (this.onAuthenticationRequired) this.onAuthenticationRequired();
         throw new AuthenticationRequiredError();
       }
-      const data = await response.json();
-      this.token = data.token;
-      this.tokenExpiry = new Date(Date.now() + 4 * 60 * 1000); // renewed a minute before the key's token runs out
-      return this.token!;
+      this.token = data.access_token;
+      this.tokenExpiry = typeof data.expires_in === 'number'
+        ? new Date(Date.now() + (data.expires_in - KEY_TOKEN_REPLACEMENT_LEAD_SECONDS) * 1000)
+        : null;
+      return data.access_token;
     }
 
     if (this.onAuthenticationRequired) this.onAuthenticationRequired();
