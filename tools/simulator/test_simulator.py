@@ -2,6 +2,7 @@
 resumable checkpoints, and a run against a stand-in Mycelium that raises an error whenever a balance
 would go below zero. The timelines here name no domain: they are plain Things and bins.
 """
+import base64
 import contextlib
 import io
 import json
@@ -9,6 +10,7 @@ import os
 import tempfile
 import threading
 import unittest
+import urllib.parse
 import urllib.request
 
 import e2e_fragment as E
@@ -176,9 +178,22 @@ def _capture_request(response_json):
     return captured, fake_urlopen
 
 
-class AuthMintsFromApiKeyViaHeader(unittest.TestCase):
-    """A token is fetched with POST /api/auth/token, the key in the X-API-Key header (optional
-    ?modelId=), answering {token}; a body of {"apiKey": ...} is not what the route reads.
+A_KEY_PREFIX = "vos_sk_0123456789"
+A_KEY = A_KEY_PREFIX + "abcdefghijklmnop"
+
+
+def _granted(token):
+    return {"access_token": token, "token_type": "Bearer", "expires_in": 300}
+
+
+def _basic(key):
+    return "Basic " + base64.b64encode(f"{key[:17]}:{key}".encode()).decode()
+
+
+class TheKeyIsTheClientOfTheClientCredentialsGrant(unittest.TestCase):
+    """A token is fetched with POST /oauth/token, the key in the Basic header as the client of the
+    client_credentials grant, its first 17 characters as the identifier and the whole key as the secret,
+    and a model named in the model field.
 
     Every client here is given an empty environment, so what the shell running the tests happens to
     export cannot supply a credential the case did not ask for."""
@@ -187,17 +202,25 @@ class AuthMintsFromApiKeyViaHeader(unittest.TestCase):
         client = M.MyceliumClient("http://h", token="ready-jwt", environment={})
         self.assertEqual(client.token(), "ready-jwt")
 
-    def test_api_key_is_exchanged_via_x_api_key_header(self):
-        captured, fake = _capture_request({"token": "minted-jwt"})
+    def test_the_key_is_presented_in_the_basic_header_with_the_grant_and_the_model_in_the_form(self):
+        captured, fake = _capture_request(_granted("minted-jwt"))
         with _urlopen_replaced_by(fake):
-            client = M.MyceliumClient("http://h", api_key="KEY-123", model_id="m-1", environment={})
+            client = M.MyceliumClient("http://h", api_key=A_KEY, model_id="m-1", environment={})
             self.assertEqual(client.token(), "minted-jwt")
 
         self.assertEqual(captured["method"], "POST")
-        self.assertIn("/api/auth/token", captured["url"])
-        self.assertIn("modelid=m-1", captured["url"].lower())
-        self.assertEqual(captured["headers"].get("x-api-key"), "KEY-123")
-        self.assertIsNone(captured["body"])              # key rides the header, not a JSON body
+        self.assertEqual(captured["url"], "http://h/oauth/token")
+        self.assertEqual(captured["headers"].get("authorization"), _basic(A_KEY))
+        self.assertEqual(captured["headers"].get("content-type"), "application/x-www-form-urlencoded")
+        self.assertEqual(urllib.parse.parse_qs(captured["body"].decode()),
+                         {"grant_type": ["client_credentials"], "model": ["m-1"]})
+
+    def test_without_a_model_the_form_names_only_the_grant(self):
+        captured, fake = _capture_request(_granted("minted-jwt"))
+        with _urlopen_replaced_by(fake):
+            M.MyceliumClient("http://h", api_key=A_KEY, environment={}).token()
+
+        self.assertEqual(urllib.parse.parse_qs(captured["body"].decode()), {"grant_type": ["client_credentials"]})
 
 
 class CredentialsComeFromTheEnvironment(unittest.TestCase):
@@ -211,12 +234,12 @@ class CredentialsComeFromTheEnvironment(unittest.TestCase):
         self.assertEqual(client.token(), "environment-jwt")
 
     def test_the_api_key_comes_from_the_environment(self):
-        captured, fake = _capture_request({"token": "minted-jwt"})
+        captured, fake = _capture_request(_granted("minted-jwt"))
         with _urlopen_replaced_by(fake):
-            client = M.MyceliumClient("http://h", environment={M.API_KEY_VARIABLE: "environment-key"})
+            client = M.MyceliumClient("http://h", environment={M.API_KEY_VARIABLE: A_KEY})
             self.assertEqual(client.token(), "minted-jwt")
 
-        self.assertEqual(captured["headers"].get("x-api-key"), "environment-key")
+        self.assertEqual(captured["headers"].get("authorization"), _basic(A_KEY))
 
     def test_a_credential_handed_over_directly_wins_over_the_environment(self):
         client = M.MyceliumClient("http://h", token="in-process-jwt",
@@ -305,9 +328,9 @@ class ExpiredTokenIsReminted(unittest.TestCase):
 
     def test_401_remints_the_token_and_retries_once(self):
         calls, fake = _scripted_requests([
-            (None, {"token": "first-jwt"}),      # initial mint
+            (None, _granted("first-jwt")),       # initial mint
             (401, None),                         # the cached token has expired
-            (None, {"token": "second-jwt"}),     # re-mint
+            (None, _granted("second-jwt")),      # re-mint
             (None, {"ok": True}),                # retry succeeds
         ])
         with _urlopen_replaced_by(fake):
@@ -322,9 +345,9 @@ class ExpiredTokenIsReminted(unittest.TestCase):
 
     def test_a_second_401_surfaces_rather_than_looping(self):
         calls, fake = _scripted_requests([
-            (None, {"token": "first-jwt"}),
+            (None, _granted("first-jwt")),
             (401, None),
-            (None, {"token": "second-jwt"}),
+            (None, _granted("second-jwt")),
             (401, None),                         # still refused — the key itself is not accepted
         ])
         with _urlopen_replaced_by(fake):
@@ -676,9 +699,9 @@ class TheClientPostsBeyondTheWriteApi(unittest.TestCase):
 
     def test_a_401_on_the_client_own_address_is_reminted_and_tried_again(self):
         calls, fake = _scripted_requests([
-            (None, {"token": "first-jwt"}),
+            (None, _granted("first-jwt")),
             (401, None),
-            (None, {"token": "second-jwt"}),
+            (None, _granted("second-jwt")),
             (None, {"token": "scoped-jwt"}),
         ])
         with _urlopen_replaced_by(fake):
