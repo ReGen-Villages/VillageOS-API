@@ -98,6 +98,7 @@ public static class CoveringSourceResolver
     public const string ProviderNameProperty = "providerName";
     public const string WindowStartPlaceholder = "startDate";
     public const string WindowEndPlaceholder = "endDate";
+    public const string UtcOffsetProperty = "utcOffsetSeconds";
     public const string VariablesPlaceholder = "variables";
 
     // Place nesting is a handful of levels — a country inside a region inside the root is the deepest
@@ -472,11 +473,11 @@ public static class CoveringSourceResolver
     // The window a source reaching back is addressed with ends today in the wall clock's date, not the
     // model's: the archive holds real dates, and a run anchored in simulated time still wants the years
     // that actually happened.
-    public static IReadOnlyList<CoveringSource> Resolve(SnapshotDocument snapshot, Guid siteId, DateOnly? today = null)
+    public static IReadOnlyList<CoveringSource> Resolve(SnapshotDocument snapshot, Guid siteId, DateTimeOffset? now = null)
     {
         var thingsById = snapshot.Things.ToDictionary(thing => thing.Id);
         var namesById = thingsById.ToDictionary(entry => entry.Key, entry => entry.Value.Name ?? string.Empty);
-        var windowEnd = today ?? DateOnly.FromDateTime(DateTime.UtcNow);
+        var windowEnd = DateOnly.FromDateTime((now ?? DateTimeOffset.UtcNow).UtcDateTime);
 
         var placesByDepth = PlacesByDepth(snapshot, siteId, namesById);
         var places = placesByDepth.SelectMany(level => level).ToHashSet();
