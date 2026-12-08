@@ -34,6 +34,7 @@ public class LandIntakeRolesTests
     [InlineData("proposedSite", "ac8f6596-7dd4-53bb-bcc9-01d3f7b78b5b")]
     [InlineData("placeNesting", "c3c9edde-b271-5a52-8f23-cc6bae9ea1d1")]
     [InlineData("shownUnder", "70b382c6-edfa-5295-9b43-de0471b147a4")]
+    [InlineData("appliesTo", "793e1740-4d2f-5224-8fdb-e966530860bb")]
     [InlineData("historySource", "db993771-bdc0-513f-a5c2-dab3e999471d")]
     [InlineData("slopeClass", "5d4a58bc-6177-5b10-8619-f78851d54173")]
     [InlineData("slopeClassShare", "35b8a44c-d5ff-5dc3-bc31-d53e596854a8")]

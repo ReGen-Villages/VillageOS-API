@@ -1,6 +1,8 @@
 using FluentAssertions;
 using vos.Service.Forage.Helpers;
 using vos.Service.Shared;
+using vos.Service.Shared.Roles;
+using vos.Service.Shared.Subscriptions;
 using Xunit;
 
 namespace vos.Service.Forage.Tests.Helpers;
@@ -217,5 +219,39 @@ public class RecordedCoverageTests
             .Should().BeGreaterThan(names.IndexOf(CoveringSourceResolver.HasPredicate));
         names.IndexOf(CoveringSourceResolver.SourcedFromPredicate)
             .Should().BeGreaterThan(names.IndexOf(CoveringSourceResolver.AppliesToPredicate));
+    }
+
+    public static TheoryData<string, SubscriptionSelector> BothReads() => new()
+    {
+        { "the site's read", CoveringSourceResolver.SelectorFor(Guid.NewGuid()) },
+        { "the source's read", CoveringSourceResolver.SelectorForSource(Guid.NewGuid()) },
+    };
+
+    [Theory]
+    [MemberData(nameof(BothReads))]
+    public void Each_read_follows_appliesTo_and_sourcedFrom_through_the_roles_binding_them_and_never_by_name(
+        string read, SubscriptionSelector selector)
+    {
+        selector.Ids.Should().Contain(new[] { LandIntakeRoles.AppliesTo.Id, LandIntakeRoles.SourcedFrom.Id }, read);
+        selector.Traverse.Should().Contain(RoleBindings.FollowBindings, read);
+        selector.Traverse!.Single(rule => rule.PredicateRole == LandIntakeRoles.AppliesTo.Id)
+            .Direction.Should().Be("incoming", "{0}: a coverage points at the subject it applies to", read);
+        selector.Traverse!.Single(rule => rule.PredicateRole == LandIntakeRoles.SourcedFrom.Id)
+            .Direction.Should().Be("outgoing", read);
+        selector.Traverse!.Select(rule => rule.Predicate).Should().NotContain(new[] { "appliesTo", "sourcedFrom" }, read);
+        selector.Names.Should().NotContain(new[] { "appliesTo", "sourcedFrom" }, read);
+    }
+
+    [Fact]
+    public void The_sources_read_carries_the_relationships_out_of_each_coverage_through_the_roles_binding_them()
+    {
+        var rules = CoveringSourceResolver.SelectorForSource(Guid.NewGuid()).Relationships!;
+
+        rules.Where(rule => rule.PredicateRole != null).Select(rule => (rule.PredicateRole, rule.Direction))
+            .Should().BeEquivalentTo(new (Guid?, string)[]
+            {
+                (LandIntakeRoles.AppliesTo.Id, "outgoing"),
+                (LandIntakeRoles.SourcedFrom.Id, "outgoing"),
+            });
     }
 }
