@@ -37,6 +37,9 @@ public partial class MyceliumClient
 
     private sealed record HeldToken(string Value, DateTime Expiry);
 
+    private const int KeyPrefixLength = 17;
+    private static readonly TimeSpan ReplacementLeadTime = TimeSpan.FromMinutes(1);
+
     public MyceliumClient(string myceliumUrl) : this(myceliumUrl, null) { }
 
     public MyceliumClient(string myceliumUrl, string? apiKey, string programName = ProgramName)
@@ -44,7 +47,6 @@ public partial class MyceliumClient
     {
     }
 
-    public const string ApiKeyHeader = "X-API-Key";
     public const string ProgramHeader = "X-Vos-Client";
     public const string ProgramName = "Taproot";
 
@@ -129,23 +131,47 @@ public partial class MyceliumClient
                 "No API key configured. Set the VOS_API_KEY environment variable before starting this program.");
         }
 
-        var request = new HttpRequestMessage(
-            HttpMethod.Post, $"{_myceliumUrl}/api/auth/token{Query(("modelId", _modelId?.ToString()))}");
-        request.Headers.Add(ApiKeyHeader, _apiKey);
+        List<KeyValuePair<string, string>> fields = [new("grant_type", "client_credentials")];
+        if (_modelId is { } model) fields.Add(new("model", model.ToString()));
+        var request = new HttpRequestMessage(HttpMethod.Post, $"{_myceliumUrl}/oauth/token")
+        {
+            Content = new FormUrlEncodedContent(fields),
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(
+            Encoding.UTF8.GetBytes($"{_apiKey[..Math.Min(KeyPrefixLength, _apiKey.Length)]}:{_apiKey}")));
 
         var response = await _httpClient.SendAsync(request);
         if (!response.IsSuccessStatusCode)
         {
             var body = await response.Content.ReadAsStringAsync();
-            var message = $"API key authentication failed ({response.StatusCode}): {body}";
+            var message = $"API key authentication failed ({response.StatusCode}): {DescriptionIn(body) ?? body}";
             throw ModelsListedIn(response, body) is { } models
                 ? new ModelNotNamedException(message, models)
                 : new KeyRefusedException(message);
         }
 
         var result = await response.Content.ReadFromJsonAsync<JsonElement>();
-        var issued = Hold(result.GetProperty("token").GetString()!);
-        return issued.Value;
+        var token = result.GetProperty("access_token").GetString()!;
+        if (result.TryGetProperty("expires_in", out var lifetime) && lifetime.TryGetInt32(out var seconds))
+            _held = new HeldToken(token, _clock().AddSeconds(seconds) - ReplacementLeadTime);
+        return token;
+    }
+
+    private static string? DescriptionIn(string body)
+    {
+        try
+        {
+            using var answer = JsonDocument.Parse(body);
+            return answer.RootElement.ValueKind == JsonValueKind.Object
+                && answer.RootElement.TryGetProperty("error_description", out var description)
+                && description.ValueKind == JsonValueKind.String
+                    ? description.GetString()
+                    : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     // Never an empty list, because a caller reads the key's role through the first model listed.
@@ -163,8 +189,8 @@ public partial class MyceliumClient
             foreach (var model in listed.EnumerateArray())
             {
                 if (model.ValueKind != JsonValueKind.Object
-                    || !model.TryGetProperty("Id", out var id) || id.ValueKind != JsonValueKind.String || !id.TryGetGuid(out var identifier)
-                    || !model.TryGetProperty("Name", out var name) || name.ValueKind != JsonValueKind.String)
+                    || !model.TryGetProperty("id", out var id) || id.ValueKind != JsonValueKind.String || !id.TryGetGuid(out var identifier)
+                    || !model.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.String)
                     return null;
                 models.Add(new ReachableModel(identifier, name.GetString()!));
             }
@@ -176,9 +202,6 @@ public partial class MyceliumClient
             return null;
         }
     }
-
-    // A token from an API key lasts five minutes, so it is replaced a minute early.
-    private HeldToken Hold(string token) => _held = new HeldToken(token, _clock().AddMinutes(4));
 
     public virtual async Task<JsonElement> GetLogTailAsync(int? lines, string? service)
     {
@@ -775,7 +798,7 @@ public partial class MyceliumClient
         _held = null;
         var result = await response.Content.ReadFromJsonAsync<JsonElement>();
         if (result.TryGetProperty("token", out var tokenElem) && tokenElem.GetString() is { } switched)
-            Hold(switched);
+            _held = new HeldToken(switched, _clock().AddMinutes(4));
         return result;
     }
 
