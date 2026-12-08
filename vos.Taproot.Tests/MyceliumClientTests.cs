@@ -1135,6 +1135,30 @@ public class MyceliumClientTests
     }
 
     [Fact]
+    public async Task SwitchModelAsync_AgainstTheBrokersAnswerToAKeysToken_EntersTheNewModel()
+    {
+        var modelId = Guid.Parse("4c2e9b71-0d3a-4f6e-8a15-6b7d2e9f0c34");
+        var (client, _) = NewClient(req => req.RequestUri!.AbsolutePath switch
+        {
+            TokenRoute.Path => TokenRoute.Read(req).Fields.TryGetValue("model", out var model)
+                ? TokenResponse($"key-token-for-{model}")
+                : TokenResponse(ServiceToken),
+            "/api/auth/switch-model" => new HttpResponseMessage(HttpStatusCode.BadRequest)
+            {
+                Content = new StringContent(
+                    """{"error":"Model switching via this endpoint is only supported for user tokens (got: api_key). API key holders should use POST /api/auth/token?modelId=..."}""",
+                    Encoding.UTF8, "application/json"),
+            },
+            _ => JsonResponse("[]"),
+        });
+
+        await client.GetTokenAsync();
+        await client.SwitchModelAsync(modelId);
+
+        (await client.GetTokenAsync()).Should().Be($"key-token-for-{modelId}");
+    }
+
+    [Fact]
     public async Task ShutdownMyceliumAsync_PostsToTheShutdownRoute()
     {
         var captured = await CaptureRequest(client => client.ShutdownMyceliumAsync());
