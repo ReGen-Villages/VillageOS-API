@@ -286,26 +286,26 @@ the work.
     "householdSize": 2.4
   },
   "parcel": {                                 // left out until a boundary has been drawn
-    "boundarySource": "drawn-by-hand",        // a term the model declares, not free text
+    "boundarySource": "<id of a boundary source>", // the id the form options serve for a term the model declares
     "boundary": [
       { "latitude": 39.4990248, "longitude": -8.4165190 }
       // …at least three corners
     ]
   },
   "allocations": [                            // shares are taken as given and normalised later
-    { "category": "residential", "sharePercent": 22 },
-    { "category": "food-and-agriculture", "sharePercent": 34 }
+    { "category": "<id of a category>", "sharePercent": 22 },
+    { "category": "<id of another category>", "sharePercent": 34 }
     // …one entry per category, each naming a category only once
   ],
   "hazards": [                                // no level here: that is read from the source
     {
-      "hazardType": "river-flood",       // a term the model declares, not free text
+      "hazardType": "<id of a hazard type>", // the id of a term the model declares
       "source": {                             // becomes a Thing the assessment hangs off
         "name": "National flood portal",
         "coverageDescription": "Mainland river catchments, updated yearly."
       }
     },
-    { "hazardType": "wildfire", "source": { "name": "National flood portal" } }
+    { "hazardType": "<id of another hazard type>", "source": { "name": "National flood portal" } }
     // …two hazards naming one source share that source
   ]
 }
@@ -677,9 +677,9 @@ flowchart LR
   ASH["<b>AspectShare</b><br/>share"]
   DS["<b>SubmittedSource</b><br/>which source · coverage<br/>last resolved"]
 
-  BS["<b>BoundarySource</b><br/>drawn-by-hand · imported-from-file<br/>generated-from-stated-area · fetched-from-register"]
-  AC["<b>AllocationCategory</b><br/>residential · food-and-agriculture<br/>…one Thing per category"]
-  HT["<b>HazardType</b><br/>river-flood · landslide · wildfire<br/>…one Thing per hazard"]
+  BS["<b>BoundarySource</b><br/>DrawnByHand · ImportedFromFile<br/>GeneratedFromStatedArea · FetchedFromRegister"]
+  AC["<b>AllocationCategory</b><br/>Residential · FoodAndAgriculture<br/>…one Thing per category"]
+  HT["<b>HazardType</b><br/>RiverFlood · Landslide · Wildfire<br/>…one Thing per hazard"]
   SDE["<b>SoilDepth</b><br/>0-5cm · 5-15cm<br/>…one Thing per depth"]
   LCC["<b>LandCoverClass</b><br/>tree-cover · cropland · built-up<br/>…one Thing per class"]
   SCL["<b>SlopeClass</b><br/>under-2-percent · 2-to-5-percent<br/>…one Thing per class"]
@@ -819,7 +819,7 @@ Using a synthetic example throughout — **Willow Bend**, a fictional 24-hectare
 | Willow Bend Site Study *(SiteStudy)* | `percentOfConsumption` | 90.7 | Derived — the model computes it, and `EnergyShortOfTarget` judges it |
 | Parcel-01 *(Parcel)* | `boundary` | GeoJSON polygon | Fact |
 | | `measuredAreaHectares` | 23.4 | Fact |
-| | `obtainedBy` → `drawn-by-hand` | a relationship to the Thing | Relationship — the only place it is recorded |
+| | `obtainedBy` → `DrawnByHand` | a relationship to the Thing | Relationship — the only place it is recorded |
 
 The stated area is what the planner asserted. The measured area is what the boundary actually
 encloses. The solar figure is an observation because it was sampled from a provider on a date. That
@@ -1250,9 +1250,15 @@ file's shapes may be given are the members of the archetype the `siteLayerKind` 
 colour, and none where the model declares no site layer. Each kind also carries `themes`, the names of
 the form's themes it is related to along the predicate the `shownUnder` role binds, in the order the
 form offers its themes; a model that binds no `shownUnder` role answers every kind with an empty list.
-Each category, hazard, theme and layer kind carries its
-`wording` — its words in every language the model states them in — so the form
-offers a term in the reader's language and still submits it by its name. A model that was never
+The form's `wording` holds the words of each category,
+hazard type, hazard level, theme and layer kind in every language the model states them in, keyed by
+the term's name, so the form offers a term in the reader's language. Each category, hazard type,
+hazard level and layer kind is served as `id` beside `name`; `defaultProgramme` names each category by
+its `id`; and `boundarySources` lists each way of obtaining a boundary as the `role` that binds it, its
+`id` and its `name`. A submission names each term by that `id`: the intake resolves
+`parcel.boundarySource`, `allocation.category`, `hazard.hazardType`, `hazard.reportedLevel` and each
+layer feature's kind by identifier only, and refuses anything else, a name included, with
+`termUnknown`, listing the terms the model declares. A model that was never
 seeded is answered `503` carrying the code `serviceUnavailable` and nothing else, as a submission into
 one is.
 

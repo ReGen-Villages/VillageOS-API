@@ -3247,7 +3247,7 @@ the page names a `wordingKey` holding the Thing's `wording`: what the binding re
 every language, and only the drawing picks the language. The name of an input that would move a figure is the one exception, read
 from the model's own words by language rather than from the page. A term a form or an asked field offers — a programme
 category, a hazard, a predicate offered to travel with the site — states its words in a `wording` property the model carries, read in the reader's language, and
-is still submitted by its name.
+is submitted by its identifier, the `id` the form's options serve beside its name.
 
 ### 94. Tiles, and what a page is sent
 A section may name a **theme** the model declares — a Thing under the archetype the `theme` role binds,
