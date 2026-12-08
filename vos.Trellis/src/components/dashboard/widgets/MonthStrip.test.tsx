@@ -78,6 +78,14 @@ describe('the month strip', () => {
     expect((bars[6].bottom - bars[6].top) / (bars[0].bottom - bars[0].top)).toBeCloseTo(HIGHS[6] / HIGHS[0], 5);
   });
 
+  it('draws no bar for a month whose low the model does not answer, rather than raise it from nought', () => {
+    const lowsWithAGap = [...LOWS.slice(0, 6), null, ...LOWS.slice(7)];
+    const bars = barsOf(draw({ ...temperature, low: monthly('nightTemperatureWithAGap', lowsWithAGap) }).container);
+
+    expect(bars).toHaveLength(11);
+    expect(bars.map((bar) => bar.month)).not.toContain('7');
+  });
+
   it('colours each bar by the first class holding its value, from inclusive and to exclusive', () => {
     const fills = barsOf(draw(temperature).container).map((bar) => bar.fill);
 
