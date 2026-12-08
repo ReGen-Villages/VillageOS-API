@@ -710,6 +710,7 @@ export const es: PartialResources = {
         stackedShares: 'Cuotas apiladas',
         divergingBar: 'Barra divergente',
         smallMultiples: 'Múltiplos pequeños',
+        monthStrip: 'Franja mensual',
         action: 'Lista de acciones',
         form: 'Formulario',
       },

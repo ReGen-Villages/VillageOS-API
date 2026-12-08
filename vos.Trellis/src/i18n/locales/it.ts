@@ -710,6 +710,7 @@ export const it: PartialResources = {
         stackedShares: 'Quote impilate',
         divergingBar: 'Barra divergente',
         smallMultiples: 'Piccoli multipli',
+        monthStrip: 'Striscia mensile',
         action: 'Elenco di azioni',
         form: 'Modulo',
       },

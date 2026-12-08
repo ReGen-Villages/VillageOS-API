@@ -46,7 +46,7 @@ describe('a widget kind this build has no drawing for', () => {
     draw({ type: 'monthStrip', title: 'Rain', value: { kind: 'value', property: 'rainfall' } });
 
     expect(screen.queryByText('Widget not drawn')).toBeNull();
-    expect(screen.getByText('Rain')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Rain' })).toBeInTheDocument();
   });
 
   it('draws a raised surface without the notice', () => {

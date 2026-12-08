@@ -195,6 +195,7 @@ export function sectionGrid(section: DashboardSection, wide: boolean): SectionGr
       return { gridTemplateColumns: widths.map((width) => `minmax(0, ${width}fr)`).join(' '), cells: none };
     }
     case 'single':
+    case 'bulletin':
       return { gridTemplateColumns: 'minmax(0, 1fr)', cells: none };
   }
 }

@@ -710,6 +710,7 @@ export const de: PartialResources = {
         stackedShares: 'Gestapelte Anteile',
         divergingBar: 'Divergierender Balken',
         smallMultiples: 'Kleine Vielfache',
+        monthStrip: 'Monatsleiste',
         action: 'Aktionsliste',
         form: 'Formular',
       },

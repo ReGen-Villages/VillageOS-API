@@ -709,6 +709,7 @@ export const en = {
         stackedShares: 'Stacked shares',
         divergingBar: 'Diverging bar',
         smallMultiples: 'Small multiples',
+        monthStrip: 'Month strip',
         action: 'Action list',
         form: 'Form',
       },

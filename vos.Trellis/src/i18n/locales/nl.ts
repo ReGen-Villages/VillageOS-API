@@ -710,6 +710,7 @@ export const nl: PartialResources = {
         stackedShares: 'Gestapelde aandelen',
         divergingBar: 'Divergerende balk',
         smallMultiples: 'Kleine veelvouden',
+        monthStrip: 'Maandstrook',
         action: 'Actielijst',
         form: 'Formulier',
       },

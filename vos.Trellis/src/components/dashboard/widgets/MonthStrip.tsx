@@ -126,9 +126,11 @@ export function MonthStrip({ widget, context }: { widget: MonthStripWidget; cont
                   </AxisLabel>
                 )}
                 {month.bearing !== null && (
-                  <g data-bearing={month.key} transform={`translate(${centre},${bearingRow}) rotate(${month.bearing})`} aria-hidden="true">
-                    <line x1={0} y1={ARROW_LENGTH / 2} x2={0} y2={-ARROW_LENGTH / 2} stroke="var(--chart-ink-muted)" strokeWidth={1.5} />
-                    <path d={`M -3.5 ${-ARROW_LENGTH / 2 + 4} L 0 ${-ARROW_LENGTH / 2} L 3.5 ${-ARROW_LENGTH / 2 + 4}`} fill="none" stroke="var(--chart-ink-muted)" strokeWidth={1.5} />
+                  <g transform={`translate(${centre},${bearingRow})`} aria-hidden="true">
+                    <g data-bearing={month.key} transform={`rotate(${month.bearing})`}>
+                      <line x1={0} y1={ARROW_LENGTH / 2} x2={0} y2={-ARROW_LENGTH / 2} stroke="var(--chart-ink-muted)" strokeWidth={1.5} />
+                      <path d={`M -3.5 ${-ARROW_LENGTH / 2 + 4} L 0 ${-ARROW_LENGTH / 2} L 3.5 ${-ARROW_LENGTH / 2 + 4}`} fill="none" stroke="var(--chart-ink-muted)" strokeWidth={1.5} />
+                    </g>
                   </g>
                 )}
               </MonthColumn>

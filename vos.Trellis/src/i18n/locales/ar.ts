@@ -788,6 +788,7 @@ export const ar: WithArabicPluralForms<Resources> = {
         stackedShares: 'حصص مكدسة',
         divergingBar: 'شريط متباعد',
         smallMultiples: 'مضاعفات صغيرة',
+        monthStrip: 'شريط الأشهر',
         action: 'قائمة إجراءات',
         form: 'نموذج',
       },

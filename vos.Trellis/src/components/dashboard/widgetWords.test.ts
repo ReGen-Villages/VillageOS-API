@@ -86,7 +86,7 @@ describe('widgetWords', () => {
   it('names the months in the reader\'s language where the strip binds no month words', () => {
     const unworded: MonthStripWidget = { ...(temperature as MonthStripWidget), monthWords: undefined };
 
-    expect(widgetWords(unworded, [byMonth(HIGHS), undefined, 38, 38, 0], 'en', spanned).says[0])
+    expect(widgetWords(unworded, [byMonth(HIGHS), null, 38, 38, 0], 'en', spanned).says[0])
       .toBe('Afternoons are above 38 °C in June to August.');
   });
 
@@ -104,7 +104,7 @@ describe('widgetWords', () => {
     };
     const speeds = [2, 2, 3, 3, 2, 2, 2, 2, 2, 2, 2, 2];
 
-    expect(widgetWords(wind, [byMonth(speeds), undefined, 10], 'en', spanned).says).toEqual(['Windy in March to April.']);
+    expect(widgetWords(wind, [byMonth(speeds), null, 10], 'en', spanned).says).toEqual(['Windy in March to April.']);
   });
 
   it('puts the held state\'s words where a figure is a verdict, with its figures put in', () => {
@@ -113,7 +113,7 @@ describe('widgetWords', () => {
       figures: [{ key: 'climate', value: climate }, { key: 'rain', value: rain, format: 'integer', unit: 'mm' }],
     };
 
-    const words = widgetWords(headline, [undefined, undefined, heldState('HotClimate', 'Hot'), heldState('VeryDryClimate', 'very dry ({value})', 180, 250)], 'en', spanned);
+    const words = widgetWords(headline, [null, null, heldState('HotClimate', 'Hot'), heldState('VeryDryClimate', 'very dry ({value})', 180, 250)], 'en', spanned);
 
     expect(words.title).toBe('Hot and very dry (180 mm)');
   });
@@ -121,7 +121,7 @@ describe('widgetWords', () => {
   it('leaves the title out whole where a verdict it names holds no state', () => {
     const headline: Widget = { type: 'columns', title: '{climate} and {rain}', value: highs, figures: [{ key: 'climate', value: climate }, { key: 'rain', value: rain }] };
 
-    expect(widgetWords(headline, [undefined, undefined, heldState('HotClimate', 'Hot'), []], 'en', spanned).title).toBeNull();
+    expect(widgetWords(headline, [null, null, heldState('HotClimate', 'Hot'), []], 'en', spanned).title).toBeNull();
   });
 
   it('leaves out only the text whose figure is unanswered', () => {
@@ -135,6 +135,6 @@ describe('widgetWords', () => {
   it('keeps the title and hint of a widget with no figures as written', () => {
     const plain: Widget = { type: 'columns', title: 'Rain', hint: 'by month', value: highs };
 
-    expect(widgetWords(plain, [undefined, undefined], 'en', spanned)).toEqual({ title: 'Rain', hint: 'by month', says: [] });
+    expect(widgetWords(plain, [null, null], 'en', spanned)).toEqual({ title: 'Rain', hint: 'by month', says: [] });
   });
 });

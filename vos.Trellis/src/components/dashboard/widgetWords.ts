@@ -53,7 +53,7 @@ export function widgetWords(
   }
   return {
     title: wordedText(widget.title, figures),
-    hint: wordedText(widget.hint, figures),
+    hint: wordedText('hint' in widget ? widget.hint : undefined, figures),
     says: widgetSentences(widget.says, figures),
   };
 }
