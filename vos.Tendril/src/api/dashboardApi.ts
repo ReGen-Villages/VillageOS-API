@@ -42,7 +42,7 @@ import { effectiveProperties, effectiveDerivedDefinitions } from '../utils/prope
 import { valueOrigin } from '../utils/propertyOrigin';
 import { findRange } from '../utils/rangeHelpers';
 import { tendrilWord } from '../i18n/words';
-import { wordingIn } from '../i18n/termWording';
+import { wordingIn, wordsInLanguage } from '../i18n/termWording';
 import { BASE_LANGUAGE } from '../i18n/languages';
 import { compareNamesIn } from './compareNames';
 import { BINDS_PREDICATE_NAME, PAGE_ROLE_ID, PREDICATE_ROLE_ID } from './platformRoles';
@@ -994,13 +994,14 @@ async function resolveVerdict(binding: Extract<Binding, { kind: 'verdict' }>, co
     const properties = effectiveProperties(thing, context.index);
     return held.map((candidate) => {
       // A judging range tests one value, so its first comparison is the one shown; a range with none leaves the verdict without a figure.
-      const judgedAgainst = ranges ? findRange(candidate.state, ranges)?.Comparisons?.[0] : undefined;
+      const range = ranges ? findRange(candidate.state, ranges) : undefined;
+      const judgedAgainst = range?.Comparisons?.[0];
       const levers = candidate.levers && judgedAgainst
         ? leversFor(judgedAgainst.PropertyName, judgedAgainst.Operator, thing, context.index)
         : [];
       return {
         state: candidate.state,
-        reads: candidate.reads,
+        reads: candidate.reads ?? wordsInLanguage(wordingIn(range?.Wording) ?? undefined, context.language ?? BASE_LANGUAGE),
         property: judgedAgainst ? judgedAgainst.PropertyName : null,
         operator: judgedAgainst ? judgedAgainst.Operator : null,
         target: judgedAgainst ? nullableNumber(judgedAgainst.Value) : null,
