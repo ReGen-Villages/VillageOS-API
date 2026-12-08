@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import type { Binding, BindingResult, MonthStripWidget, ResolveContext } from '@tendril-ui/tendril';
 
 import i18n from '../../../i18n';
@@ -163,6 +163,19 @@ describe('the month strip', () => {
     expect(tableRows).toHaveLength(12);
     expect([...tableRows[6].querySelectorAll('td')].map((cell) => cell.textContent)).toEqual(['40 °C', '27 °C']);
     for (const label of ['pleasant', 'warm', 'hot']) expect(screen.getByText(label)).toBeInTheDocument();
+  });
+
+  it('reads out a month in a tooltip while it has the focus, and takes the tooltip away when the focus leaves', () => {
+    const { container } = draw(temperature);
+    const july = container.querySelector('g[data-month="7"]')!;
+
+    fireEvent.focus(july);
+    const tooltip = screen.getByRole('tooltip');
+    expect(within(tooltip).getByText(monthNames(i18n.language)[6])).toBeInTheDocument();
+    expect(within(tooltip).getByText('27 °C – 40 °C')).toBeInTheDocument();
+
+    fireEvent.blur(july);
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 
   it('names the chart for a reader who cannot see it', () => {
