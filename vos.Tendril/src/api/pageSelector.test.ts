@@ -184,6 +184,22 @@ describe('subscriptionForSpec', () => {
       .toContainEqual({ predicate: 'has', direction: 'outgoing', depth: expect.any(Number) });
   });
 
+  it('leaves out a walked list\'s type once an entity is selected, and follows each step of its walk one hop', () => {
+    const walked = specificationDrawing({
+      type: 'table',
+      columns: [],
+      rows: { kind: 'thingList', archetype: 'Parcel', via: [{ predicate: 'studies', direction: 'in' }, { predicate: 'has' }] },
+    });
+
+    const selector = subscriptionForSpecification(walked, SCOPE_ID);
+    expect(selector.types).not.toContain('Parcel');
+    expect(selector.traverse).toEqual(expect.arrayContaining([
+      { predicate: 'studies', direction: 'incoming', depth: 1 },
+      { predicate: 'has', direction: 'outgoing', depth: 1 },
+    ]));
+    expect(subscriptionForSpecification(walked, null).types).toContain('Parcel');
+  });
+
   // With no entity selected the binding does run over every member of the type, so the page holds
   // them all — the same answer the resolver gives.
   it('asks for a scoped binding\'s type while every entity is being shown', () => {
