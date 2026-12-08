@@ -23,6 +23,7 @@ class ApiClient {
   private currentUser: AuthenticatedUser | null = null;
   private currentModelId: string | null = null;
   private currentModelName: string | null = null;
+  private actionKinds = new Map<string | null, string | null>();
   private onAuthenticationRequired: (() => void) | null = null;
   private refreshTimer: ReturnType<typeof setTimeout> | null = null;
   private onUserUpdated: ((user: AuthenticatedUser) => void) | null = null;
@@ -123,6 +124,7 @@ class ApiClient {
       clearTimeout(this.refreshTimer);
       this.refreshTimer = null;
     }
+    this.actionKinds.clear();
 
     if (this.token) {
       try {
@@ -287,15 +289,39 @@ class ApiClient {
 
   async reportAction(description: string, succeeded: boolean): Promise<void> {
     try {
-      await fetch(`${BASE_URL}/api/operator-activity`, {
-        method: 'POST',
-        headers: await this.headers(),
-        credentials: 'include',
-        body: JSON.stringify({ Kind: 'action', Description: description, Succeeded: succeeded }),
-      });
+      const held = this.actionKinds.has(this.currentModelId)
+        ? this.actionKinds.get(this.currentModelId)!
+        : await this.readActionKind();
+      if (held === null) return;
+      const response = await this.postAction(held, description, succeeded);
+      if (response.status !== 400) return;
+      // The broker refuses a kind the model no longer binds, and refuses a report for other reasons too.
+      const readAgain = await this.readActionKind();
+      if (readAgain !== null && readAgain !== held) await this.postAction(readAgain, description, succeeded);
     } catch {
       // Nothing to tell the person: their change stands either way.
     }
+  }
+
+  private async readActionKind(): Promise<string | null> {
+    const model = this.currentModelId;
+    let kind: string | null = null;
+    try {
+      kind = (await this.get<{ Id: string }>(`/api/things?boundBy=${ACTION_ACTIVITY_ROLE_ID}`)).Id;
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status === 404)) throw error;
+    }
+    this.actionKinds.set(model, kind);
+    return kind;
+  }
+
+  private async postAction(kind: string, description: string, succeeded: boolean): Promise<Response> {
+    return fetch(`${BASE_URL}/api/operator-activity`, {
+      method: 'POST',
+      headers: await this.headers(),
+      credentials: 'include',
+      body: JSON.stringify({ Kind: kind, Description: description, Succeeded: succeeded }),
+    });
   }
 
   private async assertOk(response: Response): Promise<void> {
