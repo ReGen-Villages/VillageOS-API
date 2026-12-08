@@ -129,8 +129,9 @@ out from the build.
 
 `npm run rewrite:saved-drawing` rewrites
 `Tests/vos.BrokerContract.Tests/AgainstTheEngine/Fixtures/the-pipelines-page-saves-a-wait-and-a-relate-box.json`
-from what the Pipelines page saves now. Run it only after a deliberate change to what the page sends
-on save, and read the fixture's diff. `savedDrawing.test.ts` fails until the fixture matches, and the
+from what the Pipelines page sends when it saves a drawing and then publishes it, because the engine
+case runs the pipeline for real and a pipeline saved for the first time is unpublished. Run it only
+after a deliberate change to what the page sends on save or publish, and read the fixture's diff. `savedDrawing.test.ts` fails until the fixture matches, and the
 engine case `PhloemRunsADrawingThePipelinesPageSavedTests` replays the fixture as an editor.
 
 A build **against `main`** compiles Release — a merge to it, and a pull request targeting it, since

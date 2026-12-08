@@ -1117,20 +1117,25 @@ The **Pipelines** page in the console is the editor.
   filled from the run's parameters, except `subject`, which reaches the start as `{id, name}` read from
   the model, so a run whose subject names no Thing is refused. Beside
   the catalysts the **roster** lists the model's pipelines; one opens from it, and the first opens on
-  arrival.
+  arrival. A draft of a live pipeline has no row of its own: the live pipeline's row carries a
+  *draft* mark, as does the row of a pipeline never published, and opening a live pipeline that has a
+  draft opens the draft. At the foot of the roster, a **Trace a Thing** field lists by name the Things
+  that kept runs are about or produced.
 - **The outputs**, in the rail on the right, offer the answer, the other pipelines, the external
   systems told through a predicate that names a connection along `notifies`, under *Steps the orchestrator runs* a wait box and a relate box,
   and under *Stopping runs* a stop. The answer places the **Output node**, where every path ends, and
   the value wired into it becomes the run's published result. A pipeline row places a **follow-on
   node**, a system row a **tell node**, the two steps a **wait node** and a **relate node**, each with
   its kind's ports, and the stop row a **stop node** (chapter 42); each is offered only where the model
-  binds its kind. The **services** stand under the outputs: clicking
+  binds its kind. The pipeline rows leave out the open pipeline, any draft of a live pipeline, and, on
+  an open draft, the live pipeline it revises. The **services** stand under the outputs: clicking
   one drops a node bound to its connection, with the typed ports the service declares. Only a service
   that declares at least one port is listed, so the platform's own connections (the orchestrator,
   Tributary and Delta), which declare none, are not.
 - **A boundary node stands for its catalyst or its outcome**, read through roles, never by name. The
   **findings** under the canvas list what stops a run, including an end standing for the wrong kind of
-  Thing. On a screen narrower than a tablet's the rails sit above the canvas rather than beside it.
+  Thing, and a follow-on node standing for a pipeline not yet published, which publishing that
+  pipeline clears. On a screen narrower than a tablet's the rails sit above the canvas rather than beside it.
 - **Wiring** is dragging from an output port to an input port. Wires are type-checked; an
   incompatible one is refused. A new wire carries on success. Clicking a wire shows what it is taken
   on — success, fail, or a choice of the node it leaves — and at least one stays ticked. A fail wire is
@@ -1162,16 +1167,45 @@ The **Pipelines** page in the console is the editor.
   (minutes)* as a wait node does. On the canvas it reads *relates along <predicate>, then waits for
   <state>*, or the orchestrator's reason for refusing it. A relate node loaded from an older drawing
   that the orchestrator would refuse opens unchanged, shows the reason, and is saved back as it was.
+- **Retry settings.** A node that calls a service has *Attempts*, *Pause before the second attempt
+  (minutes)*, *Pause grows by*, *Random share added to the pause* and *Keeps trying for (minutes)*.
+  The last four are greyed out while *Attempts* is empty, because the orchestrator reads none of them
+  then, and one sentence beside them says which failures are tried again (chapter 42). No other kind of
+  node has them.
 - **Parameters.** An unwired input can be bound to a run parameter by name; the parameters appear
   in a bar above the canvas where values are typed at run time.
 - **Validation** runs before every run: a required input neither wired nor bound, a wire with a
   loose end, a wait node with no state, a relate node with no predicate or one the orchestrator would
-  refuse (with the reason), a wait or relate node with nothing wired into its port, and a limit that is
-  not a whole number of minutes above zero each disable Run and say why.
-- **Save and undo.** Saving an opened pipeline updates it in place. Every edit is optimistic and
-  can be undone; a save the server refuses rolls the canvas back to the last saved state. Opening
-  another pipeline, **New** and the browser's Back each ask before unsaved drawing is discarded.
-- **History** lists a pipeline's past runs; picking one replays each node's status onto the canvas.
+  refuse (with the reason), a wait or relate node with nothing wired into its port, a limit that is
+  not a whole number of minutes above zero, and a retry number out of range each disable Run, **Try
+  it** and **Publish** and say why. A follow-on node standing for a pipeline not yet published
+  withholds Run and Publish but leaves Try it, because a rehearsal starts no other pipeline.
+- **Save and undo.** A new pipeline is saved unpublished. The first save of an edit to a live
+  pipeline saves a draft of it: a pipeline of its own whose nodes each revise the live node they copy.
+  Later saves update the draft, and the live pipeline keeps running as it was; the toolbar names it
+  *Draft of <name>*. **Publish** puts a draft onto its live pipeline, a node by the live node it
+  revises, a port by name and direction and a choice by name, and removes the draft; on a pipeline
+  never published it marks that pipeline published. **Discard draft** asks once, removes the draft
+  and opens the live pipeline. Publish and Try it need the drawing saved, as Run does. Every edit is
+  optimistic and can be undone; a save the server refuses rolls the canvas back to the last saved
+  state. Opening another pipeline, **New** and the browser's Back each ask before unsaved drawing is
+  discarded.
+- **History.** Run is offered only on a published pipeline; **Try it** starts a rehearsal of any
+  pipeline, with the same parameters bar. The history lists a pipeline's past runs; picking one
+  replays each node's status onto the canvas. On a draft it holds the draft's rehearsals and the live
+  pipeline's runs, newest first, labelled *rehearsal* and *live*, and a live run is painted on the
+  draft's nodes through the live nodes they revise. Every status the orchestrator writes has a ring of
+  its own, *trying*, *not taken*, *interrupted*, *refused*, *rehearsed* and *cannot rehearse* among
+  them. A refused or cannot-rehearse node shows the orchestrator's sentence, and a trying node shows how
+  many of its attempts it has made. With a run chosen, the inspector lists the node's attempts: each
+  one's number, how it ended, when it started and finished, and its error.
+- **Trace.** The trace of a Thing opens at `/pipelines/trace/<thingId>` in place of the canvas, from
+  the *Trace a Thing* field or from **Trace in Pipelines** in any Thing's detail window. It lists,
+  newest first, each kept run about the Thing or that produced it, labelled *About it* or *Produced it
+  at <nodes>*, with its pipeline, start, status and each node it reached. Choosing a run opens its
+  pipeline with the run painted. **Stop every run about <name>** is offered while such a run is still
+  going; it asks once, naming how many runs it stops, and writes one stop request to the Thing. A
+  sentence under the trace says a run is cleared after the days the model keeps runs for.
 
 ### 42. Running one
 ![What happens when a pipeline runs](assets/field-guide-pipeline-run.svg)
@@ -1205,7 +1239,9 @@ carrying into the Output node fails the run.
 reached the node, as a sent message related to the system along the predicate the system is told
 through, which the server delivers once to the connection that predicate names along `notifies`; a
 system told through no predicate that names a connection refuses the run. A **follow-on node** stands for a
-pipeline and starts a run of it, the new run related to this one. A **stop node** takes one Thing or a
+pipeline and starts a run of it, the new run related to this one; it waits until that run is
+recorded, not until it ends, and fails with the started pipeline's reason when that run is refused or
+cannot be recorded. A **stop node** takes one Thing or a
 list and a reason, writes a stop request for each, and answers how many it wrote; its own run is never
 stopped by them. Each answers success or fail, passes on what reached it, and carries on towards the
 Output node. A **wait node** calls no service: the run stands at *waiting* as soon as it reaches the
@@ -1244,12 +1280,15 @@ colour of its own — and resumes from its record when the platform answers the 
 **Cancel** writes a stop request for the run, with an optional reason, and is offered on a run that
 is queued, running, waiting or trying: a queued run never begins, a run under way stops at its next node, a waiting run stops at once,
 and the reason is recorded on the run and on each node not finished. A pipeline can also stop the
-runs about a Thing itself, with a stop node.
+runs about a Thing itself, with a stop node, and a person can stop them from the Thing's trace on the
+Pipelines page (chapter 41).
 
 **Drafts and rehearsals.** Only a published pipeline is started by the model; a draft runs only as a
 rehearsal, in which only services that declare they write nothing but their answer are called. A
 rehearsal stops at a service node that waits; a tell, follow-on, stop, wait or relate node records
-what it would have done instead.
+what it would have done instead. The Pipelines page makes these drafts: a new pipeline is saved
+unpublished, an edit to a live pipeline is saved as a draft that revises it, and **Try it** posts the
+run as a rehearsal. A rehearsal's records are left for the model's usual clearing of runs.
 
 **Fan-out.** A node whose service declares a **collection** input runs once per item when that
 input receives a list — the other inputs are the same for every item — and each output is gathered
