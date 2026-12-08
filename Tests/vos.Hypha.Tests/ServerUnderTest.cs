@@ -67,8 +67,8 @@ public sealed class ServerUnderTest : IAsyncDisposable
 
     public static Func<HttpRequestMessage, HttpResponseMessage> MyceliumFor(
         Func<string> role, Func<HttpRequestMessage, HttpResponseMessage>? otherwise = null) => request =>
-        request.RequestUri!.AbsolutePath == "/api/auth/token"
-            ? Json($$"""{"token":"{{TokenFor(role())}}"}""")
+        request.RequestUri!.AbsolutePath == TokenRoute.Path
+            ? TokenRoute.Granted(TokenFor(role()))
             : otherwise?.Invoke(request) ?? new HttpResponseMessage(HttpStatusCode.NotFound);
 
     public static string TokenFor(string role) =>

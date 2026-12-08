@@ -3,6 +3,7 @@ using System.Text.Json;
 using FluentAssertions;
 using ModelContextProtocol.Protocol;
 using vos.Hypha.Tools.Generic;
+using vos.Tests.Shared;
 using Xunit;
 using static vos.Hypha.Tests.ServerUnderTest;
 
@@ -48,7 +49,7 @@ public class AThingAndOnePropertyAreReadTests
     private static JsonElement Structured(CallToolResult answer) => JsonSerializer.SerializeToElement(answer.StructuredContent);
 
     private static IEnumerable<string> AskedOf(ServerUnderTest server) =>
-        server.Mycelium.Requests.Select(request => request.RequestUri!.PathAndQuery).Where(path => path != "/api/auth/token");
+        server.Mycelium.Requests.Select(request => request.RequestUri!.PathAndQuery).Where(path => path != TokenRoute.Path);
 
     private static ValueTask<CallToolResult> GetThingAsync(ServerUnderTest server, string thing) =>
         server.Client.CallToolAsync("get_thing", new Dictionary<string, object?> { ["thing"] = thing });

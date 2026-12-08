@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using FluentAssertions;
 #if VOS_ENGINE_IS_STAGED
@@ -213,12 +214,17 @@ public sealed class TheEngine : IAsyncLifetime
     {
         var issued = await Admin.PostAsJsonAsync("/api/auth/keys", key);
         issued.EnsureSuccessStatusCode();
-        using var exchange = new HttpRequestMessage(HttpMethod.Post, "/api/auth/token");
-        exchange.Headers.Add("X-API-Key", Field(await issued.Content.ReadFromJsonAsync<JsonElement>(), "rawKey").GetString());
+        var rawKey = Field(await issued.Content.ReadFromJsonAsync<JsonElement>(), "rawKey").GetString()!;
+        using var exchange = new HttpRequestMessage(HttpMethod.Post, TokenRoute.Path)
+        {
+            Content = new FormUrlEncodedContent([new("grant_type", TokenRoute.ClientCredentialsGrant)]),
+        };
+        exchange.Headers.Authorization = new AuthenticationHeaderValue("Basic",
+            Convert.ToBase64String(Encoding.UTF8.GetBytes($"{rawKey[..TokenRoute.KeyPrefixLength]}:{rawKey}")));
         using var anonymous = new HttpClient(Transport, disposeHandler: false) { BaseAddress = Admin.BaseAddress };
         var exchanged = await anonymous.SendAsync(exchange);
         exchanged.EnsureSuccessStatusCode();
-        return Field(await exchanged.Content.ReadFromJsonAsync<JsonElement>(), "token").GetString()!;
+        return Field(await exchanged.Content.ReadFromJsonAsync<JsonElement>(), "access_token").GetString()!;
     }
 
     private static readonly Role ServiceKind = new("service", RoleIdentity.Of("service"));

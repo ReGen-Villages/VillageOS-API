@@ -12,6 +12,7 @@ public static class TokenRoute
     public const string ClientCredentialsGrant = "client_credentials";
     public const string TokenExchangeGrant = "urn:ietf:params:oauth:grant-type:token-exchange";
     public const string AccessTokenType = "urn:ietf:params:oauth:token-type:access_token";
+    public const int KeyPrefixLength = 17;
 
     public static HttpResponseMessage Granted(string accessToken, int expiresInSeconds = 300) =>
         Answer(HttpStatusCode.OK, new Dictionary<string, object>

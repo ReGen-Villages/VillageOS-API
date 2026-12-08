@@ -22,17 +22,20 @@ public class AToolSaysWhichModelItAsksTests
     private static readonly string Models =
         $$"""[{"Id":"{{Hillside}}","Name":"Hillside"},{"Id":"{{Riverbend}}","Name":"Riverbend"}]""";
 
-    private static string TokenFor(string modelQuery) =>
-        TestTokens.Jwt(new Dictionary<string, object> { [ClaimTypes.Role] = "viewer", ["asked"] = modelQuery });
+    private static string TokenFor(string? model) =>
+        TestTokens.Jwt(new Dictionary<string, object> { [ClaimTypes.Role] = "viewer", ["asked"] = model ?? "" });
+
+    private static string? ModelNamedIn(HttpRequestMessage request) =>
+        TokenRoute.Read(request).Fields.GetValueOrDefault("model");
 
     // The key's own model is Hillside, and only Riverbend binds the role.
     private static HttpResponseMessage TwoModels(HttpRequestMessage request)
     {
         var path = request.RequestUri!.AbsolutePath;
-        var forRiverbend = request.Headers.Authorization?.Parameter == TokenFor($"?modelId={Riverbend}");
+        var forRiverbend = request.Headers.Authorization?.Parameter == TokenFor(Riverbend);
         return path switch
         {
-            "/api/auth/token" => Json($$"""{"token":"{{TokenFor(request.RequestUri.Query)}}"}"""),
+            TokenRoute.Path => TokenRoute.Granted(TokenFor(ModelNamedIn(request))),
             "/api/models" => Json(Models),
             "/api/things" when request.RequestUri.Query.StartsWith("?boundBy=") =>
                 forRiverbend ? Json("""{"Name":"Spring"}""") : new HttpResponseMessage(HttpStatusCode.NotFound),
@@ -43,8 +46,8 @@ public class AToolSaysWhichModelItAsksTests
 
     // A key that names no model is given no token without one while the platform holds more than one model.
     private static HttpResponseMessage AKeyNamingNoModel(HttpRequestMessage request) =>
-        request.RequestUri!.PathAndQuery == "/api/auth/token"
-            ? Json($$"""{"error":"Multiple models available. Specify ModelId.","models":{{Models}}}""", HttpStatusCode.BadRequest)
+        request.RequestUri!.AbsolutePath == TokenRoute.Path && ModelNamedIn(request) is null
+            ? TokenRoute.RefusedListing((Guid.Parse(Hillside), "Hillside"), (Guid.Parse(Riverbend), "Riverbend"))
             : TwoModels(request);
 
     private static HttpResponseMessage AKeyNamingNoModelWhereNoModelBindsTheRole(HttpRequestMessage request) =>
@@ -103,7 +106,8 @@ public class AToolSaysWhichModelItAsksTests
         await server.Client.CallToolAsync("sample_things", Asking("Riverbend"));
         await server.Client.CallToolAsync("sample_things", Asking(Riverbend));
 
-        server.Mycelium.Requests.Count(request => request.RequestUri!.PathAndQuery == $"/api/auth/token?modelId={Riverbend}")
+        server.Mycelium.Requests.Count(request =>
+                request.RequestUri!.AbsolutePath == TokenRoute.Path && ModelNamedIn(request) == Riverbend)
             .Should().Be(1);
     }
 
