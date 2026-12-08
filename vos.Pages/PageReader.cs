@@ -193,7 +193,13 @@ public sealed class PageReader : IDisposable
             }
         });
 
-    public void Dispose() => _engine.Dispose();
+    public void Dispose()
+    {
+        if (_countsReportedTo is { } report
+            && _engine.Evaluate("globalThis.__coverage__ === undefined ? null : JSON.stringify(globalThis.__coverage__)") is string counts)
+            report(counts);
+        _engine.Dispose();
+    }
 
     internal string PageRoleTheReaderUses() => (string)_engine.Script.pageReader.pageRole();
 
