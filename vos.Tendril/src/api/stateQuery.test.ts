@@ -13,13 +13,12 @@ describe('thingsInStatePath', () => {
       notIn: ['Closed'],
       type: 'Reservoir',
       within: 'c1',
-      withinPredicate: 'drains into',
       thing: 'r1',
       includeArchetypes: true,
       limit: 20,
       properties: ['levelMetres', 'capacityCubicMetres'],
     })).toBe(
-      '/api/states/RunningLow/things?alsoIn=Fed%2COpen&notIn=Closed&type=Reservoir&within=c1&withinPredicate=drains+into'
+      '/api/states/RunningLow/things?alsoIn=Fed%2COpen&notIn=Closed&type=Reservoir&within=c1'
       + '&thing=r1&includeArchetypes=true&limit=20&properties=levelMetres%2CcapacityCubicMetres',
     );
   });
@@ -34,8 +33,8 @@ describe('thingsInStatePath', () => {
       .toBe('/api/states/RunningLow/things?type=%C3%85sen%27s+%28north%29+%7Espring*+%26+co%21');
   });
 
-  it('leaves out a container named without the predicate it is reached by', () => {
-    expect(thingsInStatePath('RunningLow', { within: 'c1' })).toBe('/api/states/RunningLow/things');
+  it('names a container alone, because the model marks the predicates it is reached by', () => {
+    expect(thingsInStatePath('RunningLow', { within: 'c1' })).toBe('/api/states/RunningLow/things?within=c1');
   });
 
   it('asks for the count alone', () => {
