@@ -1,3 +1,5 @@
+using System.Net.Http.Headers;
+using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 
@@ -16,7 +18,7 @@ namespace vos.Service.Shared;
 // others first.
 public sealed class ApiKeyTokenSource
 {
-    public const string Header = "X-API-Key";
+    private const int KeyPrefixLength = 17;
 
     private static readonly TimeSpan ReplacementLeadTime = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan ExchangeTimeout = TimeSpan.FromSeconds(5);
@@ -83,8 +85,12 @@ public sealed class ApiKeyTokenSource
         try
         {
             var client = _httpClientFactory.CreateClient();
-            using var request = new HttpRequestMessage(HttpMethod.Post, $"{_myceliumUrl}/api/auth/token");
-            request.Headers.Add(Header, _apiKey);
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"{_myceliumUrl}/oauth/token")
+            {
+                Content = new FormUrlEncodedContent([new("grant_type", "client_credentials")]),
+            };
+            request.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(
+                Encoding.UTF8.GetBytes($"{_apiKey[..Math.Min(KeyPrefixLength, _apiKey.Length)]}:{_apiKey}")));
 
             // A timeout per request, not on the client: a shared HttpClient refuses a Timeout change
             // once it has sent anything.
@@ -100,7 +106,7 @@ public sealed class ApiKeyTokenSource
 
             var body = await response.Content.ReadAsStringAsync(timeout.Token);
             var issued = JsonSerializer.Deserialize<JsonElement>(body);
-            var token = issued.TryGetProperty("token", out var value) ? value.GetString() : null;
+            var token = issued.TryGetProperty("access_token", out var value) ? value.GetString() : null;
 
             var payload = JwtPayload.Read(token);
             if (payload is null || JwtPayload.ExpiryOf(payload.Value) is not { } expiresAt)
