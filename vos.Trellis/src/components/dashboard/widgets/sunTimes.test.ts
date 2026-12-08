@@ -21,6 +21,24 @@ describe('when the sun rises and sets', () => {
     expect(midwinter.sunset - midwinter.sunrise).toBeCloseTo(0, 5);
   });
 
+  it("puts the sun at the Earth's tilt on the June solstice", () => {
+    const earthsTilt = 23.44;
+    const horizonAltitude = -0.833;
+    const degrees = Math.PI / 180;
+    const { sunrise, sunset } = sunTimes(172, 0, 0, 0);
+    const halfDayAngle = ((sunset - sunrise) / 2) * 15 * degrees;
+    // At the equator the half day depends on the sun's angle alone, so the angle can be worked back from it.
+    const sunsAngle = Math.acos(Math.sin(horizonAltitude * degrees) / Math.cos(halfDayAngle)) / degrees;
+    expect(Math.abs(sunsAngle - earthsTilt)).toBeLessThanOrEqual(0.05);
+  });
+
+  // 16 hours 12.2 minutes is the day length the sun's position gives there, from its mean longitude and mean anomaly.
+  it('gives the June solstice at 49° north its day length to within two minutes', () => {
+    const { sunrise, sunset } = sunTimes(172, 49, 0, 0);
+    const dayLengthMinutes = (sunset - sunrise) * 60;
+    expect(Math.abs(dayLengthMinutes - (16 * 60 + 12.2))).toBeLessThanOrEqual(2);
+  });
+
   it('shifts with the clock offset the hours are read in', () => {
     const universal = sunTimes(1, -26, 28, 0);
     const local = sunTimes(1, -26, 28, 2);
