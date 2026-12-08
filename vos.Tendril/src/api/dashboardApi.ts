@@ -422,14 +422,14 @@ function namesInOrder(context: ResolveContext): (a: string, b: string) => number
 }
 
 /** The scope as the state and temporal endpoints express it: the selected compare entity as a
- *  container, with the predicate its containment is written with. Both walk outward from the
- *  container, so an inbound scope has no server expression and resolves to nothing here. */
+ *  container, reached through the predicates the model marks as containment. Both walk outward from
+ *  the container, so an inbound scope has no server expression and resolves to nothing here. */
 function containerFor(
   scope: ScopeReference | undefined,
   context: ResolveContext,
-): { within: string; withinPredicate: string } | null {
+): { within: string } | null {
   if (!scope || !context.scopeId || scope.direction === 'in') return null;
-  return { within: context.scopeId, withinPredicate: scope.viaPredicate };
+  return { within: context.scopeId };
 }
 
 async function stateMemberIds(state: string, context: ResolveContext): Promise<Set<string>> {

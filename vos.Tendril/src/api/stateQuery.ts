@@ -15,11 +15,9 @@ export interface StateNarrowing {
   notIn?: string[];
   /** Only Things that `is` this type, followed through the whole chain. */
   type?: string;
-  /** Only Things this container reaches through {@link withinPredicate}, at any depth. */
+  /** Only Things this container reaches, at any depth, through the predicates the model marks as
+   *  containment. */
   within?: string;
-  /** The predicate the containment is written with; the caller names it, so nothing here carries a
-   *  vocabulary of its own. */
-  withinPredicate?: string;
   /** Only this Thing, by its identifier, so asking whether one row is in the list does not read every holder. */
   thing?: string;
   /** The kinds Things `is` hold states too, and are left out unless this asks for them. */
@@ -46,12 +44,7 @@ export function thingsInStatePath(stateName: string, narrowing?: StateNarrowing)
   if (narrowing.alsoIn?.length) ask('alsoIn', narrowing.alsoIn.join(','));
   if (narrowing.notIn?.length) ask('notIn', narrowing.notIn.join(','));
   if (narrowing.type) ask('type', narrowing.type);
-  // The endpoint refuses a container without the predicate it is reached by, so half a scope is not
-  // a question worth spending a request on.
-  if (narrowing.within && narrowing.withinPredicate) {
-    ask('within', narrowing.within);
-    ask('withinPredicate', narrowing.withinPredicate);
-  }
+  if (narrowing.within) ask('within', narrowing.within);
   if (narrowing.thing) ask('thing', narrowing.thing);
   if (narrowing.includeArchetypes) ask('includeArchetypes', 'true');
   if (narrowing.limit !== undefined) ask('limit', String(narrowing.limit));
