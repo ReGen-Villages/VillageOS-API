@@ -197,7 +197,7 @@ export const BINDING_SCHEMAS: Record<Binding['kind'], FieldSpecification[]> = {
   const: [number('value')],
   stateCount: [state, text('excludeState', 'state', true), archetype, scope],
   stateList: [state, text('excludeState', 'state', true), archetype, scope, number('limit'), { ...strings('properties', 'property'), derived: true }, computed],
-  thingList: [archetype, scope, number('limit'), computed, text('inState', 'state', true), where],
+  thingList: [archetype, scope, steps, number('limit'), computed, text('inState', 'state', true), where],
   aggregate: [archetype, choice('reduction', REDUCTIONS), property, where, scope],
   property: [thing, property],
   related: [steps, thing, property],
