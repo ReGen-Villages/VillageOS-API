@@ -96,7 +96,14 @@ function monthNamer(widget: Widget, rows: BindingResult, language: string): (mon
     const format = new Intl.DateTimeFormat(language, { month: 'long', timeZone: 'UTC' });
     return (month) => format.format(new Date(Date.UTC(2001, month - 1, 1)));
   }
-  const { orderKey, wordingKey } = widget.monthWords;
+  return modelMonthNamer(widget.monthWords, rows, language);
+}
+
+export function modelMonthNamer(
+  { orderKey, wordingKey }: { orderKey: string; wordingKey: string },
+  rows: BindingResult,
+  language: string,
+): (month: number) => string | undefined {
   const byOrder = new Map(asRows(rows).map((row) => [Number(row[orderKey]), wordsInLanguage(wordingIn(row[wordingKey]) ?? undefined, language)]));
   return (month) => byOrder.get(month);
 }

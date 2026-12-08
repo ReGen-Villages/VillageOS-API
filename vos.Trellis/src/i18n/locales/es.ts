@@ -361,7 +361,7 @@ export const es: PartialResources = {
   },
   widgets: {
     chooseOneEntity: "Se muestra para una sola opción de «{{label}}» a la vez: elija una arriba.",
-    monthStrip: { span: "de {{first}} a {{last}}" },
+    monthStrip: { span: "de {{first}} a {{last}}", low: 'Mínimo', note: 'Nota' },
     funnel: {
       rows: "filas",
       stage: "Etapa",
