@@ -406,7 +406,7 @@ export function subscriptionForSpecification(
   ];
   // A Thing is created before it is typed, so only a subscription that keeps following its types is
   // sent the Thing when its `is` relationship admits it — which is what lets a roster grow on a page left open.
-  const selector: SubscriptionSelector = {
+  return {
     ids: [...new Set([
       ...NAVIGATION_AND_SETTINGS.ids!,
       ...(scopeId ? [scopeId] : []),
@@ -426,9 +426,8 @@ export function subscriptionForSpecification(
     ])],
     includeLaterMatches: true,
     includeObservations: true,
+    traverse,
   };
-  if (traverse.length) selector.traverse = traverse;
-  return selector;
 }
 
 function predicatesAPressRelatesAlong(specification: DashboardSpecification): string[] {
