@@ -39,6 +39,11 @@ public class CoveringSourceResolverTests
         private readonly List<SnapshotThing> _things = new();
         private readonly List<SnapshotRelationship> _edges = new();
 
+        public ModelBuilder()
+        {
+            foreach (var (role, word) in CoverageWords.Bindings) Bound(role, word);
+        }
+
         public Guid Id(string name)
         {
             if (_ids.TryGetValue(name, out var existing)) return existing;
@@ -96,28 +101,28 @@ public class CoveringSourceResolverTests
     }
 
     private static ModelBuilder StudyOf(string site) =>
-        new ModelBuilder().Relate(site + "Study", CoveringSourceResolver.StudiesPredicate, site);
+        new ModelBuilder().Relate(site + "Study", CoverageWords.Studies, site);
 
     // A source is callable only through its registration, so every scenario below wires both.
     private static ModelBuilder SourceCovering(ModelBuilder model, string source, string place) =>
-        model.Relate(source, CoveringSourceResolver.CoversPredicate, place)
-             .Relate(source, CoveringSourceResolver.ResolvedByPredicate, source + "Endpoint");
+        model.Relate(source, CoverageWords.Covers, place)
+             .Relate(source, CoverageWords.ResolvedBy, source + "Endpoint");
 
     [Fact]
-    public void Resolve_ASourceCoveringAlongAPredicateNamedInAnotherCase_IsNotSelected()
+    public void Resolve_ASourceCoveringAlongAPredicateNoRoleBinds_IsNotSelected()
     {
-        var model = new ModelBuilder().Relate("WillowBend", CoveringSourceResolver.IsInPredicate, "Portugal");
-        model.Relate("NationalFloodPortal", CoveringSourceResolver.CoversPredicate.ToUpperInvariant(), "Portugal")
-             .Relate("NationalFloodPortal", CoveringSourceResolver.ResolvedByPredicate, "NationalFloodPortalEndpoint");
+        var model = new ModelBuilder().Relate("WillowBend", CoverageWords.IsIn, "Portugal");
+        model.Relate("NationalFloodPortal", CoverageWords.Covers.ToUpperInvariant(), "Portugal")
+             .Relate("NationalFloodPortal", CoverageWords.ResolvedBy, "NationalFloodPortalEndpoint");
 
         CoveringSourceResolver.Resolve(model.Build(), model.Id("WillowBend"))
-            .Should().BeEmpty("Thing names are matched exactly, case included");
+            .Should().BeEmpty("the covers role binds covers, not COVERS");
     }
 
     [Fact]
     public void Resolve_SourceCoveringTheSitesOwnPlace_IsSelected()
     {
-        var model = new ModelBuilder().Relate("WillowBend", CoveringSourceResolver.IsInPredicate, "Portugal");
+        var model = new ModelBuilder().Relate("WillowBend", CoverageWords.IsIn, "Portugal");
         SourceCovering(model, "NationalFloodPortal", "Portugal");
 
         var covering = CoveringSourceResolver.Resolve(model.Build(), model.Id("WillowBend"));
@@ -131,9 +136,9 @@ public class CoveringSourceResolverTests
     {
         // Nesting is what lets a source cover every site under it without naming any of them.
         var model = new ModelBuilder()
-            .Relate("WillowBend", CoveringSourceResolver.IsInPredicate, "Portugal")
-            .Relate("Portugal", CoveringSourceResolver.IsInPredicate, "Europe")
-            .Relate("Europe", CoveringSourceResolver.IsInPredicate, "Earth");
+            .Relate("WillowBend", CoverageWords.IsIn, "Portugal")
+            .Relate("Portugal", CoverageWords.IsIn, "Europe")
+            .Relate("Europe", CoverageWords.IsIn, "Earth");
         SourceCovering(model, "OpenMeteo", "Earth");
 
         var covering = CoveringSourceResolver.Resolve(model.Build(), model.Id("WillowBend"));
@@ -145,8 +150,8 @@ public class CoveringSourceResolverTests
     public void Resolve_SourceCoveringAPlaceTheSiteIsNotIn_IsNotSelected()
     {
         var model = new ModelBuilder()
-            .Relate("WillowBend", CoveringSourceResolver.IsInPredicate, "Portugal")
-            .Relate("Portugal", CoveringSourceResolver.IsInPredicate, "Europe");
+            .Relate("WillowBend", CoverageWords.IsIn, "Portugal")
+            .Relate("Portugal", CoverageWords.IsIn, "Europe");
         SourceCovering(model, "BrazilianPortal", "Brazil");
 
         var covering = CoveringSourceResolver.Resolve(model.Build(), model.Id("WillowBend"));
@@ -159,9 +164,9 @@ public class CoveringSourceResolverTests
     {
         // Spain sits under the same Europe the site reaches; covering a sibling is not covering the site.
         var model = new ModelBuilder()
-            .Relate("WillowBend", CoveringSourceResolver.IsInPredicate, "Portugal")
-            .Relate("Portugal", CoveringSourceResolver.IsInPredicate, "Europe")
-            .Relate("Spain", CoveringSourceResolver.IsInPredicate, "Europe");
+            .Relate("WillowBend", CoverageWords.IsIn, "Portugal")
+            .Relate("Portugal", CoverageWords.IsIn, "Europe")
+            .Relate("Spain", CoverageWords.IsIn, "Europe");
         SourceCovering(model, "SpanishPortal", "Spain");
 
         var covering = CoveringSourceResolver.Resolve(model.Build(), model.Id("WillowBend"));
@@ -173,10 +178,10 @@ public class CoveringSourceResolverTests
     public void Resolve_SourceCoveringSeveralPlacesTheSiteReaches_IsSelectedOnce()
     {
         var model = new ModelBuilder()
-            .Relate("WillowBend", CoveringSourceResolver.IsInPredicate, "Portugal")
-            .Relate("Portugal", CoveringSourceResolver.IsInPredicate, "Europe");
+            .Relate("WillowBend", CoverageWords.IsIn, "Portugal")
+            .Relate("Portugal", CoverageWords.IsIn, "Europe");
         SourceCovering(model, "Copernicus", "Portugal");
-        model.Relate("Copernicus", CoveringSourceResolver.CoversPredicate, "Europe");
+        model.Relate("Copernicus", CoverageWords.Covers, "Europe");
 
         var covering = CoveringSourceResolver.Resolve(model.Build(), model.Id("WillowBend"));
 
@@ -189,8 +194,8 @@ public class CoveringSourceResolverTests
         // Not a discovery that failed — a source that was never callable. Reporting it as an outage
         // would blame a provider for a gap in the model.
         var model = new ModelBuilder()
-            .Relate("WillowBend", CoveringSourceResolver.IsInPredicate, "Portugal")
-            .Relate("Uncallable", CoveringSourceResolver.CoversPredicate, "Portugal");
+            .Relate("WillowBend", CoverageWords.IsIn, "Portugal")
+            .Relate("Uncallable", CoverageWords.Covers, "Portugal");
 
         var covering = CoveringSourceResolver.Resolve(model.Build(), model.Id("WillowBend"));
 
@@ -213,8 +218,8 @@ public class CoveringSourceResolverTests
     public void Resolve_EveryCoveringSource_IsReturned()
     {
         var model = new ModelBuilder()
-            .Relate("WillowBend", CoveringSourceResolver.IsInPredicate, "Portugal")
-            .Relate("Portugal", CoveringSourceResolver.IsInPredicate, "Earth");
+            .Relate("WillowBend", CoverageWords.IsIn, "Portugal")
+            .Relate("Portugal", CoverageWords.IsIn, "Earth");
         SourceCovering(model, "NationalFloodPortal", "Portugal");
         SourceCovering(model, "OpenMeteo", "Earth");
 
@@ -229,9 +234,9 @@ public class CoveringSourceResolverTests
         // The model should never hold one, but a resolver that hangs on bad data is worse than one
         // that answers from what it can reach.
         var model = new ModelBuilder()
-            .Relate("WillowBend", CoveringSourceResolver.IsInPredicate, "Portugal")
-            .Relate("Portugal", CoveringSourceResolver.IsInPredicate, "Europe")
-            .Relate("Europe", CoveringSourceResolver.IsInPredicate, "Portugal");
+            .Relate("WillowBend", CoverageWords.IsIn, "Portugal")
+            .Relate("Portugal", CoverageWords.IsIn, "Europe")
+            .Relate("Europe", CoverageWords.IsIn, "Portugal");
         SourceCovering(model, "Copernicus", "Europe");
 
         var covering = CoveringSourceResolver.Resolve(model.Build(), model.Id("WillowBend"));
@@ -242,7 +247,7 @@ public class CoveringSourceResolverTests
     [Fact]
     public void Resolve_SourceDeclaringNothingItResolvesOnto_IsCalledOnceAboutTheSite()
     {
-        var model = new ModelBuilder().Relate("WillowBend", CoveringSourceResolver.IsInPredicate, "Portugal");
+        var model = new ModelBuilder().Relate("WillowBend", CoverageWords.IsIn, "Portugal");
         SourceCovering(model, "OpenMeteo", "Portugal");
 
         var covering = CoveringSourceResolver.Resolve(model.Build(), model.Id("WillowBend"));
@@ -255,7 +260,7 @@ public class CoveringSourceResolverTests
     public void Resolve_ACallCarriesWhatTheSiteStates()
     {
         var model = new ModelBuilder()
-            .Relate("WillowBend", CoveringSourceResolver.IsInPredicate, "Portugal")
+            .Relate("WillowBend", CoverageWords.IsIn, "Portugal")
             .WithValue("WillowBend", "latitude", "39.4");
         SourceCovering(model, "OpenMeteo", "Portugal");
 
@@ -270,7 +275,7 @@ public class CoveringSourceResolverTests
         // The portal's divisions are exactly what a Place is, so the division code a call needs sits
         // on the Place — and the coverage walk already returns it, so this costs no extra read.
         var model = new ModelBuilder()
-            .Relate("WillowBend", CoveringSourceResolver.IsInPredicate, "Portugal")
+            .Relate("WillowBend", CoverageWords.IsIn, "Portugal")
             .WithValue("Portugal", "hazardPortalDivision", "\"2062\"");
         SourceCovering(model, "HazardPortal", "Portugal");
 
@@ -285,8 +290,8 @@ public class CoveringSourceResolverTests
         // A division's value is about somewhere smaller than its country's. Taking the far one would
         // address every call at the widest place that happens to carry the name.
         var model = new ModelBuilder()
-            .Relate("WillowBend", CoveringSourceResolver.IsInPredicate, "Santarem")
-            .Relate("Santarem", CoveringSourceResolver.IsInPredicate, "Portugal")
+            .Relate("WillowBend", CoverageWords.IsIn, "Santarem")
+            .Relate("Santarem", CoverageWords.IsIn, "Portugal")
             .WithValue("Santarem", "hazardPortalDivision", "\"2062\"")
             .WithValue("Portugal", "hazardPortalDivision", "\"185\"");
         SourceCovering(model, "HazardPortal", "Portugal");
@@ -300,7 +305,7 @@ public class CoveringSourceResolverTests
     public void Resolve_TheSitesOwnValueBeatsAPlaces()
     {
         var model = new ModelBuilder()
-            .Relate("WillowBend", CoveringSourceResolver.IsInPredicate, "Portugal")
+            .Relate("WillowBend", CoverageWords.IsIn, "Portugal")
             .WithValue("WillowBend", "elevation", "\"120\"")
             .WithValue("Portugal", "elevation", "\"9\"");
         SourceCovering(model, "OpenMeteo", "Portugal");
@@ -316,8 +321,8 @@ public class CoveringSourceResolverTests
         // Relationship order is not defined, so taking either would address different calls on
         // different runs. A name the places agree on is still a value.
         var model = new ModelBuilder()
-            .Relate("WillowBend", CoveringSourceResolver.IsInPredicate, "Portugal")
-            .Relate("WillowBend", CoveringSourceResolver.IsInPredicate, "Santarem")
+            .Relate("WillowBend", CoverageWords.IsIn, "Portugal")
+            .Relate("WillowBend", CoverageWords.IsIn, "Santarem")
             .WithValue("Portugal", "hazardPortalDivision", "\"185\"")
             .WithValue("Santarem", "hazardPortalDivision", "\"2062\"")
             .WithValue("Portugal", "region", "\"iberia\"")
@@ -353,7 +358,7 @@ public class CoveringSourceResolverTests
     public void Resolve_ASliceLengthStatedAsANumber_ReachesThePlanAsItsDigitsAndGivesOneCall()
     {
         var model = ClimateHistory(new ModelBuilder()
-            .Relate("WillowBend", CoveringSourceResolver.IsInPredicate, "Portugal"))
+            .Relate("WillowBend", CoverageWords.IsIn, "Portugal"))
             .WithValue("ClimateHistory", PlannedCalls.DaysPerSliceProperty, "13000");
 
         var covering = CoveringSourceResolver.Resolve(model.Build(), model.Id("WillowBend"), Today)[0];
@@ -367,7 +372,7 @@ public class CoveringSourceResolverTests
     public void Resolve_AThingReachedThroughAnotherPredicate_IsNotAmongTheVariables()
     {
         var model = ClimateHistory(new ModelBuilder()
-            .Relate("WillowBend", CoveringSourceResolver.IsInPredicate, "Portugal"))
+            .Relate("WillowBend", CoverageWords.IsIn, "Portugal"))
             .Relate("ClimateHistory", "documents", "humidityPercent")
             .WithValue("humidityPercent", CoveringSourceResolver.ProviderNameProperty, "\"relative_humidity_2m\"");
 
@@ -380,7 +385,7 @@ public class CoveringSourceResolverTests
     public void Resolve_ASourceDeclaringItsReachAndProvidingVariables_IsCalledWithTheWindowTheGranularityAndTheNamesJoined()
     {
         var model = ClimateHistory(new ModelBuilder()
-            .Relate("WillowBend", CoveringSourceResolver.IsInPredicate, "Portugal")
+            .Relate("WillowBend", CoverageWords.IsIn, "Portugal")
             .WithValue("WillowBend", "latitude", "39.4"));
 
         var values = CoveringSourceResolver.Resolve(model.Build(), model.Id("WillowBend"), Today)[0].Calls[0].Values;
@@ -397,7 +402,7 @@ public class CoveringSourceResolverTests
     public void Resolve_ANameTheSubjectAndTheSourceBothCarry_TakesTheSubjects()
     {
         var model = ClimateHistory(new ModelBuilder()
-            .Relate("WillowBend", CoveringSourceResolver.IsInPredicate, "Portugal")
+            .Relate("WillowBend", CoverageWords.IsIn, "Portugal")
             .WithValue("WillowBend", "granularity", "\"daily\""));
 
         var values = CoveringSourceResolver.Resolve(model.Build(), model.Id("WillowBend"), Today)[0].Calls[0].Values;
@@ -415,7 +420,7 @@ public class CoveringSourceResolverTests
         try
         {
             var model = ClimateHistory(new ModelBuilder()
-                .Relate("WillowBend", CoveringSourceResolver.IsInPredicate, "Portugal"));
+                .Relate("WillowBend", CoverageWords.IsIn, "Portugal"));
 
             var values = CoveringSourceResolver.Resolve(model.Build(), model.Id("WillowBend"), Today)[0].Calls[0].Values;
 
@@ -432,7 +437,7 @@ public class CoveringSourceResolverTests
     public void Resolve_AReachThatIsNotAWholeNumberOfYears_GivesNoWindow()
     {
         var model = ClimateHistory(new ModelBuilder()
-            .Relate("WillowBend", CoveringSourceResolver.IsInPredicate, "Portugal"))
+            .Relate("WillowBend", CoverageWords.IsIn, "Portugal"))
             .WithValue("ClimateHistory", "historyYears", "\"ten\"");
 
         var values = CoveringSourceResolver.Resolve(model.Build(), model.Id("WillowBend"), Today)[0].Calls[0].Values;
@@ -445,7 +450,7 @@ public class CoveringSourceResolverTests
     public void Resolve_ASourceDeclaringNoReachAndProvidingNothing_IsAddressedAsBefore()
     {
         var model = new ModelBuilder()
-            .Relate("WillowBend", CoveringSourceResolver.IsInPredicate, "Portugal")
+            .Relate("WillowBend", CoverageWords.IsIn, "Portugal")
             .WithValue("WillowBend", "latitude", "39.4");
         SourceCovering(model, "OpenMeteo", "Portugal");
 
@@ -458,13 +463,13 @@ public class CoveringSourceResolverTests
     // hazard portal is registered in, where every route wants one assessment's codes.
     private static ModelBuilder ResolvingOnto(string source, string archetype, params string[] owned)
     {
-        var model = new ModelBuilder().Relate("WillowBend", CoveringSourceResolver.IsInPredicate, "Portugal");
+        var model = new ModelBuilder().Relate("WillowBend", CoverageWords.IsIn, "Portugal");
         SourceCovering(model, source, "Portugal");
-        model.Relate(source, CoveringSourceResolver.ResolvesOntoPredicate, archetype);
+        model.Relate(source, CoverageWords.ResolvesOnto, archetype);
         model.Archetype(archetype);
         foreach (var thing in owned)
         {
-            model.Relate("WillowBend", CoveringSourceResolver.HasPredicate, thing)
+            model.Relate("WillowBend", CoverageWords.Has, thing)
                  .Relate(thing, PlatformPredicates.Is, archetype);
         }
 
@@ -491,7 +496,7 @@ public class CoveringSourceResolverTests
         // the assessment could carry nothing — and the division code still arrives from the Place, so
         // one call holds both halves of the address.
         var model = ResolvingOnto("HazardPortal", "HazardAssessment", "flood assessment")
-            .Relate("flood assessment", CoveringSourceResolver.AssessesPredicate, "river-flood")
+            .Relate("flood assessment", CoverageWords.Assesses, "river-flood")
             .WithValue("river-flood", "hazardPortalCode", "\"FL\"")
             .WithValue("Portugal", "hazardPortalDivision", "\"185\"");
 
@@ -505,7 +510,7 @@ public class CoveringSourceResolverTests
     public void Resolve_ASubjectsOwnValueBeatsItsVocabularysAndTheSites()
     {
         var model = ResolvingOnto("HazardPortal", "HazardAssessment", "flood assessment")
-            .Relate("flood assessment", CoveringSourceResolver.AssessesPredicate, "river-flood")
+            .Relate("flood assessment", CoverageWords.Assesses, "river-flood")
             .WithValue("flood assessment", "detail", "\"own\"")
             .WithValue("river-flood", "detail", "\"vocabulary\"")
             .WithValue("WillowBend", "detail", "\"site\"")
@@ -535,7 +540,7 @@ public class CoveringSourceResolverTests
     public void Resolve_AThingTheSiteHasThatIsNotOfTheArchetype_IsNotCalledAbout()
     {
         var model = ResolvingOnto("HazardPortal", "HazardAssessment", "flood assessment");
-        model.Relate("WillowBend", CoveringSourceResolver.HasPredicate, "a contact");
+        model.Relate("WillowBend", CoverageWords.Has, "a contact");
 
         var covering = CoveringSourceResolver.Resolve(model.Build(), model.Id("WillowBend"));
 
@@ -572,7 +577,7 @@ public class CoveringSourceResolverTests
     public void Resolve_ResolutionThroughAnIntermediateType_IsStillCalledAbout()
     {
         var model = ResolvingOnto("HazardPortal", "HazardAssessment")
-            .Relate("WillowBend", CoveringSourceResolver.HasPredicate, "flood assessment")
+            .Relate("WillowBend", CoverageWords.Has, "flood assessment")
             .Relate("flood assessment", PlatformPredicates.Is, "ProjectAssessment")
             .Relate("ProjectAssessment", PlatformPredicates.Is, "HazardAssessment");
         model.Archetype("ProjectAssessment");
@@ -588,9 +593,9 @@ public class CoveringSourceResolverTests
         // The declaration is there and unusable. A per-site call in its place would be refused for
         // its unfilled placeholders, and the run would report the provider for an outage it had no
         // part in.
-        var model = new ModelBuilder().Relate("WillowBend", CoveringSourceResolver.IsInPredicate, "Portugal");
+        var model = new ModelBuilder().Relate("WillowBend", CoverageWords.IsIn, "Portugal");
         SourceCovering(model, "HazardPortal", "Portugal");
-        model.Relate("HazardPortal", CoveringSourceResolver.ResolvesOntoPredicate, "not a type");
+        model.Relate("HazardPortal", CoverageWords.ResolvesOnto, "not a type");
 
         var covering = CoveringSourceResolver.Resolve(model.Build(), model.Id("WillowBend"));
 
@@ -610,7 +615,7 @@ public class CoveringSourceResolverTests
     [Fact]
     public void StudiesOf_ASiteWithNoStudy_FindsNone()
     {
-        var model = new ModelBuilder().Relate("WillowBend", CoveringSourceResolver.IsInPredicate, "Portugal");
+        var model = new ModelBuilder().Relate("WillowBend", CoverageWords.IsIn, "Portugal");
 
         CoveringSourceResolver.StudiesOf(model.Build(), model.Id("WillowBend")).Should().BeEmpty();
     }
@@ -619,8 +624,8 @@ public class CoveringSourceResolverTests
     public void StudiesOf_AnotherSitesStudy_IsNotFound()
     {
         var model = new ModelBuilder()
-            .Relate("WillowBend", CoveringSourceResolver.IsInPredicate, "Portugal")
-            .Relate("ElsewhereStudy", CoveringSourceResolver.StudiesPredicate, "Elsewhere");
+            .Relate("WillowBend", CoverageWords.IsIn, "Portugal")
+            .Relate("ElsewhereStudy", CoverageWords.Studies, "Elsewhere");
 
         CoveringSourceResolver.StudiesOf(model.Build(), model.Id("WillowBend")).Should().BeEmpty();
     }
@@ -630,7 +635,7 @@ public class CoveringSourceResolverTests
     {
         // Relationship order is not defined, so the order is the identifiers', and the caller refuses the pair.
         var model = StudyOf("WillowBend")
-            .Relate("SecondStudy", CoveringSourceResolver.StudiesPredicate, "WillowBend");
+            .Relate("SecondStudy", CoverageWords.Studies, "WillowBend");
 
         CoveringSourceResolver.StudiesOf(model.Build(), model.Id("WillowBend")).Select(study => study.Id)
             .Should().Equal(new[] { model.Id("WillowBendStudy"), model.Id("SecondStudy") }.Order());
@@ -641,7 +646,7 @@ public class CoveringSourceResolverTests
     {
         // A duplicate relationship is one study named twice, not two studies, so it leaves the site discoverable.
         var model = StudyOf("WillowBend")
-            .Relate("WillowBendStudy", CoveringSourceResolver.StudiesPredicate, "WillowBend");
+            .Relate("WillowBendStudy", CoverageWords.Studies, "WillowBend");
 
         CoveringSourceResolver.StudiesOf(model.Build(), model.Id("WillowBend")).Select(study => study.Id)
             .Should().Equal(model.Id("WillowBendStudy"));
@@ -655,27 +660,34 @@ public class CoveringSourceResolverTests
         var site = Guid.NewGuid();
         var study = Guid.NewGuid();
         var studies = Guid.NewGuid();
+        var binds = Guid.NewGuid();
         var snapshot = new SnapshotDocument(
             0,
             new List<SnapshotThing>
             {
                 Thing(site, "WillowBend"),
                 Thing(study, "WillowBendStudy"),
-                Thing(studies, CoveringSourceResolver.StudiesPredicate),
+                Thing(studies, CoverageWords.Studies),
+                Thing(binds, RoleBindings.BindsPredicateName),
+                Thing(LandIntakeRoles.StudiedSite.Id, LandIntakeRoles.StudiedSite.Word),
                 Unnamed(Guid.NewGuid()),
             },
-            new List<SnapshotRelationship> { Edge(study, studies, site) });
+            new List<SnapshotRelationship>
+            {
+                Edge(study, studies, site),
+                Edge(LandIntakeRoles.StudiedSite.Id, binds, studies),
+            });
 
         CoveringSourceResolver.StudiesOf(snapshot, site).Select(found => found.Id).Should().Equal(study);
     }
 
     [Fact]
-    public void StudiesOf_AStudyAlongAPredicateNamedInAnotherCase_IsNotTheSitesStudy()
+    public void StudiesOf_AStudyAlongAPredicateNoRoleBinds_IsNotTheSitesStudy()
     {
         var model = new ModelBuilder().Relate("WillowBendStudy", "Studies", "WillowBend");
 
         CoveringSourceResolver.StudiesOf(model.Build(), model.Id("WillowBend"))
-            .Should().BeEmpty("Thing names are matched exactly, case included");
+            .Should().BeEmpty("the studied-site role binds studies, not Studies");
     }
 
     [Fact]
@@ -713,6 +725,8 @@ public class CoveringSourceResolverTests
             CoveringSourceResolver.SourceCoverageRole.Id, CoveringSourceResolver.AreaNameLookupRole.Id,
             CoveringSourceResolver.LocalAreaNameLookupRole.Id, CoveringSourceResolver.HazardDivisionLookupRole.Id,
             CoveringSourceResolver.ProvidedVariableRole.Id,
+            LandIntakeRoles.Covers.Id, LandIntakeRoles.ResolvedBy.Id, LandIntakeRoles.ResolvesOnto.Id,
+            LandIntakeRoles.StudiedSite.Id, PlatformRoles.Holding.Id, LandIntakeRoles.Assesses.Id,
         ]);
         selector.Names.Should().Contain(RoleBindings.BindsPredicateName);
         selector.Traverse.Should().Contain(RoleBindings.FollowBindings);
@@ -726,34 +740,14 @@ public class CoveringSourceResolverTests
         // pinned — a rule running from the seed set can sit anywhere, and pinning the whole list makes
         // adding one look like a regression.
         var selector = CoveringSourceResolver.SelectorFor(Guid.NewGuid());
-        var predicates = selector.Traverse!.Select(rule => rule.Predicate).ToList();
+        var roles = selector.Traverse!.Select(rule => rule.PredicateRole).ToList();
 
-        predicates.IndexOf(CoveringSourceResolver.IsInPredicate)
-            .Should().BeLessThan(predicates.IndexOf(CoveringSourceResolver.CoversPredicate));
+        roles.IndexOf(LandIntakeRoles.PlaceNesting.Id).Should().BeGreaterThanOrEqualTo(0)
+            .And.BeLessThan(roles.IndexOf(LandIntakeRoles.Covers.Id));
         selector.Traverse!
-            .Single(rule => rule.Predicate == CoveringSourceResolver.CoversPredicate)
+            .Single(rule => rule.PredicateRole == LandIntakeRoles.Covers.Id)
             .Direction.Should().Be("incoming");
         selector.IncludeRelationships.Should().BeTrue();
-    }
-
-    [Fact]
-    public void SelectorFor_AsksForEveryPredicateItCompares()
-    {
-        // A predicate the selector never names arrives as an unnamed Thing, and the walk then reads it
-        // as "covers nothing" — a wrong answer wearing the shape of a valid one.
-        var selector = CoveringSourceResolver.SelectorFor(Guid.NewGuid());
-
-        selector.Names.Should().Contain(new[]
-        {
-            CoveringSourceResolver.IsInPredicate,
-            CoveringSourceResolver.CoversPredicate,
-            CoveringSourceResolver.ResolvedByPredicate,
-            CoveringSourceResolver.ResolvesOntoPredicate,
-            CoveringSourceResolver.AssessesPredicate,
-            CoveringSourceResolver.StudiesPredicate,
-            CoveringSourceResolver.HasPredicate,
-            PlatformPredicates.Is,
-        });
     }
 
     [Fact]
@@ -766,10 +760,9 @@ public class CoveringSourceResolverTests
         var role = CoveringSourceResolver.ProvidedVariableRole;
         var selector = CoveringSourceResolver.SelectorFor(Guid.NewGuid());
         var roles = selector.Traverse!.Select(rule => rule.PredicateRole).ToList();
-        var predicates = selector.Traverse!.Select(rule => rule.Predicate).ToList();
 
         roles.IndexOf(role.Id)
-            .Should().BeGreaterThan(predicates.IndexOf(CoveringSourceResolver.CoversPredicate),
+            .Should().BeGreaterThan(roles.IndexOf(LandIntakeRoles.Covers.Id),
                 "the sources join the set through covers, and a rule applied before its starting points exist finds nothing");
         selector.Traverse!.Single(rule => rule.PredicateRole == role.Id)
             .Predicate.Should().BeEmpty("the broker refuses a rule naming a predicate both ways");
@@ -785,12 +778,12 @@ public class CoveringSourceResolverTests
         // only once the sources are in it, and what an assessment assesses only once the site's
         // assessments are — a rule applied before its starting points exist finds nothing.
         var selector = CoveringSourceResolver.SelectorFor(Guid.NewGuid());
-        var predicates = selector.Traverse!.Select(rule => rule.Predicate).ToList();
+        var roles = selector.Traverse!.Select(rule => rule.PredicateRole).ToList();
 
-        predicates.IndexOf(CoveringSourceResolver.CoversPredicate)
-            .Should().BeLessThan(predicates.IndexOf(CoveringSourceResolver.ResolvesOntoPredicate));
-        predicates.IndexOf(CoveringSourceResolver.HasPredicate)
-            .Should().BeLessThan(predicates.IndexOf(CoveringSourceResolver.AssessesPredicate));
+        roles.IndexOf(LandIntakeRoles.Covers.Id).Should().BeGreaterThanOrEqualTo(0)
+            .And.BeLessThan(roles.IndexOf(LandIntakeRoles.ResolvesOnto.Id));
+        roles.IndexOf(PlatformRoles.Holding.Id).Should().BeGreaterThanOrEqualTo(0)
+            .And.BeLessThan(roles.IndexOf(LandIntakeRoles.Assesses.Id));
     }
 
     [Fact]
@@ -808,7 +801,7 @@ public class CoveringSourceResolverTests
     [Fact]
     public void Resolve_IgnoresAnEdgeWhosePredicateThingIsAbsent()
     {
-        // Predicate Things arrive because the selector names them. One missing must read as "not this
+        // A predicate Thing arrives only through the role binding it. One missing must read as "not this
         // predicate" rather than throwing on the path that serves a discovery run.
         var siteId = Guid.NewGuid();
         var placeId = Guid.NewGuid();
@@ -834,24 +827,28 @@ public class CoveringSourceResolverTests
         var isIn = Guid.NewGuid();
         var covers = Guid.NewGuid();
         var resolvedBy = Guid.NewGuid();
+        var binds = Guid.NewGuid();
+        (Role Role, Guid Predicate)[] bound =
+            [(LandIntakeRoles.PlaceNesting, isIn), (LandIntakeRoles.Covers, covers), (LandIntakeRoles.ResolvedBy, resolvedBy)];
         var snapshot = new SnapshotDocument(
             0,
-            new List<SnapshotThing>
-            {
+            [
                 Thing(site, "WillowBend"),
                 Thing(place, "Portugal"),
                 Unnamed(source),
                 Unnamed(endpoint),
-                Thing(isIn, CoveringSourceResolver.IsInPredicate),
-                Thing(covers, CoveringSourceResolver.CoversPredicate),
-                Thing(resolvedBy, CoveringSourceResolver.ResolvedByPredicate),
-            },
-            new List<SnapshotRelationship>
-            {
+                Thing(isIn, CoverageWords.IsIn),
+                Thing(covers, CoverageWords.Covers),
+                Thing(resolvedBy, CoverageWords.ResolvedBy),
+                Thing(binds, RoleBindings.BindsPredicateName),
+                .. bound.Select(binding => Thing(binding.Role.Id, binding.Role.Word)),
+            ],
+            [
                 Edge(site, isIn, place),
                 Edge(source, covers, place),
                 Edge(source, resolvedBy, endpoint),
-            });
+                .. bound.Select(binding => Edge(binding.Role.Id, binds, binding.Predicate)),
+            ]);
 
         var covering = CoveringSourceResolver.Resolve(snapshot, site);
 

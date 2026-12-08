@@ -24,22 +24,18 @@ public class RecordedCoverageTests
 {
     private const string ResolvedAt = "resolvedAt";
     private const string Attempts = "attempts";
-    private const string AppliesTo = "appliesTo";
-    private const string SourcedFrom = "sourcedFrom";
-
-    private static ModelBuilder BindingTheCoveragePredicates() => new ModelBuilder()
-        .Bound(LandIntakeRoles.AppliesTo, AppliesTo)
-        .Bound(LandIntakeRoles.SourcedFrom, SourcedFrom);
+    private const string AppliesTo = CoverageWords.AppliesTo;
+    private const string SourcedFrom = CoverageWords.SourcedFrom;
 
     private static ModelBuilder CoverageOf(string coverage, string subject, string source)
-        => BindingTheCoveragePredicates()
+        => new ModelBuilder().BindingTheCoveragePredicates()
             .Relate(coverage, AppliesTo, subject)
             .Relate(coverage, SourcedFrom, source);
 
     [Fact]
     public void AModelRecordingNoCoverage_ReadsNone()
     {
-        var model = new ModelBuilder().Relate("WillowBend", CoveringSourceResolver.IsInPredicate, "Portugal");
+        var model = new ModelBuilder().BindingTheCoveragePredicates().Relate("WillowBend", CoverageWords.IsIn, "Portugal");
 
         CoveringSourceResolver.RecordedCoverageIn(model.Build()).Should().BeEmpty();
     }
@@ -124,7 +120,7 @@ public class RecordedCoverageTests
     [Fact]
     public void ACoverageReachingNoSourceIsLeftOut()
     {
-        var model = BindingTheCoveragePredicates()
+        var model = new ModelBuilder().BindingTheCoveragePredicates()
             .Relate("WillowBend/climate", AppliesTo, "WillowBend");
 
         CoveringSourceResolver.RecordedCoverageIn(model.Build()).Should().BeEmpty();
@@ -132,7 +128,7 @@ public class RecordedCoverageTests
 
     private static ModelBuilder WholeVocabulary()
     {
-        var model = BindingTheCoveragePredicates();
+        var model = new ModelBuilder().BindingTheCoveragePredicates();
         model.Id(PlatformPredicates.Is);
         return model.Archetype("SourceCoverage").Bound(CoveringSourceResolver.SourceCoverageRole, "SourceCoverage");
     }
@@ -191,7 +187,7 @@ public class RecordedCoverageTests
     [Fact]
     public void AnIsNamedInAnotherCaseIsNotTheEdgeAMintWrites()
     {
-        var model = BindingTheCoveragePredicates();
+        var model = new ModelBuilder().BindingTheCoveragePredicates();
         model.Id(PlatformPredicates.Is.ToUpperInvariant());
         model.Archetype("SourceCoverage").Bound(CoveringSourceResolver.SourceCoverageRole, "SourceCoverage");
 
@@ -206,7 +202,7 @@ public class RecordedCoverageTests
         var traverse = CoveringSourceResolver.SelectorFor(Guid.NewGuid()).Traverse;
 
         traverse.Should().NotBeNull("a selector that traverses nothing reaches no coverage at all");
-        var has = traverse!.FindIndex(rule => rule.Predicate == CoveringSourceResolver.HasPredicate);
+        var has = traverse!.FindIndex(rule => rule.PredicateRole == PlatformRoles.Holding.Id);
         var appliesTo = traverse.FindIndex(rule => rule.PredicateRole == LandIntakeRoles.AppliesTo.Id);
         var sourcedFrom = traverse.FindIndex(rule => rule.PredicateRole == LandIntakeRoles.SourcedFrom.Id);
 
@@ -214,35 +210,67 @@ public class RecordedCoverageTests
         sourcedFrom.Should().BeGreaterThan(appliesTo);
     }
 
-    public static TheoryData<string, SubscriptionSelector> BothReads() => new()
-    {
-        { "the site's read", CoveringSourceResolver.SelectorFor(Guid.NewGuid()) },
-        { "the source's read", CoveringSourceResolver.SelectorForSource(Guid.NewGuid()) },
-    };
+    private const string SiteRead = "the site's read";
+    private const string SourceRead = "the source's read";
+
+    private static SubscriptionSelector Read(string read) => read == SiteRead
+        ? CoveringSourceResolver.SelectorFor(Guid.NewGuid())
+        : CoveringSourceResolver.SelectorForSource(Guid.NewGuid());
 
     [Theory]
-    [MemberData(nameof(BothReads))]
-    public void Each_read_follows_appliesTo_and_sourcedFrom_through_the_roles_binding_them_and_never_by_name(
-        string read, SubscriptionSelector selector)
+    [InlineData(SiteRead, CoverageWords.IsIn, "outgoing")]
+    [InlineData(SiteRead, CoverageWords.Covers, "incoming")]
+    [InlineData(SiteRead, CoverageWords.ResolvedBy, "outgoing")]
+    [InlineData(SiteRead, CoverageWords.ResolvesOnto, "outgoing")]
+    [InlineData(SiteRead, CoverageWords.Studies, "incoming")]
+    [InlineData(SiteRead, CoverageWords.Has, "outgoing")]
+    [InlineData(SiteRead, CoverageWords.Assesses, "outgoing")]
+    [InlineData(SiteRead, AppliesTo, "incoming")]
+    [InlineData(SiteRead, SourcedFrom, "outgoing")]
+    [InlineData(SourceRead, CoverageWords.Covers, "outgoing")]
+    [InlineData(SourceRead, CoverageWords.ResolvedBy, "outgoing")]
+    [InlineData(SourceRead, CoverageWords.ResolvesOnto, "outgoing")]
+    [InlineData(SourceRead, CoverageWords.IsIn, "incoming")]
+    [InlineData(SourceRead, CoverageWords.Has, "outgoing")]
+    [InlineData(SourceRead, AppliesTo, "incoming")]
+    [InlineData(SourceRead, SourcedFrom, "outgoing")]
+    public void Each_read_follows_each_relationship_it_walks_through_the_role_binding_it(string read, string word, string direction)
     {
-        selector.Ids.Should().Contain(new[] { LandIntakeRoles.AppliesTo.Id, LandIntakeRoles.SourcedFrom.Id }, read);
-        selector.Traverse.Should().Contain(RoleBindings.FollowBindings, read);
-        selector.Traverse!.Single(rule => rule.PredicateRole == LandIntakeRoles.AppliesTo.Id)
-            .Direction.Should().Be("incoming", "{0}: a coverage points at the subject it applies to", read);
-        selector.Traverse!.Single(rule => rule.PredicateRole == LandIntakeRoles.SourcedFrom.Id)
-            .Direction.Should().Be("outgoing", read);
-        selector.Traverse!.Select(rule => rule.Predicate).Should().NotContain(new[] { "appliesTo", "sourcedFrom" }, read);
-        selector.Names.Should().NotContain(new[] { "appliesTo", "sourcedFrom" }, read);
+        var selector = Read(read);
+        var role = CoverageWords.RoleBinding(word);
+
+        selector.Ids.Should().Contain(role.Id, "the role Thing and its binding are what say which predicate it is");
+        selector.Traverse.Should().Contain(RoleBindings.FollowBindings);
+        selector.Traverse!.Single(rule => rule.PredicateRole == role.Id).Direction.Should().Be(direction);
+    }
+
+    [Theory]
+    [InlineData(SiteRead)]
+    [InlineData(SourceRead)]
+    public void Each_read_names_no_predicate_but_is_and_binds(string read)
+    {
+        var selector = Read(read);
+        string[] platform = [PlatformPredicates.Is, RoleBindings.BindsPredicateName];
+
+        selector.Names.Should().BeSubsetOf(platform);
+        selector.Traverse!.Where(rule => !string.IsNullOrEmpty(rule.Predicate)).Should().Equal(RoleBindings.FollowBindings);
+        selector.Relationships!.Select(rule => rule.Predicate).Where(predicate => !string.IsNullOrEmpty(predicate))
+            .Should().BeSubsetOf(platform);
     }
 
     [Fact]
-    public void The_sources_read_carries_the_relationships_out_of_each_coverage_through_the_roles_binding_them()
+    public void The_sources_read_carries_the_relationships_out_of_what_it_reaches_through_the_roles_binding_them()
     {
         var rules = CoveringSourceResolver.SelectorForSource(Guid.NewGuid()).Relationships!;
 
         rules.Where(rule => rule.PredicateRole != null).Select(rule => (rule.PredicateRole, rule.Direction))
             .Should().BeEquivalentTo(new (Guid?, string)[]
             {
+                (LandIntakeRoles.Covers.Id, "outgoing"),
+                (LandIntakeRoles.ResolvedBy.Id, "outgoing"),
+                (LandIntakeRoles.ResolvesOnto.Id, "outgoing"),
+                (LandIntakeRoles.PlaceNesting.Id, "outgoing"),
+                (PlatformRoles.Holding.Id, "outgoing"),
                 (LandIntakeRoles.AppliesTo.Id, "outgoing"),
                 (LandIntakeRoles.SourcedFrom.Id, "outgoing"),
             });

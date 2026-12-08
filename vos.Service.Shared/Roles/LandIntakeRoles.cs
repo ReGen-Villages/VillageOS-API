@@ -62,6 +62,9 @@ public static class LandIntakeRoles
     public static readonly Role OfLayerKind = new("ofLayerKind", new("f60956a5-cde5-5f08-8176-6e98f7d69d2b"));
     public static readonly Role SourcedFrom = new("sourcedFrom", new("7b89b20c-9f9c-5d60-9481-56c524dd1370"));
     public static readonly Role AppliesTo = new("appliesTo", new("793e1740-4d2f-5224-8fdb-e966530860bb"));
+    public static readonly Role Covers = new("covers", new("c899aca2-c5e3-5668-9122-62719a431d96"));
+    public static readonly Role ResolvedBy = new("resolvedBy", new("ef723e95-87a4-576e-9ef2-bd060f75e249"));
+    public static readonly Role ResolvesOnto = new("resolvesOnto", new("3ad9e09e-0a78-5e86-9a24-40ff47fccf3f"));
     public static readonly Role ShownUnder = new("shownUnder", new("70b382c6-edfa-5295-9b43-de0471b147a4"));
     public static readonly Role HistorySource = new("historySource", new("db993771-bdc0-513f-a5c2-dab3e999471d"));
     public static readonly Role SoilDepth = new("soilDepth", new("7adcafde-a041-5e55-bb29-c3a03bd35493"));
@@ -101,7 +104,7 @@ public static class LandIntakeRoles
         PlaceSearch, SourceCoverage, AwaitingDiscovery, DiscoveredVocabulary, StudiedSite, ServiceOrder, Parcel,
         Project, ProgrammeAllocation, HazardAssessment, SubmittedSource, Submission, Observed, BasemapSource,
         Predicate, FallsBackTo, PlotsInViewLookup, BorderElevation, SiteLayerKind, SiteLayerFeature, OfLayerKind,
-        SourcedFrom, AppliesTo, ShownUnder, HistorySource, SoilDepth, SoilHorizon, LandCoverClass, LandCoverShare, LandCoverRaster,
+        SourcedFrom, AppliesTo, Covers, ResolvedBy, ResolvesOnto, ShownUnder, HistorySource, SoilDepth, SoilHorizon, LandCoverClass, LandCoverShare, LandCoverRaster,
         SlopeClass, SlopeClassShare, AspectDirection, AspectShare,
         MeasuresAreaWith, AreaMeasuredWith, MeanSphereAreaMethod, Wgs84EllipsoidAreaMethod,
         VerifiedRequestBudget, UnverifiedRequestBudget,

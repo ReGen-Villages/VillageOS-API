@@ -18,16 +18,16 @@ namespace vos.Service.Forage.Tests.Helpers;
 public class SourceReachTests
 {
     private static ModelBuilder Model() =>
-        new ModelBuilder().Archetype("Site").Bound(CoveringSourceResolver.SiteRole, "Site");
+        new ModelBuilder().BindingTheCoveragePredicates().Archetype("Site").Bound(CoveringSourceResolver.SiteRole, "Site");
 
     private static ModelBuilder SiteIn(ModelBuilder model, string site, string place) =>
         model.Relate(site, PlatformPredicates.Is, "Site")
-             .Relate(site, CoveringSourceResolver.IsInPredicate, place);
+             .Relate(site, CoverageWords.IsIn, place);
 
     // A source is callable only through its registration, so every scenario below wires both.
     private static ModelBuilder SourceCovering(ModelBuilder model, string source, string place) =>
-        model.Relate(source, CoveringSourceResolver.CoversPredicate, place)
-             .Relate(source, CoveringSourceResolver.ResolvedByPredicate, source + "Endpoint");
+        model.Relate(source, CoverageWords.Covers, place)
+             .Relate(source, CoverageWords.ResolvedBy, source + "Endpoint");
 
     private static IReadOnlyList<CoveringSource> Reach(ModelBuilder model, string source) =>
         CoveringSourceResolver.Reach(model.Build(), model.Id(source));
@@ -55,7 +55,7 @@ public class SourceReachTests
     public void Reach_ASourceCoveringAContainingPlace_ReachesTheSitesNestedBelowIt()
     {
         var model = SourceCovering(
-            SiteIn(Model(), "WillowBend", "Portugal").Relate("Portugal", CoveringSourceResolver.IsInPredicate, "Europe"),
+            SiteIn(Model(), "WillowBend", "Portugal").Relate("Portugal", CoverageWords.IsIn, "Europe"),
             "OpenMeteo", "Europe");
 
         SubjectsOf(Reach(model, "OpenMeteo")).Should().Equal("WillowBend");
@@ -80,8 +80,8 @@ public class SourceReachTests
     public void Reach_ANestedPlaceIsNotASite()
     {
         var model = SourceCovering(
-            Model().Relate("Portugal", CoveringSourceResolver.IsInPredicate, "Europe")
-                   .Relate("Lisbon", CoveringSourceResolver.IsInPredicate, "Portugal"),
+            Model().Relate("Portugal", CoverageWords.IsIn, "Europe")
+                   .Relate("Lisbon", CoverageWords.IsIn, "Portugal"),
             "OpenMeteo", "Europe");
 
         Reach(model, "OpenMeteo").Single().Calls.Should().BeEmpty();
@@ -94,7 +94,7 @@ public class SourceReachTests
             Model().Relate("WillowBend", PlatformPredicates.Is, "CoastalSite")
                    .Relate("CoastalSite", PlatformPredicates.Is, "Site")
                    .Archetype("CoastalSite")
-                   .Relate("WillowBend", CoveringSourceResolver.IsInPredicate, "Portugal"),
+                   .Relate("WillowBend", CoverageWords.IsIn, "Portugal"),
             "NationalFloodPortal", "Portugal");
 
         SubjectsOf(Reach(model, "NationalFloodPortal")).Should().Equal("WillowBend");
@@ -106,7 +106,7 @@ public class SourceReachTests
     public void Reach_ASourceWithNoRegistration_ReachesNothing()
     {
         var model = SiteIn(Model(), "WillowBend", "Portugal")
-            .Relate("NationalFloodPortal", CoveringSourceResolver.CoversPredicate, "Portugal");
+            .Relate("NationalFloodPortal", CoverageWords.Covers, "Portugal");
 
         Reach(model, "NationalFloodPortal").Should().BeEmpty();
     }
@@ -119,13 +119,13 @@ public class SourceReachTests
         var model = SourceCovering(
             SiteIn(SiteIn(Model(), "WillowBend", "Portugal"), "Oakhollow", "Portugal"),
             "HazardPortal", "Portugal")
-            .Relate("HazardPortal", CoveringSourceResolver.ResolvesOntoPredicate, "HazardAssessment")
+            .Relate("HazardPortal", CoverageWords.ResolvesOnto, "HazardAssessment")
             .Archetype("HazardAssessment")
-            .Relate("WillowBend", CoveringSourceResolver.HasPredicate, "flood assessment")
+            .Relate("WillowBend", CoverageWords.Has, "flood assessment")
             .Relate("flood assessment", PlatformPredicates.Is, "HazardAssessment")
-            .Relate("Oakhollow", CoveringSourceResolver.HasPredicate, "wildfire assessment")
+            .Relate("Oakhollow", CoverageWords.Has, "wildfire assessment")
             .Relate("wildfire assessment", PlatformPredicates.Is, "HazardAssessment")
-            .Relate("Oakhollow", CoveringSourceResolver.HasPredicate, "a parcel");
+            .Relate("Oakhollow", CoverageWords.Has, "a parcel");
 
         SubjectsOf(Reach(model, "HazardPortal")).Should().Equal("wildfire assessment", "flood assessment");
     }
@@ -134,7 +134,7 @@ public class SourceReachTests
     public void Reach_ASourceResolvingOntoWhatNoSiteHas_KeepsTheSourceWithNoCalls()
     {
         var model = SourceCovering(SiteIn(Model(), "WillowBend", "Portugal"), "HazardPortal", "Portugal")
-            .Relate("HazardPortal", CoveringSourceResolver.ResolvesOntoPredicate, "HazardAssessment")
+            .Relate("HazardPortal", CoverageWords.ResolvesOnto, "HazardAssessment")
             .Archetype("HazardAssessment");
 
         Reach(model, "HazardPortal").Single().Calls.Should().BeEmpty();
@@ -145,8 +145,8 @@ public class SourceReachTests
     {
         var model = SourceCovering(
             SiteIn(Model(), "WillowBend", "Portugal")
-                .Relate("Portugal", CoveringSourceResolver.IsInPredicate, "Europe")
-                .Relate("Europe", CoveringSourceResolver.IsInPredicate, "Portugal"),
+                .Relate("Portugal", CoverageWords.IsIn, "Europe")
+                .Relate("Europe", CoverageWords.IsIn, "Portugal"),
             "OpenMeteo", "Europe");
 
         SubjectsOf(Reach(model, "OpenMeteo")).Should().Equal("WillowBend");
@@ -157,7 +157,7 @@ public class SourceReachTests
     {
         var model = SourceCovering(
             SourceCovering(
-                SiteIn(Model(), "WillowBend", "Portugal").Relate("Portugal", CoveringSourceResolver.IsInPredicate, "Europe"),
+                SiteIn(Model(), "WillowBend", "Portugal").Relate("Portugal", CoverageWords.IsIn, "Europe"),
                 "OpenMeteo", "Europe"),
             "OpenMeteo", "Portugal");
 
@@ -168,9 +168,9 @@ public class SourceReachTests
     public void Reach_AModelMarkingNoSiteArchetype_ReachesNoSite()
     {
         var model = SourceCovering(
-            new ModelBuilder().Archetype("Site")
+            new ModelBuilder().BindingTheCoveragePredicates().Archetype("Site")
                 .Relate("WillowBend", PlatformPredicates.Is, "Site")
-                .Relate("WillowBend", CoveringSourceResolver.IsInPredicate, "Portugal"),
+                .Relate("WillowBend", CoverageWords.IsIn, "Portugal"),
             "NationalFloodPortal", "Portugal");
 
         Reach(model, "NationalFloodPortal").Single().Calls.Should().BeEmpty();
@@ -183,23 +183,23 @@ public class SourceReachTests
         // nesting is walked downwards, the sites before what each has, and the subjects before the
         // coverages that apply to them. Only the orderings are pinned, as the site's selector pins its own.
         var selector = CoveringSourceResolver.SelectorForSource(Guid.NewGuid());
-        var predicates = selector.Traverse!.Select(rule => rule.Predicate).ToList();
+        var roles = selector.Traverse!.Select(rule => rule.PredicateRole).ToList();
 
-        predicates.IndexOf(CoveringSourceResolver.CoversPredicate)
-            .Should().BeLessThan(predicates.IndexOf(CoveringSourceResolver.IsInPredicate));
-        predicates.IndexOf(CoveringSourceResolver.IsInPredicate)
-            .Should().BeLessThan(predicates.IndexOf(CoveringSourceResolver.HasPredicate));
-        predicates.IndexOf(CoveringSourceResolver.HasPredicate)
-            .Should().BeLessThan(selector.Traverse!.FindIndex(rule => rule.PredicateRole == LandIntakeRoles.AppliesTo.Id));
+        roles.IndexOf(LandIntakeRoles.Covers.Id).Should().BeGreaterThanOrEqualTo(0)
+            .And.BeLessThan(roles.IndexOf(LandIntakeRoles.PlaceNesting.Id));
+        roles.IndexOf(LandIntakeRoles.PlaceNesting.Id)
+            .Should().BeLessThan(roles.IndexOf(PlatformRoles.Holding.Id));
+        roles.IndexOf(PlatformRoles.Holding.Id)
+            .Should().BeLessThan(roles.IndexOf(LandIntakeRoles.AppliesTo.Id));
 
-        var nesting = selector.Traverse!.Single(rule => rule.Predicate == CoveringSourceResolver.IsInPredicate);
+        var nesting = selector.Traverse!.Single(rule => rule.PredicateRole == LandIntakeRoles.PlaceNesting.Id);
         nesting.Direction.Should().Be("incoming", "the edge runs site -> place, and the set holds the places");
         nesting.Depth.Should().BeGreaterThan(1);
         selector.IncludeRelationships.Should().BeTrue();
     }
 
     [Fact]
-    public void SelectorForSource_AsksForTheCoverageArchetypeAloneTheSiteRoleAndEveryPredicateItCompares()
+    public void SelectorForSource_AsksForTheCoverageArchetypeAloneTheSiteRoleAndEveryRoleItWalksThrough()
     {
         // Alone, because a run mints against it and needs only its identity; with its members, every
         // coverage in the model would arrive with it. The site archetype's members need no asking: every site
@@ -211,20 +211,16 @@ public class SourceReachTests
 
         selector.BoundArchetypes.Should().Equal(CoveringSourceResolver.SourceCoverageRole.Id);
         selector.BoundTypes.Should().BeNullOrEmpty();
-        selector.Ids.Should().Equal(
+        selector.Ids.Should().BeEquivalentTo(new[]
+        {
             source, CoveringSourceResolver.SiteRole.Id, CoveringSourceResolver.SourceCoverageRole.Id,
-            LandIntakeRoles.AppliesTo.Id, LandIntakeRoles.SourcedFrom.Id);
+            LandIntakeRoles.Covers.Id, LandIntakeRoles.ResolvedBy.Id, LandIntakeRoles.ResolvesOnto.Id,
+            LandIntakeRoles.PlaceNesting.Id, PlatformRoles.Holding.Id,
+            LandIntakeRoles.AppliesTo.Id, LandIntakeRoles.SourcedFrom.Id,
+        });
+        selector.Ids![0].Should().Be(source);
         selector.Traverse.Should().Contain(RoleBindings.FollowBindings);
         selector.Names.Should().Contain(RoleBindings.BindsPredicateName);
-        selector.Names.Should().Contain(new[]
-        {
-            CoveringSourceResolver.IsInPredicate,
-            CoveringSourceResolver.CoversPredicate,
-            CoveringSourceResolver.ResolvedByPredicate,
-            CoveringSourceResolver.ResolvesOntoPredicate,
-            CoveringSourceResolver.HasPredicate,
-            PlatformPredicates.Is,
-        });
     }
 
     [Fact]
@@ -233,16 +229,8 @@ public class SourceReachTests
         var selector = CoveringSourceResolver.SelectorForSource(Guid.NewGuid());
 
         selector.Relationships.Should().NotBeNullOrEmpty();
-        selector.Relationships!.Where(rule => rule.PredicateRole == null).Select(rule => rule.Predicate).Should().BeEquivalentTo(
-        [
-            RoleBindings.BindsPredicateName,
-            CoveringSourceResolver.CoversPredicate,
-            CoveringSourceResolver.ResolvedByPredicate,
-            CoveringSourceResolver.ResolvesOntoPredicate,
-            CoveringSourceResolver.IsInPredicate,
-            PlatformPredicates.Is,
-            CoveringSourceResolver.HasPredicate,
-        ]);
+        selector.Relationships!.Where(rule => rule.PredicateRole == null).Select(rule => rule.Predicate)
+            .Should().BeEquivalentTo([RoleBindings.BindsPredicateName, PlatformPredicates.Is]);
         selector.Relationships.Should().OnlyContain(rule => rule.Direction == "outgoing");
     }
 }
