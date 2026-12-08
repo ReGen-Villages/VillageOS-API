@@ -44,7 +44,7 @@ describe('a widget carrying words with figures', () => {
 
     draw(headline);
 
-    expect(screen.getByText('Hot and very dry')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Hot and very dry' })).toBeInTheDocument();
   });
 
   it('draws each of its sentences under it', () => {
