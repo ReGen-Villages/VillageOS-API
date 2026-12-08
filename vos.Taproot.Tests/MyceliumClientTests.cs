@@ -1984,25 +1984,123 @@ public class MyceliumClientTests
     }
 
     [Fact]
-    public async Task ReportActivity_PostsWhatThePersonDidToTheActivityRoute()
+    public async Task ReportActivity_PostsTheIdentifierOfTheThingTheKindsRoleBinds()
     {
-        HttpRequestMessage? captured = null;
-        JsonElement body = default;
-        var (client, _) = NewClient(req =>
+        var action = Guid.NewGuid();
+        var model = new AModelBindingAnActivityKind(action);
+
+        var reported = await model.Client.ReportActivityAsync(OperatorActivityRoles.ActionActivity, "list things", succeeded: true);
+
+        reported.Should().BeTrue();
+        model.Reads.Should().ContainSingle().Which.Should().Be($"/api/things?boundBy={OperatorActivityRoles.ActionActivity}");
+        var report = model.Reports.Should().ContainSingle().Subject;
+        report.GetProperty("kind").GetString().Should().Be(action.ToString());
+        report.GetProperty("description").GetString().Should().Be("list things");
+        report.GetProperty("succeeded").GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task ReportActivity_ReadsTheKindOnceAndHoldsIt()
+    {
+        var action = Guid.NewGuid();
+        var model = new AModelBindingAnActivityKind(action);
+
+        await model.Client.ReportActivityAsync(OperatorActivityRoles.ActionActivity, "list things", succeeded: true);
+        await model.Client.ReportActivityAsync(OperatorActivityRoles.ActionActivity, "list models", succeeded: true);
+
+        model.Reads.Should().ContainSingle();
+        model.Reports.Select(report => report.GetProperty("kind").GetString()).Should().Equal(action.ToString(), action.ToString());
+    }
+
+    [Fact]
+    public async Task ReportActivity_SendsNothingWhereTheModelBindsNoKindToTheRole()
+    {
+        var model = new AModelBindingAnActivityKind(null);
+
+        var reported = await model.Client.ReportActivityAsync(OperatorActivityRoles.SignInActivity);
+
+        reported.Should().BeFalse();
+        model.Reads.Should().ContainSingle();
+        model.Reports.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ReportActivity_AKindRefusedOnceTheModelBindsAnotherIsReadAgainAndSentOnceMore()
+    {
+        var before = Guid.NewGuid();
+        var after = Guid.NewGuid();
+        var model = new AModelBindingAnActivityKind(before);
+        await model.Client.ReportActivityAsync(OperatorActivityRoles.ActionActivity, "list things", succeeded: true);
+
+        model.Bound = after;
+        var reported = await model.Client.ReportActivityAsync(OperatorActivityRoles.ActionActivity, "list models", succeeded: true);
+
+        reported.Should().BeTrue();
+        model.Reads.Should().HaveCount(2);
+        model.Reports.Select(report => report.GetProperty("kind").GetString())
+            .Should().Equal(before.ToString(), before.ToString(), after.ToString());
+        model.Reports[^1].GetProperty("description").GetString().Should().Be("list models");
+    }
+
+    [Fact]
+    public async Task ReportActivity_ARefusalWhileTheModelBindsTheSameKindIsAnErrorAndIsNotSentAgain()
+    {
+        var model = new AModelBindingAnActivityKind(Guid.NewGuid()) { Takes = _ => HttpStatusCode.BadRequest };
+
+        var reporting = () => model.Client.ReportActivityAsync(OperatorActivityRoles.ActionActivity, description: null);
+
+        (await reporting.Should().ThrowAsync<HttpRequestException>()).Which.Message.Should().Contain("400");
+        model.Reads.Should().HaveCount(2);
+        model.Reports.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task ReportActivity_AKindRefusedOnceTheModelBindsNoneIsNotSentAgain()
+    {
+        var model = new AModelBindingAnActivityKind(Guid.NewGuid());
+        await model.Client.ReportActivityAsync(OperatorActivityRoles.ActionActivity, "list things", succeeded: true);
+
+        model.Bound = null;
+        var reported = await model.Client.ReportActivityAsync(OperatorActivityRoles.ActionActivity, "list models", succeeded: true);
+
+        reported.Should().BeFalse();
+        model.Reads.Should().HaveCount(2);
+        model.Reports.Should().HaveCount(2);
+    }
+
+    private sealed class AModelBindingAnActivityKind
+    {
+        public Guid? Bound;
+        public Func<string?, HttpStatusCode> Takes;
+        public List<string> Reads { get; } = [];
+        public List<JsonElement> Reports { get; } = [];
+        public MyceliumClient Client { get; }
+
+        public AModelBindingAnActivityKind(Guid? bound)
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
-            captured = req;
-            body = ReadJsonBody(req);
-            return new HttpResponseMessage(HttpStatusCode.Accepted);
-        });
+            Bound = bound;
+            Takes = kind => kind == Bound?.ToString() ? HttpStatusCode.Accepted : HttpStatusCode.BadRequest;
+            (Client, _) = NewClient(Answer);
+        }
 
-        await client.ReportActivityAsync("action", "list things", succeeded: true);
+        private HttpResponseMessage Answer(HttpRequestMessage request)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (path == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (request.Method == HttpMethod.Get && path == "/api/things")
+            {
+                Reads.Add(request.RequestUri.PathAndQuery);
+                return Bound is { } kind
+                    ? JsonResponse($$"""{"Id":"{{kind}}","Name":"Action"}""")
+                    : new HttpResponseMessage(HttpStatusCode.NotFound);
+            }
+            if (request.Method != HttpMethod.Post || path != "/api/operator-activity")
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
 
-        captured!.Method.Should().Be(HttpMethod.Post);
-        captured.RequestUri!.AbsolutePath.Should().Be("/api/operator-activity");
-        body.GetProperty("kind").GetString().Should().Be("action");
-        body.GetProperty("description").GetString().Should().Be("list things");
-        body.GetProperty("succeeded").GetBoolean().Should().BeTrue();
+            var report = ReadJsonBody(request);
+            Reports.Add(report);
+            return new HttpResponseMessage(Takes(report.GetProperty("kind").GetString()));
+        }
     }
 
     [Fact]
@@ -2016,13 +2114,12 @@ public class MyceliumClientTests
     [Fact]
     public async Task ReportActivity_ARefusalIsAnError()
     {
-        var (client, _) = NewClient(req => req.RequestUri!.AbsolutePath == "/api/auth/token"
-            ? TokenResponse(ServiceToken)
-            : new HttpResponseMessage(HttpStatusCode.Forbidden));
+        var model = new AModelBindingAnActivityKind(Guid.NewGuid()) { Takes = _ => HttpStatusCode.Forbidden };
 
-        var reporting = () => client.ReportActivityAsync("sign-in");
+        var reporting = () => model.Client.ReportActivityAsync(OperatorActivityRoles.SignInActivity);
 
         await reporting.Should().ThrowAsync<HttpRequestException>();
+        model.Reports.Should().ContainSingle();
     }
 
     private static JsonElement ReadJsonBody(HttpRequestMessage req)

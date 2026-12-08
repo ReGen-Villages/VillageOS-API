@@ -27,7 +27,18 @@ public class AChangeIsReportedAndPromptsAreServedTests
         var report = mycelium.Requests.Single(request => request.RequestUri!.AbsolutePath == "/api/operator-activity");
         report.Headers.GetValues(MyceliumClient.ProgramHeader).Should().ContainSingle(ServerProgram.Name);
         (await report.Content!.ReadAsStringAsync()).Should()
-            .Contain("\"kind\":\"action\"").And.Contain("Renamed Spring to Reservoir").And.Contain("\"succeeded\":true");
+            .Contain($"\"kind\":\"{ActionKind}\"").And.Contain("Renamed Spring to Reservoir").And.Contain("\"succeeded\":true");
+    }
+
+    [Fact]
+    public async Task A_change_in_a_model_that_binds_no_action_kind_is_answered_as_not_reported_and_nothing_is_sent()
+    {
+        var mycelium = new MockHttpMessageHandler(request => request.RequestUri!.AbsolutePath == "/api/auth/token"
+            ? Json($$"""{"token":"{{TokenFor("editor")}}"}""")
+            : new HttpResponseMessage(HttpStatusCode.NotFound));
+
+        (await AReportTo(mycelium).ReportAsync("Renamed Spring to Reservoir")).Should().BeFalse();
+        mycelium.Requests.Should().NotContain(request => request.RequestUri!.AbsolutePath == "/api/operator-activity");
     }
 
     [Fact]

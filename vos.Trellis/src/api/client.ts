@@ -7,6 +7,9 @@ const API_KEY = import.meta.env.VITE_API_KEY || '';
  *  that someone signed in, signed out or acted. */
 const PROGRAM_HEADERS = { 'X-Vos-Client': 'Trellis' } as const;
 
+/** The version 5 identifier of the word actionActivity, so every model declares the same role Thing. */
+export const ACTION_ACTIVITY_ROLE_ID = '375fe074-c0ad-5891-a8ae-17e6933d1198';
+
 export interface AuthenticatedUser {
   Id: string;
   Username: string;

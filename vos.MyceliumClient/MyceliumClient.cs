@@ -116,6 +116,17 @@ public partial class MyceliumClient
         await EnsureSuccessCarryingTheReasonAsync(response);
     }
 
+    public virtual async Task<bool> ReportActivityAsync(Guid kindRole, string? description = null, bool? succeeded = null)
+    {
+        await ReportActivityAsync(
+            kindRole == OperatorActivityRoles.SignInActivity ? "sign-in"
+            : kindRole == OperatorActivityRoles.SignOutActivity ? "sign-out"
+            : "action",
+            description,
+            succeeded);
+        return true;
+    }
+
     public virtual async Task<string> GetTokenAsync()
     {
         if (_held is { } held && _clock() < held.Expiry)
