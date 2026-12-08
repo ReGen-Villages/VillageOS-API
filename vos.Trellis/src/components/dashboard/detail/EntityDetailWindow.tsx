@@ -8,6 +8,7 @@ import { AskedFields, effectiveProperties } from '@tendril-ui/tendril';
 import { formatGuid, formatPropertyValue, formatTimestamp } from '../../../utils/formatters';
 import { outsideEditorLinks, outsideEditorsIn } from '../../../api/outsideEditors';
 import { OutsideEditorLinks } from '../../common/OutsideEditorLinks';
+import { traceAddress } from '../../../pipeline/address';
 import { useNumberDisplaySettings } from '../../../hooks/useNumberDisplaySettings';
 import type { DeclaredPropertyTypes } from '../../../hooks/useDeclaredPropertyTypes';
 import type { NumberDisplaySettings } from '../../../utils/guiSettings';
@@ -391,6 +392,14 @@ export function EntityDetailWindow({ modelIndex, thingId, detail, nonce, offset,
 
       <div className="flex-1 overflow-auto p-3 space-y-4 text-sm">
         <OutsideEditorLinks links={outsideEditors} />
+        <a
+          href={traceAddress(thingId)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="block truncate text-xs text-blue-600 dark:text-blue-400 hover:underline"
+        >
+          {t('entityDetail.traceInPipelines')}
+        </a>
         <section>
           <SectionTitle>{t('entityDetail.derivedStates')}</SectionTitle>
           <StatePills states={statesById.get(thingId) ?? []} />

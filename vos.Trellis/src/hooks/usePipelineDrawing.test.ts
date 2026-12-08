@@ -1,6 +1,16 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
+
+vi.mock('../pipeline/serialize', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../pipeline/serialize')>()),
+  savePipeline: vi.fn(),
+  publishPipeline: vi.fn(),
+  retractPipeline: vi.fn(),
+}));
+
 import { catalystFixture } from '../pipeline/catalysts.test.fixture';
+import { liveAndDraft } from '../pipeline/drafts.test.fixture';
+import { publishPipeline, retractPipeline, savePipeline } from '../pipeline/serialize';
 import { catalystRail, type OutputRow } from '../pipeline/catalysts';
 import type { PipelineNodeData } from '../components/pipeline/PipelineNodeView';
 import { usePipelineDrawing } from './usePipelineDrawing';
@@ -126,6 +136,19 @@ describe('usePipelineDrawing', () => {
     expect(result.current.canUndo).toBe(true);
   });
 
+  it('keeps a node’s retry settings on the node as an undo step, and marks the pipeline unsaved', () => {
+    const { result, id } = drawing();
+    act(() => { result.current.load(id.readingsArrive); });
+    const nodeId = result.current.nodes[0].id;
+
+    act(() => result.current.setRetry(nodeId, { attempts: 3, pauseMinutes: 2 }));
+
+    expect((result.current.nodes[0].data as PipelineNodeData).retry).toEqual({ attempts: 3, pauseMinutes: 2 });
+    expect(result.current.savedId).toBeNull();
+    act(() => result.current.onUndo());
+    expect((result.current.nodes[0].data as PipelineNodeData).retry).toBeUndefined();
+  });
+
   it('leaves the canvas as it is when asked to open a pipeline the model does not hold', () => {
     const { result, id } = drawing();
     act(() => { result.current.load(id.readingsArrive); });
@@ -134,5 +157,126 @@ describe('usePipelineDrawing', () => {
     expect(opened).toBe(false);
     expect(result.current.savedId).toBe(id.readingsArrive);
     expect(result.current.nodes).toHaveLength(2);
+  });
+});
+
+describe('usePipelineDrawing — drafts', () => {
+  beforeEach(() => vi.clearAllMocks());
+  const opened = (pipelineId: string) => {
+    const model = liveAndDraft();
+    const { result } = renderHook(() => usePipelineDrawing({ model, connections: [], setError: vi.fn() }));
+    act(() => { result.current.load(pipelineId); });
+    return { result, model };
+  };
+
+  it('says which live pipeline an open draft revises, and whether the open pipeline is published', () => {
+    expect([opened('D').result.current.livePipelineId, opened('D').result.current.published]).toEqual(['L', false]);
+    expect([opened('L').result.current.livePipelineId, opened('L').result.current.published]).toEqual([undefined, true]);
+    expect([opened('Q').result.current.livePipelineId, opened('Q').result.current.published]).toEqual([undefined, false]);
+  });
+
+  it('saves the first edit to a live pipeline as a new draft revising it, and moves the canvas to the draft', async () => {
+    vi.mocked(savePipeline).mockImplementation(async (_name, nodes) =>
+      ({ pipelineId: 'new-draft', nodeIdMap: Object.fromEntries(nodes.map((n) => [n.id, `thing-${n.id}`])) }));
+    const { result, model } = opened('L');
+
+    await act(async () => { await result.current.save(); });
+
+    const [name, nodes, , passedModel, existing, options] = vi.mocked(savePipeline).mock.calls[0];
+    expect([name, existing, options]).toEqual(['Readings arrive', undefined, { revises: 'L' }]);
+    expect(passedModel).toBe(model);
+    expect(nodes.map((n) => n.revises)).toEqual(['S', 'N']);
+    expect(nodes.map((n) => n.id)).not.toContain('S');
+    expect(result.current.editingPipelineId).toBe('new-draft');
+    expect(result.current.nodes.map((n) => n.id)).toEqual(nodes.map((n) => n.id));
+  });
+
+  it('saves a new draft a second time into the Things its first save wrote', async () => {
+    vi.mocked(savePipeline).mockImplementation(async (_name, nodes) =>
+      ({ pipelineId: 'new-draft', nodeIdMap: Object.fromEntries(nodes.map((n) => [n.id, `thing-${n.id}`])) }));
+    const { result } = opened('L');
+
+    await act(async () => { await result.current.save(); });
+    await act(async () => { await result.current.save(); });
+
+    const [, nodes, , , existing, options] = vi.mocked(savePipeline).mock.calls[1];
+    expect(existing).toBe('new-draft');
+    expect(options?.thingIdByCanvasId).toEqual(Object.fromEntries(nodes.map((n) => [n.id, `thing-${n.id}`])));
+  });
+
+  it('saves a draft in place, its nodes still revising the live nodes', async () => {
+    vi.mocked(savePipeline).mockResolvedValue({ pipelineId: 'D', nodeIdMap: { 'D.S': 'D.S' } });
+    const { result } = opened('D');
+
+    await act(async () => { await result.current.save(); });
+
+    const [, nodes, , , existing] = vi.mocked(savePipeline).mock.calls[0];
+    expect(existing).toBe('D');
+    expect(nodes.map((n) => n.revises)).toEqual(['S']);
+  });
+
+  it('publishes a draft onto its live pipeline, then retracts the draft and shows the live pipeline', async () => {
+    vi.mocked(savePipeline).mockResolvedValue({ pipelineId: 'L', nodeIdMap: { S: 'S' } });
+    const { result, model } = opened('D');
+    let shown: string | null = null;
+
+    await act(async () => { shown = await result.current.publish(); });
+
+    const [, nodes, , , existing] = vi.mocked(savePipeline).mock.calls[0];
+    expect([nodes.map((n) => n.id), existing]).toEqual([['S'], 'L']);
+    expect(vi.mocked(retractPipeline)).toHaveBeenCalledWith('D', model);
+    expect(vi.mocked(savePipeline).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(retractPipeline).mock.invocationCallOrder[0]);
+    expect(shown).toBe('L');
+    expect(result.current.editingPipelineId).toBe('L');
+  });
+
+  it('publishes a pipeline never published by stating it published, and saves nothing', async () => {
+    const { result } = opened('Q');
+
+    await act(async () => { await result.current.publish(); });
+
+    expect(vi.mocked(publishPipeline)).toHaveBeenCalledWith('Q', 'Refill');
+    expect(vi.mocked(savePipeline)).not.toHaveBeenCalled();
+  });
+
+  it('discards a draft and opens its live pipeline', async () => {
+    const { result, model } = opened('D');
+    let shown: string | null = null;
+
+    await act(async () => { shown = await result.current.discardDraft(); });
+
+    expect(vi.mocked(retractPipeline)).toHaveBeenCalledWith('D', model);
+    expect(shown).toBe('L');
+    expect(result.current.editingPipelineId).toBe('L');
+    expect(result.current.nodes.map((n) => n.id)).toEqual(['S', 'N']);
+  });
+
+  it('says why a publish failed and keeps the draft open', async () => {
+    vi.mocked(savePipeline).mockRejectedValue(new Error('The live pipeline could not be written.'));
+    const setError = vi.fn();
+    const model = liveAndDraft();
+    const { result } = renderHook(() => usePipelineDrawing({ model, connections: [], setError }));
+    act(() => { result.current.load('D'); });
+
+    await act(async () => { await result.current.publish(); });
+
+    expect(setError).toHaveBeenLastCalledWith('The live pipeline could not be written.');
+    expect(vi.mocked(retractPipeline)).not.toHaveBeenCalled();
+    expect(result.current.editingPipelineId).toBe('D');
+  });
+
+  it('says why a discard failed and keeps the draft open', async () => {
+    vi.mocked(retractPipeline).mockRejectedValueOnce(new Error('The draft could not be removed.'));
+    const setError = vi.fn();
+    const model = liveAndDraft();
+    const { result } = renderHook(() => usePipelineDrawing({ model, connections: [], setError }));
+    act(() => { result.current.load('D'); });
+    let shown: string | null | undefined;
+
+    await act(async () => { shown = await result.current.discardDraft(); });
+
+    expect(setError).toHaveBeenLastCalledWith('The draft could not be removed.');
+    expect(shown).toBeNull();
+    expect(result.current.editingPipelineId).toBe('D');
   });
 });

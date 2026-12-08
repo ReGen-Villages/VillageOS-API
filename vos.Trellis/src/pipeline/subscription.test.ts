@@ -57,6 +57,10 @@ describe('the Pipelines page subscription', () => {
     expect(PIPELINE_PAGE.includeLaterMatches).toBe(true);
   });
 
+  it('follows each run to the Thing it is about and each node run to the Things it produced, which a trace is opened on', () => {
+    expect(FOLLOWED_ONE_STEP).toEqual(expect.arrayContaining([ROLE.RunSubject, ROLE.ProducedThing]));
+  });
+
   it('asks for the pages that edit a kind outside the console and the predicate a kind relates to one along', () => {
     expect(PIPELINE_PAGE.ids).toEqual(expect.arrayContaining([OUTSIDE_EDITOR_ROLE.Page, OUTSIDE_EDITOR_ROLE.EditedIn]));
     expect(PIPELINE_PAGE.boundTypes).toContain(OUTSIDE_EDITOR_ROLE.Page);

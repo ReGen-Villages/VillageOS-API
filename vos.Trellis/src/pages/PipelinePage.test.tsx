@@ -14,7 +14,7 @@ vi.mock('../api/pipelineApi', () => ({ pipelineApi: { spawnAsync: vi.fn(), cance
 vi.mock('../api/modelApi', () => ({ modelApi: { applyFragment: vi.fn().mockResolvedValue({}) } }));
 vi.mock('../api/thingApi', () => ({ thingApi: { create: vi.fn(), addProperty: vi.fn(), setProperty: vi.fn(), remove: vi.fn() } }));
 vi.mock('../api/relationshipApi', () => ({ relationshipApi: { create: vi.fn(), setProperty: vi.fn(), remove: vi.fn() } }));
-vi.mock('../pipeline/stop', () => ({ stopRun: vi.fn().mockResolvedValue(undefined) }));
+vi.mock('../pipeline/stop', () => ({ requestStop: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('../hooks/useAuthentication', () => ({ useAuthentication: () => ({ role: 'editor' }) }));
 
 import { useModelStore } from '../stores/modelStore';
@@ -84,7 +84,7 @@ describe('PipelinePage', () => {
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Pipeline name' })).toHaveValue('Misdrawn'));
     expect(screen.getByRole('list', { name: 'What stops this pipeline running' }))
       .toHaveTextContent("'From the office' is where this pipeline starts and stands for 'Reporting office', which starts nothing");
-    expect(screen.getByRole('button', { name: 'Run' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Try it' })).toBeDisabled();
   });
 
   it('links a run chosen from the history to the request it started from, and a run no request started to nothing', async () => {
@@ -370,7 +370,7 @@ describe('PipelinePage', () => {
       await waitFor(() => expect(screen.getByText('Save failed.')).toBeInTheDocument());
     });
 
-    it('offers a box for each run parameter a node is bound to, and runs with what was typed, read as JSON when it is', async () => {
+    it('offers a box for each run parameter a node is bound to, and tries the pipeline with what was typed, read as JSON when it is', async () => {
       const { pipelineApi } = await import('../api/pipelineApi');
       vi.mocked(pipelineApi.spawnAsync).mockResolvedValueOnce({ runId: 'run-from-the-page' } as never);
       const { id } = catalystFixture();
@@ -383,9 +383,9 @@ describe('PipelinePage', () => {
 
       const parameter = within(screen.getByText('rhythms').closest('label')!).getByRole('textbox');
       fireEvent.change(parameter, { target: { value: '["daily","hourly"]' } });
-      fireEvent.click(screen.getByRole('button', { name: 'Run' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Try it' }));
 
-      await waitFor(() => expect(vi.mocked(pipelineApi.spawnAsync)).toHaveBeenCalledWith(id.readingsArrive, { rhythms: ['daily', 'hourly'] }));
+      await waitFor(() => expect(vi.mocked(pipelineApi.spawnAsync)).toHaveBeenCalledWith(id.readingsArrive, { rhythms: ['daily', 'hourly'] }, true));
       expect(await screen.findByText('Run starting…')).toBeInTheDocument();
       expect(screen.getByText('intake: pending')).toBeInTheDocument();
     });
@@ -406,11 +406,11 @@ describe('PipelinePage', () => {
       const { pipelineApi } = await import('../api/pipelineApi');
       await openReadingsArrive();
       vi.mocked(pipelineApi.spawnAsync).mockRejectedValueOnce(new Error('No orchestrator is running'));
-      fireEvent.click(screen.getByRole('button', { name: 'Run' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Try it' }));
       await waitFor(() => expect(screen.getByText('No orchestrator is running')).toBeInTheDocument());
 
       vi.mocked(pipelineApi.spawnAsync).mockRejectedValueOnce('refused');
-      fireEvent.click(screen.getByRole('button', { name: 'Run' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Try it' }));
       await waitFor(() => expect(screen.getByText('Run failed.')).toBeInTheDocument());
     });
 
@@ -500,7 +500,7 @@ describe('PipelinePage', () => {
     });
 
     it('says why a run could not be cancelled', async () => {
-      const { stopRun } = await import('../pipeline/stop');
+      const { requestStop } = await import('../pipeline/stop');
       const { things, relationships, id } = catalystFixture();
       const relate = (subject: string, predicate: string, target: string) =>
         relationships.push({ Id: `${subject}-${predicate}-${target}`, Name: '', SubjectId: subject, PredicateId: predicate, TargetId: target, Properties: {} });
@@ -517,14 +517,189 @@ describe('PipelinePage', () => {
       renderPipelinePage();
       fireEvent.change(await screen.findByRole('combobox', { name: 'Run history' }), { target: { value: 'held-up' } });
 
-      vi.mocked(stopRun).mockRejectedValueOnce(new Error('The run had already ended'));
+      vi.mocked(requestStop).mockRejectedValueOnce(new Error('The run had already ended'));
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
       await waitFor(() => expect(screen.getByText('The run had already ended')).toBeInTheDocument());
-      expect(vi.mocked(stopRun)).toHaveBeenCalledWith('held-up', 'Cancelled from the Pipelines page.', expect.anything());
+      expect(vi.mocked(requestStop)).toHaveBeenCalledWith('held-up', 'Cancelled from the Pipelines page.', expect.anything());
 
-      vi.mocked(stopRun).mockRejectedValueOnce('refused');
+      vi.mocked(requestStop).mockRejectedValueOnce('refused');
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
       await waitFor(() => expect(screen.getByText('Cancel failed.')).toBeInTheDocument());
+    });
+  });
+
+  describe('the trace of a Thing', () => {
+    let asked: ReturnType<typeof vi.spyOn>;
+    beforeEach(() => { asked = vi.spyOn(window, 'confirm').mockReturnValue(true); });
+    afterEach(() => asked.mockRestore());
+
+    function withARunAboutASite() {
+      const { things, relationships, id } = catalystFixture();
+      const relate = (subject: string, predicate: string, target: string) =>
+        relationships.push({ Id: `${subject}-${predicate}-${target}`, Name: '', SubjectId: subject, PredicateId: predicate, TargetId: target, Properties: {} });
+      things.push(
+        { Id: 'of', Name: 'of', Properties: {} },
+        { Id: 'about', Name: 'about', Properties: {} },
+        { Id: 'run-kind', Name: 'Execution', IsArchetype: true, Properties: {} },
+        { Id: ROLE.PipelineRun, Name: 'pipelineRun role', Properties: {} },
+        { Id: ROLE.RunSubject, Name: 'runSubject role', Properties: {} },
+        { Id: 'site', Name: 'North site', Properties: {} },
+        { Id: 'held-up', Name: 'run 3', Properties: { status: 'waiting', startedUtc: '2026-10-15T09:00:00Z' } },
+        { Id: 'held-up-at-the-end', Name: 'The office is told run', Properties: { nodeId: id.digestEnd, status: 'waiting', startedUtc: '2026-10-15T09:00:01Z' } },
+      );
+      relate(ROLE.PipelineRun, id.binds, 'run-kind');
+      relate(ROLE.RunSubject, id.binds, 'about');
+      relate('held-up', id.is, 'run-kind');
+      relate('held-up', 'of', id.digest);
+      relate('held-up', id.has, 'held-up-at-the-end');
+      relate('held-up', 'about', 'site');
+      useModelStore.setState({ things, relationships, loaded: true });
+      return id;
+    }
+
+    it('opens from the field at the foot of the roster, at its own address, listing each run with what it is to the Thing', async () => {
+      withARunAboutASite();
+      const page = renderPipelinePage();
+      await waitFor(() => expect(screen.getByRole('textbox', { name: 'Pipeline name' })).toHaveValue('Digest'));
+
+      fireEvent.change(screen.getByRole('textbox', { name: 'Trace a Thing' }), { target: { value: 'north' } });
+      fireEvent.click(within(screen.getByRole('list', { name: 'Things to trace' })).getByRole('button', { name: 'North site' }));
+
+      await waitFor(() => expect(page.address()).toBe('/pipelines/trace/site'));
+      const trace = screen.getByRole('region', { name: 'Trace of North site' });
+      expect(within(trace).getByText('About it')).toBeInTheDocument();
+      expect(within(trace).getByText('The office is told: waiting')).toBeInTheDocument();
+      expect(within(trace).getByText(/lists only the runs still kept/)).toBeInTheDocument();
+    });
+
+    it('says no kept run is about a Thing or produced it', async () => {
+      withARunAboutASite();
+      renderPipelinePage('/pipelines/trace/held-by-nothing');
+
+      expect(await screen.findByText('No kept run is about this Thing or produced it.')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Stop every run about/ })).toBeNull();
+    });
+
+    it('stops every run about the Thing with one request, after asking once how many it stops', async () => {
+      const { requestStop } = await import('../pipeline/stop');
+      vi.mocked(requestStop).mockClear();
+      withARunAboutASite();
+      renderPipelinePage('/pipelines/trace/site');
+      const stop = await screen.findByRole('button', { name: 'Stop every run about North site' });
+
+      asked.mockReturnValueOnce(false);
+      fireEvent.click(stop);
+      expect(asked).toHaveBeenCalledWith('Stop 1 run about North site?');
+      expect(vi.mocked(requestStop)).not.toHaveBeenCalled();
+
+      fireEvent.click(stop);
+      await waitFor(() => expect(vi.mocked(requestStop)).toHaveBeenCalledWith('site', 'Stopped from the trace on the Pipelines page.', expect.anything()));
+      expect(vi.mocked(requestStop)).toHaveBeenCalledTimes(1);
+    });
+
+    it('says why the runs about the Thing could not be stopped', async () => {
+      const { requestStop } = await import('../pipeline/stop');
+      vi.mocked(requestStop).mockRejectedValueOnce(new Error('The stop request was refused'));
+      withARunAboutASite();
+      renderPipelinePage('/pipelines/trace/site');
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Stop every run about North site' }));
+
+      await waitFor(() => expect(screen.getByText('The stop request was refused')).toBeInTheDocument());
+    });
+
+    it('opens a run chosen from the trace in its pipeline, with the run painted', async () => {
+      const id = withARunAboutASite();
+      const page = renderPipelinePage('/pipelines/trace/site');
+
+      const trace = await screen.findByRole('region', { name: 'Trace of North site' });
+      fireEvent.click(within(trace).getByRole('button', { name: /^Digest/ }));
+
+      await waitFor(() => expect(page.address()).toBe(`/pipelines/${id.digest}`));
+      expect(screen.getByRole('combobox', { name: 'Run history' })).toHaveValue('held-up');
+      await waitFor(() => expect(document.querySelector('.ring-amber-400')).not.toBeNull());
+    });
+  });
+
+  describe('a draft of a live pipeline', () => {
+    function digestIsLiveWithADraft() {
+      const { things, relationships, id, model } = catalystFixture();
+      const relate = (subject: string, predicate: string, target: string) =>
+        relationships.push({ Id: `${subject}-${predicate}-${target}`, Name: '', SubjectId: subject, PredicateId: predicate, TargetId: target, Properties: {} });
+      const digest = things.find((thing) => thing.Id === id.digest)!;
+      digest.Properties = { ...digest.Properties, published: true };
+      things.push(
+        { Id: 'revises', Name: 'revises', Properties: {} },
+        { Id: ROLE.Revises, Name: 'revises role', Properties: {} },
+        { Id: 'digest-draft', Name: 'Digest', Properties: { published: false } },
+      );
+      relate(ROLE.Revises, id.binds, 'revises');
+      relate('digest-draft', id.is, model.kindsOf(id.digest)[0]);
+      relate('digest-draft', 'revises', id.digest);
+      useModelStore.setState({ things, relationships, loaded: true });
+      return id;
+    }
+    const digestRow = () => within(screen.getByRole('complementary', { name: 'Pipelines' })).getByRole('button', { name: /Digest/ });
+
+    it('opens the draft in place of the live pipeline, says whose draft it is, and lists the live pipeline once, marked', async () => {
+      const id = digestIsLiveWithADraft();
+      const page = renderPipelinePage(`/pipelines/${id.digest}`);
+
+      await waitFor(() => expect(page.address()).toBe('/pipelines/digest-draft'));
+      expect(screen.getByText('Draft of Digest')).toBeInTheDocument();
+      expect(digestRow()).toHaveAttribute('aria-current', 'true');
+      expect(within(digestRow()).getByText('draft')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Try it' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Publish' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Run' })).toBeNull();
+    });
+
+    it('discards the draft after one question, and opens the live pipeline', async () => {
+      const { thingApi } = await import('../api/thingApi');
+      const asked = vi.spyOn(window, 'confirm').mockReturnValue(true);
+      const id = digestIsLiveWithADraft();
+      const page = renderPipelinePage(`/pipelines/${id.digest}`);
+      await waitFor(() => expect(page.address()).toBe('/pipelines/digest-draft'));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Discard draft' }));
+
+      expect(asked).toHaveBeenCalledWith('Discard the draft of Digest? Its changes cannot be got back.');
+      await waitFor(() => expect(page.address()).toBe(`/pipelines/${id.digest}`));
+      expect(vi.mocked(thingApi.remove)).toHaveBeenLastCalledWith('digest-draft');
+      expect(screen.queryByText('Draft of Digest')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Run' })).toBeInTheDocument();
+      asked.mockRestore();
+    });
+
+    it('publishes the draft onto the live pipeline and opens the live pipeline at its own address', async () => {
+      const { thingApi } = await import('../api/thingApi');
+      const id = digestIsLiveWithADraft();
+      const page = renderPipelinePage(`/pipelines/${id.digest}`);
+      await waitFor(() => expect(page.address()).toBe('/pipelines/digest-draft'));
+      const publish = screen.getByRole('button', { name: 'Publish' });
+      expect(publish).toBeEnabled();
+
+      fireEvent.click(publish);
+
+      await waitFor(() => expect(page.address()).toBe(`/pipelines/${id.digest}`));
+      expect(vi.mocked(thingApi.remove)).toHaveBeenLastCalledWith('digest-draft');
+      expect(screen.queryByText('Draft of Digest')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Run' })).toBeInTheDocument();
+    });
+
+    it('keeps the draft when the question is declined', async () => {
+      const { thingApi } = await import('../api/thingApi');
+      const asked = vi.spyOn(window, 'confirm').mockReturnValue(false);
+      const id = digestIsLiveWithADraft();
+      const page = renderPipelinePage(`/pipelines/${id.digest}`);
+      await waitFor(() => expect(page.address()).toBe('/pipelines/digest-draft'));
+      vi.mocked(thingApi.remove).mockClear();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Discard draft' }));
+
+      expect(vi.mocked(thingApi.remove)).not.toHaveBeenCalled();
+      expect(page.address()).toBe('/pipelines/digest-draft');
+      asked.mockRestore();
     });
   });
 

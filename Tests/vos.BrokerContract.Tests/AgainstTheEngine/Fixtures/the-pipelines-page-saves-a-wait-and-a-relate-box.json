@@ -37,7 +37,7 @@
             "Properties": {
               "published": {
                 "typeInfo": "vos.Boolean",
-                "value": true
+                "value": false
               }
             }
           },
@@ -548,6 +548,26 @@
         "SubjectId": "{{new:5}}",
         "PredicateId": "{{model:awaits-through}}",
         "TargetId": "{{model:wait.thing.in}}"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/model/fragment",
+      "body": {
+        "Name": "Record then work out a study",
+        "Things": [
+          {
+            "Id": "{{new:3}}",
+            "Name": "Record then work out a study",
+            "Properties": {
+              "published": {
+                "typeInfo": "vos.Boolean",
+                "value": true
+              }
+            }
+          }
+        ],
+        "Relationships": []
       }
     }
   ]
