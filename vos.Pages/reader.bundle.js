@@ -2616,6 +2616,12 @@
     }
   };
 
+  // vos.Tendril/src/i18n/languages.ts
+  var BASE_LANGUAGE = "en";
+  function primarySubtag(tag) {
+    return tag.split("-")[0]?.toLowerCase() ?? "";
+  }
+
   // vos.Tendril/src/i18n/words.ts
   var TENDRIL_NAMESPACE = "tendril";
   var en = {
@@ -2636,14 +2642,9 @@
     nl: { stateCountMissing: "Het aantal dingen in ‘{{state}}’ kon niet worden gelezen.", showDecided: "Besliste tonen", cancel: "Annuleren", cannotRelate: "Deze pagina kan een rij niet verbinden via ‘{{predicate}}’.", rosterUnreadable: "De lijst om uit te kiezen kon niet worden gelezen.", cannotPress: "Deze pagina kan geen wijzigingen verzenden.", designFinding: DESIGN_FINDING_WORDS.nl },
     ar: { stateCountMissing: "تعذّرت قراءة عدد الأشياء في «{{state}}».", showDecided: "إظهار ما تقرّر", cancel: "إلغاء", cannotRelate: "لا تستطيع هذه الصفحة ربط صف عبر «{{predicate}}».", rosterUnreadable: "تعذّرت قراءة القائمة للاختيار منها.", cannotPress: "لا تستطيع هذه الصفحة إرسال تغييرات.", designFinding: DESIGN_FINDING_WORDS.ar }
   };
+  var TENDRIL_SENTENCE_OPTIONS = { fallbackLng: BASE_LANGUAGE, interpolation: { escapeValue: false } };
   function tendrilWord(key, values) {
-    return instance.t(key, { ...values, ns: TENDRIL_NAMESPACE });
-  }
-
-  // vos.Tendril/src/i18n/languages.ts
-  var BASE_LANGUAGE = "en";
-  function primarySubtag(tag) {
-    return tag.split("-")[0]?.toLowerCase() ?? "";
+    return instance.t(key, { ...values, ns: TENDRIL_NAMESPACE, ...TENDRIL_SENTENCE_OPTIONS });
   }
 
   // vos.Tendril/src/i18n/termWording.ts
@@ -3943,8 +3944,7 @@
       named: finding.named ?? "",
       ns: TENDRIL_NAMESPACE,
       lng: language,
-      fallbackLng: BASE_LANGUAGE,
-      interpolation: { escapeValue: false }
+      ...TENDRIL_SENTENCE_OPTIONS
     });
   }
   var UNBOUNDED_TEXT = 80;
