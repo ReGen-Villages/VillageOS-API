@@ -103,10 +103,30 @@ jobs:
     inputs:
       version: '22.x'
 
+  - script: npm ci
+    displayName: 'Install Tendril dependencies'
+    workingDirectory: vos.Tendril
+    condition: always()
+
+  # vos.Pages embeds the reader as one committed JavaScript file, so the solution builds without
+  # Node. This is what keeps that file from falling behind the reader it was built from.
+  - script: node vos.Pages/bundle/build.mjs --check
+    displayName: 'Check the embedded page reader is what the reader builds to'
+    condition: always()
+
+  - script: node --test vos.Pages/bundle/build.test.mjs vos.Pages/bundle/coverage-report.test.mjs
+    displayName: 'Test the page reader build and its line report'
+    condition: always()
+
+  # Nothing this pipeline builds from the solution is shipped, so the C# tests can run against a
+  # reader that counts its own lines.
+  - script: node vos.Pages/bundle/build.mjs --counting $(Agent.TempDirectory)/reader.counting.js
+    displayName: 'Build the page reader that counts its lines'
+
   - script: dotnet restore
     displayName: 'Restore NuGet Packages'
 
-  - script: dotnet build --configuration $(buildConfiguration) --no-restore
+  - script: dotnet build --configuration $(buildConfiguration) --no-restore -p:ReaderBundle=$(Agent.TempDirectory)/reader.counting.js
     displayName: 'Build Solution'
 
   # The solution rather than a wildcard over the test projects: a wildcard starts a separate test run
@@ -122,6 +142,12 @@ jobs:
       projects: 'VillageOS-API.sln'
       arguments: '--configuration $(buildConfiguration) --no-build -maxcpucount:4 --logger trx --results-directory $(testResultsDirectory) --collect:"XPlat Code Coverage" -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=cobertura'
       publishTestResults: false
+    env:
+      READER_COUNTS_FOLDER: $(Agent.TempDirectory)/reader-counts
+
+  - script: node vos.Pages/bundle/coverage-report.mjs $(Agent.TempDirectory)/reader-counts $(testResultsDirectory)/reader-host
+    displayName: 'Report the reader host lines the C# tests ran'
+    condition: succeededOrFailed()
 
   - task: PublishTestResults@2
     displayName: 'Publish Test Results'
@@ -312,17 +338,6 @@ jobs:
   # — had never gated a merge. Each step runs even when an earlier one failed, so one run reports
   # every problem rather than one per push. They sit ahead of the wiki publish, whose succeeded()
   # condition then stops a red GUI from being published.
-  - script: npm ci
-    displayName: 'Install Tendril dependencies'
-    workingDirectory: vos.Tendril
-    condition: always()
-
-  # vos.Pages embeds the reader as one committed JavaScript file, so the solution builds without
-  # Node. This is what keeps that file from falling behind the reader it was built from.
-  - script: node vos.Pages/bundle/build.mjs --check
-    displayName: 'Check the embedded page reader is what the reader builds to'
-    condition: always()
-
   - script: node vos.Tendril/node_modules/typescript/bin/tsc -p vos.Pages/bundle/tsconfig.json
     displayName: 'Type-check the page reader bundle entry'
     condition: always()

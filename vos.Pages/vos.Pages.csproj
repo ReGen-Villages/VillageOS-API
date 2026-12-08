@@ -18,8 +18,13 @@
     <ProjectReference Include="..\vos.StableIdentifiers\vos.StableIdentifiers.csproj" />
   </ItemGroup>
 
+  <!-- The pull request and develop builds embed a bundle that counts the reader host's lines instead. -->
+  <PropertyGroup>
+    <ReaderBundle Condition="'$(ReaderBundle)' == ''">reader.bundle.js</ReaderBundle>
+  </PropertyGroup>
+
   <ItemGroup>
-    <EmbeddedResource Include="reader.bundle.js" LogicalName="vos.Pages.reader.bundle.js" />
+    <EmbeddedResource Include="$(ReaderBundle)" LogicalName="vos.Pages.reader.bundle.js" />
   </ItemGroup>
 
 </Project>
