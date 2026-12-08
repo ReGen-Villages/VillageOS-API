@@ -10,6 +10,7 @@ Reference: docs/SERVICE_CONTRACT.md.
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import ssl
@@ -27,6 +28,7 @@ _ID_NAMESPACE = uuid.UUID("6f9b1e2c-4a7d-5b8e-9c0f-1d2e3a4b5c6d")
 # no tool sharing this client takes either credential as an argument.
 TOKEN_VARIABLE = "VOS_TOKEN"
 API_KEY_VARIABLE = "VOS_API_KEY"
+KEY_PREFIX_LENGTH = 17
 
 
 def stable_id(*parts) -> str:
@@ -80,20 +82,28 @@ class MyceliumClient:
     def token(self) -> str:
         """Return the bearer token, fetching one with the API key if only that was supplied.
 
-        The token is fetched with ``POST /api/auth/token``, the key in the **``X-API-Key`` header** (not
-        the body) and an optional ``?modelId=`` for a host holding several models; it answers
-        ``{ "token": <token> }``. An editor or admin token given directly is used as it is."""
+        The token is fetched with ``POST /oauth/token``: the key in the ``Basic`` header as the client of
+        the ``client_credentials`` grant, its first 17 characters as the identifier and the whole key as the
+        secret, and a ``model`` field for a host holding several models; it answers with ``access_token``.
+        An editor or admin token given directly is used as it is."""
         if self._token:
             return self._token
         if not self._api_key:
             raise RuntimeError(
                 f"no credentials: set {TOKEN_VARIABLE} to an editor/admin JWT, or "
                 f"{API_KEY_VARIABLE} to an API key a token can be minted from")
-        path = "/api/auth/token"
+        form = {"grant_type": "client_credentials"}
         if self._model_id:
-            path += "?" + urlencode({"modelId": self._model_id})
-        self._token = self._json("POST", path, None,
-                                 headers={"X-API-Key": self._api_key}).get("token", "")
+            form["model"] = self._model_id
+        credentials = f"{self._api_key[:KEY_PREFIX_LENGTH]}:{self._api_key}".encode()
+        req = urllib.request.Request(self.url + "/oauth/token", data=urlencode(form).encode(), method="POST")
+        req.add_header("Content-Type", "application/x-www-form-urlencoded")
+        req.add_header("Authorization", "Basic " + base64.b64encode(credentials).decode())
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout, context=self._ssl) as resp:
+                self._token = json.loads(resp.read().decode()).get("access_token", "")
+        except urllib.error.HTTPError as e:
+            raise RuntimeError(f"POST /oauth/token -> {e.code} {e.read().decode()[:200]}")
         return self._token
 
     def _json(self, method, path, body=None, headers=None, address=None, _retry=True):
@@ -102,8 +112,7 @@ class MyceliumClient:
         data = json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(url, data=data, method=method)
         req.add_header("Content-Type", "application/json")
-        authed = own and not path.startswith("/api/auth/token")
-        if authed:
+        if own:
             req.add_header("Authorization", "Bearer " + self.token())
         for name, value in (headers or {}).items():
             req.add_header(name, value)
@@ -114,7 +123,7 @@ class MyceliumClient:
         except urllib.error.HTTPError as e:
             # A kept token expires during a long run, so a new one is fetched with the API key and the call
             # tried once more, rather than the run stopping with 401 at its first write after expiry.
-            if e.code == 401 and authed and self._api_key and _retry:
+            if e.code == 401 and own and self._api_key and _retry:
                 self._token = None
                 return self._json(method, path, body, headers, address, _retry=False)
             raise RuntimeError(f"{method} {path} -> {e.code} {e.read().decode()[:200]}")
