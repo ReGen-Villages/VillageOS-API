@@ -532,7 +532,7 @@ describe('useSse', () => {
       const covered = await addToSubscription({ typeIds: ['k1'] });
 
       expect(requests()).toEqual([{ address: '/api/subscriptions/s1/objects', method: 'POST', body: { typeIds: ['k1'] } }]);
-      expect(covered!.things).toEqual([{ Id: 'k1', Name: 'Strategy', Properties: { rank: 2 }, States: ['current'] }]);
+      expect(covered!.things).toEqual([{ Id: 'k1', Name: 'Strategy', Properties: { rank: 2 }, PropertyTypes: { rank: 'vos.Int32' }, States: ['current'] }]);
       expect(covered!.relationships).toHaveLength(1);
       expect(covered!.thingStates).toEqual(new Map([['k1', ['current']]]));
       unmount();

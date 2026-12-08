@@ -38,6 +38,8 @@ export interface VosThing {
    *  keeps only what a value *is*; this is what the model says about how it came to be one, and it is
    *  the only record of that a client holds. */
   PropertyWriteKinds?: Record<string, DeclaredWriteKind>;
+  /** The platform type each property arrives with, such as `vos.String`, keyed the way `Properties` is. */
+  PropertyTypes?: Record<string, string>;
   /** Stored per-instance overrides of inherited names, keyed by source (the wire field
    *  `InheritedOverrides`). Override-only — NOT the full inherited view; for that read the
    *  server-resolved effective properties (GET /api/things/{id}/properties). */
@@ -76,6 +78,7 @@ export interface InheritedPropertySet {
   /** As on {@link VosThing} — a value stored under an inherited name keeps the write kind the
    *  declaration gave it. */
   PropertyWriteKinds?: Record<string, DeclaredWriteKind>;
+  PropertyTypes?: Record<string, string>;
   Inherited?: Record<string, InheritedPropertySet>;
 }
 
@@ -91,6 +94,7 @@ export interface VosRelationship {
   Properties: Record<string, unknown>;
   /** As on {@link VosThing}. */
   PropertyWriteKinds?: Record<string, DeclaredWriteKind>;
+  PropertyTypes?: Record<string, string>;
 }
 
 export interface ModelSummary {

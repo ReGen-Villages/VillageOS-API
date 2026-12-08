@@ -1,7 +1,7 @@
 import { thingsOfArchetype, type ModelIndex } from '../api/dashboardApi';
 import type { InheritedRangeSetDto, ThingRangesResponse } from '../types/vos';
 import { effectiveProperties } from '../utils/propertyMapper';
-import type { PropertyCandidate } from './designFindings';
+import { NUMBER_TYPES, type PropertyCandidate } from './designFindings';
 
 /** What the platform and the map keep on a Thing and no table has a column for. */
 const NOT_OFFERED = new Set(['name_prefix', 'geometry', 'footprint', '__geometry_envelope']);
@@ -34,11 +34,13 @@ export function propertiesOf(kind: string, modelIndex: ModelIndex): PropertyCand
       if (!isOffered(name) || seen.has(name)) continue;
       seen.add(name);
       const value = name in exampleValues ? exampleValues[name] : declared;
+      const declaredType = declaring.PropertyTypes?.[name];
       offered.push({
         name,
         declaredBy: declaring.Name,
         example: value,
-        numeric: typeof value === 'number' || typeof declared === 'number',
+        numeric: declaredType !== undefined ? NUMBER_TYPES.has(declaredType) : typeof value === 'number' || typeof declared === 'number',
+        ...(declaredType !== undefined && { declaredType }),
       });
     }
     for (const parentId of modelIndex.isParents.get(declaring.Id) ?? []) {

@@ -21,7 +21,7 @@ export const DESIGN_FINDING_CODES = [
   'pageWithoutAnIcon',
   'iconAlreadyTaken',
   'nameCarriesDashboard',
-  'comparedPropertyIsText',
+  'comparedPropertyIsNotANumber',
   'columnOnAnUnboundedValue',
   'stateBindingWithoutScope',
   'widgetBoundToNothing',
@@ -58,6 +58,20 @@ export interface PropertyCandidate {
   /** A value read off one instance, so a reader can tell `capacity` on one kind from another. */
   example: unknown;
   numeric: boolean;
+  declaredType?: string;
+}
+
+export const NUMBER_TYPES: ReadonlySet<string> = new Set([
+  'vos.Integer', 'vos.LongInteger', 'vos.Double', 'vos.Float', 'vos.Decimal', 'vos.DerivedDecimal', 'vos.DerivedInteger', 'vos.DecimalExpression',
+]);
+
+/** A ranking turns a yes into 1 and a no into 0, so it compares a yes or no as it compares a number. */
+const RANKED_AS_A_NUMBER: ReadonlySet<string> = new Set([...NUMBER_TYPES, 'vos.Boolean']);
+
+function comparesAsANumber(property: PropertyCandidate): boolean {
+  return property.declaredType !== undefined
+    ? RANKED_AS_A_NUMBER.has(property.declaredType)
+    : property.numeric || typeof property.example !== 'string';
 }
 
 export interface DesignCheckContext {
@@ -230,7 +244,7 @@ function checkLeaderboard(widget: Extract<Widget, { type: 'leaderboard' }>, cont
   const compared = context.propertiesOf(context.compareKind);
   for (const key of widget.entities.properties) {
     const property = compared?.find((candidate) => candidate.name === key);
-    if (property && !property.numeric && typeof property.example === 'string') refuse('comparedPropertyIsText', where, key);
+    if (property && !comparesAsANumber(property)) refuse('comparedPropertyIsNotANumber', where, key);
   }
 }
 
