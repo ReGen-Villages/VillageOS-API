@@ -33,11 +33,15 @@ public partial class MyceliumClient
     private readonly HttpMessageHandler _transportWithNoTimeLimit;
     private readonly string _programName;
     private readonly Guid? _modelId;
+    private readonly Func<string>? _personsAccessToken;
+    private readonly SemaphoreSlim _asking = new(1, 1);
     private HeldToken? _held;
 
     private sealed record HeldToken(string Value, DateTime Expiry);
 
     private const int KeyPrefixLength = 17;
+    private const string TokenExchangeGrant = "urn:ietf:params:oauth:grant-type:token-exchange";
+    private const string AccessTokenType = "urn:ietf:params:oauth:token-type:access_token";
     private static readonly TimeSpan ReplacementLeadTime = TimeSpan.FromMinutes(1);
 
     public MyceliumClient(string myceliumUrl) : this(myceliumUrl, null) { }
@@ -73,16 +77,17 @@ public partial class MyceliumClient
     public MyceliumClient(
         string myceliumUrl, string? apiKey, HttpMessageHandler transport, Func<DateTime>? clock = null,
         HttpMessageHandler? transportWithNoTimeLimit = null, string programName = ProgramName)
-        : this(myceliumUrl, apiKey, transport, clock, transportWithNoTimeLimit, programName, modelId: null)
+        : this(myceliumUrl, apiKey, transport, clock, transportWithNoTimeLimit, programName, modelId: null, personsAccessToken: null)
     {
     }
 
     private MyceliumClient(
         string myceliumUrl, string? apiKey, HttpMessageHandler transport, Func<DateTime>? clock,
-        HttpMessageHandler? transportWithNoTimeLimit, string programName, Guid? modelId)
+        HttpMessageHandler? transportWithNoTimeLimit, string programName, Guid? modelId, Func<string>? personsAccessToken)
     {
         _myceliumUrl = myceliumUrl.TrimEnd('/');
         _apiKey = apiKey;
+        _personsAccessToken = personsAccessToken;
         _clock = clock ?? (() => DateTime.UtcNow);
         _transport = transport;
         _transportWithNoTimeLimit = transportWithNoTimeLimit ?? transport;
@@ -95,12 +100,13 @@ public partial class MyceliumClient
 
     // Each model's client holds a token of its own, so a call for one model never carries another's.
     public virtual MyceliumClient ForModel(Guid modelId) =>
-        new(_myceliumUrl, _apiKey, _transport, _clock, _transportWithNoTimeLimit, _programName, modelId);
+        new(_myceliumUrl, _apiKey, _transport, _clock, _transportWithNoTimeLimit, _programName, modelId, _personsAccessToken);
 
+    // Asked for at each exchange, so an access token the chat application has since refreshed is the one sent.
     public static MyceliumClient ForPerson(
         string myceliumUrl, string exchangeKey, Func<string> personsAccessToken, HttpMessageHandler transport,
         Func<DateTime>? clock = null, string programName = ProgramName) =>
-        new(myceliumUrl, exchangeKey, transport, clock, programName: programName);
+        new(myceliumUrl, exchangeKey, transport, clock, transport, programName, modelId: null, personsAccessToken);
 
     private HttpClient Over(HttpMessageHandler transport, TimeSpan timeout)
     {
@@ -130,13 +136,31 @@ public partial class MyceliumClient
             return held.Value;
         }
 
+        await _asking.WaitAsync();
+        try
+        {
+            return _held is { } heldMeanwhile && _clock() < heldMeanwhile.Expiry
+                ? heldMeanwhile.Value
+                : await AskForATokenAsync();
+        }
+        finally
+        {
+            _asking.Release();
+        }
+    }
+
+    private async Task<string> AskForATokenAsync()
+    {
         if (string.IsNullOrWhiteSpace(_apiKey))
         {
             throw new KeyRefusedException(
                 "No API key configured. Set the VOS_API_KEY environment variable before starting this program.");
         }
 
-        List<KeyValuePair<string, string>> fields = [new("grant_type", "client_credentials")];
+        List<KeyValuePair<string, string>> fields = _personsAccessToken is { } personsAccessToken
+            ? [new("grant_type", TokenExchangeGrant), new("subject_token", personsAccessToken()),
+                new("subject_token_type", AccessTokenType)]
+            : [new("grant_type", "client_credentials")];
         if (_modelId is { } model) fields.Add(new("model", model.ToString()));
         var request = new HttpRequestMessage(HttpMethod.Post, $"{_myceliumUrl}/oauth/token")
         {
@@ -149,7 +173,8 @@ public partial class MyceliumClient
         if (!response.IsSuccessStatusCode)
         {
             var body = await response.Content.ReadAsStringAsync();
-            var message = $"API key authentication failed ({response.StatusCode}): {DescriptionIn(body) ?? body}";
+            var asked = _personsAccessToken is null ? "API key authentication" : "The exchange of a person's token";
+            var message = $"{asked} failed ({response.StatusCode}): {DescriptionIn(body) ?? body}";
             throw ModelsListedIn(response, body) is { } models
                 ? new ModelNotNamedException(message, models)
                 : new KeyRefusedException(message);
