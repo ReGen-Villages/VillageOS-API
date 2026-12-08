@@ -2,7 +2,9 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import type { Binding, BindingResult, MonthStripWidget, ResolveContext } from '@tendril-ui/tendril';
 
+import i18n from '../../../i18n';
 import { values } from '../../../testBindingValues';
+import { monthNames } from './historySeries';
 
 vi.mock('@tendril-ui/tendril', async (importOriginal) =>
   (await import('../../../testBindingValues')).withAnsweredBindings(importOriginal));
@@ -143,6 +145,15 @@ describe('the month strip', () => {
     const { container } = draw({ ...temperature, monthWords: { rows: words, orderKey: 'order', wordingKey: 'wording' } });
 
     expect([...container.querySelectorAll('table tbody th')].map((cell) => cell.textContent)).toContain('Month 7');
+  });
+
+  it('writes the short month name under each bar, as every monthly chart does, and reads out the model\'s own words', () => {
+    const words = rows('MonthOfTheYear', HIGHS.map((_, month) => ({ order: month + 1, wording: JSON.stringify({ en: `Month ${month + 1}` }) })));
+    const { container } = draw({ ...temperature, monthWords: { rows: words, orderKey: 'order', wordingKey: 'wording' } });
+    const july = container.querySelector('g[data-month="7"]')!;
+
+    expect(july.querySelector(':scope > text')).toHaveTextContent(monthNames(i18n.language)[6]);
+    expect(july.getAttribute('aria-label')).toMatch(/^Month 7: /);
   });
 
   it('carries a table twin of every month with its value and its low, and a legend of its classes', () => {
