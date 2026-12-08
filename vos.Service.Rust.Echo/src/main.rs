@@ -25,7 +25,6 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use jsonwebtoken::{decode, Algorithm, DecodingKey, Validation};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -228,6 +227,8 @@ const NO_CREDENTIAL: &str = "neither ApiKey nor Token is set";
 /// that expires on the way.
 const REPLACEMENT_LEAD_SECONDS: u64 = 30;
 
+const KEY_PREFIX_LENGTH: usize = 17;
+
 /// A client for calls to Mycelium, which carry the key or a token. It checks the platform's
 /// certificate against what this machine trusts, so a Mycelium on the same machine presenting the
 /// development certificate is reached once that certificate is trusted, and anything else presenting
@@ -265,9 +266,12 @@ async fn token_at(cfg: &Config, http: &reqwest::Client, now_seconds: u64) -> Res
         return Ok(held.token.clone());
     }
 
+    let client_identifier = &api_key[..api_key.len().min(KEY_PREFIX_LENGTH)];
     let resp = http
-        .post(format!("{}/api/auth/token", cfg.mycelium_url))
-        .header("X-API-Key", api_key)
+        .post(format!("{}/oauth/token", cfg.mycelium_url))
+        .basic_auth(client_identifier, Some(api_key))
+        .header(reqwest::header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .body("grant_type=client_credentials")
         .send()
         .await
         .map_err(reason_of)?;
@@ -275,25 +279,16 @@ async fn token_at(cfg: &Config, http: &reqwest::Client, now_seconds: u64) -> Res
         return Err(format!("mycelium refused to exchange the API key ({})", resp.status().as_u16()));
     }
     let body: Value = resp.json().await.map_err(|e| e.to_string())?;
-    let token = body.get("token").and_then(Value::as_str).unwrap_or_default().to_string();
-    let expires_at_seconds = expiry_of(&token)?;
-    *held = Some(HeldToken { token: token.clone(), expires_at_seconds });
-    Ok(token)
-}
-
-/// The token is Mycelium's own answer over the connection the key was sent on, so its expiry is
-/// read without checking the signature.
-fn expiry_of(token: &str) -> Result<u64, String> {
-    let claims: Value = token
-        .split('.')
-        .nth(1)
-        .and_then(|payload| URL_SAFE_NO_PAD.decode(payload).ok())
-        .and_then(|payload| serde_json::from_slice(&payload).ok())
-        .ok_or("mycelium answered the API key with something that is not a token")?;
-    claims
-        .get("exp")
+    let token = body.get("access_token").and_then(Value::as_str).unwrap_or_default().to_string();
+    if token.is_empty() {
+        return Err("mycelium answered the API key with no token".to_string());
+    }
+    let lifetime_seconds = body
+        .get("expires_in")
         .and_then(Value::as_u64)
-        .ok_or_else(|| "the token mycelium exchanged the API key for states no expiry, so it cannot be held".to_string())
+        .ok_or("mycelium answered the API key with a token that states no lifetime, so it cannot be held")?;
+    *held = Some(HeldToken { token: token.clone(), expires_at_seconds: now_seconds + lifetime_seconds });
+    Ok(token)
 }
 
 /// Registers with Mycelium and says what happened. A call carrying no credential is always
