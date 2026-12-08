@@ -1,6 +1,6 @@
 """The generic simulator: saving and reading actions, the BalanceLedger's one writer per balance,
 resumable checkpoints, and a run against a stand-in Mycelium that raises an error whenever a balance
-would go below zero. The timelines here name no domain: they are plain Things and bins.
+would go below zero. The timelines here are plain Things and a reservoir.
 """
 import base64
 import contextlib
@@ -38,8 +38,8 @@ class FakeMycelium:
                 raise RuntimeError("POST /api/things -> 409 duplicate id")
             properties = properties or {}
             self.things[thing_id] = properties
-            if "contained_units" in properties:
-                self.balances[thing_id] = _unwrap(properties["contained_units"])
+            if "storedM3" in properties:
+                self.balances[thing_id] = _unwrap(properties["storedM3"])
             self.order.append(("thing", thing_id))
 
     def create_relationship(self, subject_id, predicate_id, target_id):
@@ -53,15 +53,15 @@ class FakeMycelium:
 
     def apply_fragment(self, things, relationships, name="simulator fragment"):
         """Record the fragment and apply it as the server appears to the client: add or update each
-        Thing (storing its typed Properties, and a contained_units balance as create_typed_thing does)
+        Thing (storing its typed Properties, and a storedM3 balance as create_typed_thing does)
         and each relationship, so posting it again changes nothing."""
         with self._lock:
             self.fragments.append({"name": name, "things": things, "relationships": relationships})
             for t in things:
                 properties = t.get("Properties", {})
                 self.things[t["Id"]] = properties
-                if "contained_units" in properties:
-                    self.balances[t["Id"]] = _unwrap(properties["contained_units"])
+                if "storedM3" in properties:
+                    self.balances[t["Id"]] = _unwrap(properties["storedM3"])
                 self.order.append(("thing", t["Id"]))
             for r in relationships:
                 self.rels.append((r["Subject"], r["Predicate"], r["Target"]))
@@ -97,8 +97,8 @@ class FakeMycelium:
             for t in document["Things"]:
                 properties = t.get("Properties", {})
                 self.things[t["Id"]] = properties
-                if "contained_units" in properties:
-                    self.balances[t["Id"]] = _unwrap(properties["contained_units"])
+                if "storedM3" in properties:
+                    self.balances[t["Id"]] = _unwrap(properties["storedM3"])
             for r in document["Relationships"]:
                 self.rels.append((r["Subject"], r["Predicate"], r["Target"]))
 
@@ -118,11 +118,11 @@ class FakeMycelium:
 
 
 def _timeline():
-    """A tiny generic timeline: a stocked bin, then paced widgets that draw it down past empty."""
+    """A tiny generic timeline: a filled reservoir, then paced widgets that draw it down past empty."""
     acts = [
         S.Action(0, 0, "setup", "create_thing",
-                 {"name": "BIN", "thing_id": "bin", "properties": {"contained_units": 10}}, "BIN"),
-        S.Action(0, 1, "setup", "ledger_set", {"thing_id": "bin", "amount": 10}, "BIN"),
+                 {"name": "Reservoir-A", "thing_id": "reservoir", "properties": {"storedM3": 10}}, "Reservoir-A"),
+        S.Action(0, 1, "setup", "ledger_set", {"thing_id": "reservoir", "amount": 10}, "Reservoir-A"),
     ]
     seq = 2
     for i in range(6):                              # 6 widgets x 2 units = 12 requested > 10 available
@@ -130,10 +130,10 @@ def _timeline():
                     {"name": f"W{i}", "thing_id": f"w{i}", "properties": {"n": i}}, f"W{i}"))
         seq += 1
         acts.append(S.Action(float(i), seq, "worker", "create_rel",
-                    {"subject_id": f"w{i}", "predicate_id": "has", "target_id": "bin"}, f"W{i}|has|bin"))
+                    {"subject_id": f"w{i}", "predicate_id": "has", "target_id": "reservoir"}, f"W{i}|has|reservoir"))
         seq += 1
         acts.append(S.Action(float(i), seq, "worker", "decrement",
-                    {"thing_id": "bin", "prop": "contained_units", "amount": 2}, f"draw{i}"))
+                    {"thing_id": "reservoir", "prop": "storedM3", "amount": 2}, f"draw{i}"))
         seq += 1
     return acts
 
@@ -388,13 +388,13 @@ class ActionSerialization(unittest.TestCase):
 class BalanceLedgerNeverOversells(unittest.TestCase):
     def test_concurrent_consumers_short_and_never_go_negative(self):
         client = FakeMycelium()
-        client.balances["bin"] = 100
+        client.balances["reservoir"] = 100
         ledger = S.BalanceLedger(client)
-        ledger.set("bin", 100)
+        ledger.set("reservoir", 100)
         taken, lock = [], threading.Lock()
 
         def consume():
-            got = ledger.consume("bin", "contained_units", 3)   # 50 x 3 = 150 requested
+            got = ledger.consume("reservoir", "storedM3", 3)   # 50 x 3 = 150 requested
             with lock:
                 taken.append(got)
 
@@ -404,8 +404,8 @@ class BalanceLedgerNeverOversells(unittest.TestCase):
         for t in threads:
             t.join()
         self.assertEqual(sum(taken), 100)
-        self.assertEqual(client.balances["bin"], 0)
-        self.assertEqual(ledger.balance("bin"), 0)
+        self.assertEqual(client.balances["reservoir"], 0)
+        self.assertEqual(ledger.balance("reservoir"), 0)
 
 
 class CheckpointResumes(unittest.TestCase):
@@ -445,7 +445,7 @@ class ReplayAgainstFakeMycelium(unittest.TestCase):
     def test_no_decrement_ever_oversold(self):
         for balance in self.client.balances.values():
             self.assertGreaterEqual(balance, 0)
-        self.assertEqual(self.client.balances["bin"], 0)    # 10 stocked, 12 requested → floored at 0
+        self.assertEqual(self.client.balances["reservoir"], 0)    # 10 held, 12 requested → floored at 0
 
     def test_relationship_subjects_are_created_before_referenced(self):
         first_created = {}
@@ -459,7 +459,7 @@ class ReplayAgainstFakeMycelium(unittest.TestCase):
     def test_seed_first_bulk_loads_setup(self):
         client = FakeMycelium()
         S.Simulator(client, **_fast(seed_first=True)).run(_timeline())
-        self.assertIn("bin", client.things)                 # standing world loaded via load_model
+        self.assertIn("reservoir", client.things)                 # standing world loaded via load_model
         for balance in client.balances.values():
             self.assertGreaterEqual(balance, 0)
 
@@ -614,22 +614,22 @@ class SetupCarriesWhatTheBatchCannotHold(unittest.TestCase):
         client = FakeMycelium()
         S.Simulator(client, **_fast()).run([
             S.Action(0, 0, "setup", "create_thing",
-                     {"name": "BIN", "thing_id": "bin", "properties": {"contained_units": 10}}, "BIN"),
-            S.Action(0, 1, "setup", "ledger_set", {"thing_id": "bin", "amount": 10}, "BIN"),
-            S.Action(0, 2, "setup", "set_fact", {"thing_id": "bin", "prop": "code", "value": "x"}, "code"),
+                     {"name": "Reservoir-A", "thing_id": "reservoir", "properties": {"storedM3": 10}}, "Reservoir-A"),
+            S.Action(0, 1, "setup", "ledger_set", {"thing_id": "reservoir", "amount": 10}, "Reservoir-A"),
+            S.Action(0, 2, "setup", "set_fact", {"thing_id": "reservoir", "prop": "code", "value": "x"}, "code"),
             S.Action(0, 3, "setup", "set_observation",
-                     {"thing_id": "bin", "prop": "temp", "value": 4,
+                     {"thing_id": "reservoir", "prop": "temp", "value": 4,
                       "observed_at": "2026-01-01T00:00:00Z"}, "temp"),
             S.Action(0, 4, "setup", "increment",
-                     {"thing_id": "bin", "prop": "contained_units", "amount": 5}, "in"),
+                     {"thing_id": "reservoir", "prop": "storedM3", "amount": 5}, "in"),
             S.Action(0, 5, "setup", "decrement",
-                     {"thing_id": "bin", "prop": "contained_units", "amount": 3}, "out"),
+                     {"thing_id": "reservoir", "prop": "storedM3", "amount": 3}, "out"),
             S.Action(0, 6, "setup", "delete_thing", {"thing_id": "retired"}, "retired"),
         ])
-        self.assertEqual(client.facts, [("bin", "code", "x")])
-        self.assertEqual(client.observations, [("bin", "temp", 4, "2026-01-01T00:00:00Z")])
+        self.assertEqual(client.facts, [("reservoir", "code", "x")])
+        self.assertEqual(client.observations, [("reservoir", "temp", 4, "2026-01-01T00:00:00Z")])
         self.assertEqual(client.deleted, ["retired"])
-        self.assertEqual(client.balances["bin"], 12)     # 10 stocked, +5, -3 — and the batch ran first
+        self.assertEqual(client.balances["reservoir"], 12)     # 10 held, +5, -3 — and the batch ran first
 
     def test_a_carried_action_is_ordered_after_the_batch_that_creates_its_target(self):
         sim = S.Simulator(FakeMycelium(), **_fast())
@@ -645,15 +645,15 @@ class SetupCarriesWhatTheBatchCannotHold(unittest.TestCase):
         client = FakeMycelium()
         S.Simulator(client, **_fast(seed_first=True)).run([
             S.Action(0, 0, "setup", "create_thing", {"name": "A", "thing_id": "A"}, "A"),
-            S.Action(0, 1, "setup", "create_thing", {"name": "BIN", "thing_id": "bin"}, "BIN"),
+            S.Action(0, 1, "setup", "create_thing", {"name": "Reservoir-A", "thing_id": "reservoir"}, "Reservoir-A"),
             S.Action(0, 2, "setup", "create_rel",
-                     {"subject_id": "bin", "predicate_id": "GUID-is", "predicate": "is",
-                      "target_id": "A"}, "bin|is|A"),
-            S.Action(0, 3, "setup", "set_fact", {"thing_id": "bin", "prop": "code", "value": "x"}, "code"),
+                     {"subject_id": "reservoir", "predicate_id": "GUID-is", "predicate": "is",
+                      "target_id": "A"}, "reservoir|is|A"),
+            S.Action(0, 3, "setup", "set_fact", {"thing_id": "reservoir", "prop": "code", "value": "x"}, "code"),
         ])
-        self.assertIn("bin", client.things)
-        self.assertIn(("bin", "GUID-is", "A"), client.rels)   # the document still carries both kinds
-        self.assertEqual(client.facts, [("bin", "code", "x")])
+        self.assertIn("reservoir", client.things)
+        self.assertIn(("reservoir", "GUID-is", "A"), client.rels)   # the document still carries both kinds
+        self.assertEqual(client.facts, [("reservoir", "code", "x")])
 
     def test_a_seed_document_refuses_an_op_it_cannot_carry(self):
         with self.assertRaises(ValueError):

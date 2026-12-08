@@ -117,7 +117,7 @@ class BalanceLedger:
         self._locks = collections.defaultdict(threading.Lock)
 
     def set(self, thing_id, amount):
-        """Record a starting balance without a write, for a world set up already stocked, so the first
+        """Record a starting balance without a write, for a world set up already filled, so the first
         consume is judged against the right quantity."""
         with self._locks[thing_id]:
             self._balance[thing_id] = amount
