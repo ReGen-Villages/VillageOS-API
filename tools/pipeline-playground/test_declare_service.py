@@ -361,7 +361,9 @@ class SeedAlreadyDeclaringTheServiceTests(unittest.TestCase):
         self.assertEqual(found, {declared["connection"]: "v-connection"})
         [service] = things_named(seed, "Raster reader service")
         self.assertEqual([r["Target"] for r in rels_of(seed, "v-connection", "has")], ["v-note", service["Id"]])
-        self.assertEqual(len(rels_of(seed, service["Id"], "has")), 4)
+        [error_port] = bound_in_seed(seed, "errorPort")
+        manifest_ports = {found.get(kit_id, kit_id) for kit_id in declared["ports"].values()}
+        self.assertEqual({r["Target"] for r in rels_of(seed, service["Id"], "has")}, manifest_ports | {error_port})
         self.assertIn("added service 'Raster reader service'", D.describe(seed, kit, declared, found))
 
     def test_a_seed_holding_nothing_of_the_service_is_reported_as_all_added(self):
@@ -439,7 +441,7 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual(run.returncode, 2)
         self.assertIn("--port and --program", run.stderr)
 
-    def test_two_namespaces_declare_the_service_under_disjoint_ids_but_the_role_things(self):
+    def test_two_namespaces_declare_the_service_under_disjoint_ids_but_the_role_things_and_the_site_template_things(self):
         parsed = D.parse_manifest(RASTER_MANIFEST)
         G.set_namespace("Alpha")
         try:
@@ -448,7 +450,8 @@ class CommandLineTests(unittest.TestCase):
             beta, _ = D.build(parsed, "raster", "Raster reader", 5110, "/srv/raster/app.py")
         finally:
             G.set_namespace(None)
-        self.assertEqual(set(alpha.things) & set(beta.things), alpha.role_things | {G.ROLE_ARCHETYPE})
+        self.assertEqual(set(alpha.things) & set(beta.things),
+                         alpha.role_things | alpha.site_template_things | {G.ROLE_ARCHETYPE})
 
 
 if __name__ == "__main__":
