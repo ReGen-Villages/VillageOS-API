@@ -1,5 +1,6 @@
 import i18next from 'i18next';
 import { DESIGN_FINDING_WORDS } from './designFindingWords';
+import { BASE_LANGUAGE } from './languages';
 
 export const TENDRIL_NAMESPACE = 'tendril';
 
@@ -26,6 +27,9 @@ export const TENDRIL_WORDS: Readonly<Record<string, TendrilWords>> = {
   ar: { stateCountMissing: 'تعذّرت قراءة عدد الأشياء في «{{state}}».', showDecided: 'إظهار ما تقرّر', cancel: 'إلغاء', cannotRelate: 'لا تستطيع هذه الصفحة ربط صف عبر «{{predicate}}».', rosterUnreadable: 'تعذّرت قراءة القائمة للاختيار منها.', cannotPress: 'لا تستطيع هذه الصفحة إرسال تغييرات.', designFinding: DESIGN_FINDING_WORDS.ar },
 };
 
+/** Set on every sentence because a host's own i18next may escape values for a web page or name no fallback language. */
+export const TENDRIL_SENTENCE_OPTIONS = { fallbackLng: BASE_LANGUAGE, interpolation: { escapeValue: false } };
+
 export function tendrilWord(key: Exclude<keyof TendrilWords, 'designFinding'>, values?: Record<string, unknown>): string {
-  return i18next.t(key, { ...values, ns: TENDRIL_NAMESPACE });
+  return i18next.t(key, { ...values, ns: TENDRIL_NAMESPACE, ...TENDRIL_SENTENCE_OPTIONS });
 }
