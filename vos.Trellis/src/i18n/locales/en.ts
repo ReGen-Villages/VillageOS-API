@@ -361,6 +361,7 @@ export const en = {
   widgets: {
     chooseOneEntity: "Shown for one choice of “{{label}}” at a time: choose one above.",
     monthStrip: { span: "{{first}} to {{last}}", low: 'Low', note: 'Note' },
+    bulletin: { page: 'Page {{page}} of {{total}}', previous: 'Previous page', next: 'Next page' },
     funnel: {
       rows: "rows",
       stage: "Stage",

@@ -396,6 +396,7 @@ export const ar: WithArabicPluralForms<Resources> = {
   widgets: {
     chooseOneEntity: "يُعرض لخيار واحد من «{{label}}» في كل مرة: اختر واحدًا في الأعلى.",
     monthStrip: { span: "من {{first}} إلى {{last}}", low: 'الأدنى', note: 'ملاحظة' },
+    bulletin: { page: 'الصفحة {{page}} من {{total}}', previous: 'الصفحة السابقة', next: 'الصفحة التالية' },
     funnel: {
       rows: "الصفوف",
       stage: "المرحلة",
