@@ -20,6 +20,8 @@ export interface StateNarrowing {
   /** The predicate the containment is written with; the caller names it, so nothing here carries a
    *  vocabulary of its own. */
   withinPredicate?: string;
+  /** Only this Thing, by its identifier, so asking whether one row is in the list does not read every holder. */
+  thing?: string;
   /** The kinds Things `is` hold states too, and are left out unless this asks for them. */
   includeArchetypes?: boolean;
   /** The most Things to answer with, taken in name order. */
@@ -50,6 +52,7 @@ export function thingsInStatePath(stateName: string, narrowing?: StateNarrowing)
     ask('within', narrowing.within);
     ask('withinPredicate', narrowing.withinPredicate);
   }
+  if (narrowing.thing) ask('thing', narrowing.thing);
   if (narrowing.includeArchetypes) ask('includeArchetypes', 'true');
   if (narrowing.limit !== undefined) ask('limit', String(narrowing.limit));
   if (narrowing.properties?.length) ask('properties', narrowing.properties.join(','));

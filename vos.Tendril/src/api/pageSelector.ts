@@ -107,6 +107,8 @@ const UNBOUNDED_DEPTH = 2147483647;
  *  Shape only, whichever way an id was minted: the platform decides that, not this. */
 const IDENTIFIER = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+export const hasTheShapeOfAnIdentifier = (reference: string): boolean => IDENTIFIER.test(reference);
+
 /** A rule naming its predicate by word, which this page always does, so the words can be asked for alongside. */
 type NamedTraverseRule = TraverseRule & { predicate: string };
 
@@ -374,8 +376,8 @@ function namedThings(specification: DashboardSpecification): { ids: string[]; na
     if (thing && thing !== SCOPE_REFERENCE) referenced.add(thing);
   }
   return {
-    ids: [...referenced].filter((reference) => IDENTIFIER.test(reference)),
-    names: [...referenced].filter((reference) => !IDENTIFIER.test(reference)),
+    ids: [...referenced].filter(hasTheShapeOfAnIdentifier),
+    names: [...referenced].filter((reference) => !hasTheShapeOfAnIdentifier(reference)),
   };
 }
 

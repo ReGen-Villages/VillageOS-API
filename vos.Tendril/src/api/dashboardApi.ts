@@ -1077,11 +1077,13 @@ async function resolveStateCount(binding: Extract<Binding, { kind: 'stateCount' 
   return response.Count;
 }
 
-async function resolveStateList(binding: Extract<Binding, { kind: 'stateList' }>, context: ResolveContext) {
+/** A state list's rows; given a Thing, only that Thing's row, or none where the list does not hold it. */
+export async function resolveStateList(binding: Extract<Binding, { kind: 'stateList' }>, context: ResolveContext, thingId?: string) {
   const container = containerFor(binding.scope, context);
   const members = container ? null : scopeMemberIds(binding.scope, context);
   const response = await context.reads.thingsInState(binding.state, {
     type: binding.archetype,
+    thing: thingId,
     // A Thing in a later stage still holds every earlier stage's state, so excluding the next stage's state keeps only the Things that reached this stage and no further.
     notIn: binding.excludeState ? [binding.excludeState] : undefined,
     // A cap the server applied would keep its first rows before the scope is narrowed here, so the cap is applied after narrowing.

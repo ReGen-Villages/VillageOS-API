@@ -27,6 +27,7 @@ import {
   findRange,
   formRequest,
   formatNumberIn,
+  hasTheShapeOfAnIdentifier,
   inputsOf,
   kindHoldsProperty,
   nameOf,
@@ -37,6 +38,7 @@ import {
   propertiesOf,
   readWidget,
   resolveBinding,
+  resolveStateList,
   resolvedWriteKind,
   rostersForRow,
   routeFor,
@@ -55,6 +57,7 @@ import {
   workingRuns,
   type ActionWidget,
   type AskedValue,
+  type Binding,
   type DashboardDescriptor,
   type DashboardSpecification,
   type DesignCheckContext,
@@ -182,14 +185,23 @@ function rowsMatching(widget: ActionWidget, rows: Row[], asked: string): Row[] {
   return byId.length === 1 ? byId : rows.filter((row) => nameOf(widget, row) === asked);
 }
 
-async function rowOf(widget: ActionWidget, rows: Row[], asked: string, context: ResolveContext): Promise<Row> {
+type StateListBinding = Extract<Binding, { kind: 'stateList' }>;
+
+/** A capped list holds a row only while it is among the first by name, so only a list with no cap is asked about one row. */
+const readsOneRow = (binding: Binding): binding is StateListBinding => binding.kind === 'stateList' && binding.limit === undefined;
+
+async function rowsOf(binding: Binding, context: ResolveContext, thingId: string | undefined): Promise<Row[]> {
+  return asRows(await (thingId !== undefined && readsOneRow(binding) ? resolveStateList(binding, context, thingId) : resolveBinding(binding, context)));
+}
+
+async function rowOf(widget: ActionWidget, rows: Row[], asked: string, context: ResolveContext, thingId: string | undefined): Promise<Row> {
   const matching = rowsMatching(widget, rows, asked);
   if (matching.length === 1) return matching[0];
   if (matching.length > 1) {
     throw new Error(`More than one row of this widget is named so. Ask by identifier, one of ${matching.map((row) => quoted(String(row.id ?? ''))).join(', ')}: ${quoted(asked)}`);
   }
   if (widget.decided) {
-    const decided = rowsMatching(widget, asRows(await resolveBinding(widget.decided.rows, context)), asked);
+    const decided = rowsMatching(widget, await rowsOf(widget.decided.rows, context, thingId), asked);
     if (decided.length === 1) {
       throw new Error(`The row ${quoted(nameOf(widget, decided[0]))} was already decided: ${quoted(String(decided[0][widget.decided.decision] ?? ''))}. It was asked as: ${quoted(asked)}`);
     }
@@ -220,15 +232,17 @@ interface RowInHand extends ActionListInHand {
   row: Row;
 }
 
-async function actionListInHand(widget: ActionWidget, context: ResolveContext, language: string): Promise<ActionListInHand> {
-  const rows = asRows(await resolveBinding(widget.rows, context));
+async function actionListInHand(widget: ActionWidget, context: ResolveContext, language: string, thingId?: string): Promise<ActionListInHand> {
+  const rows = await rowsOf(widget.rows, context, thingId);
   const drawn = widget.writes.choicesFrom ? asRows(await resolveBinding(widget.writes.choicesFrom.from, context)) : [];
   return { widget, rows, drawn, context, offered: offeredChoices(widget, drawn, (thing) => choiceLabelOf(thing, language)) };
 }
 
 async function rowInHand(page: DashboardDescriptor, widgetTitle: string, asked: string, context: ResolveContext, language: string): Promise<RowInHand> {
-  const inHand = await actionListInHand(actionWidgetOf(page, widgetTitle), context, language);
-  return { ...inHand, row: await rowOf(inHand.widget, inHand.rows, asked, context) };
+  const widget = actionWidgetOf(page, widgetTitle);
+  const thingId = hasTheShapeOfAnIdentifier(asked) && readsOneRow(widget.rows) ? asked : undefined;
+  const inHand = await actionListInHand(widget, context, language, thingId);
+  return { ...inHand, row: await rowOf(widget, inHand.rows, asked, context, thingId) };
 }
 
 function rostersOfFields(fields: AskedValue[], context: ResolveContext): Promise<Row[][]> {
