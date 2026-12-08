@@ -530,3 +530,95 @@ describe('a change a person asks for', () => {
     expect((signIn[1]?.headers as Record<string, string>)['X-Vos-Client']).toBe('Trellis');
   });
 });
+
+describe('signing in with a key', () => {
+  const key = 'vos_sk_0123456789abcdefghij';
+  let fetchSpy: MockInstance<typeof fetch>;
+  let client: typeof apiClient;
+  let RefusedError: typeof AuthenticationRequiredError;
+
+  beforeEach(async () => {
+    vi.stubEnv('VITE_API_KEY', key);
+    vi.resetModules();
+    ({ apiClient: client, AuthenticationRequiredError: RefusedError } = await import('./client'));
+    fetchSpy = vi.spyOn(globalThis, 'fetch');
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  function granted(body: Record<string, unknown> = { access_token: 'key-token', token_type: 'Bearer', expires_in: 300 }) {
+    return mockResponse(200, body);
+  }
+
+  it('asks the standard token route with the key as a Basic client and the client credentials grant', async () => {
+    fetchSpy.mockResolvedValueOnce(granted());
+
+    await client.ensureToken();
+
+    const [address, init] = fetchSpy.mock.calls[0];
+    expect(String(address)).toMatch(/\/oauth\/token$/);
+    expect(init?.method).toBe('POST');
+    const headers = init?.headers as Record<string, string>;
+    expect(headers.Authorization).toBe(`Basic ${btoa(`vos_sk_0123456789:${key}`)}`);
+    expect(headers['Content-Type']).toBe('application/x-www-form-urlencoded');
+    expect(headers['X-API-Key']).toBeUndefined();
+    const fields = new URLSearchParams(String(init?.body));
+    expect(fields.get('grant_type')).toBe('client_credentials');
+    expect(fields.has('model')).toBe(false);
+  });
+
+  it('names the model a person chose when the person sign-in has run out', async () => {
+    vi.useFakeTimers();
+    fetchSpy.mockResolvedValueOnce(mockResponse(200, tokenResponse)).mockResolvedValueOnce(granted());
+    await client.login('testuser', 'pass');
+    vi.setSystemTime(Date.now() + 26 * 60 * 1000);
+
+    await client.ensureToken();
+
+    const fields = new URLSearchParams(String(fetchSpy.mock.calls[1][1]?.body));
+    expect(fields.get('model')).toBe('model-1');
+  });
+
+  it('uses the access token the answer carries', async () => {
+    fetchSpy.mockResolvedValueOnce(granted());
+
+    expect(await client.ensureToken()).toBe('key-token');
+  });
+
+  it('holds the token until a minute before the lifetime the answer states', async () => {
+    vi.useFakeTimers();
+    fetchSpy
+      .mockResolvedValueOnce(granted({ access_token: 'first', token_type: 'Bearer', expires_in: 600 }))
+      .mockResolvedValueOnce(granted({ access_token: 'second', token_type: 'Bearer', expires_in: 600 }));
+    const start = Date.now();
+    await client.ensureToken();
+
+    vi.setSystemTime(start + 538 * 1000);
+    expect(await client.ensureToken()).toBe('first');
+    vi.setSystemTime(start + 541 * 1000);
+    expect(await client.ensureToken()).toBe('second');
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not hold a token whose answer states no lifetime', async () => {
+    fetchSpy
+      .mockResolvedValueOnce(granted({ access_token: 'first', token_type: 'Bearer' }))
+      .mockResolvedValueOnce(granted({ access_token: 'second', token_type: 'Bearer' }));
+
+    expect(await client.ensureToken()).toBe('first');
+    expect(await client.ensureToken()).toBe('second');
+  });
+
+  it('treats an answer with no access token as a refusal', async () => {
+    const authenticationRequired = vi.fn();
+    client.setAuthenticationRequiredCallback(authenticationRequired);
+    fetchSpy.mockResolvedValueOnce(granted({ token_type: 'Bearer', expires_in: 300 }));
+
+    await expect(client.ensureToken()).rejects.toThrow(RefusedError);
+    expect(authenticationRequired).toHaveBeenCalledTimes(1);
+  });
+});
