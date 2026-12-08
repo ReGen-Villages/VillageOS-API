@@ -200,10 +200,11 @@ So everything on the **canvas** (building, wiring, validation, save/load, field 
 ports) works from seed data alone. A live **Run** with real results needs the target service up; the seeded
 run history (Hello Echo, Fan-out Scoring) shows the run/animation UI without one.
 
-> **The stand-alone seed is for the canvas only.** **Run** on the Pipelines page, and **Start again**
-> and **Carry on** on the Dashboard, need the examples merged into a site model with
-> `generate.py --into`, whose `runsPipeline` connection reaches the orchestrator. In the stand-alone
-> seed the broker answers "No endpoint service registered for subdomain 'phloem'".
+> **The stand-alone seed runs on its own.** A seed made with `generate.py --out` declares the
+> orchestrator, which the broker starts with itself under the subdomain `phloem` on port 7410 and runs as
+> a daemon, and binds the `orchestrator` role, so **Run** on the Pipelines page, and **Start again** and
+> **Carry on** on the Dashboard, reach it with no site model. Its program path assumes the VillageOS-API
+> checkout sits beside the broker's.
 
 > **Boundary `Input` seeding.** An Input node fills its outputs from run parameters matched to its **port
 > names**, but the Params bar only surfaces parameters that *service* nodes bind in their inspector — it does

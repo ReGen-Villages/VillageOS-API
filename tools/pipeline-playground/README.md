@@ -77,10 +77,12 @@ python3 declare_service.py --manifest quadrat.manifest.json --subdomain quadrat 
 
 **What it writes, or confirms the seed already holds:** the service (its program path, port and
 `rehearses`), its connection triggered over http and carrying the subdomain, one Port Thing per manifest
-port, and every role Phloem requires, bound. Then a published pipeline: an Input node filling each
-required in port, the service node carrying the settings, a wire from each out port to the Output node
-taken on success, and the error port wired to the Output node taken on fail. The seed is edited in place
-with a `.bak` beside it, as `generate.py --into` does, and running it a second time changes nothing.
+port, the port the `errorPort` role binds, and every role Phloem requires, bound. Then a published
+pipeline: the service node carrying the settings and binding each required in port to the run parameter
+of its name, with no Input node drawn; a wire from each out port to the Output node taken on success; and
+the error port wired to the Output node taken on fail. The seed is edited in place with a `.bak` beside
+it, as `generate.py --into` does, and running it a second time changes nothing. A seed declared before
+keeps the Input node it was given then.
 
 **A seed that already declares the service keeps its own Things.** The connection is found by its subdomain,
 the service as what the connection holds, and each port by its name and direction, on the service or a kind
@@ -99,9 +101,15 @@ Things — so a model that calls its pipeline
 archetype something else keeps its own. One the target holds under the same name but has never bound comes
 to play the role as it reconciles, and the target's own role Things are kept — the binding is what says
 what an archetype is for, and the editor and the orchestrator both read it. A model that binds its own stop
-kind keeps that kind's ports, and one that binds its own `stops` predicate keeps the connection it names: the playground adds neither the kind, the service nor a `stops connection` to such a model,
+kind keeps that kind's ports, and one that binds its own `stops` predicate keeps the connection it names: the playground adds neither the kind nor a `stops connection` to such a model,
 which would leave a required port unfilled on every stop node or send each stop request to a second
-service. Everything else is namespaced so it will not collide with a
+service. The playground adds its orchestrator (the `Phloem prototype` kind, its service and the `phloem`
+connection) unless the model binds the `orchestrator` role; a model that does keeps its own, and the
+playground's stop connection holds that model's orchestrator service. A model that binds the
+`runStopping` role but not the `orchestrator` role is refused, by `generate.py --into` and
+`declare_service.py --into` alike, naming both roles and leaving the seed as it was: runs would go
+through the playground's orchestrator and stop requests through the model's own, so bind both roles or
+neither. Everything else is namespaced so it will not collide with a
 host model's own Things.
 
 The playground also declares the three roots every archetype in a model sits under, `Configuration`,

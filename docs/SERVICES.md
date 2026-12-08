@@ -1317,7 +1317,8 @@ its first answer, so a restart that caught the call may make it again (§16.3).
   chooses `fail` (any item fails → the node fails, and its failed items take its fail wires) or
   `continue` (failed items take the fail wires, and are dropped where there are none → node `partial`).
   The node property `itemsAtOnce` is the most of its items called at once. It is a whole number of at
-  least 1, and a box with none uses the orchestrator's own limit. It never raises that limit. An item
+  least 1, and a box with none, or a blank one, uses the orchestrator's own limit; any other value
+  refuses the drawing, naming the box and the value. It never raises that limit. An item
   that waits to be tried again gives its place up for the pause and takes a place again before its
   next attempt, so a pause holds up no other item. A
   pipeline's own `runsAtOnce`, a whole number of at least 1, is the most of its runs that go at once;
@@ -1585,7 +1586,10 @@ with `"retry": {}`, optionally `{ "afterSeconds": n }`; the wait asked for is ta
 it is longer than the policy's pause, and counts against the trying time. Any other answer from the
 service is final, a refusal among them. Each attempt is an `Attempt` Thing the node run holds, written with its
 relationship as one fragment, its count on the node run's `attempts`, and the node run stands at
-`trying` between them. The pause is in model minutes. A node that gives up fails like any other.
+`trying` between them. The pause is in model minutes. A node that gives up fails like any other. A
+written `attempts` that is not a whole number, or a written `pauseMinutes`, `pauseGrowth`,
+`pauseSpread` or `tryingMinutes` that is not a number, refuses the drawing, naming the box, the setting
+and the value; one left out or blank means no retries, or that setting's default.
 
 **After a restart.** The orchestrator holds each run along `has`, from the Thing the `orchestrator`
 role binds, from its first write until it finishes, so on start it reads the runs under way rather
