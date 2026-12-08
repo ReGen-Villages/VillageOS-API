@@ -62,21 +62,19 @@ public sealed record Study(Guid Id, string Name);
 //
 // Coverage is relationships, never a string: a source `covers` a Place, a site `isIn` a Place, and
 // Places nest through `isIn` so a source covering a continent — or the root every Place sits under —
-// covers every site within it. Nothing here compares a place name, so a source cannot be silently
-// skipped because a country was spelled two ways, which is the failure this whole path exists to prevent.
+// covers every site within it. Nothing here compares a place name or a predicate's name, so a source cannot be
+// silently skipped because a country was spelled two ways or a predicate was renamed.
 public static class CoveringSourceResolver
 {
-    public const string CoversPredicate = "covers";
-    public const string IsInPredicate = "isIn";
-    public const string ResolvedByPredicate = "resolvedBy";
-    public const string ResolvesOntoPredicate = "resolvesOnto";
-    public const string AssessesPredicate = "assesses";
-
-    // Found through their roles, so a coverage is related through and judged against the same Thing whatever the model calls it.
-    public static readonly Role AppliesToRole = LandIntakeRoles.AppliesTo;
-    public static readonly Role SourcedFromRole = LandIntakeRoles.SourcedFrom;
-    public const string StudiesPredicate = "studies";
-    public const string HasPredicate = "has";
+    // Every relationship a walk follows is found through the role binding its predicate, so a model may call each what it likes.
+    private static readonly Role CoversRole = LandIntakeRoles.Covers;
+    private static readonly Role ResolvedByRole = LandIntakeRoles.ResolvedBy;
+    private static readonly Role ResolvesOntoRole = LandIntakeRoles.ResolvesOnto;
+    private static readonly Role StudiedSiteRole = LandIntakeRoles.StudiedSite;
+    private static readonly Role HoldingRole = PlatformRoles.Holding;
+    private static readonly Role AssessesRole = LandIntakeRoles.Assesses;
+    private static readonly Role AppliesToRole = LandIntakeRoles.AppliesTo;
+    private static readonly Role SourcedFromRole = LandIntakeRoles.SourcedFrom;
 
     // The archetype every site `is`, bound by the platform's site role so that a walk reaching Places
     // and sites alike can tell the two apart — and so that a service call naming a source is told from one
@@ -104,15 +102,9 @@ public static class CoveringSourceResolver
     // template chain in Tributary.
     private const int PlaceNestingDepth = 16;
 
-    // The predicate Things are asked for by name, because traversal brings what a relationship points at and
-    // the relationship rules bring the relationships, but neither brings the Thing naming one. The walk below
-    // compares those names, so a predicate left out here reads as "covers nothing", which looks like a valid
-    // answer and is wrong.
-    private static readonly string[] PredicatesRead =
-    [
-        IsInPredicate, CoversPredicate, ResolvedByPredicate, ResolvesOntoPredicate,
-        AssessesPredicate, StudiesPredicate, HasPredicate, PlatformPredicates.Is,
-    ];
+    // A traversal never brings the predicate Thing it follows, so the platform's own predicates are asked for by name
+    // and every other arrives through its role's binding.
+    private static readonly List<string> PlatformPredicatesAskedForByName = [PlatformPredicates.Is, RoleBindings.BindsPredicateName];
 
     // The archetype a minted coverage `is`. Found through its role rather than its name: an archetype named
     // here would be renamed in the platform and mint Things related to nothing, and the only sign of it
@@ -146,6 +138,13 @@ public static class CoveringSourceResolver
     [
         SiteRole, PlaceNestingRole, PlaceArchetypeRole, SourceCoverageRole,
         AreaNameLookupRole, LocalAreaNameLookupRole, HazardDivisionLookupRole, ProvidedVariableRole,
+        CoversRole, ResolvedByRole, ResolvesOntoRole, StudiedSiteRole, HoldingRole, AssessesRole,
+        AppliesToRole, SourcedFromRole,
+    ];
+
+    private static readonly Role[] SourceReadRoles =
+    [
+        SiteRole, SourceCoverageRole, CoversRole, ResolvedByRole, ResolvesOntoRole, PlaceNestingRole, HoldingRole,
         AppliesToRole, SourcedFromRole,
     ];
     private const string PlaceCodePropertyName = "placeCodeProperty";
@@ -163,12 +162,12 @@ public static class CoveringSourceResolver
     private const string AttemptsProperty = "attempts";
 
     // One read, so the coverage and the study come from the same snapshot.
-    // Traverse rules compose over the set built so far, so `isIn` must come first — as with the endpoint
+    // Traverse rules compose over the set built so far, so the nesting must come first — as with the endpoint
     // kinds, rules applied before the set is closed find nothing.
     public static SubscriptionSelector SelectorFor(Guid siteId) => new()
     {
         Ids = [siteId, .. RoleBindings.Identifiers(SiteReadRoles)],
-        Names = [.. PredicatesRead, RoleBindings.BindsPredicateName],
+        Names = [.. PlatformPredicatesAskedForByName],
         BoundTypes = RoleBindings.Identifiers(PlaceArchetypeRole),
         // The coverage archetype is asked for model-wide for a different reason: a run mints against it,
         // so it has to arrive before any coverage exists to traverse from. Alone, though — with its
@@ -184,22 +183,21 @@ public static class CoveringSourceResolver
         Traverse =
         [
             RoleBindings.FollowBindings,
-            new TraverseRule { Predicate = IsInPredicate, Depth = PlaceNestingDepth },
+            new TraverseRule { PredicateRole = PlaceNestingRole.Id, Depth = PlaceNestingDepth },
             // Incoming: the relationship runs source -> place, and the set so far holds the places.
-            new TraverseRule { Predicate = CoversPredicate, Direction = "incoming" },
-            new TraverseRule { Predicate = ResolvedByPredicate },
+            new TraverseRule { PredicateRole = CoversRole.Id, Direction = "incoming" },
+            new TraverseRule { PredicateRole = ResolvedByRole.Id },
             // After covers: the sources are in the set, and what each declares it resolves onto joins it,
-            // as do the variables each provides — through the role that binds the relationship's predicate,
-            // so a model may call that predicate what it likes.
-            new TraverseRule { Predicate = ResolvesOntoPredicate },
+            // as do the variables each provides.
+            new TraverseRule { PredicateRole = ResolvesOntoRole.Id },
             new TraverseRule { PredicateRole = ProvidedVariableRole.Id },
             // Incoming: the relationship runs study -> site.
-            new TraverseRule { Predicate = StudiesPredicate, Direction = "incoming" },
+            new TraverseRule { PredicateRole = StudiedSiteRole.Id, Direction = "incoming" },
             // Reaches each connection's service, and everything the site has — a per-subject call below
             // is addressed with what its subject reaches, so the subjects must be in the set first.
-            new TraverseRule { Predicate = HasPredicate },
-            // After has: what each of the site's assessments is about carries a portal's code for it.
-            new TraverseRule { Predicate = AssessesPredicate },
+            new TraverseRule { PredicateRole = HoldingRole.Id },
+            // After what the site has: what each of its assessments is about carries a portal's code for it.
+            new TraverseRule { PredicateRole = AssessesRole.Id },
             // Incoming, and last of the subject rules: a coverage applies to whichever Thing its call
             // was about, which is the site for most sources and one of its assessments for a source
             // that resolves onto one. Both have to be in the set before this, or the coverages hanging
@@ -213,11 +211,11 @@ public static class CoveringSourceResolver
         Relationships = [new RelationshipRule { Direction = "outgoing" }],
     };
 
-    // Outgoing only: a subject that is a Place would otherwise bring the isIn of every site standing in it.
-    private static List<RelationshipRule> Outgoing(params string[] predicates) =>
+    // Outgoing only: a subject that is a Place would otherwise bring the nesting of every site standing in it.
+    private static List<RelationshipRule> Outgoing(IEnumerable<string> predicates) =>
         [.. predicates.Select(predicate => new RelationshipRule { Predicate = predicate, Direction = "outgoing" })];
 
-    private static List<RelationshipRule> OutgoingThrough(params Role[] roles) =>
+    private static List<RelationshipRule> OutgoingThrough(IEnumerable<Role> roles) =>
         [.. roles.Select(role => new RelationshipRule { PredicateRole = role.Id, Direction = "outgoing" })];
 
     // Everything in one read, from the other end: the Places the source covers, everything nested in
@@ -227,19 +225,19 @@ public static class CoveringSourceResolver
     // its own `is` chain with the ancestors the broker closes over.
     public static SubscriptionSelector SelectorForSource(Guid sourceId) => new()
     {
-        Ids = [sourceId, .. RoleBindings.Identifiers(SiteRole, SourceCoverageRole, AppliesToRole, SourcedFromRole)],
-        Names = [.. PredicatesRead, RoleBindings.BindsPredicateName],
+        Ids = [sourceId, .. RoleBindings.Identifiers(SourceReadRoles)],
+        Names = [.. PlatformPredicatesAskedForByName],
         BoundArchetypes = [SourceCoverageRole.Id],
         Traverse =
         [
             RoleBindings.FollowBindings,
-            new TraverseRule { Predicate = CoversPredicate },
-            new TraverseRule { Predicate = ResolvedByPredicate },
-            new TraverseRule { Predicate = ResolvesOntoPredicate },
+            new TraverseRule { PredicateRole = CoversRole.Id },
+            new TraverseRule { PredicateRole = ResolvedByRole.Id },
+            new TraverseRule { PredicateRole = ResolvesOntoRole.Id },
             // Incoming and downwards: the relationship runs site -> place, and the set so far holds the places.
-            new TraverseRule { Predicate = IsInPredicate, Direction = "incoming", Depth = PlaceNestingDepth },
+            new TraverseRule { PredicateRole = PlaceNestingRole.Id, Direction = "incoming", Depth = PlaceNestingDepth },
             // After the nesting: what each site there has, which is what a per-subject source is called about.
-            new TraverseRule { Predicate = HasPredicate },
+            new TraverseRule { PredicateRole = HoldingRole.Id },
             new TraverseRule { PredicateRole = AppliesToRole.Id, Direction = "incoming" },
             new TraverseRule { PredicateRole = SourcedFromRole.Id },
         ],
@@ -248,10 +246,9 @@ public static class CoveringSourceResolver
         // covered Place holds relationships this read never follows.
         Relationships =
         [
-            .. Outgoing(
-                RoleBindings.BindsPredicateName, CoversPredicate, ResolvedByPredicate, ResolvesOntoPredicate,
-                IsInPredicate, PlatformPredicates.Is, HasPredicate),
-            .. OutgoingThrough(AppliesToRole, SourcedFromRole),
+            .. Outgoing(PlatformPredicatesAskedForByName),
+            .. OutgoingThrough(
+                [CoversRole, ResolvedByRole, ResolvesOntoRole, PlaceNestingRole, HoldingRole, AppliesToRole, SourcedFromRole]),
         ],
     };
 
@@ -264,13 +261,15 @@ public static class CoveringSourceResolver
         var thingsById = snapshot.Things.ToDictionary(thing => thing.Id);
         var namesById = thingsById.ToDictionary(entry => entry.Key, entry => entry.Value.Name ?? string.Empty);
 
+        var walked = WalkedPredicates.In(snapshot);
+
         if (!thingsById.TryGetValue(sourceId, out var source)) return [];
-        if (EndpointOf(snapshot, namesById, thingsById, sourceId) is not { } endpoint) return [];
+        if (EndpointOf(snapshot, walked, thingsById, sourceId) is not { } endpoint) return [];
 
         var covered = snapshot.Relationships
-            .Where(edge => edge.SubjectId == sourceId && SnapshotWalk.IsPredicate(namesById, edge.PredicateId, CoversPredicate))
+            .Where(edge => edge.SubjectId == sourceId && walked.Covers.Contains(edge.PredicateId))
             .Select(edge => edge.TargetId);
-        var within = NestedWithin(snapshot, namesById, covered);
+        var within = NestedWithin(snapshot, walked, covered);
 
         // Ordered by name so two runs offer a source the same way twice, which is what makes their logs
         // comparable.
@@ -280,7 +279,7 @@ public static class CoveringSourceResolver
             .ThenBy(siteId => siteId);
 
         var calls = sites
-            .SelectMany(siteId => SubjectsCalledAbout(snapshot, thingsById, namesById, sourceId, siteId))
+            .SelectMany(siteId => SubjectsCalledAbout(snapshot, walked, thingsById, namesById, sourceId, siteId))
             .Select(subjectId => new SourceCall(
                 subjectId, namesById.GetValueOrDefault(subjectId, string.Empty), NoAddress))
             .ToList();
@@ -288,10 +287,9 @@ public static class CoveringSourceResolver
         return [new CoveringSource(sourceId, source.Name ?? string.Empty, endpoint.Name ?? string.Empty, calls)];
     }
 
-    // The covered Places and everything nested in them, walking `isIn` against its direction to any
+    // The covered Places and everything nested in them, walking the nesting against its direction to any
     // depth. The Places themselves are among them, so a source relating straight to a site covers it.
-    private static HashSet<Guid> NestedWithin(
-        SnapshotDocument snapshot, IReadOnlyDictionary<Guid, string> namesById, IEnumerable<Guid> places)
+    private static HashSet<Guid> NestedWithin(SnapshotDocument snapshot, WalkedPredicates walked, IEnumerable<Guid> places)
     {
         var within = new HashSet<Guid>(places);
         var frontier = new Queue<Guid>(within);
@@ -302,7 +300,7 @@ public static class CoveringSourceResolver
             foreach (var edge in snapshot.Relationships)
             {
                 if (edge.TargetId != current) continue;
-                if (!SnapshotWalk.IsPredicate(namesById, edge.PredicateId, IsInPredicate)) continue;
+                if (!walked.IsIn.Contains(edge.PredicateId)) continue;
                 if (within.Add(edge.SubjectId)) frontier.Enqueue(edge.SubjectId);
             }
         }
@@ -314,6 +312,15 @@ public static class CoveringSourceResolver
 
     private static List<Guid> BoundIds(SnapshotDocument snapshot, Role role) =>
         [.. snapshot.Bound(role).Select(bound => bound.Id)];
+
+    // Read once per snapshot, because finding what a role binds walks every relationship and a walk asks per source.
+    private sealed record WalkedPredicates(
+        List<Guid> Covers, List<Guid> IsIn, List<Guid> ResolvedBy, List<Guid> ResolvesOnto, List<Guid> Has)
+    {
+        public static WalkedPredicates In(SnapshotDocument snapshot) => new(
+            BoundIds(snapshot, CoversRole), BoundIds(snapshot, PlaceNestingRole), BoundIds(snapshot, ResolvedByRole),
+            BoundIds(snapshot, ResolvesOntoRole), BoundIds(snapshot, HoldingRole));
+    }
 
     private static Guid? BoundId(SnapshotDocument snapshot, Role role) => snapshot.Bound(role).FirstOrDefault()?.Id;
 
@@ -404,7 +411,7 @@ public static class CoveringSourceResolver
             return null;
 
         var namesById = snapshot.Things.ToDictionary(thing => thing.Id, thing => thing.Name ?? string.Empty);
-        var reached = PlacesByDepth(snapshot, siteId, namesById).SelectMany(level => level).ToHashSet();
+        var reached = PlacesByDepth(snapshot, siteId, [nesting.Id]).SelectMany(level => level).ToHashSet();
 
         var places = new List<CodedPlace>();
         foreach (var edge in snapshot.Relationships)
@@ -425,12 +432,8 @@ public static class CoveringSourceResolver
     // division, which asks it both for the site's coordinates and for whether anything already supplies
     // the division code — the same answer the run's own calls are addressed from, so the two cannot
     // disagree about whether a division is already there.
-    public static IReadOnlyDictionary<string, string> AddressOf(SnapshotDocument snapshot, Guid siteId)
-    {
-        var namesById = snapshot.Things.ToDictionary(thing => thing.Id, thing => thing.Name ?? string.Empty);
-
-        return AddressOf(snapshot, siteId, PlacesByDepth(snapshot, siteId, namesById));
-    }
+    public static IReadOnlyDictionary<string, string> AddressOf(SnapshotDocument snapshot, Guid siteId) =>
+        AddressOf(snapshot, siteId, PlacesByDepth(snapshot, siteId, BoundIds(snapshot, PlaceNestingRole)));
 
     // The site's own values first, then each Place's, nearest first: a value the site carries is about the
     // site, and a division's value is about somewhere smaller than its country's.
@@ -481,8 +484,9 @@ public static class CoveringSourceResolver
         var thingsById = snapshot.Things.ToDictionary(thing => thing.Id);
         var namesById = thingsById.ToDictionary(entry => entry.Key, entry => entry.Value.Name ?? string.Empty);
         var windowEnd = today ?? DateOnly.FromDateTime(DateTime.UtcNow);
+        var walked = WalkedPredicates.In(snapshot);
 
-        var placesByDepth = PlacesByDepth(snapshot, siteId, namesById);
+        var placesByDepth = PlacesByDepth(snapshot, siteId, walked.IsIn);
         var places = placesByDepth.SelectMany(level => level).ToHashSet();
 
         var siteValues = AddressOf(snapshot, siteId, placesByDepth);
@@ -492,16 +496,16 @@ public static class CoveringSourceResolver
 
         foreach (var edge in snapshot.Relationships)
         {
-            if (!SnapshotWalk.IsPredicate(namesById, edge.PredicateId, CoversPredicate)) continue;
+            if (!walked.Covers.Contains(edge.PredicateId)) continue;
             if (!places.Contains(edge.TargetId)) continue;
             if (!alreadyTaken.Add(edge.SubjectId)) continue;
             if (!thingsById.TryGetValue(edge.SubjectId, out var source)) continue;
 
             // A source with no registration to call is not a discovery that failed — it is a source
             // that was never callable, and leaving it out here would report it as an outage later.
-            if (EndpointOf(snapshot, namesById, thingsById, edge.SubjectId) is not { } endpoint) continue;
+            if (EndpointOf(snapshot, walked, thingsById, edge.SubjectId) is not { } endpoint) continue;
 
-            var calls = CallsFor(snapshot, thingsById, namesById, edge.SubjectId, siteId, siteValues, windowEnd);
+            var calls = CallsFor(snapshot, walked, thingsById, namesById, edge.SubjectId, siteId, siteValues, windowEnd);
             covering.Add(new CoveringSource(
                 edge.SubjectId, source.Name ?? string.Empty, endpoint.Name ?? string.Empty, calls));
         }
@@ -515,6 +519,7 @@ public static class CoveringSourceResolver
     // decides it.
     private static IReadOnlyList<SourceCall> CallsFor(
         SnapshotDocument snapshot,
+        WalkedPredicates walked,
         IReadOnlyDictionary<Guid, SnapshotThing> thingsById,
         IReadOnlyDictionary<Guid, string> namesById,
         Guid sourceId,
@@ -523,7 +528,7 @@ public static class CoveringSourceResolver
         DateOnly windowEnd)
     {
         var sourceValues = SourceValues(snapshot, thingsById, sourceId, windowEnd);
-        return SubjectsCalledAbout(snapshot, thingsById, namesById, sourceId, siteId)
+        return SubjectsCalledAbout(snapshot, walked, thingsById, namesById, sourceId, siteId)
             .Select(subjectId => new SourceCall(
                 subjectId,
                 namesById.GetValueOrDefault(subjectId, string.Empty),
@@ -573,14 +578,14 @@ public static class CoveringSourceResolver
     // declared archetype, by name then identity so a run calls them the same way twice.
     private static List<Guid> SubjectsCalledAbout(
         SnapshotDocument snapshot,
+        WalkedPredicates walked,
         IReadOnlyDictionary<Guid, SnapshotThing> thingsById,
         IReadOnlyDictionary<Guid, string> namesById,
         Guid sourceId,
         Guid siteId)
     {
         var declared = snapshot.Relationships
-            .Where(edge => edge.SubjectId == sourceId
-                && SnapshotWalk.IsPredicate(namesById, edge.PredicateId, ResolvesOntoPredicate))
+            .Where(edge => edge.SubjectId == sourceId && walked.ResolvesOnto.Contains(edge.PredicateId))
             .Select(edge => edge.TargetId)
             .ToList();
 
@@ -594,7 +599,7 @@ public static class CoveringSourceResolver
             .ToList();
 
         var owned = snapshot.Relationships
-            .Where(edge => edge.SubjectId == siteId && SnapshotWalk.IsPredicate(namesById, edge.PredicateId, HasPredicate))
+            .Where(edge => edge.SubjectId == siteId && walked.Has.Contains(edge.PredicateId))
             .Select(edge => edge.TargetId)
             .ToHashSet();
 
@@ -661,8 +666,9 @@ public static class CoveringSourceResolver
     public static IReadOnlyList<Study> StudiesOf(SnapshotDocument snapshot, Guid siteId)
     {
         var namesById = snapshot.Things.ToDictionary(thing => thing.Id, thing => thing.Name ?? string.Empty);
+        var studies = BoundIds(snapshot, StudiedSiteRole);
         return snapshot.Relationships
-            .Where(edge => edge.TargetId == siteId && SnapshotWalk.IsPredicate(namesById, edge.PredicateId, StudiesPredicate))
+            .Where(edge => edge.TargetId == siteId && studies.Contains(edge.PredicateId))
             .Select(edge => edge.SubjectId)
             .Distinct()
             .Order()
@@ -678,11 +684,10 @@ public static class CoveringSourceResolver
         [.. SnapshotWalk.ThingsUnder(snapshot, namesById, archetypeIds)
             .Where(id => thingsById.TryGetValue(id, out var member) && !member.IsArchetype)];
 
-    // The site's own Place and every Place containing it, grouped by how many isIn relationships away each
+    // The site's own Place and every Place containing it, grouped by how many nesting relationships away each
     // stands. The nesting is what makes a source covering the root cover every site under it without
     // naming any of them; the grouping is what lets the nearest Place's value win an address name.
-    private static List<List<Guid>> PlacesByDepth(
-        SnapshotDocument snapshot, Guid siteId, IReadOnlyDictionary<Guid, string> namesById)
+    private static List<List<Guid>> PlacesByDepth(SnapshotDocument snapshot, Guid siteId, IReadOnlyCollection<Guid> isIn)
     {
         var levels = new List<List<Guid>>();
         var seen = new HashSet<Guid> { siteId };
@@ -695,7 +700,7 @@ public static class CoveringSourceResolver
                 foreach (var edge in snapshot.Relationships)
                 {
                     if (edge.SubjectId != current) continue;
-                    if (!SnapshotWalk.IsPredicate(namesById, edge.PredicateId, IsInPredicate)) continue;
+                    if (!isIn.Contains(edge.PredicateId)) continue;
                     if (seen.Add(edge.TargetId))
                         next.Add(edge.TargetId);
                 }
@@ -709,13 +714,13 @@ public static class CoveringSourceResolver
 
     private static SnapshotThing? EndpointOf(
         SnapshotDocument snapshot,
-        IReadOnlyDictionary<Guid, string> namesById,
+        WalkedPredicates walked,
         IReadOnlyDictionary<Guid, SnapshotThing> thingsById,
         Guid dataSourceId)
     {
         foreach (var edge in snapshot.Relationships)
             if (edge.SubjectId == dataSourceId
-                && SnapshotWalk.IsPredicate(namesById, edge.PredicateId, ResolvedByPredicate)
+                && walked.ResolvedBy.Contains(edge.PredicateId)
                 && thingsById.TryGetValue(edge.TargetId, out var endpoint))
                 return endpoint;
 
