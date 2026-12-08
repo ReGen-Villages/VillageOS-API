@@ -104,8 +104,7 @@ export interface PropertyVersion {
 }
 
 /** A reduction of one type's instances into fixed time buckets across the trailing window. The
- *  window must be a whole number of buckets, and a container is only accepted with the predicate its
- *  containment is written with. */
+ *  window must be a whole number of buckets. */
 export interface TemporalAggregateQuery {
   function: 'Min' | 'Max' | 'Sum' | 'Average' | 'Count';
   memberType: string;
@@ -114,7 +113,6 @@ export interface TemporalAggregateQuery {
   windowSeconds: number;
   bucketSeconds: number;
   within?: string;
-  withinPredicate?: string;
 }
 
 export interface TemporalAggregateResponse {

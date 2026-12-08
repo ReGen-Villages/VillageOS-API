@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace vos.Pages.Tests;
 
@@ -40,7 +41,25 @@ internal sealed class RecordedModel : IPageReads
     {
         if (_recording.GetProperty("reads").TryGetProperty(asked, out var answer)) return answer.GetString()!;
         if (_recording.GetProperty("refusedReads").TryGetProperty(asked, out var refusal)) throw new HttpRequestException(refusal.GetString());
-        throw new InvalidOperationException($"The recording holds no answer for {asked}");
+        return OneThingOf(asked) ?? throw new InvalidOperationException($"The recording holds no answer for {asked}");
+    }
+
+    // Stands in for the platform's `thing` field, which no page read records: the named Thing of the list the rest of the read asks for, or none.
+    private string? OneThingOf(string asked)
+    {
+        var query = asked.IndexOf('?');
+        if (!asked.StartsWith("GET ", StringComparison.Ordinal) || query < 0) return null;
+        var parts = asked[(query + 1)..].Split('&');
+        var named = parts.FirstOrDefault(part => part.StartsWith("thing=", StringComparison.Ordinal));
+        if (named is null) return null;
+        var rest = parts.Where(part => part != named).ToArray();
+        var list = JsonNode.Parse(Answered(rest.Length == 0 ? asked[..query] : $"{asked[..(query + 1)]}{string.Join('&', rest)}"))!.AsObject();
+        var thing = named["thing=".Length..];
+        list["Things"] = new JsonArray(list["Things"]!.AsArray()
+            .Where(member => string.Equals(member!["Id"]!.GetValue<string>(), thing, StringComparison.OrdinalIgnoreCase))
+            .Select(member => member!.DeepClone())
+            .ToArray());
+        return list.ToJsonString();
     }
 }
 
