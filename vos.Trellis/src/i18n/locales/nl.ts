@@ -361,6 +361,7 @@ export const nl: PartialResources = {
   },
   widgets: {
     chooseOneEntity: "Wordt per keuze uit ‘{{label}}’ getoond: kies er hierboven een.",
+    monthStrip: { span: "{{first}} tot en met {{last}}" },
     funnel: {
       rows: "rijen",
       stage: "Fase",

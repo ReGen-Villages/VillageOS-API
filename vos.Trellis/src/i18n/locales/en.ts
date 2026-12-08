@@ -360,6 +360,7 @@ export const en = {
   },
   widgets: {
     chooseOneEntity: "Shown for one choice of “{{label}}” at a time: choose one above.",
+    monthStrip: { span: "{{first}} to {{last}}" },
     funnel: {
       rows: "rows",
       stage: "Stage",
