@@ -10,7 +10,8 @@ namespace vos.Service.Shared.Tests;
 public class ApiKeyTokenSourceTests
 {
     private const string MyceliumUrl = "http://localhost:7243";
-    private const string Key = "api-key-abc";
+    private const string KeyPrefix = "vos_sk_0123456789";
+    private const string Key = KeyPrefix + "abcdefghijklmnopqrstuv";
 
     private static readonly DateTimeOffset Start = new(2026, 8, 24, 12, 0, 0, TimeSpan.Zero);
 
@@ -27,21 +28,28 @@ public class ApiKeyTokenSourceTests
         Content = new StringContent(body, Encoding.UTF8, "application/json")
     };
 
-    private static HttpResponseMessage Minted(string token) => JsonAnswer($"{{\"token\":\"{token}\"}}");
+    private static HttpResponseMessage Minted(string token) => TokenRoute.Granted(token);
 
     [Fact]
-    public async Task TheKeyIsSentAsTheHeader_AndTheMintedTokenComesBack()
+    public async Task TheKeyIsTheClientOfTheClientCredentialsGrant_AndTheAccessTokenComesBack()
     {
         var minted = TestTokens.For(Guid.NewGuid(), Start.AddMinutes(5));
+        TokenRequest? sent = null;
         var (source, handler) = Build(request =>
         {
-            request.RequestUri!.AbsolutePath.Should().Be("/api/auth/token");
-            request.Headers.GetValues("X-API-Key").Should().ContainSingle().Which.Should().Be(Key);
+            sent = TokenRoute.Read(request);
             return Minted(minted);
         });
 
         (await source.GetTokenAsync()).Should().Be(minted);
+
         handler.Requests.Should().ContainSingle();
+        sent!.Method.Should().Be(HttpMethod.Post);
+        sent.Path.Should().Be(TokenRoute.Path);
+        sent.MediaType.Should().Be("application/x-www-form-urlencoded");
+        sent.ClientId.Should().Be(KeyPrefix);
+        sent.Secret.Should().Be(Key);
+        sent.Fields.Should().Equal(new Dictionary<string, string> { ["grant_type"] = TokenRoute.ClientCredentialsGrant });
     }
 
     [Fact]

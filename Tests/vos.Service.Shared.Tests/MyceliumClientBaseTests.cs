@@ -54,7 +54,7 @@ public class MyceliumClientBaseTests
     [Fact]
     public async Task GetTokenAsync_HoldingNoCredential_AnswersNullWithoutCallingMycelium()
     {
-        var (client, handler) = BuildClient(_ => JsonResponse("""{"token":"from-mycelium"}"""), serviceToken: null);
+        var (client, handler) = BuildClient(_ => TokenRoute.Granted("from-mycelium"), serviceToken: null);
 
         var token = await client.GetTokenAsync();
 
@@ -156,7 +156,7 @@ public class MyceliumClientBaseTests
     [Fact]
     public async Task CreateAuthenticatedClient_HoldingNoCredential_SaysNeitherIsSet()
     {
-        var (client, handler) = BuildClient(_ => JsonResponse("""{"token":"from-mycelium"}"""), serviceToken: null);
+        var (client, handler) = BuildClient(_ => TokenRoute.Granted("from-mycelium"), serviceToken: null);
 
         var act = async () => await client.CreateAuthenticatedClientPublicAsync();
 
