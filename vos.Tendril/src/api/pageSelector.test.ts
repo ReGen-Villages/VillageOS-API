@@ -1004,3 +1004,60 @@ describe('a page naming where its figures come from', () => {
     expect(selector.traverse?.some((rule) => rule.predicateRole !== undefined)).toBe(false);
   });
 });
+
+describe('a month strip and the figures a widget words', () => {
+  const line = (property: string): Binding => ({ kind: 'related', via: [{ predicate: 'studies', direction: 'in' }], property });
+  const monthly = (property: string): Binding => ({
+    kind: 'history', property, calendarYears: 10,
+    steps: [{ fold: 'day', function: 'Max' }, { fold: 'monthOfYear', function: 'Average' }],
+  });
+  const prevailing: Binding = { kind: 'thingList', archetype: 'MonthlyPrevailingWind' };
+  const months: Binding = { kind: 'thingList', archetype: 'MonthOfTheYear' };
+  const climate: Binding = { kind: 'verdict', states: [{ state: 'HotClimate' }] };
+
+  const strip: Widget = {
+    type: 'monthStrip',
+    value: monthly('temperatureCelsius'),
+    low: monthly('dewPointCelsius'),
+    note: { value: monthly('precipitationMillimetres') },
+    bearing: { rows: prevailing, monthKey: 'month', bearingKey: 'degrees' },
+    monthWords: { rows: months, orderKey: 'order', wordingKey: 'wording' },
+    classes: [{ label: 'warm', from: line('warmAfternoonCelsius'), to: line('hotAfternoonCelsius'), colour: '#dcc8a3' }],
+    figures: [
+      { key: 'climate', value: climate },
+      { key: 'hotMonths', months: { atOrAbove: line('veryHotAfternoonCelsius') } },
+      { key: 'pleasantMonths', months: { below: line('pleasantAfternoonCelsius') } },
+    ],
+  };
+
+  it('asks for each figure the strip draws, its class bounds, its arrows, its month words and every figure its words name', () => {
+    expect(bindingsOf(strip)).toEqual(expect.arrayContaining([
+      monthly('temperatureCelsius'), monthly('dewPointCelsius'), monthly('precipitationMillimetres'),
+      prevailing, months,
+      line('warmAfternoonCelsius'), line('hotAfternoonCelsius'),
+      climate, line('veryHotAfternoonCelsius'), line('pleasantAfternoonCelsius'),
+    ]));
+  });
+
+  it('asks for the figures any widget words, beside the figure it draws', () => {
+    const drawn: Binding = { kind: 'property', thing: '$scope', property: 'rainfallMillimetresPerYear' };
+    const headline: Widget = { type: 'kpi', title: 'Rain', value: drawn, figures: [{ key: 'rain', value: climate }] };
+
+    expect(bindingsOf(headline)).toEqual(expect.arrayContaining([drawn, climate]));
+  });
+
+  it('asks nothing for a month strip written without its value', () => {
+    const wrong = { type: 'monthStrip', title: 'Wrongly written' } as unknown as Widget;
+
+    expect(missingPartsOf(wrong)).toEqual(['value']);
+    expect(bindingsOf(wrong)).toEqual([]);
+  });
+
+  it('asks for each widget of a bulletin section as for any section', () => {
+    const selector = subscriptionForSpecification(specificationWith({
+      sections: [{ layout: 'bulletin', widgets: [{ type: 'columns', value: { kind: 'thingList', archetype: 'Delivery' } }] }],
+    }), null);
+
+    expect(selector.types).toContain('Delivery');
+  });
+});
