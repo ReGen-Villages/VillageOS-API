@@ -97,6 +97,11 @@ public partial class MyceliumClient
     public virtual MyceliumClient ForModel(Guid modelId) =>
         new(_myceliumUrl, _apiKey, _transport, _clock, _transportWithNoTimeLimit, _programName, modelId);
 
+    public static MyceliumClient ForPerson(
+        string myceliumUrl, string exchangeKey, Func<string> personsAccessToken, HttpMessageHandler transport,
+        Func<DateTime>? clock = null, string programName = ProgramName) =>
+        new(myceliumUrl, exchangeKey, transport, clock, programName: programName);
+
     private HttpClient Over(HttpMessageHandler transport, TimeSpan timeout)
     {
         var client = new HttpClient(
