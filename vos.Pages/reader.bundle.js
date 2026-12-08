@@ -2883,7 +2883,7 @@
   }
   function containerFor(scope, context) {
     if (!scope || !context.scopeId || scope.direction === "in") return null;
-    return { within: context.scopeId, withinPredicate: scope.viaPredicate };
+    return { within: context.scopeId };
   }
   async function stateMemberIds(state, context) {
     return new Set((await context.reads.thingsInState(state)).Things?.map((t2) => t2.Id) ?? []);
@@ -3750,7 +3750,7 @@
       ...levers ? [ruleFor(NAMES_PROPERTY_OF_PREDICATE, "out", 1)] : [],
       ruleFor(BINDS_PREDICATE_NAME, "out", 1)
     ];
-    const selector = {
+    return {
       ids: [.../* @__PURE__ */ new Set([
         ...NAVIGATION_AND_SETTINGS.ids,
         ...scopeId ? [scopeId] : [],
@@ -3769,10 +3769,9 @@
         ...predicatesAPressRelatesAlong(specification)
       ])],
       includeLaterMatches: true,
-      includeObservations: true
+      includeObservations: true,
+      traverse
     };
-    if (traverse.length) selector.traverse = traverse;
-    return selector;
   }
   function predicatesAPressRelatesAlong(specification) {
     return specification.sections.flatMap((section) => section.widgets).filter((widget) => missingPartsOf(widget).length === 0).flatMap((widget) => widget.type === "action" && widget.writes.choicesFrom ? [widget.writes.choicesFrom.predicate] : []);
@@ -3790,10 +3789,7 @@
     if (narrowing.alsoIn?.length) ask("alsoIn", narrowing.alsoIn.join(","));
     if (narrowing.notIn?.length) ask("notIn", narrowing.notIn.join(","));
     if (narrowing.type) ask("type", narrowing.type);
-    if (narrowing.within && narrowing.withinPredicate) {
-      ask("within", narrowing.within);
-      ask("withinPredicate", narrowing.withinPredicate);
-    }
+    if (narrowing.within) ask("within", narrowing.within);
     if (narrowing.thing) ask("thing", narrowing.thing);
     if (narrowing.includeArchetypes) ask("includeArchetypes", "true");
     if (narrowing.limit !== void 0) ask("limit", String(narrowing.limit));
