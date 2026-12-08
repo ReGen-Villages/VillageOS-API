@@ -98,6 +98,9 @@ export type Binding =
       kind: 'thingList';
       archetype: string;
       scope?: ScopeReference;
+      /** Keep only the Things this walk reaches from the page's scope Thing, one hop a step, as
+       *  `related` walks; with no scope Thing chosen the list is not narrowed, as with `scope`. */
+      via?: RelationStep[];
       limit?: number;
       computed?: ComputedColumn[];
       /** Keep only the rows the platform lists for this derived state, asked once for the roster.

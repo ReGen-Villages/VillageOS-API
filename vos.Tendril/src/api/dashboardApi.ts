@@ -1104,6 +1104,10 @@ async function resolveThingList(binding: Extract<Binding, { kind: 'thingList' }>
   let list = thingsOfArchetype(binding.archetype, context.index);
   const members = scopeMemberIds(binding.scope, context);
   if (members) list = list.filter((t) => members.has(t.Id));
+  if (binding.via?.length && context.scopeId) {
+    const reached = new Set((await thingsReached(SCOPE_REFERENCE, binding.via, context)).map((t) => t.Id));
+    list = list.filter((t) => reached.has(t.Id));
+  }
   if (binding.where) list = list.filter((t) => passesFilters(t, binding.where, context.index));
   if (binding.inState && list.length) {
     const inState = new Set(((await context.reads.thingsInState(binding.inState, { type: binding.archetype })).Things ?? []).map((t) => t.Id));

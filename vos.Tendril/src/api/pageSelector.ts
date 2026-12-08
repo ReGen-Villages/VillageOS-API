@@ -365,7 +365,7 @@ function drawnTypes(specification: DashboardSpecification, scopeId: string | nul
     if (!READS_ITS_TYPE_LOCALLY.has(binding.kind)) continue;
     const archetype = 'archetype' in binding ? binding.archetype : undefined;
     if (!archetype) continue;
-    const narrowed = 'scope' in binding && !!binding.scope;
+    const narrowed = ('scope' in binding && !!binding.scope) || (binding.kind === 'thingList' && !!binding.via?.length);
     if (!narrowed || scopeId === null) types.add(archetype);
   }
   return [...types];
