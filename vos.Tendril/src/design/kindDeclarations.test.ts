@@ -54,6 +54,14 @@ describe('the properties a kind declares', () => {
     expect(propertiesOf('SPRING-1', site())).toEqual([]);
     expect(propertiesOf('Nowhere', site())).toEqual([]);
   });
+
+  it('offers the properties of a kind whose role of the same name comes first', () => {
+    const modelIndex = buildModelIndex(
+      [thing('binds', 'binds'), thing('spring-role', 'Spring'), thing('spring', 'Spring', { flow: 0 }, true), thing('s1', 'SPRING-1', { flow: 3 })],
+      [relationship('b1', 'spring-role', 'binds', 'spring')],
+    );
+    expect(propertiesOf('Spring', modelIndex).map((p) => p.name)).toEqual(['flow']);
+  });
 });
 
 describe('the states a kind derives', () => {
