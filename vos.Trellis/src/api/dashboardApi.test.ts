@@ -1496,10 +1496,8 @@ describe('state bindings ask the server to narrow', () => {
       estateContext('site1'),
     );
     expect(count).toBe(1);
-    expect(stateApi.getThingsInState).toHaveBeenCalledWith(
-      'flagged',
-      expect.objectContaining({ within: 'site1', withinPredicate: 'contains' }),
-    );
+    expect(stateApi.getThingsInState).toHaveBeenCalledWith('flagged', expect.objectContaining({ within: 'site1' }));
+    expect(vi.mocked(stateApi.getThingsInState).mock.calls[0][1]).not.toHaveProperty('withinPredicate');
   });
 
   it('sends no container when every compare entity is selected', async () => {
@@ -1667,7 +1665,8 @@ describe('state bindings ask the server to narrow', () => {
         { ...estateContext('site1'), reads },
       );
       expect(count).toBe(2);
-      expect(reads.asked[0]).toMatchObject({ countOnly: true, within: 'site1', withinPredicate: 'contains' });
+      expect(reads.asked[0]).toMatchObject({ countOnly: true, within: 'site1' });
+      expect(reads.asked[0]).not.toHaveProperty('withinPredicate');
     });
 
     // Nought is how an empty state reads, and a read that answered no number is not that.
@@ -1798,9 +1797,8 @@ describe('timeseries reads the platform bucketed aggregate', () => {
 
   it('sends the selected compare entity as the container', async () => {
     await resolveBinding({ ...trace, scope: SITE_SCOPE } as Binding, seriesContext('site1'));
-    expect(temporalApi.aggregate).toHaveBeenCalledWith(expect.objectContaining({
-      within: 'site1', withinPredicate: 'contains',
-    }));
+    expect(temporalApi.aggregate).toHaveBeenCalledWith(expect.objectContaining({ within: 'site1' }));
+    expect(vi.mocked(temporalApi.aggregate).mock.calls[0][0]).not.toHaveProperty('withinPredicate');
   });
 
   it('sends no container when every compare entity is selected', async () => {

@@ -1004,3 +1004,101 @@ describe('a page naming where its figures come from', () => {
     expect(selector.traverse?.some((rule) => rule.predicateRole !== undefined)).toBe(false);
   });
 });
+
+describe('the bindings each kind of widget holds', () => {
+  const reading = (property: string): Binding => ({ kind: 'property', thing: '$scope', property });
+  const [first, second, third] = [reading('first'), reading('second'), reading('third')];
+  const written = (widget: object) => widget as Widget;
+  const seven = (prefix: string) => Object.fromEntries(
+    ['recordedHigh', 'designHigh', 'averageHigh', 'mean', 'averageLow', 'designLow', 'recordedLow']
+      .map((part) => [part, reading(`${prefix}.${part}`)]),
+  );
+  const five = (prefix: string) => Object.fromEntries(
+    ['whiskerLow', 'boxLow', 'median', 'boxHigh', 'whiskerHigh'].map((part) => [part, reading(`${prefix}.${part}`)]),
+  );
+
+  it.each([
+    ['funnel', { stages: [{ count: first, drill: second }, { count: third }] }, [first, second, third]],
+    ['bullet', { rows: [{ value: first }, { value: second }] }, [first, second]],
+    ['table', { rows: first }, [first]],
+    ['gantt', { rows: first }, [first]],
+    ['leaderboard', { entities: first }, [first]],
+    ['verdict', { rows: [{ verdicts: first }, { verdicts: second }] }, [first, second]],
+    ['working', { rows: [{ value: first, working: second }] }, [first, second]],
+    ['exceptionBar', { buckets: [{ value: first }, { value: second }] }, [first, second]],
+    ['densityGrid', { cells: first, coverage: second, outlines: [{ shape: third }] }, [first, second, third]],
+    ['densityGrid', { cells: first, coverage: second }, [first, second]],
+    ['gridMap', { grid: first, outline: second }, [first, second]],
+    ['heatmap', { value: first }, [first]],
+  ])('asks for what a %s draws', (type, parts, bindings) => {
+    expect(bindingsOf(written({ type, ...parts }))).toEqual(bindings);
+  });
+
+  it('asks for the year of a range bar drawing no months and no bands', () => {
+    expect(bindingsOf(written({ type: 'rangeBar', annual: seven('year') }))).toEqual(Object.values(seven('year')));
+  });
+
+  it('asks for the months of a box plot drawing no year and no bands', () => {
+    expect(bindingsOf(written({ type: 'boxPlot', months: five('month') }))).toEqual(Object.values(five('month')));
+  });
+
+  it('asks nothing for a kind of widget this build does not know, and still asks for the widget beside it', () => {
+    const unknown = written({ type: 'somethingNew', value: first });
+    const beside = written({ type: 'table', rows: { kind: 'thingList', archetype: 'Reservoir' } });
+
+    expect(bindingsOf(unknown)).toEqual([]);
+    expect(subscriptionForSpecification(specificationWith({ sections: [{ widgets: [unknown, beside] }] }), null).types)
+      .toEqual(['Reservoir']);
+  });
+
+  it('reads a computed column written without its value, or no columns at all, as asking nothing more', () => {
+    const unwritten = { kind: 'thingList', archetype: 'Site', computed: [null] };
+    const none = { kind: 'thingList', archetype: 'Site', computed: undefined };
+
+    expect(bindingsOf(written({ type: 'table', rows: unwritten }))).toEqual([unwritten]);
+    expect(bindingsOf(written({ type: 'table', rows: none }))).toEqual([none]);
+  });
+});
+
+describe('what a page selection walks and reads', () => {
+  it('walks nothing for an origin that reads its value from the Thing it names', () => {
+    const selector = subscriptionForSpecification(
+      specificationDrawing({
+        type: 'kpi',
+        title: 'Rainfall',
+        value: { kind: 'property', thing: 'Weather station', property: 'rainfallMillimetres' },
+        origin: { kind: 'origin', property: 'rainfallMillimetres', thing: 'Weather station', reads: { stated: 'from {source}' } },
+      }),
+      null,
+    );
+
+    expect(selector.traverse).toEqual([{ predicate: BINDS_PREDICATE_NAME, direction: 'outgoing', depth: 1 }]);
+    expect(selector.names).toContain('Weather station');
+  });
+
+  it('follows a scope predicate once however many bindings narrow by it', () => {
+    const scope = { viaPredicate: 'contains' };
+    const selector = subscriptionForSpecification(
+      specificationWith({
+        sections: [{
+          widgets: [
+            { type: 'kpi', title: 'Reservoirs', value: { kind: 'aggregate', archetype: 'Reservoir', reduction: 'count', scope } },
+            { type: 'kpi', title: 'Springs', value: { kind: 'aggregate', archetype: 'Spring', reduction: 'count', scope } },
+          ],
+        }],
+      }),
+      SCOPE_ID,
+    );
+
+    expect(selector.traverse!.filter((rule: TraverseRule) => rule.predicate === 'contains')).toHaveLength(1);
+  });
+
+  it('asks for no type for a state list that names none', () => {
+    const selector = subscriptionForSpecification(
+      specificationDrawing({ type: 'table', columns: [], rows: { kind: 'stateList', state: 'open' } }),
+      null,
+    );
+
+    expect(selector.types).toEqual([]);
+  });
+});

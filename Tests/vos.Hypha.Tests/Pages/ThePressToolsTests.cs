@@ -16,6 +16,7 @@ public class ThePressToolsTests
 {
     private const string Springs = "Springs waiting for a decision";
     private const string ColdSpring = "d5abcde5-800f-578f-8cb8-89b66825f468";
+    private const string OldSpring = "f2a57e59-064c-5215-a563-f00dc8b91d19";
     private const string DecidedAs = "ae41e56e-ac72-5396-9c35-657dcb561b1c";
     private const string Capped = "2420729f-9c3e-5e20-a37c-41bfaaea0e39";
     private const string Tapped = "bd8e352e-5658-547f-97b0-390dc939bf7f";
@@ -318,6 +319,82 @@ public class ThePressToolsTests
         model.Writes.Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task A_press_given_a_rows_identifier_reads_that_one_row_and_not_the_list()
+    {
+        await using var server = await StartAsync(MyceliumFor(() => "editor", ModelTakingPresses().Answer));
+
+        var previewed = Parsed(await server.Client.CallToolAsync("press", Pressing(Capped)));
+
+        previewed.GetProperty("composed").GetProperty("row").GetProperty("id").GetString().Should().Be(ColdSpring);
+        StateReads(server).Should().Equal($"/api/states/SpringAwaitingDecision/things?type=Spring&thing={ColdSpring}&properties=flowM3PerDay");
+    }
+
+    [Fact]
+    public async Task A_press_given_a_decided_rows_identifier_says_what_was_decided_reading_that_one_decided_row()
+    {
+        var model = ModelTakingPresses();
+        await using var server = await StartAsync(MyceliumFor(() => "editor", model.Answer));
+        var arguments = Pressing(Capped, preview: false);
+        arguments["row"] = OldSpring;
+
+        var answer = await server.Client.CallToolAsync("press", arguments);
+
+        answer.IsError.Should().BeTrue();
+        TextOf(answer).Should().Contain("Old spring").And.Contain("already decided").And.Contain("capped");
+        StateReads(server).Should().Equal(
+            $"/api/states/SpringAwaitingDecision/things?type=Spring&thing={OldSpring}&properties=flowM3PerDay",
+            $"/api/states/SpringDecided/things?type=Spring&thing={OldSpring}&properties=decidedAt");
+        model.Writes.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_press_given_an_identifier_in_neither_list_is_refused_without_reading_either_list_whole()
+    {
+        var model = ModelTakingPresses();
+        await using var server = await StartAsync(MyceliumFor(() => "editor", model.Answer));
+        var arguments = Pressing(Capped, preview: false);
+        arguments["row"] = NorthPond;
+
+        var answer = await server.Client.CallToolAsync("press", arguments);
+
+        answer.IsError.Should().BeTrue();
+        TextOf(answer).Should().Contain("lists no row").And.Contain(NorthPond);
+        StateReads(server).Should().Equal(
+            $"/api/states/SpringAwaitingDecision/things?type=Spring&thing={NorthPond}&properties=flowM3PerDay",
+            $"/api/states/SpringDecided/things?type=Spring&thing={NorthPond}&properties=decidedAt");
+        model.Writes.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_press_given_a_rows_name_reads_the_whole_list()
+    {
+        await using var server = await StartAsync(MyceliumFor(() => "editor", ModelTakingPresses().Answer));
+        var arguments = Pressing(Capped);
+        arguments["row"] = "Cold spring";
+
+        var previewed = Parsed(await server.Client.CallToolAsync("press", arguments));
+
+        previewed.GetProperty("composed").GetProperty("row").GetProperty("id").GetString().Should().Be(ColdSpring);
+        StateReads(server).Should().Equal("/api/states/SpringAwaitingDecision/things?type=Spring&properties=flowM3PerDay");
+    }
+
+    // Without a cap the same press asks for the one row, so the whole read under a cap is the cap's doing.
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(5, false)]
+    public async Task A_press_by_identifier_on_a_list_with_a_cap_reads_the_list_whole(int? limit, bool asksForTheOneRow)
+    {
+        var model = new HandMadeModelTakingPresses(new JsonObject { ["label"] = "Open", ["act"] = "open", ["via"] = "gates" }, limit: limit);
+        await using var server = await StartAsync(MyceliumFor(() => "admin", model.Answer));
+
+        var answer = await server.Client.CallToolAsync("press", WithPreview(HandMadePress(digest: null)));
+
+        answer.IsError.Should().NotBe(true, TextOf(answer));
+        StateReads(server).Should().ContainSingle()
+            .Which.Contains($"thing={NorthPond}", StringComparison.Ordinal).Should().Be(asksForTheOneRow);
+    }
+
     [Theory]
     [InlineData("press")]
     [InlineData("list_actions")]
@@ -539,6 +616,29 @@ public class ThePressToolsTests
     private static async Task<string> HandMadeDigestAsync(ServerUnderTest server) =>
         Parsed(await server.Client.CallToolAsync("press", WithPreview(HandMadePress(digest: null)))).GetProperty("digest").GetString()!;
 
+    private static List<string> StateReads(ServerUnderTest server) =>
+        [.. server.Mycelium.Requests
+            .Where(request => request.Method == HttpMethod.Get && request.RequestUri!.AbsolutePath.StartsWith("/api/states/", StringComparison.Ordinal))
+            .Select(request => request.RequestUri!.PathAndQuery)];
+
+    // Stands in for the platform's `thing` field: the named Thing of the list the rest of the request asks for, or none.
+    private static HttpResponseMessage OneThingOf(Uri asked, string thing)
+    {
+        var rest = asked.Query.TrimStart('?').Split('&').Where(part => part != $"thing={thing}");
+        var whole = MyceliumAnsweringFromTheRecording.Answer(
+            new HttpRequestMessage(HttpMethod.Get, new UriBuilder(asked) { Query = string.Join('&', rest) }.Uri));
+        if (!whole.IsSuccessStatusCode) return whole;
+        var list = JsonNode.Parse(whole.Content.ReadAsStringAsync().GetAwaiter().GetResult())!.AsObject();
+        var kept = list["Things"]!.AsArray()
+            .Where(member => string.Equals(member!["Id"]!.GetValue<string>(), thing, StringComparison.OrdinalIgnoreCase))
+            .Select(member => member!.DeepClone());
+        list["Things"] = new JsonArray(kept.ToArray());
+        return Json(list.ToJsonString());
+    }
+
+    private static string? ThingAskedAbout(Uri asked) =>
+        asked.Query.TrimStart('?').Split('&').FirstOrDefault(part => part.StartsWith("thing=", StringComparison.Ordinal))?["thing=".Length..];
+
     private static JsonElement Parsed(CallToolResult result)
     {
         result.IsError.Should().NotBe(true, TextOf(result));
@@ -583,11 +683,13 @@ public class ThePressToolsTests
                 Writes.Add(($"{request.Method} {path}", body));
                 return Json(path.StartsWith("/api/endpoints/", StringComparison.Ordinal) ? """{"said":"A flow test is booked"}""" : $$"""{"Id":"{{ColdSpring}}"}""");
             }
+            if (request.Method == HttpMethod.Get && ThingAskedAbout(request.RequestUri) is { } thing)
+                return OneThingOf(request.RequestUri, thing);
             return MyceliumAnsweringFromTheRecording.Answer(request);
         }
     }
 
-    private sealed class HandMadeModelTakingPresses(JsonObject choice, string rowId = NorthPond, string? stamps = null)
+    private sealed class HandMadeModelTakingPresses(JsonObject choice, string rowId = NorthPond, string? stamps = null, int? limit = null)
     {
         public const string Widget = "Gates to the reservoirs";
 
@@ -614,6 +716,8 @@ public class ThePressToolsTests
         {
             var writes = new JsonObject { ["choices"] = new JsonArray(choice.DeepClone()) };
             if (stamps is not null) writes["stamps"] = stamps;
+            var rows = new JsonObject { ["kind"] = "stateList", ["state"] = Waiting };
+            if (limit is not null) rows["limit"] = limit;
             var description = new JsonObject
             {
                 ["title"] = "Gates",
@@ -622,7 +726,7 @@ public class ThePressToolsTests
                     ["widgets"] = new JsonArray(new JsonObject
                     {
                         ["type"] = "action", ["title"] = Widget,
-                        ["rows"] = new JsonObject { ["kind"] = "stateList", ["state"] = Waiting },
+                        ["rows"] = rows,
                         ["writes"] = writes,
                     }),
                 }),
