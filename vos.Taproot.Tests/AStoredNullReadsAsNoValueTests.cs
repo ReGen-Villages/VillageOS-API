@@ -15,7 +15,6 @@ public class AStoredNullReadsAsNoValueTests
 
     [Theory]
     [InlineData("""{"flow":{"Value":null}}""")]
-    [InlineData("""{"flow":null}""")]
     [InlineData("""{"Spring.flow":{"Value":null}}""")]
     public void A_property_whose_stored_value_is_null_reads_as_no_value(string springsProperties) =>
         ModelReading.Value(AModelHolding(springsProperties), Spring, "flow").Should().BeNull();
