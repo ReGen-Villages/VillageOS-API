@@ -13,6 +13,7 @@ from unittest import mock
 
 import declare_service as D
 import generate as G
+from test_generate import seed_binding_run_stopping_without_the_orchestrator
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -164,7 +165,8 @@ class EmptySeedTests(unittest.TestCase):
     def test_one_port_thing_per_manifest_port_with_the_manifests_properties(self):
         [service] = things_named(self.seed, "Raster reader service")
         [port_archetype] = bound_in_seed(self.seed, "port")
-        held = [r["Target"] for r in rels_of(self.seed, service["Id"], "has")]
+        [error_port] = bound_in_seed(self.seed, "errorPort")
+        held = [r["Target"] for r in rels_of(self.seed, service["Id"], "has") if r["Target"] != error_port]
         ports = {value(t, "portName"): t for t in self.seed["Things"] if t["Id"] in held}
         self.assertEqual(set(ports), {"raster", "lon", "bbox", "result"})
         for port in ports.values():
@@ -172,6 +174,20 @@ class EmptySeedTests(unittest.TestCase):
         self.assertEqual(ports["raster"]["Properties"]["required"], {"typeInfo": "vos.Boolean", "value": True})
         self.assertEqual(value(ports["bbox"], "type"), "array")
         self.assertEqual(value(ports["result"], "direction"), "out")
+
+    def test_the_service_holds_the_bound_error_port_its_node_wires_to_the_output_node(self):
+        [service] = things_named(self.seed, "Raster reader service")
+        [error_port] = bound_in_seed(self.seed, "errorPort")
+        self.assertEqual(len(rels_of(self.seed, service["Id"], "has", error_port)), 1)
+
+    def test_the_validator_refuses_the_error_wire_of_a_service_that_does_not_hold_the_bound_error_port(self):
+        [service] = things_named(self.seed, "Raster reader service")
+        [error_port] = bound_in_seed(self.seed, "errorPort")
+        held_error_port = rels_of(self.seed, service["Id"], "has", error_port)
+        self.seed["Relationships"] = [r for r in self.seed["Relationships"] if r not in held_error_port]
+        run = validate(self.seed)
+        self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
+        self.assertIn("takes its value from 'error', which is not an out port of 'Raster reader'", run.stdout)
 
     def test_the_service_node_carries_each_setting(self):
         [node] = [t for t in things_named(self.seed, "Raster reader") if "operation" in t["Properties"]]
@@ -192,17 +208,20 @@ class EmptySeedTests(unittest.TestCase):
                      "decisionPath", "comparesWith", "httpTrigger", "configuration", "operation", "predicate"):
             self.assertEqual(len(bound_in_seed(self.seed, word)), 1, word)
 
-    def test_the_input_node_fills_each_required_in_port_and_the_output_node_takes_every_out_port_and_the_error(self):
+    def test_the_service_node_binds_each_required_in_port_to_the_run_parameter_of_its_name_and_no_input_node_is_drawn(self):
+        [node] = [t for t in things_named(self.seed, "Raster reader") if "operation" in t["Properties"]]
+        self.assertEqual(json.loads(value(node, "parameterBindings") or "{}"), {"raster": "raster"})
+        self.assertEqual(things_named(self.seed, "Input"), [])
+
+    def test_the_output_node_takes_every_out_port_and_the_error(self):
         wires = [t for t in self.seed["Things"] if " to " in t["Name"] and "fromPath" in t["Properties"]]
         self.assertEqual(sorted(t["Name"] for t in wires),
-                         ["Input.raster to Raster reader.raster", "Raster reader.error to Output.error",
-                          "Raster reader.result to Output.result"])
+                         ["Raster reader.error to Output.error", "Raster reader.result to Output.result"])
         [success] = bound_in_seed(self.seed, "success")
         [fail] = bound_in_seed(self.seed, "fail")
         taken = {t["Name"]: [r["Target"] for r in rels_of(self.seed, t["Id"], "takenOn")] for t in wires}
         self.assertEqual(taken["Raster reader.error to Output.error"], [fail])
         self.assertEqual(taken["Raster reader.result to Output.result"], [success])
-        self.assertEqual(taken["Input.raster to Raster reader.raster"], [success])
         [error_port] = bound_in_seed(self.seed, "errorPort")
         [error_wire] = [t for t in wires if t["Name"].startswith("Raster reader.error")]
         self.assertEqual([r["Target"] for r in rels_of(self.seed, error_wire["Id"], "inputConnector")], [error_port])
@@ -292,16 +311,17 @@ class SeedAlreadyDeclaringTheServiceTests(unittest.TestCase):
         self.assertEqual([r for r in self.seed["Relationships"] if r["Subject"] == "v-connection" and r["Id"] not in ("r1", "r2")], [])
 
     def test_the_ports_the_seed_lacks_are_added_to_its_own_service(self):
-        added = [r["Target"] for r in rels_of(self.seed, "v-service", "has") if r["Target"] != "v-port-result"]
+        [error_port] = bound_in_seed(self.seed, "errorPort")
+        added = [r["Target"] for r in rels_of(self.seed, "v-service", "has") if r["Target"] not in ("v-port-result", error_port)]
         names = {value(t, "portName") for t in self.seed["Things"] if t["Id"] in added}
         self.assertEqual(names, {"lon", "bbox"})
 
     def test_the_pipeline_runs_the_seeds_own_connection_and_its_wires_reach_the_seeds_own_ports(self):
         [node] = [t for t in things_named(self.seed, "Raster reader") if "operation" in t["Properties"]]
         self.assertEqual([r["Target"] for r in rels_of(self.seed, node["Id"], "has") if r["Target"] == "v-connection"], ["v-connection"])
+        self.assertEqual(json.loads(value(node, "parameterBindings") or "{}"), {"raster": "raster"})
         wires = {t["Name"]: t for t in self.seed["Things"] if " to " in t["Name"] and "fromPath" in t["Properties"]}
-        into_raster = wires["Input.raster to Raster reader.raster"]
-        self.assertEqual([r["Target"] for r in rels_of(self.seed, into_raster["Id"], "outputConnector")], ["v-port-raster"])
+        self.assertNotIn("Input.raster to Raster reader.raster", wires)
         from_result = wires["Raster reader.result to Output.result"]
         self.assertEqual([r["Target"] for r in rels_of(self.seed, from_result["Id"], "inputConnector")], ["v-port-result"])
 
@@ -341,7 +361,9 @@ class SeedAlreadyDeclaringTheServiceTests(unittest.TestCase):
         self.assertEqual(found, {declared["connection"]: "v-connection"})
         [service] = things_named(seed, "Raster reader service")
         self.assertEqual([r["Target"] for r in rels_of(seed, "v-connection", "has")], ["v-note", service["Id"]])
-        self.assertEqual(len(rels_of(seed, service["Id"], "has")), 4)
+        [error_port] = bound_in_seed(seed, "errorPort")
+        manifest_ports = {found.get(kit_id, kit_id) for kit_id in declared["ports"].values()}
+        self.assertEqual({r["Target"] for r in rels_of(seed, service["Id"], "has")}, manifest_ports | {error_port})
         self.assertIn("added service 'Raster reader service'", D.describe(seed, kit, declared, found))
 
     def test_a_seed_holding_nothing_of_the_service_is_reported_as_all_added(self):
@@ -390,6 +412,26 @@ class CommandLineTests(unittest.TestCase):
             self.assertEqual(removed.returncode, 0, removed.stdout + removed.stderr)
             self.assertEqual(things_named(G.load_seed(seed), "Raster reader pipeline"), [])
 
+    def test_the_tool_refuses_a_seed_binding_run_stopping_without_the_orchestrator_naming_both_and_reports_no_addition(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            manifest = os.path.join(scratch, "manifest.json")
+            with open(manifest, "w", encoding="utf-8") as f:
+                json.dump(RASTER_MANIFEST, f)
+            seed = os.path.join(scratch, "Target.seed.json")
+            G.dump_seed(seed_binding_run_stopping_without_the_orchestrator(), seed)
+            with open(seed, encoding="utf-8") as f:
+                held = f.read()
+
+            run = self.run_tool("--manifest", manifest, "--subdomain", "raster", "--port", "5110",
+                                "--program", "/srv/raster/app.py", "--into", seed, "--no-backup")
+
+            self.assertEqual(run.returncode, 2, run.stdout + run.stderr)
+            self.assertIn("runStopping", run.stderr)
+            self.assertIn("orchestrator", run.stderr)
+            self.assertNotIn("added", run.stdout)
+            with open(seed, encoding="utf-8") as f:
+                self.assertEqual(f.read(), held)
+
     def test_declaring_needs_the_port_and_the_program(self):
         with tempfile.TemporaryDirectory() as scratch:
             manifest = os.path.join(scratch, "manifest.json")
@@ -399,7 +441,7 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual(run.returncode, 2)
         self.assertIn("--port and --program", run.stderr)
 
-    def test_two_namespaces_declare_the_service_under_disjoint_ids_but_the_role_things(self):
+    def test_two_namespaces_declare_the_service_under_disjoint_ids_but_the_role_things_and_the_site_template_things(self):
         parsed = D.parse_manifest(RASTER_MANIFEST)
         G.set_namespace("Alpha")
         try:
@@ -408,7 +450,8 @@ class CommandLineTests(unittest.TestCase):
             beta, _ = D.build(parsed, "raster", "Raster reader", 5110, "/srv/raster/app.py")
         finally:
             G.set_namespace(None)
-        self.assertEqual(set(alpha.things) & set(beta.things), alpha.role_things | {G.ROLE_ARCHETYPE})
+        self.assertEqual(set(alpha.things) & set(beta.things),
+                         alpha.role_things | alpha.site_template_things | {G.ROLE_ARCHETYPE})
 
 
 if __name__ == "__main__":

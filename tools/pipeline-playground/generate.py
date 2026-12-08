@@ -55,6 +55,19 @@ def role_id(word):
 ROLE_ARCHETYPE = role_id("role")
 
 
+def site_template_id(name):
+    """The identifier the VillageOS site template derives for a Thing it declares."""
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"villageos:site-analysis:{name}"))
+
+
+# The template declared ConnectionTrigger before it derived identifiers from names.
+SITE_TEMPLATE_ID = {
+    "ConnectionTrigger": "e4707266-8ff4-5a62-b377-28d10e6ce7e4",
+    "Result": site_template_id("Result"),
+    "RoleBindsOne": site_template_id("RoleBindsOne"),
+}
+
+
 def role_name(word):
     return word[0].upper() + word[1:]
 
@@ -79,6 +92,7 @@ ARCHETYPE_ROLE = {
     "StopRequest": "stopRequest",
     "Cadence": "cadence",
     "DecisionPath": "decisionPath",
+    "RelationshipRule": "relationshipRule",
 }
 
 PREDICATE_ROLE = {
@@ -101,12 +115,25 @@ PREDICATE_ROLE = {
     "startedBy": "startingRun",
     "repeats": "repeatedRun",
     "notifies": "notifiedConnection",
+    "runsAs": "runMode",
+    "requires": "requires",
+    "along": "along",
+    "arrivingAlong": "arrivingAlong",
+    "reaching": "reaching",
 }
 
 # The two results a wire is taken on, and the error port every service node has without declaring it.
 RESULT_ROLE = {"success": "success", "fail": "fail"}
 ERROR_PORT_ROLE = "errorPort"
 STOPPING_CONNECTION_ROLE = "runStopping"
+ORCHESTRATOR_ROLE = "orchestrator"
+DAEMON_RUN_MODE_ROLE = "daemonRunMode"
+
+# Kept equal to what tools/seed-migrate/pipeline-enable.js writes in the broker's repository; the program path
+# assumes this checkout sits beside the broker's.
+ORCHESTRATOR_PROGRAM = "../../VillageOS-API/vos.Service.Phloem/bin/Debug/net10.0/vos.Service.Phloem.dll"
+ORCHESTRATOR_SUBDOMAIN = "phloem"
+ORCHESTRATOR_PORT = 7410
 
 # The three roots every archetype sits under: what a model sets up, what then happens there, and what a
 # relationship runs along.
@@ -161,6 +188,8 @@ class Kit:
         self.role_things = set()  # ids of the role Things, which a target holds under the same ids or not at all
         self.predicates = set()   # ids of every predicate declared, whether or not a relationship runs along it
         self.held_by_shared = {}  # id of a Thing a shared Thing holds -> the holder
+        self.instance_of_shared = {}  # id of a Thing that is a shared kind -> that kind
+        self.site_template_things = set()  # ids a target holds under the site template's identifier or not at all
         self._name = {}           # id -> Name (for readable relationship labels)
 
     def thing(self, tid, name, properties=None, shared=False, archetype=False):
@@ -193,6 +222,12 @@ class Kit:
         self.role_things.add(role)
         self.rel(role, binds, tid)
         self.role_of[tid] = role
+        return tid
+
+    def site_template_thing(self, name, properties=None, archetype=False):
+        """A Thing the site template declares and no role binds, under the template's identifier."""
+        tid = self.thing(SITE_TEMPLATE_ID[name], name, properties, shared=True, archetype=archetype)
+        self.site_template_things.add(tid)
         return tid
 
     def predicate(self, name):
@@ -242,13 +277,18 @@ def declare_dag_vocabulary(k):
 
     # Every service's connection is an HTTP connection at its subdomain, which is what makes it a catalyst
     # the Pipelines page lists. The trigger is a Thing the connection relates to, as the platform reads it.
+    v.ConnectionTrigger = k.site_template_thing("ConnectionTrigger", archetype=True)
     v.http = k.thing(stable_id(_TAG, "trigger", "http"), "http", shared=True)
     k.bind(TRIGGER_ROLE["http"], v.http)
+    k.rel(v.http, v.is_, v.ConnectionTrigger)
     k.rel(v.PipelineInput, v.is_, v.PipelineNode)  # boundary nodes are pipeline nodes too
     k.rel(v.PipelineOutput, v.is_, v.PipelineNode)
 
+    v.Result = k.site_template_thing("Result", archetype=True)
     v.results = {word: k.bind(role, k.thing(stable_id(_TAG, "result", word), word, shared=True))
                  for word, role in RESULT_ROLE.items()}
+    for result in v.results.values():
+        k.rel(result, v.is_, v.Result)
     v.error_port = k.thing(stable_id(_TAG, "port", "error"), "error", {
         "portName": typed("error", "vos.String"),
         "direction": typed("out", "vos.String"),
@@ -286,6 +326,57 @@ def graph_connection_notified_by(k, v, predicate, graph, service, connection_id)
     return connection
 
 
+def declare_orchestrator(k, v):
+    """The orchestrator a seed loaded on its own needs before a run can start: the kind of service the
+    orchestrator role binds, naming its program; its service, which the broker starts with itself on its port as
+    a daemon; and the connection reaching it over HTTP at its subdomain. A target binding its own orchestrator
+    keeps it, so this service then stands for the one the target holds and the connection is not added. Returns
+    the service and the kind of run mode."""
+    runs_as = k.predicate("runsAs")
+    run_mode = k.thing(stable_id(_TAG, "archetype", "ServiceRunMode"), "ServiceRunMode", shared=True, archetype=True)
+    daemon = k.bind(DAEMON_RUN_MODE_ROLE, k.thing(stable_id(_TAG, "runMode", "daemon"), "daemon", shared=True))
+    k.rel(daemon, v.is_, run_mode)
+    prototype = k.bind(ORCHESTRATOR_ROLE, k.thing(
+        stable_id(_TAG, "archetype", "Phloem prototype"), "Phloem prototype",
+        {"ExecutablePath": typed(ORCHESTRATOR_PROGRAM, "vos.String")}, shared=True, archetype=True))
+    k.rel(prototype, v.is_, v.Service)
+    service = k.thing(stable_id(_TAG, "service", "orchestrator"), "Orchestrator service", {
+        "ServicePort": typed(ORCHESTRATOR_PORT, "vos.LongInteger"),
+        "AutoStart": typed(True, "vos.Boolean"),
+        "SentItsRelationshipsAtLoad": typed(False, "vos.Boolean"),
+    })
+    k.rel(service, v.is_, prototype)
+    k.rel(service, runs_as, daemon)
+    k.instance_of_shared[service] = prototype
+    connection = k.thing(stable_id(_TAG, "connection", ORCHESTRATOR_SUBDOMAIN), "Phloem",
+                         {"Subdomain": typed(ORCHESTRATOR_SUBDOMAIN, "vos.String")})
+    k.held_by_shared[connection] = prototype
+    k.rel(connection, v.is_, v.Connection)
+    k.rel(connection, v.triggered_by, v.http)
+    k.rel(connection, v.has, service)
+    return service, run_mode
+
+
+def require_each_role_to_bind_one(k, v, Role, binds, roots):
+    """The relationship rule vocabulary seed validation reads, found on a merge through its roles, and the rule
+    RoleBindsOne it judges every role by: one binding of a Thing under a root, because a reader takes the first
+    binding it meets. Returns the RelationshipRule archetype."""
+    count = {"typeInfo": "vos.LongInteger"}
+    k.thing(stable_id(_TAG, "archetype", "RelationshipRule"), "RelationshipRule",
+            {"minimum": dict(count), "maximum": dict(count)}, shared=True, archetype=True)
+    RelationshipRule = k.archetype("RelationshipRule")
+    requires, along, reaching = k.predicate("requires"), k.predicate("along"), k.predicate("reaching")
+    k.predicate("arrivingAlong")
+    rule = k.site_template_thing("RoleBindsOne",
+                                 {"minimum": typed(1, "vos.LongInteger"), "maximum": typed(1, "vos.LongInteger")})
+    k.rel(rule, v.is_, RelationshipRule)
+    k.rel(Role, requires, rule)
+    k.rel(rule, along, binds)
+    for root in roots:
+        k.rel(rule, reaching, root)
+    return RelationshipRule
+
+
 def place_under_roots(k, v, configured=(), operational=()):
     """The three roots every archetype sits under, and where each Thing declared so far goes: the drawing
     vocabulary and `configured` under Configuration, `operational` under Operation, every predicate under
@@ -298,13 +389,15 @@ def place_under_roots(k, v, configured=(), operational=()):
     Predicate = k.bind(ROOT_ROLE["Predicate"],
                        k.thing(stable_id(_TAG, "archetype", "Predicate"), "Predicate", shared=True, archetype=True))
     binds = k.thing(stable_id(_TAG, "predicate", "binds"), "binds", shared=True)
-    for archetype in (v.Pipeline, v.PipelineNode, v.Port, v.Service, v.Connection, v.PipelineWire, v.DecisionPath, *configured):
+    Role = k.thing(ROLE_ARCHETYPE, "Role", archetype=True)
+    RelationshipRule = require_each_role_to_bind_one(k, v, Role, binds, (Configuration, Operation, Predicate))
+    for archetype in (v.Pipeline, v.PipelineNode, v.Port, v.Service, v.Connection, v.PipelineWire, v.DecisionPath,
+                      v.ConnectionTrigger, v.Result, RelationshipRule, *configured):
         k.rel(archetype, v.is_, Configuration)
     for archetype in operational:
         k.rel(archetype, v.is_, Operation)
     for predicate in (binds, *sorted(k.predicates)):
         k.rel(predicate, v.is_, Predicate)
-    Role = k.thing(ROLE_ARCHETYPE, "Role", archetype=True)
     k.rel(Role, v.is_, Configuration)
     for role in sorted(k.role_things):
         k.rel(role, v.is_, Role)
@@ -350,6 +443,7 @@ def build():
     # A connection a predicate names along notifies is called when a relationship is written, not reached at a subdomain.
     graph = k.thing(stable_id(_TAG, "trigger", "graph"), "graph", shared=True)
     k.bind(TRIGGER_ROLE["graph"], graph)
+    k.rel(graph, is_, v.ConnectionTrigger)
     for kind in run_by_the_orchestrator.values():
         k.rel(kind, is_, PipelineNode)
 
@@ -367,9 +461,7 @@ def build():
     # connection the predicate names; that connection has no subdomain, so no HTTP request reaches it.
     stops = k.bind(STOPPING_CONNECTION_ROLE, k.thing(stable_id(_TAG, "connection", "stops"), "stops", shared=True))
     k.predicates.add(stops)
-    orchestrator = k.thing(stable_id(_TAG, "service", "orchestrator"), "Orchestrator service")
-    k.held_by_shared[orchestrator] = stops
-    k.rel(orchestrator, is_, Service)
+    orchestrator, run_mode = declare_orchestrator(k, v)
     stops_connection = graph_connection_notified_by(k, v, stops, graph, orchestrator, stable_id(_TAG, "connection", "stops connection"))
     k.held_by_shared[stops_connection] = stops
 
@@ -553,7 +645,7 @@ def build():
                         k.rel(item_id, is_, NodeRun)
                         k.rel(run_id, has, item_id)
 
-    place_under_roots(k, v, configured=(ExternalSystem, MessageKind, Cadence, strategy_kind),
+    place_under_roots(k, v, configured=(ExternalSystem, MessageKind, Cadence, strategy_kind, run_mode),
                       operational=(PipelineRun, NodeRun, SentMessage, StopRequest))
     return k
 
@@ -599,18 +691,24 @@ def _roles_in(seed):
             if r.get("Predicate") in is_ids and r.get("Target") == ROLE_ARCHETYPE}
 
 
+class MergeRefused(ValueError):
+    pass
+
+
 def merge_into(kit, seed, found=None):
     """Merge the kit into a loaded seed in place, reusing the target's own vocabulary instead of duplicating
     it: a Thing playing a role is found through what the target's role Thing binds, so a model that renamed
     one keeps its name, and the built-in `is`/`has`/`of`/`binds` predicates are found by name. A Thing the
     target has under the same name but has never bound comes to play the role as it reconciles, because the
-    binding is the only thing that says what it is for. A role Thing is matched by its identifier alone and
-    a target's own is kept, since every model declares it under the same one.
+    binding is the only thing that says what it is for. A role Thing, and a Thing the site template declares
+    that no role binds, is matched by its identifier alone and a target's own is kept, since every model
+    declares it under the same one.
 
     `found` maps a kit Thing's id to the target's own Thing standing for it, found by the caller in a way of
     its own. The target's Thing is kept as it is, with every relationship it already has; the kit adds only
-    what reaches it from a Thing the target did not hold."""
-    found = found or {}
+    what reaches it from a Thing the target did not hold. A kit Thing that is a shared kind the target holds
+    stands for the target's first Thing of that kind, found the same way."""
+    found = dict(found or {})
     seed.setdefault("Things", [])
     seed.setdefault("Relationships", [])
     roles = _roles_in(seed)
@@ -623,17 +721,31 @@ def merge_into(kit, seed, found=None):
     for r in seed["Relationships"]:
         if r.get("Predicate") in binds_ids:
             bound_by_role.setdefault(r.get("Subject"), r.get("Target"))
+    if role_id(STOPPING_CONNECTION_ROLE) in bound_by_role and role_id(ORCHESTRATOR_ROLE) not in bound_by_role:
+        raise MergeRefused(
+            f"{seed.get('Name', 'the seed')} binds the {STOPPING_CONNECTION_ROLE} role but not the {ORCHESTRATOR_ROLE} "
+            f"role, so runs would go through the playground's orchestrator and stop requests through its own: "
+            f"bind both roles or neither")
     thing_ids = {t["Id"] for t in seed["Things"]}
     rel_keys = {(r.get("Subject"), r.get("Predicate"), r.get("Target")) for r in seed["Relationships"]}
 
     remap = {}
-    for sid in kit.shared:
+    for sid in kit.shared - kit.site_template_things:
         role = kit.role_of.get(sid)
         existing = bound_by_role.get(role) if role else None
         if existing is None:
             existing = by_name.get(kit.things[sid]["Name"])
         if existing and existing != sid:
             remap[sid] = existing
+    is_ids = {t["Id"] for t in seed["Things"] if t["Name"] == "is"}
+    archetype_ids = {t["Id"] for t in seed["Things"] if t.get("IsArchetype")}
+    for instance, kind in kit.instance_of_shared.items():
+        if kind in remap and instance not in found:
+            standing = next((r.get("Subject") for r in seed["Relationships"]
+                             if r.get("Predicate") in is_ids and r.get("Target") == remap[kind]
+                             and r.get("Subject") not in archetype_ids), None)
+            if standing:
+                found[instance] = standing
     remap.update(found)
 
     def m(i):
@@ -646,7 +758,8 @@ def merge_into(kit, seed, found=None):
     added_things = 0
     added = []
     for tid, t in kit.things.items():
-        if tid in remap or tid in held_by_a_kept_holder or (tid in thing_ids and (tid in kit.role_things or tid == ROLE_ARCHETYPE)):
+        if tid in remap or tid in held_by_a_kept_holder or (tid in thing_ids and (
+                tid in kit.role_things or tid == ROLE_ARCHETYPE or tid in kit.site_template_things)):
             continue
         if tid in thing_ids:
             for i, existing in enumerate(seed["Things"]):
@@ -747,7 +860,10 @@ def main():
             dt, dr = remove_from(kit, seed)
             print(f"Removed {dt} things, {dr} relationships from {seed.get('Name', args.into)}.")
         else:
-            dt, dr = merge_into(kit, seed)
+            try:
+                dt, dr = merge_into(kit, seed)
+            except MergeRefused as refused:
+                parser.error(str(refused))
             print(f"Merged into {seed.get('Name', args.into)}: +{dt} things, +{dr} relationships.")
         dump_seed(seed, args.into)
 
