@@ -14,13 +14,19 @@ describe('thingsInStatePath', () => {
       type: 'Reservoir',
       within: 'c1',
       withinPredicate: 'drains into',
+      thing: 'r1',
       includeArchetypes: true,
       limit: 20,
       properties: ['levelMetres', 'capacityCubicMetres'],
     })).toBe(
       '/api/states/RunningLow/things?alsoIn=Fed%2COpen&notIn=Closed&type=Reservoir&within=c1&withinPredicate=drains+into'
-      + '&includeArchetypes=true&limit=20&properties=levelMetres%2CcapacityCubicMetres',
+      + '&thing=r1&includeArchetypes=true&limit=20&properties=levelMetres%2CcapacityCubicMetres',
     );
+  });
+
+  it('asks about one Thing by its identifier', () => {
+    expect(thingsInStatePath('RunningLow', { thing: 'd5abcde5-800f-578f-8cb8-89b66825f468' }))
+      .toBe('/api/states/RunningLow/things?thing=d5abcde5-800f-578f-8cb8-89b66825f468');
   });
 
   it('writes a value as a form does, so the question reads the same wherever it is built', () => {
