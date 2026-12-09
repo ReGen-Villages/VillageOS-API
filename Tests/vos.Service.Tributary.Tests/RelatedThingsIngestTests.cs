@@ -152,6 +152,78 @@ public class RelatedThingsIngestTests
             Arg.Any<CancellationToken>());
     }
 
+    private void SourceAlreadyHolds(string ownerOrganisation) =>
+        _snapshots.ReadSnapshotAsync(
+                Arg.Is<SubscriptionSelector>(selector => selector.Ids!.Contains(SourceThing)), Arg.Any<CancellationToken>())
+            .Returns(new SnapshotReadResult(0, new SnapshotDocument(0,
+                [
+                    Thing(SourceThing, "SS-GLOBAL-MUIS") with
+                    {
+                        Properties = new Dictionary<string, SnapshotProperty>
+                        {
+                            ["ownerOrganisation"] = new(JsonSerializer.SerializeToElement(ownerOrganisation), TextType, null),
+                        },
+                    },
+                ],
+                [])));
+
+    [Fact]
+    public async Task The_related_Things_are_read_by_their_identifiers_before_any_write()
+    {
+        await Ingest(BothRelated);
+
+        Received.InOrder(() =>
+        {
+            _snapshots.ReadSnapshotAsync(
+                Arg.Is<SubscriptionSelector>(selector =>
+                    selector.Ids!.ToHashSet().SetEquals(new[] { SourceThing, ContactThing })),
+                Arg.Any<CancellationToken>());
+            _client.SubmitObservationsAsync(Assessment, Arg.Any<IReadOnlyList<ObservationSample>>(), Arg.Any<CancellationToken>());
+        });
+    }
+
+    [Fact]
+    public async Task A_value_the_related_Thing_already_holds_is_not_written_again()
+    {
+        SourceAlreadyHolds("Muis-et-al");
+
+        var result = await Ingest(BothRelated);
+
+        result.Success.Should().BeTrue($"{result.Error} {result.Detail}");
+        var things = Each(RelatedFragment(), "Things").ToList();
+        Text(things.Single(thing => Guid.Parse(Text(thing, "Id")) == SourceThing), "Properties")
+            .Should().NotContain("ownerOrganisation");
+        Text(things.Single(thing => Guid.Parse(Text(thing, "Id")) == ContactThing), "Properties")
+            .Should().Contain("phoneNumber");
+        Relationships(RelatedFragment()).Should().Contain((Assessment, GradedFrom, SourceThing));
+    }
+
+    [Fact]
+    public async Task A_value_that_differs_from_the_one_the_related_Thing_holds_is_written()
+    {
+        SourceAlreadyHolds("An earlier owner");
+
+        await Ingest(BothRelated);
+
+        var source = Each(RelatedFragment(), "Things").Single(thing => Guid.Parse(Text(thing, "Id")) == SourceThing);
+        Text(source, "Properties").Should().Contain("Muis-et-al");
+    }
+
+    [Fact]
+    public async Task A_read_of_the_related_Things_the_broker_cannot_answer_now_fails_as_one_to_try_again_and_writes_nothing()
+    {
+        _snapshots.ReadSnapshotAsync(
+                Arg.Is<SubscriptionSelector>(selector => selector.Ids!.Contains(SourceThing)), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new HttpRequestException("busy", null, HttpStatusCode.ServiceUnavailable));
+
+        var result = await Ingest(BothRelated);
+
+        result.Success.Should().BeFalse();
+        result.CanBeTriedAgain.Should().BeTrue();
+        await _client.DidNotReceiveWithAnyArgs().SubmitObservationsAsync(default, default!, default);
+        _fragments.Should().BeEmpty();
+    }
+
     [Fact]
     public async Task A_reading_naming_no_related_Thing_reads_nothing_more_and_writes_no_fragment()
     {
