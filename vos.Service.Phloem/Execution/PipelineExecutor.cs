@@ -1727,8 +1727,9 @@ public sealed class PipelineExecutor
             await BestEffort(() => _gateway.RecordAttemptAsync(runId, node.NodeId, index, attempt, cancellationToken), "record attempt");
             if (!outcome.CanBeTriedAgain || number >= policy.Attempts) return outcome.Result;
 
-            var pause = policy.PauseBefore(number + 1, Random.Shared.NextDouble(), outcome.AskedWait, _clock.Rate);
-            if (attempt.FinishedUtc + pause > firstStarted + policy.TryingTime) return outcome.Result;
+            var timeLeft = firstStarted + policy.TryingTime - attempt.FinishedUtc;
+            if (policy.PauseBefore(number + 1, Random.Shared.NextDouble(), outcome.AskedSeconds, _clock.Rate, timeLeft) is not { } pause)
+                return outcome.Result;
             await BestEffort(() => _gateway.SetNodeRunStatusAsync(runId, node.NodeId, node.Name, RunStatus.Trying, null, cancellationToken, index, total), "persist node trying");
             await PauseWithoutAPlaceAsync(place, runId, attempt.FinishedUtc + pause, cancellationToken);
         }
@@ -1754,8 +1755,8 @@ public sealed class PipelineExecutor
         }
     }
 
-    // AskedWait is the real time the service asked to be left before the next attempt.
-    private sealed record CallOutcome(NodeRunResult Result, bool CanBeTriedAgain, TimeSpan? AskedWait = null);
+    // AskedSeconds is the real time the service asked to be left before the next attempt.
+    private sealed record CallOutcome(NodeRunResult Result, bool CanBeTriedAgain, double? AskedSeconds = null);
 
     // A call that threw, or that the broker answered for a service it could not reach, never reached the service and
     // can be tried again. An answer from the service can be tried again only where it says so.
@@ -1778,7 +1779,7 @@ public sealed class PipelineExecutor
             return new CallOutcome(Failure(node, $"Node '{node.Name}' returned HTTP {nodeCall.StatusCode}."), CanBeTriedAgain: nodeCall.StatusCode >= 500);
 
         var (answer, retry) = ParseNodeResponse(node, nodeCall.Body);
-        return new CallOutcome(NodeChoices.Choose(node, inputs, answer, _clock), retry is not null, retry?.AfterSeconds is { } seconds ? TimeSpan.FromSeconds(seconds) : null);
+        return new CallOutcome(NodeChoices.Choose(node, inputs, answer, _clock), retry is not null, retry?.AfterSeconds);
     }
 
     private static readonly JsonElement NullJson = JsonSerializer.SerializeToElement<object?>(null);
