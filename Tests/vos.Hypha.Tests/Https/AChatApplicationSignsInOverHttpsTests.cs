@@ -1,0 +1,70 @@
+using System.Net;
+using System.Text.Json;
+using FluentAssertions;
+using vos.Tests.Shared;
+using Xunit;
+using static vos.Hypha.Tests.Https.HttpsServerUnderTest;
+
+namespace vos.Hypha.Tests.Https;
+
+public class AChatApplicationSignsInOverHttpsTests
+{
+    private const string Initialize =
+        """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"a chat application","version":"1"}}}""";
+
+    [Fact]
+    public async Task A_request_without_a_token_is_answered_401_naming_the_metadata()
+    {
+        await using var server = await StartAsync(_ => "editor");
+
+        var answer = await server.PostAsync(accessToken: null, Initialize);
+
+        answer.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        answer.Headers.WwwAuthenticate.Should().ContainSingle()
+            .Which.Parameter.Should().Contain($"resource_metadata=\"{ResourceMetadataUrl}\"");
+    }
+
+    [Fact]
+    public async Task A_token_addressed_to_another_audience_is_answered_401()
+    {
+        await using var server = await StartAsync(_ => "editor");
+
+        var answer = await server.PostAsync(server.AccessTokenFor("x", audience: "https://another.test"), Initialize);
+
+        answer.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task A_token_Mycelium_did_not_sign_is_answered_401()
+    {
+        await using var server = await StartAsync(_ => "editor");
+
+        var answer = await server.PostAsync(AccessTokenSignedBy(new MyceliumSigner(), "x"), Initialize);
+
+        answer.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task A_token_Mycelium_signed_for_this_server_is_let_in()
+    {
+        await using var server = await StartAsync(_ => "editor");
+
+        var answer = await server.PostAsync(server.AccessTokenFor("x"), Initialize);
+
+        answer.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task The_metadata_names_Mycelium_as_the_sign_in_server_with_the_scopes_read_and_write()
+    {
+        await using var server = await StartAsync(_ => "editor");
+
+        using var metadata = JsonDocument.Parse(await server.Http.GetStringAsync(ResourceMetadataUrl));
+
+        metadata.RootElement.GetProperty("resource").GetString()!.TrimEnd('/').Should().Be(HyphaUrl);
+        metadata.RootElement.GetProperty("authorization_servers").EnumerateArray().Select(server => server.GetString()!.TrimEnd('/'))
+            .Should().Equal(MyceliumUrl);
+        metadata.RootElement.GetProperty("scopes_supported").EnumerateArray().Select(scope => scope.GetString())
+            .Should().BeEquivalentTo("read", "write");
+    }
+}
