@@ -83,4 +83,22 @@ public class ModelTokensTests
         tokens.For(Model).Should().Be(handedOverAgain.Token);
         tokens.HasDropped(Model).Should().BeFalse();
     }
+
+    [Fact]
+    public void A_model_is_announced_as_held_when_first_handed_over_and_again_after_a_drop_but_not_when_its_token_is_replaced()
+    {
+        var tokens = new ModelTokens();
+        var announced = new List<ModelScopedBearer>();
+        tokens.ModelHeld += announced.Add;
+        var first = Issued(DateTimeOffset.UtcNow.AddHours(1));
+        var replacement = Issued(DateTimeOffset.UtcNow.AddHours(2));
+        var afterTheDrop = Issued(DateTimeOffset.UtcNow.AddHours(3));
+
+        tokens.Hold(first);
+        tokens.Hold(replacement);
+        tokens.Drop(replacement);
+        tokens.Hold(afterTheDrop);
+
+        announced.Should().Equal(first, afterTheDrop);
+    }
 }

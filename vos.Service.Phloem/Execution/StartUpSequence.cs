@@ -48,6 +48,10 @@ public sealed class StartUpSequence(
         }
     }
 
+    public void RecoverEachModelHandedOver(ModelTokens tokens, ServedModels served, CancellationToken stopping)
+    {
+    }
+
     // A listing refused or failed leaves nothing to recover, and runs begin all the same.
     private async Task<HeldRunsListing?> ListUntilAnsweredAsync(CancellationToken stopping)
     {

@@ -45,15 +45,25 @@ public class RecoveryFromAListTests
         private readonly CapturingLogger<MyceliumGateway> _gatewayLog = new();
         private readonly CapturingLogger<StartUpSequence> _sequenceLog = new();
 
+        private int _registrations;
+
         public OrchestratorStartingAgain(FakeGateway gateway)
         {
-            Executor = new PipelineExecutor(gateway, NullLogger<PipelineExecutor>.Instance, new ModelClock(), beginnings: Beginnings);
+            Served = new ServedModels(Tokens, launchBeginnings: Beginnings);
+            Executor = new PipelineExecutor(gateway, NullLogger<PipelineExecutor>.Instance, new ModelClock(), beginnings: Beginnings, served: Served);
             var broker = new MyceliumGateway(
-                new PerCallHttpClientFactory(new MockHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK))),
+                new PerCallHttpClientFactory(new MockHttpMessageHandler(_ =>
+                {
+                    Interlocked.Increment(ref _registrations);
+                    return new HttpResponseMessage(HttpStatusCode.OK);
+                })),
                 _gatewayLog, "http://localhost:7243", new ModelClock(), new LaunchToken("svc-token"));
             Sequence = new StartUpSequence(broker, Executor, Beginnings, _sequenceLog, port: 7300);
         }
 
+        public ModelTokens Tokens { get; } = new();
+        public ServedModels Served { get; }
+        public int Registrations => Volatile.Read(ref _registrations);
         public BeginningGate Beginnings { get; } = new();
         public PipelineExecutor Executor { get; }
         public StartUpSequence Sequence { get; }
@@ -221,6 +231,57 @@ public class RecoveryFromAListTests
         await Settle.ForAsync(restart.Sequence.RunAsync(CancellationToken.None), "the start-up sequence ends");
 
         gateway.ListingsRead.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task A_queued_run_of_a_model_handed_over_later_begins_under_that_models_token_and_nothing_registers_again()
+    {
+        var (gateway, pipelineId) = Demo();
+        var queued = Guid.NewGuid();
+        await gateway.CreateRunAsync(queued, pipelineId, CancellationToken.None, queueNumber: 1);
+        var handedOver = TestTokens.For(Guid.NewGuid());
+        var restart = new OrchestratorStartingAgain(gateway);
+        restart.Sequence.RecoverEachModelHandedOver(restart.Tokens, restart.Served, CancellationToken.None);
+
+        restart.Tokens.Hold(ModelScopedBearer.Read(handedOver)!);
+
+        await Settle.UntilAsync(() => gateway.RunStatusOf(queued) == RunStatus.Succeeded,
+            "the handed-over model's recovery begins its queued run, although the launching model's recovery has not run");
+        gateway.ListedUnder.Should().Equal(handedOver);
+        gateway.WrittenUnder.Where(written => written.RunId == queued).Select(written => written.Token).Distinct()
+            .Should().Equal(handedOver);
+        restart.Registrations.Should().Be(0, "the service registered once, when it started");
+    }
+
+    [Fact]
+    public async Task A_run_asked_of_a_model_handed_over_waits_for_that_models_list_and_not_the_launching_models()
+    {
+        var (gateway, pipelineId) = Demo();
+        var listingLetGo = New();
+        gateway.ListingHeldUntil = listingLetGo.Task;
+        var handedOver = TestTokens.For(Guid.NewGuid());
+        var restart = new OrchestratorStartingAgain(gateway);
+        restart.Beginnings.LetRunsBegin();
+        restart.Sequence.RecoverEachModelHandedOver(restart.Tokens, restart.Served, CancellationToken.None);
+        restart.Tokens.Hold(ModelScopedBearer.Read(handedOver)!);
+        await Settle.ForAsync(gateway.Listed, "the handed-over model's recovery reads what that model holds");
+
+        var launching = await restart.Executor.RunAsync(pipelineId, default, CancellationToken.None, Guid.NewGuid());
+        var run = Guid.NewGuid();
+        var running = Task.CompletedTask;
+        await MyceliumModelToken.ActingForAsync(handedOver, () =>
+        {
+            running = restart.Executor.RunAsync(pipelineId, default, CancellationToken.None, run);
+            return Task.CompletedTask;
+        });
+        await Settle.BeforeAssertingAbsenceAsync(AWhile);
+        gateway.RunStatusOf(run).Should().BeNull("no run of the handed-over model begins while its recovery is listing");
+
+        listingLetGo.SetResult();
+        await Settle.ForAsync(running, "the run begins once its model's list is assembled");
+
+        launching.Success.Should().BeTrue("the launching model's runs do not wait for another model's recovery");
+        gateway.RunStatusOf(run).Should().Be(RunStatus.Succeeded);
     }
 
     [Fact]

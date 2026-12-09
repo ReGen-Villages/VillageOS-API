@@ -146,9 +146,12 @@ internal sealed class FakeGateway : IMyceliumGateway
 
     public Queue<Exception> ListingFailures { get; } = new();
 
+    public ConcurrentQueue<string?> ListedUnder { get; } = new();
+
     public async Task<HeldRunsListing> ListHeldRunsAsync(CancellationToken ct)
     {
         Interlocked.Increment(ref _listingsRead);
+        ListedUnder.Enqueue(MyceliumModelToken.Current);
         if (ListingFailures.TryDequeue(out var failure)) throw failure;
         HeldRunsListing listing;
         lock (_model)

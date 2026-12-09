@@ -1,11 +1,12 @@
 using System.Collections.Concurrent;
 using System.Runtime.ExceptionServices;
+using vos.Service.Phloem.Execution;
 using vos.Service.Shared;
 
 namespace vos.Service.Phloem.Services;
 
 // The launching model is served under the launch credential, and each model handed over later under its own token.
-public sealed class ServedModels(ModelTokens tokens, Guid launchModelId = default)
+public sealed class ServedModels(ModelTokens tokens, Guid launchModelId = default, BeginningGate? launchBeginnings = null)
 {
     private readonly ConcurrentDictionary<Guid, ServedModel> _byModel = new();
 

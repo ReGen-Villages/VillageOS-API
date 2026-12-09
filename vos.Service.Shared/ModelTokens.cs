@@ -32,6 +32,8 @@ public sealed class ModelTokens
 
     public bool HasDropped(Guid modelId) => _dropped.ContainsKey(modelId);
 
+    public event Action<ModelScopedBearer>? ModelHeld;
+
     public void Hold(ModelScopedBearer bearer)
     {
         lock (_changing)
