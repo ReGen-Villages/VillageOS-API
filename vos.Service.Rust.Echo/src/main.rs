@@ -1333,10 +1333,19 @@ mod tests {
     async fn a_call_to_the_shutdown_route_stops_the_service() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
-        let state = Arc::new(AppState::serving(test_cfg("http://127.0.0.1:1".into())));
-        let serving = tokio::spawn(serve_until_stopped(listener, state));
+        let cfg = Config {
+            verification_key: Some(b64_key()),
+            audience: THIS_HANDLER.into(),
+            ..test_cfg("http://127.0.0.1:1".into())
+        };
+        let serving = tokio::spawn(serve_until_stopped(listener, Arc::new(AppState::serving(cfg))));
 
-        let answer = reqwest::Client::new().post(format!("http://{addr}/shutdown")).send().await.unwrap();
+        let answer = reqwest::Client::new()
+            .post(format!("http://{addr}/shutdown"))
+            .bearer_auth(make_token("VillageOS", THIS_HANDLER, 300))
+            .send()
+            .await
+            .unwrap();
 
         assert!(answer.status().is_success());
         tokio::time::timeout(std::time::Duration::from_secs(5), serving)
