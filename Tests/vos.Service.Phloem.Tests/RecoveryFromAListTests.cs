@@ -50,7 +50,7 @@ public class RecoveryFromAListTests
         public OrchestratorStartingAgain(FakeGateway gateway)
         {
             Served = new ServedModels(Tokens, launchBeginnings: Beginnings);
-            Executor = new PipelineExecutor(gateway, NullLogger<PipelineExecutor>.Instance, new ModelClock(), beginnings: Beginnings, served: Served);
+            Executor = new PipelineExecutor(gateway, NullLogger<PipelineExecutor>.Instance, new ModelClock(), served: Served);
             var broker = new MyceliumGateway(
                 new PerCallHttpClientFactory(new MockHttpMessageHandler(_ =>
                 {

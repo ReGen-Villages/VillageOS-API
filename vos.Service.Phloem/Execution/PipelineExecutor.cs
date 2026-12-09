@@ -34,11 +34,11 @@ public sealed class PipelineExecutor
     private readonly Func<TimeSpan, Task> _pause;
     private readonly TaskCompletionSource _shuttingDown = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TimeProvider _real;
-    private readonly BeginningGate _beginnings;
 
     private const string Stopping = "The orchestrator is stopping, so the run was not begun.";
 
     private WaitDeadlines Deadlines => _served.OfTheWorkInHand().Deadlines;
+    private BeginningGate Beginnings => _served.OfTheWorkInHand().Beginnings;
 
     // A limit of their own, so a caller that went away never cancels them and a broker that does not answer cannot hold the run's turn for long.
     private static readonly TimeSpan EndingWritesLimit = TimeSpan.FromSeconds(30);
@@ -52,7 +52,6 @@ public sealed class PipelineExecutor
         Func<TimeSpan, Task>? pause = null,
         IHostApplicationLifetime? lifetime = null,
         TimeProvider? real = null,
-        BeginningGate? beginnings = null,
         ServedModels? served = null)
     {
         _gateway = gateway;
@@ -60,7 +59,6 @@ public sealed class PipelineExecutor
         _maxConcurrency = Math.Max(1, maxConcurrency);
         _clock = clock;
         _real = real ?? TimeProvider.System;
-        _beginnings = beginnings ?? BeginningGate.Open();
         _served = served ?? new ServedModels(new ModelTokens());
         _pause = pause ?? (length => Task.Delay(length));
         _reports = new CallReporter(gateway, logger, _pause);
@@ -81,7 +79,7 @@ public sealed class PipelineExecutor
         TaskCompletionSource<string?>? recorded = null)
     {
         var rid = runId ?? Guid.NewGuid();
-        if (!await _beginnings.UntilSettledAsync(cancellationToken)) return PipelineRunResult.Failed(rid, pipelineId, Stopping);
+        if (!await Beginnings.UntilSettledAsync(cancellationToken)) return PipelineRunResult.Failed(rid, pipelineId, Stopping);
         if (subject is not null) runParams = WithSubject(runParams, subject);
 
         var handedOver = waitsForItsPlace ? new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) : null;
@@ -363,7 +361,7 @@ public sealed class PipelineExecutor
     // A wait left because the orchestrator is stopping stays in the model, where the next start's recovery finds it.
     private async Task<ResumeOutcome> EndWaitAsync(Guid runId, Guid nodeId, bool expired, CancellationToken cancellationToken)
     {
-        if (!await _beginnings.UntilSettledAsync(cancellationToken)) return ResumeOutcome.NothingWaiting;
+        if (!await Beginnings.UntilSettledAsync(cancellationToken)) return ResumeOutcome.NothingWaiting;
         using var turn = await _turns.TakeAsync(runId, cancellationToken);
         var record = await _gateway.ReadRunRecordAsync(runId, cancellationToken);
         if (record is null || !record.Nodes.TryGetValue(nodeId, out var held) || held.Status != RunStatus.Waiting)
@@ -573,7 +571,7 @@ public sealed class PipelineExecutor
     // why the run cannot be carried on, or nothing once it is carrying on.
     public async Task<string?> CarryOnAsync(Guid runId, CancellationToken cancellationToken)
     {
-        if (!await _beginnings.UntilSettledAsync(cancellationToken)) return Stopping;
+        if (!await Beginnings.UntilSettledAsync(cancellationToken)) return Stopping;
         using var turn = await _turns.TakeAsync(runId, cancellationToken);
         var record = await _gateway.ReadRunRecordAsync(runId, cancellationToken);
         if (record is null || !StoppedByARestart(record)) return NotStoppedByARestart(runId);
@@ -599,7 +597,7 @@ public sealed class PipelineExecutor
     // The fresh run is recorded under the run's turn before the person is answered, so a second ask finds it and is refused.
     public async Task<(Guid? RunId, string? Refusal)> StartAgainAsync(Guid runId, CancellationToken cancellationToken)
     {
-        if (!await _beginnings.UntilSettledAsync(cancellationToken)) return (null, Stopping);
+        if (!await Beginnings.UntilSettledAsync(cancellationToken)) return (null, Stopping);
         using var turn = await _turns.TakeAsync(runId, cancellationToken);
         var record = await _gateway.ReadRunRecordAsync(runId, cancellationToken);
         if (record is null || !StoppedByARestart(record)) return (null, NotStoppedByARestart(runId));

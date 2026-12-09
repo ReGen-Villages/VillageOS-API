@@ -11,21 +11,34 @@ public sealed class StartUpSequence(
     private readonly Func<TimeSpan, CancellationToken, Task> _pause = pause ?? Task.Delay;
 
 
+    public Task RunAsync(CancellationToken stopping) => RecoverAsync(beginnings, registers: true, stopping);
+
+    public void RecoverEachModelHandedOver(ModelTokens tokens, ServedModels served, CancellationToken stopping) =>
+        tokens.ModelHeld += handedOver =>
+        {
+            var itsBeginnings = served.HandedOver(handedOver.ModelId);
+            _ = Task.Run(() => MyceliumModelToken.ActingForAsync(handedOver.Token,
+                () => RecoverAsync(itsBeginnings, registers: false, stopping)));
+        };
+
     // The listing comes before the registration, so no run this orchestrator begins is in it; the recovery still waits
     // for the registration so it writes to a broker that is ready, and a refusal for good is logged by the gateway.
-    public async Task RunAsync(CancellationToken stopping)
+    private async Task RecoverAsync(BeginningGate gate, bool registers, CancellationToken stopping)
     {
-        using var stoppingShutsTheGate = stopping.Register(beginnings.Stop);
+        using var stoppingShutsTheGate = stopping.Register(gate.Stop);
         try
         {
             HeldRunsListing? listing;
             try { listing = await ListUntilAnsweredAsync(stopping); }
-            finally { beginnings.LetRunsBegin(); }
+            finally { gate.LetRunsBegin(); }
 
-            if (await gateway.RegisterUntilSettledAsync(port, stopping))
-                logger.LogInformation("Phloem orchestrator registered with mycelium");
-            else
-                logger.LogWarning("Phloem orchestrator is not registered with mycelium; start-up recovery runs regardless");
+            if (registers)
+            {
+                if (await gateway.RegisterUntilSettledAsync(port, stopping))
+                    logger.LogInformation("Phloem orchestrator registered with mycelium");
+                else
+                    logger.LogWarning("Phloem orchestrator is not registered with mycelium; start-up recovery runs regardless");
+            }
             if (listing is null) return;
 
             // Sent first, so a run that the recovery below ends reports its start before its end.
@@ -46,10 +59,6 @@ public sealed class StartUpSequence(
         {
             logger.LogError(exception, "Error during Phloem startup registration");
         }
-    }
-
-    public void RecoverEachModelHandedOver(ModelTokens tokens, ServedModels served, CancellationToken stopping)
-    {
     }
 
     // A listing refused or failed leaves nothing to recover, and runs begin all the same.

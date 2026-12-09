@@ -36,12 +36,15 @@ public sealed class ModelTokens
 
     public void Hold(ModelScopedBearer bearer)
     {
+        bool newlyHeld;
         lock (_changing)
         {
+            newlyHeld = !_byModel.ContainsKey(bearer.ModelId);
             _byModel[bearer.ModelId] = bearer;
             _dropped.TryRemove(bearer.ModelId, out _);
             ReplaceTheLaunchTokenWhenForTheLaunchModel(bearer);
         }
+        if (newlyHeld) ModelHeld?.Invoke(bearer);
     }
 
     internal bool Replace(ModelScopedBearer presented, ModelScopedBearer replacement)

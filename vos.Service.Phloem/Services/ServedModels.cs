@@ -10,8 +10,18 @@ public sealed class ServedModels(ModelTokens tokens, Guid launchModelId = defaul
 {
     private readonly ConcurrentDictionary<Guid, ServedModel> _byModel = new();
 
-    public ServedModel OfTheWorkInHand() =>
-        _byModel.GetOrAdd(ModelScopedBearer.Read(MyceliumModelToken.Current)?.ModelId ?? launchModelId, modelId => new ServedModel(modelId));
+    public ServedModel OfTheWorkInHand() => Of(ModelScopedBearer.Read(MyceliumModelToken.Current)?.ModelId ?? launchModelId);
+
+    public BeginningGate HandedOver(Guid modelId)
+    {
+        var beginnings = new BeginningGate();
+        Of(modelId).Beginnings = beginnings;
+        return beginnings;
+    }
+
+    private ServedModel Of(Guid modelId) =>
+        _byModel.GetOrAdd(modelId, model => new ServedModel(model,
+            model == launchModelId ? launchBeginnings ?? BeginningGate.Open() : BeginningGate.Open()));
 
     public IEnumerable<ServedModel> All => _byModel.Values;
 
