@@ -78,7 +78,7 @@ public class SiteLayerCoverageTests
         SiteLayerCoverage.OfLines(Site, [Line((140, 0), (140, 100))]).Should().Be(new LineCoverage(0, false, 40));
     }
 
-    // The site-study pages measure only from the line's own points, so they would say about 112 m here.
+    // A measure taken only from the line's own points, as the sampled recording's is, would say about 112 m here.
     [Fact]
     public void A_line_passing_a_corner_of_the_site_is_as_far_as_that_corner()
     {
