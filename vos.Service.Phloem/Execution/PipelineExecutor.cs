@@ -1782,7 +1782,9 @@ public sealed class PipelineExecutor
         try
         {
             var root = JsonDocument.Parse(body).RootElement;
-            var answered = root.TryGetProperty("result", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() : null;
+            var answered = root.ValueKind == JsonValueKind.Object && root.TryGetProperty("result", out var r) && r.ValueKind == JsonValueKind.String
+                ? r.GetString()
+                : null;
             if (answered is not (ModelNames.ResultSuccess or ModelNames.ResultFail))
                 return (Failure(node, $"'{node.Name}' answered no result: an answer says \"result\": \"{ModelNames.ResultSuccess}\" or \"{ModelNames.ResultFail}\"."), null);
 
