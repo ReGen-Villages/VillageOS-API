@@ -34,13 +34,13 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     public TimeSpan DisposeWait { get; init; } = TimeSpan.FromSeconds(5);
     public ServedModels Served { get; init; } = new(new ModelTokens());
 
-    private readonly TimeProvider _clock;
+    private readonly TimeProvider _launchClock;
 
     public MyceliumGateway(IHttpClientFactory httpClientFactory, ILogger<MyceliumGateway> logger, string myceliumUrl, TimeProvider clock,
         LaunchToken? launchToken = null, string? apiKey = null)
-        : base(httpClientFactory, logger, myceliumUrl, launchToken, apiKey: apiKey) => _clock = clock;
+        : base(httpClientFactory, logger, myceliumUrl, launchToken, apiKey: apiKey) => _launchClock = clock;
 
-    private string Now() => _clock.GetUtcNow().ToString("o");
+    private string Now() => (Served.OfTheWorkInHand().Clock ?? _launchClock).GetUtcNow().ToString("o");
 
     public Task<bool> RegisterUntilSettledAsync(int port, CancellationToken cancellationToken) =>
         RegisterUntilSettledAsync(port, "Phloem", "endpoint-service", null, null, TimeProvider.System, cancellationToken);

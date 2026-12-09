@@ -13,7 +13,7 @@ public sealed class CadenceKeeper : BackgroundService
     private readonly IMyceliumGateway _gateway;
     private readonly PipelineStarter _starter;
     private readonly PipelineExecutor _executor;
-    private readonly ModelClock _clock;
+    private readonly ModelClock _launchClock;
     private readonly TimeProvider _real;
     private readonly ILogger<CadenceKeeper> _logger;
     private readonly ServedModels _served;
@@ -24,7 +24,7 @@ public sealed class CadenceKeeper : BackgroundService
         _gateway = gateway;
         _starter = starter;
         _executor = executor;
-        _clock = clock;
+        _launchClock = clock;
         _logger = logger;
         _real = real ?? TimeProvider.System;
         _served = served ?? new ServedModels(new ModelTokens());
@@ -79,10 +79,11 @@ public sealed class CadenceKeeper : BackgroundService
     private async Task LookInTheModelInHandAsync(List<Task<PipelineRunResult>> runs, CancellationToken cancellationToken)
     {
         var model = _served.OfTheWorkInHand();
-        var now = _clock.GetUtcNow();
+        var clock = _served.ClockOfTheWorkInHand(_launchClock);
+        var now = clock.GetUtcNow();
         var realNow = _real.GetUtcNow();
         var coveredFrom = model.LastCadenceLook is { } last
-            ? Later(last.Model, now - 2 * (realNow - last.Real + ServiceHost.ModelClockReconnectDelay) * _clock.Rate)
+            ? Later(last.Model, now - 2 * (realNow - last.Real + ServiceHost.ModelClockReconnectDelay) * clock.Rate)
             : now;
         model.LastCadenceLook = (now, realNow);
 
