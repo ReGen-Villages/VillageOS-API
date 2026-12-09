@@ -62,7 +62,7 @@ public class MyceliumClientTests
     }
 
     [Fact]
-    public async Task Ctor_NoApiKeyAnywhere_GetTokenThrowsNamingVosApiKeyNotAFlag()
+    public async Task Ctor_NoApiKeyAnywhere_GetTokenThrowsNamingVosApiKeyFileNotAFlag()
     {
         var original = Environment.GetEnvironmentVariable("VOS_API_KEY");
         try
@@ -73,7 +73,7 @@ public class MyceliumClientTests
             var act = async () => await client.GetTokenAsync();
 
             await act.Should().ThrowAsync<InvalidOperationException>()
-                .WithMessage("*VOS_API_KEY*")
+                .WithMessage("*VOS_API_KEY_FILE*")
                 .Where(thrown => !thrown.Message.Contains("--api"));
         }
         finally
@@ -82,27 +82,18 @@ public class MyceliumClientTests
         }
     }
 
-    // ConsoleOptions treats a whitespace VOS_API_KEY as no key at all, so the client has to agree:
+    // ConsoleOptions treats a key file holding only whitespace as no key at all, so the client has to agree:
     // otherwise the command line sends the blank key and the operator gets a rejection from the server
-    // instead of being told the variable is empty.
+    // instead of being told the file is empty.
     [Fact]
-    public async Task Ctor_WhitespaceApiKeyInEnvironment_GetTokenThrowsNamingVosApiKey()
+    public async Task Ctor_WhitespaceApiKey_GetTokenThrowsNamingVosApiKeyFile()
     {
-        var original = Environment.GetEnvironmentVariable("VOS_API_KEY");
-        try
-        {
-            Environment.SetEnvironmentVariable("VOS_API_KEY", "   ");
-            var (client, handler) = NewClient(_ => Ok(), apiKey: null);
+        var (client, handler) = NewClient(_ => Ok(), apiKey: "   ");
 
-            var act = async () => await client.GetTokenAsync();
+        var act = async () => await client.GetTokenAsync();
 
-            await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*VOS_API_KEY*");
-            handler.Requests.Should().BeEmpty("a blank key must never reach the server");
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable("VOS_API_KEY", original);
-        }
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*VOS_API_KEY_FILE*");
+        handler.Requests.Should().BeEmpty("a blank key must never reach the server");
     }
 
     [Fact]
