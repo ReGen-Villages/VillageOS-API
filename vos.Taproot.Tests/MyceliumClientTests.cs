@@ -1093,48 +1093,6 @@ public class MyceliumClientTests
     }
 
     [Fact]
-    public async Task SwitchModelAsync_CachesReturnedToken_AndInvalidatesPreviousCache()
-    {
-        var newToken = "new-jwt-after-switch";
-        var modelId = Guid.NewGuid();
-        var now = new DateTime(2026, 5, 17, 12, 0, 0, DateTimeKind.Utc);
-        var (client, handler) = NewClient(req =>
-        {
-            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
-            if (req.RequestUri!.AbsolutePath == "/api/auth/switch-model")
-                return JsonResponse($"{{\"token\":\"{newToken}\"}}");
-            return JsonResponse("[]");
-        }, clock: () => now);
-
-        (await client.GetTokenAsync()).Should().Be(ServiceToken);
-        handler.Requests.Count(r => r.RequestUri!.AbsolutePath == TokenRoute.Path).Should().Be(1);
-
-        await client.SwitchModelAsync(modelId);
-
-        (await client.GetTokenAsync()).Should().Be(newToken);
-        handler.Requests.Count(r => r.RequestUri!.AbsolutePath == TokenRoute.Path).Should().Be(1);
-    }
-
-    [Fact]
-    public async Task SwitchModelAsync_ResponseWithoutToken_KeepsCacheCleared()
-    {
-        var modelId = Guid.NewGuid();
-        var (client, handler) = NewClient(req =>
-        {
-            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
-            if (req.RequestUri!.AbsolutePath == "/api/auth/switch-model") return JsonResponse("{}");
-            return JsonResponse("[]");
-        });
-
-        await client.GetTokenAsync();
-        await client.SwitchModelAsync(modelId);
-
-        (await client.GetTokenAsync()).Should().Be(ServiceToken);
-        handler.Requests.Count(r => r.RequestUri!.AbsolutePath == TokenRoute.Path).Should().Be(2,
-            "an answer without a token leaves none cached, so the next read asks the broker again");
-    }
-
-    [Fact]
     public async Task SwitchModelAsync_AgainstTheBrokersAnswerToAKeysToken_EntersTheNewModel()
     {
         var modelId = Guid.Parse("4c2e9b71-0d3a-4f6e-8a15-6b7d2e9f0c34");
@@ -1143,12 +1101,7 @@ public class MyceliumClientTests
             TokenRoute.Path => TokenRoute.Read(req).Fields.TryGetValue("model", out var model)
                 ? TokenResponse($"key-token-for-{model}")
                 : TokenResponse(ServiceToken),
-            "/api/auth/switch-model" => new HttpResponseMessage(HttpStatusCode.BadRequest)
-            {
-                Content = new StringContent(
-                    """{"error":"Model switching via this endpoint is only supported for user tokens (got: api_key). API key holders should use POST /api/auth/token?modelId=..."}""",
-                    Encoding.UTF8, "application/json"),
-            },
+            SwitchModelRoute => TheBrokersAnswerToAKeysSwitch(),
             _ => JsonResponse("[]"),
         });
 
@@ -1157,6 +1110,82 @@ public class MyceliumClientTests
 
         (await client.GetTokenAsync()).Should().Be($"key-token-for-{modelId}");
     }
+
+    [Fact]
+    public async Task SwitchModelAsync_AsksTheTokenRouteForTheNewModel_AndNeverTheSwitchModelRoute()
+    {
+        var modelId = Guid.Parse("9b0e5a37-6c21-4d8f-b4a2-1e7f3c5d9a60");
+        var modelsAsked = new List<string?>();
+        var (client, handler) = NewClient(req =>
+        {
+            if (req.RequestUri!.AbsolutePath == SwitchModelRoute) return TheBrokersAnswerToAKeysSwitch();
+            if (req.RequestUri!.AbsolutePath != TokenRoute.Path) return JsonResponse("[]");
+            modelsAsked.Add(TokenRoute.Read(req).Fields.GetValueOrDefault("model"));
+            return TokenResponse(ServiceToken);
+        });
+
+        await client.GetTokenAsync();
+        await client.SwitchModelAsync(modelId);
+
+        modelsAsked.Should().Equal(null, modelId.ToString());
+        handler.Requests.Should().NotContain(request => request.RequestUri!.AbsolutePath == SwitchModelRoute);
+    }
+
+    [Fact]
+    public async Task SwitchModelAsync_HoldsTheNewModelsTokenUntilAMinuteBeforeTheLifetimeItsAnswerStates()
+    {
+        const int lifetime = 600;
+        var modelId = Guid.Parse("1d6f8c42-a3b9-4e70-9c15-8f2b4a6e0d73");
+        var start = new DateTime(2026, 5, 17, 12, 0, 0, DateTimeKind.Utc);
+        var now = start;
+        var asked = 0;
+        var (client, _) = NewClient(req =>
+        {
+            if (req.RequestUri!.AbsolutePath == SwitchModelRoute) return TheBrokersAnswerToAKeysSwitch();
+            if (req.RequestUri!.AbsolutePath != TokenRoute.Path) return JsonResponse("[]");
+            asked++;
+            return TokenRoute.Granted($"key-token-for-{TokenRoute.Read(req).Fields.GetValueOrDefault("model")}", lifetime);
+        }, clock: () => now);
+
+        await client.SwitchModelAsync(modelId);
+        now = start.AddSeconds(lifetime - 61);
+        (await client.GetTokenAsync()).Should().Be($"key-token-for-{modelId}");
+        asked.Should().Be(1, "the new model's token is held until a minute before the lifetime its answer states");
+
+        now = start.AddSeconds(lifetime - 60);
+        await client.GetTokenAsync();
+        asked.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task SwitchModelAsync_ToAModelTheKeyMayNotEnter_ShowsThePlatformsRefusal_AndStaysInTheModelItWasIn()
+    {
+        const string refusal = "This key may not enter that model";
+        var forbidden = Guid.Parse("e5a2c9d0-7b14-4f63-8e2a-0c9d1b7f4a58");
+        var (client, _) = NewClient(req => req.RequestUri!.AbsolutePath switch
+        {
+            TokenRoute.Path => TokenRoute.Read(req).Fields.GetValueOrDefault("model") == forbidden.ToString()
+                ? TokenRoute.Refused(HttpStatusCode.BadRequest, "invalid_request", refusal)
+                : TokenResponse(ServiceToken),
+            SwitchModelRoute => TheBrokersAnswerToAKeysSwitch(),
+            _ => JsonResponse("[]"),
+        });
+        await client.GetTokenAsync();
+
+        var switching = () => client.SwitchModelAsync(forbidden);
+
+        (await switching.Should().ThrowAsync<KeyRefusedException>()).Which.Message.Should().Contain(refusal);
+        (await client.GetTokenAsync()).Should().Be(ServiceToken);
+    }
+
+    private const string SwitchModelRoute = "/api/auth/switch-model";
+
+    private static HttpResponseMessage TheBrokersAnswerToAKeysSwitch() => new(HttpStatusCode.BadRequest)
+    {
+        Content = new StringContent(
+            """{"error":"Model switching via this endpoint is only supported for user tokens (got: api_key). API key holders should use POST /api/auth/token?modelId=..."}""",
+            Encoding.UTF8, "application/json"),
+    };
 
     [Fact]
     public async Task ShutdownMyceliumAsync_PostsToTheShutdownRoute()
