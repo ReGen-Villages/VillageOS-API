@@ -91,6 +91,7 @@ public sealed class PhloemReportsAStateEntrysRunTests : IClassFixture<TheEngine>
         {
             foreach (var predicate in new[] { PlatformPredicates.Is, ModelNames.Has, ModelNames.Of, ModelNames.Binds })
                 await engine.DeclareOnceAsync(predicate);
+            await engine.BindOnceAsync(PlatformRoles.Holding, await engine.TheOnlyThingNamedAsync(ModelNames.Has));
             var vocabulary = new Vocabulary(engine);
             var firstCase = await engine.FindAsync($"{PipelineRoles.PipelineInput.Word} role") is null;
             var isPredicate = await engine.TheOnlyThingNamedAsync(PlatformPredicates.Is);

@@ -23,10 +23,10 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     private static readonly HashSet<Guid> RoleIds = typeof(PipelineRoles).GetFields()
         .Where(field => field.FieldType == typeof(Role))
         .Select(field => ((Role)field.GetValue(null)!).Id)
+        .Concat(PlatformRoles.All.Select(role => role.Id))
         .ToHashSet();
 
-    private readonly ConcurrentDictionary<string, Guid> _thingIdByName = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<Guid, Guid> _boundByRole = new();
+    private readonly ConcurrentDictionary<Guid, ServedModel> _servedModels = new();
     private readonly ConcurrentDictionary<Guid, byte> _createdNodeRuns = new();
     private readonly HeldCadences _cadences = new();
     private readonly CancellationTokenSource _stopping = new();
@@ -44,6 +44,9 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         : base(httpClientFactory, logger, myceliumUrl, launchToken, apiKey: apiKey) => _clock = clock;
 
     private string Now() => _clock.GetUtcNow().ToString("o");
+
+    private async Task<ServedModel> ModelOfTheWorkInHandAsync() =>
+        _servedModels.GetOrAdd(ModelScopedBearer.Read(await GetTokenAsync())?.ModelId ?? Guid.Empty, _ => new ServedModel());
 
     public Task<bool> RegisterUntilSettledAsync(int port, CancellationToken cancellationToken) =>
         RegisterUntilSettledAsync(port, "Phloem", "endpoint-service", null, null, TimeProvider.System, cancellationToken);
@@ -263,7 +266,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
             await WriteFragmentAsync(NodeRunName(nodeName, index), [(nodeRunId, NodeRunName(nodeName, index), properties)],
             [
                 (nodeRunId, await ResolveByNameAsync(PlatformPredicates.Is, cancellationToken), nodeRunKind),
-                (runId, await ResolveByNameAsync(ModelNames.Has, cancellationToken), nodeRunId),
+                (runId, await BoundAsync(PlatformRoles.Holding, cancellationToken), nodeRunId),
                 .. watched,
             ], retracted, cancellationToken);
             return;
@@ -368,7 +371,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
                 PipelineRoles.Orchestrator.Word, runId);
             return [];
         }
-        return [(orchestrator, await ResolveByNameAsync(ModelNames.Has, cancellationToken), runId)];
+        return [(orchestrator, await BoundAsync(PlatformRoles.Holding, cancellationToken), runId)];
     }
 
     // The broker names the edge, so it has to be found among the orchestrator's relationships before it can be deleted.
@@ -484,7 +487,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         await WriteThingInOneFragmentAsync(attemptId, $"Attempt {attempt.Number} {nodeRunId:N}", properties,
         [
             (attemptId, await ResolveByNameAsync(PlatformPredicates.Is, cancellationToken), attemptKind),
-            (nodeRunId, await ResolveByNameAsync(ModelNames.Has, cancellationToken), attemptId),
+            (nodeRunId, await BoundAsync(PlatformRoles.Holding, cancellationToken), attemptId),
         ], cancellationToken);
         await SetPropertyAsync(nodeRunId, ModelNames.Attempts, attempt.Number.ToString(CultureInfo.InvariantCulture), cancellationToken);
     }
@@ -720,7 +723,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
             new Dictionary<string, string?> { [ModelNames.Payload] = payload.GetRawText() },
         [
             (messageId, await ResolveByNameAsync(PlatformPredicates.Is, cancellationToken), messageKind),
-            (runId, await ResolveByNameAsync(ModelNames.Has, cancellationToken), messageId),
+            (runId, await BoundAsync(PlatformRoles.Holding, cancellationToken), messageId),
         ], cancellationToken);
         await RelateAsync(messageId, telling.PredicateId, telling.SystemId, cancellationToken);
     }
@@ -764,13 +767,14 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
             {
                 var opened = await SubscribeToCadencesAsync(stopping);
                 subscriptionId = opened.SubscriptionId;
-                _boundByRole.Clear();
+                var followed = await ModelOfTheWorkInHandAsync();
+                followed.BoundByRole.Clear();
                 _cadences.Replace(opened.Snapshot.Things.Where(thing => !thing.IsArchetype && !RoleIds.Contains(thing.Id)).Select(HeldCadences.CadenceOf));
                 if (failuresInARow > 0) Logger.LogInformation("Following the cadences works again");
                 failuresInARow = 0;
                 await foreach (var change in StreamAsync(opened.SubscriptionId, opened.Watermark, stopping))
                 {
-                    if (change.Kind.StartsWith("Relationship", StringComparison.Ordinal)) _boundByRole.Clear();
+                    if (change.Kind.StartsWith("Relationship", StringComparison.Ordinal)) followed.BoundByRole.Clear();
                     else _cadences.Apply(change);
                 }
                 Logger.LogInformation("The cadence stream ended; subscribing again");
@@ -888,7 +892,8 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
 
     private async Task<Guid?> TryBoundAsync(Role role, CancellationToken cancellationToken)
     {
-        if (_boundByRole.TryGetValue(role.Id, out var cached)) return cached;
+        var model = await ModelOfTheWorkInHandAsync();
+        if (model.BoundByRole.TryGetValue(role.Id, out var cached)) return cached;
 
         var selector = new
         {
@@ -902,7 +907,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         var graph = await LoadSnapshotAsync(selector, TimeSpan.FromSeconds(15), cancellationToken);
 
         if (graph.Bound(role) is not { } bound) return null;
-        _boundByRole[role.Id] = bound.Id;
+        model.BoundByRole[role.Id] = bound.Id;
         return bound.Id;
     }
 
@@ -986,7 +991,8 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
 
     private async Task<Guid> ResolveByNameAsync(string name, CancellationToken cancellationToken)
     {
-        if (_thingIdByName.TryGetValue(name, out var cached)) return cached;
+        var model = await ModelOfTheWorkInHandAsync();
+        if (model.ThingIdByName.TryGetValue(name, out var cached)) return cached;
 
         var answer = await AskForThingNamedAsync(name, TimeSpan.FromSeconds(15), cancellationToken);
         if (!answer.IsDone)
@@ -995,7 +1001,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
 
         if (IdentifierOf(answer.Json()) is not { } id)
             throw new InvalidOperationException($"Could not resolve a Thing named '{name}'.");
-        _thingIdByName[name] = id;
+        model.ThingIdByName[name] = id;
         return id;
     }
 }
