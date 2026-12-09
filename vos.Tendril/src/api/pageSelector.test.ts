@@ -769,6 +769,44 @@ describe('subscriptionForSpec over a lineSeries widget with bands', () => {
   });
 });
 
+describe('subscriptionForSpec over a bulletin\'s overlay map and its pages\' tags', () => {
+  const counted = (archetype: string): Binding => ({ kind: 'aggregate', archetype, reduction: 'count' });
+
+  it('asks for every binding the backdrop holds and every figure a page\'s tag reads', () => {
+    const selector = subscriptionForSpecification(
+      {
+        title: 'Analysis',
+        sections: [{
+          layout: 'bulletin',
+          backdrop: {
+            type: 'overlayMap',
+            outline: counted('Outline'),
+            classTint: { value: counted('Tinted'), classes: [{ label: 'high', colour: '#f00', from: counted('HighFrom') }] },
+            bearingLines: {
+              speed: counted('Speed'),
+              bearing: { rows: { kind: 'thingList', archetype: 'BearingRow' }, monthKey: 'month', bearingKey: 'degrees', wordingKey: 'wording' },
+              straightAt: 30,
+            },
+            leaningDrops: { value: counted('Dropped'), fullLeanAt: 25 },
+            arcDisc: { value: counted('Disc') },
+            monthWords: { rows: { kind: 'thingList', archetype: 'MonthWord' }, orderKey: 'order', wordingKey: 'wording' },
+          },
+          widgets: [{
+            type: 'columns',
+            value: counted('Columns'),
+            overlayTag: [{ wordingKey: '{amount}', figures: [{ key: 'amount', value: counted('Tagged') }] }],
+          }],
+        }],
+      },
+      null,
+    );
+
+    expect(selector.types).toEqual(expect.arrayContaining(
+      ['Outline', 'Tinted', 'HighFrom', 'Speed', 'BearingRow', 'Dropped', 'Disc', 'MonthWord', 'Columns', 'Tagged'],
+    ));
+  });
+});
+
 describe('subscriptionForSpec over a columns widget', () => {
   it('asks for the binding the widget holds and the bindings nested in its steps', () => {
     const selector = subscriptionForSpecification(
