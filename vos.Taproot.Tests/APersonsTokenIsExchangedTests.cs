@@ -105,7 +105,7 @@ public class APersonsTokenIsExchangedTests
     }
 
     [Fact]
-    public async Task Calls_made_at_the_same_time_for_one_person_send_one_exchange()
+    public async Task Calls_made_at_the_same_time_through_one_client_send_one_exchange()
     {
         var answered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var route = MockHttpMessageHandler.AnsweringAsynchronously(async _ =>
