@@ -24,8 +24,11 @@ public static class ServerProgram
             .AddSingleton(mycelium)
             .AddSingleton<CallerSource>()
             .AddSingleton<ModelClients>()
-            .AddSingleton<ActivityReport>()
             .AddSingleton<PromptRegistry>()
+            .AddPlatformTools();
+
+    internal static IMcpServerBuilder AddPlatformTools(this IServiceCollection services) =>
+        services
             .AddSingleton<PageReader>(_ => new PageReader())
             .AddMcpServer(server => server.ServerInstructions = Instructions)
             .WithToolsFromAssembly(typeof(ServerProgram).Assembly)

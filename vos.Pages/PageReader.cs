@@ -9,8 +9,8 @@ using Microsoft.ClearScript.V8;
 namespace vos.Pages;
 
 // Lists and reads a model's pages with the binding reader the console uses, run in a JavaScript engine
-// inside this process. Safe to call from several threads: the engine lets one caller in at a time, and
-// a read that is waiting on IPageReads lets the others run. Nothing is kept between calls.
+// inside this process. One reader serves every person: it keeps nothing between two reads, and it lets
+// one read in at a time, so reads by different people wait for each other.
 public sealed class PageReader : IDisposable
 {
     private const string BundleResource = "vos.Pages.reader.bundle.js";
@@ -20,6 +20,7 @@ public sealed class PageReader : IDisposable
     private static readonly JsonSerializerOptions s_listingOptions = new() { PropertyNameCaseInsensitive = true };
 
     private readonly V8ScriptEngine _engine;
+    private readonly SemaphoreSlim _oneReadAtATime = new(1, 1);
     private long _calls;
 
     public PageReader(PageReaderOptions? options = null)
@@ -183,7 +184,11 @@ public sealed class PageReader : IDisposable
             }
         });
 
-    public void Dispose() => _engine.Dispose();
+    public void Dispose()
+    {
+        _engine.Dispose();
+        _oneReadAtATime.Dispose();
+    }
 
     internal string PageRoleTheReaderUses() => (string)_engine.Script.pageReader.pageRole();
 
@@ -249,8 +254,9 @@ public sealed class PageReader : IDisposable
     }
 
     // The reader refuses by throwing inside the engine, and its words are what a caller is given.
-    private static async Task<T> InTheReadersWordsAsync<T>(Func<Task<T>> read)
+    private async Task<T> InTheReadersWordsAsync<T>(Func<Task<T>> read)
     {
+        await _oneReadAtATime.WaitAsync();
         try
         {
             return await read();
@@ -260,6 +266,10 @@ public sealed class PageReader : IDisposable
             const string errorPrefix = "Error: ";
             var words = refused.Message.StartsWith(errorPrefix, StringComparison.Ordinal) ? refused.Message[errorPrefix.Length..] : refused.Message;
             throw new PageNotReadException(words);
+        }
+        finally
+        {
+            _oneReadAtATime.Release();
         }
     }
 

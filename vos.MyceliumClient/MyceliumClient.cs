@@ -65,7 +65,7 @@ public partial class MyceliumClient
 
     // The server's certificate is checked unless VOS_INSECURE_TLS is set, which is for a local broker with a
     // self-signed certificate and never for a deployment.
-    internal static HttpClientHandler CreateHandler()
+    public static HttpClientHandler CreateHandler()
     {
         var handler = new HttpClientHandler();
         if (IsInsecureTlsEnabled())
@@ -156,6 +156,8 @@ public partial class MyceliumClient
         _httpClient.PostAsJsonAsync(
             $"{_myceliumUrl}/api/operator-activity",
             new { Kind = kind.ToString(), Description = description, Succeeded = succeeded });
+
+    public DateTime? HeldUntil => _held?.Expiry;
 
     public virtual async Task<string> GetTokenAsync()
     {

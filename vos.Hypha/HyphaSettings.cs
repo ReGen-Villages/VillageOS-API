@@ -10,6 +10,31 @@ public sealed record HyphaSettings(HyphaTransport Transport, string? HyphaUrl, i
 {
     public const int DefaultHeldCallers = 1000;
 
-    public static HyphaSettings Parse(string[] args, Func<string, string?> environment) =>
-        new(HyphaTransport.Local, null, DefaultHeldCallers);
+    private const string TransportArgument = "--transport=";
+    private const string HyphaUrlArgument = "--hypha-url=";
+    private const string HyphaUrlVariable = "VOS_HYPHA_URL";
+    private const string HeldCallersVariable = "VOS_HYPHA_HELD_CALLERS";
+
+    public static HyphaSettings Parse(string[] args, Func<string, string?> environment)
+    {
+        var transport = ArgumentValue(args, TransportArgument) == "http" ? HyphaTransport.Https : HyphaTransport.Local;
+        var hyphaUrl = ArgumentValue(args, HyphaUrlArgument) ?? NonEmpty(environment(HyphaUrlVariable));
+        if (transport == HyphaTransport.Https && hyphaUrl is null)
+            throw new ArgumentException(
+                $"Hypha answers over HTTPS only at its own address: set {HyphaUrlVariable} or {HyphaUrlArgument}.");
+
+        return new HyphaSettings(transport, hyphaUrl, HeldCallersIn(environment(HeldCallersVariable)));
+    }
+
+    private static int HeldCallersIn(string? set) =>
+        NonEmpty(set) is not { } value ? DefaultHeldCallers
+        : int.TryParse(value, out var held) && held > 0 ? held
+        : throw new ArgumentException($"{HeldCallersVariable} must be a positive whole number; it is '{value}'.");
+
+    private static string? ArgumentValue(string[] args, string prefix) =>
+        args.Where(arg => arg.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            .Select(arg => arg[prefix.Length..])
+            .LastOrDefault();
+
+    private static string? NonEmpty(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
 }
