@@ -5,55 +5,12 @@ using vos.Service.Shared.Subscriptions;
 using vos.Service.Tributary.Helpers;
 using vos.StableIdentifiers;
 using Xunit;
+using static vos.Service.Tributary.Tests.HazardRelatedModel;
 
 namespace vos.Service.Tributary.Tests;
 
 public class RelatedThingsTests
 {
-    private const string SourceRole = "hazardAssessmentDataSource";
-    private const string ContactRole = "hazardAssessmentContact";
-
-    private static readonly Guid Is = Guid.NewGuid();
-    private static readonly Guid Binds = Guid.NewGuid();
-    private static readonly Guid GradedFrom = Guid.NewGuid();
-    private static readonly Guid ContactedThrough = Guid.NewGuid();
-    private static readonly Guid AssessmentKind = Guid.NewGuid();
-    private static readonly Guid SourceKind = Guid.NewGuid();
-    private static readonly Guid ContactKind = Guid.NewGuid();
-    private static readonly Guid Assessment = Guid.NewGuid();
-
-    private static SnapshotThing Thing(Guid id, string name) =>
-        new(id, name, false,
-            new Dictionary<string, SnapshotProperty>(), new Dictionary<string, InheritedPropertySet>(), [], []);
-
-    private static SnapshotRelationship Edge(Guid subject, Guid predicate, Guid target) =>
-        new(Guid.NewGuid(), null, subject, predicate, target,
-            new Dictionary<string, SnapshotProperty>(), new Dictionary<string, InheritedPropertySet>(), []);
-
-    private static SnapshotDocument Model(params SnapshotRelationship[] more) =>
-        new(0,
-            [
-                Thing(Is, PlatformPredicates.Is), Thing(Binds, RoleBindings.BindsPredicateName),
-                Thing(GradedFrom, "gradedFrom"), Thing(ContactedThrough, "contactedThrough"),
-                Thing(RoleIdentity.Of(SourceRole), SourceRole), Thing(RoleIdentity.Of(ContactRole), ContactRole),
-                Thing(AssessmentKind, "HazardAssessment"), Thing(SourceKind, "HazardDataSource"), Thing(ContactKind, "HazardContact"),
-                Thing(Assessment, "Flood at the site"),
-            ],
-            [
-                Edge(Assessment, Is, AssessmentKind),
-                Edge(RoleIdentity.Of(SourceRole), Binds, GradedFrom),
-                Edge(RoleIdentity.Of(ContactRole), Binds, ContactedThrough),
-                Edge(AssessmentKind, GradedFrom, SourceKind),
-                Edge(AssessmentKind, ContactedThrough, ContactKind),
-                .. more,
-            ]);
-
-    private static readonly IReadOnlyDictionary<string, RelatedKind> HazardKinds = new Dictionary<string, RelatedKind>
-    {
-        [SourceRole] = new(GradedFrom, SourceKind),
-        [ContactRole] = new(ContactedThrough, ContactKind),
-    };
-
     private static RelatedEntry Contact(string? key, string name = "Met office") =>
         new(ContactRole, key, name, new Dictionary<string, object?> { ["phoneNumber"] = "024177000" });
 
@@ -77,8 +34,8 @@ public class RelatedThingsTests
     [Fact]
     public void Two_assessments_naming_the_same_source_relate_to_one_Thing()
     {
-        var first = RelatedThings.Plan([Source("SS-GLOBAL-MUIS")], HazardKinds);
-        var second = RelatedThings.Plan([Source("SS-GLOBAL-MUIS")], HazardKinds);
+        var first = RelatedThings.Plan([Source("SS-GLOBAL-MUIS")], Kinds);
+        var second = RelatedThings.Plan([Source("SS-GLOBAL-MUIS")], Kinds);
 
         first.Writes.Single().Id.Should().Be(second.Writes.Single().Id);
     }
@@ -87,7 +44,7 @@ public class RelatedThingsTests
     public void Two_contacts_with_one_name_and_different_addresses_are_two_Things()
     {
         var plan = RelatedThings.Plan(
-            [Contact("http://www.ncms.ae", "Met office"), Contact("http://www.ncema.gov.ae", "Met office")], HazardKinds);
+            [Contact("http://www.ncms.ae", "Met office"), Contact("http://www.ncema.gov.ae", "Met office")], Kinds);
 
         plan.Writes.Select(write => write.Id).Distinct().Should().HaveCount(2);
     }
@@ -95,7 +52,7 @@ public class RelatedThingsTests
     [Fact]
     public void One_answer_naming_a_Thing_twice_writes_it_once()
     {
-        var plan = RelatedThings.Plan([Contact("http://www.ncms.ae"), Contact("http://www.ncms.ae")], HazardKinds);
+        var plan = RelatedThings.Plan([Contact("http://www.ncms.ae"), Contact("http://www.ncms.ae")], Kinds);
 
         plan.Writes.Should().ContainSingle();
     }
@@ -103,7 +60,7 @@ public class RelatedThingsTests
     [Fact]
     public void Each_write_carries_the_kind_the_predicate_and_what_the_source_stated()
     {
-        var write = RelatedThings.Plan([Source("SS-GLOBAL-MUIS")], HazardKinds).Writes.Single();
+        var write = RelatedThings.Plan([Source("SS-GLOBAL-MUIS")], Kinds).Writes.Single();
 
         write.KindId.Should().Be(SourceKind);
         write.PredicateId.Should().Be(GradedFrom);
@@ -117,7 +74,7 @@ public class RelatedThingsTests
     [InlineData("   ")]
     public void A_contact_with_no_key_is_left_out_and_named_and_the_rest_is_still_written(string? key)
     {
-        var plan = RelatedThings.Plan([Contact(key, "Civil defence"), Source("SS-GLOBAL-MUIS")], HazardKinds);
+        var plan = RelatedThings.Plan([Contact(key, "Civil defence"), Source("SS-GLOBAL-MUIS")], Kinds);
 
         plan.Writes.Should().ContainSingle().Which.KindId.Should().Be(SourceKind);
         plan.LeftOut.Should().ContainSingle().Which.Should().Contain(ContactRole).And.Contain("Civil defence");
@@ -128,7 +85,7 @@ public class RelatedThingsTests
     {
         var plan = RelatedThings.Plan(
             [Source("SS-GLOBAL-MUIS"), new RelatedEntry("hazardAssessmentReviewer", "x", "Reviewer", new Dictionary<string, object?>())],
-            HazardKinds);
+            Kinds);
 
         plan.Writes.Should().BeEmpty();
         plan.UnboundRoles.Should().Equal("hazardAssessmentReviewer");
@@ -167,6 +124,18 @@ public class RelatedThingsTests
         var kinds = RelatedThings.Resolve(Model(), Assessment, ["hazardAssessmentReviewer"]);
 
         kinds.Should().NotContainKey("hazardAssessmentReviewer");
+    }
+
+    [Fact]
+    public void A_Thing_the_subject_already_relates_to_is_not_taken_for_the_kind()
+    {
+        var heldSource = Guid.NewGuid();
+        var model = Model(Edge(Assessment, GradedFrom, heldSource)) with
+        {
+            Things = [.. Model().Things, Thing(heldSource, "SS-GLOBAL-MUIS")],
+        };
+
+        RelatedThings.Resolve(model, Assessment, [SourceRole])[SourceRole].KindId.Should().Be(SourceKind);
     }
 
     [Fact]

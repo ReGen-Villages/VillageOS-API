@@ -18,7 +18,11 @@ public record ObservationIngestResult(
     string? Error,
     string? Detail,
     IReadOnlyDictionary<string, object?>? Written = null,
-    bool CanBeTriedAgain = false);
+    bool CanBeTriedAgain = false)
+{
+    public IReadOnlyList<string> LeftOut { get; init; } = [];
+    public IReadOnlyList<string> UnboundRoles { get; init; } = [];
+}
 
 // Ingests fetched-and-reshaped readings as time-series observations.
 // Each reading names an entity and carries a bag of property values at an observed time. Entities
@@ -39,11 +43,13 @@ public class ObservationIngestService
     public const int DefaultObservationSampleSeconds = 60;
 
     private readonly IEndpointMyceliumClient _myceliumClient;
+    private readonly ISubscriptionClient _subscriptionClient;
     private readonly ModelClock _clock;
 
-    public ObservationIngestService(IEndpointMyceliumClient myceliumClient, ModelClock clock)
+    public ObservationIngestService(IEndpointMyceliumClient myceliumClient, ISubscriptionClient subscriptionClient, ModelClock clock)
     {
         _myceliumClient = myceliumClient;
+        _subscriptionClient = subscriptionClient;
         _clock = clock;
     }
 

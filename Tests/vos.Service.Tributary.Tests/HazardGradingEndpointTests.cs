@@ -1,5 +1,7 @@
+using System.Text.Json;
 using vos.Service.Tributary.Services;
 using FluentAssertions;
+using ISubscriptionClient = vos.Service.Shared.Subscriptions.ISubscriptionClient;
 using JsonataTransform = vos.Service.Shared.JsonataTransform;
 using ModelClock = vos.Service.Shared.ModelClock;
 using NSubstitute;
@@ -45,6 +47,7 @@ public class HazardGradingEndpointTests
 
     private static ObservationIngestService Ingest() => new(
         Substitute.For<IEndpointMyceliumClient>(),
+        Substitute.For<ISubscriptionClient>(),
         new ModelClock());
 
     [Fact]
@@ -110,16 +113,42 @@ public class HazardGradingEndpointTests
     }
 
     [Fact]
-    public void Reshape_carries_none_of_the_recommendation_prose()
+    public void Reshape_relates_the_portals_data_source_keyed_by_its_identifier()
     {
-        // The report is mostly guidance text for a human reader. A reading carries the grade alone;
-        // prose written onto an assessment would be a document masquerading as a value.
         var ok = Ingest().TryTransform(
             ProviderAnswer, new JsonataTransform(HazardGradingReshape), out var transformed, out var error);
 
         ok.Should().BeTrue(error);
-        transformed.Should().NotContain("recommendation");
+        var source = JsonDocument.Parse(transformed).RootElement.GetProperty("related").EnumerateArray()
+            .Should().ContainSingle(entry => entry.GetProperty("role").GetString() == "hazardAssessmentDataSource").Subject;
+        source.GetProperty("key").GetString().Should().Be("FL-GLOBAL-FATHOM");
+        source.GetProperty("properties").GetProperty("ownerOrganisation").GetString().Should().Be("GFDRR");
+    }
+
+    [Fact]
+    public void Reshape_keeps_the_portals_recommendation_word_for_word_and_none_of_the_technical_guidance()
+    {
+        var ok = Ingest().TryTransform(
+            ProviderAnswer, new JsonataTransform(HazardGradingReshape), out var transformed, out var error);
+
+        ok.Should().BeTrue(error);
+        JsonDocument.Parse(transformed).RootElement.GetProperty("properties").GetProperty("recommendation").GetString()
+            .Should().Be("In the area you have selected river flood hazard is classified as **high**...");
         transformed.Should().NotContain("LOCATION ASSESSMENT");
-        transformed.Should().NotContain("FL-GLOBAL-FATHOM");
+    }
+
+    [Fact]
+    public void Reshape_relates_nothing_for_a_no_data_grade()
+    {
+        const string noData = """
+        { "hazard_category": { "hazard_type": "Tsunami", "hazard_level": "No Data" },
+          "sources": [ { "id": "TS-GLOBAL-X", "owner_organization": "GFDRR" } ] }
+        """;
+
+        var ok = Ingest().TryTransform(
+            noData, new JsonataTransform(HazardGradingReshape), out var transformed, out var error);
+
+        ok.Should().BeTrue(error);
+        transformed.Should().NotContain("related");
     }
 }
