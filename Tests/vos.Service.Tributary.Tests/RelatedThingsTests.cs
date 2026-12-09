@@ -11,7 +11,7 @@ namespace vos.Service.Tributary.Tests;
 
 public class RelatedThingsTests
 {
-    private static RelatedEntry Contact(string? key, string name = "Met office") =>
+    private static RelatedEntry Contact(string? key, string? name = "Met office") =>
         new(ContactRole, key, name, new Dictionary<string, object?> { ["phoneNumber"] = "024177000" });
 
     private static RelatedEntry Source(string? key) =>
@@ -78,6 +78,17 @@ public class RelatedThingsTests
 
         plan.Writes.Should().ContainSingle().Which.KindId.Should().Be(SourceKind);
         plan.LeftOut.Should().ContainSingle().Which.Should().Contain(ContactRole).And.Contain("Civil defence");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public void A_contact_with_no_name_is_left_out_and_named_by_its_key_and_the_rest_is_still_written(string? name)
+    {
+        var plan = RelatedThings.Plan([Contact("https://met.example/", name), Source("SS-GLOBAL-MUIS")], Kinds);
+
+        plan.Writes.Should().ContainSingle().Which.KindId.Should().Be(SourceKind);
+        plan.LeftOut.Should().ContainSingle().Which.Should().Contain(ContactRole).And.Contain("https://met.example/");
     }
 
     [Fact]

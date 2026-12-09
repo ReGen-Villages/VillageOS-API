@@ -180,6 +180,34 @@ public class RelatedThingsIngestTests
     }
 
     [Fact]
+    public async Task A_related_entry_with_no_name_is_left_out_and_named_by_its_key_and_the_rest_is_written()
+    {
+        const string unnamedContact =
+            "{\"role\":\"hazardAssessmentContact\",\"key\":\"https://met.example/\",\"properties\":{\"phoneNumber\":\"024177000\"}}";
+
+        var result = await Ingest($"{{{Grading},\"related\":[{SourceEntry},{unnamedContact}]}}");
+
+        result.Success.Should().BeTrue($"{result.Error} {result.Detail}");
+        result.LeftOut.Should().ContainSingle().Which.Should().Contain(ContactRole).And.Contain("https://met.example/");
+        Each(RelatedFragment(), "Things").Select(thing => Guid.Parse(Text(thing, "Id")))
+            .Should().Equal(SourceThing);
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("[{\"key\":\"x\",\"name\":\"x\",\"properties\":{}}]")]
+    [InlineData("[{\"role\":\"hazardAssessmentContact\",\"key\":\"x\",\"name\":\"x\"}]")]
+    public async Task A_related_list_that_is_not_a_list_of_entries_with_a_role_and_values_fails_the_reshape_and_writes_nothing(string related)
+    {
+        var result = await Ingest($"{{{Grading},\"related\":{related}}}");
+
+        result.Success.Should().BeFalse();
+        result.Detail.Should().Contain("related");
+        await _snapshots.DidNotReceiveWithAnyArgs().ReadSnapshotAsync(default!, default);
+        await _client.DidNotReceiveWithAnyArgs().SubmitObservationsAsync(default, default!, default);
+    }
+
+    [Fact]
     public async Task A_role_the_model_does_not_bind_writes_no_related_Thing_names_the_role_and_still_writes_the_grading()
     {
         var reviewer = "{\"role\":\"hazardAssessmentReviewer\",\"key\":\"x\",\"name\":\"Reviewer\",\"properties\":{}}";

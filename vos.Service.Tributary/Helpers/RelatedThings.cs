@@ -5,7 +5,7 @@ using vos.StableIdentifiers;
 
 namespace vos.Service.Tributary.Helpers;
 
-public sealed record RelatedEntry(string Role, string? Key, string Name, IReadOnlyDictionary<string, object?> Properties);
+public sealed record RelatedEntry(string Role, string? Key, string? Name, IReadOnlyDictionary<string, object?> Properties);
 
 public sealed record RelatedKind(Guid PredicateId, Guid KindId);
 
