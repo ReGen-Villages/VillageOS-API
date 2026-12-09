@@ -99,6 +99,18 @@ public class CadenceTests
     }
 
     [Fact]
+    public async Task A_cadence_in_a_model_handed_over_later_is_due_by_that_models_clock_not_the_launching_models()
+    {
+        var handedOver = TestTokens.For(Guid.NewGuid());
+        var (_, gateway, keeper, _, _) = Arrange(1, lastDue: Nine, handedOver: handedOver, handedOverNow: Nine + 1.5 * Hour);
+
+        await Task.WhenAll(await keeper.LookAsync(CancellationToken.None));
+
+        DuesOfRunsStarted(gateway).Should().Equal(Nine + Hour);
+        gateway.WrittenUnder.Should().OnlyContain(written => written.Token == handedOver);
+    }
+
+    [Fact]
     public async Task A_clock_moved_a_year_ahead_starts_one_run_for_the_latest_hour()
     {
         var (_, gateway, keeper, real, clock) = Arrange(1, lastDue: Nine);
@@ -287,7 +299,8 @@ public class CadenceTests
         gateway.Runs.Values.Select(run => DateTimeOffset.Parse(run.Parameters.GetProperty(ModelNames.Due).GetString()!)).Order().ToList();
 
     private static (TestGraphs.CadenceFixture Fixture, FakeGateway Gateway, CadenceKeeper Keeper, FakeTimeProvider Real, ModelClock Clock) Arrange(
-        double rate, DateTimeOffset? lastDue, ILogger<CadenceKeeper>? logger = null, string? handedOver = null)
+        double rate, DateTimeOffset? lastDue, ILogger<CadenceKeeper>? logger = null, string? handedOver = null,
+        DateTimeOffset? handedOverNow = null)
     {
         var fixture = TestGraphs.CadencePipeline();
         var gateway = new FakeGateway(fixture.Fixture.Build()) { FreshGraph = fixture.Fixture.Build };
@@ -302,6 +315,12 @@ public class CadenceTests
         var real = new FakeTimeProvider(new DateTimeOffset(2026, 10, 15, 20, 0, 0, TimeSpan.Zero));
         var clock = new ModelClock(real);
         clock.AnchorTo(Nine, rate);
+        if (handedOverNow is { } itsNow)
+            MyceliumModelToken.ActingForAsync(handedOver!, () =>
+            {
+                served.ClockOfTheWorkInHand(clock).AnchorTo(itsNow, rate);
+                return Task.CompletedTask;
+            }).GetAwaiter().GetResult();
         var executor = new PipelineExecutor(gateway, NullLogger<PipelineExecutor>.Instance, clock, served: served);
         var keeper = new CadenceKeeper(gateway, new PipelineStarter(gateway), executor, clock, logger ?? NullLogger<CadenceKeeper>.Instance, real, served);
         return (fixture, gateway, keeper, real, clock);

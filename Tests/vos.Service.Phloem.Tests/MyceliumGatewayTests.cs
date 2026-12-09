@@ -714,6 +714,28 @@ public class MyceliumGatewayTests
     }
 
     [Fact]
+    public async Task BeginQueuedRunAsync_InAModelHandedOverLater_IsStartedAtThatModelsTime_NotTheLaunchingModels()
+    {
+        var handedOver = TestTokens.For(Guid.NewGuid());
+        var tokens = new ModelTokens();
+        tokens.Hold(ModelScopedBearer.Read(handedOver)!);
+        var served = new ServedModels(tokens);
+        var launchingModelsTime = new DateTimeOffset(2030, 6, 1, 12, 0, 0, TimeSpan.Zero);
+        var itsTime = launchingModelsTime.AddYears(1);
+        var (gateway, handler) = NewGateway(clock: new Microsoft.Extensions.Time.Testing.FakeTimeProvider(launchingModelsTime), served: served);
+
+        await MyceliumModelToken.ActingForAsync(handedOver, async () =>
+        {
+            served.ClockOfTheWorkInHand(new ModelClock()).AnchorTo(itsTime, 0);
+            await gateway.BeginQueuedRunAsync(Guid.NewGuid(), CancellationToken.None);
+        });
+
+        var written = (await CreatedThings(handler)).Single();
+        written.GetProperty("properties").GetProperty(ModelNames.StartedUtc).GetProperty("value").GetString()
+            .Should().Be(itsTime.ToString("o"));
+    }
+
+    [Fact]
     public async Task ListHeldRunsAsync_ListsEachQueuedRunTheOrchestratorHolds_WithItsNumberAndThePipelineItNames()
     {
         var binds = Guid.NewGuid();
