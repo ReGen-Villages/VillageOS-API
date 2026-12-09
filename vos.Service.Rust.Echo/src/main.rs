@@ -62,7 +62,7 @@ fn parse_args(args: &[String], environment: impl Fn(&str) -> Option<String>) -> 
     let mut mycelium_url: Option<String> = None;
     let api_key = environment("ApiKey").filter(|key| !key.is_empty());
     let token = environment("Token");
-    let verification_key = environment("VerificationKey");
+    let verification_key = environment("VerificationKey").filter(|key| !key.is_empty());
     let mut issuer = String::new();
     let mut audience = String::new();
 
@@ -98,6 +98,7 @@ fn parse_args(args: &[String], environment: impl Fn(&str) -> Option<String>) -> 
 const USAGE: &str = "Usage: app --port=<port> --myceliumUrl=<url> [--issuer=<iss>] [--audience=<aud>]\n\
     --issuer and --audience are required whenever a VerificationKey is set; --audience is this service's own name.\n\
     Credentials come from the environment, never the command line: ApiKey, Token, VerificationKey.\n\
+    The service refuses to start without VerificationKey.\n\
     An ApiKey is exchanged with Mycelium for a short-lived JWT and exchanged again before that runs out; a Token is used when no ApiKey is set.\n\
     With neither, the service answers its own routes and makes no call to Mycelium.";
 
@@ -159,19 +160,15 @@ fn verify_jwt(token: &str, base64_key: &str, issuer: &str, audience: &str) -> bo
     decode::<Claims>(token, &key, &validation).is_ok()
 }
 
-/// Axum middleware: when a verification key is configured, require a valid
-/// Mycelium-signed Bearer JWT. No-op otherwise (matches the .NET handlers).
+/// Axum middleware: require a valid Mycelium-signed Bearer JWT.
 async fn auth(State(state): State<Arc<AppState>>, req: Request, next: Next) -> Response {
-    let Some(key) = state.config.verification_key.as_deref() else {
-        return next.run(req).await;
-    };
-    let ok = req
-        .headers()
-        .get(axum::http::header::AUTHORIZATION)
-        .and_then(|h| h.to_str().ok())
-        .and_then(|h| h.strip_prefix("Bearer "))
-        .map(|tok| verify_jwt(tok, key, &state.config.issuer, &state.config.audience))
-        .unwrap_or(false);
+    let ok = state.config.verification_key.as_deref().is_some_and(|key| {
+        req.headers()
+            .get(axum::http::header::AUTHORIZATION)
+            .and_then(|h| h.to_str().ok())
+            .and_then(|h| h.strip_prefix("Bearer "))
+            .is_some_and(|tok| verify_jwt(tok, key, &state.config.issuer, &state.config.audience))
+    });
 
     if ok {
         next.run(req).await
@@ -600,8 +597,14 @@ async fn demo_subscribe(State(state): State<Arc<AppState>>, body: Option<Json<Su
     }
 }
 
-fn refusal_to_start(_config: &Config) -> Option<String> {
-    None
+fn refusal_to_start(config: &Config) -> Option<String> {
+    match config.verification_key {
+        Some(_) => None,
+        None => Some(format!(
+            "{SERVICE_NAME} could not start: no VerificationKey is set. \
+             Give the service Mycelium's public signing key so it can check each call's token."
+        )),
+    }
 }
 
 #[tokio::main]
@@ -611,12 +614,15 @@ async fn main() {
         eprintln!("{USAGE}");
         std::process::exit(1);
     };
+    if let Some(refusal) = refusal_to_start(&config) {
+        eprintln!("{refusal}");
+        std::process::exit(1);
+    }
 
     let port = config.port;
-    let auth_enabled = config.verification_key.is_some();
     let state = Arc::new(AppState::serving(config));
     println!(
-        "VillageOS {SERVICE_NAME} microservice — port {port}, mycelium {}, auth={auth_enabled}",
+        "VillageOS {SERVICE_NAME} microservice — port {port}, mycelium {}",
         state.config.mycelium_url
     );
 
