@@ -239,6 +239,15 @@ public class XylemHostTests
     }
 
     [Fact]
+    public async Task A_service_started_without_a_verification_key_does_not_start()
+    {
+        await using var factory = new XylemWebApplicationFactory { VerificationKey = null };
+
+        factory.Invoking(started => started.CreateClient()).Should().Throw<Exception>();
+        factory.Runner.Calls.Should().Be(0);
+    }
+
+    [Fact]
     public async Task A_verification_key_closes_every_route_but_health_and_stats()
     {
         var signer = new MyceliumSigner();
@@ -247,6 +256,7 @@ public class XylemHostTests
             VerificationKey = signer.VerificationKey, Issuer = Issuer, Audience = Audience,
         };
         using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = null;
 
         (await client.GetAsync("/health")).StatusCode.Should().Be(HttpStatusCode.OK);
         (await client.GetAsync("/stats")).StatusCode.Should().Be(HttpStatusCode.OK);

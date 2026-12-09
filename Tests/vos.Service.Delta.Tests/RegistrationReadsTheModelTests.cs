@@ -212,6 +212,7 @@ public class RegistrationReadsTheModelTests
             builder.UseSetting("Port", "5000");
             builder.UseSetting("MyceliumUrl", "http://localhost");
             builder.UseSetting("Token", "test-token");
+            new TestHostSignIn().AddSettings(builder);
         });
         File.Exists(Path.Combine(AppContext.BaseDirectory, "seed.json")).Should().BeFalse();
 

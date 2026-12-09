@@ -16,4 +16,8 @@ public static class MyceliumSignIn
             issuer, audience);
         return true;
     }
+
+    public static void AddMyceliumSignIn(
+        this WebApplicationBuilder builder, string? verificationKey, string? issuer, string? audience) =>
+        builder.AddMyceliumTokenAuthWhenKeyed(verificationKey, issuer, audience);
 }

@@ -18,12 +18,28 @@ public abstract class AuthWiringTests<TFactory, TProgram>
 
     protected TFactory Keyed() => new() { VerificationKey = Mycelium.VerificationKey, Issuer = Issuer, Audience = Audience };
 
+    private static HttpClient ClientWithNoToken(TFactory factory)
+    {
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = null;
+        return client;
+    }
+
+    [Fact]
+    public async Task A_service_started_without_a_verification_key_does_not_start()
+    {
+        await using var factory = new TFactory { VerificationKey = null };
+        await factory.InitializeAsync();
+
+        Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+    }
+
     [Fact]
     public async Task Health_answers_a_call_with_no_token()
     {
         await using var factory = Keyed();
         await factory.InitializeAsync();
-        using var client = factory.CreateClient();
+        using var client = ClientWithNoToken(factory);
 
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health")).StatusCode);
     }
@@ -33,7 +49,7 @@ public abstract class AuthWiringTests<TFactory, TProgram>
     {
         await using var factory = Keyed();
         await factory.InitializeAsync();
-        using var client = factory.CreateClient();
+        using var client = ClientWithNoToken(factory);
 
         foreach (var (route, body) in GuardedRoutes)
         {

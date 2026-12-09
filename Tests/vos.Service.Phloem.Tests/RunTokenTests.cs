@@ -273,16 +273,17 @@ public class RunTokenTests
     }
 
     [Fact]
-    public async Task A_call_that_carries_no_token_asks_for_no_swap_and_its_run_presents_the_services_own_credential()
+    public async Task A_call_that_carries_no_token_is_refused_before_any_swap_and_starts_no_run()
     {
         var exchange = new ExchangeAnswering("never asked for");
-        await using var service = new AuthenticatedPhloem(exchange, authenticated: false);
+        await using var service = new AuthenticatedPhloem(exchange);
 
-        using var response = await service.MakeAsync(Call.StartWaited);
+        using var response = await service.MakeAsync(Call.StartWaited, carryingTheToken: false);
 
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         exchange.Presented.Should().BeEmpty();
-        service.WrittenSinceTheCall().Should().NotBeEmpty().And.OnlyContain(write => write.Token == null);
+        await Settle.BeforeAssertingAbsenceAsync(TimeSpan.FromMilliseconds(100));
+        service.WrittenSinceTheCall().Should().BeEmpty();
     }
 
     [Fact]
@@ -315,16 +316,14 @@ public class RunTokenTests
 
         private readonly MyceliumSigner _signer = new();
         private readonly IServiceTokenExchange _exchange;
-        private readonly bool _authenticated;
         private readonly TestGraphs.WaitingFixture _waiting = TestGraphs.WaitingPipeline();
         private readonly RunSubject _plot;
         private readonly FakeGateway _gateway;
         private int _writtenBefore;
 
-        public AuthenticatedPhloem(IServiceTokenExchange exchange, bool authenticated = true)
+        public AuthenticatedPhloem(IServiceTokenExchange exchange)
         {
             _exchange = exchange;
-            _authenticated = authenticated;
             CallToken = _signer.Token(Issuer, Audience, new Claim(VosClaims.ModelId, Model.ToString()));
             _waiting.Fixture.State(_waiting.Fixture.Get("Review a submission"), ModelNames.RunsAtOnce, 1);
             _plot = new RunSubject(_waiting.Fixture.Thing("Plot 7").Id, "Plot 7");
@@ -354,13 +353,13 @@ public class RunTokenTests
                     && _gateway.StatusUpdates[^1] is RunStatus.Waiting or RunStatus.Succeeded or RunStatus.Cancelled;
         }, "what the call left behind is written");
 
-        public async Task<HttpResponseMessage> MakeAsync(Call call)
+        public async Task<HttpResponseMessage> MakeAsync(Call call, bool carryingTheToken = true)
         {
             await UntilTheRecoveryAtStartHasMadeItsLastListingAsync();
             var body = await BodyOfAsync(call);
             lock (_gateway.StatusUpdates) _gateway.StatusUpdates.Clear();
             _writtenBefore = _gateway.WrittenUnder.Count;
-            return await PostAsync(body);
+            return await PostAsync(body, carryingTheToken);
         }
 
         // A run arranged earlier can be listed by the recovery, which then sweeps it again after the call.
@@ -371,10 +370,10 @@ public class RunTokenTests
             await Settle.ForAsync(_gateway.Listed, "the recovery at start lists the runs it holds");
         }
 
-        public async Task<HttpResponseMessage> PostAsync(object body)
+        public async Task<HttpResponseMessage> PostAsync(object body, bool carryingTheToken = true)
         {
             using var client = CreateClient();
-            if (_authenticated) client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", CallToken);
+            if (carryingTheToken) client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", CallToken);
             return await client.PostAsync("/handle", new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json"));
         }
 
@@ -423,12 +422,9 @@ public class RunTokenTests
             builder.UseSetting("Port", "5000");
             builder.UseSetting("MyceliumUrl", "http://localhost");
             builder.UseSetting("Token", "test-token");
-            if (_authenticated)
-            {
-                builder.UseSetting("VerificationKey", _signer.VerificationKey);
-                builder.UseSetting("Issuer", Issuer);
-                builder.UseSetting("Audience", Audience);
-            }
+            builder.UseSetting("VerificationKey", _signer.VerificationKey);
+            builder.UseSetting("Issuer", Issuer);
+            builder.UseSetting("Audience", Audience);
             builder.ConfigureTestServices(services =>
             {
                 services.RemoveAll<IHttpClientFactory>();
