@@ -894,6 +894,49 @@ export interface MonthStripWidget {
   unit?: string;
 }
 
+export type OverlayDrawing = 'classTint' | 'bearingLines' | 'leaningDrops' | 'arcDisc';
+
+export const OVERLAY_DRAWINGS: readonly OverlayDrawing[] = ['classTint', 'bearingLines', 'leaningDrops', 'arcDisc'];
+
+/** A map of the page's subject, its border read through `outline`, with drawings over it for the month a
+ *  bulletin shows, each read from `history` bindings folded last by `monthOfYear`. A bulletin declares it as
+ *  its `backdrop`, and each page lists in `overlays` the drawings it shows. `classTint` takes the colour of
+ *  the first class holding the month's value, stronger the higher the month stands in the year;
+ *  `bearingLines` run along the month's bearing at its speed, straight from `straightAt`; `leaningDrops` fall
+ *  more thickly the higher the month's value, leaning along the lines' bearing fully from `fullLeanAt`;
+ *  `arcDisc` crosses a fixed arc, larger the higher the month's value. `straightAt` and `fullLeanAt` are in
+ *  the speed's unit after its `scale`. A month with no figure for a drawing draws nothing for it. */
+export interface OverlayMapWidget {
+  type: 'overlayMap';
+  title?: string;
+  hint?: string;
+  outline?: Binding;
+  classTint?: { value: Binding; scale?: number; classes: RangeBand[] };
+  bearingLines?: {
+    speed: Binding;
+    scale?: number;
+    bearing: { rows: Binding; monthKey: string; bearingKey: string; wordingKey: string };
+    straightAt: number;
+  };
+  leaningDrops?: { value: Binding; fullLeanAt: number };
+  arcDisc?: { value: Binding; scale?: number };
+  monthWords?: { rows: Binding; orderKey: string; wordingKey: string };
+}
+
+/** A sentence of the tag an overlay map writes for the month shown: the description's `translations` word it
+ *  under `wordingKey`, each figure put where it names its `key`, read at that month. `{month}` and `{bearing}`
+ *  are the month's words and the words of the bearing row's Thing. */
+export interface OverlaySentence {
+  wordingKey: string;
+  figures: { key: string; value: Binding; format?: NumberFormat; unit?: string }[];
+}
+
+/** A bulletin page names what its section's `backdrop` draws while it is shown, and the tag it writes. */
+export interface Overlaid {
+  overlays?: OverlayDrawing[];
+  overlayTag?: OverlaySentence[];
+}
+
 /** A figure put into a widget's title, hint and sentences where they name its `key`. `value` reads one
  *  number, or a held state's words where it is a `verdict` binding. `months` lists the months of a
  *  month strip whose drawn value is at or above, or below, a bound. */
@@ -1178,7 +1221,7 @@ export interface Placed {
   placement?: Placement;
 }
 
-export type Widget = Placed & Worded & (
+export type Widget = Placed & Worded & Overlaid & (
   | KpiWidget
   | FunnelWidget
   | BulletWidget
@@ -1200,6 +1243,7 @@ export type Widget = Placed & Worded & (
   | LineSeriesWidget
   | ColumnsWidget
   | MonthStripWidget
+  | OverlayMapWidget
   | HeatmapWidget
   | StackedSharesWidget
   | DivergingBarWidget
@@ -1218,6 +1262,8 @@ export interface DashboardSection {
   /** Relative column widths for 'split'/'kpi-strip'. */
   widths?: number[];
   widgets: Widget[];
+  /** In a 'bulletin', drawn behind its pages, which lie over its lower part. */
+  backdrop?: OverlayMapWidget;
   /** The name of a {@link DeclaredTheme} the model holds. A page that draws themes draws this section as
    *  that theme's card, which opens the section's widgets. A section naming no theme, and every section
    *  on a page that draws no themes, renders as a list. */

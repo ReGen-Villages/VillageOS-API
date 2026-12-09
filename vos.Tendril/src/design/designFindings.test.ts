@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import type { Binding, DashboardSpecification, Widget } from '../types/dashboard';
+import type { Binding, DashboardSection, DashboardSpecification, OverlayDrawing, OverlayMapWidget, Widget } from '../types/dashboard';
+import { OVERLAY_DRAWINGS } from '../types/dashboard';
 import { TENDRIL_WORDS } from '../i18n/words';
 import { DESIGN_FINDING_CODES, checkDesign, designFindingSentence, type DesignCheckContext, type DesignFindingCode } from './designFindings';
 
@@ -172,6 +173,60 @@ describe('a widget', () => {
   });
 });
 
+describe('a bulletin\'s overlay map and the drawings its pages list', () => {
+  const byMonth = (property: string): Binding => ({ kind: 'history', property, windowSeconds: 31_536_000, steps: [{ fold: 'monthOfYear', function: 'Mean' }] });
+  const backdrop = (value: Binding = byMonth('capacity')): OverlayMapWidget => ({
+    type: 'overlayMap',
+    outline: { kind: 'value', property: 'capacity' },
+    classTint: { value, classes: [{ label: 'High', from: { kind: 'value', property: 'capacity' }, colour: '#333333' }] },
+    bearingLines: {
+      speed: byMonth('capacity'),
+      scale: 3.6,
+      bearing: { rows: { kind: 'thingList', archetype: 'Reservoir' }, monthKey: 'month', bearingKey: 'capacity', wordingKey: 'wording' },
+      straightAt: 30,
+    },
+    leaningDrops: { value: byMonth('capacity'), fullLeanAt: 25 },
+    arcDisc: { value: byMonth('capacity') },
+  });
+  const strip = (overlays: string[]): Widget => ({
+    type: 'monthStrip',
+    title: 'Capacity',
+    value: byMonth('capacity'),
+    overlays: overlays as OverlayDrawing[],
+    overlayTag: [{ wordingKey: '{amount} in {month}', figures: [{ key: 'amount', value: byMonth('capacity'), format: 'integer', unit: 'm³' }] }],
+  });
+  const bulletin = (section: Partial<DashboardSection>): DashboardSpecification =>
+    ({ title: 'Springs', icon: 'waves', sections: [{ layout: 'bulletin', widgets: [], ...section }] });
+
+  it('accepts an overlay map declared as the backdrop, pages listing each drawing, and their tags', () => {
+    expect(codes(bulletin({ backdrop: backdrop(), widgets: [strip([...OVERLAY_DRAWINGS]), strip([])] }))).toEqual([]);
+  });
+
+  it('refuses a page listing a drawing an overlay map does not draw, naming the page and the word', () => {
+    const found = checkDesign(bulletin({ backdrop: backdrop(), widgets: [strip(['classTint']), strip(['bearingLines', 'sparkles'])] }), 'Springs', context);
+
+    expect(found).toEqual([{ severity: 'refusal', code: 'overlayNamesAnUnknownDrawing', section: 0, widget: 1, named: 'sparkles' }]);
+  });
+
+  it('checks the backdrop\'s bindings as it checks a widget\'s, naming the section', () => {
+    const found = checkDesign(bulletin({ backdrop: backdrop(byMonth('depth')), widgets: [strip(['classTint'])] }), 'Springs', context);
+
+    expect(found).toEqual([{ severity: 'refusal', code: 'namesAnUnknownProperty', section: 0, named: 'depth' }]);
+  });
+
+  it('refuses a backdrop whose outline is read from anything but the page\'s own Thing, as a map widget\'s is', () => {
+    const across: Binding = { kind: 'value', via: [{ predicate: 'feeds', direction: 'in' }], property: 'zone' };
+
+    expect(codes(bulletin({ backdrop: { ...backdrop(), outline: across }, widgets: [] }))).toContain('refusal:mapReadsAcrossARelationship');
+  });
+
+  it('checks a tag\'s figures as it checks the page\'s other bindings', () => {
+    const tagged: Widget = { ...strip(['classTint']), overlayTag: [{ wordingKey: '{amount}', figures: [{ key: 'amount', value: byMonth('depth') }] }] };
+
+    expect(codes(bulletin({ backdrop: backdrop(), widgets: [tagged] }))).toContain('refusal:namesAnUnknownProperty:depth');
+  });
+});
+
 describe('the sentence of a finding', () => {
   it('holds the name it is about, written as it was sent', () => {
     expect(designFindingSentence({ code: 'namesAnUnknownKind', named: 'Pump & <valve>' })).toBe('Names the kind “Pump & <valve>”, which the model does not declare.');
@@ -179,6 +234,10 @@ describe('the sentence of a finding', () => {
 
   it('is answered in the base language where the language asked has no words', () => {
     expect(designFindingSentence({ code: 'pageWithoutAnIcon' }, 'tlh')).toBe('The page names no icon.');
+  });
+
+  it('names the drawing a page lists that an overlay map does not draw', () => {
+    expect(designFindingSentence({ code: 'overlayNamesAnUnknownDrawing', named: 'sparkles' })).toBe('Lists the drawing “sparkles”, which an overlay map does not draw.');
   });
 
   it('names the page that holds a name or a title, and the seed’s page that is not replaced', () => {

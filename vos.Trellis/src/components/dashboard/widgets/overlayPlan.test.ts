@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 
+import type { OverlayDrawing } from '@tendril-ui/tendril';
 import type { DrawnClass } from './chartClasses';
-import { overlayPlan, type OverlayDrawing, type OverlayYear } from './overlayPlan';
+import { overlayPlan, type OverlayYear } from './overlayPlan';
 
 const classes: DrawnClass[] = [
   { label: 'Low', colour: '#111111', from: null, to: 25 },
