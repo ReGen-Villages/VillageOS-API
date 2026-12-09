@@ -5,7 +5,7 @@ import type { Row } from '../api/dashboardApi';
 import { choiceLabelOf, type Entered } from './writeRequest';
 import { FIELD_BORDER_CLASS, FIELD_SURFACE_CLASS, MUTED_CLASS, TEXT_CLASS } from './roleClasses';
 
-const INPUT_TYPES = { text: 'text', number: 'number', datetime: 'datetime-local', secret: 'password' } as const;
+const INPUT_TYPES = { text: 'text', number: 'number', datetime: 'datetime-local', secret: 'password', lines: 'text' } as const;
 
 const FIELD_CLASS = `w-full rounded border ${FIELD_BORDER_CLASS} ${FIELD_SURFACE_CLASS} px-2 py-1 text-sm ${TEXT_CLASS}`;
 

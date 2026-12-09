@@ -1044,7 +1044,7 @@ export interface AskedValue {
   /** How it is entered. 'choice' offers the rows `options` resolves to, by wording, and takes the
    *  name of one of them; 'multichoice' offers the same rows and takes as many as are chosen; 'secret' is typed
    *  masked, for a password. Default 'text'. */
-  kind?: 'text' | 'number' | 'datetime' | 'secret' | 'choice' | 'multichoice';
+  kind?: 'text' | 'number' | 'datetime' | 'secret' | 'choice' | 'multichoice' | 'lines';
   options?: Binding;
   /** What is drawn beside each name in the roster. A field chosen from a roster draws no columns,
    *  so this is what says which values its rows carry, the way a table's columns do. */
