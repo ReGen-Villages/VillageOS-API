@@ -33,7 +33,7 @@ public partial class MyceliumClient
     private readonly HttpMessageHandler _transport;
     private readonly HttpMessageHandler _transportWithNoTimeLimit;
     private readonly string _programName;
-    private readonly Guid? _modelId;
+    private Guid? _modelId;
     private readonly Func<string>? _personsAccessToken;
     private readonly SemaphoreSlim _asking = new(1, 1);
     private HeldToken? _held;
@@ -846,18 +846,25 @@ public partial class MyceliumClient
         return await response.Content.ReadFromJsonAsync<JsonElement>();
     }
 
-    public virtual async Task<JsonElement> SwitchModelAsync(Guid modelId)
+    public virtual async Task SwitchModelAsync(Guid modelId)
     {
-        var content = new StringContent(
-            JsonSerializer.Serialize(new { ModelId = modelId }),
-            Encoding.UTF8, "application/json");
-        var response = await _httpClient.PostAsync($"{_myceliumUrl}/api/auth/switch-model", content);
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        _held = null;
-        var result = await response.Content.ReadFromJsonAsync<JsonElement>();
-        if (result.TryGetProperty("token", out var tokenElem) && tokenElem.GetString() is { } switched)
-            _held = new HeldToken(switched, _clock().AddMinutes(4));
-        return result;
+        await _asking.WaitAsync();
+        var (modelBefore, heldBefore) = (_modelId, _held);
+        try
+        {
+            _modelId = modelId;
+            _held = null;
+            await AskForATokenAsync();
+        }
+        catch
+        {
+            (_modelId, _held) = (modelBefore, heldBefore);
+            throw;
+        }
+        finally
+        {
+            _asking.Release();
+        }
     }
 
     public virtual async Task<JsonElement> ChangePasswordAsync(Guid userId, string currentPassword, string newPassword)
