@@ -600,6 +600,10 @@ async fn demo_subscribe(State(state): State<Arc<AppState>>, body: Option<Json<Su
     }
 }
 
+fn refusal_to_start(_config: &Config) -> Option<String> {
+    None
+}
+
 #[tokio::main]
 async fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -773,6 +777,38 @@ mod tests {
             &["--port=5104".into(), "--myceliumUrl=https://x".into(),
               format!("--audience={THIS_HANDLER}")],
             with_key).is_none());
+    }
+
+    #[test]
+    fn a_service_given_no_verification_key_refuses_to_start_and_names_the_setting() {
+        let with_an_empty_key = |name: &str| match name {
+            "VerificationKey" => Some(String::new()),
+            _ => None,
+        };
+        for environment in [empty_environment as fn(&str) -> Option<String>, with_an_empty_key] {
+            let cfg = parse_args(
+                &["--port=5104".into(), "--myceliumUrl=https://x".into()],
+                environment,
+            )
+            .unwrap();
+            let refusal = refusal_to_start(&cfg).unwrap_or_default();
+            assert!(refusal.contains("VerificationKey"), "{refusal}");
+        }
+    }
+
+    #[test]
+    fn a_service_given_its_verification_key_starts() {
+        let with_key = |name: &str| match name {
+            "VerificationKey" => Some("ZW52aXJvbm1lbnQta2V5".to_string()),
+            _ => None,
+        };
+        let cfg = parse_args(
+            &["--port=5104".into(), "--myceliumUrl=https://x".into(), "--issuer=VillageOS".into(),
+              format!("--audience={THIS_HANDLER}")],
+            with_key,
+        )
+        .unwrap();
+        assert_eq!(refusal_to_start(&cfg), None);
     }
 
     #[test]
