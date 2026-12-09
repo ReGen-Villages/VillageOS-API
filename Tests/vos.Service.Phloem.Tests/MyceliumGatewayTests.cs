@@ -2100,7 +2100,11 @@ public class MyceliumGatewayTests
         opened.GetProperty("boundTypes").EnumerateArray().Single().GetGuid().Should().Be(PipelineRoles.Cadence.Id);
         opened.GetProperty("includeLaterMatches").GetBoolean().Should().BeTrue("a cadence made after the subscription opened is a cadence too");
         opened.GetProperty("includeIsAncestors").GetBoolean().Should().BeFalse();
-        opened.GetProperty("includeRelationships").GetBoolean().Should().BeFalse();
+        opened.GetProperty("ids").EnumerateArray().Select(id => id.GetGuid()).Should().Contain(PipelineRoles.RunStopping.Id);
+        opened.GetProperty("includeRelationships").GetBoolean().Should().BeTrue();
+        var rule = opened.GetProperty("relationships").EnumerateArray().Single();
+        rule.GetProperty("predicate").GetString().Should().Be(ModelNames.Binds);
+        rule.GetProperty("direction").GetString().Should().Be("outgoing");
         RequestsTo(handler, "/api/snapshots").Should().BeEmpty("a look reads nothing from the broker");
     }
 
