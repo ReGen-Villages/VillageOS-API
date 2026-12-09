@@ -12,7 +12,9 @@ import { scopeEntities as computeScopeEntities } from '@tendril-ui/tendril';
 import { brokerModelReads } from '../api/brokerModelReads';
 import { NAVIGATION_AND_SETTINGS, subscriptionForSpecification } from '../api/dashboardSubscription';
 import { localizeSpecification } from '../api/dashboardLocalization';
+import { discoverBasemapSources } from '../api/basemapApi';
 import { DashboardSections } from '../components/dashboard/DashboardSections';
+import { MapSources } from '../components/dashboard/widgets/mapSources';
 import { useDetailWindows } from '../components/dashboard/detail/DetailWindowManager';
 import { ComposedPageControls } from '../components/dashboard/ComposedPageControls';
 import { ConnectionMark } from '../components/common/ConnectionMark';
@@ -99,6 +101,7 @@ export function OperationsPage() {
 
   const isWide = useIsWide(WIDE);
   const { openDetail, windows } = useDetailWindows(index, specification?.detail, nonce);
+  const basemapSources = useMemo(() => discoverBasemapSources(index), [index]);
 
   if (!loaded) {
     return <Centered>{t('modelPage.loading')}</Centered>;
@@ -169,14 +172,16 @@ export function OperationsPage() {
       </header>
 
       <div className="flex-1 overflow-auto px-6 pb-10">
-        <DashboardSections
-          sections={specification.sections}
-          context={context}
-          isWide={isWide}
-          openDetail={openDetail}
-          entityToChoose={entityToChoose}
-          whenEmpty={<Centered>{t('operationsPage.emptyView')}</Centered>}
-        />
+        <MapSources.Provider value={basemapSources}>
+          <DashboardSections
+            sections={specification.sections}
+            context={context}
+            isWide={isWide}
+            openDetail={openDetail}
+            entityToChoose={entityToChoose}
+            whenEmpty={<Centered>{t('operationsPage.emptyView')}</Centered>}
+          />
+        </MapSources.Provider>
       </div>
       {windows}
     </div>

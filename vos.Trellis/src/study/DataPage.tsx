@@ -9,6 +9,7 @@ import { LAND_INTAKE_ROLE } from '../api/landIntakeRoles';
 import { reduceUnderTicket } from '../api/reduceUnderTicket';
 import { ThemedTiles, type FactsLayout } from '../components/dashboard/ThemedTiles';
 import { formatNumber } from '../components/dashboard/widgets/format';
+import { MapSources } from '../components/dashboard/widgets/mapSources';
 import { useResolveContext } from '../hooks/useDashboard';
 import type { Findings } from '../publicPages/answeredFindings';
 import { afterReadingAgain, drawnFrom, type DrawnFindings } from './drawnFindings';
@@ -135,15 +136,17 @@ function Drawn({ findings, form, awaitsDiscovery }: { findings: Findings; form: 
           {t('study.data.discoveryRunning')}
         </p>
       )}
-      <ThemedTiles
-        sections={specification.sections}
-        themes={form.themes}
-        wording={form.wording}
-        context={context}
-        translate={translate}
-        sources={specification.sources}
-        facts={facts === undefined ? undefined : (layout) => <Facts section={facts} context={context} layout={layout} />}
-      />
+      <MapSources.Provider value={form.basemapSources}>
+        <ThemedTiles
+          sections={specification.sections}
+          themes={form.themes}
+          wording={form.wording}
+          context={context}
+          translate={translate}
+          sources={specification.sources}
+          facts={facts === undefined ? undefined : (layout) => <Facts section={facts} context={context} layout={layout} />}
+        />
+      </MapSources.Provider>
     </div>
   );
 }
