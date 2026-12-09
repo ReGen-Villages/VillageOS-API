@@ -102,6 +102,24 @@ func TestParseArgs(t *testing.T) {
 	}
 }
 
+func TestAServiceGivenNoVerificationKeyRefusesToStartAndNamesTheSetting(t *testing.T) {
+	cfg, err := parseArgs([]string{"--port=5101", "--myceliumUrl=https://x"}, emptyEnvironment)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	refusal := refusalToStart(cfg)
+	if refusal == nil || !strings.Contains(refusal.Error(), "VerificationKey") {
+		t.Fatalf("expected a refusal naming VerificationKey, got %v", refusal)
+	}
+}
+
+func TestAServiceGivenItsVerificationKeyStarts(t *testing.T) {
+	cfg := config{Port: 5101, MyceliumURL: "https://x", VerificationKey: "a-key", Issuer: "VillageOS", Audience: "go-echo-handler"}
+	if refusal := refusalToStart(cfg); refusal != nil {
+		t.Fatalf("expected no refusal, got %v", refusal)
+	}
+}
+
 func TestParseArgsTakesCredentialsFromTheEnvironment(t *testing.T) {
 	environment := map[string]string{"Token": "environment-token", "VerificationKey": "ZW52aXJvbm1lbnQta2V5"}
 	cfg, err := parseArgs(
