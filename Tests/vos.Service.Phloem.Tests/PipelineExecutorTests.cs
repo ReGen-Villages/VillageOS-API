@@ -228,6 +228,7 @@ public class PipelineExecutorTests
             solarResourceKwhPerM2PerYear = 2279.5,
             moduleEfficiency = 0.20,
             performanceRatio = 1.0,
+            solarSoilingLoss = 0.05,
             otherGenerationMwhPerYear = 7400.0,
             annualConsumptionMwhPerYear = 18743.0,
         });
@@ -237,6 +238,7 @@ public class PipelineExecutorTests
         result.Success.Should().BeTrue();
         gateway.Called.Should().Equal("energy-balance");
         seenInputs.GetProperty("solarPvAreaM2").GetDouble().Should().Be(29611.0);
+        seenInputs.GetProperty("solarSoilingLoss").GetDouble().Should().Be(0.05);
         seenInputs.GetProperty("annualConsumptionMwhPerYear").GetDouble().Should().Be(18743.0);
         result.Nodes.Single(n => n.Name == "EnergyBalance").Outputs["netPositive"].GetString().Should().Be("true");
     }

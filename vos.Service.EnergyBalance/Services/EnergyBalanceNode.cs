@@ -35,6 +35,7 @@ public sealed class EnergyBalanceNode : DagNodeService
             Number(context, "solarResourceKwhPerM2PerYear"),
             Number(context, "moduleEfficiency"),
             Number(context, "performanceRatio"),
+            SoilingLossNotYetRead(),
             Number(context, "otherGenerationMwhPerYear"),
             Number(context, "annualConsumptionMwhPerYear")));
 
@@ -51,4 +52,6 @@ public sealed class EnergyBalanceNode : DagNodeService
         context.Input(port) is { ValueKind: JsonValueKind.Number } value
             ? value.GetDouble()
             : throw new InvalidOperationException($"EnergyBalance node requires a numeric '{port}' input.");
+
+    private static double SoilingLossNotYetRead() => throw new NotImplementedException();
 }
