@@ -5,7 +5,9 @@ import type { Row } from '../api/dashboardApi';
 import { choiceLabelOf, type Entered } from './writeRequest';
 import { FIELD_BORDER_CLASS, FIELD_SURFACE_CLASS, MUTED_CLASS, TEXT_CLASS } from './roleClasses';
 
-const INPUT_TYPES = { text: 'text', number: 'number', datetime: 'datetime-local', secret: 'password', lines: 'text' } as const;
+const INPUT_TYPES = { text: 'text', number: 'number', datetime: 'datetime-local', secret: 'password' } as const;
+
+const LINES_ROWS = 3;
 
 const FIELD_CLASS = `w-full rounded border ${FIELD_BORDER_CLASS} ${FIELD_SURFACE_CLASS} px-2 py-1 text-sm ${TEXT_CLASS}`;
 
@@ -89,6 +91,15 @@ export function AskedFields({
                   </option>
                 ))}
               </select>
+            ) : field.kind === 'lines' ? (
+              <textarea
+                id={id}
+                rows={LINES_ROWS}
+                value={typed}
+                disabled={disabled}
+                onChange={(event) => set(event.target.value)}
+                className={FIELD_CLASS}
+              />
             ) : (
               <input
                 id={id}
