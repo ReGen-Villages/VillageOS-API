@@ -12,10 +12,9 @@ from .config import Config
 def verifier(config: Config):
     """A FastAPI dependency checking a bearer token against `config`.
 
-    No-op when no verification key was supplied, which only a test can reach: `ServiceHost.run`
-    refuses to start without one. Issuer, recipient
-    name and expiry are validated allowing 30 seconds of clock difference, mirroring ServiceTokenValidator. `config`
-    is read on each call, so a key set after the service started is honoured.
+    With no verification key every call is refused. Issuer, recipient name and expiry are validated allowing 30
+    seconds of clock difference, mirroring ServiceTokenValidator. `config` is read on each call, so a key set after
+    the service started is honoured.
 
     The accepted algorithm is named rather than taken from the token. A checker that honoured the
     token's own claim would accept a token signed with this public key used as a plain shared
@@ -24,7 +23,7 @@ def verifier(config: Config):
 
     def verify_request(request: Request) -> None:
         if not config.verification_key:
-            return
+            raise HTTPException(status_code=401, detail="no verification key is set, so no token can be checked")
         auth = request.headers.get("authorization", "")
         if not auth.startswith("Bearer "):
             raise HTTPException(status_code=401, detail="missing bearer token")
