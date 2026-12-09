@@ -12,7 +12,7 @@ public class OnlyTheRoutesAPageReadNeedsAreSentTests
     [Theory]
     [InlineData("/api/states/RunningLow/things")]
     [InlineData("/api/states/Running%20low/things?type=Reservoir&countOnly=true")]
-    [InlineData("/api/states/RunningLow/things?within=" + AThing + "&withinPredicate=drains+into")]
+    [InlineData("/api/states/RunningLow/things?within=" + AThing)]
     [InlineData("/api/states/Low%20(north)!/things?type=%C3%85sen%27s+%28north%29+%7Espring*+%26+co%21")]
     [InlineData("/api/things/" + AThing + "/ranges")]
     public void A_read_a_page_makes_may_be_fetched(string path) =>

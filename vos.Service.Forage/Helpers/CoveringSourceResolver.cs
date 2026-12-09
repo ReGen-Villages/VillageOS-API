@@ -86,7 +86,7 @@ public static class CoveringSourceResolver
     private static readonly IReadOnlyDictionary<string, string> NoAddress = new Dictionary<string, string>();
 
     // What a source supplies to its own address beneath everything the subject supplies: its own values
-    // by name; a window of `historyYears` ending today where it declares one; and, where it reaches Things
+    // by name; the latest `historyYears` complete calendar years where it declares one; and, where it reaches Things
     // through the predicate the provided-variable role binds, their provider names joined — so a deployment
     // tunes a source's reach and its variables by editing the model, and the call follows.
     public const string ReachProperty = "historyYears";
@@ -94,6 +94,7 @@ public static class CoveringSourceResolver
     public const string ProviderNameProperty = "providerName";
     public const string WindowStartPlaceholder = "startDate";
     public const string WindowEndPlaceholder = "endDate";
+    public const string UtcOffsetProperty = "utcOffsetSeconds";
     public const string VariablesPlaceholder = "variables";
 
     // Place nesting is a handful of levels — a country inside a region inside the root is the deepest
@@ -476,14 +477,20 @@ public static class CoveringSourceResolver
         return null;
     }
 
-    // The window a source reaching back is addressed with ends today in the wall clock's date, not the
-    // model's: the archive holds real dates, and a run anchored in simulated time still wants the years
+    // The years a source reaching back is addressed with are judged by the wall clock, not the model's
+    // clock: the archive holds real dates, and a run anchored in simulated time still wants the years
     // that actually happened.
-    public static IReadOnlyList<CoveringSource> Resolve(SnapshotDocument snapshot, Guid siteId, DateOnly? today = null)
+    public static IReadOnlyList<CoveringSource> Resolve(SnapshotDocument snapshot, Guid siteId, DateTimeOffset? now = null)
     {
         var thingsById = snapshot.Things.ToDictionary(thing => thing.Id);
         var namesById = thingsById.ToDictionary(entry => entry.Key, entry => entry.Value.Name ?? string.Empty);
-        var windowEnd = today ?? DateOnly.FromDateTime(DateTime.UtcNow);
+        var siteOffsetSeconds = StatedValues.Of(snapshot, siteId).TryGetValue(UtcOffsetProperty, out var stated)
+                                && int.TryParse(stated, NumberStyles.Integer, CultureInfo.InvariantCulture, out var seconds)
+            ? seconds
+            : (int?)null;
+        var moment = now ?? DateTimeOffset.UtcNow;
+        Func<int, (DateOnly Start, DateOnly End)> windowOfYears =
+            years => LatestCompleteYears.Of(years, moment, siteOffsetSeconds);
         var walked = WalkedPredicates.In(snapshot);
 
         var placesByDepth = PlacesByDepth(snapshot, siteId, walked.IsIn);
@@ -505,7 +512,7 @@ public static class CoveringSourceResolver
             // that was never callable, and leaving it out here would report it as an outage later.
             if (EndpointOf(snapshot, walked, thingsById, edge.SubjectId) is not { } endpoint) continue;
 
-            var calls = CallsFor(snapshot, walked, thingsById, namesById, edge.SubjectId, siteId, siteValues, windowEnd);
+            var calls = CallsFor(snapshot, walked, thingsById, namesById, edge.SubjectId, siteId, siteValues, windowOfYears);
             covering.Add(new CoveringSource(
                 edge.SubjectId, source.Name ?? string.Empty, endpoint.Name ?? string.Empty, calls));
         }
@@ -525,9 +532,9 @@ public static class CoveringSourceResolver
         Guid sourceId,
         Guid siteId,
         IReadOnlyDictionary<string, string> siteValues,
-        DateOnly windowEnd)
+        Func<int, (DateOnly Start, DateOnly End)> windowOfYears)
     {
-        var sourceValues = SourceValues(snapshot, thingsById, sourceId, windowEnd);
+        var sourceValues = SourceValues(snapshot, thingsById, sourceId, windowOfYears);
         return SubjectsCalledAbout(snapshot, walked, thingsById, namesById, sourceId, siteId)
             .Select(subjectId => new SourceCall(
                 subjectId,
@@ -548,14 +555,15 @@ public static class CoveringSourceResolver
         SnapshotDocument snapshot,
         IReadOnlyDictionary<Guid, SnapshotThing> thingsById,
         Guid sourceId,
-        DateOnly windowEnd)
+        Func<int, (DateOnly Start, DateOnly End)> windowOfYears)
     {
         var values = new Dictionary<string, string>(StatedValues.Of(snapshot, sourceId), StringComparer.OrdinalIgnoreCase);
 
         if (values.TryGetValue(ReachProperty, out var reach) && int.TryParse(reach, out var years) && years > 0)
         {
-            values[WindowStartPlaceholder] = windowEnd.AddYears(-years).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-            values[WindowEndPlaceholder] = windowEnd.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            var (start, end) = windowOfYears(years);
+            values[WindowStartPlaceholder] = start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            values[WindowEndPlaceholder] = end.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         }
 
         var provides = BoundIds(snapshot, ProvidedVariableRole);

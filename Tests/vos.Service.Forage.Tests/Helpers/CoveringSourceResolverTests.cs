@@ -339,7 +339,7 @@ public class CoveringSourceResolverTests
     // by name, the window's two dates from how far back it reaches, and the provider names of the
     // variables it provides, joined — the shape the climate history is registered in, where a deployment
     // tunes all three by editing the model and the call follows.
-    private static readonly DateOnly Today = new(2026, 9, 18);
+    private static readonly DateTimeOffset Now = new(2026, 9, 18, 12, 0, 0, TimeSpan.Zero);
 
     private static ModelBuilder ClimateHistory(ModelBuilder model)
     {
@@ -361,7 +361,7 @@ public class CoveringSourceResolverTests
             .Relate("WillowBend", CoverageWords.IsIn, "Portugal"))
             .WithValue("ClimateHistory", PlannedCalls.DaysPerSliceProperty, "13000");
 
-        var covering = CoveringSourceResolver.Resolve(model.Build(), model.Id("WillowBend"), Today)[0];
+        var covering = CoveringSourceResolver.Resolve(model.Build(), model.Id("WillowBend"), Now)[0];
         var planned = PlannedCalls.From([new OutstandingCall(covering, covering.Calls[0], Guid.NewGuid(), Attempts: 0)], daysPerSlice: 365);
 
         covering.Calls[0].Values[PlannedCalls.DaysPerSliceProperty].Should().Be("13000");
@@ -376,7 +376,7 @@ public class CoveringSourceResolverTests
             .Relate("ClimateHistory", "documents", "humidityPercent")
             .WithValue("humidityPercent", CoveringSourceResolver.ProviderNameProperty, "\"relative_humidity_2m\"");
 
-        var values = CoveringSourceResolver.Resolve(model.Build(), model.Id("WillowBend"), Today)[0].Calls[0].Values;
+        var values = CoveringSourceResolver.Resolve(model.Build(), model.Id("WillowBend"), Now)[0].Calls[0].Values;
 
         values[CoveringSourceResolver.VariablesPlaceholder].Should().Be("rain,temperature_2m");
     }
@@ -388,13 +388,13 @@ public class CoveringSourceResolverTests
             .Relate("WillowBend", CoverageWords.IsIn, "Portugal")
             .WithValue("WillowBend", "latitude", "39.4"));
 
-        var values = CoveringSourceResolver.Resolve(model.Build(), model.Id("WillowBend"), Today)[0].Calls[0].Values;
+        var values = CoveringSourceResolver.Resolve(model.Build(), model.Id("WillowBend"), Now)[0].Calls[0].Values;
 
         values["latitude"].Should().Be("39.4");
         values["granularity"].Should().Be("hourly");
         values["historyYears"].Should().Be("10");
-        values["startDate"].Should().Be("2016-09-18");
-        values["endDate"].Should().Be("2026-09-18");
+        values["startDate"].Should().Be("2016-01-01");
+        values["endDate"].Should().Be("2025-12-31");
         values["variables"].Should().Be("rain,temperature_2m", "the provider names are joined in the Things' name order, so two runs address one call the same way");
     }
 
@@ -405,7 +405,7 @@ public class CoveringSourceResolverTests
             .Relate("WillowBend", CoverageWords.IsIn, "Portugal")
             .WithValue("WillowBend", "granularity", "\"daily\""));
 
-        var values = CoveringSourceResolver.Resolve(model.Build(), model.Id("WillowBend"), Today)[0].Calls[0].Values;
+        var values = CoveringSourceResolver.Resolve(model.Build(), model.Id("WillowBend"), Now)[0].Calls[0].Values;
 
         values["granularity"].Should().Be("daily");
     }
@@ -422,15 +422,32 @@ public class CoveringSourceResolverTests
             var model = ClimateHistory(new ModelBuilder()
                 .Relate("WillowBend", CoverageWords.IsIn, "Portugal"));
 
-            var values = CoveringSourceResolver.Resolve(model.Build(), model.Id("WillowBend"), Today)[0].Calls[0].Values;
+            var values = CoveringSourceResolver.Resolve(model.Build(), model.Id("WillowBend"), Now)[0].Calls[0].Values;
 
-            values["startDate"].Should().Be("2016-09-18");
-            values["endDate"].Should().Be("2026-09-18");
+            values["startDate"].Should().Be("2016-01-01");
+            values["endDate"].Should().Be("2025-12-31");
         }
         finally
         {
             System.Globalization.CultureInfo.CurrentCulture = culture;
         }
+    }
+
+    [Fact]
+    public void Resolve_ASiteStatingItsOffset_IsAskedForTheYearsCompleteInItsOwnTime()
+    {
+        var justAfterMidnightInKiribati = new DateTimeOffset(2025, 12, 31, 10, 30, 0, TimeSpan.Zero);
+        var model = ClimateHistory(new ModelBuilder()
+            .Relate("WillowBend", CoverageWords.IsIn, "Portugal"));
+        var stating = ClimateHistory(new ModelBuilder()
+            .Relate("WillowBend", CoverageWords.IsIn, "Portugal")
+            .WithValue("WillowBend", CoveringSourceResolver.UtcOffsetProperty, "50400"));
+
+        var unstated = CoveringSourceResolver.Resolve(model.Build(), model.Id("WillowBend"), justAfterMidnightInKiribati)[0].Calls[0].Values;
+        var stated = CoveringSourceResolver.Resolve(stating.Build(), stating.Id("WillowBend"), justAfterMidnightInKiribati)[0].Calls[0].Values;
+
+        (unstated["startDate"], unstated["endDate"]).Should().Be(("2015-01-01", "2024-12-31"));
+        (stated["startDate"], stated["endDate"]).Should().Be(("2016-01-01", "2025-12-31"));
     }
 
     [Fact]
@@ -440,7 +457,7 @@ public class CoveringSourceResolverTests
             .Relate("WillowBend", CoverageWords.IsIn, "Portugal"))
             .WithValue("ClimateHistory", "historyYears", "\"ten\"");
 
-        var values = CoveringSourceResolver.Resolve(model.Build(), model.Id("WillowBend"), Today)[0].Calls[0].Values;
+        var values = CoveringSourceResolver.Resolve(model.Build(), model.Id("WillowBend"), Now)[0].Calls[0].Values;
 
         values.Should().NotContainKey("startDate").And.NotContainKey("endDate");
         values["historyYears"].Should().Be("ten", "the value still fills its own placeholder; only the window is not worked out from it");
@@ -454,7 +471,7 @@ public class CoveringSourceResolverTests
             .WithValue("WillowBend", "latitude", "39.4");
         SourceCovering(model, "OpenMeteo", "Portugal");
 
-        var values = CoveringSourceResolver.Resolve(model.Build(), model.Id("WillowBend"), Today)[0].Calls[0].Values;
+        var values = CoveringSourceResolver.Resolve(model.Build(), model.Id("WillowBend"), Now)[0].Calls[0].Values;
 
         values.Keys.Should().BeEquivalentTo("latitude");
     }

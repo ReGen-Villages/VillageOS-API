@@ -119,14 +119,6 @@ class Model:
                 stack.append(parent["Id"])
         return ports
 
-    def error_port(self):
-        bound = self.bound_to(ERROR_PORT)
-        if bound is None:
-            return []
-        port = self.things[bound]
-        return [{"id": bound, "portName": str(port["P"].get("portName", port["Name"])), "direction": "out",
-                 "type": str(port["P"].get("type", "")), "required": False}]
-
     def connections(self):
         res = []
         for t in self.things.values():
@@ -214,8 +206,8 @@ def main():
                     problems.append(f"[{pipe['Name']}] node '{t['Name']}' binds no connection")
                     ports = []
                 else:
-                    # Every service node has the error port without declaring it, as the orchestrator lists it last.
-                    ports = m.resolve_ports(t["Id"]) + conn_by_id.get(conn["Id"], {}).get("ports", []) + m.error_port()
+                    # Phloem would also take the bound error port, but the Pipelines page offers only the ports held here.
+                    ports = m.resolve_ports(t["Id"]) + conn_by_id.get(conn["Id"], {}).get("ports", [])
                 # A Thing the node chose must be offered by one of its in ports along the same predicate, or
                 # the orchestrator refuses the run.
                 for chosen in m.reached_along(t["Id"], CHOICE):

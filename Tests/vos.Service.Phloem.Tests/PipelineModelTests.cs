@@ -628,6 +628,52 @@ public class PipelineModelTests
         PipelineDagBuilder.Build(none.Fixture.Build(), none.PipelineId).Problems.Should().ContainMatch("*'Echo'*holds 0 items at once*");
     }
 
+    private static PipelineDag RetryDemoWith(params (string Name, object Value)[] policy)
+    {
+        var drawing = TestGraphs.RetryPipeline(policy: policy);
+        return PipelineDagBuilder.Build(drawing.Fixture.Build(), drawing.PipelineId);
+    }
+
+    [Theory]
+    [InlineData(1.5)]
+    [InlineData("one")]
+    [InlineData(1e12)]
+    public void Build_RefusesANodeWhoseItemsAtOnceIsWrittenButIsNotAWholeNumber_NamingTheNodeAndTheValue(object written) =>
+        RetryDemoWith((ModelNames.ItemsAtOnce, written)).Problems
+            .Should().ContainMatch("Node 'Echo' holds '*' items at once, which is not a whole number of at least one.");
+
+    [Theory]
+    [InlineData(2.5)]
+    [InlineData("twice")]
+    public void Build_RefusesANodeWhoseAttemptsIsWrittenButIsNotAWholeNumber_NamingTheNodeAndTheValue(object written) =>
+        RetryDemoWith((ModelNames.Attempts, written)).Problems
+            .Should().ContainMatch("Node 'Echo' allows '*' attempts, which is not a whole number of at least one.");
+
+    [Theory]
+    [InlineData(ModelNames.PauseMinutes, "soon")]
+    [InlineData(ModelNames.PauseGrowth, "double")]
+    [InlineData(ModelNames.PauseSpread, "some")]
+    [InlineData(ModelNames.TryingMinutes, "a day")]
+    public void Build_RefusesANodeWhosePauseSettingIsWrittenButIsNotANumber_NamingTheNodeTheSettingAndTheValue(string setting, string written) =>
+        RetryDemoWith((ModelNames.Attempts, 2), (setting, written)).Problems
+            .Should().Contain($"Node 'Echo' sets {setting} to '{written}', which is not a number.");
+
+    [Fact]
+    public void Build_ReadsABlankItemsAtOnceAttemptsOrPauseSettingAsNoValue()
+    {
+        var blankItemsAtOnce = RetryDemoWith((ModelNames.ItemsAtOnce, ""));
+        var blankAttempts = RetryDemoWith((ModelNames.Attempts, ""));
+        var blankPause = RetryDemoWith((ModelNames.Attempts, 2), (ModelNames.PauseMinutes, ""), (ModelNames.PauseGrowth, " "),
+            (ModelNames.PauseSpread, ""), (ModelNames.TryingMinutes, ""));
+
+        blankItemsAtOnce.Problems.Should().BeEmpty();
+        blankItemsAtOnce.Nodes.Single(node => node.Name == "Echo").ItemsAtOnce.Should().BeNull();
+        blankAttempts.Problems.Should().BeEmpty();
+        blankAttempts.Nodes.Single(node => node.Name == "Echo").Retries.Should().BeNull();
+        blankPause.Problems.Should().BeEmpty();
+        blankPause.Nodes.Single(node => node.Name == "Echo").Retries.Should().Be(new RetryPolicy(2, 1, 1, 0, 24 * 60));
+    }
+
     private static PipelineDag DemoStatingRunsAtOnce(object stated)
     {
         var (fx, pipelineId) = TestGraphs.DemoPipeline();

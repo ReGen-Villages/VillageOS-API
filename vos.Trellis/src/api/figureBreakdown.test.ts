@@ -122,7 +122,8 @@ describe('a state count opens to the Things it counted', () => {
       context('site-1'),
     );
 
-    expect(reads.thingsInState).toHaveBeenCalledWith('flooded', expect.objectContaining({ type: 'Catchment', within: 'site-1', withinPredicate: 'holds' }));
+    expect(reads.thingsInState).toHaveBeenCalledWith('flooded', expect.objectContaining({ type: 'Catchment', within: 'site-1' }));
+    expect(reads.thingsInState.mock.calls[0][1]).not.toHaveProperty('withinPredicate');
     expect(breakdown?.value).toBe(2);
     expect(breakdown?.behind).toMatchObject({ kind: 'things', reduction: 'count', measure: null });
     expect(names((breakdown?.behind as { rows: Row[] }).rows)).toEqual(['CATCH-1', 'CATCH-2']);
