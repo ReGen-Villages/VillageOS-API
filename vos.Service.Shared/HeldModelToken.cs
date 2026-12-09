@@ -37,7 +37,7 @@ public sealed class HeldModelToken
         if (string.IsNullOrEmpty(callToken))
             return None;
 
-        var swapped = await exchange.ExchangeAsync(callToken, cancellationToken);
+        var swapped = (await exchange.ExchangeAsync(callToken, cancellationToken)).Issued;
         return swapped is null ? null : new HeldModelToken(exchange, swapped, logger);
     }
 
@@ -60,7 +60,7 @@ public sealed class HeldModelToken
         if (!held.IsDueForReplacement(DateTimeOffset.UtcNow, ModelScopedBearer.ReplacementLeadTime))
             return;
 
-        var replacement = await _exchange!.ExchangeAsync(held.Token, cancellationToken);
+        var replacement = (await _exchange!.ExchangeAsync(held.Token, cancellationToken)).Issued;
         if (replacement is null)
         {
             _logger.LogWarning(

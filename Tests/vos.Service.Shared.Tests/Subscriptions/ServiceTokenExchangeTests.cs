@@ -54,34 +54,56 @@ public class ServiceTokenExchangeTests
         var expires = DateTimeOffset.UtcNow.AddHours(24);
         var (exchange, _) = Build(_ => Issuing(TestTokens.For(Model, expires)));
 
-        var extended = await exchange.ExchangeAsync("the-caller-bearer");
+        var extended = (await exchange.ExchangeAsync("the-caller-bearer")).Issued;
 
         extended.Should().NotBeNull();
         extended!.ModelId.Should().Be(Model);
         extended.ExpiresAt.Should().BeCloseTo(expires, TimeSpan.FromSeconds(1));
     }
 
-    [Fact]
-    public async Task A_refusal_yields_nothing_rather_than_throwing()
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    public async Task A_refusal_is_answered_as_refused_rather_than_thrown(HttpStatusCode refusal)
     {
-        var (exchange, _) = Build(_ => new HttpResponseMessage(HttpStatusCode.Forbidden));
+        var (exchange, _) = Build(_ => new HttpResponseMessage(refusal));
 
-        (await exchange.ExchangeAsync("the-caller-bearer")).Should().BeNull();
+        (await exchange.ExchangeAsync("the-caller-bearer")).Should().Be(ServiceTokenExchangeAnswer.RefusedByTheBroker);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    [InlineData(HttpStatusCode.BadGateway)]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    public async Task Any_other_error_is_answered_as_no_answer_so_the_service_asks_again(HttpStatusCode error)
+    {
+        var (exchange, _) = Build(_ => new HttpResponseMessage(error));
+
+        (await exchange.ExchangeAsync("the-caller-bearer")).Should().Be(ServiceTokenExchangeAnswer.NotAnswered);
     }
 
     [Fact]
-    public async Task A_token_that_cannot_be_read_yields_nothing()
+    public async Task A_token_that_cannot_be_read_is_no_answer()
     {
         var (exchange, _) = Build(_ => Issuing("not-a-token"));
 
-        (await exchange.ExchangeAsync("the-caller-bearer")).Should().BeNull();
+        (await exchange.ExchangeAsync("the-caller-bearer")).Should().Be(ServiceTokenExchangeAnswer.NotAnswered);
     }
 
     [Fact]
-    public async Task Mycelium_being_unreachable_yields_nothing()
+    public async Task Mycelium_being_unreachable_is_no_answer()
     {
         var (exchange, _) = Build(_ => throw new HttpRequestException("no route to host"));
 
-        (await exchange.ExchangeAsync("the-caller-bearer")).Should().BeNull();
+        (await exchange.ExchangeAsync("the-caller-bearer")).Should().Be(ServiceTokenExchangeAnswer.NotAnswered);
+    }
+
+    [Fact]
+    public async Task Mycelium_not_answering_in_time_is_no_answer()
+    {
+        var (exchange, _) = Build(_ => throw new TaskCanceledException("the broker did not answer in time"));
+
+        (await exchange.ExchangeAsync("the-caller-bearer")).Should().Be(ServiceTokenExchangeAnswer.NotAnswered);
     }
 }

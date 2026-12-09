@@ -206,9 +206,9 @@ public class RunTokenTests
     {
         public bool TimesOut { get; set; }
 
-        public Task<ModelScopedBearer?> ExchangeAsync(string bearer, CancellationToken cancellationToken = default) =>
-            TimesOut ? Task.FromException<ModelScopedBearer?>(new TaskCanceledException("the broker did not answer in time"))
-                : Task.FromResult(ModelScopedBearer.Read(token));
+        public Task<ServiceTokenExchangeAnswer> ExchangeAsync(string bearer, CancellationToken cancellationToken = default) =>
+            TimesOut ? Task.FromException<ServiceTokenExchangeAnswer>(new TaskCanceledException("the broker did not answer in time"))
+                : Task.FromResult(ServiceTokenExchangeAnswer.IssuedAs(ModelScopedBearer.Read(token)));
     }
 
     public enum Call { Start, StartWaited, RelationshipStart, StartAgain, CarryOn, AnswerToAWait, Stop }
@@ -301,10 +301,10 @@ public class RunTokenTests
     {
         public ConcurrentQueue<string> Presented { get; } = new();
 
-        public Task<ModelScopedBearer?> ExchangeAsync(string bearer, CancellationToken cancellationToken = default)
+        public Task<ServiceTokenExchangeAnswer> ExchangeAsync(string bearer, CancellationToken cancellationToken = default)
         {
             Presented.Enqueue(bearer);
-            return Task.FromResult(ModelScopedBearer.Read(token));
+            return Task.FromResult(ServiceTokenExchangeAnswer.IssuedAs(ModelScopedBearer.Read(token)));
         }
     }
 

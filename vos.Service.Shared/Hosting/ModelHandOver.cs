@@ -10,12 +10,10 @@ public static class ModelHandOver
 {
     public const string Route = "/models";
 
-    private const string ServiceTokenType = "service";
-
     public static RouteHandlerBuilder MapModelHandOver(this IEndpointRouteBuilder app, ModelTokens tokens) =>
         app.MapPost(Route, (HttpContext context) =>
         {
-            if (context.User.FindFirst(VosClaims.TokenType)?.Value != ServiceTokenType
+            if (context.User.FindFirst(VosClaims.TokenType)?.Value != VosClaims.ServiceTokenType
                 || ModelScopedBearer.Read(MyceliumModelTokenExtensions.Bearer(context.Request.Headers.Authorization.ToString()))
                     is not { } handedOver)
                 return Results.Forbid();

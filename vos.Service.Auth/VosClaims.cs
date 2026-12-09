@@ -8,4 +8,6 @@ public static class VosClaims
 
     // Which kind of credential the token is: a person's sign-in, a service's, a stream's, an API key's.
     public const string TokenType = "vos:token_type";
+
+    public const string ServiceTokenType = "service";
 }
