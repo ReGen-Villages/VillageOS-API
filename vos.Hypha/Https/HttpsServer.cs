@@ -28,7 +28,12 @@ public static class HttpsServer
     private const string SignInServerMetadataPath = "/.well-known/oauth-authorization-server";
     private const string ConnectionTokenType = "connection";
 
-    internal static Uri ResourceMetadataAddress(string hyphaUrl) => new(hyphaUrl.TrimEnd('/') + ResourceMetadataPath);
+    // RFC 9728 section 3.1: a chat application given no header looks for the metadata here.
+    internal static Uri ResourceMetadataAddress(string hyphaUrl)
+    {
+        var address = new Uri(hyphaUrl);
+        return new Uri(address.GetLeftPart(UriPartial.Authority) + ResourceMetadataPath + address.AbsolutePath.TrimEnd('/'));
+    }
 
     public static IMcpServerBuilder AddHttpsServer(
         this WebApplicationBuilder builder, HttpsSettings settings, HttpMessageHandler? toMycelium = null,
