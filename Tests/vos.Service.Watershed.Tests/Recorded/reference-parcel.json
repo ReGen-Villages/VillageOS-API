@@ -734,7 +734,7 @@
   false,
   false
  ],
- "demoAtWholeMetreCell": {
+ "atWholeMetreCell": {
   "stats": {
    "cells": 53,
    "areaHa": 61.8,
@@ -821,7 +821,7 @@
    "flatPct": 7.5
   }
  },
- "demoAtTrueCell": {
+ "atTrueCell": {
   "stats": {
    "cells": 53,
    "areaHa": 62.1,

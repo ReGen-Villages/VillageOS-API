@@ -395,6 +395,8 @@ export const ar: WithArabicPluralForms<Resources> = {
   },
   widgets: {
     chooseOneEntity: "يُعرض لخيار واحد من «{{label}}» في كل مرة: اختر واحدًا في الأعلى.",
+    monthStrip: { span: "من {{first}} إلى {{last}}", low: 'الأدنى', note: 'ملاحظة' },
+    bulletin: { page: 'الصفحة {{page}} من {{total}}', previous: 'الصفحة السابقة', next: 'الصفحة التالية' },
     funnel: {
       rows: "الصفوف",
       stage: "المرحلة",
@@ -786,6 +788,7 @@ export const ar: WithArabicPluralForms<Resources> = {
         stackedShares: 'حصص مكدسة',
         divergingBar: 'شريط متباعد',
         smallMultiples: 'مضاعفات صغيرة',
+        monthStrip: 'شريط الأشهر',
         action: 'قائمة إجراءات',
         form: 'نموذج',
       },
@@ -1001,6 +1004,11 @@ export const ar: WithArabicPluralForms<Resources> = {
       counts: 'الأعداد',
       cells: 'الخلايا',
       bearingKey: 'الاتجاه من',
+      low: 'الأدنى',
+      bearing: 'أسهم الاتجاه',
+      monthKey: 'الشهر من',
+      monthWords: 'أسماء الأشهر',
+      icon: 'أيقونة',
       classOrderKey: 'ترتيب الفئة من',
       classLabelKey: 'تسمية الفئة من',
       classColourKey: 'لون الفئة من',

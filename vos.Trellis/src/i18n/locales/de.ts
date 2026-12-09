@@ -361,6 +361,8 @@ export const de: PartialResources = {
   },
   widgets: {
     chooseOneEntity: "Wird für jeweils eine Auswahl unter „{{label}}“ gezeigt: oben eine wählen.",
+    monthStrip: { span: "{{first}} bis {{last}}", low: 'Tiefstwert', note: 'Hinweis' },
+    bulletin: { page: 'Seite {{page}} von {{total}}', previous: 'Vorherige Seite', next: 'Nächste Seite' },
     funnel: {
       rows: "Zeilen",
       stage: "Stufe",
@@ -708,6 +710,7 @@ export const de: PartialResources = {
         stackedShares: 'Gestapelte Anteile',
         divergingBar: 'Divergierender Balken',
         smallMultiples: 'Kleine Vielfache',
+        monthStrip: 'Monatsleiste',
         action: 'Aktionsliste',
         form: 'Formular',
       },
@@ -919,6 +922,11 @@ export const de: PartialResources = {
       counts: 'Zählungen',
       cells: 'Zellen',
       bearingKey: 'Richtung aus',
+      low: 'Tiefstwert',
+      bearing: 'Richtungspfeile',
+      monthKey: 'Monat aus',
+      monthWords: 'Monatsnamen',
+      icon: 'Symbol',
       classOrderKey: 'Klassenfolge aus',
       classLabelKey: 'Klassenname aus',
       classColourKey: 'Klassenfarbe aus',

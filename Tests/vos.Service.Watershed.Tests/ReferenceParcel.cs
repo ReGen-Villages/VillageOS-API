@@ -3,9 +3,11 @@ using vos.Service.Watershed.Terrain;
 
 namespace vos.Service.Watershed.Tests;
 
+// The recorded answers were worked out from the recorded heights by a separate implementation of the same method, outside
+// this code, once at the true cell size and once with the cell rounded to a whole metre.
 public sealed record ReferenceParcel(
     int Columns, int Rows, double CellSizeMetres, double[] Heights, bool[] Inside,
-    DemoAnswer DemoAtWholeMetreCell, DemoAnswerWithGrids DemoAtTrueCell, ReferenceProfiles Profiles)
+    RecordedAnswer AtWholeMetreCell, RecordedAnswerWithGrids AtTrueCell, ReferenceProfiles Profiles)
 {
     public static ReferenceParcel Recorded { get; } = JsonSerializer.Deserialize<ReferenceParcel>(
         File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Recorded", "reference-parcel.json")),
@@ -13,25 +15,25 @@ public sealed record ReferenceParcel(
 
     public TerrainSurface Surface => new(Columns, Rows, CellSizeMetres, Heights, Inside);
 
-    public static double AsTheDemoRounds(double value) => Math.Round(value * 10, MidpointRounding.AwayFromZero) / 10;
+    public static double RoundedAsRecorded(double value) => Math.Round(value * 10, MidpointRounding.AwayFromZero) / 10;
 }
 
-public record DemoAnswer(DemoStatistics Stats, DemoSlopeClass[] SlopeClasses, DemoRose Rose);
+public record RecordedAnswer(RecordedStatistics Stats, RecordedSlopeClass[] SlopeClasses, RecordedRose Rose);
 
-public sealed record DemoAnswerWithGrids(
-    DemoStatistics Stats, DemoSlopeClass[] SlopeClasses, DemoRose Rose,
+public sealed record RecordedAnswerWithGrids(
+    RecordedStatistics Stats, RecordedSlopeClass[] SlopeClasses, RecordedRose Rose,
     double[] SlopePercent, double[] AspectDegrees, double[] DrainageCells, double[] HollowDepthMetres)
-    : DemoAnswer(Stats, SlopeClasses, Rose);
+    : RecordedAnswer(Stats, SlopeClasses, Rose);
 
-public sealed record DemoStatistics(
+public sealed record RecordedStatistics(
     int Cells, double AreaHa, double Min, double Max, double Mean, double SlopeMean, double SlopeMedian, double SlopeP90,
-    int DepressionCells, double DepressionHa, DemoLowest Lowest, double CellHa);
+    int DepressionCells, double DepressionHa, RecordedLowest Lowest, double CellHa);
 
-public sealed record DemoLowest(int K, double Z);
+public sealed record RecordedLowest(int K, double Z);
 
-public sealed record DemoSlopeClass(string Id, double? Max, double Pct, double Ha);
+public sealed record RecordedSlopeClass(string Id, double? Max, double Pct, double Ha);
 
-public sealed record DemoRose(string[] Dirs, double[] Pct, double FlatPct);
+public sealed record RecordedRose(string[] Dirs, double[] Pct, double FlatPct);
 
 public sealed record ReferenceProfiles(ReferenceProfile WestToEast, ReferenceProfile SouthToNorth);
 

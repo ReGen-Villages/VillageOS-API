@@ -25,6 +25,7 @@ const EVERY_WIDGET_TYPE: Record<Widget['type'], true> = {
   stackedShares: true,
   divergingBar: true,
   smallMultiples: true,
+  monthStrip: true,
   action: true,
   form: true,
 };

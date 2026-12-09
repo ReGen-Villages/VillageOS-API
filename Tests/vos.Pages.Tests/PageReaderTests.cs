@@ -204,6 +204,55 @@ public class PageReaderTests
         Assert.Contains("Catchment inflow", refused.Message);
     }
 
+    [Fact]
+    public void A_reader_whose_bundle_counts_its_lines_reports_the_counts_when_it_is_disposed()
+    {
+        var reported = new List<string>();
+        var reader = new PageReader(null, """globalThis.__coverage__ = { "readerHost.ts": { "s": { "0": 2 } } };""", reported.Add);
+
+        reader.Dispose();
+
+        var counts = JsonDocument.Parse(Assert.Single(reported)).RootElement;
+        Assert.Equal(2, counts.GetProperty("readerHost.ts").GetProperty("s").GetProperty("0").GetInt32());
+    }
+
+    [Fact]
+    public void A_reader_whose_bundle_counts_nothing_reports_nothing()
+    {
+        var reported = new List<string>();
+        var reader = new PageReader(null, "globalThis.pageReader = {};", reported.Add);
+
+        reader.Dispose();
+
+        Assert.Empty(reported);
+    }
+
+    [Fact]
+    public void Counts_are_written_to_a_file_of_their_own_in_the_folder_a_run_names()
+    {
+        var folder = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            var write = ReaderCounts.WrittenInto(folder)!;
+
+            write("""{ "first": 1 }""");
+            write("""{ "second": 2 }""");
+
+            Assert.Equal(
+                ["""{ "first": 1 }""", """{ "second": 2 }"""],
+                Directory.GetFiles(folder, "*.json").Select(File.ReadAllText).Order());
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public void A_run_that_names_no_folder_keeps_no_counts(string? folder) => Assert.Null(ReaderCounts.WrittenInto(folder));
+
     private static async Task<JsonElement> ReadOneAsync(PageReader reader, IPageReads reads, string? scopeId)
     {
         var answers = await reader.ReadPageAsync(HandBuiltModel.ReservoirLevelsPageId, [scopeId], English, reads, s_none);
