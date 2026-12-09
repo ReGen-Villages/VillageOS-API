@@ -3,6 +3,7 @@ import {
   BINDS_PREDICATE_NAME,
   CONTAINMENT_ROLE_ID,
   DISPLAY_SETTINGS_ROLE_ID,
+  HOLDING_ROLE_ID,
   PAGE_ROLE_ID,
   thingBoundBy,
 } from './platformRoles';
@@ -70,5 +71,11 @@ describe('thingBoundBy', () => {
 describe('the containment role', () => {
   it('is declared under the identifier every model uses', () => {
     expect(CONTAINMENT_ROLE_ID).toBe('d89c4c7d-c865-5db7-8c55-80df8cb254ec');
+  });
+});
+
+describe('the holding role', () => {
+  it('is declared under the identifier every model uses', () => {
+    expect(HOLDING_ROLE_ID).toBe('d04c93e4-ff1c-50f8-92bb-facbf2c208ff');
   });
 });
