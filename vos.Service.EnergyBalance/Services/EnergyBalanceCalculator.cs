@@ -26,7 +26,8 @@ public static class EnergyBalanceCalculator
     public static EnergyBalanceOutputs Compute(EnergyBalanceInputs input)
     {
         var systemYieldFactor = input.ModuleEfficiency * input.PerformanceRatio;
-        var solarMwh = input.SolarPvAreaM2 * input.SolarResourceKwhPerM2PerYear * systemYieldFactor / 1000.0;
+        var solarMwh = input.SolarPvAreaM2 * input.SolarResourceKwhPerM2PerYear * systemYieldFactor
+            * (1.0 - input.SolarSoilingLoss) / 1000.0;
         var totalGeneration = solarMwh + input.OtherGenerationMwhPerYear;
 
         var pct = input.AnnualConsumptionMwhPerYear > 0
