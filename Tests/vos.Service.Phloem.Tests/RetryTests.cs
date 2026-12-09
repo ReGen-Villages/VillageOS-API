@@ -236,6 +236,24 @@ public class RetryTests
         gateway.Called.Should().HaveCount(1, "two real minutes on a clock 6000 times faster is 200 model hours, past the hour of trying");
     }
 
+    // Each row is too long for a different step: making the wait, turning it into model time, or adding it to the time
+    // the attempt finished.
+    [Theory]
+    [InlineData(1e300, 6000.0)]
+    [InlineData(1e10, 6000.0)]
+    [InlineData(3e11, 1.0)]
+    public async Task A_wait_the_step_asks_for_that_is_too_long_to_hold_ends_the_trying_with_its_answer(double afterSeconds, double clockRate)
+    {
+        var (retry, gateway, executor) = Arrange(_ => FailureThatCanBeTriedAgain(afterSeconds), clockRate: clockRate,
+            policy: [("attempts", 5), ("pauseMinutes", 0), ("tryingMinutes", 60)]);
+
+        var result = await executor.RunAsync(retry.PipelineId, Seed(), CancellationToken.None);
+
+        result.Success.Should().BeFalse();
+        gateway.Called.Should().HaveCount(1);
+        result.Nodes.Single(node => node.Name == "Echo").Error.Should().Be("the provider is down");
+    }
+
     [Fact]
     public async Task A_step_with_no_retry_policy_answering_that_it_can_be_tried_again_fails_at_once()
     {
