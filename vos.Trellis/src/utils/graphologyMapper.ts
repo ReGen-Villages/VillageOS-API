@@ -1,6 +1,7 @@
 import Graph from 'graphology';
 import { storedTextOf } from './ifcIdentity';
 import type { VosThing, VosRelationship } from '@tendril-ui/tendril';
+import { HOLDING_ROLE_ID, thingBoundBy } from '@tendril-ui/tendril';
 import {
   ROLE_COLORS,
   INSTANCE_PALETTE,
@@ -186,11 +187,12 @@ export function buildGraph(
     } satisfies GraphEdgeAttributes);
   }
 
+  const holdingPredicateId = thingBoundBy(HOLDING_ROLE_ID, things, relationships)?.Id;
   graph.forEachNode((nodeId, attributes) => {
     if (attributes.hasGeometry) return;
     graph.setNodeAttribute(nodeId, 'isLogical', true);
 
-    const geoParent = findGeoParent(graph, nodeId);
+    const geoParent = findGeoParent(graph, nodeId, holdingPredicateId);
     if (geoParent) {
       graph.setNodeAttribute(nodeId, 'parentGeoNodeId', geoParent);
     }
@@ -199,13 +201,13 @@ export function buildGraph(
   return graph;
 }
 
-/** Prefers a `has` relationship from a parent with a position, then any neighbour with geometry. */
-function findGeoParent(graph: Graph, logicalNodeId: string): string | null {
+/** Prefers the parent with a position that holds the node, then any neighbour with geometry. */
+function findGeoParent(graph: Graph, logicalNodeId: string, holdingPredicateId: string | undefined): string | null {
   for (const edge of graph.inEdges(logicalNodeId)) {
     const source = graph.source(edge);
     const edgeAttributes = graph.getEdgeAttributes(edge);
     const sourceAttributes = graph.getNodeAttributes(source);
-    if (sourceAttributes.hasGeometry && (edgeAttributes.label === 'has')) {
+    if (sourceAttributes.hasGeometry && edgeAttributes.predicateId === holdingPredicateId) {
       return source;
     }
   }
