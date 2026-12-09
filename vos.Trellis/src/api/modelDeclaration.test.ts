@@ -61,6 +61,28 @@ describe('the links a kind’s instances carry', () => {
     expect(edgesFrom('Catchment', site())).toEqual([{ predicate: 'within', direction: 'out', reaches: 'Spring', count: 1 }]);
     expect(edgesFrom('Wellhead', site())).toEqual([]);
   });
+
+  it('offers the links of a kind whose role of the same name comes first', () => {
+    const modelIndex = buildModelIndex(
+      [
+        thing('is', 'is'),
+        thing('feeds', 'feeds'),
+        thing('binds', 'binds'),
+        thing('spring-role', 'Spring'),
+        thing('spring', 'Spring', {}, true),
+        thing('reservoir', 'Reservoir', {}, true),
+        thing('s1', 'SPRING-1'),
+        thing('r1', 'RESERVOIR-1'),
+      ],
+      [
+        relationship('b1', 'spring-role', 'binds', 'spring'),
+        relationship('i1', 's1', 'is', 'spring'),
+        relationship('i2', 'r1', 'is', 'reservoir'),
+        relationship('e1', 's1', 'feeds', 'r1'),
+      ],
+    );
+    expect(edgesFrom('Spring', modelIndex)).toEqual([{ predicate: 'feeds', direction: 'out', reaches: 'Reservoir', count: 1 }]);
+  });
 });
 
 describe('the kinds offered', () => {
