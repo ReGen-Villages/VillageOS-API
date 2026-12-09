@@ -752,27 +752,31 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
 
     // A derived value is published live-only and never replayed, so a dropped stream is not resumed: the gateway
     // subscribes again and takes the fresh snapshot.
-    // Started inside the work for one model, so every call it makes carries that model's token.
+    // A renewal replaces the token the follow started with, so each subscription is opened under the token held at that moment.
     private async Task FollowCadencesAsync(ServedModel followed, CancellationToken stopping)
     {
+        var startedWith = MyceliumModelToken.Current;
         var failuresInARow = 0;
         while (!stopping.IsCancellationRequested)
         {
             Guid? subscriptionId = null;
             try
             {
-                var opened = await SubscribeToCadencesAsync(stopping);
-                subscriptionId = opened.SubscriptionId;
-                followed.BoundByRole.Clear();
-                followed.Cadences.Replace(opened.Snapshot.Things.Where(thing => !thing.IsArchetype && !RoleIds.Contains(thing.Id)).Select(HeldCadences.CadenceOf));
-                if (failuresInARow > 0) Logger.LogInformation("Following the cadences works again");
-                failuresInARow = 0;
-                await foreach (var change in StreamAsync(opened.SubscriptionId, opened.Watermark, stopping))
+                await UnderTheHeldTokenAsync(followed, startedWith, async () =>
                 {
-                    if (change.Kind.StartsWith("Relationship", StringComparison.Ordinal)) followed.BoundByRole.Clear();
-                    else followed.Cadences.Apply(change);
-                }
-                Logger.LogInformation("The cadence stream ended; subscribing again");
+                    var opened = await SubscribeToCadencesAsync(stopping);
+                    subscriptionId = opened.SubscriptionId;
+                    followed.BoundByRole.Clear();
+                    followed.Cadences.Replace(opened.Snapshot.Things.Where(thing => !thing.IsArchetype && !RoleIds.Contains(thing.Id)).Select(HeldCadences.CadenceOf));
+                    if (failuresInARow > 0) Logger.LogInformation("Following the cadences works again");
+                    failuresInARow = 0;
+                    await foreach (var change in StreamAsync(opened.SubscriptionId, opened.Watermark, stopping))
+                    {
+                        if (change.Kind.StartsWith("Relationship", StringComparison.Ordinal)) followed.BoundByRole.Clear();
+                        else followed.Cadences.Apply(change);
+                    }
+                    Logger.LogInformation("The cadence stream ended; subscribing again");
+                });
             }
             catch (OperationCanceledException) when (stopping.IsCancellationRequested) { }
             catch (Exception failure)
@@ -780,12 +784,15 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
                 followed.Cadences.NoteFailure(failure);
                 if (failuresInARow++ == 0) Logger.LogWarning(failure, "Following the cadences failed; subscribing again less often until it works");
             }
-            if (subscriptionId is { } left) await UnsubscribeQuietlyAsync(left);
+            if (subscriptionId is { } left) await UnderTheHeldTokenAsync(followed, startedWith, () => UnsubscribeQuietlyAsync(left));
             if (stopping.IsCancellationRequested) return;
             try { await Task.Delay(failuresInARow == 0 ? CadenceStreamRetry : CadenceKeeper.WaitBeforeLook(failuresInARow), stopping); }
             catch (OperationCanceledException) { return; }
         }
     }
+
+    private Task UnderTheHeldTokenAsync(ServedModel model, string? startedWith, Func<Task> work) =>
+        (Served.HeldTokenOf(model) ?? startedWith) is { } token ? MyceliumModelToken.ActingForAsync(token, work) : work();
 
     // A kind of cadence is not one, so the archetype is left out of what is held. The role Things come with their
     // `binds` relationships alone, so any relationship on this stream is a role bound to another Thing.

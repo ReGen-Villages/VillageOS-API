@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
@@ -61,9 +62,15 @@ public sealed class ServiceTokenExchange : IServiceTokenExchange
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
 
             var response = await client.PostAsync($"{_myceliumUrl}{Route}", null, cancellationToken);
-            if (!response.IsSuccessStatusCode)
+            if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
             {
                 _logger.LogWarning("Mycelium refused to extend a service token ({Status})", (int)response.StatusCode);
+                return ServiceTokenExchangeAnswer.RefusedByTheBroker;
+            }
+
+            if (!response.IsSuccessStatusCode)
+            {
+                _logger.LogWarning("Mycelium could not extend a service token ({Status})", (int)response.StatusCode);
                 return ServiceTokenExchangeAnswer.NotAnswered;
             }
 
@@ -77,7 +84,7 @@ public sealed class ServiceTokenExchange : IServiceTokenExchange
 
             return ServiceTokenExchangeAnswer.IssuedAs(extended);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }

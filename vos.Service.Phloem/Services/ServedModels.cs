@@ -10,9 +10,11 @@ public sealed class ServedModels(ModelTokens tokens, Guid launchModelId = defaul
     private readonly ConcurrentDictionary<Guid, ServedModel> _byModel = new();
 
     public ServedModel OfTheWorkInHand() =>
-        _byModel.GetOrAdd(ModelScopedBearer.Read(MyceliumModelToken.Current)?.ModelId ?? launchModelId, _ => new ServedModel());
+        _byModel.GetOrAdd(ModelScopedBearer.Read(MyceliumModelToken.Current)?.ModelId ?? launchModelId, modelId => new ServedModel(modelId));
 
     public IEnumerable<ServedModel> All => _byModel.Values;
+
+    public string? HeldTokenOf(ServedModel model) => tokens.For(model.ModelId);
 
     public async Task ForEachAsync(Func<Task> work)
     {
@@ -37,6 +39,9 @@ public sealed class ServedModels(ModelTokens tokens, Guid launchModelId = defaul
         if (failures.Count > 1) throw new AggregateException(failures);
     }
 
-    private IEnumerable<string?> TokenOfEachModel() =>
-        tokens.Held.Where(held => held.ModelId != launchModelId).Select(held => (string?)held.Token).Prepend(null);
+    private IEnumerable<string?> TokenOfEachModel()
+    {
+        var handedOver = tokens.Held.Where(held => held.ModelId != launchModelId).Select(held => (string?)held.Token);
+        return tokens.HasDropped(launchModelId) ? handedOver : handedOver.Prepend(null);
+    }
 }

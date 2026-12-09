@@ -9,6 +9,7 @@ public sealed class ModelTokens
     private readonly ConcurrentDictionary<Guid, ModelScopedBearer> _byModel = new();
     private readonly ConcurrentDictionary<Guid, bool> _dropped = new();
     private readonly LaunchToken? _launchToken;
+    private readonly Lock _changing = new();
 
     public ModelTokens(LaunchToken? launchToken = null)
     {
@@ -33,27 +34,43 @@ public sealed class ModelTokens
 
     public void Hold(ModelScopedBearer bearer)
     {
-        _byModel[bearer.ModelId] = bearer;
-        _dropped.TryRemove(bearer.ModelId, out _);
+        lock (_changing)
+        {
+            _byModel[bearer.ModelId] = bearer;
+            _dropped.TryRemove(bearer.ModelId, out _);
+            ReplaceTheLaunchTokenWhenForTheLaunchModel(bearer);
+        }
     }
 
     internal bool Replace(ModelScopedBearer presented, ModelScopedBearer replacement)
     {
-        if (!_byModel.TryUpdate(presented.ModelId, replacement, presented))
-            return false;
+        lock (_changing)
+        {
+            if (!_byModel.TryUpdate(presented.ModelId, replacement, presented))
+                return false;
 
-        if (presented.ModelId == LaunchModelId)
-            _launchToken!.Replace(replacement.Token);
-        return true;
+            ReplaceTheLaunchTokenWhenForTheLaunchModel(replacement);
+            return true;
+        }
     }
 
+    // A hand-over may have replaced the presented token while the broker was asked about it, and the newer one stays.
     public bool Drop(ModelScopedBearer presented)
     {
-        if (!_byModel.TryRemove(presented.ModelId, out _))
-            return false;
+        lock (_changing)
+        {
+            if (!_byModel.TryRemove(KeyValuePair.Create(presented.ModelId, presented)))
+                return false;
 
-        _dropped[presented.ModelId] = true;
-        return true;
+            _dropped[presented.ModelId] = true;
+            return true;
+        }
+    }
+
+    private void ReplaceTheLaunchTokenWhenForTheLaunchModel(ModelScopedBearer bearer)
+    {
+        if (bearer.ModelId == LaunchModelId)
+            _launchToken!.Replace(bearer.Token);
     }
 
     private static bool IsServiceToken(string token) =>

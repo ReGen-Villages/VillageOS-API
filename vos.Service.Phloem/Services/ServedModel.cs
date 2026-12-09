@@ -5,8 +5,10 @@ using vos.Service.Phloem.Model;
 namespace vos.Service.Phloem.Services;
 
 // Models share Thing identifiers, so what is read from one model is kept apart from every other model's.
-public sealed class ServedModel
+public sealed class ServedModel(Guid modelId)
 {
+    internal Guid ModelId { get; } = modelId;
+
     internal ConcurrentDictionary<Guid, Guid> BoundByRole { get; } = new();
     internal ConcurrentDictionary<string, Guid> ThingIdByName { get; } = new(StringComparer.Ordinal);
 

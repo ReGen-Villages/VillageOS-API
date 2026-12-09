@@ -9,7 +9,11 @@ public static class LaunchTokenRegistration
 {
     public static LaunchToken? AddLaunchToken(this IServiceCollection services, string? token, string myceliumUrl)
     {
-        if (string.IsNullOrEmpty(token)) return null;
+        if (string.IsNullOrEmpty(token))
+        {
+            services.AddSingleton(new ModelTokens());
+            return null;
+        }
 
         var launchToken = new LaunchToken(token);
         services.AddSingleton(new ModelTokens(launchToken));
@@ -41,11 +45,8 @@ internal sealed class ModelTokenRenewal : BackgroundService
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         if (_tokens.LaunchModelId is null)
-        {
             _logger.LogInformation(
                 "The token this service was launched with is not a service token, so the broker cannot swap it and it is not renewed");
-            return;
-        }
 
         while (true)
         {
@@ -64,7 +65,7 @@ internal sealed class ModelTokenRenewal : BackgroundService
 
     internal async Task RenewDueAsync(DateTimeOffset now, CancellationToken cancellationToken = default)
     {
-        foreach (var held in _tokens.Bearers.Where(held => held.ModelId == _tokens.LaunchModelId))
+        foreach (var held in _tokens.Bearers)
             await RenewIfDueAsync(held, now, cancellationToken);
     }
 
@@ -72,9 +73,10 @@ internal sealed class ModelTokenRenewal : BackgroundService
     {
         if (held.ExpiresAt <= now)
         {
-            _logger.LogError(
-                "The token this service was launched with expired at {ExpiresAt} before it could be replaced; "
-                + "the broker refuses this service's own calls until it is restarted", held.ExpiresAt);
+            if (_tokens.Drop(held))
+                _logger.LogError(
+                    "The token for model {ModelId} expired at {ExpiresAt} before it could be replaced; "
+                    + "this service stops serving that model until the broker hands it a new token", held.ModelId, held.ExpiresAt);
             return;
         }
 
@@ -82,17 +84,26 @@ internal sealed class ModelTokenRenewal : BackgroundService
             return;
 
         var answer = await _exchange.ExchangeAsync(held.Token, cancellationToken);
-        if (answer.Issued is not { } replacement)
+        if (answer.Issued is { } replacement)
         {
-            _logger.LogWarning(
-                "Could not replace the token this service was launched with; it tries again in {Interval}, "
-                + "and the token expires at {ExpiresAt}", _checkInterval, held.ExpiresAt);
+            if (_tokens.Replace(held, replacement))
+                _logger.LogInformation(
+                    "Replaced the token for model {ModelId}; the new one expires at {ExpiresAt}",
+                    held.ModelId, replacement.ExpiresAt);
             return;
         }
 
-        _tokens.Replace(held, replacement);
-        _logger.LogInformation(
-            "Replaced the token this service was launched with; the new one expires at {ExpiresAt}",
-            replacement.ExpiresAt);
+        if (answer.Refused)
+        {
+            if (_tokens.Drop(held))
+                _logger.LogWarning(
+                    "The broker refused to replace the token for model {ModelId}; "
+                    + "this service stops serving that model until the broker hands it a new token", held.ModelId);
+            return;
+        }
+
+        _logger.LogWarning(
+            "Could not replace the token for model {ModelId}; it tries again in {Interval}, and the token expires at {ExpiresAt}",
+            held.ModelId, _checkInterval, held.ExpiresAt);
     }
 }
