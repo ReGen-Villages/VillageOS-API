@@ -10,7 +10,8 @@
 //  1. Mycelium launches:  ./app --port=5101 --myceliumUrl=https://localhost:7243 \
 //     --issuer=VillageOS --audience=<this service's own name>
 //     with Token and VerificationKey set on the daemon's environment. A service
-//     started by hand is given ApiKey there instead.
+//     started by hand is given ApiKey there in place of Token, and VerificationKey
+//     as well: without it the service refuses to start.
 //  2. On startup the service registers (POST /api/mycelium/register).
 //  3. Mycelium calls POST /handle for each matching relationship (JWT-authed).
 //  4. On shutdown (SIGINT/SIGTERM or POST /shutdown) it stops answering; the
@@ -111,7 +112,7 @@ const usage = `Usage: app --port=<port> --myceliumUrl=<url> [--issuer=<iss>] [--
 Credentials come from the environment, never the command line:
   ApiKey           API key, exchanged with Mycelium for a short-lived JWT and exchanged again before that runs out
   Token            Service JWT for authenticating to Mycelium; give ApiKey or Token, not both
-  VerificationKey  Base64 of Mycelium's public signing key, for checking inbound /handle requests (optional)
+  VerificationKey  Base64 of Mycelium's public signing key, for checking inbound /handle requests; the service refuses to start without it
 
 With neither ApiKey nor Token the service answers its own routes and makes no call to Mycelium.`
 
@@ -575,12 +576,7 @@ func (s *service) stats(w http.ResponseWriter, _ *http.Request) {
 	})
 }
 
-// requireAuth requires a valid Bearer JWT only when a verification key was supplied;
-// with no key, auth is disabled (matches the .NET handlers).
 func (s *service) requireAuth(next http.HandlerFunc) http.HandlerFunc {
-	if s.cfg.VerificationKey == "" {
-		return next
-	}
 	key, err := publicKey(s.cfg.VerificationKey)
 	if err != nil {
 		log.Fatalf("invalid VerificationKey: %v", err)
@@ -712,7 +708,11 @@ func newUUID() string {
 }
 
 func refusalToStart(c config) error {
-	return nil
+	if c.VerificationKey != "" {
+		return nil
+	}
+	return fmt.Errorf("%s could not start: no VerificationKey is set. "+
+		"Give the service Mycelium's public signing key so it can check each call's token", serviceName)
 }
 
 func main() {
@@ -722,10 +722,13 @@ func main() {
 		fmt.Fprintln(os.Stderr, usage)
 		os.Exit(1)
 	}
+	if refusal := refusalToStart(cfg); refusal != nil {
+		fmt.Fprintln(os.Stderr, refusal)
+		os.Exit(1)
+	}
 
 	s := &service{cfg: cfg, handlerID: newUUID(), client: &http.Client{Timeout: 5 * time.Second}}
-	log.Printf("VillageOS %s microservice — port %d, mycelium %s, auth=%t",
-		serviceName, cfg.Port, cfg.MyceliumURL, cfg.VerificationKey != "")
+	log.Printf("VillageOS %s microservice — port %d, mycelium %s", serviceName, cfg.Port, cfg.MyceliumURL)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /handle", s.requireAuth(s.handleRelationship))
