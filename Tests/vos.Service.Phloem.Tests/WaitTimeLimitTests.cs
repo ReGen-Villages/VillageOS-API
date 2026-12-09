@@ -81,6 +81,27 @@ public class WaitTimeLimitTests
     }
 
     [Fact]
+    public async Task A_wait_in_a_model_handed_over_later_is_timed_by_that_models_clock_not_the_launching_models()
+    {
+        var handedOver = TestTokens.For(Guid.NewGuid());
+        var tokens = new ModelTokens();
+        tokens.Hold(ModelScopedBearer.Read(handedOver)!);
+        var served = new ServedModels(tokens);
+        var setup = Arrange(NinetyMinutes, served: served);
+        var itsNoon = Noon.AddYears(1);
+        var runId = Guid.Empty;
+
+        await MyceliumModelToken.ActingForAsync(handedOver, async () =>
+        {
+            served.ClockOfTheWorkInHand(setup.Clock).AnchorTo(itsNoon, 1);
+            runId = await AWaitingRunAsync(setup);
+        });
+
+        setup.Gateway.Watches[(runId, setup.Box.Wait.Id)].Until.Should().BeCloseTo(itsNoon.AddMinutes(90), TimeSpan.FromSeconds(5));
+        setup.Clock.GetUtcNow().Should().BeBefore(itsNoon, "the launching model's clock stays where it was");
+    }
+
+    [Fact]
     public async Task Task8555_A_failed_end_of_one_expired_wait_is_logged_and_the_next_expired_wait_still_ends()
     {
         var logger = new CapturingLogger<PipelineExecutor>();

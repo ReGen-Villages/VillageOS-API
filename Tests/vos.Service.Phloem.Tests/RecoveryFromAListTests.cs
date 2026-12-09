@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -47,21 +48,22 @@ public class RecoveryFromAListTests
 
         private int _registrations;
 
-        public OrchestratorStartingAgain(FakeGateway gateway)
+        public OrchestratorStartingAgain(FakeGateway gateway, Func<HttpRequestMessage, HttpResponseMessage?>? brokerAnswers = null)
         {
             Served = new ServedModels(Tokens, launchBeginnings: Beginnings);
-            Executor = new PipelineExecutor(gateway, NullLogger<PipelineExecutor>.Instance, new ModelClock(), served: Served);
+            Executor = new PipelineExecutor(gateway, NullLogger<PipelineExecutor>.Instance, LaunchClock, served: Served);
             var broker = new MyceliumGateway(
-                new PerCallHttpClientFactory(new MockHttpMessageHandler(_ =>
+                new PerCallHttpClientFactory(new MockHttpMessageHandler(request =>
                 {
-                    Interlocked.Increment(ref _registrations);
-                    return new HttpResponseMessage(HttpStatusCode.OK);
+                    if (request.RequestUri!.AbsolutePath == "/api/mycelium/register") Interlocked.Increment(ref _registrations);
+                    return brokerAnswers?.Invoke(request) ?? new HttpResponseMessage(HttpStatusCode.OK);
                 })),
                 _gatewayLog, "http://localhost:7243", new ModelClock(), new LaunchToken("svc-token"));
             Sequence = new StartUpSequence(broker, Executor, Beginnings, _sequenceLog, port: 7300);
         }
 
         public ModelTokens Tokens { get; } = new();
+        public ModelClock LaunchClock { get; } = new();
         public ServedModels Served { get; }
         public int Registrations => Volatile.Read(ref _registrations);
         public BeginningGate Beginnings { get; } = new();
@@ -251,6 +253,36 @@ public class RecoveryFromAListTests
         gateway.WrittenUnder.Where(written => written.RunId == queued).Select(written => written.Token).Distinct()
             .Should().Equal(handedOver);
         restart.Registrations.Should().Be(0, "the service registered once, when it started");
+    }
+
+    [Fact]
+    public async Task A_model_handed_over_follows_its_own_clock_read_under_its_own_token()
+    {
+        var (gateway, _) = Demo();
+        var handedOver = TestTokens.For(Guid.NewGuid());
+        var itsTime = new DateTimeOffset(2031, 3, 1, 6, 0, 0, TimeSpan.Zero);
+        var restart = new OrchestratorStartingAgain(gateway, request =>
+            request.RequestUri!.AbsolutePath == "/api/time" && request.Headers.Authorization?.Parameter == handedOver
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { now = itsTime, rate = 1 }) }
+                : null);
+        restart.Sequence.RecoverEachModelHandedOver(restart.Tokens, restart.Served, CancellationToken.None);
+
+        restart.Tokens.Hold(ModelScopedBearer.Read(handedOver)!);
+
+        await Settle.UntilAsync(() => NowIn(restart, handedOver) >= itsTime, "the handed-over model's clock takes that model's reading");
+        NowIn(restart, handedOver).Should().BeBefore(itsTime.AddMinutes(1));
+        restart.LaunchClock.IsAnchored.Should().BeFalse("the launching model's clock is followed apart");
+    }
+
+    private static DateTimeOffset NowIn(OrchestratorStartingAgain restart, string token)
+    {
+        var now = default(DateTimeOffset);
+        MyceliumModelToken.ActingForAsync(token, () =>
+        {
+            now = restart.Served.ClockOfTheWorkInHand(restart.LaunchClock).GetUtcNow();
+            return Task.CompletedTask;
+        }).GetAwaiter().GetResult();
+        return now;
     }
 
     [Fact]

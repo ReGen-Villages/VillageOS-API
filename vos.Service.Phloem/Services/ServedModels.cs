@@ -12,6 +12,8 @@ public sealed class ServedModels(ModelTokens tokens, Guid launchModelId = defaul
 
     public ServedModel OfTheWorkInHand() => Of(ModelScopedBearer.Read(MyceliumModelToken.Current)?.ModelId ?? launchModelId);
 
+    public ModelClock ClockOfTheWorkInHand(ModelClock launchClock) => new();
+
     public BeginningGate HandedOver(Guid modelId)
     {
         var beginnings = new BeginningGate();

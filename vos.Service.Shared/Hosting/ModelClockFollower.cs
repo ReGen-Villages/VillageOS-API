@@ -26,7 +26,8 @@ internal sealed class ModelClockFollower : BackgroundService
         Func<CancellationToken, IAsyncEnumerable<ModelTimeReading>> listen,
         ILogger logger,
         string serviceName,
-        TimeSpan reconnectDelay)
+        TimeSpan reconnectDelay,
+        Func<string?>? tokenOfEachConnection = null)
     {
         _clock = clock;
         _listen = listen;
