@@ -205,7 +205,7 @@ public sealed class PhloemRelatesAThingAlongAPredicateTests : IClassFixture<TheE
 
             var orchestrator = await _engine.DeclareAsync("orchestrator service");
             await _engine.RelateAsync(orchestrator, @is, serviceKind);
-            var resumesRun = await _engine.DeclareAsync("resumesRun");
+            var resumesRun = await _engine.DeclareAsync("ResumesRunConnection");
             await _engine.RelateAsync(resumesRun, @is, connectionKind);
             await _engine.RelateToItsServiceAsync(resumesRun, orchestrator);
             await _engine.RelateAsync(nodeRun, notifies, resumesRun);

@@ -215,7 +215,7 @@ public sealed class PhloemRunsADrawingThePipelinesPageSavedTests : IClassFixture
             ["ServicePort"] = _orchestrator.Port.ToString(),
         });
         await _engine.RelateAsync(orchestrator, @is, serviceKind);
-        var resumesRun = await _engine.DeclareAsync("resumesRun");
+        var resumesRun = await _engine.DeclareAsync("ResumesRunConnection");
         await _engine.RelateAsync(resumesRun, @is, connectionKind);
         await _engine.RelateToItsServiceAsync(resumesRun, orchestrator);
         await _engine.RelateAsync(nodeRun, notifies, resumesRun);
