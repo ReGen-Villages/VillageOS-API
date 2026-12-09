@@ -37,7 +37,7 @@ export const USAGE = `Usage: node index.js --port=<port> --myceliumUrl=<url> [--
 Credentials come from the environment, never the command line:
   ApiKey           API key, exchanged with Mycelium for a short-lived JWT and exchanged again before that runs out
   Token            Service JWT for authenticating to Mycelium, used when no ApiKey is set
-  VerificationKey  Base64 of Mycelium's public signing key, for checking inbound /handle requests (optional)
+  VerificationKey  Base64 of Mycelium's public signing key, for checking inbound /handle requests; the service refuses to start without it
 
 With neither ApiKey nor Token the service answers its own routes and makes no call to Mycelium.`;
 
@@ -404,15 +404,16 @@ function readBody(req: IncomingMessage): Promise<string> {
   });
 }
 
-function authorized(req: IncomingMessage, cfg: Config, key: KeyObject | null): boolean {
-  if (!key) return true; // auth disabled when no verification key (matches .NET handlers)
+function authorized(req: IncomingMessage, cfg: Config, key: KeyObject): boolean {
   const auth = req.headers["authorization"];
   if (typeof auth !== "string" || !auth.startsWith("Bearer ")) return false;
   return verifyJwt(auth.slice("Bearer ".length), key, cfg.issuer, cfg.audience);
 }
 
-export function refusalToStart(_cfg: Config): string | null {
-  return null;
+export function refusalToStart(cfg: Config): string | null {
+  if (cfg.verificationKey) return null;
+  return `${SERVICE_NAME} could not start: no VerificationKey is set. ` +
+    "Give the service Mycelium's public signing key so it can check each call's token.";
 }
 
 function main(): void {
@@ -421,10 +422,13 @@ function main(): void {
     console.error(USAGE);
     process.exit(1);
   }
-  const key = cfg.verificationKey ? verificationKeyFrom(cfg.verificationKey) : null;
-  console.log(
-    `VillageOS ${SERVICE_NAME} microservice — port ${cfg.port}, mycelium ${cfg.myceliumUrl}, auth=${key !== null}`,
-  );
+  const refusal = refusalToStart(cfg);
+  if (refusal !== null) {
+    console.error(refusal);
+    process.exit(1);
+  }
+  const key = verificationKeyFrom(cfg.verificationKey!);
+  console.log(`VillageOS ${SERVICE_NAME} microservice — port ${cfg.port}, mycelium ${cfg.myceliumUrl}`);
 
   const exitAfterShutdown = () => void shutdown(server).then(() => process.exit(0));
   const server = createServer(async (req, res) => {
