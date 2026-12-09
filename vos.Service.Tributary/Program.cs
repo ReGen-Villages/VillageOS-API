@@ -193,6 +193,8 @@ static IResult ToHttpResult(EndpointCallResult result)
             entitiesTouched = ingest.EntitiesTouched,
             observationsSubmitted = ingest.ObservationsSubmitted,
             written = ingest.Written,
+            leftOut = ingest.LeftOut,
+            unboundRoles = ingest.UnboundRoles,
             message = "Readings ingested as observations on entity series."
         });
     return Results.Content(result.Content!, result.ContentType ?? "application/json",
