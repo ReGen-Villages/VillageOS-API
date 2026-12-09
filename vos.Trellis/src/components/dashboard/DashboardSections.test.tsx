@@ -1,10 +1,25 @@
-import { describe, it, expect, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
-import type { DashboardSection, Widget } from '@tendril-ui/tendril';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { useContext } from 'react';
+import type { DashboardSection, OverlayMapWidget, Widget } from '@tendril-ui/tendril';
 import type { ResolveContext } from '@tendril-ui/tendril';
+import { BulletinMonth } from './widgets/bulletinMonth';
 
 vi.mock('./widgets/WidgetRenderer', () => ({
-  WidgetRenderer: ({ widget }: { widget: Widget }) => <div data-testid="widget">{widget.title}</div>,
+  WidgetRenderer: ({ widget }: { widget: Widget }) => {
+    const shown = useContext(BulletinMonth);
+    return (
+      <div
+        data-testid={widget.type === 'overlayMap' ? 'backdrop' : 'widget'}
+        data-month={shown?.month}
+        data-moving={shown?.moving}
+        data-overlays={shown?.page.overlays?.join(',') ?? ''}
+      >
+        {widget.title}
+        {shown && widget.type !== 'overlayMap' && <button type="button" onClick={() => shown.showMonth(7)}>Show July</button>}
+      </div>
+    );
+  },
 }));
 
 const { DashboardSections } = await import('./DashboardSections');
@@ -79,5 +94,139 @@ describe('a bulletin section', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
     fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
     expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled();
+  });
+});
+
+describe('a bulletin over an overlay map', () => {
+  const backdrop: OverlayMapWidget = { type: 'overlayMap', title: 'Map' };
+  const drawing = (title: string, overlays: Widget['overlays']): Widget => ({ ...figure(title), overlays }) as Widget;
+  const bulletin: DashboardSection = {
+    layout: 'bulletin',
+    backdrop,
+    widgets: [drawing('Tinted', ['classTint']), drawing('Still', undefined), drawing('Disc', ['arcDisc'])],
+  };
+  const page = () => screen.getByTestId('widget');
+  const map = () => screen.getByTestId('backdrop');
+  const at = (seconds: number) => act(() => { vi.advanceTimersByTime(seconds * 1000); });
+  const drawBulletin = (section: DashboardSection = bulletin) =>
+    render(<DashboardSections sections={[section]} context={{} as ResolveContext} isWide whenEmpty={null} />);
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('draws the map behind each page and hands the page and the map January at first', () => {
+    drawBulletin();
+
+    expect(map()).toHaveTextContent('Map');
+    expect(page()).toHaveAttribute('data-month', '1');
+    expect(map()).toHaveAttribute('data-month', '1');
+  });
+
+  it('shows the month pressed on a page on the page and on the map', () => {
+    drawBulletin();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show July' }));
+
+    expect(page()).toHaveAttribute('data-month', '7');
+    expect(map()).toHaveAttribute('data-month', '7');
+  });
+
+  it('keeps the month shown when the page turns', () => {
+    drawBulletin();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show July' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+
+    expect(page()).toHaveTextContent('Still');
+    expect(page()).toHaveAttribute('data-month', '7');
+  });
+
+  it('hands the map the drawings the page shown lists, and none for a page that lists none', () => {
+    drawBulletin();
+
+    expect(map()).toHaveAttribute('data-overlays', 'classTint');
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    expect(map()).toHaveAttribute('data-overlays', '');
+    expect(map()).toHaveTextContent('Map');
+  });
+
+  it('plays through the months of a page that lists a drawing, rests on one that lists none, and stops after the last page', () => {
+    vi.useFakeTimers();
+    drawBulletin();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    at(1.5);
+    expect(page()).toHaveAttribute('data-month', '2');
+    at(1.5 * 10);
+    expect(page()).toHaveTextContent('Tinted');
+    expect(page()).toHaveAttribute('data-month', '12');
+
+    at(1.5);
+    expect(page()).toHaveTextContent('Still');
+    expect(page()).toHaveAttribute('data-month', '1');
+    at(5.9);
+    expect(page()).toHaveTextContent('Still');
+    at(0.1);
+    expect(page()).toHaveTextContent('Disc');
+    expect(page()).toHaveAttribute('data-month', '1');
+
+    at(1.5 * 11);
+    expect(page()).toHaveAttribute('data-month', '12');
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument();
+    at(1.5);
+    expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument();
+    expect(page()).toHaveTextContent('Disc');
+    expect(page()).toHaveAttribute('data-month', '12');
+  });
+
+  it('plays from the month shown', () => {
+    vi.useFakeTimers();
+    drawBulletin();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show July' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    at(1.5);
+
+    expect(page()).toHaveAttribute('data-month', '8');
+  });
+
+  it('moves the map only while it plays, and a pause stops the stepping and the motion', () => {
+    vi.useFakeTimers();
+    drawBulletin();
+
+    expect(map()).toHaveAttribute('data-moving', 'false');
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    expect(map()).toHaveAttribute('data-moving', 'true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+    at(15);
+    expect(map()).toHaveAttribute('data-moving', 'false');
+    expect(page()).toHaveAttribute('data-month', '1');
+  });
+
+  it('draws still pictures for a reader who asks for reduced motion, and still steps the months', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(prefers-reduced-motion: reduce)',
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    vi.useFakeTimers();
+    drawBulletin();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    at(1.5);
+
+    expect(map()).toHaveAttribute('data-moving', 'false');
+    expect(page()).toHaveAttribute('data-month', '2');
+  });
+
+  it('offers no play and draws no map where the bulletin declares no backdrop', () => {
+    drawBulletin({ ...bulletin, backdrop: undefined });
+
+    expect(screen.queryByRole('button', { name: 'Play' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('backdrop')).not.toBeInTheDocument();
   });
 });

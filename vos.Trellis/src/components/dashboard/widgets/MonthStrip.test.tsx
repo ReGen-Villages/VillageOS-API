@@ -5,6 +5,7 @@ import type { Binding, BindingResult, MonthStripWidget, ResolveContext } from '@
 import i18n from '../../../i18n';
 import { values } from '../../../testBindingValues';
 import { monthNames } from './historySeries';
+import { BulletinMonth } from './bulletinMonth';
 
 vi.mock('@tendril-ui/tendril', async (importOriginal) =>
   (await import('../../../testBindingValues')).withAnsweredBindings(importOriginal));
@@ -182,5 +183,42 @@ describe('the month strip', () => {
     draw(temperature);
 
     expect(screen.getByRole('img', { name: 'Temperature' })).toBeInTheDocument();
+  });
+});
+
+describe('the month strip on a bulletin page', () => {
+  function drawShowing(month: number, showMonth = vi.fn()) {
+    render(
+      <BulletinMonth.Provider value={{ month, showMonth, moving: false, page: temperature }}>
+        <MonthStrip widget={temperature} context={{} as ResolveContext} />
+      </BulletinMonth.Provider>,
+    );
+    return showMonth;
+  }
+  const monthButton = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}:`) });
+
+  it('marks the month the bulletin shows, and only that month', () => {
+    drawShowing(7);
+
+    expect(monthButton('Jul')).toHaveAttribute('aria-pressed', 'true');
+    expect(monthButton('Mar')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getAllByRole('button')).toHaveLength(12);
+  });
+
+  it('shows the month pressed, by pointer or by key', () => {
+    const showMonth = drawShowing(7);
+
+    fireEvent.click(monthButton('Mar'));
+    expect(showMonth).toHaveBeenLastCalledWith(3);
+    fireEvent.keyDown(monthButton('Oct'), { key: 'Enter' });
+    expect(showMonth).toHaveBeenLastCalledWith(10);
+    fireEvent.keyDown(monthButton('May'), { key: ' ' });
+    expect(showMonth).toHaveBeenLastCalledWith(5);
+  });
+
+  it('offers no month to press outside a bulletin', () => {
+    draw(temperature);
+
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
   });
 });
