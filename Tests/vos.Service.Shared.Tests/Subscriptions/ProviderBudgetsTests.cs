@@ -31,7 +31,7 @@ public class ProviderBudgetsTests
         IEnumerable<SnapshotThing>? budgets = null, Guid? licenceHolder = null, bool bindsTheRoles = true) =>
         new(0,
         [
-            Thing(Registration, "open-topo-data-elevation"),
+            Thing(Registration, "OpenTopoDataElevation"),
             Thing(Template, "PositionLookupEndpoint"),
             Thing(Licence, "OpenTopoDataAndSrtmTerms"),
             Thing(IsPredicate, "is"),

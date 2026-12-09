@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
@@ -36,6 +37,7 @@ public partial class MyceliumClient
     private readonly Func<string>? _personsAccessToken;
     private readonly SemaphoreSlim _asking = new(1, 1);
     private HeldToken? _held;
+    private readonly ConcurrentDictionary<Guid, Guid?> _activityKinds = new();
 
     private sealed record HeldToken(string Value, DateTime Expiry);
 
@@ -119,15 +121,41 @@ public partial class MyceliumClient
         return client;
     }
 
-    // Tells the broker what the person did, so it can tell the people the model names. Kind is
-    // "sign-in", "sign-out" or "action".
-    public virtual async Task ReportActivityAsync(string kind, string? description = null, bool? succeeded = null)
+    // Tells the broker what the person did, so it can tell the people the model names. False where the model binds
+    // no kind to the role, since nobody is told then and nothing is sent.
+    public virtual async Task<bool> ReportActivityAsync(Guid kindRole, string? description = null, bool? succeeded = null)
     {
-        using var response = await _httpClient.PostAsJsonAsync(
-            $"{_myceliumUrl}/api/operator-activity",
-            new { Kind = kind, Description = description, Succeeded = succeeded });
-        await EnsureSuccessCarryingTheReasonAsync(response);
+        if (!_activityKinds.TryGetValue(kindRole, out var held))
+            held = _activityKinds[kindRole] = await ActivityKindBoundByAsync(kindRole);
+        if (held is not { } kind)
+            return false;
+
+        using var response = await PostActivityAsync(kind, description, succeeded);
+        if (response.StatusCode != System.Net.HttpStatusCode.BadRequest)
+        {
+            await EnsureSuccessCarryingTheReasonAsync(response);
+            return true;
+        }
+
+        // The broker refuses a kind the model no longer binds, and refuses a report for other reasons too.
+        var readAgain = _activityKinds[kindRole] = await ActivityKindBoundByAsync(kindRole);
+        if (readAgain == kind)
+            await EnsureSuccessCarryingTheReasonAsync(response);
+        if (readAgain is not { } rebound)
+            return false;
+
+        using var resent = await PostActivityAsync(rebound, description, succeeded);
+        await EnsureSuccessCarryingTheReasonAsync(resent);
+        return true;
     }
+
+    private async Task<Guid?> ActivityKindBoundByAsync(Guid kindRole) =>
+        await GetThingBoundByAsync(kindRole) is { } kind ? kind.GetProperty("Id").GetGuid() : null;
+
+    private Task<HttpResponseMessage> PostActivityAsync(Guid kind, string? description, bool? succeeded) =>
+        _httpClient.PostAsJsonAsync(
+            $"{_myceliumUrl}/api/operator-activity",
+            new { Kind = kind.ToString(), Description = description, Succeeded = succeeded });
 
     public virtual async Task<string> GetTokenAsync()
     {

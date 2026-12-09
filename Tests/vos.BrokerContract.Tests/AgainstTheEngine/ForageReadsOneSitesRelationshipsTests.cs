@@ -35,7 +35,7 @@ public class ForageReadsOneSitesRelationshipsTests : IClassFixture<TheEngine>
             await _engine.RelateAsync(site, isIn, portugal);
 
         var source = await _engine.DeclareAsync("Climate history");
-        var registration = await _engine.DeclareAsync("climate-history");
+        var registration = await _engine.DeclareAsync("ClimateHistory");
         await _engine.RelateAsync(source, covers, portugal);
         await _engine.RelateAsync(source, resolvedBy, registration);
 

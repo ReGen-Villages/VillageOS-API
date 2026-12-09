@@ -36,7 +36,7 @@ public class ForageReadsWhatASourceProvidesTests : IClassFixture<TheEngine>
         var place = await _engine.DeclareAsync("Portugal");
         var site = await _engine.DeclareAsync("Willow Bend");
         var source = await _engine.DeclareAsync("Climate history");
-        var registration = await _engine.DeclareAsync("climate-history");
+        var registration = await _engine.DeclareAsync("ClimateHistory");
         var temperature = await _engine.DeclareAsync("temperatureCelsius",
             properties: new Dictionary<string, object?> { [CoveringSourceResolver.ProviderNameProperty] = "temperature_2m" });
         var rain = await _engine.DeclareAsync("rainMillimetres",

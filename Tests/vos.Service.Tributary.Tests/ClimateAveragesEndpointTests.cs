@@ -12,7 +12,7 @@ namespace vos.Service.Tributary.Tests;
 // nobody can type either in and only a fetch can write them — and until this registration existed nothing
 // wrote either, so the rainwater harvest and everything judged over it read unassessed on every site.
 //
-// The expression is authored in the platform repository, as the `climate-averages` registration in
+// The expression is authored in the platform repository, as the `ClimateAverages` registration in
 // open-data-sources.template.json. The two agree by this literal and by nothing else, which is
 // why what it has to get right is spelled out here rather than left to the seed.
 public class ClimateAveragesEndpointTests

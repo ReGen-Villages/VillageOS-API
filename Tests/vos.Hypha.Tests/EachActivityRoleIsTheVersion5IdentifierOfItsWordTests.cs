@@ -1,0 +1,24 @@
+using FluentAssertions;
+using vos.PlatformClient;
+using vos.StableIdentifiers;
+using Xunit;
+
+namespace vos.Hypha.Tests;
+
+public class EachActivityRoleIsTheVersion5IdentifierOfItsWordTests
+{
+    // RoleIdentity.Namespace in vos.Service.Shared, which neither the client nor Hypha references.
+    private static readonly Guid RoleNamespace = new("c33fcf16-6706-4f93-bfa5-8997bfaaf4bd");
+
+    public static TheoryData<string, Guid> Roles => new()
+    {
+        { "signInActivity", OperatorActivityRoles.SignInActivity },
+        { "signOutActivity", OperatorActivityRoles.SignOutActivity },
+        { "actionActivity", OperatorActivityRoles.ActionActivity },
+    };
+
+    [Theory]
+    [MemberData(nameof(Roles))]
+    public void The_role_is_the_version_5_identifier_of_its_word(string word, Guid role) =>
+        role.Should().Be(StableIdentifier.DeriveVersion5(RoleNamespace, word));
+}

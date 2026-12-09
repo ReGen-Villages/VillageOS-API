@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
-import { ApiError, AuthenticationRequiredError, apiClient } from './client';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { ACTION_ACTIVITY_ROLE_ID, ApiError, AuthenticationRequiredError, apiClient } from './client';
 
 function mockResponse(status: number, body: unknown): Response {
   const text = typeof body === 'string' ? body : JSON.stringify(body);
@@ -471,29 +474,122 @@ describe('a change a person asks for', () => {
     vi.restoreAllMocks();
   });
 
+  let boundKind: string | null;
+  let takes: (kind: string) => number;
+
+  function answering(change: () => Response) {
+    boundKind = 'kind-action';
+    takes = (kind) => (kind === boundKind ? 202 : 400);
+    fetchSpy.mockImplementation(async (address, request) => {
+      if (String(address).endsWith(`/api/things?boundBy=${ACTION_ACTIVITY_ROLE_ID}`))
+        return boundKind === null ? mockResponse(404, '{"error":"none"}') : mockResponse(200, { Id: boundKind, Name: 'Action' });
+      if (String(address).endsWith('/api/operator-activity'))
+        return mockResponse(takes(JSON.parse(request?.body as string).Kind), '{}');
+      return change();
+    });
+  }
+
   function reports() {
     return fetchSpy.mock.calls
       .filter(([address]) => String(address).endsWith('/api/operator-activity'))
       .map(([, request]) => JSON.parse(request?.body as string));
   }
 
-  it('is reported once, after it succeeds, in the words it was described in', async () => {
-    fetchSpy.mockResolvedValue(mockResponse(200, { Id: 'thing-1' }));
+  function kindReads() {
+    return fetchSpy.mock.calls.filter(([address]) => String(address).includes('/api/things?boundBy='));
+  }
+
+  it('is reported once, after it succeeds, in the words it was described in, naming the Thing the model binds to the action role', async () => {
+    answering(() => mockResponse(200, { Id: 'thing-1' }));
 
     await apiClient.action('rename Thing thing-1 to "Pump"', () => apiClient.put('/api/things/thing-1/name', { Name: 'Pump' }));
     await vi.waitFor(() => expect(reports()).toHaveLength(1));
 
-    expect(reports()[0]).toEqual({ Kind: 'action', Description: 'rename Thing thing-1 to "Pump"', Succeeded: true });
+    expect(reports()[0]).toEqual({ Kind: 'kind-action', Description: 'rename Thing thing-1 to "Pump"', Succeeded: true });
+    expect(kindReads()).toHaveLength(1);
   });
 
   it('is reported as failed when the broker refuses it, and the refusal still reaches the caller', async () => {
-    fetchSpy.mockResolvedValueOnce(mockResponse(409, '{"error":"taken"}')).mockResolvedValue(mockResponse(202, '{}'));
+    answering(() => mockResponse(409, '{"error":"taken"}'));
 
     await expect(apiClient.action('create Thing "Pump"', () => apiClient.post('/api/things', { Name: 'Pump' })))
       .rejects.toThrow('taken');
     await vi.waitFor(() => expect(reports()).toHaveLength(1));
 
     expect(reports()[0].Succeeded).toBe(false);
+  });
+
+  it('reads the action kind once and holds it', async () => {
+    answering(() => mockResponse(200, {}));
+
+    await apiClient.reportAction('rename Thing thing-1 to "Pump"', true);
+    await apiClient.reportAction('delete Thing thing-1', true);
+
+    expect(reports().map((report) => report.Kind)).toEqual(['kind-action', 'kind-action']);
+    expect(kindReads()).toHaveLength(1);
+  });
+
+  it('reads the action kind afresh once the person signs out and in again', async () => {
+    answering(() => mockResponse(200, tokenResponse));
+    await apiClient.reportAction('rename Thing thing-1 to "Pump"', true);
+
+    await apiClient.logout();
+    await apiClient.login('testuser', 'pass');
+    await apiClient.reportAction('delete Thing thing-1', true);
+
+    expect(kindReads()).toHaveLength(2);
+  });
+
+  it('is not reported where the model binds no action kind', async () => {
+    answering(() => mockResponse(200, {}));
+    boundKind = null;
+
+    await apiClient.reportAction('delete Thing thing-1', true);
+
+    expect(kindReads()).toHaveLength(1);
+    expect(reports()).toHaveLength(0);
+  });
+
+  it('reads the action kind again and sends once more when the broker refuses the one held and the model binds another', async () => {
+    answering(() => mockResponse(200, {}));
+    await apiClient.reportAction('rename Thing thing-1 to "Pump"', true);
+
+    boundKind = 'another-kind';
+    await apiClient.reportAction('delete Thing thing-1', true);
+
+    expect(reports().map((report) => report.Kind)).toEqual(['kind-action', 'kind-action', 'another-kind']);
+    expect(reports()[2].Description).toBe('delete Thing thing-1');
+    expect(kindReads()).toHaveLength(2);
+  });
+
+  it('is not sent again when the broker refuses it while the model binds the same action kind', async () => {
+    answering(() => mockResponse(200, {}));
+    takes = () => 400;
+
+    await apiClient.reportAction('delete Thing thing-1', true);
+
+    expect(reports()).toHaveLength(1);
+    expect(kindReads()).toHaveLength(2);
+  });
+
+  it('is not sent again when the broker refuses it and the model now binds no action kind', async () => {
+    answering(() => mockResponse(200, {}));
+    await apiClient.reportAction('rename Thing thing-1 to "Pump"', true);
+
+    boundKind = null;
+    await apiClient.reportAction('delete Thing thing-1', true);
+
+    expect(reports()).toHaveLength(2);
+    expect(kindReads()).toHaveLength(2);
+  });
+
+  it('names the action role by the identifier the platform client holds', () => {
+    const roles = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'vos.MyceliumClient', 'OperatorActivityRoles.cs'),
+      'utf-8',
+    );
+
+    expect(roles).toContain(`ActionActivity = new("${ACTION_ACTIVITY_ROLE_ID}")`);
   });
 
   it('stands when the report cannot be made', async () => {
