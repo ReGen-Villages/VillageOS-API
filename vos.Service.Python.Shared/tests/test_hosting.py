@@ -8,6 +8,7 @@ import pytest
 from fastapi import Depends
 from fastapi.testclient import TestClient
 
+from host_sign_in import HostSignIn
 from vos_service import Config, ServiceHost
 
 
@@ -16,8 +17,13 @@ async def echo(payload, request_number):
 
 
 @pytest.fixture
-def config():
-    return Config(port=5103, mycelium_url="https://mycelium.test", token="tok")
+def sign_in():
+    return HostSignIn()
+
+
+@pytest.fixture
+def config(sign_in):
+    return sign_in.keyed(Config(port=5103, mycelium_url="https://mycelium.test", token="tok"))
 
 
 @pytest.fixture
@@ -26,9 +32,10 @@ def host(config):
 
 
 @pytest.fixture
-def client(host):
+def client(host, sign_in):
     with patch.object(host.mycelium, "register", new=AsyncMock(return_value=True)):
         with TestClient(host.app) as c:
+            c.headers.update(sign_in.headers())
             yield c
 
 
@@ -77,25 +84,22 @@ def test_shutdown_acknowledges_by_name(client):
     assert res.json()["message"] == "Shutting down Example microservice"
 
 
-def test_handle_and_shutdown_need_a_token_once_a_verification_key_is_set(client, config):
-    config.verification_key = "ZW52aXJvbm1lbnQta2V5"
-    config.issuer = "VillageOS"
-    config.audience = "example-handler"
+def test_handle_and_shutdown_need_a_token_and_health_and_stats_do_not(client):
+    del client.headers["Authorization"]
     assert client.post("/handle", json={}).status_code == 401
     assert client.post("/shutdown").status_code == 401
     assert client.get("/health").status_code == 200
     assert client.get("/stats").status_code == 200
 
 
-def test_a_service_can_add_its_own_protected_route(host, config):
+def test_a_service_can_add_its_own_protected_route(host, sign_in):
     @host.app.post("/own")
     def own(_: None = Depends(host.verify_request)) -> dict:
         return {"own": True}
 
     with patch.object(host.mycelium, "register", new=AsyncMock(return_value=True)):
         with TestClient(host.app) as c:
-            assert c.post("/own").json() == {"own": True}
-            config.verification_key = "ZW52aXJvbm1lbnQta2V5"
+            assert c.post("/own", headers=sign_in.headers()).json() == {"own": True}
             assert c.post("/own").status_code == 401
 
 

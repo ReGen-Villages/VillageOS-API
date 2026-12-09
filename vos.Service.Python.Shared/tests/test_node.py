@@ -1,17 +1,14 @@
 import asyncio
-import base64
 import threading
 import time
 import uuid
 from unittest.mock import AsyncMock, patch
 
 import httpx
-import jwt
 import pytest
-from cryptography.hazmat.primitives.asymmetric import ec
-from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from fastapi.testclient import TestClient
 
+from host_sign_in import HostSignIn
 from vos_service import Config, NodeService, Port, ServiceHost, Setting
 
 RUN_ID = "6d2b0c1e-0000-4000-8000-000000000001"
@@ -45,12 +42,14 @@ def make_client(seen):
             seen.append(context)
             return {"echo": context.input("message")}
 
-        config = Config(port=5110, mycelium_url="https://mycelium.test", token="tok")
+        sign_in = HostSignIn()
+        config = sign_in.keyed(Config(port=5110, mycelium_url="https://mycelium.test", token="tok"))
         node = NodeService(execute or echo, PORTS, **options)
         host = ServiceHost("Example", config, node.handle)
         node.mount(host)
         with patch.object(host.mycelium, "register", new=AsyncMock(return_value=True)):
             with TestClient(host.app) as client:
+                client.headers.update(sign_in.headers())
                 client.host = host
                 yield client
 
@@ -265,22 +264,14 @@ def test_the_manifest_names_the_service_it_is_served_for(client):
     assert client.get("/manifest").json()["service"] == client.host.service_name
 
 
-def test_the_manifest_needs_a_token_once_a_key_is_configured_as_it_does_in_the_c_sharp_services(client):
-    pair = ec.generate_private_key(ec.SECP256R1())
-    config = client.host.config
-    config.verification_key = base64.b64encode(pair.public_key().public_bytes(Encoding.DER, PublicFormat.SubjectPublicKeyInfo)).decode()
-    config.issuer, config.audience = "VillageOS", "example"
+def test_the_manifest_needs_a_token_as_it_does_in_the_c_sharp_services(client):
+    assert client.get("/manifest").status_code == 200
+    del client.headers["Authorization"]
     assert client.get("/manifest").status_code == 401
-    now = int(time.time())
-    token = jwt.encode({"iss": "VillageOS", "aud": "example", "sub": "mycelium", "iat": now, "nbf": now, "exp": now + 60}, pair, algorithm="ES256")
-    assert client.get("/manifest", headers={"Authorization": f"Bearer {token}"}).status_code == 200
 
 
-def test_handle_still_requires_a_token_once_a_key_is_configured(client):
-    pair = ec.generate_private_key(ec.SECP256R1())
-    config = client.host.config
-    config.verification_key = base64.b64encode(pair.public_key().public_bytes(Encoding.DER, PublicFormat.SubjectPublicKeyInfo)).decode()
-    config.issuer, config.audience = "VillageOS", "example"
+def test_handle_still_requires_a_token(client):
+    del client.headers["Authorization"]
     assert run(client).status_code == 401
 
 
@@ -318,10 +309,11 @@ class Concurrency:
 
 
 def serve(execute, **options):
+    sign_in = HostSignIn()
     node = NodeService(execute, PORTS, **options)
-    host = ServiceHost("Example", Config(port=5110, mycelium_url="https://mycelium.test", token="tok"), node.handle)
+    host = ServiceHost("Example", sign_in.keyed(Config(port=5110, mycelium_url="https://mycelium.test", token="tok")), node.handle)
     node.mount(host)
-    return httpx.AsyncClient(transport=httpx.ASGITransport(app=host.app), base_url="http://node.test")
+    return httpx.AsyncClient(transport=httpx.ASGITransport(app=host.app), base_url="http://node.test", headers=sign_in.headers())
 
 
 def test_no_more_runs_are_inside_the_operation_at_once_than_the_cap_allows():

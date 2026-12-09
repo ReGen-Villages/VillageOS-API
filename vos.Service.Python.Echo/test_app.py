@@ -28,15 +28,16 @@ THIS_HANDLER = "python-echo-handler"
 
 
 @pytest.fixture
-def client():
+def client(signing):
     with patch.object(host.mycelium, "register", new=AsyncMock(return_value=True)):
         with TestClient(app) as c:
+            c.headers.update({"Authorization": f"Bearer {make_token(signing)}"})
             yield c
 
 
 @pytest.fixture
 def signing(monkeypatch):
-    """Turn on token checking against a stand-in for Mycelium's key pair; yields the private half."""
+    """Keys the service with a stand-in for Mycelium's key pair; yields the private half."""
     pair = ec.generate_private_key(ec.SECP256R1())
     verification_key = base64.b64encode(
         pair.public_key().public_bytes(Encoding.DER, PublicFormat.SubjectPublicKeyInfo)
@@ -66,7 +67,7 @@ def test_stats_carries_the_handler_id(client):
     assert "handlerId" in body
 
 
-def test_handle_echoes_payload_when_unauthenticated(client):
+def test_handle_echoes_payload(client):
     payload = {"relationshipId": "r1", "subjectName": "A", "properties": {"k": 1}}
     res = client.post("/handle", json=payload)
     assert res.status_code == 200
@@ -92,6 +93,7 @@ def test_shutdown(client):
 
 
 def test_handle_is_wired_to_the_librarys_token_check(client, signing):
+    del client.headers["Authorization"]
     assert client.post("/handle", json={"relationshipId": "r2"}).status_code == 401
     res = client.post(
         "/handle", json={"relationshipId": "r3"}, headers={"Authorization": f"Bearer {make_token(signing)}"}
@@ -100,7 +102,8 @@ def test_handle_is_wired_to_the_librarys_token_check(client, signing):
     assert res.json()["relationshipId"] == "r3"
 
 
-def test_the_demo_endpoints_are_behind_the_same_token_check(client, signing):
+def test_the_demo_endpoints_are_behind_the_same_token_check(client):
+    del client.headers["Authorization"]
     assert client.post("/demo/write-kinds", json={"thingId": "t1"}).status_code == 401
     assert client.post("/demo/subscribe", json={}).status_code == 401
 
