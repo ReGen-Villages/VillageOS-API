@@ -227,6 +227,18 @@ def test_run_without_a_port_prints_the_usage_and_exits(capsys):
     assert ".venv/bin/python service.py" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("verification_key", [None, ""])
+def test_run_without_a_verification_key_names_the_setting_and_exits_before_serving(config, capsys, verification_key):
+    config.verification_key = verification_key
+    host = ServiceHost("Example", config, echo)
+    with patch("uvicorn.Server") as server:
+        with pytest.raises(SystemExit) as exited:
+            host.run("service.py")
+    assert exited.value.code == 1
+    assert "VerificationKey" in capsys.readouterr().err
+    server.assert_not_called()
+
+
 def test_with_neither_a_key_nor_a_token_no_call_is_made_and_the_service_says_so(host, config, capsys):
     config.token = None
     config.api_key = None
