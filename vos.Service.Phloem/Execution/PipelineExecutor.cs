@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Channels;
 using vos.Service.Phloem.Model;
+using vos.Service.Phloem.Services;
 using vos.Service.Shared;
 using vos.Service.Shared.DagNode;
 
@@ -49,7 +50,8 @@ public sealed class PipelineExecutor
         Func<TimeSpan, Task>? pause = null,
         IHostApplicationLifetime? lifetime = null,
         TimeProvider? real = null,
-        BeginningGate? beginnings = null)
+        BeginningGate? beginnings = null,
+        ServedModels? served = null)
     {
         _gateway = gateway;
         _logger = logger;

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using vos.Service.Phloem.Model;
+using vos.Service.Phloem.Services;
 using vos.Service.Shared;
 using vos.Service.Shared.Hosting;
 
@@ -19,7 +20,7 @@ public sealed class CadenceKeeper : BackgroundService
     private (DateTimeOffset Model, DateTimeOffset Real)? _lastLook;
 
     public CadenceKeeper(IMyceliumGateway gateway, PipelineStarter starter, PipelineExecutor executor, ModelClock clock,
-        ILogger<CadenceKeeper> logger, TimeProvider? real = null)
+        ILogger<CadenceKeeper> logger, TimeProvider? real = null, ServedModels? served = null)
     {
         _gateway = gateway;
         _starter = starter;

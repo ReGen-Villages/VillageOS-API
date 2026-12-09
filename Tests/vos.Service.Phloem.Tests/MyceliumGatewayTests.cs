@@ -2107,6 +2107,35 @@ public class MyceliumGatewayTests
     }
 
     [Fact]
+    public async Task CadencesAsync_FollowsEachModelsCadencesUnderThatModelsToken_AndAnswersEachModelItsOwn()
+    {
+        var (firstModel, secondModel) = (TestTokens.For(Guid.NewGuid()), TestTokens.For(Guid.NewGuid()));
+        var (firstSubscription, secondSubscription) = (Guid.NewGuid(), Guid.NewGuid());
+        var (hourly, daily) = (Guid.NewGuid(), Guid.NewGuid());
+        var (firstStream, secondStream) = (new OpenStream(), new OpenStream());
+        var (gateway, handler) = NewGateway(request => request.RequestUri!.AbsolutePath switch
+        {
+            "/api/subscriptions" when request.Method == HttpMethod.Post => Json(HttpStatusCode.OK,
+                request.Headers.Authorization?.Parameter == secondModel
+                    ? SubscriptionAnswer(secondSubscription, ACadenceStatingItsOwnValues(daily, "Every day", 1440))
+                    : SubscriptionAnswer(firstSubscription, ACadenceStatingItsOwnValues(hourly, "Every hour", 60))),
+            var path when path == $"/api/subscriptions/{firstSubscription}/stream" => firstStream.Response(),
+            var path when path == $"/api/subscriptions/{secondSubscription}/stream" => secondStream.Response(),
+            _ => new HttpResponseMessage(HttpStatusCode.NotFound),
+        }, cadenceStreamRetry: TimeSpan.FromMilliseconds(10));
+        await using var _ = gateway;
+
+        IReadOnlyList<Cadence> first = [], second = [];
+        await MyceliumModelToken.ActingForAsync(firstModel, async () => first = await gateway.CadencesAsync(CancellationToken.None));
+        await MyceliumModelToken.ActingForAsync(secondModel, async () => second = await gateway.CadencesAsync(CancellationToken.None));
+
+        first.Select(cadence => cadence.Id).Should().Equal(hourly);
+        second.Select(cadence => cadence.Id).Should().Equal(daily);
+        RequestsTo(handler, "/api/subscriptions", HttpMethod.Post).Select(request => request.Headers.Authorization?.Parameter)
+            .Should().Equal(firstModel, secondModel);
+    }
+
+    [Fact]
     public async Task CadencesAsync_OpensOneSubscriptionOnTheCadenceKindWithLaterMatches_AndReadsEachCadenceButNotItsKind()
     {
         var kind = Guid.NewGuid();
