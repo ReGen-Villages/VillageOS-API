@@ -411,6 +411,10 @@ function authorized(req: IncomingMessage, cfg: Config, key: KeyObject | null): b
   return verifyJwt(auth.slice("Bearer ".length), key, cfg.issuer, cfg.audience);
 }
 
+export function refusalToStart(_cfg: Config): string | null {
+  return null;
+}
+
 function main(): void {
   const cfg = parseArgs(process.argv.slice(2));
   if (!cfg) {

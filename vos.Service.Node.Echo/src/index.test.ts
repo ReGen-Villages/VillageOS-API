@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac, generateKeyPairSync, sign, type KeyObject } from "node:crypto";
-import { parseArgs, verificationKeyFrom, verifyJwt } from "./index.js";
+import { parseArgs, refusalToStart, verificationKeyFrom, verifyJwt } from "./index.js";
 
 const THIS_HANDLER = "node-echo-handler";
 
@@ -75,6 +75,22 @@ test("parseArgs: a verification key with no issuer or recipient name is refused"
     parseArgs(["--port=5102", "--myceliumUrl=https://x", "--issuer=VillageOS"], environment), null);
   assert.equal(
     parseArgs(["--port=5102", "--myceliumUrl=https://x", `--audience=${THIS_HANDLER}`], environment), null);
+});
+
+test("refusalToStart: a service given no verification key refuses to start and names the setting", () => {
+  for (const environment of [{}, { VerificationKey: "" }]) {
+    const cfg = parseArgs(["--port=5102", "--myceliumUrl=https://x"], environment);
+    assert.ok(cfg);
+    assert.match(refusalToStart(cfg) ?? "", /VerificationKey/);
+  }
+});
+
+test("refusalToStart: a service given its verification key starts", () => {
+  const cfg = parseArgs(
+    ["--port=5102", "--myceliumUrl=https://x", "--issuer=VillageOS", `--audience=${THIS_HANDLER}`],
+    { VerificationKey: verificationKey() });
+  assert.ok(cfg);
+  assert.equal(refusalToStart(cfg), null);
 });
 
 test("parseArgs: credentials come from the environment", () => {
