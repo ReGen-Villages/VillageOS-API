@@ -41,10 +41,11 @@ public class RelatedThingsIngestTests
             .Returns(new SnapshotReadResult(0, Model()));
     }
 
-    private Task<ObservationIngestResult> Ingest(string reading) =>
+    private Task<ObservationIngestResult> Ingest(string reading, bool observedPredicateKnown = true) =>
         new ObservationIngestService(_client, _snapshots, new ModelClock()).CreateObservationsAsync(
             _endpoint, new JsonataTransform(reading), "{\"x\":1}", Assessment,
-            alreadyObserved: new ObservedEdges(ObservedEdges.CreatedPredicateId, new HashSet<Guid> { Assessment }, null));
+            alreadyObserved: new ObservedEdges(
+                observedPredicateKnown ? ObservedEdges.CreatedPredicateId : null, new HashSet<Guid> { Assessment }, null));
 
     private JsonElement RelatedFragment() =>
         JsonSerializer.SerializeToElement(_fragments.Should().ContainSingle().Subject);
@@ -302,6 +303,17 @@ public class RelatedThingsIngestTests
 
         result.Success.Should().BeFalse();
         result.Error.Should().Contain("related");
+    }
+
+    [Fact]
+    public async Task A_related_write_whose_observed_predicate_the_model_refuses_fails_the_call_naming_the_predicate()
+    {
+        _client.ApplyFragmentAsync(Arg.Any<object>(), Arg.Any<CancellationToken>()).Returns(false);
+
+        var result = await Ingest(BothRelated, observedPredicateKnown: false);
+
+        result.Success.Should().BeFalse();
+        result.Error.Should().Contain($"'{ObservedEdges.PredicateName}' predicate");
     }
 
     [Fact]
