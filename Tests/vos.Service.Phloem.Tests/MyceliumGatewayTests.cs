@@ -91,6 +91,7 @@ public class MyceliumGatewayTests
         (PipelineRoles.AwaitedThing, AwaitsPredicateId),
         (PipelineRoles.StateWatch, WatchesPredicateId),
         (PipelineRoles.Orchestrator, OrchestratorId),
+        (PlatformRoles.Holding, PredicateId),
     ];
 
     // The relationship to the Thing is the write the broker sends back as a stop, so it comes after the one naming the run.
@@ -1467,6 +1468,60 @@ public class MyceliumGatewayTests
         (await gateway.IsStopAsync(alongStops, CancellationToken.None)).Should().BeTrue();
         (await gateway.IsStopAsync(alongAnother, CancellationToken.None)).Should().BeFalse();
         (await gateway.IsStopAsync(Guid.NewGuid(), CancellationToken.None)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task IsStopAsync_ReadsTheRunStoppingRoleOfTheModelTheWorkInHandIsFor()
+    {
+        var (firstStops, secondStops) = (Guid.NewGuid(), Guid.NewGuid());
+        var (alongFirst, alongSecond) = (Guid.NewGuid(), Guid.NewGuid());
+        var (firstModel, secondModel) = (TestTokens.For(Guid.NewGuid()), TestTokens.For(Guid.NewGuid()));
+        var (gateway, _) = NewGateway(request =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (path.EndsWith(alongFirst.ToString(), StringComparison.Ordinal))
+                return Json(HttpStatusCode.OK, $$"""{"Id":"{{alongFirst}}","PredicateId":"{{firstStops}}"}""");
+            if (path.EndsWith(alongSecond.ToString(), StringComparison.Ordinal))
+                return Json(HttpStatusCode.OK, $$"""{"Id":"{{alongSecond}}","PredicateId":"{{secondStops}}"}""");
+            if (path == "/api/snapshots" && request.Method == HttpMethod.Post)
+                return BoundSnapshot(PipelineRoles.RunStopping, request.Headers.Authorization?.Parameter == secondModel ? secondStops : firstStops);
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        var (stopInFirst, stopInSecond) = (false, false);
+        await MyceliumModelToken.ActingForAsync(firstModel, async () => stopInFirst = await gateway.IsStopAsync(alongFirst, CancellationToken.None));
+        await MyceliumModelToken.ActingForAsync(secondModel, async () => stopInSecond = await gateway.IsStopAsync(alongSecond, CancellationToken.None));
+
+        stopInFirst.Should().BeTrue();
+        stopInSecond.Should().BeTrue("the second model binds the role to its own predicate");
+    }
+
+    [Fact]
+    public async Task SetRunStatusAsync_HoldsEachModelsRunAlongThePredicateThatModelBindsToTheHoldingRole()
+    {
+        var (firstHas, secondHas) = (Guid.NewGuid(), Guid.NewGuid());
+        var (firstRun, secondRun) = (Guid.NewGuid(), Guid.NewGuid());
+        var (firstModel, secondModel) = (TestTokens.For(Guid.NewGuid()), TestTokens.For(Guid.NewGuid()));
+        var (gateway, handler) = NewGateway(request =>
+        {
+            if (request.RequestUri!.AbsolutePath == "/api/snapshots" && request.Method == HttpMethod.Post)
+            {
+                var selector = request.Content!.ReadAsStringAsync().Result;
+                if (selector.Contains(PipelineRoles.Orchestrator.Id.ToString())) return BoundSnapshot(PipelineRoles.Orchestrator, OrchestratorId);
+                if (selector.Contains(PlatformRoles.Holding.Id.ToString()))
+                    return BoundSnapshot(PlatformRoles.Holding, request.Headers.Authorization?.Parameter == secondModel ? secondHas : firstHas);
+            }
+            return RespondLikeAModelThatBindsItsRoles(request);
+        });
+
+        await MyceliumModelToken.ActingForAsync(firstModel, () => gateway.SetRunStatusAsync(firstRun, RunStatus.Running, CancellationToken.None));
+        await MyceliumModelToken.ActingForAsync(secondModel, () => gateway.SetRunStatusAsync(secondRun, RunStatus.Running, CancellationToken.None));
+
+        var held = new List<(Guid, Guid, Guid)>();
+        foreach (var fragment in RequestsTo(handler, "/api/model/fragment", HttpMethod.Post))
+            held.AddRange((await ReadJson(fragment)).GetProperty("relationships").EnumerateArray()
+                .Select(edge => (edge.GetProperty("subject").GetGuid(), edge.GetProperty("predicate").GetGuid(), edge.GetProperty("target").GetGuid())));
+        held.Should().Equal((OrchestratorId, firstHas, firstRun), (OrchestratorId, secondHas, secondRun));
     }
 
     [Theory]
