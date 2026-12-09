@@ -28,6 +28,8 @@ public static class HttpsServer
     private const string SignInServerMetadataPath = "/.well-known/oauth-authorization-server";
     private const string ConnectionTokenType = "connection";
 
+    internal static Uri ResourceMetadataAddress(string hyphaUrl) => new(hyphaUrl.TrimEnd('/') + ResourceMetadataPath);
+
     public static IMcpServerBuilder AddHttpsServer(
         this WebApplicationBuilder builder, HttpsSettings settings, HttpMessageHandler? toMycelium = null,
         Func<DateTime>? clock = null)
@@ -53,7 +55,7 @@ public static class HttpsServer
             })
             .AddMcp(options =>
             {
-                options.ResourceMetadataUri = new Uri(hyphaUrl + ResourceMetadataPath);
+                options.ResourceMetadataUri = ResourceMetadataAddress(hyphaUrl);
                 options.ResourceMetadata = new ProtectedResourceMetadata
                 {
                     Resource = hyphaUrl,

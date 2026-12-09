@@ -67,4 +67,30 @@ public class AChatApplicationSignsInOverHttpsTests
         metadata.RootElement.GetProperty("scopes_supported").EnumerateArray().Select(scope => scope.GetString())
             .Should().BeEquivalentTo("read", "write");
     }
+
+    private const string AddressWithAPath = "https://hypha.test/mcp";
+    private const string MetadataOfTheAddressWithAPath = "https://hypha.test/.well-known/oauth-protected-resource/mcp";
+
+    [Fact]
+    public async Task At_an_address_with_a_path_the_401_names_the_metadata_after_the_well_known_part()
+    {
+        await using var server = await StartAtAsync(AddressWithAPath, _ => "editor");
+
+        var answer = await server.PostAsync(accessToken: null, Initialize);
+
+        answer.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        answer.Headers.WwwAuthenticate.Should().ContainSingle()
+            .Which.Parameter.Should().Contain($"resource_metadata=\"{MetadataOfTheAddressWithAPath}\"",
+                "RFC 9728 places a resource's metadata after the well-known part, so a chat application that tries that path finds it");
+    }
+
+    [Fact]
+    public async Task At_an_address_with_a_path_the_metadata_is_served_after_the_well_known_part()
+    {
+        await using var server = await StartAtAsync(AddressWithAPath, _ => "editor");
+
+        using var metadata = JsonDocument.Parse(await server.Http.GetStringAsync(MetadataOfTheAddressWithAPath));
+
+        metadata.RootElement.GetProperty("resource").GetString()!.TrimEnd('/').Should().Be(AddressWithAPath);
+    }
 }

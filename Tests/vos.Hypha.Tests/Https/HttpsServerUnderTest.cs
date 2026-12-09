@@ -54,8 +54,12 @@ public sealed class HttpsServerUnderTest : IAsyncDisposable
 
     public IReadOnlyList<string> Logged => _logged.Lines;
 
-    public static async Task<HttpsServerUnderTest> StartAsync(
-        Func<string, string> roleOf, Action<IServiceCollection>? configure = null, params Type[] toolTypes)
+    public static Task<HttpsServerUnderTest> StartAsync(
+        Func<string, string> roleOf, Action<IServiceCollection>? configure = null, params Type[] toolTypes) =>
+        StartAtAsync(HyphaUrl, roleOf, configure, toolTypes);
+
+    public static async Task<HttpsServerUnderTest> StartAtAsync(
+        string hyphaUrl, Func<string, string> roleOf, Action<IServiceCollection>? configure = null, params Type[] toolTypes)
     {
         var signer = new MyceliumSigner();
         var mycelium = new MockHttpMessageHandler(request => Answer(request, signer, roleOf));
@@ -65,7 +69,7 @@ public sealed class HttpsServerUnderTest : IAsyncDisposable
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders().SetMinimumLevel(LogLevel.Trace).AddProvider(logged);
         configure?.Invoke(builder.Services);
-        builder.AddHttpsServer(new HttpsSettings(HyphaUrl, MyceliumUrl, ApiKey, HyphaSettings.DefaultHeldCallers), mycelium)
+        builder.AddHttpsServer(new HttpsSettings(hyphaUrl, MyceliumUrl, ApiKey, HyphaSettings.DefaultHeldCallers), mycelium)
             .WithTools(toolTypes.AsEnumerable());
 
         var app = builder.Build();
