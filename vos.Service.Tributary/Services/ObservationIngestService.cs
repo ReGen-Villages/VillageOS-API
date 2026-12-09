@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Text.Json;
 using vos.Service.Shared;
 using vos.Service.Shared.Subscriptions;
@@ -111,7 +112,8 @@ public class ObservationIngestService
             _myceliumClient, endpointThingId, alreadyObserved ?? ObservedEdges.None);
 
         if (subjectId != null)
-            return await ObserveOntoSubjectAsync(subjectId.Value, readings, provenance, depositsTimedReadings, cancellationToken);
+            return await ObserveOntoSubjectAsync(
+                endpointThingId, subjectId.Value, readings, provenance, depositsTimedReadings, cancellationToken);
 
         // Things scale with entities, observations with readings — so group by entity name and
         // touch each entity's structure once.
@@ -192,7 +194,7 @@ public class ObservationIngestService
     }
 
     private async Task<ObservationIngestResult> ObserveOntoSubjectAsync(
-        Guid subjectId, List<Reading> readings, ProvenanceWriter provenance, bool depositsTimedReadings,
+        Guid endpointThingId, Guid subjectId, List<Reading> readings, ProvenanceWriter provenance, bool depositsTimedReadings,
         CancellationToken cancellationToken)
     {
         var samples = SamplesOf(readings);
@@ -204,6 +206,25 @@ public class ObservationIngestService
         // succeeded and wrote nothing must not read like a call whose path never reports writes.
         if (samples.Count == 0)
             return new ObservationIngestResult(true, 0, 0, null, null, EmptyWritten);
+
+        var related = readings.SelectMany(reading => reading.Related).ToList();
+        SnapshotDocument? model = null;
+        var plan = new RelatedPlan([], [], []);
+        if (related.Count > 0)
+        {
+            var roles = related.Select(entry => entry.Role).ToList();
+            try
+            {
+                model = (await _subscriptionClient.ReadSnapshotAsync(RelatedThings.SelectorFor(subjectId, roles), cancellationToken)).Snapshot;
+            }
+            catch (HttpRequestException exception) when (exception.StatusCode == HttpStatusCode.ServiceUnavailable)
+            {
+                return new ObservationIngestResult(false, 0, 0, "The broker could not read the kinds of the related Things now.",
+                    exception.Message, CanBeTriedAgain: true);
+            }
+
+            plan = RelatedThings.Plan(related, RelatedThings.Resolve(model, subjectId, roles));
+        }
 
         if (await provenance.EnsureObservedAsync(subjectId, cancellationToken) is { } failure)
             return new ObservationIngestResult(false, 1, 0, failure, null);
@@ -219,7 +240,23 @@ public class ObservationIngestService
         if (current.Count > 0 && !await _myceliumClient.SubmitObservationsAsync(subjectId, current, cancellationToken))
             return new ObservationIngestResult(false, 1, 0, "Failed to submit observations for entity.", null);
 
-        return new ObservationIngestResult(true, 1, samples.Count, null, null, WrittenOf(samples));
+        IReadOnlyList<string> valuesLeftOut = [];
+        if (plan.Writes.Count > 0)
+        {
+            if (await provenance.PredicateAsync(cancellationToken) is not { } observedPredicateId)
+                return new ObservationIngestResult(false, 1, samples.Count, ProvenanceWriter.PredicateRefused, null);
+
+            var fragment = RelatedThings.Fragment(model!, subjectId, endpointThingId, observedPredicateId, plan.Writes);
+            if (!await _myceliumClient.ApplyFragmentAsync(fragment.Fragment, cancellationToken))
+                return new ObservationIngestResult(false, 1, samples.Count, "The broker refused the related Things.", null);
+            valuesLeftOut = fragment.LeftOut;
+        }
+
+        return new ObservationIngestResult(true, 1, samples.Count, null, null, WrittenOf(samples))
+        {
+            LeftOut = [.. plan.LeftOut, .. valuesLeftOut],
+            UnboundRoles = plan.UnboundRoles,
+        };
     }
 
     private static readonly IReadOnlyDictionary<string, object?> EmptyWritten =
@@ -259,26 +296,38 @@ public class ObservationIngestService
             _predicateRootId = alreadyObserved.PredicateRootId;
         }
 
+        public static readonly string PredicateRefused =
+            $"Failed to create the '{ObservedEdges.PredicateName}' predicate and bind its role.";
+
         // Null when the relationship is in place. The two failures are named apart because one is a model that
         // refused the predicate and its role and the other is a relationship the model refused.
         public async Task<string?> EnsureObservedAsync(Guid thingId, CancellationToken cancellationToken)
         {
             if (_alreadyObserved.Contains(thingId)) return null;
 
+            if (await PredicateAsync(cancellationToken) is not { } predicateId)
+                return PredicateRefused;
+
+            if (!await _myceliumClient.RelateUnlessHeldAsync(_endpointThingId, predicateId, thingId, cancellationToken))
+                return "Failed to relate entity to endpoint.";
+
+            return null;
+        }
+
+        // Null when the model refused the predicate.
+        public async Task<Guid?> PredicateAsync(CancellationToken cancellationToken)
+        {
             if (_predicateId == null)
             {
                 var isPredicate = await _myceliumClient.FindThingByNameAsync(PlatformPredicates.Is, cancellationToken);
                 var binds = await _myceliumClient.FindThingByNameAsync(RoleBindings.BindsPredicateName, cancellationToken);
                 if (!await _myceliumClient.ApplyFragmentAsync(
                         ObservedEdges.CreationFragment(isPredicate?.Id, binds?.Id, _predicateRootId), cancellationToken))
-                    return $"Failed to create the '{ObservedEdges.PredicateName}' predicate and bind its role.";
+                    return null;
                 _predicateId = ObservedEdges.CreatedPredicateId;
             }
 
-            if (!await _myceliumClient.RelateUnlessHeldAsync(_endpointThingId, _predicateId.Value, thingId, cancellationToken))
-                return "Failed to relate entity to endpoint.";
-
-            return null;
+            return _predicateId;
         }
     }
 
@@ -381,10 +430,39 @@ public class ObservationIngestService
             observedAt = parsed;
         }
 
+        var related = new List<RelatedEntry>();
+        if (element.TryGetProperty("related", out var relatedProp) && !TryParseRelated(relatedProp, related))
+        {
+            error = "Each entry of 'related' needs a string 'role' and an object 'properties'.";
+            return false;
+        }
+
         var name = named ? nameProp.GetString() ?? string.Empty : string.Empty;
-        readings.Add(new Reading(name, props, observedAt));
+        readings.Add(new Reading(name, props, observedAt, related));
         return true;
     }
 
-    private record Reading(string Name, Dictionary<string, object?> Properties, DateTime? ObservedAt);
+    private static bool TryParseRelated(JsonElement element, List<RelatedEntry> related)
+    {
+        if (element.ValueKind != JsonValueKind.Array) return false;
+
+        foreach (var entry in element.EnumerateArray())
+        {
+            if (entry.ValueKind != JsonValueKind.Object
+                || !entry.TryGetProperty("role", out var role) || role.ValueKind != JsonValueKind.String
+                || !entry.TryGetProperty("properties", out var values) || values.ValueKind != JsonValueKind.Object)
+                return false;
+
+            related.Add(new RelatedEntry(
+                role.GetString()!, StringOrNull(entry, "key"), StringOrNull(entry, "name"),
+                JsonSerializer.Deserialize<Dictionary<string, object?>>(values.GetRawText())!));
+        }
+
+        return true;
+    }
+
+    private static string? StringOrNull(JsonElement element, string name) =>
+        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    private record Reading(string Name, Dictionary<string, object?> Properties, DateTime? ObservedAt, IReadOnlyList<RelatedEntry> Related);
 }

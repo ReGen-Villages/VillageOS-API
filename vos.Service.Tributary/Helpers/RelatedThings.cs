@@ -9,9 +9,11 @@ public sealed record RelatedEntry(string Role, string? Key, string? Name, IReadO
 
 public sealed record RelatedKind(Guid PredicateId, Guid KindId);
 
-public sealed record RelatedWrite(Guid Id, Guid KindId, Guid PredicateId, string Name, IReadOnlyDictionary<string, object?> Properties);
+public sealed record RelatedWrite(string Role, Guid Id, Guid KindId, Guid PredicateId, string Name, IReadOnlyDictionary<string, object?> Properties);
 
 public sealed record RelatedPlan(IReadOnlyList<RelatedWrite> Writes, IReadOnlyList<string> LeftOut, IReadOnlyList<string> UnboundRoles);
+
+public sealed record RelatedFragment(object Fragment, IReadOnlyList<string> LeftOut);
 
 public static class RelatedThings
 {
@@ -75,18 +77,53 @@ public static class RelatedThings
 
         foreach (var entry in entries)
         {
-            if (string.IsNullOrWhiteSpace(entry.Key))
+            if (string.IsNullOrWhiteSpace(entry.Key) || string.IsNullOrWhiteSpace(entry.Name))
             {
-                leftOut.Add($"{entry.Role}: {entry.Name}");
+                leftOut.Add($"{entry.Role}: {(string.IsNullOrWhiteSpace(entry.Name) ? entry.Key : entry.Name)}");
                 continue;
             }
 
             var kind = kinds[entry.Role];
             var id = IdentifierOf(kind.KindId, entry.Key);
             if (written.Add(id))
-                writes.Add(new RelatedWrite(id, kind.KindId, kind.PredicateId, entry.Name, entry.Properties));
+                writes.Add(new RelatedWrite(entry.Role, id, kind.KindId, kind.PredicateId, entry.Name, entry.Properties));
         }
 
         return new RelatedPlan(writes, leftOut, []);
+    }
+
+    // Each value carries the type its kind declares for its name, because the broker stores no value without one.
+    public static RelatedFragment Fragment(
+        SnapshotDocument snapshot, Guid subjectId, Guid endpointId, Guid observedPredicateId, IReadOnlyList<RelatedWrite> writes)
+    {
+        var thingsById = snapshot.Things.ToDictionary(thing => thing.Id);
+        var isPredicateId = snapshot.Relationships
+            .Where(edge => edge.SubjectId == subjectId)
+            .Select(edge => thingsById.GetValueOrDefault(edge.PredicateId))
+            .First(predicate => predicate?.Name == PlatformPredicates.Is)!.Id;
+
+        var things = new List<object>();
+        var relationships = new List<object>();
+        var leftOut = new List<string>();
+
+        foreach (var write in writes)
+        {
+            var kind = thingsById.GetValueOrDefault(write.KindId);
+            var values = new Dictionary<string, object>(StringComparer.Ordinal);
+            foreach (var (name, value) in write.Properties)
+            {
+                if (kind?.Properties.GetValueOrDefault(name)?.TypeInfo is { } type)
+                    values[name] = new { typeInfo = type, value };
+                else
+                    leftOut.Add($"{write.Role}: {write.Name}: {name}");
+            }
+
+            things.Add(new { write.Id, write.Name, Properties = values });
+            relationships.Add(new { Subject = write.Id, Predicate = isPredicateId, Target = write.KindId });
+            relationships.Add(new { Subject = subjectId, Predicate = write.PredicateId, Target = write.Id });
+            relationships.Add(new { Subject = endpointId, Predicate = observedPredicateId, Target = write.Id });
+        }
+
+        return new RelatedFragment(new { Name = "related", Things = things, Relationships = relationships }, leftOut);
     }
 }
