@@ -9,15 +9,17 @@ vi.mock('./widgets/WidgetRenderer', () => ({
   WidgetRenderer: ({ widget }: { widget: Widget }) => {
     const shown = useContext(BulletinMonth);
     return (
-      <div
-        data-testid={widget.type === 'overlayMap' ? 'backdrop' : 'widget'}
-        data-month={shown?.month}
-        data-moving={shown?.moving}
-        data-overlays={shown?.page.overlays?.join(',') ?? ''}
-      >
-        {widget.title}
+      <>
+        <div
+          data-testid={widget.type === 'overlayMap' ? 'backdrop' : 'widget'}
+          data-month={shown?.month}
+          data-moving={shown?.moving}
+          data-overlays={shown?.page.overlays?.join(',') ?? ''}
+        >
+          {widget.title}
+        </div>
         {shown && widget.type !== 'overlayMap' && <button type="button" onClick={() => shown.showMonth(7)}>Show July</button>}
-      </div>
+      </>
     );
   },
 }));
