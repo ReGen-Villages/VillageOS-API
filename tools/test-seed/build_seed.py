@@ -281,7 +281,7 @@ def declare_service_calls(model, ranges):
         # Empty, because where a service is built depends on the machine, so whoever runs the seed with a live service writes it in.
         "ExecutablePathTemplate": typed("", "vos.String"),
         "ServicePort": typed(0, "vos.LongInteger"),
-        "ServiceArgs": typed("", "vos.String"),
+        "ServiceArguments": typed("", "vos.String"),
         "AutoStart": typed(False, "vos.Boolean"),
     }
     connection_kind = kit.archetype("Connection", "PlatformServiceConnection")
