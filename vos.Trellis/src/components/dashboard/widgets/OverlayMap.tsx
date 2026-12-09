@@ -1,4 +1,4 @@
-import { lazy, Suspense, useContext, useEffect, useMemo, useRef } from 'react';
+import { lazy, Suspense, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { asRows, nullableNumber, type BindingResult, type BindingState, type OverlayMapWidget, type ResolveContext } from '@tendril-ui/tendril';
 import type { BasemapSource } from '../../../types/basemap';
@@ -9,6 +9,7 @@ import { extentOf, mercator, outerRingsOf } from './gridGeometry';
 import { groupsByKey } from './historySeries';
 import { MapSources } from './mapSources';
 import { paintOverlay, type ColourOf } from './overlayCanvas';
+import { pageClock } from './overlayGeometry';
 import { overlayPlan, type OverlayYear } from './overlayPlan';
 import { bearingWordsByMonth, overlayTagLines } from './overlayTag';
 import { useChartBindings } from './useChartBindings';
@@ -112,7 +113,7 @@ export function OverlayMap({ widget, context }: { widget: OverlayMapWidget; cont
       {sources.length > 0 && border.length >= 3
         ? <MapOfTheBorder border={border} sources={[...sources]} />
         : <PlainGround border={border} />}
-      <OverlayCanvas plan={plan} moving={moving} />
+      <OverlayCanvas plan={plan} moving={moving} page={shown?.page} />
       {tagLines.length > 0 && (
         <div className="absolute left-3 top-3 max-w-[70%] rounded-md bg-white/85 px-2.5 py-1.5 text-[12px] text-zinc-700 shadow dark:bg-zinc-900/85 dark:text-zinc-200">
           {tagLines.map((line) => <p key={line}>{line}</p>)}
@@ -149,15 +150,15 @@ function PlainGround({ border }: { border: BoundaryPoint[] }) {
   );
 }
 
-function OverlayCanvas({ plan, moving }: { plan: ReturnType<typeof overlayPlan>; moving: boolean }) {
+function OverlayCanvas({ plan, moving, page }: { plan: ReturnType<typeof overlayPlan>; moving: boolean; page: unknown }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [clock] = useState(pageClock);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     const pen = canvas?.getContext('2d');
     if (!canvas || !pen) return;
     const colourOf = colourReaderFor(canvas);
-    const started = performance.now();
     let frame = 0;
     const draw = (now: number) => {
       const ratio = window.devicePixelRatio || 1;
@@ -167,7 +168,8 @@ function OverlayCanvas({ plan, moving }: { plan: ReturnType<typeof overlayPlan>;
         canvas.height = Math.round(height * ratio);
       }
       pen.setTransform(ratio, 0, 0, ratio, 0, 0);
-      paintOverlay(pen, plan, colourOf, width, height, moving ? (now - started) / 1000 : null);
+      const secondsOnPage = clock(page, now);
+      paintOverlay(pen, plan, colourOf, width, height, moving ? secondsOnPage : null);
       if (moving) frame = requestAnimationFrame(draw);
     };
     frame = requestAnimationFrame(draw);
@@ -177,7 +179,7 @@ function OverlayCanvas({ plan, moving }: { plan: ReturnType<typeof overlayPlan>;
       cancelAnimationFrame(frame);
       resized?.disconnect();
     };
-  }, [plan, moving]);
+  }, [plan, moving, page, clock]);
 
   return <canvas ref={canvasRef} className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true" />;
 }
