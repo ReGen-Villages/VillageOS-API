@@ -2190,6 +2190,32 @@ public class MyceliumGatewayTests
     }
 
     [Fact]
+    public async Task CadencesAsync_OfAModelDropped_DeletesItsSubscription_AndSubscribesNoMore()
+    {
+        var handedOver = TestTokens.For(Guid.NewGuid());
+        var bearer = ModelScopedBearer.Read(handedOver)!;
+        var tokens = new ModelTokens();
+        tokens.Hold(bearer);
+        var (subscription, hourly) = (Guid.NewGuid(), Guid.NewGuid());
+        var stream = new OpenStream();
+        var (gateway, handler) = NewGateway(request => request.RequestUri!.AbsolutePath switch
+        {
+            "/api/subscriptions" when request.Method == HttpMethod.Post => Json(HttpStatusCode.OK,
+                SubscriptionAnswer(subscription, ACadenceStatingItsOwnValues(hourly, "Every hour", 60))),
+            var path when path == $"/api/subscriptions/{subscription}/stream" => stream.Response(),
+            _ => new HttpResponseMessage(HttpStatusCode.NotFound),
+        }, cadenceStreamRetry: TimeSpan.FromMilliseconds(10), served: new ServedModels(tokens));
+        await using var _ = gateway;
+
+        await MyceliumModelToken.ActingForAsync(handedOver, () => gateway.CadencesAsync(CancellationToken.None));
+        tokens.Drop(bearer);
+
+        await Settle.UntilAsync(() => RequestsTo(handler, $"/api/subscriptions/{subscription}", HttpMethod.Delete).Count == 1,
+            "the dropped model's subscription is deleted");
+        RequestsTo(handler, "/api/subscriptions", HttpMethod.Post).Should().ContainSingle("a dropped model is not subscribed again");
+    }
+
+    [Fact]
     public async Task CadencesAsync_OpensOneSubscriptionOnTheCadenceKindWithLaterMatches_AndReadsEachCadenceButNotItsKind()
     {
         var kind = Guid.NewGuid();

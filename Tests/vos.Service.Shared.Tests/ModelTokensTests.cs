@@ -101,4 +101,21 @@ public class ModelTokensTests
 
         announced.Should().Equal(first, afterTheDrop);
     }
+
+    [Fact]
+    public void A_model_is_announced_as_dropped_when_its_held_token_is_dropped_but_not_when_a_newer_token_was_held_meanwhile()
+    {
+        var tokens = new ModelTokens();
+        var announced = new List<Guid>();
+        tokens.ModelDropped += announced.Add;
+        var first = Issued(DateTimeOffset.UtcNow.AddHours(1));
+        var replacement = Issued(DateTimeOffset.UtcNow.AddHours(2));
+
+        tokens.Hold(first);
+        tokens.Hold(replacement);
+        tokens.Drop(first);
+        tokens.Drop(replacement);
+
+        announced.Should().Equal(Model);
+    }
 }

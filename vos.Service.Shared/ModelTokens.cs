@@ -34,6 +34,8 @@ public sealed class ModelTokens
 
     public event Action<ModelScopedBearer>? ModelHeld;
 
+    public event Action<Guid>? ModelDropped;
+
     public void Hold(ModelScopedBearer bearer)
     {
         bool newlyHeld;

@@ -7,6 +7,7 @@ using vos.Service.Phloem.Execution;
 using vos.Service.Phloem.Model;
 using vos.Service.Phloem.Services;
 using vos.Service.Shared;
+using vos.Service.Shared.Hosting;
 using vos.Tests.Shared;
 using Xunit;
 
@@ -272,6 +273,29 @@ public class RecoveryFromAListTests
         await Settle.UntilAsync(() => NowIn(restart, handedOver) >= itsTime, "the handed-over model's clock takes that model's reading");
         NowIn(restart, handedOver).Should().BeBefore(itsTime.AddMinutes(1));
         restart.LaunchClock.IsAnchored.Should().BeFalse("the launching model's clock is followed apart");
+    }
+
+    [Fact]
+    public async Task A_model_dropped_no_longer_has_its_clock_followed()
+    {
+        var (gateway, _) = Demo();
+        var bearer = ModelScopedBearer.Read(TestTokens.For(Guid.NewGuid()))!;
+        var clockConnections = 0;
+        var restart = new OrchestratorStartingAgain(gateway, request =>
+        {
+            if (request.RequestUri!.AbsolutePath != "/api/time") return null;
+            Interlocked.Increment(ref clockConnections);
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { now = DateTimeOffset.UtcNow, rate = 1 }) };
+        });
+        restart.Sequence.ServeEachModelHandedOver(restart.Tokens, restart.Served, CancellationToken.None);
+        restart.Tokens.Hold(bearer);
+        await Settle.UntilAsync(() => Volatile.Read(ref clockConnections) > 0, "the handed-over model's clock is followed");
+
+        restart.Tokens.Drop(bearer);
+        var connectionsAtTheDrop = Volatile.Read(ref clockConnections);
+        await Settle.BeforeAssertingAbsenceAsync(2 * ServiceHost.ModelClockReconnectDelay);
+
+        Volatile.Read(ref clockConnections).Should().Be(connectionsAtTheDrop, "a dropped model's clock is not followed");
     }
 
     private static DateTimeOffset NowIn(OrchestratorStartingAgain restart, string token)

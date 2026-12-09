@@ -59,4 +59,40 @@ public class ServedModelsTests
 
         (await TokensTheWorkRanUnder(served)).Should().Equal(new string?[] { null });
     }
+
+    [Fact]
+    public void A_dropped_models_state_is_gone_and_the_model_handed_over_again_starts_afresh()
+    {
+        var (served, tokens) = Serving();
+        var before = served.HandedOver(HandedOverModel);
+
+        tokens.Drop(HandedOver);
+        served.All.Should().NotContain(before);
+
+        tokens.Hold(HandedOver);
+        WorkInHandUnder(served, HandedOver.Token).Should().NotBeSameAs(before);
+    }
+
+    [Fact]
+    public void Work_still_in_hand_under_a_dropped_token_does_not_bring_back_that_models_state()
+    {
+        var (served, tokens) = Serving();
+        served.HandedOver(HandedOverModel);
+
+        tokens.Drop(HandedOver);
+        WorkInHandUnder(served, HandedOver.Token);
+
+        served.All.Should().BeEmpty();
+    }
+
+    private static ServedModel WorkInHandUnder(ServedModels served, string token)
+    {
+        ServedModel? inHand = null;
+        MyceliumModelToken.ActingForAsync(token, () =>
+        {
+            inHand = served.OfTheWorkInHand();
+            return Task.CompletedTask;
+        }).GetAwaiter().GetResult();
+        return inHand!;
+    }
 }
