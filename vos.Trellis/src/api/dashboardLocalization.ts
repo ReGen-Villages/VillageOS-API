@@ -28,6 +28,7 @@ import type {
   ListDetailWidget,
   ColumnsWidget,
   MonthStripWidget,
+  OverlayMapWidget,
   RangeBarWidget,
   RelationSpecification,
   SmallMultiplesWidget,
@@ -274,6 +275,17 @@ function localizeWidget(widget: Widget, tr: SpecificationTranslator): Widget {
       };
       return w;
     }
+    case 'overlayMap': {
+      const w: OverlayMapWidget = {
+        ...widget,
+        title: tr(widget.title),
+        hint: tr(widget.hint),
+        classTint: widget.classTint
+          ? { ...widget.classTint, classes: widget.classTint.classes.map((entry) => ({ ...entry, label: tr(entry.label) })) }
+          : undefined,
+      };
+      return w;
+    }
     case 'columns': {
       const w: ColumnsWidget = {
         ...widget,
@@ -363,15 +375,21 @@ function localizeSection(section: DashboardSection, tr: SpecificationTranslator)
     title: tr(section.title),
     hint: tr(section.hint),
     widgets: section.widgets.map((widget) => localizeWords(localizeWidget(widget, tr), tr)),
+    ...(section.backdrop ? { backdrop: localizeWidget(section.backdrop, tr) as OverlayMapWidget } : {}),
   };
 }
 
 function localizeWords(widget: Widget, tr: SpecificationTranslator): Widget {
-  if (widget.figures === undefined && widget.says === undefined) return widget;
+  if (widget.figures === undefined && widget.says === undefined && widget.overlayTag === undefined) return widget;
   return {
     ...widget,
     figures: widget.figures?.map((figure) => ({ ...figure, unit: tr(figure.unit) })),
     says: widget.says?.map((sentence) => ({ ...sentence, reads: tr(sentence.reads), whenEmpty: tr(sentence.whenEmpty) })),
+    overlayTag: widget.overlayTag?.map((sentence) => ({
+      ...sentence,
+      wordingKey: tr(sentence.wordingKey),
+      figures: sentence.figures.map((figure) => ({ ...figure, unit: tr(figure.unit) })),
+    })),
   };
 }
 
