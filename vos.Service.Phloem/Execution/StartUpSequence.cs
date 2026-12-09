@@ -1,6 +1,7 @@
 using System.Net;
 using vos.Service.Phloem.Services;
 using vos.Service.Shared;
+using vos.Service.Shared.Hosting;
 
 namespace vos.Service.Phloem.Execution;
 
@@ -13,13 +14,26 @@ public sealed class StartUpSequence(
 
     public Task RunAsync(CancellationToken stopping) => RecoverAsync(beginnings, registers: true, stopping);
 
-    public void RecoverEachModelHandedOver(ModelTokens tokens, ServedModels served, CancellationToken stopping) =>
+    public void ServeEachModelHandedOver(ModelTokens tokens, ServedModels served, CancellationToken stopping) =>
         tokens.ModelHeld += handedOver =>
         {
-            var itsBeginnings = served.HandedOver(handedOver.ModelId);
+            var model = served.HandedOver(handedOver.ModelId);
+            var itsBeginnings = model.Beginnings;
+            FollowTheClockOf(model, served, stopping);
             _ = Task.Run(() => MyceliumModelToken.ActingForAsync(handedOver.Token,
                 () => RecoverAsync(itsBeginnings, registers: false, stopping)));
         };
+
+    private void FollowTheClockOf(ServedModel model, ServedModels served, CancellationToken stopping)
+    {
+        if (model.Clock is not { } clock || model.ClockFollower is not null) return;
+
+        var follower = new ModelClockFollower(clock, gateway.ListenForModelClockAsync, logger, "Phloem",
+            ServiceHost.ModelClockReconnectDelay, () => served.HeldTokenOf(model));
+        model.ClockFollower = follower;
+        _ = follower.StartAsync(stopping);
+        stopping.Register(() => _ = follower.StopAsync(CancellationToken.None));
+    }
 
     // The listing comes before the registration, so no run this orchestrator begins is in it; the recovery still waits
     // for the registration so it writes to a broker that is ready, and a refusal for good is logged by the gateway.

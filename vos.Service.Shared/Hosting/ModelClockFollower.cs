@@ -9,9 +9,10 @@ namespace vos.Service.Shared.Hosting;
 // stream, and between changes the clock needs nothing, since it maps elapsed real time through the
 // rate it was given. Each time the stream is opened the clock is read once, so a change made while
 // the stream was down is taken on reconnect.
-internal sealed class ModelClockFollower : BackgroundService
+public sealed class ModelClockFollower : BackgroundService
 {
     private readonly ModelClock _clock;
+    private readonly Func<string?>? _tokenOfEachConnection;
     private readonly Func<CancellationToken, IAsyncEnumerable<ModelTimeReading>> _listen;
     private readonly ILogger _logger;
     private readonly string _serviceName;
@@ -34,6 +35,7 @@ internal sealed class ModelClockFollower : BackgroundService
         _logger = logger;
         _serviceName = serviceName;
         _reconnectDelay = reconnectDelay;
+        _tokenOfEachConnection = tokenOfEachConnection;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -52,8 +54,14 @@ internal sealed class ModelClockFollower : BackgroundService
         }
     }
 
+    // Asked at each connection, so a token renewed since the last one is the one presented.
+    internal Task ListenOnceAsync(CancellationToken cancellationToken) =>
+        _tokenOfEachConnection?.Invoke() is { } token
+            ? MyceliumModelToken.ActingForAsync(token, () => ListenAsync(cancellationToken))
+            : ListenAsync(cancellationToken);
+
     // A connection that yields nothing is a broker that could not be reached.
-    internal async Task ListenOnceAsync(CancellationToken cancellationToken)
+    private async Task ListenAsync(CancellationToken cancellationToken)
     {
         var heard = false;
         await foreach (var reading in _listen(cancellationToken).WithCancellation(cancellationToken))

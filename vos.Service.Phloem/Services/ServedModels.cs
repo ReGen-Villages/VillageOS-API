@@ -12,18 +12,19 @@ public sealed class ServedModels(ModelTokens tokens, Guid launchModelId = defaul
 
     public ServedModel OfTheWorkInHand() => Of(ModelScopedBearer.Read(MyceliumModelToken.Current)?.ModelId ?? launchModelId);
 
-    public ModelClock ClockOfTheWorkInHand(ModelClock launchClock) => new();
+    public ModelClock ClockOfTheWorkInHand(ModelClock launchClock) => OfTheWorkInHand().Clock ?? launchClock;
 
-    public BeginningGate HandedOver(Guid modelId)
+    public ServedModel HandedOver(Guid modelId)
     {
-        var beginnings = new BeginningGate();
-        Of(modelId).Beginnings = beginnings;
-        return beginnings;
+        var model = Of(modelId);
+        model.Beginnings = new BeginningGate();
+        return model;
     }
 
     private ServedModel Of(Guid modelId) =>
-        _byModel.GetOrAdd(modelId, model => new ServedModel(model,
-            model == launchModelId ? launchBeginnings ?? BeginningGate.Open() : BeginningGate.Open()));
+        _byModel.GetOrAdd(modelId, model => model == launchModelId
+            ? new ServedModel(model, launchBeginnings ?? BeginningGate.Open(), clock: null)
+            : new ServedModel(model, BeginningGate.Open(), new ModelClock()));
 
     public IEnumerable<ServedModel> All => _byModel.Values;
 

@@ -72,7 +72,7 @@ try
         app.Services.GetRequiredService<BeginningGate>(),
         app.Services.GetRequiredService<ILogger<StartUpSequence>>(),
         servicePort);
-    startUp.RecoverEachModelHandedOver(
+    startUp.ServeEachModelHandedOver(
         app.Services.GetRequiredService<ModelTokens>(), app.Services.GetRequiredService<ServedModels>(), app.Lifetime.ApplicationStopping);
     app.Lifetime.ApplicationStarted.Register(() => _ = Task.Run(() => startUp.RunAsync(app.Lifetime.ApplicationStopping)));
 

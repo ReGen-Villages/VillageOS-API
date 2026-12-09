@@ -243,7 +243,7 @@ public class RecoveryFromAListTests
         await gateway.CreateRunAsync(queued, pipelineId, CancellationToken.None, queueNumber: 1);
         var handedOver = TestTokens.For(Guid.NewGuid());
         var restart = new OrchestratorStartingAgain(gateway);
-        restart.Sequence.RecoverEachModelHandedOver(restart.Tokens, restart.Served, CancellationToken.None);
+        restart.Sequence.ServeEachModelHandedOver(restart.Tokens, restart.Served, CancellationToken.None);
 
         restart.Tokens.Hold(ModelScopedBearer.Read(handedOver)!);
 
@@ -265,7 +265,7 @@ public class RecoveryFromAListTests
             request.RequestUri!.AbsolutePath == "/api/time" && request.Headers.Authorization?.Parameter == handedOver
                 ? new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { now = itsTime, rate = 1 }) }
                 : null);
-        restart.Sequence.RecoverEachModelHandedOver(restart.Tokens, restart.Served, CancellationToken.None);
+        restart.Sequence.ServeEachModelHandedOver(restart.Tokens, restart.Served, CancellationToken.None);
 
         restart.Tokens.Hold(ModelScopedBearer.Read(handedOver)!);
 
@@ -294,7 +294,7 @@ public class RecoveryFromAListTests
         var handedOver = TestTokens.For(Guid.NewGuid());
         var restart = new OrchestratorStartingAgain(gateway);
         restart.Beginnings.LetRunsBegin();
-        restart.Sequence.RecoverEachModelHandedOver(restart.Tokens, restart.Served, CancellationToken.None);
+        restart.Sequence.ServeEachModelHandedOver(restart.Tokens, restart.Served, CancellationToken.None);
         restart.Tokens.Hold(ModelScopedBearer.Read(handedOver)!);
         await Settle.ForAsync(gateway.Listed, "the handed-over model's recovery reads what that model holds");
 
