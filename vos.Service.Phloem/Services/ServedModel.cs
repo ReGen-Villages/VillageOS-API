@@ -9,7 +9,12 @@ namespace vos.Service.Phloem.Services;
 // Models share Thing identifiers, so what is read from one model is kept apart from every other model's.
 public sealed class ServedModel(Guid modelId, BeginningGate beginnings, ModelClock? clock)
 {
+    private readonly CancellationTokenSource _ending = new();
+
     internal Guid ModelId { get; } = modelId;
+
+    internal CancellationToken Ending => _ending.Token;
+    internal bool HasEnded => _ending.IsCancellationRequested;
 
     internal BeginningGate Beginnings { get; set; } = beginnings;
 
@@ -28,4 +33,11 @@ public sealed class ServedModel(Guid modelId, BeginningGate beginnings, ModelClo
     internal (DateTimeOffset Model, DateTimeOffset Real)? LastCadenceLook { get; set; }
 
     internal WaitDeadlines Deadlines { get; } = new();
+
+    internal async Task EndAsync()
+    {
+        var stoppingTheClock = ClockFollower?.StopAsync(CancellationToken.None) ?? Task.CompletedTask;
+        await _ending.CancelAsync();
+        await stoppingTheClock;
+    }
 }

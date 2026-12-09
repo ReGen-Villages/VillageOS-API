@@ -70,8 +70,9 @@ public sealed class ModelTokens
                 return false;
 
             _dropped[presented.ModelId] = true;
-            return true;
         }
+        ModelDropped?.Invoke(presented.ModelId);
+        return true;
     }
 
     private void ReplaceTheLaunchTokenWhenForTheLaunchModel(ModelScopedBearer bearer)
