@@ -1,3 +1,4 @@
+using System.Text.Json;
 using vos.Service.Shared;
 using vos.Service.Shared.Roles;
 using vos.Service.Shared.Subscriptions;
@@ -9,6 +10,7 @@ public static class HazardRelatedModel
 {
     public const string SourceRole = "hazardAssessmentDataSource";
     public const string ContactRole = "hazardAssessmentContact";
+    public const string TextType = "vos.String";
 
     public static readonly Guid Is = Guid.NewGuid();
     public static readonly Guid Binds = Guid.NewGuid();
@@ -23,6 +25,14 @@ public static class HazardRelatedModel
         new(id, name, false,
             new Dictionary<string, SnapshotProperty>(), new Dictionary<string, InheritedPropertySet>(), [], []);
 
+    private static SnapshotThing KindDeclaring(Guid id, string name, params string[] textValues) =>
+        Thing(id, name) with
+        {
+            Properties = textValues.ToDictionary(
+                value => value,
+                _ => new SnapshotProperty(JsonSerializer.SerializeToElement<string?>(null), TextType, null)),
+        };
+
     public static SnapshotRelationship Edge(Guid subject, Guid predicate, Guid target) =>
         new(Guid.NewGuid(), null, subject, predicate, target,
             new Dictionary<string, SnapshotProperty>(), new Dictionary<string, InheritedPropertySet>(), []);
@@ -33,7 +43,9 @@ public static class HazardRelatedModel
                 Thing(Is, PlatformPredicates.Is), Thing(Binds, RoleBindings.BindsPredicateName),
                 Thing(GradedFrom, "gradedFrom"), Thing(ContactedThrough, "contactedThrough"),
                 Thing(RoleIdentity.Of(SourceRole), SourceRole), Thing(RoleIdentity.Of(ContactRole), ContactRole),
-                Thing(AssessmentKind, "HazardAssessment"), Thing(SourceKind, "HazardDataSource"), Thing(ContactKind, "HazardContact"),
+                Thing(AssessmentKind, "HazardAssessment"),
+                KindDeclaring(SourceKind, "HazardDataSource", "ownerOrganisation", "detailAddress"),
+                KindDeclaring(ContactKind, "HazardContact", "webAddress", "phoneNumber", "emailAddress"),
                 Thing(Assessment, "Flood at the site"),
             ],
             [

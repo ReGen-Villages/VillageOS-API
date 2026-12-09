@@ -49,15 +49,14 @@ public class RelatedThingsIngestTests
     private JsonElement RelatedFragment() =>
         JsonSerializer.SerializeToElement(_fragments.Should().ContainSingle().Subject);
 
-    private static IEnumerable<JsonElement> Each(JsonElement fragment, string name) =>
-        fragment.EnumerateObject()
-            .Single(member => string.Equals(member.Name, name, StringComparison.OrdinalIgnoreCase))
-            .Value.EnumerateArray();
-
-    private static string Text(JsonElement element, string name) =>
+    private static JsonElement Member(JsonElement element, string name) =>
         element.EnumerateObject()
             .Single(member => string.Equals(member.Name, name, StringComparison.OrdinalIgnoreCase))
-            .Value.ToString();
+            .Value;
+
+    private static IEnumerable<JsonElement> Each(JsonElement fragment, string name) => Member(fragment, name).EnumerateArray();
+
+    private static string Text(JsonElement element, string name) => Member(element, name).ToString();
 
     private static IEnumerable<(Guid Subject, Guid Predicate, Guid Target)> Relationships(JsonElement fragment) =>
         Each(fragment, "Relationships").Select(relationship => (
@@ -92,6 +91,29 @@ public class RelatedThingsIngestTests
 
         var contact = Each(RelatedFragment(), "Things").Single(thing => Guid.Parse(Text(thing, "Id")) == ContactThing);
         Text(contact, "Properties").Should().Contain("phoneNumber").And.Contain("024177000");
+    }
+
+    [Fact]
+    public async Task Each_related_value_carries_the_type_its_kind_declares()
+    {
+        await Ingest(BothRelated);
+
+        var source = Each(RelatedFragment(), "Things").Single(thing => Guid.Parse(Text(thing, "Id")) == SourceThing);
+        Text(Member(Member(source, "Properties"), "ownerOrganisation"), "typeInfo").Should().Be(TextType);
+    }
+
+    [Fact]
+    public async Task A_value_the_kind_does_not_declare_is_left_out_and_named_and_the_rest_is_written()
+    {
+        const string sourceWithUndeclared =
+            "{\"role\":\"hazardAssessmentDataSource\",\"key\":\"SS-GLOBAL-MUIS\",\"name\":\"SS-GLOBAL-MUIS\",\"properties\":{\"ownerOrganisation\":\"Muis-et-al\",\"licence\":\"open\"}}";
+
+        var result = await Ingest($"{{{Grading},\"related\":[{sourceWithUndeclared}]}}");
+
+        result.Success.Should().BeTrue($"{result.Error} {result.Detail}");
+        result.LeftOut.Should().ContainSingle().Which.Should().Contain(SourceRole).And.Contain("licence");
+        var source = Each(RelatedFragment(), "Things").Single();
+        Text(source, "Properties").Should().Contain("ownerOrganisation").And.NotContain("licence");
     }
 
     [Fact]
