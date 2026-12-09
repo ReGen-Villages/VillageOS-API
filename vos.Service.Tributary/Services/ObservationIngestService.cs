@@ -209,6 +209,7 @@ public class ObservationIngestService
 
         var related = readings.SelectMany(reading => reading.Related).ToList();
         SnapshotDocument? model = null;
+        SnapshotDocument? held = null;
         var plan = new RelatedPlan([], [], []);
         if (related.Count > 0)
         {
@@ -216,14 +217,15 @@ public class ObservationIngestService
             try
             {
                 model = (await _subscriptionClient.ReadSnapshotAsync(RelatedThings.SelectorFor(subjectId, roles), cancellationToken)).Snapshot;
+                plan = RelatedThings.Plan(related, RelatedThings.Resolve(model, subjectId, roles));
+                if (plan.Writes.Count > 0)
+                    held = (await _subscriptionClient.ReadSnapshotAsync(RelatedThings.HeldSelectorFor(plan.Writes), cancellationToken)).Snapshot;
             }
             catch (HttpRequestException exception) when (exception.StatusCode == HttpStatusCode.ServiceUnavailable)
             {
-                return new ObservationIngestResult(false, 0, 0, "The broker could not read the kinds of the related Things now.",
+                return new ObservationIngestResult(false, 0, 0, "The broker could not read the related Things now.",
                     exception.Message, CanBeTriedAgain: true);
             }
-
-            plan = RelatedThings.Plan(related, RelatedThings.Resolve(model, subjectId, roles));
         }
 
         if (await provenance.EnsureObservedAsync(subjectId, cancellationToken) is { } failure)
@@ -246,7 +248,7 @@ public class ObservationIngestService
             if (await provenance.PredicateAsync(cancellationToken) is not { } observedPredicateId)
                 return new ObservationIngestResult(false, 1, samples.Count, ProvenanceWriter.PredicateRefused, null);
 
-            var fragment = RelatedThings.Fragment(model!, subjectId, endpointThingId, observedPredicateId, plan.Writes);
+            var fragment = RelatedThings.Fragment(model!, held!, subjectId, endpointThingId, observedPredicateId, plan.Writes);
             if (!await _myceliumClient.ApplyFragmentAsync(fragment.Fragment, cancellationToken))
                 return new ObservationIngestResult(false, 1, samples.Count, "The broker refused the related Things.", null);
             valuesLeftOut = fragment.LeftOut;

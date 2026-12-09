@@ -1,3 +1,4 @@
+using System.Text.Json;
 using vos.Service.Shared;
 using vos.Service.Shared.Roles;
 using vos.Service.Shared.Subscriptions;
@@ -92,11 +93,17 @@ public static class RelatedThings
         return new RelatedPlan(writes, leftOut, []);
     }
 
+    public static SubscriptionSelector HeldSelectorFor(IEnumerable<RelatedWrite> writes) =>
+        new() { Ids = [.. writes.Select(write => write.Id)] };
+
     // Each value carries the type its kind declares for its name, because the broker stores no value without one.
+    // A value the Thing already holds is not sent, because the broker keeps a second history entry for a repeated full-history value.
     public static RelatedFragment Fragment(
-        SnapshotDocument snapshot, Guid subjectId, Guid endpointId, Guid observedPredicateId, IReadOnlyList<RelatedWrite> writes)
+        SnapshotDocument snapshot, SnapshotDocument held, Guid subjectId, Guid endpointId, Guid observedPredicateId,
+        IReadOnlyList<RelatedWrite> writes)
     {
         var thingsById = snapshot.Things.ToDictionary(thing => thing.Id);
+        var heldById = held.Things.ToDictionary(thing => thing.Id);
         var isPredicateId = snapshot.Relationships
             .Where(edge => edge.SubjectId == subjectId)
             .Select(edge => thingsById.GetValueOrDefault(edge.PredicateId))
@@ -109,9 +116,13 @@ public static class RelatedThings
         foreach (var write in writes)
         {
             var kind = thingsById.GetValueOrDefault(write.KindId);
+            var heldThing = heldById.GetValueOrDefault(write.Id);
             var values = new Dictionary<string, object>(StringComparer.Ordinal);
             foreach (var (name, value) in write.Properties)
             {
+                if (heldThing?.StatedValue(name) is { } stated
+                    && JsonElement.DeepEquals(stated.Value, JsonSerializer.SerializeToElement(value)))
+                    continue;
                 if (kind?.Properties.GetValueOrDefault(name)?.TypeInfo is { } type)
                     values[name] = new { typeInfo = type, value };
                 else
