@@ -125,6 +125,40 @@ public class BlockResultsTests
     }
 
     [Theory]
+    [InlineData("[]")]
+    [InlineData("5")]
+    [InlineData("\"ok\"")]
+    public async Task An_answer_that_is_not_an_object_fails_the_block_and_the_run_goes_on(string answer)
+    {
+        var drawn = TestGraphs.ResultPathsPipeline();
+        var (gateway, executor) = Arrange(drawn, (subdomain, _) => subdomain == "check"
+            ? Answer(answer)
+            : Answer("""{"result":"success","outputs":{"out":"done"}}"""));
+
+        var run = await executor.RunAsync(drawn.PipelineId, Readings("north"), CancellationToken.None);
+
+        run.Nodes.Single(n => n.NodeId == drawn.Check.Id).Error.Should().Be(
+            "'Check reading' answered no result: an answer says \"result\": \"success\" or \"fail\".");
+        InputsSentTo(gateway, "tell").Should().ContainSingle("a block answering no result fails, and its fail wire carries");
+        StatusOf(run, drawn.End).Should().Be(RunStatus.Succeeded);
+    }
+
+    [Fact]
+    public async Task A_fail_answer_asking_a_wait_too_long_to_hold_fails_the_block_with_its_error_and_the_run_goes_on()
+    {
+        var drawn = TestGraphs.ResultPathsPipeline();
+        var (gateway, executor) = Arrange(drawn, (subdomain, _) => subdomain == "check"
+            ? Answer("""{"result":"fail","error":"the sensor is away","retry":{"afterSeconds":1e300}}""")
+            : Answer("""{"result":"success","outputs":{"out":"done"}}"""));
+
+        var run = await executor.RunAsync(drawn.PipelineId, Readings("north"), CancellationToken.None);
+
+        run.Nodes.Single(n => n.NodeId == drawn.Check.Id).Error.Should().Be("the sensor is away");
+        InputsSentTo(gateway, "tell").Should().ContainSingle("a block answering fail fails, and its fail wire carries");
+        StatusOf(run, drawn.End).Should().Be(RunStatus.Succeeded);
+    }
+
+    [Theory]
     [InlineData("continue", new[] { "north", "south" }, new[] { "east is dry" }, RunStatus.Partial)]
     [InlineData("fail", new string[0], new[] { "east is dry" }, RunStatus.Failed)]
     public async Task Each_item_of_a_node_that_runs_once_per_item_takes_the_path_its_own_answer_chose(

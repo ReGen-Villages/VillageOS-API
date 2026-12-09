@@ -722,7 +722,7 @@ public class PipelineModelTests
     {
         var policy = new RetryPolicy(Attempts: 3, PauseMinutes: 2, PauseGrowth: 1, PauseSpread: 0, TryingMinutes: 60);
 
-        policy.PauseBefore(2, spreadDraw: 0, TimeSpan.FromSeconds(askedSeconds), clockRate)
+        policy.PauseBefore(2, spreadDraw: 0, askedSeconds, clockRate, timeLeft: TimeSpan.FromHours(1))
             .Should().Be(TimeSpan.FromMinutes(expectedModelMinutes));
     }
 
@@ -731,7 +731,28 @@ public class PipelineModelTests
     {
         var policy = new RetryPolicy(Attempts: 3, PauseMinutes: 2, PauseGrowth: 3, PauseSpread: 0, TryingMinutes: 60);
 
-        policy.PauseBefore(3, spreadDraw: 0, asked: null, clockRate: 10).Should().Be(TimeSpan.FromMinutes(6));
+        policy.PauseBefore(3, spreadDraw: 0, askedSeconds: null, clockRate: 10, timeLeft: TimeSpan.FromHours(1)).Should().Be(TimeSpan.FromMinutes(6));
+    }
+
+    [Theory]
+    [InlineData(null, 1.0, 1.0)]
+    [InlineData(120.0, 6000.0, 60.0)]
+    [InlineData(1e300, 6000.0, 60.0)]
+    [InlineData(1e308, 6000.0, 60.0)]
+    [InlineData(30.0, 1.0, -1.0)]
+    public void A_pause_that_would_end_past_the_time_left_for_trying_is_none(double? askedSeconds, double clockRate, double minutesLeft)
+    {
+        var policy = new RetryPolicy(Attempts: 3, PauseMinutes: 2, PauseGrowth: 1, PauseSpread: 0, TryingMinutes: 60);
+
+        policy.PauseBefore(2, spreadDraw: 0, askedSeconds, clockRate, TimeSpan.FromMinutes(minutesLeft)).Should().BeNull();
+    }
+
+    [Fact]
+    public void A_pause_ending_exactly_as_the_time_for_trying_runs_out_is_taken()
+    {
+        var policy = new RetryPolicy(Attempts: 3, PauseMinutes: 2, PauseGrowth: 1, PauseSpread: 0, TryingMinutes: 60);
+
+        policy.PauseBefore(2, spreadDraw: 0, askedSeconds: 300, clockRate: 1, timeLeft: TimeSpan.FromMinutes(5)).Should().Be(TimeSpan.FromMinutes(5));
     }
 
     [Theory]
