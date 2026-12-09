@@ -34,7 +34,7 @@ builder.Host.UseSerilog();
 builder.WebHost.UseUrls($"http://localhost:{servicePort}");
 builder.Services.AddHttpClient();
 
-var authEnabled = builder.AddMyceliumTokenAuthWhenKeyed(verificationKey, launchSettings.Issuer, launchSettings.Audience);
+builder.AddMyceliumSignIn(verificationKey, launchSettings.Issuer, launchSettings.Audience);
 
 var requestCount = 0;
 
@@ -58,12 +58,9 @@ var passedOnRequestLimit = new PassedOnRequestLimit(launchSettings.PassedOnReque
 
 var app = builder.Build();
 
-if (authEnabled)
-{
-    app.UseAuthentication();
-    app.UseAuthorization();
-    app.UseMyceliumModelToken();
-}
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseMyceliumModelToken();
 
 app.Lifetime.ApplicationStopping.Register(() =>
     Log.Information("Shutting down Echo endpoint service — processed {Count} request(s)", requestCount));
@@ -98,11 +95,11 @@ var handleEndpoint = app.MapPost("/handle", async (HttpContext ctx, EchoNode nod
         echo = request.Json
     });
 });
-if (authEnabled) handleEndpoint.RequireAuthorization();
+handleEndpoint.RequireAuthorization();
 
 // Advertise the step's ports so Phloem and the Trellis palette can check that a wire joins matching types.
 var manifestEndpoint = app.MapGet("/manifest", (EchoNode node) => Results.Ok(node.Ports));
-if (authEnabled) manifestEndpoint.RequireAuthorization();
+manifestEndpoint.RequireAuthorization();
 
 app.MapGet("/health", () => new
 {
@@ -124,7 +121,7 @@ app.MapGet("/stats", (EndpointServiceMyceliumClient myceliumClient) => new
 // Write-kinds demo — POST { "thingId": "..." } (see WriteKindsDemo for prerequisites).
 var writeKindsEndpoint = app.MapPost("/demo/write-kinds", (WriteKindsDemoRequest req, EndpointServiceMyceliumClient myceliumClient) =>
     DemoAnswer.OfAsync(() => new WriteKindsDemo(myceliumClient).RunAsync(req.ThingId, DateTime.UtcNow)));
-if (authEnabled) writeKindsEndpoint.RequireAuthorization();
+writeKindsEndpoint.RequireAuthorization();
 
 // Selector demo — POST optional { "type": "...", "predicate": "..." }; a refused slice is answered as the platform gave it.
 var selectorEndpoint = app.MapPost("/demo/subscribe",
@@ -134,7 +131,7 @@ var selectorEndpoint = app.MapPost("/demo/subscribe",
         httpFactory, loggerFactory.CreateLogger("SelectorDemo"), myceliumUrl, launchToken, apiKey: apiKey);
     return await DemoAnswer.OfAsync(() => new SelectorDemo(subscriptions).RunAsync(SelectorDemo.SelectorFor(req)));
 });
-if (authEnabled) selectorEndpoint.RequireAuthorization();
+selectorEndpoint.RequireAuthorization();
 
 var shutdownEndpoint = app.MapPost("/shutdown", (IHostApplicationLifetime lifetime) =>
 {
@@ -146,7 +143,7 @@ var shutdownEndpoint = app.MapPost("/shutdown", (IHostApplicationLifetime lifeti
 
     return new { message = "Shutting down Echo endpoint service" };
 });
-if (authEnabled) shutdownEndpoint.RequireAuthorization();
+shutdownEndpoint.RequireAuthorization();
 
 app.Run();
 

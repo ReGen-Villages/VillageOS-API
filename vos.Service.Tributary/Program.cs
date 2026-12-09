@@ -48,7 +48,7 @@ try
     builder.WebHost.UseUrls($"http://localhost:{servicePort}");
     builder.Services.AddHttpClient();
 
-    var authEnabled = builder.AddMyceliumTokenAuthWhenKeyed(verificationKey, launchSettings.Issuer, launchSettings.Audience);
+    builder.AddMyceliumSignIn(verificationKey, launchSettings.Issuer, launchSettings.Audience);
 
     builder.Services.AddSingleton(sp =>
         new MyceliumClient(
@@ -101,12 +101,9 @@ try
 
     app.Services.GetRequiredService<PassedOnRequestLimitWarnings>().WarnWhenTooShortToAnswerFirst();
 
-    if (authEnabled)
-    {
-        app.UseAuthentication();
-        app.UseAuthorization();
-        app.UseMyceliumModelToken();
-    }
+    app.UseAuthentication();
+    app.UseAuthorization();
+    app.UseMyceliumModelToken();
 
     // The body is read here rather than bound, because a step request and a direct request share the route.
     var handleEndpoint = app.MapPost("/handle", async (
@@ -131,13 +128,13 @@ try
             httpContext.Response.Headers.RetryAfter = providersWait.ToString();
         return ToHttpResult(result);
     });
-    if (authEnabled) handleEndpoint.RequireAuthorization();
+    handleEndpoint.RequireAuthorization();
 
     var manifestEndpoint = app.MapGet("/manifest", () => Results.Ok(TributaryStep.FetchPorts));
-    if (authEnabled) manifestEndpoint.RequireAuthorization();
+    manifestEndpoint.RequireAuthorization();
     var stepManifestEndpoint = app.MapGet("/manifest/{step}", (string step) =>
         TributaryStep.ManifestOf(step) is { } manifest ? Results.Ok(manifest) : Results.NotFound());
-    if (authEnabled) stepManifestEndpoint.RequireAuthorization();
+    stepManifestEndpoint.RequireAuthorization();
 
     app.MapGet("/health", () => Results.Ok(new { status = "Healthy", service = "Tributary" }));
 
@@ -151,7 +148,7 @@ try
 
         return Results.Ok(new { message = "Shutting down Tributary" });
     });
-    if (authEnabled) shutdownEndpoint.RequireAuthorization();
+    shutdownEndpoint.RequireAuthorization();
 
     app.Run();
 }

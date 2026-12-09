@@ -14,8 +14,7 @@ public static class EndpointMapper
         this WebApplication app,
         ResourceDirection direction,
         Func<int> getRequestCount,
-        Action incrementRequestCount,
-        bool authEnabled = false)
+        Action incrementRequestCount)
     {
         var mode = direction.LaunchArgument;
 
@@ -60,7 +59,7 @@ public static class EndpointMapper
             }
         });
         handleEndpoint.RequireContract<HandleRequest>();
-        if (authEnabled) handleEndpoint.RequireAuthorization();
+        handleEndpoint.RequireAuthorization();
 
         app.MapGet("/simulations", (Services.Metabolism engine) =>
         {
@@ -123,7 +122,7 @@ public static class EndpointMapper
 
             return new { message = $"Shutting down '{mode}' Metabolism, stopping all simulations" };
         });
-        if (authEnabled) shutdownEndpoint.RequireAuthorization();
+        shutdownEndpoint.RequireAuthorization();
 
         return app;
     }

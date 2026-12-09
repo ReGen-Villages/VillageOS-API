@@ -38,7 +38,7 @@ try
     builder.WebHost.UseUrls($"http://localhost:{servicePort}");
     builder.Services.AddHttpClient();
 
-    var authEnabled = builder.AddMyceliumTokenAuthWhenKeyed(verificationKey, launchSettings.Issuer, launchSettings.Audience);
+    builder.AddMyceliumSignIn(verificationKey, launchSettings.Issuer, launchSettings.Audience);
 
     builder.Services.AddSingleton(sp =>
         new MyceliumClient(
@@ -58,25 +58,20 @@ try
 
     var app = builder.Build();
 
-    if (authEnabled)
-    {
-        app.UseAuthentication();
-        app.UseAuthorization();
-        app.UseMyceliumModelToken();
-    }
+    app.UseAuthentication();
+    app.UseAuthorization();
+    app.UseMyceliumModelToken();
 
     var register = async (RegisterEndpointRequest request, MyceliumClient myceliumClient, EndpointTemplateReader templates) =>
         await HandleRegisterEndpointRequestAsync(request, myceliumClient, templates);
 
-    var handleEndpoint = app.MapPost("/handle", register);
-    if (authEnabled) handleEndpoint.RequireAuthorization();
+    app.MapPost("/handle", register).RequireAuthorization();
 
-    var registerEndpoint = app.MapPost("/register", register);
-    if (authEnabled) registerEndpoint.RequireAuthorization();
+    app.MapPost("/register", register).RequireAuthorization();
 
     app.MapGet("/health", () => Results.Ok(new { status = "Healthy", service = "Delta" }));
 
-    var shutdownEndpoint = app.MapPost("/shutdown", (IHostApplicationLifetime lifetime) =>
+    app.MapPost("/shutdown", (IHostApplicationLifetime lifetime) =>
     {
         _ = Task.Run(async () =>
         {
@@ -85,8 +80,7 @@ try
         });
 
         return Results.Ok(new { message = "Shutting down Delta" });
-    });
-    if (authEnabled) shutdownEndpoint.RequireAuthorization();
+    }).RequireAuthorization();
 
     app.Run();
 }

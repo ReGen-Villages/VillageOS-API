@@ -44,7 +44,7 @@ public static class DagNodeHost
             builder.WebHost.UseUrls($"http://localhost:{launchSettings.Port}");
             builder.Services.AddHttpClient();
 
-            var authEnabled = builder.AddMyceliumTokenAuthWhenKeyed(
+            builder.AddMyceliumSignIn(
                 launchSettings.VerificationKey, launchSettings.Issuer, launchSettings.Audience);
 
             builder.Services.AddSingleton(provider => new EndpointServiceMyceliumClient(
@@ -61,12 +61,9 @@ public static class DagNodeHost
 
             var app = builder.Build();
 
-            if (authEnabled)
-            {
-                app.UseAuthentication();
-                app.UseAuthorization();
-                app.UseMyceliumModelToken();
-            }
+            app.UseAuthentication();
+            app.UseAuthorization();
+            app.UseMyceliumModelToken();
 
             var handle = app.MapPost("/handle", async (HttpContext context, TNode node) =>
             {
@@ -77,15 +74,15 @@ public static class DagNodeHost
                     ? Results.Ok(await node.HandleNodeAsync(request.Json, deadline, context.RequestAborted))
                     : Results.BadRequest(new { error = HandleRequestRouter.DescribeExpectedNodeEnvelope(serviceName) });
             });
-            if (authEnabled) handle.RequireAuthorization();
+            handle.RequireAuthorization();
 
             var manifest = app.MapGet("/manifest", (TNode node) => Results.Ok(node.Ports));
-            if (authEnabled) manifest.RequireAuthorization();
+            manifest.RequireAuthorization();
 
             app.MapHealthAndStats(serviceName, myceliumUrl);
 
             var shutdown = app.MapShutdown(serviceName);
-            if (authEnabled) shutdown.RequireAuthorization();
+            shutdown.RequireAuthorization();
 
             app.Run();
         }

@@ -29,7 +29,7 @@ try
         o.MultipartBodyLengthLimit = XylemLaunchSettings.MaxUploadBytes);
     builder.Services.AddHttpClient();
 
-    var authEnabled = builder.AddMyceliumTokenAuthWhenKeyed(
+    builder.AddMyceliumSignIn(
         launchSettings.Service.VerificationKey, launchSettings.Service.Issuer, launchSettings.Service.Audience);
 
     // One credential for the whole service: the ingest tool and the model clear present the same thing,
@@ -51,11 +51,8 @@ try
 
     var app = builder.Build();
 
-    if (authEnabled)
-    {
-        app.UseAuthentication();
-        app.UseAuthorization();
-    }
+    app.UseAuthentication();
+    app.UseAuthorization();
 
     // Accept an uploaded .ifc (multipart: file, name, mode=merge|new-model), run ModelIngest, apply the
     // graph to the model, and return the counts. Antiforgery is disabled — this is a token-authed
@@ -107,14 +104,14 @@ try
             stream, name, mode, XylemLaunchSettings.MaxUploadBytes, callerLeftOrServiceStopping.Token);
         return result.Success ? Results.Ok(result) : Results.BadRequest(result);
     }).DisableAntiforgery();
-    if (authEnabled) ingest.RequireAuthorization();
+    ingest.RequireAuthorization();
 
     var jobStatus = app.MapGet("/ingest/jobs/{id}", (string id, IngestJobStore jobs) =>
     {
         var job = jobs.Get(id);
         return job is null ? Results.NotFound(new { error = "Unknown ingest job." }) : Results.Ok(job);
     });
-    if (authEnabled) jobStatus.RequireAuthorization();
+    jobStatus.RequireAuthorization();
 
     app.MapGet("/health", () => new { status = "Healthy", service = "Xylem" });
     app.MapGet("/stats", () => new { service = "Xylem", version = "1.0.0", myceliumUrl = launchSettings.Service.MyceliumUrl });
@@ -124,7 +121,7 @@ try
         _ = Task.Run(async () => { await Task.Delay(300); lifetime.StopApplication(); });
         return new { message = "Shutting down Xylem service" };
     });
-    if (authEnabled) shutdown.RequireAuthorization();
+    shutdown.RequireAuthorization();
 
     app.Run();
 }
