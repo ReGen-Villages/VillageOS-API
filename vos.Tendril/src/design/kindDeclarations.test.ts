@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { buildModelIndex } from '../api/dashboardApi';
 import type { VosRelationship, VosThing } from '../types/vos';
 import { unwrapThing } from '../utils/propertyMapper';
-import { propertiesOf, statesOf } from './kindDeclarations';
+import { kindNamed, propertiesOf, statesOf } from './kindDeclarations';
 
 function thing(Id: string, Name: string, Properties: Record<string, unknown> = {}, IsArchetype = false): VosThing {
   return { Id, Name, Properties, IsArchetype };
@@ -34,6 +34,13 @@ function site() {
   );
 }
 
+function aRoleBeforeItsKind() {
+  return buildModelIndex(
+    [thing('binds', 'binds'), thing('spring-role', 'Spring'), thing('spring', 'Spring', { flow: 0 }, true), thing('s1', 'SPRING-1', { flow: 3 })],
+    [relationship('b1', 'spring-role', 'binds', 'spring')],
+  );
+}
+
 describe('the properties a kind declares', () => {
   it('offers a property declared two kinds up with the kind that declares it', () => {
     const offered = propertiesOf('Spring', site());
@@ -54,6 +61,20 @@ describe('the properties a kind declares', () => {
   it('offers nothing for a word that is not a kind', () => {
     expect(propertiesOf('SPRING-1', site())).toEqual([]);
     expect(propertiesOf('Nowhere', site())).toEqual([]);
+  });
+
+  it('offers the properties of a kind whose role of the same name comes first', () => {
+    expect(propertiesOf('Spring', aRoleBeforeItsKind()).map((p) => p.name)).toEqual(['flow']);
+  });
+});
+
+describe('a kind found by its name', () => {
+  it('finds a kind by its name where a role of the same name comes first', () => {
+    expect(kindNamed('Spring', aRoleBeforeItsKind())?.Id).toBe('spring');
+  });
+
+  it('finds no kind for a name only a role carries', () => {
+    expect(kindNamed('Spring', buildModelIndex([thing('spring-role', 'Spring')], []))).toBeUndefined();
   });
 });
 

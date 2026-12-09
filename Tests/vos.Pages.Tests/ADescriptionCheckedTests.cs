@@ -203,6 +203,19 @@ public class ADescriptionCheckedTests
     }
 
     [Fact]
+    public async Task A_kind_whose_role_of_the_same_name_comes_first_is_checked_as_that_kind()
+    {
+        using var reader = new PageReader();
+        var description = Described(
+            new { type = "table", title = "Every reservoir", visibleRows = 5, columns = new object[] { new { key = "name", label = "Reservoir" } }, rows = new { kind = "thingList", archetype = "Reservoir" } },
+            new { type = "kpi", title = "Usable", value = new { kind = "aggregate", archetype = "Reservoir", reduction = "sum", property = HandBuiltModel.UsableCapacity } });
+
+        var answer = await CheckedAsync(reader, description, new ReadsAnsweredFromMemory(WithARoleNamedReservoirFirst()));
+
+        Assert.Empty(Found(answer, "refusals"));
+    }
+
+    [Fact]
     public async Task A_name_is_written_in_the_sentence_as_it_was_sent()
     {
         using var reader = new PageReader();
@@ -240,6 +253,17 @@ public class ADescriptionCheckedTests
         if (shownByAThing)
             foreach (var reservoir in new[] { HandBuiltModel.AsenReservoirId, HandBuiltModel.OstraReservoirId, HandBuiltModel.SpringReservoirId })
                 PropertiesOf(reservoir)[Operator] = new JsonObject { ["typeInfo"] = "vos.String", ["value"] = "Northern water board" };
+        return new SelectedThings(things.ToJsonString(), selected.RelationshipsJson);
+    }
+
+    private static SelectedThings WithARoleNamedReservoirFirst()
+    {
+        var selected = HandBuiltModel.Selected();
+        var things = JsonNode.Parse(selected.ThingsJson)!.AsArray();
+        var role = things.Single(thing => (string?)thing!["Id"] == HandBuiltModel.PageRoleId)!.DeepClone();
+        role["Id"] = "00000000-0000-4000-8000-000000000301";
+        role["Name"] = "Reservoir";
+        things.Insert(0, role);
         return new SelectedThings(things.ToJsonString(), selected.RelationshipsJson);
     }
 

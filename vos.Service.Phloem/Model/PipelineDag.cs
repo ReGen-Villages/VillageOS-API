@@ -35,14 +35,15 @@ public sealed record RetryPolicy(int Attempts, double PauseMinutes, double Pause
     public TimeSpan PauseBefore(int attemptNumber, double spreadDraw) =>
         TimeSpan.FromMinutes(PauseMinutes * Math.Pow(PauseGrowth, attemptNumber - 2) * (1 + PauseSpread * spreadDraw));
 
-    // The asked wait is real time, so it is turned into model time at the clock's rate; a clock standing still takes
-    // a pause in real time.
-    public TimeSpan PauseBefore(int attemptNumber, double spreadDraw, TimeSpan? asked, double clockRate)
+    // The asked wait is real seconds, so it is turned into model time at the clock's rate; a clock standing still takes
+    // a pause in real time. It is compared in seconds, so a wait too long for a time span ends trying as any wait past
+    // the time left does.
+    public TimeSpan? PauseBefore(int attemptNumber, double spreadDraw, double? askedSeconds, double clockRate, TimeSpan timeLeft)
     {
         var pause = PauseBefore(attemptNumber, spreadDraw);
-        if (asked is not { } wait) return pause;
-        var askedInModelTime = wait * (clockRate > 0 ? clockRate : 1);
-        return askedInModelTime > pause ? askedInModelTime : pause;
+        var askedInModelSeconds = askedSeconds * (clockRate > 0 ? clockRate : 1);
+        if (pause > timeLeft || askedInModelSeconds > timeLeft.TotalSeconds) return null;
+        return askedInModelSeconds is { } seconds && seconds > pause.TotalSeconds ? TimeSpan.FromSeconds(seconds) : pause;
     }
 
     public TimeSpan TryingTime => TimeSpan.FromMinutes(TryingMinutes);

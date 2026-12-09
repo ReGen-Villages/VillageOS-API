@@ -45,28 +45,28 @@ public class GroundSharesTests
     }
 
     [Fact]
-    public void The_reference_parcel_is_shared_out_as_the_demo_shares_it_at_the_true_cell()
+    public void The_reference_parcel_is_shared_out_as_recorded_at_the_true_cell()
     {
-        var shown = Recorded.DemoAtTrueCell;
+        var shown = Recorded.AtTrueCell;
         var analysed = TerrainAnalysis.Of(Recorded.Surface);
 
         var slopes = GroundShares.InSlopeClasses(analysed, TemplateSlopeClasses);
         var aspects = GroundShares.FacingAspects(analysed, TemplateAspects);
 
-        slopes.Select(share => AsTheDemoRounds(share.SharePercent)).Should().Equal(shown.SlopeClasses.Select(each => each.Pct));
-        slopes.Select(share => AsTheDemoRounds(share.AreaHectares)).Should().Equal(shown.SlopeClasses.Select(each => each.Ha));
-        aspects.Select(share => AsTheDemoRounds(share.SharePercent)).Should().Equal([.. shown.Rose.Pct, shown.Rose.FlatPct]);
+        slopes.Select(share => RoundedAsRecorded(share.SharePercent)).Should().Equal(shown.SlopeClasses.Select(each => each.Pct));
+        slopes.Select(share => RoundedAsRecorded(share.AreaHectares)).Should().Equal(shown.SlopeClasses.Select(each => each.Ha));
+        aspects.Select(share => RoundedAsRecorded(share.SharePercent)).Should().Equal([.. shown.Rose.Pct, shown.Rose.FlatPct]);
     }
 
     [Fact]
-    public void Of_the_reference_parcels_shares_the_demos_whole_metre_cell_moves_only_the_gentle_class_hectares()
+    public void Of_the_reference_parcels_shares_the_recorded_whole_metre_cell_moves_only_the_gentle_class_hectares()
     {
         var slopes = GroundShares.InSlopeClasses(TerrainAnalysis.Of(Recorded.Surface), TemplateSlopeClasses);
 
-        var shown = Recorded.DemoAtWholeMetreCell.SlopeClasses;
-        slopes.Select(share => AsTheDemoRounds(share.SharePercent)).Should().Equal(shown.Select(each => each.Pct));
-        (shown[1].Ha, AsTheDemoRounds(slopes[1].AreaHectares)).Should().Be((38.5, 38.7));
-        slopes.Where((_, index) => index != 1).Select(share => AsTheDemoRounds(share.AreaHectares))
+        var shown = Recorded.AtWholeMetreCell.SlopeClasses;
+        slopes.Select(share => RoundedAsRecorded(share.SharePercent)).Should().Equal(shown.Select(each => each.Pct));
+        (shown[1].Ha, RoundedAsRecorded(slopes[1].AreaHectares)).Should().Be((38.5, 38.7));
+        slopes.Where((_, index) => index != 1).Select(share => RoundedAsRecorded(share.AreaHectares))
             .Should().Equal(shown.Where((_, index) => index != 1).Select(each => each.Ha));
     }
 }

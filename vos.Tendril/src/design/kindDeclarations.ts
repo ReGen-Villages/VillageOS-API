@@ -1,5 +1,5 @@
 import { thingsOfArchetype, type ModelIndex } from '../api/dashboardApi';
-import type { InheritedRangeSetDto, ThingRangesResponse } from '../types/vos';
+import type { InheritedRangeSetDto, ThingRangesResponse, VosThing } from '../types/vos';
 import { effectiveProperties } from '../utils/propertyMapper';
 import { NUMBER_TYPES, type PropertyCandidate } from './designFindings';
 
@@ -10,9 +10,8 @@ function isOffered(name: string): boolean {
   return !name.startsWith('__') && !NOT_OFFERED.has(name);
 }
 
-function kindNamed(kind: string, modelIndex: ModelIndex) {
-  const thing = modelIndex.byName.get(kind);
-  return thing && modelIndex.archetypeIds.has(thing.Id) ? thing : undefined;
+export function kindNamed(kind: string, modelIndex: ModelIndex): VosThing | undefined {
+  return modelIndex.kindsByName.get(kind);
 }
 
 /** Nearest declaration first, up the `is` chain; a name declared twice is offered once, by the nearest kind. */
