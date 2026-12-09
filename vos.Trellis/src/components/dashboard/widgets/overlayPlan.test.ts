@@ -13,7 +13,7 @@ const classes: DrawnClass[] = [
 const year: OverlayYear = {
   classTint: { values: [20, 22, 26, 30, 34, 38, 40, 39, 36, 31, 26, 21], classes },
   bearingLines: {
-    speeds: [10, 12, 15, 20, 30, 40, 35, 28, 18, 14, 11, 9],
+    speeds: [10, 12, 15, 20, 30, 40, 35, 25, 18, 14, 11, 9],
     bearings: [315, 315, 300, 290, 270, 225, 225, 240, 270, 300, 315, 330],
     straightAt: 30,
   },
@@ -74,7 +74,8 @@ describe('the drawing plan of the overlay map for the month shown', () => {
 
   it('leans the drops with the month\'s bearing, fully at and above the declared full-lean speed', () => {
     expect(overlayPlan(['leaningDrops'], year, 5).leaningDrops).toMatchObject({ lean: 1, bearing: 270 });
-    expect(overlayPlan(['leaningDrops'], year, 4).leaningDrops!.lean).toBe(1);
+    expect(overlayPlan(['leaningDrops'], year, 8).leaningDrops!.lean).toBe(1);
+    expect(overlayPlan(['leaningDrops'], year, 4).leaningDrops!.lean).toBeCloseTo(20 / 25);
     expect(overlayPlan(['leaningDrops'], year, 1).leaningDrops!.lean).toBeCloseTo(10 / 25);
     expect(overlayPlan(['leaningDrops'], year, 1).leaningDrops!.bearing).toBe(315);
   });
