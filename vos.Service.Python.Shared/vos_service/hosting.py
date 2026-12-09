@@ -95,15 +95,22 @@ class ServiceHost:
             return {"message": f"Shutting down {self.service_name} microservice"}
 
     def run(self, program: str) -> None:
-        """Serve on the configured port; with none, print how to start `program` and exit."""
+        """Serve on the configured port; with no port or no verification key, say why on standard error and exit."""
         if self.config.port == 0:
             print(usage(program), file=sys.stderr)
+            sys.exit(1)
+        if not self.config.verification_key:
+            print(
+                f"{self.service_name} could not start: no VerificationKey is set. Give the service Mycelium's "
+                "public signing key so it can check each call's token.",
+                file=sys.stderr,
+            )
             sys.exit(1)
         import uvicorn
 
         print(
             f"VillageOS {self.service_name} microservice — port {self.config.port}, "
-            f"mycelium {self.config.mycelium_url}, auth={bool(self.config.verification_key)}"
+            f"mycelium {self.config.mycelium_url}"
         )
         self.server = uvicorn.Server(uvicorn.Config(self.app, host="localhost", port=self.config.port, log_level="info"))
         self.server.run()

@@ -12,7 +12,8 @@ from .config import Config
 def verifier(config: Config):
     """A FastAPI dependency checking a bearer token against `config`.
 
-    No-op when no verification key was supplied (matches the .NET handlers). Issuer, recipient
+    No-op when no verification key was supplied, which only a test can reach: `ServiceHost.run`
+    refuses to start without one. Issuer, recipient
     name and expiry are validated allowing 30 seconds of clock difference, mirroring ServiceTokenValidator. `config`
     is read on each call, so a key set after the service started is honoured.
 
