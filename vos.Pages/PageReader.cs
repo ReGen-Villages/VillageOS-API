@@ -5,6 +5,7 @@ using Microsoft.ClearScript;
 using Microsoft.ClearScript.V8;
 
 [assembly: InternalsVisibleTo("vos.Pages.Tests")]
+[assembly: InternalsVisibleTo("vos.Hypha.Tests")]
 
 namespace vos.Pages;
 
@@ -20,15 +21,24 @@ public sealed class PageReader : IDisposable
     private static readonly JsonSerializerOptions s_listingOptions = new() { PropertyNameCaseInsensitive = true };
 
     private readonly V8ScriptEngine _engine;
+    private readonly Action<string>? _countsReportedTo;
     private long _calls;
 
-    public PageReader(PageReaderOptions? options = null)
+    // Set by the test projects, so a run whose bundle counts the reader's lines can keep each reader's counts.
+    internal static Action<string>? CountsReportedTo { get; set; }
+
+    public PageReader(PageReaderOptions? options = null) : this(options, ReadBundle(), CountsReportedTo)
+    {
+    }
+
+    internal PageReader(PageReaderOptions? options, string bundle, Action<string>? countsReportedTo)
     {
         options ??= new PageReaderOptions();
+        _countsReportedTo = countsReportedTo;
         _engine = new V8ScriptEngine(
             new V8RuntimeConstraints { MaxOldSpaceSize = EngineMemoryCeilingMebibytes },
             V8ScriptEngineFlags.EnableTaskPromiseConversion);
-        _engine.Execute(ReadBundle());
+        _engine.Execute(bundle);
         if (options.Warned is { } warned) _engine.Script.pageReader.tellWarningsTo(warned);
     }
 
@@ -183,7 +193,13 @@ public sealed class PageReader : IDisposable
             }
         });
 
-    public void Dispose() => _engine.Dispose();
+    public void Dispose()
+    {
+        if (_countsReportedTo is { } report
+            && _engine.Evaluate("globalThis.__coverage__ === undefined ? null : JSON.stringify(globalThis.__coverage__)") is string counts)
+            report(counts);
+        _engine.Dispose();
+    }
 
     internal string PageRoleTheReaderUses() => (string)_engine.Script.pageReader.pageRole();
 

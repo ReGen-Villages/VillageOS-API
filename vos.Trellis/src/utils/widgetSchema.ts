@@ -161,6 +161,13 @@ export const WIDGET_SCHEMAS: Record<Widget['type'], FieldSpecification[]> = {
     format, unit, floor, ceiling,
   ],
   columns: [title, hint, binding('value', 'number'), format, unit],
+  monthStrip: [
+    title, hint, binding('value', 'number'), binding('low', 'number'), number('scale'), list('classes', rangeBand),
+    group('note', [binding('value', 'number'), format, unit]),
+    group('bearing', [binding('rows', 'rows'), text('monthKey', 'rowKey', true), text('bearingKey', 'rowKey', true)]),
+    group('monthWords', [binding('rows', 'rows'), text('orderKey', 'rowKey', true), text('wordingKey', 'rowKey', true)]),
+    text('icon', undefined, true), format, unit,
+  ],
   heatmap: [
     title, hint, binding('value', 'number'),
     group('sun', [binding('latitude', 'number'), binding('longitude', 'number'), binding('utcOffsetSeconds', 'number')]),
@@ -190,7 +197,7 @@ export const BINDING_SCHEMAS: Record<Binding['kind'], FieldSpecification[]> = {
   const: [number('value')],
   stateCount: [state, text('excludeState', 'state', true), archetype, scope],
   stateList: [state, text('excludeState', 'state', true), archetype, scope, number('limit'), { ...strings('properties', 'property'), derived: true }, computed],
-  thingList: [archetype, scope, number('limit'), computed, text('inState', 'state', true), where],
+  thingList: [archetype, scope, steps, number('limit'), computed, text('inState', 'state', true), where],
   aggregate: [archetype, choice('reduction', REDUCTIONS), property, where, scope],
   property: [thing, property],
   related: [steps, thing, property],

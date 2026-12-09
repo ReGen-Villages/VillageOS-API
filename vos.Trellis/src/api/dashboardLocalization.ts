@@ -27,6 +27,7 @@ import type {
   LineSeriesWidget,
   ListDetailWidget,
   ColumnsWidget,
+  MonthStripWidget,
   RangeBarWidget,
   RelationSpecification,
   SmallMultiplesWidget,
@@ -262,6 +263,17 @@ function localizeWidget(widget: Widget, tr: SpecificationTranslator): Widget {
       };
       return w;
     }
+    case 'monthStrip': {
+      const w: MonthStripWidget = {
+        ...widget,
+        title: tr(widget.title),
+        hint: tr(widget.hint),
+        unit: tr(widget.unit),
+        classes: widget.classes?.map((entry) => ({ ...entry, label: tr(entry.label) })),
+        note: widget.note ? { ...widget.note, unit: tr(widget.note.unit) } : undefined,
+      };
+      return w;
+    }
     case 'columns': {
       const w: ColumnsWidget = {
         ...widget,
@@ -350,7 +362,16 @@ function localizeSection(section: DashboardSection, tr: SpecificationTranslator)
     ...section,
     title: tr(section.title),
     hint: tr(section.hint),
-    widgets: section.widgets.map((widget) => localizeWidget(widget, tr)),
+    widgets: section.widgets.map((widget) => localizeWords(localizeWidget(widget, tr), tr)),
+  };
+}
+
+function localizeWords(widget: Widget, tr: SpecificationTranslator): Widget {
+  if (widget.figures === undefined && widget.says === undefined) return widget;
+  return {
+    ...widget,
+    figures: widget.figures?.map((figure) => ({ ...figure, unit: tr(figure.unit) })),
+    says: widget.says?.map((sentence) => ({ ...sentence, reads: tr(sentence.reads), whenEmpty: tr(sentence.whenEmpty) })),
   };
 }
 
