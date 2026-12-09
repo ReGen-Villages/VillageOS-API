@@ -20,6 +20,7 @@ const slotsByType: [string, string[]][] = [
   ['profileLine', ['profile']],
   ['raisedSurface', ['surface']],
   ['columns', ['value']],
+  ['monthStrip', ['value']],
   ['polarShares', ['counts', 'cells']],
   ['rangeBar', ['months']],
   ['boxPlot', ['months']],

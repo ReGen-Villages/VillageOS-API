@@ -360,6 +360,8 @@ export const en = {
   },
   widgets: {
     chooseOneEntity: "Shown for one choice of “{{label}}” at a time: choose one above.",
+    monthStrip: { span: "{{first}} to {{last}}", low: 'Low', note: 'Note' },
+    bulletin: { page: 'Page {{page}} of {{total}}', previous: 'Previous page', next: 'Next page' },
     funnel: {
       rows: "rows",
       stage: "Stage",
@@ -707,6 +709,7 @@ export const en = {
         stackedShares: 'Stacked shares',
         divergingBar: 'Diverging bar',
         smallMultiples: 'Small multiples',
+        monthStrip: 'Month strip',
         action: 'Action list',
         form: 'Form',
       },
@@ -918,6 +921,11 @@ export const en = {
       counts: 'Counts',
       cells: 'Cells',
       bearingKey: 'Bearing from',
+      low: 'Low',
+      bearing: 'Direction arrows',
+      monthKey: 'Month from',
+      monthWords: 'Month names',
+      icon: 'Icon',
       classOrderKey: 'Class order from',
       classLabelKey: 'Class label from',
       classColourKey: 'Class colour from',

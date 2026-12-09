@@ -84,6 +84,7 @@ const WORD_THE_NAVIGATION_DROPS = 'Dashboard';
 type Where = { section?: number; widget?: number };
 
 function kindOf(binding: Binding, context: DesignCheckContext, rowKind: string | undefined): string | undefined {
+  if (binding.kind === 'thingList') return binding.archetype;
   const path = 'via' in binding ? binding.via : undefined;
   if (path && path.length > 0) return path[path.length - 1].archetype;
   if ('archetype' in binding && binding.archetype) return binding.archetype;

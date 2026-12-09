@@ -98,6 +98,9 @@ export type Binding =
       kind: 'thingList';
       archetype: string;
       scope?: ScopeReference;
+      /** Keep only the Things this walk reaches from the page's scope Thing, one hop a step, as
+       *  `related` walks; with no scope Thing chosen the list is not narrowed, as with `scope`. */
+      via?: RelationStep[];
       limit?: number;
       computed?: ComputedColumn[];
       /** Keep only the rows the platform lists for this derived state, asked once for the roster.
@@ -355,7 +358,8 @@ export interface Composition {
  */
 export interface VerdictCandidate {
   state: string;
-  reads: string;
+  /** Left out, the held state's own wording is read, so a judgement worded on its range is not held twice. */
+  reads?: string;
   /** Marks this state as one that offers what would move the judged figure, and the wording each
    *  offer reads as — `{term}` stands for the name the model declares for the input, in the reader's
    *  language, or the input's own name where the model declares none. Which
@@ -869,6 +873,51 @@ export interface ColumnsWidget {
   unit?: string;
 }
 
+/** Twelve bars, one a month, each from `low` (or nought) to `value`, both `history` bindings folded
+ *  last by `monthOfYear`. A bar takes the colour of the first class holding its value. `note` is a
+ *  second monthly figure written under each month, and `bearing` draws an arrow under each month the
+ *  rows name, pointing the way `bearingKey` gives in degrees, nought north, clockwise. `monthWords`
+ *  names the months by the model's own words; left out, the reader's language names them. */
+export interface MonthStripWidget {
+  type: 'monthStrip';
+  title?: string;
+  hint?: string;
+  value: Binding;
+  low?: Binding;
+  scale?: number;
+  classes?: RangeBand[];
+  note?: { value: Binding; format?: NumberFormat; unit?: string };
+  bearing?: { rows: Binding; monthKey: string; bearingKey: string };
+  monthWords?: { rows: Binding; orderKey: string; wordingKey: string };
+  icon?: string;
+  format?: NumberFormat;
+  unit?: string;
+}
+
+/** A figure put into a widget's title, hint and sentences where they name its `key`. `value` reads one
+ *  number, or a held state's words where it is a `verdict` binding. `months` lists the months of a
+ *  month strip whose drawn value is at or above, or below, a bound. */
+export interface WidgetFigure {
+  key: string;
+  value?: Binding;
+  months?: { atOrAbove?: Binding; below?: Binding };
+  format?: NumberFormat;
+  unit?: string;
+}
+
+/** A sentence drawn under a widget. `whenEmpty` is read instead where a list of months it names is
+ *  empty; without it, the sentence is left out. */
+export interface WidgetSentence {
+  reads: string;
+  whenEmpty?: string;
+}
+
+/** Words with figures any widget may carry. A title, hint or sentence with any figure unanswered is left out whole. */
+export interface Worded {
+  figures?: WidgetFigure[];
+  says?: WidgetSentence[];
+}
+
 /** Where the chart stands on Earth and in what clock, so it can draw when the sun rises and sets:
  *  each a binding onto the model's own figures. The offset is the one the platform folded the hours
  *  in; left unbound, the curves are drawn in universal time as the platform folds by default. */
@@ -1129,7 +1178,7 @@ export interface Placed {
   placement?: Placement;
 }
 
-export type Widget = Placed & (
+export type Widget = Placed & Worded & (
   | KpiWidget
   | FunnelWidget
   | BulletWidget
@@ -1150,6 +1199,7 @@ export type Widget = Placed & (
   | RaisedSurfaceWidget
   | LineSeriesWidget
   | ColumnsWidget
+  | MonthStripWidget
   | HeatmapWidget
   | StackedSharesWidget
   | DivergingBarWidget
@@ -1162,8 +1212,9 @@ export interface DashboardSection {
   title?: string;
   hint?: string;
   /** 'kpi-strip' = equal columns; 'split' = two weighted columns; 'single' = full width; 'grid' = each
-   *  widget where its own placement says, on {@link GRID_COLUMNS} columns. */
-  layout?: 'kpi-strip' | 'split' | 'single' | 'grid';
+   *  widget where its own placement says, on {@link GRID_COLUMNS} columns; 'bulletin' = one widget at a
+   *  time, in order, its title the page's title, its hint the ticker line, with forward and back. */
+  layout?: 'kpi-strip' | 'split' | 'single' | 'grid' | 'bulletin';
   /** Relative column widths for 'split'/'kpi-strip'. */
   widths?: number[];
   widgets: Widget[];

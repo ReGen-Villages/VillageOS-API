@@ -70,6 +70,48 @@ describe('a widget read out for a reader with no screen', () => {
     });
   });
 
+  describe('a verdict whose page gives no words for a state', () => {
+    const judged = (wording: string | undefined, language: string): ResolveContext => ({
+      ...context(language),
+      reads: {
+        ...context(language).reads,
+        thingRanges: async () => ({
+          ThingId: 'r1',
+          ThingName: 'Spring reservoir',
+          OwnRanges: [{
+            Name: 'Short', Criteria: 'daysOfSupply < 14', IsInherited: false, ActiveBindings: 0, Bindings: [],
+            Comparisons: [{ PropertyName: 'daysOfSupply', Operator: '<', Value: 14 }],
+            ...(wording === undefined ? {} : { Wording: wording }),
+          }],
+          InheritedRanges: [],
+        }),
+      } as unknown as ModelReads,
+    });
+    const widget: Widget = { type: 'verdict', rows: [{ label: 'Supply', verdicts: { kind: 'verdict', thing: '$scope', states: [{ state: 'Short' }] } }] };
+    const wording = JSON.stringify({ en: 'Running short: under {target} days left', de: 'Knapp: unter {target} Tagen' });
+
+    it('reads the held state in its range\'s own words in the page language', async () => {
+      expect(await readWidget(widget, judged(wording, 'de'))).toEqual({
+        type: 'verdict',
+        rows: [{ label: 'Supply', verdicts: [{ state: 'Short', sentence: 'Knapp: unter 14 Tagen', levers: [] }] }],
+      });
+    });
+
+    it('reads the range\'s English words where it has none in the page language', async () => {
+      expect(await readWidget(widget, judged(wording, 'fr'))).toEqual({
+        type: 'verdict',
+        rows: [{ label: 'Supply', verdicts: [{ state: 'Short', sentence: 'Running short: under 14 days left', levers: [] }] }],
+      });
+    });
+
+    it('reads no line for a held state whose range states no words', async () => {
+      expect(await readWidget(widget, judged(undefined, 'en'))).toEqual({
+        type: 'verdict',
+        rows: [{ label: 'Supply', verdicts: [] }],
+      });
+    });
+  });
+
   it('reads a worked figure with its value, its formula and each input', async () => {
     const widget: Widget = {
       type: 'working',

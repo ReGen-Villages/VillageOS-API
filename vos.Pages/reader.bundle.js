@@ -3252,11 +3252,12 @@
       const ranges = await context.reads.thingRanges(thing.Id);
       const properties = effectiveProperties(thing, context.index);
       return held2.map((candidate) => {
-        const judgedAgainst = ranges ? findRange(candidate.state, ranges)?.Comparisons?.[0] : void 0;
+        const range = ranges ? findRange(candidate.state, ranges) : void 0;
+        const judgedAgainst = range?.Comparisons?.[0];
         const levers = candidate.levers && judgedAgainst ? leversFor(judgedAgainst.PropertyName, judgedAgainst.Operator, thing, context.index) : [];
         return {
           state: candidate.state,
-          reads: candidate.reads,
+          reads: candidate.reads ?? wordsInLanguage(wordingIn(range?.Wording) ?? void 0, context.language ?? BASE_LANGUAGE),
           property: judgedAgainst ? judgedAgainst.PropertyName : null,
           operator: judgedAgainst ? judgedAgainst.Operator : null,
           target: judgedAgainst ? nullableNumber(judgedAgainst.Value) : null,
@@ -3348,6 +3349,10 @@
     let list = thingsOfArchetype(binding.archetype, context.index);
     const members = scopeMemberIds(binding.scope, context);
     if (members) list = list.filter((t2) => members.has(t2.Id));
+    if (binding.via?.length && context.scopeId) {
+      const reached = new Set((await thingsReached(SCOPE_REFERENCE, binding.via, context)).map((t2) => t2.Id));
+      list = list.filter((t2) => reached.has(t2.Id));
+    }
     if (binding.where) list = list.filter((t2) => passesFilters(t2, binding.where, context.index));
     if (binding.inState && list.length) {
       const inState = new Set(((await context.reads.thingsInState(binding.inState, { type: binding.archetype })).Things ?? []).map((t2) => t2.Id));
@@ -3575,6 +3580,15 @@
         ];
       case "columns":
         return [widget.value];
+      case "monthStrip":
+        return [
+          widget.value,
+          widget.low,
+          widget.note?.value,
+          widget.bearing?.rows,
+          widget.monthWords?.rows,
+          ...(widget.classes ?? []).flatMap((entry) => [entry.from, entry.to])
+        ];
       case "heatmap":
         return [
           widget.value,
@@ -3627,6 +3641,7 @@
     working: ["rows"],
     exceptionBar: ["buckets"],
     lineSeries: ["series"],
+    monthStrip: ["value"],
     stackedShares: ["classes"],
     divergingBar: ["up", "down"],
     smallMultiples: ["bars", "line"],
@@ -3649,7 +3664,8 @@
   }
   function slotsOf(widget) {
     if (missingPartsOf(widget).length > 0) return [];
-    return (widgetBindings(widget) ?? []).filter((binding) => !!binding);
+    const worded = (widget.figures ?? []).flatMap((figure) => [figure.value, figure.months?.atOrAbove, figure.months?.below]);
+    return [...widgetBindings(widget) ?? [], ...worded].filter((binding) => !!binding);
   }
   function bindingsOf(widget) {
     return slotsOf(widget).flatMap(withNested);
@@ -3723,7 +3739,7 @@
       if (!READS_ITS_TYPE_LOCALLY.has(binding.kind)) continue;
       const archetype = "archetype" in binding ? binding.archetype : void 0;
       if (!archetype) continue;
-      const narrowed = "scope" in binding && !!binding.scope;
+      const narrowed = "scope" in binding && !!binding.scope || binding.kind === "thingList" && !!binding.via?.length;
       if (!narrowed || scopeId === null) types.add(archetype);
     }
     return [...types];
@@ -3868,6 +3884,7 @@
     raisedSurface: null,
     lineSeries: null,
     columns: null,
+    monthStrip: null,
     heatmap: null,
     stackedShares: null,
     divergingBar: null,
@@ -3922,6 +3939,7 @@
       case "raisedSurface":
         return widget.surface ? [] : ["surface"];
       case "columns":
+      case "monthStrip":
         return widget.value ? [] : ["value"];
       case "polarShares":
         return [widget.counts ? null : "counts", widget.cells ? null : "cells"].filter((slot) => slot !== null);
@@ -3949,6 +3967,7 @@
   var UNBOUNDED_TEXT = 80;
   var WORD_THE_NAVIGATION_DROPS = "Dashboard";
   function kindOf(binding, context, rowKind) {
+    if (binding.kind === "thingList") return binding.archetype;
     const path = "via" in binding ? binding.via : void 0;
     if (path && path.length > 0) return path[path.length - 1].archetype;
     if ("archetype" in binding && binding.archetype) return binding.archetype;
@@ -4168,6 +4187,7 @@
     stackedShares: true,
     divergingBar: true,
     smallMultiples: true,
+    monthStrip: true,
     action: true,
     form: true
   };
