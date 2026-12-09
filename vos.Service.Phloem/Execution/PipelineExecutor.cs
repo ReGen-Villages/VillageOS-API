@@ -95,9 +95,13 @@ public sealed class PipelineExecutor
             catch (Exception error)
             {
                 handedOver?.TrySetCanceled(CancellationToken.None);
-                LeavePlace(pipelineId, rid);
-                if (cancellationToken.IsCancellationRequested) throw;
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    LeavePlace(pipelineId, rid);
+                    throw;
+                }
                 _logger.LogError(error, "Run {RunId} of pipeline {PipelineId} could not be recorded, so it does not start", rid, pipelineId);
+                LeavePlace(pipelineId, rid);
                 Report(rid, callRecordId, RunStatus.Failed, refusal ?? error.Message);
                 return PipelineRunResult.Failed(rid, pipelineId, refusal ?? error.Message);
             }
@@ -167,11 +171,8 @@ public sealed class PipelineExecutor
         _ = Task.Run(async () =>
         {
             try { await held.ActAsync(() => BeginQueuedAsync(runId, pipelineId, callRecordId, CancellationToken.None)); }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Queued run {RunId} of pipeline {PipelineId} failed to run", runId, pipelineId);
-                LeavePlace(pipelineId, runId);
-            }
+            catch (Exception ex) { _logger.LogError(ex, "Queued run {RunId} of pipeline {PipelineId} failed to run", runId, pipelineId); }
+            finally { LeavePlace(pipelineId, runId); }
         });
     }
 
@@ -191,7 +192,8 @@ public sealed class PipelineExecutor
             }
             throw;
         }
-        return await BeginQueuedAsync(runId, pipelineId, callRecordId, cancellationToken);
+        try { return await BeginQueuedAsync(runId, pipelineId, callRecordId, cancellationToken); }
+        finally { LeavePlace(pipelineId, runId); }
     }
 
     private async Task CancelQueuedAsync(Guid runId)
@@ -238,10 +240,10 @@ public sealed class PipelineExecutor
             }
             return await SweepAsync(runId, dag, record.Parameters, new Progress(_clock), record.Rehearsal, record.CallRecordId, cancellationToken);
         }
+        // The caller leaves the place, once it has logged a failure, so the log reads in the order things happened.
         finally
         {
             _stops.TryRemove(runId, out _);
-            LeavePlace(pipelineId, runId);
         }
     }
 
@@ -783,6 +785,11 @@ public sealed class PipelineExecutor
         {
             await EndForACallerThatWentAwayAsync(rid, dag);
             throw;
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            _logger.LogError(error, "Run {RunId} of pipeline {PipelineId} failed as it ran", rid, dag.PipelineId);
+            return PipelineRunResult.Failed(rid, dag.PipelineId, error.Message);
         }
         finally
         {
