@@ -32,6 +32,7 @@ export const GEOJSON_DRAWN_IN: Record<Widget['type'], 'chartUnits' | 'map' | nul
   raisedSurface: null,
   lineSeries: null,
   columns: null,
+  monthStrip: null,
   heatmap: null,
   stackedShares: null,
   divergingBar: null,

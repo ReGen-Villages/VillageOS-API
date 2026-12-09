@@ -130,7 +130,7 @@ public static class TerrainAnalysis
         return (drainageCells, hollowDepth, filled, drainsTo);
     }
 
-    // A binary heap that settles ties exactly as the site-study pages' own does, so a filled flat fills in the same order.
+    // A binary heap that settles ties exactly as the reference parcel's recorded implementation does, so a flat fills in the same order.
     private sealed class LowestFirst
     {
         private readonly List<(double Height, int Index)> _held = [];

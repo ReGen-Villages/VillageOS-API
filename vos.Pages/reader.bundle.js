@@ -2707,6 +2707,7 @@
   function buildModelIndex(things, relationships) {
     const byId = /* @__PURE__ */ new Map();
     const byName = /* @__PURE__ */ new Map();
+    const kindsByName = /* @__PURE__ */ new Map();
     const otherTypesByName = /* @__PURE__ */ new Map();
     const archetypeIds = /* @__PURE__ */ new Set();
     for (const t2 of things) {
@@ -2717,7 +2718,10 @@
         if (others) others.push(t2.Id);
         else otherTypesByName.set(t2.Name, [t2.Id]);
       }
-      if (t2.IsArchetype) archetypeIds.add(t2.Id);
+      if (t2.IsArchetype) {
+        archetypeIds.add(t2.Id);
+        if (!kindsByName.has(t2.Name)) kindsByName.set(t2.Name, t2);
+      }
     }
     const predicateNameToId = /* @__PURE__ */ new Map();
     const predicateIdToName = /* @__PURE__ */ new Map();
@@ -2753,6 +2757,7 @@
     return {
       byId,
       byName,
+      kindsByName,
       otherTypesByName,
       relationships,
       relationshipsByPredicate,
@@ -3252,11 +3257,12 @@
       const ranges = await context.reads.thingRanges(thing.Id);
       const properties = effectiveProperties(thing, context.index);
       return held2.map((candidate) => {
-        const judgedAgainst = ranges ? findRange(candidate.state, ranges)?.Comparisons?.[0] : void 0;
+        const range = ranges ? findRange(candidate.state, ranges) : void 0;
+        const judgedAgainst = range?.Comparisons?.[0];
         const levers = candidate.levers && judgedAgainst ? leversFor(judgedAgainst.PropertyName, judgedAgainst.Operator, thing, context.index) : [];
         return {
           state: candidate.state,
-          reads: candidate.reads,
+          reads: candidate.reads ?? wordsInLanguage(wordingIn(range?.Wording) ?? void 0, context.language ?? BASE_LANGUAGE),
           property: judgedAgainst ? judgedAgainst.PropertyName : null,
           operator: judgedAgainst ? judgedAgainst.Operator : null,
           target: judgedAgainst ? nullableNumber(judgedAgainst.Value) : null,
@@ -3348,6 +3354,10 @@
     let list = thingsOfArchetype(binding.archetype, context.index);
     const members = scopeMemberIds(binding.scope, context);
     if (members) list = list.filter((t2) => members.has(t2.Id));
+    if (binding.via?.length && context.scopeId) {
+      const reached = new Set((await thingsReached(SCOPE_REFERENCE, binding.via, context)).map((t2) => t2.Id));
+      list = list.filter((t2) => reached.has(t2.Id));
+    }
     if (binding.where) list = list.filter((t2) => passesFilters(t2, binding.where, context.index));
     if (binding.inState && list.length) {
       const inState = new Set(((await context.reads.thingsInState(binding.inState, { type: binding.archetype })).Things ?? []).map((t2) => t2.Id));
@@ -3575,6 +3585,15 @@
         ];
       case "columns":
         return [widget.value];
+      case "monthStrip":
+        return [
+          widget.value,
+          widget.low,
+          widget.note?.value,
+          widget.bearing?.rows,
+          widget.monthWords?.rows,
+          ...(widget.classes ?? []).flatMap((entry) => [entry.from, entry.to])
+        ];
       case "heatmap":
         return [
           widget.value,
@@ -3627,6 +3646,7 @@
     working: ["rows"],
     exceptionBar: ["buckets"],
     lineSeries: ["series"],
+    monthStrip: ["value"],
     stackedShares: ["classes"],
     divergingBar: ["up", "down"],
     smallMultiples: ["bars", "line"],
@@ -3649,7 +3669,8 @@
   }
   function slotsOf(widget) {
     if (missingPartsOf(widget).length > 0) return [];
-    return (widgetBindings(widget) ?? []).filter((binding) => !!binding);
+    const worded = (widget.figures ?? []).flatMap((figure) => [figure.value, figure.months?.atOrAbove, figure.months?.below]);
+    return [...widgetBindings(widget) ?? [], ...worded].filter((binding) => !!binding);
   }
   function bindingsOf(widget) {
     return slotsOf(widget).flatMap(withNested);
@@ -3723,7 +3744,7 @@
       if (!READS_ITS_TYPE_LOCALLY.has(binding.kind)) continue;
       const archetype = "archetype" in binding ? binding.archetype : void 0;
       if (!archetype) continue;
-      const narrowed = "scope" in binding && !!binding.scope;
+      const narrowed = "scope" in binding && !!binding.scope || binding.kind === "thingList" && !!binding.via?.length;
       if (!narrowed || scopeId === null) types.add(archetype);
     }
     return [...types];
@@ -3868,6 +3889,7 @@
     raisedSurface: null,
     lineSeries: null,
     columns: null,
+    monthStrip: null,
     heatmap: null,
     stackedShares: null,
     divergingBar: null,
@@ -3922,6 +3944,7 @@
       case "raisedSurface":
         return widget.surface ? [] : ["surface"];
       case "columns":
+      case "monthStrip":
         return widget.value ? [] : ["value"];
       case "polarShares":
         return [widget.counts ? null : "counts", widget.cells ? null : "cells"].filter((slot) => slot !== null);
@@ -3949,6 +3972,7 @@
   var UNBOUNDED_TEXT = 80;
   var WORD_THE_NAVIGATION_DROPS = "Dashboard";
   function kindOf(binding, context, rowKind) {
+    if (binding.kind === "thingList") return binding.archetype;
     const path = "via" in binding ? binding.via : void 0;
     if (path && path.length > 0) return path[path.length - 1].archetype;
     if ("archetype" in binding && binding.archetype) return binding.archetype;
@@ -4096,8 +4120,7 @@
     return !name.startsWith("__") && !NOT_OFFERED.has(name);
   }
   function kindNamed(kind, modelIndex) {
-    const thing = modelIndex.byName.get(kind);
-    return thing && modelIndex.archetypeIds.has(thing.Id) ? thing : void 0;
+    return modelIndex.kindsByName.get(kind);
   }
   function propertiesOf(kind, modelIndex) {
     const start = kindNamed(kind, modelIndex);
@@ -4168,6 +4191,7 @@
     stackedShares: true,
     divergingBar: true,
     smallMultiples: true,
+    monthStrip: true,
     action: true,
     form: true
   };
@@ -4853,7 +4877,7 @@
     const declared = boundsDeclaredIn(index);
     const inputs = read.inputs.map((input) => {
       const memberKind = input.heldByEachMemberOfKind;
-      const holder = memberKind === void 0 ? thing : index.byName.get(memberKind);
+      const holder = memberKind === void 0 ? thing : kindNamed(memberKind, index);
       return { ...input, ...holder ? statingOf(holder, input.term, index, declared) : { canBeStated: false, cannotBeStatedBecause: "notCarried" } };
     });
     return {
@@ -5136,16 +5160,12 @@
       const publishedUnderTheName = replaced ? void 0 : published.find((page) => page.name === name);
       if (publishedUnderTheName?.specification && describesTheSamePage(publishedUnderTheName.specification, specification))
         return JSON.stringify({ refusals: [], warnings: [], name, alreadyPublished: { id: publishedUnderTheName.id, name } });
-      const kindNamed2 = (kind) => {
-        const thing = index.byName.get(kind);
-        return thing && index.archetypeIds.has(thing.Id) ? thing : void 0;
-      };
       const iconsTaken = new Set(published.filter((page) => page.id !== replaced?.id).map((page) => page.specification?.icon).filter((icon) => !!icon));
       const answersWith = (statesOfKind) => ({
-        isKind: (kind) => !!kindNamed2(kind),
+        isKind: (kind) => !!kindNamed(kind, index),
         isPredicate: (predicate) => index.predicateNameToId.has(predicate),
         statesOf: statesOfKind,
-        propertiesOf: (kind) => kindNamed2(kind) ? propertiesOf(kind, index) : void 0,
+        propertiesOf: (kind) => kindNamed(kind, index) ? propertiesOf(kind, index) : void 0,
         holdsProperty: (kind, property) => kindHoldsProperty(kind, property, index),
         iconsTaken,
         compareKind: specification.compare?.archetype
@@ -5157,7 +5177,7 @@
       }));
       const states = /* @__PURE__ */ new Map();
       for (const kind of kindsWithAStateNamed) {
-        const held2 = kindNamed2(kind);
+        const held2 = kindNamed(kind, index);
         if (held2) states.set(kind, await statesRead(held2, host));
       }
       const heldByPublishedPages = checkAgainstPublishedPages(

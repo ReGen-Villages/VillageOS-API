@@ -42,7 +42,7 @@ import { effectiveProperties, effectiveDerivedDefinitions } from '../utils/prope
 import { valueOrigin } from '../utils/propertyOrigin';
 import { findRange } from '../utils/rangeHelpers';
 import { tendrilWord } from '../i18n/words';
-import { wordingIn } from '../i18n/termWording';
+import { wordingIn, wordsInLanguage } from '../i18n/termWording';
 import { BASE_LANGUAGE } from '../i18n/languages';
 import { compareNamesIn } from './compareNames';
 import { BINDS_PREDICATE_NAME, PAGE_ROLE_ID, PREDICATE_ROLE_ID } from './platformRoles';
@@ -61,6 +61,9 @@ export type BindingResult = number | string | Row[] | number[] | HeldObject | nu
 export interface ModelIndex {
   byId: Map<string, VosThing>;
   byName: Map<string, VosThing>;
+  /** The first declared type of each name, which `byName` misses where a Thing that is not a type
+   *  carries the same name and comes first. */
+  kindsByName: Map<string, VosThing>;
   /** name → ids of the declared types carrying a name `byName` already answers for. The platform
    *  keeps no name unique, and its type lookup starts from every Thing a name names, so a walk that
    *  started from one of them would lose the members it was sent for the others. Types only: a
@@ -127,6 +130,7 @@ function declaredPredicates(
 export function buildModelIndex(things: VosThing[], relationships: VosRelationship[]): ModelIndex {
   const byId = new Map<string, VosThing>();
   const byName = new Map<string, VosThing>();
+  const kindsByName = new Map<string, VosThing>();
   const otherTypesByName = new Map<string, string[]>();
   const archetypeIds = new Set<string>();
   for (const t of things) {
@@ -137,7 +141,10 @@ export function buildModelIndex(things: VosThing[], relationships: VosRelationsh
       if (others) others.push(t.Id);
       else otherTypesByName.set(t.Name, [t.Id]);
     }
-    if (t.IsArchetype) archetypeIds.add(t.Id);
+    if (t.IsArchetype) {
+      archetypeIds.add(t.Id);
+      if (!kindsByName.has(t.Name)) kindsByName.set(t.Name, t);
+    }
   }
   const predicateNameToId = new Map<string, string>();
   const predicateIdToName = new Map<string, string>();
@@ -173,7 +180,7 @@ export function buildModelIndex(things: VosThing[], relationships: VosRelationsh
     if (!predicateNameToId.has(predicate.Name)) predicateNameToId.set(predicate.Name, predicate.Id);
   }
   return {
-    byId, byName, otherTypesByName, relationships, relationshipsByPredicate,
+    byId, byName, kindsByName, otherTypesByName, relationships, relationshipsByPredicate,
     predicateNameToId, predicateIdToName, isChildren, archetypeIds, isParents,
     archetypeMembers: new Map(),
     adjacencyByPredicate: new Map(),
@@ -994,13 +1001,14 @@ async function resolveVerdict(binding: Extract<Binding, { kind: 'verdict' }>, co
     const properties = effectiveProperties(thing, context.index);
     return held.map((candidate) => {
       // A judging range tests one value, so its first comparison is the one shown; a range with none leaves the verdict without a figure.
-      const judgedAgainst = ranges ? findRange(candidate.state, ranges)?.Comparisons?.[0] : undefined;
+      const range = ranges ? findRange(candidate.state, ranges) : undefined;
+      const judgedAgainst = range?.Comparisons?.[0];
       const levers = candidate.levers && judgedAgainst
         ? leversFor(judgedAgainst.PropertyName, judgedAgainst.Operator, thing, context.index)
         : [];
       return {
         state: candidate.state,
-        reads: candidate.reads,
+        reads: candidate.reads ?? wordsInLanguage(wordingIn(range?.Wording) ?? undefined, context.language ?? BASE_LANGUAGE),
         property: judgedAgainst ? judgedAgainst.PropertyName : null,
         operator: judgedAgainst ? judgedAgainst.Operator : null,
         target: judgedAgainst ? nullableNumber(judgedAgainst.Value) : null,
@@ -1105,6 +1113,10 @@ async function resolveThingList(binding: Extract<Binding, { kind: 'thingList' }>
   let list = thingsOfArchetype(binding.archetype, context.index);
   const members = scopeMemberIds(binding.scope, context);
   if (members) list = list.filter((t) => members.has(t.Id));
+  if (binding.via?.length && context.scopeId) {
+    const reached = new Set((await thingsReached(SCOPE_REFERENCE, binding.via, context)).map((t) => t.Id));
+    list = list.filter((t) => reached.has(t.Id));
+  }
   if (binding.where) list = list.filter((t) => passesFilters(t, binding.where, context.index));
   if (binding.inState && list.length) {
     const inState = new Set(((await context.reads.thingsInState(binding.inState, { type: binding.archetype })).Things ?? []).map((t) => t.Id));

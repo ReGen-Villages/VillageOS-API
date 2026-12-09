@@ -95,9 +95,13 @@ public sealed class PipelineExecutor
             catch (Exception error)
             {
                 handedOver?.TrySetCanceled(CancellationToken.None);
-                LeavePlace(pipelineId, rid);
-                if (cancellationToken.IsCancellationRequested) throw;
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    LeavePlace(pipelineId, rid);
+                    throw;
+                }
                 _logger.LogError(error, "Run {RunId} of pipeline {PipelineId} could not be recorded, so it does not start", rid, pipelineId);
+                LeavePlace(pipelineId, rid);
                 Report(rid, callRecordId, RunStatus.Failed, refusal ?? error.Message);
                 return PipelineRunResult.Failed(rid, pipelineId, refusal ?? error.Message);
             }
@@ -167,11 +171,8 @@ public sealed class PipelineExecutor
         _ = Task.Run(async () =>
         {
             try { await held.ActAsync(() => BeginQueuedAsync(runId, pipelineId, callRecordId, CancellationToken.None)); }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Queued run {RunId} of pipeline {PipelineId} failed to run", runId, pipelineId);
-                LeavePlace(pipelineId, runId);
-            }
+            catch (Exception ex) { _logger.LogError(ex, "Queued run {RunId} of pipeline {PipelineId} failed to run", runId, pipelineId); }
+            finally { LeavePlace(pipelineId, runId); }
         });
     }
 
@@ -191,7 +192,8 @@ public sealed class PipelineExecutor
             }
             throw;
         }
-        return await BeginQueuedAsync(runId, pipelineId, callRecordId, cancellationToken);
+        try { return await BeginQueuedAsync(runId, pipelineId, callRecordId, cancellationToken); }
+        finally { LeavePlace(pipelineId, runId); }
     }
 
     private async Task CancelQueuedAsync(Guid runId)
@@ -238,10 +240,10 @@ public sealed class PipelineExecutor
             }
             return await SweepAsync(runId, dag, record.Parameters, new Progress(_clock), record.Rehearsal, record.CallRecordId, cancellationToken);
         }
+        // The caller leaves the place, once it has logged a failure, so the log reads in the order things happened.
         finally
         {
             _stops.TryRemove(runId, out _);
-            LeavePlace(pipelineId, runId);
         }
     }
 
@@ -783,6 +785,11 @@ public sealed class PipelineExecutor
         {
             await EndForACallerThatWentAwayAsync(rid, dag);
             throw;
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            _logger.LogError(error, "Run {RunId} of pipeline {PipelineId} failed as it ran", rid, dag.PipelineId);
+            return PipelineRunResult.Failed(rid, dag.PipelineId, error.Message);
         }
         finally
         {
@@ -1720,8 +1727,9 @@ public sealed class PipelineExecutor
             await BestEffort(() => _gateway.RecordAttemptAsync(runId, node.NodeId, index, attempt, cancellationToken), "record attempt");
             if (!outcome.CanBeTriedAgain || number >= policy.Attempts) return outcome.Result;
 
-            var pause = policy.PauseBefore(number + 1, Random.Shared.NextDouble(), outcome.AskedWait, _clock.Rate);
-            if (attempt.FinishedUtc + pause > firstStarted + policy.TryingTime) return outcome.Result;
+            var timeLeft = firstStarted + policy.TryingTime - attempt.FinishedUtc;
+            if (policy.PauseBefore(number + 1, Random.Shared.NextDouble(), outcome.AskedSeconds, _clock.Rate, timeLeft) is not { } pause)
+                return outcome.Result;
             await BestEffort(() => _gateway.SetNodeRunStatusAsync(runId, node.NodeId, node.Name, RunStatus.Trying, null, cancellationToken, index, total), "persist node trying");
             await PauseWithoutAPlaceAsync(place, runId, attempt.FinishedUtc + pause, cancellationToken);
         }
@@ -1747,8 +1755,8 @@ public sealed class PipelineExecutor
         }
     }
 
-    // AskedWait is the real time the service asked to be left before the next attempt.
-    private sealed record CallOutcome(NodeRunResult Result, bool CanBeTriedAgain, TimeSpan? AskedWait = null);
+    // AskedSeconds is the real time the service asked to be left before the next attempt.
+    private sealed record CallOutcome(NodeRunResult Result, bool CanBeTriedAgain, double? AskedSeconds = null);
 
     // A call that threw, or that the broker answered for a service it could not reach, never reached the service and
     // can be tried again. An answer from the service can be tried again only where it says so.
@@ -1771,7 +1779,7 @@ public sealed class PipelineExecutor
             return new CallOutcome(Failure(node, $"Node '{node.Name}' returned HTTP {nodeCall.StatusCode}."), CanBeTriedAgain: nodeCall.StatusCode >= 500);
 
         var (answer, retry) = ParseNodeResponse(node, nodeCall.Body);
-        return new CallOutcome(NodeChoices.Choose(node, inputs, answer, _clock), retry is not null, retry?.AfterSeconds is { } seconds ? TimeSpan.FromSeconds(seconds) : null);
+        return new CallOutcome(NodeChoices.Choose(node, inputs, answer, _clock), retry is not null, retry?.AfterSeconds);
     }
 
     private static readonly JsonElement NullJson = JsonSerializer.SerializeToElement<object?>(null);
@@ -1782,7 +1790,9 @@ public sealed class PipelineExecutor
         try
         {
             var root = JsonDocument.Parse(body).RootElement;
-            var answered = root.TryGetProperty("result", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() : null;
+            var answered = root.ValueKind == JsonValueKind.Object && root.TryGetProperty("result", out var r) && r.ValueKind == JsonValueKind.String
+                ? r.GetString()
+                : null;
             if (answered is not (ModelNames.ResultSuccess or ModelNames.ResultFail))
                 return (Failure(node, $"'{node.Name}' answered no result: an answer says \"result\": \"{ModelNames.ResultSuccess}\" or \"{ModelNames.ResultFail}\"."), null);
 

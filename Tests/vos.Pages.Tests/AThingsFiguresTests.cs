@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Xunit;
 
 namespace vos.Pages.Tests;
@@ -54,6 +55,16 @@ public class AThingsFiguresTests
         Assert.False(flow.TryGetProperty("heldBy", out _));
         Assert.Equal(2, reads.Selectors.Count);
         Assert.Contains("Spring", JsonDocument.Parse(reads.Selectors.Last()).RootElement.GetProperty("names").EnumerateArray().Select(name => name.GetString()));
+    }
+
+    [Fact]
+    public async Task An_input_each_member_of_a_kind_holds_is_read_on_that_kind_where_a_role_of_its_name_comes_first()
+    {
+        var withoutTheRole = await FlowInputAsync(WithASpringKind(aRoleNamedSpringFirst: false));
+        var withTheRole = await FlowInputAsync(WithASpringKind(aRoleNamedSpringFirst: true));
+
+        Assert.True(withoutTheRole.GetProperty("canBeStated").GetBoolean());
+        Assert.Equal(withoutTheRole.GetRawText(), withTheRole.GetRawText());
     }
 
     [Fact]
@@ -126,4 +137,32 @@ public class AThingsFiguresTests
     }
 
     private static JsonElement Parsed(string json) => JsonDocument.Parse(json).RootElement;
+
+    private static async Task<JsonElement> FlowInputAsync(SelectedThings model)
+    {
+        using var reader = new PageReader();
+        var read = Parsed(await reader.ListInputsAsync(HandBuiltModel.AsenReservoirId, HandBuiltModel.Inflow, English, new ReadsAnsweredFromMemory(model), s_none));
+        return Assert.Single(read.GetProperty("inputs").EnumerateArray()).Clone();
+    }
+
+    private static SelectedThings WithASpringKind(bool aRoleNamedSpringFirst)
+    {
+        var selected = HandBuiltModel.Selected();
+        var things = JsonNode.Parse(selected.ThingsJson)!.AsArray();
+        var role = things.Single(thing => (string?)thing!["Id"] == HandBuiltModel.PageRoleId)!;
+        var springKind = role.DeepClone();
+        springKind["Id"] = "00000000-0000-4000-8000-000000000302";
+        springKind["Name"] = "Spring";
+        springKind["IsArchetype"] = true;
+        springKind["Properties"] = new JsonObject { ["flowLitresPerDay"] = new JsonObject { ["typeInfo"] = "vos.Double", ["value"] = 0 } };
+        things.Add(springKind);
+        if (aRoleNamedSpringFirst)
+        {
+            var springRole = role.DeepClone();
+            springRole["Id"] = "00000000-0000-4000-8000-000000000303";
+            springRole["Name"] = "Spring";
+            things.Insert(0, springRole);
+        }
+        return new SelectedThings(things.ToJsonString(), selected.RelationshipsJson);
+    }
 }
