@@ -35,7 +35,7 @@ public class MyceliumGatewayTests
 
     private static (MyceliumGateway Gateway, MockHttpMessageHandler Handler) NewGateway(
         Func<HttpRequestMessage, HttpResponseMessage>? respond = null, TimeSpan? cadenceStreamRetry = null, TimeSpan? disposeWait = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null, ServedModels? served = null)
     {
         var handler = new MockHttpMessageHandler(respond ?? new BrokerApplyingItsWriteRules().Respond);
         var gateway = new MyceliumGateway(
@@ -47,6 +47,7 @@ public class MyceliumGatewayTests
         {
             CadenceStreamRetry = cadenceStreamRetry ?? TimeSpan.FromSeconds(2),
             DisposeWait = disposeWait ?? TimeSpan.FromSeconds(5),
+            Served = served ?? new ServedModels(new ModelTokens()),
         };
         return (gateway, handler);
     }
@@ -2133,6 +2134,37 @@ public class MyceliumGatewayTests
         second.Select(cadence => cadence.Id).Should().Equal(daily);
         RequestsTo(handler, "/api/subscriptions", HttpMethod.Post).Select(request => request.Headers.Authorization?.Parameter)
             .Should().Equal(firstModel, secondModel);
+    }
+
+    [Fact]
+    public async Task CadencesAsync_SubscribesAgainUnderTheModelsRenewedToken_NotTheOneItStartedWith()
+    {
+        var model = Guid.NewGuid();
+        var handedOver = TestTokens.For(model, DateTimeOffset.UtcNow.AddHours(1));
+        var renewed = TestTokens.For(model, DateTimeOffset.UtcNow.AddHours(24));
+        var tokens = new ModelTokens();
+        tokens.Hold(ModelScopedBearer.Read(handedOver)!);
+        var (subscription, hourly) = (Guid.NewGuid(), Guid.NewGuid());
+        var (first, later) = (new OpenStream(), new OpenStream());
+        var streamsOpened = 0;
+        var (gateway, handler) = NewGateway(request => request.RequestUri!.AbsolutePath switch
+        {
+            "/api/subscriptions" when request.Method == HttpMethod.Post => Json(HttpStatusCode.OK,
+                SubscriptionAnswer(subscription, ACadenceStatingItsOwnValues(hourly, "Every hour", 60))),
+            var path when path == $"/api/subscriptions/{subscription}/stream" =>
+                Interlocked.Increment(ref streamsOpened) == 1 ? first.Response() : later.Response(),
+            _ => new HttpResponseMessage(HttpStatusCode.NotFound),
+        }, cadenceStreamRetry: TimeSpan.FromMilliseconds(10), served: new ServedModels(tokens));
+        await using var _ = gateway;
+
+        await MyceliumModelToken.ActingForAsync(handedOver, () => gateway.CadencesAsync(CancellationToken.None));
+        tokens.Hold(ModelScopedBearer.Read(renewed)!);
+        await first.EndAsync();
+        await Settle.UntilAsync(() => RequestsTo(handler, "/api/subscriptions", HttpMethod.Post).Count >= 2,
+            "the gateway subscribes again once the stream ends");
+
+        RequestsTo(handler, "/api/subscriptions", HttpMethod.Post).Select(request => request.Headers.Authorization?.Parameter)
+            .Should().Equal(handedOver, renewed);
     }
 
     [Fact]
