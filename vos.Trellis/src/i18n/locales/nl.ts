@@ -361,6 +361,8 @@ export const nl: PartialResources = {
   },
   widgets: {
     chooseOneEntity: "Wordt per keuze uit ‘{{label}}’ getoond: kies er hierboven een.",
+    monthStrip: { span: "{{first}} tot en met {{last}}", low: 'Laagste', note: 'Notitie' },
+    bulletin: { page: 'Pagina {{page}} van {{total}}', previous: 'Vorige pagina', next: 'Volgende pagina' },
     funnel: {
       rows: "rijen",
       stage: "Fase",
@@ -708,6 +710,7 @@ export const nl: PartialResources = {
         stackedShares: 'Gestapelde aandelen',
         divergingBar: 'Divergerende balk',
         smallMultiples: 'Kleine veelvouden',
+        monthStrip: 'Maandstrook',
         action: 'Actielijst',
         form: 'Formulier',
       },
@@ -919,6 +922,11 @@ export const nl: PartialResources = {
       counts: 'Tellingen',
       cells: 'Cellen',
       bearingKey: 'Richting uit',
+      low: 'Laagste',
+      bearing: 'Richtingpijlen',
+      monthKey: 'Maand uit',
+      monthWords: 'Maandnamen',
+      icon: 'Pictogram',
       classOrderKey: 'Klassevolgorde uit',
       classLabelKey: 'Klasselabel uit',
       classColourKey: 'Klassekleur uit',

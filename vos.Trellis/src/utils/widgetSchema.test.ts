@@ -74,6 +74,11 @@ describe('the binding schemas', () => {
 describe('what the designer offers for a chart over calendar years, a scaled line, bands and columns', () => {
   const keysIn = (field: FieldSpecification | undefined) => (field?.kind === 'list' ? keysOf(field.of) : []);
 
+  it('offers a thing list the walk from the page\'s scope that related offers', () => {
+    expect(BINDING_SCHEMAS.thingList.find((field) => field.key === 'via')).toEqual(BINDING_SCHEMAS.related.find((field) => field.key === 'via'));
+    expect(keysOf(BINDING_SCHEMAS.thingList)).toContain('via');
+  });
+
   it('offers a history binding its calendar window beside its trailing one', () => {
     expect(keysOf(BINDING_SCHEMAS.history)).toEqual(expect.arrayContaining(['windowSeconds', 'calendarYears', 'minimumDaysPerYear']));
     expect(BINDING_SCHEMAS.history.find((field) => field.key === 'calendarYears')).toMatchObject({ kind: 'number' });

@@ -154,6 +154,10 @@ function widgetBindings(widget: Widget): (Binding | undefined)[] {
       ...(widget.bands ?? []).flatMap((band) => [band.from, band.to]),
     ];
     case 'columns': return [widget.value];
+    case 'monthStrip': return [
+      widget.value, widget.low, widget.note?.value, widget.bearing?.rows, widget.monthWords?.rows,
+      ...(widget.classes ?? []).flatMap((entry) => [entry.from, entry.to]),
+    ];
     case 'heatmap': return [
       widget.value, widget.sun?.latitude, widget.sun?.longitude, widget.sun?.utcOffsetSeconds,
       ...(widget.classes ?? []).flatMap((entry) => [entry.from, entry.to]),
@@ -205,6 +209,7 @@ const REQUIRED_PARTS: Partial<Record<Widget['type'], readonly string[]>> = {
   working: ['rows'],
   exceptionBar: ['buckets'],
   lineSeries: ['series'],
+  monthStrip: ['value'],
   stackedShares: ['classes'],
   divergingBar: ['up', 'down'],
   smallMultiples: ['bars', 'line'],
@@ -232,7 +237,8 @@ export function missingPartsOf(widget: Widget): string[] {
  *  written without a required part declares none, so one wrong widget stops no other widget's question. */
 export function slotsOf(widget: Widget): Binding[] {
   if (missingPartsOf(widget).length > 0) return [];
-  return (widgetBindings(widget) ?? []).filter((binding): binding is Binding => !!binding);
+  const worded = (widget.figures ?? []).flatMap((figure) => [figure.value, figure.months?.atOrAbove, figure.months?.below]);
+  return [...(widgetBindings(widget) ?? []), ...worded].filter((binding): binding is Binding => !!binding);
 }
 
 /** Every binding one widget holds: the slots it declares, and everything nested inside them. A
@@ -361,7 +367,7 @@ function drawnTypes(specification: DashboardSpecification, scopeId: string | nul
     if (!READS_ITS_TYPE_LOCALLY.has(binding.kind)) continue;
     const archetype = 'archetype' in binding ? binding.archetype : undefined;
     if (!archetype) continue;
-    const narrowed = 'scope' in binding && !!binding.scope;
+    const narrowed = ('scope' in binding && !!binding.scope) || (binding.kind === 'thingList' && !!binding.via?.length);
     if (!narrowed || scopeId === null) types.add(archetype);
   }
   return [...types];

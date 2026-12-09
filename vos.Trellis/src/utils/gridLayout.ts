@@ -37,6 +37,7 @@ export const DEFAULT_SIZE: Record<Widget['type'], { width: number; height: numbe
   raisedSurface: { width: 6, height: 9 },
   lineSeries: { width: 6, height: 7 },
   columns: { width: 6, height: 5 },
+  monthStrip: { width: 6, height: 7 },
   heatmap: { width: 6, height: 7 },
   stackedShares: { width: 6, height: 4 },
   divergingBar: { width: 6, height: 5 },
@@ -194,6 +195,7 @@ export function sectionGrid(section: DashboardSection, wide: boolean): SectionGr
       return { gridTemplateColumns: widths.map((width) => `minmax(0, ${width}fr)`).join(' '), cells: none };
     }
     case 'single':
+    case 'bulletin':
       return { gridTemplateColumns: 'minmax(0, 1fr)', cells: none };
   }
 }

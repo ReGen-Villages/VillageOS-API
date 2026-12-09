@@ -23,6 +23,8 @@ import type {
   SmallMultiplesWidget,
   ActionWidget,
   FormWidget,
+  MonthStripWidget,
+  Widget,
 } from '@tendril-ui/tendril';
 
 /** Every widget type and a detail card. The exceptions section title is left untranslated to show fallback
@@ -881,5 +883,74 @@ describe('a list with detail', () => {
     expect(localizeSpecification(withFigures, 'nl').sections[0].widgets[0]).toMatchObject({
       detail: [{ label: 'Advies', wording: '{days} dagen per jaar', figures: { days }, shownWhere }],
     });
+  });
+});
+
+describe('localizeSpecification over a monthStrip widget', () => {
+  const monthly: Binding = { kind: 'const', value: 1 };
+  const specification: DashboardSpecification = {
+    title: 'Analysis',
+    sections: [{ widgets: [{
+      type: 'monthStrip',
+      title: 'Rain',
+      hint: 'by month',
+      unit: 'mm',
+      value: monthly,
+      classes: [{ label: 'wet', from: monthly, colour: 'wet' }],
+      note: { value: monthly, unit: 'days' },
+    } satisfies MonthStripWidget] }],
+    translations: { es: { Rain: 'Lluvia', 'by month': 'por mes', mm: 'mm', wet: 'húmedo', days: 'días' } },
+  };
+  const localized = localizeSpecification(specification, 'es').sections[0].widgets[0] as MonthStripWidget;
+
+  it('translates the wording the widget shows', () => {
+    expect(localized.title).toBe('Lluvia');
+    expect(localized.hint).toBe('por mes');
+    expect(localized.classes?.[0].label).toBe('húmedo');
+    expect(localized.note?.unit).toBe('días');
+  });
+
+  it('never rewrites a value that is not wording, even when a translation entry matches it', () => {
+    expect(localized.classes?.[0].colour).toBe('wet');
+  });
+});
+
+describe('localizeSpecification over the words any widget carries', () => {
+  const verdict: Binding = { kind: 'verdict', states: [{ state: 'HotClimate' }] };
+  const specification: DashboardSpecification = {
+    title: 'Analysis',
+    sections: [{ widgets: [{
+      type: 'columns',
+      title: '{climate} and {rain}',
+      value: { kind: 'const', value: 1 },
+      figures: [{ key: 'climate', value: verdict }, { key: 'veryHot', value: { kind: 'const', value: 38 }, unit: 'degrees' }],
+      says: [{ reads: '{pleasantMonths} are the pleasant months.', whenEmpty: 'There is no cool season to speak of.' }],
+    } satisfies Widget] }],
+    translations: {
+      de: {
+        '{climate} and {rain}': '{climate} und {rain}',
+        degrees: 'Grad',
+        '{pleasantMonths} are the pleasant months.': 'Angenehm sind {pleasantMonths}.',
+        'There is no cool season to speak of.': 'Eine kühle Jahreszeit gibt es nicht.',
+        climate: 'Klima',
+      },
+    },
+  };
+  const localized = localizeSpecification(specification, 'de').sections[0].widgets[0];
+
+  it('translates each sentence, the sentence for an empty list and each figure\'s unit, placeholders intact', () => {
+    expect(localized.title).toBe('{climate} und {rain}');
+    expect(localized.says).toEqual([{ reads: 'Angenehm sind {pleasantMonths}.', whenEmpty: 'Eine kühle Jahreszeit gibt es nicht.' }]);
+    expect(localized.figures?.[1].unit).toBe('Grad');
+  });
+
+  it('never rewrites a figure\'s key, even when a translation entry matches it', () => {
+    expect(localized.figures?.map((figure) => figure.key)).toEqual(['climate', 'veryHot']);
+  });
+
+  it('lists each sentence and unit among the words to translate', () => {
+    expect(displayStringsOf(specification)).toEqual(expect.arrayContaining([
+      '{pleasantMonths} are the pleasant months.', 'There is no cool season to speak of.', 'degrees',
+    ]));
   });
 });

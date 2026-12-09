@@ -4,6 +4,7 @@ import {
   ActionList,
   RecordForm,
   missingPartsOf,
+  useBindings,
   type ResolveContext,
   type Row,
   type TableWidget,
@@ -37,6 +38,9 @@ import { DivergingBar } from './DivergingBar';
 import { SmallMultiples } from './SmallMultiples';
 import { SearchBox } from './SearchBox';
 import { WidgetCard } from './WidgetCard';
+import { MonthStrip } from './MonthStrip';
+import { answersOf } from '../cardFigures';
+import { widgetWordBindings, widgetWords } from '../widgetWords';
 
 /** The only place that knows the widget union. */
 export function WidgetRenderer({
@@ -59,8 +63,32 @@ export function WidgetRenderer({
   if (unanswered.length > 0) return <UnknownWidget reason={{ unanswered }} />;
   // An empty figure here would read as no value, when the value is only waiting for an entity.
   if (entityToChoose && widgetNeedsOneEntity(widget)) return <ChooseOneEntity title={widget.title} label={entityToChoose} />;
+  if (widget.figures !== undefined || widget.says !== undefined) return <WordedWidget widget={widget} context={context} openDetail={openDetail} />;
 
+  return <DrawnWidget widget={widget} context={context} openDetail={openDetail} />;
+}
+
+/** Nothing is drawn while a figure is awaited, so no title shows a placeholder before the model has answered. */
+function WordedWidget({ widget, context, openDetail }: { widget: Widget; context: ResolveContext; openDetail?: (thingId: string) => void }) {
+  const { t, i18n } = useTranslation();
+  const answers = answersOf(useBindings(widgetWordBindings(widget), context));
+  if (answers === null) return null;
+  const words = widgetWords(widget, answers, i18n.language, (first, last) => t('widgets.monthStrip.span', { first, last }));
+  const drawn = { ...widget, title: words.title ?? undefined, hint: words.hint ?? undefined, figures: undefined, says: undefined } as Widget;
+  return (
+    <div>
+      <DrawnWidget widget={drawn} context={context} openDetail={openDetail} />
+      {words.says.map((sentence) => (
+        <p key={sentence} className="mt-2 text-[13px] leading-relaxed text-zinc-700 dark:text-zinc-200">{sentence}</p>
+      ))}
+    </div>
+  );
+}
+
+function DrawnWidget({ widget, context, openDetail }: { widget: Widget; context: ResolveContext; openDetail?: (thingId: string) => void }) {
   switch (widget.type) {
+    case 'monthStrip':
+      return <MonthStrip widget={widget} context={context} />;
     case 'kpi':
       return <KpiCard widget={widget} context={context} openDetail={openDetail} />;
     case 'funnel':

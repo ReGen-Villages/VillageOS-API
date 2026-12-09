@@ -40,6 +40,12 @@ describe('the page', () => {
 describe('a widget', () => {
   const each = (code: DesignFindingCode, specification: DashboardSpecification) => expect(codes(specification).some((found) => found.includes(code)), code).toBe(true);
 
+  it('checks a walked list against the kind it lists, not the walk\'s last step', () => {
+    const walked = { kind: 'thingList' as const, archetype: 'Spring', via: [{ predicate: 'feeds', direction: 'in' as const }] };
+    each('namesAnUnknownState', page({ type: 'table', title: 't', columns: [], visibleRows: 5, rows: { ...walked, inState: 'gushing' } }));
+    expect(codes(page({ type: 'table', title: 't', columns: [{ key: 'flow', label: 'Flow' }], visibleRows: 5, rows: { ...walked, inState: 'flowing' } }))).toEqual([]);
+  });
+
   it('is warned about when bound to nothing', () => {
     each('widgetBoundToNothing', page({ type: 'kpi', title: 'Empty', value: undefined as never }));
   });

@@ -285,6 +285,8 @@ export interface RangeDto {
   ActiveBindings: number;
   Bindings: PropertyBindingDto[];
   Comparisons: CriteriaComparisonDto[];
+  /** The range Thing's `wording`, words by language as JSON text; absent where its range Thing states none. */
+  Wording?: string;
 }
 
 export interface InheritedRangeSetDto {
