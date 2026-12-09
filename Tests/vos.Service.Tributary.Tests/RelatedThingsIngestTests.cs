@@ -305,7 +305,7 @@ public class RelatedThingsIngestTests
     }
 
     [Fact]
-    public async Task A_related_read_the_broker_cannot_answer_now_fails_as_one_to_try_again()
+    public async Task A_read_of_the_roles_and_the_subjects_kinds_the_broker_cannot_answer_now_fails_as_one_to_try_again_and_writes_nothing()
     {
         _snapshots.ReadSnapshotAsync(Arg.Any<SubscriptionSelector>(), Arg.Any<CancellationToken>())
             .ThrowsAsync(new HttpRequestException("busy", null, HttpStatusCode.ServiceUnavailable));
@@ -314,6 +314,7 @@ public class RelatedThingsIngestTests
 
         result.Success.Should().BeFalse();
         result.CanBeTriedAgain.Should().BeTrue();
+        await _client.DidNotReceiveWithAnyArgs().SubmitObservationsAsync(default, default!, default);
         _fragments.Should().BeEmpty();
     }
 }
