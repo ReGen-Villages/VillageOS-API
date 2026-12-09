@@ -29,7 +29,7 @@ public sealed class PipelineExecutor
     // A stop asked for a run whose sweep is under way here, read between its steps and by a pause between attempts.
     // Held only while the sweep or the stop that set it is working, so nothing outlives a run.
     private readonly ConcurrentDictionary<Guid, TaskCompletionSource<StopRequested>> _stops = new();
-    private readonly WaitDeadlines _deadlines = new();
+    private readonly ServedModels _served;
     private readonly RunPlaces _places = new();
     private readonly Func<TimeSpan, Task> _pause;
     private readonly TaskCompletionSource _shuttingDown = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -37,6 +37,8 @@ public sealed class PipelineExecutor
     private readonly BeginningGate _beginnings;
 
     private const string Stopping = "The orchestrator is stopping, so the run was not begun.";
+
+    private WaitDeadlines Deadlines => _served.OfTheWorkInHand().Deadlines;
 
     // A limit of their own, so a caller that went away never cancels them and a broker that does not answer cannot hold the run's turn for long.
     private static readonly TimeSpan EndingWritesLimit = TimeSpan.FromSeconds(30);
@@ -59,6 +61,7 @@ public sealed class PipelineExecutor
         _clock = clock;
         _real = real ?? TimeProvider.System;
         _beginnings = beginnings ?? BeginningGate.Open();
+        _served = served ?? new ServedModels(new ModelTokens());
         _pause = pause ?? (length => Task.Delay(length));
         _reports = new CallReporter(gateway, logger, _pause);
         lifetime?.ApplicationStopping.Register(() => _shuttingDown.TrySetResult());
@@ -343,7 +346,7 @@ public sealed class PipelineExecutor
 
     public async Task<int> ExpireDueWaitsAsync(CancellationToken cancellationToken)
     {
-        var due = _deadlines.TakeDue(_clock.GetUtcNow());
+        var due = Deadlines.TakeDue(_clock.GetUtcNow());
         foreach (var (runId, nodeId) in due)
         {
             try { await EndWaitAsync(runId, nodeId, expired: true, cancellationToken); }
@@ -355,7 +358,7 @@ public sealed class PipelineExecutor
         return due.Count;
     }
 
-    public int WaitsHeldWithATimeLimit => _deadlines.Count;
+    public int WaitsHeldWithATimeLimit => Deadlines.Count;
 
     // A wait left because the orchestrator is stopping stays in the model, where the next start's recovery finds it.
     private async Task<ResumeOutcome> EndWaitAsync(Guid runId, Guid nodeId, bool expired, CancellationToken cancellationToken)
@@ -365,7 +368,7 @@ public sealed class PipelineExecutor
         var record = await _gateway.ReadRunRecordAsync(runId, cancellationToken);
         if (record is null || !record.Nodes.TryGetValue(nodeId, out var held) || held.Status != RunStatus.Waiting)
             return ResumeOutcome.NothingWaiting;
-        _deadlines.Release(runId, nodeId);
+        Deadlines.Release(runId, nodeId);
 
         var (dag, refusal) = await LoadAsync(record.PipelineId, cancellationToken);
         if (dag is null)
@@ -464,7 +467,7 @@ public sealed class PipelineExecutor
                 if (await ResumeAsync(wait.RunId, wait.NodeId, cancellationToken) == ResumeOutcome.Resumed) resumed++;
                 continue;
             }
-            if (wait.Watching.Until is { } until) _deadlines.Hold(wait.RunId, wait.NodeId, until);
+            if (wait.Watching.Until is { } until) Deadlines.Hold(wait.RunId, wait.NodeId, until);
             if (wait.Answer == WaitAnswer.Underway || wait.Watching.IsWhole) continue;
             if (await WatchAgainAsync(wait, cancellationToken)) watchedAgain++;
         }
@@ -500,7 +503,7 @@ public sealed class PipelineExecutor
                 failure = $"'{name}' cannot wait: {ex.Message}";
             }
         }
-        _deadlines.Release(record.RunId, wait.NodeId);
+        Deadlines.Release(record.RunId, wait.NodeId);
         await BestEffort(() => _gateway.SetNodeRunStatusAsync(record.RunId, wait.NodeId, name, RunStatus.Failed, failure, cancellationToken,
             watch: wait.Watching), "fail the wait");
         await FailRunAsync(record, failure, cancellationToken);
@@ -892,7 +895,7 @@ public sealed class PipelineExecutor
                 var until = waits.Limit is { } limit ? _clock.GetUtcNow() + limit : (DateTimeOffset?)null;
                 progress.Waiting[result.NodeId] = result;
                 progress.Watches[result.NodeId] = new Watch(result.Awaits!.Id, waits.RangeId, until);
-                if (until is { } due) _deadlines.Hold(rid, result.NodeId, due);
+                if (until is { } due) Deadlines.Hold(rid, result.NodeId, due);
             }
             else if (!progress.Settle(dag, result) && AnswerReachingNoWire(dag, result) is { } reason)
             {
@@ -1147,7 +1150,7 @@ public sealed class PipelineExecutor
 
     private Task PersistStatusAsync(Guid runId, NodeRunResult result, CancellationToken cancellationToken, Watch? watch = null)
     {
-        if (result.Status != RunStatus.Waiting) _deadlines.Release(runId, result.NodeId);
+        if (result.Status != RunStatus.Waiting) Deadlines.Release(runId, result.NodeId);
         return BestEffort(() => _gateway.SetNodeRunStatusAsync(runId, result.NodeId, result.Name, result.Status, result.Error, cancellationToken,
             outputs: result.Outputs, decision: result.Decision, watch: watch), "persist node run");
     }

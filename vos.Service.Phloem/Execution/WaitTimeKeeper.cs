@@ -28,5 +28,10 @@ public sealed class WaitTimeKeeper(PipelineExecutor executor, ServedModels serve
         catch (OperationCanceledException) { }
     }
 
-    public Task<int> LookAsync(CancellationToken cancellationToken) => executor.ExpireDueWaitsAsync(cancellationToken);
+    public async Task<int> LookAsync(CancellationToken cancellationToken)
+    {
+        var ended = 0;
+        await served.ForEachAsync(async () => ended += await executor.ExpireDueWaitsAsync(cancellationToken));
+        return ended;
+    }
 }

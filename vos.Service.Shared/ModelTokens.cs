@@ -9,5 +9,7 @@ public sealed class ModelTokens
 
     public string? For(Guid modelId) => _byModel.TryGetValue(modelId, out var token) ? token : null;
 
+    public IEnumerable<(Guid ModelId, string Token)> Held => _byModel.Select(held => (held.Key, held.Value));
+
     public void Hold(ModelScopedBearer bearer) => _byModel[bearer.ModelId] = bearer.Token;
 }

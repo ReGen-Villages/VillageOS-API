@@ -43,7 +43,7 @@ try
             sp.GetRequiredService<ILogger<MyceliumGateway>>(),
             myceliumUrl,
             sp.GetRequiredService<ModelClock>(),
-            launchToken, apiKey: apiKey));
+            launchToken, apiKey: apiKey) { Served = sp.GetRequiredService<ServedModels>() });
     builder.Services.AddSingleton<IMyceliumGateway>(sp => sp.GetRequiredService<MyceliumGateway>());
     builder.Services.AddServiceTokenExchange(myceliumUrl);
     builder.Services.AddModelClock<MyceliumGateway>("Phloem");
