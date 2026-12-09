@@ -1,3 +1,4 @@
+import { apiClient } from './client';
 import type { AllowedChoice } from './consentApi';
 
 export interface Connection {
@@ -11,9 +12,9 @@ export interface Connection {
 }
 
 export const connectionsApi = {
-  list: async (): Promise<Connection[]> => [],
+  list: (): Promise<Connection[]> => apiClient.get('/api/auth/connections'),
 
   end: async (id: string): Promise<void> => {
-    void id;
+    await apiClient.del(`/api/auth/connections/${encodeURIComponent(id)}`);
   },
 };
