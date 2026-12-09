@@ -24,10 +24,7 @@ public class HazardGradingEndpointTests
     // answered with 404 and never reaches this expression — the guard below is for a body that
     // carries the grade anyway, because "no data" must leave an assessment unassessed, not graded.
     private const string HazardGradingReshape =
-        "($level := hazard_category[hazard_level and $lowercase(hazard_level) != 'no data'].hazard_level;"
-        + " $level ? {\"properties\": {\"hazardLevel\": $join($map($split($level, \" \"),"
-        + " function($word) { $uppercase($substring($word, 0, 1)) & $lowercase($substring($word, 1)) })),"
-        + " \"assessedOn\": $now()}} : {\"properties\": {}})";
+        """($graded := hazard_category[hazard_level and $lowercase(hazard_level) != 'no data']; $stated := function($name, $value) { $value ? {$name: $value} : {} }; $related := [sources.{"role": "hazardAssessmentDataSource", "key": id, "name": id, "properties": $merge([$stated("ownerOrganisation", owner_organization), $stated("detailAddress", detail_url)])}, contacts.$merge([{"role": "hazardAssessmentContact", "name": name, "properties": $merge([$stated("webAddress", url), $stated("phoneNumber", phone), $stated("emailAddress", email)])}, (url ? {"key": url} : (email ? {"key": email} : {}))])]; $graded ? $merge([{"properties": $merge([{"hazardLevel": $join($map($split($graded.hazard_level, " "), function($word) { $uppercase($substring($word, 0, 1)) & $lowercase($substring($word, 1)) })), "assessedOn": $now()}, $graded.general_recommendation ? {"recommendation": $graded.general_recommendation} : {}, climate_change_recommendation ? {"climateChangeRecommendation": climate_change_recommendation} : {}])}, $count($related) > 0 ? {"related": $related} : {}]) : {"properties": {}})""";
 
     // One per-hazard report, trimmed to the shape that matters: the grade sits beside recommendation
     // prose many times its size, and beside the portal's own source list.
