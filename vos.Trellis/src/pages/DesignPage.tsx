@@ -16,7 +16,7 @@ import { useEndpoints } from '../hooks/useEndpoints';
 import { DEFAULT_SIZE } from '../utils/gridLayout';
 import { emptyWidget, nextPlacement } from '../utils/designSpec';
 import { readyToKeep } from '../utils/rowProperties';
-import { checkAgainstPublishedPages, checkDesign, designFindingSentence, kindHoldsProperty, type DesignCheckContext } from '@tendril-ui/tendril';
+import { checkAgainstPublishedPages, checkDesign, designFindingSentence, kindHoldsProperty, kindNamed, type DesignCheckContext } from '@tendril-ui/tendril';
 import { offersFor } from '../components/design/designOffers';
 import type { BindingContext } from '../components/design/bindingContext';
 import { withPlacements, withSectionAdded, withWidgetAdded } from '../utils/designEdits';
@@ -115,10 +115,7 @@ function DesignWorkbench({ opened, started, pages }: { opened?: DesignablePage; 
   const keepsInPlace = !source.seeded && source.id !== null;
 
   const checkContext = useMemo<DesignCheckContext>(() => {
-    const isKind = (kind: string) => {
-      const thing = modelIndex.byName.get(kind);
-      return !!thing && modelIndex.archetypeIds.has(thing.Id);
-    };
+    const isKind = (kind: string) => !!kindNamed(kind, modelIndex);
     return {
       isKind,
       isPredicate: (predicate) => modelIndex.predicateNameToId.has(predicate),

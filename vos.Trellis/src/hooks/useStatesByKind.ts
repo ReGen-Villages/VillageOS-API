@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { statesOf, type ModelIndex } from '@tendril-ui/tendril';
+import { kindNamed, statesOf, type ModelIndex } from '@tendril-ui/tendril';
 import { rangeApi } from '../api/rangeApi';
 
 /** Read once per kind and kept with the index it was read against. A kind asked about before its answer
@@ -17,7 +17,7 @@ export function useStatesByKind(modelIndex: ModelIndex): (kind: string) => strin
       const held = byKind.get(kind);
       if (held) return held;
       if (held === null) return undefined;
-      const archetype = modelIndex.byName.get(kind);
+      const archetype = kindNamed(kind, modelIndex);
       if (!archetype) return undefined;
       byKind.set(kind, null);
       rangeApi

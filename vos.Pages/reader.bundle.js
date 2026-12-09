@@ -2707,6 +2707,7 @@
   function buildModelIndex(things, relationships) {
     const byId = /* @__PURE__ */ new Map();
     const byName = /* @__PURE__ */ new Map();
+    const kindsByName = /* @__PURE__ */ new Map();
     const otherTypesByName = /* @__PURE__ */ new Map();
     const archetypeIds = /* @__PURE__ */ new Set();
     for (const t2 of things) {
@@ -2717,7 +2718,10 @@
         if (others) others.push(t2.Id);
         else otherTypesByName.set(t2.Name, [t2.Id]);
       }
-      if (t2.IsArchetype) archetypeIds.add(t2.Id);
+      if (t2.IsArchetype) {
+        archetypeIds.add(t2.Id);
+        if (!kindsByName.has(t2.Name)) kindsByName.set(t2.Name, t2);
+      }
     }
     const predicateNameToId = /* @__PURE__ */ new Map();
     const predicateIdToName = /* @__PURE__ */ new Map();
@@ -2753,6 +2757,7 @@
     return {
       byId,
       byName,
+      kindsByName,
       otherTypesByName,
       relationships,
       relationshipsByPredicate,
@@ -4115,8 +4120,7 @@
     return !name.startsWith("__") && !NOT_OFFERED.has(name);
   }
   function kindNamed(kind, modelIndex) {
-    const thing = modelIndex.byName.get(kind);
-    return thing && modelIndex.archetypeIds.has(thing.Id) ? thing : void 0;
+    return modelIndex.kindsByName.get(kind);
   }
   function propertiesOf(kind, modelIndex) {
     const start = kindNamed(kind, modelIndex);
@@ -4873,7 +4877,7 @@
     const declared = boundsDeclaredIn(index);
     const inputs = read.inputs.map((input) => {
       const memberKind = input.heldByEachMemberOfKind;
-      const holder = memberKind === void 0 ? thing : index.byName.get(memberKind);
+      const holder = memberKind === void 0 ? thing : kindNamed(memberKind, index);
       return { ...input, ...holder ? statingOf(holder, input.term, index, declared) : { canBeStated: false, cannotBeStatedBecause: "notCarried" } };
     });
     return {
@@ -5156,16 +5160,12 @@
       const publishedUnderTheName = replaced ? void 0 : published.find((page) => page.name === name);
       if (publishedUnderTheName?.specification && describesTheSamePage(publishedUnderTheName.specification, specification))
         return JSON.stringify({ refusals: [], warnings: [], name, alreadyPublished: { id: publishedUnderTheName.id, name } });
-      const kindNamed2 = (kind) => {
-        const thing = index.byName.get(kind);
-        return thing && index.archetypeIds.has(thing.Id) ? thing : void 0;
-      };
       const iconsTaken = new Set(published.filter((page) => page.id !== replaced?.id).map((page) => page.specification?.icon).filter((icon) => !!icon));
       const answersWith = (statesOfKind) => ({
-        isKind: (kind) => !!kindNamed2(kind),
+        isKind: (kind) => !!kindNamed(kind, index),
         isPredicate: (predicate) => index.predicateNameToId.has(predicate),
         statesOf: statesOfKind,
-        propertiesOf: (kind) => kindNamed2(kind) ? propertiesOf(kind, index) : void 0,
+        propertiesOf: (kind) => kindNamed(kind, index) ? propertiesOf(kind, index) : void 0,
         holdsProperty: (kind, property) => kindHoldsProperty(kind, property, index),
         iconsTaken,
         compareKind: specification.compare?.archetype
@@ -5177,7 +5177,7 @@
       }));
       const states = /* @__PURE__ */ new Map();
       for (const kind of kindsWithAStateNamed) {
-        const held2 = kindNamed2(kind);
+        const held2 = kindNamed(kind, index);
         if (held2) states.set(kind, await statesRead(held2, host));
       }
       const heldByPublishedPages = checkAgainstPublishedPages(

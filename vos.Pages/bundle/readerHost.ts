@@ -30,6 +30,7 @@ import {
   hasTheShapeOfAnIdentifier,
   inputsOf,
   kindHoldsProperty,
+  kindNamed,
   nameOf,
   nullableNumber,
   offeredChoices,
@@ -508,7 +509,7 @@ async function inputsListed(index: ModelIndex, thing: VosThing, figure: string |
   const declared = boundsDeclaredIn(index);
   const inputs = read.inputs.map((input) => {
     const memberKind = (input as { heldByEachMemberOfKind?: string }).heldByEachMemberOfKind;
-    const holder = memberKind === undefined ? thing : index.byName.get(memberKind);
+    const holder = memberKind === undefined ? thing : kindNamed(memberKind, index);
     return { ...input, ...(holder ? statingOf(holder, input.term, index, declared) : { canBeStated: false, cannotBeStatedBecause: 'notCarried' }) };
   });
   return {
@@ -833,16 +834,12 @@ const pageReader = {
     if (publishedUnderTheName?.specification && describesTheSamePage(publishedUnderTheName.specification, specification))
       return JSON.stringify({ refusals: [], warnings: [], name, alreadyPublished: { id: publishedUnderTheName.id, name } });
 
-    const kindNamed = (kind: string) => {
-      const thing = index.byName.get(kind);
-      return thing && index.archetypeIds.has(thing.Id) ? thing : undefined;
-    };
     const iconsTaken = new Set(published.filter((page) => page.id !== replaced?.id).map((page) => page.specification?.icon).filter((icon): icon is string => !!icon));
     const answersWith = (statesOfKind: DesignCheckContext['statesOf']): DesignCheckContext => ({
-      isKind: (kind) => !!kindNamed(kind),
+      isKind: (kind) => !!kindNamed(kind, index),
       isPredicate: (predicate) => index.predicateNameToId.has(predicate),
       statesOf: statesOfKind,
-      propertiesOf: (kind) => (kindNamed(kind) ? propertiesOf(kind, index) : undefined),
+      propertiesOf: (kind) => (kindNamed(kind, index) ? propertiesOf(kind, index) : undefined),
       holdsProperty: (kind, property) => kindHoldsProperty(kind, property, index),
       iconsTaken,
       compareKind: specification.compare?.archetype,
@@ -855,7 +852,7 @@ const pageReader = {
     }));
     const states = new Map<string, string[]>();
     for (const kind of kindsWithAStateNamed) {
-      const held = kindNamed(kind);
+      const held = kindNamed(kind, index);
       if (held) states.set(kind, await statesRead(held, host));
     }
 

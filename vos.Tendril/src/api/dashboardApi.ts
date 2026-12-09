@@ -61,6 +61,9 @@ export type BindingResult = number | string | Row[] | number[] | HeldObject | nu
 export interface ModelIndex {
   byId: Map<string, VosThing>;
   byName: Map<string, VosThing>;
+  /** The first declared type of each name, which `byName` misses where a Thing that is not a type
+   *  carries the same name and comes first. */
+  kindsByName: Map<string, VosThing>;
   /** name → ids of the declared types carrying a name `byName` already answers for. The platform
    *  keeps no name unique, and its type lookup starts from every Thing a name names, so a walk that
    *  started from one of them would lose the members it was sent for the others. Types only: a
@@ -127,6 +130,7 @@ function declaredPredicates(
 export function buildModelIndex(things: VosThing[], relationships: VosRelationship[]): ModelIndex {
   const byId = new Map<string, VosThing>();
   const byName = new Map<string, VosThing>();
+  const kindsByName = new Map<string, VosThing>();
   const otherTypesByName = new Map<string, string[]>();
   const archetypeIds = new Set<string>();
   for (const t of things) {
@@ -137,7 +141,10 @@ export function buildModelIndex(things: VosThing[], relationships: VosRelationsh
       if (others) others.push(t.Id);
       else otherTypesByName.set(t.Name, [t.Id]);
     }
-    if (t.IsArchetype) archetypeIds.add(t.Id);
+    if (t.IsArchetype) {
+      archetypeIds.add(t.Id);
+      if (!kindsByName.has(t.Name)) kindsByName.set(t.Name, t);
+    }
   }
   const predicateNameToId = new Map<string, string>();
   const predicateIdToName = new Map<string, string>();
@@ -173,7 +180,7 @@ export function buildModelIndex(things: VosThing[], relationships: VosRelationsh
     if (!predicateNameToId.has(predicate.Name)) predicateNameToId.set(predicate.Name, predicate.Id);
   }
   return {
-    byId, byName, otherTypesByName, relationships, relationshipsByPredicate,
+    byId, byName, kindsByName, otherTypesByName, relationships, relationshipsByPredicate,
     predicateNameToId, predicateIdToName, isChildren, archetypeIds, isParents,
     archetypeMembers: new Map(),
     adjacencyByPredicate: new Map(),
