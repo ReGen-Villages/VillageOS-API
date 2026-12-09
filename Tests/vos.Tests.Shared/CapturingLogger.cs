@@ -21,6 +21,9 @@ public sealed class CapturingLogger<T> : ILogger<T>
         get { lock (_lines) return [.. _errorLines]; }
     }
 
+    // Called on the thread that writes the line, so a test can read what held at that moment.
+    public Action<string>? AsAnErrorLineIsWritten { get; set; }
+
     public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
 
     public bool IsEnabled(LogLevel logLevel) => true;
@@ -36,5 +39,6 @@ public sealed class CapturingLogger<T> : ILogger<T>
             _lines.Add(line);
             if (logLevel >= LogLevel.Error) _errorLines.Add(line);
         }
+        if (logLevel >= LogLevel.Error) AsAnErrorLineIsWritten?.Invoke(line);
     }
 }

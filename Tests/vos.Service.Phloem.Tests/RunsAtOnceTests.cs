@@ -25,7 +25,16 @@ public class RunsAtOnceTests
     private readonly List<TimeSpan> _pauses = new();
     private readonly ApplicationLifetime _lifetime = new(NullLogger<ApplicationLifetime>.Instance);
     private readonly CapturingLogger<PipelineExecutor> _log = new();
+    private readonly RealClockThatCanRefuseTimers _realClock = new();
     private Func<Task> _duringAPause;
+
+    private sealed class RealClockThatCanRefuseTimers : TimeProvider
+    {
+        public bool RefusesTimers { get; set; }
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
+            RefusesTimers ? throw new InvalidOperationException("no timer can be made") : System.CreateTimer(callback, state, dueTime, period);
+    }
 
     public RunsAtOnceTests()
     {
@@ -41,7 +50,7 @@ public class RunsAtOnceTests
         {
             lock (_pauses) _pauses.Add(length);
             return _duringAPause();
-        }, lifetime: _lifetime);
+        }, lifetime: _lifetime, real: _realClock);
     }
 
     private int Pauses
@@ -122,6 +131,13 @@ public class RunsAtOnceTests
         _executor.StopAsync(Guid.NewGuid(), targetId, CancellationToken.None), "the stop ends the run it names");
 
     private Task NoPlaceIsHeldAsync() => Settle.UntilAsync(() => _executor.PipelinesHoldingPlaces == 0, "no place is held and nothing is queued");
+
+    private ConcurrentQueue<int> PipelinesHoldingPlacesAsEachErrorLineIsWritten()
+    {
+        var holding = new ConcurrentQueue<int>();
+        _log.AsAnErrorLineIsWritten = _ => holding.Enqueue(_executor.PipelinesHoldingPlaces);
+        return holding;
+    }
 
     [Fact]
     public async Task With_a_limit_of_one_each_later_start_is_queued_and_begins_when_the_run_before_it_finishes()
@@ -640,6 +656,75 @@ public class RunsAtOnceTests
         await BegunAsync(runs[2]);
         _log.ErrorLines.Should().ContainSingle().Which.Should()
             .StartWith($"Queued run {runs[1]} of pipeline {_pipelineId} failed to run").And.Contain("no timer can be made");
+    }
+
+    [Fact]
+    public async Task A_queued_run_that_fails_as_it_begins_is_logged_while_it_still_holds_its_turn()
+    {
+        Limit(1);
+        var runs = await StartAsync(2);
+        var holding = PipelinesHoldingPlacesAsEachErrorLineIsWritten();
+        _gateway.OnRunFinished = () => _gateway.RecordReadFailure = new HttpRequestException("the broker is away");
+        _duringAPause = () =>
+        {
+            _gateway.RecordReadFailure = null;
+            throw new InvalidOperationException("no timer can be made");
+        };
+
+        AnswerOf(runs[0]).SetResult(Succeeding("echo"));
+
+        await Settle.UntilAsync(() => _log.ErrorLines.Count > 0, "the failure is logged");
+        _log.ErrorLines.Should().ContainSingle().Which.Should()
+            .StartWith($"Queued run {runs[1]} of pipeline {_pipelineId} failed to run").And.Contain("no timer can be made");
+        holding.Should().Equal(1);
+    }
+
+    [Fact]
+    public async Task A_queued_run_whose_sweep_fails_is_logged_once_while_it_still_holds_its_turn()
+    {
+        Limit(1);
+        var runs = await StartAsync(2);
+        var holding = PipelinesHoldingPlacesAsEachErrorLineIsWritten();
+        await FinishAsync(runs[0]);
+        await BegunAsync(runs[1]);
+        _realClock.RefusesTimers = true;
+
+        AnswerOf(runs[1]).SetResult(Succeeding("echo"));
+
+        await Settle.UntilAsync(() => _log.ErrorLines.Count > 0, "the failure is logged");
+        await NoPlaceIsHeldAsync();
+        _log.ErrorLines.Should().ContainSingle().Which.Should()
+            .StartWith($"Run {runs[1]} of pipeline {_pipelineId} failed as it ran").And.Contain("no timer can be made");
+        holding.Should().Equal(1);
+    }
+
+    [Fact]
+    public async Task A_caller_waiting_for_a_run_whose_sweep_fails_gets_a_failed_result_naming_the_error()
+    {
+        var runId = Guid.NewGuid();
+        AnswerOf(runId).SetResult(Succeeding("echo"));
+        _realClock.RefusesTimers = true;
+
+        var result = await _executor.RunAsync(_pipelineId, default, CancellationToken.None, runId);
+
+        result.Success.Should().BeFalse();
+        result.Error.Should().Contain("no timer can be made");
+    }
+
+    [Fact]
+    public async Task A_run_whose_record_cannot_be_written_is_logged_while_it_still_holds_its_turn()
+    {
+        Limit(1);
+        var holding = PipelinesHoldingPlacesAsEachErrorLineIsWritten();
+        var runId = Guid.NewGuid();
+        _gateway.RunCreationFailure = new InvalidOperationException("the model refused the run");
+
+        var result = await _executor.RunAsync(_pipelineId, default, CancellationToken.None, runId);
+
+        result.Success.Should().BeFalse();
+        _log.ErrorLines.Should().ContainSingle().Which.Should()
+            .StartWith($"Run {runId} of pipeline {_pipelineId} could not be recorded").And.Contain("the model refused the run");
+        holding.Should().Equal(1);
     }
 
     [Fact]
