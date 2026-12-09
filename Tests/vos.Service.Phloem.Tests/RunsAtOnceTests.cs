@@ -778,6 +778,23 @@ public class RunsAtOnceTests
     }
 
     [Fact]
+    public async Task A_caller_whose_queued_run_never_begins_passes_its_turn_to_the_run_behind_it()
+    {
+        Limit(1);
+        var first = await StartAsync();
+        var second = Guid.NewGuid();
+        var waited = Task.Run(() => _executor.RunAsync(_pipelineId, default, CancellationToken.None, second, waitsForItsPlace: true));
+        await StatusAsync(second, RunStatus.Queued);
+        var third = await StartAsync();
+        await StoppedInTimeAsync(second);
+
+        await FinishAsync(first);
+
+        (await InTimeAsync(waited, "the caller is answered at its run's turn")).Success.Should().BeFalse();
+        await BegunAsync(third);
+    }
+
+    [Fact]
     public async Task A_caller_that_goes_away_while_its_run_is_queued_leaves_it_cancelled_and_its_turn_passes_to_the_next()
     {
         Limit(1);
