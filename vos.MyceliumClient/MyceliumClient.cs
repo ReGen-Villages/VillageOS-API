@@ -184,7 +184,7 @@ public partial class MyceliumClient
         if (string.IsNullOrWhiteSpace(_apiKey))
         {
             throw new KeyRefusedException(
-                "No API key configured. Set the VOS_API_KEY environment variable before starting this program.");
+                "No API key configured. Set VOS_API_KEY_FILE to a file holding the key before starting this program.");
         }
 
         List<KeyValuePair<string, string>> fields = _personsAccessToken is { } personsAccessToken
