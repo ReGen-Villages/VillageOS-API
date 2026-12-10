@@ -54,7 +54,7 @@ variables:
   # One exact release, in a folder of its own, because a floating version unpacked each new release
   # over the dotnet an agent was running, and macOS then killed it on every start.
   - name: dotnetSdkVersion
-    value: '10.0.403'
+    value: '10.0.405'
 
 # Every job says how long it may run. Left to the pool's default, a step that stops making progress
 # holds an agent for an hour, and a pull request in either repository waits behind it. The limit
