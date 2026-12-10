@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using FluentAssertions;
+using vos.Tests.Shared;
 using Xunit;
 using static vos.Hypha.Tests.ServerUnderTest;
 
@@ -32,7 +33,7 @@ public class APageDescriptionCannotSendTheKeyAnywhereTests
         read.GetProperty("notAsked").EnumerateArray().Should().ContainSingle().Which.GetString().Should().Contain(endpoint);
         FigureAskingTheService(read).GetProperty("value").ValueKind.Should().Be(JsonValueKind.Null);
         server.Mycelium.Requests.Where(request => request.Method == HttpMethod.Post).Select(request => request.RequestUri!.AbsolutePath)
-            .Should().OnlyContain(path => path == "/api/snapshots" || path == "/api/auth/token");
+            .Should().OnlyContain(path => path == "/api/snapshots" || path == TokenRoute.Path);
         server.Mycelium.Requests.Should().OnlyContain(request => request.RequestUri!.Host == new Uri(MyceliumUrl).Host);
     }
 
@@ -58,7 +59,7 @@ public class APageDescriptionCannotSendTheKeyAnywhereTests
         Widgets(read).Single(widget => widget.GetProperty("title").GetString() == "Counted").TryGetProperty("unreadable", out _).Should().BeTrue();
         Widgets(read).Single(widget => widget.GetProperty("title").GetString() == "Fixed").GetProperty("value").GetDouble().Should().Be(7);
         server.Mycelium.Requests.Select(request => request.RequestUri!.AbsolutePath)
-            .Should().OnlyContain(path => path == "/api/snapshots" || path == "/api/auth/token");
+            .Should().OnlyContain(path => path == "/api/snapshots" || path == TokenRoute.Path);
     }
 
     [Fact]

@@ -1,6 +1,8 @@
 import asyncio
+import base64
 import json
 from datetime import datetime, timedelta, timezone
+from urllib.parse import parse_qs
 
 import httpx
 import jwt
@@ -82,15 +84,26 @@ def token_expiring(at: datetime | None) -> str:
 @pytest.fixture
 def holding_a_key():
     """A service holding an API key and no token, with a clock the test moves."""
-    config = Config(port=5103, mycelium_url="http://mycelium.test", api_key="vos_ak_example")
+    config = Config(port=5103, mycelium_url="http://mycelium.test", api_key=A_KEY)
     clock = {"now": A_MOMENT}
     return config, MyceliumClient(config, now=lambda: clock["now"]), clock
 
 
-def exchanges_answering(captured, minted):
+A_KEY_PREFIX = "vos_sk_0123456789"
+A_KEY = A_KEY_PREFIX + "abcdefghijklmnop"
+
+
+def granted(token: str, expires_in: int | None = 300) -> httpx.Response:
+    answer = {"access_token": token, "token_type": "Bearer"}
+    if expires_in is not None:
+        answer["expires_in"] = expires_in
+    return httpx.Response(200, json=answer)
+
+
+def exchanges_answering(captured, minted, expires_in: int | None = 300):
     def handle(request: httpx.Request) -> httpx.Response:
         captured.append(request)
-        return httpx.Response(200, json={"token": minted()})
+        return granted(minted(), expires_in)
 
     return handle
 
@@ -108,35 +121,57 @@ def tokens_asked_for(mycelium, handler, times, clock=None, between=timedelta(0))
     return asyncio.run(run())
 
 
-def test_a_key_is_exchanged_in_the_key_header_and_the_token_is_held(holding_a_key):
+def test_a_key_is_the_client_of_the_client_credentials_grant_and_the_token_is_held(holding_a_key):
     _, mycelium, _ = holding_a_key
     captured = []
-    minted = token_expiring(A_MOMENT + timedelta(minutes=5))
 
-    answered = tokens_asked_for(mycelium, exchanges_answering(captured, lambda: minted), times=3)
+    answered = tokens_asked_for(mycelium, exchanges_answering(captured, lambda: "a-token"), times=3)
 
-    assert answered == [minted] * 3
+    assert answered == ["a-token"] * 3
     assert len(captured) == 1, "the token is held, so the key is exchanged once and not on every call"
-    assert captured[0].url.path == "/api/auth/token"
-    assert captured[0].headers["X-API-Key"] == "vos_ak_example"
+    sent = captured[0]
+    assert sent.method == "POST"
+    assert sent.url.path == "/oauth/token"
+    assert sent.headers["Content-Type"] == "application/x-www-form-urlencoded"
+    assert sent.headers["Authorization"] == "Basic " + base64.b64encode(f"{A_KEY_PREFIX}:{A_KEY}".encode()).decode()
+    assert parse_qs(sent.content.decode()) == {"grant_type": ["client_credentials"]}
 
 
 def test_a_held_token_is_exchanged_again_shortly_before_it_runs_out(holding_a_key):
     _, mycelium, clock = holding_a_key
     captured = []
-    lifetime = timedelta(minutes=5)
 
     tokens_asked_for(
-        mycelium, exchanges_answering(captured, lambda: token_expiring(clock["now"] + lifetime)),
-        times=3, clock=clock, between=lifetime - timedelta(seconds=20))
+        mycelium, exchanges_answering(captured, lambda: "a-token", expires_in=300),
+        times=3, clock=clock, between=timedelta(seconds=280))
 
     assert len(captured) == 3, "twenty seconds from running out is inside the half minute a token is replaced in"
 
 
-def test_a_token_that_states_no_expiry_is_not_held(holding_a_key):
+@pytest.mark.parametrize("expires_in", [120, 600])
+def test_the_token_is_held_for_the_lifetime_the_answer_states_not_the_one_it_carries(holding_a_key, expires_in):
+    _, mycelium, clock = holding_a_key
+    captured = []
+    carries_five_minutes = token_expiring(A_MOMENT + timedelta(minutes=5))
+
+    async def run():
+        async with httpx.AsyncClient(
+                transport=httpx.MockTransport(exchanges_answering(captured, lambda: carries_five_minutes, expires_in))) as c:
+            await mycelium.token(client=c)
+            clock["now"] = A_MOMENT + timedelta(seconds=expires_in - 31)
+            await mycelium.token(client=c)
+            held_until_shortly_before = len(captured)
+            clock["now"] = A_MOMENT + timedelta(seconds=expires_in - 30)
+            await mycelium.token(client=c)
+            return held_until_shortly_before, len(captured)
+
+    assert asyncio.run(run()) == (1, 2)
+
+
+def test_an_answer_that_states_no_lifetime_is_not_held(holding_a_key):
     _, mycelium, _ = holding_a_key
-    with pytest.raises(RuntimeError, match="no expiry"):
-        tokens_asked_for(mycelium, exchanges_answering([], lambda: token_expiring(None)), times=1)
+    with pytest.raises(RuntimeError, match="no lifetime"):
+        tokens_asked_for(mycelium, exchanges_answering([], lambda: "a-token", expires_in=None), times=1)
 
 
 def test_a_refused_key_says_what_the_platform_answered(holding_a_key):
@@ -155,20 +190,19 @@ def test_with_neither_a_key_nor_a_token_there_is_nothing_to_present(holding_a_ke
 def test_a_key_is_presented_before_a_token_given_beside_it(holding_a_key):
     config, mycelium, _ = holding_a_key
     config.token = "a-launch-token"
-    minted = token_expiring(A_MOMENT + timedelta(minutes=5))
 
-    assert tokens_asked_for(mycelium, exchanges_answering([], lambda: minted), times=1) == [minted]
+    assert tokens_asked_for(mycelium, exchanges_answering([], lambda: "a-token"), times=1) == ["a-token"]
 
 
 def test_a_write_carries_the_token_the_key_was_exchanged_for(holding_a_key):
     _, mycelium, _ = holding_a_key
-    minted = token_expiring(A_MOMENT + timedelta(minutes=5))
+    minted = "a-token"
     seen = []
 
     def handle(request):
         seen.append(request)
-        if request.url.path == "/api/auth/token":
-            return httpx.Response(200, json={"token": minted})
+        if request.url.path == "/oauth/token":
+            return granted(minted)
         return httpx.Response(201, json={"sequenceNumber": 1})
 
     run_against(handle, lambda c: mycelium.set_fact("t1", "status", "active", client=c))
@@ -317,11 +351,10 @@ def test_register_until_settled_asks_again_after_a_broker_out_of_reach(mycelium)
 
 def test_a_key_exchange_the_starting_broker_refuses_is_asked_again(holding_a_key):
     _, mycelium, _ = holding_a_key
-    minted = token_expiring(A_MOMENT + timedelta(minutes=5))
-    exchanges = iter([httpx.Response(503, headers={"Retry-After": "5"}), httpx.Response(200, json={"token": minted})])
+    exchanges = iter([httpx.Response(503, headers={"Retry-After": "5"}), granted("a-token")])
 
     def handle(request):
-        return next(exchanges) if request.url.path == "/api/auth/token" else httpx.Response(200)
+        return next(exchanges) if request.url.path == "/oauth/token" else httpx.Response(200)
 
     registered, pauses = asks_until_settled(mycelium, handle)
 

@@ -54,7 +54,7 @@ public class MyceliumClientBaseTests
     [Fact]
     public async Task GetTokenAsync_HoldingNoCredential_AnswersNullWithoutCallingMycelium()
     {
-        var (client, handler) = BuildClient(_ => JsonResponse("""{"token":"from-mycelium"}"""), serviceToken: null);
+        var (client, handler) = BuildClient(_ => TokenRoute.Granted("from-mycelium"), serviceToken: null);
 
         var token = await client.GetTokenAsync();
 
@@ -156,7 +156,7 @@ public class MyceliumClientBaseTests
     [Fact]
     public async Task CreateAuthenticatedClient_HoldingNoCredential_SaysNeitherIsSet()
     {
-        var (client, handler) = BuildClient(_ => JsonResponse("""{"token":"from-mycelium"}"""), serviceToken: null);
+        var (client, handler) = BuildClient(_ => TokenRoute.Granted("from-mycelium"), serviceToken: null);
 
         var act = async () => await client.CreateAuthenticatedClientPublicAsync();
 
@@ -356,8 +356,7 @@ public class MyceliumClientBaseTests
 
     private static readonly DateTimeOffset Now = new(2026, 8, 24, 12, 0, 0, TimeSpan.Zero);
 
-    private static HttpResponseMessage Minted(string token) =>
-        JsonResponse($"{{\"token\":\"{token}\"}}");
+    private static HttpResponseMessage Minted(string token) => TokenRoute.Granted(token);
 
     [Fact]
     public async Task GetTokenAsync_WithAnApiKey_ExchangesItForTheMintedToken()
@@ -365,7 +364,7 @@ public class MyceliumClientBaseTests
         var minted = TestTokens.For(Guid.NewGuid(), Now.AddMinutes(5));
         var (client, handler) = BuildClient(request =>
         {
-            request.Headers.GetValues("X-API-Key").Should().ContainSingle().Which.Should().Be("key-1");
+            TokenRoute.Read(request).Secret.Should().Be("key-1");
             return Minted(minted);
         }, serviceToken: null, apiKey: "key-1");
 
@@ -479,12 +478,6 @@ public class MyceliumClientBaseTests
             serviceToken is null ? null : new LaunchToken(serviceToken), tokenProvider, apiKey);
         return (client, handler);
     }
-
-    private static HttpResponseMessage JsonResponse(string body)
-        => new(HttpStatusCode.OK)
-        {
-            Content = new StringContent(body, Encoding.UTF8, "application/json")
-        };
 
     private static JsonElement ReadJsonBody(HttpRequestMessage req)
     {

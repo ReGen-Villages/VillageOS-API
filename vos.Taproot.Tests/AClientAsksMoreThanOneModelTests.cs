@@ -19,8 +19,8 @@ public class AClientAsksMoreThanOneModelTests
         new(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
 
     private static MockHttpMessageHandler AMyceliumWhoseTokensNameTheModelAskedFor() => new(request =>
-        request.RequestUri!.AbsolutePath == "/api/auth/token"
-            ? Json($$"""{"token":"token{{request.RequestUri.Query}}"}""")
+        request.RequestUri!.AbsolutePath == TokenRoute.Path
+            ? TokenRoute.Granted($"token for {TokenRoute.Read(request).Fields.GetValueOrDefault("model", "no model")}")
             : Json("[]"));
 
     private static IEnumerable<string?> TokensOnRequestsFor(MockHttpMessageHandler mycelium, string path) =>
@@ -37,9 +37,9 @@ public class AClientAsksMoreThanOneModelTests
         await client.ForModel(Hillside).GetAllThingsAsync();
         await client.GetAllThingsAsync();
 
-        mycelium.Requests.Where(request => request.RequestUri!.AbsolutePath == "/api/auth/token")
-            .Select(request => request.RequestUri!.Query)
-            .Should().Equal($"?modelId={Hillside}", "");
+        mycelium.Requests.Where(request => request.RequestUri!.AbsolutePath == TokenRoute.Path)
+            .Select(request => TokenRoute.Read(request).Fields.GetValueOrDefault("model"))
+            .Should().Equal(Hillside.ToString(), null);
     }
 
     [Fact]
@@ -56,14 +56,15 @@ public class AClientAsksMoreThanOneModelTests
             Task.Run(forRiverbend.GetAllRelationshipsAsync),
         }));
 
-        TokensOnRequestsFor(mycelium, "/api/things").Should().OnlyContain(token => token == $"token?modelId={Hillside}");
-        TokensOnRequestsFor(mycelium, "/api/relationships").Should().OnlyContain(token => token == $"token?modelId={Riverbend}");
+        TokensOnRequestsFor(mycelium, "/api/things").Should().OnlyContain(token => token == $"token for {Hillside}");
+        TokensOnRequestsFor(mycelium, "/api/relationships").Should().OnlyContain(token => token == $"token for {Riverbend}");
     }
 
     [Fact]
     public async Task A_model_the_key_may_not_enter_is_refused_in_the_platforms_words()
     {
-        var mycelium = new MockHttpMessageHandler(_ => Json("""{"error":"This key is confined to another model"}""", HttpStatusCode.Forbidden));
+        var mycelium = new MockHttpMessageHandler(_ =>
+            TokenRoute.Refused(HttpStatusCode.Forbidden, "access_denied", "This key is confined to another model"));
         var client = new MyceliumClient(MyceliumUrl, "an-api-key", mycelium);
 
         var asking = () => client.ForModel(Hillside).GetAllThingsAsync();
@@ -75,26 +76,28 @@ public class AClientAsksMoreThanOneModelTests
     [Fact]
     public async Task A_key_naming_no_model_while_several_are_open_is_refused_with_the_models_it_may_enter()
     {
-        var answered = $$"""{"error":"Multiple models available. Specify ModelId.","models":[{"Id":"{{Hillside}}","Name":"Hillside"},{"Id":"{{Riverbend}}","Name":"Riverbend"}]}""";
-        var mycelium = new MockHttpMessageHandler(_ => Json(answered, HttpStatusCode.BadRequest));
+        var mycelium = new MockHttpMessageHandler(_ => TokenRoute.RefusedListing((Hillside, "Hillside"), (Riverbend, "Riverbend")));
         var client = new MyceliumClient(MyceliumUrl, "an-api-key", mycelium);
 
         var asking = () => client.GetAllThingsAsync();
 
         var refusal = (await asking.Should().ThrowAsync<ModelNotNamedException>()).Which;
-        refusal.Message.Should().Be($"API key authentication failed (BadRequest): {answered}");
+        refusal.Message.Should().Be("API key authentication failed (BadRequest): Several models are loaded. Name one in the field model.");
         refusal.Models.Should().Equal(new ReachableModel(Hillside, "Hillside"), new ReachableModel(Riverbend, "Riverbend"));
     }
 
     [Theory]
-    [InlineData("""{"error":"Multiple models available. Specify ModelId.","models":[]}""")]
-    [InlineData("""{"error":"Multiple models available. Specify ModelId.","models":[{"Name":"Hillside"}]}""")]
-    [InlineData("""{"error":"Multiple models available. Specify ModelId.","models":[{"Id":"not an identifier","Name":"Hillside"}]}""")]
-    [InlineData("""{"error":"Multiple models available. Specify ModelId.","models":[{"Id":"7a1f0f5e-52a4-4c7b-9d0a-3f1f3c1f8a10"}]}""")]
-    [InlineData("""{"error":"Multiple models available. Specify ModelId.","models":[{"Id":7,"Name":"Hillside"}]}""")]
-    [InlineData("""{"error":"No models loaded"}""")]
-    [InlineData("not json")]
-    public async Task A_refusal_whose_list_names_no_model_it_can_read_is_an_ordinary_refusal(string answered)
+    [InlineData("""{"error":"invalid_request","error_description":"Name a model.","models":[]}""", "Name a model.")]
+    [InlineData("""{"error":"invalid_request","error_description":"Name a model.","models":[{"name":"Hillside"}]}""", "Name a model.")]
+    [InlineData("""{"error":"invalid_request","error_description":"Name a model.","models":[{"id":"not an identifier","name":"Hillside"}]}""", "Name a model.")]
+    [InlineData("""{"error":"invalid_request","error_description":"Name a model.","models":[{"id":"7a1f0f5e-52a4-4c7b-9d0a-3f1f3c1f8a10"}]}""", "Name a model.")]
+    [InlineData("""{"error":"invalid_request","error_description":"Name a model.","models":[{"id":7,"name":"Hillside"}]}""", "Name a model.")]
+    [InlineData("""{"error":"invalid_request","error_description":"Name a model.","models":[{"Id":"7a1f0f5e-52a4-4c7b-9d0a-3f1f3c1f8a10","Name":"Hillside"}]}""", "Name a model.")]
+    [InlineData("""{"error":"invalid_request","error_description":"No models loaded"}""", "No models loaded")]
+    [InlineData("""{"error":"invalid_request"}""", """{"error":"invalid_request"}""")]
+    [InlineData("""{"error":"invalid_request","error_description":7}""", """{"error":"invalid_request","error_description":7}""")]
+    [InlineData("not json", "not json")]
+    public async Task A_refusal_whose_list_names_no_model_it_can_read_is_an_ordinary_refusal(string answered, string shown)
     {
         var mycelium = new MockHttpMessageHandler(_ => Json(answered, HttpStatusCode.BadRequest));
         var client = new MyceliumClient(MyceliumUrl, "an-api-key", mycelium);
@@ -102,7 +105,7 @@ public class AClientAsksMoreThanOneModelTests
         var asking = () => client.GetAllThingsAsync();
 
         (await asking.Should().ThrowExactlyAsync<KeyRefusedException>())
-            .Which.Message.Should().Be($"API key authentication failed (BadRequest): {answered}");
+            .Which.Message.Should().Be($"API key authentication failed (BadRequest): {shown}");
     }
 
     [Fact]
@@ -141,12 +144,14 @@ public class AClientAsksMoreThanOneModelTests
             .Headers.Authorization.Should().BeNull();
 
     [Fact]
-    public async Task The_exchange_of_the_key_carries_no_token()
+    public async Task The_exchange_of_the_key_carries_the_key_and_no_token()
     {
-        var exchange = new HttpRequestMessage(HttpMethod.Post, $"{MyceliumUrl}/api/auth/token");
-        exchange.Headers.Add(MyceliumClient.ApiKeyHeader, "an-api-key");
+        var mycelium = new MockHttpMessageHandler(_ => TokenRoute.Granted("the-token"));
+        var client = new MyceliumClient(MyceliumUrl, "vos_sk_0123456789abcdef", mycelium);
 
-        (await SentThroughTheTokenStepAsync(exchange)).Headers.Authorization.Should().BeNull();
+        await client.GetTokenAsync();
+
+        mycelium.Requests.Single().Headers.Authorization!.Scheme.Should().Be("Basic");
     }
 
     [Fact]
