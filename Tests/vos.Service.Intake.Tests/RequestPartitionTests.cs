@@ -1,3 +1,5 @@
+using System.Buffers.Text;
+using System.Text;
 using FluentAssertions;
 using Microsoft.Extensions.Time.Testing;
 using Xunit;
@@ -40,8 +42,34 @@ public class RequestPartitionTests
     {
         var tickets = new SubmissionTicket(_clock);
 
-        tickets.AddressMarkOf(tickets.Issue(Ana)).Should().NotBeNull().And.NotContainEquivalentOf("ana");
+        var mark = tickets.AddressMarkOf(tickets.Issue(Ana));
+
+        mark.Should().NotBeNull();
+        CarriesTheAddress(mark!, Ana).Should().BeFalse();
     }
+
+    [Fact]
+    public void A_mark_holding_the_address_letters_by_chance_is_not_taken_for_the_address()
+    {
+        CarriesTheAddress("O4aC8-0tOid_u9Z9BJGiYuZ8LAnaKUrWn5v_HxXTcrw", Ana).Should().BeFalse();
+    }
+
+    public static TheoryData<string> MarksCarryingTheAddress => new()
+    {
+        Ana,
+        Ana.ToUpperInvariant(),
+        Base64Url.EncodeToString(Encoding.UTF8.GetBytes(AddressVerification.Key(Ana))),
+    };
+
+    [Theory]
+    [MemberData(nameof(MarksCarryingTheAddress))]
+    public void A_mark_that_carries_the_address_is_found(string mark)
+    {
+        CarriesTheAddress(mark, Ana).Should().BeTrue();
+    }
+
+    private static bool CarriesTheAddress(string mark, string address) =>
+        mark.Contains(address[..3], StringComparison.OrdinalIgnoreCase);
 
     public static TheoryData<string, Func<SubmissionTicket, FakeTimeProvider, string?>> NoMark => new()
     {
