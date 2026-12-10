@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using ModelContextProtocol.Client;
 using vos.Hypha;
+using vos.Tests.Shared;
 using Xunit;
 
 namespace vos.BrokerContract.Tests.AgainstTheEngine;
@@ -47,7 +48,7 @@ public class EveryCallAToolMakesReachesARouteItStatesTests : IClassFixture<TheEn
             await chatApplication.CallToolAsync(tool.Name, EveryToolAKeyIsListedIsOneMyceliumLetsItCallTests.ArgumentsFor(tool.ProtocolTool));
             unstated.AddRange(calls.Called
                 .Where(call => call != TheClientsOwnTokenExchange)
-                .Where(call => !stated[tool.Name].Any(route => RoutesTheToolCalled.IsReachedBy(route, call)))
+                .Where(call => !stated[tool.Name].Any(route => RouteCoverage.IsReachedBy(route, call)))
                 .Select(call => $"{tool.Name} called {call.Method} {call.Path}"));
         }
 

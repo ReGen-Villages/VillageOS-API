@@ -107,6 +107,15 @@ public class EveryRouteIsStatedByAToolOrExcludedForAReasonTests
     private static IEnumerable<string> BrokenBy(params RouteExclusion[] exclusions) =>
         RouteCoverage.BrokenExclusions(exclusions, OneToolReadingAThing);
 
+    internal static IEnumerable<string> CallsNotStated(string tool, IEnumerable<(string Method, string Path)> called)
+    {
+        var stated = RoutesStatedByTheServersTools()[tool];
+        return called
+            .Where(call => call.Path != TokenRoute.Path)
+            .Where(call => !stated.Any(route => RouteCoverage.IsReachedBy(route, call)))
+            .Select(call => $"{tool} called {call.Method} {call.Path}");
+    }
+
     private static Dictionary<string, IReadOnlyList<string>> RoutesStatedByTheServersTools()
     {
         using var services = new ServiceCollection()

@@ -1,5 +1,8 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Routing.Template;
 
 namespace vos.Tests.Shared;
 
@@ -72,5 +75,13 @@ public static class RouteCoverage
             .Concat(exclusions.Select(exclusion => exclusion.Route))
             .ToHashSet();
         return routes.Where(route => !accountedFor.Contains(route)).ToList();
+    }
+
+    public static bool IsReachedBy(string stated, (string Method, string Path) call)
+    {
+        var (method, template) = (stated.Split(' ', 2)[0], stated.Split(' ', 2)[1]);
+        return method == call.Method
+               && new TemplateMatcher(TemplateParser.Parse(template.TrimStart('/')), new RouteValueDictionary())
+                   .TryMatch(new PathString(call.Path), new RouteValueDictionary());
     }
 }
