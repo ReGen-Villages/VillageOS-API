@@ -740,7 +740,7 @@ public static class TestGraphs
     }
 
     // The Water-reserve site-analysis pipeline: a single WaterReserve node whose three inputs
-    // (population, perCapitaConsumptionM3, storageCapacityM3) are param-bound, so a run supplies them.
+    // (population, domesticWaterLitresPerResidentPerDay, storageCapacityM3) are param-bound, so a run supplies them.
     public static (GraphFixture Fixture, Guid PipelineId) SiteAnalysisWaterPipeline()
     {
         var fx = new GraphFixture();
@@ -749,7 +749,7 @@ public static class TestGraphs
         var proto = fx.Thing("WaterReserveProto");
         fx.Rel(proto, vocabulary.Is, vocabulary.Service);
         NumberPort(fx, vocabulary, proto, "population", "in", required: true);
-        NumberPort(fx, vocabulary, proto, "perCapitaConsumptionM3", "in", required: true);
+        NumberPort(fx, vocabulary, proto, "domesticWaterLitresPerResidentPerDay", "in", required: true);
         NumberPort(fx, vocabulary, proto, "storageCapacityM3", "in", required: true);
         NumberPort(fx, vocabulary, proto, "daysOfSupply", "out");
 
@@ -760,7 +760,7 @@ public static class TestGraphs
         fx.Rel(conn, vocabulary.Has, svc);
 
         var node = fx.Thing("WaterReserve",
-            ("parameterBindings","{\"population\":\"population\",\"perCapitaConsumptionM3\":\"perCapitaConsumptionM3\",\"storageCapacityM3\":\"storageCapacityM3\"}"));
+            ("parameterBindings","{\"population\":\"population\",\"domesticWaterLitresPerResidentPerDay\":\"domesticWaterLitresPerResidentPerDay\",\"storageCapacityM3\":\"storageCapacityM3\"}"));
         fx.Rel(node, vocabulary.Is, vocabulary.PipelineNode);
         fx.Rel(node, vocabulary.Has, conn);
 
