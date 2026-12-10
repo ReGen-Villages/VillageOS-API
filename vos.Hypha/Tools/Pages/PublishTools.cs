@@ -37,6 +37,16 @@ public sealed class PublishTools(ModelClients clients, PageReader reader, ILogge
         + "the person says was used before.")]
     [RequiresPolicy(MyceliumPolicy.ModifyData)]
     [RequiresBoundRole(PageRoles.Page)]
+    [ReachesRoute("GET /api/models")]
+    [ReachesRoute("POST /api/snapshots")]
+    [ReachesRoute(PageReadRoutes.ThingsInAStateRoute)]
+    [ReachesRoute(PageReadRoutes.RangesOfAThingRoute)]
+    [ReachesRoute(PageReadRoutes.AggregateRoute)]
+    [ReachesRoute(PageReadRoutes.ReduceRoute)]
+    [ReachesRoute(PageReadRoutes.ServiceEndpointRoute)]
+    [ReachesRoute("POST /api/model/fragment")]
+    [ReachesRoute("PUT /api/things/{id:guid}/properties")]
+    [ReachesRoute("POST /api/operator-activity")]
     public Task<JsonElement> PublishPageAsync(
         RequestContext<CallToolRequestParams> call,
         [Description("The page description as a JSON object: a title, an icon and sections of widgets.")] JsonElement description,

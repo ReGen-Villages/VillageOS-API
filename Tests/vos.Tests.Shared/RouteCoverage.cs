@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace vos.Tests.Shared;
 
@@ -25,13 +26,51 @@ public static class RouteCoverage
     public static IReadOnlyList<RouteExclusion> Read(string json) =>
         JsonSerializer.Deserialize<List<RouteExclusion>>(json, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
 
-    public static IEnumerable<string> BrokenStatements(IReadOnlyDictionary<string, IReadOnlyList<string>> routesStatedByTool) => [];
+    private static readonly Regex StatedRoute = new(@"^(GET|POST|PUT|PATCH|DELETE) /api/\S*$", RegexOptions.CultureInvariant);
+
+    public static IEnumerable<string> BrokenStatements(IReadOnlyDictionary<string, IReadOnlyList<string>> routesStatedByTool)
+    {
+        foreach (var (tool, routes) in routesStatedByTool)
+        {
+            if (routes.Count == 0)
+                yield return $"The tool {tool} states no route it reaches.";
+            foreach (var route in routes.Where(route => !StatedRoute.IsMatch(route)))
+                yield return $"The tool {tool} states \"{route}\", which is not a method followed by a path under /api/.";
+        }
+    }
 
     public static IEnumerable<string> BrokenExclusions(
-        IReadOnlyList<RouteExclusion> exclusions, IReadOnlyDictionary<string, IReadOnlyList<string>> routesStatedByTool) => [];
+        IReadOnlyList<RouteExclusion> exclusions, IReadOnlyDictionary<string, IReadOnlyList<string>> routesStatedByTool)
+    {
+        foreach (var exclusion in exclusions)
+        {
+            if (!Kinds.Contains(exclusion.Kind))
+                yield return $"The exclusion of {exclusion.Route} names the kind \"{exclusion.Kind}\", which is not one of: {string.Join(", ", Kinds)}.";
+            else if (exclusion.Kind == KeptForM3 && string.IsNullOrWhiteSpace(exclusion.Group))
+                yield return $"The exclusion of {exclusion.Route} is kept for M3 and names no group.";
+            else if (exclusion.Kind == KeptForM3 && !GroupsKeptForM3.Contains(exclusion.Group!))
+                yield return $"The exclusion of {exclusion.Route} is kept for M3 in the group \"{exclusion.Group}\", which is not one of: {string.Join(", ", GroupsKeptForM3)}.";
+            else if (exclusion.Kind == Other && string.IsNullOrWhiteSpace(exclusion.Reason))
+                yield return $"The exclusion of {exclusion.Route} is of the kind {Other} and gives no reason.";
+        }
+
+        foreach (var twice in exclusions.GroupBy(exclusion => exclusion.Route).Where(entries => entries.Count() > 1))
+            yield return $"The route {twice.Key} is excluded twice.";
+
+        var excluded = exclusions.Select(exclusion => exclusion.Route).ToHashSet();
+        foreach (var (tool, routes) in routesStatedByTool)
+            foreach (var route in routes.Where(excluded.Contains))
+                yield return $"The route {route} is stated by the tool {tool} and also excluded.";
+    }
 
     public static IReadOnlyList<string> Missing(
         IEnumerable<string> routes,
         IReadOnlyDictionary<string, IReadOnlyList<string>> routesStatedByTool,
-        IReadOnlyList<RouteExclusion> exclusions) => [];
+        IReadOnlyList<RouteExclusion> exclusions)
+    {
+        var accountedFor = routesStatedByTool.Values.SelectMany(stated => stated)
+            .Concat(exclusions.Select(exclusion => exclusion.Route))
+            .ToHashSet();
+        return routes.Where(route => !accountedFor.Contains(route)).ToList();
+    }
 }
