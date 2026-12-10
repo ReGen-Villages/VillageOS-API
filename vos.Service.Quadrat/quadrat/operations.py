@@ -5,7 +5,7 @@ from .limits import Limits
 from .metadata import describe
 from .point import RESAMPLINGS, sample_point
 from .refusal import Refusal
-from .remote import confirm_reachable, is_address
+from .remote import confirm_reachable, is_address, reads_within
 from .sources import Sources
 from .terrain import ENCODINGS, decoded_tile
 from .zonal import zonal_stats
@@ -72,19 +72,21 @@ def read_tile(tile):
     return tuple(coordinates)
 
 
-def run_operation(params: dict, inputs: dict, sources: Sources, limits: Limits) -> dict:
-    """One request, start to finish. It takes its sources and limits as arguments so it can run in a worker process."""
+def run_operation(params: dict, inputs: dict, sources: Sources, limits: Limits, seconds_left: float | None = None) -> dict:
+    """One request, start to finish, waiting for a raster host no longer than `seconds_left`. It takes its sources and
+    limits as arguments so it can run in a worker process."""
     operation = OPERATIONS.get(setting(params, "operation"))
     if operation is None:
         raise Refusal("unknown_operation", f"params.operation is one of {', '.join(OPERATIONS)}; got {params.get('operation')!r}")
-    if inputs.get("raster") is not None:
-        inputs = {**inputs, "raster": sources.permit(inputs["raster"])}
-        if is_address(inputs["raster"]):
-            confirm_reachable(inputs["raster"])
-    if inputs.get("tile") is None:
-        if setting(params, "encoding") is not None:
-            raise Refusal("encoding_without_tile", "params.encoding says how a terrain tile holds elevation, and no 'tile' input says which tile the raster is")
-        return operation(params, inputs, limits)
-    z, x, y = read_tile(inputs["tile"])
-    with decoded_tile(required(inputs, "raster"), z, x, y, setting(params, "encoding"), limits.max_cells) as decoded:
-        return operation(params, {**inputs, "raster": decoded}, limits)
+    with reads_within(seconds_left):
+        if inputs.get("raster") is not None:
+            inputs = {**inputs, "raster": sources.permit(inputs["raster"])}
+            if is_address(inputs["raster"]):
+                confirm_reachable(inputs["raster"])
+        if inputs.get("tile") is None:
+            if setting(params, "encoding") is not None:
+                raise Refusal("encoding_without_tile", "params.encoding says how a terrain tile holds elevation, and no 'tile' input says which tile the raster is")
+            return operation(params, inputs, limits)
+        z, x, y = read_tile(inputs["tile"])
+        with decoded_tile(required(inputs, "raster"), z, x, y, setting(params, "encoding"), limits.max_cells) as decoded:
+            return operation(params, {**inputs, "raster": decoded}, limits)

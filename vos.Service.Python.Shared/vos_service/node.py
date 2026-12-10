@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import logging
+import time
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
@@ -14,6 +15,33 @@ logger = logging.getLogger("vos_service")
 
 RESULT_SUCCESS = "success"
 RESULT_FAIL = "fail"
+
+# Time for the answer to reach Mycelium before Mycelium's own limit cuts the request off, as in the .NET step host.
+MARGIN_FOR_THE_ANSWER_SECONDS = 2
+
+
+def leaves_the_margin(limit_seconds: float) -> bool:
+    return limit_seconds > MARGIN_FOR_THE_ANSWER_SECONDS
+
+
+class Deadline:
+    """When a run must have answered, counted from when the request arrived; with no limit given there is no deadline."""
+
+    def __init__(self, allowed_seconds: float | None, clock: Callable[[], float] = time.monotonic):
+        self.allowed_seconds = allowed_seconds
+        self._clock = clock
+        self._started = clock()
+
+    @classmethod
+    def start(cls, limit_seconds: float | None, clock: Callable[[], float] = time.monotonic) -> Deadline:
+        if limit_seconds is None:
+            return cls(None, clock)
+        return cls(limit_seconds - MARGIN_FOR_THE_ANSWER_SECONDS if leaves_the_margin(limit_seconds) else limit_seconds, clock)
+
+    def time_left(self) -> float | None:
+        if self.allowed_seconds is None:
+            return None
+        return max(0.0, self.allowed_seconds - (self._clock() - self._started))
 
 
 @dataclass(frozen=True)
@@ -57,7 +85,8 @@ class Setting:
 
 @dataclass(frozen=True)
 class NodeContext:
-    """One run of a node: who is asking, the node's own settings, and its inputs with every reference to a Thing's property already read."""
+    """One run of a node: who is asking, the node's own settings, its inputs with every reference to a Thing's property
+    already read, and when it must have answered."""
 
     run_id: uuid.UUID
     node_id: uuid.UUID
@@ -65,6 +94,7 @@ class NodeContext:
     rehearsal: bool
     params: dict = field(default_factory=dict)
     inputs: dict = field(default_factory=dict)
+    deadline: Deadline = field(default_factory=lambda: Deadline(None))
 
     def input(self, port_name: str):
         return self.inputs.get(port_name)
@@ -111,11 +141,18 @@ class NodeService:
         self.settings = list(settings)
         self.service_name = "This service"
         self._mycelium = None
+        self._passed_on_request_limit_seconds = None
 
     def mount(self, host) -> None:
         """Serve `/manifest` on the host, behind the same token as `/handle`, and answer a body that is no node's request with 400."""
         self._mycelium = host.mycelium
         self.service_name = host.service_name
+        self._passed_on_request_limit_seconds = limit = host.config.passed_on_request_limit_seconds
+        if limit is not None and not leaves_the_margin(limit):
+            logger.warning(
+                "The platform allows %s seconds for a passed-on request, too short to leave %s %s seconds to answer "
+                "with its own reason. Raise Mycelium's DaemonLauncher:PassedOnRequestLimitSeconds above %s.",
+                limit, self.service_name, MARGIN_FOR_THE_ANSWER_SECONDS, MARGIN_FOR_THE_ANSWER_SECONDS)
 
         @host.app.get("/manifest")
         def manifest(_: None = Depends(host.verify_request)) -> dict:
@@ -134,6 +171,7 @@ class NodeService:
         }
 
     async def handle(self, payload: dict, request_number: int) -> dict:
+        deadline = Deadline.start(self._passed_on_request_limit_seconds)
         if not isinstance(payload, dict) or "runId" not in payload or "nodeId" not in payload:
             raise NotANodeEnvelope(f"{self.service_name} answers pipeline nodes: a request carrying both runId and nodeId, with params and inputs")
         try:
@@ -144,7 +182,7 @@ class NodeService:
             params = payload["params"] if isinstance(payload.get("params"), dict) else {}
             raw_inputs = payload["inputs"] if isinstance(payload.get("inputs"), dict) else {}
             inputs = {port: await self._resolve(value) for port, value in raw_inputs.items()}
-            outputs = await self._execute(NodeContext(run_id, node_id, index, rehearsal, params, inputs))
+            outputs = await self._execute(NodeContext(run_id, node_id, index, rehearsal, params, inputs, deadline))
             if outputs is None:
                 outputs = {}
             if not isinstance(outputs, dict):

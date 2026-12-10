@@ -1,6 +1,8 @@
+import math
 import os
 import urllib.error
 import urllib.request
+from contextlib import contextmanager
 
 from .refusal import Refusal
 
@@ -18,6 +20,22 @@ SETTINGS = {
 def configure():
     for name, value in SETTINGS.items():
         os.environ.setdefault(name, value)
+
+
+@contextmanager
+def reads_within(seconds_left):
+    """Within the block, wait for each answer from a raster host no longer than the configured wait or the time left.
+
+    A worker process runs one read at a time, so changing the environment for a read touches no other read.
+    """
+    configured = os.environ["GDAL_HTTP_TIMEOUT"]
+    if seconds_left is not None and seconds_left < float(configured):
+        # GDAL reads a wait of nothing as no limit at all.
+        os.environ["GDAL_HTTP_TIMEOUT"] = str(max(1, math.ceil(seconds_left)))
+    try:
+        yield
+    finally:
+        os.environ["GDAL_HTTP_TIMEOUT"] = configured
 
 
 def is_address(raster):
