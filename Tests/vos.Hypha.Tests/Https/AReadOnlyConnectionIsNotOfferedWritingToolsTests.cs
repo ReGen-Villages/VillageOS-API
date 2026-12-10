@@ -35,6 +35,17 @@ public class AReadOnlyConnectionIsNotOfferedWritingToolsTests
     }
 
     [Fact]
+    public async Task A_body_that_is_not_JSON_on_a_read_only_connection_goes_on_to_the_protocol_handler_and_is_answered_400_not_403()
+    {
+        await using var server = await StartAsync(_ => "editor", null, typeof(ToolsForTwoPeople));
+
+        var answer = await server.PostAsync(server.AccessTokenFor("x", scope: "read"), "this is not JSON");
+
+        answer.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await answer.Content.ReadAsStringAsync()).Should().Contain("did not contain a valid JSON-RPC message");
+    }
+
+    [Fact]
     public async Task A_reading_tool_on_a_read_only_connection_and_a_writing_tool_on_a_read_and_write_connection_are_answered()
     {
         await using var server = await StartAsync(_ => "editor", null, typeof(ToolsForTwoPeople));

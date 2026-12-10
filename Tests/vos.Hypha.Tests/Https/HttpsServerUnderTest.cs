@@ -27,6 +27,7 @@ public sealed class HttpsServerUnderTest : IAsyncDisposable
     public const string TokenTypeClaimAsMyceliumSpellsIt = "vos:token_type";
 
     public static readonly Guid Thing = new("00000000-0000-4000-9000-0000000000a1");
+    public static readonly Guid Model = new("00000000-0000-4000-9000-0000000000b1");
 
     private readonly WebApplication _app;
     private readonly MyceliumSigner _signer;
@@ -90,6 +91,8 @@ public sealed class HttpsServerUnderTest : IAsyncDisposable
             new Claim(TokenTypeClaimAsMyceliumSpellsIt, "connection"),
             new Claim(ConnectionClaimAsMyceliumSpellsIt, connection));
 
+    public string TokenWith(params Claim[] claims) => _signer.Token(MyceliumUrl, HyphaUrl, claims);
+
     public string ExchangedTokenFor(string connection) => ExchangedToken(connection, _roleOf(connection));
 
     public static readonly string HyphasOwnToken =
@@ -151,6 +154,7 @@ public sealed class HttpsServerUnderTest : IAsyncDisposable
             })),
             "/.well-known/jwks.json" => ServerUnderTest.Json(signer.PublishedKeys),
             TokenRoute.Path => Exchanged(TokenRoute.Read(request), roleOf),
+            "/api/models" => ServerUnderTest.Json($$"""[{"Id":"{{Model}}","Name":"Spring"}]"""),
             _ => ServerUnderTest.TheActionKindWhereAsked(request)
                 ?? (request.RequestUri.AbsolutePath == "/api/operator-activity"
                     ? ServerUnderTest.Json("{}")

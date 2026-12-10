@@ -28,6 +28,18 @@ public class EachConnectionIsAnsweredThroughItsOwnClientTests
     }
 
     [Fact]
+    public async Task A_platform_tool_reads_the_models_through_the_connections_own_client()
+    {
+        await using var server = await StartAsync(_ => "editor");
+        var x = await server.ConnectAsync(server.AccessTokenFor("x"));
+
+        (await x.CallToolAsync("list_models")).IsError.Should().NotBe(true);
+
+        server.BearersSentTo("/api/models").Should().NotBeEmpty()
+            .And.OnlyContain(token => token == server.ExchangedTokenFor("x"));
+    }
+
+    [Fact]
     public async Task Each_connection_exchanges_its_own_access_token_once_and_its_held_client_never_answers_for_another()
     {
         await using var server = await StartAsync(_ => "editor", null, typeof(ToolsForTwoPeople));

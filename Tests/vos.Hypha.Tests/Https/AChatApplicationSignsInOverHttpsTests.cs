@@ -1,4 +1,6 @@
+using System.IdentityModel.Tokens.Jwt;
 using System.Net;
+using System.Security.Claims;
 using System.Text.Json;
 using FluentAssertions;
 using vos.Tests.Shared;
@@ -40,6 +42,37 @@ public class AChatApplicationSignsInOverHttpsTests
         await using var server = await StartAsync(_ => "editor");
 
         var answer = await server.PostAsync(AccessTokenSignedBy(new MyceliumSigner(), "x"), Initialize);
+
+        answer.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task A_persons_sign_in_token_is_answered_401_even_when_it_names_a_connection()
+    {
+        await using var server = await StartAsync(_ => "editor");
+
+        var answer = await server.PostAsync(
+            server.TokenWith(
+                new Claim(JwtRegisteredClaimNames.Sub, "a person"),
+                new Claim("scope", "read write"),
+                new Claim(TokenTypeClaimAsMyceliumSpellsIt, "user"),
+                new Claim(ConnectionClaimAsMyceliumSpellsIt, "x")),
+            Initialize);
+
+        answer.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task A_connections_token_that_names_no_connection_is_answered_401()
+    {
+        await using var server = await StartAsync(_ => "editor");
+
+        var answer = await server.PostAsync(
+            server.TokenWith(
+                new Claim(JwtRegisteredClaimNames.Sub, "person of x"),
+                new Claim("scope", "read write"),
+                new Claim(TokenTypeClaimAsMyceliumSpellsIt, "connection")),
+            Initialize);
 
         answer.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
