@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Serilog;
+using Serilog.Debugging;
 using Serilog.Events;
 using vos.Service.Shared.Configuration;
 
@@ -32,6 +33,7 @@ public static class ServiceHost
     {
         LogFilePrefix = writeToFile ? LogFilePrefixOf(logFileName) : null;
         LogDirectory = writeToFile && logDirectory is not null ? Path.GetFullPath(logDirectory) : null;
+        SelfLog.Enable(Console.Error);
         var configuration = LevelsAndEnrichment(serviceName)
             .WriteTo.Console(outputTemplate: LogLineTemplate);
 
@@ -40,11 +42,12 @@ public static class ServiceHost
         {
             var folder = logDirectory ?? Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "logs");
 
+            // Not shared: each service writes a file of its own name, and the lock a shared file takes across
+            // processes cannot be created when the broker passes no TMPDIR.
             configuration = configuration.WriteTo.File(
                 path: Path.Combine(folder, logFileName),
                 rollingInterval: RollingInterval.Day,
-                outputTemplate: LogLineTemplate,
-                shared: true);
+                outputTemplate: LogLineTemplate);
         }
 
         Log.Logger = configuration.CreateLogger();
