@@ -19,7 +19,7 @@ export function overlayTagLines(
     for (const [figureAt, figure] of sentence.figures.entries()) {
       const value = groupsByKey(answers[at]?.[figureAt] ?? null).get(String(month));
       if (value === undefined) return [];
-      texts.set(figure.key, `${formatNumberIn(value, figure.format, language)}${figure.unit ? ` ${figure.unit}` : ''}`);
+      texts.set(figure.key, `${formatNumberIn(value * (figure.scale ?? 1), figure.format, language)}${figure.unit ? ` ${figure.unit}` : ''}`);
     }
     const named = [...sentence.wordingKey.matchAll(/\{(\w+)\}/g)].map((match) => match[1]);
     if (named.some((key) => !texts.has(key))) return [];
