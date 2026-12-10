@@ -6,6 +6,7 @@ using System.Text.Json;
 using FluentAssertions;
 using vos.Service.Forage.Helpers;
 using vos.Service.Forage.Services;
+using vos.Service.Shared.Roles;
 using Xunit;
 using static vos.Service.Forage.Tests.ModelSnapshotStub;
 
@@ -14,16 +15,20 @@ namespace vos.Service.Forage.Tests;
 public class StepRequestTests
 {
     private const string FetchRoute = "/api/endpoints/tributary";
+    private const string AppliesTo = CoverageWords.AppliesTo;
+    private const string SourcedFrom = CoverageWords.SourcedFrom;
 
     private static Dictionary<string, Guid> Ids() =>
         new[]
         {
-            "WillowBend", "Site", "Portugal", "Earth", "isIn", "covers", "resolvedBy", "is", "studies", "has",
-            CoveringSourceResolver.ResolvesOntoPredicate, "Assessment",
+            "WillowBend", "Site", "Portugal", "Earth", CoverageWords.IsIn, CoverageWords.Covers, CoverageWords.ResolvedBy,
+            "is", CoverageWords.Studies, CoverageWords.Has, CoverageWords.ResolvesOnto, CoverageWords.Assesses, "Assessment",
             "NationalFloodPortal", "NationalFloodPortalEndpoint", "OpenMeteo", "OpenMeteoEndpoint",
-            "SourceCoverage", CoveringSourceResolver.AppliesToPredicate, CoveringSourceResolver.SourcedFromPredicate,
-            "WillowBend × OpenMeteo", "WillowBendStudy", "SecondStudy",
+            "SourceCoverage", AppliesTo, SourcedFrom,
+            "WillowBend × OpenMeteo", "WillowBendStudy", "SecondStudy", "flood assessment",
         }.ToDictionary(name => name, _ => Guid.NewGuid(), StringComparer.Ordinal);
+
+    private static Binding[] Bindings() => [.. CoverageWords.Bindings.Select(binding => new Binding(binding.Role, binding.Word))];
 
     private static Edge[] Edges(bool withStudy = true) =>
     [
@@ -34,8 +39,8 @@ public class StepRequestTests
         new Edge("NationalFloodPortal", "resolvedBy", "NationalFloodPortalEndpoint"),
         new Edge("OpenMeteo", "covers", "Earth"),
         new Edge("OpenMeteo", "resolvedBy", "OpenMeteoEndpoint"),
-        new Edge("WillowBend × OpenMeteo", CoveringSourceResolver.AppliesToPredicate, "WillowBend"),
-        new Edge("WillowBend × OpenMeteo", CoveringSourceResolver.SourcedFromPredicate, "OpenMeteo"),
+        new Edge("WillowBend × OpenMeteo", AppliesTo, "WillowBend"),
+        new Edge("WillowBend × OpenMeteo", SourcedFrom, "OpenMeteo"),
         .. withStudy ? new[] { new Edge("WillowBendStudy", "studies", "WillowBend") } : [],
     ];
 
@@ -54,6 +59,7 @@ public class StepRequestTests
         public Edge[] Edges { get; init; } = StepRequestTests.Edges();
         public Archetype[] Archetypes { get; init; } = StepRequestTests.Archetypes();
         public Carrying[] Carrying { get; init; } = [];
+        public Binding[] Bindings { get; init; } = StepRequestTests.Bindings();
         public bool ReadsFail { get; init; }
         public bool FactsFail { get; init; }
 
@@ -62,6 +68,7 @@ public class StepRequestTests
         public ConcurrentBag<(Guid Id, string Name)> Records { get; } = new();
         public ConcurrentBag<(Guid Thing, string Property)> Facts { get; } = new();
         public ConcurrentBag<(Guid Subject, Guid Predicate, Guid Target)> Related { get; } = new();
+        public ConcurrentBag<(Guid Subject, Guid Predicate, Guid Target)> RecordRelationships { get; } = new();
 
         public HttpResponseMessage Route(HttpRequestMessage request)
         {
@@ -80,8 +87,14 @@ public class StepRequestTests
             }
             if (path == "/api/model/fragment")
             {
-                var thing = JsonDocument.Parse(body).RootElement.GetProperty("things")[0];
+                var fragment = JsonDocument.Parse(body).RootElement;
+                var thing = fragment.GetProperty("things")[0];
                 Records.Add((thing.GetProperty("id").GetGuid(), thing.GetProperty("name").GetString()!));
+                foreach (var relationship in fragment.GetProperty("relationships").EnumerateArray())
+                    RecordRelationships.Add((
+                        relationship.GetProperty("subject").GetGuid(),
+                        relationship.GetProperty("predicate").GetGuid(),
+                        relationship.GetProperty("target").GetGuid()));
                 return Json("{}");
             }
             if (path.EndsWith("/facts", StringComparison.Ordinal) && FactsFail)
@@ -94,12 +107,38 @@ public class StepRequestTests
             }
             if (ReadsFail && path == "/api/snapshots")
                 return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
-            return RouteSnapshotRead(request, Ids, Edges, SiteValues.ToDictionary(value => value.Key, value => $"\"{value.Value}\""), Archetypes, Carrying)
+            return RouteSnapshotRead(request, Ids, Edges, SiteValues.ToDictionary(value => value.Key, value => $"\"{value.Value}\""), Archetypes, Carrying, Bindings)
                 ?? new HttpResponseMessage(HttpStatusCode.NotFound);
         }
 
         public Guid this[string name] => Ids[name];
+
+        public Guid BoundBy(Role role) => this[Bindings.Single(binding => binding.Role == role).Thing];
     }
+
+    private static Model NamingOtherwise(
+        string predicate, Carrying[] carrying, Edge[]? edges = null, Archetype[]? archetypes = null)
+    {
+        var otherName = $"{predicate}, renamed";
+        string Renamed(string name) => name == predicate ? otherName : name;
+
+        return new Model
+        {
+            Ids = Ids().ToDictionary(entry => Renamed(entry.Key), entry => entry.Value, StringComparer.Ordinal),
+            Edges = [.. (edges ?? Edges()).Select(edge => edge with { Predicate = Renamed(edge.Predicate) })],
+            Archetypes = archetypes ?? Archetypes(),
+            Bindings = [.. Bindings().Select(binding => binding with { Thing = Renamed(binding.Thing) })],
+            Carrying = carrying,
+        };
+    }
+
+    private static Edge[] EdgesWithAnAssessment() =>
+    [
+        .. Edges(),
+        new Edge("NationalFloodPortal", CoverageWords.ResolvesOnto, "Assessment"),
+        new Edge("WillowBend", CoverageWords.Has, "flood assessment"),
+        new Edge("flood assessment", "is", "Assessment"),
+    ];
 
     private static HttpResponseMessage Json(string body) =>
         new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
@@ -174,6 +213,45 @@ public class StepRequestTests
         call.GetProperty("addressParameters").GetProperty("lat").GetString().Should().Be("39.4");
         model.Records.Should().Equal((expectedRecord, "WillowBend × NationalFloodPortal"));
         model.Fetched.Should().BeEmpty("Plan calls fetches nothing; Tributary does");
+    }
+
+    [Theory]
+    [InlineData(AppliesTo)]
+    [InlineData(SourcedFrom)]
+    [InlineData(CoverageWords.Covers)]
+    [InlineData(CoverageWords.IsIn)]
+    [InlineData(CoverageWords.ResolvedBy)]
+    public async Task Plan_calls_in_a_model_calling_a_coverage_predicate_otherwise_plans_only_the_unanswered_call_and_relates_its_record_through_the_bound_predicates(string predicate)
+    {
+        var model = NamingOtherwise(predicate, [new Carrying("WillowBend × OpenMeteo", "resolvedAt", "\"2026-08-27T09:00:00Z\"")]);
+
+        var answer = await StepAsync(model, "planCalls", new { site = model["WillowBend"].ToString() });
+
+        ResultOf(answer).Should().Be("success");
+        Output(answer, "calls").EnumerateArray().Should().ContainSingle("the source that already answered is not planned again")
+            .Which.GetProperty("sourceId").GetGuid().Should().Be(model["NationalFloodPortal"]);
+        var record = CoverageLedger.RecordIdentifierFor(model["WillowBend"], model["NationalFloodPortal"]);
+        model.RecordRelationships.Should().BeEquivalentTo(new[]
+        {
+            (record, model["is"], model["SourceCoverage"]),
+            (record, model.BoundBy(LandIntakeRoles.AppliesTo), model["WillowBend"]),
+            (record, model.BoundBy(LandIntakeRoles.SourcedFrom), model["NationalFloodPortal"]),
+        });
+    }
+
+    [Theory]
+    [InlineData(CoverageWords.ResolvesOnto)]
+    [InlineData(CoverageWords.Has)]
+    public async Task Plan_calls_in_a_model_calling_resolvesOnto_or_has_otherwise_calls_the_source_about_what_the_site_has_of_its_archetype(string predicate)
+    {
+        var model = NamingOtherwise(predicate, [], EdgesWithAnAssessment(), [.. Archetypes(), new Archetype("Assessment")]);
+
+        var answer = await StepAsync(model, "planCalls", new { site = model["WillowBend"].ToString() });
+
+        ResultOf(answer).Should().Be("success");
+        Output(answer, "calls").EnumerateArray()
+            .Single(call => call.GetProperty("sourceId").GetGuid() == model["NationalFloodPortal"])
+            .GetProperty("subjectId").GetGuid().Should().Be(model["flood assessment"]);
     }
 
     [Fact]
@@ -292,6 +370,17 @@ public class StepRequestTests
         Output(answer, "study").GetProperty("name").GetString().Should().Be("WillowBendStudy");
     }
 
+    [Fact]
+    public async Task Mark_discovered_in_a_model_calling_studies_otherwise_answers_the_study_related_through_the_bound_predicate()
+    {
+        var model = NamingOtherwise(CoverageWords.Studies, []);
+
+        var answer = await StepAsync(model, "markDiscovered", new { site = Site(model), written = Array.Empty<object>() });
+
+        ResultOf(answer).Should().Be("success");
+        Output(answer, "study").GetProperty("id").GetGuid().Should().Be(model["WillowBendStudy"]);
+    }
+
     [Theory]
     [InlineData(false, "has no study that studies it.")]
     [InlineData(true, "has 2 studies that study it, so which one its analyses read is not clear.")]
@@ -324,6 +413,37 @@ public class StepRequestTests
         model.Records.Select(record => record.Id).Should().Equal(expectedRecord);
         model.Facts.Should().Contain((model["NationalFloodPortal"], CoverageLedger.CoverageMatchedAtProperty));
         model.Fetched.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(AppliesTo)]
+    [InlineData(SourcedFrom)]
+    public async Task Offer_a_source_in_a_model_calling_a_coverage_predicate_otherwise_finds_the_coverage_already_recorded_and_records_none(string predicate)
+    {
+        var model = NamingOtherwise(predicate, [new Carrying("WillowBend × OpenMeteo", "resolvedAt", "\"2026-08-27T09:00:00Z\"")]);
+
+        var answer = await StepAsync(model, "offerSource", new { source = model["OpenMeteo"].ToString() });
+
+        ResultOf(answer).Should().Be("success");
+        Output(answer, "outstanding").EnumerateArray().Should().BeEmpty();
+        model.Records.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(CoverageWords.Covers)]
+    [InlineData(CoverageWords.IsIn)]
+    [InlineData(CoverageWords.ResolvedBy)]
+    [InlineData(CoverageWords.ResolvesOnto)]
+    [InlineData(CoverageWords.Has)]
+    public async Task Offer_a_source_in_a_model_calling_a_relationship_it_walks_otherwise_records_the_call_outstanding_for_the_site_it_covers(string predicate)
+    {
+        var model = NamingOtherwise(predicate, [], EdgesWithAnAssessment(), [.. Archetypes(), new Archetype("Assessment")]);
+
+        var answer = await StepAsync(model, "offerSource", new { source = model["NationalFloodPortal"].ToString() });
+
+        ResultOf(answer).Should().Be("success");
+        Output(answer, "outstanding").EnumerateArray().Should().ContainSingle()
+            .Which.GetProperty("subjectId").GetGuid().Should().Be(model["flood assessment"]);
     }
 
     [Fact]
@@ -404,7 +524,7 @@ public class StepRequestTests
     [Fact]
     public async Task Plan_calls_plans_nothing_for_a_source_that_resolves_onto_things_the_site_holds_none_of()
     {
-        var model = new Model { Edges = [.. Edges(), new Edge("NationalFloodPortal", CoveringSourceResolver.ResolvesOntoPredicate, "Assessment")] };
+        var model = new Model { Edges = [.. Edges(), new Edge("NationalFloodPortal", CoverageWords.ResolvesOnto, "Assessment")] };
 
         var answer = await StepAsync(model, "planCalls", new { site = Site(model) });
 

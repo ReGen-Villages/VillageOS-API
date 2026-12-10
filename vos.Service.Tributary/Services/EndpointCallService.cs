@@ -458,9 +458,18 @@ public sealed class EndpointCallService
                 request.EndpointName, body.Length, reshapedIn.TotalMilliseconds, ingestResult.ObservationsSubmitted,
                 (_clock.GetElapsedTime(started) - reshapedIn).TotalMilliseconds);
 
+            if (ingestResult.LeftOut.Count > 0 || ingestResult.UnboundRoles.Count > 0)
+                _logger.LogWarning(
+                    "Endpoint {EndpointName} left out related entries {LeftOut}; roles the model does not bind: {UnboundRoles}",
+                    request.EndpointName, ingestResult.LeftOut, ingestResult.UnboundRoles);
+
             return EndpointCallResult.Ingested(new IngestSummary(
                 endpointThingId, ingestResult.EntitiesTouched, ingestResult.ObservationsSubmitted,
-                ingestResult.Written));
+                ingestResult.Written)
+            {
+                LeftOut = ingestResult.LeftOut,
+                UnboundRoles = ingestResult.UnboundRoles,
+            });
         }
 
         return EndpointCallResult.Body(body, contentType ?? "application/json");

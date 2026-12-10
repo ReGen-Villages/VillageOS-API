@@ -1,9 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using FluentAssertions;
 using JsonataTransform = vos.Service.Shared.JsonataTransform;
 using NSubstitute;
 using vos.Service.Shared;
+using vos.Service.Shared.Subscriptions;
 using vos.Service.Tributary.Helpers;
 using vos.Service.Tributary.Services;
 using Xunit;
@@ -22,7 +24,7 @@ public class WrittenValuesTests
     private static ObservationIngestService Ingest(out IEndpointMyceliumClient client)
     {
         client = Substitute.For<IEndpointMyceliumClient>();
-        return new ObservationIngestService(client, new ModelClock());
+        return new ObservationIngestService(client, Substitute.For<ISubscriptionClient>(), new ModelClock());
     }
 
     private static void SubjectPathAnswers(IEndpointMyceliumClient client, Guid subjectId)
@@ -123,5 +125,82 @@ public class WrittenValuesTests
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var body = await response.Content.ReadAsStringAsync();
         body.Should().Contain("\"written\":{\"flowRegime\":\"steady\"}");
+    }
+
+    // Any snapshot read the stub answers binds no role, so the reviewer role is unbound.
+    [Fact]
+    public async Task The_handle_response_names_the_roles_the_model_does_not_bind()
+    {
+        var thingId = Guid.NewGuid();
+        var subjectId = Guid.NewGuid();
+        var props = """
+        {
+          "Endpoint.url":               {"Value":"https://api.test/point"},
+          "Endpoint.httpMethod":        {"Value":"GET"},
+          "Endpoint.responseTransform": {"Value":"{\"properties\": {\"flowRegime\": regime}, \"related\": [{\"role\": \"hazardAssessmentReviewer\", \"key\": \"x\", \"name\": \"Reviewer\", \"properties\": {}}]}"}
+        }
+        """;
+        await using var factory = new TributaryWebApplicationFactory();
+        await factory.InitializeAsync();
+        factory.HandlerCallback = req =>
+        {
+            if (req.Method == HttpMethod.Post
+                && req.RequestUri!.AbsolutePath == $"/api/things/{subjectId}/observations")
+                return Json("""{"accepted":1}""");
+            if (req.RequestUri!.Host == "api.test")
+                return Json("""{"regime":"steady"}""");
+            return RouteEndpoint(req, thingId, props)
+                ?? RouteRelationshipWrite(req)
+                ?? new HttpResponseMessage(HttpStatusCode.NotFound);
+        };
+        using var client = factory.CreateClient();
+
+        var response = await client.PostAsJsonAsync("/handle", new { endpointName = "EP", subjectId });
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var body = await response.Content.ReadAsStringAsync();
+        body.Should().Contain("\"unboundRoles\":[\"hazardAssessmentReviewer\"]");
+        body.Should().Contain("\"written\":{\"flowRegime\":\"steady\"}");
+    }
+
+    // The endpoint's own read never names the subject, so only the related read is answered with the hazard model.
+    [Fact]
+    public async Task The_handle_response_names_the_related_entries_left_out()
+    {
+        var thingId = Guid.NewGuid();
+        var subjectId = HazardRelatedModel.Assessment;
+        var props = """
+        {
+          "Endpoint.url":               {"Value":"https://api.test/point"},
+          "Endpoint.httpMethod":        {"Value":"GET"},
+          "Endpoint.responseTransform": {"Value":"{\"properties\": {\"hazardLevel\": level}, \"related\": [{\"role\": \"hazardAssessmentDataSource\", \"key\": \"SS-GLOBAL-MUIS\", \"name\": \"SS-GLOBAL-MUIS\", \"properties\": {}}, {\"role\": \"hazardAssessmentContact\", \"name\": \"Civil defence\", \"properties\": {}}]}"}
+        }
+        """;
+        var hazardModel = JsonSerializer.Serialize(
+            new SnapshotReadResult(0, HazardRelatedModel.Model()), JsonSerializerOptions.Web);
+        await using var factory = new TributaryWebApplicationFactory();
+        await factory.InitializeAsync();
+        factory.HandlerCallback = req =>
+        {
+            if (req.Method == HttpMethod.Post && req.RequestUri!.AbsolutePath == "/api/snapshots"
+                && req.Content!.ReadAsStringAsync().Result.Contains(subjectId.ToString()))
+                return Json(hazardModel);
+            if (req.Method == HttpMethod.Post
+                && req.RequestUri!.AbsolutePath == $"/api/things/{subjectId}/observations")
+                return Json("""{"accepted":1}""");
+            if (req.RequestUri!.Host == "api.test")
+                return Json("""{"level":"High"}""");
+            return RouteEndpoint(req, thingId, props)
+                ?? RouteRelationshipWrite(req)
+                ?? new HttpResponseMessage(HttpStatusCode.NotFound);
+        };
+        using var client = factory.CreateClient();
+
+        var response = await client.PostAsJsonAsync("/handle", new { endpointName = "EP", subjectId });
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var body = await response.Content.ReadAsStringAsync();
+        body.Should().MatchRegex("\"leftOut\":\\[\"[^\"]*hazardAssessmentContact[^\"]*Civil defence[^\"]*\"\\]");
+        body.Should().Contain("\"unboundRoles\":[]");
     }
 }
