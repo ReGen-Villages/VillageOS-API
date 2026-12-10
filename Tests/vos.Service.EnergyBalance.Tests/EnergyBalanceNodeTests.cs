@@ -22,7 +22,7 @@ public class EnergyBalanceNodeTests
         var node = BuildNode();
         var root = Envelope("""
             {"solarPvAreaM2":100000,"solarResourceKwhPerM2PerYear":1000,"moduleEfficiency":0.20,"performanceRatio":1.0,
-             "otherGenerationMwhPerYear":900,"annualConsumptionMwhPerYear":18743}
+             "solarSoilingLoss":0,"otherGenerationMwhPerYear":900,"annualConsumptionMwhPerYear":18743}
             """);
 
         var response = await node.HandleNodeAsync(root, PassedOnRequestDeadline.None(CancellationToken.None));
@@ -38,7 +38,7 @@ public class EnergyBalanceNodeTests
         var node = BuildNode();
         var root = Envelope("""
             {"solarPvAreaM2":100000,"solarResourceKwhPerM2PerYear":1000,"moduleEfficiency":0.20,"performanceRatio":1.0,
-             "otherGenerationMwhPerYear":900}
+             "solarSoilingLoss":0,"otherGenerationMwhPerYear":900}
             """);
 
         var response = await node.HandleNodeAsync(root, PassedOnRequestDeadline.None(CancellationToken.None));
@@ -57,7 +57,7 @@ public class EnergyBalanceNodeTests
         var node = BuildNode();
         var root = Envelope("""
             {"solarPvAreaM2":100000,"solarResourceKwhPerM2PerYear":1000,"moduleEfficiency":0.20,"performanceRatio":1.0,
-             "otherGenerationMwhPerYear":null,"annualConsumptionMwhPerYear":18743}
+             "solarSoilingLoss":0,"otherGenerationMwhPerYear":null,"annualConsumptionMwhPerYear":18743}
             """);
 
         var response = await node.HandleNodeAsync(root, PassedOnRequestDeadline.None(CancellationToken.None));
@@ -67,11 +67,43 @@ public class EnergyBalanceNodeTests
     }
 
     [Fact]
+    public async Task HandleNodeAsync_without_a_solar_soiling_loss_fails_naming_the_port()
+    {
+        var node = BuildNode();
+        var root = Envelope("""
+            {"solarPvAreaM2":100000,"solarResourceKwhPerM2PerYear":1000,"moduleEfficiency":0.20,"performanceRatio":1.0,
+             "otherGenerationMwhPerYear":900,"annualConsumptionMwhPerYear":18743}
+            """);
+
+        var response = await node.HandleNodeAsync(root, PassedOnRequestDeadline.None(CancellationToken.None));
+
+        response.Result.Should().Be(NodeResponse.Failed);
+        response.Error.Should().Contain("solarSoilingLoss");
+        response.Outputs.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task HandleNodeAsync_with_a_solar_soiling_loss_the_study_cannot_work_out_fails_naming_the_port()
+    {
+        var node = BuildNode();
+        var root = Envelope("""
+            {"solarPvAreaM2":100000,"solarResourceKwhPerM2PerYear":1000,"moduleEfficiency":0.20,"performanceRatio":1.0,
+             "solarSoilingLoss":null,"otherGenerationMwhPerYear":900,"annualConsumptionMwhPerYear":18743}
+            """);
+
+        var response = await node.HandleNodeAsync(root, PassedOnRequestDeadline.None(CancellationToken.None));
+
+        response.Result.Should().Be(NodeResponse.Failed);
+        response.Error.Should().Contain("solarSoilingLoss");
+    }
+
+    [Fact]
     public void Ports_advertise_generation_inputs_and_net_positive_output()
     {
         var node = BuildNode();
 
         node.Ports.Should().ContainSingle(p => p.PortName == "solarPvAreaM2" && p.Direction == "in" && p.Required);
+        node.Ports.Should().ContainSingle(p => p.PortName == "solarSoilingLoss" && p.Direction == "in" && p.Required);
         node.Ports.Should().ContainSingle(p => p.PortName == "annualConsumptionMwhPerYear" && p.Direction == "in" && p.Required);
         node.Ports.Should().ContainSingle(p => p.PortName == "netPositive" && p.Direction == "out");
     }
