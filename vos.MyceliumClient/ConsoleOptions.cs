@@ -7,8 +7,8 @@ public class ConsoleOptions
     public string MyceliumUrl { get; set; } = "https://localhost:7243";
     public string? ApiKey { get; set; }
 
-    // The API key is deliberately not a command-line setting: an argument list is readable by every
-    // process on the host and the shell keeps it in its history file. VOS_API_KEY is its only source.
+    // The API key is read only from the file VOS_API_KEY_FILE names: an argument list is readable by every process on
+    // the host, the shell keeps it in its history file, and an environment value passes to every child process.
     // Every other setting is taken from the command line first, then the environment, then the default.
     public static ConsoleOptions Parse(string[] args)
     {
@@ -24,9 +24,14 @@ public class ConsoleOptions
         if (!string.IsNullOrWhiteSpace(envUrl))
             options.MyceliumUrl = envUrl;
 
-        var envKey = Environment.GetEnvironmentVariable("VOS_API_KEY");
-        if (!string.IsNullOrWhiteSpace(envKey))
-            options.ApiKey = envKey;
+        var keyFile = Environment.GetEnvironmentVariable("VOS_API_KEY_FILE");
+        if (string.IsNullOrWhiteSpace(keyFile))
+            return;
+        if (!File.Exists(keyFile))
+            throw new InvalidOperationException($"VOS_API_KEY_FILE names {keyFile}, and no file is there.");
+        var key = File.ReadAllText(keyFile).Trim();
+        if (key.Length > 0)
+            options.ApiKey = key;
     }
 
     private static void ApplyCommandLineArgs(ConsoleOptions options, string[] args)

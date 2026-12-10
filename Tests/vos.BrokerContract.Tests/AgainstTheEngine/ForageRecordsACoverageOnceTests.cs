@@ -27,7 +27,7 @@ public class ForageRecordsACoverageOnceTests : IClassFixture<TheEngine>
         var site = await _engine.DeclareAsync("Willow Bend");
         var source = await _engine.DeclareAsync("Climate averages");
         var call = new SourceCall(site, "Willow Bend", new Dictionary<string, string>());
-        var unrecorded = new Coverage([new CoveringSource(source, "Climate averages", "climate-averages", [call])], [], vocabulary);
+        var unrecorded = new Coverage([new CoveringSource(source, "Climate averages", "ClimateAverages", [call])], [], vocabulary);
         var writerLogger = new CapturingLogger<MyceliumRelationshipClient>();
         var ledgerLogger = new CapturingLogger<CoverageLedger>();
 

@@ -404,29 +404,46 @@ import { getToken, registration, reasonACallFailed, USAGE } from "./index.js";
 const A_MOMENT = Date.parse("2026-10-02T12:00:00Z");
 const FIVE_MINUTES = 5 * 60_000;
 
-function tokenWithClaims(claims: Record<string, unknown>): string {
+function tokenExpiringAt(milliseconds: number): string {
+  const claims = { sub: "a-service", exp: Math.floor(milliseconds / 1000) };
   return `${b64url({ alg: "ES256" })}.${b64url(claims)}.not-a-signature`;
 }
 
-function tokenExpiringAt(milliseconds: number): string {
-  return tokenWithClaims({ sub: "a-service", exp: Math.floor(milliseconds / 1000) });
-}
+const A_KEY_PREFIX = "vos_sk_0123456789";
+const A_KEY = A_KEY_PREFIX + "abcdefghijklmnop";
 
 function withAKey(overrides: Partial<Config> = {}): Config {
-  return { port: 5102, myceliumUrl: "http://mycelium.test", apiKey: "vos_ak_example", issuer: "", audience: "", ...overrides };
+  return { port: 5102, myceliumUrl: "http://mycelium.test", apiKey: A_KEY, issuer: "", audience: "", ...overrides };
 }
 
-/** Stands in for the route that exchanges a key, and records the key each call presented. */
-function stubKeyExchange(answer: () => { status: number; token?: string }): { keysPresented: (string | undefined)[]; restore: () => void } {
-  const keysPresented: (string | undefined)[] = [];
+interface PresentedExchange {
+  method?: string;
+  contentType?: string;
+  authorization?: string;
+  form: Record<string, string>;
+}
+
+/** Stands in for the route that exchanges a key, and records what each call presented. An answer
+ * with no expiresIn states no lifetime. */
+function stubKeyExchange(answer: () => { status: number; token?: string; expiresIn?: number }): { presented: PresentedExchange[]; restore: () => void } {
+  const presented: PresentedExchange[] = [];
   const original = globalThis.fetch;
   globalThis.fetch = (async (input: unknown, init?: RequestInit): Promise<Response> => {
-    assert.ok(String(input).endsWith("/api/auth/token"), `unexpected call to ${String(input)}`);
-    keysPresented.push(((init?.headers ?? {}) as Record<string, string>)["X-API-Key"]);
-    const { status, token } = answer();
-    return new Response(JSON.stringify({ token }), { status });
+    assert.ok(String(input).endsWith("/oauth/token"), `unexpected call to ${String(input)}`);
+    const headers = (init?.headers ?? {}) as Record<string, string>;
+    presented.push({
+      method: init?.method,
+      contentType: headers["Content-Type"],
+      authorization: headers["Authorization"],
+      form: Object.fromEntries(new URLSearchParams(String(init?.body ?? ""))),
+    });
+    const { status, token, expiresIn } = answer();
+    const body = status === 200
+      ? { access_token: token, token_type: "Bearer", expires_in: expiresIn }
+      : { error: "invalid_client", error_description: "The key is not known." };
+    return new Response(JSON.stringify(body), { status });
   }) as typeof fetch;
-  return { keysPresented, restore: () => void (globalThis.fetch = original) };
+  return { presented, restore: () => void (globalThis.fetch = original) };
 }
 
 test("parseArgs: an API key is read from the environment and never from a flag", () => {
@@ -435,14 +452,18 @@ test("parseArgs: an API key is read from the environment and never from a flag",
   assert.equal(parseArgs(flags, {})?.apiKey, undefined);
 });
 
-test("a key is exchanged in the key header, and the token is held", async () => {
+test("a key is the client of the client_credentials grant, and the token is held", async () => {
   mock.timers.enable({ apis: ["Date"], now: A_MOMENT });
-  const minted = tokenExpiringAt(A_MOMENT + FIVE_MINUTES);
-  const exchange = stubKeyExchange(() => ({ status: 200, token: minted }));
+  const exchange = stubKeyExchange(() => ({ status: 200, token: "a-token", expiresIn: 300 }));
   try {
     const cfg = withAKey();
-    for (let call = 0; call < 3; call++) assert.equal(await getToken(cfg), minted);
-    assert.deepEqual(exchange.keysPresented, ["vos_ak_example"]);
+    for (let call = 0; call < 3; call++) assert.equal(await getToken(cfg), "a-token");
+    assert.deepEqual(exchange.presented, [{
+      method: "POST",
+      contentType: "application/x-www-form-urlencoded",
+      authorization: `Basic ${Buffer.from(`${A_KEY_PREFIX}:${A_KEY}`).toString("base64")}`,
+      form: { grant_type: "client_credentials" },
+    }]);
   } finally {
     exchange.restore();
     mock.timers.reset();
@@ -451,7 +472,7 @@ test("a key is exchanged in the key header, and the token is held", async () => 
 
 test("a held token is exchanged again shortly before it runs out", async () => {
   mock.timers.enable({ apis: ["Date"], now: A_MOMENT });
-  const exchange = stubKeyExchange(() => ({ status: 200, token: tokenExpiringAt(Date.now() + FIVE_MINUTES) }));
+  const exchange = stubKeyExchange(() => ({ status: 200, token: "a-token", expiresIn: 300 }));
   try {
     const cfg = withAKey();
     for (let call = 0; call < 3; call++) {
@@ -459,7 +480,7 @@ test("a held token is exchanged again shortly before it runs out", async () => {
       mock.timers.setTime(Date.now() + FIVE_MINUTES - 20_000);
     }
     assert.equal(
-      exchange.keysPresented.length, 3,
+      exchange.presented.length, 3,
       "twenty seconds from running out is inside the half minute a token is replaced in");
   } finally {
     exchange.restore();
@@ -467,10 +488,31 @@ test("a held token is exchanged again shortly before it runs out", async () => {
   }
 });
 
-test("a token that states no expiry is not held", async () => {
-  const exchange = stubKeyExchange(() => ({ status: 200, token: tokenWithClaims({ sub: "a-service" }) }));
+for (const expiresIn of [120, 600]) {
+  test(`the token is held for the lifetime the answer states, not the one it carries (${expiresIn} seconds)`, async () => {
+    mock.timers.enable({ apis: ["Date"], now: A_MOMENT });
+    const carriesFiveMinutes = tokenExpiringAt(A_MOMENT + FIVE_MINUTES);
+    const exchange = stubKeyExchange(() => ({ status: 200, token: carriesFiveMinutes, expiresIn }));
+    try {
+      const cfg = withAKey();
+      await getToken(cfg);
+      mock.timers.setTime(A_MOMENT + (expiresIn - 31) * 1000);
+      await getToken(cfg);
+      const heldUntilShortlyBefore = exchange.presented.length;
+      mock.timers.setTime(A_MOMENT + (expiresIn - 30) * 1000);
+      await getToken(cfg);
+      assert.deepEqual([heldUntilShortlyBefore, exchange.presented.length], [1, 2]);
+    } finally {
+      exchange.restore();
+      mock.timers.reset();
+    }
+  });
+}
+
+test("an answer that states no lifetime is not held", async () => {
+  const exchange = stubKeyExchange(() => ({ status: 200, token: "a-token" }));
   try {
-    await assert.rejects(getToken(withAKey()), /no expiry/);
+    await assert.rejects(getToken(withAKey()), /no lifetime/);
   } finally {
     exchange.restore();
   }
@@ -485,10 +527,10 @@ test("a refused key says what the platform answered", async () => {
   }
 });
 
-test("an answer that is not a token is not held", async () => {
-  const exchange = stubKeyExchange(() => ({ status: 200, token: "one.!!!.three" }));
+test("an answer carrying no token is not held", async () => {
+  const exchange = stubKeyExchange(() => ({ status: 200, expiresIn: 300 }));
   try {
-    await assert.rejects(getToken(withAKey()), /not a token/);
+    await assert.rejects(getToken(withAKey()), /no token/);
   } finally {
     exchange.restore();
   }
@@ -500,10 +542,9 @@ test("with neither a key nor a token there is nothing to present", async () => {
 
 test("a key is presented before a token given beside it", async () => {
   mock.timers.enable({ apis: ["Date"], now: A_MOMENT });
-  const minted = tokenExpiringAt(A_MOMENT + FIVE_MINUTES);
-  const exchange = stubKeyExchange(() => ({ status: 200, token: minted }));
+  const exchange = stubKeyExchange(() => ({ status: 200, token: "a-token", expiresIn: 300 }));
   try {
-    assert.equal(await getToken(withAKey({ token: "a-launch-token" })), minted);
+    assert.equal(await getToken(withAKey({ token: "a-launch-token" })), "a-token");
   } finally {
     exchange.restore();
     mock.timers.reset();

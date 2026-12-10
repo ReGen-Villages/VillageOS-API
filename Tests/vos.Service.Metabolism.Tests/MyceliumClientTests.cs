@@ -192,7 +192,7 @@ public class MyceliumClientTests
 
         await client.ApplyQuantityAsync("thing-1", "quantity", 5.0m);
 
-        mock.Requests.Should().NotContain(r => r.RequestUri!.AbsolutePath == "/api/auth/token");
+        mock.Requests.Should().NotContain(r => r.RequestUri!.AbsolutePath == TokenRoute.Path);
         mock.Requests.Should().Contain(r => r.RequestUri!.AbsolutePath == "/api/things/thing-1/properties/quantity/decrements");
     }
 }

@@ -183,7 +183,7 @@ public class OneToolCallAsksTheEngineEachQuestionOnceTests
 
         private async Task<HttpResponseMessage> AnswerAsync(HttpRequestMessage request)
         {
-            if (request.RequestUri!.AbsolutePath == "/api/auth/token") return Json($$"""{"token":"{{TokenFor("viewer")}}"}""");
+            if (request.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenRoute.Granted(TokenFor("viewer"));
 
             Asked.Enqueue(Question(request));
             var number = Interlocked.Increment(ref _answers);
