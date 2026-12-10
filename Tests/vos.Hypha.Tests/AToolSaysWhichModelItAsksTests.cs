@@ -147,7 +147,7 @@ public class AToolSaysWhichModelItAsksTests
 
         server.Mycelium.Requests
             .Count(request => request.RequestUri!.Query.StartsWith("?boundBy=")
-                && request.Headers.Authorization?.Parameter == TokenFor($"?modelId={Hillside}"))
+                && request.Headers.Authorization?.Parameter == TokenFor(Hillside))
             .Should().Be(1);
     }
 
