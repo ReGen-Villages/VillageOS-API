@@ -938,11 +938,6 @@ public class HandleEndpointTests
     [Fact]
     public async Task Handle_ConfiguredTimeout_DoesNotBreakSuccessfulCall()
     {
-        // A configured timeout resolves and is applied to the outbound client without disrupting a
-        // normal call. End-to-end enforcement against a slow endpoint is not asserted here — the
-        // factory's handler answers synchronously — though MockHttpMessageHandler.ObservingCancellation
-        // now makes that expressible. The TimeSpan mapping is unit-tested in
-        // OutboundRequestTests.ResolveTimeout; this pins that a custom timeout flows through /handle.
         var thingId = Guid.NewGuid();
         var props = """
         {
@@ -965,6 +960,63 @@ public class HandleEndpointTests
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         (await response.Content.ReadAsStringAsync()).Should().Be("{\"ok\":true}");
+    }
+
+    [Fact]
+    public async Task Handle_EndpointWhoseModelGivesNoTimeout_Returns400NamingItAndDoesNotCallOut()
+    {
+        var thingId = Guid.NewGuid();
+        var props = """
+        {
+          "Endpoint.url":        {"Value":"https://api.test/x"},
+          "Endpoint.httpMethod": {"Value":"GET"}
+        }
+        """;
+        var calledOut = false;
+        await using var factory = new TributaryWebApplicationFactory();
+        await factory.InitializeAsync();
+        factory.HandlerCallback = req =>
+        {
+            if (req.RequestUri!.Host == "api.test") { calledOut = true; return Json("{}"); }
+            return RouteEndpointAsGiven(req, thingId, props)
+                ?? new HttpResponseMessage(HttpStatusCode.NotFound);
+        };
+        using var client = factory.CreateClient();
+
+        var response = await client.PostAsJsonAsync("/handle", new { endpointName = "EP" });
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await response.Content.ReadAsStringAsync()).Should().Contain("'EP'").And.Contain("archetype");
+        calledOut.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Handle_EndpointWhoseTimeoutIsText_Returns400AndDoesNotCallOut()
+    {
+        var thingId = Guid.NewGuid();
+        var props = """
+        {
+          "Endpoint.url":        {"Value":"https://api.test/x"},
+          "Endpoint.httpMethod": {"Value":"GET"},
+          "Endpoint.timeout":    {"Value":"10"}
+        }
+        """;
+        var calledOut = false;
+        await using var factory = new TributaryWebApplicationFactory();
+        await factory.InitializeAsync();
+        factory.HandlerCallback = req =>
+        {
+            if (req.RequestUri!.Host == "api.test") { calledOut = true; return Json("{}"); }
+            return RouteEndpoint(req, thingId, props)
+                ?? new HttpResponseMessage(HttpStatusCode.NotFound);
+        };
+        using var client = factory.CreateClient();
+
+        var response = await client.PostAsJsonAsync("/handle", new { endpointName = "EP" });
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await response.Content.ReadAsStringAsync()).Should().Contain("'EP'").And.Contain("archetype");
+        calledOut.Should().BeFalse();
     }
 
     [Fact]

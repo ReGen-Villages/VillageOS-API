@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using FluentAssertions;
 using vos.Service.Tributary.Helpers;
@@ -294,11 +295,48 @@ public class EndpointCallChecksTests
     }
 
     [Fact]
-    public void TryTimeout_Declared_IsReadAsSeconds()
+    public void TryTimeout_DeclaredAsANumber_IsReadAsSeconds()
     {
-        EndpointCallChecks.TryTimeout(Effective(("timeout", "5")), out var timeout, out _).Should().BeTrue();
+        EndpointCallChecks.TryTimeout("tiles", EffectiveRaw(("Endpoint.timeout", "5")), out var timeout, out _)
+            .Should().BeTrue();
 
         timeout.Should().Be(TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public void TryTimeout_Absent_RefusesNamingTheEndpointAndWhatToGiveIt()
+    {
+        EndpointCallChecks.TryTimeout("tiles", Effective(), out _, out var refusal).Should().BeFalse();
+
+        refusal!.StatusCode.Should().Be(400);
+        refusal.Error.Should().Contain("'tiles'").And.Contain("timeout").And.Contain("archetype");
+    }
+
+    [Theory]
+    [InlineData("\"45\"")]
+    [InlineData("\"\"")]
+    [InlineData("\"nope\"")]
+    [InlineData("0")]
+    [InlineData("-5")]
+    [InlineData("true")]
+    [InlineData("null")]
+    public void TryTimeout_NotANumberOfSecondsAboveZero_IsRefusedAsAbsent(string json)
+    {
+        EndpointCallChecks.TryTimeout("tiles", EffectiveRaw(("Endpoint.timeout", json)), out _, out var refusal)
+            .Should().BeFalse();
+
+        refusal!.Error.Should().Contain("'tiles'").And.Contain("archetype");
+    }
+
+    [Fact]
+    public void TryTimeout_AtOrAboveTheLongestDuration_IsRefused()
+    {
+        var atTheLongest = TimeSpan.MaxValue.TotalSeconds.ToString("R", CultureInfo.InvariantCulture);
+
+        EndpointCallChecks.TryTimeout("tiles", EffectiveRaw(("Endpoint.timeout", atTheLongest)), out _, out var refusal)
+            .Should().BeFalse();
+
+        refusal!.Error.Should().Contain("'tiles'");
     }
 
     private static readonly ProviderUnavailability Configured = new("404 page not found", TimeSpan.FromSeconds(15));

@@ -206,7 +206,7 @@ public sealed class EndpointCallService
         // a dedicated structural key like requestContentType, not an entry in the headers map.
         if (!EndpointCallChecks.TryOptionalText(effective, "acceptHeader", out var acceptHeader, out refusal))
             return false;
-        if (!EndpointCallChecks.TryTimeout(effective, out var statedTimeout, out refusal))
+        if (!EndpointCallChecks.TryTimeout(request.EndpointName!, effective, out var statedTimeout, out refusal))
             return false;
         if (statedTimeout is { } stated)
             _limitWarnings.WarnOnceWhenNotShorter(endpointThingId, request.EndpointName!, stated);

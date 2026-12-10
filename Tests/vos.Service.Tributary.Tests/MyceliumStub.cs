@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
+using System.Text.Json.Nodes;
 
 namespace vos.Service.Tributary.Tests;
 
@@ -36,10 +37,17 @@ internal static class MyceliumStub
         return null;
     }
 
+    internal const int EndpointArchetypeTimeoutSeconds = 10;
+
     // The registration a handle test names "EP", read the three ways Tributary reads it before it calls out.
     internal static HttpResponseMessage? RouteEndpoint(HttpRequestMessage request, Guid id, string properties) =>
         RouteFindThing(request, id, "EP")
         ?? RouteEffectiveProperties(request, id, properties)
+        ?? RouteKindsFromProperties(request, id, properties);
+
+    internal static HttpResponseMessage? RouteEndpointAsGiven(HttpRequestMessage request, Guid id, string properties) =>
+        RouteFindThing(request, id, "EP")
+        ?? RouteEffectivePropertiesAsGiven(request, id, properties)
         ?? RouteKindsFromProperties(request, id, properties);
 
     internal static HttpResponseMessage? RouteFindThing(HttpRequestMessage request, Guid id, string name)
@@ -51,12 +59,26 @@ internal static class MyceliumStub
         return null;
     }
 
-    internal static HttpResponseMessage? RouteEffectiveProperties(HttpRequestMessage request, Guid id, string jsonObject)
+    // The broker's effective properties include what an endpoint inherits, such as the Endpoint archetype's timeout.
+    internal static HttpResponseMessage? RouteEffectiveProperties(HttpRequestMessage request, Guid id, string jsonObject) =>
+        RouteEffectivePropertiesAsGiven(request, id, WithTheEndpointArchetypesTimeout(jsonObject));
+
+    internal static HttpResponseMessage? RouteEffectivePropertiesAsGiven(HttpRequestMessage request, Guid id, string jsonObject)
     {
         if (request.Method == HttpMethod.Get
             && request.RequestUri!.AbsolutePath == $"/api/things/{id}/properties")
             return Json(jsonObject);
         return null;
+    }
+
+    private static string WithTheEndpointArchetypesTimeout(string jsonObject)
+    {
+        if (JsonNode.Parse(jsonObject) is not JsonObject properties
+            || !properties.Any(property => property.Key.StartsWith("Endpoint.", StringComparison.Ordinal))
+            || properties.ContainsKey("Endpoint.timeout"))
+            return jsonObject;
+        properties["Endpoint.timeout"] = new JsonObject { ["Value"] = EndpointArchetypeTimeoutSeconds };
+        return properties.ToJsonString();
     }
 
     // The broker's asset store, stubbed exactly as Tributary relies on it: bytes in, 201 and a

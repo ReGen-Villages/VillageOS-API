@@ -261,6 +261,7 @@ public static class EndpointCallChecks
     }
 
     public static bool TryTimeout(
+        string endpointName,
         IReadOnlyDictionary<string, JsonElement> effective,
         out TimeSpan? statedTimeout, [NotNullWhen(false)] out Refusal? refusal)
     {
