@@ -87,7 +87,7 @@ public class WrittenValuesTests
         var result = await sut.CreateObservationsAsync(
             Guid.NewGuid(),
             new JsonataTransform("{\"name\":\"Willow Bend spring\",\"properties\":{\"flowRegime\":\"steady\"}}"),
-            "{}");
+            "{}", entityKind: new EntityKind(Guid.NewGuid(), Guid.NewGuid()));
 
         result.Success.Should().BeTrue(result.Error);
         result.Written.Should().BeNull();

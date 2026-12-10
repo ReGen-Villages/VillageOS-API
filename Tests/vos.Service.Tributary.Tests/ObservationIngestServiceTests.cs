@@ -1,5 +1,6 @@
 using System.Text.Json;
 using vos.Service.Shared;
+using vos.Service.Shared.Roles;
 using vos.Service.Shared.Subscriptions;
 using vos.Service.Tributary.Helpers;
 using vos.Service.Tributary.Services;
@@ -11,6 +12,7 @@ namespace vos.Service.Tributary.Tests;
 
 public class ObservationIngestServiceTests
 {
+    private static readonly EntityKind Kind = new(Guid.NewGuid(), Guid.NewGuid());
 
     [Fact]
     public void TryTransform_WithValidJsonAndExpression_ReturnsNormalizedJson()
@@ -105,7 +107,7 @@ public class ObservationIngestServiceTests
         var sut = new ObservationIngestService(client, Substitute.For<ISubscriptionClient>(), new ModelClock());
 
         var query = new JsonataTransform("{\"name\":\"Sensor-1\",\"properties\":{\"temp\":5.8}}");
-        var result = await sut.CreateObservationsAsync(endpointThingId, query, "{\"x\":1}");
+        var result = await sut.CreateObservationsAsync(endpointThingId, query, "{\"x\":1}", entityKind: Kind);
 
         result.Success.Should().BeTrue($"{result.Error} {result.Detail}");
         await client.Received(1).RelateUnlessHeldAsync(endpointThingId, observedId, entityId);
@@ -132,7 +134,7 @@ public class ObservationIngestServiceTests
 
         var result = await sut.CreateObservationsAsync(endpointThingId,
             new JsonataTransform("{\"name\":\"Sensor-1\",\"properties\":{\"temp\":5.8}}"), "{\"x\":1}",
-            alreadyObserved: new ObservedEdges(null, new HashSet<Guid>(), predicateRoot));
+            alreadyObserved: new ObservedEdges(null, new HashSet<Guid>(), predicateRoot), entityKind: Kind);
 
         result.Success.Should().BeTrue($"{result.Error} {result.Detail}");
         JsonSerializer.Serialize(applied).Should().Be(
@@ -154,7 +156,7 @@ public class ObservationIngestServiceTests
 
         var result = await sut.CreateObservationsAsync(endpointThingId,
             new JsonataTransform("{\"name\":\"Sensor-1\",\"properties\":{\"temp\":5.8}}"), "{\"x\":1}",
-            alreadyObserved: new ObservedEdges(seenBy, new HashSet<Guid>(), null));
+            alreadyObserved: new ObservedEdges(seenBy, new HashSet<Guid>(), null), entityKind: Kind);
 
         result.Success.Should().BeTrue($"{result.Error} {result.Detail}");
         await client.Received(1).RelateUnlessHeldAsync(endpointThingId, seenBy, entityId);
@@ -176,7 +178,7 @@ public class ObservationIngestServiceTests
 
         var query = new JsonataTransform("{\"name\":\"Sensor-1\",\"properties\":{\"temp\":5.8}}");
         var result = await sut.CreateObservationsAsync(
-            Guid.NewGuid(), query, "{\"x\":1}", cancellationToken: call.Token);
+            Guid.NewGuid(), query, "{\"x\":1}", cancellationToken: call.Token, entityKind: Kind);
 
         result.Success.Should().BeTrue($"{result.Error} {result.Detail}");
         await client.Received(1).SubmitObservationsAsync(
@@ -296,27 +298,26 @@ public class ObservationIngestServiceTests
         var upstream = """{"readings":[{"temp":5.8,"at":"2026-03-03T00:00:00Z"},{"temp":6.1,"at":"2026-03-03T01:00:00Z"}]}""";
 
         var result = await sut.CreateObservationsAsync(
-            endpointThingId, query, upstream, alreadyObserved: Already(entityId));
+            endpointThingId, query, upstream, alreadyObserved: Already(entityId), entityKind: Kind);
 
         result.Success.Should().BeTrue($"{result.Error} {result.Detail}");
         result.EntitiesTouched.Should().Be(1);
         result.ObservationsSubmitted.Should().Be(2);
-        await client.DidNotReceive().CreateThingAsync(Arg.Any<string>(), Arg.Any<Dictionary<string, object?>>());
+        await client.DidNotReceive().ApplyFragmentAsync(Arg.Any<object>());
         await client.Received(1).SubmitObservationsAsync(entityId,
             Arg.Is<IReadOnlyList<ObservationSample>>(s => s.Count == 2 && s.All(x => x.Property == "temp")));
     }
 
     [Fact]
-    public async Task NewEntity_DeclaresThing_SetsMode_RelatesToSource_ObservesRemaining()
+    public async Task NewEntity_IsWrittenWithItsFirstValuesAndItsKindInOneFragment_SetsMode_RelatesToSource_ObservesRemaining()
     {
         var endpointThingId = Guid.NewGuid();
-        var entityId = Guid.NewGuid();
+        var entityId = Kind.IdentifierOf("Sensor-1");
         var observedId = ObservedEdges.CreatedPredicateId;
         var client = Substitute.For<IEndpointMyceliumClient>();
         client.FindThingByNameAsync("Sensor-1").Returns((MyceliumClient.MyceliumThing?)null);
-        client.ApplyFragmentAsync(Arg.Any<object>()).Returns(true);
-        client.CreateThingAsync("Sensor-1", Arg.Any<Dictionary<string, object?>>())
-            .Returns(new MyceliumClient.MyceliumThing(entityId, "Sensor-1"));
+        var fragments = new List<string>();
+        client.ApplyFragmentAsync(Arg.Do<object>(fragment => fragments.Add(JsonSerializer.Serialize(fragment)))).Returns(true);
         client.SetPropertyModeAsync(entityId, Arg.Any<string>(), Arg.Any<string>(), Arg.Any<int?>()).Returns(true);
         client.RelateUnlessHeldAsync(endpointThingId, observedId, entityId).Returns(true);
         client.SubmitObservationsAsync(entityId, Arg.Any<IReadOnlyList<ObservationSample>>()).Returns(true);
@@ -325,12 +326,13 @@ public class ObservationIngestServiceTests
         var query = new JsonataTransform("readings.{\"name\":\"Sensor-1\",\"properties\":{\"temp\":temp}}");
         var upstream = """{"readings":[{"temp":5.8},{"temp":6.1}]}""";
 
-        var result = await sut.CreateObservationsAsync(endpointThingId, query, upstream);
+        var result = await sut.CreateObservationsAsync(endpointThingId, query, upstream, entityKind: Kind);
 
         result.Success.Should().BeTrue($"{result.Error} {result.Detail}");
         result.EntitiesTouched.Should().Be(1);
         result.ObservationsSubmitted.Should().Be(1);
-        await client.Received(1).CreateThingAsync("Sensor-1", Arg.Any<Dictionary<string, object?>>());
+        fragments.Should().Contain(JsonSerializer.Serialize(
+            Kind.Fragment("Sensor-1", new Dictionary<string, object?> { ["temp"] = JsonSerializer.SerializeToElement(5.8) })));
         await client.Received(1).SetPropertyModeAsync(entityId, "temp", "SampledByTime", 60);
         await client.Received(1).RelateUnlessHeldAsync(endpointThingId, observedId, entityId);
         await client.Received(1).SubmitObservationsAsync(entityId,
@@ -345,8 +347,6 @@ public class ObservationIngestServiceTests
         var client = Substitute.For<IEndpointMyceliumClient>();
         client.ApplyFragmentAsync(Arg.Any<object>()).Returns(true);
         client.FindThingByNameAsync(Arg.Any<string>()).Returns((MyceliumClient.MyceliumThing?)null);
-        client.CreateThingAsync(Arg.Any<string>(), Arg.Any<Dictionary<string, object?>>())
-            .Returns(_ => new MyceliumClient.MyceliumThing(Guid.NewGuid(), "e"));
         client.SetPropertyModeAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<int?>()).Returns(true);
         client.RelateUnlessHeldAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<Guid>()).Returns(true);
         client.SubmitObservationsAsync(Arg.Any<Guid>(), Arg.Any<IReadOnlyList<ObservationSample>>()).Returns(true);
@@ -355,14 +355,29 @@ public class ObservationIngestServiceTests
         var query = new JsonataTransform("items.{\"name\":name,\"properties\":{\"v\":value}}");
         var upstream = """{"items":[{"name":"A","value":1},{"name":"B","value":2},{"name":"A","value":3}]}""";
 
-        var result = await sut.CreateObservationsAsync(endpointThingId, query, upstream);
+        var result = await sut.CreateObservationsAsync(endpointThingId, query, upstream, entityKind: Kind);
 
         result.Success.Should().BeTrue($"{result.Error} {result.Detail}");
         result.EntitiesTouched.Should().Be(2); // A and B, each created once
-        await client.Received(1).CreateThingAsync("A", Arg.Any<Dictionary<string, object?>>());
-        await client.Received(1).CreateThingAsync("B", Arg.Any<Dictionary<string, object?>>());
+        await client.Received(1).SetPropertyModeAsync(Kind.IdentifierOf("A"), "v", Arg.Any<string>(), Arg.Any<int?>());
+        await client.Received(1).SetPropertyModeAsync(Kind.IdentifierOf("B"), "v", Arg.Any<string>(), Arg.Any<int?>());
         await client.Received(2).RelateUnlessHeldAsync(endpointThingId, observedId, Arg.Any<Guid>());
-        await client.Received(1).ApplyFragmentAsync(Arg.Any<object>());
+        await client.Received(3).ApplyFragmentAsync(Arg.Any<object>());
+    }
+
+    [Fact]
+    public async Task A_bulk_fetch_whose_registration_names_no_kind_writes_nothing_and_reports_the_role_unbound()
+    {
+        var client = Substitute.For<IEndpointMyceliumClient>();
+        var sut = new ObservationIngestService(client, Substitute.For<ISubscriptionClient>(), new ModelClock());
+
+        var result = await sut.CreateObservationsAsync(Guid.NewGuid(),
+            new JsonataTransform("{\"name\":\"Sensor-1\",\"properties\":{\"temp\":5.8}}"), "{\"x\":1}");
+
+        result.Success.Should().BeTrue($"{result.Error} {result.Detail}");
+        result.EntitiesTouched.Should().Be(0);
+        result.UnboundRoles.Should().Equal(LandIntakeRoles.EntityKind.Word);
+        client.ReceivedCalls().Should().BeEmpty();
     }
 
     [Fact]
@@ -377,7 +392,7 @@ public class ObservationIngestServiceTests
 
         var query = new JsonataTransform("{\"name\":\"S\",\"properties\":{\"v\":1},\"observedAt\":\"2026-03-03T12:00:00Z\"}");
         var result = await sut.CreateObservationsAsync(
-            Guid.NewGuid(), query, "{\"x\":1}", alreadyObserved: Already(entityId));
+            Guid.NewGuid(), query, "{\"x\":1}", alreadyObserved: Already(entityId), entityKind: Kind);
 
         result.Success.Should().BeTrue($"{result.Error} {result.Detail}");
         captured.Should().NotBeNull();
@@ -396,7 +411,7 @@ public class ObservationIngestServiceTests
 
         var query = new JsonataTransform("{\"name\":\"S\",\"properties\":{\"v\":1}}");
         var result = await sut.CreateObservationsAsync(
-            Guid.NewGuid(), query, "{\"x\":1}", alreadyObserved: Already(entityId));
+            Guid.NewGuid(), query, "{\"x\":1}", alreadyObserved: Already(entityId), entityKind: Kind);
 
         result.Success.Should().BeTrue($"{result.Error} {result.Detail}");
         captured.Should().NotBeNull();
@@ -472,30 +487,31 @@ public class ObservationIngestServiceTests
     {
         var client = Substitute.For<IEndpointMyceliumClient>();
         client.FindThingByNameAsync("X").Returns((MyceliumClient.MyceliumThing?)null);
-        client.CreateThingAsync("X", Arg.Any<Dictionary<string, object?>>()).Returns((MyceliumClient.MyceliumThing?)null);
+        client.ApplyFragmentAsync(Arg.Any<object>()).Returns(false);
         var sut = new ObservationIngestService(client, Substitute.For<ISubscriptionClient>(), new ModelClock());
 
         var result = await sut.CreateObservationsAsync(Guid.NewGuid(),
-            new JsonataTransform("{\"name\":\"X\",\"properties\":{\"v\":1}}"), "{\"x\":1}");
+            new JsonataTransform("{\"name\":\"X\",\"properties\":{\"v\":1}}"), "{\"x\":1}", entityKind: Kind);
 
         result.Success.Should().BeFalse();
         result.Error.Should().Contain("Failed to create entity thing");
+        result.Detail.Should().Be("X");
+        await client.DidNotReceive().SetPropertyModeAsync(
+            Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<int?>());
     }
 
     [Fact]
     public async Task ObservedPredicateCreationRefused_ReturnsFailure()
     {
-        var entityId = Guid.NewGuid();
+        var entityId = Kind.IdentifierOf("E");
         var client = Substitute.For<IEndpointMyceliumClient>();
         client.FindThingByNameAsync("E").Returns((MyceliumClient.MyceliumThing?)null);
-        client.CreateThingAsync("E", Arg.Any<Dictionary<string, object?>>())
-            .Returns(new MyceliumClient.MyceliumThing(entityId, "E"));
         client.SetPropertyModeAsync(entityId, Arg.Any<string>(), Arg.Any<string>(), Arg.Any<int?>()).Returns(true);
-        client.ApplyFragmentAsync(Arg.Any<object>()).Returns(false);
+        client.ApplyFragmentAsync(Arg.Any<object>()).Returns(true, false);
         var sut = new ObservationIngestService(client, Substitute.For<ISubscriptionClient>(), new ModelClock());
 
         var result = await sut.CreateObservationsAsync(Guid.NewGuid(),
-            new JsonataTransform("{\"name\":\"E\",\"properties\":{\"v\":1}}"), "{\"x\":1}");
+            new JsonataTransform("{\"name\":\"E\",\"properties\":{\"v\":1}}"), "{\"x\":1}", entityKind: Kind);
 
         result.Success.Should().BeFalse();
         result.Error.Should().Contain("create the 'observed' predicate and bind its role");
@@ -504,19 +520,17 @@ public class ObservationIngestServiceTests
     [Fact]
     public async Task RelateFails_ReturnsFailure()
     {
-        var entityId = Guid.NewGuid();
+        var entityId = Kind.IdentifierOf("E");
         var observedId = ObservedEdges.CreatedPredicateId;
         var client = Substitute.For<IEndpointMyceliumClient>();
         client.FindThingByNameAsync("E").Returns((MyceliumClient.MyceliumThing?)null);
         client.ApplyFragmentAsync(Arg.Any<object>()).Returns(true);
-        client.CreateThingAsync("E", Arg.Any<Dictionary<string, object?>>())
-            .Returns(new MyceliumClient.MyceliumThing(entityId, "E"));
         client.SetPropertyModeAsync(entityId, Arg.Any<string>(), Arg.Any<string>(), Arg.Any<int?>()).Returns(true);
         client.RelateUnlessHeldAsync(Arg.Any<Guid>(), observedId, entityId).Returns(false);
         var sut = new ObservationIngestService(client, Substitute.For<ISubscriptionClient>(), new ModelClock());
 
         var result = await sut.CreateObservationsAsync(Guid.NewGuid(),
-            new JsonataTransform("{\"name\":\"E\",\"properties\":{\"v\":1}}"), "{\"x\":1}");
+            new JsonataTransform("{\"name\":\"E\",\"properties\":{\"v\":1}}"), "{\"x\":1}", entityKind: Kind);
 
         result.Success.Should().BeFalse();
         result.Error.Should().Contain("relate entity to endpoint");
@@ -533,7 +547,7 @@ public class ObservationIngestServiceTests
 
         var result = await sut.CreateObservationsAsync(Guid.NewGuid(),
             new JsonataTransform("{\"name\":\"S\",\"properties\":{\"v\":1}}"), "{\"x\":1}",
-            alreadyObserved: Already(entityId));
+            alreadyObserved: Already(entityId), entityKind: Kind);
 
         result.Success.Should().BeFalse();
         result.Error.Should().Contain("submit observations");
@@ -551,7 +565,7 @@ public class ObservationIngestServiceTests
         var sut = new ObservationIngestService(client, Substitute.For<ISubscriptionClient>(), new ModelClock());
 
         var result = await sut.CreateObservationsAsync(Guid.NewGuid(),
-            new JsonataTransform("{\"name\":\"S\",\"properties\":{}}"), "{\"x\":1}");
+            new JsonataTransform("{\"name\":\"S\",\"properties\":{}}"), "{\"x\":1}", entityKind: Kind);
 
         result.Success.Should().BeTrue();
         result.EntitiesTouched.Should().Be(1);

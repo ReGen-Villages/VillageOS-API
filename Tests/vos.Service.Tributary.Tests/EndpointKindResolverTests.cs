@@ -51,7 +51,7 @@ public class EndpointKindResolverTests
 
         selector.Ids.Should().Equal(
             Registration, LandIntakeRoles.Observed.Id, LandIntakeRoles.Predicate.Id, LandIntakeRoles.HistorySource.Id,
-            PlatformRoles.Licence.Id, PlatformRoles.Holding.Id);
+            LandIntakeRoles.EntityKind.Id, PlatformRoles.Licence.Id, PlatformRoles.Holding.Id);
         selector.IncludeRelationships.Should().BeTrue();
         selector.Traverse![0].Predicate.Should().Be("is");
         selector.Traverse.Select(rule => rule.Predicate).Should().Contain(EndpointKindRoles.All);
@@ -93,6 +93,15 @@ public class EndpointKindResolverTests
             .Should().Contain(["is", RoleBindings.BindsPredicateName, .. EndpointKindRoles.All]);
         selector.Relationships.Should().OnlyContain(rule => rule.Direction == "outgoing");
         selector.IncludeRelationships.Should().BeTrue("the broker refuses rules beside no relationships");
+    }
+
+    [Fact]
+    public void SelectorFor_CarriesTheKindEachTemplateNamesForItsEntities_ByRole()
+    {
+        var selector = EndpointKindResolver.SelectorFor(Registration);
+
+        selector.Relationships.Should().ContainSingle(rule => rule.PredicateRole == LandIntakeRoles.EntityKind.Id)
+            .Which.Direction.Should().Be("outgoing");
     }
 
     [Fact]

@@ -113,7 +113,7 @@ public class HistorySourceIngestTests
             new JsonataTransform("{\"name\":\"Sensor-1\",\"observedAt\":\"2024-01-01T00:00:00Z\",\"properties\":{\"temp\":5.8}}"),
             "{\"x\":1}",
             alreadyObserved: new ObservedEdges(Guid.NewGuid(), new HashSet<Guid> { entity }, null),
-            depositsTimedReadings: true);
+            depositsTimedReadings: true, entityKind: new EntityKind(Guid.NewGuid(), Guid.NewGuid()));
 
         result.Success.Should().BeTrue($"{result.Error} {result.Detail}");
         await client.DidNotReceive().DepositReadingsAsync(
