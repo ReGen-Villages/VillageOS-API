@@ -925,10 +925,11 @@ export interface OverlayMapWidget {
 
 /** A sentence of the tag an overlay map writes for the month shown: the description's `translations` word it
  *  under `wordingKey`, each figure put where it names its `key`, read at that month. `{month}` and `{bearing}`
- *  are the month's words and the words of the bearing row's Thing. */
+ *  are the month's words and the words of the bearing row's Thing. A figure's `scale` multiplies its value
+ *  into the unit shown, as a month strip's does. */
 export interface OverlaySentence {
   wordingKey: string;
-  figures: { key: string; value: Binding; format?: NumberFormat; unit?: string }[];
+  figures: { key: string; value: Binding; scale?: number; format?: NumberFormat; unit?: string }[];
 }
 
 /** A bulletin page names what its section's `backdrop` draws while it is shown, and the tag it writes. */

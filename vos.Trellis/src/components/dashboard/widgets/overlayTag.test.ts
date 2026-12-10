@@ -27,6 +27,14 @@ describe('the tag the overlay map writes for the month shown', () => {
     expect(overlayTagLines([amountAndDays], [[amounts, days]], 2, words, 'en')).toEqual(['0.5 mm · 1 days']);
   });
 
+  it('turns each figure into the unit it shows by its scale', () => {
+    const scaled: OverlaySentence = { wordingKey: '{speed} from the {bearing}', figures: [{ key: 'speed', value: byMonth, scale: 3.6, format: 'integer', unit: 'km/h' }] };
+    const metresPerSecond = groups({ '1': 5, '2': 2.5 });
+
+    expect(overlayTagLines([scaled], [[metresPerSecond]], 1, words, 'en')).toEqual(['18 km/h from the north-west']);
+    expect(overlayTagLines([scaled], [[metresPerSecond]], 2, words, 'en')).toEqual(['9 km/h from the north-west']);
+  });
+
   it('writes the figures the way the page language writes numbers', () => {
     expect(overlayTagLines([amountAndDays], [[amounts, days]], 1, words, 'de')).toEqual(['12,3 mm · 3 days']);
   });
