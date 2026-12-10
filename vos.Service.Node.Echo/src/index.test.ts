@@ -601,3 +601,38 @@ test("a call that fails on the certificate is the reason registration gives", as
     globalThis.fetch = original;
   }
 });
+
+import type { AddressInfo } from "node:net";
+import { requestHandler } from "./index.js";
+
+async function postWithTokenType(route: string, tokenType: string): Promise<number> {
+  const cfg: Config = { ...CFG, myceliumUrl: "http://127.0.0.1:1" };
+  const server = createServer(requestHandler(cfg, PUBLIC_KEY, () => {}));
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const { port } = server.address() as AddressInfo;
+    const answer = await fetch(`http://127.0.0.1:${port}${route}`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${makeToken({ "vos:token_type": tokenType })}` },
+      body: "{}",
+    });
+    return answer.status;
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+}
+
+test("the stop route refuses a call token", async () => {
+  assert.equal(await postWithTokenType("/shutdown", "service"), 403);
+});
+
+test("each other guarded route refuses a stop token", async () => {
+  for (const route of ["/handle", "/demo/write-kinds", "/demo/subscribe"]) {
+    assert.equal(await postWithTokenType(route, "service_stop"), 403, route);
+  }
+});
+
+test("the stop route accepts a stop token", async () => {
+  assert.equal(await postWithTokenType("/shutdown", "service_stop"), 200);
+});

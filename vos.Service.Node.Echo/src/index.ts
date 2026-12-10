@@ -431,7 +431,18 @@ function main(): void {
   console.log(`VillageOS ${SERVICE_NAME} microservice — port ${cfg.port}, mycelium ${cfg.myceliumUrl}`);
 
   const exitAfterShutdown = () => void shutdown(server).then(() => process.exit(0));
-  const server = createServer(async (req, res) => {
+  const server = createServer(requestHandler(cfg, key, exitAfterShutdown));
+
+  server.listen(cfg.port, "localhost", () => {
+    void registration(cfg).then((said) => console.log(said));
+  });
+
+  process.on("SIGINT", exitAfterShutdown);
+  process.on("SIGTERM", exitAfterShutdown);
+}
+
+export function requestHandler(cfg: Config, key: KeyObject, onShutdown: () => void) {
+  return async (req: IncomingMessage, res: ServerResponse) => {
     const url = req.url ?? "";
     const method = req.method ?? "GET";
 
@@ -502,18 +513,11 @@ function main(): void {
     if (method === "POST" && url === "/shutdown") {
       if (!authorized(req, cfg, key)) return sendJson(res, 401, { error: "unauthorized" });
       sendJson(res, 200, { message: `Shutting down ${SERVICE_NAME} microservice` });
-      setTimeout(exitAfterShutdown, 300);
+      setTimeout(onShutdown, 300);
       return;
     }
     sendJson(res, 404, { error: "not found" });
-  });
-
-  server.listen(cfg.port, "localhost", () => {
-    void registration(cfg).then((said) => console.log(said));
-  });
-
-  process.on("SIGINT", exitAfterShutdown);
-  process.on("SIGTERM", exitAfterShutdown);
+  };
 }
 
 export async function shutdown(server: Server): Promise<void> {

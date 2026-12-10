@@ -231,6 +231,7 @@ public class XylemHostTests
     {
         await using var factory = new XylemWebApplicationFactory();
         using var client = factory.CreateClient();
+        factory.SignInForTheStopRoute(client);
 
         var response = await client.PostAsync("/shutdown", null);
 

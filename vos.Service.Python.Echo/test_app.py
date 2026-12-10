@@ -48,10 +48,12 @@ def signing(monkeypatch):
     return pair
 
 
-def make_token(pair) -> str:
+def make_token(pair, token_type: str | None = None) -> str:
     """Signs the way Mycelium does."""
     now = int(time.time())
     claims = {"iss": "VillageOS", "aud": THIS_HANDLER, "sub": "mycelium", "iat": now, "nbf": now, "exp": now + 60}
+    if token_type is not None:
+        claims["vos:token_type"] = token_type
     return jwt.encode(claims, pair, algorithm="ES256")
 
 
@@ -86,8 +88,8 @@ def test_handle_numbers_each_request(client):
     assert second == first + 1
 
 
-def test_shutdown(client):
-    res = client.post("/shutdown")
+def test_shutdown(client, signing):
+    res = client.post("/shutdown", headers={"Authorization": f"Bearer {make_token(signing, 'service_stop')}"})
     assert res.status_code == 200
     assert "Shutting down" in res.json()["message"]
 

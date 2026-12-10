@@ -730,22 +730,8 @@ func main() {
 	s := &service{cfg: cfg, handlerID: newUUID(), client: &http.Client{Timeout: 5 * time.Second}}
 	log.Printf("VillageOS %s microservice — port %d, mycelium %s", serviceName, cfg.Port, cfg.MyceliumURL)
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("POST /handle", s.requireAuth(s.handleRelationship))
-	mux.HandleFunc("POST /demo/write-kinds", s.requireAuth(s.demoWriteKinds))
-	mux.HandleFunc("POST /demo/subscribe", s.requireAuth(s.demoSubscribe))
-	mux.HandleFunc("GET /health", s.health)
-	mux.HandleFunc("GET /stats", s.stats)
-
-	srv := &http.Server{Addr: fmt.Sprintf("localhost:%d", cfg.Port), Handler: mux}
-
-	mux.HandleFunc("POST /shutdown", s.requireAuth(func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]any{"message": "Shutting down " + serviceName + " microservice"})
-		go func() {
-			time.Sleep(300 * time.Millisecond)
-			s.shutdown(srv)
-		}()
-	}))
+	srv := &http.Server{Addr: fmt.Sprintf("localhost:%d", cfg.Port)}
+	srv.Handler = s.routes(srv)
 
 	go func() {
 		time.Sleep(200 * time.Millisecond)
@@ -763,6 +749,23 @@ func main() {
 		log.Fatalf("server error: %v", err)
 	}
 	log.Printf("stopped")
+}
+
+func (s *service) routes(srv *http.Server) *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /handle", s.requireAuth(s.handleRelationship))
+	mux.HandleFunc("POST /demo/write-kinds", s.requireAuth(s.demoWriteKinds))
+	mux.HandleFunc("POST /demo/subscribe", s.requireAuth(s.demoSubscribe))
+	mux.HandleFunc("GET /health", s.health)
+	mux.HandleFunc("GET /stats", s.stats)
+	mux.HandleFunc("POST /shutdown", s.requireAuth(func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]any{"message": "Shutting down " + serviceName + " microservice"})
+		go func() {
+			time.Sleep(300 * time.Millisecond)
+			s.shutdown(srv)
+		}()
+	}))
+	return mux
 }
 
 func (s *service) shutdown(srv *http.Server) {

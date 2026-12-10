@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -74,4 +75,8 @@ public abstract class ServiceWebApplicationFactory<TProgram> : WebApplicationFac
         if (Issuer != null && Audience != null)
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _mycelium.Token(Issuer, Audience));
     }
+
+    public void SignInForTheStopRoute(HttpClient client) =>
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer", _mycelium.Token(Issuer!, Audience!, new Claim("vos:token_type", "service_stop")));
 }

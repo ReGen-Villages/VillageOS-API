@@ -274,6 +274,42 @@ func TestRequireAuth(t *testing.T) {
 	}
 }
 
+func postWithTokenType(t *testing.T, pair *ecdsa.PrivateKey, route, tokenType string) int {
+	s := &service{cfg: config{
+		VerificationKey: verificationKey(t, pair),
+		Issuer:          "VillageOS", Audience: thisHandler,
+		MyceliumURL:     "http://127.0.0.1:1",
+	}, client: &http.Client{Timeout: time.Second}}
+	claims := validClaims()
+	claims["vos:token_type"] = tokenType
+	req := httptest.NewRequest(http.MethodPost, route, strings.NewReader("{}"))
+	req.Header.Set("Authorization", "Bearer "+makeToken(t, pair, claims))
+	rec := httptest.NewRecorder()
+	s.routes(&http.Server{}).ServeHTTP(rec, req)
+	return rec.Code
+}
+
+func TestTheStopRouteRefusesACallToken(t *testing.T) {
+	if status := postWithTokenType(t, myceliumKeyPair(t), "/shutdown", "service"); status != http.StatusForbidden {
+		t.Fatalf("status = %d", status)
+	}
+}
+
+func TestEachOtherGuardedRouteRefusesAStopToken(t *testing.T) {
+	pair := myceliumKeyPair(t)
+	for _, route := range []string{"/handle", "/demo/write-kinds", "/demo/subscribe"} {
+		if status := postWithTokenType(t, pair, route, "service_stop"); status != http.StatusForbidden {
+			t.Errorf("%s: status = %d", route, status)
+		}
+	}
+}
+
+func TestTheStopRouteAcceptsAStopToken(t *testing.T) {
+	if status := postWithTokenType(t, myceliumKeyPair(t), "/shutdown", "service_stop"); status != http.StatusOK {
+		t.Fatalf("status = %d", status)
+	}
+}
+
 func TestHealth(t *testing.T) {
 	s := &service{cfg: config{}}
 	rec := httptest.NewRecorder()

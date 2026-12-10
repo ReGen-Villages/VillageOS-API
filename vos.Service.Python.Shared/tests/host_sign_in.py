@@ -25,10 +25,12 @@ class HostSignIn:
         config.issuer, config.audience = self.issuer, self.audience
         return config
 
-    def token(self) -> str:
+    def token(self, token_type: str | None = None) -> str:
         now = int(time.time())
         claims = {"iss": self.issuer, "aud": self.audience, "sub": "mycelium", "iat": now, "nbf": now, "exp": now + 300}
+        if token_type is not None:
+            claims["vos:token_type"] = token_type
         return jwt.encode(claims, self.key, algorithm="ES256")
 
-    def headers(self) -> dict:
-        return {"Authorization": f"Bearer {self.token()}"}
+    def headers(self, token_type: str | None = None) -> dict:
+        return {"Authorization": f"Bearer {self.token(token_type)}"}

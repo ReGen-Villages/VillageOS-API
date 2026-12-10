@@ -78,8 +78,8 @@ def test_each_call_to_handle_is_numbered_and_counted(client):
     assert client.get("/health").json()["requestsProcessed"] == 2
 
 
-def test_shutdown_acknowledges_by_name(client):
-    res = client.post("/shutdown")
+def test_shutdown_acknowledges_by_name(client, sign_in):
+    res = client.post("/shutdown", headers=sign_in.headers("service_stop"))
     assert res.status_code == 200
     assert res.json()["message"] == "Shutting down Example microservice"
 
@@ -256,11 +256,37 @@ def test_with_neither_a_key_nor_a_token_no_call_is_made_and_the_service_says_so(
 
 
 # A service the platform did not start is stopped through this route alone.
-def test_shutdown_stops_the_server_once_it_has_answered(client, host):
+def test_shutdown_stops_the_server_once_it_has_answered(client, host, sign_in):
     class Serving:
         should_exit = False
 
     host.server = Serving()
 
-    assert client.post("/shutdown").status_code == 200
+    assert client.post("/shutdown", headers=sign_in.headers("service_stop")).status_code == 200
     assert host.server.should_exit is True
+
+
+def test_the_stop_route_refuses_a_call_token(client, sign_in):
+    assert client.post("/shutdown", headers=sign_in.headers("service")).status_code == 403
+
+
+def test_the_handle_route_refuses_a_stop_token(client, sign_in):
+    assert client.post("/handle", json={}, headers=sign_in.headers("service_stop")).status_code == 403
+
+
+def test_a_route_a_service_adds_refuses_a_stop_token(host, sign_in):
+    @host.app.post("/own")
+    def own(_: None = Depends(host.verify_request)) -> dict:
+        return {"own": True}
+
+    with patch.object(host.mycelium, "register", new=AsyncMock(return_value=True)):
+        with TestClient(host.app) as c:
+            assert c.post("/own", headers=sign_in.headers("service_stop")).status_code == 403
+
+
+def test_the_stop_route_accepts_a_stop_token(client, sign_in):
+    assert client.post("/shutdown", headers=sign_in.headers("service_stop")).status_code == 200
+
+
+def test_the_handle_route_accepts_a_call_token(client, sign_in):
+    assert client.post("/handle", json={}, headers=sign_in.headers("service")).status_code == 200

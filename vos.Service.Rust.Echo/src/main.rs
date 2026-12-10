@@ -1348,7 +1348,7 @@ mod tests {
 
         let answer = reqwest::Client::new()
             .post(format!("http://{addr}/shutdown"))
-            .bearer_auth(make_token("VillageOS", THIS_HANDLER, 300))
+            .bearer_auth(token_of_type("service_stop"))
             .send()
             .await
             .unwrap();
@@ -1358,6 +1358,73 @@ mod tests {
             .await
             .expect("the service was still serving five seconds after it answered /shutdown")
             .unwrap();
+    }
+
+    #[derive(Serialize)]
+    struct TypedClaims {
+        iss: String,
+        aud: String,
+        sub: String,
+        exp: usize,
+        nbf: usize,
+        iat: usize,
+        #[serde(rename = "vos:token_type")]
+        token_type: String,
+    }
+
+    fn token_of_type(token_type: &str) -> String {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs() as usize;
+        let claims = TypedClaims {
+            iss: "VillageOS".to_string(),
+            aud: THIS_HANDLER.to_string(),
+            sub: "mycelium".to_string(),
+            exp: now + 60,
+            nbf: now,
+            iat: now,
+            token_type: token_type.to_string(),
+        };
+        let key = EncodingKey::from_ec_pem(private_key_pem().as_bytes()).unwrap();
+        encode(&Header::new(Algorithm::ES256), &claims, &key).unwrap()
+    }
+
+    async fn post_with_token_type(route: &str, token_type: &str) -> StatusCode {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let mut cfg = test_cfg("http://127.0.0.1:1".into());
+        cfg.verification_key = Some(b64_key());
+        cfg.audience = THIS_HANDLER.into();
+        let serving = tokio::spawn(serve_until_stopped(listener, Arc::new(AppState::serving(cfg))));
+
+        let answer = reqwest::Client::new()
+            .post(format!("http://{addr}{route}"))
+            .bearer_auth(token_of_type(token_type))
+            .json(&json!({}))
+            .send()
+            .await
+            .unwrap();
+
+        serving.abort();
+        StatusCode::from_u16(answer.status().as_u16()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn the_stop_route_refuses_a_call_token() {
+        assert_eq!(post_with_token_type("/shutdown", "service").await, StatusCode::FORBIDDEN);
+    }
+
+    #[tokio::test]
+    async fn each_other_guarded_route_refuses_a_stop_token() {
+        for route in ["/handle", "/demo/write-kinds", "/demo/subscribe"] {
+            assert_eq!(post_with_token_type(route, "service_stop").await, StatusCode::FORBIDDEN, "{route}");
+        }
+    }
+
+    #[tokio::test]
+    async fn the_stop_route_accepts_a_stop_token() {
+        assert_eq!(post_with_token_type("/shutdown", "service_stop").await, StatusCode::OK);
     }
 
     // ---- A platform presenting a certificate made for the test ----
