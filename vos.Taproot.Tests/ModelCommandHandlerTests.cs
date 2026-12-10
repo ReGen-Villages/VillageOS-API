@@ -87,7 +87,7 @@ public class ModelCommandHandlerTests
     public async Task Switch_ValidGuid_DelegatesDirectly()
     {
         var modelId = Guid.NewGuid();
-        _myceliumMock.Setup(b => b.SwitchModelAsync(modelId)).ReturnsAsync(Parse("{}"));
+        _myceliumMock.Setup(b => b.SwitchModelAsync(modelId)).Returns(Task.CompletedTask);
 
         await ExecuteHandler($"switch {modelId}");
 
@@ -103,7 +103,7 @@ public class ModelCommandHandlerTests
         var modelId = Guid.NewGuid();
         var json = $"[{{\"Id\":\"{modelId}\",\"Name\":\"Estate\"}}]";
         _myceliumMock.Setup(b => b.ListModelsAsync()).ReturnsAsync(Parse(json));
-        _myceliumMock.Setup(b => b.SwitchModelAsync(modelId)).ReturnsAsync(Parse("{}"));
+        _myceliumMock.Setup(b => b.SwitchModelAsync(modelId)).Returns(Task.CompletedTask);
 
         await ExecuteHandler("switch estate");
 

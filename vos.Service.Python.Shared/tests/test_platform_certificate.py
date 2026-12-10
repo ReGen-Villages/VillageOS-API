@@ -40,10 +40,10 @@ def untrusted_platform(tmp_path):
 
     class Answering(BaseHTTPRequestHandler):
         def do_POST(self):
-            received.append((self.path, self.headers.get("X-API-Key")))
+            received.append((self.path, self.headers.get("Authorization")))
             self.send_response(200)
             self.end_headers()
-            self.wfile.write(b'{"token": "never"}')
+            self.wfile.write(b'{"access_token": "never", "token_type": "Bearer", "expires_in": 300}')
 
         def log_message(self, *_):
             pass
@@ -77,7 +77,7 @@ def test_a_token_is_not_sent_to_a_platform_whose_certificate_the_machine_does_no
 
 def test_a_key_is_not_sent_to_a_platform_whose_certificate_the_machine_does_not_trust(untrusted_platform):
     config, received = untrusted_platform
-    config.api_key = "vos_ak_example"
+    config.api_key = "vos_sk_0123456789abcdefghijklmnop"
 
     with pytest.raises(httpx.ConnectError, match="(?i)certificate"):
         asyncio.run(MyceliumClient(config).token())

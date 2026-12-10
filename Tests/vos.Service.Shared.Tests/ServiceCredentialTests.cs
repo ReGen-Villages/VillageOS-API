@@ -1,5 +1,4 @@
 using System.Net;
-using System.Text;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using vos.Tests.Shared;
@@ -27,10 +26,7 @@ public class ServiceCredentialTests
             launchToken, apiKey);
     }
 
-    private static HttpResponseMessage Minted(string token) => new(HttpStatusCode.OK)
-    {
-        Content = new StringContent($"{{\"token\":\"{token}\"}}", Encoding.UTF8, "application/json")
-    };
+    private static HttpResponseMessage Minted(string token) => TokenRoute.Granted(token);
 
     [Fact]
     public async Task WithNothingConfigured_ItHoldsNothingToPresent()

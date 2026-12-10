@@ -37,7 +37,7 @@ public class EndpointBodyReaderTests
             return Text(HttpStatusCode.OK, "{}");
         });
 
-        await Reader(handler, subdomain: "outside-calls").ReadAsync("hazard-division-search", Coordinates, null, default);
+        await Reader(handler, subdomain: "outside-calls").ReadAsync("HazardDivisionSearch", Coordinates, null, default);
 
         path.Should().Be("/api/endpoints/outside-calls");
     }
@@ -52,10 +52,10 @@ public class EndpointBodyReaderTests
             return Text(HttpStatusCode.OK, """{"data": []}""");
         });
 
-        var answered = await Reader(handler).ReadAsync("hazard-division-search", Coordinates, null, default);
+        var answered = await Reader(handler).ReadAsync("HazardDivisionSearch", Coordinates, null, default);
 
         answered.Should().Be("""{"data": []}""");
-        body.Should().Contain("hazard-division-search").And.NotContain("subjectId");
+        body.Should().Contain("HazardDivisionSearch").And.NotContain("subjectId");
     }
 
     // A provider that could not be reached must never read as one that answered nothing: the first is
@@ -66,7 +66,7 @@ public class EndpointBodyReaderTests
         var handler = new MockHttpMessageHandler(_ =>
             Text(HttpStatusCode.ServiceUnavailable, "portal is down for maintenance"));
 
-        var answered = await Reader(handler).ReadAsync("hazard-division-search", Coordinates, null, default);
+        var answered = await Reader(handler).ReadAsync("HazardDivisionSearch", Coordinates, null, default);
 
         answered.Should().BeNull();
     }
@@ -76,7 +76,7 @@ public class EndpointBodyReaderTests
     {
         var handler = new MockHttpMessageHandler(_ => Text(HttpStatusCode.OK, ""));
 
-        var answered = await Reader(handler).ReadAsync("hazard-division-search", Coordinates, null, default);
+        var answered = await Reader(handler).ReadAsync("HazardDivisionSearch", Coordinates, null, default);
 
         answered.Should().BeEmpty();
     }
@@ -90,9 +90,9 @@ public class EndpointBodyReaderTests
     {
         var log = new CapturingLogger<EndpointBodyReader>();
 
-        await Reader(new MockHttpMessageHandler(_ => Text(status, body)), log: log).ReadAsync("hazard-division-search", Coordinates, null, default);
+        await Reader(new MockHttpMessageHandler(_ => Text(status, body)), log: log).ReadAsync("HazardDivisionSearch", Coordinates, null, default);
 
-        log.Lines.Should().Equal($"Reading hazard-division-search through tributary was answered {(int)status}");
+        log.Lines.Should().Equal($"Reading HazardDivisionSearch through tributary was answered {(int)status}");
     }
 
     [Fact]
@@ -100,7 +100,7 @@ public class EndpointBodyReaderTests
     {
         var handler = new MockHttpMessageHandler(_ => throw new HttpRequestException("connection refused"));
 
-        var answered = await Reader(handler).ReadAsync("area-name-at-position", Coordinates, null, default);
+        var answered = await Reader(handler).ReadAsync("AreaNameAtPosition", Coordinates, null, default);
 
         answered.Should().BeNull();
     }
@@ -115,7 +115,7 @@ public class EndpointBodyReaderTests
         });
 
         var answered = await Reader(handler, TimeSpan.FromMilliseconds(50))
-            .ReadAsync("area-name-at-position", Coordinates, null, default);
+            .ReadAsync("AreaNameAtPosition", Coordinates, null, default);
 
         answered.Should().BeNull();
     }
@@ -131,10 +131,10 @@ public class EndpointBodyReaderTests
         });
 
         var reading = Reader(handler, TimeSpan.FromMinutes(5), log: log)
-            .ReadAsync("hazard-division-search", Coordinates, TimeSpan.FromMilliseconds(50), default);
+            .ReadAsync("HazardDivisionSearch", Coordinates, TimeSpan.FromMilliseconds(50), default);
         await Settle.ForAsync(reading, "the read ends when the caller's time is up, not at the reader's own five minutes");
 
         (await reading).Should().BeNull();
-        log.Lines.Should().ContainSingle().Which.Should().StartWith("Reading hazard-division-search through tributary was not answered within");
+        log.Lines.Should().ContainSingle().Which.Should().StartWith("Reading HazardDivisionSearch through tributary was not answered within");
     }
 }

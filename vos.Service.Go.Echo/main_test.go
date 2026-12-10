@@ -467,31 +467,50 @@ func TestShutdownDoesNotAskTheBrokerToWithdraw(t *testing.T) {
 
 var aMoment = time.Date(2026, 10, 2, 12, 0, 0, 0, time.UTC)
 
-func tokenWithClaims(claims string) string {
+func tokenExpiring(at time.Time) string {
 	part := func(text string) string { return base64.RawURLEncoding.EncodeToString([]byte(text)) }
+	claims := fmt.Sprintf(`{"sub":"a-service","exp":%d}`, at.Unix())
 	return part(`{"alg":"ES256"}`) + "." + part(claims) + "." + part("not-a-signature")
 }
 
-func tokenExpiring(at time.Time) string {
-	return tokenWithClaims(fmt.Sprintf(`{"sub":"a-service","exp":%d}`, at.Unix()))
+const aKeyPrefix = "vos_sk_0123456789"
+const aKey = aKeyPrefix + "abcdefghijklmnop"
+
+type presentedExchange struct {
+	method, path, contentType, authorization string
+	form                                     map[string][]string
 }
 
+// expiresIn of zero answers with no lifetime.
 type keyExchange struct {
-	keysPresented []string
-	answer        func() (int, string)
+	presented []presentedExchange
+	answer    func() (status int, token string, expiresIn int)
 }
 
 func (exchange *keyExchange) serve(t *testing.T) *httptest.Server {
 	t.Helper()
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/auth/token" {
+		if r.URL.Path != "/oauth/token" {
 			t.Errorf("unexpected call to %s", r.URL.Path)
 		}
-		exchange.keysPresented = append(exchange.keysPresented, r.Header.Get("X-API-Key"))
-		status, token := exchange.answer()
+		_ = r.ParseForm()
+		exchange.presented = append(exchange.presented, presentedExchange{
+			r.Method, r.URL.Path, r.Header.Get("Content-Type"), r.Header.Get("Authorization"), r.PostForm})
+		status, token, expiresIn := exchange.answer()
 		w.WriteHeader(status)
-		_, _ = fmt.Fprintf(w, `{"token":%q}`, token)
+		switch {
+		case status != http.StatusOK:
+			_, _ = fmt.Fprint(w, `{"error":"invalid_client","error_description":"The key is not known."}`)
+		case expiresIn == 0:
+			_, _ = fmt.Fprintf(w, `{"access_token":%q,"token_type":"Bearer"}`, token)
+		default:
+			_, _ = fmt.Fprintf(w, `{"access_token":%q,"token_type":"Bearer","expires_in":%d}`, token, expiresIn)
+		}
 	}))
+}
+
+func granting(token string, expiresIn int) func() (int, string, int) {
+	return func() (int, string, int) { return http.StatusOK, token, expiresIn }
 }
 
 func TestParseArgsReadsAnAPIKeyFromTheEnvironmentAndNeverFromAFlag(t *testing.T) {
@@ -506,76 +525,102 @@ func TestParseArgsReadsAnAPIKeyFromTheEnvironmentAndNeverFromAFlag(t *testing.T)
 	}
 }
 
-func TestAKeyIsExchangedInTheKeyHeaderAndTheTokenIsHeld(t *testing.T) {
-	minted := tokenExpiring(aMoment.Add(5 * time.Minute))
-	exchange := &keyExchange{answer: func() (int, string) { return http.StatusOK, minted }}
+func TestAKeyIsTheClientOfTheClientCredentialsGrantAndTheTokenIsHeld(t *testing.T) {
+	exchange := &keyExchange{answer: granting("a-token", 300)}
 	srv := exchange.serve(t)
 	defer srv.Close()
-	s := &service{cfg: config{MyceliumURL: srv.URL, APIKey: "vos_ak_example"}, client: srv.Client(), now: func() time.Time { return aMoment }}
+	s := &service{cfg: config{MyceliumURL: srv.URL, APIKey: aKey}, client: srv.Client(), now: func() time.Time { return aMoment }}
 
 	for range 3 {
-		if token, err := s.token(); err != nil || token != minted {
+		if token, err := s.token(); err != nil || token != "a-token" {
 			t.Fatalf("token = %q, %v", token, err)
 		}
 	}
 
-	if len(exchange.keysPresented) != 1 || exchange.keysPresented[0] != "vos_ak_example" {
-		t.Fatalf("the key is exchanged once, in its header, and the token held; exchanges = %q", exchange.keysPresented)
+	if len(exchange.presented) != 1 {
+		t.Fatalf("the key is exchanged once and the token held; exchanges = %d", len(exchange.presented))
+	}
+	sent := exchange.presented[0]
+	basic := "Basic " + base64.StdEncoding.EncodeToString([]byte(aKeyPrefix+":"+aKey))
+	if sent.method != http.MethodPost || sent.contentType != "application/x-www-form-urlencoded" || sent.authorization != basic {
+		t.Fatalf("method = %q, media type = %q, authorization = %q", sent.method, sent.contentType, sent.authorization)
+	}
+	if len(sent.form) != 1 || len(sent.form["grant_type"]) != 1 || sent.form["grant_type"][0] != "client_credentials" {
+		t.Fatalf("form = %v, want only the client_credentials grant", sent.form)
 	}
 }
 
 func TestAHeldTokenIsExchangedAgainShortlyBeforeItRunsOut(t *testing.T) {
 	now := aMoment
-	lifetime := 5 * time.Minute
-	exchange := &keyExchange{answer: func() (int, string) { return http.StatusOK, tokenExpiring(now.Add(lifetime)) }}
+	exchange := &keyExchange{answer: granting("a-token", 300)}
 	srv := exchange.serve(t)
 	defer srv.Close()
-	s := &service{cfg: config{MyceliumURL: srv.URL, APIKey: "vos_ak_example"}, client: srv.Client(), now: func() time.Time { return now }}
+	s := &service{cfg: config{MyceliumURL: srv.URL, APIKey: aKey}, client: srv.Client(), now: func() time.Time { return now }}
 
 	for range 3 {
 		if _, err := s.token(); err != nil {
 			t.Fatalf("token: %v", err)
 		}
-		now = now.Add(lifetime - 20*time.Second)
+		now = now.Add(280 * time.Second)
 	}
 
-	if len(exchange.keysPresented) != 3 {
-		t.Fatalf("twenty seconds from running out is inside the half minute a token is replaced in; exchanges = %d", len(exchange.keysPresented))
+	if len(exchange.presented) != 3 {
+		t.Fatalf("twenty seconds from running out is inside the half minute a token is replaced in; exchanges = %d", len(exchange.presented))
 	}
 }
 
-func TestATokenThatStatesNoExpiryIsNotHeld(t *testing.T) {
-	exchange := &keyExchange{answer: func() (int, string) { return http.StatusOK, tokenWithClaims(`{"sub":"a-service"}`) }}
+func TestTheTokenIsHeldForTheLifetimeTheAnswerStatesNotTheOneItCarries(t *testing.T) {
+	for _, expiresIn := range []int{120, 600} {
+		now := aMoment
+		exchange := &keyExchange{answer: granting(tokenExpiring(aMoment.Add(5*time.Minute)), expiresIn)}
+		srv := exchange.serve(t)
+		s := &service{cfg: config{MyceliumURL: srv.URL, APIKey: aKey}, client: srv.Client(), now: func() time.Time { return now }}
+
+		_, _ = s.token()
+		now = aMoment.Add(time.Duration(expiresIn-31) * time.Second)
+		_, _ = s.token()
+		heldUntilShortlyBefore := len(exchange.presented)
+		now = aMoment.Add(time.Duration(expiresIn-30) * time.Second)
+		_, _ = s.token()
+		srv.Close()
+
+		if heldUntilShortlyBefore != 1 || len(exchange.presented) != 2 {
+			t.Fatalf("expires_in %d: exchanges before the lead = %d, after = %d, want 1 and 2",
+				expiresIn, heldUntilShortlyBefore, len(exchange.presented))
+		}
+	}
+}
+
+func TestAnAnswerThatStatesNoLifetimeIsNotHeld(t *testing.T) {
+	exchange := &keyExchange{answer: granting("a-token", 0)}
 	srv := exchange.serve(t)
 	defer srv.Close()
-	s := &service{cfg: config{MyceliumURL: srv.URL, APIKey: "vos_ak_example"}, client: srv.Client()}
+	s := &service{cfg: config{MyceliumURL: srv.URL, APIKey: aKey}, client: srv.Client()}
 
-	if _, err := s.token(); err == nil || !strings.Contains(err.Error(), "no expiry") {
-		t.Fatalf("err = %v, want a refusal naming the missing expiry", err)
+	if _, err := s.token(); err == nil || !strings.Contains(err.Error(), "no lifetime") {
+		t.Fatalf("err = %v, want a refusal naming the missing lifetime", err)
 	}
 }
 
 func TestARefusedKeySaysWhatThePlatformAnswered(t *testing.T) {
-	exchange := &keyExchange{answer: func() (int, string) { return http.StatusUnauthorized, "" }}
+	exchange := &keyExchange{answer: func() (int, string, int) { return http.StatusUnauthorized, "", 0 }}
 	srv := exchange.serve(t)
 	defer srv.Close()
-	s := &service{cfg: config{MyceliumURL: srv.URL, APIKey: "vos_ak_example"}, client: srv.Client()}
+	s := &service{cfg: config{MyceliumURL: srv.URL, APIKey: aKey}, client: srv.Client()}
 
 	if _, err := s.token(); err == nil || !strings.Contains(err.Error(), "401") {
 		t.Fatalf("err = %v, want the status the platform answered", err)
 	}
 }
 
-func TestAnAnswerThatIsNotATokenIsNotHeld(t *testing.T) {
-	for _, answered := range []string{"", "one.!!!.three"} {
-		exchange := &keyExchange{answer: func() (int, string) { return http.StatusOK, answered }}
-		srv := exchange.serve(t)
-		s := &service{cfg: config{MyceliumURL: srv.URL, APIKey: "vos_ak_example"}, client: srv.Client()}
+func TestAnAnswerCarryingNoTokenIsNotHeld(t *testing.T) {
+	exchange := &keyExchange{answer: granting("", 300)}
+	srv := exchange.serve(t)
+	defer srv.Close()
+	s := &service{cfg: config{MyceliumURL: srv.URL, APIKey: aKey}, client: srv.Client()}
 
-		if _, err := s.token(); err == nil || !strings.Contains(err.Error(), "not a token") {
-			t.Fatalf("answered %q: err = %v, want a refusal saying it is not a token", answered, err)
-		}
-		srv.Close()
+	if _, err := s.token(); err == nil || !strings.Contains(err.Error(), "no token") {
+		t.Fatalf("err = %v, want a refusal saying the answer carries no token", err)
 	}
 }
 

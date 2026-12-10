@@ -17,9 +17,9 @@ public class DivisionResolverTests
 {
     private const string CodeProperty = "hazardPortalDivision";
     private const string NameProperty = "hazardPortalDivisionName";
-    private const string AreaNameEndpoint = "area-name-at-position";
-    private const string LocalAreaNameEndpoint = "local-area-name-at-position";
-    private const string SearchEndpoint = "hazard-division-search";
+    private const string AreaNameEndpoint = "AreaNameAtPosition";
+    private const string LocalAreaNameEndpoint = "LocalAreaNameAtPosition";
+    private const string SearchEndpoint = "HazardDivisionSearch";
     private const string AreaNameParameter = "areaName";
 
     private static readonly DivisionLookup Lookup = new(
@@ -89,7 +89,7 @@ public class DivisionResolverTests
         DivisionLookup? lookup, params (string Name, string Value)[] address) =>
         new(
             [
-                new CoveringSource(Guid.NewGuid(), "ThinkHazard", "hazard-grading",
+                new CoveringSource(Guid.NewGuid(), "ThinkHazard", "HazardGrading",
                 [
                     new SourceCall(Guid.NewGuid(), "River flood",
                         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)

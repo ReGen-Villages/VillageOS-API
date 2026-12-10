@@ -54,7 +54,6 @@ public class ARefusalCarriesThePlatformsReasonTests
             ["reload seeds"] = client => client.ReloadSeedsAsync(),
             ["list endpoints"] = client => client.GetEndpointsAsync(),
             ["list models"] = client => client.ListModelsAsync(),
-            ["switch model"] = client => client.SwitchModelAsync(AnyId),
             ["change a password"] = client => client.ChangePasswordAsync(AnyId, "current", "new"),
             ["read the default property mode"] = client => client.GetDefaultPropertyModeAsync(),
             ["read a property's mode"] = client => client.GetPropertyModeAsync(AnyId, "level"),
@@ -131,11 +130,8 @@ public class ARefusalCarriesThePlatformsReasonTests
 
     private static MyceliumClient AClientThePlatformAnswers(HttpStatusCode status)
     {
-        var handler = new MockHttpMessageHandler(request => request.RequestUri!.AbsolutePath == "/api/auth/token"
-            ? new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent("""{"token":"a-token"}""", Encoding.UTF8, "application/json"),
-            }
+        var handler = new MockHttpMessageHandler(request => request.RequestUri!.AbsolutePath == TokenRoute.Path
+            ? TokenRoute.Granted("a-token")
             : new HttpResponseMessage(status)
             {
                 Content = new StringContent(
