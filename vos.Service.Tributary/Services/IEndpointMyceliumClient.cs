@@ -16,7 +16,7 @@ public interface IEndpointMyceliumClient
 
     Task<BrokerAnswer> ReportHistoryChangedAsync(Guid thingId, CancellationToken cancellationToken = default);
 
-    Task<bool> SubmitObservationsAsync(
+    Task<BrokerAnswer> SubmitObservationsAsync(
         Guid thingId, IReadOnlyList<ObservationSample> samples, CancellationToken cancellationToken = default);
 
     Task<bool> SetPropertyModeAsync(
