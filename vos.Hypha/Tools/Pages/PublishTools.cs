@@ -46,6 +46,7 @@ public sealed class PublishTools(ModelClients clients, PageReader reader, ILogge
     [ReachesRoute(PageReadRoutes.ServiceEndpointRoute)]
     [ReachesRoute("POST /api/model/fragment")]
     [ReachesRoute("PUT /api/things/{id:guid}/properties")]
+    [ReachesRoute("GET /api/things")]
     [ReachesRoute("POST /api/operator-activity")]
     public Task<JsonElement> PublishPageAsync(
         RequestContext<CallToolRequestParams> call,

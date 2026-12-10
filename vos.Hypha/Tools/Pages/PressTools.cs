@@ -82,6 +82,7 @@ public sealed class PressTools(ModelClients clients, PageReader reader, ILogger<
     [ReachesRoute("POST /api/model/promote")]
     [ReachesRoute("POST /api/relationships")]
     [ReachesRoute("POST /api/things/{id:guid}/properties/{property}/facts")]
+    [ReachesRoute("GET /api/things")]
     [ReachesRoute("POST /api/operator-activity")]
     public Task<JsonElement> PressAsync(
         RequestContext<CallToolRequestParams> call,
