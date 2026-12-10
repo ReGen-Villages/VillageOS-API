@@ -20,14 +20,25 @@ public class WaterReserveNodeTests
     public async Task HandleNodeAsync_computes_days_of_supply_and_pct()
     {
         var node = BuildNode();
-        var root = Envelope("""{"population":1000,"perCapitaConsumptionM3":50,"storageCapacityM3":100000}""");
+        var root = Envelope("""{"population":1000,"domesticWaterLitresPerResidentPerDay":100,"storageCapacityM3":73000}""");
 
         var response = await node.HandleNodeAsync(root, PassedOnRequestDeadline.None(CancellationToken.None));
 
         response.Result.Should().Be(NodeResponse.Succeeded);
         ((double)response.Outputs["daysOfSupply"]!).Should().BeApproximately(730.0, 1e-6);
         ((double)response.Outputs["percentOfAnnualConsumption"]!).Should().BeApproximately(200.0, 1e-9);
-        ((double)response.Outputs["emergencyReserveM3"]!).Should().Be(100000);
+        ((double)response.Outputs["emergencyReserveM3"]!).Should().Be(73000);
+    }
+
+    [Fact]
+    public async Task HandleNodeAsync_takes_the_litres_a_resident_uses_a_day_as_cubic_metres_a_year()
+    {
+        var node = BuildNode();
+        var root = Envelope("""{"population":1000,"domesticWaterLitresPerResidentPerDay":100,"storageCapacityM3":73000}""");
+
+        var response = await node.HandleNodeAsync(root, PassedOnRequestDeadline.None(CancellationToken.None));
+
+        ((double)response.Outputs["domesticConsumptionM3PerYear"]!).Should().BeApproximately(1000 * 100 * 365 / 1000.0, 1e-9);
     }
 
     // Present-but-null is not absent, and reading it straight through named no port.
@@ -35,7 +46,7 @@ public class WaterReserveNodeTests
     public async Task HandleNodeAsync_null_input_names_the_port()
     {
         var node = BuildNode();
-        var root = Envelope("""{"population":1000,"perCapitaConsumptionM3":50,"storageCapacityM3":null}""");
+        var root = Envelope("""{"population":1000,"domesticWaterLitresPerResidentPerDay":100,"storageCapacityM3":null}""");
 
         var response = await node.HandleNodeAsync(root, PassedOnRequestDeadline.None(CancellationToken.None));
 
@@ -47,7 +58,7 @@ public class WaterReserveNodeTests
     public async Task HandleNodeAsync_missing_input_reports_failure_not_exception()
     {
         var node = BuildNode();
-        var root = Envelope("""{"population":1000,"perCapitaConsumptionM3":50}""");
+        var root = Envelope("""{"population":1000,"domesticWaterLitresPerResidentPerDay":100}""");
 
         var response = await node.HandleNodeAsync(root, PassedOnRequestDeadline.None(CancellationToken.None));
 
@@ -62,6 +73,7 @@ public class WaterReserveNodeTests
         var node = BuildNode();
 
         node.Ports.Should().ContainSingle(p => p.PortName == "population" && p.Direction == "in" && p.Required);
+        node.Ports.Should().ContainSingle(p => p.PortName == "domesticWaterLitresPerResidentPerDay" && p.Direction == "in" && p.Required);
         node.Ports.Should().ContainSingle(p => p.PortName == "storageCapacityM3" && p.Direction == "in" && p.Required);
         node.Ports.Should().ContainSingle(p => p.PortName == "daysOfSupply" && p.Direction == "out");
     }
