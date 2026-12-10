@@ -1174,7 +1174,7 @@ public class MyceliumClientTests
     private static HttpResponseMessage TheBrokersAnswerToAKeysSwitch() => new(HttpStatusCode.BadRequest)
     {
         Content = new StringContent(
-            """{"error":"Model switching via this endpoint is only supported for user tokens (got: api_key). API key holders should use POST /api/auth/token?modelId=..."}""",
+            """{"error":"Model switching via this endpoint is only supported for user tokens (got: api_key). A key's holder asks POST /oauth/token with grant_type client_credentials and the model it wants."}""",
             Encoding.UTF8, "application/json"),
     };
 
