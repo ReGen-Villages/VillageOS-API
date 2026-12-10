@@ -91,7 +91,7 @@ public static class PipelineRoles
     // The roles a DAG is resolved from. The run roles are not among them: a run Thing is written before the
     // pipeline is loaded, so its archetype is looked up at the point of writing.
     public static readonly IReadOnlyList<Role> DagRoles =
-        [Connection, Service, Pipeline, PipelineNode, PipelineInput, PipelineOutput, Port, PipelineWire, InputConnector, OutputConnector,
+        [Connection, Service, RunsOn, Pipeline, PipelineNode, PipelineInput, PipelineOutput, Port, PipelineWire, InputConnector, OutputConnector,
             TakenOn, Success, Fail, ErrorPort, DecisionPath, ComparesWith];
 
     // Left unbound, every question this orchestrator asks of the drawing answers "no", and a pipeline fully
