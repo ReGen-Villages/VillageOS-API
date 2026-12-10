@@ -71,6 +71,7 @@ internal sealed class HandMadeModelTakingInputs
 
     public HttpResponseMessage Answer(HttpRequestMessage request)
     {
+        if (TheActionKindWhereAsked(request) is { } actionKind) return actionKind;
         var path = request.RequestUri!.AbsolutePath;
         var body = request.Content?.ReadAsStringAsync().GetAwaiter().GetResult() ?? "";
 

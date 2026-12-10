@@ -25,7 +25,6 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use jsonwebtoken::{decode, Algorithm, DecodingKey, Validation};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -228,6 +227,8 @@ const NO_CREDENTIAL: &str = "neither ApiKey nor Token is set";
 /// that expires on the way.
 const REPLACEMENT_LEAD_SECONDS: u64 = 30;
 
+const KEY_PREFIX_LENGTH: usize = 17;
+
 /// A client for calls to Mycelium, which carry the key or a token. It checks the platform's
 /// certificate against what this machine trusts, so a Mycelium on the same machine presenting the
 /// development certificate is reached once that certificate is trusted, and anything else presenting
@@ -265,9 +266,12 @@ async fn token_at(cfg: &Config, http: &reqwest::Client, now_seconds: u64) -> Res
         return Ok(held.token.clone());
     }
 
+    let client_identifier = &api_key[..api_key.len().min(KEY_PREFIX_LENGTH)];
     let resp = http
-        .post(format!("{}/api/auth/token", cfg.mycelium_url))
-        .header("X-API-Key", api_key)
+        .post(format!("{}/oauth/token", cfg.mycelium_url))
+        .basic_auth(client_identifier, Some(api_key))
+        .header(reqwest::header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .body("grant_type=client_credentials")
         .send()
         .await
         .map_err(reason_of)?;
@@ -275,25 +279,16 @@ async fn token_at(cfg: &Config, http: &reqwest::Client, now_seconds: u64) -> Res
         return Err(format!("mycelium refused to exchange the API key ({})", resp.status().as_u16()));
     }
     let body: Value = resp.json().await.map_err(|e| e.to_string())?;
-    let token = body.get("token").and_then(Value::as_str).unwrap_or_default().to_string();
-    let expires_at_seconds = expiry_of(&token)?;
-    *held = Some(HeldToken { token: token.clone(), expires_at_seconds });
-    Ok(token)
-}
-
-/// The token is Mycelium's own answer over the connection the key was sent on, so its expiry is
-/// read without checking the signature.
-fn expiry_of(token: &str) -> Result<u64, String> {
-    let claims: Value = token
-        .split('.')
-        .nth(1)
-        .and_then(|payload| URL_SAFE_NO_PAD.decode(payload).ok())
-        .and_then(|payload| serde_json::from_slice(&payload).ok())
-        .ok_or("mycelium answered the API key with something that is not a token")?;
-    claims
-        .get("exp")
+    let token = body.get("access_token").and_then(Value::as_str).unwrap_or_default().to_string();
+    if token.is_empty() {
+        return Err("mycelium answered the API key with no token".to_string());
+    }
+    let lifetime_seconds = body
+        .get("expires_in")
         .and_then(Value::as_u64)
-        .ok_or_else(|| "the token mycelium exchanged the API key for states no expiry, so it cannot be held".to_string())
+        .ok_or("mycelium answered the API key with a token that states no lifetime, so it cannot be held")?;
+    *held = Some(HeldToken { token: token.clone(), expires_at_seconds: now_seconds + lifetime_seconds });
+    Ok(token)
 }
 
 /// Registers with Mycelium and says what happened. A call carrying no credential is always
@@ -1115,40 +1110,64 @@ mod tests {
     const A_MOMENT: u64 = 1_790_942_400;
     const FIVE_MINUTES: u64 = 300;
 
-    fn token_with_claims(claims: Value) -> String {
+    const A_KEY_PREFIX: &str = "vos_sk_0123456789";
+    const A_KEY: &str = "vos_sk_0123456789abcdefghijklmnop";
+
+    fn token_expiring_at(seconds: u64) -> String {
         let part = |text: String| URL_SAFE_NO_PAD.encode(text);
+        let claims = json!({ "sub": "a-service", "exp": seconds });
         format!("{}.{}.{}", part(json!({ "alg": "ES256" }).to_string()), part(claims.to_string()), part("not-a-signature".into()))
     }
 
-    fn token_expiring_at(seconds: u64) -> String {
-        token_with_claims(json!({ "sub": "a-service", "exp": seconds }))
+    #[derive(Clone, Debug, PartialEq)]
+    struct PresentedExchange {
+        method: String,
+        content_type: String,
+        authorization: String,
+        body: String,
     }
 
-    /// Stands in for the route that exchanges a key, and records the key each call presented.
+    /// Stands in for the route that exchanges a key, and records what each call presented. An
+    /// answer with no lifetime leaves out `expires_in`.
     #[derive(Clone)]
     struct KeyExchange {
-        keys_presented: Arc<Mutex<Vec<String>>>,
-        answer: Arc<Mutex<(StatusCode, String)>>,
+        presented: Arc<Mutex<Vec<PresentedExchange>>>,
+        answer: Arc<Mutex<(StatusCode, String, Option<u64>)>>,
     }
 
     impl KeyExchange {
-        fn answering(status: StatusCode, token: String) -> Self {
-            KeyExchange { keys_presented: Default::default(), answer: Arc::new(Mutex::new((status, token))) }
+        fn answering(status: StatusCode, token: String, expires_in: Option<u64>) -> Self {
+            KeyExchange { presented: Default::default(), answer: Arc::new(Mutex::new((status, token, expires_in))) }
+        }
+
+        fn exchanges(&self) -> usize {
+            self.presented.lock().unwrap().len()
         }
 
         async fn serve(&self) -> Config {
             async fn exchange(State(exchange): State<KeyExchange>, req: Request) -> Response {
-                assert_eq!(req.uri().path(), "/api/auth/token");
-                let key = req.headers().get("X-API-Key").and_then(|h| h.to_str().ok()).unwrap_or("").to_string();
-                exchange.keys_presented.lock().unwrap().push(key);
-                let (status, token) = exchange.answer.lock().unwrap().clone();
-                (status, Json(json!({ "token": token }))).into_response()
+                assert_eq!(req.uri().path(), "/oauth/token");
+                // A borrow of the request held across the await below would make this handler's future not Send.
+                let (method, content_type, authorization) = {
+                    let header = |name: &str| req.headers().get(name).and_then(|h| h.to_str().ok()).unwrap_or("").to_string();
+                    (req.method().to_string(), header("content-type"), header("authorization"))
+                };
+                let body = axum::body::to_bytes(req.into_body(), usize::MAX).await.unwrap();
+                exchange.presented.lock().unwrap().push(PresentedExchange {
+                    method, content_type, authorization, body: String::from_utf8(body.to_vec()).unwrap() });
+                let (status, token, expires_in) = exchange.answer.lock().unwrap().clone();
+                let answer = match (status, expires_in) {
+                    (StatusCode::OK, Some(seconds)) => json!({ "access_token": token, "token_type": "Bearer", "expires_in": seconds }),
+                    (StatusCode::OK, None) => json!({ "access_token": token, "token_type": "Bearer" }),
+                    _ => json!({ "error": "invalid_client", "error_description": "The key is not known." }),
+                };
+                (status, Json(answer)).into_response()
             }
             let app = Router::new().fallback(exchange).with_state(self.clone());
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let addr = listener.local_addr().unwrap();
             tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-            Config { api_key: Some("vos_ak_example".into()), token: None, ..test_cfg(format!("http://{addr}")) }
+            Config { api_key: Some(A_KEY.into()), token: None, ..test_cfg(format!("http://{addr}")) }
         }
     }
 
@@ -1163,50 +1182,67 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_key_is_exchanged_in_the_key_header_and_the_token_is_held() {
-        let minted = token_expiring_at(A_MOMENT + FIVE_MINUTES);
-        let exchange = KeyExchange::answering(StatusCode::OK, minted.clone());
+    async fn a_key_is_the_client_of_the_client_credentials_grant_and_the_token_is_held() {
+        let exchange = KeyExchange::answering(StatusCode::OK, "a-token".into(), Some(FIVE_MINUTES));
         let cfg = exchange.serve().await;
         let http = reqwest::Client::new();
 
         for _ in 0..3 {
-            assert_eq!(token_at(&cfg, &http, A_MOMENT).await.unwrap(), minted);
+            assert_eq!(token_at(&cfg, &http, A_MOMENT).await.unwrap(), "a-token");
         }
 
-        assert_eq!(*exchange.keys_presented.lock().unwrap(), ["vos_ak_example"]);
+        assert_eq!(*exchange.presented.lock().unwrap(), [PresentedExchange {
+            method: "POST".into(),
+            content_type: "application/x-www-form-urlencoded".into(),
+            authorization: format!("Basic {}", B64.encode(format!("{A_KEY_PREFIX}:{A_KEY}"))),
+            body: "grant_type=client_credentials".into(),
+        }]);
     }
 
     #[tokio::test]
     async fn a_held_token_is_exchanged_again_shortly_before_it_runs_out() {
-        let exchange = KeyExchange::answering(StatusCode::OK, String::new());
+        let exchange = KeyExchange::answering(StatusCode::OK, "a-token".into(), Some(FIVE_MINUTES));
         let cfg = exchange.serve().await;
         let http = reqwest::Client::new();
 
         let mut now = A_MOMENT;
         for _ in 0..3 {
-            exchange.answer.lock().unwrap().1 = token_expiring_at(now + FIVE_MINUTES);
             token_at(&cfg, &http, now).await.unwrap();
             now += FIVE_MINUTES - 20;
         }
 
-        assert_eq!(
-            exchange.keys_presented.lock().unwrap().len(), 3,
-            "twenty seconds from running out is inside the half minute a token is replaced in");
+        assert_eq!(exchange.exchanges(), 3, "twenty seconds from running out is inside the half minute a token is replaced in");
     }
 
     #[tokio::test]
-    async fn a_token_that_states_no_expiry_is_not_held() {
-        let exchange = KeyExchange::answering(StatusCode::OK, token_with_claims(json!({ "sub": "a-service" })));
+    async fn the_token_is_held_for_the_lifetime_the_answer_states_not_the_one_it_carries() {
+        for expires_in in [120, 600] {
+            let exchange = KeyExchange::answering(StatusCode::OK, token_expiring_at(A_MOMENT + FIVE_MINUTES), Some(expires_in));
+            let cfg = exchange.serve().await;
+            let http = reqwest::Client::new();
+
+            token_at(&cfg, &http, A_MOMENT).await.unwrap();
+            token_at(&cfg, &http, A_MOMENT + expires_in - 31).await.unwrap();
+            let held_until_shortly_before = exchange.exchanges();
+            token_at(&cfg, &http, A_MOMENT + expires_in - 30).await.unwrap();
+
+            assert_eq!((held_until_shortly_before, exchange.exchanges()), (1, 2), "expires_in {expires_in}");
+        }
+    }
+
+    #[tokio::test]
+    async fn an_answer_that_states_no_lifetime_is_not_held() {
+        let exchange = KeyExchange::answering(StatusCode::OK, "a-token".into(), None);
         let cfg = exchange.serve().await;
 
         let refusal = token_at(&cfg, &reqwest::Client::new(), A_MOMENT).await.unwrap_err();
 
-        assert!(refusal.contains("no expiry"), "{refusal}");
+        assert!(refusal.contains("no lifetime"), "{refusal}");
     }
 
     #[tokio::test]
     async fn a_refused_key_says_what_the_platform_answered() {
-        let exchange = KeyExchange::answering(StatusCode::UNAUTHORIZED, String::new());
+        let exchange = KeyExchange::answering(StatusCode::UNAUTHORIZED, String::new(), None);
         let cfg = exchange.serve().await;
 
         let refusal = token_at(&cfg, &reqwest::Client::new(), A_MOMENT).await.unwrap_err();
@@ -1215,13 +1251,13 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_answer_that_is_not_a_token_is_not_held() {
-        let exchange = KeyExchange::answering(StatusCode::OK, "one.!!!.three".into());
+    async fn an_answer_carrying_no_token_is_not_held() {
+        let exchange = KeyExchange::answering(StatusCode::OK, String::new(), Some(FIVE_MINUTES));
         let cfg = exchange.serve().await;
 
         let refusal = token_at(&cfg, &reqwest::Client::new(), A_MOMENT).await.unwrap_err();
 
-        assert!(refusal.contains("not a token"), "{refusal}");
+        assert!(refusal.contains("no token"), "{refusal}");
     }
 
     #[tokio::test]
@@ -1235,11 +1271,10 @@ mod tests {
 
     #[tokio::test]
     async fn a_key_is_presented_before_a_token_given_beside_it() {
-        let minted = token_expiring_at(A_MOMENT + FIVE_MINUTES);
-        let exchange = KeyExchange::answering(StatusCode::OK, minted.clone());
+        let exchange = KeyExchange::answering(StatusCode::OK, "a-token".into(), Some(FIVE_MINUTES));
         let cfg = Config { token: Some("a-launch-token".into()), ..exchange.serve().await };
 
-        assert_eq!(token_at(&cfg, &reqwest::Client::new(), A_MOMENT).await.unwrap(), minted);
+        assert_eq!(token_at(&cfg, &reqwest::Client::new(), A_MOMENT).await.unwrap(), "a-token");
     }
 
     #[tokio::test]

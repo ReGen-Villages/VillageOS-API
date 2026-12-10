@@ -841,9 +841,9 @@ public class SubmissionFragmentComposerTests
     {
         var composed = Compose(WillowBend.Submission());
 
-        ServedBefore(composed, "domestic-demand").Should().BeEmpty();
-        ServedBefore(composed, "irrigation-demand").Should()
-            .Equal(Named(composed, "Willow Bend Site Study domestic-demand").Id);
+        ServedBefore(composed, "DomesticDemand").Should().BeEmpty();
+        ServedBefore(composed, "IrrigationDemand").Should()
+            .Equal(Named(composed, "Willow Bend Site Study DomesticDemand").Id);
     }
 
     private static IEnumerable<Guid> ServedBefore(ComposedSubmission composed, string demand) =>
@@ -862,8 +862,97 @@ public class SubmissionFragmentComposerTests
 
         composed.Fragment.Relationships.Should()
             .NotContain(edge => edge.Predicate == WillowBend.ServedAfterPredicateId);
-        composed.Fragment.Things.Should()
-            .NotContain(thing => thing.Name!.EndsWith("-demand", StringComparison.Ordinal));
+        var demandKinds = WillowBend.KnownVocabulary.WaterDemands.Select(demand => demand.Id).ToHashSet();
+        composed.Fragment.Relationships.Should()
+            .NotContain(edge => edge.Predicate == WillowBend.IsPredicateId && demandKinds.Contains(edge.Target));
+    }
+
+    public enum DeclaredKind { WaterDemand, AllocationCategory, HazardType, SoilDepth }
+
+    private static readonly Guid FirstKindId = WillowBend.TermId("FirstKind");
+    private static readonly Guid SecondKindId = WillowBend.TermId("SecondKind");
+
+    private static ComposedSubmission ComposeDeclaring(DeclaredKind declared, params DeclaredTerm[] kinds)
+    {
+        var submission = WillowBend.Submission() with { Allocations = [], Hazards = [] };
+        var vocabulary = WillowBend.KnownVocabulary;
+        var archetypes = WillowBend.KnownArchetypes;
+        switch (declared)
+        {
+            case DeclaredKind.WaterDemand:
+                vocabulary = vocabulary with
+                {
+                    WaterDemands = [.. kinds.Select((kind, order) => new DeclaredDemand(kind.Name, kind.Id, order))],
+                };
+                break;
+            case DeclaredKind.AllocationCategory:
+                vocabulary = vocabulary with
+                {
+                    AllocationCategories = new DeclaredTerms(vocabulary.AllocationCategories.Predicate, kinds),
+                };
+                submission = submission with
+                {
+                    Allocations = [.. kinds.Select(kind =>
+                        new SubmittedAllocation { Category = kind.Id.ToString(), SharePercent = 50 })],
+                };
+                break;
+            case DeclaredKind.HazardType:
+                vocabulary = vocabulary with { HazardTypes = new DeclaredTerms(vocabulary.HazardTypes.Predicate, kinds) };
+                break;
+            case DeclaredKind.SoilDepth:
+                vocabulary = vocabulary with
+                {
+                    SoilDepths = new DeclaredTerms(new DeclaredTerm("assesses", WillowBend.AssessesPredicateId), kinds),
+                };
+                archetypes = archetypes with
+                {
+                    SoilHorizon = new DeclaredTerm("SoilHorizon", WillowBend.SoilHorizonArchetypeId),
+                };
+                break;
+        }
+        return SubmissionFragmentComposer.Compose(
+            submission, WillowBend.KnownPredicates, archetypes, vocabulary, WillowBend.ArrivedAt, elevation: null);
+    }
+
+    private static Guid ComposedFor(ComposedSubmission composed, DeclaredKind declared, Guid kind)
+    {
+        var reachedBy = declared switch
+        {
+            DeclaredKind.WaterDemand => WillowBend.IsPredicateId,
+            DeclaredKind.AllocationCategory => WillowBend.CategorizedAsPredicateId,
+            _ => WillowBend.AssessesPredicateId,
+        };
+        return composed.Fragment.Relationships
+            .Single(edge => edge.Predicate == reachedBy && edge.Target == kind).Subject;
+    }
+
+    // Names are not unique on this platform and a model may rename a Thing in place, so a composed Thing's identifier
+    // comes from the identifier of the declared Thing it stands for.
+    [Theory]
+    [InlineData(DeclaredKind.WaterDemand)]
+    [InlineData(DeclaredKind.AllocationCategory)]
+    [InlineData(DeclaredKind.HazardType)]
+    [InlineData(DeclaredKind.SoilDepth)]
+    public void Two_declared_kinds_of_one_name_each_compose_a_Thing_of_their_own(DeclaredKind declared)
+    {
+        var composed = ComposeDeclaring(declared,
+            new DeclaredTerm("SharedName", FirstKindId), new DeclaredTerm("SharedName", SecondKindId));
+
+        ComposedFor(composed, declared, FirstKindId).Should().NotBe(ComposedFor(composed, declared, SecondKindId));
+    }
+
+    [Theory]
+    [InlineData(DeclaredKind.WaterDemand)]
+    [InlineData(DeclaredKind.AllocationCategory)]
+    [InlineData(DeclaredKind.HazardType)]
+    [InlineData(DeclaredKind.SoilDepth)]
+    public void A_kind_renamed_in_the_model_composes_onto_the_same_Thing(DeclaredKind declared)
+    {
+        var beforeTheRename = ComposeDeclaring(declared, new DeclaredTerm("FormerName", FirstKindId));
+        var afterTheRename = ComposeDeclaring(declared, new DeclaredTerm("NewName", FirstKindId));
+
+        ComposedFor(afterTheRename, declared, FirstKindId)
+            .Should().Be(ComposedFor(beforeTheRename, declared, FirstKindId));
     }
 
     [Fact]

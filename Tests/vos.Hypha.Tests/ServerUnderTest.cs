@@ -67,9 +67,17 @@ public sealed class ServerUnderTest : IAsyncDisposable
 
     public static Func<HttpRequestMessage, HttpResponseMessage> MyceliumFor(
         Func<string> role, Func<HttpRequestMessage, HttpResponseMessage>? otherwise = null) => request =>
-        request.RequestUri!.AbsolutePath == "/api/auth/token"
-            ? Json($$"""{"token":"{{TokenFor(role())}}"}""")
-            : otherwise?.Invoke(request) ?? new HttpResponseMessage(HttpStatusCode.NotFound);
+        request.RequestUri!.AbsolutePath == TokenRoute.Path
+            ? TokenRoute.Granted(TokenFor(role()))
+            : TheActionKindWhereAsked(request) ?? otherwise?.Invoke(request) ?? new HttpResponseMessage(HttpStatusCode.NotFound);
+
+    public static readonly Guid ActionKind = new("00000000-0000-4000-9000-0000000000ac");
+
+    public static HttpResponseMessage? TheActionKindWhereAsked(HttpRequestMessage request) =>
+        request.Method == HttpMethod.Get && request.RequestUri!.AbsolutePath == "/api/things"
+            && request.RequestUri.Query == $"?boundBy={OperatorActivityRoles.ActionActivity}"
+            ? Json($$"""{"Id":"{{ActionKind}}","Name":"Action"}""")
+            : null;
 
     public static string TokenFor(string role) =>
         TestTokens.Jwt(new Dictionary<string, object> { [ClaimTypes.Role] = role });

@@ -1,5 +1,4 @@
 using System.Net;
-using System.Text;
 using Microsoft.Extensions.Logging.Abstractions;
 using vos.Service.Shared;
 using vos.Service.Xylem.Services;
@@ -27,12 +26,8 @@ public class HttpModelPreparerTests
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken ct)
         {
-            if (_mintedToken is not null && req.RequestUri!.AbsolutePath.EndsWith("/api/auth/token"))
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-                {
-                    Content = new StringContent(
-                        $"{{\"token\":\"{_mintedToken}\"}}", Encoding.UTF8, "application/json")
-                });
+            if (_mintedToken is not null && req.RequestUri!.AbsolutePath.EndsWith(TokenRoute.Path))
+                return Task.FromResult(TokenRoute.Granted(_mintedToken));
 
             Seen = req;
             return Task.FromResult(new HttpResponseMessage(_status));

@@ -21,8 +21,8 @@ public class GetThingPrintsWhatItPrintedBeforeTests
     private static async Task<string> PrintedByAsync(string arguments, Func<HttpRequestMessage, HttpResponseMessage?> platform)
     {
         var mycelium = new MockHttpMessageHandler(request =>
-            request.RequestUri!.AbsolutePath == "/api/auth/token"
-                ? Json("""{"token":"a-token"}""")
+            request.RequestUri!.AbsolutePath == TokenRoute.Path
+                ? TokenRoute.Granted("a-token")
                 : platform(request) ?? new HttpResponseMessage(HttpStatusCode.NotFound));
         var writer = new StringWriter();
         await CommandHandler.RunAsync(

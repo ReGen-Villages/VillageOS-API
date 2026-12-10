@@ -183,7 +183,7 @@ public class CommandHandlerTests
 
         await CreateHandler(new StringReader("unknowncommand\nexit\n"), writer).RunAsync();
 
-        Assert.Contains(("action", "unknowncommand", false), reports);
+        Assert.Contains((OperatorActivityRoles.ActionActivity, "unknowncommand", false), reports);
         Assert.Contains("Error: Unknown command; type help for list of commands.", writer.ToString());
     }
 
@@ -196,7 +196,7 @@ public class CommandHandlerTests
 
         await CreateHandler(new StringReader("clear things\nexit\n"), writer).RunAsync();
 
-        Assert.Contains(("action", "clear things", false), reports);
+        Assert.Contains((OperatorActivityRoles.ActionActivity, "clear things", false), reports);
         Assert.Contains("Error: Usage: clear model", writer.ToString());
         _myceliumMock.Verify(b => b.ClearModelAsync(), Times.Never);
     }
@@ -369,12 +369,12 @@ public class CommandHandlerTests
         Assert.Contains("Error:", output);
     }
 
-    private List<(string Kind, string? Description, bool? Succeeded)> RecordReports()
+    private List<(Guid KindRole, string? Description, bool? Succeeded)> RecordReports()
     {
-        var reports = new List<(string, string?, bool?)>();
-        _myceliumMock.Setup(b => b.ReportActivityAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<bool?>()))
-            .Callback<string, string?, bool?>((kind, description, succeeded) => reports.Add((kind, description, succeeded)))
-            .Returns(Task.CompletedTask);
+        var reports = new List<(Guid, string?, bool?)>();
+        _myceliumMock.Setup(b => b.ReportActivityAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<bool?>()))
+            .Callback<Guid, string?, bool?>((kindRole, description, succeeded) => reports.Add((kindRole, description, succeeded)))
+            .ReturnsAsync(true);
         return reports;
     }
 
@@ -388,7 +388,11 @@ public class CommandHandlerTests
         await CreateHandler(new StringReader("list things\nhelp\nexit\n"), new StringWriter()).RunAsync();
 
         Assert.Equal(
-            [("sign-in", null, null), ("action", "list things", true), ("sign-out", null, null)],
+            [
+                (OperatorActivityRoles.SignInActivity, null, null),
+                (OperatorActivityRoles.ActionActivity, "list things", true),
+                (OperatorActivityRoles.SignOutActivity, null, null),
+            ],
             reports);
     }
 
@@ -401,7 +405,7 @@ public class CommandHandlerTests
 
         await CreateHandler(new StringReader("clear model\nexit\n"), new StringWriter()).RunAsync();
 
-        Assert.Contains(("action", "clear model", false), reports);
+        Assert.Contains((OperatorActivityRoles.ActionActivity, "clear model", false), reports);
     }
 
     [Fact]
@@ -415,7 +419,7 @@ public class CommandHandlerTests
 
         await CreateHandler(new StringReader("create thing Pump\nexit\n"), writer).RunAsync();
 
-        Assert.Contains(("action", "create thing Pump", false), reports);
+        Assert.Contains((OperatorActivityRoles.ActionActivity, "create thing Pump", false), reports);
         Assert.Single(writer.ToString().Split('\n'), line => line.Contains("Error:"));
         Assert.Contains("Error: " + OperatorMessage.For(new InvalidOperationException("the name is taken")), writer.ToString());
     }
@@ -429,7 +433,7 @@ public class CommandHandlerTests
 
         await CreateHandler(new StringReader("list things\nexit\n"), new StringWriter()).RunAsync();
 
-        Assert.Contains(("action", "list things", true), reports);
+        Assert.Contains((OperatorActivityRoles.ActionActivity, "list things", true), reports);
     }
 
     [Fact]
@@ -467,7 +471,7 @@ public class CommandHandlerTests
         RecordReports();
         await CreateHandler(new StringReader("list things\nexit\n"), withReports).RunAsync();
 
-        _myceliumMock.Setup(b => b.ReportActivityAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<bool?>()))
+        _myceliumMock.Setup(b => b.ReportActivityAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<bool?>()))
             .ThrowsAsync(new HttpRequestException("Forbidden"));
         var withRefusedReports = new StringWriter();
         await CreateHandler(new StringReader("list things\nexit\n"), withRefusedReports).RunAsync();
@@ -566,7 +570,7 @@ public class CommandHandlerTests
 
         await CreateHandler(new StringReader("shutdown\nexit\n"), writer).RunAsync();
 
-        Assert.Contains(("action", "shutdown", false), reports);
+        Assert.Contains((OperatorActivityRoles.ActionActivity, "shutdown", false), reports);
         Assert.Contains("Error: Failed to initiate Mycelium shutdown: 403 Forbidden", writer.ToString());
         Assert.DoesNotContain("shutdown initiated", writer.ToString());
     }
@@ -581,7 +585,7 @@ public class CommandHandlerTests
 
         await CreateHandler(new StringReader("shutdown\nexit\n"), writer).RunAsync();
 
-        Assert.Contains(("action", "shutdown", true), reports);
+        Assert.Contains((OperatorActivityRoles.ActionActivity, "shutdown", true), reports);
         Assert.Contains("Mycelium shutdown initiated (connection closed)", writer.ToString());
     }
 

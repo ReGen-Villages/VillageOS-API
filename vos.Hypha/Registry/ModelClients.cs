@@ -39,6 +39,8 @@ public sealed class ModelClients(MyceliumClient own)
 
     public MyceliumClient For(Guid model) => _byModel.GetOrAdd(model, own.ForModel);
 
+    internal IEnumerable<MyceliumClient> Held => _byModel.Values;
+
     // A key that names no model is refused the token the list needs, and the refusal lists the models instead.
     public async Task<IReadOnlyList<ReachableModel>> ReachableAsync()
     {

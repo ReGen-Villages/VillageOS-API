@@ -204,7 +204,7 @@ describe('what the form draws itself with', () => {
         Promise.resolve({
           allocationCategories: [],
           basemapSources: [
-            { id: 'src-1', name: 'Satellite', attribution: 'Example imagery', tileUrl: '/basemaps/satellite-tiles/{z}/{x}/{y}' },
+            { id: 'src-1', name: 'Satellite', attribution: 'Example imagery', tileUrl: '/basemaps/SatelliteTiles/{z}/{x}/{y}' },
             { id: 'src-2', name: 'Streets', attribution: 'Example', styleUrl: 'https://example.test/s.json' },
           ],
         }),
@@ -213,7 +213,7 @@ describe('what the form draws itself with', () => {
     const options = await intakeApi.formOptions();
 
     expect(options.basemapSources.map((source) => source.kind === 'raster' ? source.tileUrl : source.styleUrl)).toEqual([
-      'http://localhost:6200/basemaps/satellite-tiles/{z}/{x}/{y}',
+      'http://localhost:6200/basemaps/SatelliteTiles/{z}/{x}/{y}',
       'https://example.test/s.json',
     ]);
   });

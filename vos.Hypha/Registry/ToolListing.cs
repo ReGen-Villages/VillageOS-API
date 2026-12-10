@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
+using vos.Hypha.Https;
 using vos.PlatformClient;
 
 namespace vos.Hypha.Registry;
@@ -70,6 +71,9 @@ public static class ToolListing
     // A tool the registry can read no condition for is offered to nobody, whatever route it arrived by.
     private static async Task<bool> IsAvailableAsync(McpServerTool tool, Caller caller, IServiceProvider services)
     {
+        if (!HttpsServer.Reads(tool) && services.GetService<ConnectionScope>() is { MayWrite: false })
+            return false;
+
         var conditions = tool.Metadata.OfType<ListingConditionAttribute>().ToList();
         foreach (var condition in conditions)
             if (!await condition.HoldsForAsync(caller, services))
