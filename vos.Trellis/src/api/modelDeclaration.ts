@@ -2,7 +2,7 @@
  *  than typed from memory. */
 import { IS_PREDICATE } from '@tendril-ui/tendril';
 import type { ModelIndex } from '@tendril-ui/tendril';
-import { thingIdsOfArchetype } from '@tendril-ui/tendril';
+import { kindNamed, thingIdsOfArchetype } from '@tendril-ui/tendril';
 
 export interface EdgeCandidate {
   predicate: string;
@@ -10,11 +10,6 @@ export interface EdgeCandidate {
   /** The kind at the far end, read off the instances actually reached. */
   reaches: string;
   count: number;
-}
-
-function kindNamed(kind: string, modelIndex: ModelIndex) {
-  const thing = modelIndex.byName.get(kind);
-  return thing && modelIndex.archetypeIds.has(thing.Id) ? thing : undefined;
 }
 
 /** Grouped by predicate, direction and the kind reached, most common first. `is` types rather than

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using vos.Service.Tributary.Services;
 using FluentAssertions;
+using ISubscriptionClient = vos.Service.Shared.Subscriptions.ISubscriptionClient;
 using JsonataTransform = vos.Service.Shared.JsonataTransform;
 using ModelClock = vos.Service.Shared.ModelClock;
 using NSubstitute;
@@ -64,6 +65,7 @@ public class ClimateAveragesEndpointTests
 
     private static ObservationIngestService Ingest() => new(
         Substitute.For<IEndpointMyceliumClient>(),
+        Substitute.For<ISubscriptionClient>(),
         new ModelClock());
 
     private static JsonElement Reading(string providerAnswer)

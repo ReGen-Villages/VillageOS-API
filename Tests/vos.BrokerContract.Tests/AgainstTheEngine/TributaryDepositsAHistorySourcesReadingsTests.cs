@@ -71,7 +71,7 @@ public class TributaryDepositsAHistorySourcesReadingsTests : IClassFixture<TheEn
         var registration = await RegistrationOfTheHistoryKindAsync();
         var site = await _engine.DeclareAsync("Willow Bend", properties: new Dictionary<string, object?> { [Property] = -99.0 });
         var read = await Subscriptions().ReadSnapshotAsync(EndpointKindResolver.SelectorFor(registration));
-        var ingest = new ObservationIngestService(Tributary(_engine.AdminToken), new ModelClock());
+        var ingest = new ObservationIngestService(Tributary(_engine.AdminToken), Subscriptions(), new ModelClock());
 
         EndpointKindResolver.IsHistorySource(read.Snapshot, registration).Should().BeTrue();
         var result = await ingest.CreateObservationsAsync(

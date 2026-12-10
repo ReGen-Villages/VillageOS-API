@@ -31,7 +31,7 @@ public class TributaryRelatesWhatItObservedOnceTests : IClassFixture<TheEngine>
         launchToken: new LaunchToken(_engine.AdminToken));
 
     private Task<string?> ObserveAsync(Guid endpoint, Guid site, ObservedEdges edges, string value, DateTime observedAt) =>
-        new ObservationIngestService(Tributary(), new ModelClock())
+        new ObservationIngestService(Tributary(), Subscriptions(), new ModelClock())
             .ObserveValueAsync(endpoint, site, Property, value, observedAt, edges);
 
     private async Task<ObservedEdges> EdgesOfAsync(Guid endpoint)

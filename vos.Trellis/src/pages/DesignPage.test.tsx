@@ -256,6 +256,24 @@ describe('DesignPage', () => {
     expect(screen.queryAllByTitle('The page cannot be kept until each refusal under the canvas is put right.').length > 0).toBe(!kept);
   });
 
+  it('keeps a page summing over a kind whose role of the same name comes first, refusing nothing', () => {
+    const summing = { ...DESIGNED, sections: [{ ...DESIGNED.sections[0], widgets: [{ ...DESIGNED.sections[0].widgets[0], value: { kind: 'aggregate', archetype: 'Spring', reduction: 'sum', property: 'flow' } }] }] };
+    useModelStore.setState((held) => ({
+      things: [
+        thing('spring-role', 'Spring'),
+        ...held.things.filter((one) => one.Id !== 'page-reservoirs' && one.Id !== 'spring'),
+        thing('page-reservoirs', 'Reservoirs', { [DASHBOARD_SPECIFICATION_PROPERTY]: JSON.stringify(summing) }),
+        thing('spring', 'Spring', { flow: 0 }, true),
+      ],
+      relationships: [...held.relationships, { Id: 'spring-role-binds', SubjectId: 'spring-role', PredicateId: 'binds', TargetId: 'spring', Properties: {} }],
+    }));
+
+    renderAt('/design/reservoirs');
+
+    expect(screen.queryAllByRole('button', { name: /which the model does not declare/ })).toHaveLength(0);
+    expect(screen.getByText('The page can be kept.')).toBeInTheDocument();
+  });
+
   it('opens the words in every language from the header and keeps one written into its locale', async () => {
     renderAt('/design/reservoirs');
     fireEvent.click(screen.getByRole('button', { name: 'The words in every language' }));
