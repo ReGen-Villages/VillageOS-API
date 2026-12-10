@@ -143,7 +143,7 @@ var shutdownEndpoint = app.MapPost("/shutdown", (IHostApplicationLifetime lifeti
 
     return new { message = "Shutting down Echo endpoint service" };
 });
-shutdownEndpoint.RequireAuthorization();
+shutdownEndpoint.RequireStopToken();
 
 app.Run();
 

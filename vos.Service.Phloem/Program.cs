@@ -234,7 +234,7 @@ try
         _ = Task.Run(async () => { await Task.Delay(300); lifetime.StopApplication(); });
         return Results.Ok(new { message = "Shutting down Phloem" });
     });
-    shutdownEndpoint.RequireAuthorization();
+    shutdownEndpoint.RequireStopToken();
 
     app.Run();
 }

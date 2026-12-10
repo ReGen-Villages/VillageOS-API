@@ -130,7 +130,11 @@ struct Claims {
     iss: String,
     aud: String,
     exp: usize,
+    #[serde(rename = "vos:token_type", default)]
+    token_type: String,
 }
+
+const STOP_TOKEN_TYPE: &str = "service_stop";
 
 /// Wraps the base64 SubjectPublicKeyInfo encoding Mycelium hands out in the PEM envelope the
 /// JWT library reads.
@@ -149,31 +153,39 @@ fn public_key_pem(base64_key: &str) -> String {
 /// The accepted algorithm is named rather than taken from the token. A checker that honoured the
 /// token's own claim would accept a token signed with this public key used as a plain shared
 /// secret, which is a value every handler holds.
-fn verify_jwt(token: &str, base64_key: &str, issuer: &str, audience: &str) -> bool {
-    let Ok(key) = DecodingKey::from_ec_pem(public_key_pem(base64_key).as_bytes()) else {
-        return false;
-    };
+fn verified_token_type(token: &str, base64_key: &str, issuer: &str, audience: &str) -> Option<String> {
+    let key = DecodingKey::from_ec_pem(public_key_pem(base64_key).as_bytes()).ok()?;
     let mut validation = Validation::new(Algorithm::ES256);
     validation.set_issuer(&[issuer]);
     validation.set_audience(&[audience]);
     validation.leeway = 30;
-    decode::<Claims>(token, &key, &validation).is_ok()
+    decode::<Claims>(token, &key, &validation).ok().map(|data| data.claims.token_type)
 }
 
 /// Axum middleware: require a valid Mycelium-signed Bearer JWT.
+/// The stop route takes only a stop token and every other route refuses one.
 async fn auth(State(state): State<Arc<AppState>>, req: Request, next: Next) -> Response {
-    let ok = state.config.verification_key.as_deref().is_some_and(|key| {
+    guard(state, req, next, false).await
+}
+
+async fn stop_auth(State(state): State<Arc<AppState>>, req: Request, next: Next) -> Response {
+    guard(state, req, next, true).await
+}
+
+async fn guard(state: Arc<AppState>, req: Request, next: Next, for_the_stop_route: bool) -> Response {
+    let token_type = state.config.verification_key.as_deref().and_then(|key| {
         req.headers()
             .get(axum::http::header::AUTHORIZATION)
             .and_then(|h| h.to_str().ok())
             .and_then(|h| h.strip_prefix("Bearer "))
-            .is_some_and(|tok| verify_jwt(tok, key, &state.config.issuer, &state.config.audience))
+            .and_then(|tok| verified_token_type(tok, key, &state.config.issuer, &state.config.audience))
     });
 
-    if ok {
-        next.run(req).await
-    } else {
-        (StatusCode::UNAUTHORIZED, Json(json!({"error": "unauthorized"}))).into_response()
+    match token_type {
+        None => (StatusCode::UNAUTHORIZED, Json(json!({"error": "unauthorized"}))).into_response(),
+        Some(token_type) if (token_type == STOP_TOKEN_TYPE) != for_the_stop_route =>
+            (StatusCode::FORBIDDEN, Json(json!({"error": "this route does not take this kind of token"}))).into_response(),
+        Some(_) => next.run(req).await,
     }
 }
 
@@ -646,12 +658,15 @@ async fn serve_until_stopped(listener: tokio::net::TcpListener, state: Arc<AppSt
         .route("/handle", post(handle_relationship))
         .route("/demo/write-kinds", post(demo_write_kinds))
         .route("/demo/subscribe", post(demo_subscribe))
-        .route("/shutdown", post(shutdown))
         .layer(middleware::from_fn_with_state(state.clone(), auth));
+    let stopping = Router::new()
+        .route("/shutdown", post(shutdown))
+        .layer(middleware::from_fn_with_state(state.clone(), stop_auth));
     let app = Router::new()
         .route("/health", get(health))
         .route("/stats", get(stats))
         .merge(protected)
+        .merge(stopping)
         .with_state(state.clone());
 
     axum::serve(listener, app)
@@ -856,39 +871,39 @@ mod tests {
     }
 
     #[test]
-    fn verify_jwt_accepts_valid() {
+    fn verified_token_type_accepts_valid() {
         let tok = make_token("VillageOS", THIS_HANDLER, 60);
-        assert!(verify_jwt(&tok, &b64_key(), "VillageOS", THIS_HANDLER));
+        assert!(verified_token_type(&tok, &b64_key(), "VillageOS", THIS_HANDLER).is_some());
     }
 
     #[test]
-    fn verify_jwt_rejects_tampered() {
+    fn verified_token_type_rejects_tampered() {
         let tok = make_token("VillageOS", THIS_HANDLER, 60) + "x";
-        assert!(!verify_jwt(&tok, &b64_key(), "VillageOS", THIS_HANDLER));
+        assert!(verified_token_type(&tok, &b64_key(), "VillageOS", THIS_HANDLER).is_none());
     }
 
     #[test]
-    fn verify_jwt_rejects_expired() {
+    fn verified_token_type_rejects_expired() {
         let tok = make_token("VillageOS", THIS_HANDLER, -120);
-        assert!(!verify_jwt(&tok, &b64_key(), "VillageOS", THIS_HANDLER));
+        assert!(verified_token_type(&tok, &b64_key(), "VillageOS", THIS_HANDLER).is_none());
     }
 
     #[test]
-    fn verify_jwt_rejects_wrong_issuer_and_another_services_name() {
+    fn verified_token_type_rejects_wrong_issuer_and_another_services_name() {
         let bad_iss = make_token("Attacker", THIS_HANDLER, 60);
         let elsewhere = make_token("VillageOS", "spring-handler", 60);
         let a_persons_browser_token = make_token("VillageOS", "VosClients", 60);
-        assert!(!verify_jwt(&bad_iss, &b64_key(), "VillageOS", THIS_HANDLER));
-        assert!(!verify_jwt(&elsewhere, &b64_key(), "VillageOS", THIS_HANDLER));
-        assert!(!verify_jwt(&a_persons_browser_token, &b64_key(), "VillageOS", THIS_HANDLER));
+        assert!(verified_token_type(&bad_iss, &b64_key(), "VillageOS", THIS_HANDLER).is_none());
+        assert!(verified_token_type(&elsewhere, &b64_key(), "VillageOS", THIS_HANDLER).is_none());
+        assert!(verified_token_type(&a_persons_browser_token, &b64_key(), "VillageOS", THIS_HANDLER).is_none());
     }
 
     /// Every handler holds the verification key. A checker that honoured the algorithm the token
     /// names would let any of them sign one.
     #[test]
-    fn verify_jwt_rejects_the_verification_key_used_as_a_shared_secret() {
+    fn verified_token_type_rejects_the_verification_key_used_as_a_shared_secret() {
         let forged = forged_from_the_verification_key("VillageOS", THIS_HANDLER);
-        assert!(!verify_jwt(&forged, &b64_key(), "VillageOS", THIS_HANDLER));
+        assert!(verified_token_type(&forged, &b64_key(), "VillageOS", THIS_HANDLER).is_none());
     }
 
     // ---- Write kinds (Fact / Observation / Sediment) ----

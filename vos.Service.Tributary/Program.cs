@@ -148,7 +148,7 @@ try
 
         return Results.Ok(new { message = "Shutting down Tributary" });
     });
-    shutdownEndpoint.RequireAuthorization();
+    shutdownEndpoint.RequireStopToken();
 
     app.Run();
 }

@@ -33,6 +33,7 @@ class ServiceHost:
         self.requests_processed = 0
         self.mycelium = MyceliumClient(config)
         self.verify_request = verifier(config)
+        self.verify_stop_request = verifier(config, for_the_stop_route=True)
         self._handle = handle
         #: The uvicorn server, once `run` has started it; `/shutdown` asks it to stop.
         self.server = None
@@ -87,7 +88,7 @@ class ServiceHost:
             return JSONResponse(await self._handle(await request.json(), self.requests_processed))
 
         @self.app.post("/shutdown")
-        def shutdown(_: None = Depends(self.verify_request)) -> dict:
+        def shutdown(_: None = Depends(self.verify_stop_request)) -> dict:
             # Mycelium kills a daemon it started itself. One started any other way is stopped through this
             # route alone, and Mycelium then checks that it no longer answers.
             if self.server is not None:

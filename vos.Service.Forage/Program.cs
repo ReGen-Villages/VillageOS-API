@@ -121,7 +121,7 @@ try
 
         return Results.Ok(new { message = "Shutting down Forage" });
     });
-    shutdownEndpoint.RequireAuthorization();
+    shutdownEndpoint.RequireStopToken();
 
     app.Run();
 }

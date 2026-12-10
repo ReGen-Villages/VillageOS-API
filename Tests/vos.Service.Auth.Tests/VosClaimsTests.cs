@@ -16,4 +16,10 @@ public class VosClaimsTests
     {
         VosClaims.TokenType.Should().Be("vos:token_type");
     }
+
+    [Fact]
+    public void The_stop_token_type_matches_the_one_mycelium_mints()
+    {
+        ServiceTokenTypes.Stop.Should().Be("service_stop");
+    }
 }

@@ -80,7 +80,7 @@ try
         });
 
         return Results.Ok(new { message = "Shutting down Delta" });
-    }).RequireAuthorization();
+    }).RequireStopToken();
 
     app.Run();
 }

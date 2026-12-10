@@ -404,10 +404,15 @@ function readBody(req: IncomingMessage): Promise<string> {
   });
 }
 
-function authorized(req: IncomingMessage, cfg: Config, key: KeyObject): boolean {
+const STOP_TOKEN_TYPE = "service_stop";
+
+function refusal(req: IncomingMessage, cfg: Config, key: KeyObject, forTheStopRoute: boolean): number | null {
   const auth = req.headers["authorization"];
-  if (typeof auth !== "string" || !auth.startsWith("Bearer ")) return false;
-  return verifyJwt(auth.slice("Bearer ".length), key, cfg.issuer, cfg.audience);
+  if (typeof auth !== "string" || !auth.startsWith("Bearer ")) return 401;
+  const token = auth.slice("Bearer ".length);
+  if (!verifyJwt(token, key, cfg.issuer, cfg.audience)) return 401;
+  const tokenType = JSON.parse(b64urlToBuf(token.split(".")[1]).toString("utf8"))["vos:token_type"];
+  return (tokenType === STOP_TOKEN_TYPE) === forTheStopRoute ? null : 403;
 }
 
 export function refusalToStart(cfg: Config): string | null {
@@ -459,7 +464,8 @@ export function requestHandler(cfg: Config, key: KeyObject, onShutdown: () => vo
       });
     }
     if (method === "POST" && url === "/handle") {
-      if (!authorized(req, cfg, key)) return sendJson(res, 401, { error: "unauthorized" });
+      const refused = refusal(req, cfg, key, false);
+      if (refused) return sendJson(res, refused, { error: "unauthorized" });
       const raw = await readBody(req);
       const n = ++requestsProcessed;
       let payload: Record<string, unknown> = {};
@@ -479,7 +485,8 @@ export function requestHandler(cfg: Config, key: KeyObject, onShutdown: () => vo
       });
     }
     if (method === "POST" && url === "/demo/write-kinds") {
-      if (!authorized(req, cfg, key)) return sendJson(res, 401, { error: "unauthorized" });
+      const refused = refusal(req, cfg, key, false);
+      if (refused) return sendJson(res, refused, { error: "unauthorized" });
       const raw = await readBody(req);
       let payload: { thingId?: string } = {};
       try {
@@ -495,7 +502,8 @@ export function requestHandler(cfg: Config, key: KeyObject, onShutdown: () => vo
       }
     }
     if (method === "POST" && url === "/demo/subscribe") {
-      if (!authorized(req, cfg, key)) return sendJson(res, 401, { error: "unauthorized" });
+      const refused = refusal(req, cfg, key, false);
+      if (refused) return sendJson(res, refused, { error: "unauthorized" });
       let body: { type?: string; predicate?: string } = {};
       try {
         body = JSON.parse((await readBody(req)) || "{}");
@@ -511,7 +519,8 @@ export function requestHandler(cfg: Config, key: KeyObject, onShutdown: () => vo
       }
     }
     if (method === "POST" && url === "/shutdown") {
-      if (!authorized(req, cfg, key)) return sendJson(res, 401, { error: "unauthorized" });
+      const refused = refusal(req, cfg, key, true);
+      if (refused) return sendJson(res, refused, { error: "unauthorized" });
       sendJson(res, 200, { message: `Shutting down ${SERVICE_NAME} microservice` });
       setTimeout(onShutdown, 300);
       return;

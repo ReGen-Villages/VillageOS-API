@@ -576,7 +576,19 @@ func (s *service) stats(w http.ResponseWriter, _ *http.Request) {
 	})
 }
 
+const stopTokenType = "service_stop"
+
+// requireAuth requires a valid Bearer JWT, and refuses a stop token.
 func (s *service) requireAuth(next http.HandlerFunc) http.HandlerFunc {
+	return s.requireToken(false, next)
+}
+
+// requireStopToken guards the stop route, which takes only a stop token.
+func (s *service) requireStopToken(next http.HandlerFunc) http.HandlerFunc {
+	return s.requireToken(true, next)
+}
+
+func (s *service) requireToken(forTheStopRoute bool, next http.HandlerFunc) http.HandlerFunc {
 	key, err := publicKey(s.cfg.VerificationKey)
 	if err != nil {
 		log.Fatalf("invalid VerificationKey: %v", err)
@@ -592,8 +604,25 @@ func (s *service) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": err.Error()})
 			return
 		}
+		if (tokenTypeOf(tok) == stopTokenType) != forTheStopRoute {
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": "this route does not take this kind of token"})
+			return
+		}
 		next(w, r)
 	}
+}
+
+// tokenTypeOf reads the token type of a token verifyES256 has already accepted.
+func tokenTypeOf(token string) string {
+	payloadJSON, err := base64.RawURLEncoding.DecodeString(strings.Split(token, ".")[1])
+	if err != nil {
+		return ""
+	}
+	var claims struct {
+		TokenType string `json:"vos:token_type"`
+	}
+	_ = json.Unmarshal(payloadJSON, &claims)
+	return claims.TokenType
 }
 
 // publicKey reads the base64 SubjectPublicKeyInfo encoding Mycelium hands out.
@@ -758,7 +787,7 @@ func (s *service) routes(srv *http.Server) *http.ServeMux {
 	mux.HandleFunc("POST /demo/subscribe", s.requireAuth(s.demoSubscribe))
 	mux.HandleFunc("GET /health", s.health)
 	mux.HandleFunc("GET /stats", s.stats)
-	mux.HandleFunc("POST /shutdown", s.requireAuth(func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("POST /shutdown", s.requireStopToken(func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"message": "Shutting down " + serviceName + " microservice"})
 		go func() {
 			time.Sleep(300 * time.Millisecond)

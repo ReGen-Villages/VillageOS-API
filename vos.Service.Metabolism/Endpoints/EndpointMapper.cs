@@ -1,3 +1,4 @@
+using vos.Service.Auth;
 using vos.Service.Metabolism.Configuration;
 using vos.Service.Metabolism.Models;
 using vos.Service.Metabolism.Services;
@@ -122,7 +123,7 @@ public static class EndpointMapper
 
             return new { message = $"Shutting down '{mode}' Metabolism, stopping all simulations" };
         });
-        shutdownEndpoint.RequireAuthorization();
+        shutdownEndpoint.RequireStopToken();
 
         return app;
     }

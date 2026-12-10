@@ -121,7 +121,7 @@ try
         _ = Task.Run(async () => { await Task.Delay(300); lifetime.StopApplication(); });
         return new { message = "Shutting down Xylem service" };
     });
-    shutdown.RequireAuthorization();
+    shutdown.RequireStopToken();
 
     app.Run();
 }

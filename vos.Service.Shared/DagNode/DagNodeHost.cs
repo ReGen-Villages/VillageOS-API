@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Serilog;
+using vos.Service.Auth;
 using vos.Service.Shared.Configuration;
 using vos.Service.Shared.Hosting;
 
@@ -82,7 +83,7 @@ public static class DagNodeHost
             app.MapHealthAndStats(serviceName, myceliumUrl);
 
             var shutdown = app.MapShutdown(serviceName);
-            shutdown.RequireAuthorization();
+            shutdown.RequireStopToken();
 
             app.Run();
         }
