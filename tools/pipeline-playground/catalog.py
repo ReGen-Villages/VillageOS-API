@@ -52,7 +52,7 @@ SERVICES = [
 
     {"key": "water-reserve", "label": "Water Reserve", "subdomain": "water-reserve", "rehearses": False,
      "ports": [_in("population", "number", required=True),
-               _in("perCapitaConsumptionM3", "number", required=True),
+               _in("domesticWaterLitresPerResidentPerDay", "number", required=True),
                _in("storageCapacityM3", "number", required=True),
                _out("daysOfSupply", "number")]},
     {"key": "energy-balance", "label": "Energy Balance", "subdomain": "energy-balance", "rehearses": False,
@@ -258,7 +258,7 @@ PIPELINES = [
         "nodes": [
             {"key": "water", "service": "water-reserve", "at": col(0),
              "params": {"population": "population",
-                        "perCapitaConsumptionM3": "perCapitaConsumptionM3",
+                        "domesticWaterLitresPerResidentPerDay": "domesticWaterLitresPerResidentPerDay",
                         "storageCapacityM3": "storageCapacityM3"}},
             {"key": "out", "output": [("daysOfSupply", "number", True)], "at": col(1)},
         ],
@@ -289,7 +289,7 @@ PIPELINES = [
         "nodes": [
             {"key": "site", "service": "site-params", "at": col(0, 1)},
             {"key": "water", "service": "water-reserve", "at": col(1, 0),
-             "params": {"perCapitaConsumptionM3": "perCapitaConsumptionM3",
+             "params": {"domesticWaterLitresPerResidentPerDay": "domesticWaterLitresPerResidentPerDay",
                         "storageCapacityM3": "storageCapacityM3"}},
             {"key": "energy", "service": "energy-balance", "at": col(1, 2),
              "params": {"solarPvAreaM2": "solarPvAreaM2",

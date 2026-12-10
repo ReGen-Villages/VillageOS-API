@@ -17,7 +17,7 @@ public readonly struct StudyInputs(JsonElement properties, string serviceName)
     // One input's value, refused by name when the study does not carry it or it is not a number.
     //
     // The route answers a study's own properties under their bare name and every inherited one
-    // under a key qualified by the set it came from — SiteStudy.perCapitaConsumptionM3. Nearly every
+    // under a key qualified by the set it came from — SiteStudy.domesticWaterLitresPerResidentPerDay. Nearly every
     // input lives on the shared archetype, so a name is resolved against the last segment of a key as
     // well as the whole of it. An own value wins, as it
     // does in the model; two inherited ones under one leaf name are refused rather than guessed at.
