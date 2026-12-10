@@ -5,6 +5,7 @@ public sealed record EnergyBalanceInputs(
     double SolarResourceKwhPerM2PerYear,   // sunlight on a panel at its best tilt
     double ModuleEfficiency,               // 0..1, measured at the panel under standard test conditions
     double PerformanceRatio,               // 0..1, everything lost between the panel and the meter
+    double SolarSoilingLoss,               // 0..1, sunlight kept off the panels by dust, as the study works it out
     double OtherGenerationMwhPerYear,      // generation that can be called on: wind, biomass and biogas
     double AnnualConsumptionMwhPerYear);
 
@@ -25,7 +26,8 @@ public static class EnergyBalanceCalculator
     public static EnergyBalanceOutputs Compute(EnergyBalanceInputs input)
     {
         var systemYieldFactor = input.ModuleEfficiency * input.PerformanceRatio;
-        var solarMwh = input.SolarPvAreaM2 * input.SolarResourceKwhPerM2PerYear * systemYieldFactor / 1000.0;
+        var solarMwh = input.SolarPvAreaM2 * input.SolarResourceKwhPerM2PerYear * systemYieldFactor
+            * (1.0 - input.SolarSoilingLoss) / 1000.0;
         var totalGeneration = solarMwh + input.OtherGenerationMwhPerYear;
 
         var pct = input.AnnualConsumptionMwhPerYear > 0
