@@ -65,7 +65,7 @@ public sealed class EndpointCallService
     // call would go out unauthenticated. The subscription client throws on any non-success status, so
     // the catch is what keeps a momentary gateway failure from escaping this method as an exception
     // rather than the 502 every other gateway call here produces.
-    private async Task<(IReadOnlyDictionary<string, ResolvedKind> Kinds, ObservedEdges Observed, bool IsHistorySource, ProviderBudgetsRead Budgets)?> ReadEndpointAsync(
+    private async Task<(IReadOnlyDictionary<string, ResolvedKind> Kinds, ObservedEdges Observed, bool IsHistorySource, ProviderBudgetsRead Budgets, EntityKind? EntityKind)?> ReadEndpointAsync(
         Guid endpointId, CancellationToken cancellationToken)
     {
         SnapshotReadResult read;
@@ -84,7 +84,8 @@ public sealed class EndpointCallService
         }
 
         return (EndpointKindResolver.Resolve(read.Snapshot, endpointId), ObservedEdges.Resolve(read.Snapshot, endpointId),
-            EndpointKindResolver.IsHistorySource(read.Snapshot, endpointId), ProviderBudgets.Resolve(read.Snapshot, endpointId));
+            EndpointKindResolver.IsHistorySource(read.Snapshot, endpointId), ProviderBudgets.Resolve(read.Snapshot, endpointId),
+            EntityKind.Of(read.Snapshot, endpointId));
     }
 
     // A call cut short by the deadline answers with what it was waiting on, so Mycelium is told why instead
@@ -138,7 +139,7 @@ public sealed class EndpointCallService
                 "Refusing rather than calling out past the provider's limits.");
 
         if (!TryPlanCall(request, thing.Value.Id, effective, EndpointKinds.Reached(endpoint.Kinds), endpoint.IsHistorySource,
-                endpoint.Budgets.Budgets, out var plan, out var refusal))
+                endpoint.Budgets.Budgets, endpoint.EntityKind, out var plan, out var refusal))
             return refusal.ToResult();
 
         deadline.Awaiting = AwaitedStep.DataSource;
@@ -177,6 +178,7 @@ public sealed class EndpointCallService
         EndpointKinds kinds,
         bool depositsTimedReadings,
         IReadOnlyList<ProviderBudget> budgets,
+        EntityKind? entityKind,
         [NotNullWhen(true)] out EndpointCallPlan? plan,
         [NotNullWhen(false)] out Refusal? refusal)
     {
@@ -233,7 +235,7 @@ public sealed class EndpointCallService
         plan = new EndpointCallPlan(
             address, binaryResponse, reshape, headers, queryParameters, requestContentType, acceptHeader,
             statedTimeout ?? OutboundRequest.DefaultTimeout, unavailability, credential, paging, cacheFor, keep, depositsTimedReadings,
-            budgets);
+            budgets, entityKind);
         return true;
     }
 
@@ -252,7 +254,8 @@ public sealed class EndpointCallService
         TimeSpan? CacheFor,
         KeepPlan? Keep,
         bool DepositsTimedReadings,
-        IReadOnlyList<ProviderBudget> Budgets);
+        IReadOnlyList<ProviderBudget> Budgets,
+        EntityKind? EntityKind);
 
     private async Task<(OutboundCall? Call, EndpointCallResult? TokenFailure)> PrepareOutboundAsync(
         EndpointCallRequest request, EndpointCallPlan plan, TributaryRequestDeadline deadline)
@@ -446,7 +449,7 @@ public sealed class EndpointCallService
                     deadline.Token.ThrowIfCancellationRequested();
                     deadline.Awaiting = AwaitedStep.ReadingsWrite;
                 },
-                depositsTimedReadings: plan.DepositsTimedReadings);
+                depositsTimedReadings: plan.DepositsTimedReadings, entityKind: plan.EntityKind);
             if (ingestResult is { Success: false, CanBeTriedAgain: true })
                 return Problem(503, ingestResult.Error!, ingestResult.Detail ?? ingestResult.Error!);
             if (!ingestResult.Success)

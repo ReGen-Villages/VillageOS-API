@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using vos.Service.Shared;
+using vos.Service.Shared.Roles;
 using vos.Service.Shared.Subscriptions;
 using vos.Service.Tributary.Helpers;
 
@@ -99,7 +100,7 @@ public class ObservationIngestService
     public async Task<ObservationIngestResult> CreateObservationsAsync(
         Guid endpointThingId, JsonataTransform query, string body, Guid? subjectId = null,
         ObservedEdges? alreadyObserved = null, CancellationToken cancellationToken = default, Action? onReshaped = null,
-        bool depositsTimedReadings = false)
+        bool depositsTimedReadings = false, EntityKind? entityKind = null)
     {
         if (!TryTransform(body, query, out var transformed, out var transformError))
             return new ObservationIngestResult(false, 0, 0, "Endpoint response transform failed", transformError);
@@ -115,6 +116,9 @@ public class ObservationIngestService
             return await ObserveOntoSubjectAsync(
                 endpointThingId, subjectId.Value, readings, provenance, depositsTimedReadings, cancellationToken);
 
+        if (entityKind is null)
+            return new ObservationIngestResult(true, 0, 0, null, null) { UnboundRoles = [LandIntakeRoles.EntityKind.Word] };
+
         // Things scale with entities, observations with readings — so group by entity name and
         // touch each entity's structure once.
         var entitiesTouched = 0;
@@ -125,21 +129,22 @@ public class ObservationIngestService
             var name = group.Key;
             var entityReadings = group.ToList();
 
-            var entity = await _myceliumClient.FindThingByNameAsync(name, cancellationToken);
+            var entityId = (await _myceliumClient.FindThingByNameAsync(name, cancellationToken))?.Id;
             var created = false;
-            if (entity == null)
+            if (entityId == null)
             {
                 // First sighting: declare the entity and its observable properties (the first
                 // reading seeds the shape) and bound their retention.
-                entity = await _myceliumClient.CreateThingAsync(name, entityReadings[0].Properties, cancellationToken);
-                if (entity == null)
+                if (!await _myceliumClient.ApplyFragmentAsync(
+                        entityKind.Fragment(name, entityReadings[0].Properties), cancellationToken))
                     return new ObservationIngestResult(false, entitiesTouched, observationsSubmitted,
                         "Failed to create entity thing.", name);
+                entityId = entityKind.IdentifierOf(name);
                 created = true;
 
                 foreach (var prop in entityReadings[0].Properties.Keys)
                     await _myceliumClient.SetPropertyModeAsync(
-                        entity.Value.Id, prop, DefaultObservationMode, DefaultObservationSampleSeconds, cancellationToken);
+                        entityId.Value, prop, DefaultObservationMode, DefaultObservationSampleSeconds, cancellationToken);
             }
 
             entitiesTouched++;
@@ -154,14 +159,14 @@ public class ObservationIngestService
             // sample relates nothing: a relationship there would claim a reading that was never taken.
             if (created || samples.Count > 0)
             {
-                if (await provenance.EnsureObservedAsync(entity.Value.Id, cancellationToken) is { } failure)
+                if (await provenance.EnsureObservedAsync(entityId.Value, cancellationToken) is { } failure)
                     return new ObservationIngestResult(false, entitiesTouched, observationsSubmitted,
                         failure, name);
             }
 
             if (samples.Count > 0)
             {
-                if (!await _myceliumClient.SubmitObservationsAsync(entity.Value.Id, samples, cancellationToken))
+                if (!await _myceliumClient.SubmitObservationsAsync(entityId.Value, samples, cancellationToken))
                     return new ObservationIngestResult(false, entitiesTouched, observationsSubmitted,
                         "Failed to submit observations for entity.", name);
                 observationsSubmitted += samples.Count;

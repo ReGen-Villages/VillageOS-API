@@ -181,71 +181,6 @@ public class MyceliumClientTests
     }
 
     [Fact]
-    public async Task CreateThingAsync_HappyPath_ReturnsCreated()
-    {
-        var newId = Guid.NewGuid();
-        var handler = new MockHttpMessageHandler(req =>
-        {
-            if (req.Method == HttpMethod.Post && req.RequestUri!.AbsolutePath == "/api/things")
-                return JsonResponse($$"""{"Id":"{{newId}}","Name":"X"}""");
-            return new HttpResponseMessage(HttpStatusCode.NotFound);
-        });
-
-        var sut = CreateClient(handler);
-        var result = await sut.CreateThingAsync("X", null);
-
-        result.Should().NotBeNull();
-        result!.Value.Id.Should().Be(newId);
-    }
-
-    // The broker takes a property with its type on it and refuses a bare value, so what this asserts
-    // is the envelope rather than the reading as it arrived. Asserting the bare shape is what
-    // agreed with the writer about a rule neither of them applied; the case that could not is in the
-    // broker-contract suite, which writes into the real engine.
-    [Fact]
-    public async Task CreateThingAsync_WithProperties_PostsEachOneWithItsType()
-    {
-        var newId = Guid.NewGuid();
-        string? sentBody = null;
-        var handler = new MockHttpMessageHandler(req =>
-        {
-            if (req.Method == HttpMethod.Post && req.RequestUri!.AbsolutePath == "/api/things")
-            {
-                sentBody = req.Content?.ReadAsStringAsync().GetAwaiter().GetResult();
-                return JsonResponse($$"""{"Id":"{{newId}}","Name":"X"}""");
-            }
-            return new HttpResponseMessage(HttpStatusCode.NotFound);
-        });
-
-        var sut = CreateClient(handler);
-        await sut.CreateThingAsync("X", new Dictionary<string, object?> { ["k"] = 1 });
-
-        sentBody.Should().NotBeNull();
-        sentBody!.Should().Contain("\"k\":{\"typeInfo\":\"vos.Double\",\"value\":1}");
-    }
-
-    [Fact]
-    public async Task CreateThingAsync_NonSuccessStatus_ReturnsNull()
-    {
-        var handler = new MockHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.BadRequest)
-        {
-            Content = new StringContent("bad", Encoding.UTF8, "text/plain")
-        });
-        var sut = CreateClient(handler);
-
-        (await sut.CreateThingAsync("X", null)).Should().BeNull();
-    }
-
-    [Fact]
-    public async Task CreateThingAsync_TransportThrows_ReturnsNull()
-    {
-        var handler = new MockHttpMessageHandler(_ => throw new HttpRequestException("boom"));
-        var sut = CreateClient(handler);
-
-        (await sut.CreateThingAsync("X", null)).Should().BeNull();
-    }
-
-    [Fact]
     public async Task RelateUnlessHeldAsync_PostsTheOneRelationshipToTheFragmentRoute()
     {
         var (subject, predicate, target) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
@@ -705,7 +640,6 @@ public class MyceliumClientTests
     // client that gave it ten would report the source as failed while the write went on to land.
     [Theory]
     [InlineData("FindThingByNameAsync")]
-    [InlineData("CreateThingAsync")]
     [InlineData("RelateUnlessHeldAsync")]
     [InlineData("SetPropertyModeAsync")]
     [InlineData("GetEffectivePropertiesAsync")]
@@ -718,7 +652,6 @@ public class MyceliumClientTests
         Task made = call switch
         {
             "FindThingByNameAsync" => sut.FindThingByNameAsync("a-thing"),
-            "CreateThingAsync" => sut.CreateThingAsync("a-thing", null),
             "RelateUnlessHeldAsync" => sut.RelateUnlessHeldAsync(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()),
             "SetPropertyModeAsync" => sut.SetPropertyModeAsync(Guid.NewGuid(), "level", "Live"),
             "GetEffectivePropertiesAsync" => sut.GetEffectivePropertiesAsync(Guid.NewGuid()),

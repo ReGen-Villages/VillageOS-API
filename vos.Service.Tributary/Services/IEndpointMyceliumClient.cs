@@ -6,9 +6,6 @@ public interface IEndpointMyceliumClient
 {
     Task<MyceliumClient.MyceliumThing?> FindThingByNameAsync(string name, CancellationToken cancellationToken = default);
 
-    Task<MyceliumClient.MyceliumThing?> CreateThingAsync(
-        string name, Dictionary<string, object?>? properties, CancellationToken cancellationToken = default);
-
     Task<bool> RelateUnlessHeldAsync(
         Guid subjectId, Guid predicateId, Guid targetId, CancellationToken cancellationToken = default);
 

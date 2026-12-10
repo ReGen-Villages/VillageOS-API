@@ -44,36 +44,6 @@ public class MyceliumClient : MyceliumClientBase, IEndpointMyceliumClient
         }
     }
 
-    public async Task<MyceliumThing?> CreateThingAsync(
-        string name, Dictionary<string, object?>? properties, CancellationToken cancellationToken = default)
-    {
-        try
-        {
-            // Not the reading as it arrived: a source states its values bare, and the broker takes each
-            // one with its type on it — worked out from the value, because only the caller's JSON says
-            // what a reading is.
-            var payload = new
-            {
-                Name = name,
-                Properties = TypedProperties.Typed(properties)
-            };
-
-            var answer = await AskToCreateThingAsync(JsonContent.Create(payload), BrokerPatience, cancellationToken);
-            if (!answer.IsDone)
-            {
-                Logger.LogWarning("Failed to create thing {ThingName}. Status: {StatusCode}. Error: {Error}", name, answer.Status, answer.Body);
-                return null;
-            }
-
-            return ThingIn(answer);
-        }
-        catch (Exception ex)
-        {
-            LogFailure(ex, cancellationToken, "Error creating thing {ThingName}", name);
-            return null;
-        }
-    }
-
     public async Task<bool> ApplyFragmentAsync(object fragment, CancellationToken cancellationToken = default)
     {
         try
