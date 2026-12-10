@@ -26,9 +26,9 @@ public class StudyInputsTests
     [Fact]
     public void An_inherited_value_is_read_by_the_name_it_is_declared_under()
     {
-        var inputs = Reading("""{ "SiteStudy.perCapitaConsumptionM3": { "Value": 55 } }""");
+        var inputs = Reading("""{ "SiteStudy.domesticWaterLitresPerResidentPerDay": { "Value": 55 } }""");
 
-        inputs.Number("perCapitaConsumptionM3").Should().Be(55);
+        inputs.Number("domesticWaterLitresPerResidentPerDay").Should().Be(55);
     }
 
     // A study's own value overrides the archetype's, and the answer carries both.
@@ -61,9 +61,9 @@ public class StudyInputsTests
     {
         var inputs = Reading("""{ "SiteStudy.population": { "Value": 300 } }""");
 
-        var act = () => inputs.Number("perCapitaConsumptionM3");
+        var act = () => inputs.Number("domesticWaterLitresPerResidentPerDay");
 
-        act.Should().Throw<KeyNotFoundException>().WithMessage($"*{Service}*perCapitaConsumptionM3*");
+        act.Should().Throw<KeyNotFoundException>().WithMessage($"*{Service}*domesticWaterLitresPerResidentPerDay*");
     }
 
     [Fact]
@@ -118,10 +118,10 @@ public class StudyInputsTests
     public void Nothing_is_waited_for_when_every_name_is_carried_own_or_inherited()
     {
         var inputs = Reading("""
-            { "population": { "Value": 300 }, "SiteStudy.perCapitaConsumptionM3": { "Value": 55 } }
+            { "population": { "Value": 300 }, "SiteStudy.domesticWaterLitresPerResidentPerDay": { "Value": 55 } }
             """);
 
-        inputs.WaitingFor(["population", "perCapitaConsumptionM3"]).Should().BeEmpty();
+        inputs.WaitingFor(["population", "domesticWaterLitresPerResidentPerDay"]).Should().BeEmpty();
     }
 
     // The route wraps every value in an envelope, and a value answered bare is read as itself rather than
