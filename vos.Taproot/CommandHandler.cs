@@ -251,7 +251,7 @@ namespace vos.Taproot
             {
                 await _mycelium.GetTokenAsync();
                 _writer.WriteLine("Successfully authenticated with Mycelium.");
-                await ReportAsync("sign-in");
+                await ReportAsync(OperatorActivityRoles.SignInActivity);
             }
             catch (Exception ex)
             {
@@ -285,7 +285,7 @@ namespace vos.Taproot
 
                 if (cmd == "exit")
                 {
-                    await ReportAsync("sign-out");
+                    await ReportAsync(OperatorActivityRoles.SignOutActivity);
                     break;
                 }
 
@@ -296,7 +296,7 @@ namespace vos.Taproot
                 }
 
                 var succeeded = await RunAsync(() => HandleCommandAsync(cmd, arg), _writer);
-                await ReportAsync("action", ReportedCommandLine.For(input), succeeded);
+                await ReportAsync(OperatorActivityRoles.ActionActivity, ReportedCommandLine.For(input), succeeded);
             }
         }
 
@@ -316,15 +316,16 @@ namespace vos.Taproot
 
         // A report that cannot be made is written to the log file and nowhere else: the person asked for the
         // command, not for the report, and its output is what they are reading.
-        private async Task ReportAsync(string kind, string? description = null, bool? succeeded = null)
+        private async Task ReportAsync(Guid kindRole, string? description = null, bool? succeeded = null)
         {
             try
             {
-                await _mycelium.ReportActivityAsync(kind, description, succeeded);
+                await _mycelium.ReportActivityAsync(kindRole, description, succeeded);
             }
             catch (Exception ex)
             {
-                Serilog.Log.Warning("Could not report a {Kind} to Mycelium: {Reason}", kind, OperatorMessage.For(ex));
+                Serilog.Log.Warning(
+                    "Could not report the activity of role {KindRole} to Mycelium: {Reason}", kindRole, OperatorMessage.For(ex));
             }
         }
     }

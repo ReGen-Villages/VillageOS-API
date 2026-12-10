@@ -1,6 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
+using System.Text.Json;
 using Microsoft.IdentityModel.Tokens;
 
 namespace vos.Tests.Shared;
@@ -14,6 +15,25 @@ public sealed class MyceliumSigner
 
     // The public half, encoded as the VerificationKey setting a daemon is launched with.
     public string VerificationKey => Convert.ToBase64String(_pair.ExportSubjectPublicKeyInfo());
+
+    public string PublishedKeys
+    {
+        get
+        {
+            var point = _pair.ExportParameters(includePrivateParameters: false).Q;
+            return JsonSerializer.Serialize(new
+            {
+                keys = new[]
+                {
+                    new Dictionary<string, string>
+                    {
+                        ["kty"] = "EC", ["crv"] = "P-256", ["use"] = "sig", ["alg"] = SecurityAlgorithms.EcdsaSha256,
+                        ["x"] = Base64UrlEncoder.Encode(point.X), ["y"] = Base64UrlEncoder.Encode(point.Y),
+                    },
+                },
+            });
+        }
+    }
 
     public string Token(string issuer, string audience, params Claim[] claims) =>
         TokenExpiring(issuer, audience, DateTime.UtcNow.AddMinutes(5), claims);

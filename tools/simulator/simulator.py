@@ -117,7 +117,7 @@ class BalanceLedger:
         self._locks = collections.defaultdict(threading.Lock)
 
     def set(self, thing_id, amount):
-        """Record a starting balance without a write, for a world set up already stocked, so the first
+        """Record a starting balance without a write, for a world set up already filled, so the first
         consume is judged against the right quantity."""
         with self._locks[thing_id]:
             self._balance[thing_id] = amount
@@ -441,7 +441,7 @@ def follow_until(client, predicate, timeout=60.0, selector=None):
 def main(argv):
     p = argparse.ArgumentParser(description="Replay a timeline of graph changes against a live Mycelium.")
     p.add_argument("--url", default="http://localhost:5000", help="Mycelium base URL")
-    p.add_argument("--model-id", default=None, help="target model id for the token mint (?modelId=)")
+    p.add_argument("--model-id", default=None, help="the model the token request names (the form's model field)")
     p.add_argument("--timeline", required=True, help="JSONL timeline file (one action per line)")
     p.add_argument("--speed", type=float, default=60.0, help="sim-seconds per real-second (default 60)")
     p.add_argument("--jitter", type=float, default=0.0, help="max extra real-seconds of per-action stagger")

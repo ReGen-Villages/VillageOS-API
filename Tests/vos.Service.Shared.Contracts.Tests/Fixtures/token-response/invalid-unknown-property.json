@@ -1,4 +1,5 @@
 {
-  "token": "eyJhbGciOiJIUzI1NiJ9.eyJ9.sig",
+  "access_token": "eyJhbGciOiJIUzI1NiJ9.eyJ9.sig",
+  "token_type": "Bearer",
   "expiresIn": 300
 }

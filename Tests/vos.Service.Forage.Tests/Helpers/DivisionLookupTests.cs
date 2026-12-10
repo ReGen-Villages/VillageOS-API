@@ -19,20 +19,20 @@ public class DivisionLookupTests
     private const string SearchAddress = "https://example.test/administrativedivision?q={areaName}";
 
     private static ModelBuilder WithBothLookups() => new ModelBuilder()
-        .Bound(CoveringSourceResolver.AreaNameLookupRole, "area-name-at-position")
-        .Stating("area-name-at-position", "url", AreaNameAddress)
-        .Bound(CoveringSourceResolver.HazardDivisionLookupRole, "hazard-division-search")
-        .Stating("hazard-division-search", "url", SearchAddress)
-        .Stating("hazard-division-search", "divisionCodeProperty", "hazardPortalDivision")
-        .Stating("hazard-division-search", "divisionNameProperty", "hazardPortalDivisionName");
+        .Bound(CoveringSourceResolver.AreaNameLookupRole, "AreaNameAtPosition")
+        .Stating("AreaNameAtPosition", "url", AreaNameAddress)
+        .Bound(CoveringSourceResolver.HazardDivisionLookupRole, "HazardDivisionSearch")
+        .Stating("HazardDivisionSearch", "url", SearchAddress)
+        .Stating("HazardDivisionSearch", "divisionCodeProperty", "hazardPortalDivision")
+        .Stating("HazardDivisionSearch", "divisionNameProperty", "hazardPortalDivisionName");
 
     [Fact]
     public void BothRegistrationsAreFoundThroughTheRoleThatBindsThem()
     {
         var lookup = CoveringSourceResolver.DivisionLookupIn(WithBothLookups().Build());
 
-        lookup!.AreaNameEndpoint.Should().Be("area-name-at-position");
-        lookup.SearchEndpoint.Should().Be("hazard-division-search");
+        lookup!.AreaNameEndpoint.Should().Be("AreaNameAtPosition");
+        lookup.SearchEndpoint.Should().Be("HazardDivisionSearch");
     }
 
     // Read from the address rather than declared beside it, so the name a run fills and the placeholder it
@@ -54,9 +54,9 @@ public class DivisionLookupTests
     }
 
     [Theory]
-    [InlineData("hazard-division-search", "url")]
-    [InlineData("hazard-division-search", "divisionCodeProperty")]
-    [InlineData("hazard-division-search", "divisionNameProperty")]
+    [InlineData("HazardDivisionSearch", "url")]
+    [InlineData("HazardDivisionSearch", "divisionCodeProperty")]
+    [InlineData("HazardDivisionSearch", "divisionNameProperty")]
     public void AModelMissingAnyHalfOfTheDeclarationOffersNoLookup(string registration, string property)
     {
         var model = WithBothLookups().Without(registration, property).Build();
@@ -93,7 +93,7 @@ public class DivisionLookupTests
     [InlineData("https://example.test/administrativedivision?q={areaName}&in={country}")]
     public void ASearchAddressTakingAnythingButOneNameOffersNoLookup(string address)
     {
-        var model = WithBothLookups().Stating("hazard-division-search", "url", address).Build();
+        var model = WithBothLookups().Stating("HazardDivisionSearch", "url", address).Build();
 
         CoveringSourceResolver.DivisionLookupIn(model).Should().BeNull();
     }
@@ -119,10 +119,10 @@ public class DivisionLookupTests
     public void TheLocalAreaNameLookupIsReadWhereTheModelDeclaresOne()
     {
         var model = WithBothLookups()
-            .Bound(CoveringSourceResolver.LocalAreaNameLookupRole, "local-area-name-at-position")
+            .Bound(CoveringSourceResolver.LocalAreaNameLookupRole, "LocalAreaNameAtPosition")
             .Build();
 
-        CoveringSourceResolver.DivisionLookupIn(model)!.LocalAreaNameEndpoint.Should().Be("local-area-name-at-position");
+        CoveringSourceResolver.DivisionLookupIn(model)!.LocalAreaNameEndpoint.Should().Be("LocalAreaNameAtPosition");
     }
 
     // The English lookup and the search are a whole declaration on their own.
@@ -148,7 +148,7 @@ public class DivisionLookupTests
     [Fact]
     public void TheAreaNameLookupNamesThePropertyAPlaceStatesItsCodeIn()
     {
-        var model = WithBothLookups().Stating("area-name-at-position", "placeCodeProperty", "iso3166Code").Build();
+        var model = WithBothLookups().Stating("AreaNameAtPosition", "placeCodeProperty", "iso3166Code").Build();
 
         CoveringSourceResolver.DivisionLookupIn(model)!.PlaceCodeProperty.Should().Be("iso3166Code");
     }
@@ -164,7 +164,7 @@ public class DivisionLookupTests
     }
 
     private static ModelBuilder WithCodedPlaces() => WithBothLookups()
-        .Stating("area-name-at-position", "placeCodeProperty", "iso3166Code")
+        .Stating("AreaNameAtPosition", "placeCodeProperty", "iso3166Code")
         .Archetype("Place")
         .Bound(CoveringSourceResolver.PlaceArchetypeRole, "Place")
         .Bound(CoveringSourceResolver.PlaceNestingRole, "isIn")
@@ -216,7 +216,7 @@ public class DivisionLookupTests
     [Fact]
     public void AModelNamingNoCodePropertyOffersNoPlaces()
     {
-        var model = WithCodedPlaces().Without("area-name-at-position", "placeCodeProperty");
+        var model = WithCodedPlaces().Without("AreaNameAtPosition", "placeCodeProperty");
 
         CoveringSourceResolver.CodedPlacesIn(
                 model.Build(), model.Id("WillowBend"), CoveringSourceResolver.DivisionLookupIn(model.Build()))
@@ -260,7 +260,7 @@ public class DivisionLookupTests
         var subject = Guid.NewGuid();
         var covering = new[]
         {
-            new CoveringSource(Guid.NewGuid(), "ThinkHazard", "hazard-grading",
+            new CoveringSource(Guid.NewGuid(), "ThinkHazard", "HazardGrading",
             [
                 new SourceCall(subject, "River flood", new Dictionary<string, string>
                 {

@@ -5,6 +5,7 @@ using System.Web;
 using FluentAssertions;
 using ModelContextProtocol.Protocol;
 using vos.Hypha.Registry;
+using vos.Tests.Shared;
 using Xunit;
 using static vos.Hypha.Tests.ServerUnderTest;
 
@@ -439,7 +440,7 @@ public class AThingsRelationshipsAreListedAndWalkedTests
         hillside.Model.Selectors.Should().ContainSingle()
             .Which["relationships"]!.AsArray().Single()!["predicate"]!.GetValue<string>().Should().Be(awkward);
         server.Mycelium.Requests.Select(request => request.RequestUri!.AbsolutePath)
-            .Should().OnlyContain(path => path == "/api/auth/token" || path == "/api/things" || path == "/api/snapshots"
+            .Should().OnlyContain(path => path == TokenRoute.Path || path == "/api/things" || path == "/api/snapshots"
                 || path == $"/api/things/{hillside.Reservoir}");
     }
 

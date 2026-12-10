@@ -174,38 +174,68 @@ public class ConsoleOptionsTests
     }
 
     [Fact]
-    public void Parse_VosApiKeyEnvVar_PopulatesApiKey()
+    public void Parse_VosApiKeyFileEnvVar_ReadsTheKeyFromTheFileItNames()
     {
-        var original = Environment.GetEnvironmentVariable("VOS_API_KEY");
-        try
+        WithKeyFile("vos_ak_from_the_file\n", () =>
         {
-            Environment.SetEnvironmentVariable("VOS_API_KEY", "test-api-key-from-env");
             var options = ConsoleOptions.Parse(Array.Empty<string>());
-            Assert.Equal("test-api-key-from-env", options.ApiKey);
-        }
-        finally
+
+            Assert.Equal("vos_ak_from_the_file", options.ApiKey);
+        });
+    }
+
+    [Fact]
+    public void Parse_VosApiKeyEnvVar_DoesNotSupplyTheKey()
+    {
+        WithKeyEnvironment(keyFile: null, key: "vos_ak_from_the_environment", () =>
         {
-            Environment.SetEnvironmentVariable("VOS_API_KEY", original);
-        }
+            var options = ConsoleOptions.Parse(Array.Empty<string>());
+
+            Assert.Null(options.ApiKey);
+        });
+    }
+
+    [Fact]
+    public void Parse_VosApiKeyFileNamingNoFile_IsRefusedNamingTheSetting()
+    {
+        var missing = Path.Combine(Path.GetTempPath(), $"vos-key-{Guid.NewGuid():N}");
+        WithKeyEnvironment(keyFile: missing, key: null, () =>
+        {
+            var refused = Assert.Throws<InvalidOperationException>(() => ConsoleOptions.Parse(Array.Empty<string>()));
+
+            Assert.Contains("VOS_API_KEY_FILE", refused.Message);
+            Assert.Contains(missing, refused.Message);
+        });
+    }
+
+    [Fact]
+    public void Parse_KeyFileHoldingOnlyWhitespace_GivesNoKey()
+    {
+        WithKeyFile(" \n", () =>
+        {
+            var options = ConsoleOptions.Parse(Array.Empty<string>());
+
+            Assert.Null(options.ApiKey);
+        });
     }
 
     [Fact]
     public void Parse_DefaultsApplyWhenNeitherEnvNorArgs()
     {
         var origUrl = Environment.GetEnvironmentVariable("VOS_MYCELIUM_URL");
-        var origKey = Environment.GetEnvironmentVariable("VOS_API_KEY");
         try
         {
             Environment.SetEnvironmentVariable("VOS_MYCELIUM_URL", null);
-            Environment.SetEnvironmentVariable("VOS_API_KEY", null);
-            var options = ConsoleOptions.Parse(Array.Empty<string>());
-            Assert.Equal("https://localhost:7243", options.MyceliumUrl);
-            Assert.Null(options.ApiKey);
+            WithKeyEnvironment(keyFile: null, key: null, () =>
+            {
+                var options = ConsoleOptions.Parse(Array.Empty<string>());
+                Assert.Equal("https://localhost:7243", options.MyceliumUrl);
+                Assert.Null(options.ApiKey);
+            });
         }
         finally
         {
             Environment.SetEnvironmentVariable("VOS_MYCELIUM_URL", origUrl);
-            Environment.SetEnvironmentVariable("VOS_API_KEY", origKey);
         }
     }
 
@@ -215,36 +245,53 @@ public class ConsoleOptionsTests
     [InlineData("--API-KEY=from-command-line")]
     public void Parse_ApiKeyArgument_DoesNotSupplyTheKey(string argument)
     {
-        var original = Environment.GetEnvironmentVariable("VOS_API_KEY");
-        try
+        WithKeyEnvironment(keyFile: null, key: null, () =>
         {
-            Environment.SetEnvironmentVariable("VOS_API_KEY", null);
-
             var options = ConsoleOptions.Parse(new[] { argument });
 
             Assert.Null(options.ApiKey);
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable("VOS_API_KEY", original);
-        }
+        });
     }
 
     [Fact]
-    public void Parse_ApiKeyArgument_DoesNotReplaceTheEnvironmentKey()
+    public void Parse_ApiKeyArgument_DoesNotReplaceTheKeyFromTheFile()
     {
-        var original = Environment.GetEnvironmentVariable("VOS_API_KEY");
-        try
+        WithKeyFile("vos_ak_from_the_file", () =>
         {
-            Environment.SetEnvironmentVariable("VOS_API_KEY", "from-environment");
-
             var options = ConsoleOptions.Parse(new[] { "--api-key=from-command-line" });
 
-            Assert.Equal("from-environment", options.ApiKey);
+            Assert.Equal("vos_ak_from_the_file", options.ApiKey);
+        });
+    }
+
+    private static void WithKeyFile(string contents, Action test)
+    {
+        var keyFile = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(keyFile, contents);
+            WithKeyEnvironment(keyFile, key: null, test);
         }
         finally
         {
-            Environment.SetEnvironmentVariable("VOS_API_KEY", original);
+            File.Delete(keyFile);
+        }
+    }
+
+    private static void WithKeyEnvironment(string? keyFile, string? key, Action test)
+    {
+        var originalKeyFile = Environment.GetEnvironmentVariable("VOS_API_KEY_FILE");
+        var originalKey = Environment.GetEnvironmentVariable("VOS_API_KEY");
+        try
+        {
+            Environment.SetEnvironmentVariable("VOS_API_KEY_FILE", keyFile);
+            Environment.SetEnvironmentVariable("VOS_API_KEY", key);
+            test();
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("VOS_API_KEY_FILE", originalKeyFile);
+            Environment.SetEnvironmentVariable("VOS_API_KEY", originalKey);
         }
     }
 }

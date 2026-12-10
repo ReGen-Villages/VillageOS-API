@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Json;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using vos.Service.Shared.Subscriptions;
@@ -31,21 +30,32 @@ public class ServiceTokenExchangeTests
         return (new ServiceTokenExchange(new FreshClientFactory(handler), NullLogger.Instance, Url), handler);
     }
 
-    private static HttpResponseMessage Issuing(string token) =>
-        new(HttpStatusCode.OK) { Content = JsonContent.Create(new { token }) };
+    private static HttpResponseMessage Issuing(string token) => TokenRoute.Granted(token);
 
+    // The token route takes any Authorization header for a client presenting itself, and would refuse the renewal.
     [Fact]
-    public async Task Presents_the_bearer_it_was_given_to_the_service_token_route()
+    public async Task Presents_the_bearer_it_was_given_as_the_subject_of_a_token_exchange_with_no_authorization_header()
     {
-        var (exchange, handler) = Build(_ => Issuing(TestTokens.For(Model)));
+        TokenRequest? sent = null;
+        var (exchange, handler) = Build(request =>
+        {
+            sent = TokenRoute.Read(request);
+            return Issuing(TestTokens.For(Model));
+        });
 
         await exchange.ExchangeAsync("the-caller-bearer");
 
-        var request = handler.Requests.Should().ContainSingle().Subject;
-        request.Method.Should().Be(HttpMethod.Post);
-        request.RequestUri!.AbsolutePath.Should().Be("/api/auth/service-token");
-        request.Headers.Authorization!.Scheme.Should().Be("Bearer");
-        request.Headers.Authorization.Parameter.Should().Be("the-caller-bearer");
+        handler.Requests.Should().ContainSingle();
+        sent!.Method.Should().Be(HttpMethod.Post);
+        sent.Path.Should().Be(TokenRoute.Path);
+        sent.MediaType.Should().Be("application/x-www-form-urlencoded");
+        sent.Authorization.Should().BeNull();
+        sent.Fields.Should().Equal(new Dictionary<string, string>
+        {
+            ["grant_type"] = TokenRoute.TokenExchangeGrant,
+            ["subject_token"] = "the-caller-bearer",
+            ["subject_token_type"] = TokenRoute.AccessTokenType,
+        });
     }
 
     [Fact]

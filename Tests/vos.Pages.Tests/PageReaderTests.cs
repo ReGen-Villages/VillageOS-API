@@ -120,23 +120,26 @@ public class PageReaderTests
     }
 
     [Fact]
-    public async Task Page_reads_waiting_on_the_model_at_the_same_time_give_the_answers_they_give_one_after_another()
+    public async Task A_page_read_asked_while_another_waits_on_the_model_starts_only_after_it_and_each_gives_its_own_answer()
     {
         using var reader = new PageReader();
-        string?[] scopes = [null, HandBuiltModel.AsenReservoirId, HandBuiltModel.OstraReservoirId, HandBuiltModel.SpringReservoirId];
-        var oneAfterAnother = new List<string>();
+        string?[] scopes = [HandBuiltModel.AsenReservoirId, HandBuiltModel.OstraReservoirId];
+        var alone = new List<string>();
         foreach (var scope in scopes)
-            oneAfterAnother.Add((await reader.ReadPageAsync(HandBuiltModel.ReservoirLevelsPageId, [scope], English, new ReadsAnsweredFromMemory(), s_none))[0]);
+            alone.Add((await reader.ReadPageAsync(HandBuiltModel.ReservoirLevelsPageId, [scope], English, new ReadsAnsweredFromMemory(), s_none))[0]);
 
-        var everyReadIsWaiting = new TaskCompletionSource();
-        var heldReads = new ReadsAnsweredFromMemory { EachReadWaitsFor = everyReadIsWaiting.Task };
-        var together = scopes
-            .Select(scope => Task.Run(() => reader.ReadPageAsync(HandBuiltModel.ReservoirLevelsPageId, [scope], English, heldReads, s_none)))
-            .ToList();
-        await Settle.UntilAsync(() => heldReads.Got.Count == scopes.Length, "every page read is waiting on its read of the state");
-        everyReadIsWaiting.SetResult();
+        var firstMayGoOn = new TaskCompletionSource();
+        var firstReads = new ReadsAnsweredFromMemory { EachReadWaitsFor = firstMayGoOn.Task };
+        var secondReads = new ReadsAnsweredFromMemory();
+        var first = Task.Run(() => reader.ReadPageAsync(HandBuiltModel.ReservoirLevelsPageId, [scopes[0]], English, firstReads, s_none));
+        await Settle.UntilAsync(() => !firstReads.Got.IsEmpty, "the first page read is waiting on its read of the state");
+        var second = Task.Run(() => reader.ReadPageAsync(HandBuiltModel.ReservoirLevelsPageId, [scopes[1]], English, secondReads, s_none));
 
-        Assert.Equal(oneAfterAnother, (await Task.WhenAll(together)).Select(answers => answers[0]));
+        await Settle.BeforeAssertingAbsenceAsync(TimeSpan.FromMilliseconds(300));
+        Assert.Empty(secondReads.Selectors);
+        firstMayGoOn.SetResult();
+
+        Assert.Equal(alone, new[] { (await first)[0], (await second)[0] });
     }
 
     [Fact]
