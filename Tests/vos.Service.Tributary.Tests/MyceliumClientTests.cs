@@ -281,7 +281,7 @@ public class MyceliumClientTests
             new ObservationSample("humidity", 55.0, at),
         });
 
-        ok.Should().BeTrue();
+        ok.Accepted.Should().BeTrue();
         path.Should().Be($"/api/things/{thingId}/observations");
         body.Should().Contain("\"property\":\"temp\"").And.Contain("\"value\":21").And.Contain("observedAt");
     }
@@ -302,7 +302,7 @@ public class MyceliumClientTests
             new ObservationSample("temp", 21.0),
         });
 
-        ok.Should().BeTrue();
+        ok.Accepted.Should().BeTrue();
         body.Should().NotContain("observedAt",
             "sending it as null would be the wall clock by another name; leaving it out lets "
             + "Mycelium stamp the whole batch once from the model clock");
@@ -337,7 +337,7 @@ public class MyceliumClientTests
 
         var ok = await sut.SubmitObservationsAsync(Guid.NewGuid(), Array.Empty<ObservationSample>());
 
-        ok.Should().BeTrue();
+        ok.Accepted.Should().BeTrue();
         called.Should().BeFalse();
     }
 
@@ -350,7 +350,23 @@ public class MyceliumClientTests
         var ok = await sut.SubmitObservationsAsync(Guid.NewGuid(),
             new[] { new ObservationSample("temp", 1.0, DateTime.UtcNow) });
 
-        ok.Should().BeFalse();
+        ok.Accepted.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task SubmitObservationsAsync_Refused_AnswersWithTheBrokersReason()
+    {
+        const string reason = "The service Tributary may not write flowLitresPerSecond on Willow Bend spring, of kinds Spring.";
+        var handler = new MockHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.Forbidden)
+        {
+            Content = new StringContent($$"""{"error":"{{reason}}"}""", Encoding.UTF8, "application/json")
+        });
+        var sut = CreateClient(handler);
+
+        var answer = await sut.SubmitObservationsAsync(Guid.NewGuid(), OneReading());
+
+        answer.Accepted.Should().BeFalse();
+        answer.Refusal.Should().Be($"403: {reason}");
     }
 
     [Fact]
@@ -367,7 +383,7 @@ public class MyceliumClientTests
 
         var ok = await sut.SubmitObservationsAsync(Guid.NewGuid(), OneReading());
 
-        ok.Should().BeTrue();
+        ok.Accepted.Should().BeTrue();
         bodies.Should().HaveCount(2);
         bodies[1].Should().Be(bodies[0], "the batch sent again is the one the broker refused");
         clock.Waits.Should().Equal([TimeSpan.FromSeconds(1)], "the wait is the one Retry-After gave");
@@ -383,7 +399,7 @@ public class MyceliumClientTests
 
         var ok = await sut.SubmitObservationsAsync(Guid.NewGuid(), OneReading());
 
-        ok.Should().BeFalse();
+        ok.Accepted.Should().BeFalse();
         handler.Requests.Should().HaveCount(MyceliumClient.MostAttemptsAtOneBatch);
         clock.Waits.Should().HaveCount(MyceliumClient.MostAttemptsAtOneBatch - 1, "nothing is waited for after the last attempt");
         logger.Lines.Should().ContainSingle(line => line.Contains("Dropped") && line.Contains("attempts"));
@@ -398,7 +414,7 @@ public class MyceliumClientTests
 
         var ok = await sut.SubmitObservationsAsync(Guid.NewGuid(), OneReading());
 
-        ok.Should().BeFalse();
+        ok.Accepted.Should().BeFalse();
         handler.Requests.Should().HaveCount(1);
         clock.Waits.Should().BeEmpty();
     }
@@ -417,7 +433,7 @@ public class MyceliumClientTests
 
         var ok = await sut.SubmitObservationsAsync(Guid.NewGuid(), OneReading());
 
-        ok.Should().BeFalse();
+        ok.Accepted.Should().BeFalse();
         handler.Requests.Should().HaveCount(1);
         clock.Waits.Should().BeEmpty();
     }
@@ -431,7 +447,7 @@ public class MyceliumClientTests
 
         var ok = await sut.SubmitObservationsAsync(Guid.NewGuid(), OneReading());
 
-        ok.Should().BeFalse();
+        ok.Accepted.Should().BeFalse();
         handler.Requests.Should().HaveCount(1);
         clock.Waits.Should().BeEmpty();
     }
@@ -449,7 +465,7 @@ public class MyceliumClientTests
 
         var ok = await sut.SubmitObservationsAsync(Guid.NewGuid(), OneReading());
 
-        ok.Should().BeTrue();
+        ok.Accepted.Should().BeTrue();
         clock.Waits.Should().Equal([longest]);
     }
 
@@ -467,7 +483,7 @@ public class MyceliumClientTests
 
         var ok = await sut.SubmitObservationsAsync(Guid.NewGuid(), OneReading(), callGivenUp.Token);
 
-        ok.Should().BeFalse();
+        ok.Accepted.Should().BeFalse();
         handler.Requests.Should().HaveCount(1);
         logger.Lines.Should().ContainSingle(line =>
             line.Contains("Dropped") && line.Contains("given up") && line.Contains("readings queue was full"));
@@ -490,7 +506,7 @@ public class MyceliumClientTests
 
         var ok = await sut.SubmitObservationsAsync(thingId, OneReading(), callGivenUp.Token);
 
-        ok.Should().BeFalse();
+        ok.Accepted.Should().BeFalse();
         var dropped = logger.Lines.Should().ContainSingle(line => line.Contains("Dropped")).Subject;
         dropped.Should().NotContain("queue", "the broker refused nothing; it had not answered");
         dropped.Should().Contain("had not answered the write").And.Contain("1 observations").And.Contain(thingId.ToString());
@@ -515,7 +531,7 @@ public class MyceliumClientTests
 
         var ok = await sut.SubmitObservationsAsync(Guid.NewGuid(), OneReading(), callGivenUp.Token);
 
-        ok.Should().BeFalse();
+        ok.Accepted.Should().BeFalse();
         handler.Requests.Should().HaveCount(2, "the refused batch was sent again before the call was given up");
         var dropped = logger.Lines.Should().ContainSingle(line => line.Contains("Dropped")).Subject;
         dropped.Should().NotContain("queue was full", "the broker had refused the first send but not answered the second");
@@ -537,7 +553,7 @@ public class MyceliumClientTests
 
         var ok = await sut.SetPropertyModeAsync(thingId, "temp", "SampledByTime", sampleSeconds: 60);
 
-        ok.Should().BeTrue();
+        ok.Accepted.Should().BeTrue();
         path.Should().Be($"/api/things/{thingId}/properties/temp/mode");
         var sent = JsonDocument.Parse(body).RootElement;
         sent.GetProperty("Mode").GetString().Should().Be("SampledByTime");
@@ -567,7 +583,7 @@ public class MyceliumClientTests
 
         var ok = await sut.SetPropertyModeAsync(Guid.NewGuid(), "temp", "SampledByTime");
 
-        ok.Should().BeFalse();
+        ok.Accepted.Should().BeFalse();
     }
 
     [Fact]

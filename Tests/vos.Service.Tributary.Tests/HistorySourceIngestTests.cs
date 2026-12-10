@@ -29,7 +29,7 @@ public class HistorySourceIngestTests
         client.DepositReadingsAsync(Site, Arg.Any<IReadOnlyList<ObservationSample>>(), Arg.Any<CancellationToken>())
             .Returns(deposited);
         client.SubmitObservationsAsync(Site, Arg.Any<IReadOnlyList<ObservationSample>>(), Arg.Any<CancellationToken>())
-            .Returns(true);
+            .Returns(BrokerAnswer.Done);
         return client;
     }
 
@@ -106,7 +106,7 @@ public class HistorySourceIngestTests
         client.FindThingByNameAsync("Sensor-1", Arg.Any<CancellationToken>())
             .Returns(new MyceliumClient.MyceliumThing(entity, "Sensor-1"));
         client.SubmitObservationsAsync(entity, Arg.Any<IReadOnlyList<ObservationSample>>(), Arg.Any<CancellationToken>())
-            .Returns(true);
+            .Returns(BrokerAnswer.Done);
 
         var result = await new ObservationIngestService(client, Substitute.For<ISubscriptionClient>(), new ModelClock()).CreateObservationsAsync(
             Endpoint,
