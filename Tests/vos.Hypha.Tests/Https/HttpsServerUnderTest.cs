@@ -122,7 +122,11 @@ public sealed class HttpsServerUnderTest : IAsyncDisposable
     }
 
     public static string CallOf(string tool) =>
-        $$"""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"{{tool}}","arguments":{"name":"Reservoir"}}}""";
+        JsonSerializer.Serialize(new
+        {
+            jsonrpc = "2.0", id = 1, method = "tools/call",
+            @params = new { name = tool, arguments = new { name = "Reservoir" } },
+        });
 
     public IReadOnlyList<string?> BearersSentTo(string path) =>
         Mycelium.Requests
