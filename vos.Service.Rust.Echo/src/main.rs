@@ -1147,8 +1147,11 @@ mod tests {
         async fn serve(&self) -> Config {
             async fn exchange(State(exchange): State<KeyExchange>, req: Request) -> Response {
                 assert_eq!(req.uri().path(), "/oauth/token");
-                let header = |name: &str| req.headers().get(name).and_then(|h| h.to_str().ok()).unwrap_or("").to_string();
-                let (method, content_type, authorization) = (req.method().to_string(), header("content-type"), header("authorization"));
+                // A borrow of the request held across the await below would make this handler's future not Send.
+                let (method, content_type, authorization) = {
+                    let header = |name: &str| req.headers().get(name).and_then(|h| h.to_str().ok()).unwrap_or("").to_string();
+                    (req.method().to_string(), header("content-type"), header("authorization"))
+                };
                 let body = axum::body::to_bytes(req.into_body(), usize::MAX).await.unwrap();
                 exchange.presented.lock().unwrap().push(PresentedExchange {
                     method, content_type, authorization, body: String::from_utf8(body.to_vec()).unwrap() });
