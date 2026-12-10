@@ -53,21 +53,27 @@ public sealed class GraphFixture
 
     // The role Thing, under the identifier every model gives it, binding the Thing that plays the role. The
     // played Thing's name is this fixture's own choice: nothing in the orchestrator reads it.
-    public GraphThing Playing(string name, Role role, params (string Name, object Value)[] props)
+    public GraphThing Playing(string name, Role role, params (string Name, object Value)[] props) =>
+        Binding(role, Thing(name, props));
+
+    public GraphThing Binding(Role role, GraphThing played)
     {
         _binds ??= Thing(ModelNames.Binds);
         var roleThing = new GraphThing { Id = role.Id, Name = $"{role.Word} role" };
         _things[roleThing.Id] = roleThing;
         _byName[roleThing.Name] = roleThing;
-        var played = Thing(name, props);
         Rel(roleThing, _binds, played);
         return played;
     }
 
-    public PipelineVocabulary DeclareVocabulary(string namePrefix = "")
+    // `has` unless a test names another predicate, as every shipped template binds `runsOn` to `has`.
+    public GraphThing RunsOn { get; private set; } = null!;
+
+    public PipelineVocabulary DeclareVocabulary(string namePrefix = "", string? runsOnAlong = null)
     {
         var isPredicate = Thing("is");
         var has = Thing("has");
+        RunsOn = Binding(PipelineRoles.RunsOn, runsOnAlong is null ? has : Thing(runsOnAlong));
         var node = Playing(namePrefix + "PipelineNode", PipelineRoles.PipelineNode);
         var input = Playing(namePrefix + "PipelineInput", PipelineRoles.PipelineInput);
         var output = Playing(namePrefix + "PipelineOutput", PipelineRoles.PipelineOutput);
@@ -268,10 +274,10 @@ public sealed class GraphFixture
 // Connection, by subdomain, which reaches a Service and the shared EchoProto prototype with typed ports.
 public static class TestGraphs
 {
-    public static (GraphFixture Fixture, Guid PipelineId) DemoPipeline()
+    public static (GraphFixture Fixture, Guid PipelineId) DemoPipeline(bool anotherService = false)
     {
         var fx = new GraphFixture();
-        var vocabulary = fx.DeclareVocabulary();
+        var vocabulary = fx.DeclareVocabulary(runsOnAlong: anotherService ? "runsOn" : null);
         fx.Thing("carries");
 
         var proto = fx.Thing("EchoProto");
@@ -297,10 +303,21 @@ public static class TestGraphs
 
         var genConn = fx.Thing("genConn", ("Subdomain", "gen"));
         fx.Rel(genConn, vocabulary.Is, vocabulary.Connection);
-        fx.Rel(genConn, vocabulary.Has, genSvc);
+        fx.Rel(genConn, fx.RunsOn, genSvc);
         var echConn = fx.Thing("echConn", ("Subdomain", "ech"));
         fx.Rel(echConn, vocabulary.Is, vocabulary.Connection);
-        fx.Rel(echConn, vocabulary.Has, echSvc);
+        if (anotherService)
+        {
+            var displayProto = fx.Thing("DisplayProto");
+            fx.Rel(displayProto, vocabulary.Is, vocabulary.Service);
+            var shown = fx.Thing("d.in", ("direction", "in"), ("type", "string"), ("portName", "shown"));
+            fx.Rel(shown, vocabulary.Is, vocabulary.Port);
+            fx.Rel(displayProto, vocabulary.Has, shown);
+            var displaySvc = fx.Thing("displaySvc");
+            fx.Rel(displaySvc, vocabulary.Is, displayProto);
+            fx.Rel(echConn, vocabulary.Has, displaySvc);
+        }
+        fx.Rel(echConn, fx.RunsOn, echSvc);
 
         var gen = fx.Thing("Generate");
         fx.Rel(gen, vocabulary.Is, vocabulary.PipelineNode);
@@ -1232,10 +1249,10 @@ public static class TestGraphs
     // A start node hands the run's subject to a relate box standing for the predicate `balancesEnergy`, which names
     // `balancesEnergy connection` along `notifies`, and Publish runs on what the box hands on.
     public static RelateBoxFixture RelateBoxPipeline(bool provesByAState = true, bool predicateNamesTheConnection = true,
-        bool standsForTheConnection = false, object? waitsAtMostMinutes = null)
+        bool standsForTheConnection = false, object? waitsAtMostMinutes = null, bool anotherService = false)
     {
         var fx = new GraphFixture();
-        var vocabulary = fx.DeclareVocabulary();
+        var vocabulary = fx.DeclareVocabulary(runsOnAlong: anotherService ? "runsOn" : null);
         var provenBy = fx.Playing("provenBy", PipelineRoles.CompletionRange);
         var standsFor = fx.Playing("standsFor", PipelineRoles.StandsFor);
         var notifies = fx.Playing("notifies", PipelineRoles.NotifiedConnection);
@@ -1259,7 +1276,13 @@ public static class TestGraphs
         fx.Rel(service, vocabulary.Is, vocabulary.Service);
         var connection = fx.Thing("balancesEnergy connection");
         fx.Rel(connection, vocabulary.Is, vocabulary.Connection);
-        fx.Rel(connection, vocabulary.Has, service);
+        if (anotherService)
+        {
+            var display = fx.Thing("balancesEnergy display service");
+            fx.Rel(display, vocabulary.Is, vocabulary.Service);
+            fx.Rel(connection, vocabulary.Has, display);
+        }
+        fx.Rel(connection, fx.RunsOn, service);
         var workedOut = fx.Thing("EnergyWorkedOut");
         if (provesByAState) fx.Rel(connection, provenBy, workedOut);
         var predicate = fx.Thing("balancesEnergy");
