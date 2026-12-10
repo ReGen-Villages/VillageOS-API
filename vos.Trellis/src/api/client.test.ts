@@ -655,14 +655,14 @@ describe('signing in with a key', () => {
 
     await client.ensureToken();
 
-    const [address, init] = fetchSpy.mock.calls[0];
+    const [address, request] = fetchSpy.mock.calls[0];
     expect(String(address)).toMatch(/\/oauth\/token$/);
-    expect(init?.method).toBe('POST');
-    const headers = init?.headers as Record<string, string>;
+    expect(request?.method).toBe('POST');
+    const headers = request?.headers as Record<string, string>;
     expect(headers.Authorization).toBe(`Basic ${btoa(`vos_sk_0123456789:${key}`)}`);
     expect(headers['Content-Type']).toBe('application/x-www-form-urlencoded');
     expect(headers['X-API-Key']).toBeUndefined();
-    const fields = new URLSearchParams(String(init?.body));
+    const fields = new URLSearchParams(String(request?.body));
     expect(fields.get('grant_type')).toBe('client_credentials');
     expect(fields.has('model')).toBe(false);
   });
