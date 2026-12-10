@@ -14,7 +14,10 @@ import { modelWithOutsideEditors } from '../api/outsideEditors.test.fixture';
 
 // Every archetype here has a name the editor has never seen and says what it is through its role Thing, so a
 // fixture that resolves at all shows that nothing is found by name.
-function demoModel(): { model: PipelineModel; pipelineId: string; pipelineArchetypeId: string } {
+function demoModel({ anotherService = false } = {}): {
+  model: PipelineModel; pipelineId: string; pipelineArchetypeId: string;
+  echoConnectionId: string; echoServiceId: string; echoBindingId: string;
+} {
   const things: VosThing[] = [];
   const relationships: VosRelationship[] = [];
   let n = 0;
@@ -26,7 +29,8 @@ function demoModel(): { model: PipelineModel; pipelineId: string; pipelineArchet
   const R = (s: string, p: string, t: string, props: Record<string, unknown> = {}) =>
     relationships.push({ Id: `r${++n}`, Name: '', SubjectId: s, PredicateId: p, TargetId: t, Properties: props });
 
-  const is = T('is'), has = T('has'), carries = T('carries', playing(ROLE.WirePredicate));
+  const is = T('is'), has = T('has', anotherService ? {} : playing(ROLE.RunsOn)), carries = T('carries', playing(ROLE.WirePredicate));
+  const runsOn = anotherService ? T('runsOn', playing(ROLE.RunsOn)) : has;
   const pipelineA = T('Workflow', playing(ROLE.Pipeline)),
     nodeA = T('Step', playing(ROLE.PipelineNode)),
     connA = T('Endpoint', playing(ROLE.Connection)),
@@ -51,12 +55,23 @@ function demoModel(): { model: PipelineModel; pipelineId: string; pipelineArchet
   const genConn = T('genConn', { Subdomain: 'generate' }), echConn = T('echConn', { Subdomain: 'echo' });
   R(genConn.Id, is.Id, connA.Id);
   R(echConn.Id, is.Id, connA.Id);
-  R(genConn.Id, has.Id, generatorService.Id);
-  R(echConn.Id, has.Id, echoService.Id);
+  R(genConn.Id, runsOn.Id, generatorService.Id);
+  if (anotherService) {
+    const displayProto = T('DisplayProto');
+    R(displayProto.Id, is.Id, serviceA.Id);
+    const shown = T('d.in', { direction: 'in', type: 'string', portName: 'shown' });
+    R(shown.Id, is.Id, portA.Id);
+    R(displayProto.Id, has.Id, shown.Id);
+    const displayService = T('displaySvc');
+    R(displayService.Id, is.Id, displayProto.Id);
+    R(echConn.Id, has.Id, displayService.Id);
+  }
+  R(echConn.Id, runsOn.Id, echoService.Id);
+  const echoBindingId = relationships[relationships.length - 1].Id;
   const orchestratorService = T('orchestratorSvc'), orchestratorConn = T('runsPipeline', { Subdomain: 'phloem' });
   R(orchestratorService.Id, is.Id, serviceA.Id);
   R(orchestratorConn.Id, is.Id, connA.Id);
-  R(orchestratorConn.Id, has.Id, orchestratorService.Id);
+  R(orchestratorConn.Id, runsOn.Id, orchestratorService.Id);
 
   const gen = T('Generate'), ech = T('Echo');
   R(gen.Id, is.Id, nodeA.Id);
@@ -75,7 +90,10 @@ function demoModel(): { model: PipelineModel; pipelineId: string; pipelineArchet
   R(wire.Id, takesFrom.Id, pOut.Id);
   R(wire.Id, deliversTo.Id, pIn.Id);
 
-  return { model: new PipelineModel(...withRoles(things, relationships)), pipelineId: pipe.Id, pipelineArchetypeId: pipelineA.Id };
+  return {
+    model: new PipelineModel(...withRoles(things, relationships)), pipelineId: pipe.Id, pipelineArchetypeId: pipelineA.Id,
+    echoConnectionId: echConn.Id, echoServiceId: echoService.Id, echoBindingId,
+  };
 }
 
 // Wired by Things rather than relationships, and twice, which a relationship cannot express because the model
@@ -122,6 +140,19 @@ describe('PipelineModel', () => {
     const gen = conns.find((c) => c.subdomain === 'generate')!;
     expect(gen.ports.find((p) => p.portName === 'message')?.direction).toBe('in');
     expect(gen.ports.find((p) => p.portName === 'echo')?.direction).toBe('out');
+  });
+
+  it('lists a connection with the service it runs on and that service\'s ports, not another Service it has', () => {
+    const { model, echoServiceId } = demoModel({ anotherService: true });
+    const echo = model.connections().find((c) => c.subdomain === 'echo')!;
+    expect(echo.serviceId).toBe(echoServiceId);
+    expect(echo.ports.map((p) => p.portName).sort()).toEqual(['echo', 'message']);
+  });
+
+  it('shows a catalyst bound to the service its connection runs on, not another Service it has', () => {
+    const { model, echoConnectionId, echoServiceId, echoBindingId } = demoModel({ anotherService: true });
+    const echo = model.catalystConnections().find((c) => c.connectionId === echoConnectionId)!;
+    expect(echo).toMatchObject({ serviceId: echoServiceId, serviceName: 'echSvc', bindingId: echoBindingId });
   });
 
   it('identifies the wire predicate by the role that binds it, not by name', () => {

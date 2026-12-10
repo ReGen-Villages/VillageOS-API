@@ -15,6 +15,8 @@ export const ROLE = {
   PipelineOutput: '880d2158-25a8-5b2b-8b6a-923f21ca153d',
   Connection: 'd5a3c29f-67c1-55a5-b0e4-9241378bd08d',
   Service: '768bb2e8-e738-5345-9126-c23ad1513197',
+  // A connection reaches the one service it runs on, whatever other Services it has.
+  RunsOn: '8d474436-c6b3-565d-901f-5ef043ee6fb5',
   Port: '318d6995-e07b-5c83-acb5-86cd935ba4c6',
   PipelineWire: 'adfe0071-bbaf-5e7f-abc3-255c08d8735a',
   InputConnector: '1f13d260-b2cc-5757-a475-7eb9b7d2323f',
