@@ -476,13 +476,13 @@ export class PipelineModel implements OutsideEditors {
   }
 
   private bindingOf(connectionId: string): { relationshipId: string; service: VosThing } | undefined {
-    for (const relationship of this.bySubject.get(connectionId) ?? []) {
-      if (this.byId.get(relationship.PredicateId)?.Name !== 'has') continue;
-      const service = this.byId.get(relationship.TargetId);
-      if (service && this.isOf(service.Id, ROLE.Service))
-        return { relationshipId: relationship.Id, service };
-    }
-    return undefined;
+    const binding = this.relationshipsAlong(connectionId, ROLE.RunsOn)
+      .find((relationship) => this.isOf(relationship.TargetId, ROLE.Service));
+    return binding && { relationshipId: binding.Id, service: this.byId.get(binding.TargetId)! };
+  }
+
+  serviceOf(connectionId: string): VosThing | undefined {
+    return this.bindingOf(connectionId)?.service;
   }
 
   /** The one service of the orchestrator's archetype. None where the model holds none or several, since
@@ -536,7 +536,7 @@ export class PipelineModel implements OutsideEditors {
     const connection = this.firstReachedThatIs(thingId, ROLE.NotifiedConnection, ROLE.Connection);
     if (!connection)
       return { accepted: false, refusal: this.isOf(thingId, ROLE.Connection) ? 'standsForAConnection' : 'namesNoConnection' };
-    const service = this.outgoing(connection.Id, 'has').find((held) => this.isOf(held.Id, ROLE.Service));
+    const service = this.serviceOf(connection.Id);
     if (!service) return { accepted: false, refusal: 'connectionBindsNoService', connectionId: connection.Id };
     const states = this.reachedAlong(connection.Id, ROLE.CompletionRange);
     if (states.length !== 1)
@@ -760,7 +760,7 @@ export class PipelineModel implements OutsideEditors {
       if (!this.isOf(t.Id, ROLE.Connection)) continue;
       const subdomain = t.Properties.Subdomain;
       if (typeof subdomain !== 'string' || subdomain.length === 0) continue;
-      const service = this.outgoing(t.Id, 'has').find((s) => this.isOf(s.Id, ROLE.Service));
+      const service = this.serviceOf(t.Id);
       if (!service) continue;
       const ports = this.resolvePorts(service.Id);
       if (ports.length === 0) continue;
