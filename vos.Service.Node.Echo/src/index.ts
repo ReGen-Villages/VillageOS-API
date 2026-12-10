@@ -81,6 +81,8 @@ const NO_CREDENTIAL = "neither ApiKey nor Token is set";
 // expires on the way.
 const REPLACEMENT_LEAD_MILLISECONDS = 30_000;
 
+const KEY_PREFIX_LENGTH = 17;
+
 const heldTokens = new WeakMap<Config, { token: string; expiresAtMilliseconds: number }>();
 
 // A key is presented before a token given beside it: a token runs out and the key can replace it.
@@ -94,26 +96,20 @@ async function tokenFromTheKey(cfg: Config, apiKey: string): Promise<string> {
   const held = heldTokens.get(cfg);
   if (held && Date.now() < held.expiresAtMilliseconds - REPLACEMENT_LEAD_MILLISECONDS) return held.token;
 
-  const res = await fetch(`${cfg.myceliumUrl}/api/auth/token`, { method: "POST", headers: { "X-API-Key": apiKey } });
+  const credentials = Buffer.from(`${apiKey.slice(0, KEY_PREFIX_LENGTH)}:${apiKey}`).toString("base64");
+  const res = await fetch(`${cfg.myceliumUrl}/oauth/token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", Authorization: `Basic ${credentials}` },
+    body: new URLSearchParams({ grant_type: "client_credentials" }).toString(),
+  });
   if (!res.ok) throw new Error(`mycelium refused to exchange the API key (${res.status})`);
-  const { token } = (await res.json()) as { token: string };
-  heldTokens.set(cfg, { token, expiresAtMilliseconds: expiryOf(token) });
+  const { access_token: token, expires_in: expiresInSeconds } = (await res.json()) as { access_token?: unknown; expires_in?: unknown };
+  if (typeof token !== "string" || token === "") throw new Error("mycelium answered the API key with no token");
+  if (typeof expiresInSeconds !== "number") {
+    throw new Error("mycelium answered the API key with a token that states no lifetime, so it cannot be held");
+  }
+  heldTokens.set(cfg, { token, expiresAtMilliseconds: Date.now() + expiresInSeconds * 1000 });
   return token;
-}
-
-// The token is Mycelium's own answer over the connection the key was sent on, so its expiry is read
-// without checking the signature.
-function expiryOf(token: string): number {
-  let expiresAtSeconds: unknown;
-  try {
-    expiresAtSeconds = JSON.parse(b64urlToBuf(token.split(".")[1] ?? "").toString("utf8")).exp;
-  } catch {
-    throw new Error("mycelium answered the API key with something that is not a token");
-  }
-  if (typeof expiresAtSeconds !== "number") {
-    throw new Error("the token mycelium exchanged the API key for states no expiry, so it cannot be held");
-  }
-  return expiresAtSeconds * 1000;
 }
 
 const CERTIFICATE_REFUSALS = new Set([

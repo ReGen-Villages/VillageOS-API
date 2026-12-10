@@ -2,10 +2,15 @@ import i18n from '../i18n';
 
 const BASE_URL = import.meta.env.VITE_BROKER_URL || '';
 const API_KEY = import.meta.env.VITE_API_KEY || '';
+const KEY_PREFIX_LENGTH = 17;
+const KEY_TOKEN_REPLACEMENT_LEAD_SECONDS = 60;
 
 /** Tells the broker which program a person used, which it says when it tells the people the model names
  *  that someone signed in, signed out or acted. */
 const PROGRAM_HEADERS = { 'X-Vos-Client': 'Trellis' } as const;
+
+/** The version 5 identifier of the word actionActivity, so every model declares the same role Thing. */
+export const ACTION_ACTIVITY_ROLE_ID = '375fe074-c0ad-5891-a8ae-17e6933d1198';
 
 export interface AuthenticatedUser {
   Id: string;
@@ -20,6 +25,7 @@ class ApiClient {
   private currentUser: AuthenticatedUser | null = null;
   private currentModelId: string | null = null;
   private currentModelName: string | null = null;
+  private actionKinds = new Map<string | null, string | null>();
   private onAuthenticationRequired: (() => void) | null = null;
   private refreshTimer: ReturnType<typeof setTimeout> | null = null;
   private onUserUpdated: ((user: AuthenticatedUser) => void) | null = null;
@@ -120,6 +126,7 @@ class ApiClient {
       clearTimeout(this.refreshTimer);
       this.refreshTimer = null;
     }
+    this.actionKinds.clear();
 
     if (this.token) {
       try {
@@ -225,21 +232,28 @@ class ApiClient {
     }
 
     if (API_KEY) {
-      const parameters = this.currentModelId ? `?modelId=${this.currentModelId}` : '';
-      const response = await fetch(`${BASE_URL}/api/auth/token${parameters}`, {
+      const fields = new URLSearchParams({ grant_type: 'client_credentials' });
+      if (this.currentModelId) fields.set('model', this.currentModelId);
+      const response = await fetch(`${BASE_URL}/oauth/token`, {
         method: 'POST',
-        headers: { 'X-API-Key': API_KEY },
+        headers: {
+          Authorization: `Basic ${btoa(`${API_KEY.slice(0, KEY_PREFIX_LENGTH)}:${API_KEY}`)}`,
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: fields.toString(),
       });
-      if (!response.ok) {
+      const data = response.ok ? await response.json() : null;
+      if (typeof data?.access_token !== 'string') {
         this.token = null;
         this.tokenExpiry = null;
         if (this.onAuthenticationRequired) this.onAuthenticationRequired();
         throw new AuthenticationRequiredError();
       }
-      const data = await response.json();
-      this.token = data.token;
-      this.tokenExpiry = new Date(Date.now() + 4 * 60 * 1000); // renewed a minute before the key's token runs out
-      return this.token!;
+      this.token = data.access_token;
+      this.tokenExpiry = typeof data.expires_in === 'number'
+        ? new Date(Date.now() + (data.expires_in - KEY_TOKEN_REPLACEMENT_LEAD_SECONDS) * 1000)
+        : null;
+      return data.access_token;
     }
 
     if (this.onAuthenticationRequired) this.onAuthenticationRequired();
@@ -284,15 +298,39 @@ class ApiClient {
 
   async reportAction(description: string, succeeded: boolean): Promise<void> {
     try {
-      await fetch(`${BASE_URL}/api/operator-activity`, {
-        method: 'POST',
-        headers: await this.headers(),
-        credentials: 'include',
-        body: JSON.stringify({ Kind: 'action', Description: description, Succeeded: succeeded }),
-      });
+      const held = this.actionKinds.has(this.currentModelId)
+        ? this.actionKinds.get(this.currentModelId)!
+        : await this.readActionKind();
+      if (held === null) return;
+      const response = await this.postAction(held, description, succeeded);
+      if (response.status !== 400) return;
+      // The broker refuses a kind the model no longer binds, and refuses a report for other reasons too.
+      const readAgain = await this.readActionKind();
+      if (readAgain !== null && readAgain !== held) await this.postAction(readAgain, description, succeeded);
     } catch {
       // Nothing to tell the person: their change stands either way.
     }
+  }
+
+  private async readActionKind(): Promise<string | null> {
+    const model = this.currentModelId;
+    let kind: string | null = null;
+    try {
+      kind = (await this.get<{ Id: string }>(`/api/things?boundBy=${ACTION_ACTIVITY_ROLE_ID}`)).Id;
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status === 404)) throw error;
+    }
+    this.actionKinds.set(model, kind);
+    return kind;
+  }
+
+  private async postAction(kind: string, description: string, succeeded: boolean): Promise<Response> {
+    return fetch(`${BASE_URL}/api/operator-activity`, {
+      method: 'POST',
+      headers: await this.headers(),
+      credentials: 'include',
+      body: JSON.stringify({ Kind: kind, Description: description, Succeeded: succeeded }),
+    });
   }
 
   private async assertOk(response: Response): Promise<void> {
