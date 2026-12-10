@@ -194,14 +194,15 @@ public class PipelineExecutorTests
         };
         var executor = new PipelineExecutor(gateway, NullLogger<PipelineExecutor>.Instance, new ModelClock());
 
-        // 730 residents x 50 m3/yr = 36,500/yr; 1,400 m3 stored = 14 days of supply.
-        var runParams = JsonSerializer.SerializeToElement(new { population = 730.0, perCapitaConsumptionM3 = 50.0, storageCapacityM3 = 1400.0 });
+        // 1,000 residents x 100 litres a day = 100 m3 a day; 1,400 m3 stored = 14 days of supply.
+        var runParams = JsonSerializer.SerializeToElement(new { population = 1000.0, domesticWaterLitresPerResidentPerDay = 100.0, storageCapacityM3 = 1400.0 });
 
         var result = await executor.RunAsync(pipelineId, runParams, CancellationToken.None);
 
         result.Success.Should().BeTrue();
         gateway.Called.Should().Equal("water-reserve");
-        seenInputs.GetProperty("population").GetDouble().Should().Be(730.0);
+        seenInputs.GetProperty("population").GetDouble().Should().Be(1000.0);
+        seenInputs.GetProperty("domesticWaterLitresPerResidentPerDay").GetDouble().Should().Be(100.0);
         seenInputs.GetProperty("storageCapacityM3").GetDouble().Should().Be(1400.0);
         result.Nodes.Single(n => n.Name == "WaterReserve").Outputs["daysOfSupply"].GetString().Should().Be("14");
     }
@@ -228,6 +229,7 @@ public class PipelineExecutorTests
             solarResourceKwhPerM2PerYear = 2279.5,
             moduleEfficiency = 0.20,
             performanceRatio = 1.0,
+            solarSoilingLoss = 0.05,
             otherGenerationMwhPerYear = 7400.0,
             annualConsumptionMwhPerYear = 18743.0,
         });
@@ -237,6 +239,7 @@ public class PipelineExecutorTests
         result.Success.Should().BeTrue();
         gateway.Called.Should().Equal("energy-balance");
         seenInputs.GetProperty("solarPvAreaM2").GetDouble().Should().Be(29611.0);
+        seenInputs.GetProperty("solarSoilingLoss").GetDouble().Should().Be(0.05);
         seenInputs.GetProperty("annualConsumptionMwhPerYear").GetDouble().Should().Be(18743.0);
         result.Nodes.Single(n => n.Name == "EnergyBalance").Outputs["netPositive"].GetString().Should().Be("true");
     }
