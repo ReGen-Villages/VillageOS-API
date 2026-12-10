@@ -14,7 +14,7 @@ namespace vos.BrokerContract.Tests.AgainstTheEngine;
 public class EveryCallAToolMakesReachesARouteItStatesTests : IClassFixture<TheEngine>
 {
     // The shared client exchanges its key for a token before a tool's first call, whichever tool it is.
-    private static readonly (string Method, string Path) TheClientsOwnTokenExchange = ("POST", "/api/auth/token");
+    private static readonly (string Method, string Path) TheClientsOwnTokenExchange = ("POST", TokenRoute.Path);
 
     private readonly TheEngine _engine;
 
