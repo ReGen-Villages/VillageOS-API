@@ -7,7 +7,7 @@ import { useTranslation, Trans } from 'react-i18next';
 import { useModelStore } from '../stores/modelStore';
 import { useSse, useSubscription } from '../hooks/useSse';
 import { useDashboards, useModelIndex, useResolveContext } from '../hooks/useDashboard';
-import { useIsWide } from '../hooks/useIsWide';
+import { DESKTOP_WIDTH, useIsWide } from '../hooks/useIsWide';
 import { scopeEntities as computeScopeEntities } from '@tendril-ui/tendril';
 import { brokerModelReads } from '../api/brokerModelReads';
 import { NAVIGATION_AND_SETTINGS, subscriptionForSpecification } from '../api/dashboardSubscription';
@@ -30,9 +30,6 @@ const REFRESH_EVENTS = [
 /** A burst of live events makes one refresh, so widgets share one read per question and a reader is not shown
  *  a page put together from two moments. */
 const REFRESH_DEBOUNCE_MILLISECONDS = 400;
-
-/** The width above which a section lays its widgets out in tracks. */
-const WIDE = 1024;
 
 export function OperationsPage() {
   const loaded = useModelStore((s) => s.loaded);
@@ -99,7 +96,7 @@ export function OperationsPage() {
   // A reloaded model re-asks every broker-answered figure at once.
   useEffect(() => on('ModelChanged', () => setServerRefresh((n) => n + 1)), [on]);
 
-  const isWide = useIsWide(WIDE);
+  const isWide = useIsWide(DESKTOP_WIDTH);
   const { openDetail, windows } = useDetailWindows(index, specification?.detail, nonce);
   const basemapSources = useMemo(() => discoverBasemapSources(index), [index]);
 
