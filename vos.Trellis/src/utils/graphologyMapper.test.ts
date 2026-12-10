@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { buildGraph, getThingType, getLogicalChildren, countLogicalChildren, buildRelationshipIndex } from './graphologyMapper';
 import type { VosThing, VosRelationship } from '@tendril-ui/tendril';
+import { BINDS_PREDICATE_NAME, HOLDING_ROLE_ID } from '@tendril-ui/tendril';
 
 function makeThing(id: string, name: string, props: Record<string, unknown> = {}): VosThing {
   return { Id: id, Name: name, Properties: props };
@@ -283,18 +284,26 @@ describe('buildGraph', () => {
       expect(graph.getNodeAttribute('geo-1', 'hasGeometry')).toBe(true);
     });
 
-    it('assigns parentGeoNodeId via "has" edge preferentially', () => {
-      const geoParent = makeThing('geo-parent', 'Building-1', geometryProperties);
+    it('places a logical node beside the parent holding it along the predicate the holding role binds, whatever its name', () => {
+      const holder = makeThing('geo-holder', 'Building-1', geometryProperties);
+      const namesake = makeThing('geo-namesake', 'Building-2', geometryProperties);
       const logicalChild = makeThing('logical-child', 'SensorType');
-      const hasPredicateThing = makeThing('pred-has', 'has');
-      const hasRelationship = makeRelationship('r-has', 'geo-parent', 'pred-has', 'logical-child');
+      const holds = makeThing('pred-holds', 'holds');
+      const notTheHoldingPredicate = makeThing('pred-has', 'has');
+      const binds = makeThing('pred-binds', BINDS_PREDICATE_NAME);
+      const relationshipsHere = [
+        makeRelationship('r-binding', HOLDING_ROLE_ID, 'pred-binds', 'pred-holds'),
+        makeRelationship('r-has', 'geo-namesake', 'pred-has', 'logical-child'),
+        makeRelationship('r-holds', 'geo-holder', 'pred-holds', 'logical-child'),
+      ];
 
-      const graph = buildGraph([geoParent, logicalChild, hasPredicateThing], [hasRelationship]);
-      expect(graph.getNodeAttribute('logical-child', 'isLogical')).toBe(true);
-      expect(graph.getNodeAttribute('logical-child', 'parentGeoNodeId')).toBe('geo-parent');
+      const graph = buildGraph(
+        [holder, namesake, logicalChild, holds, notTheHoldingPredicate, binds], relationshipsHere);
+
+      expect(graph.getNodeAttribute('logical-child', 'parentGeoNodeId')).toBe('geo-holder');
     });
 
-    it('falls back to any geo neighbour when no "has" edge exists', () => {
+    it('falls back to any geo neighbour when no parent holds the node', () => {
       const geoNode = makeThing('geo-1', 'Building-1', geometryProperties);
       const logicalNode = makeThing('logical-1', 'SomeType');
       const predicateThing = makeThing('pred-monitors', 'monitors');

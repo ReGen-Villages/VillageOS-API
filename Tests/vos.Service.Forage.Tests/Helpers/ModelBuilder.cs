@@ -52,6 +52,12 @@ internal sealed class ModelBuilder
         return this;
     }
 
+    public ModelBuilder BindingTheCoveragePredicates()
+    {
+        foreach (var (role, word) in CoverageWords.Bindings) Bound(role, word);
+        return this;
+    }
+
     public ModelBuilder Unbound(Role role)
     {
         _edges.RemoveAll(edge => edge.SubjectId == role.Id);

@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using FluentAssertions;
 using vos.Service.Forage.Helpers;
+using vos.Service.Shared.Roles;
 using Xunit;
 using static vos.Service.Forage.Tests.ModelSnapshotStub;
 
@@ -132,7 +133,12 @@ public class StepWordAndRegionTests
         var ids = new[] { "WillowBend", "Earth", "isIn", "covers", "resolvedBy", "ThinkHazard", "hazard-grading", AreaNameEndpoint, SearchEndpoint }
             .ToDictionary(name => name, _ => Guid.NewGuid(), StringComparer.Ordinal);
         Edge[] edges = [new Edge("WillowBend", "isIn", "Earth"), new Edge("ThinkHazard", "covers", "Earth"), new Edge("ThinkHazard", "resolvedBy", "hazard-grading")];
-        Binding[] lookups = [new Binding(CoveringSourceResolver.AreaNameLookupRole, AreaNameEndpoint), new Binding(CoveringSourceResolver.HazardDivisionLookupRole, SearchEndpoint)];
+        Binding[] lookups =
+        [
+            new Binding(CoveringSourceResolver.AreaNameLookupRole, AreaNameEndpoint), new Binding(CoveringSourceResolver.HazardDivisionLookupRole, SearchEndpoint),
+            new Binding(LandIntakeRoles.PlaceNesting, CoverageWords.IsIn), new Binding(LandIntakeRoles.Covers, CoverageWords.Covers),
+            new Binding(LandIntakeRoles.ResolvedBy, CoverageWords.ResolvedBy),
+        ];
         Carrying[] lookupSettings =
         [
             new Carrying(AreaNameEndpoint, "url", "\"https://example.test/reverse?lat={latitude}&lon={longitude}\""),

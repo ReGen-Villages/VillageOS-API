@@ -1,6 +1,7 @@
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using vos.Service.Forage.Helpers;
+using vos.Service.Shared.Roles;
 using vos.Service.Shared.Subscriptions;
 using Xunit;
 using vos.Service.Shared;
@@ -19,12 +20,14 @@ public class ForageReadsOneSitesRelationshipsTests : IClassFixture<TheEngine>
     public async Task A_site_read_carries_its_own_isIn_and_no_other_sites()
     {
         var isPredicate = await _engine.DeclareOnceAsync(PlatformPredicates.Is);
-        var isIn = await _engine.DeclareOnceAsync(CoveringSourceResolver.IsInPredicate);
-        var covers = await _engine.DeclareOnceAsync(CoveringSourceResolver.CoversPredicate);
-        var resolvedBy = await _engine.DeclareOnceAsync(CoveringSourceResolver.ResolvedByPredicate);
+        var isIn = await _engine.DeclareOnceAsync("isIn");
+        var covers = await _engine.DeclareOnceAsync("covers");
+        var resolvedBy = await _engine.DeclareOnceAsync("resolvedBy");
         var placeArchetype = await _engine.DeclareAsync("Place", isArchetype: true);
         await _engine.BindAsync(CoveringSourceResolver.PlaceArchetypeRole, placeArchetype);
         await _engine.BindAsync(CoveringSourceResolver.PlaceNestingRole, isIn);
+        await _engine.BindAsync(LandIntakeRoles.Covers, covers);
+        await _engine.BindAsync(LandIntakeRoles.ResolvedBy, resolvedBy);
 
         var portugal = await _engine.DeclareAsync("Portugal");
         await _engine.RelateAsync(portugal, isPredicate, placeArchetype);

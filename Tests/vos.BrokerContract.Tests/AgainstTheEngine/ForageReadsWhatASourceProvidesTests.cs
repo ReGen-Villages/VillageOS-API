@@ -1,6 +1,7 @@
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using vos.Service.Forage.Helpers;
+using vos.Service.Shared.Roles;
 using vos.Service.Shared.Subscriptions;
 using Xunit;
 using vos.Service.Shared;
@@ -27,11 +28,14 @@ public class ForageReadsWhatASourceProvidesTests : IClassFixture<TheEngine>
     [FactAgainstTheEngine]
     public async Task A_site_read_reaches_the_variables_a_source_provides_and_the_predicate_it_provides_them_through()
     {
-        var isIn = await _engine.DeclareOnceAsync(CoveringSourceResolver.IsInPredicate);
-        var covers = await _engine.DeclareOnceAsync(CoveringSourceResolver.CoversPredicate);
-        var resolvedBy = await _engine.DeclareOnceAsync(CoveringSourceResolver.ResolvedByPredicate);
+        var isIn = await _engine.DeclareOnceAsync("isIn");
+        var covers = await _engine.DeclareOnceAsync("covers");
+        var resolvedBy = await _engine.DeclareOnceAsync("resolvedBy");
         var provides = await _engine.DeclareOnceAsync("provides");
         await _engine.BindAsync(CoveringSourceResolver.ProvidedVariableRole, provides);
+        await _engine.BindAsync(LandIntakeRoles.PlaceNesting, isIn);
+        await _engine.BindAsync(LandIntakeRoles.Covers, covers);
+        await _engine.BindAsync(LandIntakeRoles.ResolvedBy, resolvedBy);
 
         var place = await _engine.DeclareAsync("Portugal");
         var site = await _engine.DeclareAsync("Willow Bend");

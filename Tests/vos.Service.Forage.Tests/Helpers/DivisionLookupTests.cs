@@ -241,6 +241,7 @@ public class DivisionLookupTests
     public void APlacesDivisionCodeReachesTheSitesAddress()
     {
         var builder = new ModelBuilder()
+            .Bound(CoveringSourceResolver.PlaceNestingRole, "isIn")
             .Relate("WillowBend", "isIn", "Portugal")
             .Stating("WillowBend", "latitude", "39.5")
             .Stating("Portugal", "latitude", "39.9")
