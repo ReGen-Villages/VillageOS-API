@@ -36,11 +36,10 @@ public static class HttpsServer
     }
 
     public static IMcpServerBuilder AddHttpsServer(
-        this WebApplicationBuilder builder, HttpsSettings settings, HttpMessageHandler? toMycelium = null,
-        Func<DateTime>? clock = null)
+        this WebApplicationBuilder builder, HttpsSettings settings, HttpMessageHandler? toMycelium = null)
     {
         var sharedHandler = toMycelium ?? MyceliumClient.CreateHandler();
-        var now = clock ?? (() => DateTime.UtcNow);
+        Func<DateTime> now = () => DateTime.UtcNow;
         var hyphaUrl = settings.HyphaUrl.TrimEnd('/');
         var myceliumUrl = settings.MyceliumUrl.TrimEnd('/');
 
