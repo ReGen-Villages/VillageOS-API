@@ -68,8 +68,13 @@ public class RequestPartitionTests
         CarriesTheAddress(mark, Ana).Should().BeTrue();
     }
 
-    private static bool CarriesTheAddress(string mark, string address) =>
-        mark.Contains(address[..3], StringComparison.OrdinalIgnoreCase);
+    // The whole address is checked because a few of its letters turn up in a random mark by chance.
+    private static bool CarriesTheAddress(string mark, string address)
+    {
+        var key = AddressVerification.Key(address);
+        return mark.Contains(key, StringComparison.OrdinalIgnoreCase)
+            || (Base64Url.IsValid(mark) && Base64Url.DecodeFromChars(mark).AsSpan().IndexOf(Encoding.UTF8.GetBytes(key)) >= 0);
+    }
 
     public static TheoryData<string, Func<SubmissionTicket, FakeTimeProvider, string?>> NoMark => new()
     {
