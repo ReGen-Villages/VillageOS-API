@@ -817,7 +817,7 @@ was sent and reflects it back, ready to have its one function replaced.
 ![The life of a service: launched, registered, called, checked, stopped](assets/field-guide-lifecycle.svg)
 
 A service must answer three routes: **handle** (do the work), **health** (say it is alive, quickly,
-with no dependencies) and **shutdown** (stop gracefully). The server launches it with its port and
+with no dependencies) and **shutdown** (finish what it is doing and stop). The server launches it with its port and
 the server's own address on the command line, and hands it its two credentials privately, through
 settings only that process can read — never on the command line, which every program on the host
 can read.
@@ -829,7 +829,7 @@ service shared between several projects always writes into the project the call 
 service the server launches is handed a pass for a day and swaps it for a fresh one before it runs
 out. A service the server does not launch holds a key confined to one model instead, never both.
 
-**Delivery is at-least-once.** When the server cannot confirm a service finished, it sends the
+**A relationship may be delivered more than once.** When the server cannot confirm a service finished, it sends the
 relationship again, and a service that reconnects after a break is sent what it missed. Every
 delivery of one relationship carries the same relationship identifier, so a service does the work
 once per identifier and answers "done" to a repeat.
@@ -855,7 +855,7 @@ starts automatically.
 
 A connection marked to **start automatically** is launched when the model loads and called for
 every relationship already through it, so a simulation resumes on every start. Otherwise a service
-is launched lazily, the first time something needs it.
+is launched the first time something needs it.
 
 The server probes a service's port before launching: a healthy answer means it is already running;
 a refused connection means nothing is bound and it is launched; a timeout means something holds
@@ -922,7 +922,7 @@ Every change on the stream carries the sequence number it was committed at, so a
 drops its connection resumes from the last sequence it applied and misses nothing. When the platform
 no longer keeps the changes after that position, the shared client closes the subscription and ends
 the stream, and a follower opens a new subscription and recomputes once. A derived
-value's change is announced on the stream but never replayed after a reconnect, so a reconnecting
+value's change is announced on the stream but never sent again after a reconnect, so a reconnecting
 client re-reads the derived values it depends on. The membership of a live subscription can be
 widened or narrowed without reconnecting.
 
@@ -933,12 +933,12 @@ rather than its whole kind. Neither mistake shows on a small model.
 ### 35. Writing back
 | Kind | When | What happens |
 | --- | --- | --- |
-| **Fact** | A structural truth that must survive a restart: a status, a configuration, a corrected value, a computed verdict | Written durably before the reply; every range that reads it is judged at once |
-| **Observation** | One sampled reading, or a batch of readings across one Thing's properties | Queued and batched; the reading's own observed time is kept, so late and out-of-order samples are first class |
-| **Bulk history** | A one-shot backfill whose Things already exist and whose readings all carry an observed time | Written straight into the history as sealed files |
+| **Fact** | A structural truth that must survive a restart: a status, a configuration, a corrected value, a computed verdict | Written to disk before the reply; every range that reads it is judged at once |
+| **Observation** | One sampled reading, or a batch of readings across one Thing's properties | Queued and batched; the reading's own observed time is kept, so late and out-of-order samples land in their right place |
+| **Bulk history** | A one-time load of past readings whose Things already exist and whose readings all carry an observed time | Written straight into the history as files that are never changed afterwards |
 | **A fragment** | Structure: Things, their relationships including `is`, and their initial values, in one call | Created or updated as one batch, whole or not at all; the server resolves inheritance so a value for an inherited name lands as an override |
 
-A property's write kind gates what it accepts; a value its type cannot hold is refused naming the
+A property's write kind decides what it accepts; a value its type cannot hold is refused naming the
 property; a derived property refuses every write.
 
 ### 36. The services that ship
@@ -956,15 +956,15 @@ property; a derived property refuses every write.
 | **Xylem** | http | Accepts a building-model upload, runs the importer, and applies the result to the model |
 | **Intake** | its own address | Takes a public submission, composes it into the model as one fragment, sends the verification code, keeps shared files, and answers a submitter's findings page. It registers with nothing and holds its own confined key |
 | **Feedback** | its own address | Takes a bug report or an idea from a signed-in person's report panel and files it as a work item, with the screenshot attached, after the server has accepted the caller's pass (chapter 78). It registers with nothing |
-| **The echo examples** | graph | The reference service in each of five languages, and the reference pipeline node |
+| **The echo examples** | graph | The reference service in each language, and the reference pipeline node |
 
 ### 37. Metabolism: a simulation that runs in the model
 A relationship *Home-4 consumes Energy pool* carries a quantity, a property name on the target, and
 a frequency in seconds — at least one, fractions allowed. Creating it calls Metabolism, which runs a loop: every so many
-seconds it takes that quantity from the pool's property — through the server, as a durable,
-exactly-once change — and adds it to a running total on the relationship itself. `produces` is the
-mirror image. Loops start staggered, so a seed with twenty relationships does not hammer the server
-the moment it loads; a loop may carry a start delay, a start instant and an end instant.
+seconds it takes that quantity from the pool's property — through the server, as a change written to disk and applied
+once — and adds it to a running total on the relationship itself. `produces` does the reverse: it
+adds the quantity to the target's property. Loops start a little apart, so a seed with twenty relationships does not send
+every write at once the moment it loads; a loop may carry a start delay, a start instant and an end instant.
 
 Metabolism subscribes to its own relationships, so when someone edits the frequency in the console
 the running loop picks it up at once, with no restart. Any range on the pool — *low power when
@@ -1013,7 +1013,8 @@ was fetched. The console draws such a property as the image it names.
 Places nest. A source covering a region covers every site within it without naming any, and a
 country spelled two ways can never hide a source. The registrations every project shares ship as
 template data: a climate classification, rainfall and sunlight averaged over twenty years, hazard
-gradings from a public portal, ten years of hourly climate history and of air quality, thirty-five
+gradings from a public portal, ten years of hourly climate history, hourly air quality over as much of those ten years as the
+provider holds, thirty-five
 years of daily rain, and the soil at each declared depth.
 
 ### 39. Discovery: Forage
@@ -1025,7 +1026,7 @@ Its boxes, in order:
 1. **Resolve region** reads the site's places, the sources covering them, and their registrations in
    one snapshot. A failed read writes nothing, because an unreachable server must never read as "no
    source covers this site"; the box fails and may be tried again. It also works out the site's
-   administrative division with up to three outside lookups; a lookup that is slow or refused leaves
+   administrative division with outside lookups; a lookup that is slow or refused leaves
    the division out and does not fail the box.
 2. **Plan calls** records one coverage per call it plans: a Thing per site and source that says whether
    the call answered, when, how many attempts, and why not. Its identifier is worked out from the site
@@ -1046,7 +1047,7 @@ Its boxes, in order:
    in `refusedWords` and the step succeeds; one it rejects makes Forage read the vocabulary again,
    failing at once on the same refusal, failing so it may be tried again where a member changed, and
    reporting the word as unknown where its member is gone.
-7. **Mark discovered** stamps `coverageMatchedAt` on the site and answers the site's one study.
+7. **Mark discovered** writes `coverageMatchedAt` on the site and answers the site's one study.
 
 Partial failure is normal. A source that fails leaves its value undiscovered and its coverage
 outstanding, and the site stays in the state and is driven again, because a site whose sources were
@@ -2832,7 +2833,7 @@ reload, each series held to the platform's cadence. Two platform rules shape thi
 name, by identifier or by a mark, the kinds a role binds, and what one step of a walk reaches keep matching
 Things created later, while identifiers, names and deeper walks fix their part when the page opens and
 are refreshed by asking again; and a
-derived value's change is announced but never replayed after a reconnect, so a reconnect re-reads.
+derived value's change is announced but never sent again after a reconnect, so a reconnect re-reads.
 
 **How the store applies a change.** Deletions, entries and departures are applied from the event
 with no request. A created Thing or relationship arrives whole and is applied from the event, so a
