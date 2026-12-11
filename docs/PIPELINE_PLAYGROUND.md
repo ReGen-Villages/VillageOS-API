@@ -25,7 +25,7 @@ Beside the examples, `declare_service.py` declares one service of your own in a 
 
 ## Load them
 
-Open the GUI and click **Switch Model** in the sidebar footer to open the seed picker, then choose
+Open the console and click **Switch Model** in the sidebar footer to open the seed picker, then choose
 **PipelinePlayground** (or the site seed you merged into). Mycelium replaces the current model with the
 seed and re-scopes your session to it.
 
@@ -35,7 +35,7 @@ on arrival. On the right are the **outputs** and, under them, the **services**.
 
 ## The Pipelines page in 60 seconds
 
-- **Catalysts (left)** — what starts a run, in four groups that are always shown: **Messages from
+- **Catalysts (left)** — what starts a run, in groups that are always shown: **Messages from
   outside**, **States the model enters**, **The clock** and **Relationships written**. A state the clock
   re-checks carries its *every N s* tag, and a cadence its *every N model min*. Click a row to place a start
   node standing for it; **By hand** places a start filled from the run's parameters. A row no run can start
@@ -152,7 +152,8 @@ These bind inputs to **run parameters** — the **Params** bar appears above the
 | **Stop the Runs About Them** | A stop node, *Stop their runs*, writes one stop request for each run or Thing given in `things`, carrying `reason`. A run given stops; a Thing given stops every run about it that is still going. The run that wrote the requests is never stopped by them. The node holds no ports of its own: `things`, `reason` and `requested`, the number of requests written, are its kind's. |
 
 Every drawing is published, so the model may start any of them. Every service rehearses except Water
-Reserve, Energy Balance, Metabolism and Model Bridge, which nobody has yet checked to write nothing.
+Reserve, Energy Balance, Metabolism and Model Bridge, which the catalog does not mark as writing nothing
+but their answer.
 
 ## Running a pipeline
 
@@ -195,7 +196,7 @@ live Run needs the service listening at that subdomain.
 
 So everything on the **canvas** (building, wiring, validation, save/load, field mapping, transforms, boundary
 ports) works from seed data alone. A live **Run** with real results needs the target service up; the seeded
-run history (Hello Echo, Fan-out Scoring) shows the run/animation UI without one.
+run history (Hello Echo, Fan-out Scoring) shows how a run is displayed without one.
 
 > **The stand-alone seed runs on its own.** A seed made with `generate.py --out` declares the
 > orchestrator, which the broker starts with itself under the subdomain `phloem` on port 7410 and runs as
@@ -206,12 +207,12 @@ run history (Hello Echo, Fan-out Scoring) shows the run/animation UI without one
 > **Boundary `Input` seeding.** An Input node fills its outputs from run parameters matched to its **port
 > names**, but the Params bar only surfaces parameters that *service* nodes bind in their inspector — it does
 > not add a field for an Input node's ports. To feed a boundary Input a value, spawn the run through Phloem
-> with an explicit `parameters` object (via the API / CLI) rather than the Params bar. In the GUI the boundary
+> with an explicit `parameters` object (through the API) rather than the Params bar. In the console the boundary
 > pipelines are best used to explore the **editor** behaviour.
 
 ## Seeded run history
 
-Two pipelines carry pre-recorded runs so the run UI works with nothing else running:
+These pipelines carry pre-recorded runs, so the run display works with nothing else running:
 
 - **Hello Echo** — one succeeded run and one failed run. Load it, open **History**, pick a run, and the node
   rings paint green / red accordingly.
