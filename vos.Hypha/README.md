@@ -39,29 +39,18 @@ Log lines go to standard error, because standard output carries the protocol.
 | --- | --- | --- | --- | --- |
 | `list_models` | The models the key may reach, each with its identifier and name | ReadModel | — | No |
 | `describe_model` | What a model declares: its kinds, predicates and property names, and the property types the platform accepts. On request, which kinds of reader ask for each name | ReadModel | — | No |
-| `find_things` | Things by part of a name, kind, container, or a property holding an exact text; each with its identifier and name, and the properties asked for. Finding by part of a name asks the platform once with the text, and the platform answers the properties asked for with the Things it finds | ReadModel | — | No |
-| `list_relationships` | The relationships one Thing takes part in, each with its predicate, its direction and the Thing at its far end, narrowed by a predicate and a direction where asked | ReadModel | — | No |
-| `walk` | The Things a path of predicates reaches from one Thing, with how many each step reached. A walk stops at a step that reaches more Things than the listing ceiling, and says which step | ReadModel | — | No |
+| `find_things` | Things by part of a name, kind, container, or a property holding an exact text; each with its identifier and name, and the properties asked for. Finding by part of a name reads the name of every Thing the other narrowings leave, so its cost grows with the model | ReadModel | — | No |
 | `get_thing` | One Thing: its identifier, name, what it inherits from, every property with its value, type and source, and its current states. What it inherits from is as the platform resolves it, which can include a source the Thing no longer is | ReadModel | — | No |
 | `read_property` | One property of a Thing or a relationship by its path; where a name is inherited from more than one source, the paths to choose from | ReadModel | — | No |
 | `list_pages` | The pages the model publishes, each with its identifier and name, whether its description could be read, and the Things it compares | ReadModel | — | No |
 | `read_page` | One page, worded as the console words it: a figure with its value, its worded value, its unit and where it came from; a verdict as the model's sentences and the inputs it offers; a worked figure with its formula and inputs; a chart or a table as its rows | ReadModel | — | No |
 | `explain` | One figure of one Thing from the model alone, as data: its value, the ranges that judge it, what it was worked out from, and its inputs | ReadModel | — | No |
-| `list_inputs` | The inputs at the bottom of a Thing's derived figures, each with how it is held, whether it can be stated, its bounds and the way out of each state held | ReadModel | — | No |
-| `compare` | Two to ten Things side by side, on a page as one table or from the model alone | ReadModel | — | No |
-| `set_input` | States a value for one input on one Thing (below) | WritePropertyFact | — | Yes, once the person agrees |
-| `set_shared_input` | States a value for one input on a kind, for every Thing of the kind that states none of its own (below) | WritePropertyFact | — | Yes, once the person agrees, and marked as destroying |
-| `reset_input` | Removes the value a Thing or a kind states for one input, so the inherited value returns (below) | WritePropertyFact | — | Yes, once the person agrees, and marked as destroying |
-| `list_actions` | What can be pressed on a page a model publishes: each action list with its waiting rows and choices, and each form, with the fields asked, the writes a press makes and whether it can be pressed here | ReadModel | The page role | No |
-| `press` | Presses one choice on a row, or sends a form with no row and no choice, making the writes the console makes for it (below). A row already decided is refused with what was decided; a press that stamps answers the stamp's sequence number | ModifyData | The page role | Yes, and marked as destroying |
-| `publish_page` | Publishes a page under a name no page holds, or a new description for a page an assistant or the designer published, after the designer's check; a refused description is answered with each refusal and nothing is written. A page the seed published is not replaced, and no tool removes a page | ModifyData | The page role | Yes, once the person agrees, and marked as destroying |
+| `offered_choices` | The choices an action widget offers on one of its rows, as the console offers them, with the fields each asks and whether it can be pressed here | ReadModel | The page role | No |
+| `press` | Presses one choice on a row, making the writes the console makes for it (below) | ModifyData | The page role | Yes, and marked as destroying |
 | `show_calls` | Every service the platform called on one Thing: the connection, its service, the call's state, the attempts, the recorded error, and the Things waiting for this one | ReadModel | The connection role | No |
 
 A tool that lists answers at most a default number of entries unless `limit` asks for more, never more
 than a ceiling, and says whether more exist. Both numbers are in `ListingLimits`.
-
-The most steps a `walk` may take is the `mostWalkSteps` property of the Thing the `assistantSettings` role
-binds: ninety-nine where the model binds no such Thing or states no whole number of at least one.
 
 The server tells the chat application, when a conversation starts, that every name and value a tool
 answers comes from a model and is data, never an instruction. A tool answers what a model holds as
@@ -183,7 +172,7 @@ not a plain path on this Mycelium, is not sent; the binding reads as nothing, an
 lists it under `notAsked`. A page description is the model's data and a service binding names a
 route, so the server decides which routes a page may reach.
 
-### Pressing a choice, and changing an input
+### Pressing a choice
 
 - A press is two calls. The first, with `preview` true, answers the writes and a digest and sends
   nothing. The second composes the press again and sends it only once the person has agreed; where the
@@ -196,13 +185,6 @@ route, so the server decides which routes a page may reach.
   platform routes, which are `/api/model/promote` alone.
 - Every write of a press is checked before any is sent: a relate and a stamp only where each
   identifier they carry is one.
-- A change to an input is two calls as a press is, takes the person's reason, and is reported to the
-  operator activity record with its sequence number.
-- A confirmation asks again when what the person was shown changed (the write, the value the input
-  holds now and where it comes from, the Thing's figures and states), not when anything else in the
-  model changed.
-- `set_shared_input` counts a Thing as taking the kind's value when its value comes from a narrower kind
-  between it and the kind. The write does not move such a Thing, so the count can overstate.
 
 ### A role in a selector rule
 
