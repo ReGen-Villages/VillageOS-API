@@ -116,7 +116,7 @@ try
             sp.GetRequiredService<ILogger<IntakeMyceliumClient>>(),
             myceliumUrl,
             launchToken,
-            TimeSpan.FromSeconds(20),
+            launchSettings.Service.WaitForAPassedOnRequest,
             apiKey));
 
     builder.Services.AddSingleton<HeldDeclarations>();

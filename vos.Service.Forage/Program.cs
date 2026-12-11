@@ -56,7 +56,7 @@ try
             myceliumUrl,
             launchToken,
             OutsideCalls.FetcherSubdomain,
-            ForageLaunchSettings.SourceTimeout,
+            launchSettings.Service.WaitForAPassedOnRequest,
             apiKey));
     builder.Services.AddSingleton(sp =>
         new MyceliumRelationshipClient(
@@ -85,9 +85,6 @@ try
         launchSettings.Service.PassedOnRequestLimit, sp.GetRequiredService<TimeProvider>()));
 
     var app = builder.Build();
-
-    launchSettings.WarnWhenTheSourceTimeoutIsNotLongerThanThePlatformsLimit(
-        app.Services.GetRequiredService<ILogger<ForageLaunchSettings>>());
 
     if (authEnabled)
     {
