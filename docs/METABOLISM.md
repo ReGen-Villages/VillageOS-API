@@ -26,7 +26,7 @@ This means there are two running processes (on ports 7102 and 7103), but built f
 
 ### Daemon mode, not request-response
 
-The handler doesn't do one thing and exit. It stays alive, running simulation loops for every relationship registered with it. This avoids process startup overhead (dotnet cold start is expensive) and lets it maintain in-memory state about all active simulations.
+The handler doesn't do one thing and exit. It stays alive, running simulation loops for every relationship registered with it. This avoids the cost of starting a .NET process for each call, which is slow, and lets it maintain in-memory state about all active simulations.
 
 ### Live updates over the change stream
 
@@ -34,7 +34,7 @@ When someone changes a relationship property in the console (say, increasing `fr
 
 ### Staggered ticks
 
-When a seed loads with 20 `consumes` relationships, all 20 get registered within milliseconds. If they all fired their first tick simultaneously, Mycelium would get hammered with 20 concurrent API calls. The handler staggers initial ticks: each simulation waits `(registration_order * 200ms) + random_jitter` before its first tick. After that, each runs on its own independent timer.
+When a seed loads with 20 `consumes` relationships, all 20 get registered within milliseconds. If they all fired their first tick simultaneously, Mycelium would receive 20 API calls at once. The handler staggers initial ticks: each simulation waits `(registration_order * 200ms) + random_jitter` before its first tick. After that, each runs on its own independent timer.
 
 ## How It Works
 
