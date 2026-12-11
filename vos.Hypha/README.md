@@ -1,37 +1,131 @@
 # Hypha
 
-A server that lets an assistant in a chat application read and change a model. It speaks the Model
-Context Protocol (MCP), the protocol a chat application uses to list and call tools on a server. Its
-project is `vos.Hypha`.
+Hypha lets an assistant in a chat application read a model and, where it is allowed, change it. The
+assistant does this by calling tools: each tool is one thing Hypha can do, such as finding Things or
+reading a page. The rules a chat application and Hypha follow to list and call those tools are the
+Model Context Protocol, a published standard for connecting assistants to other programs; the code
+calls it MCP. The project is `vos.Hypha`.
 
-The server holds no rights of its own. It is given an API key, and the Mycelium decides what that key may
-read and write.
+Hypha holds no rights of its own. Everything it reads or writes, it asks the Mycelium for, and the
+Mycelium decides what is allowed.
 
 ## Running it
 
-A chat application starts the server on a person's own machine and talks to it over standard input and
-output.
+There are two ways to run Hypha.
 
-| Setting | Where it comes from |
+| | On one person's machine | On a server, for many people |
+| --- | --- | --- |
+| Who starts Hypha | The chat application, each time it starts | You, once, as a long-running program |
+| How the two talk | Through Hypha's standard input and output | Over the internet, at an HTTPS address ending `/mcp` |
+| Whose rights Hypha acts with | Those of one API key, issued for that assistant | Those of the person signed in, each person separately |
+| How a person connects | Someone edits the chat application's list of servers | The person adds Hypha's address and signs in |
+
+### On one person's machine
+
+The chat application starts Hypha and talks to it directly. Hypha acts with one API key.
+
+**Settings**
+
+| Setting | Where it comes from | If it is not set |
+| --- | --- | --- |
+| The Mycelium's address | `--mycelium-url=<address>`, or the `VOS_MYCELIUM_URL` environment variable. The argument wins when both are set | `https://localhost:7243` |
+| The API key | The file the `VOS_API_KEY_FILE` environment variable names, holding the key and nothing else. The key itself is never an argument or an environment variable, because other programs on the machine can read those | Hypha starts with no key, and the Mycelium refuses its requests |
+
+**Steps**
+
+1. Issue a key for this assistant. In the console, open the **API keys** page and issue a key with
+   the role **editor**, or **viewer** if the assistant must only read. Copy the key: it is shown once.
+   Never use an administrator's key. The Mycelium records every change under the key's account, so a
+   key of the assistant's own is what shows that the assistant made a change.
+2. Save the key in a file that only you can read:
+
+   ```bash
+   mkdir -p ~/.config/villageos
+   printf '%s' '<the key>' > ~/.config/villageos/hypha-key
+   chmod 600 ~/.config/villageos/hypha-key
+   ```
+
+3. Build Hypha once, from the repository's top folder: `dotnet build vos.Hypha`.
+4. Add Hypha to the chat application's list of servers. The entry looks like this, with full paths
+   for your machine:
+
+   ```json
+   {
+     "command": "dotnet",
+     "args": ["run", "--no-build", "--project", "/full/path/to/vos.Hypha", "--", "--mycelium-url=https://localhost:7243"],
+     "env": { "VOS_API_KEY_FILE": "/Users/you/.config/villageos/hypha-key" }
+   }
+   ```
+
+5. Restart the chat application. It starts Hypha and lists Hypha's tools.
+
+With a viewer's key, no tool that changes anything is listed. Hypha writes its log to standard error,
+because standard output carries the conversation with the chat application.
+
+### On a server, for many people
+
+Hypha runs as one long-running program. Each person connects their own chat application to it and
+signs in with their own account, so Hypha acts with that person's rights and no one else's. The
+Mycelium does the signing in: it shows the person a page asking whether to allow the application,
+and gives the application a pass that works only through Hypha. Hypha swaps each person's pass with
+the Mycelium for a short-lived one for the model being asked, using an **exchange key**: a key that
+can do nothing but this swap.
+
+**Settings for Hypha**
+
+| Setting | Where it comes from | If it is not set |
+| --- | --- | --- |
+| Run for many people | `--transport=http` on the command line | Hypha runs the first way, on one person's machine |
+| Hypha's public address | `--hypha-url=<address>`, or the `VOS_HYPHA_URL` environment variable: the HTTPS address people give their chat application, ending `/mcp`, such as `https://example.org/mcp` | Hypha refuses to start, naming both |
+| Where Hypha listens on its own machine | `--urls=<address>`, such as `--urls=http://localhost:7320`, or the `ASPNETCORE_URLS` environment variable | `http://localhost:5000` |
+| The Mycelium's address | `--mycelium-url=<address>`, or `VOS_MYCELIUM_URL` | `https://localhost:7243` |
+| The exchange key | The file `VOS_API_KEY_FILE` names | Hypha cannot swap anyone's pass, so every tool call fails |
+| How many people's connections Hypha keeps ready at once | `VOS_HYPHA_HELD_CALLERS`, a whole number above zero | 1,000. A connection let go only costs one more swap on its next call |
+
+Hypha itself answers plain HTTP on its own machine. Put it behind a web server or tunnel that gives
+it the public HTTPS address, and send that address's `/mcp` and
+`/.well-known/oauth-protected-resource/mcp` to Hypha. A chat application reads the second address to
+learn where people sign in.
+
+**Settings for the Mycelium**
+
+| Setting | Value |
 | --- | --- |
-| The Mycelium's address | `--mycelium-url=<address>`, or the `VOS_MYCELIUM_URL` environment variable |
-| The API key | The `VOS_API_KEY` environment variable only. An argument list can be read by other programs on the machine, so the key is never an argument |
+| `OAuth:HyphaAddress` (environment variable `OAuth__HyphaAddress`) | Hypha's public address, exactly as given to `--hypha-url`. Unset, every sign-in for a chat application is refused |
+| `Jwt:Issuer` (environment variable `Jwt__Issuer`) | The Mycelium's own HTTPS address, such as `https://example.org`. Hypha reads the Mycelium's sign-in details from `<Mycelium address>/.well-known/oauth-authorization-server`, which answers only when this is an HTTPS address |
 
-An entry in a chat application's server list looks like this:
+Restart the Mycelium after changing either.
 
-```json
-{
-  "command": "dotnet",
-  "args": ["run", "--project", "vos.Hypha", "--", "--mycelium-url=https://localhost:7243"],
-  "env": { "VOS_API_KEY": "<the key issued for this assistant>" }
-}
-```
+**Steps**
 
-**Issue a key for each assistant, and never an administrator's key.** The Mycelium records every change under
-the key's account, so a key of its own is what says an assistant made a change. A viewer's key makes the
-server read-only: no tool that writes is listed.
+1. Set the Mycelium's two settings above and restart it.
+2. Issue the exchange key. In the console, open the **API keys** page and issue a key with the role
+   **exchange**. Copy it: it is shown once. Save it in a file only the account that runs Hypha can
+   read, as in the first way.
+3. Build Hypha: `dotnet build vos.Hypha --configuration Release`.
+4. Start it:
 
-Log lines go to standard error, because standard output carries the protocol.
+   ```bash
+   export VOS_API_KEY_FILE=/path/to/the/exchange-key
+   dotnet vos.Hypha/bin/Release/net10.0/vos.Hypha.dll --transport=http \
+     --hypha-url=https://example.org/mcp --urls=http://localhost:7320 \
+     --mycelium-url=https://localhost:7243
+   ```
+
+5. Check that it answers: `curl http://localhost:7320/.well-known/oauth-protected-resource/mcp`
+   answers a short description naming Hypha's address and the Mycelium's.
+6. Register each chat application. An administrator opens the **Chat applications** page in the
+   console, gives the application's name and the addresses it asks people to be sent back to, one a
+   line, and presses **Register**. The reply shows the application's identifier and secret once; put
+   both into the chat application's settings. A return address is HTTPS, or HTTP to `127.0.0.1`.
+7. Each person adds Hypha's public address to their chat application. The application opens the
+   console's page **An application asks to connect**: they sign in if they have not, then choose
+   **Read only** or **Read and change**, and press **Allow** or **Refuse**. Only an administrator or
+   an editor is offered **Read and change**.
+
+A person sees their connections on the console's **Connected applications** page, linked beside
+**Log out**, and ends one there with **End**. On a read-only connection, a tool that changes anything
+is refused.
 
 ## Tools
 
