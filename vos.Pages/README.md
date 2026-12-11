@@ -32,7 +32,7 @@ data, not sentences.
 The library speaks no HTTP. It asks every read of `IPageReads`, which the caller fills:
 
 - `SelectAsync` takes a selector and answers the Things it reaches and the relationships between them. On Mycelium that is `POST /api/snapshots`.
-- `GetAsync` takes a path on Mycelium, and `PostAsync` a path and a JSON body. The reader names each path. A page description is the model's data and a service binding names a route, so the caller sends only these five and refuses every other path: `GET /api/states/{state}/things` with a query, `GET /api/things/{identifier}/ranges`, `POST /api/temporal/aggregate`, `POST /api/temporal/reduce` and `POST /api/endpoints/{name}`.
+- `GetAsync` takes a path on Mycelium, and `PostAsync` a path and a JSON body. The reader names each path. A page description is the model's data and a service binding names a route, so the caller sends only these and refuses every other path: `GET /api/states/{state}/things` with a query, `GET /api/things/{identifier}/ranges`, `POST /api/temporal/aggregate`, `POST /api/temporal/reduce` and `POST /api/endpoints/{name}`.
 
 A press is sent through `IPageWrites`. `PressAsync` posts to the route the choice or widget names, `RelateAsync` relates the row to a drawn Thing, `StampAsync` sets the stamped time, and `RecordAction` is told of each post. Its route and identifiers come out of the page description, so the caller decides whether to send each write.
 
