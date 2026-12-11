@@ -1147,7 +1147,7 @@ flowchart TB
 
 ### What guards the route
 
-`POST /submissions` demands no credential of anybody. Four guards stand in place of one, each answering a
+`POST /submissions` demands no credential of anybody. These guards stand in place of one, each answering a
 different way the route can be abused, and each owned by this service rather than by a platform rule.
 
 | Guard | What it does | What it does not do |
@@ -1214,9 +1214,9 @@ ticket is only good at the instance that issued it — one service, one hostname
 [`deploy/`](../deploy/README.md).
 
 **On "subdomain".** The routing label on an endpoint connection is called a subdomain, but it is a
-path segment, not DNS — nothing in the broker reads the request's host name. If you want
-`intake.example.org`, that split belongs in the reverse proxy. Do not teach the broker host-header
-routing; it knows nothing about deployment topology, and that is deliberate. The proxy
+part of the path, not of the host name — nothing in the broker reads the request's host name. If you want
+`intake.example.org`, that split belongs in the reverse proxy. Do not make the broker route by host
+name; it knows nothing about how it is deployed, and that is deliberate. The proxy
 configuration that makes the split — both hostnames, where HTTPS ends, and the form's cross-origin
 allowance — lives in [`deploy/`](../deploy/README.md).
 
@@ -1314,7 +1314,7 @@ sequenceDiagram
 already cleared are answered in one wording.** Told apart, answering would say whether a reference exists
 to whoever tried one.
 
-**Three things decide what may travel, and all three are the model's.** Which page a submitter may read
+**The model decides what may travel.** Which page a submitter may read
 is the Thing bound to the page role the request names in `page`, `SubmitterLiteDataPage` or
 `SubmitterProDataPage`; any other role is refused with `400` `pageNotOffered` before the model is
 read. The findings reduction and the shared-document routes read the contact's address alone and
