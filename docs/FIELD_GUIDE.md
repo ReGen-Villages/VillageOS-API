@@ -369,7 +369,7 @@ Predicates come in two flavours:
 | Flavour | What it does | Examples |
 | --- | --- | --- |
 | **Structural** | Describes how things are arranged. The platform reads it, pages draw it, ranges can follow it, and nothing else happens | `contains`, `has`, `feeds`, `powers`, `isIn` |
-| **Handled** | Names a connection along `notifies`, the predicate the `notifiedConnection` role binds. Creating a relationship through it calls that connection's service with the subject and the target | `consumes`, `produces`, `runs` |
+| **Handled** | Names a connection along `notifies`, the predicate the `NotifiedConnection` role binds. Creating a relationship through it calls that connection's service with the subject and the target | `consumes`, `produces`, `runs` |
 
 Two predicates have behaviour built into the server: `is`, whose behaviour is inheritance, and
 `binds`, along which a role Thing reaches the one Thing playing that role. Every other behaviour is a
@@ -451,7 +451,7 @@ Every value is written with its type beside it. A relationship names its three T
 identifier. A kind is declared with `"IsArchetype": true`, and its derived values are declared
 under `DerivedProperties` (chapter 25 shows one). Every seed carries the `is` predicate and binds a
 display settings Thing through which the model says how it should be displayed: the Thing the
-`displaySettings` role binds, whatever it is called. The console finds it through that binding.
+`DisplaySettings` role binds, whatever it is called. The console finds it through that binding.
 
 A **template** is a seed the server creates new models from — one per project, for instance —
 rather than loading as a model of its own. A **fragment** is a partial model applied to a live one:
@@ -764,7 +764,7 @@ service by hand; what started a run is a fact in the model afterwards.
 
 A service that needs to be told once, about one particular Thing reaching one particular state,
 writes a **watch**: a Thing of its own that relates to the subject along the predicate the
-`awaitedThing` role binds and to the range along the one the `stateWatch` role binds. When the subject
+`AwaitedThing` role binds and to the range along the one the `StateWatch` role binds. When the subject
 enters the range, the platform calls once the connection the watching Thing or its archetype names
 along `notifies`, with the watching Thing as the call's `targetId`. The record stays until the wait
 ends — either relationship retracted, or the watching Thing deleted — and goes with it.
@@ -854,9 +854,9 @@ value in the batch is readable and every derived value has been recomputed.
 ### 33. Three ways a service is started
 ![How the model says which program a relationship starts](assets/field-guide-connection.svg)
 
-A **connection** is a Thing that routes to a service. It `is` the kind the `connection` role binds,
+A **connection** is a Thing that routes to a service. It `is` the kind the `Connection` role binds,
 `has` a service Thing, and reaches its **trigger** through a relationship. The service Thing `is` a
-shared **prototype** — one program with its shared settings — which `is` the kind the `service` role
+shared **prototype** — one program with its shared settings — which `is` the kind the `Service` role
 binds. Each concrete service overrides only what differs: its port, its arguments, whether it
 starts automatically.
 
@@ -1005,7 +1005,7 @@ registration serves every site. The reply is reshaped by the registration's rule
 small expression language for reshaping structured data) into readings: which property, what value,
 observed when. Each reading is written as an Observation onto the subject, and the registration is
 related to that Thing through `observed`, so every fetched value leads back to what produced it. A
-history source, an endpoint under the kind the `historySource` role binds, is the exception: its
+history source, an endpoint under the kind the `HistorySource` role binds, is the exception: its
 readings that carry a time go to bulk history without recomputing anything, until the subject's history
 is judged (the discovery drawing's *Judge history* box), which moves its current values to the newest
 readings and works out again the derived values that read them.
@@ -2666,7 +2666,7 @@ store current. The graph mapper turns the store into the renderer's graph:
   re-indexes the whole graph on every single removal; hiding most of a large model one node at a
   time would lock the page for long enough to look like a crash.
 
-The display settings live on the Thing the `displaySettings` role binds, which every seed binds: the layout strengths,
+The display settings live on the Thing the `DisplaySettings` role binds, which every seed binds: the layout strengths,
 the predicate colours (a map from predicate name to colour), the classifying property, the flash
 effects on a live change, the decimal precisions, and which properties a load sends.
 
@@ -2793,9 +2793,9 @@ still reads the connection's resolved properties once for the types it writes va
 A change is the console's ordinary property write (`PUT /api/things/{id}/properties`) on the
 connection, and removing a value is the property delete (`DELETE /api/things/{id}/properties/{name}`);
 neither touches the store, and the change arrives on the stream. The choices are the members of the
-archetype the `callCompletion` role binds, each shown in its `wording` for the page language, or by
+archetype the `CallCompletion` role binds, each shown in its `wording` for the page language, or by
 its name. Choosing one applies one fragment that retracts the connection's own relationship along the
-predicate the `completesWhen` role binds and writes the new one; the platform applies a fragment whole
+predicate the `CompletesWhen` role binds and writes the new one; the platform applies a fragment whole
 and refuses a second `completesWhen` on a Thing, so the old one is never kept beside the new. The
 read-only rule is the one the dashboard uses: an editor or an administrator may change data.
 
@@ -2907,7 +2907,7 @@ Almost every command has an equivalent on the graph page; where one has none, th
 | `serialize`, `deserialize`, `clear model` | None; the command line and the request interface |
 
 ### 89. Authoring a page: the description and its navigation
-A page is a Thing of the kind the `page` role binds, which the platform's templates name
+A page is a Thing of the kind the `Page` role binds, which the platform's templates name
 `Dashboard`, whose `specification` property holds a description in JSON: a title, an
 optional subtitle and icon, an optional compare block, sections of widgets, an optional detail
 block, and optional translations. The navigation lists the members of that kind and nothing of a
@@ -3168,7 +3168,7 @@ from the derived definition, which declares what it rises and falls with. The co
 two and parses nothing. Inputs with definitions of their own are expanded to the leaves a person
 could actually change; an input whose direction the definition does not settle is dropped with its
 subtree, because under a shortfall a wrong direction is worse than none. Each input is named by the
-words the model declares for it — a Thing of the archetype the `propertyName` role binds, reached
+words the model declares for it — a Thing of the archetype the `PropertyName` role binds, reached
 through `namesPropertyOf` from the archetype holding the property — in the reader's language, else
 English, else the property's own name; a declared name is shown without the archetype beside it.
 
@@ -3203,8 +3203,8 @@ longer Failed or Blocked, the window says so and nothing is sent. The retry post
 and reads that window's call records again at once rather than waiting for the next model change. A
 `409` or `403` is said in plain words under the call; any other refusal shows the platform's `error`
 sentence. The connections, services, the call-record predicate and the `notifies` predicate are the
-Things the `connection`, `service`, `callRecord` and `notifiedConnection` roles bind. The window also
-reads the Things waiting for this one, along the predicate the `awaitedThing` role binds, with what
+Things the `Connection`, `Service`, `CallRecord` and `NotifiedConnection` roles bind. The window also
+reads the Things waiting for this one, along the predicate the `AwaitedThing` role binds, with what
 they are, because a waiting Thing or its archetype names the connection it is answered through. A page's
 subscription carries none of them, so the window reads them once when it opens on a Thing, in one
 request, and keeps reading the Thing's relationships from the page. Only the subject of a
@@ -3278,7 +3278,7 @@ category, a hazard, a predicate offered to travel with the site — states its w
 is submitted by its identifier, the `id` the form's options serve beside its name.
 
 ### 94. Tiles, and what a page is sent
-A section may name a **theme** the model declares — a Thing under the archetype the `theme` role binds,
+A section may name a **theme** the model declares — a Thing under the archetype the `Theme` role binds,
 carrying `colour`, `icon`, `order` and `wording` — and a page that draws themes then draws the section
 as a card in the theme's colour, named by the section's own title where the page gives one, then by the theme's words in the
 page language, then by the theme's name. A click opens every widget of the section, its kpi widgets
@@ -3342,7 +3342,7 @@ reach nothing.
 The console ships the map; the model supplies what it draws. No provider address, tile-server name
 or attribution text appears in the console, so changing a deployment's imagery is a model edit.
 
-A model declares an archetype that the `basemapSource` role binds, and Things of that archetype; the
+A model declares an archetype that the `BasemapSource` role binds, and Things of that archetype; the
 role binding and the property names are the whole contract, and the archetype may carry any name.
 
 | Property | Required | Meaning |
