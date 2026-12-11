@@ -22,6 +22,14 @@ public sealed class RequestBudgetHandleTests : IDisposable
     }
     """;
 
+    private const string ElevationEndpointTimingOutAfterThirtySeconds = """
+    {
+      "Endpoint.url":        {"Value":"https://elevation.test/v1/srtm30m?locations=1,2"},
+      "Endpoint.httpMethod": {"Value":"GET"},
+      "Endpoint.timeout":    {"Value":30}
+    }
+    """;
+
     private const string CachedElevationEndpoint = """
     {
       "Endpoint.url":        {"Value":"https://elevation.test/v1/srtm30m?locations=1,2"},
@@ -136,7 +144,7 @@ public sealed class RequestBudgetHandleTests : IDisposable
     [Fact]
     public async Task With_no_deadline_a_call_waits_for_a_slot_inside_the_endpoints_timeout()
     {
-        var handled = await HandleAsync(calls: 2, [OneIn("20")], limitSeconds: null);
+        var handled = await HandleAsync(calls: 2, [OneIn("20")], ElevationEndpointTimingOutAfterThirtySeconds, limitSeconds: null);
 
         handled.Answers.Select(answer => answer.Status).Should().Equal(HttpStatusCode.OK, HttpStatusCode.OK);
         handled.Waits.Should().Equal(TimeSpan.FromSeconds(20.8));
@@ -145,7 +153,7 @@ public sealed class RequestBudgetHandleTests : IDisposable
     [Fact]
     public async Task With_no_deadline_a_call_whose_slot_falls_past_the_endpoints_timeout_is_answered_429()
     {
-        var handled = await HandleAsync(calls: 2, [OneIn("40")], limitSeconds: null);
+        var handled = await HandleAsync(calls: 2, [OneIn("40")], ElevationEndpointTimingOutAfterThirtySeconds, limitSeconds: null);
 
         handled.Answers[1].Status.Should().Be(HttpStatusCode.TooManyRequests);
         handled.Answers[1].RetryAfter.Should().Be("41");

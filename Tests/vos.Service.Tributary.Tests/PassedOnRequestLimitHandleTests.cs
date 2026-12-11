@@ -31,6 +31,15 @@ public class PassedOnRequestLimitHandleTests
         }
         """;
 
+    private const string ReshapedPropertiesTimingOutAfterOneSecond = """
+        {
+          "Endpoint.url":               {"Value":"https://api.test/point"},
+          "Endpoint.httpMethod":        {"Value":"GET"},
+          "Endpoint.responseTransform": {"Value":"{\"properties\": {\"flowRegime\": regime}}"},
+          "Endpoint.timeout":           {"Value":1}
+        }
+        """;
+
     [Fact]
     public async Task Handle_WhenTheBrokerHasNotAcceptedTheReadingsByTheDeadline_AnswersSoBeforeMyceliumGivesUp()
     {
@@ -293,7 +302,7 @@ public class PassedOnRequestLimitHandleTests
     {
         var thingId = Guid.NewGuid();
         var subjectId = Guid.NewGuid();
-        const string props = ReshapedProperties;
+        const string props = ReshapedPropertiesTimingOutAfterOneSecond;
         var deadline = TimeSpan.FromSeconds(deadlineSeconds);
 
         await using var host = await StalledHost.StartAsync(
