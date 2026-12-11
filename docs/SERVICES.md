@@ -812,7 +812,7 @@ Both live in `vos.Service.Shared` and are covered once, thoroughly, in
 | Shared test file | What it pins |
 |---|---|
 | `Configuration/ServiceLaunchSettingsTests.cs` | Required settings, port bounds, every optional flag, configuration and environment fallback, a flag beating configuration, exact flag matching |
-| `EndpointServiceMyceliumClientTests.cs` | Registration under each service's name, the endpoints Mycelium is given, a refusal returning false, holding no credential returning false without asking, a supplied token short-circuiting the token call |
+| `EndpointServiceMyceliumClientTests.cs` | Registration under each service's name, the endpoints Mycelium is given, a refusal returning false, holding no credential returning false without asking, a supplied token used without asking for one |
 | `MyceliumRoutesTests.cs` | The routes every service builds its requests from, and that a property name which would otherwise change the path is escaped into one segment |
 | `Hosting/ServiceHostTests.cs` | Health and statistics, shutdown answering before it stops, registration on startup, a starting broker asked again until it takes the registration, asking stopping when the service stops, no withdrawal asked of the broker on shutdown, a failing broker not stopping the service serving |
 | `DagNode/HandleRequestRouterTests.cs` | Which shape a `/handle` body is, what an unusable one is answered with, and that text which is not JSON is answered rather than raising |
@@ -871,7 +871,7 @@ and cover the shape of what you write in **10.2.1** as well.
 
 `Tests/vos.BrokerContract.Tests` runs a service's own client against a **real
 Mycelium started inside the test process** — real routes, real inheritance, real
-write semantics, over no network. Nothing about a service has to change to be
+writes, over no network. Nothing about a service has to change to be
 tested this way: it reaches the broker over an `IHttpClientFactory` and a URL, and
 the fixture supplies both.
 
@@ -981,8 +981,8 @@ standard ones, and only add a broker client if it makes broker calls of its own.
 
 ## 12. Pointers
 
-Mycelium repo (`ReGenVillages/VillageOS`) owns the REST surface, SSE change
-streams, seed-loading, and JWT minting. Quick map for what calls what:
+Mycelium repo (`ReGenVillages/VillageOS`) holds the HTTP routes, the SSE change
+streams, seed loading and the issuing of tokens. Where each call goes:
 
 | Area | Endpoint (on Mycelium) | Method |
 |---|---|---|
@@ -991,7 +991,7 @@ streams, seed-loading, and JWT minting. Quick map for what calls what:
 | Session restore | `/api/auth/restore-session` | GET (HttpOnly cookie) |
 | Stream token (for `?access_token=` on an SSE address) | `/api/auth/stream-token` | POST |
 | Things | `/api/things` | GET, POST, DELETE |
-| Properties | `/api/things/{id}/properties`, `…/properties/{name}` | GET, PUT, DELETE |
+| Properties | `/api/things/{id}/properties`, `…/properties/{name}` | GET, POST, PUT, DELETE |
 | Relationships | `/api/relationships` | GET, POST, DELETE |
 | Mycelium registry | `/api/mycelium/register`, `/api/mycelium/services/{id}` | POST, DELETE |
 | A one-off read by selector | `/api/snapshots` | POST |
@@ -999,20 +999,21 @@ streams, seed-loading, and JWT minting. Quick map for what calls what:
 | System events (SSE) | `/api/events/stream` | GET (SSE) |
 
 Full reference: the **Field Guide** on the VillageOS repository's wiki
-(`ReGenVillages/VillageOS` → wiki → Field Guide), chapter *The API, route by route*. Swagger UI is available at
+(`ReGenVillages/VillageOS` → wiki → Field Guide), chapter *The API, route by route*. The route listing (Swagger) is at
 `/swagger` when Mycelium is running (default
-`https://localhost:7243/swagger`).
+`https://localhost:7243/swagger`). Outside development only a signed-in administrator
+can open it, and it sends no requests from the page.
 
 ### Giving a service an API key
 
-Microservices authenticate with a pre-minted JWT supplied through the `Token`
-setting (Mycelium mints it and sets it on the daemon's environment when it
-launches the daemon, and the service swaps it before it expires, §4). A service
+Microservices sign in with a token issued in advance and supplied through the `Token`
+setting (Mycelium issues it and sets it on the service's environment when it
+launches the service, and the service swaps it before it expires, §4). A service
 Mycelium does not launch — the public intake service most of all — holds an
 **API key** instead, supplied through the `ApiKey` setting (configuration or
 environment, never the command line). `ServiceCredential` exchanges it at
 `POST /oauth/token` with `grant_type=client_credentials` and the key in the `Authorization: Basic`
-header (its first 17 characters as the client identifier, the whole key as the secret), holds the minted token, and
+header (its first 17 characters as the client identifier, the whole key as the secret), holds the token it is given, and
 exchanges again shortly before it expires — never per call. A service holds one
 of the two: given both `ApiKey` and `Token`, it refuses to start. A failed
 exchange answers nothing rather than falling back to a broader credential.
@@ -1020,7 +1021,7 @@ exchange answers nothing rather than falling back to a broader credential.
 Every service presents what `ServiceCredential` answers, whether it calls
 through the shared client or builds the request itself, so a service written
 either way honours `ApiKey`. Xylem, which reaches the broker directly to clear
-a model and to launch the ingest tool, asks the same thing.
+a model and to launch the building-model import tool, asks the same thing.
 
 Create a key like this:
 
@@ -1063,7 +1064,7 @@ or the API keys page) or another name. A revoked or expired key frees its name.
 Mycelium is not running or not accessible. The service keeps asking, so starting
 Mycelium is enough; the service need not be restarted. Start it
 (`cd ../VillageOS/vos.Mycelium && dotnet run`), verify with
-`curl https://localhost:7243/api/mycelium/startup-status` (the one route that
+`curl https://localhost:7243/api/mycelium/startup-status` (a route that
 needs no credential), and check `--myceliumUrl` matches Mycelium's actual URL.
 
 ### Service shows as "Unreachable" in `/api/mycelium/services`
@@ -1073,7 +1074,7 @@ The `/health` endpoint is not responding. Test directly:
 (`lsof -i :<port>` on macOS and Linux, `netstat -an | findstr :<port>` on Windows) and that the handler returns
 `{ "status": "Healthy" }` with `200`.
 
-### Service was auto-deregistered
+### Service's registration was removed
 
 Three consecutive `/health` failures (45 s window) on a service that registered
 itself. Fix the health issue, then restart — the service registers again with a
@@ -1087,20 +1088,20 @@ in PowerShell — then restart. Or pass `--port=<other>`.
 
 ### Schema validation rejecting valid-looking payloads
 
-Schemas use `additionalProperties: false` strictly. Check that DTO field
-casing matches the schema, that no extra fields are present, and that
+Schemas use `additionalProperties: false` strictly. Check that the request type's
+field names use the schema's casing, that no extra fields are present, and that
 nullable fields are typed correctly (`{ "type": ["string","null"] }` vs
 plain `"string"`).
 
 ## 14. Endpoint services
 
-In addition to relationship-service daemons (invoked when relationships are
+In addition to relationship services (called when relationships are
 created), Mycelium supports **endpoint services** — custom HTTP
 microservices that expose their own API endpoints through
 `POST /api/endpoints/{subdomain}`. They are found at seed load as connections
-whose trigger is `http`, each carrying the `Subdomain` it is reached at, share
-the same managed daemon lifecycle as relationship services, and act as
-pass-through proxies — Mycelium forwards request bodies as-is to the service's
+whose trigger is `http`, each carrying the `Subdomain` it is reached at, are
+launched and supervised as relationship services are, and pass requests
+through — Mycelium forwards request bodies as-is to the service's
 `/handle` endpoint. Mycelium also exposes per-subdomain request figures (count,
 average response time, errors), and a connection may carry
 `AcceptsAnonymousCallers` to admit a caller with no credential, or `acceptsCallerKeys` to admit a
@@ -1113,20 +1114,20 @@ VillageOS repository's wiki.
 
 ### 14.1 Tributary token-exchange authentication and offset paging
 
-Tributary is an endpoint service that stays source-agnostic: it has two
-**generic** capabilities — a token-exchange authentication provider and an offset
-paginator — both driven entirely by the endpoint templates' settings. There is no
+Tributary is an endpoint service that works with any source: it has
+**general** capabilities — signing in to a source by exchanging a token, and
+reading a source page by page by offset — both driven entirely by the endpoint templates' settings. There is no
 ArcGIS vocabulary in the code; ESRI is one configuration among others. No special
-program, and no Delta change — the endpoint-template catalog already resolves
-multi-level hierarchies.
+program, and no Delta change — the endpoint-template catalog already reads
+templates several levels deep.
 
 At the contract level: a template reaches the **kinds** it uses, through
 `authenticatesBy`, `pagesBy` and `readsBodyAs`. A kind is a Thing in the seed,
 not a word on the endpoint, and it declares the keys it requires — so an
 endpoint that cannot satisfy its kind is refused before anything is called,
-naming what is missing. `TokenExchangeAuthentication` mints or reuses a credential;
-`OffsetPaging` walks an offset-paginated source and aggregates every page before
-transforming; `BinaryResponse` reads the body as bytes.
+naming what is missing. `TokenExchangeAuthentication` gets a credential or reuses one;
+`OffsetPaging` reads a source page by page and gathers every page before
+reshaping the answer; `BinaryResponse` reads the body as bytes.
 
 Reaching no kind for a role is a valid answer meaning the plain behaviour — no
 credential, no paging, a text body — and is what the root `Endpoint` template
@@ -1137,12 +1138,11 @@ Adding an endpoint that uses a kind the platform already implements is a seed
 change with no release. Naming a kind nothing implements is refused saying both
 what the model asked for and what this service can do.
 
-The canonical `EsriEndpoint` template JSON, the token-exchange/caching
-mechanics, and the offset-paging mechanics live in
-[`TRIBUTARY.md`](TRIBUTARY.md) — the doc for the service that implements them.
-The endpoint-template graph, the property field taxonomy, and the
-fetch-and-shape (no derived calculation) boundary versus Metabolism are also
-covered there.
+The `EsriEndpoint` template, how a token is exchanged and kept, and how
+offset paging works are in [`TRIBUTARY.md`](TRIBUTARY.md), the document for
+the service that does them. So are the endpoint templates and how they relate,
+the kinds of property a template holds, and why Tributary fetches and reshapes
+but works out no figures, which Metabolism does.
 
 ## 15. Writing data back — Facts, Observations, Sediment
 
