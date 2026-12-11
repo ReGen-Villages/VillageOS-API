@@ -720,12 +720,12 @@ A `state` connection's service is called for every Thing of an archetype enterin
 A service whose work is finished later by somebody else — a step that waits on one particular Thing
 reaching one particular state — needs to be told once, about that Thing, without following every
 state change in the model. It writes two relationships on a Thing of its own, in one fragment: the
-Thing **awaits** the subject along the predicate the `awaitedThing` role binds, and **watches** the
-range Thing along the predicate the `stateWatch` role binds. No route places a wait; any Thing holding
+Thing **awaits** the subject along the predicate the `AwaitedThing` role binds, and **watches** the
+range Thing along the predicate the `StateWatch` role binds. No route places a wait; any Thing holding
 both relationships is a watching Thing.
 
 When the subject enters the range, the platform calls **once** the connection the watching Thing names
-along the predicate the `notifiedConnection` role binds (`notifies` in the shipped template), on itself
+along the predicate the `NotifiedConnection` role binds (`notifies` in the shipped template), on itself
 or on an archetype it `is`. The call is the same `POST /handle` a `state` connection's call makes:
 `subjectId` is the subject, `targetId` is the watching Thing, and `properties.__CallRecordState` is the
 state's name. A Thing naming no connection is called itself, so the call fails saying so rather than
@@ -742,5 +742,5 @@ through its own connection, which `awaits` the subject and `watches` the range a
 `notifies`, is called itself.
 
 The range is named as a Thing, not as a state's name: a watch reaches a range declared as a Thing of
-its own — one that `is` the archetype the `range` role binds and relates to the archetype it judges —
+its own — one that `is` the archetype the `Range` role binds and relates to the archetype it judges —
 which is the form a range takes whenever something needs a relationship to it.
