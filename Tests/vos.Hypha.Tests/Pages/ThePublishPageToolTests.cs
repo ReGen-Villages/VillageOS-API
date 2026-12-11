@@ -45,6 +45,16 @@ public class ThePublishPageToolTests
     }
 
     [Fact]
+    public async Task The_description_does_not_list_a_ranking_by_a_text_as_something_the_check_misses()
+    {
+        await using var editor = await StartAsync(MyceliumFor(() => "editor", new ModelTakingPages().Answer));
+
+        var described = (await editor.Client.ListToolsAsync()).Single(listed => listed.Name == "publish_page").Description;
+
+        described.Should().NotContain("ranking").And.Contain("a column holding a very long text, or a map whose grid is too large to draw");
+    }
+
+    [Fact]
     public async Task The_tool_is_listed_for_nobody_where_the_model_binds_nothing_to_the_page_role()
     {
         await using var server = await StartAsync(MyceliumFor(() => "editor", new ModelTakingPages(bindsThePageRole: false).Answer));

@@ -41,6 +41,17 @@ function declaredWriteKinds(
   return Object.keys(kinds).length ? kinds : undefined;
 }
 
+function declaredTypes(props: Record<string, unknown> | null | undefined): Record<string, string> | undefined {
+  if (!props) return undefined;
+  const types: Record<string, string> = {};
+  for (const [key, value] of Object.entries(props)) {
+    if (value === null || typeof value !== 'object') continue;
+    const declared = (value as Record<string, unknown>).typeInfo;
+    if (typeof declared === 'string') types[key] = declared;
+  }
+  return Object.keys(types).length ? types : undefined;
+}
+
 /**
  * Unwrap all typed property values in a Properties record.
  */
@@ -68,6 +79,7 @@ function unwrapInheritedPropertySet(
       ...set,
       Properties: unwrapProperties(set.Properties),
       PropertyWriteKinds: declaredWriteKinds(set.Properties),
+      PropertyTypes: declaredTypes(set.Properties),
       Inherited: unwrapInheritedPropertySet(set.Inherited as unknown as Record<string, InheritedPropertySet>) as unknown as Record<string, InheritedPropertySet>,
     };
   }
@@ -83,6 +95,7 @@ export function unwrapThing(thing: VosThing): VosThing {
     ...thing,
     Properties: unwrapProperties(thing.Properties),
     PropertyWriteKinds: declaredWriteKinds(thing.Properties),
+    PropertyTypes: declaredTypes(thing.Properties),
     InheritedOverrides: unwrapInheritedPropertySet(thing.InheritedOverrides),
   };
 }
@@ -231,5 +244,6 @@ export function unwrapRelationship(relationship: VosRelationship): VosRelationsh
     ...relationship,
     Properties: unwrapProperties(relationship.Properties),
     PropertyWriteKinds: declaredWriteKinds(relationship.Properties),
+    PropertyTypes: declaredTypes(relationship.Properties),
   };
 }
