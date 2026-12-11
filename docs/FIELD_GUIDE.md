@@ -13,7 +13,7 @@ Find yourself in the left column and read the parts on the right. Every part sta
 
 | You are | Read | You will come away knowing |
 | --- | --- | --- |
-| Meeting the platform for the first time | Part I | What it is, the three ideas it rests on, and the words it uses |
+| Meeting the platform for the first time | Part I | What it is and the three ideas it rests on; Appendix A says where each word it uses is first explained |
 | A decision-maker, investor, planner or consultant | Parts I and II | What it does for a project, with a worked example, and what a project sets up without writing any code |
 | Curious how it keeps everything judged and up to date | Parts III and IV | The model, and the engine that re-judges every value the moment anything changes |
 | An engineer extending it | Parts V, VI and IX | Services in any programming language, pipelines of services drawn on a canvas, and the inside of the console with the page-authoring contract |
@@ -31,7 +31,7 @@ Find yourself in the left column and read the parts on the right. Every part sta
 - Part VII — Using it day to day
 - Part VIII — Installing and running it
 - Part IX — Inside the console
-- Appendix A — Glossary
+- Appendix A — Where each word is explained
 - Appendix B — The criteria language on one page
 - Appendix C — The guides beside this one
 - Appendix D — How every site figure is worked out
@@ -3404,42 +3404,33 @@ runs it during a play and keeps the file with its readings.
 
 ---
 
-## Appendix A — Glossary
+## Appendix A — Where each word is explained
 
-| Term | Meaning |
+| Word | Explained in |
 | --- | --- |
-| **Binding** | On a range: a property with bounds and an optional guard, for deviation reporting. On a page: where a widget's value comes from |
-| **Call record** | The durable note of one service call, with its state, that the platform drives to completion |
-| **Checkpoint** | A saved picture of a model's structure that bounds how much of the record a restart replays |
-| **Connection** | A Thing that routes to a service: named by a predicate along `notifies`, reached at a request address, or watching a state |
-| **Criterion** | A condition in the small language ranges, guards, conditions and formulas share |
-| **Dashboard** | A page the model publishes as data; the console draws it |
-| **Derived value** | A property computed by a total over related Things or a formula over a Thing's own values |
-| **Effective properties** | A Thing's own values plus everything it inherits, own values winning |
-| **Fact** | A structural claim that holds until withdrawn; written durably before the writer is answered |
-| **Fragment** | A partial model applied to a live one, creating and updating, whole or not at all |
-| **Kind** (archetype) | A Thing that other Things `is`; declares defaults and ranges its members inherit; never enters a state itself |
-| **Mark** | A property whose name begins with two underscores; the marks readers once found a Thing by are retired, and readers find it through its role instead |
-| **Model** | One whole graph, with its own durable record; a pass names exactly one |
-| **Model clock** | The instant the platform judges by; the wall clock unless anchored |
-| **Mycelium** | The server |
-| **Observation** | A value sampled at one instant; queued, batched, with retention decided per property |
-| **Override** | A value a member holds in place of the one it inherits |
-| **Step 0, 1, 2** | The three steps of reacting to a change: derived values, then states, then bindings |
-| **Predicate** | The name of a relationship's kind; itself a Thing. `is` and `binds` are the two built in |
-| **Range** | A named condition over a Thing's values; the states a Thing holds are the ranges that hold |
-| **Retention** | How much history a property keeps: everything, a ring buffer in memory, a sample by observations or by time, or the current value only |
-| **Rings** | The store of every value over time, in three layers |
-| **Role** | A Thing standing for something the platform asks for, with a fixed identifier, that `binds` the one Thing playing it |
-| **Seed** | The file a model is planted from; also the shape of a template and a fragment |
-| **Selector** | What a subscription names: everything, or identifiers, names, kinds, marks, roles and walks, and which relationships travel with them |
-| **State** | The set of range names that currently hold for a Thing |
-| **Study** | The Thing that holds a site's analysis inputs, outputs and verdicts |
-| **Template** | A seed a model is created from; also a seed that declares how to recognise the elements of a building model |
-| **Thing** | A node in the graph. Everything is one |
-| **Trellis**, **Taproot** | The web console and the command line |
-| **Watch** | A Thing that awaits one subject and watches one range, so its connection is called once when the subject enters the range |
-| **Write kind** | Which kinds of write a property accepts: both, Facts only, Observations only |
+| **Binding** | [27. Bindings, guards and deviations](#27-bindings-guards-and-deviations) |
+| **Call record** | [28. When a state starts work](#28-when-a-state-starts-work) |
+| **Checkpoint** | [31. Where every value comes to rest](#31-where-every-value-comes-to-rest) |
+| **Connection** | [33. Three ways a service is started](#33-three-ways-a-service-is-started) |
+| **Criterion** | [24. The criteria language](#24-the-criteria-language) |
+| **Dashboard** | [20. Pages the model publishes](#20-pages-the-model-publishes) |
+| **Derived value** | [25. Derived values: totals and formulas](#25-derived-values-totals-and-formulas) |
+| **Effective properties** | [90. How a binding reads a value](#90-how-a-binding-reads-a-value) |
+| **Fact**, **Observation** | [4. Two kinds of knowledge](#4-two-kinds-of-knowledge) |
+| **Fragment**, **Seed**, **Template** | [19. Seeds, templates and fragments](#19-seeds-templates-and-fragments) |
+| **Kind**, **Override** | [15. Things, kinds and inheritance](#15-things-kinds-and-inheritance) |
+| **Mark**, **Role** | [18. Roles: how the platform finds what it needs without names](#18-roles-how-the-platform-finds-what-it-needs-without-names) |
+| **Model** | [Part III — The model](#part-iii--the-model) |
+| **Model clock** | [29. The clock](#29-the-clock) |
+| **Mycelium**, **Trellis**, **Taproot**, **Rings** | [8. The names, and why they come from a forest](#8-the-names-and-why-they-come-from-a-forest) |
+| **Predicate** | [16. Relationships and predicates](#16-relationships-and-predicates) |
+| **Range**, **State** | [23. Ranges: a named condition](#23-ranges-a-named-condition) |
+| **Retention**, **Write kind** | [17. Properties: type, write kind and retention](#17-properties-type-write-kind-and-retention) |
+| **Selector** | [34. Reading live data: subscriptions](#34-reading-live-data-subscriptions) |
+| **Step 0, 1, 2** | [22. The journey of one change, in order](#22-the-journey-of-one-change-in-order) |
+| **Study** | [9. From a piece of land to a living village](#9-from-a-piece-of-land-to-a-living-village) |
+| **Thing** | [3. Three ideas, and everything else assembled from them](#3-three-ideas-and-everything-else-assembled-from-them) |
+| **Watch** | [28. When a state starts work](#28-when-a-state-starts-work) |
 
 ## Appendix B — The criteria language on one page
 
