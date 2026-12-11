@@ -592,9 +592,9 @@ registered itself:
 A service removed this way registers again when it is next started, under a new
 `HandlerId`: the identifier is made fresh in every process.
 
-Only a service that registered itself is removed this way. A daemon the model
+Only a service that registered itself is removed this way. A service the model
 declares and Mycelium supervises is shown as stopped while its process is not
-running — a dormant state, not a stale registration — and stays listed so that
+running, and stays listed so that
 it can be started.
 
 A service may delete the registration it made itself; another service's is
@@ -613,23 +613,23 @@ it. Nothing else in the body is relied on.
 
 ### Deregistration triggers
 
-| Trigger | Mechanism |
+| What happens | How it is removed |
 |---|---|
-| Liveness failure (3× `/health` timeout) on a self-registered service | Mycelium auto-deregisters |
+| A service that registered itself fails `/health` three times in a row | Mycelium removes the registration |
 | An administrator, or the service itself for its own registration, removing the entry | `DELETE /api/mycelium/services/{handlerId}` |
 
 A service that exits — on SIGTERM, on `POST /shutdown`, or stopped by Mycelium —
-stays registered until the liveness monitor notices it is gone.
+stays registered until the health monitor notices it is gone.
 
 ### A busy service is not a dead one
 
-Before Mycelium launches a daemon it probes the health endpoint, and reads the
-answer three ways:
+Before Mycelium launches a service it calls the service's `/health`, and reads the
+answer one of these ways:
 
 | Probe result | What it means | What Mycelium does |
 |---|---|---|
 | Success status | The service is up | Nothing — it is already running |
-| Connection refused | Nothing is bound to the port | Launch the daemon |
+| Connection refused | Nothing is bound to the port | Launch the service |
 | Timeout, or an error status | Something holds the port but will not answer | Leave it alone |
 
 This matters when your handler is slow. A service saturated with work can miss
@@ -637,13 +637,13 @@ its probe deadline while still holding its port, and a second process launched
 there could only fail to bind — while adding the load that makes the next probe
 time out too. Your service will not be duplicated for being busy.
 
-Note the difference from the liveness table above: `LivenessMonitor` removes a
+Note the difference from the removal table above: `LivenessMonitor` removes a
 self-registered service that misses three polls in a row. The probe described
 here only decides whether to *launch* a process, never whether to retire one.
 
-### Launched daemons run with a memory ceiling
+### Launched services run with a memory ceiling
 
-A daemon Mycelium launches gets a bounded managed heap — `DOTNET_GCHeapHardLimit`
+A service Mycelium launches gets a limit on the memory .NET manages for it — `DOTNET_GCHeapHardLimit`
 in its environment, set from Mycelium's `DaemonLauncher:MemoryCeilingMegabytes`
 (4096 by default, zero to switch it off). A service not on the .NET runtime
 ignores it.
@@ -659,9 +659,10 @@ changes between calls, and collapse a burst of triggers into one pass.
 
 ## 9. Contract validation
 
-JSON Schema artifacts + a runtime that loads and validates against them.
-Schemas pin the wire format of Mycelium ↔ microservice payloads, so a change to
-one is a schema diff in code review rather than a silent runtime surprise.
+JSON Schema files, and the code that loads them and checks messages against them.
+The schemas fix the shape of the messages between Mycelium and a microservice, so a
+change to one shows in code review as a schema change rather than surprising anyone
+when the code runs.
 
 Schemas live under `vos.Service.Shared/Contracts/Schemas/` and are
 embedded as resources in the shared assembly. The validator runtime lives in
@@ -710,8 +711,8 @@ if (!result.IsValid)
 validator.ValidateOrThrow(json, schema, schemaId);   // throws ContractValidationException
 ```
 
-`ContractValidationError.Code` is a stable public code family — decoupled from
-NJsonSchema's internal `ValidationErrorKind` enum:
+`ContractValidationError.Code` is one of a fixed set of public codes, independent
+of NJsonSchema's own `ValidationErrorKind`:
 
 | Code | Meaning |
 |---|---|
@@ -720,11 +721,11 @@ NJsonSchema's internal `ValidationErrorKind` enum:
 | `Type` | The JSON type does not match `type` (string/integer/number/array/...). |
 | `Format` | The value violates `format` (`uuid`, `uri`, `date-time`, …). |
 | `ArrayLength` | `minItems` / `maxItems` violated. |
-| (other) | Raw NJsonSchema `ValidationErrorKind` name as a fall-through. |
+| (other) | The NJsonSchema `ValidationErrorKind` name, for anything not above. |
 
 ### 9.3 Adding a schema
 
-1. Drop a `.schema.json` file under
+1. Add a `.schema.json` file under
    `vos.Service.Shared/Contracts/Schemas/` with a unique `$id` of
    the form `https://villageos/contracts/<name>.schema.json`.
 2. Set `additionalProperties: false` on every object subschema.
@@ -735,17 +736,17 @@ NJsonSchema's internal `ValidationErrorKind` enum:
 4. Add the schema id to the positive/negative tables in
    `SchemaValidatorTests`. `SchemaSelfValidityTests` discovers it
    automatically.
-5. Tag the C# DTO with `[ContractSchema("<$id>")]` and add
+5. Tag the C# request type with `[ContractSchema("<$id>")]` and add
    `.RequireContract<TRequest>()` to the route that accepts it.
 
 Schemas are authored against Draft 2020-12.
 
 ### 9.4 Inbound middleware
 
-`app.UseRequestContractValidation()` + `endpoint.RequireContract<T>()` gate
-the inbound `/handle` body. A schema violation returns `400` with a
-`{ schemaId, errors[] }` envelope before the handler runs. Adoption is
-per-service: tag the request DTO with `[ContractSchema]` and add
+`app.UseRequestContractValidation()` + `endpoint.RequireContract<T>()` check
+the incoming `/handle` body. A body that breaks the schema is answered `400` with a
+`{ schemaId, errors[] }` body before the handler runs. Each service opts in:
+tag the request type with `[ContractSchema]` and add
 `.RequireContract<T>()` to the route. Metabolism is the one service that
 validates its `/handle` body this way.
 
@@ -777,16 +778,16 @@ rest of the solution under `dotnet test`. The test assembly is excluded from
 coverage measurement by the `ModulePath` filter in `coverage.runsettings`; the
 production code is measured as part of `vos.Service.Shared`.
 
-The `LoadEmbeddedRawSchemas` host-side enumeration has branches (resource-name
-filter, defensive null-stream throw) that are not reachable through the test
-surface; the parsing and registration logic it feeds *is* covered, via the
+`LoadEmbeddedRawSchemas`, which lists the embedded schema files, has branches
+(the resource-name filter, and the throw for a missing file) that no test can
+reach; the reading and registering it feeds *is* covered, through the
 internal `SchemaRegistry` constructor that takes raw `(name, json)` pairs.
 
 ## 10. Testing patterns
 
 Every microservice has a sibling test project at
-`Tests/vos.Service.<Name>.Tests/`. Mirrors the production
-project's reference graph + adds:
+`Tests/vos.Service.<Name>.Tests/`. It references what the service
+references, and adds:
 
 - `Microsoft.NET.Test.Sdk`, `xunit`, `xunit.runner.visualstudio`,
   `coverlet.collector`
