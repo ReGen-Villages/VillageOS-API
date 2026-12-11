@@ -910,13 +910,13 @@ the measured area as `arrayAreaDivergencePercent`.
 
 ### What the land could support
 
-Three capacity figures on the study read no population at all, which is what lets a submission
+The capacity figures on the study read no population at all, which is what lets a submission
 carrying only a boundary get a first answer: **people fed** (the growing land times the yield),
 **people watered** (the harvest divided by the household water one resident uses in a year), and **people powered**
 (the generation the balance reads — the estimate until a building model arrives — divided by what one
 person consumes). For Willow Bend they come to about
-21, 840 and 280 people — the growing land is the binding constraint, which is itself the finding.
-The submitter dashboard leads with them, and a population dialled in afterwards is what turns the
+21, 840 and 280 people — the growing land is what limits the site, which is itself the finding.
+The submitter dashboard leads with them, and a population entered afterwards is what turns the
 percentages and the demand coverages from *not assessed* into verdicts.
 
 ### Food
@@ -982,10 +982,10 @@ with a figure a planner can act on: 10,110 m³ a year has to come from somewhere
 overall 83% could be the exact opposite.
 
 **Which demands there are and the order they are served in are Things in the shared analysis template**,
-never a list inside a service. A submission mints the study one demand of its own under each, related to
+never a list inside a service. A submission creates for the study one demand of its own under each, related to
 every demand served before it, and each works out what it takes, how much of what it wanted that is and
 what is left short. Every demand is a quantity times a rate — residents times the water a resident
-uses, growing hectares times cubic metres a hectare — so a third demand is a template edit and nothing else.
+uses, growing hectares times cubic metres a hectare — so another demand is a template edit and nothing else.
 
 The domestic figure is `domesticWaterLitresPerResidentPerDay` on the shared study archetype, in litres
 a resident uses a day, which the study turns into cubic metres a year itself (× 365 ÷ 1,000) — the same
@@ -1021,7 +1021,7 @@ source and a date, which is the difference between an assessment and a recollect
 | No data | The portal holds nothing for this place, which is not the same as no hazard |
 
 "No data" is a grade of its own and is the reason an unassessed hazard must not read as a safe one: a
-hazard the portal holds nothing about stays unassessed rather than being graded "very low". Those five
+hazard the portal holds nothing about stays unassessed rather than being graded "very low". These grades
 are also the `HazardLevel` Things the platform's intake template declares; the
 discovery run resolves the written word against them by the declaration that template carries.
 
@@ -1037,8 +1037,8 @@ Neither is a value a site carries, so the registration leans on the model holdin
   from the site's position and writes it onto the site with the division's name beside it — see
   [`FORAGE.md`](FORAGE.md#resolving-the-hazard-division).
 - **The hazard type carries the portal's own code for it**, as `hazardPortalCode` on the Thing under
-  the `HazardType` archetype reached by `assesses` — a code belonging to one portal hangs
-  off the type Thing, where a word on an assessment could carry nothing.
+  the `HazardType` archetype reached by `assesses` — a code belonging to one portal sits
+  on the type Thing, where a word on an assessment could carry nothing.
 
 The source declares that it resolves onto the assessment archetype, so a discovery run calls it once
 per assessment the site has, with that assessment as the call's subject: the reading — `hazardLevel`
@@ -1053,8 +1053,8 @@ portal holds no data about for a hazard is answered 404, so nothing is written a
 honestly unassessed. The proxy in front of the portal answers 404 too while the portal restarts; that
 one is refused rather than taken as an answer, and the grading is asked again on the next run. A site
 that carries no division code and whose position resolved to none has every
-hazard call refused before the provider is contacted and reported with the unfilled placeholder named —
-the model gap said out loud, not an outage invented for the portal.
+hazard call refused before the provider is contacted and reported with the unfilled placeholder named,
+so the value missing from the model is named rather than reported as the portal being down.
 
 ---
 
@@ -1096,7 +1096,7 @@ address. They are reachable only from the machine Mycelium runs on.
 **A signed-in submission goes through the intake service all the same.** Not because it has to — a signed-in
 wizard could compose the fragment itself — but because then there would be two mappings from a
 submission to the model, and the second one to change would be the one that was wrong. The planner's
-wizard and a stranger's form make the same two calls and carry no credential on either, so there is one
+wizard and a stranger's form make the same calls and carry no credential on either, so there is one
 path to keep working rather than a guarded one and an unguarded one that only the stranger ever
 exercises.
 
