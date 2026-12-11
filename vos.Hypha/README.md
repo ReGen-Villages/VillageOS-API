@@ -6,8 +6,11 @@ reading a page. The rules a chat application and Hypha follow to list and call t
 Model Context Protocol, a published standard for connecting assistants to other programs; the code
 calls it MCP. The project is `vos.Hypha`.
 
-Hypha holds no rights of its own. Everything it reads or writes, it asks the Mycelium for, and the
-Mycelium decides what is allowed.
+A model is what the platform holds about a project: its Things (sites, buildings, catchments, the kinds
+they belong to) and the relationships between them. The models are kept by the **Mycelium**, the
+platform's server. Hypha holds no rights of its own. Everything it reads or writes, it asks the
+Mycelium for, and the Mycelium decides what is allowed. The **console** is the platform's web pages,
+where people sign in and issue keys.
 
 ## Running it
 
@@ -166,7 +169,7 @@ to services.
 | Tool | What it does | Who may use it | Offered only where the model has | Changes the model |
 | --- | --- | --- | --- | --- |
 | `list_models` | Lists the models the caller may reach, each with its identifier and name | Every account | — | No |
-| `describe_model` | Says what a model declares: its kinds, its predicates, its property names, and the property types the platform accepts. On request, which kinds of reader ask for each name | Every account | — | No |
+| `describe_model` | Says what a model declares: its kinds, its predicates (the kinds of relationship, such as `contains`), its property names, and the property types the platform accepts. On request, which kinds of reader ask for each name | Every account | — | No |
 | `find_things` | Finds Things by part of a name, by kind, by what contains them, or by a property holding an exact text; each with its identifier and name, and the properties asked for | Every account | — | No |
 | `get_thing` | Reads one Thing: its identifier, its name, what it inherits from, every property with its value, its type and where it comes from, and the states it is in now. What it inherits from can include a source the Thing no longer is but whose values it still holds | Every account | — | No |
 | `read_property` | Reads one property of a Thing or of a relationship, found by its path. Where a name is inherited from more than one source, it answers the paths to choose from | Every account | — | No |
@@ -188,8 +191,8 @@ to services.
 A tool that lists answers at most a default number of entries unless `limit` asks for more, never more
 than a ceiling, and says whether more exist. Both numbers are in `ListingLimits`.
 
-The most steps a `walk` may take is the `mostWalkSteps` property of the Thing the model binds to the
-`assistantSettings` role, or 99 where the model binds no such Thing or gives no whole number of at
+The most steps a `walk` may take is the `mostWalkSteps` property of the Thing the model marks with the
+`assistantSettings` role, or 99 where the model marks no such Thing or gives no whole number of at
 least one.
 
 The server tells the chat application, when a conversation starts, that every name and value a tool
@@ -317,20 +320,21 @@ route, so the server decides which routes a page may reach.
 
 ### Pressing a choice, and setting an input
 
-- A press is two calls. The first, with `preview` true, answers the writes and a `digest` of them,
-  and sends nothing. The second works the press out again and sends it
+- A press is two calls. The first, with `preview` true, answers the writes and a `digest`, a short
+  code worked out from them that changes if any write changes, and sends nothing. The second works the press out again and sends it
   only once the person has agreed. Where the chat application cannot ask the person, the second call
   carries the digest in `confirm_digest`, never the writes, and nothing is sent if the press now
   works out differently.
 - Every press takes the person's reason, at most 500 characters. Each write is reported to the
-  operator activity record in the console's words, with the reason after it.
+  Mycelium's record of what people changed (`POST /api/operator-activity`), in the console's words,
+  with the reason after it.
 - A choice that asks a secret is offered as not pressable and refused.
 - `PageReadRoutes.RefusalToPress` lets a press reach a service under `/api/endpoints/` and one
   platform route, `/api/model/promote`.
 - Every write of a press is checked before any is sent. A write that relates two Things or stamps a
   row is sent only where each identifier it carries is a well-formed identifier.
 - Setting or resetting an input is two calls in the same way, takes the person's reason, and is
-  reported to the operator activity record with the write's sequence number.
+  reported to the same record with the number the Mycelium gave the write.
 - The person is asked again only when what they were shown has changed: the write, the value the
   input holds now and where it comes from, or the Thing's figures and states. A change elsewhere in the
   model does not ask again.
