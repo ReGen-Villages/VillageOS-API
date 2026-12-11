@@ -11,7 +11,7 @@ namespace vos.Hypha.Tests;
 
 public class AThingAndOnePropertyAreReadTests
 {
-    internal const string UpperSpring ="3f1c2b4a-5d6e-4f70-8a91-b2c3d4e5f601";
+    internal const string UpperSpring = "3f1c2b4a-5d6e-4f70-8a91-b2c3d4e5f601";
     private const string AnotherUpperSpring = "3f1c2b4a-5d6e-4f70-8a91-b2c3d4e5f602";
     private const string Spring = "7b2e4c6a-8d0f-4a12-b345-c6d7e8f90a11";
     private const string WaterSource = "7b2e4c6a-8d0f-4a12-b345-c6d7e8f90a12";
