@@ -287,7 +287,7 @@ export function LocationPage({
       </div>
 
       <section className="absolute inset-x-0 bottom-0 max-h-[60%] overflow-auto border-t border-zinc-200 bg-white/95 px-6 py-4 text-sm dark:border-zinc-800 dark:bg-zinc-900/95">
-        <h1 className="text-lg font-bold">{t('study.steps.location')}</h1>
+        <h1 className="text-lg font-bold">{t('study.locationHeading')}</h1>
         {site === null && <p className="mt-1">{t('study.location.findSentence')}</p>}
 
         <form

@@ -83,7 +83,7 @@ function showTheTab(hidden: boolean) {
 function draw(ticket = { current: 'ticket-4' }) {
   render(
     <StrictMode>
-      <DataPage session={SESSION} submissionId="submission-1" ticket={ticket} />
+      <DataPage session={SESSION} submissionId="submission-1" page={LAND_INTAKE_ROLE.SubmitterProDataPage} ticket={ticket} />
     </StrictMode>,
   );
   return ticket;

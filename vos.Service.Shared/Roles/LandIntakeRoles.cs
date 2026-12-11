@@ -117,4 +117,8 @@ public static class LandIntakeRoles
     // A request naming any other role is refused before the model is read, so a stranger's browser reaches only
     // these pages and never whatever else a project binds.
     public static readonly IReadOnlyList<Role> SubmitterPages = [SubmitterProDataPage, SubmitterLiteDataPage];
+
+    public static readonly IReadOnlyList<Role> StudyEditions = [SubmitterProStudyEdition, SubmitterLiteStudyEdition];
+
+    public static readonly IReadOnlyList<Role> StudyStepPages = [SubmitterLocationPage, .. SubmitterPages];
 }

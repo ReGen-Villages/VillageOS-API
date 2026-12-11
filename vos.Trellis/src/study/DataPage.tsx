@@ -5,7 +5,6 @@ import type { DashboardSection, KpiWidget, ResolveContext, TemporalReduceQuery }
 import { localizeSpecification, makeSpecificationTranslator } from '../api/dashboardLocalization';
 import { findingsApi } from '../api/findingsApi';
 import { intakeApi, type FormOptions } from '../api/intakeApi';
-import { LAND_INTAKE_ROLE } from '../api/landIntakeRoles';
 import { reduceUnderTicket } from '../api/reduceUnderTicket';
 import { ThemedTiles, type FactsLayout } from '../components/dashboard/ThemedTiles';
 import { formatNumber } from '../components/dashboard/widgets/format';
@@ -21,29 +20,27 @@ interface Loaded {
   form: FormOptions;
 }
 
-async function readFindings(session: StudySession, submissionId: string, ticket: { current: string }): Promise<DrawnFindings> {
-  const read = await findingsApi.readWithTicket(
-    submissionId, session.emailAddress, LAND_INTAKE_ROLE.SubmitterProDataPage, ticket.current,
-  );
+interface Asked {
+  session: StudySession;
+  submissionId: string;
+  page: string;
+  ticket: { current: string };
+}
+
+async function readFindings({ session, submissionId, page, ticket }: Asked): Promise<DrawnFindings> {
+  const read = await findingsApi.readWithTicket(submissionId, session.emailAddress, page, ticket.current);
   ticket.current = read.ticket;
   const reduce = (query: TemporalReduceQuery) => reduceUnderTicket(query, submissionId, ticket);
   return drawnFrom(read.findings, reduce);
 }
 
-async function load(session: StudySession, submissionId: string, ticket: { current: string }): Promise<Loaded> {
-  const [form, drawn] = await Promise.all([intakeApi.formOptions(), readFindings(session, submissionId, ticket)]);
+async function load(asked: Asked): Promise<Loaded> {
+  const [form, drawn] = await Promise.all([intakeApi.formOptions(), readFindings(asked)]);
   return { drawn, form };
 }
 
-export function DataPage({
-  session,
-  submissionId,
-  ticket,
-}: {
-  session: StudySession;
-  submissionId: string;
-  ticket: { current: string };
-}) {
+/** `page` is the role of the page the open step shows. */
+export function DataPage({ session, submissionId, page, ticket }: Asked) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   // Strict mode runs an effect twice; the second run waits on the first read, so the page is read once.
@@ -52,7 +49,7 @@ export function DataPage({
   useEffect(() => {
     let live = true;
     if (reading.current?.submissionId !== submissionId) {
-      reading.current = { submissionId, answer: load(session, submissionId, ticket) };
+      reading.current = { submissionId, answer: load({ session, submissionId, page, ticket }) };
     }
     reading.current.answer.then(
       (answer) => live && setLoaded(answer),
@@ -61,7 +58,7 @@ export function DataPage({
     return () => {
       live = false;
     };
-  }, [session, submissionId, ticket]);
+  }, [session, submissionId, page, ticket]);
 
   const [readingAgainRefused, setReadingAgainRefused] = useState(false);
   const awaitsDiscovery = loaded?.drawn.awaitsDiscovery === true && !readingAgainRefused;
@@ -73,7 +70,7 @@ export function DataPage({
     const readAgain = () => {
       if (document.hidden || asking) return;
       asking = true;
-      readFindings(session, submissionId, ticket).then(
+      readFindings({ session, submissionId, page, ticket }).then(
         (read) => {
           asking = false;
           if (live) setLoaded((current) => keepingWhatIsDrawn(current, read));
@@ -94,7 +91,7 @@ export function DataPage({
       clearInterval(timer);
       document.removeEventListener('visibilitychange', readWhenShown);
     };
-  }, [awaitsDiscovery, session, submissionId, ticket]);
+  }, [awaitsDiscovery, session, submissionId, page, ticket]);
 
   if (refusal !== null) {
     return (
