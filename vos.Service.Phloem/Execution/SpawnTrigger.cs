@@ -27,7 +27,7 @@ public enum SpawnKind
 // endpoint route lets only a caller allowed to change data send them.
 public sealed record SpawnTrigger(
     SpawnKind Kind, Guid PipelineId, Guid TargetId, RunSubject? Subject, JsonElement Parameters, bool Async, string? Error,
-    Guid? RelationshipId = null, bool Rehearsal = false)
+    Guid? RelationshipId = null, bool Rehearsal = false, string? CallFailedWith = null)
 {
     public static SpawnTrigger Resolve(JsonElement root)
     {

@@ -52,6 +52,8 @@ public static class ModelNames
     public const string AnsweredUtc = "answeredUtc";
     // On a node that waits, the most model minutes it waits; on its node run, the model instant the wait fails at.
     public const string WaitsAtMostMinutes = "waitsAtMostMinutes";
+    // On the platform's answer to a waiting node run, the error of the call that failed for good.
+    public const string CallFailedWith = "__CallFailedWith";
     public const string WaitsUntil = "waitsUntil";
     public const string Outputs = "outputs";
     public const string StartedRun = "startedRun";

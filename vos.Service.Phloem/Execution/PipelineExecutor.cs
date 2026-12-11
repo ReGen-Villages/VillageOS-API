@@ -462,7 +462,7 @@ public sealed class PipelineExecutor
 
     // True when the Thing is a node run, whose wait the platform answered. Its run resumes once the sweep holding it,
     // if one is, lets go.
-    public async Task<bool> TakesAsAnAnswerAsync(Guid thingId, AnswerTimings timings, CancellationToken cancellationToken)
+    public async Task<bool> TakesAsAnAnswerAsync(Guid thingId, string? callFailedWith, AnswerTimings timings, CancellationToken cancellationToken)
     {
         if (await timings.TimeAsync("looking up the node run", () => _gateway.NodeRunAsync(thingId, cancellationToken)) is not { } nodeRun)
             return false;
