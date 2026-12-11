@@ -137,7 +137,7 @@ public class WaitTimeLimitTests
         var setup = Arrange(NinetyMinutes);
         var runId = await AWaitingRunAsync(setup);
 
-        await setup.Executor.StopAsync(Guid.NewGuid(), runId, CancellationToken.None);
+        await setup.Executor.StopAsync(Guid.NewGuid(), runId, Guid.NewGuid(), CancellationToken.None);
 
         setup.Executor.WaitsHeldWithATimeLimit.Should().Be(0);
         setup.Gateway.Records[(runId, setup.Box.Wait.Id)].Status.Should().Be(RunStatus.Cancelled);

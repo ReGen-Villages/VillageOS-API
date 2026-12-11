@@ -382,7 +382,7 @@ public class ItemsGoOnByThemselvesTests
 
         var running = executor.RunAsync(drawing.PipelineId, Readings, CancellationToken.None, runId: runId);
         await Settle.UntilAsync(() => Called(gateway, "check").Contains("North"), "North is being checked while South and East wait their turn");
-        var stopping = executor.StopAsync(Guid.NewGuid(), runId, CancellationToken.None);
+        var stopping = executor.StopAsync(Guid.NewGuid(), runId, Guid.NewGuid(), CancellationToken.None);
         north.TrySetResult(Echo(JsonSerializer.SerializeToElement(new { inputs = new { @in = "North" } })));
         await running;
         await stopping;
