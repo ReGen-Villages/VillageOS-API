@@ -20,7 +20,7 @@ A Python service does not reimplement the contract. [`vos.Service.Python.Shared`
 
 ## A note on `is`
 
-`is` and `binds` are the two **built-in** predicates. Mycelium applies `is` inheritance in-process, reads `binds` — along which a role Thing reaches the one Thing playing that role — in-process too, and **never sends either to an external handler**. A relationship reaches an external service only when its predicate names a connection along the predicate the `notifiedConnection` role binds (`notifies` in the shared site template), and that connection has the service. So you cannot write an external "is handler"; register your service for a custom predicate (or `consumes`/`produces`) instead.
+`is` and `binds` are the two **built-in** predicates. Mycelium applies `is` inheritance in-process, reads `binds` — along which a role Thing reaches the one Thing playing that role — in-process too, and **never sends either to an external handler**. A relationship reaches an external service only when its predicate names a connection along the predicate the `NotifiedConnection` role binds (`notifies` in the shared site template), and that connection has the service. So you cannot write an external "is handler"; register your service for a custom predicate (or `consumes`/`produces`) instead.
 
 ## Things and relations, not strings
 
