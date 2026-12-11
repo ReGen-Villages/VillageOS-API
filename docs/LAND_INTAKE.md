@@ -1226,8 +1226,8 @@ allowance — lives in [`deploy/`](../deploy/README.md).
 
 **The pages somebody with land uses are a build of their own, served from a public site.** Not a route in
 the signed-in application, which renders nothing until somebody has signed in, and not a page the intake
-service serves — the site the pages belong on is the one that brought the person there. Until the site
-study's first pages ship, that build is one empty page, and the routes below wait for them.
+service serves — the site the pages belong on is the one that brought the person there. That build is
+the site study page (`public-study.html`, drawn by `src/study/StudyPage.tsx`), and it calls the routes below.
 
 The public pages are built from `vos.Trellis` all the same, so a form among them renders the same wizard
 the planner's page renders: one definition of what a submission asks for, not two that can disagree. The
@@ -1473,7 +1473,7 @@ Most of land intake is the platform's general machinery, pointed at land by data
 | Composing a submission into the model's own shape | `vos.Service.Intake` |
 | The map, the wizard, and drawing a parcel with the drawn area checked against the stated area | `vos.Trellis` |
 | Anonymous submission: rate limits, size caps, field bounds, a verified address | `vos.Service.Intake`, guarded as [§9](#what-guards-the-route) describes |
-| The public pages, one empty page until the site study's first pages ship | A build of their own from `vos.Trellis`, drawn from the intake service because they hold no credential to read the model with — see [§9](#where-the-form-lives) |
+| The public pages: the site study page | A build of their own from `vos.Trellis`, drawn from the intake service because they hold no credential to read the model with — see [§9](#where-the-form-lives) |
 | The parcel boundary at a clicked position, a place search, the plots in a map view and a border's elevation, answered to a page with no credential | `POST /submissions/parcel-at-position`, `POST /submissions/place-search`, `POST /submissions/plots-in-view` and `POST /submissions/border-elevation`, from the registrations the `ParcelLookup`, `PlaceSearch`, `PlotsInViewLookup` and `BorderElevation` roles bind |
 | A site's centre, lowest and highest point, kept when its border arrives | `vos.Service.Intake`, from the registration the `BorderElevation` role binds |
 | The features of a shared layer file, kept under the site and removed with the file | `POST` and `DELETE` on `/submissions/{submissionId}/documents`, under the ticket |
