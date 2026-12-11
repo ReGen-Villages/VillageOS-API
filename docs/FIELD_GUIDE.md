@@ -1614,7 +1614,7 @@ in relief, raises the buildings its basemap carries, and lets the camera tilt to
 control shows where north lies as the map turns. A model that declares no basemap says so in place of
 the map. Chapter 95 says how a model declares one.
 
-**The 3D tab** on a Thing's panel shows one element, auto-rotating: drag to orbit, scroll to zoom.
+**The 3D tab** on a Thing's panel shows one element, slowly turning: drag to orbit, scroll to zoom.
 Panning is deliberately off, so the element never drifts out of frame.
 
 Safari limits how many drawing surfaces a page may hold, so the 3D tab is hidden there; if the
@@ -1634,8 +1634,8 @@ the whole model; until then each reads as a dash and the card says *Reading the 
 of the model is never shown as its size.
 
 **Reactive engines.** What the two engines are carrying for this model: registered ranges and the
-dependencies they watch, derived-value definitions and the members they reduce over, and an estimated
-memory footprint for each. The card refreshes when the model changes and when a range or definition
+dependencies they watch, derived-value definitions and the members they total over, and an estimate of the
+memory each uses. The card refreshes when the model changes and when a range or definition
 is registered. Before the first load, or while the connection is down, it reads *Metrics
 unavailable* rather than zeros.
 
@@ -1678,8 +1678,8 @@ can show. As a reader:
   no *All*; under *All*, a widget whose figure needs one entity says to choose one, named by the
   page's compare label.
 - A **dotted rule** under a figure means the model derived it, and it opens to show what it is
-  made of: the Things counted, the members summed and what each contributed, the buckets a
-  trailing-window figure was folded from. A row in the evidence opens that Thing's detail window.
+  made of: the Things counted, the members summed and what each contributed, the slices of time a
+  trailing-window figure was added up from. A row in the evidence opens that Thing's detail window.
 - A figure that reads ***not assessed*** has an input nobody has supplied yet. That is a real
   answer, not a fault, and the page names what is missing.
 - A **footnote** under a figure says where it came from — stated by a submitter, fetched from a
@@ -1761,7 +1761,7 @@ another.
 
 ![The Temporal page: the Mutations tab, a time range and the changes it found](assets/trellis-temporal.png)
 
-**Logs** tails the server's log as it is written, with a pause, a snapshot, and the whole file to
+**Logs** shows the server's log as it is written, with a pause, a snapshot, and the whole file to
 download.
 
 ![The Logs page streaming the server's log](assets/trellis-logs.png)
@@ -1792,7 +1792,7 @@ make comes back to you the same way. Export the model before a destructive chang
 Taproot, or the save control in the seed library.
 
 Whole-model operations — export, import, clear — are the command line's (chapter
-65).
+67).
 
 ### 57. Land intake, from either end
 ![The land-intake wizard on its first step, the steps across the top](assets/trellis-land-intake.png)
