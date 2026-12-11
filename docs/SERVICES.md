@@ -1148,7 +1148,7 @@ but works out no figures, which Metabolism does.
 
 A handler usually reacts to model changes (via subscriptions, §5.1) and writes results back.
 `MyceliumClientBase` ships a helper for each of the three write kinds, so every microservice's
-`MyceliumClient` inherits them — no per-service plumbing. Each that sends a body validates it against
+`MyceliumClient` inherits them and no service writes its own. Each that sends a body validates it against
 an embedded contract schema (§9) before the call. The first four surface failures as an
 `HttpRequestException` carrying the `StatusCode`; the last two answer with a `BrokerAnswer` instead:
 whether the broker accepted the request, the broker's words, whether the request can be tried again
@@ -1156,11 +1156,11 @@ whether the broker accepted the request, the broker's words, whether the request
 
 | Helper | Write kind | Route | Returns |
 |---|---|---|---|
-| `SetFactAsync(thingId, property, value)` | **Fact** — structural, synchronous, never lossy | `POST …/properties/{p}/facts` → 201 | commit `sequenceNumber` |
+| `SetFactAsync(thingId, property, value)` | **Fact** — a settled value, written before the call returns, never dropped | `POST …/properties/{p}/facts` → 201 | the change's `sequenceNumber` |
 | `RecordObservationAsync(thingId, property, value, observedAt?)` | **Observation** (single) | `POST …/properties/{p}/observations` → 202 | — |
 | `RecordObservationsAsync(thingId, samples)` | **Observation** (batch) | `POST …/{id}/observations` → 202 | accepted count |
-| `DepositSedimentAsync(readings)` | **Sediment** — bulk historical, straight to sealed Sapwood | `POST /api/sediment` → 202 | `SedimentDepositResult` |
-| `DepositReadingsAsync(subjectId, readings)` | **Sediment**, for a service writing a long history: split into requests of at most 50,000 readings, each checked against `sediment-deposit-request` | `POST /api/sediment` → 202 per request | `BrokerAnswer` |
+| `DepositSedimentAsync(readings)` | **Sediment** — a load of history, written straight into Sapwood's finished history | `POST /api/sediment` → 202 | `SedimentDepositResult` |
+| `DepositReadingsAsync(subjectId, readings)` | **Sediment**, for a service writing a long history: split into requests of at most 50,000 readings, each checked against `sediment-deposit-request` | `POST /api/sediment` → 202 per request | `BrokerAnswer` | `BrokerAnswer` |
 | `ReportHistoryChangedAsync(thingId)` | Asks the platform to judge a Thing's history again after a deposit | `POST /api/things/{id}/history/changed` | `BrokerAnswer` |
 
 ```csharp
@@ -1177,12 +1177,13 @@ SedimentDepositResult deposit = await mycelium.DepositSedimentAsync(new[]
 });
 ```
 
-**Pick by intent.** A *Fact* is truth that must survive replay (status, configuration, a corrected
-value). An *Observation* is a sampled reading — high-volume, queued, and coalesced. *Sediment* is a
-one-off load of history that bypasses the live queue and writes sealed Sapwood buckets directly;
+**Pick by intent.** A *Fact* is a value that must be kept exactly (status, configuration, a corrected
+value). An *Observation* is a sampled reading — sent often, queued, and merged when several arrive
+together. *Sediment* is a one-off load of history that skips the live queue and writes Sapwood's
+finished history directly;
 its entities must already exist and every reading must carry an `observedAt`.
 
-**Gating.** A property's `AllowedWriteKinds` (`Both` / `FactOnly` / `ObservationOnly`) decides what it
+**Which kinds a property takes.** A property's `AllowedWriteKinds` (`Both` / `FactOnly` / `ObservationOnly`) decides what it
 accepts; the wrong kind returns **405**, an unknown thing/property **404**.
 
 **Reference.** The **Echo** service demonstrates all three in
@@ -1194,17 +1195,17 @@ accepts; the wrong kind returns **405**, an unknown thing/property **404**.
 
 ---
 
-## 16. Pipelines / DAG orchestration
+## 16. Pipelines and how they run
 
-A **pipeline** is a Directed Acyclic Graph whose **nodes are microservices**, joined by **typed
+A **pipeline** is a graph with no loops whose **nodes are microservices**, joined by **typed
 data-flow wires**. You build one visually in **Trellis → Pipelines** (see
-[the Field Guide](FIELD_GUIDE.md#41-building-one-on-the-canvas), Part VI), and the **Phloem** orchestrator microservice executes it — resolving
-dependencies, calling each node through the same `/handle` every handler already serves, and routing
-each node's outputs to its downstream inputs.
+[the Field Guide](FIELD_GUIDE.md#41-building-one-on-the-canvas), Part VI), and the **Phloem** orchestrator microservice runs it — working out
+which node waits for which, calling each node through the same `/handle` every handler already serves,
+and passing each node's outputs to the inputs of the nodes after it.
 
-A pipeline is **Things + relationships** in the model, so the platform stays generic. Three
-pieces hold all the specificity — the model archetypes (seed), the Phloem orchestrator, and the Trellis
-editor.
+A pipeline is **Things + relationships** in the model, so the platform itself knows nothing
+about any one pipeline. What is particular to pipelines sits in the model archetypes (seed), the Phloem
+orchestrator and the Trellis editor.
 
 ### 16.1 The model
 
@@ -1221,8 +1222,8 @@ graph LR
 
 - A **PipelineNode** binds a **Connection** (`node ‑has→ Connection ‑has→ Service`); the Connection's
   `Subdomain` is the address Phloem forwards each node's call to.
-- **Ports** are first-class `Port` Things on the service **prototype**, resolved by walking the bound
-  service's `is`-chain (relationships do **not** inherit through `is`, so ports resolve at read time).
+- **Ports** are `Port` Things of their own on the service **prototype**, found by following the bound
+  service's `is` chain (relationships are **not** inherited through `is`, so ports are found when read).
 - A **wire** is a Thing of the wire archetype that its node `has`. It reaches the node it feeds along
   `carries`, the predicate the `WirePredicate` role binds, and Phloem follows whichever relationship
   from the wire reaches a node. It reaches the out port it takes its value from along the predicate the
@@ -1260,7 +1261,7 @@ graph LR
 ### 16.2 Making a microservice a node — the envelope
 
 A node is a service that, in addition to its normal graph/http handling, recognises one extra `/handle`
-request shape — the **node envelope** — and answers with **outputs**. It is **additive** over the
+request shape — the **node envelope** — and answers with **outputs**. It only adds to the
 [Service Contract](SERVICE_CONTRACT.md): same `POST /handle`, same JWT, same registration.
 
 ```jsonc
@@ -1288,7 +1289,7 @@ its block writes nothing but its answer; only such a block is called in a rehear
 `mayBeCalledAgain` the same way when it answers a repeated call for the same run, node and item with
 its first answer, so a restart that caught the call may make it again (§16.3).
 
-- **Reference inputs.** Large values aren't shipped in-band: an input may be `{ "ref": { "thingId",
+- **Reference inputs.** Large values are not sent in the request itself: an input may be `{ "ref": { "thingId",
   "property" } }`, which the node resolves via `GET /api/things/{id}/properties` before running.
   Return the same shape to hand a large value downstream. The referenced property may be a **derived
   property** — a value computed live from a reduction over related Things (such as the total panel
