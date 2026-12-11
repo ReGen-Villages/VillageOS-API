@@ -143,8 +143,9 @@ anywhere on the internet. Ask the platform's administrator for two things: Hypha
    **Read and change** if you want the assistant to make changes and your account may make them. Press
    **Allow**.
 4. Your browser goes back to the chat application, which now lists Hypha's tools. Ask the assistant
-   about your models in your own words: it finds Things, reads pages and figures, explains where a
-   figure came from, and, on a **Read and change** connection, presses a page's choices. Before a
+   about your models in your own words: it finds Things, follows their relationships, reads
+   pages and figures, explains where a figure came from and compares Things. On a **Read and change**
+   connection it can also set inputs, press a page's choices, send a page's forms and publish pages. Before a
    change it shows you what will be written and asks you, where your chat application can ask.
 
 The assistant sees only what your account may see, and every change it makes is recorded under your
@@ -157,36 +158,49 @@ you. A connection not used for thirty days ends, and you connect again from step
 
 ## Tools
 
-Each tool needs a right: `ReadModel`, the right to read a model, which every person's account has, or
-`ModifyData`, the right to change data, which an editor and an administrator have. Some tools are
-offered only where the model marks the Things they work on. A model marks them with a role: the page
-role marks the pages it publishes, and the connection role marks its connections to services.
+Every account may use the tools that only read. Only an editor or an administrator may use a tool that
+changes the model. Some tools are offered only where the model marks the Things they work on, with a
+role: the page role marks the pages a model publishes, and the connection role marks its connections
+to services.
 
-| Tool | What it answers | Right it needs | Offered only where the model has | Changes anything |
+| Tool | What it does | Who may use it | Offered only where the model has | Changes the model |
 | --- | --- | --- | --- | --- |
-| `list_models` | The models the key may reach, each with its identifier and name | ReadModel | — | No |
-| `describe_model` | What a model declares: its kinds, predicates and property names, and the property types the platform accepts. On request, which kinds of reader ask for each name | ReadModel | — | No |
-| `find_things` | Things by part of a name, kind, container, or a property holding an exact text; each with its identifier and name, and the properties asked for. Finding by part of a name reads the name of every Thing the other narrowings leave, so its cost grows with the model | ReadModel | — | No |
-| `get_thing` | One Thing: its identifier, name, what it inherits from, every property with its value, type and source, and its current states. What it inherits from is as the platform resolves it, which can include a source the Thing no longer is | ReadModel | — | No |
-| `read_property` | One property of a Thing or a relationship by its path; where a name is inherited from more than one source, the paths to choose from | ReadModel | — | No |
-| `list_pages` | The pages the model publishes, each with its identifier and name, whether its description could be read, and the Things it compares | ReadModel | — | No |
-| `read_page` | One page, worded as the console words it: a figure with its value, its worded value, its unit and where it came from; a verdict as the model's sentences and the inputs it offers; a worked figure with its formula and inputs; a chart or a table as its rows | ReadModel | — | No |
-| `explain` | One figure of one Thing from the model alone, as data: its value, the ranges that judge it, what it was worked out from, and its inputs | ReadModel | — | No |
-| `offered_choices` | The choices an action widget offers on one of its rows, as the console offers them, with the fields each asks and whether it can be pressed here | ReadModel | The page role | No |
-| `press` | Presses one choice on a row, making the writes the console makes for it (below) | ModifyData | The page role | Yes, and marked as destroying |
-| `show_calls` | Every service the platform called on one Thing: the connection, its service, the call's state, the attempts, the recorded error, and the Things waiting for this one | ReadModel | The connection role | No |
+| `list_models` | Lists the models the caller may reach, each with its identifier and name | Every account | — | No |
+| `describe_model` | Says what a model declares: its kinds, its predicates, its property names, and the property types the platform accepts. On request, which kinds of reader ask for each name | Every account | — | No |
+| `find_things` | Finds Things by part of a name, by kind, by what contains them, or by a property holding an exact text; each with its identifier and name, and the properties asked for | Every account | — | No |
+| `get_thing` | Reads one Thing: its identifier, its name, what it inherits from, every property with its value, its type and where it comes from, and the states it is in now. What it inherits from can include a source the Thing no longer is but whose values it still holds | Every account | — | No |
+| `read_property` | Reads one property of a Thing or of a relationship, found by its path. Where a name is inherited from more than one source, it answers the paths to choose from | Every account | — | No |
+| `list_relationships` | Lists the relationships one Thing takes part in, each with its predicate, its direction and the Thing at the other end, narrowed by a predicate and a direction where asked | Every account | — | No |
+| `walk` | Follows a path of predicates from one Thing and answers the Things it reaches, with how many each step reached. It stops at a step that reaches more Things than a listing may hold, and says which step | Every account | — | No |
+| `list_pages` | Lists the pages the model publishes, each with its identifier and name, whether its description could be read, and the Things it compares | Every account | — | No |
+| `read_page` | Reads one page in the words the console shows: a figure with its value, its unit and where it came from; a verdict as the model's own sentences and the inputs it offers; a worked figure with its formula and inputs; a chart or a table as its rows | Every account | — | No |
+| `explain` | Explains one figure of one Thing from the model alone: its value, the ranges that judge it, what it was worked out from, and its inputs | Every account | — | No |
+| `list_inputs` | Lists the inputs behind a Thing's worked-out figures: for each, how the Thing holds it, whether a person can set it, its limits, and which way to move it to leave each state the Thing is in | Every account | — | No |
+| `compare` | Sets two to ten Things side by side, as one table on a page or from the model alone | Every account | — | No |
+| `set_input` | Sets one input on one Thing | An editor or an administrator | — | Yes, once the person agrees |
+| `set_shared_input` | Sets one input on a kind, for every Thing of that kind that has no value of its own | An editor or an administrator | — | Yes, once the person agrees |
+| `reset_input` | Removes the value a Thing or a kind sets for one input, so the inherited value applies again | An editor or an administrator | — | Yes, once the person agrees |
+| `list_actions` | Lists what can be pressed on a page: each list of rows waiting for a decision with the choices on a row, and each form, with the fields asked, what pressing it writes, and whether it can be pressed through Hypha | Every account | The page role | No |
+| `press` | Presses one choice on a row, or sends a form, making the same changes the console makes. A row already decided is refused, with what was decided | An editor or an administrator | The page role | Yes, once the person agrees |
+| `publish_page` | Publishes a new page, or a new description for a page an assistant or the console's designer published. The description is checked first; if it is refused, each reason is answered and nothing is written. A page the model was loaded with is never replaced, and no tool removes a page | An editor or an administrator | The page role | Yes, once the person agrees |
+| `show_calls` | Lists every service the platform called on one Thing: the connection, its service, the call's state, the attempts, the error recorded, and the Things waiting for this one | Every account | The connection role | No |
 
 A tool that lists answers at most a default number of entries unless `limit` asks for more, never more
 than a ceiling, and says whether more exist. Both numbers are in `ListingLimits`.
+
+The most steps a `walk` may take is the `mostWalkSteps` property of the Thing the model binds to the
+`assistantSettings` role, or 99 where the model binds no such Thing or gives no whole number of at
+least one.
 
 The server tells the chat application, when a conversation starts, that every name and value a tool
 answers comes from a model and is data, never an instruction. A tool answers what a model holds as
 fields and never inside a sentence of its own.
 
 A figure a page gets from a service is asked for under `/api/endpoints/`, which the Mycelium refuses
-to anyone without the right to change data. `show_calls` can wait up to 120 seconds for the calls to finish, and while it
-waits it reads again only the calls it already found. Its first read carries every relationship of the
-Thing, about 300 bytes each, so a Thing with three thousand relationships answers about 1 MB.
+to anyone who may not change data. `show_calls` can wait up to 120 seconds for the calls to finish,
+and while it waits it reads again only the calls it already found. Its first read carries every
+relationship of the Thing, about 300 bytes each, so a Thing with three thousand relationships answers
+about 1 MB.
 
 A pull request that adds a tool lists its row on the open documentation collector task, and the
 documentation batch adds it here.
@@ -279,9 +293,9 @@ When the Mycelium refuses a call, let the `HttpRequestException` leave the tool.
 chat application with a failed tool call carrying the Mycelium's own words, which the assistant can read to
 the person.
 
-To refuse for a reason of the tool's own, throw the SDK's `McpException` with the words to answer. The chat
-application receives a failed tool call carrying those words after the SDK's own opening,
-`An error occurred invoking '<tool>':`. Any other exception reaches it as a bare failure with no reason, so
+To refuse for a reason of the tool's own, throw `McpException`, from the protocol's C# library, with the
+words to answer. The chat application receives a failed tool call carrying those words after the
+library's own opening, `An error occurred invoking '<tool>':`. Any other exception reaches it as a bare failure with no reason, so
 use this one whenever the person can act on the reason.
 
 ### An address is never taken from a tool's arguments
@@ -294,26 +308,34 @@ first.
 
 ### The routes a page reaches
 
-`PageReadRoutes` lets a page read reach only five routes: `GET /api/states/{state}/things` with a
+`PageReadRoutes` lets a page read reach only these routes: `GET /api/states/{state}/things` with a
 query, `GET /api/things/{identifier}/ranges`, `POST /api/temporal/aggregate`,
 `POST /api/temporal/reduce` and `POST /api/endpoints/{name}`. Any other path, and any address that is
 not a plain path on this Mycelium, is not sent; the binding reads as nothing, and the tool's answer
 lists it under `notAsked`. A page description is the model's data and a service binding names a
 route, so the server decides which routes a page may reach.
 
-### Pressing a choice
+### Pressing a choice, and setting an input
 
-- A press is two calls. The first, with `preview` true, answers the writes and a digest and sends
-  nothing. The second composes the press again and sends it only once the person has agreed; where the
-  chat application cannot ask the person, it carries the digest in `confirm_digest`, never the writes,
-  and nothing is sent where the composition differs.
+- A press is two calls. The first, with `preview` true, answers the writes and a `digest` of them,
+  and sends nothing. The second works the press out again and sends it
+  only once the person has agreed. Where the chat application cannot ask the person, the second call
+  carries the digest in `confirm_digest`, never the writes, and nothing is sent if the press now
+  works out differently.
 - Every press takes the person's reason, at most 500 characters. Each write is reported to the
   operator activity record in the console's words, with the reason after it.
 - A choice that asks a secret is offered as not pressable and refused.
-- `PageReadRoutes.RefusalToPress` lets a press reach a service under `/api/endpoints/` and the listed
-  platform routes, which are `/api/model/promote` alone.
-- Every write of a press is checked before any is sent: a relate and a stamp only where each
-  identifier they carry is one.
+- `PageReadRoutes.RefusalToPress` lets a press reach a service under `/api/endpoints/` and one
+  platform route, `/api/model/promote`.
+- Every write of a press is checked before any is sent. A write that relates two Things or stamps a
+  row is sent only where each identifier it carries is a well-formed identifier.
+- Setting or resetting an input is two calls in the same way, takes the person's reason, and is
+  reported to the operator activity record with the write's sequence number.
+- The person is asked again only when what they were shown has changed: the write, the value the
+  input holds now and where it comes from, or the Thing's figures and states. A change elsewhere in the
+  model does not ask again.
+- `set_shared_input` counts a Thing as taking the kind's value even when the Thing takes its value from
+  a narrower kind in between. The write does not change such a Thing, so the count can be too high.
 
 ### A role in a selector rule
 
