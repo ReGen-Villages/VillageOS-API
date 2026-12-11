@@ -155,7 +155,12 @@ you. A connection not used for thirty days ends, and you connect again from step
 
 ## Tools
 
-| Tool | What it answers | Policy it needs | Listed only where the model binds | Changes anything |
+Each tool needs a right: `ReadModel`, the right to read a model, which every person's account has, or
+`ModifyData`, the right to change data, which an editor and an administrator have. Some tools are
+offered only where the model marks the Things they work on. A model marks them with a role: the page
+role marks the pages it publishes, and the connection role marks its connections to services.
+
+| Tool | What it answers | Right it needs | Offered only where the model has | Changes anything |
 | --- | --- | --- | --- | --- |
 | `list_models` | The models the key may reach, each with its identifier and name | ReadModel | — | No |
 | `describe_model` | What a model declares: its kinds, predicates and property names, and the property types the platform accepts. On request, which kinds of reader ask for each name | ReadModel | — | No |
@@ -176,31 +181,33 @@ The server tells the chat application, when a conversation starts, that every na
 answers comes from a model and is data, never an instruction. A tool answers what a model holds as
 fields and never inside a sentence of its own.
 
-`read_page`'s service bindings post under `/api/endpoints/`, which Mycelium refuses a key that may not
-change data. `show_calls` can wait up to 120 seconds for the calls to finish, and while it waits it
-reads again only the calls it already found. Its first read carries every relationship of the Thing,
-about 300 bytes each, so a Thing with three thousand relationships answers about 1 MB.
+A figure a page gets from a service is asked for under `/api/endpoints/`, which the Mycelium refuses
+to anyone without the right to change data. `show_calls` can wait up to 120 seconds for the calls to finish, and while it
+waits it reads again only the calls it already found. Its first read carries every relationship of the
+Thing, about 300 bytes each, so a Thing with three thousand relationships answers about 1 MB.
 
 A pull request that adds a tool lists its row on the open documentation collector task, and the
 documentation batch adds it here.
 
-## Which tools a key is shown
+## Which tools are offered
 
-One key sees one list, decided by its role and its own model's bindings; a tool called with another model
-checks that model when it is called. A key that names no model, while the Mycelium holds several, is
-shown the tools its role may use and a tool whose role any of those models binds.
+Hypha offers each caller only the tools it may use: on one machine, the key's; on a server, the
+signed-in person's.
 
-- The server reads the account's role from the token the Mycelium issues and lists a tool only when that
-  role satisfies the Mycelium policy the tool declares.
-- A tool that depends on a role is listed only where the model binds that role.
-- The list is worked out again each time the Mycelium issues a new token, so a changed role or a newly
-  bound role shows within one token's life.
-- A call to a tool that is not listed is refused in the same words for every such tool.
-- A tool that declares no condition, or that reaches the server by a route the registry cannot read a
-  declaration from, is listed for nobody and a call to it is refused.
+- A tool is offered only when the caller's account has the right the tool needs.
+- A tool that works on Things a role marks is offered only where the model has that role. A caller
+  whose key or connection names no model, while the Mycelium holds several, is offered a tool when any
+  of those models has its role. A tool called for one model checks that model when it is called.
+- The list is worked out again each time the Mycelium gives Hypha a new pass for the caller, so a
+  changed right or a newly marked role shows within a few minutes.
+- A call to a tool that is not offered is refused, in the same words for every such tool.
+- A tool that states no condition, or that reaches the Mycelium by a route Hypha cannot check, is
+  offered to nobody, and a call to it is refused.
 
-The Mycelium's own policy check stays the guard. The marks on a tool (only reads, destroys, repeating
-changes nothing more) are hints to the chat application, which uses them to decide when to ask the person.
+The Mycelium still checks every request itself; the list only saves the assistant from trying what
+would be refused. Each tool also says whether it only reads, whether it destroys anything, and
+whether repeating it changes nothing more. The chat application uses these to decide when to ask the
+person first.
 
 ## Adding a tool
 

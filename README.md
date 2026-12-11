@@ -61,8 +61,10 @@ bindings. A program other than these references it to make the same calls. See
 ### MCP server
 
 **Hypha** (`vos.Hypha`) — a server that lets an assistant in a chat application read and change a
-model, with the rights of the API key it is given. It speaks the Model Context Protocol, which a chat
-application uses to list and call tools. See [vos.Hypha/README.md](vos.Hypha/README.md).
+model. It runs on one person's machine with the rights of an API key, or on a server where each person
+signs in and it acts with their own rights. It follows the Model Context Protocol, the published
+standard a chat application uses to list and call a server's tools. See
+[vos.Hypha/README.md](vos.Hypha/README.md).
 
 ### Microservices
 
