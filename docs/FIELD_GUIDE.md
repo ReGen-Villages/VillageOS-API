@@ -184,7 +184,7 @@ platform answers it in three phases, each of which can be re-run on its own.
 
 ![From a piece of land to a living village](assets/field-guide-land.svg)
 
-**Intake.** A planner fills in six steps in the console, or a member of the public fills in the
+**Intake.** A planner fills in the intake steps in the console, or a member of the public fills in the
 same steps on a public website: the project, a contact, the location, the size and the programme
 (how the land divides between homes, growing, restoration, commerce, community and transport), the
 parcel boundary drawn on a map, and the hazards the person has seen on the land. The submission becomes Things in the model at once: a Site, a
@@ -196,7 +196,8 @@ planner to reject it or promote it into a project of its own.
 **Discovery.** The platform works out which open data sources cover the site — by walking the
 places the site sits in, never by matching a country name — and calls each one with the site's
 coordinates: rainfall, sunlight, a climate classification, hazard gradings, ten years of hourly
-climate history and of air quality, thirty-five years of daily rain, and the soil at each depth the
+climate history, hourly air quality over as much of those ten years as the provider holds,
+thirty-five years of daily rain, and the soil at each depth the
 model declares. Every fetched value is recorded as an Observation with its source and the date it
 was fetched, so it can never be mistaken for something a person typed. The site's elevation is not
 among them: the intake looks it up when the border arrives and writes it as a fact.
@@ -206,7 +207,7 @@ what a solar panel delivers per square metre and what one person drinks in a yea
 the balances from the site's own figures: how much land each part of the programme takes, how much
 energy the site generates against what it consumes, how many days of water it holds in reserve,
 how many people its growing land could feed, and how far the rain it captures goes towards each
-demand on it. Each balance has three verdicts, so a site nobody has assessed reads as *not
+demand on it. Each balance has a *not assessed* verdict beside its pass and its shortfall, so a site nobody has assessed reads as *not
 assessed*, never as *failed*. [Appendix D](#appendix-d--how-every-site-figure-is-worked-out) lists
 every figure, how it is worked out and why.
 
@@ -248,7 +249,7 @@ What the model works out from those, and how it judges the result:
 | Days of supply | 3,000 ÷ 135.6 | 22.1 days, so **water resilient** (the target is 14) |
 | Rain captured | built area × rainfall | served to each water demand in turn: drinking water first, irrigation from what is left |
 
-Two things about the example are the point. **Solar output takes three factors, not one.** Panel
+What the example shows: **Solar output takes three factors, not one.** Panel
 efficiency is measured at the panel under test conditions; the second factor is what is lost
 between panel and meter other than to dust; the third is the dust, which depends on the site and on
 how often the panels are cleaned, and reads an estimate of the site's dust-event days until its air
@@ -281,7 +282,7 @@ ever ask a question of, such as a phone number.
 
 ### 12. Trust: who can see and do what
 - **Every caller is identified.** People sign in with a username and password, or through the
-  directory their model names, or hold a key; services hold a signed pass the server minted for
+  directory their model names, or hold a key; services hold a signed pass the server issued to
   them. Every pass names the model it may reach.
 - **Roles add up.** A viewer reads. An editor also writes values, structure and ranges. An
   administrator also manages accounts, keys and the server. A service writes values, structure and
@@ -291,7 +292,7 @@ ever ask a question of, such as a phone number.
 - **Some Things are protected.** A model declares the categories only certain accounts may read, such
   as the people who submitted land. A caller without the grant does not see those Things, nor any
   relationship reaching them, and cannot write onto them.
-- **Everything is audited.** Every change is a durable, sequenced record carrying who made it.
+- **Everything is audited.** Every change is a record kept on disk, in order, carrying who made it.
   There is no way to change a value without leaving that record.
 - **Personal data can be cleared.** What a person gave about themselves is declared to keep no
   history, so a rejected submission, once its retention period runs, is gone from disk and not
