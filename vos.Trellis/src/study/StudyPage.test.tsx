@@ -38,6 +38,39 @@ import { StudyPage } from './StudyPage';
 
 const LAST_ADDRESS_KEY = 'studyLastEmailAddress';
 
+const CHAINS: Record<string, { wording: Record<string, string>; steps: [string, string | null][] }> = {
+  [LAND_INTAKE_ROLE.SubmitterLiteStudyEdition]: {
+    wording: { en: 'Lite' },
+    steps: [
+      ['Location', LAND_INTAKE_ROLE.SubmitterLocationPage],
+      ['Data', LAND_INTAKE_ROLE.SubmitterLiteDataPage],
+      ['Village and layout', null],
+      ['Timeline', null],
+    ],
+  },
+  [LAND_INTAKE_ROLE.SubmitterProStudyEdition]: {
+    wording: { en: 'Pro' },
+    steps: [
+      ['Location', LAND_INTAKE_ROLE.SubmitterLocationPage],
+      ['Data', LAND_INTAKE_ROLE.SubmitterProDataPage],
+      ['Village', null],
+      ['Layout', null],
+      ['Timeline', null],
+    ],
+  },
+};
+
+// As the model answers once the confirmed site has its border: every step opens.
+function chained(edition: string, submissionId: string | null) {
+  const chain = CHAINS[edition];
+  return {
+    wording: chain.wording,
+    steps: chain.steps.map(([english, pageRole], index) => ({
+      pageRole, wording: { en: english }, opens: index === 0 || submissionId !== null,
+    })),
+  };
+}
+
 beforeEach(async () => {
   vi.clearAllMocks();
   localStorage.clear();
@@ -70,6 +103,9 @@ beforeEach(async () => {
     },
     ticket: 'ticket-5',
   });
+  vi.mocked(studyStepsApi.readWithTicket).mockImplementation(async (edition, _emailAddress, submissionId, ticket) => (
+    { answer: chained(edition, submissionId), ticket }
+  ));
 });
 
 async function findAndConfirmSite() {
@@ -216,7 +252,7 @@ describe('the steps', () => {
     render(<StudyPage />);
     await signIn();
 
-    expect(stepNames()).toEqual(['Location', 'Data', 'Village layout', 'Timeline']);
+    expect(stepNames()).toEqual(['Location', 'Data', 'Village and layout', 'Timeline']);
   });
 
   it('walks Pro through its steps once chosen, and keeps the choice for this browser', async () => {
@@ -225,7 +261,7 @@ describe('the steps', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Pro' }));
 
-    expect(stepNames()).toEqual(['Location', 'Data', 'Village', 'Layout', 'Timeline']);
+    await waitFor(() => expect(stepNames()).toEqual(['Location', 'Data', 'Village', 'Layout', 'Timeline']));
     expect(localStorage.getItem('studyEdition')).toBe('pro');
   });
 
@@ -280,6 +316,7 @@ describe('the Data step', () => {
     await signIn();
     fireEvent.click(screen.getByRole('button', { name: edition }));
     await findAndConfirmSite();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled());
   }
 
   it('opens in Pro once the site is confirmed, under the ticket the submission answered with, as the step in hand', async () => {
@@ -306,26 +343,23 @@ describe('the Data step', () => {
     expect(await screen.findByRole('heading', { name: 'Site data' })).toBeInTheDocument();
   });
 
-  it('is not marked as coming soon in Pro, and is in Lite', async () => {
-    render(<StudyPage />);
-    await signIn();
-
-    expect(screen.getByRole('button', { name: 'Data' })).toHaveAttribute('title', 'Coming soon');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Pro' }));
-
-    expect(screen.getByRole('button', { name: 'Data' })).not.toHaveAttribute('title');
-    expect(screen.getByRole('button', { name: 'Village' })).toHaveAttribute('title', 'Coming soon');
-  });
-
-  it('stays not built in Lite with the site confirmed: nothing is read and Next waits', async () => {
+  it('opens in Lite on the page its step shows', async () => {
     await confirmedIn('Lite');
 
     fireEvent.click(screen.getByRole('button', { name: 'Data' }));
 
+    expect(await screen.findByRole('heading', { name: 'Site data' })).toBeInTheDocument();
+    expect(findingsApi.readWithTicket).toHaveBeenCalledWith(
+      expect.any(String), 'ana.ferreira@example.pt', LAND_INTAKE_ROLE.SubmitterLiteDataPage, expect.any(String),
+    );
+  });
+
+  it('keeps a step that shows no page closed, with the site confirmed', async () => {
+    await confirmedIn('Pro');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Village' }));
+
     expect(screen.getByRole('button', { name: 'Location' })).toHaveAttribute('aria-current', 'step');
-    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
-    expect(findingsApi.readWithTicket).not.toHaveBeenCalled();
   });
 
   it('gives way to Location when Lite is chosen while it is open', async () => {
