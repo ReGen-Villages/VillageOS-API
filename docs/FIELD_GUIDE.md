@@ -2371,8 +2371,8 @@ VOS_ADMIN_PASSWORD_FILE=~/vos-admin-password VOS_MASTER_KEY_FILE=~/vos-master-ke
 
 Each secret is read from a file its setting names, never from a value in the environment, which
 every child process can read. A named file must be readable by its owner only (`chmod 600`), or the
-start is refused. `VOS_ADMIN_PASSWORD` and `VOS_MASTER_KEY` given as values still work, with a warning
-at startup; setting both a value and its file is refused.
+start is refused. `VOS_ADMIN_PASSWORD` or `VOS_MASTER_KEY` given as a value stops the start, and the
+message names the file setting to use instead.
 
 The server listens on `https://localhost:7243`. On a first start with no accounts it:
 
@@ -2389,8 +2389,8 @@ The server listens on `https://localhost:7243`. On a first start with no account
    nothing uses it.
 
 The master key, named by `VOS_MASTER_KEY_FILE`, encrypts the account store and the signing key on
-disk. Without it they are written in plain text and the server warns at startup, unless
-`Auth:AllowPlainTextSecrets=true` says plain text is meant. Set it in any real deployment and back it
+disk. Without it the start is refused, unless `Auth:AllowPlainTextSecrets=true` says plain text
+is meant; then they are written in plain text and the log says so. Set it in any real deployment and back it
 up in a secret store, because losing it means the encrypted files cannot be read. Either way, both
 files are readable and writable by their owner only, and a signing key file that cannot be read
 stops the start rather than being replaced.
@@ -2415,8 +2415,8 @@ Four ways, all reaching the same loader:
 The seeds directory holds live models; `templates/` beneath it holds templates, which are copied
 rather than loaded.
 
-**The second start, and every one after.** The server finds each model's durable record, loads its
-newest checkpoint, replays the record above it, and skips the seed file. Nothing about the seed
+**The second start, and every one after.** The server finds each model's record on disk, loads its
+newest checkpoint, applies every change recorded after it, and skips the seed file. Nothing about the seed
 file matters any more; editing it changes nothing. To reload a changed seed, move the model's data
 aside first.
 
@@ -2426,9 +2426,9 @@ aside first.
 | **By hand** (chapter 19) | The model is small, or you are learning what a seed is |
 | **The demonstration generator** in the private repository's tools: a regenerative village with homes, energy, water, waste and transport, and a consumption simulation wired to the energy pool | A demonstration, or the pattern to copy for a generator of your own |
 | **The building-model importer**: reads a building model in the Industry Foundation Classes format and writes a seed holding its spatial hierarchy, every element, type objects, materials and quantities, and optionally the render file the 3D viewer draws | A project that starts from a building model |
-| **The importer with templates**: the same seed with the site analysis merged in — kinds matched onto elements by their class or name, the study with its assumptions, formulas and judge-ranges, the connections the platform's own services are reached through, the page | A site to be analysed |
+| **The importer with templates**: the same seed with the site analysis merged in — kinds matched onto elements by their class or name, the study with its assumptions, formulas and the ranges that judge each result, the connections the platform's own services are reached through, the page | A site to be analysed |
 | **A template-only import**: the templates as a seed with no building model | A model whose facts arrive from submissions rather than a building model |
-| **Export from a running model**: `serialize` in Taproot, or save in the console's seed library | Snapshotting a model you edited by hand, or moving one between servers |
+| **Export from a running model**: `serialize` in Taproot, or save in the console's seed library | Keeping a copy of a model you edited by hand, or moving one between servers |
 | **The pipeline playground generator** in the public repository's tools | Exercising the pipeline editor |
 | **The layout importer** in the public repository's tools: builds a containment tree — a site, its rooms, the places within — from a naming pattern and a list of names, and applies it as one fragment | A physical structure measured off a drawing |
 | **The simulator** in the public repository's tools: plays a timeline of changes against a live server at a chosen speed | Animating a model as if people and sensors were acting on it |
@@ -2441,12 +2441,12 @@ dotnet run --project vos.Tools.ModelIngest -- --ifc AlderHollow.ifc --name "Alde
 dotnet run --project vos.SeedValidate -- --fix vos.Mycelium/seeds/AlderHollow.seed.json
 ```
 
-Every generator ends with the validator's `--fix`, which normalises inheritance in the file and
-then checks everything chapter 19 lists. A seed the validator accepts is a seed the server loads.
+Every generator ends with the validator's `--fix`, which moves a value a Thing holds under a name it
+also inherits into that Thing's overrides, and then checks everything chapter 19 lists. A seed the validator accepts is a seed the server loads.
 
 **Templates that ship.** The shared site analysis (the study kind with the technology's
 assumptions, every output declared with its type and no value, the formulas and totals, the
-judge-ranges, the water demands served in turn, the climate zones); the land-intake template (what
+ranges that judge each result, the water demands served in turn, the climate zones); the land-intake template (what
 a submission is made of, and the vocabularies a form offers); the open-data sources every project
 shares; and the basemaps a map may draw on. A project's own template adds its match rules, its
 site-specific figures and its page, and is read after the shared one.
@@ -2459,8 +2459,8 @@ left off.
 The server launches a service as a child process when something first needs it, or at load when
 the service is marked to start automatically. The executable path is stated once on the service
 kind as a template with a placeholder for the program's name, and each prototype supplies only its
-name; a deployed layout changes that one value and nothing else. Every launched service binds only
-the local machine and is reachable only through the server. On shutdown the server stops every
+name; a deployed layout changes that one value and nothing else. Every launched service listens only
+on the local machine and is reachable only through the server. On shutdown the server stops every
 service it started and asks every other known service to stop, and reports any that did not.
 
 ### 78. Serving it to people
