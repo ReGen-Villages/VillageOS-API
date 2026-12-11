@@ -73,7 +73,7 @@ public sealed class PipelineExecutor
     public async Task<PipelineRunResult> RunAsync(
         Guid pipelineId, JsonElement runParams, CancellationToken cancellationToken, Guid? runId = null, RunSubject? subject = null,
         Guid? requestId = null, Guid? startedBy = null, bool rehearsal = false, Guid? callRecordId = null, bool waitsForItsPlace = false,
-        TaskCompletionSource<string?>? recorded = null)
+        TaskCompletionSource<string?>? recorded = null, bool startsOnce = false)
     {
         var rid = runId ?? Guid.NewGuid();
         if (!await _beginnings.UntilSettledAsync(cancellationToken)) return PipelineRunResult.Failed(rid, pipelineId, Stopping);
@@ -115,6 +115,10 @@ public sealed class PipelineExecutor
             ? PipelineRunResult.Failed(rid, pipelineId, queued)
             : await BeginOnceHandedOverAsync(rid, pipelineId, callRecordId, handedOver, cancellationToken);
     }
+
+    public static Guid RunStartedBy(Guid relationshipId) => Guid.NewGuid();
+
+    public Task<Guid?> RunStartedByAsync(Guid relationshipId, CancellationToken cancellationToken) => Task.FromResult<Guid?>(null);
 
     public int PipelinesHoldingPlaces => _places.PipelinesHeld;
 
@@ -269,8 +273,8 @@ public sealed class PipelineExecutor
 
     public int SendOwedReports(HeldRunsListing listing) => _reports.SendOwed(listing.Owed);
 
-    public Task<bool> IsStopAsync(Guid relationshipId, CancellationToken cancellationToken) =>
-        _gateway.IsStopAsync(relationshipId, cancellationToken);
+    public Task<StopDelivery> ReadStopDeliveryAsync(Guid relationshipId, CancellationToken cancellationToken) =>
+        _gateway.ReadStopDeliveryAsync(relationshipId, cancellationToken);
 
     // A run whose sweep is under way here stops at its next step, or at once from a pause between attempts, and its
     // sweep records the stop. A run waiting for a state, or left running by an orchestrator that stopped, has no sweep
@@ -278,7 +282,7 @@ public sealed class PipelineExecutor
     // retracted in that same write.
     // Every run is told before any turn is waited for, and each is ended on its own, so a run in the middle of a
     // long call holds up none of the others.
-    public async Task StopAsync(Guid stopRequestId, Guid targetId, CancellationToken cancellationToken)
+    public async Task StopAsync(Guid stopRequestId, Guid targetId, Guid stopRelationshipId, CancellationToken cancellationToken)
     {
         var request = await _gateway.StopRequestedAsync(stopRequestId, targetId, cancellationToken);
         foreach (var runId in request.Runs)

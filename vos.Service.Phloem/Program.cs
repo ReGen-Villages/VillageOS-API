@@ -160,7 +160,8 @@ try
                 return Results.Ok(result);
 
             case SpawnKind.Relationship when trigger.RelationshipId is { } written
-                && await timings.TimeAsync("checking for a stop", () => executor.IsStopAsync(written, httpContext.RequestAborted)):
+                && await timings.TimeAsync("checking for a stop", () => executor.ReadStopDeliveryAsync(written, httpContext.RequestAborted))
+                    != StopDelivery.NotAStop:
                 // A stop request written along the orchestrator's own connection: to a run, or to a Thing whose runs
                 // it stops. Acknowledged first, since a run under way stops only at its next step.
                 if (trigger.Subject is not { } stopRequest)
@@ -168,7 +169,7 @@ try
                 var stopping = trigger.TargetId;
                 _ = Task.Run(async () =>
                 {
-                    try { await executor.StopAsync(stopRequest.Id, stopping, CancellationToken.None); }
+                    try { await executor.StopAsync(stopRequest.Id, stopping, written, CancellationToken.None); }
                     catch (Exception ex) { Log.Error(ex, "Stopping the runs of {TargetId} failed", stopping); }
                 });
                 return Results.Ok(new { success = true, accepted = true, stops = stopping });

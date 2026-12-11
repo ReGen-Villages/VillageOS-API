@@ -624,9 +624,13 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     public Task SetRunResultAsync(Guid runId, JsonElement result, CancellationToken cancellationToken) =>
         SetPropertyAsync(runId, ModelNames.Result, result.GetRawText(), cancellationToken);
 
-    public async Task<bool> IsStopAsync(Guid relationshipId, CancellationToken cancellationToken) =>
+    public async Task<StopDelivery> ReadStopDeliveryAsync(Guid relationshipId, CancellationToken cancellationToken) =>
         await PredicateOfAsync(relationshipId, cancellationToken) is { } predicateId
-        && await TryBoundAsync(PipelineRoles.RunStopping, cancellationToken) == predicateId;
+        && await TryBoundAsync(PipelineRoles.RunStopping, cancellationToken) == predicateId
+            ? StopDelivery.NotYetAnswered
+            : StopDelivery.NotAStop;
+
+    public Task MarkStopAnsweredAsync(Guid relationshipId, CancellationToken cancellationToken) => Task.CompletedTask;
 
     // Related to the Thing last: that is the write the broker sends back as a stop, and by then the request already
     // names the run that wrote it, so that run is never stopped by it.
