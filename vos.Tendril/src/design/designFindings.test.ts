@@ -1,6 +1,7 @@
-import { describe, it, expect } from 'vitest';
+import { beforeAll, describe, it, expect } from 'vitest';
+import i18next from 'i18next';
 import type { Binding, DashboardSpecification, Widget } from '../types/dashboard';
-import { TENDRIL_WORDS } from '../i18n/words';
+import { TENDRIL_NAMESPACE, TENDRIL_WORDS } from '../i18n/words';
 import { DESIGN_FINDING_CODES, checkDesign, designFindingSentence, type DesignCheckContext, type DesignFindingCode } from './designFindings';
 
 /** A catchment: springs (flow, a long note) and reservoirs (capacity), springs feed reservoirs. */
@@ -176,7 +177,7 @@ describe('a widget', () => {
   it.each(['vos.String', 'vos.DateTime', 'vos.Guid', 'vos.IfcGeometry', 'vos.GeoJson', 'vos.Grid', 'vos.DerivedSet'])(
     'refuses a compared property its kind declares %s, with no value in hand',
     (type) => {
-      expect(comparedFindings(declaring(type))).toEqual(['refuse:comparedPropertyIsNotANumber:operator']);
+      expect(comparedFindings(declaring(type))).toEqual(['refusal:comparedPropertyIsNotANumber:operator']);
     },
   );
 
@@ -196,6 +197,10 @@ describe('a widget', () => {
 });
 
 describe('the sentence of a finding', () => {
+  beforeAll(() => {
+    for (const [language, words] of Object.entries(TENDRIL_WORDS)) i18next.addResourceBundle(language, TENDRIL_NAMESPACE, words);
+  });
+
   it('holds the name it is about, written as it was sent', () => {
     expect(designFindingSentence({ code: 'namesAnUnknownKind', named: 'Pump & <valve>' })).toBe('Names the kind “Pump & <valve>”, which the model does not declare.');
   });
