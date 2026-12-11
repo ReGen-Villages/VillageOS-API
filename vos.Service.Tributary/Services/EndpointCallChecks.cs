@@ -261,19 +261,26 @@ public static class EndpointCallChecks
     }
 
     public static bool TryTimeout(
+        string endpointName,
         IReadOnlyDictionary<string, JsonElement> effective,
-        out TimeSpan? statedTimeout, [NotNullWhen(false)] out Refusal? refusal)
+        out TimeSpan timeout, [NotNullWhen(false)] out Refusal? refusal)
     {
-        statedTimeout = null;
+        timeout = default;
         refusal = null;
-        if (EffectivePropertyResolver.TryGetEffectiveProperty(effective, "timeout", out var element, out var conflicts))
-            statedTimeout = OutboundRequest.ResolveTimeout(element);
+        EffectivePropertyResolver.TryGetEffectiveProperty(effective, "timeout", out var element, out var conflicts);
         if (conflicts != null)
         {
             refusal = AmbiguousProperty("timeout", conflicts);
             return false;
         }
-        return true;
+        if (element.ValueKind == JsonValueKind.Number && OutboundRequest.SecondsIn(element) is { } seconds and > 0)
+        {
+            timeout = TimeSpan.FromSeconds(seconds);
+            return true;
+        }
+        refusal = Refusal.BadRequest(
+            $"Endpoint '{endpointName}' has no timeout. Give it, or its archetype, a timeout as a number of seconds above zero.");
+        return false;
     }
 
     public static bool TryUnavailability(

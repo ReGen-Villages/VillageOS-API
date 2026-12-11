@@ -7,4 +7,4 @@ from .auth import verifier
 from .config import Config, parse_args, usage
 from .hosting import ServiceHost
 from .mycelium import AssetTooLarge, AssetUnavailable, MyceliumClient, PlatformRefusal, sediment_reading
-from .node import NodeContext, NodeService, NotANodeEnvelope, Port, Setting
+from .node import Deadline, NodeContext, NodeService, NotANodeEnvelope, Port, Setting

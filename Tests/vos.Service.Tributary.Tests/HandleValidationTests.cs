@@ -122,10 +122,11 @@ public class HandleValidationTests
     public async Task Handle_RawUrlAndMethodKeys_HappyPath_CallsTheEndpoint()
     {
         var thingId = Guid.NewGuid();
-        var props = """
+        var props = $$"""
         {
           "url":        {"Value":"https://api.test/raw"},
-          "httpMethod": {"Value":"GET"}
+          "httpMethod": {"Value":"GET"},
+          "timeout":    {"Value":{{MyceliumStub.EndpointArchetypeTimeoutSeconds}}}
         }
         """;
         await using var factory = new TributaryWebApplicationFactory();

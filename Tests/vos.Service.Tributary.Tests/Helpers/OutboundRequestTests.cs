@@ -9,7 +9,7 @@ namespace vos.Service.Tributary.Tests.Helpers;
 
 // Unit tests for OutboundRequest — pure construction of the outbound REST request from
 // effective properties. Each base capability (headers, query params, content-type,
-// timeout) is pinned in isolation here; end-to-end wiring is covered in HandleEndpointTests.
+// seconds) is pinned in isolation here; end-to-end wiring is covered in HandleEndpointTests.
 public class OutboundRequestTests
 {
     private static JsonElement Json(string raw) => JsonDocument.Parse(raw).RootElement;
@@ -81,45 +81,39 @@ public class OutboundRequestTests
         Uri.UnescapeDataString(result.Query).Should().Contain("name = 'a b'");
     }
 
-    [Fact]
-    public void ResolveTimeout_NumericSeconds_ReturnsThatDuration()
+    [Theory]
+    [InlineData("60", 60)]
+    [InlineData("\"45\"", 45)]
+    public void SecondsIn_ANumberOrNumericText_IsThatManySeconds(string raw, double seconds)
     {
-        OutboundRequest.ResolveTimeout(Json("60")).Should().Be(TimeSpan.FromSeconds(60));
-    }
-
-    [Fact]
-    public void ResolveTimeout_NumericStringSeconds_ReturnsThatDuration()
-    {
-        OutboundRequest.ResolveTimeout(Json("\"45\"")).Should().Be(TimeSpan.FromSeconds(45));
+        OutboundRequest.SecondsIn(Json(raw)).Should().Be(seconds);
     }
 
     [Theory]
-    [InlineData("0")]
-    [InlineData("-5")]
     [InlineData("\"nope\"")]
     [InlineData("true")]
     [InlineData("\"\"")]
-    public void ResolveTimeout_InvalidOrNonPositive_FallsBackToDefault(string raw)
+    public void SecondsIn_NeitherANumberNorNumericText_IsNone(string raw)
     {
-        OutboundRequest.ResolveTimeout(Json(raw)).Should().Be(OutboundRequest.DefaultTimeout);
+        OutboundRequest.SecondsIn(Json(raw)).Should().BeNull();
     }
 
     [Fact]
-    public void ResolveTimeout_AtOrAboveTimeSpanMax_FallsBackToDefault()
+    public void SecondsIn_AtOrAboveTimeSpanMax_IsNone()
     {
         // TimeSpan.FromSeconds(TimeSpan.MaxValue.TotalSeconds) itself overflows, so the boundary value
         // must be rejected rather than passed through.
         var atMax = TimeSpan.MaxValue.TotalSeconds.ToString("R", CultureInfo.InvariantCulture);
-        OutboundRequest.ResolveTimeout(Json(atMax)).Should().Be(OutboundRequest.DefaultTimeout);
+        OutboundRequest.SecondsIn(Json(atMax)).Should().BeNull();
     }
 
     [Fact]
-    public void ResolveTimeout_StringSeconds_ReadsTheDotAsADecimalPointWhateverTheRegionalFormat()
+    public void SecondsIn_Text_ReadsTheDotAsADecimalPointWhateverTheRegionalFormat()
     {
         // A regional format that writes 30,5 must not make the JSON value "30.5" mean 305 seconds.
-        var resolved = TestCulture.In(TestCulture.CommaDecimal, () => OutboundRequest.ResolveTimeout(Json("\"30.5\"")));
+        var seconds = TestCulture.In(TestCulture.CommaDecimal, () => OutboundRequest.SecondsIn(Json("\"30.5\"")));
 
-        resolved.Should().Be(TimeSpan.FromSeconds(30.5));
+        seconds.Should().Be(30.5);
     }
 
     [Fact]

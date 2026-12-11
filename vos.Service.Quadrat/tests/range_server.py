@@ -1,7 +1,8 @@
 """A small web server for tests, run as its own process so a read that holds Python's global interpreter lock cannot starve it.
 
 Serves the files under a folder with byte ranges, as a host of Cloud Optimized GeoTIFFs does. `/__log` answers the requests made so far,
-`/__redirect/<path>` redirects to `/<path>`, and `/__slow/<path>` answers `/<path>` after a pause.
+`/__redirect/<path>` redirects to `/<path>`, `/__slow/<path>` answers `/<path>` after a pause longer than a test's wait, and
+`/__pause/<path>` answers it after a pause of one second, each time it is asked.
 """
 import http.server
 import json
@@ -39,6 +40,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if path.startswith("/__slow/"):
             time.sleep(3)
             path = path[len("/__slow"):]
+        if path.startswith("/__pause/"):
+            time.sleep(1)
+            path = path[len("/__pause"):]
         target = os.path.join(root, path.lstrip("/"))
         if not os.path.isfile(target):
             return self._send(404, b"", "text/plain", with_body)
