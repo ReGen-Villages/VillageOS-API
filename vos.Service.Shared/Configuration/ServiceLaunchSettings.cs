@@ -26,6 +26,8 @@ public record ServiceLaunchSettings(
 
     public TimeSpan RegistrationCheckEvery => RegistrationCheck ?? DefaultRegistrationCheck;
 
+    public TimeSpan WaitForAPassedOnRequest => TimeSpan.Zero;
+
     public static ServiceLaunchSettings? Parse(string[]? arguments, IConfiguration? configuration = null) =>
         Parse(new LaunchSettingReader(arguments, configuration));
 

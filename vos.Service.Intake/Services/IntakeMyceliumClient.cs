@@ -12,10 +12,13 @@ public sealed class IntakeMyceliumClient(
     ILogger<IntakeMyceliumClient> logger,
     string myceliumUrl,
     LaunchToken? launchToken,
+    TimeSpan waitForAPassedOnRequest,
     string? apiKey = null)
     : MyceliumClientBase(httpClientFactory, logger, myceliumUrl, launchToken, apiKey: apiKey)
 {
     private static readonly JsonSerializerOptions AsTheBrokerReadsIt = new(JsonSerializerDefaults.Web);
+
+    public TimeSpan WaitForAPassedOnRequest { get; } = waitForAPassedOnRequest;
 
     // A read of the model kept exactly as the broker wrote it. What a submitter is answered with is the
     // broker's own envelope, so that it carries what draws each figure now and whatever the model starts

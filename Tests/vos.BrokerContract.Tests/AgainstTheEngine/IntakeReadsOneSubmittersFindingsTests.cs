@@ -55,7 +55,8 @@ public class IntakeReadsOneSubmittersFindingsTests : IClassFixture<TheEngine>
         var alderRise = await SubmittedAsync($"Alder Rise {Guid.NewGuid():N}");
 
         var mycelium = new IntakeMyceliumClient(
-            _engine.ClientFactory, NullLogger<IntakeMyceliumClient>.Instance, TheEngine.Url, new LaunchToken(_engine.AdminToken));
+            _engine.ClientFactory, NullLogger<IntakeMyceliumClient>.Instance, TheEngine.Url, new LaunchToken(_engine.AdminToken),
+            TimeSpan.FromSeconds(35));
         using var reading = await mycelium.ReadAsync(
             FindingsReader.FindingsSelector(willowBend.Site, PageSpecification), CancellationToken.None);
 
@@ -87,7 +88,8 @@ public class IntakeReadsOneSubmittersFindingsTests : IClassFixture<TheEngine>
             properties: new Dictionary<string, object?> { [FindingsReader.EmailAddressProperty] = "alderrise@example.test" });
 
         var mycelium = new IntakeMyceliumClient(
-            _engine.ClientFactory, NullLogger<IntakeMyceliumClient>.Instance, TheEngine.Url, new LaunchToken(_engine.AdminToken));
+            _engine.ClientFactory, NullLogger<IntakeMyceliumClient>.Instance, TheEngine.Url, new LaunchToken(_engine.AdminToken),
+            TimeSpan.FromSeconds(35));
         using var reading = await mycelium.ReadAsync(FindingsReader.ContactSelector(contact), CancellationToken.None);
 
         FindingsReader.ReadContactAddress(reading.RootElement, contact).Should().Be(address);
