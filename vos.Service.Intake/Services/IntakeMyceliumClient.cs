@@ -12,10 +12,13 @@ public sealed class IntakeMyceliumClient(
     ILogger<IntakeMyceliumClient> logger,
     string myceliumUrl,
     LaunchToken? launchToken,
+    TimeSpan waitForAPassedOnRequest,
     string? apiKey = null)
     : MyceliumClientBase(httpClientFactory, logger, myceliumUrl, launchToken, apiKey: apiKey)
 {
     private static readonly JsonSerializerOptions AsTheBrokerReadsIt = new(JsonSerializerDefaults.Web);
+
+    public TimeSpan WaitForAPassedOnRequest { get; } = waitForAPassedOnRequest;
 
     // A read of the model kept exactly as the broker wrote it. What a submitter is answered with is the
     // broker's own envelope, so that it carries what draws each figure now and whatever the model starts
@@ -85,18 +88,14 @@ public sealed class IntakeMyceliumClient(
     public async Task<string?> CallEndpointAsync(
         string subdomain, object request, CancellationToken cancellation)
     {
-        // The bound is this service's own: a provider that accepts the connection and then goes quiet
-        // would otherwise hold a stranger's request open for as long as the forwarded service waits.
-        using var bounded = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
-        bounded.CancelAfter(TimeSpan.FromSeconds(20));
-
+        // The broker's limit ends a slow answer; this longer wait ends only a call the broker never answers.
         try
         {
-            var client = await CreateAuthenticatedClientAsync(TimeSpan.FromSeconds(30));
+            var client = await CreateAuthenticatedClientAsync(WaitForAPassedOnRequest);
             var response = await client.PostAsJsonAsync(
-                $"{MyceliumUrl}/api/endpoints/{Uri.EscapeDataString(subdomain)}", request, bounded.Token);
+                $"{MyceliumUrl}/api/endpoints/{Uri.EscapeDataString(subdomain)}", request, cancellation);
             if (response.IsSuccessStatusCode)
-                return await response.Content.ReadAsStringAsync(bounded.Token);
+                return await response.Content.ReadAsStringAsync(cancellation);
 
             Logger.LogWarning("Intake's call through endpoint '{Subdomain}' was answered {Status}",
                 subdomain, (int)response.StatusCode);
