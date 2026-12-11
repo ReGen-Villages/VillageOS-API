@@ -679,7 +679,7 @@ The rules a modeller relies on:
 
 | Rule | What it means |
 | --- | --- |
-| **A total over nothing is nought — unless told otherwise** | `Sum` and `Count` over an empty set are zero; `Min`, `Max` and `Average` are unknown, because there is no smallest of nothing. A definition may *require members*, in which case an empty set answers unknown rather than zero, for a model where "none" and "nobody has said" differ |
+| **A total over nothing is zero — unless told otherwise** | `Sum` and `Count` over an empty set are zero; `Min`, `Max` and `Average` are unknown, because there is no smallest of nothing. A definition may *require members*, in which case an empty set answers unknown rather than zero, for a model where "none" and "nobody has said" differ |
 | **A member that cannot contribute** | A missing value, text where a number belongs, an ambiguous name. The model's policy decides: **withhold** the whole total (the default, because a partial total is a wrong answer presented as a right one), or **skip** the member and total the rest. Withholding one value never stops the pass |
 | **A formula with no answer is unknown, never zero** | A term nothing has written, a division by zero, a path reaching several Things, a name the Thing inherits from two kinds — each leaves the figure unknown, which is the one place a formula behaves differently as a value than as a comparison. `firstKnown` is how a figure falls back to a second source instead. A name inherited from two kinds is also logged, naming both kinds: give the Thing its own value, or rename the property on all but one kind |
 | **A condition narrows the members** | A total may carry a criterion each member must satisfy; one that fails it is not a member. This is how the built footprint sums only the programme categories of the built kind: `[categorizedAs] IS BuiltFootprintCategory` |
@@ -2202,7 +2202,7 @@ properties and its overrides keyed by the kind each overrides; loading one resto
 without re-running any service. `ingest` uploads a building model to the Xylem service, merging by
 default and replacing with `--new`, and waits for as long as the import takes; where the service
 could not say how many Things and relationships it wrote, the line says that instead of printing
-nought. `pwd` and `cd` say where files are read and written.
+zero. `pwd` and `cd` say where files are read and written.
 
 ### 68. Seeds, models, retention and accounts from the shell
 ```text
@@ -3542,7 +3542,7 @@ model.
 | `allocatedAreaHectares` (each allocation) | `normalisedSharePercent ÷ 100 × parcelAreaHectares` | The areas of a site's allocations always add up to its parcel |
 | `statedAreaHectares` (the parcel) | The area stated on the site, read back onto the parcel | So the parcel can compare the two areas itself |
 | `statedAreaDivergencePercent` (the parcel) | `(measuredAreaHectares − statedAreaHectares) ÷ statedAreaHectares × 100` | What a person said the land measures and what the drawn boundary encloses are two different claims. Showing how far apart they are stops a wrong area being carried silently into every figure that grows with it. Unknown when nobody stated an area |
-| `productiveFootprintHectares` | The areas of the allocations whose category is a `ProductiveFootprintCategory`, added up | Which categories count is a kind each category is, through `is`, not a list of names in code, so a project whose land divides differently changes a category's `is` relationships and changes no code. At least one allocation must count, so a programme with no growing land reads as not assessed rather than as nought hectares |
+| `productiveFootprintHectares` | The areas of the allocations whose category is a `ProductiveFootprintCategory`, added up | Which categories count is a kind each category is, through `is`, not a list of names in code, so a project whose land divides differently changes a category's `is` relationships and changes no code. At least one allocation must count, so a programme with no growing land reads as not assessed rather than as zero hectares |
 | `allocatedBuiltFootprintHectares` | The areas of the allocations whose category is a `BuiltFootprintCategory`, added up | As above |
 | `arrayHostHectares` | The areas of the allocations whose category is an `ArrayHostCategory`, added up | As above |
 | `measuredRoofAreaM2` | The area of every roof in the building model, added up | |
@@ -3570,7 +3570,7 @@ model.
 | `solarResourceKwhPerM2PerYear` | The site's value, fetched by discovery | Sunlight belongs to the site, not to the study |
 | `solarGenerationMwhPerYear` | `solarPvAreaM2 × solarResourceKwhPerM2PerYear × moduleEfficiency × performanceRatio ÷ 1,000` | Two factors, not one: the panel's efficiency and what is lost between panel and meter. Kept apart, leaving the losses out is a visible omission. Efficiency alone would overstate output by about a third. Dividing by 1,000 turns kilowatt-hours into megawatt-hours |
 | `otherGenerationMwhPerYear` | `annualGenerationMwhPerUnit` of every generator in the building model, added up | |
-| `totalGenerationMwhPerYear` | `solarGenerationMwhPerYear +` first known of `otherGenerationMwhPerYear`, 0 | The one place a missing value counts as nought: a model with no other generators has no other generation to add |
+| `totalGenerationMwhPerYear` | `solarGenerationMwhPerYear +` first known of `otherGenerationMwhPerYear`, 0 | The one place a missing value counts as zero: a model with no other generators has no other generation to add |
 | `estimatedConsumptionMwhPerYear` | `statedPopulation × energyPerPersonKwhPerYear ÷ 1,000` | |
 | `measuredConsumptionMwhPerYear` | `measuredPopulation × energyPerPersonKwhPerYear ÷ 1,000` | |
 | `annualConsumptionMwhPerYear` | first known of `measuredConsumptionMwhPerYear`, `statedConsumptionMwhPerYear`, `estimatedConsumptionMwhPerYear` | Measured, then stated, then estimated |
@@ -3742,7 +3742,7 @@ one of the rules in the next section.
    it, so the same charge applies here. Taking the lower of the two keeps a dry-summer class from
    scoring above its all-year class: Dfc and Dfd already have a rainfall factor of 0.6, below 0.8, so Dsc
    and Dsd keep it.
-4. **EF is nought.** Permanent ice grows nothing. Nought is an assessed answer; leaving the figure
+4. **EF is zero.** Permanent ice grows nothing. Zero is an assessed answer; leaving the figure
    unknown would read as *not assessed*.
 
 A class a project adds without a factor still reads its food figures as unknown, rather than borrowing
