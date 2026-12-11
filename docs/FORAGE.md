@@ -162,7 +162,10 @@ The Source offer drawing has one Forage box, **Offer a source**.
 **Every call a run makes has a `SourceCoverage` to record what it came to** — one Thing per subject and
 source, declared by the platform and filled here. It carries `resolvedAt` when the answer
 landed, and `lastAttemptAt`, `attempts` and `failureReason` when it did not. Plan calls mints one for any
-call the model has none for, relating it `appliesTo` the subject and `sourcedFrom` the source. The
+call the model has none for, relating it to the subject and to the source along the predicates the
+`appliesTo` and `sourcedFrom` roles bind. Every predicate Forage follows to find the sources, what they
+cover and resolve onto is found the same way, through the role that binds it, so a model that names a
+predicate differently loses nothing. The
 record's identifier is worked out from the subject and the source, and the record and its relationships
 go in one `/api/model/fragment` write, so writing it twice changes nothing.
 
@@ -203,8 +206,9 @@ such relationship.
 
 **One coverage per call those sites would make.** The step works out, for each site it reaches, the
 calls the source would be asked — one about the site, or one per Thing the site has of what the source
-`resolvesOnto` — and mints a coverage for every call the model records none for, relating it
-`appliesTo` the subject and `sourcedFrom` the source, exactly as the site's run would. A call already
+reaches along the predicate the `resolvesOnto` role binds — and mints a coverage for every call the
+model records none for, related to the subject and the source along the predicates the `appliesTo` and
+`sourcedFrom` roles bind, exactly as the site's run would. A call already
 recorded, answered or not, is left alone: a second coverage would let a site be judged against one and
 recorded on the other. A site in a Place the source does not cover is not offered it, however many other
 sources cover that Place.
