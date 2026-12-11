@@ -127,6 +127,32 @@ A person sees their connections on the console's **Connected applications** page
 **Log out**, and ends one there with **End**. On a read-only connection, a tool that changes anything
 is refused.
 
+### Connecting your chat application
+
+This is for a person who has an account on the platform and wants their assistant to use it, from
+anywhere on the internet. Ask the platform's administrator for two things: Hypha's address, which ends
+`/mcp`, and whether your chat application is registered. If it is not, the administrator registers it
+(step 6 above) and gives you its identifier and secret, if your chat application asks for them.
+
+1. In your chat application, add a server (some call it a connector or an integration) and give it
+   Hypha's address, such as `https://example.org/mcp`.
+2. Your browser opens the platform's sign-in page. Sign in with your own account.
+3. The page **An application asks to connect** names the application. Choose **Read only**, or
+   **Read and change** if you want the assistant to make changes and your account may make them. Press
+   **Allow**.
+4. Your browser goes back to the chat application, which now lists Hypha's tools. Ask the assistant
+   about your models in your own words: it finds Things, reads pages and figures, explains where a
+   figure came from, and, on a **Read and change** connection, presses a page's choices. Before a
+   change it shows you what will be written and asks you, where your chat application can ask.
+
+The assistant sees only what your account may see, and every change it makes is recorded under your
+account. To disconnect an application, open the console, choose **Connected applications** beside
+**Log out**, and press **End** on its row. The application is refused from then on; connecting again
+starts at step 1.
+
+The pass the application holds lasts fifteen minutes, and the application renews it without asking
+you. A connection not used for thirty days ends, and you connect again from step 1.
+
 ## Tools
 
 | Tool | What it answers | Policy it needs | Listed only where the model binds | Changes anything |
