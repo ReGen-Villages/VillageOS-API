@@ -15,7 +15,7 @@ public class AThingsRelationshipsAreListedAndWalkedTests
 {
     // Answers the reads the two tools make as the platform answers them: a selection carries the Things asked for
     // by identifier and by name, and the relationships touching them that a rule names.
-    private sealed class AModelHeld
+    internal sealed class AModelHeld
     {
         private readonly Dictionary<Guid, string> _things = [];
         private readonly List<(Guid Id, Guid Subject, Guid Predicate, Guid Target)> _relationships = [];
@@ -113,10 +113,10 @@ public class AThingsRelationshipsAreListedAndWalkedTests
                 _relationships.Any(each => each.Subject == farEnd && each.Predicate == Is && each.Target == kind));
     }
 
-    private sealed record Hillside(
+    internal sealed record Hillside(
         AModelHeld Model, Guid Catchment, Guid Reservoir, Guid FirstSpring, Guid SecondSpring, Guid Pump, Guid Feeds, Guid Supplies);
 
-    private static Hillside AHillside()
+    internal static Hillside AHillside()
     {
         var model = new AModelHeld();
         var springKind = model.Thing("Spring");
@@ -138,7 +138,7 @@ public class AThingsRelationshipsAreListedAndWalkedTests
         return new Hillside(model, catchment, reservoir, firstSpring, secondSpring, pump, feeds, supplies);
     }
 
-    private static Task<ServerUnderTest> ServerOn(AModelHeld model) =>
+    internal static Task<ServerUnderTest> ServerOn(AModelHeld model) =>
         StartAsync(MyceliumFor(() => "viewer", request => model.Answer(request) ?? new HttpResponseMessage(HttpStatusCode.NotFound)));
 
     private static JsonElement Structured(CallToolResult answer) =>
@@ -152,10 +152,10 @@ public class AThingsRelationshipsAreListedAndWalkedTests
     private static IEnumerable<string> Identifiers(JsonNode selector) =>
         selector["ids"]!.AsArray().Select(id => id!.GetValue<string>());
 
-    private static Dictionary<string, object?> Step(string predicate, string? direction = null, string? kind = null) =>
+    internal static Dictionary<string, object?> Step(string predicate, string? direction = null, string? kind = null) =>
         new() { ["predicate"] = predicate, ["direction"] = direction, ["kind"] = kind };
 
-    private static Dictionary<string, object?> Walk(Guid from, params Dictionary<string, object?>[] steps) =>
+    internal static Dictionary<string, object?> Walk(Guid from, params Dictionary<string, object?>[] steps) =>
         new() { ["thing"] = from.ToString(), ["steps"] = steps };
 
     [Fact]
