@@ -35,6 +35,11 @@ both use it, so a call to the Mycelium is written once. Its types are in the nam
   itself.
 - `PropertyTypeNames`, `Timestamps`, `ServerSentEvents`, `OperatorMessage`, `JsonElementExtensions` —
   small helpers the client and its callers share.
+- `ThingRelationships` — a Thing's relationships, along one predicate or all, in either direction
+  (`OfAsync`), and a walk from a Thing along a list of predicates, step by step (`WalkAsync`). Each
+  answer names the Things it reaches.
+- `OperatorActivityRoles` — the identifiers of the role Things for a person signing in, signing out and
+  taking an action, the same in every model.
 
 ## Calls made at the same time
 
