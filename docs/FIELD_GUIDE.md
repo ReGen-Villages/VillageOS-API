@@ -1285,7 +1285,10 @@ colour of its own — and resumes from its record when the platform answers the 
 is queued, running, waiting or trying: a queued run never begins, a run under way stops at its next node, a waiting run stops at once,
 and the reason is recorded on the run and on each node not finished. A pipeline can also stop the
 runs about a Thing itself, with a stop node, and a person can stop them from the Thing's trace on the
-Pipelines page (chapter 41).
+Pipelines page (chapter 41). Once a stop has ended every run it names, the orchestrator writes
+`answeredUtc` onto the stop's relationship, so the same stop delivered again is answered
+`alreadyAnswered` and stops nothing, not even a run started since. A stop that did not finish carries no
+mark and is carried out again on its next delivery.
 
 **Drafts and rehearsals.** Only a published pipeline is started by the model; a draft runs only as a
 rehearsal, in which only services that declare they write nothing but their answer are called. A
@@ -1309,7 +1312,11 @@ along `notifies` makes creating *X runs Pipeline* start it, so any service can s
 creating one relationship. A relationship written along any other predicate that names a Phloem
 connection starts first a pipeline whose start node stands for that predicate; otherwise it starts the
 one whose start node stands for what the relationship reaches. The orchestrator reads the relationship
-by its identifier to find it. A connection written along directly is no starting point of its own. A **state connection** bound to Phloem starts a pipeline
+by its identifier to find it. A relationship starts one run, whose identifier is worked out from the
+relationship's: the same relationship delivered again is answered with that run and `alreadyStarted`,
+and starts nothing, even when two deliveries arrive together. Every answer to a relationship's start
+names the run as `runId`. Runs started by hand, by a cadence or by a follow-on node each get a new
+identifier. A connection written along directly is no starting point of its own. A **state connection** bound to Phloem starts a pipeline
 drawn from it when a Thing enters the state, with the entering Thing as the run's `subject`: the name
 the Pipelines page gives a start node's port, carrying the Thing's id and name, which a wire narrows
 by its from-path. The run relates to that Thing along the predicate the run-subject role binds, and
@@ -1721,7 +1728,11 @@ costs to read said beside it, and the page's words can be given in every languag
 validation would refuse the Design page refuses first, and warns about the rest, so a kept page never
 draws *absent* for a name nothing holds. It also refuses a binding that reads a property the kind does
 not hold, stored or derived, on the kind or a kind above it; a binding with a path is judged on the kind
-its last step names. A map reading a shape or a grid across a relationship, or
+its last step names. A leaderboard that ranks the compared Things is refused when a property it
+compares is declared as anything but a number or a yes or no, which it compares as 1 and 0: a text, a
+date, an identifier, a building shape, a map shape, a grid or a computed set. The declared type is read
+from the kind, so no Thing needs a value yet; a property whose kind declares no type is judged by its
+value. A map reading a shape or a grid across a relationship, or
 from a Thing it names, is refused, and a grid map bound to a grid larger than a map draws is warned
 about where a Thing of the page's kind already holds one.
 
@@ -2669,7 +2680,10 @@ effects on a live change, the decimal precisions, and which properties a load se
 | `/intake` | The land-intake wizard |
 | `/graph`, `/model`, `/temporal`, `/things`, `/properties`, `/logs` | As chapter 46 describes them |
 | `/pipelines`, `/pipelines/{pipeline}` | The Pipelines page, open on the pipeline whose identifier the address names; `/pipelines` alone settles on the first pipeline in name order. An address naming no pipeline the model holds shows an empty canvas and says so, and a pipeline not yet saved shows `/pipelines` until its first save |
+| `/pipelines/trace/{thing}` | The trace of a Thing on the Pipelines page (chapter 41) |
 | `/requests` | The request log; `?connection=` narrows it to one connection and `?entry=` opens one request |
+| `/consent` | A chat application's waiting request, named by `?request=`: the application by the name its administrator wrote, **Read only** and, where the server allows it, **Read and change**, with **Allow** and **Refuse**; the browser then goes where the server answers, and a refusal is shown in the server's words |
+| `/connections` | The signed-in person's connections in use: what each was allowed, when, and when last used, each with **End**; linked beside sign-out. An ended connection is not listed |
 
 Every address renders only after sign-in; an unauthenticated visitor sees the sign-in form whatever
 they opened.
@@ -2917,7 +2931,10 @@ answers, such as a climate class, with no unit and no target judgement; **funnel
 90); an **exception bar**; the chart widgets (chapter 91); and the
 widgets that write (chapter 93). A section may name a **theme** the model
 declares and be drawn as a tile, or carry `facts: true` to mark its figures as facts about the page's
-subject (chapter 94).
+subject (chapter 94). A section's `layout` sets how its widgets sit: `kpi-strip` in equal columns,
+`split` in two weighted columns, `single` at full width, `grid` each where its own placement says, and
+`bulletin` one at a time, in order, as pages. In a bulletin each widget's title is the page's title
+and its `hint` the line under it, with forward and back controls and which page of how many.
 
 **When a description is wrong**, the reader gets something to act on rather than a blank page: a
 `specification` that is not readable is still listed under the Thing's name and says so when opened; a
@@ -2988,7 +3005,7 @@ the entities instead. A reference matching neither resolves to nothing.
 | `aggregate` | A function over a property across the members of an archetype, optionally narrowed by a scope and a comparison | Nothing: the loaded model |
 | `ratio` | Two bindings divided | Nothing |
 | `stateCount`, `stateList` | How many Things hold a state, and which; narrowed by archetype, scope, an excluded state and a cap, all sent on the request so the server answers the question asked | One request per distinct question per refresh, shared across every widget asking it |
-| `thingList` | Every Thing of an archetype whatever state it is in, ordered by name as the page language orders names; a `limit` keeps the first rows in that order | Nothing: the loaded model |
+| `thingList` | Every Thing of an archetype whatever state it is in or, with `via`, only those the walk reaches from the page's scope Thing, not narrowed while no scope Thing is chosen; ordered by name as the page language orders names; a `limit` keeps the first rows in that order | Nothing: the loaded model |
 | `related`, `stateOf` | What a relationship says; which of several states a Thing holds | Nothing |
 | `value` | One Thing's property as it is held, reached through `thing` and `via` as `related` reaches it: a GeoJson value as its parsed geometry, an object as it is, a number or text as it is; nothing unless exactly one Thing is reached | Nothing, unless a walk step names a state |
 | `timeseries`, `latest`, `history` | The two temporal reductions (chapter 91) | One request per distinct question per refresh |
@@ -3104,6 +3121,7 @@ every value it draws, opened from its **Table** button, so nothing a chart shows
 | `columns` | One bar per group of one `history` binding in `value`, in the order the platform answers, each rising from nought and a value under nought dropping below the line; a fold by `monthOfYear` names its bars by month, any other by its key |
 | `boxPlot` | Twelve boxes, one a month, each from `boxLow` to `boxHigh` with the `median` across it and a line from `whiskerLow` to `whiskerHigh` (usually percentiles 5, 25, 50, 75 and 95), with an optional `annual` box beside them and `bands` behind; a band whose stated bound the model does not answer is left out |
 | `heatmap` | Every hour of every day as one cell — the `hourOfDay,dayOfYear` fold — or a column a month — the `monthOfYear,hourOfDay` fold — painted on a canvas because thousands of drawn rectangles would outweigh the page, with sunrise and sunset curves where `sun` binds the latitude, longitude and offset. Optional `classes` (a label, bounds from and to, a colour) paint each cell by the first class holding its value, the legend giving each class's share of the cells. A class whose stated bound the model does not answer is left out, and a chart none of whose classes is answered paints no cell. Its table, on the day fold, is built only when asked for |
+| `monthStrip` | Twelve bars, one a month, each from `low` (or nought) to `value`, both `history` bindings folded last by `monthOfYear`, each times `scale` where given. A bar takes the colour of the first of `classes` holding its value, a class's bounds bound to lines on the study. `note` writes a second monthly figure under each month; `bearing` draws an arrow under each month its rows name, pointing the way its `bearingKey` gives in degrees, nought north, clockwise; `icon` sits on each bar; `monthWords` names the months by the model's own words, and left out the page language names them |
 | `stackedShares` | Twelve bars stacked from the `share` of each of the `classes` listed, each a `ShareWithin` per month, colours and bounds bound to the class Things; a class may bind an `annual` share, the same question folded by `all`, drawn as a column after December. Nothing is scaled to a hundred, so classes that do not sum to one draw a bar that stops short. Alternatively `counted` takes the classes from the model: `groups` is a row binding, one row per group Thing, with its order, label and colour under `orderKey`, `labelKey` and `colourKey`, and `wordingKey` optionally naming a column whose words in the page language label the group; `counts` is folded by `monthOfYear,value` and counted, `annual` by `value`; each share is a group's hours over the hours counted under a declared group, so these bars reach the top. With `counted`, `classes` is not read |
 | `polarShares` | A rose of the hours counted under each cell Thing: `counts` is a `history` binding folded by `value` (one rose) or `monthOfYear,value` (a rose a month, all on one scale) and counted; `cells` is a row binding, one row per cell Thing, whose `id` the counts are keyed by. Each cell sits in the sector its row's `bearingKey` names (degrees, nought north, clockwise) and stacks outward by `classOrderKey`, labelled and coloured by `classLabelKey` and `classColourKey`; `classWordingKey` optionally names a column holding the class Thing's wording, whose words in the page language label the class. A wedge's reach is its share of the hours counted under a declared cell |
 | `densityGrid` | The hours two readings of one Thing spent in each cell of their bins, shaded by each cell's share of the hours counted. `cells` is a `history` binding whose first step is `cell`, counted; `across` and `up` name the two properties and their units. `outlines` draw a GeoJSON Polygon (filled faintly) or LineString (unfilled) that a `value` binding reads in the chart's own units. `coverage` is the same binding with `answer: 'coverage'`, and a note says how many readings had no partner at their instant |
@@ -3116,7 +3134,8 @@ every value it draws, opened from its **Table** button, so nothing a chart shows
 
 ### 92. Verdicts, the inputs that would move them, origins and working
 **A judged value as a sentence.** The `verdict` widget lists rows, each with a `verdicts` binding
-naming the states a balance can hold and a wording for each. The target comes from the range that
+naming the states a balance can hold and a wording for each; a candidate with no wording of its own
+reads the held state's range `wording` in the page language, then in English. The target comes from the range that
 judges the value — a range written as criteria reports the comparison it makes, and the binding
 reads the property, operator and number out of it — so moving a threshold in the model moves the
 sentence with no change to the description. The verdict comes from the states the Thing holds;
@@ -3281,7 +3300,14 @@ heading, offers the way back to the section by its name and the way back to the 
 page's facts beside the heading; the row of facts is drawn over the cards and over an opened section. Escape steps back from
 a widget to its section and from a section to the cards. A chart opened full width shows its table in
 place of the chart on its **Table** button and the chart again on the next press; everywhere else the
-table opens under the chart. An opened section offers each chart as a tile: the chart's small picture
+table opens under the chart. A bulletin section draws each chart in full as its page and offers no
+tiles. **Words with figures.** Any widget may carry `figures`, each a `key` with a `value` binding
+(one number, or a held state's words where it is a `verdict` binding) or, on a month strip, `months`
+listing the months whose drawn value is at or above, or below, a bound; and `says`, sentences drawn
+under the widget. Each `{key}` in the widget's title, hint and sentences is replaced by its figure in
+the figure's `format` and `unit`, and a list of months reads as runs of months, such as "October to
+May". A sentence whose list of months is empty reads its `whenEmpty` instead, or is left out; a text
+with any figure unanswered is left out whole, as a card's detail line is. An opened section offers each chart as a tile: the chart's small picture
 (its marks, with no legend, axis labels, tooltip or table), its title and the window its question
 covers, in words. Pressing a tile opens the chart full width. A tile whose answers have not arrived
 says it is waiting; one whose question failed says so, and pressing it asks the chart's questions again

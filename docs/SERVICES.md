@@ -1395,7 +1395,9 @@ app.MapPost("/handle", async (HttpContext ctx, MyNode node) =>
 `--passedOnRequestLimitSeconds` less 2 seconds for the answer, counted from when the request arrived, and
 `PassedOnRequestDeadline.None` when no limit was given. `Deadline.TimeLeft` tells a step whether work it is
 about to wait for can finish before Mycelium gives up on the request. The deadline does not cancel the step's
-work: the cancellation token stays the request's own. A throw becomes `{result:"fail",error:"…"}` — never an unhandled 500 — so the
+work: the cancellation token stays the request's own. The shared Python package hands each run the same
+deadline as `NodeContext.deadline`, whose `time_left()` answers the seconds left or `None`; where the limit
+is 2 seconds or less it gives the whole limit and warns when the step is mounted. A throw becomes `{result:"fail",error:"…"}` — never an unhandled 500 — so the
 orchestrator records the failure and follows the node's fail wires. **Echo** (`EchoNode`) is the reference node
 (`message` → `echo`). Non-.NET services implement the same JSON envelope directly.
 
@@ -1573,7 +1575,10 @@ begins. A run under way stops at its next node, a pause between attempts
 ends at once, and a waiting node run's two relationships are retracted in the write that records it
 `cancelled`; each node not finished is recorded `cancelled` with
 the reason, and the run `cancelled` with the reason as its `error`, related to the request along
-`stoppedBy`.
+`stoppedBy`. Once a stop has ended every run it names, Phloem writes `answeredUtc` onto the stop's
+relationship; a delivery of a stop carrying it is answered `alreadyAnswered` and stops nothing, so a
+stop sent again never stops a run started after it. A stop that did not finish carries no mark and is
+carried out again on its next delivery.
 
 **A stop node.** A pipeline can stop runs itself. A node of the kind the `pipelineStop` role binds takes
 `things` (one Thing or a list) and `reason`, and writes one stop request per Thing carrying the reason,
