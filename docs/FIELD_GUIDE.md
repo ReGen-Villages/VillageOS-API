@@ -315,23 +315,9 @@ of your own. This guide lives in the public repository.
 *For modellers, consultants and anyone who wants to know what the platform holds and how.*
 
 ### 14. Words used in this guide
-| Word | Meaning |
-| --- | --- |
-| **Thing** | One entity in the model, with a name, an identifier, properties and relationships. Everything is a Thing |
-| **Property** | A named value on a Thing, such as `quantity` or `rainfallMillimetresPerYear`, with a type and a history |
-| **Relationship** | A directed link from one Thing to another through a predicate: *subject — predicate → target*. A relationship can carry properties and ranges of its own |
-| **Predicate** | The name of a relationship's kind. A predicate is itself a Thing |
-| **Kind** | A Thing that other Things `is`. It declares defaults and ranges that its members inherit. The platform calls a kind an *archetype*; this guide says *kind* |
-| **Model** | One whole graph of Things and relationships, with its own durable record. A server can hold several, each sealed from the others |
-| **Seed** | The file a model is first planted from. Also the shape a template takes, and the shape a fragment takes |
-| **Fragment** | A partial model — some Things, relationships and values — applied to a live model in one call, creating what is missing and updating what exists |
-| **Fact**, **Observation** | The two kinds of write (chapter 4) |
-| **Range** | A named condition over a Thing's values, written in the criteria language. A Thing's **states** are the ranges that currently hold for it |
-| **Derived value** | A property the platform works out: a total over related Things, or a formula over a Thing's own values |
-| **Role** | A Thing with a fixed identifier standing for something the platform asks for, which reaches the one Thing playing it along `binds`, so the platform finds that Thing without knowing its name (chapter 18) |
-| **Service** | A separate program the server starts and calls, in any programming language, that does the work a relationship, a state or a request asks for |
-| **Connection** | The Thing that binds a service to what calls it: a predicate that names the connection along `notifies`, a state it watches, or a request address |
-| **Pipeline** | A drawing of services joined by typed wires, run by the orchestrator |
+This guide says *kind* where the platform's code and seeds say *archetype*: a Thing that other
+Things `is`. Each word the guide uses is explained in the chapter that first needs it, and
+Appendix A says where.
 
 ### 15. Things, kinds and inheritance
 ![A member resolves what it inherits on read; a value of its own is an override](assets/field-guide-inheritance.svg)
@@ -365,16 +351,16 @@ pair may be joined by several predicates (*Zone-A has Sensor-1* and *Zone-A moni
 but the same triple exists only once, a Thing cannot relate to itself, and the reverse of an
 existing relationship under the same predicate is refused.
 
-Predicates come in two flavours:
+Predicates are of two sorts:
 
-| Flavour | What it does | Examples |
+| Sort | What it does | Examples |
 | --- | --- | --- |
 | **Structural** | Describes how things are arranged. The platform reads it, pages draw it, ranges can follow it, and nothing else happens | `contains`, `has`, `feeds`, `powers`, `isIn` |
 | **Handled** | Names a connection along `notifies`, the predicate the `NotifiedConnection` role binds. Creating a relationship through it calls that connection's service with the subject and the target | `consumes`, `produces`, `runs` |
 
 Two predicates have behaviour built into the server: `is`, whose behaviour is inheritance, and
 `binds`, along which a role Thing reaches the one Thing playing that role. Every other behaviour is a
-service (Part V). This is the platform's extension point: a new capability ships as a service, a
+service (Part V). This is how the platform grows: a new capability ships as a service, a
 connection bound to it, and a predicate that names the connection, and the server does not change. A
 predicate that names no connection calls nothing, even when it is a connection itself.
 
@@ -414,17 +400,17 @@ a model may call its Things whatever suits it, and a project adds a term of its 
 under the bound kind and deploying nothing.
 
 A role binds one Thing. A lookup by name never answers a role, so a role named like the Thing it
-binds leaves that name answering the Thing. Properties whose names begin with two underscores belong
-to the platform; the marks the platform once found Things by are retired. A seed that declares the
-role or kind a mark was replaced by is refused while it still carries that mark, and the refusal says
-what replaced it. The marks that once declared protection are refused in every seed, because a seed
-relying on them would load protecting nothing.
+binds leaves that name answering the Thing. Properties whose names begin with two underscores, called marks, belong
+to the platform, and no reader finds a Thing by one. A seed that declares a role or kind and still
+carries the mark that role or kind stands in for is refused, and the refusal names the role or kind.
+A mark meant to protect a Thing is refused in every seed, because a seed relying on it would load
+protecting nothing.
 
 ### 19. Seeds, templates and fragments
 A **seed** is a text file (in the JSON format, a plain-text way of writing structured data)
 describing one whole model: its Things with their properties, ranges and derived values, and the
 relationships between them. The server plants a model from it **once**. From then on the model
-lives in its own durable record and is rebuilt from that on every restart; the seed is an initial
+lives in its own record on disk and is rebuilt from that on every restart; the seed is an initial
 import, not a settings file that is re-read. A later version of the seed can be merged into the
 running model on request, which adds only what the model never held and changes nothing it holds. A
 model can be exported back to a seed at any time, and that export is a complete snapshot that can be
@@ -3415,18 +3401,19 @@ runs it during a play and keeps the file with its readings.
 | **Criterion** | [24. The criteria language](#24-the-criteria-language) |
 | **Dashboard** | [20. Pages the model publishes](#20-pages-the-model-publishes) |
 | **Derived value** | [25. Derived values: totals and formulas](#25-derived-values-totals-and-formulas) |
-| **Effective properties** | [90. How a binding reads a value](#90-how-a-binding-reads-a-value) |
 | **Fact**, **Observation** | [4. Two kinds of knowledge](#4-two-kinds-of-knowledge) |
 | **Fragment**, **Seed**, **Template** | [19. Seeds, templates and fragments](#19-seeds-templates-and-fragments) |
-| **Kind**, **Override** | [15. Things, kinds and inheritance](#15-things-kinds-and-inheritance) |
+| **Kind**, **Override**, **Effective properties** | [15. Things, kinds and inheritance](#15-things-kinds-and-inheritance) |
 | **Mark**, **Role** | [18. Roles: how the platform finds what it needs without names](#18-roles-how-the-platform-finds-what-it-needs-without-names) |
 | **Model** | [Part III — The model](#part-iii--the-model) |
 | **Model clock** | [29. The clock](#29-the-clock) |
 | **Mycelium**, **Trellis**, **Taproot**, **Rings** | [8. The names, and why they come from a forest](#8-the-names-and-why-they-come-from-a-forest) |
-| **Predicate** | [16. Relationships and predicates](#16-relationships-and-predicates) |
+| **Pipeline** | [Part VI — Pipelines](#part-vi--pipelines) |
+| **Predicate**, **Relationship** | [16. Relationships and predicates](#16-relationships-and-predicates) |
 | **Range**, **State** | [23. Ranges: a named condition](#23-ranges-a-named-condition) |
-| **Retention**, **Write kind** | [17. Properties: type, write kind and retention](#17-properties-type-write-kind-and-retention) |
+| **Property**, **Retention**, **Write kind** | [17. Properties: type, write kind and retention](#17-properties-type-write-kind-and-retention) |
 | **Selector** | [34. Reading live data: subscriptions](#34-reading-live-data-subscriptions) |
+| **Service** | [32. What a service is](#32-what-a-service-is) |
 | **Step 0, 1, 2** | [22. The journey of one change, in order](#22-the-journey-of-one-change-in-order) |
 | **Study** | [9. From a piece of land to a living village](#9-from-a-piece-of-land-to-a-living-village) |
 | **Thing** | [3. Three ideas, and everything else assembled from them](#3-three-ideas-and-everything-else-assembled-from-them) |
