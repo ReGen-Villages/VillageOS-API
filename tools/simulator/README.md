@@ -20,6 +20,7 @@ caller builds its own timeline of `Action`s and hands it over, either in its own
 | --- | --- |
 | `mycelium.py` | A small Mycelium HTTP client written with Python's standard library (Things, relationships, Facts, quantity adjustments, subscriptions and the event stream, and a plain post to any route) plus `stable_id`. |
 | `simulator.py` | The player: `Action`, `BalanceLedger`, `Checkpoint`, `Simulator`, `follow_until`, and a command that plays a timeline file. |
+| `e2e_fragment.py` | A check run by hand against a live Mycelium: it plays a short timeline and reads back that a value a Thing gives for an inherited name is stored as an override, and that a decimal value keeps its fraction. |
 | `test_simulator.py` | The ledger never taking a balance below zero when actors run at the same time, resuming from a checkpoint, saving and reading actions, where a credential comes from, and a run against a stand-in Mycelium that raises an error whenever a balance would go below zero. The stand-in covers the write API only — it refuses the subscription and stream calls, which belong against a running Mycelium. |
 
 No packages to install — plain Python 3.10 or later.
@@ -61,7 +62,7 @@ python3 simulator.py --url https://localhost:7243 --timeline run.jsonl \
 | `apply_fragment` | `things, relationships, name?` | `POST /api/model/fragment` — a batch that adds what is missing and updates what is there, so posting it again changes nothing; how creates are sent (see *Inherited names* below) |
 | `create_thing` | `name, thing_id, properties` | `POST /api/things` — used only where a create is not folded into an `apply_fragment` (see below) |
 | `create_rel` | `subject_id, predicate_id, target_id`, `predicate?` | `POST /api/relationships` — a relationship made with its subject is folded into the subject's fragment, and a later one stays a separate call |
-| `set_fact` | `thing_id, prop, value` | `POST …/facts` (durable, editor/admin) |
+| `set_fact` | `thing_id, prop, value` | `POST …/facts` (durable; editor, admin or service) |
 | `set_observation` | `thing_id, prop, value, observed_at?` | `POST …/observations` (sampled; the one caller-supplied time) |
 | `increment` / `decrement` | `thing_id, prop, amount` | quantity adjust, routed through the `BalanceLedger` |
 | `ledger_set` | `thing_id, amount` | record a starting balance (no write) so the first consume is judged against the right quantity |
