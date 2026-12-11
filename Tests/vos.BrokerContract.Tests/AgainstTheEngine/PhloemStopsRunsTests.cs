@@ -79,7 +79,34 @@ public class PhloemStopsRunsTests : IClassFixture<TheEngine>
         (await gateway.StopRequestedAsync(request, first, CancellationToken.None)).Runs.Should().Equal(first);
     }
 
-    private sealed record RelationshipRead(Guid SubjectId, Guid PredicateId, Guid TargetId);
+    private sealed record RelationshipRead(Guid Id, Guid SubjectId, Guid PredicateId, Guid TargetId);
+
+    private async Task<Guid> TheStopOfAsync(Guid stops, Guid thing)
+    {
+        var relationships = await _engine.Admin.GetFromJsonAsync<List<RelationshipRead>>("/api/relationships",
+            new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+        return relationships!.Single(relationship => relationship.PredicateId == stops && relationship.TargetId == thing).Id;
+    }
+
+    [FactAgainstTheEngine]
+    public async Task A_stop_marked_answered_is_read_back_as_answered()
+    {
+        await AModelThatStopsRunsAsync();
+        await BindOnceAsync(PipelineRoles.RequestedBy, () => _engine.DeclareAsync($"{PipelineRoles.RequestedBy.Word} bound"));
+        var stops = await BindOnceAsync(PipelineRoles.RunStopping, () => _engine.DeclareAsync($"{PipelineRoles.RunStopping.Word} bound"));
+        var gateway = Gateway();
+        var site = await _engine.DeclareAsync($"Site {Guid.NewGuid():N}");
+        var writer = Guid.NewGuid();
+        await gateway.CreateRunAsync(writer, await _engine.DeclareAsync($"Pipeline {Guid.NewGuid():N}"), CancellationToken.None,
+            subject: new RunSubject(site, "the site"));
+        await gateway.WriteStopRequestAsync(writer, site, "the site is retired", CancellationToken.None);
+        var stop = await TheStopOfAsync(stops, site);
+
+        (await gateway.ReadStopDeliveryAsync(stop, CancellationToken.None)).Should().Be(StopDelivery.NotYetAnswered);
+        await gateway.MarkStopAnsweredAsync(stop, CancellationToken.None);
+
+        (await gateway.ReadStopDeliveryAsync(stop, CancellationToken.None)).Should().Be(StopDelivery.Answered);
+    }
 
     [FactAgainstTheEngine]
     public async Task A_stop_request_a_stop_node_writes_carries_its_reason_and_never_stops_the_run_that_wrote_it()
