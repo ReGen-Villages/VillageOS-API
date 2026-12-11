@@ -3,7 +3,7 @@
 **Works out a study's climate, as a pipeline step, from its site's hourly history.**
 
 A pipeline hands Stomata a SiteStudy on its `subject` input. Stomata finds the study's site along the predicate the
-`studiedSite` role binds, and reads the site's hourly history of six series: `temperatureCelsius`,
+`StudiedSite` role binds, and reads the site's hourly history of six series: `temperatureCelsius`,
 `relativeHumidityPercent`, `windSpeedMetresPerSecond`, `windDirectionDegrees`,
 `particulateMatterTenMicrogramsPerCubicMetre` and `particulateMatterTwoAndAHalfMicrogramsPerCubicMetre`. Where one
 instant holds more than one reading, the last one received is used.
@@ -12,11 +12,11 @@ For each hour it writes these readings onto the site:
 
 | Reading | What it holds | Left out for an hour |
 | --- | --- | --- |
-| `windRoseCell` | the WindRoseCell whose sector holds the wind's direction and whose speed class holds its speed. The sectors, classes and cells are read from the model through the `windDirectionSector`, `windSpeedClass` and `windRoseCell` roles, so their bounds are the model's | with no direction or no speed, and with still air: the provider gives still air a direction that is no measurement, so the rose's shares are taken over the hours that have a cell |
+| `windRoseCell` | the WindRoseCell whose sector holds the wind's direction and whose speed class holds its speed. The sectors, classes and cells are read from the model through the `WindDirectionSector`, `WindSpeedClass` and `WindRoseCell` roles, so their bounds are the model's | with no direction or no speed, and with still air: the provider gives still air a direction that is no measurement, so the rose's shares are taken over the hours that have a cell |
 | `humidityRatioGramsPerKilogram` | grams of water a kilogram of dry air, by ASHRAE Handbook, Fundamentals (2017), chapter 1: the Hyland-Wexler saturation pressure, and the standard atmosphere's pressure at the site's `climateDataElevationMetres` | with no temperature or no humidity, and for every hour while the elevation is unknown |
 | `windowsOpenOnHourlyAirHours` | 1 when the hour's PM10 and PM2.5 are within the study's `hourlyAirLimitParticulateMatterTenMicrogramsPerCubicMetre` and `hourlyAirLimitParticulateMatterTwoAndAHalfMicrogramsPerCubicMetre`, else 0 | with either particulate reading missing |
 | `windowsOpenOnDailyAirHours` | 1 when the means of PM10 and of PM2.5 over the 24 hours of time up to and including the hour are within the study's `whoDailyLimitParticulateMatterTenMicrogramsPerCubicMetre` and `whoDailyLimitParticulateMatterTwoAndAHalfMicrogramsPerCubicMetre`, else 0. Readings at uneven instants count by when they fell | while either pollutant has fewer readings in the day than the study's `leastHourlyReadingsForADailyMean`, which starts at 18, the 75 % the European Union's air quality directive (2008/50/EC) asks of a daily mean. So the first 17 hours of a history have none |
-| `designStrategyGroup` | the first design-strategy group whose tests the hour passes, as the API Field Guide's Climate table sets out. The groups are read from the model through the `designStrategyGroup` role, a group beneath a kind of group included, and tried by their `order`, then by identifier where two share one; each holds the tests it asks, as booleans such as `insideStillAirZone` or `reachedByDirectEvaporation`, and a test it leaves out is not asked. A group with no `order` is never tried. Either model mistake is logged once a run, naming the groups. The comfort zones use the study's `metabolicRateMet`, `summerClothingClo`, `winterClothingClo`, `stillAirMetresPerSecond` and `airMovementMetresPerSecond`; the humidity limit is `comfortHumidityRatioLimitGramsPerKilogram`, and the indirect stage's share `indirectEvaporativeStageShare` | with no temperature or no humidity; for every hour while the elevation or any of those inputs is unknown; and where no group the model holds takes the hour |
+| `designStrategyGroup` | the first design-strategy group whose tests the hour passes, as the API Field Guide's Climate table sets out. The groups are read from the model through the `DesignStrategyGroup` role, a group beneath a kind of group included, and tried by their `order`, then by identifier where two share one; each holds the tests it asks, as booleans such as `insideStillAirZone` or `reachedByDirectEvaporation`, and a test it leaves out is not asked. A group with no `order` is never tried. Either model mistake is logged once a run, naming the groups. The comfort zones use the study's `metabolicRateMet`, `summerClothingClo`, `winterClothingClo`, `stillAirMetresPerSecond` and `airMovementMetresPerSecond`; the humidity limit is `comfortHumidityRatioLimitGramsPerKilogram`, and the indirect stage's share `indirectEvaporativeStageShare` | with no temperature or no humidity; for every hour while the elevation or any of those inputs is unknown; and where no group the model holds takes the hour |
 | `comfortableInSummerClothingHours` | 1 when the hour's comfort score at its own temperature and relative humidity, in still air and at the study's `summerClothingClo`, is within -0.5 to +0.5 and its humidity ratio is within the study's `comfortHumidityRatioLimitGramsPerKilogram`, else 0 | with no temperature or no humidity, and for every hour while the elevation or a comfort input is unknown |
 | `comfortableInWinterClothingHours` | the same at the study's `winterClothingClo` | as above |
 
@@ -46,8 +46,8 @@ After the readings, it relates each month of the study to the WindDirectionSecto
   `prevailingWindFromDegrees`.
 - **The limit.** A month whose steadiness (the sum's length over the total speed) is under the study's
   `prevailingWindLeastSteadiness` has no prevailing wind.
-- **The write.** Along the predicate the `holding` role binds, the study holds one Thing of the kind the
-  `monthlyPrevailingWind` role binds for each month the `monthOfTheYear` role's kind holds. Each relates to its month along the `forMonth` predicate and to its sector
+- **The write.** Along the predicate the `Holding` role binds, the study holds one Thing of the kind the
+  `MonthlyPrevailingWind` role binds for each month the `MonthOfTheYear` role's kind holds. Each relates to its month along the `forMonth` predicate and to its sector
   along the `prevailsFrom` predicate. Their identifiers come from the study and the month, so each run finds the
   Things the first one made. One write makes what is missing, relates each changed sector, and retracts the sector it
   replaces. A run that changes nothing writes nothing. A read of the model at an instant between two runs holds the
