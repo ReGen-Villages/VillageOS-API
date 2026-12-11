@@ -7,7 +7,7 @@
 ## Contents
 
 - [1. The problem](#1-the-problem)
-- [2. Vocabulary](#2-vocabulary)
+- [2. The parts](#2-the-parts)
 - [3. The three phases in one picture](#3-the-three-phases-in-one-picture)
 - [4. Phase one — intake](#4-phase-one--intake)
 - [5. Phase two — discovery](#5-phase-two--discovery)
@@ -45,50 +45,7 @@ answers, the fetched values, the results, and where each came from — lives in 
 
 ---
 
-## 2. Vocabulary
-
-VillageOS has its own words for things. This section is the glossary; skip it if you already know
-them.
-
-### The model
-
-**Thing** — any object in the model. A site is a Thing. So is a building, a pump, a data source, and
-a pipeline. Everything is a Thing.
-
-**Property** — a named value on a Thing. `areaHectares`, `population`, `rainfallMillimetresPerYear`.
-
-**Relationship** — a named, directed link between two Things: `WillowBend has Parcel-01`. The name in
-the middle is the **predicate**.
-
-**`is` and archetypes** — `is` is a special predicate meaning "is a kind of". `WillowBend is Site`
-makes `Site` an **archetype** — a template Thing whose properties are inherited by everything that
-`is` it. Change the archetype, and every instance sees the change.
-
-**Effective properties** — a Thing's own values, plus everything it inherits through its `is` chain,
-merged with its own values winning. When code asks "what is this site's rainfall", it asks for the
-effective property and does not care whether the value is set directly or inherited.
-
-**Fact vs observation** — the two ways to write a value, chosen by intent:
-
-| | Fact | Observation |
-|---|---|---|
-| **For** | A stated value — a stated area, a confirmed boundary, a setting | A sampled reading — a fetched rainfall figure, a sensor value |
-| **Guarantee** | Written before the answer, never dropped, rebuilt on every reload | Queued and written in batches; only so many are kept |
-| **Example here** | "The planner stated 24 hectares" | "The weather service reported 700 mm/yr on this date" |
-
-A property declares which kinds it accepts. Writing the wrong kind is refused. This matters for
-intake: a planner's assertion and a fetched measurement are genuinely different sorts of claim, and
-the model records which is which.
-
-**Model** — one whole graph of Things. A deployment holds several: one per project, plus special
-ones. Every request carries a token naming the model it applies to, so two projects cannot see each
-other.
-
-**Fragment** — a partial model posted in one call: some Things, some relationships, some values. It
-**adds or updates** — creating what is missing and updating what exists — so posting the same fragment twice
-produces one result, not two. This is how a submission enters the model.
-
-### The parts
+## 2. The parts
 
 ```mermaid
 flowchart LR
@@ -109,53 +66,23 @@ flowchart LR
   M --> I & P & TB & D & F
 ```
 
-**Mycelium** — the broker. It holds the models, serves the API, authenticates every caller, and
-starts and supervises the services. Everything goes through it.
+People use Trellis, the web console, or Taproot, the command line. Both talk to Mycelium, the
+broker: it holds the models, serves the API, checks every caller's credential, and starts and watches
+the services. Each service is a small program that does one job and may be written in any language;
+Mycelium starts it, hands it a token and calls it over plain HTTP. Intake puts a submission into the
+model. Delta checks and registers descriptions of outside data providers. Forage works out which
+registered sources cover a site, plans the calls to each one and records what each call came to.
+Tributary makes those calls; a provider is described entirely by configuration, never by code written
+for that provider. Phloem runs a pipeline drawn as boxes and wires, one box at a time; discovery is one
+such drawing, whose boxes call Forage and Tributary.
 
-**Trellis** — the web console. Has a graph view, a 3D building viewer, a map, and dashboards.
-
-**Taproot** — the command-line client.
-
-**Microservice** — a small program that does one job. Mycelium launches it, hands it a token, and
-calls it over plain HTTP. It can be written in any language.
-
-**Endpoint service** — a microservice that exposes its own API through Mycelium. Callers post to
-`/api/endpoints/<name>` and Mycelium forwards the body to the service. The `<name>` is a routing
-label stored in the model, not part of a web address's host name.
-
-**Tributary** — the service that calls outside data providers. It is deliberately generic: a provider
-is described entirely by configuration, never by code written for that provider.
-
-**Delta** — the service that validates and registers those provider descriptions.
-
-**Forage** — the service that works out which registered sources cover a site, plans the calls to
-each one, and records what each call came to.
-
-**Phloem** — the orchestrator. It runs a drawn pipeline, a drawing of boxes and wires, one box at a
-time. Discovery is one such drawing, whose boxes call Forage and Tributary.
-
-**Derived property** — a formula or a reduction the study declares and the model computes, over the
-study's own values, what it inherits and the Things it is related to. It refuses every value write,
-which is why nothing else may assert a figure declared this way.
-
-**Range** — a condition a Thing is judged by, such as "generation covers consumption". A Thing that
-meets it is in that state, so a verdict is a range rather than a stored yes or no.
-
-### How a calculation is kept current
-
-A calculation here is **not** a service and is not run in steps. It is a derived property the study
-declares, judged by the ranges the study declares.
-
-- **Handled predicate** — a predicate that names a connection. Creating a relationship through it
-  calls the connection's service, handing it the subject. The model carries the trigger.
-- **Connection** — the Thing that binds a trigger to a service: a predicate naming it, a request
-  address, or a state it watches. Discovery is started by a connection watching a state.
-- **Effective properties**, described above — a formula reads these, so an assumption declared once on a shared archetype reaches every study.
-- **Recompute round limit** — a bound on a chain where one derived property feeds another. The
-  footprints feed the balances, so the chain settles or stops and names what was still moving.
-
-Nothing has to be re-run: a planner changing an assumption changes a property, and every figure that
-reads it is worked out again.
+A calculation here is **not** a service and is not run in steps. Each figure is a **derived property**
+the study declares: a formula or a sum the model works out over the study's own values, what it
+inherits and the Things it is related to. A formula reads inherited values too, so an assumption
+declared once on a shared archetype reaches every study. Each verdict is a **range** the study
+declares, a condition such as "generation covers consumption": a Thing that meets it is in that
+state, so a verdict is a range rather than a stored yes or no. Nothing has to be run again: a planner
+changing an assumption changes a property, and every figure that reads it is worked out again.
 
 ---
 
@@ -336,7 +263,7 @@ downstream can catch; the boundary is stored as a GeoJSON polygon, which is long
 **A site's elevation is looked up by the service, never taken from the page.** When a submission arrives
 with a boundary, the service asks the registration the `BorderElevation` role binds, in its fallback
 order, and writes the centre, lowest and highest point (`elevationMetres`, `elevationMinimumMetres`,
-`elevationMaximumMetres`) onto the site as facts. What a page sends is a claim; what the lookup answered
+`elevationMaximumMetres`) onto the site as facts: stated values, written before the answer and never dropped. What a page sends is a claim; what the lookup answered
 is what the site keeps. A page may post the whole submission again each time a figure changes, so
 the boundary is looked up only when it differs from the one the parcel holds or a figure is missing. A
 lookup that answers only some figures, such as a fallback that knows the centre alone, still lets the
@@ -440,7 +367,8 @@ A reading is the standard shape Tributary takes in:
 ```
 
 Tributary finds the Thing named `Willow Bend` and writes the value onto it as an **observation** at
-that time. The site now carries a solar figure that came from somewhere, with a date attached.
+that time: a sampled reading, written in batches, of which the model keeps only so many. A property
+declares whether it takes facts, observations or both, and the wrong one is refused. The site now carries a solar figure that came from somewhere, with a date attached.
 
 **A registered source leaves `name` out.** The discovery run says which Thing each call is about, so a
 name here would fit one site and be wrong for every other — see
@@ -628,8 +556,8 @@ flowchart TB
 The arrows are property reads on one Thing, not wires. The study's panel area is the arrays' measured
 area once the model holds arrays and an estimate from the land until then, and its consumption is
 worked out from the population. Nothing sequences any of the figures: each is worked out again when a
-term it reads moves, and a chain where one derived property feeds another is bounded by the model's
-recompute round limit.
+term it reads moves, and a chain where one derived property feeds another stops after the model's
+limit of recompute rounds, naming what was still changing.
 
 **Each allocation's own area is a formula, not a write.** An allocation works out its normalised share of
 the stated programme and its share of the parcel from definitions the shared analysis declares on the
@@ -1527,7 +1455,7 @@ and reads the service's own log back, both when the submission lands and when it
 |---|---|
 | [TRIBUTARY.md](TRIBUTARY.md) | The fetcher — templates, authentication kinds, paging, and worked examples of readings written onto a site |
 | [DELTA.md](DELTA.md) | How registrations are checked against the model's template tree |
-| [SERVICES.md](SERVICES.md) | Section 14 for endpoint services and how a handled predicate calls one |
+| [SERVICES.md](SERVICES.md) | Section 14 for endpoint services and how a relationship along a predicate that names a connection calls one |
 | [SERVICE_CONTRACT.md](SERVICE_CONTRACT.md) | The HTTP contract, and the fact / observation / fragment write kinds |
 | [FIELD_GUIDE.md](FIELD_GUIDE.md) | The console and the command line, and the page-authoring contract in Part IX |
 
