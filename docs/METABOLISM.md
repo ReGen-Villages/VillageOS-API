@@ -230,7 +230,7 @@ PlatformServiceConnection`, `"consumes connection" triggeredBy graph`, `"consume
 mode; the trigger and the run mode are Things the seed declares, never words on a connection. The full shape, and the roles the platform finds the two archetypes through, are in
 [`RELATIONSHIP_SERVICES.md`](RELATIONSHIP_SERVICES.md#platformserviceconnection--service-configuration).
 
-`AutoStart: true` is important — it tells Mycelium to re-invoke the handler for all existing relationships when a seed is loaded. Since simulation state is in-memory (not serialized), simulations must be re-started on every load.
+`AutoStart: true` is important: when a seed is loaded, Mycelium starts the service and calls its handler for every relationship the seed already holds. A service that sets `SentItsRelationshipsAtLoad` to false is started but not sent them. Since simulation state is in-memory (not serialized), simulations must be re-started on every load.
 
 ### 2. Create a resource pool
 
