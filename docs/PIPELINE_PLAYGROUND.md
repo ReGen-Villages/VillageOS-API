@@ -199,7 +199,7 @@ run history (Hello Echo, Fan-out Scoring) shows the run/animation UI without one
 
 > **The stand-alone seed runs on its own.** A seed made with `generate.py --out` declares the
 > orchestrator, which the broker starts with itself under the subdomain `phloem` on port 7410 and runs as
-> a daemon, and binds the `orchestrator` role, so **Run** on the Pipelines page, and **Start again** and
+> a daemon, and binds the `Orchestrator` role, so **Run** on the Pipelines page, and **Start again** and
 > **Carry on** on the Dashboard, reach it with no site model. Its program path assumes the VillageOS-API
 > checkout sits beside the broker's.
 
