@@ -74,5 +74,6 @@ node vos.Pages/bundle/build.mjs --check  # what the pipeline runs
 ```
 
 - The pipeline rebuilds the bundle and fails when the committed file differs, so a change to the reader that is not rebuilt cannot merge.
+- The pipeline also builds a second reader with `node vos.Pages/bundle/build.mjs --counting <file>`, which counts the lines of `bundle/readerHost.ts` that run, and builds the solution with the `ReaderBundle` property naming that file, so the C# tests run against it. `bundle/coverage-report.mjs` then writes the counts as one Cobertura coverage file. A local build leaves `ReaderBundle` unset and embeds the committed bundle.
 - The bundle is not minified, so its diff can be read.
 - The bundle is built from Tendril's reader entry, `@tendril-ui/tendril/reader`, which loads no React. The pipeline type-checks `bundle/readerHost.ts` with no browser types, because the engine has none.
