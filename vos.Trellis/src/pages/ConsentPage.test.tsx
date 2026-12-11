@@ -50,6 +50,29 @@ describe('ConsentPage', () => {
     expect(consentApi.answer).toHaveBeenCalledWith('r1', 'write');
   });
 
+  it('posts Read only when the person chooses it over the Read and change the application asked for', async () => {
+    vi.mocked(consentApi.read).mockResolvedValue(waiting(['read', 'write']));
+    openFor('r1');
+
+    fireEvent.click(await screen.findByRole('radio', { name: 'Read only' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Allow' }));
+
+    await waitFor(() => expect(consentApi.answer).toHaveBeenCalledWith('r1', 'read'));
+  });
+
+  it('shows the sentence the broker refused an answer with, and lets the person answer again', async () => {
+    const sentence = 'The request ran out before it was answered';
+    vi.mocked(consentApi.read).mockResolvedValue(waiting(['read', 'write']));
+    vi.mocked(consentApi.answer).mockRejectedValue(new Error(sentence));
+    openFor('r1');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Allow' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(sentence);
+    expect(sendBrowserTo).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Allow' })).toBeEnabled();
+  });
+
   it('never offers Read and change to a person who may only allow reading', async () => {
     vi.mocked(consentApi.read).mockResolvedValue(waiting(['read']));
     openFor('r1');

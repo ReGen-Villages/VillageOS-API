@@ -95,4 +95,15 @@ describe('ConnectionsPage', () => {
 
     expect(await screen.findByText('No application is connected to this account.')).toBeInTheDocument();
   });
+
+  it('shows the sentence the broker refused the list with, and lists nothing', async () => {
+    const sentence = 'Sign in again to see your connected applications';
+    vi.mocked(connectionsApi.list).mockRejectedValue(new Error(sentence));
+
+    render(<ConnectionsPage />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(sentence);
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.queryByText('No application is connected to this account.')).toBeNull();
+  });
 });
