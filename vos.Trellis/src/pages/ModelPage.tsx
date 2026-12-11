@@ -104,8 +104,9 @@ export function ModelPage() {
   );
   const handlePick = useCallback((vosGuid: string | null) => selectNode(vosGuid), [selectNode]);
 
+  // The retraction arrives on the stream, as it does on the Graph page.
   const handleDeleteProperty = useCallback(async (thingId: string, propertyName: string) => {
-    if (await deletePropertyOf('thing', thingId, propertyName)) await reloadModelData();
+    await deletePropertyOf('thing', thingId, propertyName);
   }, []);
 
   return (

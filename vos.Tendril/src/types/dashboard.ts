@@ -1035,7 +1035,7 @@ export interface SmallMultiplesWidget {
 
 /** A value a person supplies before pressing — typed, or chosen by name from the Things a binding
  *  lists. Sent to the endpoint under `key`: as a number where `kind` is 'number', as the names
- *  chosen where it is 'multichoice', as text otherwise, and not at all where an optional value was
+ *  chosen where it is 'multichoice', as the lines typed where it is 'lines', as text otherwise, and not at all where an optional value was
  *  left empty, because an endpoint reading "" as an answer would be answering a question nobody
  *  asked. */
 export interface AskedValue {
@@ -1043,8 +1043,8 @@ export interface AskedValue {
   label: string;
   /** How it is entered. 'choice' offers the rows `options` resolves to, by wording, and takes the
    *  name of one of them; 'multichoice' offers the same rows and takes as many as are chosen; 'secret' is typed
-   *  masked, for a password. Default 'text'. */
-  kind?: 'text' | 'number' | 'datetime' | 'secret' | 'choice' | 'multichoice';
+   *  masked, for a password; 'lines' takes several typed entries, one on each line. Default 'text'. */
+  kind?: 'text' | 'number' | 'datetime' | 'secret' | 'choice' | 'multichoice' | 'lines';
   options?: Binding;
   /** What is drawn beside each name in the roster. A field chosen from a roster draws no columns,
    *  so this is what says which values its rows carry, the way a table's columns do. */

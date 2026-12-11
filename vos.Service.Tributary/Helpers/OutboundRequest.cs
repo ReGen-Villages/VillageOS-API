@@ -12,8 +12,6 @@ public static class OutboundRequest
     // real answer takes, so the address looks unreachable when nothing is wrong with it.
     public const string DefaultUserAgent = "VillageOS-Tributary";
 
-    public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(30);
-
     public static bool MethodSupportsBody(string method) =>
         method is "POST" or "PUT" or "PATCH";
 
@@ -31,9 +29,6 @@ public static class OutboundRequest
         builder.Query = string.IsNullOrEmpty(existing) ? added : $"{existing}&{added}";
         return builder.Uri;
     }
-
-    public static TimeSpan ResolveTimeout(JsonElement value) =>
-        SecondsIn(value) is { } seconds and > 0 ? TimeSpan.FromSeconds(seconds) : DefaultTimeout;
 
     public static double? SecondsIn(JsonElement value)
     {

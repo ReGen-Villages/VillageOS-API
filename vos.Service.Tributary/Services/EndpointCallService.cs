@@ -206,10 +206,9 @@ public sealed class EndpointCallService
         // a dedicated structural key like requestContentType, not an entry in the headers map.
         if (!EndpointCallChecks.TryOptionalText(effective, "acceptHeader", out var acceptHeader, out refusal))
             return false;
-        if (!EndpointCallChecks.TryTimeout(effective, out var statedTimeout, out refusal))
+        if (!EndpointCallChecks.TryTimeout(request.EndpointName!, effective, out var timeout, out refusal))
             return false;
-        if (statedTimeout is { } stated)
-            _limitWarnings.WarnOnceWhenNotShorter(endpointThingId, request.EndpointName!, stated);
+        _limitWarnings.WarnOnceWhenNotShorter(endpointThingId, request.EndpointName!, timeout);
         if (!EndpointCallChecks.TryUnavailability(effective, _unavailability, out var unavailability, out refusal))
             return false;
         if (!EndpointCallChecks.TryCredential(kinds.Authentication, effective, out var credential, out refusal))
@@ -232,7 +231,7 @@ public sealed class EndpointCallService
 
         plan = new EndpointCallPlan(
             address, binaryResponse, reshape, headers, queryParameters, requestContentType, acceptHeader,
-            statedTimeout ?? OutboundRequest.DefaultTimeout, unavailability, credential, paging, cacheFor, keep, depositsTimedReadings,
+            timeout, unavailability, credential, paging, cacheFor, keep, depositsTimedReadings,
             budgets);
         return true;
     }

@@ -65,7 +65,8 @@ public class SubmissionIntakeServiceTests
             new PerCallHttpClientFactory(answers),
             NullLogger<IntakeMyceliumClient>.Instance,
             "http://localhost",
-            new LaunchToken("test-token"));
+            new LaunchToken("test-token"),
+            TimeSpan.FromSeconds(35));
         var declarations = new HeldDeclarations(mycelium, TimeProvider.System);
         var clock = new ModelClock(new FakeTimeProvider(new DateTimeOffset(WillowBend.ArrivedAt, TimeSpan.Zero)));
         return new SubmissionIntakeService(

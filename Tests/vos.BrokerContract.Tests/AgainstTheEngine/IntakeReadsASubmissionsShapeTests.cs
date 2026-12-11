@@ -40,7 +40,8 @@ public class IntakeReadsASubmissionsShapeTests : IClassFixture<TheEngine>
             await _engine.RelateAsync(await _engine.DeclareAsync(site), isPredicate, bound[LandIntakeRoles.Site]);
 
         var mycelium = new IntakeMyceliumClient(
-            _engine.ClientFactory, NullLogger<IntakeMyceliumClient>.Instance, TheEngine.Url, new LaunchToken(_engine.AdminToken));
+            _engine.ClientFactory, NullLogger<IntakeMyceliumClient>.Instance, TheEngine.Url, new LaunchToken(_engine.AdminToken),
+            TimeSpan.FromSeconds(35));
         var snapshot = await mycelium.ReadSnapshotAsync(SubmissionShapeReader.Selector(), CancellationToken.None);
 
         var shape = SubmissionShapeReader.Read(snapshot);

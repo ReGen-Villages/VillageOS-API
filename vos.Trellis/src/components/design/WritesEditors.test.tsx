@@ -33,6 +33,17 @@ describe('AskedEditor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove to' }));
     expect(held).toBeUndefined();
   });
+
+  it('asks for a value taken as lines, offering no roster to choose from', () => {
+    let held: AskedValue[] | undefined = [{ key: 'notes', label: '' }];
+    const onChange = vi.fn((next: AskedValue[] | undefined) => { held = next; });
+    const draw = () => <AskedEditor label="Asks for" value={held} context={catchmentContext()} onChange={onChange} />;
+    const { rerender } = render(draw());
+    fireEvent.change(screen.getByLabelText('Kind of value'), { target: { value: 'lines' } });
+    expect(held).toEqual([{ key: 'notes', label: '', kind: 'lines' }]);
+    rerender(draw());
+    expect(screen.queryByLabelText('Chosen from')).toBeNull();
+  });
 });
 
 describe('ActionWritesEditor', () => {

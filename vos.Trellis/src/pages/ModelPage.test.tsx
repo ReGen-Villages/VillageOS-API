@@ -30,19 +30,30 @@ vi.mock('../components/model/BimFragmentsViewer', () => ({
   },
 }));
 
-// Tested on its own; here only that ModelPage mounts the same panel GraphPage uses.
+// Tested on its own; here only what ModelPage hands the same panel GraphPage uses.
+let capturedOnDeleteProperty: ((thingId: string, propertyName: string) => Promise<void>) | null = null;
 vi.mock('../components/panels/NodeDetailPanel', () => ({
   NodeDetailPanel: ({
     thing,
     onClose,
+    onDeleteProperty,
   }: {
-    thing: { Id: string; Name?: string };
+    thing: { Id: string; Name?: string; Properties?: Record<string, unknown> };
     onClose: () => void;
-  }) => (
-    <aside data-testid="node-detail-panel" data-thing-id={thing.Id} data-thing-name={thing.Name}>
-      <button data-testid="close-panel" onClick={onClose}>x</button>
-    </aside>
-  ),
+    onDeleteProperty: (thingId: string, propertyName: string) => Promise<void>;
+  }) => {
+    capturedOnDeleteProperty = onDeleteProperty;
+    return (
+      <aside
+        data-testid="node-detail-panel"
+        data-thing-id={thing.Id}
+        data-thing-name={thing.Name}
+        data-property-names={Object.keys(thing.Properties ?? {}).join(',')}
+      >
+        <button data-testid="close-panel" onClick={onClose}>x</button>
+      </aside>
+    );
+  },
 }));
 
 // Only its children matter here, so it draws them and nothing else.
@@ -75,7 +86,11 @@ vi.mock('../api/client', () => ({
 }));
 
 vi.mock('../api/thingApi', () => ({
-  thingApi: { get: vi.fn(), deleteProperty: vi.fn() },
+  thingApi: { get: vi.fn(), deleteProperty: vi.fn(), getAll: vi.fn(), getBoundBy: vi.fn() },
+}));
+
+vi.mock('../api/relationshipApi', () => ({
+  relationshipApi: { getAll: vi.fn(), deleteProperty: vi.fn() },
 }));
 
 let mockModelId: string | null = 'model-1';
@@ -85,6 +100,7 @@ vi.mock('../hooks/useAuthentication', () => ({
 
 import { apiClient } from '../api/client';
 import { thingApi } from '../api/thingApi';
+import { relationshipApi } from '../api/relationshipApi';
 import { useUiStore } from '../stores/uiStore';
 import { useModelStore } from '../stores/modelStore';
 import type { VosThing } from '@tendril-ui/tendril';
@@ -108,6 +124,11 @@ describe('ModelPage', () => {
     mockModelId = 'model-1';
     capturedOnPick = null;
     capturedVisibility = { kind: 'everything' };
+    capturedOnDeleteProperty = null;
+    vi.mocked(thingApi.deleteProperty).mockReset();
+    vi.mocked(thingApi.getAll).mockReset();
+    vi.mocked(thingApi.getBoundBy).mockReset();
+    vi.mocked(relationshipApi.getAll).mockReset();
     // So one test's selection cannot hide a fault in the next.
     useUiStore.setState({ selectedNodeId: null, selectedEdgeId: null, hiddenTypeIds: new Set() });
     // ModelPage reads things from the model store, which the app-shell-level useModelData hook
@@ -221,6 +242,53 @@ describe('ModelPage', () => {
     const closeBtn = await screen.findByTestId('close-panel');
     await act(async () => closeBtn.click());
     await waitFor(() => expect(screen.queryByTestId('node-detail-panel')).toBeNull());
+  });
+
+  const wallWithRating: VosThing = { Id: 'vos-guid-1', Name: 'Wall_101', Properties: { ifcGlobalId: 'ifc1', fireRating: 'EI60' } };
+  const wallWithoutRating: VosThing = { Id: 'vos-guid-1', Name: 'Wall_101', Properties: { ifcGlobalId: 'ifc1' } };
+
+  async function openThePanelOn(wall: VosThing) {
+    mockGetBytes.mockResolvedValue(new Uint8Array([0x01]).buffer);
+    seedThings([wall]);
+    render(<ModelPage />);
+    await waitFor(() => expect(screen.getByTestId('fragments-viewer-stub')).toBeInTheDocument());
+    await act(async () => capturedOnPick!(wall.Id));
+    return screen.findByTestId('node-detail-panel');
+  }
+
+  it('sends only the delete when a property is deleted from the panel', async () => {
+    mockGet.mockResolvedValue(wallWithRating);
+    vi.mocked(thingApi.deleteProperty).mockResolvedValue({ message: 'deleted' });
+    vi.mocked(thingApi.getAll).mockResolvedValue([wallWithoutRating]);
+    vi.mocked(relationshipApi.getAll).mockResolvedValue([]);
+    await openThePanelOn(wallWithRating);
+
+    await act(async () => capturedOnDeleteProperty!('vos-guid-1', 'fireRating'));
+
+    expect(thingApi.deleteProperty).toHaveBeenCalledExactlyOnceWith('vos-guid-1', 'fireRating');
+    expect(thingApi.getBoundBy).not.toHaveBeenCalled();
+    expect(thingApi.getAll).not.toHaveBeenCalled();
+    expect(relationshipApi.getAll).not.toHaveBeenCalled();
+    expect(mockGet).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops a deleted property from the panel once its retraction arrives on the stream', async () => {
+    let held = wallWithRating;
+    mockGet.mockImplementation(async () => held);
+    vi.mocked(thingApi.deleteProperty).mockImplementation(async () => {
+      held = wallWithoutRating;
+      return { message: 'deleted' };
+    });
+    vi.mocked(thingApi.getAll).mockImplementation(async () => [held]);
+    vi.mocked(relationshipApi.getAll).mockResolvedValue([]);
+    const panel = await openThePanelOn(wallWithRating);
+    await waitFor(() => expect(panel.getAttribute('data-property-names')).toBe('ifcGlobalId,fireRating'));
+
+    await act(async () => capturedOnDeleteProperty!('vos-guid-1', 'fireRating'));
+    // useModelData's flush hands the stream's PropertyDeleted to the store this way.
+    act(() => useModelStore.getState().applyBatch({ thingPropertyRemovals: [{ id: 'vos-guid-1', path: 'fireRating' }] }));
+
+    await waitFor(() => expect(screen.getByTestId('node-detail-panel').getAttribute('data-property-names')).toBe('ifcGlobalId'));
   });
 
   // A partial hide covers the same three cases as applyTypeFilter on the Graph page: a hidden type's

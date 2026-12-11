@@ -1447,7 +1447,7 @@ public class MyceliumGatewayTests
     }
 
     [Fact]
-    public async Task IsStopAsync_IsTrueOnlyForARelationshipWrittenAlongTheConnectionTheRunStoppingRoleBinds()
+    public async Task ReadStopDeliveryAsync_IsAStopOnlyForARelationshipWrittenAlongTheConnectionTheRunStoppingRoleBinds()
     {
         var stopsConnection = Guid.NewGuid();
         var alongStops = Guid.NewGuid();
@@ -1464,9 +1464,43 @@ public class MyceliumGatewayTests
             return new HttpResponseMessage(HttpStatusCode.NotFound);
         });
 
-        (await gateway.IsStopAsync(alongStops, CancellationToken.None)).Should().BeTrue();
-        (await gateway.IsStopAsync(alongAnother, CancellationToken.None)).Should().BeFalse();
-        (await gateway.IsStopAsync(Guid.NewGuid(), CancellationToken.None)).Should().BeFalse();
+        (await gateway.ReadStopDeliveryAsync(alongStops, CancellationToken.None)).Should().Be(StopDelivery.NotYetAnswered);
+        (await gateway.ReadStopDeliveryAsync(alongAnother, CancellationToken.None)).Should().Be(StopDelivery.NotAStop);
+        (await gateway.ReadStopDeliveryAsync(Guid.NewGuid(), CancellationToken.None)).Should().Be(StopDelivery.NotAStop);
+    }
+
+    [Fact]
+    public async Task ReadStopDeliveryAsync_IsAnsweredForAStopCarryingTheAnsweredMark()
+    {
+        var stopsConnection = Guid.NewGuid();
+        var answeredStop = Guid.NewGuid();
+        var (gateway, _) = NewGateway(request =>
+        {
+            if (request.RequestUri!.AbsolutePath == $"/api/relationships/{answeredStop}")
+                return Json(HttpStatusCode.OK,
+                    $$$"""{"Id":"{{{answeredStop}}}","PredicateId":"{{{stopsConnection}}}","Properties":{"{{{ModelNames.AnsweredUtc}}}":"2030-01-01T00:00:00Z"}}""");
+            if (request.RequestUri!.AbsolutePath == "/api/snapshots" && request.Method == HttpMethod.Post)
+                return BoundSnapshot(PipelineRoles.RunStopping, stopsConnection);
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        (await gateway.ReadStopDeliveryAsync(answeredStop, CancellationToken.None)).Should().Be(StopDelivery.Answered);
+    }
+
+    [Fact]
+    public async Task MarkStopAnsweredAsync_WritesTheInstantOntoTheStopRelationshipAsADateTime()
+    {
+        var stop = Guid.NewGuid();
+        var answered = new DateTimeOffset(2030, 1, 1, 9, 30, 0, TimeSpan.Zero);
+        var (gateway, handler) = NewGateway(_ => new HttpResponseMessage(HttpStatusCode.OK),
+            clock: new Microsoft.Extensions.Time.Testing.FakeTimeProvider(answered));
+
+        await gateway.MarkStopAnsweredAsync(stop, CancellationToken.None);
+
+        var body = await ReadJson(RequestsTo(handler, $"/api/relationships/{stop}/properties", HttpMethod.Put).Single());
+        body.GetProperty("name").GetString().Should().Be(ModelNames.AnsweredUtc);
+        body.GetProperty("type").GetString().Should().Be("vos.DateTime");
+        DateTimeOffset.Parse(body.GetProperty("value").GetString()!).Should().Be(answered);
     }
 
     [Theory]

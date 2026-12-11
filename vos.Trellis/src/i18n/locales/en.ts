@@ -1813,6 +1813,23 @@ export const en = {
       borderLabel: '{{name}} · {{hectares}} ha',
     },
   },
+  chatApplications: {
+    consentTitle: 'An application asks to connect',
+    reading: 'Reading the request…',
+    asks: '{{client}} asks to connect to your account.',
+    allowWhat: 'What it may do',
+    readOnly: 'Read only',
+    readAndChange: 'Read and change',
+    allow: 'Allow',
+    refuse: 'Refuse',
+    connectionsTitle: 'Connected applications',
+    noConnections: 'No application is connected to this account.',
+    application: 'Application',
+    allowed: 'Allowed',
+    allowedOn: 'Allowed on',
+    lastUsed: 'Last used',
+    end: 'End',
+  },
 };
 
 export type Resources = typeof en;

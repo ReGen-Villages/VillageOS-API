@@ -15,7 +15,7 @@ public class AModelIsDescribedAndThingsAreFoundTests
 {
     private const string Reservoir = "2c9d6b1e-8f0a-4d67-b1a3-6e5f0a9c4d22";
 
-    private const string Declarations = """
+    internal const string Declarations = """
         {
           "ModelId": "7a1f0f5e-52a4-4c7b-9d0a-3f1f3c1f8a10",
           "ModelName": "Hillside",
@@ -29,7 +29,7 @@ public class AModelIsDescribedAndThingsAreFoundTests
         }
         """;
 
-    private static string Things(int count) =>
+    internal static string Things(int count) =>
         JsonSerializer.Serialize(Enumerable.Range(1, count).Select(number => new
         {
             Id = $"00000000-0000-0000-0000-{number:D12}",
@@ -38,7 +38,7 @@ public class AModelIsDescribedAndThingsAreFoundTests
         }));
 
     // The rules VillageOS Story 8522 gave the platform's list of Things, so these tests read what it would answer.
-    private static HttpResponseMessage AsThePlatformLists(HttpRequestMessage request, string things)
+    internal static HttpResponseMessage AsThePlatformLists(HttpRequestMessage request, string things)
     {
         var asked = HttpUtility.ParseQueryString(request.RequestUri!.Query);
         var matched = JsonNode.Parse(things)!.AsArray().Select(thing => thing!.DeepClone())
@@ -53,7 +53,7 @@ public class AModelIsDescribedAndThingsAreFoundTests
         return capped;
     }
 
-    private static Func<HttpRequestMessage, HttpResponseMessage> AModel(
+    internal static Func<HttpRequestMessage, HttpResponseMessage> AModel(
         Func<HttpRequestMessage, HttpResponseMessage?> answering) =>
         MyceliumFor(() => "viewer", request => answering(request) ?? new HttpResponseMessage(HttpStatusCode.NotFound));
 

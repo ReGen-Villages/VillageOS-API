@@ -26,6 +26,15 @@ public record ServiceLaunchSettings(
 
     public TimeSpan RegistrationCheckEvery => RegistrationCheck ?? DefaultRegistrationCheck;
 
+    // The broker's own default, for a service started by hand with no limit given.
+    public static readonly TimeSpan PassedOnRequestLimitWhenNoneIsGiven = TimeSpan.FromSeconds(30);
+
+    public static readonly TimeSpan WaitBeyondThePassedOnRequestLimit = TimeSpan.FromSeconds(5);
+
+    // Longer than the broker's limit, so the broker, which holds the number, always gives up first.
+    public TimeSpan WaitForAPassedOnRequest =>
+        (PassedOnRequestLimit ?? PassedOnRequestLimitWhenNoneIsGiven) + WaitBeyondThePassedOnRequestLimit;
+
     public static ServiceLaunchSettings? Parse(string[]? arguments, IConfiguration? configuration = null) =>
         Parse(new LaunchSettingReader(arguments, configuration));
 
