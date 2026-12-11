@@ -2469,7 +2469,7 @@ service it started and asks every other known service to stop, and reports any t
 **One host, one proxy.** The reference deployment puts a reverse proxy in front: one hostname
 sends `/feedback` to the feedback relay and every other path to the server, over a secure connection
 whose certificate the proxy checks; the server answers its API and serves the console and any further
-console its settings name. A second hostname sends everything to the intake service. The proxy provisions its own
+console its settings name. A second hostname sends everything to the intake service. The proxy obtains its own
 certificates. Every service answers only on the machine itself and is unreachable except through the
 proxy; the server itself never reads a request's host name.
 
@@ -2493,8 +2493,8 @@ the prefix and needs no flag. The report panel is part of the console; it is als
 **The intake service** is the one service that takes requests from strangers. It is started with
 the addresses the public pages are served from, and with a mail host and sender, because a
 submission is accepted only from somebody who answered a code sent to their address; it refuses to
-start without either. Its credential is a service key confined to the intake model and naming the
-intake service's Thing, so it never expires, carries that service's grants and reaches no project
+start without either. Its credential is a service key with no expiry, confined to the intake model and naming
+the intake service's Thing, so it carries that service's grants and reaches no project
 model. The proxy passes the caller's address on, because submissions are rate
 limited per source.
 
@@ -2521,7 +2521,7 @@ on the router is opened. The deployment guide beside this one walks the account 
 | --- | --- |
 | The data directory: the account store, the signing key, the first-start credentials | Every account and every key that can be trusted |
 | The seeds directory, and `templates/` beneath it | The seed a model was planted from is not needed to restart it, but is needed to plant it again elsewhere |
-| The persistence directory: per model, its durable record, its checkpoints with the lifetimes of the Things and relationships they left out, and the sealed history files | The record of every Fact, and the only copy of every reading, and of every deleted Thing, once its record segment has been compacted |
+| The persistence directory: per model, its record of changes, its checkpoints with the lifetimes of the Things and relationships they left out, and the closed history files | The record of every Fact, and the only copy of every reading, and of every deleted Thing once the part of the record that held it has been cleared |
 | The asset directory: the bytes kept for every ticket a property holds | The only copy of each kept image or file; a property holding its ticket names it and does not hold it |
 | The master key | Without it the encrypted files above cannot be read |
 
@@ -2533,7 +2533,7 @@ nothing it holds.
 ### 80. Hosting the real server in a test
 The release carries a test host that starts the real server inside a test process — real routes,
 the real engines, real inheritance, real write rules — in milliseconds, over no network, so a
-consumer tests against the platform rather than an imitation that encodes what its author believed.
+project that uses the platform tests against the platform itself rather than an imitation of it.
 One import wires a test project to it; the host loads a seed you name, creates its own
 administrator account, and launches nothing.
 
@@ -2544,7 +2544,7 @@ administrator account, and launches nothing.
 - [ ] Every seed passed the validator before it was placed there
 - [ ] The service kind's executable-path template matches the deployed layout
 - [ ] The reverse proxy routes the server, the console and the intake service, and forwards the caller's address
-- [ ] The intake service has its origins, its mail relay and its confined key
+- [ ] The intake service has its origins, its mail host and its confined key
 - [ ] Backups cover the data directory, the persistence directory, the asset directory and the master key
 
 ---
