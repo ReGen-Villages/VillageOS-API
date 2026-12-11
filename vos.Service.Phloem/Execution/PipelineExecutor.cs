@@ -36,6 +36,7 @@ public sealed class PipelineExecutor
     private readonly BeginningGate _beginnings;
 
     private const string Stopping = "The orchestrator is stopping, so the run was not begun.";
+    private const string AlreadyStarted = "The relationship that starts this run was sent again, and the run already exists.";
 
     // A limit of their own, so a caller that went away never cancels them and a broker that does not answer cannot hold the run's turn for long.
     private static readonly TimeSpan EndingWritesLimit = TimeSpan.FromSeconds(30);
@@ -63,8 +64,9 @@ public sealed class PipelineExecutor
     }
 
     // runId: Pre-generated run id for a run started in the background (the editor already holds it to
-    // animate the run from the change stream); when null a fresh id is minted (a run the caller waits for,
-    // or a relationship the broker sends).
+    // animate the run from the change stream, and a relationship the broker sends names the run it starts); when
+    // null a fresh id is minted (a run the caller waits for).
+    // startsOnce: a run whose record already exists is not started again, so a relationship sent twice starts one run.
     // subject: the Thing whose state entry or relationship started the run. It is recorded on the run and
     // reaches the pipeline as the run param `subject` — the name the page gives a start node's port — as
     // one value carrying the Thing's id and name, so a wire narrows it to either by its from-path.
@@ -85,6 +87,8 @@ public sealed class PipelineExecutor
         // Held from before the run exists, so a stop finds either no run or one whose sweep sees the stop.
         using (await _turns.TakeAsync(rid, cancellationToken))
         {
+            if (startsOnce && await _gateway.ReadRunRecordAsync(rid, cancellationToken) is not null)
+                return PipelineRunResult.Failed(rid, pipelineId, AlreadyStarted);
             var (dag, refusal) = await LoadAsync(pipelineId, cancellationToken, new Start(runParams, rehearsal));
             var queueNumber = dag is null ? null : TakePlaceOrQueue(dag, rid, callRecordId, handedOver);
             try
@@ -116,9 +120,22 @@ public sealed class PipelineExecutor
             : await BeginOnceHandedOverAsync(rid, pipelineId, callRecordId, handedOver, cancellationToken);
     }
 
-    public static Guid RunStartedBy(Guid relationshipId) => Guid.NewGuid();
+    private static readonly Guid RunsStartedByARelationship = new("ada7c206-28a2-4c8d-a29f-c2e635949ea4");
 
-    public Task<Guid?> RunStartedByAsync(Guid relationshipId, CancellationToken cancellationToken) => Task.FromResult<Guid?>(null);
+    // Never the relationship's own identifier, which the model already holds for the relationship.
+    public static Guid RunStartedBy(Guid relationshipId)
+    {
+        Span<byte> buffer = stackalloc byte[32];
+        RunsStartedByARelationship.TryWriteBytes(buffer[..16]);
+        relationshipId.TryWriteBytes(buffer[16..]);
+        return new Guid(System.Security.Cryptography.MD5.HashData(buffer));
+    }
+
+    public async Task<Guid?> RunStartedByAsync(Guid relationshipId, CancellationToken cancellationToken)
+    {
+        var runId = RunStartedBy(relationshipId);
+        return await _gateway.ReadRunRecordAsync(runId, cancellationToken) is null ? null : runId;
+    }
 
     public int PipelinesHoldingPlaces => _places.PipelinesHeld;
 
@@ -281,13 +298,15 @@ public sealed class PipelineExecutor
     // to see it, so it is ended here under its turn: each node not finished recorded stopped, a waiting node's watch
     // retracted in that same write.
     // Every run is told before any turn is waited for, and each is ended on its own, so a run in the middle of a
-    // long call holds up none of the others.
+    // long call holds up none of the others. The stop is marked answered only once every run is ended, so a stop that
+    // did not finish is done again on its next delivery.
     public async Task StopAsync(Guid stopRequestId, Guid targetId, Guid stopRelationshipId, CancellationToken cancellationToken)
     {
         var request = await _gateway.StopRequestedAsync(stopRequestId, targetId, cancellationToken);
         foreach (var runId in request.Runs)
             _stops.GetOrAdd(runId, _ => NewStop()).TrySetResult(request);
         await Task.WhenAll(request.Runs.Select(runId => EndUnlessItsSweepDoesAsync(runId, request, cancellationToken)));
+        await _gateway.MarkStopAnsweredAsync(stopRelationshipId, cancellationToken);
     }
 
     private async Task EndUnlessItsSweepDoesAsync(Guid runId, StopRequested request, CancellationToken cancellationToken)

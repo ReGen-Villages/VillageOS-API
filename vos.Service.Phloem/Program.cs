@@ -161,9 +161,12 @@ try
 
             case SpawnKind.Relationship when trigger.RelationshipId is { } written
                 && await timings.TimeAsync("checking for a stop", () => executor.ReadStopDeliveryAsync(written, httpContext.RequestAborted))
-                    != StopDelivery.NotAStop:
+                    is var delivery && delivery != StopDelivery.NotAStop:
                 // A stop request written along the orchestrator's own connection: to a run, or to a Thing whose runs
-                // it stops. Acknowledged first, since a run under way stops only at its next step.
+                // it stops. Acknowledged first, since a run under way stops only at its next step. A stop sent again
+                // after it was answered stops nothing, so a run of the Thing started since keeps going.
+                if (delivery == StopDelivery.Answered)
+                    return Results.Ok(new { success = true, accepted = true, stops = trigger.TargetId, alreadyAnswered = true });
                 if (trigger.Subject is not { } stopRequest)
                     return Results.BadRequest(new { error = "A stop names no stop request as its subject." });
                 var stopping = trigger.TargetId;
@@ -186,8 +189,14 @@ try
                 // animates from the change stream. A
                 // detached token lets it outlive the request. A start that fits no pipeline, or fits two equally,
                 // is refused with 400: the broker records that as refused rather than failed, and nothing retries it.
+                var relationship = trigger.RelationshipId;
+                if (relationship is { } sentBefore
+                    && await timings.TimeAsync("checking for the run it already started",
+                        () => executor.RunStartedByAsync(sentBefore, httpContext.RequestAborted)) is { } alreadyStarted)
+                    return Results.Ok(new { success = true, accepted = true, runId = alreadyStarted, alreadyStarted = true });
+
                 var start = await timings.TimeAsync("finding the pipeline it starts",
-                    () => starter.ResolveAsync(trigger.TargetId, trigger.RelationshipId, trigger.Subject?.Id, httpContext.RequestAborted));
+                    () => starter.ResolveAsync(trigger.TargetId, relationship, trigger.Subject?.Id, httpContext.RequestAborted));
                 if (!start.Started)
                     return Results.BadRequest(new { error = start.Refusal });
 
@@ -195,12 +204,17 @@ try
                 var runParameters = trigger.Parameters;
                 var subject = trigger.Subject;
                 var callRecordId = start.CallRecordId;
+                var runId = relationship is { } startedBy ? PipelineExecutor.RunStartedBy(startedBy) : Guid.NewGuid();
                 _ = Task.Run(async () =>
                 {
-                    try { await executor.RunAsync(pipelineId, runParameters, CancellationToken.None, subject: subject, requestId: requestId, callRecordId: callRecordId); }
+                    try
+                    {
+                        await executor.RunAsync(pipelineId, runParameters, CancellationToken.None, runId, subject: subject, requestId: requestId,
+                            callRecordId: callRecordId, startsOnce: relationship is not null);
+                    }
                     catch (Exception ex) { Log.Error(ex, "Pipeline run {PipelineId} started by the broker failed", pipelineId); }
                 });
-                return Results.Ok(new { success = true, accepted = true, pipelineId });
+                return Results.Ok(new { success = true, accepted = true, runId, pipelineId });
 
             case SpawnKind.StartAgain:
                 var (startedAgain, notStartedAgain) = await executor.StartAgainAsync(trigger.TargetId, httpContext.RequestAborted);

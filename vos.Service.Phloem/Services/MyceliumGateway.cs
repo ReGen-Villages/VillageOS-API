@@ -624,13 +624,20 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     public Task SetRunResultAsync(Guid runId, JsonElement result, CancellationToken cancellationToken) =>
         SetPropertyAsync(runId, ModelNames.Result, result.GetRawText(), cancellationToken);
 
-    public async Task<StopDelivery> ReadStopDeliveryAsync(Guid relationshipId, CancellationToken cancellationToken) =>
-        await PredicateOfAsync(relationshipId, cancellationToken) is { } predicateId
-        && await TryBoundAsync(PipelineRoles.RunStopping, cancellationToken) == predicateId
-            ? StopDelivery.NotYetAnswered
-            : StopDelivery.NotAStop;
+    public async Task<StopDelivery> ReadStopDeliveryAsync(Guid relationshipId, CancellationToken cancellationToken)
+    {
+        if (await ReadRelationshipAsync(relationshipId, cancellationToken) is not { } relationship
+            || PredicateOf(relationship) is not { } predicateId
+            || await TryBoundAsync(PipelineRoles.RunStopping, cancellationToken) != predicateId)
+            return StopDelivery.NotAStop;
+        return TryGetPropertyCaseInsensitive(relationship, "Properties", out var properties) && properties.ValueKind == JsonValueKind.Object
+            && properties.TryGetProperty(ModelNames.AnsweredUtc, out var answered) && answered.ValueKind != JsonValueKind.Null
+                ? StopDelivery.Answered
+                : StopDelivery.NotYetAnswered;
+    }
 
-    public Task MarkStopAnsweredAsync(Guid relationshipId, CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task MarkStopAnsweredAsync(Guid relationshipId, CancellationToken cancellationToken) =>
+        PutPropertyAsync($"relationships/{relationshipId}", ModelNames.AnsweredUtc, Now(), cancellationToken, "vos.DateTime");
 
     // Related to the Thing last: that is the write the broker sends back as a stop, and by then the request already
     // names the run that wrote it, so that run is never stopped by it.
@@ -696,18 +703,22 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
             TryGetPropertyCaseInsensitive(thing, "Name", out var name) && name.ValueKind == JsonValueKind.String ? name.GetString()! : string.Empty);
     }
 
-    public async Task<Guid?> PredicateOfAsync(Guid relationshipId, CancellationToken cancellationToken)
+    public async Task<Guid?> PredicateOfAsync(Guid relationshipId, CancellationToken cancellationToken) =>
+        await ReadRelationshipAsync(relationshipId, cancellationToken) is { } relationship ? PredicateOf(relationship) : null;
+
+    private async Task<JsonElement?> ReadRelationshipAsync(Guid relationshipId, CancellationToken cancellationToken)
     {
         var client = await CreateAuthenticatedClientAsync(TimeSpan.FromSeconds(10));
         var response = await client.GetAsync($"{MyceliumUrl}/api/relationships/{relationshipId}", cancellationToken);
         if (!response.IsSuccessStatusCode) return null;
-
-        var root = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
-        return TryGetPropertyCaseInsensitive(root, "PredicateId", out var predicate)
-            && predicate.ValueKind == JsonValueKind.String && Guid.TryParse(predicate.GetString(), out var predicateId)
-                ? predicateId
-                : null;
+        return await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
     }
+
+    private static Guid? PredicateOf(JsonElement relationship) =>
+        TryGetPropertyCaseInsensitive(relationship, "PredicateId", out var predicate)
+        && predicate.ValueKind == JsonValueKind.String && Guid.TryParse(predicate.GetString(), out var predicateId)
+            ? predicateId
+            : null;
 
     // Related to the system last: that write is the one the broker sends, and the sender it reaches reads
     // a message already whole and already held by its run.
@@ -933,10 +944,13 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
             property => property.Key,
             property => (object)new { typeInfo = PropertyType, value = property.Value });
 
-    private async Task SetPropertyAsync(Guid thingId, string name, string value, CancellationToken cancellationToken, string type = PropertyType)
+    private Task SetPropertyAsync(Guid thingId, string name, string value, CancellationToken cancellationToken, string type = PropertyType) =>
+        PutPropertyAsync($"things/{thingId}", name, value, cancellationToken, type);
+
+    private async Task PutPropertyAsync(string holder, string name, string value, CancellationToken cancellationToken, string type)
     {
         var client = await CreateAuthenticatedClientAsync(TimeSpan.FromSeconds(15));
-        var response = await client.PutAsync($"{MyceliumUrl}/api/things/{thingId}/properties",
+        var response = await client.PutAsync($"{MyceliumUrl}/api/{holder}/properties",
             JsonContent.Create(new { name, type, value }), cancellationToken);
         response.EnsureSuccessStatusCode();
     }
