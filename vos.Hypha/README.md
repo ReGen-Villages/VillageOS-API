@@ -57,6 +57,8 @@ The chat application starts Hypha and talks to it directly. Hypha acts with one 
    }
    ```
 
+   If the chat application cannot find `dotnet`, give its full path as `command`: `which dotnet` in a
+   terminal prints it.
 5. Restart the chat application. It starts Hypha and lists Hypha's tools.
 
 With a viewer's key, no tool that changes anything is listed. Hypha writes its log to standard error,
