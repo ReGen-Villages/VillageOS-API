@@ -451,6 +451,18 @@ describe('the steps the model chains', () => {
     ));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled());
   });
+
+  it('says what the service said when it cannot answer the steps', async () => {
+    vi.mocked(studyStepsApi.readWithTicket).mockRejectedValue(new Error('This service cannot answer at the moment.'));
+    render(<StudyPage />);
+    typeInto('Email', 'ana.ferreira@example.pt');
+    typeInto('Project name', 'Willow Bend');
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    fireEvent.change(await screen.findByLabelText('Code'), { target: { value: '314159' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+
+    expect(await screen.findByText('This service cannot answer at the moment.')).toBeInTheDocument();
+  });
 });
 
 describe('in another page language', () => {
