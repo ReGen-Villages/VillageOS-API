@@ -1817,14 +1817,16 @@ than in the console.
 
 ### 60. Taproot, the command line
 Taproot is an interactive shell with command history and line editing, running against a Mycelium
-over its request interface. It needs a key, read from the `VOS_API_KEY` environment variable and
-never from the command line: a command line is readable by every program on the host for as long
-as the shell runs, and the shell writes it to its history file, while a key keeps working until
-somebody revokes it. The first start wrote a key to `bootstrap-credentials.txt`; an administrator
-creates more (chapter 74).
+over its request interface. It needs a key, read from the file the `VOS_API_KEY_FILE` environment
+variable names, holding the key and nothing else. The key itself is never on the command line or in
+the environment: a command line is readable by every program on the host for as long as the shell
+runs, the shell writes it to its history file, and an environment variable passes to every program
+started from the shell, while a key keeps working until somebody revokes it. The first start wrote a
+key to `bootstrap-credentials.txt`; an administrator creates more (chapter 74).
 
 ```bash
-export VOS_API_KEY=vos_ak_...
+printf '%s' 'vos_ak_...' > ~/.vos-key && chmod 600 ~/.vos-key
+export VOS_API_KEY_FILE=~/.vos-key
 cd vos.Taproot
 dotnet run
 ```
@@ -1847,7 +1849,7 @@ Successfully authenticated with Mycelium.
 | Setting | How |
 | --- | --- |
 | The server's address | `--mycelium-url=https://host:7243` on the command line, else `VOS_MYCELIUM_URL`, else `https://localhost:7243` |
-| The key | `VOS_API_KEY` only |
+| The key | The file `VOS_API_KEY_FILE` names, only. A name with no file there stops Taproot, saying so |
 | A development server's self-signed certificate | `VOS_INSECURE_TLS=true` — never in production |
 
 The key is exchanged for a short-lived pass, renewed on its own. Up and Down recall earlier commands.
