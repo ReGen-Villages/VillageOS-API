@@ -485,12 +485,12 @@ change — derived values first, then ranges — so a judgement is always made o
 ![What happens to one committed change, in order](assets/field-guide-evaluation.svg)
 
 **A change is committed.** A Fact — a person editing a value, a service writing a result, a
-relationship created or removed — is written to the durable record and then reacted to at once,
-inside the same request, because a Fact can change the very shape of what depends on what.
+relationship created or removed — is written to a record on disk and then reacted to at once,
+inside the same request, because a Fact can change which values depend on which.
 Observations arrive faster than anything should react to, so they are gathered: the engine collects
-every Thing-and-property that received a reading and fires once per short window of about fifty
-milliseconds. The current value is written first, newest by observed time, so a late sample updates
-history without clobbering a newer reading; the reaction reads it strictly afterwards.
+every Thing-and-property that received a reading and reacts once every fifty
+milliseconds or so. The current value is written first, newest by observed time, so a late sample updates
+history without overwriting a newer reading; the reaction reads it strictly afterwards.
 
 **Step 0: derived values.** Every total and formula the change feeds is recomputed — each after the
 ones it reads, so a chain of any depth settles in one pass — until none moves. Only then are ranges
@@ -528,7 +528,7 @@ LowWater        quantity IS KNOWN AND quantity < capacityM3 * 0.2
 NotMeasured     quantity IS UNKNOWN
 ```
 
-A range is a lens, not a constraint. It never refuses a value; it describes what is true — "this
+A range describes; it does not restrict. It never refuses a value; it describes what is true — "this
 reservoir is low", "this study is water resilient" — and the platform reacts to the description.
 Violations produce deviations, never errors.
 
@@ -667,8 +667,8 @@ A property may be declared as **worked out** rather than written, in one of two 
   distinct set of one property across the Things a path reaches. `Sum` of `quantity` over every
   Thing that `is Reservoir` is the water a site holds.
 - **A formula** over what the owner itself can reach: `storedM3 / dailyDemandM3`. A formula may
-  begin with a total, and may fold a property's history — the frost days a year, from ten years of
-  hourly temperature readings — with the same calendar folds the temporal reads offer (chapter 30).
+  begin with a total, and may sum up a property's history by calendar — the frost days a year, from ten years of
+  hourly temperature readings — in the same steps the questions about time offer (chapter 30).
 
 A derived value reads like any other property — on a page, in a criterion, from the command line
 — and refuses every write, because the platform will only compute it again. It is computed when
@@ -679,7 +679,7 @@ The rules a modeller relies on:
 
 | Rule | What it means |
 | --- | --- |
-| **A total over nothing is nought — unless told otherwise** | `Sum` over an empty set is zero and `Count` is none; `Min`, `Max` and `Average` are unknown, because there is no smallest of nothing. A definition may *require members*, in which case an empty set answers unknown rather than zero, for a model where "none" and "nobody has said" differ |
+| **A total over nothing is nought — unless told otherwise** | `Sum` and `Count` over an empty set are zero; `Min`, `Max` and `Average` are unknown, because there is no smallest of nothing. A definition may *require members*, in which case an empty set answers unknown rather than zero, for a model where "none" and "nobody has said" differ |
 | **A member that cannot contribute** | A missing value, text where a number belongs, an ambiguous name. The model's policy decides: **withhold** the whole total (the default, because a partial total is a wrong answer presented as a right one), or **skip** the member and total the rest. Withholding one value never stops the pass |
 | **A formula with no answer is unknown, never zero** | A term nothing has written, a division by zero, a path reaching several Things, a name the Thing inherits from two kinds — each leaves the figure unknown, which is the one place a formula behaves differently as a value than as a comparison. `firstKnown` is how a figure falls back to a second source instead. A name inherited from two kinds is also logged, naming both kinds: give the Thing its own value, or rename the property on all but one kind |
 | **A condition narrows the members** | A total may carry a criterion each member must satisfy; one that fails it is not a member. This is how the built footprint sums only the programme categories of the built kind: `[categorizedAs] IS BuiltFootprintCategory` |
@@ -722,11 +722,11 @@ Thing entering that range the connection's service is called. Bound to the pipel
 the state starts the pipeline drawn from it rather than one service (chapter 42). Nothing calls the
 service by hand; what started a run is a fact in the model afterwards.
 
-- **The service call is durable.** Entering the state writes a **call record** — a relationship
+- **The service call survives a restart.** Entering the state writes a **call record** — a relationship
   from the Thing to the connection — before the service is called. The record carries how the
   call is going: Pending, Sent, Received (the service has it), Completed, Failed, Refused (the
   service said the request itself was wrong) or Blocked (the connection's limits stopped it). A
-  record is delivered once while its delivery runs, a failed one is called again, and a refused one
+  record is sent once at a time, a failed one is called again, and a refused one
   is not. A server restart brings every record back as it stood: a finished, refused or held one is
   not sent again, one sent before the restart is given its window from that attempt, and one never
   sent is sent at once.
@@ -775,31 +775,31 @@ costs.
 | What was true at instant T; how did X change between T1 and T2 | Rings, the store of every value over time, reading only the layers that hold the span asked for |
 | The model, or one Thing, as it stood at T | The live model's recent versions, and Rings for a value memory has let go of; a Thing not yet created, or already deleted, at T is answered as absent. One Thing asked about by itself is also read back after the server has let go of it entirely, from the record of its lifetime kept on disk |
 | Which states a Thing held, and when; how long it spent in one | The state records the platform keeps for each range that keeps state history, with the ranges that keep none named |
-| How much happened per slice of time across a kind: litres pumped per quarter hour over the last eight hours | A bucketed reduction over the live model's members and the instant each carries |
-| What one property's readings come to by calendar: the monthly mean of the daily high, the frost days a year, the share of hours inside a comfort band | A reduction over the property's retained readings, folded in steps — by day, then by month, then across the years |
+| How much happened per slice of time across a kind: litres pumped per quarter hour over the last eight hours | A total for each slice of time over the live model's members and the instant each carries |
+| What one property's readings come to by calendar: the monthly mean of the daily high, the frost days a year, the share of hours inside a comfort band | A total over the property's kept readings, worked out in steps — by day, then by month, then across the years |
 
 A value memory no longer holds for the instant asked for is read from Rings, and is left out of the
 answer only when Rings holds nothing for it either — never answered with what it holds now. An absent property means *no value can be known for that
 instant*; a property that genuinely held nothing reports nothing. The two are different answers.
 
 ### 31. Where every value comes to rest
-![Three ways a value arrives, one durable record, and where each comes to rest](assets/field-guide-lanes.svg)
+![Three ways a value arrives, one record on disk, and where each comes to rest](assets/field-guide-lanes.svg)
 
-Every change is a durable, sequenced record; nothing is kept only in memory. A Fact is written and
+Every change is a record kept on disk, in order; nothing is kept only in memory. A Fact is written and
 synced to disk before the writer is answered, then applied to the live model and reacted to at
 once. An Observation is queued and the writer answered in microseconds; a background worker writes
 the queue in batches and applies each batch. Bulk history — a one-time backfill of past readings
-for Things that already exist — is written straight into the history as sealed files.
+for Things that already exist — is written straight into the history as files that are never changed afterwards.
 
-**Rings** holds every value over time in three layers: the most recent buckets in memory, sealed
-bucket files on local disk for recent weeks and months, and, when a deployment turns it on, a cold
-archive for the long past. A reading ages outwards, and a question about the past reads only the
-layers whose span it touches. A Fact-path change to a property that keeps history is projected into
+**Rings** holds every value over time in layers: the most recent slices of time in memory, files
+on local disk for recent weeks and months, never changed once written, and, when a deployment turns it on, an
+archive for the long past. A reading moves outwards through the layers as it ages, and a question about the past reads only the
+layers whose span it touches. A Fact-path change to a property that keeps history is copied into
 the same store, tagged with the path it came from, so one history read spans both kinds of write.
 
 A **checkpoint** of the model's structure is taken every so often, so a restart loads the newest
-checkpoint and replays only the record above it. Older segments of the record are deleted once a
-retained checkpoint supersedes them and their readings have reached the on-disk layer.
+checkpoint and applies again only the changes recorded after it. Older parts of the record are deleted once a
+kept checkpoint covers them and their readings have reached the on-disk layer.
 
 ---
 
