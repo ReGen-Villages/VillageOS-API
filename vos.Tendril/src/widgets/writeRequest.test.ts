@@ -97,6 +97,25 @@ describe('what a form sends', () => {
     });
   });
 
+  it('sends a field taking lines as the list of its lines, each trimmed, with blank lines left out', () => {
+    const register: FormWidget = { type: 'form', fields: [{ key: 'returnAddresses', label: 'Return addresses', kind: 'lines' }], submit: 'Add', writes: { via: '/api/auth/administration', act: 'add-client' } };
+
+    expect(formRequest(register, { returnAddresses: ' https://one.test/back \n\n  https://two.test/back\n' }, 'add-client')).toEqual({
+      view: 'add-client',
+      returnAddresses: ['https://one.test/back', 'https://two.test/back'],
+    });
+    expect(formRequest(register, { returnAddresses: ' \n \n' }, 'add-client')).not.toHaveProperty('returnAddresses');
+    expect(complete(register.fields, { returnAddresses: ' \n ' })).toBe(false);
+    expect(complete(register.fields, { returnAddresses: 'https://one.test/back' })).toBe(true);
+  });
+
+  it('leaves out a field taking lines that nothing was typed into, and counts it as not supplied', () => {
+    const register: FormWidget = { type: 'form', fields: [{ key: 'returnAddresses', label: 'Return addresses', kind: 'lines' }], submit: 'Add', writes: { via: '/api/auth/administration', act: 'add-client' } };
+
+    expect(formRequest(register, {}, 'add-client')).toEqual({ view: 'add-client' });
+    expect(complete(register.fields, {})).toBe(false);
+  });
+
   it('leaves a blank name out of the names chosen, and counts a field holding only blanks as nothing chosen', () => {
     expect(formRequest(BOOK, { spring: 'SPRING-1', catchments: ['CATCH-1', '  ', ''], litres: '3' }, BOOK.writes.act).catchments).toEqual(['CATCH-1']);
     expect(formRequest(BOOK, { spring: 'SPRING-1', catchments: [' '], litres: '3' }, BOOK.writes.act)).not.toHaveProperty('catchments');

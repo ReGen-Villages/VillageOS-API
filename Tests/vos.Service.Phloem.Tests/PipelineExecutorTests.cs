@@ -112,7 +112,7 @@ public class PipelineExecutorTests
         var gateway = new FakeGateway(fx.Build());
         gateway.OnCall = (_, envelope) =>
         {
-            stopping ??= executor.StopAsync(request, envelope.GetProperty("runId").GetGuid(), CancellationToken.None);
+            stopping ??= executor.StopAsync(request, envelope.GetProperty("runId").GetGuid(), Guid.NewGuid(), CancellationToken.None);
             return NodeOk(("echo", "x"));
         };
         executor = new PipelineExecutor(gateway, NullLogger<PipelineExecutor>.Instance, new ModelClock());

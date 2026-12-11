@@ -472,8 +472,25 @@ internal sealed class FakeGateway : IMyceliumGateway
     public string StopReason { get; set; } = "withdrawn by its owner";
     public List<(Guid RunId, Guid StopRequestId)> StoppedBy { get; } = new();
 
-    public Task<bool> IsStopAsync(Guid relationshipId, CancellationToken ct) =>
-        Task.FromResult(PredicatesByRelationship.TryGetValue(relationshipId, out var predicate) && predicate == StopsConnection);
+    private readonly HashSet<Guid> _stopsMarkedAnswered = new();
+
+    public Task<StopDelivery> ReadStopDeliveryAsync(Guid relationshipId, CancellationToken ct)
+    {
+        if (!PredicatesByRelationship.TryGetValue(relationshipId, out var predicate) || predicate != StopsConnection)
+            return Task.FromResult(StopDelivery.NotAStop);
+        return Task.FromResult(StopMarkedAnswered(relationshipId) ? StopDelivery.Answered : StopDelivery.NotYetAnswered);
+    }
+
+    public Task MarkStopAnsweredAsync(Guid relationshipId, CancellationToken ct)
+    {
+        lock (_stopsMarkedAnswered) _stopsMarkedAnswered.Add(relationshipId);
+        return Task.CompletedTask;
+    }
+
+    public bool StopMarkedAnswered(Guid relationshipId)
+    {
+        lock (_stopsMarkedAnswered) return _stopsMarkedAnswered.Contains(relationshipId);
+    }
 
     public Task<StopRequested> StopRequestedAsync(Guid stopRequestId, Guid targetId, CancellationToken ct)
     {

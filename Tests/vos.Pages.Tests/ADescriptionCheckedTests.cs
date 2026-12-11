@@ -141,18 +141,19 @@ public class ADescriptionCheckedTests
 
         var answer = await CheckedAsync(reader, s_rankedByOperator, new ReadsAnsweredFromMemory(WithAnOperator(shownByAThing: true)));
 
-        Assert.Equal<(string, string?, string?)[]>([("comparedPropertyIsText", Operator, "By operator")], Found(answer, "refusals"));
+        Assert.Equal<(string, string?, string?)[]>([("comparedPropertyIsNotANumber", Operator, "By operator")], Found(answer, "refusals"));
     }
 
-    // The check asks for no Thing of a kind, so on the platform this is the answer whatever the reservoirs hold.
-    [Fact]
-    public async Task A_ranking_by_a_text_is_not_refused_where_only_the_kinds_declaration_is_held()
+    [Theory]
+    [InlineData("vos.String")]
+    [InlineData("vos.DateTime")]
+    public async Task A_ranking_by_a_property_declared_as_not_a_number_is_refused_where_only_the_kinds_declaration_is_held(string declaredType)
     {
         using var reader = new PageReader();
 
-        var answer = await CheckedAsync(reader, s_rankedByOperator, new ReadsAnsweredFromMemory(WithAnOperator(shownByAThing: false)));
+        var answer = await CheckedAsync(reader, s_rankedByOperator, new ReadsAnsweredFromMemory(WithAnOperator(shownByAThing: false, declaredType)));
 
-        Assert.Empty(Found(answer, "refusals"));
+        Assert.Equal<(string, string?, string?)[]>([("comparedPropertyIsNotANumber", Operator, "By operator")], Found(answer, "refusals"));
     }
 
     [Fact]
@@ -243,12 +244,12 @@ public class ADescriptionCheckedTests
         },
     });
 
-    private static SelectedThings WithAnOperator(bool shownByAThing)
+    private static SelectedThings WithAnOperator(bool shownByAThing, string declaredType = "vos.String")
     {
         var selected = HandBuiltModel.Selected();
         var things = JsonNode.Parse(selected.ThingsJson)!.AsArray();
         JsonNode PropertiesOf(string id) => things.Single(thing => (string?)thing!["Id"] == id)!["Properties"]!;
-        PropertiesOf(HandBuiltModel.ReservoirKindId)[Operator] = new JsonObject { ["typeInfo"] = "vos.String" };
+        PropertiesOf(HandBuiltModel.ReservoirKindId)[Operator] = new JsonObject { ["typeInfo"] = declaredType, ["value"] = null };
         if (shownByAThing)
             foreach (var reservoir in new[] { HandBuiltModel.AsenReservoirId, HandBuiltModel.OstraReservoirId, HandBuiltModel.SpringReservoirId })
                 PropertiesOf(reservoir)[Operator] = new JsonObject { ["typeInfo"] = "vos.String", ["value"] = "Northern water board" };

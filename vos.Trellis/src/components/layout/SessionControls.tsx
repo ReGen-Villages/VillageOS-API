@@ -1,4 +1,5 @@
-import { LogOut, ArrowLeftRight } from 'lucide-react';
+import { LogOut, ArrowLeftRight, Plug } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import clsx from 'clsx';
 import { useTranslation } from 'react-i18next';
 import { useAuthentication } from '../../hooks/useAuthentication';
@@ -25,6 +26,14 @@ export function SessionControls({ isCollapsed }: { isCollapsed: boolean }) {
       >
         <ArrowLeftRight size={16} />
       </button>
+      <Link
+        to="/connections"
+        title={t('chatApplications.connectionsTitle')}
+        aria-label={t('chatApplications.connectionsTitle')}
+        className={buttonClass}
+      >
+        <Plug size={16} />
+      </Link>
       <button
         type="button"
         onClick={logout}
