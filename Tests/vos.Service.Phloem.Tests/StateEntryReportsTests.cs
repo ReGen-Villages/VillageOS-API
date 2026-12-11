@@ -102,7 +102,7 @@ public class StateEntryReportsTests
         await Settle.UntilAsync(() => gateway.ReportsSentSoFar().Count == 1, "the start reaches the broker");
         var whileWaiting = gateway.ReportsSentSoFar();
 
-        await executor.StopAsync(Guid.NewGuid(), run.RunId, CancellationToken.None);
+        await executor.StopAsync(Guid.NewGuid(), run.RunId, Guid.NewGuid(), CancellationToken.None);
         await ReportedItsEndAsync(gateway, run.RunId);
 
         whileWaiting.Should().Equal((OutOfDateRecord, CallReport.Received));
@@ -119,7 +119,7 @@ public class StateEntryReportsTests
         var gateway = new FakeGateway(waiting.Fixture.Build());
         gateway.OnCall = (_, envelope) =>
         {
-            stopping ??= executor.StopAsync(Guid.NewGuid(), envelope.GetProperty("runId").GetGuid(), CancellationToken.None);
+            stopping ??= executor.StopAsync(Guid.NewGuid(), envelope.GetProperty("runId").GetGuid(), Guid.NewGuid(), CancellationToken.None);
             return Answer("notice", "sent for review");
         };
         executor = new PipelineExecutor(gateway, NullLogger<PipelineExecutor>.Instance, new ModelClock());
