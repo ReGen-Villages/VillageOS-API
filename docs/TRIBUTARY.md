@@ -175,8 +175,11 @@ timestamps, attributed to the wrong site. `subjectId` on the request closes that
 - **An id, not a name.** The caller already holds the Thing it asked about. A name would have to be
   resolved, a name matching two Things is refused as ambiguous and reads back as absent, and this
   ingest creates what it cannot find — so a name would answer a duplicate by quietly minting a third.
-- **No Thing is created.** The subject exists already, so nothing is minted from the reading's name.
-  The `observed` relationship back to the registration is still written — see *Which registration wrote a
+- **The subject is never created.** It exists already, so nothing is minted from the reading's name.
+  A reading may carry `related` entries, each `{ role, key, name, properties }`: each is written as a
+  Thing of the kind the subject's kind relates to along the predicate that role binds, found by its
+  `key`, created where missing and updated where held, and the subject is related to it along that
+  predicate. An entry whose role the model does not bind is left out, and the log names it. The `observed` relationship back to the registration is still written — see *Which registration wrote a
   value* below.
 - **Without it, the reading's name decides.** A registration serving one subject names it in the
   expression, and the Thing is resolved by that name. A reading that names no subject, on a call
