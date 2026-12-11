@@ -43,6 +43,10 @@ node.mount(host)
   per item, otherwise absent) and `rehearsal` (sent only when true) arrive as a `NodeContext`. A body without both
   `runId` and `nodeId` is not a node's request and is refused with `400`. A field that is present but malformed is a
   `fail` answer saying which.
+- **The deadline.** `context.deadline` says when the run must have answered: `--passedOnRequestLimitSeconds` less
+  2 seconds for the answer, counted from when the request arrived, and `time_left()` gives the seconds left. With no
+  limit given there is none and `time_left()` is `None`. A limit of 2 seconds or less is given whole, and the service
+  warns when the step is mounted. The deadline cancels nothing: an operation reads it before a wait of its own.
 - **The answer.** `{"result": "success", "outputs": {...}, "error": null}`, or `{"result": "fail", "outputs": {},
   "error": "<message>"}`. Phloem reads `result` and fails any answer without it, so a service never writes the answer
   itself. Anything the operation raises is a `fail` answer carrying its message, never a server error.

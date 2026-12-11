@@ -103,7 +103,7 @@ value and whether it is expected to be overridden.
 |------|---------|----------|
 | **required-structural** | A structural key (declared blank on a template) that a registration MUST fill. Admissible because the template declares it; rejected if missing at use. | `url`; `tokenUrl`, `tokenRequest` (when minting a token); `assetProperty`, `assetSubject` (when keeping retrievals) |
 | **canonical-default** | A value a *child* template fixes to define a source type's identity — not normally overridden per registration. | `tokenPath`, `expiryPath`, `expiryUnit`; `offsetParameter`, `pageSizeParameter`, `hasMorePath`, `itemsPath` |
-| **sensible-default** | Has a built-in fallback (in code or a generic template default); commonly overridden per endpoint. | `enabled` (true; a Boolean on the root `Endpoint` template that a registration inherits, read on every call), `httpMethod` (GET), `requestContentType` (application/json), `timeout` (30s; an endpoint whose `timeout` is not shorter than `--passedOnRequestLimitSeconds` is warned about once, the first time it is used, naming both numbers and the property to change), `tokenParameter` (token), `unavailableAnswer` and `unavailableRetryAfter` (the words and the wait a proxy's 404 is read with — see *404 is the exception* below) |
+| **sensible-default** | Has a built-in fallback (in code or a generic template default); commonly overridden per endpoint. | `enabled` (true; a Boolean on the root `Endpoint` template that a registration inherits, read on every call), `httpMethod` (GET), `requestContentType` (application/json), `timeout` (seconds, a number above zero, own or inherited: the root `Endpoint` template gives 10, and nothing in code does, so an endpoint whose model gives none, or one that is not a number, is refused with `400` naming the endpoint and nothing is fetched; one not shorter than `--passedOnRequestLimitSeconds` is warned about once, the first time it is used, naming both numbers and the property to change), `tokenParameter` (token), `unavailableAnswer` and `unavailableRetryAfter` (the words and the wait a proxy's 404 is read with — see *404 is the exception* below) |
 | **optional** | May be absent entirely; the feature is then off. | `responseTransform` (absent → the body is returned unchanged, nothing is ingested), `headers`, `queryParams`, `acceptHeader`, `token` (pre-minted), `tokenHeader` / `tokenScheme`, `pageSize`, `observedAtParameter` |
 
 Which *mechanisms* apply is not in the table because it is not a property: an endpoint
@@ -268,7 +268,7 @@ template that extends `Endpoint` and restates only the keys it narrows. In outli
     { "name": "Endpoint", "properties": {
         "enabled": true, "url": "", "httpMethod": "GET", "responseTransform": "",
         "headers": "", "queryParams": "", "requestContentType": "",
-        "timeout": "" } },
+        "timeout": 10 } },
     { "name": "EsriEndpoint", "properties": {
         "enabled": false, "httpMethod": "POST", "requestContentType": "application/x-www-form-urlencoded",
         "token": "", "tokenUrl": "", "tokenRequest": "",

@@ -87,6 +87,8 @@ much larger pieces.
   request, with no retries. When Quadrat is started by hand, `GDAL_HTTP_TIMEOUT`, `GDAL_HTTP_CONNECTTIMEOUT` or
   `GDAL_HTTP_MAX_RETRY` in its environment change them, and the environment's own value wins. A service Mycelium
   starts is handed only a short list of the broker's variables, none of these, so it uses the values above.
+  Each read waits for a host no longer than that or the time left before the run's deadline, whichever is shorter,
+  and a read not done by the deadline is answered `not_read_in_time`, naming the raster and the seconds Quadrat had.
 - Directory listings are not requested (`GDAL_DISABLE_READDIR_ON_OPEN`), so a read makes no requests beyond the file.
 
 | | |
@@ -105,7 +107,7 @@ much larger pieces.
 The answer is `{"result": "success", "outputs": {"result": ...}, "error": null}`, the shape Phloem reads. A request
 Quadrat will not answer comes back as `{"result": "fail", "outputs": {}, "error": "<code>: <reason>"}` with the codes
 below, plus `missing_input`, `unknown_operation`, `ambiguous_zone`, `unstated_encoding`, `unknown_encoding`,
-`encoding_without_tile`, `ambiguous_sampling`, `invalid_sampling`, `too_many_samples`, `invalid_tile`, `not_a_terrain_tile`, `source_not_allowed`, `invalid_classes`, `too_many_values`, `redirected`, `invalid_ticket`, `ticket_not_found`, `ticket_unreadable`, `ticket_too_large`, `too_many_cells` and `read_failed`.
+`encoding_without_tile`, `ambiguous_sampling`, `invalid_sampling`, `too_many_samples`, `invalid_tile`, `not_a_terrain_tile`, `source_not_allowed`, `invalid_classes`, `too_many_values`, `redirected`, `invalid_ticket`, `ticket_not_found`, `ticket_unreadable`, `ticket_too_large`, `too_many_cells`, `read_failed` and `not_read_in_time`.
 
 #### Rasters held in the asset store
 
