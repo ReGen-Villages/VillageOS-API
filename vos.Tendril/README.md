@@ -101,7 +101,9 @@ Tendril holds platform vocabulary only. Every noun a reader sees comes from the 
 ## Translations
 
 Tendril carries its own words under the i18next namespace `tendril`, in every language the console
-offers. An application registers the namespace at start-up and can override any word in it.
+offers. An application registers the namespace at start-up and can override any word in it. Tendril's
+words hold the names they carry as written, with no escaping, and fall back to English, whatever the
+application's own i18next setup says.
 
 ## Versions and where it is published
 
