@@ -8,14 +8,14 @@ found through the role that binds it, except `has`, which no role binds yet and 
 
 **The height grid** covers the border's box plus 30 % on each side, at least 400 m a side, with cells of at least 30 m
 and at most 28 points along a side. Its points run row by row from the south-west. The heights come from the source
-the `borderElevation` role binds, asked through the platform's fetcher at most 100 points a call, one call at a time.
+the `BorderElevation` role binds, asked through the platform's fetcher at most 100 points a call, one call at a time.
 The fetcher keeps the provider's request budgets for every caller on the platform, so Watershed keeps no gap of its
 own. Every ground step in one Watershed process shares that one line of calls. A point the provider holds no height
 for is open water at 0 m. A grid whose layout is the one the site already holds reuses the stored heights and asks for
 none, so an unchanged border makes no call and reads no budget.
 
 **A line too long to wait in.** Before it joins the line, a step that will call reads the request budgets of the
-licence its heights source is used under, through the `licence` and `holding` roles. It then works out how long its
+licence its heights source is used under, through the `Licence` and `Holding` roles. It then works out how long its
 calls would take behind those ahead of it: the fetcher starts at most a budget's count of calls in each of its
 windows and its margin, and each call takes at least as long as the last one took. If that would pass the time left of
 `--passedOnRequestLimitSeconds`, less the 2 s the answer needs, the step makes no call and answers at once that it can
@@ -38,7 +38,7 @@ site's span on each line is written in metres from the line's start.
 
 **Land cover** is read after the terrain's values are recorded, so a run tried again reuses the stored heights. It
 needs only the border, not the heights. Watershed reads it itself from the ESA WorldCover 2021 tiles at the
-`tileAddress` of the source the `landCoverRaster` role binds, by byte range and with no TIFF library:
+`tileAddress` of the source the `LandCoverRaster` role binds, by byte range and with no TIFF library:
 - It reads every 3° tile the border's box touches, named by its south-west corner (N24E054). For each tile it reads
   the header, the block tables if they lie past the first 16 KiB, and then only the 1,024-pixel blocks the box touches.
   A run over a site of a few dozen hectares reads about 73 KB.
@@ -51,7 +51,7 @@ needs only the border, not the heights. Watershed reads it itself from the ESA W
   a predictor, planar configuration 2, no pixel scale or tie point) fails the run and names what differs, as does an
   answer that is not the byte range asked for.
 
-**Site layer features.** Each feature the site has, of the kind the `siteLayerFeature` role binds, is measured against the
+**Site layer features.** Each feature the site has, of the kind the `SiteLayerFeature` role binds, is measured against the
 border in metres east and north of the border's middle. Measuring needs only the border, not the heights. The site
 reaches its features along `has`.
 - A shape (Polygon or MultiPolygon, holes included) gets its `hectaresInside`, its `shareOfSitePercent` of the border's
