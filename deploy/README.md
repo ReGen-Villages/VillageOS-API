@@ -11,7 +11,8 @@ main one. The split lives in the reverse proxy and nowhere else.**
   console named in its `Consoles` setting. The proxy checks the broker's certificate against the file
   the Caddyfile names (`/srv/villageos/broker-certificate.pem`), and serves no file itself.
 - `intake.example.org` — everything goes to the intake service on `localhost:7300`.
-- TLS terminates at the proxy for both hosts. Caddy provisions and renews the certificates itself.
+- The proxy holds the encrypted connection (HTTPS) with visitors to both hosts. Caddy obtains and renews
+  the certificates itself.
 
 Replace the hostnames and the intake and feedback ports with the deployment's own, put a copy of the certificate the broker presents at the path the
 Caddyfile names, and run `caddy run --config deploy/Caddyfile`. For the development certificate,
@@ -84,8 +85,8 @@ reconnects with replay if a stream is ever cut.
 - **The intake service holds a service key** (`ApiKey` in configuration or the environment) created
   against the intake model and naming the intake service's Thing, so its credential does not expire,
   carries that service's grants and reaches no project model — see "Giving a service an API key" in
-  [`../docs/SERVICES.md`](../docs/SERVICES.md). An existing deployment makes a new one after
-  upgrading, because start-up revokes a service key that names no service.
+  [`../docs/SERVICES.md`](../docs/SERVICES.md). The key must name the service: start-up revokes a
+  service key that names none.
 - **The proxy passes the caller's address on.** The submission route is anonymous and rate limited per
   source, and every caller reaches the service from loopback, so the address the limit partitions on is
   the one in `X-Forwarded-For`. Caddy's `reverse_proxy` sets it; a different proxy has to be configured
