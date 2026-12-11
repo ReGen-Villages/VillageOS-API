@@ -360,11 +360,11 @@ Worked examples:
   `Unwrap(object?)` maps `JsonElement` to native CLR types with
   `int → long → decimal` width escalation.
 - `vos.Service.Shared/EffectivePropertyResolver.cs` (used by Tributary and Delta) —
-  `TryGetEffectiveProperty` with exact-match-preempts-suffix precedence and a
-  `conflicts` list for ambiguous suffixes.
+  `TryGetEffectiveProperty`, where an exact name wins over a suffix match, with a
+  `conflicts` list when more than one suffix matches.
 
-What stays in `Program.cs`: DI registration, middleware order, route mapping,
-lifetime callbacks, endpoint lambdas with thin call-through bodies.
+What stays in `Program.cs`: registering dependencies, middleware order, route mapping,
+start and stop callbacks, and route handlers that only call through.
 Composition, not logic. That is what makes the `coverage.runsettings` exclusion
 of an entry point honest: nothing a test could reach sits behind it.
 
@@ -372,7 +372,7 @@ of an entry point honest: nothing a test could reach sits behind it.
 
 Any value that arrives from JSON, from Mycelium, or from a command line and becomes model
 data must be parsed with `CultureInfo.InvariantCulture`, and any number rendered back into a
-wire payload or a model property must be formatted with it. A regional format describes how
+message body or a model property must be formatted with it. A regional format describes how
 numbers are shown to a person; it must never decide how data is read or stored.
 
 ```csharp
@@ -391,8 +391,8 @@ because the dot is read as a thousands separator. A timeout, a site parameter or
 bound silently changes by a factor of ten with no error anywhere.
 
 **Formatting for a person is the opposite case.** Taproot's own output should follow the
-operator's region, so leave display formatting alone. Only values crossing a wire or landing
-in the model are invariant.
+operator's region, so leave display formatting alone. Only values sent between programs or
+stored in the model use the invariant culture.
 
 Tests prove this with `TestCulture` from `vos.Tests.Shared`: `CommaDecimal` forces a
 comma-decimal region around a parse so the test fails on any machine rather than only on one
@@ -468,7 +468,7 @@ a test can reach it — code inside an entry point cannot be called from a test.
 
 A service that is one pipeline node and nothing else takes all these steps from one call,
 `DagNodeHost.Run(args, serviceName, logFileName, createNode)` in `vos.Service.Shared/DagNode`. That
-call is the whole of ModelBridge's, EnergyBalance's, WaterReserve's, Transect's, Stomata's and Watershed's `Program.cs`. Echo, Delta,
+call is the whole `Program.cs` of each such service. Echo, Delta,
 Tributary, Forage, Metabolism, Phloem and Xylem map a `/health` of their own, and Echo and Phloem
 make their own registration call on start; a new service uses the shared calls.
 
@@ -485,12 +485,12 @@ service coming up; it is asked again until it takes the registration, and the
 asking stops when the service does. Nothing is withdrawn on shutdown (§8).
 Once the registration is taken, the service checks every `--registrationCheckSeconds`
 (60 by default) that the broker still holds it, and registers again when the broker
-answers 404: a broker that restarted, or whose liveness check removed the registration,
+answers 404: a broker that restarted, or whose health check removed the registration,
 holds none until then. A value that is not a whole number of seconds above 0 is read
 as 60, with a warning at start.
 
 **What `/handle` receives.** A service is sent either a pipeline node
-envelope or a graph relationship naming the Thing to act on.
+request or a graph relationship naming the Thing to act on.
 `vos.Service.Shared.DagNode.HandleRequestRouter.Classify` makes that call and is
 covered by its own tests, so the entry point only dispatches on the answer.
 Forage's is the example; it answers pipeline steps alone, so it refuses a relationship:
@@ -512,7 +512,7 @@ return request.Kind switch
 so that it can answer `Unrecognised` for a body that is empty or is not JSON at all —
 the same answer it gives JSON that names no subject. A service that deserialised its own
 body would raise on such text instead, and the caller would get a failed request where it
-should have had a refusal — which the broker then re-drives, posting the same unusable
+should have had a refusal — which the broker then calls again, posting the same unusable
 body again. A guard in `vos.ContinuousIntegration.Tests` fails an entry point that
 deserialises a request body itself.
 
@@ -520,7 +520,7 @@ deserialises a request body itself.
 (`vos.Service.Shared.Subscriptions`) keeps the result current afterwards: `/handle` calls
 `Watch(subjectId)` for the subject it just computed, and the service recomputes whenever one of its
 **input** properties moves on a Thing it follows. The set of subjects grows from the calls the
-service already receives, so no discovery rule of its own. One call wires it, naming the handler
+service already receives, so it needs no rule of its own for finding them. One call sets it up, naming the handler
 type that recomputes:
 
 ```csharp
@@ -554,17 +554,17 @@ What makes it work:
   holds no number under — one it does not carry, and one carried with its number withheld — and a handler
   that finds any writes nothing, logs the names, and answers a `RecomputeAnswer` carrying them. The call
   is recorded completed and the watch above is what recomputes the study when the figure lands. A handler that
-  threw instead would have its call recorded `__CallState=Failed` and called again on every
-  reconciliation for the life of the model, which reads in the log exactly like a service that is broken.
+  threw instead would have its call recorded `__CallState=Failed` and called again each time
+  the broker retries failed calls, for the life of the model, which reads in the log exactly like a service that is broken.
   Text where a number belongs is refused: that is a model to fix rather than a figure to wait for.
-- **A reconnect recomputes.** A derived value is published live-only and never enters the journal, so a
-  resumed stream does not replay one. `ISubscriptionClient.Reconnected` fires after any gap in the stream,
+- **A reconnect recomputes.** A derived value is sent only to those following at the time and is never
+  stored with the model's changes, so a resumed stream does not send it again. `ISubscriptionClient.Reconnected` fires after any gap in the stream,
   on the same subscription or on one opened because the broker no longer held it, and every watched
   subject is recomputed rather than trusted — **each subject once**, however many Things it reads. A
   follower whose subscription is gone, or whose position the broker no longer keeps the changes after,
   opens another, adds its watched Things again and recomputes each subject once.
 - **Each project is followed separately.** Mycelium binds a subscription to one model when it creates it, and
-  a change event names no model — so one subscription cannot carry every project a shared daemon serves. The
+  a change event names no model — so one subscription cannot carry every project a shared service process serves. The
   service holds one per model instead. It learns which model a subject belongs to from the bearer on the
   `/handle` call that watched it, trades that bearer through the token exchange at `POST /oauth/token` for one that outlasts
   the subscription, and replaces it before it expires. Every recompute then runs under its own model's token,
