@@ -227,7 +227,8 @@ an assumption, in the open, on the study, where a reader can see it and a planne
 | --- | --- | --- |
 | Solar array area | Summed live from the building model's panels | 9,400 m² |
 | Solar resource | Assumption: sunlight on a tilted surface at this latitude | 1,600 kWh per m² a year |
-| Panel efficiency × system losses | Two assumptions: what the panel delivers, and what is lost between panel and meter | 0.17 × 0.77 |
+| Panel efficiency × system losses | Two assumptions: what the panel delivers, and what is lost between panel and meter other than to dust | 0.17 × 0.77 |
+| Soiling loss | Worked out from the dust that settles on the panels each day, the days between cleanings and the site's dust-event days | 0.04 |
 | Wind generation | Summed from the model's turbines at an assumed yield per turbine | 10 turbines × 8 MWh = 80 MWh a year |
 | Annual consumption | Assumption: an all-electric settlement at 3.5 MWh per resident | 3,150 MWh a year |
 | Population | Assumption | 900 |
@@ -240,17 +241,19 @@ What the model works out from those, and how it judges the result:
 
 | Quantity | Working | Result |
 | --- | --- | --- |
-| Solar generation | 9,400 × 1,600 × (0.17 × 0.77) ÷ 1,000 | 1,968.7 MWh a year |
-| Total generation | solar + wind | 2,048.7 MWh a year |
-| Share of consumption | 2,048.7 ÷ 3,150 | 65%, so **short of the energy target** |
+| Solar generation | 9,400 × 1,600 × (0.17 × 0.77) × (1 − 0.04) ÷ 1,000 | 1,890.0 MWh a year |
+| Total generation | solar + wind | 1,970.0 MWh a year |
+| Share of consumption | 1,970.0 ÷ 3,150 | 63%, so **short of the energy target** |
 | Daily drinking water | 900 × 55 ÷ 365 | 135.6 m³ a day |
 | Days of supply | 3,000 ÷ 135.6 | 22.1 days, so **water resilient** (the target is 14) |
 | Rain captured | built area × rainfall | served to each water demand in turn: drinking water first, irrigation from what is left |
 
-Two things about the example are the point. **Solar output takes two factors, not one.** Panel
-efficiency is measured at the panel under test conditions; the second factor is everything lost
-between panel and meter. Keeping them separate makes leaving the losses out a visible omission
-rather than a plausible number. **The shortfall is a real result about the site as modelled, not a
+Two things about the example are the point. **Solar output takes three factors, not one.** Panel
+efficiency is measured at the panel under test conditions; the second factor is what is lost
+between panel and meter other than to dust; the third is the dust, which depends on the site and on
+how often the panels are cleaned, and reads an estimate of the site's dust-event days until its air
+quality record counts them. Keeping them
+separate makes leaving the losses out a visible omission rather than a plausible number. **The shortfall is a real result about the site as modelled, not a
 defect.** Closing it is a design decision: more array area, less assumed consumption, or more firm
 generation. The dashboard names those inputs beside the figure, and a planner who changes one sees
 every dependent figure move.
@@ -958,7 +961,7 @@ property; a derived property refuses every write.
 | **Delta** | http | Checks every registration against the catalogue of data-source templates the model holds, and writes it (chapter 38) |
 | **Tributary** | http, and a pipeline node | Fetches a registered source with its resolved settings, reshapes the reply, and writes the readings onto the Thing the call was about: as Observations, except that a history source's timed readings go to bulk history until the Thing's history is judged. As a pipeline step it fetches, or asks for a Thing's history to be judged (chapter 38) |
 | **Forage** | a pipeline node | Discovery's steps: finds every source covering a site, plans each source's calls, records what they came to, resolves each fetched word to the Thing it names, and marks the site discovered (chapter 39) |
-| **EnergyBalance** | a pipeline node | Works out solar and total generation, the share of consumption and whether the site is net positive from the six inputs wired into it, and answers them to the run |
+| **EnergyBalance** | a pipeline node | Works out solar and total generation, the share of consumption and whether the site is net positive from the inputs wired into it, the soiling loss among them, and answers them to the run |
 | **WaterReserve** | a pipeline node | Reserve figures for a pipeline run |
 | **Transect** | a pipeline node | Measures a parcel's border again with the area method the model configures, and records the method |
 | **ModelBridge** | a pipeline node | Reads a Thing's property into a pipeline, or writes a pipeline value onto one (chapter 44) |
@@ -1260,7 +1263,8 @@ A node may carry a **retry policy**: while a call never reaches its service — 
 timeout, a server error from the broker — it is called again after a pause in model minutes. It is
 also called again when the service answers *fail* and says the failure can be tried again, optionally
 naming how many seconds to wait; a wait longer than the policy's pause is taken in real time, and
-counts against the trying time. Any other answer from the service is final, a refusal among them. Each attempt is recorded as an attempt Thing
+counts against the trying time. A wait that would end past the trying time ends trying, and the node
+takes the service's answer. Any other answer from the service is final, a refusal among them. Each attempt is recorded as an attempt Thing
 the node run holds, and the node run stands at *trying* between attempts. A node that gives up fails
 like any other.
 
@@ -3006,7 +3010,11 @@ sends `countOnly` and gets a number with no member list, so a figure of four hun
 figure of four costs. A `stateList` names the columns its table draws and the server sends them
 beside each identifier, reading each name own-first and then up the `is` chain; a name the Thing
 does not hold is absent from the row, and a name held by two inheritance paths fails the read
-naming the Thing and the name. An inbound scope — a walk pointing the other way — has no server
+naming the Thing and the name. A press that names its row by identifier, on a `stateList` with no
+`limit`, asks the platform for that one row, and then for the decided row the same way; an identifier
+matching neither is refused, not tried as a name. A row named by name, or on a capped list, is found
+by reading the list whole, because a capped list holds a row only while it is among the first by name.
+An inbound scope — a walk pointing the other way — has no server
 expression and is narrowed in the browser, its cap applied afterwards.
 
 **Columns beyond a Thing's own properties.** Every row-producing binding takes `computed`, a list of
@@ -3474,13 +3482,18 @@ on its own study. Where no source for the value is recorded, the table says so.
 
 | Assumption | Default | What it stands for | Why this value |
 | --- | --- | --- | --- |
-| `moduleEfficiency` | 0.17 | The share of sunlight a solar panel turns into electricity under test conditions | No source recorded |
-| `performanceRatio` | 0.77 | The share of the panel's output that reaches the meter, after the inverter, wiring, dirt, heat and downtime | No source recorded |
+| `panelRatedPowerWatts`, `panelAreaSquareMetres` | 400 W, 2 m² | One solar panel's rated power and area, from which the study works out `moduleEfficiency`, the share of sunlight a panel turns into electricity under test conditions | A planning estimate for a common crystalline module; to be read from a module data sheet |
+| `performanceRatio` | 0.75 | The share of the panel's output that reaches the meter, after the inverter, wiring, heat and downtime; dust is the soiling loss's | Set by the project owner; a ratio measured on a hot desert site is still to be found |
+| `panelSoilingPercentPerDay` | 0.3 % | The solar output lost to dust each day after a cleaning | The middle of the 0.02 to 0.9 % a day a study of a 10 MW desert plant models |
+| `dustEventSoilingPercent` | 2 % | The solar output a dust-event day takes until the next cleaning | A planning estimate |
+| `panelCleaningIntervalDays` | 15 days | The days between two cleanings of the panels | A desert field study found 15 days the most practical interval |
+| `estimatedDustEventDaysPerYear` | 0 days | The dust-event days a year read until the site's air quality record counts its own | No source yet |
+| `solarSoilingLossCeilingPercent` | 50 % | The most of the solar output the soiling loss may take | No source recorded |
 | `arrayCoverageFraction` | 0.06 | The share of the land set aside for solar arrays that panels cover, read until a building model holds arrays | No source recorded |
 | `energyPerPersonKwhPerYear` | 2,500 kWh | The electricity one resident uses in a year | No source recorded |
-| `perCapitaConsumptionM3` | 55 m³ | The water one person uses in a year: 150 litres a day | No source recorded for 150 litres a day |
+| `domesticWaterLitresPerResidentPerDay` | 163 litres | The household water one resident uses a day | A study of residential water demand in a desert city measured 155 to 171 litres a day |
 | `irrigationDemandM3PerHectarePerYear` | 5,000 m³ | The water a hectare of growing land takes in a year | No source recorded |
-| `runoffCoefficient` | 0.8 | The share of the rain falling on hard surfaces that can be captured | No source recorded |
+| `roofRainCollectedPercent` | 80 % | The share of the rain falling on roofs that can be collected | A runoff coefficient of 0.9 is published for waterproofed roofs, and tiled roofs measure much lower; a rainwater harvesting standard is still to be found |
 | `peopleFedPerHectareBaseline` | 2.5 | The people a hectare of growing land feeds in the baseline climate | Regenerative mixed farming that produces a full diet supports roughly two to three people a hectare. It is a proposal, not a sourced figure |
 | `householdSize` (on the site) | 2.4 | The people who share one home | A planning norm every site starts from. A submission states its own. No source recorded for the value |
 | `frostCelsius` | 0 °C | A day at or below this is a frost day | Water freezes at 0 °C |
@@ -3564,13 +3577,13 @@ judge `percentOfConsumption`, so no service writes the verdict.
 
 | Figure | How it is worked out | Why |
 | --- | --- | --- |
-| `rainfallMillimetresPerYear` | The site's value, fetched by discovery | Rainfall belongs to the site, not to the study |
-| `harvestM3PerYear` | `builtFootprintHectares × rainfallMillimetresPerYear × runoffCoefficient × 10` | The 10 is two unit changes at once: a hectare is 10,000 square metres and a millimetre is a thousandth of a metre |
-| `domesticConsumptionM3PerYear` | `population × perCapitaConsumptionM3` | |
+| `precipitationMillimetresPerYear` | The site's hourly `precipitationMillimetres` readings over the latest ten complete calendar years in the site's own time, totalled for each year; the yearly totals averaged | The rain a typical year brings, from what was measured hour by hour, not one stated yearly figure |
+| `harvestM3PerYear` | `builtFootprintHectares × precipitationMillimetresPerYear × roofRainCollectedPercent ÷ 100 × 10` | The 10 is two unit changes at once: a hectare is 10,000 square metres and a millimetre is a thousandth of a metre |
+| `domesticConsumptionM3PerYear` | `population × domesticWaterLitresPerResidentPerDay × 365 ÷ 1,000` | |
 | `irrigationConsumptionM3PerYear` | `productiveFootprintHectares × irrigationDemandM3PerHectarePerYear` | |
 | `totalWaterDemandM3PerYear` | Every demand's `demandM3PerYear`, added up | |
 | `percentOfWaterDemand` | `harvestM3PerYear ÷ totalWaterDemandM3PerYear × 100` | |
-| `peopleWatered` | `harvestM3PerYear ÷ perCapitaConsumptionM3` | Reads no population, so a submission carrying only a boundary still gets an answer |
+| `peopleWatered` | `harvestM3PerYear × 1,000 ÷ (domesticWaterLitresPerResidentPerDay × 365)` | Reads no population, so a submission carrying only a boundary still gets an answer |
 
 **Each demand on the harvest works out its own share.** Each demand states its `servingOrder`:
 drinking water 1, irrigation 2. Both the demands and their order are declared in the model, not

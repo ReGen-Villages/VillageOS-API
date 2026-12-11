@@ -1585,7 +1585,8 @@ and carries on. The run a request is `requestedBy` is never stopped by it.
 `pauseGrowth`, `pauseSpread` and `tryingMinutes`) calls again while a call never reaches its service —
 a transport failure, a timeout, a server error from the broker — and when the service answers `fail`
 with `"retry": {}`, optionally `{ "afterSeconds": n }`; the wait asked for is taken in real time when
-it is longer than the policy's pause, and counts against the trying time. Any other answer from the
+it is longer than the policy's pause, and counts against the trying time. A wait, asked for or the
+policy's own, that would end past the trying time ends trying, and the node takes the service's answer. Any other answer from the
 service is final, a refusal among them. Each attempt is an `Attempt` Thing the node run holds, written with its
 relationship as one fragment, its count on the node run's `attempts`, and the node run stands at
 `trying` between them. The pause is in model minutes. A node that gives up fails like any other. A

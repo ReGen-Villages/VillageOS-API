@@ -534,9 +534,11 @@ Each of these is registered as seed data.
 | Soil | Bulk density, clay, sand, silt, pH and organic carbon at each soil depth the model declares, called once per soil horizon |
 
 **Rainfall and the solar resource arrive from one call.** The same provider averages both over the
-same twenty years, so a second registration would be a second outage for one answer. An average over
-that span is also what a balance about a place asks for: a single wet year read as the site's
-rainfall would size a harvest nobody gets twice.
+same twenty years, so a second registration would be a second outage for one answer. The site keeps
+that stated yearly rainfall, but the harvest does not read it: the study works out its own yearly rain
+from the site's hourly rain readings, averaged over the latest ten complete years, because an average
+over years is what a balance about a place asks for, and a single wet year would size a harvest nobody
+gets twice.
 
 **Elevation and terrain are not among them.** The intake looks up the site's centre elevation when
 the border arrives and writes it as a fact, so `Site.elevationMetres` takes facts only; its
@@ -644,9 +646,9 @@ shared `SiteStudy` archetype. A study inherits them through its `is` relationshi
 an edit to the model rather than a redeploy, and a planner varying one sees the balances move without
 asking for anything to run again. A graph of steps run once per request could not do that.
 
-**A missing discovered value is reported, not defaulted.** If rainfall did not resolve, the harvest
-volume the formula reads it into stays unknown rather than falling to nought, and the study's "not
-assessed" range holds. A balance computed against a silently substituted number is worse than no answer,
+**A missing discovered value is reported, not defaulted.** Until the site's hourly rain readings are
+drawn, the harvest volume stays unknown rather than falling to nought, and the study's rain ranges hold
+"not assessed", whatever yearly rainfall the site states. A balance computed against a silently substituted number is worse than no answer,
 because it looks like an answer.
 
 **An input the study does not carry yet is waited for, not failed.** A submission describes land,
@@ -816,7 +818,7 @@ Using a synthetic example throughout — **Willow Bend**, a fictional 24-hectare
 | | `householdSize` | 2.4 | Fact |
 | | `solarResourceKwhPerM2PerYear` | 1750 | **Observation** — discovered |
 | | `rainfallMillimetresPerYear` | 700 | **Observation** — discovered |
-| Willow Bend Site Study *(SiteStudy)* | `percentOfConsumption` | 90.7 | Derived — the model computes it, and `EnergyShortOfTarget` judges it |
+| Willow Bend Site Study *(SiteStudy)* | `percentOfConsumption` | 86.4 | Derived — the model computes it, and `EnergyShortOfTarget` judges it |
 | Parcel-01 *(Parcel)* | `boundary` | GeoJSON polygon | Fact |
 | | `measuredAreaHectares` | 23.4 | Fact |
 | | `obtainedBy` → `DrawnByHand` | a relationship to the Thing | Relationship — the only place it is recorded |
@@ -884,16 +886,21 @@ parcel is the per-category areas.
 
 ```text
   PV array         = residential 5.28 ha × 6% array coverage      = 3,168 m²
-  Generation       = 3,168 m² × 1,750 kWh/m²/yr × 0.17 × 0.77     = 726 MWh/yr
+  Generation       = 3,168 m² × 1,750 kWh/m²/yr × 0.17 × 0.75
+                     × (1 − 0.0225)                               = 691 MWh/yr
   Demand           = 320 residents × 2,500 kWh/yr                 = 800 MWh/yr
-  Self-sufficiency = 726 ÷ 800                                    = 91%
+  Self-sufficiency = 691 ÷ 800                                    = 86%
 ```
 
-**Solar output takes two factors, not one.** `moduleEfficiency` (0.17) is what the panel delivers
-under test conditions. `performanceRatio` (0.77) is everything lost between panel and meter: inverter
-losses, wiring, soiling, heat and downtime. Together they come to 0.131. The study's formula and the
-energy balance pipeline node each take the two as separate inputs, so leaving the losses out is a visible omission:
-a module efficiency alone would overstate output by about a third.
+**Solar output takes three factors, not one.** `moduleEfficiency` (0.17 for Willow Bend's panels) is what the panel
+delivers under test conditions; the study works it out from one panel's `panelRatedPowerWatts` and
+`panelAreaSquareMetres`. `performanceRatio` (0.75) is what is lost between panel and meter other than
+to dust: inverter losses, wiring, heat and downtime. `solarSoilingLoss` (0.0225) is the dust: the
+panels' daily soiling over half the days between cleanings, plus each dust-event day's loss, read from
+the site's air quality record once it counts them and from an estimate until then, capped at
+`solarSoilingLossCeilingPercent`. The study's formula and the energy balance pipeline node each take
+the three as separate inputs, so leaving a loss out is a visible omission: a module efficiency alone
+would overstate output by more than a third.
 
 **Each input reads the best source the model holds.** The study's array area is the estimate above
 until the model holds arrays, and their measured area from then on; its consumption is population
@@ -907,10 +914,10 @@ the measured area as `arrayAreaDivergencePercent`.
 
 Three capacity figures on the study read no population at all, which is what lets a submission
 carrying only a boundary get a first answer: **people fed** (the growing land times the yield),
-**people watered** (the harvest divided by what one person drinks in a year), and **people powered**
+**people watered** (the harvest divided by the household water one resident uses in a year), and **people powered**
 (the generation the balance reads — the estimate until a building model arrives — divided by what one
 person consumes). For Willow Bend they come to about
-21, 900 and 290 people — the growing land is the binding constraint, which is itself the finding.
+21, 840 and 280 people — the growing land is the binding constraint, which is itself the finding.
 The submitter dashboard leads with them, and a population dialled in afterwards is what turns the
 percentages and the demand coverages from *not assessed* into verdicts.
 
@@ -949,45 +956,49 @@ Two different questions, both the study's own.
 **Catchment — how much rain can we capture?** *(formulas on the study and on its demands)*
 
 ```text
-  Harvest          = 8.88 ha built × 0.7 m rain × 0.8 runoff      = 49,728 m³/yr
+  Harvest          = 8.88 ha built × 0.7 m rain × 80% collected   = 49,728 m³/yr
 
-  Domestic demand  = 320 × 55 m³/person/yr                        = 17,600 m³/yr
+  Domestic demand  = 320 × 163 litres/day × 365 ÷ 1,000           = 19,038 m³/yr
   Irrigation       = 8.16 ha × 5,000 m³/ha/yr                     = 40,800 m³/yr
-  Total demand                                                    = 58,400 m³/yr
+  Total demand                                                    = 59,838 m³/yr
 
-  Self-sufficiency = 49,728 ÷ 58,400                              = 85%
+  Self-sufficiency = 49,728 ÷ 59,838                              = 83%
 ```
 
-That single 85% hides the most useful fact on the page. It cannot be split by measuring the harvest
+The rain is the study's `precipitationMillimetresPerYear`, 700 mm for Willow Bend: the site's hourly
+rain readings over the latest ten complete calendar years, totalled for each year and averaged.
+
+That single 83% hides the most useful fact on the page. It cannot be split by measuring the harvest
 against each demand on its own — one body of water serves both, so that counts the same cubic metre twice
-and reports 283% and 122%, which between them claim nearly four times the water there is.
+and reports 261% and 122%, which between them claim nearly four times the water there is.
 
 The demands are served in the order the model states: drinking water first, irrigation from what is left.
 
 ```text
-  Domestic     takes 17,600 of the 49,728        covered 100%,  short      0 m³/yr
-  Irrigation   takes the 32,128 left, of 40,800  covered  79%,  short  8,672 m³/yr
+  Domestic     takes 19,038 of the 49,728        covered 100%,  short       0 m³/yr
+  Irrigation   takes the 30,690 left, of 40,800  covered  75%,  short  10,110 m³/yr
 ```
 
 Willow Bend has abundant drinking water and a marginal irrigation position, and the study says so
-with a figure a planner can act on: 8,672 m³ a year has to come from somewhere else. A site with the same
-overall 85% could be the exact opposite.
+with a figure a planner can act on: 10,110 m³ a year has to come from somewhere else. A site with the same
+overall 83% could be the exact opposite.
 
 **Which demands there are and the order they are served in are Things in the shared analysis template**,
 never a list inside a service. A submission mints the study one demand of its own under each, related to
 every demand served before it, and each works out what it takes, how much of what it wanted that is and
-what is left short. Every demand is a quantity times a rate — residents times cubic metres a person,
-growing hectares times cubic metres a hectare — so a third demand is a template edit and nothing else.
+what is left short. Every demand is a quantity times a rate — residents times the water a resident
+uses, growing hectares times cubic metres a hectare — so a third demand is a template edit and nothing else.
 
-The domestic figure is `perCapitaConsumptionM3` on the shared study archetype — the same water-per-person
+The domestic figure is `domesticWaterLitresPerResidentPerDay` on the shared study archetype, in litres
+a resident uses a day, which the study turns into cubic metres a year itself (× 365 ÷ 1,000) — the same
 assumption the storage question reads. Two questions asked of one figure is what keeps a correction to it
 from having to be made twice.
 
 **Storage — how long does the tank last?** *(formulas on the study)*
 
 ```text
-  Annual consumption = 320 × 55 m³/person/yr                      = 17,600 m³/yr
-  Days of supply     = 3,000 m³ storage ÷ (17,600 ÷ 365)          = 62 days
+  Annual consumption = 320 × 163 litres/day × 365 ÷ 1,000         = 19,038 m³/yr
+  Days of supply     = 3,000 m³ storage ÷ (19,038 ÷ 365)          = 58 days
 ```
 
 Different inputs, different outputs, different question — and every term is a value the study already
@@ -1374,7 +1385,7 @@ answers. The service reads the file itself — KML, KMZ (the first
 KML inside), GeoJSON or GPX — and keeps its named outlines and lines; points and unnamed shapes are left
 out. In the one write that stores the document it adds one Thing of the archetype the `siteLayerFeature`
 role binds for every shape bearing a chosen name: its outline as `geometry`, related from the site along
-`has`, to its kind along the predicate the `ofLayerKind` role binds, and to the document along the
+the predicate the `holding` role binds, to its kind along the predicate the `ofLayerKind` role binds, and to the document along the
 predicate the `sourcedFrom` role binds. A kind is resolved against the Things that `is` the archetype the
 `siteLayerKind` role binds, so a kind added to the model needs no change here. A name the file does not
 hold, a kind the model does not declare, a file that is not a layer, and a shape with more corners than a
