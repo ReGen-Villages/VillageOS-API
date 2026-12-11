@@ -2286,6 +2286,16 @@
     }
     return Object.keys(kinds).length ? kinds : void 0;
   }
+  function declaredTypes(props) {
+    if (!props) return void 0;
+    const types = {};
+    for (const [key, value] of Object.entries(props)) {
+      if (value === null || typeof value !== "object") continue;
+      const declared = value.typeInfo;
+      if (typeof declared === "string") types[key] = declared;
+    }
+    return Object.keys(types).length ? types : void 0;
+  }
   function unwrapProperties(props) {
     if (!props) return {};
     const result = {};
@@ -2302,6 +2312,7 @@
         ...set,
         Properties: unwrapProperties(set.Properties),
         PropertyWriteKinds: declaredWriteKinds(set.Properties),
+        PropertyTypes: declaredTypes(set.Properties),
         Inherited: unwrapInheritedPropertySet(set.Inherited)
       };
     }
@@ -2312,6 +2323,7 @@
       ...thing,
       Properties: unwrapProperties(thing.Properties),
       PropertyWriteKinds: declaredWriteKinds(thing.Properties),
+      PropertyTypes: declaredTypes(thing.Properties),
       InheritedOverrides: unwrapInheritedPropertySet(thing.InheritedOverrides)
     };
   }
@@ -2379,7 +2391,8 @@
     return {
       ...relationship,
       Properties: unwrapProperties(relationship.Properties),
-      PropertyWriteKinds: declaredWriteKinds(relationship.Properties)
+      PropertyWriteKinds: declaredWriteKinds(relationship.Properties),
+      PropertyTypes: declaredTypes(relationship.Properties)
     };
   }
 
@@ -2485,7 +2498,7 @@
       pageWithoutAnIcon: "The page names no icon.",
       iconAlreadyTaken: "The icon “{{named}}” is one another page already asks for.",
       nameCarriesDashboard: "The name “{{named}}” carries the word the navigation drops.",
-      comparedPropertyIsText: "Compares on “{{named}}”, which reads as text; a compared property is asked only for numbers.",
+      comparedPropertyIsNotANumber: "Compares on “{{named}}”, which is not a number; a compared property is asked only for numbers.",
       columnOnAnUnboundedValue: "A column on “{{named}}”, a value the model puts no bound on, decides the page’s width.",
       stateBindingWithoutScope: "A state count or list on a comparing page names no scope, so the switcher cannot narrow it.",
       widgetBoundToNothing: "A widget is bound to nothing and draws a placeholder.",
@@ -2505,7 +2518,7 @@
       pageWithoutAnIcon: "Die Seite nennt kein Symbol.",
       iconAlreadyTaken: "Das Symbol „{{named}}“ wird bereits von einer anderen Seite verlangt.",
       nameCarriesDashboard: "Der Name „{{named}}“ trägt das Wort, das die Navigation weglässt.",
-      comparedPropertyIsText: "Vergleicht nach „{{named}}“, das sich als Text liest; eine verglichene Eigenschaft wird nur nach Zahlen gefragt.",
+      comparedPropertyIsNotANumber: "Vergleicht nach „{{named}}“, das keine Zahl ist; eine verglichene Eigenschaft wird nur nach Zahlen gefragt.",
       columnOnAnUnboundedValue: "Eine Spalte auf „{{named}}“, einem Wert ohne Grenze im Modell, bestimmt die Seitenbreite.",
       stateBindingWithoutScope: "Eine Zustandszählung oder -liste auf einer vergleichenden Seite nennt keinen Bereich, daher kann der Umschalter sie nicht eingrenzen.",
       widgetBoundToNothing: "Ein Widget ist an nichts gebunden und zeichnet einen Platzhalter.",
@@ -2525,7 +2538,7 @@
       pageWithoutAnIcon: "La página no nombra ningún icono.",
       iconAlreadyTaken: "El icono «{{named}}» ya lo pide otra página.",
       nameCarriesDashboard: "El nombre «{{named}}» lleva la palabra que la navegación omite.",
-      comparedPropertyIsText: "Compara por «{{named}}», que se lee como texto; a una propiedad comparada solo se le piden números.",
+      comparedPropertyIsNotANumber: "Compara por «{{named}}», que no es un número; a una propiedad comparada solo se le piden números.",
       columnOnAnUnboundedValue: "Una columna sobre «{{named}}», un valor sin límite en el modelo, decide el ancho de la página.",
       stateBindingWithoutScope: "Un recuento o lista de estado en una página comparativa no nombra ningún ámbito, así que el selector no puede acotarlo.",
       widgetBoundToNothing: "Un widget no está vinculado a nada y dibuja un marcador.",
@@ -2545,7 +2558,7 @@
       pageWithoutAnIcon: "La page ne nomme aucune icône.",
       iconAlreadyTaken: "L’icône « {{named}} » est déjà demandée par une autre page.",
       nameCarriesDashboard: "Le nom « {{named}} » porte le mot que la navigation omet.",
-      comparedPropertyIsText: "Compare sur « {{named}} », qui se lit comme du texte ; une propriété comparée n’est demandée qu’en nombres.",
+      comparedPropertyIsNotANumber: "Compare sur « {{named}} », qui n’est pas un nombre ; une propriété comparée n’est demandée qu’en nombres.",
       columnOnAnUnboundedValue: "Une colonne sur « {{named}} », une valeur sans borne dans le modèle, décide la largeur de la page.",
       stateBindingWithoutScope: "Un compte ou une liste d’état sur une page comparative ne nomme aucune portée, le sélecteur ne peut donc pas le restreindre.",
       widgetBoundToNothing: "Un widget n’est lié à rien et dessine un substitut.",
@@ -2565,7 +2578,7 @@
       pageWithoutAnIcon: "La pagina non nomina alcuna icona.",
       iconAlreadyTaken: "L’icona “{{named}}” è già richiesta da un’altra pagina.",
       nameCarriesDashboard: "Il nome “{{named}}” porta la parola che la navigazione omette.",
-      comparedPropertyIsText: "Confronta su “{{named}}”, che si legge come testo; a una proprietà confrontata si chiedono solo numeri.",
+      comparedPropertyIsNotANumber: "Confronta su “{{named}}”, che non è un numero; a una proprietà confrontata si chiedono solo numeri.",
       columnOnAnUnboundedValue: "Una colonna su “{{named}}”, un valore senza limite nel modello, decide la larghezza della pagina.",
       stateBindingWithoutScope: "Un conteggio o un elenco di stato su una pagina di confronto non nomina alcun ambito, quindi il selettore non può restringerlo.",
       widgetBoundToNothing: "Un widget non è legato a niente e disegna un segnaposto.",
@@ -2585,7 +2598,7 @@
       pageWithoutAnIcon: "De pagina noemt geen pictogram.",
       iconAlreadyTaken: "Het pictogram “{{named}}” wordt al door een andere pagina gevraagd.",
       nameCarriesDashboard: "De naam “{{named}}” draagt het woord dat de navigatie weglaat.",
-      comparedPropertyIsText: "Vergelijkt op “{{named}}”, dat als tekst leest; aan een vergeleken eigenschap worden alleen getallen gevraagd.",
+      comparedPropertyIsNotANumber: "Vergelijkt op “{{named}}”, dat geen getal is; aan een vergeleken eigenschap worden alleen getallen gevraagd.",
       columnOnAnUnboundedValue: "Een kolom op “{{named}}”, een waarde zonder grens in het model, bepaalt de paginabreedte.",
       stateBindingWithoutScope: "Een toestandstelling of -lijst op een vergelijkende pagina noemt geen bereik, dus de schakelaar kan hem niet beperken.",
       widgetBoundToNothing: "Een widget is aan niets gebonden en tekent een tijdelijke aanduiding.",
@@ -2605,7 +2618,7 @@
       pageWithoutAnIcon: "لا تسمّي الصفحة أيقونة.",
       iconAlreadyTaken: "الأيقونة «{{named}}» تطلبها صفحة أخرى بالفعل.",
       nameCarriesDashboard: "يحمل الاسم «{{named}}» الكلمة التي يحذفها التنقل.",
-      comparedPropertyIsText: "يقارن على «{{named}}» الذي يُقرأ نصًا؛ ولا يُطلب من خاصية مقارنة إلا الأرقام.",
+      comparedPropertyIsNotANumber: "يقارن على «{{named}}» الذي ليس رقمًا؛ ولا يُطلب من خاصية مقارنة إلا الأرقام.",
       columnOnAnUnboundedValue: "عمود على «{{named}}»، وهي قيمة لا يحدّها النموذج، يقرر عرض الصفحة.",
       stateBindingWithoutScope: "عدّ حالة أو قائمة حالة في صفحة مقارنة لا تسمّي نطاقًا، فلا يمكن للمبدّل تضييقها.",
       widgetBoundToNothing: "عنصر غير مرتبط بشيء ويرسم عنصرًا نائبًا.",
@@ -3969,6 +3982,20 @@
       ...TENDRIL_SENTENCE_OPTIONS
     });
   }
+  var NUMBER_TYPES = /* @__PURE__ */ new Set([
+    "vos.Integer",
+    "vos.LongInteger",
+    "vos.Double",
+    "vos.Float",
+    "vos.Decimal",
+    "vos.DerivedDecimal",
+    "vos.DerivedInteger",
+    "vos.DecimalExpression"
+  ]);
+  var RANKED_AS_A_NUMBER = /* @__PURE__ */ new Set([...NUMBER_TYPES, "vos.Boolean"]);
+  function comparesAsANumber(property) {
+    return property.declaredType !== void 0 ? RANKED_AS_A_NUMBER.has(property.declaredType) : property.numeric || typeof property.example !== "string";
+  }
   var UNBOUNDED_TEXT = 80;
   var WORD_THE_NAVIGATION_DROPS = "Dashboard";
   function kindOf(binding, context, rowKind) {
@@ -4088,7 +4115,7 @@
     const compared = context.propertiesOf(context.compareKind);
     for (const key of widget.entities.properties) {
       const property = compared?.find((candidate) => candidate.name === key);
-      if (property && !property.numeric && typeof property.example === "string") refuse("comparedPropertyIsText", where, key);
+      if (property && !comparesAsANumber(property)) refuse("comparedPropertyIsNotANumber", where, key);
     }
   }
   function checkTheKindsAndPredicatesNamed(binding, context, where, { refuse }) {
@@ -4139,11 +4166,13 @@
         if (!isOffered(name) || seen.has(name)) continue;
         seen.add(name);
         const value = name in exampleValues ? exampleValues[name] : declared;
+        const declaredType = declaring.PropertyTypes?.[name];
         offered.push({
           name,
           declaredBy: declaring.Name,
           example: value,
-          numeric: typeof value === "number" || typeof declared === "number"
+          numeric: declaredType !== void 0 ? NUMBER_TYPES.has(declaredType) : typeof value === "number" || typeof declared === "number",
+          ...declaredType !== void 0 && { declaredType }
         });
       }
       for (const parentId of modelIndex.isParents.get(declaring.Id) ?? []) {

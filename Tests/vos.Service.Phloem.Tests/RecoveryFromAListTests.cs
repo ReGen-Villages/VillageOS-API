@@ -152,7 +152,7 @@ public class RecoveryFromAListTests
 
         (await restart.Executor.TakesAsAnAnswerAsync(gateway.NodeRunIdOf(answered, waiting.Review.Id), new AnswerTimings(), CancellationToken.None))
             .Should().BeTrue("the answer is taken at once");
-        await Settle.ForAsync(restart.Executor.StopAsync(Guid.NewGuid(), stopped, CancellationToken.None), "the stop is carried out while the recovery is listing");
+        await Settle.ForAsync(restart.Executor.StopAsync(Guid.NewGuid(), stopped, Guid.NewGuid(), CancellationToken.None), "the stop is carried out while the recovery is listing");
         RunStatus.IsFinished(gateway.RunStatusOf(stopped)!).Should().BeTrue();
         await Settle.BeforeAssertingAbsenceAsync(AWhile);
         gateway.RunStatusOf(answered).Should().Be(RunStatus.Waiting, "resuming the run begins its sweep again, so it waits for the list");

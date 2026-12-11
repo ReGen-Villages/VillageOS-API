@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { buildModelIndex } from '../api/dashboardApi';
 import type { VosRelationship, VosThing } from '../types/vos';
+import { unwrapThing } from '../utils/propertyMapper';
 import { kindNamed, propertiesOf, statesOf } from './kindDeclarations';
 
 function thing(Id: string, Name: string, Properties: Record<string, unknown> = {}, IsArchetype = false): VosThing {
@@ -74,6 +75,34 @@ describe('a kind found by its name', () => {
 
   it('finds no kind for a name only a role carries', () => {
     expect(kindNamed('Spring', buildModelIndex([thing('spring-role', 'Spring')], []))).toBeUndefined();
+  });
+});
+
+function reservoirDeclaring(property: string, type: string) {
+  return buildModelIndex([thing('is', 'is'), unwrapThing({ Id: 'reservoir', Name: 'Reservoir', Properties: { [property]: { typeInfo: type, value: null } }, IsArchetype: true })], []);
+}
+
+describe('the type a kind declares', () => {
+  it.each(['vos.Integer', 'vos.LongInteger', 'vos.Double', 'vos.Float', 'vos.Decimal', 'vos.DerivedDecimal', 'vos.DerivedInteger', 'vos.DecimalExpression'])(
+    'answers a property declared %s with no value and no Thing held as a number',
+    (type) => {
+      expect(propertiesOf('Reservoir', reservoirDeclaring('capacity', type))).toEqual([
+        { name: 'capacity', declaredBy: 'Reservoir', example: null, numeric: true, declaredType: type },
+      ]);
+    },
+  );
+
+  it.each(['vos.String', 'vos.DateTime', 'vos.Boolean', 'vos.Guid', 'vos.IfcGeometry', 'vos.GeoJson', 'vos.Grid', 'vos.DerivedSet'])(
+    'answers a property declared %s with the type, and not as a number',
+    (type) => {
+      expect(propertiesOf('Reservoir', reservoirDeclaring('operator', type))).toEqual([
+        { name: 'operator', declaredBy: 'Reservoir', example: null, numeric: false, declaredType: type },
+      ]);
+    },
+  );
+
+  it('answers no type for a property the kind declares without one', () => {
+    expect(propertiesOf('Spring', site()).find((p) => p.name === 'flow')?.declaredType).toBeUndefined();
   });
 });
 
