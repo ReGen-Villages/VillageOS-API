@@ -1,6 +1,6 @@
 # Tributary
 
-Tributary is VillageOS's generic outbound HTTP fetcher. Given an endpoint registered
+Tributary is the VillageOS service that fetches data from outside sources over HTTP. Given an endpoint registered
 in Mycelium, it resolves that endpoint's effective properties, performs the HTTP call
 (with optional authentication and paging), optionally reshapes the response with a JSONata
 expression, and writes the readings onto each entity's time series.
@@ -28,10 +28,10 @@ below 500, such as a Thing the broker does not find or may not write, fails it f
 broker's 503 with its `Retry-After`), a broker that cannot be reached, or no answer in time fails it
 so it may be tried again.
 
-It is deliberately **source-agnostic** — there is no per-API code. A specific source
+It is deliberately **the same for every source** — there is no code for any one provider. A specific source
 (ArcGIS/ESRI, an OAuth2 REST API, a plain JSON endpoint, a map-tile server) is expressed
 entirely as an endpoint *template* plus a registration, never as a branch in Tributary.
-This page is the canonical reference for the token-exchange, offset-paging, and
+This page is the reference for the token-exchange, offset-paging, and
 non-text-payload *mechanics* and the `EsriEndpoint` and tile templates,
 alongside the model the service sits on and the boundary it respects. `SERVICES.md`
 section 14 summarizes how Mycelium hosts Tributary as an endpoint service and points
@@ -39,10 +39,10 @@ back here.
 
 ## The endpoint-template graph
 
-Endpoints are not free-form. The seed declares a **single-rooted template hierarchy**, bound
+Endpoints are not free-form. The seed declares a **tree of templates with one root**, bound
 by the `Endpoint` role, and Delta checks every registration against it (see
 [`DELTA.md`](DELTA.md) and `SERVICES.md`). A registration `is` a template, which `is` the
-root — admissible properties are the union of keys along that chain, and a value
+root — the properties it may state are every key declared along that chain, and a value
 resolves to the closest ancestor that declares it:
 
 ```mermaid
@@ -71,18 +71,18 @@ The shape:
   kind written as a property (`authKind`, `pagingKind`, `responseKind`) is refused by the
   platform's seed validation.
 
-- Templates are Things; inheritance is expressed model-natively as `is` relationships
-  (`EsriEndpoint is Endpoint`), never a scalar field.
-- The graph is single-rooted (`Endpoint`), acyclic, and closed. A registration nominates
-  a template via an `is` relationship (or defaults to the root); its admissible
-  properties are the **union of property keys along that template's chain**, and Delta refuses a
+- Templates are Things; inheritance is written in the model as `is` relationships
+  (`EsriEndpoint is Endpoint`), never as a property.
+- The graph has one root (`Endpoint`) and no loops. A registration names
+  a template through an `is` relationship (or defaults to the root); the properties it may state
+  are **every property key declared along that template's chain**, and Delta refuses a
   registration stating any other key.
 - A property's effective value is **closest-ancestor-wins**: the nearest template in the
   chain that declares a non-blank value for the key. A blank value is *structural* — it
   makes the key admissible without supplying an inherited default.
 - Tributary never walks the template graph itself. It reads the **resolved properties** for
   the endpoint Thing (Mycelium merges the `is`-chain) and resolves each property by
-  suffix-aware name match (`EffectivePropertyResolver` in `vos.Service.Shared`, which Delta uses
+  the end of its name (`EffectivePropertyResolver` in `vos.Service.Shared`, which Delta uses
   the same way, so a Mycelium key like
   `Esri.itemsPath` matches a lookup for `itemsPath`).
 - Mycelium's resolved view reports a key **once per declaring template**, qualified by the path
@@ -96,7 +96,7 @@ The shape:
 
 ## The field taxonomy
 
-Every endpoint property falls into one of four roles. The role says who supplies the
+Every endpoint property falls into one of these roles. The role says who supplies the
 value and whether it is expected to be overridden.
 
 | Role | Meaning | Examples |
@@ -153,7 +153,7 @@ tiles, zoom levels or coordinates appears in the code. The rules:
   add a query parameter or a path segment of its own.
 - Like the reshape override, parameters belong to **that call alone** — nothing is written back, and
   the catalogue does not grow a registration per address.
-- Paging walks the *filled* address, so placeholders compose with `OffsetPaging`.
+- Paging walks the *filled* address, so placeholders work with `OffsetPaging`.
 
 ## Naming the subject a call is about
 
@@ -226,7 +226,7 @@ look the same once they are in the model.
 
 ## Token-exchange authentication and offset paging
 
-Tributary stays source-agnostic: it has **generic** capabilities — a token-exchange
+Tributary stays the same for every source: it has **generic** capabilities — a token-exchange
 authentication provider, an offset paginator, and a binary body reader — each selected by the
 kind an endpoint reaches and driven entirely by the endpoint templates' settings. There is no
 ArcGIS vocabulary in the code; ESRI is one configuration among others (see *The `EsriEndpoint`
@@ -245,7 +245,7 @@ token-exchange mechanism:
   its lifetime has passed on the service's clock, then refreshed. The credential attaches as a
   query parameter (`tokenParameter`, default `token`) or, if `tokenHeader` is set, a request
   header (`tokenScheme` + value). A missing mint setting is a 400; a token-endpoint failure
-  surfaces as a **generic** 502 (the upstream message may name the credential and is not
+  surfaces as a **generic** 502 (the provider's message may name the credential and is not
   echoed to the caller — it is logged).
 
 **Offset paging.** When the endpoint reaches **`OffsetPaging`** through `pagesBy`,
@@ -257,7 +257,7 @@ JSONata `responseTransform` runs, so the transform sees the complete result, not
 one. Paths are simple dotted keys (such as `data.features`). A page answered outside 2xx ends
 the walk and is what the caller gets, status and body — see below.
 
-**The `EsriEndpoint` template.** The canonical template ships in the platform's shared site
+**The `EsriEndpoint` template.** The template ships in the platform's shared site
 template, with the predicates `authenticatesBy` and `pagesBy` beside it. The kinds are Things whose
 property keys are what a registration must supply. ESRI is expressed purely as settings on a child
 template that extends `Endpoint` and restates only the keys it narrows. In outline:
@@ -293,8 +293,8 @@ A registration under `EsriEndpoint` supplies the blanks (`url`, `tokenUrl`,
 `tokenRequest` = `{username, password, referer, f, client}`, optional `pageSize`). An
 OAuth2 source reuses the same code with `tokenPath=access_token`,
 `expiryPath=expires_in`, `expiryUnit=seconds`, `tokenHeader=Authorization`,
-`tokenScheme=Bearer`. Blank values are structural keys — admissible for a registration
-but supplying no inherited default. The template's shape is pinned by the platform's own tests of
+`tokenScheme=Bearer`. Blank values are structural keys — allowed on a registration
+but supplying no inherited default. The template's shape is checked by the platform's own tests of
 its seed templates; behavior by `EsriHandleTests`,
 `TokenExchangeCacheTests`, and `OffsetPaginatorTests` (Tributary).
 
@@ -311,7 +311,7 @@ byte-level read (`ReadAsByteArrayAsync`) wrapped in a base64 JSON envelope:
 { "contentType": "image/jpeg", "dataBase64": "/9j/4AAQSkZJRg…", "byteLength": 14401 }
 ```
 
-- The upstream `Content-Type` is carried through verbatim (absent → `application/octet-stream`),
+- The provider's `Content-Type` is carried through unchanged (absent → `application/octet-stream`),
   and `byteLength` equals the decoded length — the bytes round-trip exactly.
 - The envelope itself stays `application/json`, so it flows through Mycelium's
   pass-through endpoint proxying with **no broker change**. Decoding is the caller's move
@@ -324,11 +324,11 @@ byte-level read (`ReadAsByteArrayAsync`) wrapped in a base64 JSON envelope:
   explicit spelling of the same default.
 
 **Accept negotiation.** The optional `acceptHeader` key sets the outbound `Accept`
-header for upstreams that content-negotiate (an ImageServer answering `image/tiff`, or
+header for providers that answer in the format asked for (an ImageServer answering `image/tiff`, or
 `https://httpbin.org/image` answering with the format the caller asks for). The dedicated
 key wins over any `Accept` in the generic `headers` map — exactly one value goes on the
-wire — and q-value lists (`image/tiff, image/png;q=0.8`) are carried intact. It composes
-with `BinaryResponse`: negotiate the format, carry the bytes home.
+wire — and q-value lists (`image/tiff, image/png;q=0.8`) are carried intact. It works
+with `BinaryResponse`: ask for the format, then keep the bytes as they came.
 
 **The tile templates.** A map tile is a plain unauthenticated GET whose body is bytes, so
 `TileEndpoint` descends from the root directly — none of `EsriEndpoint`'s token exchange or
@@ -363,10 +363,10 @@ request (see *Per-call address parameters*), so one registration serves the whol
 pyramid. Tile **metadata** endpoints (`f=json` service descriptions) are ordinary JSON
 endpoints and need none of this.
 
-**Model placement: transient passthrough — the default.** A tile is a stateless fetch
-response. Reaching no kind through `keepsBy`, it is never persisted as a Thing, an
-observation, or a Fact — binary cannot be a scalar observation, and a base64 Fact would
-bloat the replay log. The model keeps nothing by default; when a deployment wants repeated
+**By default the model keeps nothing of a tile.** A tile is passed through to the caller.
+Reaching no kind through `keepsBy`, it is never stored as a Thing, an
+observation, or a Fact — bytes cannot be a single-value observation, and a base64 Fact would
+make the replay log far larger. The model keeps nothing by default; when a deployment wants repeated
 fetches answered without contacting the source again, that is the `DiskCache` kind below —
 a file on the service's disk, not model state — and when the model itself must remember
 what was retrieved, that is the `ModelAsset` kind below, which persists a reference and
@@ -381,21 +381,21 @@ the Accept header, since the same address can answer with different formats. Ent
 **real files with real extensions** under `cache/{endpointName}/` (`.png`, `.jpg`,
 `.webp`, `.tif`, `.pbf`, `.json` via a generic media-type map; an unknown type falls back
 to `.bin` plus a `.meta.json` sidecar carrying the exact Content-Type), so a cached tile
-opens in any viewer. Expired entries miss and are overwritten by the next fetch —
-no sweeper. Combinations the cache cannot answer honestly are refused up front: offset
+opens in any viewer. An expired entry is not served and is overwritten by the next fetch;
+nothing deletes entries on its own. Combinations the cache cannot answer honestly are refused up front: offset
 paging, a credentialed (`TokenExchangeAuthentication`) call, and a request with an outbound body
 (none of which are part of the key). The cache root is deployment configuration
 (`CacheDirectory`, default `cache/` under the service's working directory), and so is the
 `ProviderUnavailable` section below; the service reads `appsettings.json` beside its executable
 whatever the working directory, because Mycelium starts a service in its own.
 
-**Keeping what was retrieved: `keepsBy` → `ModelAsset`.** The cache above is a speed layer
-the model cannot see; an endpoint that reaches the **`ModelAsset`** kind through `keepsBy`
-gives the model memory of the retrieval itself. On a real upstream fetch answered 2xx,
+**Keeping what was retrieved: `keepsBy` → `ModelAsset`.** The cache above saves time and
+the model cannot see it; an endpoint that reaches the **`ModelAsset`** kind through `keepsBy`
+gives the model memory of the retrieval itself. On a fetch from the provider answered 2xx,
 Tributary posts the response bytes — Content-Type and all — to the broker's asset route
 (`POST /api/assets`), reads the ticket the broker answers with
 (`{ "hash": "sha256:<64-hex>" }`, a name made from the content), then writes that ticket string
-onto the model through the ordinary observation lane. The bytes never enter the model: the
+onto the model through the ordinary observation route. The bytes never enter the model: the
 ticket is an ordinary ~71-character scalar on a property series, so property history and as-of
 reads work unchanged. Content identity, not a location pointer, is what
 [`TEMPORAL_READS.md`](TEMPORAL_READS.md)'s no-stubs rule permits: the key is the address.
@@ -411,9 +411,9 @@ What the broker promises about what it keeps:
 
 A ticket the store does not hold answers `404`, and anything not shaped `sha256:<64 hex digits>`
 answers `400`. The console draws a property whose value is a ticket as the image it names, and lets a
-series of them be scrubbed through on its Temporal page.
+series of them be stepped through on its Temporal page.
 
-The kind requires two keys and may name a third — all of them names the model supplies,
+The kind requires some keys and allows another — all of them names the model supplies,
 none of them meaningful to this service:
 
 - **`assetProperty`** (required) — the property that receives tickets.
@@ -426,19 +426,19 @@ none of them meaningful to this service:
   fetched. When nothing names the time, the sample is submitted without one and the broker
   stamps the model clock — the same discipline every reading follows.
 
-The write path is the ingest's own: the `observed` provenance relationship goes in before the
+The write path is the ingest's own: the `observed` relationship goes in before the
 ticket, so a kept value can be walked back to the registration that produced it like any
 other. A keep the broker refuses — the deposit, the subject resolution, or the ticket
 write — fails the call with a 502 rather than answering as though something was kept.
 
-It composes with the kinds above. `readsBodyAs → BinaryResponse` supplies the bytes
-verbatim (the ordinary pairing for imagery); a plain text body deposits its UTF-8 bytes.
+It works with the kinds above. `readsBodyAs → BinaryResponse` supplies the bytes
+unchanged (the ordinary pairing for imagery); a plain text body deposits its UTF-8 bytes.
 `cachesBy → DiskCache` serves repeats locally, and **a cache hit deposits nothing** — no
 new retrieval happened. `OffsetPaging` is refused: the aggregate is assembled by this
 service, so keeping it would deposit bytes the provider never served. Reaching no kind
 through `keepsBy` is the transient default above.
 
-The templates' shape is pinned by the platform's own tests of its seed templates; behavior by
+The templates' shape is checked by the platform's own tests of its seed templates; behavior by
 `BinaryResponseKindTests`,
 `AcceptHeaderTests`, `DiskCacheHandleTests`, and `ModelAssetHandleTests` (Tributary).
 
@@ -485,7 +485,7 @@ then through the `Holding` role to what each licence holds. It names neither pre
 
 **One count for the platform.** Tributary keeps one count per budget, keyed by the budget's identifier,
 for its one process. Every registration and every model that reaches a budget spends the same count, so
-the intake's border read and Watershed's height calls share one line to the provider. Slots are handed out
+the intake's border read and Watershed's height calls share one count of calls to the provider. Slots are handed out
 in the order they are asked for. Calls under one budget start at least its window and its margin apart,
 so a provider that times their arrival does not see them closer than it allows after delays on the way,
 and Watershed's height line estimates its calls from the same budgets with the same margin.
@@ -506,7 +506,7 @@ after the count is taken, never while other calls wait to take theirs.
 above nothing — refuses the call with 502, rather than calling out past the provider's limits. A held Thing
 stating neither is not a budget.
 
-Behaviour is pinned by `ProviderBudgetLedgerTests`, `ProviderBudgetsTests` and `RequestBudgetHandleTests`.
+Behaviour is checked by `ProviderBudgetLedgerTests`, `ProviderBudgetsTests` and `RequestBudgetHandleTests`.
 
 ## Fetch-and-shape, not derive — the Metabolism boundary
 
@@ -573,11 +573,11 @@ there is no catalogue shared between projects — see
 
 Tributary keeps **no state about the data** and computes **no derived values**. Anything
 time-evolving or calculated — simulations, rates, accumulations, consumes/produces
-dynamics — is **Metabolism's** job: a stateful daemon running persistent loops over
+dynamics — is **Metabolism's** job: a long-running service that keeps state and runs loops over
 relationships (see `METABOLISM.md`). The dividing line: if it can be expressed as "fetch
 this URL and rename its fields," it is Tributary; if it requires remembering prior values
-or computing over time, it is Metabolism. That is why Tributary is stateless and
-idempotent per call, and why the JSONata step is constrained to reshaping — derived
+or computing over time, it is Metabolism. That is why Tributary keeps nothing from
+one call to the next, and why the JSONata step is constrained to reshaping — derived
 calculation deliberately lives on the other side of the boundary.
 
 ## Example: precipitation onto a Site
@@ -622,7 +622,7 @@ observations only, so nobody can type it in and a fetch is the only thing that c
   } }
 ```
 
-Three things about it are worth reading off:
+What to read off it:
 
 - **The placeholders are the Site's own property names.** `{latitude}` and `{longitude}` are filled per
   call from the site's values, so one registration serves every site. Forage passes a site's whole
@@ -695,7 +695,7 @@ climate-change recommendation beside the level, as `recommendation` and
 ## Pointers
 
 - `SERVICES.md` section 14 — how Mycelium hosts Tributary as an endpoint service
-  (auto-discovery, daemon lifecycle, pass-through proxying).
+  (how it is found, started and stopped, and how calls are passed on to it).
 - [`DELTA.md`](DELTA.md) — how a registration is checked against the template tree the
   model holds.
 - `METABOLISM.md` — the derived-calculation engine on the other side of the
