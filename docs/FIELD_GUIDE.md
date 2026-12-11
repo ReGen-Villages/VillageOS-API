@@ -2693,7 +2693,8 @@ router, reaching the intake service and nothing else. Its one page is the site s
 (`public-study.html`, built as `index.html`), whose steps are Location, Data, Village, Layout and
 Timeline in Pro and Location, Data, Village layout and Timeline in Lite. The edition is chosen in the
 footer and kept per browser, Lite until Pro is chosen, and a step whose page is not built yet is
-shown greyed. **Location**, the same in both editions, finds the site from one box that takes an
+shown greyed. The steps, their order and the page each shows come from the land-intake template's
+step chain. **Location**, the same in both editions, finds the site from one box that takes an
 address or coordinates, then gives it a border in one of three ways: drawn on the map (a border that
 crosses itself is refused), imported from a parcel file the intake reads (its largest area; a border
 whose centre is more than 300 m from the site moves the site there, and the box then shows the site's
