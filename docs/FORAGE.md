@@ -364,9 +364,9 @@ is a reading about the site. A step that resolves nothing writes nothing, so the
 outstanding, the site stays in the state that started the run, and the next run tries again.
 
 **A lookup is bounded twice.** A provider that accepts the connection and then goes quiet is ended by
-Mycelium's limit on the request it passes on. `ForageLaunchSettings.SourceTimeout` ends a lookup the
-broker never answers at all, so it must be longer than `--passedOnRequestLimitSeconds`. When it is not,
-Forage logs one warning at start-up naming both numbers, and starts as usual. Resolve region also gives
+Mycelium's limit on the request it passes on. Forage's own wait ends a lookup the broker never
+answers at all: `--passedOnRequestLimitSeconds` plus 5 seconds (30 seconds plus 5 when no limit is
+given), so the broker, which holds the limit, always gives up first. Resolve region also gives
 each lookup only the time its own call has left, so the step answers inside Mycelium's limit on a
 passed-on request; a lookup not answered by then is given up, and the step answers the site's address
 without a division.

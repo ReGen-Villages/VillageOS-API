@@ -138,7 +138,9 @@ every service needs. There is one implementation; no service writes its own.
   `--passedOnRequestLimitSeconds` (how long Mycelium waits for the service to answer a service call,
   and a request it passes on). Each limit is a positive whole number of seconds; absent or unusable,
   it is read as no limit (`ServiceLaunchSettings.ServiceCallLimit` and `PassedOnRequestLimit` are
-  `null`), and the service is free to keep a limit of its own or none
+  `null`), and the service is free to keep a limit of its own or none. A service waiting on a request
+  it sends through the broker waits `WaitForAPassedOnRequest`: the passed-on request limit, or 30
+  seconds when none is given, plus 5 seconds, so the broker always gives up first and says why
 - **Credentials, which are never flags:** `Token` (pre-minted service JWT for
   **outbound** Mycelium calls), `ApiKey` (a key exchanged for short-lived
   tokens, for a service Mycelium does not launch — §12) and
