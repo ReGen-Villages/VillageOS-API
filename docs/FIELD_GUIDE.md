@@ -55,14 +55,14 @@ tool and a design suite.
 
 ### 2. The problem it solves
 Four kinds of tool each solve part of the problem, and a project that uses all four spends its time
-stitching them together.
+joining them together.
 
 | Tool | What it keeps | What it loses |
 | --- | --- | --- |
 | A database of connected records | How things connect | History. It knows what is true now, not what was true last spring |
-| A store of readings over time | Readings, by the second | Connections. A reading is an orphaned number with no building, no system and no goal behind it |
+| A store of readings over time | Readings, by the second | Connections. A reading is a bare number with no building, no system and no goal behind it |
 | A simulation platform | How a system behaves | A shared record. The simulated place and the real place are described in two different ways |
-| A building design tool | The building as designed | Everything after handover. The model is stranded in a design file |
+| A building design tool | The building as designed | Everything after handover. The model stays in a design file |
 
 VillageOS unites the four on one foundation, so history, connections, judgement and simulation are
 the *same* system rather than four integrations to maintain. Two rules make that possible, and
@@ -73,7 +73,7 @@ every chapter of this guide comes back to them:
   "how did we get here?" has an answer.
 - **The platform stays small and general.** The specifics of any domain live in the model and in
   small plug-in services, never in the core. That is why it can grow from one sensor to a whole
-  village without becoming a tangle.
+  village without the core growing.
 
 ### 3. Three ideas, and everything else assembled from them
 ![A kind, a member, a relationship that does work, and a range that judges](assets/field-guide-three-ideas.svg)
@@ -84,7 +84,7 @@ every chapter of this guide comes back to them:
 2. **A relationship that does work.** A relationship is a named link between two Things:
    *Reservoir-01 feeds Home-4*. The name in the middle is the **predicate**. Most predicates only
    describe structure. Some *do* something: when a home *consumes* from an energy pool, a small
-   service wakes up and runs the consumption. Each behaviour is a separate, swappable service that
+   service is called and works out the consumption. Each behaviour is a separate, swappable service that
    can be written in almost any programming language.
 3. **A range that judges.** A target, or a healthy band, that a value should stay inside. The
    instant a value drifts outside it, the platform reacts. It does not matter whether the value
@@ -129,7 +129,7 @@ figure typed by a planner or a wall in a building model:
 1. **The world produces a change** — a meter, a person in the console, a service, an outside data
    source.
 2. **The server identifies the caller** and checks that its role allows the change.
-3. **The change is written to a durable record** — for a Fact, before the caller is answered.
+3. **The change is written to a record on disk** — for a Fact, before the caller is answered.
 4. **The live model is updated.** This is what answers every question about "now".
 5. **Derived values are recomputed** — totals and formulas that read what changed.
 6. **Every range that reads what changed is judged again**, and anything that starts or stops
@@ -159,7 +159,7 @@ better than a technical label would.
 | **Trellis** | The web console | The lattice that gives growth a shape you can see and climb |
 | **Taproot** | The command line | Direct, deep access straight to the ground |
 | **Hyphae** | The reactive engine inside the server, which carries a change through every range that depends on it | The threads along which signals travel through a mycelium |
-| **Rings** | The store of every value over time, in three layers: the last minutes in memory, recent months on disk, and the long past in a cold archive | Growth rings: one layer per period, the oldest at the centre |
+| **Rings** | The store of every value over time, in layers: the last minutes in memory, recent months on disk, and the long past in an archive | Growth rings: one layer per period, the oldest at the centre |
 | **Metabolism** | The service that simulates consumption and production | What a living thing does with what it takes in |
 | **Delta** and **Tributary** | The service that registers outside data sources, and the fetcher that calls one | Channels that bring water in without changing it |
 | **Forage** | The service that looks a site up in every source that covers it | Going out to find what the surroundings hold |
