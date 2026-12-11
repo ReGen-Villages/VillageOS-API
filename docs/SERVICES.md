@@ -292,7 +292,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway
 ### Registration sequence
 
 Registration is for a service started outside Mycelium. Echo, Phloem,
-EnergyBalance, WaterReserve, Transect, Stomata and ModelBridge register on start. The other
+EnergyBalance, WaterReserve, Transect, Stomata, Watershed and ModelBridge register on start. The other
 services are launched by Mycelium from the model's declaration and make no
 registration call.
 
@@ -465,7 +465,7 @@ a test can reach it — code inside an entry point cannot be called from a test.
 
 A service that is one pipeline node and nothing else takes all these steps from one call,
 `DagNodeHost.Run(args, serviceName, logFileName, createNode)` in `vos.Service.Shared/DagNode`. That
-call is the whole of ModelBridge's, EnergyBalance's, WaterReserve's, Transect's and Stomata's `Program.cs`. Echo, Delta,
+call is the whole of ModelBridge's, EnergyBalance's, WaterReserve's, Transect's, Stomata's and Watershed's `Program.cs`. Echo, Delta,
 Tributary, Forage, Metabolism, Phloem and Xylem map a `/health` of their own, and Echo and Phloem
 make their own registration call on start; a new service uses the shared calls.
 
