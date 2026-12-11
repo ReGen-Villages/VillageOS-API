@@ -2556,19 +2556,20 @@ design; the page-authoring contract is here in full.*
 
 ### 82. What it is built with
 Trellis is a single-page web application written in TypeScript on React. The graph is drawn with a
-WebGL renderer over a directed multigraph — the same pair of Things may be joined by several
-relationships — laid out by a force simulation running in a web worker so the page never stalls
-while it settles. The building model is drawn with a 3D library over the fragments file the
+renderer that draws on the graphics card, over a graph in which the same pair of Things may be joined
+by several relationships, each with a direction. It is laid out by a simulation that pulls related
+Things together and pushes the rest apart, running on a background thread of the browser so the page
+never stalls while it settles. The building model is drawn with a 3D library over the fragments file the
 importer writes. The map is drawn by a vector-tile map library. Page state lives in small stores;
 sign-in state in a context. Everything reaches the server through one client that signs in, renews
-its pass in the background at four-fifths of its lifetime, and re-scopes the session when the model
-changes.
+its pass in the background at four-fifths of its lifetime, and asks for a pass for the new model
+when the model changes.
 
 The console reaches four addresses, each from a build-time setting: the server (`VITE_BROKER_URL`,
 empty for same-origin through the development server's proxy), the building-model upload service
 (`VITE_INGEST_URL`, without which the Model page's upload is hidden and the page points at the
-command line), the intake service (`VITE_INTAKE_URL`, without which the wizard's submit button
-stays disabled), and the feedback relay (`VITE_FEEDBACK_URL`, `/feedback` on the same host by
+command line), the intake service (`VITE_INTAKE_URL`, without which the land-intake form's submit
+button stays disabled), and the feedback relay (`VITE_FEEDBACK_URL`, `/feedback` on the same host by
 default; `off` hides the report button). Intake has its own address rather than the server's forwarding route on purpose:
 that route resolves where to forward from data in the model, so anything the model named would be
 within reach of whoever could call it.
@@ -2632,26 +2633,26 @@ store current. The graph mapper turns the store into the renderer's graph:
 - **Classification.** A Thing used as a predicate, or carrying a service's launch settings, is a
   predicate node. A Thing that is the target of an `is` is a kind node. Everything else is a member.
 - **Colour** is data-driven throughout. Members are coloured by the classifying property the
-  display settings name (the building element class by default) through a curated table, falling
-  back to a colour hashed from the kind's name, so a new kind is distinct with no configuration.
+  display settings name (the building element class by default) through a fixed table, falling
+  back to a colour worked out from the kind's name, so a new kind is distinct with no configuration.
   The classifying value is read through the override store, because a member that shares a name
   with its kind holds its value as an override rather than an own property. Relationship colours come
-  from the display settings' predicate colours, else a hashed palette, through one resolver shared with
+  from the display settings' predicate colours, else a colour worked out from the predicate's name, through one function shared with
   the predicate menu.
 - **Size** follows incoming relationships only.
 - **Logical Things** — those without geometry — are marked after the graph is built, each with the
   nearest geometry-bearing neighbour as its parent, and revealed on demand.
-- **Layout** runs a force simulation in a worker for every graph, whatever its size, with the
+- **Layout** runs the simulation on its background thread for every graph, whatever its size, with the
   strengths read from the display settings (`LayoutRepulsion`, `LayoutGravity`,
-  `ClusterRepulsion`). No simulation runs while the graph is empty: a worker with nothing to place
+  `ClusterRepulsion`). No simulation runs while the graph is empty: a thread with nothing to place
   exchanges messages as fast as it can and starves the page.
-- **Clustering** uses the layout's own primitives: every node outside the active predicate is
+- **Clustering** uses the same layout: every node outside the active predicate is
   pinned, and only the active predicate's relationships pull, so members gather while the rest hold
   still.
-- **Search** dims and hides through the renderer's reducers; a match is widened to its direct
+- **Search** dims and hides through the renderer's display rules, without changing the graph; a match is widened to its direct
   neighbours and predicates so every visible relationship has both ends and a name.
-- **Removals** are one clear-and-import rather than one drop per node, because the renderer
-  re-indexes the whole graph on every single removal; hiding most of a large model one node at a
+- **Removals** clear the graph and load what remains in one step rather than removing one node at a
+  time, because the renderer rebuilds its index of the whole graph on every single removal; hiding most of a large model one node at a
   time would lock the page for long enough to look like a crash.
 
 The display settings live on the Thing the `DisplaySettings` role binds, which every seed binds: the layout strengths,
@@ -2662,10 +2663,10 @@ effects on a live change, the decimal precisions, and which properties a load se
 | Address | Page |
 | --- | --- |
 | `/` | The Dashboard page |
-| `/operations/{page}` | A page the model publishes, one address each — the page's name run together, accents folded, falling back to its identifier where two names collide — and, before them, the pages the platform declares for the signed-in account, read once per account on sign-in and drawn by the same renderer; `/operations` alone settles on the first |
+| `/operations/{page}` | A page the model publishes, one address each — the page's name run together, accents dropped, falling back to its identifier where two names collide — and, before them, the pages the platform declares for the signed-in account, read once per account on sign-in and drawn by the same renderer; `/operations` alone settles on the first |
 | `/compose` | Compose |
 | `/design`, `/design/{page}` | Design: a new page, or one of the model's opened for editing |
-| `/intake` | The land-intake wizard |
+| `/intake` | The land-intake form |
 | `/graph`, `/model`, `/temporal`, `/things`, `/properties`, `/logs` | As chapter 46 describes them |
 | `/pipelines`, `/pipelines/{pipeline}` | The Pipelines page, open on the pipeline whose identifier the address names; `/pipelines` alone settles on the first pipeline in name order. An address naming no pipeline the model holds shows an empty canvas and says so, and a pipeline not yet saved shows `/pipelines` until its first save |
 | `/pipelines/trace/{thing}` | The trace of a Thing on the Pipelines page (chapter 41) |
@@ -2673,11 +2674,11 @@ effects on a live change, the decimal precisions, and which properties a load se
 | `/consent` | A chat application's waiting request, named by `?request=`: the application by the name its administrator wrote, **Read only** and, where the server allows it, **Read and change**, with **Allow** and **Refuse**; the browser then goes where the server answers, and a refusal is shown in the server's words |
 | `/connections` | The signed-in person's connections in use: what each was allowed, when, and when last used, each with **End**; linked beside sign-out. An ended connection is not listed |
 
-Every address renders only after sign-in; an unauthenticated visitor sees the sign-in form whatever
+Every address is drawn only after sign-in; a visitor who is not signed in sees the sign-in form whatever
 they opened.
 
-**The public pages are a build of their own** (`npm run build:public`), with their own entries and no
-router, reaching the intake service and nothing else. Its one page is the site study
+**The public pages are a build of their own** (`npm run build:public`), with their own entry pages,
+reaching the intake service and nothing else. Its one page is the site study
 (`public-study.html`, built as `index.html`), whose steps are Location, Data, Village, Layout and
 Timeline in Pro and Location, Data, Village layout and Timeline in Lite. The edition is chosen in the
 footer and kept per browser, Lite until Pro is chosen, and a step whose page is not built yet is
