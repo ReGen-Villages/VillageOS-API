@@ -1795,9 +1795,9 @@ Whole-model operations — export, import, clear — are the command line's (cha
 67).
 
 ### 57. Land intake, from either end
-![The land-intake wizard on its first step, the steps across the top](assets/trellis-land-intake.png)
+![The land-intake form on its first step, the steps across the top](assets/trellis-land-intake.png)
 
-**From the console**, the Land intake page walks six steps: project, contact, location, size and
+**From the console**, the Land intake page goes through these steps: project, contact, location, size and
 programme, parcel, hazards. You can move between any step already visited, and progress is written to browser
 storage on every keystroke, keyed by the model, so closing the tab loses nothing; a posted
 submission clears its draft. The page is offered only where the console was built with an intake
@@ -1870,7 +1870,7 @@ with no page.
 | Escape | Close any menu |
 
 Two habits pay off. Start with the whole graph, then cluster by one predicate at a time. Search
-`Home-1, Home-5` to see what two Things share. The force layout reads its strength from the model's
+`Home-1, Home-5` to see what two Things share. The graph layout reads how hard it pulls and pushes from the model's
 display settings, so a model whose graph settles too tightly or too loosely is tuned there rather
 than in the console.
 
@@ -1949,16 +1949,16 @@ written `2026-01-15T12:30:00Z`, in universal time, or as `now`.
 | `state <thing>` | The states a Thing holds and every range's evaluation |
 | `state query <state> [--type=] [--within=] [--limit=] [--properties=] [--name=] [--also-in=a,b] [--not-in=c] [--include-archetypes] [--count]` | Every Thing in a state, narrowed as `list things` is, and further to those also in or not in other states; kinds left out unless asked for; `--count` prints how many alone |
 | `state history <thing> [start] [end]`, `state occurrences <thing> <state> [start] [end]` | Each change of state the platform records for a range that keeps state history — when, what was entered and left, and the property change that caused it — and each spell spent in one state, an open one named as such. `state history` prints the window, then `Keeps no history: <ranges>.` when any range of the Thing keeps none, then each change; with no change it says `No state changes in the window.`, or `No range on <thing> keeps state history.` when none does. `state occurrences` answers `'<state>' keeps no history on <thing>.` for a range keeping none, and refuses a name that is no range of the Thing with `Error: <thing> has no range '<state>'.` |
-| `engines [ranges \| derived]` | What the two engines carry, and each reactor in detail |
+| `engines [ranges \| derived]` | What the two engines carry, and each engine in detail |
 | `snapshots` | What subscription snapshots have cost against the writers |
 | `list handlers`, `list services` (`list agents`) | Every connection bound to a service with what the platform resolves for it; every registered service with its running state, endpoint, health, request statistics (count, average milliseconds, errors, last request) and, while running, its process id, whether it was started outside the Mycelium and its last contact; a failure count when not zero |
 | `start service <service>`, `stop service <service>` | Start a service's process; stop it |
-| `call endpoint <subdomain> <json>`, `call service <handler> <json>` | Post the rest of the line as a JSON body to the endpoint service at that subdomain, or to the handler's daemon (started if needed), and print the answer, formatted when it is JSON; a body that is not JSON is refused before anything is sent, and a service answering with an error status is reported as `Error:` followed by its status and body |
+| `call endpoint <subdomain> <json>`, `call service <handler> <json>` | Post the rest of the line as a JSON body to the endpoint service at that subdomain, or to the handler's service (started if needed), and print the answer, formatted when it is JSON; a body that is not JSON is refused before anything is sent, and a service answering with an error status is reported as `Error:` followed by its status and body |
 | `retry call <recordId> [reason]` | Ask the platform to send a Failed or Blocked call again, with the rest of the line as the reason it keeps in the record's history, and print its answer; a `409` is reported as "no longer failed or blocked" and a `403` as "may not change the model", each beside the platform's words |
 | `pipeline list`, `pipeline run <pipeline> [json parameters] [--wait]`, `pipeline cancel <run-id> [reason]`, `pipeline history <pipeline>` | Every pipeline, found through the role that binds its archetype; start a run through the orchestrator (`--wait` prints the per-node result instead of the run id); write a stop request for a run that is running, waiting or trying; the runs, newest first, a run started by a request ending with `request <id>`, the request-log entry it started from |
 | `requests latest [--limit=N] [--connection=<connection>]`, `requests follow [--for=SECONDS] [--connection=<connection>]`, `requests download [--hour=yyyyMMddHH] [file]`, `requests show <request-id>` | The request log: the newest requests the server passed to services in the last day; entries as they are recorded for the given seconds (default 30); one hour's file; one entry in full, or that it is no longer kept once past the log's retention period. A connection is named by identifier or by a unique name |
 | `events watch [--for=SECONDS]` | Each model event as it arrives — time, name, payload — for the given number of seconds (default 30), then return; a watch that received nothing says so |
-| `logs tail [--lines=N] [--service=name]`, `logs follow [--for=SECONDS] [--service=name]`, `logs download [--service=name] [file]` | The last lines of the Mycelium log, or of the named service daemon's log; lines as they are appended for the given number of seconds (default 30); the whole current log file saved into the working directory, under the platform's file name unless one is given |
+| `logs tail [--lines=N] [--service=name]`, `logs follow [--for=SECONDS] [--service=name]`, `logs download [--service=name] [file]` | The last lines of the Mycelium log, or of the named service's log; lines as they are appended for the given number of seconds (default 30); the whole current log file saved into the working directory, under the platform's file name unless one is given |
 | `serialize [file]` (`seed`) | Export the model as a seed, to the screen or a file |
 | `deserialize <file>` | Replace the model from a seed |
 | `plant <file> [mode] [--ringbuffer=N] [--samplerate=N] [--sampleseconds=N]` | Import a seed and set every property's retention |
