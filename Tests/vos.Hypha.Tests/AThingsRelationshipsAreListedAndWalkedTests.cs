@@ -280,7 +280,7 @@ public class AThingsRelationshipsAreListedAndWalkedTests
         answer.GetProperty("steps").EnumerateArray().Select(step => step.GetProperty("reached").GetInt32()).Should().Equal(1, 2);
         answer.GetProperty("things").EnumerateArray().Select(thing => thing.GetProperty("name").GetString())
             .Should().BeEquivalentTo(["Spring 1", "Spring 2"]);
-        answer.TryGetProperty("stopped", out _).Should().BeFalse();
+        answer.GetProperty("stopped").ValueKind.Should().Be(JsonValueKind.Null);
         hillside.Model.Selectors.Should().HaveCount(3);
         Identifiers(hillside.Model.Selectors[0]).Should().Equal(hillside.Catchment.ToString());
         Identifiers(hillside.Model.Selectors[1]).Should().Equal(hillside.Reservoir.ToString());
@@ -373,7 +373,7 @@ public class AThingsRelationshipsAreListedAndWalkedTests
 
         var answer = Structured(await server.Client.CallToolAsync("walk", Walk(reservoir, Step("feeds", "incoming"))));
 
-        answer.TryGetProperty("stopped", out _).Should().BeFalse();
+        answer.GetProperty("stopped").ValueKind.Should().Be(JsonValueKind.Null);
         answer.GetProperty("things").GetArrayLength().Should().Be(ListingLimits.Default);
         answer.GetProperty("moreExist").GetBoolean().Should().BeTrue();
     }
