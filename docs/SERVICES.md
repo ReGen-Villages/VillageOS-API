@@ -1,15 +1,15 @@
 # Microservices
 
-Canonical C# how-to for `Service` projects. For the **language-agnostic wire contract** —
+How to write a C# `Service` project. For what a service in any language sends and receives —
 plain HTTP, plus Server-Sent Events (SSE), a long-lived HTTP response the server keeps writing
-events into — (Go/Node/Python/Rust subscribe snippets) see
+events into — with subscribe examples in Go, Node, Python and Rust, see
 [`SERVICE_CONTRACT.md`](SERVICE_CONTRACT.md). For the simulation-specific behavior
 of Metabolism, see [`METABOLISM.md`](METABOLISM.md).
 
 ## 1. What a microservice is in this repo
 
-A `Service` is a `Microsoft.NET.Sdk.Web` minimal-API program on
-.NET 10 that talks to the **VillageOS Mycelium** (separate repo, default
+A `Service` is a small .NET 10 web program (`Microsoft.NET.Sdk.Web`)
+that talks to the **VillageOS Mycelium** (separate repo, default
 `https://localhost:7243`). It exposes a `/health` endpoint that Mycelium's
 `LivenessMonitor` polls. A service the model declares is launched by Mycelium
 from that declaration. A service started outside Mycelium announces itself with
@@ -18,7 +18,7 @@ has stopped answering (§8).
 
 The handler contract is **HTTP + one JSON Web Token (JWT) signed on the P-256 elliptic curve**, so it is not tied to
 .NET — a microservice can be written in any language. This doc is the C#
-reference; for the **language-agnostic contract** plus runnable reference
+reference; for **what a service in any language must do** plus runnable reference
 handlers in Go, Node/TypeScript, Python, and Rust, see
 [`SERVICE_AUTHORING.md`](SERVICE_AUTHORING.md).
 
@@ -33,11 +33,12 @@ The .NET services:
 | `Metabolism` | The consume/produce simulation behind the `consumes` and `produces` predicates (see [`METABOLISM.md`](METABOLISM.md)). |
 | `EnergyBalance` | Computes solar and other generation against consumption: the share of consumption covered, and whether the site is net-positive. It runs as a pipeline node only, with its inputs supplied on wired ports. |
 | `WaterReserve` | Computes the emergency reserve, days of supply and share of annual consumption. It runs as a pipeline node only, with its inputs supplied on wired ports. |
-| `Transect` | Measures the Parcel on its `subject` input with the area method the model configures, using `BorderArea` from `vos.Service.Shared` as the intake does, and writes `measuredAreaHectares` and `areaMeasuredWith` in one fragment that retracts the parcel's edge to every other method. A pipeline node only. |
-| `Stomata` | Works out the climate of the SiteStudy on its `subject` input from its site's hourly history: each hour's wind rose cell, humidity ratio, design-strategy group, and windows open on the hour's air and on the day's, written through the bulk route, then the study's four comfort and evaporative cooling outlines and each month's prevailing wind sector, with `climateWorkedOutAt` at the model's time. A pipeline node only. |
+| `Transect` | Measures the Parcel on its `subject` input with the area method the model configures, using `BorderArea` from `vos.Service.Shared` as the intake does, and writes `measuredAreaHectares` and `areaMeasuredWith` in one fragment that also removes the parcel's relationship to every other method. A pipeline node only. |
+| `Stomata` | Works out the climate of the SiteStudy on its `subject` input from its site's hourly history: each hour's wind rose cell, humidity ratio, design-strategy group, and windows open on the hour's air and on the day's, written through the bulk route, then the study's comfort and evaporative cooling outlines and each month's prevailing wind sector, with `climateWorkedOutAt` at the model's time. A pipeline node only. |
+| `Watershed` | Works out the ground of the site a SiteStudy on its `subject` input studies: heights over its border, slope, aspect, drainage, hollows, land cover and where the rain of a design storm runs (see its README). A pipeline node only. |
 | `ModelBridge` | A generic **bridge between the model and a pipeline**, as a node. With node param `mode:"read"` it outputs a Thing's property value; with `mode:"write"` it writes its `value` input onto a Thing's property as a Fact. The Thing and the property are named in the node params (`thingId`, `property`). See [`MODELBRIDGE.md`](MODELBRIDGE.md). |
 | `Phloem` | The pipeline orchestrator (§16). |
-| `Xylem` | Takes a building-model upload, runs the ingest tool and applies the result to the model. |
+| `Xylem` | Takes a building-model upload, runs the building-model import tool and applies the result to the model. |
 | `Intake` | Takes a land-intake submission from the public (below). |
 | `Feedback` | Files a report from a signed-in person's report panel as a work item (below). |
 
@@ -66,23 +67,23 @@ document is in [`LAND_INTAKE.md`](LAND_INTAKE.md) §4 and what guards the route 
 maps `/health` alone, and checks its caller by presenting the caller's own token to Mycelium. The
 Field Guide's chapter *Serving it to people* describes its settings.
 
-**Two kinds of predicates — the extension point.** Two predicates are built into Mycelium and
+**Built-in predicates and handled predicates.** Two predicates are built into Mycelium and
 neither calls a service: `is`, which gives inheritance, and `binds`, along which a role Thing reaches
 the one Thing playing that role; **every other predicate that does work is a *Handled Predicate***:
 it names a connection along the predicate the `NotifiedConnection` role binds (`notifies` in the shared
 site template), and the connection's microservice is called. A predicate that names no connection calls
-nothing. That is the platform's extension point: a new capability — simulation, integration,
+nothing. This is how the platform takes on new work: a new capability — simulation, integration,
 computation — ships as a microservice bound to a connection a predicate names, with no change to
-Mycelium (Metabolism backs `consumes`/`produces`; a pipeline node and the `runs` spawn-trigger are the
-same pattern). Keep the path through a connection even where one service uses it: a predicate wired
+Mycelium (Metabolism backs `consumes`/`produces`; a pipeline node and the `runs` predicate, which starts a
+pipeline, work the same way). Keep the path through a connection even where one service uses it: a predicate tied
 straight to a service inside Mycelium would make every new behaviour a change to Mycelium, and so would
 a third built-in predicate beside `is` and `binds`. The full relationship-service handler model,
 the Mycelium API handlers use, and worked examples are in
 [`RELATIONSHIP_SERVICES.md`](RELATIONSHIP_SERVICES.md).
 
-Project references: `vos.Service.Auth` (inbound JWT validation) and
-`vos.Service.Shared` (Mycelium-client base, validators, contract-
-validation foundation + middleware — see §9). A microservice does **not**
+Project references: `vos.Service.Auth` (checks the token on each request) and
+`vos.Service.Shared` (the base class for calling Mycelium, validators, and the
+checks of request and answer shapes — see §9). A microservice does **not**
 depend on `vos.Core` or `vos.Application`.
 
 ## 2. Quick start
@@ -106,8 +107,8 @@ TOKEN=$(curl -s -X POST https://localhost:7243/api/auth/login \
 curl -H "Authorization: Bearer $TOKEN" https://localhost:7243/api/mycelium/services
 ```
 
-**Multi-model Mycelium instances:** if more than one model is loaded, add
-`"modelId":"<guid>"` to the login JSON body, or the form field `model=<guid>` on
+**When Mycelium holds more than one model:** add
+`"modelId":"<model id>"` to the login JSON body, or the form field `model=<model id>` on
 `POST /oauth/token`.
 
 ## 3. Project shape
@@ -141,14 +142,14 @@ every service needs. There is one implementation; no service writes its own.
   `null`), and the service is free to keep a limit of its own or none. A service waiting on a request
   it sends through the broker waits `WaitForAPassedOnRequest`: the passed-on request limit, or 30
   seconds when none is given, plus 5 seconds, so the broker always gives up first and says why
-- **Credentials, which are never flags:** `Token` (pre-minted service JWT for
+- **Credentials, which are never flags:** `Token` (a service token issued in advance, for
   **outbound** Mycelium calls), `ApiKey` (a key exchanged for short-lived
   tokens, for a service Mycelium does not launch — §12) and
   `VerificationKey` (base64 of Mycelium's public signing key, for checking
   **inbound** Mycelium requests). A service holds `Token` or `ApiKey`, never both, and refuses to
   start given the two. A launch `Token` lasts 24 hours; one that is a service token is swapped through
   the token exchange at `POST /oauth/token` once two hours or less are left (`AddLaunchToken`, checked every 15
-  minutes), and one that is not, such as a token minted for a key, is not renewed and the service logs
+  minutes), and one that is not, such as a token issued for a key, is not renewed and the service logs
   one line saying so
 
 Every flag can also come from configuration or the environment under its
@@ -159,11 +160,11 @@ The credentials are read from configuration alone. A command line is visible
 to every process on the host and is recorded by anything that logs the line a
 service was started with, so `--token=`, `--apiKey=` and `--verificationKey=`
 are ignored if given. Mycelium sets `Token` and `VerificationKey` on the
-environment of every daemon it launches.
+environment of every service it launches.
 
 The rule holds in the other direction too: a service that launches a process of
 its own passes any credential on that child's environment, never in its
-arguments. Xylem hands the IFC ingest tool its `Token` that way.
+arguments. Xylem hands the building-model import tool its `Token` that way.
 
 `Parse(args, configuration)` returns `null` when a required setting is missing
 or the port is not a usable number, which is the signal to print
@@ -181,14 +182,14 @@ Xylem, Intake and Feedback do the same for their own settings.
 
 A service that only needs to register under its own name uses
 `vos.Service.Shared.EndpointServiceMyceliumClient` and writes no client of its
-own. A service that makes broker calls of its own — Delta, Tributary,
-Metabolism, Forage, Intake, and Phloem's gateway — derives from
+own. A service that makes broker calls of its own, such as Delta, Tributary
+or Phloem's gateway, derives from
 `MyceliumClientBase` and adds those calls.
 
-`vos.Service.Shared.MyceliumClientBase` owns the
-service-agnostic plumbing:
+`vos.Service.Shared.MyceliumClientBase` holds the parts every service
+shares:
 
-- `HandlerId` (fresh `Guid` per process)
+- `HandlerId` (a new identifier each time the process starts)
 - `MyceliumUrl`
 - `GetTokenAsync()` — answers the token the service presents: the `Token`
   setting, or the one exchanged for its `ApiKey` (§12). A service holding
@@ -197,8 +198,8 @@ service-agnostic plumbing:
   `Token` is set, and a call that needs a token fails with that reason
 - `CreateAuthenticatedClientAsync(timeout?)` — returns an `HttpClient` that
   presents the bearer token
-- `RegisterAsync(port, serviceName, startCommand)` — POSTs the registration
-  envelope once and answers a `RegistrationAnswer`: `Accepted`; `AskAgain`,
+- `RegisterAsync(port, serviceName, startCommand)` — sends the registration
+  once and answers a `RegistrationAnswer`: `Accepted`; `AskAgain`,
   with the `Retry-After` the broker named, after a `408`, a `429`, a `5xx`, no
   answer or no token; or `Refused`, for any other `4xx`, which the broker would
   give again, and for a service holding no credential
@@ -217,8 +218,8 @@ service-agnostic plumbing:
 ### 5.1 Snapshot subscriptions — startup data + live stream (SSE)
 
 `vos.Service.Shared.Subscriptions.SubscriptionClient` (also a
-`MyceliumClientBase` subclass) is how a service gets its working set **without a
-GET storm**: once, with `ReadSnapshotAsync(selector)`, or as a subscription it follows afterward,
+`MyceliumClientBase` subclass) is how a service gets the Things it works on **without
+reading each one on its own**: once, with `ReadSnapshotAsync(selector)`, or as a subscription it follows afterward,
 with `SubscribeAsync(selector)` and `StreamAsync`.
 
 ```csharp
@@ -242,19 +243,19 @@ on every reconnect, so delivery has no gap and no repeat across a dropped connec
 ends when the broker no longer holds the subscription, as after a broker restart, or no longer keeps
 the changes after its position, when the client closes the subscription first; a caller then
 subscribes again after the loop, and takes what changed from the new snapshot. Call
-`UnsubscribeAsync(subscriptionId)` on shutdown. The wire contract and the resume
-semantics are documented in [`SERVICE_CONTRACT.md`](SERVICE_CONTRACT.md) § Subscriptions.
+`UnsubscribeAsync(subscriptionId)` on shutdown. The stream's format and how it
+resumes are described in [`SERVICE_CONTRACT.md`](SERVICE_CONTRACT.md) § Subscriptions.
 
 **A service that reads once and never follows the stream does not subscribe.** It calls
 `ReadSnapshotAsync(selector)`, which posts the same selector to `POST /api/snapshots`, answers a
 `SnapshotReadResult` — the watermark and the snapshot — and registers nothing. Phloem reads every
 drawing and run this way through its own gateway, and Intake every declaration and findings read;
-Tributary's endpoint read, Delta's template read, Forage's coverage and vocabulary reads and the
-console's detail card read the same route. The broker checks every registered subscription on
+other services' one-off reads, such as Delta's template read, and the console's detail card use the
+same route. The broker checks every registered subscription on
 every write until it is deleted, so a subscription opened only to be read once costs every writer
 until somebody deletes it.
 
-Membership is mutable — no reconnect needed to change what you watch:
+What a subscription watches can change without reconnecting:
 
 ```csharp
 // Whole-model consumer (such as the console): one subscription, every change, future objects included.
@@ -293,8 +294,8 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway
 
 ### Registration sequence
 
-Registration is for a service started outside Mycelium. Echo, Phloem,
-EnergyBalance, WaterReserve, Transect, Stomata, Watershed and ModelBridge register on start. The other
+Registration is for a service started outside Mycelium. Echo, Phloem and
+every pipeline node register on start. The other
 services are launched by Mycelium from the model's declaration and make no
 registration call.
 
@@ -333,7 +334,7 @@ a service that writes no file sends none. A service started with `--logDirectory
 refuses a folder outside the parent it allows (its `ServiceLogs:ParentDirectory` setting).
 
 A service may delete the registration it made itself, at `DELETE /api/mycelium/services/{id}`;
-another service's is refused with `403`. The liveness monitor still removes one after repeated failed
+another service's is refused with `403`. The broker's health monitor still removes one after repeated failed
 health checks, unless the broker supervises the service.
 
 ## 6. Helpers — pulling logic out of Program.cs
