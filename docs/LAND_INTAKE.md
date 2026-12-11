@@ -23,20 +23,20 @@
 ## 1. The problem
 
 Someone owns a piece of land and wonders whether a regenerative village could work on it. Answering
-that means knowing four things: **where the land is**, **how big it is**, **what the site's climate
+that means knowing **where the land is**, **how big it is**, **what the site's climate
 and hazards are**, and **whether the land can plausibly feed, water and power the people you would
 put on it**.
 
-A questionnaire and a calculator can ask those questions in the right order, and still leave three
+A questionnaire and a calculator can ask those questions in the right order, and still leave these
 problems behind:
 
 | Problem | What it means in practice |
 |---|---|
 | **Nothing persists** | The answers live in the browser's memory. A page refresh loses them. |
-| **Nothing is fetched** | The "open data sources" step is a list of links. A person opens each one, reads a number off a map, and types it back in. |
-| **No number has a source** | The solar figure is a formula applied to latitude. A hazard level is whatever someone typed. Once it is in a file, an estimate and a measurement look identical. |
+| **Nothing is fetched** | A person opens each data source, reads a number off a map, and types it in. |
+| **No number has a source** | A hazard level is whatever someone typed. Once it is in a file, an estimate and a measurement look identical. |
 
-Land intake keeps the sequence and answers all three, by expressing intake in the platform itself
+Land intake keeps the sequence and answers each of them, by expressing intake in the platform itself
 rather than as a standalone tool.
 
 **The one-line version:** a planner draws a parcel, the platform fetches what is publicly known
@@ -72,8 +72,8 @@ effective property and does not care whether the value is set directly or inheri
 
 | | Fact | Observation |
 |---|---|---|
-| **For** | Structural truth — a stated area, a confirmed boundary, a configuration | A sampled reading — a fetched rainfall figure, a sensor value |
-| **Guarantee** | Synchronous, never lossy, survives replay | Queued and batched; retention is bounded |
+| **For** | A stated value — a stated area, a confirmed boundary, a setting | A sampled reading — a fetched rainfall figure, a sensor value |
+| **Guarantee** | Written before the answer, never dropped, rebuilt on every reload | Queued and written in batches; only so many are kept |
 | **Example here** | "The planner stated 24 hectares" | "The weather service reported 700 mm/yr on this date" |
 
 A property declares which kinds it accepts. Writing the wrong kind is refused. This matters for
@@ -121,7 +121,7 @@ calls it over plain HTTP. It can be written in any language.
 
 **Endpoint service** — a microservice that exposes its own API through Mycelium. Callers post to
 `/api/endpoints/<name>` and Mycelium forwards the body to the service. The `<name>` is a routing
-label stored in the model, not a DNS subdomain.
+label stored in the model, not part of a web address's host name.
 
 **Tributary** — the service that calls outside data providers. It is deliberately generic: a provider
 is described entirely by configuration, never by code written for that provider.
@@ -150,8 +150,7 @@ declares, judged by the ranges the study declares.
   calls the connection's service, handing it the subject. The model carries the trigger.
 - **Connection** — the Thing that binds a trigger to a service: a predicate naming it, a request
   address, or a state it watches. Discovery is started by a connection watching a state.
-- **Effective properties** — a Thing's own values plus everything it inherits through its `is` chain.
-  A formula reads these, so an assumption declared once on a shared archetype reaches every study.
+- **Effective properties**, described above — a formula reads these, so an assumption declared once on a shared archetype reaches every study.
 - **Recompute round limit** — a bound on a chain where one derived property feeds another. The
   footprints feed the balances, so the chain settles or stops and names what was still moving.
 
@@ -192,8 +191,8 @@ flowchart TB
 
 **Why three phases and not one.** Discovery talks to the outside world; analysis does not. Keeping
 them apart means a planner can adjust an assumption and re-run the analysis instantly, without
-re-calling a public data provider. It also means one unreachable provider degrades the picture
-instead of failing the whole thing.
+re-calling a public data provider. It also means one unreachable provider leaves a gap in the
+picture instead of failing the whole of it.
 
 ---
 
@@ -221,7 +220,7 @@ toggled on or off and given a share.
 ### The map and the parcel
 
 The wizard draws the site on a map as soon as both coordinates are given, and the parcel is drawn
-on that map. Two ways to get a boundary:
+on that map. To get a boundary:
 
 1. **Place a draft.** Given a stated area and a location, drop a square of exactly that area centred
    on the point. The planner then drags its corners to the real boundary.
@@ -234,19 +233,18 @@ Either way, the drawn area is measured and compared against the stated area:
   Stated:  24.00 ha        Drawn:  9.7 ha         ✗ 60% smaller
 ```
 
-That comparison is quietly one of the most valuable things in the whole flow. Someone types "60
-acres" off a deed, draws what they believe the boundary is, and the two disagree by half. Catching
-that here stops a wrong area propagating into every calculation downstream — because **every**
-downstream number is proportional to it. The two read as a match when they are within 8% of each
+That comparison matters. Someone types "60 acres" off a deed, draws what they believe the boundary
+is, and the two disagree by half. Catching that here stops a wrong area reaching every calculation,
+because **every** later figure is proportional to it. The two read as a match when they are within 8% of each
 other: loose enough for hand-drawing and tight enough to catch a wrong unit. The figure is the
 constant `AREA_MATCH_TOLERANCE` in `vos.Trellis/src/utils/parcelGeometry.ts`.
 
 > **How an area is measured is the model's choice.** The Parcel archetype relates along `measuresAreaWith`
 > to one area method, which the intake recognises through the role that binds it. **Mean sphere**
-> (`MeanSphereAreaMethod`) measures on a sphere of the Earth's mean radius, as the platform always has.
+> (`MeanSphereAreaMethod`) measures on a sphere of the Earth's mean radius.
 > **WGS84 ellipsoid** (`wgs84EllipsoidAreaMethod`) moves each latitude onto the ellipsoid's equal-area sphere
 > and takes the border's edges as great circles there; on the shapes its tests measure it agrees with
-> Karney's ellipsoid area to within a part per million. The intake measures each submitted parcel with the
+> the exact area on the ellipsoid (Karney's method) to within a part per million. The intake measures each submitted parcel with the
 > chosen method, writes `measuredAreaHectares` with an `areaMeasuredWith` relationship to that method,
 > retracts the parcel's relationship to every other method so an amendment after a change of method names
 > one method only, and
@@ -364,7 +362,7 @@ using the wizard has the submissions page for that.
 
 ### The idea
 
-Instead of a list of links a person clicks, each data provider is **registered** as a Thing in the
+Rather than a person looking each figure up, each data provider is **registered** as a Thing in the
 model describing how to call it. Tributary reads that description and makes the call.
 
 There is no code anywhere that knows about any particular provider. A provider is configuration.
@@ -384,7 +382,7 @@ flowchart BT
   E2 -->|is| E1
 ```
 
-A registration's allowed settings are the union of everything declared along its chain, and a value
+A registration may use every setting declared anywhere along its chain, and a value
 resolves to the nearest ancestor that sets it. **Delta** validates all of that at registration time
 and refuses anything that does not fit, so a broken configuration fails immediately rather than
 partway through a run.
@@ -415,7 +413,7 @@ meaning:
 }
 ```
 
-Four parts do the work:
+These parts do the work:
 
 - **`url`**, whose placeholders are the subject's own property names — `{latitude}` and `{longitude}`
   are the Site's — filled in per call from the `addressParameters` the run supplies. One registration
@@ -431,7 +429,7 @@ Four parts do the work:
 
 ### What a reading is
 
-A reading is the standard shape Tributary ingests. Three fields:
+A reading is the standard shape Tributary takes in:
 
 ```jsonc
 {
