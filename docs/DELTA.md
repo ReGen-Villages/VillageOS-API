@@ -14,7 +14,7 @@ Delta is the **write/validate** side of the endpoint story; [Tributary](TRIBUTAR
 ## The endpoint-template tree
 
 Endpoints are not free-form. They are governed by a **single-rooted template hierarchy**: the root
-is the Thing the model's `endpoint` role binds (the platform's templates name it `Endpoint`), and
+is the Thing the model's `Endpoint` role binds (in the platform's templates, a Thing also named `Endpoint`), and
 inheritance is expressed model-natively as `is` relationships (`EsriEndpoint is Endpoint`), never a
 scalar field. A registration nominates a template via its own `is` relationship (or defaults to the
 root); its admissible properties are the **union of property keys along that template's chain**, and
@@ -48,7 +48,7 @@ registration to the rule Delta applies. See [`TRIBUTARY.md`](TRIBUTARY.md) for t
 template and the property-field taxonomy.
 
 **The tree is read from the model on every registration.** In one read of `POST /api/snapshots`,
-which registers nothing, Delta reads the Thing the `endpoint` role binds and the named template beneath it, then the template's keys as
+which registers nothing, Delta reads the Thing the `Endpoint` role binds and the named template beneath it, then the template's keys as
 the broker resolves them up the `is` chain. Nothing is cached, so a template added to or changed in a
 live model is what the next registration is checked against.
 
@@ -74,7 +74,7 @@ The handler validates, then commits, in this order:
 - At most one `is` relationship for the subject (else `400`).
 - `url` must be a non-empty, **absolute** URI (else `400`). This is checked before the model is read.
 - The model must hold exactly one `is` predicate (else `500`, as is a model whose templates cannot be read).
-- The model must bind exactly one Thing to the `endpoint` role (`409` where it binds none or several).
+- The model must bind exactly one Thing to the `Endpoint` role (`409` where it binds none or several).
 - The named template (or the root, if no `is`) must be a type beneath the bound root (else `400`;
   another registration named as a template is not one), and its name must be one no other template
   beneath the root carries (else `409`).
