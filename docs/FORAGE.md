@@ -51,7 +51,8 @@ submitted site is related by its producer to the root alone: `country` on a subm
 stays text, it names an open set nobody can enumerate, and the vocabulary pattern used elsewhere here
 *refuses* a term the model does not hold — which would turn "we have not declared your country" into
 "your land cannot be submitted". A discovery run then relates the site to the finest Place carrying
-the standard's code (`iso3166Code`) that the geocoder answered for its position, so a project's Place
+the standard's code (`iso3166Code`) that the geocoder (the service that names the place at a
+position) answered for its position, so a project's Place
 with a division code reaches it; the typed country still relates nothing. The hazard portal covers
 the root too — it is global — but its address needs an
 administrative division code (`hazardPortalDivision`), which a project can put on a Place its sites are
@@ -93,8 +94,8 @@ One scoped snapshot answers each question. **A site's read** answers everything 
 Places, then every source whose coverage reaches one of them, then those sources' registrations — and,
 model-wide, the two division lookups, which no relationship reaches because neither covers a Place, and
 every Place, asked for through the `PlaceArchetype` role, so the run can relate the site to the one
-carrying the code the geocoder answers. Traverse rules compose over the set built so
-far, so the walk must ask for `isIn` **first** — asking for the incoming `covers` relationships before the
+carrying the code the geocoder answers. Each traverse rule starts from the set the rules
+before it built, so the walk must ask for `isIn` **first** — asking for the incoming `covers` relationships before the
 Places are in the set finds nothing. Tributary's read of an endpoint's kinds has to keep its rules in
 order for the same reason; see [`TRIBUTARY.md`](TRIBUTARY.md). A site's read carries only the relationships the selected Things
 hold outgoing, in one rule naming no predicate, so the `isIn` every other site writes into a shared
@@ -112,7 +113,7 @@ of them. The step fails, and the box may try it again.
 **A site entering a state, not a call.** The model declares a range on the `Site` archetype,
 `SiteAwaitingDiscovery` — coordinates known, and either the site's coverage never matched or some
 coverage of it still outstanding — and a connection bound to the orchestrator watches it. A site
-entering that state makes the platform write a durable call record from the site to the connection and
+entering that state makes the platform write a call record into the model from the site to the connection and
 call the orchestrator, which runs the **Site discovery** drawing with the site as its subject. Nothing
 in either repository calls Forage directly: **what started a run is a fact in the model afterwards**,
 which a call over HTTP would have left only in a log. The call finishes when the orchestrator reports
@@ -180,9 +181,9 @@ coverage it was meant for, and the call stays outstanding as any unanswered one 
 **The subject, not the site.** A source that `resolvesOnto` an archetype is called once per Thing the
 site has of it, so its coverage of one assessment is a different Thing from its coverage of another. A
 portal answering for five of a site's assessments and not the sixth records five resolved and one
-outstanding; per source, the sixth would either be lost or re-call all six.
+outstanding. With one record per source, the sixth would either be lost or have all six called again.
 
-**This is where a run's report lives.** On the coverages it is durable and per call, and a planner
+**This is where a run's report lives.** On the coverages it is kept in the model, one record per call, and a planner
 reaches it from the gap it explains; a log line is read by nobody the gap matters to. `attempts` is
 added to rather than overwritten, so a provider that has failed every run since the site was submitted
 reads differently from one that failed once.
@@ -312,7 +313,7 @@ takes a *name*, and answers every division of that name in every country: `Santa
 Portugal and two in Brazil. A reshape expression sees only the provider's reply, and the provider takes
 no country to filter by, so the choosing has to happen where the site's values are known.
 
-Five rules, each of which a wrong answer would break:
+The rules it follows, each of which stops a wrong answer:
 
 - **A model that supplies a code decides.** The site's own value and its Places' are already layered
   into the call's address, so the step resolves only where neither supplies one. A project that coded its
@@ -394,8 +395,8 @@ predicate the `ReportedLevel` role binds, and carries nothing. What a submitter 
 predicates to the same Things, and only one of them is a discovery run's.
 
 **The words come from the fetch answers, not from reading the model back.** An observation is
-accepted into a queue and applied by the drainer after the write returns, so a read straight after
-the call races it; the fetching service reports what each subject call wrote (`written`, see
+accepted into a queue and applied after the write returns, so a read made straight after the call can
+come before it is applied; the fetching service reports what each subject call wrote (`written`, see
 [`TRIBUTARY.md`](TRIBUTARY.md)), Record results passes that on, and that is what is resolved.
 
 **A changed word moves the relationship.** A relationship already pointing at the named member is left
@@ -406,7 +407,7 @@ assessment never carries two levels, and a removal another run already made coun
 naming the source, the subject, the property, the word and the vocabulary. Writing it would invent a
 member the scheme does not hold; refusing the fetch would turn a provider's odd answer into an outage.
 The word stays on the subject's series as the record of what the source answered — for these
-vocabularies the series is the provenance and the relationship is the conclusion, so the word is kept
+vocabularies the series records what was answered and the relationship is what was concluded from it, so the word is kept
 beside the relationship. A word that matches a member only up to case, and a member name two Things
 carry, are reported the same way rather than guessed at.
 
@@ -415,7 +416,7 @@ carry, are reported the same way rather than guessed at.
 - **403** is refused for good. The word is reported in `refusedWords`, with the subject and the
   platform's reason, and logged as a warning, and the step succeeds.
 - **400** makes Forage read the vocabulary again. Where the same relationship is still the one to write,
-  the step fails at once with the platform's words. Where the member has changed, the write lost a race,
+  the step fails at once with the platform's words. Where the member has changed, another write got there first,
   and the step fails so it may be tried again. Where the member is gone, the word moves to
   `unknownWords`.
 - **Any other failure** fails the step so it may be tried again.
@@ -440,7 +441,7 @@ the step and is left awaiting discovery, because which study its analyses read i
 Forage answers only step requests on `/handle`, so each step can be a box on a pipeline canvas. A
 relationship call is refused with `400`. The step service's `callParameters` choose the step, and
 each of Forage's step services holds its own, such as `{"step":"planCalls"}`. `GET /manifest/{step}`
-declares each step's ports and offers a box no step setting:
+declares one step's ports; Forage has no manifest of its own, so a box always names its step:
 
 | Step | Takes | Gives |
 | --- | --- | --- |
