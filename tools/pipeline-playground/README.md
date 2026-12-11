@@ -77,7 +77,7 @@ python3 declare_service.py --manifest quadrat.manifest.json --subdomain quadrat 
 
 **What it writes, or confirms the seed already holds:** the service (its program path, port and
 `rehearses`), its connection triggered over http and carrying the subdomain, one Port Thing per manifest
-port, the port the `errorPort` role binds, and every role Phloem requires, bound. Then a published
+port, the port the `ErrorPort` role binds, and every role Phloem requires, bound. Then a published
 pipeline: the service node carrying the settings and binding each required in port to the run parameter
 of its name, with no Input node drawn; a wire from each out port to the Output node taken on success; and
 the error port wired to the Output node taken on fail. The seed is edited in place with a `.bak` beside
@@ -104,16 +104,16 @@ what an archetype is for, and the editor and the orchestrator both read it. A mo
 kind keeps that kind's ports, and one that binds its own `stops` predicate keeps the connection it names: the playground adds neither the kind nor a `stops connection` to such a model,
 which would leave a required port unfilled on every stop node or send each stop request to a second
 service. The playground adds its orchestrator (the `Phloem prototype` kind, its service and the `phloem`
-connection) unless the model binds the `orchestrator` role; a model that does keeps its own, and the
+connection) unless the model binds the `Orchestrator` role; a model that does keeps its own, and the
 playground's stop connection holds that model's orchestrator service. A model that binds the
-`runStopping` role but not the `orchestrator` role is refused, by `generate.py --into` and
+`RunStopping` role but not the `Orchestrator` role is refused, by `generate.py --into` and
 `declare_service.py --into` alike, naming both roles and leaving the seed as it was: runs would go
 through the playground's orchestrator and stop requests through the model's own, so bind both roles or
 neither. Everything else is namespaced so it will not collide with a
 host model's own Things.
 
 The playground also declares the three roots every archetype in a model sits under, `Configuration`,
-`Operation` and `Predicate`, bound by the `configuration`, `operation` and `predicate` roles, and places
+`Operation` and `Predicate`, bound by the `Configuration`, `Operation` and `Predicate` roles, and places
 what it mints: the pipeline, node, port, wire, service, connection, external-system, message-kind and
 strategy archetypes under `Configuration`; every predicate it declares under `Predicate`; every role
 Thing `is Role`, and `Role` is under `Configuration`; the run, node-run, sent-message and stop-request archetypes,
@@ -143,7 +143,7 @@ Run against a live platform; the rest are stand-ins with no service behind them 
 platform and what crosses its boundary: a `Sensor gateway` that sends a batch of readings, a `Reporting
 office` that is told the daily report. A system `sends` or is `told` kinds of message; a kind `arrivesAt`
 a connection; every connection is `triggeredBy` `http`. The `http` and `graph` triggers are each bound
-by their role (`httpTrigger`, `graphTrigger`), as the platform recognises a trigger only through its
+by their role (`HttpTrigger`, `GraphTrigger`), as the platform recognises a trigger only through its
 role. A **cadence** `is Cadence`, carries `intervalMinutes` and `lastDue` (declared empty), and a start
 node may stand for it: `Every hour` starts the Hourly Tally drawing.
 
@@ -180,21 +180,21 @@ The contract read by `vos.Trellis/src/pipeline/model.ts` and `vos.Service.Phloem
 - A **pipeline** `is Pipeline` and `has` its nodes.
 - A **node** `is PipelineNode` and `has` a `PlatformServiceConnection` (a boundary node instead `is`
   `PipelineInput` / `PipelineOutput` and declares its own `has → Port` children). A service node may also
-  `has` Port Things of its own, and an in port offers Things along the predicate the `choice` role binds,
+  `has` Port Things of its own, and an in port offers Things along the predicate the `Choice` role binds,
   the node relating to the one chosen along the same predicate. Node canvas position rides
   as `x` / `y`; a parameter binding rides as a `parameterBindings` JSON property.
 - A **connection** `is PlatformServiceConnection`, carries a `Subdomain`, and `has` a `Service`; the service
   `has` its `Port` children (`portName` / `direction` / `type` / `required` / `collection`).
 - A **wire** is a Thing of the wire archetype that its node `has`. It reaches the node it feeds along
   `carries`, the out port it takes its value from along `inputConnector` and the in port it delivers to
-  along `outputConnector`. `carries` is bound by the `wirePredicate` role, and `inputConnector` and
+  along `outputConnector`. `carries` is bound by the `WirePredicate` role, and `inputConnector` and
   `outputConnector` each by a role of their own word. The wire carries `fromPath`,
   `toPath`, `listTransform` and `itemTransform` and no port names. A wire drawn as a relationship
   between two nodes is refused.
-- A **stop node** `is` the stop kind, which the `pipelineStop` role binds, and holds no ports of its own:
+- A **stop node** `is` the stop kind, which the `PipelineStop` role binds, and holds no ports of its own:
   its `things`, `reason` and `requested` ports are the kind's. A **stop request** `is StopRequest`,
   carries `reason`, names the run that wrote it along `requestedBy`, and is related along `stops` to
-  what it stops — a run, or a Thing whose runs stop. `stops` is a predicate, bound by the `runStopping`
+  what it stops — a run, or a Thing whose runs stop. `stops` is a predicate, bound by the `RunStopping`
   role, and names `stops connection` along `notifies`: the `graph` trigger fires that connection and it
   `has` the orchestrator service, so the request reaches the orchestrator. Each `tells <system>` names its
   own `tells <system> connection` the same way, and is still a connection itself with that trigger and
