@@ -1345,7 +1345,7 @@ rejected submission's retention period has run and `submissions dispose` has tak
 model, the reference and the address name nothing, and the page says so in the same words as a reference
 nobody ever submitted under.
 
-**Two reads the page makes after the document arrived are proxied by the same service.** The
+**Reads the page makes after the document arrived go through the same service.** The
 charts over the site's climate history ask the platform's reduction over one property's series
 ([the Field Guide](FIELD_GUIDE.md#91-series-and-charts)), a question the page cannot put to the broker.
 It puts it to `POST /findings/{submissionId}/reduce`, under the ticket, with the reduce read's request
@@ -1397,7 +1397,7 @@ geometry.
 
 **A page reads a border or layer file before anything is kept.** `POST /submissions/read-file`, under
 the ticket, is a form carrying `file` and the `emailAddress` the ticket was issued against. It reads the
-same four formats with the same limits and refusals, and keeps nothing: no Thing, no document and no
+same formats with the same limits and refusals, and keeps nothing: no Thing, no document and no
 bytes, and it writes nothing to the model, reading only the area method the model chooses. It answers every shape the file holds, named or not, each with
 its `name`, the KML `folder` it sits in, its `description` and its GeoJSON `geometry`; points are left
 out. `largestArea` names the largest polygon in the file: the `shape` it belongs to, its outer
@@ -1429,19 +1429,19 @@ flowchart LR
 ```
 
 Anything anonymous attracts junk, and junk already sitting in a working model is expensive to remove.
-Promotion is idempotent — a planner double-clicking does not create two projects — because the new
+Promotion is safe to repeat — a planner double-clicking does not create two projects — because the new
 identifiers are derived from the submission rather than generated fresh.
 
 **A rejected submission is cleared once its period has run; every other submission is kept.** The
 period lives on the disposition Thing — `daysBeforeColdStorage` on `rejected`, thirty in the shipped
 template — so changing it is a model edit, and a disposition naming no period is kept. A submission
 nobody has dealt with is kept too. `POST /api/model/prune` takes a submission and everything it
-minted out of the live model, and the contact details go with it, because they are declared to keep
+created out of the live model, and the contact details go with it, because they are declared to keep
 no history ([§11](#11-handling-personal-data)).
 
 A reviewer does this either from the **Submissions** page in Trellis or from `submissions list`,
 `submissions reject` and `submissions promote` in Taproot. Both read the same model the same way — by
-the roles that bind its own vocabulary rather than by any name — and both call the same two actions,
+the roles that bind its own vocabulary rather than by any name — and both call the same actions,
 so a staging model can be worked from a browser or a terminal. Clearing the rejected ones once their
 period has run is `submissions dispose`, which has no page: it is a retention pass rather than
 something a reviewer decides. See [the Field Guide](FIELD_GUIDE.md#58-reviewing-what-has-arrived), which covers the page and the
@@ -1462,11 +1462,11 @@ Most of land intake is the platform's general machinery, pointed at land by data
 | Starting discovery when a site enters a state | A connection watching that state, which calls the orchestrator |
 | Running discovery a box at a time | The Site discovery and Source offer drawings, run by Phloem |
 | Bounding a chain where one computed value feeds another | The recompute round limit |
-| Fetching outside data as configuration, reshaping it, ingesting onto a Thing | Tributary |
+| Fetching outside data as configuration, reshaping it, writing it onto a Thing | Tributary |
 | Checking data-source registrations against the model's template tree, and writing them | Delta |
 | Working out which sources cover a site, planning the calls, and recording what each came to | Forage, as steps of the discovery drawing |
 | Rendering a report from a specification stored in the model | The dashboard pages |
-| Posting a whole submission in one idempotent call | Fragments |
+| Posting a whole submission in one call that is safe to repeat | Fragments |
 | Authentication, model isolation, service supervision | Mycelium |
 | Composing a submission into the model's own shape | `vos.Service.Intake` |
 | The map, the wizard, and drawing a parcel with the drawn area checked against the stated area | `vos.Trellis` |
@@ -1525,10 +1525,10 @@ and reads the service's own log back, both when the submission lands and when it
 
 | Doc | Why it matters here |
 |---|---|
-| [TRIBUTARY.md](TRIBUTARY.md) | The fetcher — templates, authentication kinds, paging, and the proven site-ingest examples |
+| [TRIBUTARY.md](TRIBUTARY.md) | The fetcher — templates, authentication kinds, paging, and worked examples of readings written onto a site |
 | [DELTA.md](DELTA.md) | How registrations are checked against the model's template tree |
 | [SERVICES.md](SERVICES.md) | Section 14 for endpoint services and how a handled predicate calls one |
-| [SERVICE_CONTRACT.md](SERVICE_CONTRACT.md) | The wire contract, and the fact / observation / fragment write kinds |
+| [SERVICE_CONTRACT.md](SERVICE_CONTRACT.md) | The HTTP contract, and the fact / observation / fragment write kinds |
 | [FIELD_GUIDE.md](FIELD_GUIDE.md) | The console and the command line, and the page-authoring contract in Part IX |
 
 ---
@@ -1539,7 +1539,7 @@ and reads the service's own log back, both when the submission lands and when it
 there is nothing to re-render and nothing that can fall behind. A changed picture reads as changed
 text in a pull request, so a reviewer can see what moved.
 
-They draw wherever this page is read: Azure DevOps, the wiki generated from it, GitHub, and the PDF.
+They draw wherever this page is read: GitHub, the wiki generated from it, and the PDF.
 
 Written here, a diagram can also be checked. `ArchetypeDiagramTests` reads the archetype diagram in
 §7 out of this file and fails when a relationship in it names a predicate the submission service does
