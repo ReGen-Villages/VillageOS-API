@@ -193,7 +193,7 @@ These are set on the relationship (not the things) and control the simulation:
 
 Each predicate names a connection, and the connection `has` a Service. The platform calls a connection
 for a relationship only when the relationship's predicate names that connection along the predicate the
-`notifiedConnection` role binds (`notifies` in the shared site template); a predicate that names no
+`NotifiedConnection` role binds (`notifies` in the shared site template); a predicate that names no
 connection calls nothing, even when it is a connection itself. One shared prototype carries the program
 and each service holds only what differs between the two:
 
