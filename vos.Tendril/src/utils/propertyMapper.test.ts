@@ -384,6 +384,11 @@ describe('the declaration a value arrives with', () => {
     const thing = unwrapThing({ Id: 't', Name: 'Willow Bend', Properties: { alreadyPlain: 39.5, nothingAtAll: null } });
     expect(thing.PropertyTypes).toBeUndefined();
   });
+
+  it('records no type for a property whose envelope names none', () => {
+    const thing = unwrapThing({ Id: 't', Name: 'Willow Bend', Properties: { depth: { value: 12 } } });
+    expect(thing.PropertyTypes).toBeUndefined();
+  });
 });
 
 // What a Thing states for itself: its own properties and its override store, never the `is` chain.
