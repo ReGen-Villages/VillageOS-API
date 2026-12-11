@@ -69,7 +69,7 @@ Field Guide's chapter *Serving it to people* describes its settings.
 **Two kinds of predicates — the extension point.** Two predicates are built into Mycelium and
 neither calls a service: `is`, which gives inheritance, and `binds`, along which a role Thing reaches
 the one Thing playing that role; **every other predicate that does work is a *Handled Predicate***:
-it names a connection along the predicate the `notifiedConnection` role binds (`notifies` in the shared
+it names a connection along the predicate the `NotifiedConnection` role binds (`notifies` in the shared
 site template), and the connection's microservice is called. A predicate that names no connection calls
 nothing. That is the platform's extension point: a new capability — simulation, integration,
 computation — ships as a microservice bound to a connection a predicate names, with no change to
@@ -352,7 +352,7 @@ Worked examples:
   `JsonValueKind` arm + case-insensitive lookup pinned in
   `Tests/.../Helpers/JsonValueCoercionTests.cs`.
 - `vos.Service.Delta/Models/EndpointTemplateTree.cs` —
-  `Locate(SnapshotDocument, string?)` finds the root the `endpoint` role binds and the
+  `Locate(SnapshotDocument, string?)` finds the root the `Endpoint` role binds and the
   named template beneath it in one snapshot, and answers the refusal when it cannot,
   so tests hand it a built snapshot and never start a broker.
 - `vos.Service.Metabolism/Helpers/JsonValueUnwrapper.cs` —
@@ -1222,9 +1222,9 @@ graph LR
 - **Ports** are first-class `Port` Things on the service **prototype**, resolved by walking the bound
   service's `is`-chain (relationships do **not** inherit through `is`, so ports resolve at read time).
 - A **wire** is a Thing of the wire archetype that its node `has`. It reaches the node it feeds along
-  `carries`, the predicate the `wirePredicate` role binds, and Phloem follows whichever relationship
+  `carries`, the predicate the `WirePredicate` role binds, and Phloem follows whichever relationship
   from the wire reaches a node. It reaches the out port it takes its value from along the predicate the
-  `inputConnector` role binds, and the in port it delivers to along the one the `outputConnector` role
+  `InputConnector` role binds, and the in port it delivers to along the one the `OutputConnector` role
   binds. It carries `fromPath`,
   `toPath`, `itemTransform` and `listTransform` and no port names. The item transform sees one item,
   which goes on by itself; the list transform sees every item at once, so the items meet on its wire. A
@@ -1233,9 +1233,9 @@ graph LR
 - The `carries` name is the model's to choose, and it is deliberately not `feeds`: that word already
   names matter moving between built things (a swale into a buffer, a compost station into a
   greenhouse), and a dashboard scope resolves a predicate **by name**.
-- **A wire is taken on something.** It relates along the predicate the `takenOn` role binds to the
-  Thing the `success` or `fail` role binds, or to one of its node's choices, and carries only when the
-  node's answer is what it is taken on. Every service node has the shared out port the `errorPort` role
+- **A wire is taken on something.** It relates along the predicate the `TakenOn` role binds to the
+  Thing the `Success` or `Fail` role binds, or to one of its node's choices, and carries only when the
+  node's answer is what it is taken on. Every service node has the shared out port the `ErrorPort` role
   binds, which carries the node's error.
 - **Every path ends at one Output node**, which stands for nothing and may carry a rule in `when` that
   decides how the run ends (§16.3).
@@ -1341,19 +1341,19 @@ its first answer, so a restart that caught the call may make it again (§16.3).
   and are gathered into a list as above.
 - **Branching: success, fail and the node's choices.** An answer of `fail` follows the node's fail
   wires; with none, and no rule on the Output node saying otherwise, the run fails. A node holds its
-  choices — Things of the kind the `decisionPath` role binds. Each carries a rule in `when`, an
+  choices — Things of the kind the `DecisionPath` role binds. Each carries a rule in `when`, an
   expression in the language of wire transforms over `{inputs, outputs}`, and sees the Things it relates
   to along `comparesWith` as `$things`, a list of `{id, name}`. On a success the one choice whose rule
   holds is taken, or the one without a rule when none holds; two holding, none holding with no choice
   without a rule, or a rule answering anything but true or false fails the node. A node with no choices
   carries on along its success wires. A node every wire into which carried nothing is recorded
   `notTaken` and never called.
-- **A choice of Thing on an in port.** An in port may offer Things along the predicate the `choice` role
+- **A choice of Thing on an in port.** An in port may offer Things along the predicate the `Choice` role
   binds, and the node names the one chosen along the same predicate, which fills the input unless a wire
   or a parameter does.
 - **A produced Thing.** An out port may carry `produces`. A Thing the node answers under it — a value with
   an `id`, an identifier, or a list of either — is related from the node run along the predicate the
-  `producedThing` role binds.
+  `ProducedThing` role binds.
 
 **.NET SDK base.** `DagNodeService` (`vos.Service.Shared`, namespace `…Shared.DagNode`) maps the
 envelope onto business logic:
@@ -1428,7 +1428,7 @@ POST /api/endpoints/phloem   { "pipelineId": "<guid>", "parameters": { }, "async
 
 **A subject in `parameters`.** Either spawn may name the run's subject as `parameters.subject`, an
 identifier or `{id, name}`. It is read from the model before any run is created: the run carries
-`{id, name}` with the model's name, and relates to the Thing along the predicate the `runSubject` role
+`{id, name}` with the model's name, and relates to the Thing along the predicate the `RunSubject` role
 binds, as a run the model starts does. A subject that is not an identifier, or names no Thing the model
 holds, is answered `400` naming the value; no run is created and no run identifier is returned.
 
@@ -1443,7 +1443,7 @@ forward the relationship envelope (`{relationshipId, subjectId, targetId, proper
 `/handle`; a body carrying `pipelineId` is an http spawn, and any other is resolved against the model
 (`PipelineStart`): a pipeline runs itself, a connection runs the pipeline drawn from it (chosen as
 *Which pipeline a start runs* below says) or the one it reaches along the predicate the
-`pipelineStart` role binds, and anything else is refused with `400`; `properties` are the parameters.
+`PipelineStart` role binds, and anything else is refused with `400`; `properties` are the parameters.
 So **any service can start a pipeline** by creating that relationship. Because Mycelium gives a
 graph-triggered call only its service call limit (fifteen seconds by default), it is
 **fire-and-forget**: Phloem answers at once and runs the pipeline in the background, persisting the
@@ -1459,7 +1459,7 @@ envelope names the relationship, and the orchestrator reads it by its id.
 starts a pipeline drawn from it when a Thing enters the state it watches, with the entering Thing as
 the run's `subject` — the name the Pipelines page gives a start node's port, carrying the Thing's id and
 name, which a wire narrows by its from-path. The run relates to that Thing along the predicate the
-`runSubject` role binds.
+`RunSubject` role binds.
 
 **Which token a run acts under.** While a call is answered, Phloem swaps the call's token for one
 that lasts a day, and the rest of the call acts under it: a start, a start its caller waits for, a
@@ -1485,17 +1485,17 @@ report is taken, even when the run is refused at its start, and on start, before
 unfinished runs, the orchestrator sends again what each such run owes: `received` for one still going,
 its end for one that has ended.
 
-**Spawn — cadence.** The orchestrator holds every Thing of the archetype the `cadence` role binds from
+**Spawn — cadence.** The orchestrator holds every Thing of the archetype the `Cadence` role binds from
 one subscription on that archetype, which carries each change and each cadence made later, and a
 dropped stream subscribes and reads again. It looks at what it holds once a real second, and starts the pipeline drawn from it (its start node stands for the cadence) for
 each instant due since its `lastDue`, every `intervalMinutes` of model time, with the cadence as the
 run's `subject` and the instant as the parameter `due`; it writes `lastDue` first. Instants a clock
 jumped over, or that fell while the orchestrator was away, run once at the latest.
 
-**Spawn — a follow-on node.** A node of the kind the `pipelineFollowOn` role binds stands for a pipeline
+**Spawn — a follow-on node.** A node of the kind the `PipelineFollowOn` role binds stands for a pipeline
 and starts a run of it on its own task, with what reached the node as the new run's parameters and the
 subject carried over; the run that started it carries on without waiting. The new run relates to the
-one that started it along the predicate the `startingRun` role binds (`startedBy` in the shipped
+one that started it along the predicate the `StartingRun` role binds (`startedBy` in the shipped
 template), and the node's output `startedRun` names the new run. A node standing for the pipeline it is
 in is refused before the run.
 
@@ -1506,7 +1506,7 @@ one whose start node stands for the most starts, whatever order the pipelines ar
 published pipelines whose start nodes stand for exactly the same Things refuse the start, naming both,
 and so do two that stand for as many different Things; the refusal is answered with `400`. A draft
 never counts. When nothing fits, the start falls back to the pipeline the target reaches along the
-predicate the `pipelineStart` role binds.
+predicate the `PipelineStart` role binds.
 
 ```mermaid
 sequenceDiagram
@@ -1547,11 +1547,11 @@ input it feeds. A node every wire into which carried nothing is recorded `notTak
 `finishedUtc` and `attempts`, and its terminal status writes `outputs` and `finishedUtc`, on **one
 `NodeRun` Thing per node** (deterministic id, so a page following the change stream sees a property
 change, not duplicate Things), each change of state written as one fragment; a Thing answered under an
-out port marked `produces` is related from the node run along the predicate the `producedThing` role
+out port marked `produces` is related from the node run along the predicate the `ProducedThing` role
 binds; the run itself keeps `parameters` as given and writes `finishedUtc` when it ends.
 
 **The broker retires finished runs.** The orchestrator reads no finished run and deletes none. The run
-kind's template declares, along the predicate the `retiringState` role binds, the state a run must be
+kind's template declares, along the predicate the `RetiringState` role binds, the state a run must be
 in and for how many seconds of model time; the shared site template retires a run 30 model days after
 it succeeded, was cancelled or was rehearsed, and 90 after it failed, was refused or could not be
 rehearsed. The broker then retracts the run
@@ -1569,8 +1569,8 @@ The rule alone decides whether the run passes: true passes the run; false or not
 why. Without a rule, any fail wire carrying into the Output node fails the run. A run carries `requestId`, the broker's
 request-log entry that started it, read from the `Vos-Request-Id` header on `/handle`.
 
-**Stopping a run.** A run is stopped by a stop request — a Thing of the kind the `stopRequest` role
-binds, carrying `reason` — related to it along the predicate the `runStopping` role binds (`stops` in
+**Stopping a run.** A run is stopped by a stop request — a Thing of the kind the `StopRequest` role
+binds, carrying `reason` — related to it along the predicate the `RunStopping` role binds (`stops` in
 the shared template, which names the orchestrator's `stops connection` along `notifies`). Related to any other Thing, a stop request stops every run about that Thing
 still queued, running, waiting or trying. A queued run is recorded `cancelled` at once and never
 begins. A run under way stops at its next node, a pause between attempts
@@ -1582,7 +1582,7 @@ relationship; a delivery of a stop carrying it is answered `alreadyAnswered` and
 stop sent again never stops a run started after it. A stop that did not finish carries no mark and is
 carried out again on its next delivery.
 
-**A stop node.** A pipeline can stop runs itself. A node of the kind the `pipelineStop` role binds takes
+**A stop node.** A pipeline can stop runs itself. A node of the kind the `PipelineStop` role binds takes
 `things` (one Thing or a list) and `reason`, and writes one stop request per Thing carrying the reason,
 related along `requestedBy` to its own run and along the `runStopping` predicate to the Thing. It
 answers `requested`, the number written, or fails naming the Things it could not write a request for,
@@ -1601,7 +1601,7 @@ written `attempts` that is not a whole number, or a written `pauseMinutes`, `pau
 `pauseSpread` or `tryingMinutes` that is not a number, refuses the drawing, naming the box, the setting
 and the value; one left out or blank means no retries, or that setting's default.
 
-**After a restart.** The orchestrator holds each run along `has`, from the Thing the `orchestrator`
+**After a restart.** The orchestrator holds each run along `has`, from the Thing the `Orchestrator`
 role binds, from its first write until it finishes, so on start it reads the runs under way rather
 than every run ever recorded. It carries a trying node run on, and each item of a once-per-item node
 from its own record: an item that answered is not called again, a paused item's next attempt is
@@ -1616,7 +1616,7 @@ behind the runs carried on, and a queued run whose pipeline is deleted is record
 **Starting again, or carrying on, a run a restart stopped.** Two more `/handle` shapes answer a run
 the restart failed with a node `interrupted`. `{"startAgain": runId}` starts a fresh run of the same
 pipeline with that run's parameters and answers its run id once the fresh run is recorded; the fresh
-run relates to the run it repeats along the predicate the `repeatedRun` role binds (`repeats` in the
+run relates to the run it repeats along the predicate the `RepeatedRun` role binds (`repeats` in the
 shipped template). `{"carryOn": runId}` takes a person's word in place of `mayBeCalledAgain`: the
 interrupted node or item is called again and everything that answered is kept. Both come through
 `/api/endpoints/phloem`, which lets only a caller allowed to change data through. Both are refused for
@@ -1631,8 +1631,8 @@ related as its outputs; the run carries `rehearsal`.
 **A node may wait for a state.** A node that relates a range along `provenBy`, and the in port whose Thing
 must enter that range along `awaitsThrough`, waits for that Thing to enter the range. A service node is
 called and its answer recorded with status `waiting`, carrying its outputs before the wait. In the same
-write the node run relates to the Thing it waits for along the predicate the `awaitedThing` role binds
-and to the range along the one the `stateWatch` role binds. The platform answers the node run itself,
+write the node run relates to the Thing it waits for along the predicate the `AwaitedThing` role binds
+and to the range along the one the `StateWatch` role binds. The platform answers the node run itself,
 through the connection its archetype names along `notifies` (the template declares
 `NodeRun notifies resumesRun`); a call whose target is a node run resumes its run, and an answer that
 arrives while the placing sweep still holds the run resumes it once that sweep ends. Resuming is one
@@ -1653,16 +1653,16 @@ restarted orchestrator reads `waitsUntil` back.
 A node that waits runs once, so a collection port on it is refused, and so is a wait through a port
 nothing fills.
 
-**A wait node** — of the kind the `pipelineWait` role binds — calls no service. The run stands at
+**A wait node** — of the kind the `PipelineWait` role binds — calls no service. The run stands at
 `waiting` as soon as it reaches the box, with the Thing on the awaited port as its output, and resumes
 as a waiting service node does. A wait node may relate to a predicate along the predicate the
-`reachedAlong` role binds; when its wait ends it reads what the awaited Thing reaches along that
+`ReachedAlong` role binds; when its wait ends it reads what the awaited Thing reaches along that
 predicate and answers those Things, each with identifier and name, on its `reached` port, an empty list
 when it reaches none. A read that fails fails the node, which takes its fail wires or fails the run. A
 wait node naming no state, following two predicates, or with nothing wired into its port refuses the
 run before anything runs.
 
-**A relate node** — of the kind the `pipelineRelate` role binds — starts a service the way the model
+**A relate node** — of the kind the `PipelineRelate` role binds — starts a service the way the model
 does. It stands for a predicate along `standsFor`, reads the connection that predicate names along
 `notifies`, and from it the service it `has` and the state it relates along `provenBy`. It relates the
 Thing on its `thing` port along the predicate to that service, unless the relationship is there
@@ -1677,10 +1677,10 @@ and refuses relate boxes by the same rule as `PipelineDagBuilder.RelatingOf`, in
 (`PipelineModel.relatingOf` in `vos.Trellis/src/pipeline/model.ts`), so a change to either needs the
 same change to the other.
 
-**A tell node** — of the kind the `pipelineTell` role binds — stands for an external system and sends it
-what reached the node: it writes a Thing under the archetype the `sentMessage` role binds, holding that
+**A tell node** — of the kind the `PipelineTell` role binds — stands for an external system and sends it
+what reached the node: it writes a Thing under the archetype the `SentMessage` role binds, holding that
 value, held on the run along `has` and related to the system along the predicate the system is told
-through (reached along the predicate the `toldThrough` role binds), the message and its relationships as
+through (reached along the predicate the `ToldThrough` role binds), the message and its relationships as
 one fragment. The broker delivers it once to the connection that predicate names along `notifies`, as it
 does any relationship written along a predicate that names one. Only the told-through predicate's own
 `notifies` is read, not one on a kind it `is`, because the drawing's snapshot reaches the predicate's
