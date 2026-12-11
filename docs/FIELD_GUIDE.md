@@ -1079,9 +1079,9 @@ declares its typed ports, a wire is a Thing reaching the two ports it joins — 
 pipeline can be read, exported and judged like anything else. Every role is a role Thing that `binds`
 the archetype or predicate playing it, so a model may name its pipeline vocabulary as it likes.
 
-Pipelines and the reactive engine answer different questions. The engine recomputes and re-judges
-on its own every time anything changes. A pipeline runs a chosen set of services in a chosen order
-when somebody asks — a batch of enrichment over a list, a report assembled from two analyses, a
+Pipelines and the engines of Part IV answer different questions. The engines recompute and re-judge
+on their own every time anything changes. A pipeline runs a chosen set of services in a chosen order
+when somebody asks — fetched details added to each item of a list, a report assembled from two analyses, a
 value read from the model, transformed and written back.
 
 ### 41. Building one on the canvas
@@ -1127,8 +1127,8 @@ The **Pipelines** page in the console is the editor.
   **findings** under the canvas list what stops a run, including an end standing for the wrong kind of
   Thing, and a follow-on node standing for a pipeline not yet published, which publishing that
   pipeline clears. On a screen narrower than a tablet's the rails sit above the canvas rather than beside it.
-- **Wiring** is dragging from an output port to an input port. Wires are type-checked; an
-  incompatible one is refused. A new wire carries on success. Clicking a wire shows what it is taken
+- **Wiring** is dragging from an output port to an input port. Wires are checked by type; a
+  wire between ports of different types is refused. A new wire carries on success. Clicking a wire shows what it is taken
   on — success, fail, or a choice of the node it leaves — and at least one stays ticked. A fail wire is
   drawn dashed, and a wire taken on a choice shows the choice's name.
 - **Choices and the Output rule.** Clicking a service node lists its **choices**, each with a name and
@@ -1140,7 +1140,7 @@ The **Pipelines** page in the console is the editor.
   as `$count(failures) = 0`, and removing it returns the node to failing the run on any fail wire.
 - **Field mapping** on a wire picks a part of the upstream value and places it at a named part of
   the downstream input, so several wires into one input merge into one composed object.
-- **Transforms** on a wire reshape the value in flight, in the same expression language Tributary
+- **Transforms** on a wire reshape the value on its way, in the same expression language Tributary
   uses. The wire's inspector has two fields, each saying what it sees: an **item transform** sees one
   item, which goes on by itself, and a **list transform** sees every item at once, so the items meet on
   that wire. An invalid expression is caught before the run.
@@ -1177,13 +1177,13 @@ The **Pipelines** page in the console is the editor.
   *Draft of <name>*. **Publish** puts a draft onto its live pipeline, a node by the live node it
   revises, a port by name and direction and a choice by name, and removes the draft; on a pipeline
   never published it marks that pipeline published. **Discard draft** asks once, removes the draft
-  and opens the live pipeline. Publish and Try it need the drawing saved, as Run does. Every edit is
-  optimistic and can be undone; a save the server refuses rolls the canvas back to the last saved
+  and opens the live pipeline. Publish and Try it need the drawing saved, as Run does. Every edit shows
+  at once, before the server answers, and can be undone; a save the server refuses rolls the canvas back to the last saved
   state. Opening another pipeline, **New** and the browser's Back each ask before unsaved drawing is
   discarded.
 - **History.** Run is offered only on a published pipeline; **Try it** starts a rehearsal of any
   pipeline, with the same parameters bar. The history lists a pipeline's past runs; picking one
-  replays each node's status onto the canvas. On a draft it holds the draft's rehearsals and the live
+  shows each node's status in that run on the canvas. On a draft it holds the draft's rehearsals and the live
   pipeline's runs, newest first, labelled *rehearsal* and *live*, and a live run is painted on the
   draft's nodes through the live nodes they revise. Every status the orchestrator writes has a ring of
   its own, *trying*, *not taken*, *interrupted*, *refused*, *rehearsed* and *cannot rehearse* among
@@ -1204,12 +1204,12 @@ The **Pipelines** page in the console is the editor.
 **Phloem** is the orchestrator, a service like any other. A run reads the pipeline in one
 snapshot, builds the graph — each node's address, its ports, its wires — and checks it up front:
 the nodes are put in dependency order (a cycle is refused), every wire's types must agree, every
-required input must be filled by a wire, a choice or a parameter the run was given, a node fans out
-over one collection input only, there is exactly one **Output node** and every node can reach it, and
+required input must be filled by a wire, a choice or a parameter the run was given, a node runs once
+per item over one collection input only, there is exactly one **Output node** and every node can reach it, and
 every choice a node holds has a wire taken on it. A drawing that fails is refused before anything
 runs: the run is recorded *refused* with every reason listed rather than the first. Then it starts
-each node as soon as every wire into it has a settled source, independent nodes concurrently up to a
-bound, calling each through the server and routing each wire that carries to the input it feeds.
+each node as soon as every wire into it has a settled source, several independent nodes at once, up to a
+limit, calling each through the server and routing each wire that carries to the input it feeds.
 
 **Branching.** A node answers *success* or *fail*, and every wire is taken on one of those or on a
 choice the node holds; a wire carries only when the answer is what it is taken on. A node that fails
@@ -1223,7 +1223,7 @@ and never called.
 over what reached it and one entry for each fail wire that carried into it — the node it came from, the
 port and that node's error. The rule alone decides: true passes the run; false or nothing fails it with
 *its rule does not hold*; any other answer, or an error while evaluating it, fails the run and says
-why. A rule that does not compile refuses the run before anything runs. Without a rule, any fail wire
+why. A rule that cannot be read refuses the run before anything runs. Without a rule, any fail wire
 carrying into the Output node fails the run.
 
 **Telling, starting and stopping.** A **tell node** stands for an external system and sends it what
@@ -1247,8 +1247,8 @@ run wrote the relationship. A wait or relate node may carry `waitsAtMostMinutes`
 model minutes above zero; once that passes without the Thing entering the state, the node fails with a
 reason naming the Thing, the state and the minutes. With none, it waits without limit.
 
-A node may carry a **retry policy**: while a call never reaches its service — a transport failure, a
-timeout, a server error from the broker — it is called again after a pause in model minutes. It is
+A node may carry a **retry policy**: while a call never reaches its service — a failed connection, a
+timeout, an error from the server — it is called again after a pause in model minutes. It is
 also called again when the service answers *fail* and says the failure can be tried again, optionally
 naming how many seconds to wait; a wait longer than the policy's pause is taken in real time, and
 counts against the trying time. A wait that would end past the trying time ends trying, and the node
@@ -1285,7 +1285,7 @@ what it would have done instead. The Pipelines page makes these drafts: a new pi
 unpublished, an edit to a live pipeline is saved as a draft that revises it, and **Try it** posts the
 run as a rehearsal. A rehearsal's records are left for the model's usual clearing of runs.
 
-**Fan-out.** A node whose service declares a **collection** input runs once per item when that
+**Once per item.** A node whose service declares a **collection** input runs once per item when that
 input receives a list — the other inputs are the same for every item — and each output is gathered
 into a list for downstream, an output marked as a collection into one flat list. The node may
 continue past a failed item, marking the node partial, its failed items taking the fail wires and
@@ -1346,7 +1346,7 @@ three nodes in a row.
 ### 45. The playground
 A generator produces a small seed of example services and pipelines that exercise every feature
 of the editor: the simplest two-node chain, boundary nodes, a three-stage transform, field
-merging, a transform on a wire, a fan-out with a partial run already recorded, a numeric chain
+merging, a transform on a wire, a node run once per item with a partial run already recorded, a numeric chain
 mixing wired and parameter-bound inputs, and a site-analysis pipeline running two balances in
 parallel into a report. Load the playground seed, or drop the same content into any model, and
 open the Pipelines page. Everything on the canvas works from seed data alone; a live run with real
