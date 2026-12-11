@@ -466,7 +466,7 @@ widgets are the console's. A page can show:
 | A table, a leaderboard, bars against a band, a funnel, a timeline, a chart over a calendar | The other widget kinds; each row can open the Thing behind it |
 
 A page authored wrong is never blank: a binding that names something the model does not hold draws
-*absent* and says why, and the validator refuses the seed before it ships when it can. A page
+a dash where the figure would be, and the validator refuses the seed before it ships when it can. A page
 carries its own translations, so it reads in the reader's language.
 
 ---
@@ -1714,7 +1714,7 @@ page is opened as a copy and never written over; a page the console kept is edit
 binding is chosen from the model's own words — its kinds, properties, links and states — with what each
 costs to read said beside it, and the page's words can be given in every language. What the seed's
 validation would refuse the Design page refuses first, and warns about the rest, so a kept page never
-draws *absent* for a name nothing holds. It also refuses a binding that reads a property the kind does
+draws a dash for a name nothing holds. It also refuses a binding that reads a property the kind does
 not hold, stored or derived, on the kind or a kind above it; a binding with a path is judged on the kind
 its last step names. A leaderboard that ranks the compared Things is refused when a property it
 compares is declared as anything but a number or a yes or no, which it compares as 1 and 0: a text, a
@@ -2900,8 +2900,8 @@ Almost every command has an equivalent on the graph page; where one has none, th
 A page is a Thing of the kind the `Page` role binds, which the platform's templates name
 `Dashboard`, whose `specification` property holds a description in JSON: a title, an
 optional subtitle and icon, an optional compare block, sections of widgets, an optional detail
-block, and optional translations. The navigation lists the members of that kind and nothing of a
-namesake. The console discovers every such Thing, parses each once, and
+block, and optional translations. The navigation lists the members of that kind, never a Thing of
+another kind that only shares its name. The console discovers every such Thing, parses each once, and
 draws one rail entry per page labelled with its translated title and the icon its description names
 from the icon set the console renders with — any name in that set, with a generic icon for none or
 an unknown one.
@@ -2934,7 +2934,7 @@ build does not know draws a card naming the kind, and every other widget draws; 
 without a part its kind requires, such as a `lineSeries` with no `series`, or with a required list
 that holds an empty entry, asks nothing of the
 platform and draws a card naming the kind and the part; a binding that
-resolves to nothing reads as *absent*, never as zero. The seed validator resolves the model names a
+resolves to nothing draws a dash, never a zero. The seed validator resolves the model names a
 description holds; the set of widget and binding kinds is declared in Tendril (`vos.Tendril`), the
 package the console reads pages with, and the page check that holds a description to them is part of
 Tendril too; the console runs it in the designer.
@@ -2945,8 +2945,8 @@ test over the source fails on a widget named for what one model measures.
 carrying a field the kind does not read, is not drawn; it renders the notice an unknown widget kind
 renders, naming the word. Every field on a binding changes what is being asked, so an unread one
 is refused; presentation lives on the widget, so a label or footnote this build does not know is
-ignored and gives a plainer card, never a wrong number. The table of fields each kind reads is a
-mapping over the binding union, so a kind added and left out of it fails the build.
+ignored and gives a plainer card, never a wrong number. The table of fields each kind reads is
+keyed by every binding kind, so a kind added and left out of it fails the build.
 
 **Navigation.** Where the rail shows a single **Operations** entry for a model that publishes no
 page and the platform declares none, a model that publishes some gets one entry each in its place,
@@ -2983,11 +2983,11 @@ description writes its number as a number.
 
 **The Thing a binding names.** `property`, `related`, `stateOf`, `verdict`, `origin` and `working`
 take a `thing`, read as an identifier first and a name second, because two Things may share a
-name. `$scope` means the entity selected in the compare switcher, and inside a computed column the
+name. `$scope` means the Thing selected in the compare switcher, and inside a computed column the
 row's own Thing; a binding naming nothing reads `$scope`. Under *All* nothing is selected: a
 `related`, `stateOf`, `verdict`, `origin`, `working` or `history` binding reading `$scope` has
 nothing to start from, and its widget says to choose one, while a `$scope` property averages across
-the entities instead. A reference matching neither resolves to nothing.
+the compared Things instead. A reference matching neither resolves to nothing.
 
 | Binding | Reads | Costs |
 | --- | --- | --- |
@@ -3001,7 +3001,7 @@ the entities instead. A reference matching neither resolves to nothing.
 | `value` | One Thing's property as it is held, reached through `thing` and `via` as `related` reaches it: a GeoJson value as its parsed geometry, an object as it is, a number or text as it is; nothing unless exactly one Thing is reached | Nothing, unless a walk step names a state |
 | `timeseries`, `latest`, `history` | The two temporal reductions (chapter 91) | One request per distinct question per refresh |
 | `verdict`, `working`, `origin` | A judged value as a sentence; a figure's formula and inputs; where a figure came from | One range read per judged Thing; nothing; nothing |
-| `service` | A model-side service's answer | One request per distinct question per refresh, shared while in flight and never replayed once settled, because the writing widgets post through the same port and a press answered from an earlier reply would record nothing and say it had |
+| `service` | A model-side service's answer | One request per distinct question per refresh, shared while it waits for its answer and never answered again from an earlier reply, because the writing widgets post through the same request path and a press answered from an earlier reply would record nothing and say it had |
 
 **When a figure is asked again.** A figure read from the loaded model — `const`, `property`,
 `aggregate`, `thingList`, a walk naming no state — resolves again when the model index is rebuilt.
@@ -3010,7 +3010,7 @@ A figure the platform answers — `stateCount`, `stateList`, `stateOf`, `verdict
 a computed column doing any of these — resolves again when a state change names a state it reads, on
 the description's `refreshSeconds`, on a model reload, after a press one of the page's writing
 widgets took, and each time a load replaces the page's Things; not on a property change, and a live
-batch changing them does not count. A page stating no cadence keeps the live event as its beat.
+batch changing them does not count. A page stating no `refreshSeconds` is asked again only on those events.
 
 **Which Things.** Archetype membership is resolved through the whole `is` chain and counts members
 only — a kind declared as a kind never appears as a row, even before it has members. A `stateCount`
@@ -3049,13 +3049,13 @@ A column may name a `wordingKey`, a cell holding the Thing's `wording` (a `relat
 then the base language's words, then its own cell.
 
 ### 91. Series and charts
-**`timeseries`** is the bucketed reduction: the members of an archetype folded into fixed time
-buckets across a trailing window, with `happenedAt` naming the property each member carries its
-instant on and `property` the value reduced (absent for a count). A window one bucket wide is a
-number a tile shows; wider, it is the series a chart draws, so a tile and its trace are one
-question at two granularities. `buckets` is how many points the line holds and `bucketsPerPoint`
-how many buckets each point folds — a figure covering an hour plotted every quarter hour — so the
-window is `bucketSeconds × (buckets + bucketsPerPoint − 1)`; an average over several buckets is
+**`timeseries`** reduces the members of an archetype over equal time periods across a window
+ending now, with `happenedAt` naming the property each member carries its instant on and
+`property` the value reduced (left out for a count). A window one period wide is a number a tile
+shows; wider, it is the series a chart draws, so a tile and its trace are one question at two
+widths. `buckets` is how many points the line holds and `bucketsPerPoint` how many periods each
+point covers — a figure covering an hour plotted every quarter hour — so the
+window is `bucketSeconds × (buckets + bucketsPerPoint − 1)`; an average over several periods is
 refused rather than approximated. **`latest`** holds a series and resolves to its newest point, so
 the tile above a line asks the same question as the line. An outgoing `scope` narrows the members;
 an inbound one is refused; a refused question resolves to nothing rather than to an empty series.
@@ -3070,25 +3070,25 @@ gets nothing for it, a page read as words among them.
              "bucketSeconds": 900, "buckets": 32, "bucketsPerPoint": 4 } } }
 ```
 
-**`history`** is the reduction over one property's reading series on the page's scope entity, in
-steps: the first step folds the readings, each later one the previous step's groups. A fold is a
-calendar period (`hour`, `day`, `month`, `year`), a cycle laid over itself (`hourOfDay`,
+**`history`** is the reduction over one property's reading series on the page's scope Thing, in
+steps: the first step groups the readings, each later one the previous step's groups. A step's
+`fold` is a calendar period (`hour`, `day`, `month`, `year`), a place in a repeating cycle (`hourOfDay`,
 `dayOfYear`, `monthOfYear`, `hourOfDay,dayOfYear`, `monthOfYear,hourOfDay`) or `all`; a function is
 `Min`, `Max`, `Average`, `Sum`, `Count`, `Percentile`, `ShareWithin` (`from`, `to`), `CountAtOrBelow`,
 `CountAbove` and `CountAtOrAbove` (`threshold`), `SumAbove` and `SumBelow` (`threshold`; degree days).
-A step after a cyclic fold may only fold by `all`. Two more pairs of folds key each reading by what it
-reads, count only, and come only first: `value` and `monthOfYear,value` key a reading by itself (a
+A step after a cycle may only use `all`. Two more pairs of `fold` values group the readings by what
+they read, count only, and may only be the first step: `value` and `monthOfYear,value` key a reading by itself (a
 whole number as written, or a Thing's identifier in lower-case form), and `cell` and
 `monthOfYear,cell` key an instant by the bins its reading and a second property's reading fall in. A
-cell fold carries `bins: { width, upTo? }` and `pairedWith: { property, bins }`, and its keys are the
+`cell` step carries `bins: { width, upTo? }` and `pairedWith: { property, bins }`, and its keys are the
 two bins' lower bounds, such as `21,14`. A binding with `answer: 'coverage'` resolves the same
 question to one row, `{ samples, unpairedSamples, unusableSamples }`, asked once. A parameter may itself be a binding — a study's setpoint read
 across `studies`, a class Thing's bound — so a chart's thresholds are the model's; a bound parameter
-the model answers nothing for leaves the binding unanswered rather than asking with nought. The
-calendar is taken in the offset the scope entity states as `utcOffsetSeconds`.
+the model answers nothing for leaves the binding unanswered rather than asking with zero. The
+calendar is taken in the offset the scope Thing states as `utcOffsetSeconds`.
 
 A `history` binding reads over one window: `windowSeconds` back from now, or `calendarYears`, the
-last whole years in the scope entity's offset, leaving out a year holding fewer than
+last whole years in the scope Thing's offset, leaving out a year holding fewer than
 `minimumDaysPerYear` days of readings. A binding stating both windows, or `minimumDaysPerYear`
 without `calendarYears`, is not asked and its widget names the fields; one stating no window names
 `history`. A calendar window cannot be read by a fold keyed by the reading (`value`, `cell`), which
