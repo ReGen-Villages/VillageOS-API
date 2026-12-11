@@ -40,7 +40,7 @@ back here.
 ## The endpoint-template graph
 
 Endpoints are not free-form. The seed declares a **single-rooted template hierarchy**, bound
-by the `endpoint` role, and Delta checks every registration against it (see
+by the `Endpoint` role, and Delta checks every registration against it (see
 [`DELTA.md`](DELTA.md) and `SERVICES.md`). A registration `is` a template, which `is` the
 root — admissible properties are the union of keys along that chain, and a value
 resolves to the closest ancestor that declares it:
@@ -203,7 +203,7 @@ look the same once they are in the model.
   leaves every value after it with no source at all.
 - **One relationship per registration per Thing.** Running discovery twice leaves one. The scoped read
   the call already makes for the endpoint's kinds also asks for the endpoint's observed relationships,
-  through the `observed` role, so the check costs no second call. Two calls writing onto one Thing at
+  through the `Observed` role, so the check costs no second call. Two calls writing onto one Thing at
   once can both read it as not yet observed, so both write the relationship. It goes through the
   broker's fragment route, which leaves a relationship already held alone, so both calls succeed and
   the Thing still carries one. A relationship the model really refuses still fails the call before any
@@ -211,12 +211,12 @@ look the same once they are in the model.
 - **An ingest that writes nothing relates nothing.** A source answering for a site it holds no values
   about leaves no relationship claiming otherwise. The relationship is written before the values, so a
   refused relationship leaves nothing behind that cannot be traced back.
-- **The predicate is the one the `observed` role binds**, read from the snapshot the call already
+- **The predicate is the one the `Observed` role binds**, read from the snapshot the call already
   takes, so a model may give it another name. A model whose role binds nothing gets the `observed`
   predicate, the role Thing, its `is Role` relationship and its `binds` relationship in one fragment,
   the first time an ingest needs them. The predicate takes the identifier the platform's open-data
   template declares for it, so a model that imports that template afterwards still holds one
-  predicate, and the role still binds one. Where the model's `predicate` role binds a root, the same
+  predicate, and the role still binds one. Where the model's `Predicate` role binds a root, the same
   fragment relates `observed` to it through `is`, so the created predicate is listed with the model's
   other predicates.
 - **Which registration produced a particular property is a different question.** A Site fed rainfall by
@@ -480,8 +480,8 @@ A provider that limits how often it may be called says so in the model: its lice
 brings two closer than the provider allows; a budget that states no margin cannot be read and the call
 is refused naming it. Open Topo Data's licence
 holds two: one call a second, and 1,000 calls a day, each with a margin of 0.8 seconds. Tributary finds them in the read it already makes for
-each call: from the registration and its templates through the `licence` role to the licences they need,
-then through the `holding` role to what each licence holds. It names neither predicate.
+each call: from the registration and its templates through the `Licence` role to the licences they need,
+then through the `Holding` role to what each licence holds. It names neither predicate.
 
 **One count for the platform.** Tributary keeps one count per budget, keyed by the budget's identifier,
 for its one process. Every registration and every model that reaches a budget spends the same count, so
@@ -536,7 +536,7 @@ Tributary's contract is **fetch-and-shape**:
    subject's history is judged (the discovery drawing's Judge history box, through the
    `historyChanged` step above). A reading without a time, and every reading from any other source,
    keeps the observations route. A history source is an endpoint beneath the Thing the
-   `historySource` role binds.
+   `HistorySource` role binds.
    A broker whose readings queue is full refuses the batch whole with 503 and `Retry-After`; Tributary
    waits the seconds given and sends the same batch again, a bounded number of times, and only then
    drops it and reports the ingest as failed. A refusal that names no wait, or a wait too long for the
