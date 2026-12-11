@@ -20,7 +20,7 @@ copy of its own.**
   and `sendPress` sends them and stops at a refusal. `choiceLabelOf` words a drawn choice or an
   asked field's option in a language, the one wording the console's widgets and the server share.
 - **Words a figure**: a number in the format and the language asked for, a verdict's sentence, the
-  line saying where a value came from, and what a figure was worked out from. The console's KPI
+  line saying where a value came from, and what a figure was worked out from. The console's figure
   card, verdict list and working list take their text from these, and `readWidget` reads a whole
   widget out for a program with no screen. A widget written without a part its kind requires is
   read out with no slots and a `missingParts` list naming the parts. It reads a profile line as its span, its lowest, highest
@@ -83,7 +83,7 @@ hook or a test does not reach the entry and needs no rebuild.
   binding to nothing.
 - **Colours.** Tendril reads them from CSS custom properties, one per role: `--tendril-text`,
   `--tendril-muted`, `--tendril-refusal`, `--tendril-action`, `--tendril-action-hover`,
-  `--tendril-action-text`, `--tendril-field-border` and `--tendril-field`. Each class falls back to
+  `--tendril-action-text`, `--tendril-field-border` and `--tendril-field`. Each one falls back to
   the console's colour in light and in dark mode. A property is the same in both modes, so an
   application sets it again under its own dark-mode rule where the dark colour differs.
 - **Where each widget sits on the page.**
@@ -107,7 +107,7 @@ application's own i18next setup says.
 
 ## Versions and where it is published
 
-Versions are semantic. While the version starts with `0.`, a minor version may still change a
+A version is three numbers: major, minor and patch. While the version starts with `0.`, a minor version may still change a
 declaration. Tendril has a version of its own rather than the platform's, because the feed refuses a
 version it already holds and each fix needs a version to be published under.
 
