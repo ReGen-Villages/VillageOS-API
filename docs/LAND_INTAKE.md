@@ -496,8 +496,8 @@ the call record that writes is what a reader asks afterwards to find out what st
 
 **A source added to the catalogue reaches the sites already in the model the same way.** The source
 enters its own state, `SourceAwaitingSites`, which starts a run of the Source offer drawing; its one
-Forage box walks from the source down through the Places it covers to every site in them and mints the
-coverages those sites' runs will look for, fetching nothing. One outstanding coverage puts a site back
+Forage box walks from the source down through the Places it covers to every site in them and creates the
+coverages those sites' runs will look for, fetching nothing. Any coverage still to be fetched puts a site back
 in `SiteAwaitingDiscovery`, and that site's run plans only the new source — see
 [FORAGE.md](FORAGE.md#a-source-added-to-the-catalogue).
 
@@ -555,9 +555,9 @@ cadastre is the one the seed registers — and `place-search` turns what somebod
 `plots-in-view` asks a register for the plots inside the map in view, and `border-elevation` answers a
 finished border's height at the centre of its box and its lowest and highest point. A border's body is
 read under the cap a submission's body has, so the largest border a submission may hold is answered; the
-other three bodies are read under the verification cap.
+other lookups' bodies are read under the verification cap.
 All are called through the same fetching service, and none carries a `responseTransform`: no
-Thing exists to ingest onto at that point, so each carries its reshape under `lookupTransform` and
+Thing exists to write onto at that point, so each carries its reshape under `lookupTransform` and
 the intake service applies it to the raw body. Where a register applies is a pair of latitude and longitude bounds on the
 registration rather than a `covers` relationship, because a bare coordinate is in no Place a walk could
 start from; a click outside every register's bounds is refused before any provider is contacted. A
@@ -708,8 +708,8 @@ flowchart LR
   ASH -->|assesses| ADI
 ```
 
-**A category, a boundary source and a hazard type are Things, and a submission relates to them.** All
-three vocabularies are declared in the model, so a project whose programme divides differently, or whose
+**A category, a boundary source and a hazard type are Things, and a submission relates to them.** Each
+vocabulary is declared in the model, so a project whose programme divides differently, or whose
 hazards differ, adds a Thing rather than changing a service. The composer resolves the submitted word against what the model declares and refuses one that
 matches nothing, naming the terms the model holds. It finds each vocabulary through the role that binds
 its archetype and writes the relationship through the predicate a role binds, never by either name — so
@@ -727,7 +727,7 @@ then reads as covering nowhere, and the run reports neither a resolved source no
 planner is told nothing was found rather than that nothing was looked for.
 
 **Why the country is not used for this.** It is tempting to relate the site to the country the submitter
-named, and wrong twice over: `country` is optional, and the vocabulary pattern above *refuses* a word the
+named, and wrong for two reasons: `country` is optional, and the vocabulary pattern above *refuses* a word the
 model does not hold, which would turn an undeclared country into a rejected submission. Countries are an
 open set nobody can enumerate, so they stay text. A source covering the root covers every site, which is
 all the registered sources need. The hazard portal needs an administrative division code rather than
@@ -736,16 +736,16 @@ narrower coverage, and a discovery run works one out from the site's position wh
 The reasons behind the shape:
 
 **The parcel is its own Thing, not a property on the site.** A site can be re-surveyed. Keeping the
-boundary separate means a new survey is a new Thing with its own history, and the geometry can carry
-its own provenance — drawn by hand, imported from a file, auto-generated from a stated area, or
+boundary separate means a new survey is a new Thing with its own history, and the geometry can record
+where it came from — drawn by hand, imported from a file, auto-generated from a stated area, or
 fetched from a country's land register. The generated one matters most: a square generated from a
 number is not evidence of anything and should not look identical to a surveyed boundary. The
-register's is the other pole — the legal record of the parcel — and it is still its own term rather
+register's boundary is the opposite case — the legal record of the parcel — and it is still its own term rather
 than a survey, because a register records ownership rather than a measurement on the ground.
 
-**Everything hangs off its holder by the generic `has` predicate.** Nothing binds a service to these
+**Everything relates to its holder by the generic `has` predicate.** Nothing binds a service to these
 relationships, so a predicate per pair — `hasParcel`, `hasHazard` — would be vocabulary the platform
-carries for no behaviour. A reader tells a parcel from a hazard by what the target `is`. Two predicates
+carries for no behaviour. A reader tells a parcel from a hazard by what the target `is`. These predicates
 are named instead: `studies`, which relates a study to the site it is about whether the site was
 submitted or surveyed, and `proposes`, which the arrival record uses to reach the site — for the reason
 below.
@@ -760,12 +760,12 @@ copy of it in a project model would read as waiting for ever, because the record
 copy has landed.
 
 **What was decided is a Thing too.** A `SubmissionDisposition` — `rejected`, `promoted` — reached
-through `resolvedAs`, the third declared vocabulary beside the boundary sources and the allocation
-categories. A word would say what was decided and nothing else; a Thing carries what follows from it,
+through `resolvedAs`, a vocabulary the model declares like the boundary sources, the allocation
+categories and the hazard types. A word would say what was decided and nothing else; a Thing carries what follows from it,
 which is where the retention period below lives. A submission with no disposition is one nobody has
 dealt with, and that is what a reviewer's list is.
 
-**Hazards are Things, not a bag of properties.** There is a fixed vocabulary of hazard types and a
+**Hazards are Things, not a set of properties.** There is a fixed vocabulary of hazard types and a
 fixed scale of levels, and modelling each assessment as a Thing lets it carry its date and reach the
 source that produced it. A flat map of levels could say nothing about where any level came from.
 
@@ -785,7 +785,7 @@ disagreeing is the answer rather than a conflict to settle.
 **Every hazard the model declares gets an assessment, whether or not the submission names it.**
 A discovery run grades one hazard per assessment the site has, so a site with none would be
 graded on nothing — and no form asks about hazards. A landowner is asking which hazards apply to their
-land, not asking for a list they supplied to be graded. Naming one is therefore telling us what they have
+land, not asking for a list they supplied to be graded. Naming one therefore tells the reviewer what they have
 seen, not choosing what is looked into: it adds the source they cite, and the assessment is the same
 Thing the site has in any case. A model declaring a hazard of its own gets it assessed with no change here.
 A site likewise gets one `SoilHorizon` per soil depth the model declares, which `assesses` that depth,
@@ -795,7 +795,7 @@ without them. It likewise gets one `SlopeClassShare` per slope class and one `As
 each assessing its class; a model declaring none of these composes without them.
 
 **An assessment reaches its source, rather than naming it.** The source is the `SubmittedSource` Thing
-the assessment hangs off, not a name copied onto it — one per submission, under the archetype that says a
+the assessment is related to, not a name copied onto it — one per submission, under the archetype that says a
 submitter named it rather than the catalogue's, so clearing a rejected submission takes it too.
 Two hazards read off one portal share one source, so
 resolving that source updates both, and a reader can walk from a hazard to what produced it. A copied
@@ -826,9 +826,9 @@ encloses. The solar figure is an observation because it was sampled from a provi
 distinction is the whole point of holding this in the model.
 
 **Computed values belong to the study, not the site.** A `SiteStudy` relates to its `Site` by `studies`,
-and it is the study that carries params, computed outputs and judge-ranges — whether the facts came from
+and it is the study that carries the assumptions, the computed outputs and the ranges that judge them — whether the facts came from
 a submission or from an imported building model. The site carries what is true of the land; the
-study carries what an analysis made of it. A submission therefore mints both, in the same relationship
+study carries what an analysis made of it. A submission therefore creates both, in the same relationship
 shape the building-model import produces, so no reader has to ask where a site's facts came from.
 
 Each computed output is **declared on the study with its type and no value** until something writes it.
@@ -861,7 +861,7 @@ if the planner's numbers do not add to 100.
 | Mobility and infrastructure | 7% | 1.68 ha |
 | **Total** | **100%** | **24.00 ha** |
 
-Two footprints are reduced from those shares, because several figures need them and they must be
+Footprints are reduced from those shares, because several figures need them and they must be
 defined in exactly one place:
 
 - **Built footprint** = residential + commercial + mobility = **8.88 ha** — the hard surface that
