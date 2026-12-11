@@ -1301,26 +1301,25 @@ its first answer, so a restart that caught the call may make it again (§16.3).
 - **Parameter-bound inputs.** An input port can be filled from the **run's parameters** instead of a
   wire: a node's `parameterBindings` property maps an input port to a run-parameter key, and Phloem fills
   that input from the spawn's `parameters` before calling the node (an explicit wire into the same port
-  wins). Lets a source node be parameterized
-  per-run without editing the graph; the editor's **Params** form supplies the values.
+  wins). A source node can then take different values on each run without the drawing being changed; the editor's **Params** form supplies the values.
 - **Settings a service sends with every call.** A service's `callParameters` property holds a JSON
   object in a `vos.String`. Phloem merges it under each box's own properties in every call that box
   makes to the service. A box setting a key the service's `callParameters` already set, or
   `callParameters` that are not a JSON object, is a problem listed when the drawing is built. Only an
-  admin writes `callParameters`.
+  administrator writes `callParameters`.
 - **Ports & `/manifest`.** A node advertises typed ports — `{ portName, direction: in|out, type, required }`,
   and `collection: true` on a collection port, left out when false (`PortDescriptor.Input(..., collection: true)`
-  in C#) — so the editor can type-check wires; expose them at `GET /manifest`. The manifest may also say
+  in C#) — so the editor can check that each wire joins ports of the same type; expose them at `GET /manifest`. The manifest may also say
   `rehearses` (the service writes nothing but its answer, so a rehearsal may call it) and list `settings`,
   each `{ name, required, values, default }`: the values a node carries as properties and the service
   reads from `params`. `tools/pipeline-playground/declare_service.py` reads the manifest to declare the
   service, its connection, its ports and a published pipeline that runs it in a seed.
-- **Collection inputs (fan-out).** A port may be `collection: true`: when that input receives a **list**,
-  Phloem runs the node **once per item** (bounded), broadcasts the node's other inputs to every item, and
-  **gathers** each output port into a list for downstream; an out port marked as a collection gathers every
+- **Collection inputs.** A port may be `collection: true`: when that input receives a **list**,
+  Phloem runs the node **once per item**, hands every item the node's other inputs, and
+  **gathers** each output port into a list for the nodes after it; an out port marked as a collection gathers every
   item's list into one flat list. Several wires into one collection input are gathered as one list in wire
   order. The node service still sees one item per call (a
-  scalar on the collection port, plus the item `index` in the envelope). The node property `onItemError`
+  single value on the collection port, plus the item `index` in the envelope). The node property `onItemError`
   chooses `fail` (any item fails → the node fails, and its failed items take its fail wires) or
   `continue` (failed items take the fail wires, and are dropped where there are none → node `partial`).
   The node property `itemsAtOnce` is the most of its items called at once. It is a whole number of at
@@ -1412,17 +1411,17 @@ orchestrator records the failure and follows the node's fail wires. **Echo** (`E
 
 ### 16.3 The orchestrator (Phloem)
 
-Phloem is a managed microservice like any other; everything it does goes **through Mycelium**.
+Phloem is a service like any other; everything it does goes **through Mycelium**.
 
-**Spawn — http (synchronous).** A caller spawns through endpoint-forward and **blocks for the result**:
+**Spawn — http, waiting for the result.** A caller spawns through Mycelium's endpoint route and **waits for the result**:
 
 ```jsonc
 POST /api/endpoints/phloem   { "pipelineId": "<guid>", "parameters": { } }
 // → { "runId", "pipelineId", "success", "nodes": [ { "nodeId","name","status","outputs","error" } ], "error" }
 ```
 
-**Spawn — http (asynchronous).** The Trellis editor spawns with `"async": true` so it gets the run id
-**immediately** and animates the run from the change stream instead of blocking:
+**Spawn — http, answered at once.** The Trellis editor spawns with `"async": true` so it gets the run id
+**immediately** and shows the run's progress from the stream of model changes instead of waiting:
 
 ```jsonc
 POST /api/endpoints/phloem   { "pipelineId": "<guid>", "parameters": { }, "async": true }
@@ -1439,7 +1438,7 @@ Either body may also carry `"rehearsal": true`. **A pipeline without `published:
 model never starts it — a state, a relationship, a cadence or a follow-on node naming it is refused —
 and a draft runs only as a rehearsal.
 
-**Spawn — graph (`X runs Pipeline`, fire-and-forget).** A pipeline can also be spawned **from the model**,
+**Spawn — graph (`X runs Pipeline`, answered at once).** A pipeline can also be spawned **from the model**,
 like `consumes`/`produces` drive Metabolism: the `seed-migrate` tool declares a `runs` predicate that
 names, along `notifies`, a **graph Connection** bound to the Phloem Service. Creating a `<X> runs <Pipeline>` relationship makes Mycelium
 forward the relationship envelope (`{relationshipId, subjectId, targetId, properties}`) to the same
@@ -1448,8 +1447,8 @@ forward the relationship envelope (`{relationshipId, subjectId, targetId, proper
 *Which pipeline a start runs* below says) or the one it reaches along the predicate the
 `PipelineStart` role binds, and anything else is refused with `400`; `properties` are the parameters.
 So **any service can start a pipeline** by creating that relationship. Because Mycelium gives a
-graph-triggered call only its service call limit (fifteen seconds by default), it is
-**fire-and-forget**: Phloem answers at once and runs the pipeline in the background, persisting the
+graph-triggered call only its service call limit (fifteen seconds by default),
+Phloem answers at once and runs the pipeline in the background, writing the
 result to the `PipelineRun`.
 
 **Spawn — graph (any other predicate naming a Phloem connection).** A relationship written along any
@@ -1489,8 +1488,8 @@ unfinished runs, the orchestrator sends again what each such run owes: `received
 its end for one that has ended.
 
 **Spawn — cadence.** The orchestrator holds every Thing of the archetype the `Cadence` role binds from
-one subscription on that archetype, which carries each change and each cadence made later, and a
-dropped stream subscribes and reads again. It looks at what it holds once a real second, and starts the pipeline drawn from it (its start node stands for the cadence) for
+one subscription on that archetype, which carries each change and each cadence made later, and when
+that stream drops it subscribes and reads them again. It looks at what it holds once every second of real time, and starts the pipeline drawn from it (its start node stands for the cadence) for
 each instant due since its `lastDue`, every `intervalMinutes` of model time, with the cadence as the
 run's `subject` and the instant as the parameter `due`; it writes `lastDue` first. Instants a clock
 jumped over, or that fell while the orchestrator was away, run once at the latest.
@@ -1529,10 +1528,10 @@ sequenceDiagram
   Phloem-->>Caller: {runId, success, nodes[...]}
 ```
 
-**What a run does:** (1) load the pipeline's structural closure in one read of `POST /api/snapshots`,
-which registers nothing; (2) build the graph (node→Connection subdomain, ports via the `is`-chain, wires
-by `PipelineWire`); (3) validate up front — an ordering of the nodes by dependency, which fails when the
-graph has a cycle (distinct from Hyphae's runtime oscillation), port-type compatibility, a list or
+**What a run does:** (1) load every Thing the pipeline's drawing is made of in one read of `POST /api/snapshots`,
+which registers nothing; (2) build the graph (each node's connection, its ports read along `is`, its
+wires from `PipelineWire`); (3) check the drawing before anything runs — an ordering of the nodes by
+what each depends on, which fails when the graph has a loop, a wire joining ports of different types, a list or
 item transform that does not compile, an item transform on a wire from a node that runs once (no items
 travel along it), a required input nothing fills (no wire, no choice, and no parameter binding
 whose parameter the run was given), a node with more than one collection input, a pipeline without
@@ -1543,12 +1542,12 @@ compile. Every problem is listed, each node's own among them, and a refused run 
 status `refused` and every reason in `error`, before any node is called; (4) **record the run**: the
 run with its `is` and `of`, and each node run with its `is` and `has`, are written as one fragment. A
 run the broker refuses to record does not start, and its result carries the broker's reason;
-(5) execute — each node starts as soon as every wire into it has a settled source; independent nodes
-run concurrently, bounded — calling each via endpoint-forward and routing each wire that carries to the
+(5) run — each node starts as soon as every node wired into it has finished; nodes that do not depend
+on each other run at the same time, up to a limit, each called through Mycelium's endpoint route, with each wire that carries to the
 input it feeds. A node every wire into which carried nothing is recorded `notTaken` and never called;
 (6) **keep the run current** — the node run is created with `startedUtc` and declares `outputs`,
-`finishedUtc` and `attempts`, and its terminal status writes `outputs` and `finishedUtc`, on **one
-`NodeRun` Thing per node** (deterministic id, so a page following the change stream sees a property
+`finishedUtc` and `attempts`, and its final status writes `outputs` and `finishedUtc`, on **one
+`NodeRun` Thing per node** (its identifier is worked out from the run and the node, so a page following the change stream sees a property
 change, not duplicate Things), each change of state written as one fragment; a Thing answered under an
 out port marked `produces` is related from the node run along the predicate the `ProducedThing` role
 binds; the run itself keeps `parameters` as given and writes `finishedUtc` when it ends.
@@ -1691,7 +1690,7 @@ own connection and not a kind's; `PipelineDagBuilder.RelatingOf` reads a relate 
 way. A system told through no predicate that names a connection refuses the run. The node answers success or fail, passes on what reached it, and
 carries on towards the Output node.
 
-*Internals:* `IMyceliumGateway` is the seam between orchestration and HTTP (so `PipelineExecutor` is
+*Internals:* `IMyceliumGateway` stands between the run logic and HTTP (so `PipelineExecutor` is
 unit-tested without a network); `PipelineGraph` + `PipelineDagBuilder` build the `PipelineDag`,
 `DagValidator` checks it, `MyceliumGateway` is the HTTP implementation. Which archetype plays which role
 is read from the role Thing that binds it (`PipelineRoles`), so Phloem takes no archetype name at launch
@@ -1703,17 +1702,18 @@ and a model may call its archetypes anything.
    (`node tools/seed-migrate/pipeline-enable.js <seed.json> --write`), then reload the
    broker (clear `vos-data`).
 2. **Author:** Trellis → **Pipelines** (the Field Guide, Part VI) — drag services from the palette, wire output→input
-   ports (type-checked), **Save**.
-3. **Run:** click **Run** — the editor uses the async spawn and **animates each node live from the change stream**
+   ports (the editor checks port types), **Save**.
+3. **Run:** click **Run** — the editor uses the spawn answered at once and **shows each node's status as it changes**
    (running → succeeded / failed / skipped / notTaken, and `waiting`, with a ring and colour of its own,
    while a node waits for a state; a node run may also stand at `trying` between attempts, or at
    `interrupted` when a restart caught it in the middle of a call); **Cancel**
    writes a stop request for the run, and is
    offered on a run that is queued, running, waiting or trying. Or create an `X runs Pipeline` relationship to
-   trigger it from the model (fire-and-forget).
+   start it from the model (answered at once).
 
-> **Scope.** Synchronous + async spawn with level-by-level concurrency, **live run animation + cancel**,
-> run-history replay, **run-level param routing**, and **fan-out over collections** (one collection input per
+> **Scope.** Spawns that wait and spawns answered at once, nodes that run at the same time once their
+> inputs are ready, **live run status and Cancel**, past runs shown again from the run history,
+> **run parameters filling inputs**, and **collection inputs** (one collection input per
 > node, several wires into it gathered as one list in wire order). Every run executes every node: nothing is cached between runs. A wire's two port types are checked
 > for equality, with an empty or `any` type matching everything; whether a list is wired into a collection
 > port is not checked before the run.
