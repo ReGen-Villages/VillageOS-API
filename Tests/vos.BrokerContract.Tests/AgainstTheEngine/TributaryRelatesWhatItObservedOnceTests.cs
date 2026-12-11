@@ -86,7 +86,7 @@ public class TributaryRelatesWhatItObservedOnceTests : IClassFixture<TheEngine>
     [FactAgainstTheEngine]
     public async Task Two_first_calls_for_one_site_at_once_both_succeed_and_both_write_their_readings()
     {
-        var (endpoint, site) = await AnEndpointAndASiteItHasNotObservedAsync("climate-history", "Willow Bend");
+        var (endpoint, site) = await AnEndpointAndASiteItHasNotObservedAsync("ClimateHistory", "Willow Bend");
         var edges = await EdgesOfAsync(endpoint);
         edges.ObservedThingIds.Should().NotContain(site, "neither call has written yet");
 
@@ -104,7 +104,7 @@ public class TributaryRelatesWhatItObservedOnceTests : IClassFixture<TheEngine>
     [FactAgainstTheEngine]
     public async Task A_relationship_the_model_refuses_fails_the_call_and_writes_no_reading()
     {
-        var (endpoint, _) = await AnEndpointAndASiteItHasNotObservedAsync("air-quality", "Elder Field");
+        var (endpoint, _) = await AnEndpointAndASiteItHasNotObservedAsync("AirQualityHistory", "Elder Field");
         var noSuchSite = Guid.NewGuid();
 
         var answer = await ObserveAsync(endpoint, noSuchSite, await EdgesOfAsync(endpoint), "steady", FirstSlice);

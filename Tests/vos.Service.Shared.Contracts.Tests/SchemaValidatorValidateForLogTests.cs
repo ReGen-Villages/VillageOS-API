@@ -23,7 +23,7 @@ public class SchemaValidatorValidateForLogTests
         var logger = new RecordingLogger();
         var schema = Registry.Get(TokenResponseSchemaId);
 
-        var act = () => Validator.ValidateForLog("{\"token\":\"abc.def.ghi\"}", schema, TokenResponseSchemaId, logger);
+        var act = () => Validator.ValidateForLog("{\"access_token\":\"abc.def.ghi\",\"token_type\":\"Bearer\"}", schema, TokenResponseSchemaId, logger);
 
         act.Should().NotThrow();
         logger.Entries.Should().BeEmpty("valid payloads must not emit log entries");
@@ -63,7 +63,7 @@ public class SchemaValidatorValidateForLogTests
     {
         var schema = Registry.Get(TokenResponseSchemaId);
 
-        var act = () => Validator.ValidateForLog("{\"token\":\"x\"}", schema, TokenResponseSchemaId, logger: null!);
+        var act = () => Validator.ValidateForLog("{\"access_token\":\"x\",\"token_type\":\"Bearer\"}", schema, TokenResponseSchemaId, logger: null!);
 
         act.Should().Throw<ArgumentNullException>();
     }

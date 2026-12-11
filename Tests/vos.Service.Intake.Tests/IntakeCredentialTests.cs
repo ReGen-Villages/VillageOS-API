@@ -18,7 +18,6 @@ namespace vos.Service.Intake.Tests;
 public class IntakeCredentialTests
 {
     private const string TicketHeader = "X-Submission-Ticket";
-    private const string KeyHeader = "X-API-Key";
     private const string TheKey = "vos_sk_a-key-the-broker-would-accept";
 
     // The address the submission names, and therefore the one it verifies.
@@ -35,7 +34,7 @@ public class IntakeCredentialTests
         .Replace('\'', '"');
 
     private static bool IsTokenExchange(HttpRequestMessage request) =>
-        request.RequestUri!.AbsolutePath == "/api/auth/token";
+        request.RequestUri!.AbsolutePath == TokenRoute.Path;
 
     [Fact]
     public async Task A_service_holding_only_a_key_reaches_a_broker_that_demands_one()
@@ -78,22 +77,18 @@ public class IntakeCredentialTests
     }
 
     // A broker that mints a token for a caller presenting the key and refuses one for a caller
-    // presenting none — which is what the deployed broker does. The token states an expiry, because a
-    // token that states none is deliberately never held and the exchange would read as a refusal.
-    // The instant is read off the real clock rather than the service's, which stands still: only the
-    // ticket is judged against the service's clock, and the credential is not.
+    // presenting none — which is what the deployed broker does. The answer states a lifetime, because
+    // the service refuses an answer that states none.
     private static HttpResponseMessage BrokerDemandingTheKey(HttpRequestMessage request)
     {
         if (!IsTokenExchange(request)) return Holds(request);
 
         return CarriesTheKey(request)
-            ? Json($$"""{"token":"{{TestTokens.For(Guid.NewGuid(), DateTimeOffset.UtcNow.AddMinutes(30))}}"}""")
-            : new HttpResponseMessage(HttpStatusCode.Unauthorized);
+            ? TokenRoute.Granted(TestTokens.For(Guid.NewGuid(), DateTimeOffset.UtcNow.AddMinutes(30)), 30 * 60)
+            : TokenRoute.Refused(HttpStatusCode.Unauthorized, "invalid_client", "The key is not recognised.");
     }
 
-    private static bool CarriesTheKey(HttpRequestMessage request) =>
-        request.Headers.TryGetValues(KeyHeader, out var values)
-        && values.Contains(TheKey);
+    private static bool CarriesTheKey(HttpRequestMessage request) => TokenRoute.Read(request).Secret == TheKey;
 
     // The whole exchange a submitter makes. Only the last of it reaches the broker — verifying
     // an address is between this service and the person reading their mail — which is what leaves the

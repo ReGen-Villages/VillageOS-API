@@ -85,8 +85,10 @@ public interface IMyceliumGateway
     // PipelineRun Thing, so it persists in the model and reaches the change stream like any other property.
     Task SetRunResultAsync(Guid runId, JsonElement result, CancellationToken cancellationToken);
 
-    // Whether a relationship the broker sends was written along the connection the runStopping role binds.
-    Task<bool> IsStopAsync(Guid relationshipId, CancellationToken cancellationToken);
+    // A stop is a relationship written along the connection the runStopping role binds.
+    Task<StopDelivery> ReadStopDeliveryAsync(Guid relationshipId, CancellationToken cancellationToken);
+
+    Task MarkStopAnsweredAsync(Guid relationshipId, CancellationToken cancellationToken);
 
     // A stop request a stop node writes, related to the run that wrote it and then to the Thing, which the broker sends
     // back as a stop.

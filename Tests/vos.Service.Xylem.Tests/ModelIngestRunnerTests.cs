@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Net;
-using System.Text;
 using vos.Service.Shared;
 using vos.Service.Xylem.Services;
 using vos.Tests.Shared;
@@ -19,11 +18,8 @@ public class ModelIngestRunnerTests
         string? serviceToken = null, string? apiKey = null, string? mintedToken = null)
     {
         var handler = new MockHttpMessageHandler(_ => mintedToken is null
-            ? new HttpResponseMessage(HttpStatusCode.Forbidden)
-            : new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent($"{{\"token\":\"{mintedToken}\"}}", Encoding.UTF8, "application/json")
-            });
+            ? TokenRoute.Refused(HttpStatusCode.Unauthorized, "invalid_client", "The key is not recognised.")
+            : TokenRoute.Granted(mintedToken));
 
         return new ServiceCredential(
             new TestHttpClientFactory(new HttpClient(handler)), NullLogger.Instance, MyceliumUrl,

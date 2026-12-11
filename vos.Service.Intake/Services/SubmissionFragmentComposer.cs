@@ -98,7 +98,7 @@ public static class SubmissionFragmentComposer
         foreach (var demand in vocabulary.WaterDemands)
         {
             var demandThing = new NamedThing(
-                StableIdentity.Derive(submissionId, $"demand:{demand.Name}"),
+                StableIdentity.Derive(submissionId, $"demand:{demand.Id}"),
                 $"{studyThing.Name} {demand.Name}");
             things.Add(new FragmentThing(
                 demandThing.Id, demandThing.Name, new Dictionary<string, TypedValue>()));
@@ -207,7 +207,7 @@ public static class SubmissionFragmentComposer
                     Refusal.With(("first", category.Name), ("second", category.Name)));
 
             var allocationThing = new NamedThing(
-                StableIdentity.Derive(submissionId, $"allocation:{Key(category.Name)}"),
+                StableIdentity.Derive(submissionId, $"allocation:{category.Id}"),
                 $"{siteName} {category.Name}");
             things.Add(new FragmentThing(allocationThing.Id, allocationThing.Name,
                 AllocationProperties(allocation)));
@@ -233,7 +233,7 @@ public static class SubmissionFragmentComposer
             if (assessments.TryGetValue(hazardType.Id, out var alreadyMade)) return alreadyMade;
 
             var made = new NamedThing(
-                StableIdentity.Derive(submissionId, $"hazard:{Key(hazardType.Name)}"),
+                StableIdentity.Derive(submissionId, $"hazard:{hazardType.Id}"),
                 $"{siteName} {hazardType.Name}");
             assessments[hazardType.Id] = made;
             assessedProperties[made.Id] = HazardProperties();
@@ -253,7 +253,7 @@ public static class SubmissionFragmentComposer
             foreach (var term in declared.Terms)
             {
                 var held = new NamedThing(
-                    StableIdentity.Derive(submissionId, $"{kind}:{Key(term.Name)}"), $"{siteName} {term.Name}");
+                    StableIdentity.Derive(submissionId, $"{kind}:{term.Id}"), $"{siteName} {term.Name}");
                 things.Add(new FragmentThing(held.Id, held.Name, new Dictionary<string, TypedValue>()));
                 Relate(siteThing, predicates.Has, held);
                 BeArchetype(held, archetype);
@@ -457,10 +457,8 @@ public static class SubmissionFragmentComposer
             properties[name] = TypedValue.Written(typeInfo, value);
     }
 
-    // What a planner named, as against how they happened to type it — which is both what a submitted word is
-    // matched to a declared term by and what identifies the Thing it mints. Case and surrounding
-    // space are not part of what they meant, so a wizard that re-posts with either changed lands on the Thing
-    // it landed on before rather than building a second beside it.
+    // Case and surrounding space are ignored so a wizard that re-posts a typed source name written differently lands
+    // on the source Thing it made before rather than making a second.
     private static string Key(string named) => named.Trim().ToLowerInvariant();
 
     private static string Required(string? value, string field, string why) =>

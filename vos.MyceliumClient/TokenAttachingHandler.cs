@@ -8,7 +8,7 @@ internal sealed class TokenAttachingHandler(Func<Task<string>> token, Uri myceli
 {
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        if (request.Headers.Authorization is null && IsForMycelium(request) && !request.Headers.Contains(MyceliumClient.ApiKeyHeader))
+        if (request.Headers.Authorization is null && IsForMycelium(request))
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await token());
 
         return await base.SendAsync(request, cancellationToken);

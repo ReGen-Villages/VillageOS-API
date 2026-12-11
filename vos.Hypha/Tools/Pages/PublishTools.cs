@@ -29,9 +29,9 @@ public sealed class PublishTools(ModelClients clients, PageReader reader, ILogge
         + "nothing. With preview false it writes only once the person has agreed: where the chat application cannot ask the "
         + "person, show them the preview and call again with confirm_digest set to the digest. A page the seed published is not "
         + "replaced; publish under a new name. No tool removes a page. "
-        + "The check reads the model's kinds, not the values Things hold, so it cannot see a ranking that orders text, a column "
-        + "holding a very long text, or a map whose grid is too large to draw. After publishing, read the page with read_page and "
-        + "tell the person if a ranking orders text or a column is very wide. "
+        + "The check reads the model's kinds, not the values Things hold, so it cannot see a column holding a very long text, or "
+        + "a map whose grid is too large to draw. After publishing, read the page with read_page and tell the person if a column "
+        + "is very wide. "
         + "Known limit: publishing under the name of a page that was removed makes the new page with the removed page's "
         + "identifier, and a read of a past instant then no longer shows the removed page; say so before publishing under a name "
         + "the person says was used before.")]

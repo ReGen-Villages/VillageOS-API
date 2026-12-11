@@ -13,7 +13,7 @@ namespace vos.Service.Tributary.Tests;
 // assessment's level takes observations only, so nobody can type it in and only a fetch can write
 // it; the run calls the portal once per assessment, with that assessment as the call's subject.
 //
-// The expression is authored in the platform repository, as the `hazard-grading` registration in
+// The expression is authored in the platform repository, as the `HazardGrading` registration in
 // open-data-sources.template.json. The two agree by this literal and by
 // nothing else, which is why what it has to get right is spelled out here rather than left to the
 // seed.

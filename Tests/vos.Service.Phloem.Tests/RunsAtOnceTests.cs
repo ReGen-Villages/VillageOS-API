@@ -128,7 +128,7 @@ public class RunsAtOnceTests
     }
 
     private Task StoppedInTimeAsync(Guid targetId) => Settle.ForAsync(
-        _executor.StopAsync(Guid.NewGuid(), targetId, CancellationToken.None), "the stop ends the run it names");
+        _executor.StopAsync(Guid.NewGuid(), targetId, Guid.NewGuid(), CancellationToken.None), "the stop ends the run it names");
 
     private Task NoPlaceIsHeldAsync() => Settle.UntilAsync(() => _executor.PipelinesHoldingPlaces == 0, "no place is held and nothing is queued");
 
@@ -578,7 +578,7 @@ public class RunsAtOnceTests
         await TheModelIsNeverReadAgainAfterAsync(first, failure => _gateway.RecordReadFailure = failure);
         var request = Guid.NewGuid();
 
-        var stopping = _executor.StopAsync(request, second, CancellationToken.None);
+        var stopping = _executor.StopAsync(request, second, Guid.NewGuid(), CancellationToken.None);
 
         await StatusAsync(second, RunStatus.Cancelled);
         _gateway.RunError.Should().Be("withdrawn by its owner");

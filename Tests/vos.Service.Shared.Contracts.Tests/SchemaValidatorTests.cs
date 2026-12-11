@@ -14,6 +14,7 @@ public class SchemaValidatorTests
         new object[] { "mycelium-register-request",                "https://villageos/contracts/mycelium-register-request.schema.json",                "valid" },
         new object[] { "mycelium-register-request",                "https://villageos/contracts/mycelium-register-request.schema.json",                "valid-with-log-folder" },
         new object[] { "token-response",                          "https://villageos/contracts/token-response.schema.json",                         "valid" },
+        new object[] { "token-response",                          "https://villageos/contracts/token-response.schema.json",                         "valid-token-exchange" },
         new object[] { "handle-request-metabolism",              "https://villageos/contracts/handle-request-metabolism.schema.json",              "valid" },
         new object[] { "handle-request-metabolism",              "https://villageos/contracts/handle-request-metabolism.schema.json",              "valid-minimal" },
         new object[] { "apply-quantity-request",                 "https://villageos/contracts/apply-quantity-request.schema.json",                 "valid" },

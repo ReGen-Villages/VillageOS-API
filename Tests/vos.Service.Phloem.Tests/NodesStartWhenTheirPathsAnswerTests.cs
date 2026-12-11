@@ -76,7 +76,7 @@ public class NodesStartWhenTheirPathsAnswerTests
         var running = executor.RunAsync(drawing.PipelineId, default, CancellationToken.None, runId: runId);
         await Settle.UntilAsync(() => gateway.CalledSoFar() is var called && called.Contains("spring") && called.Contains("reservoir"),
             "both paths are calling");
-        var stopping = executor.StopAsync(Guid.NewGuid(), runId, CancellationToken.None);
+        var stopping = executor.StopAsync(Guid.NewGuid(), runId, Guid.NewGuid(), CancellationToken.None);
         reservoir.TrySetResult(Answer());
         await Settle.BeforeAssertingAbsenceAsync(TimeSpan.FromMilliseconds(200));
         spring.TrySetResult(Answer());
