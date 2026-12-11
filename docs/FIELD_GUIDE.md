@@ -3568,7 +3568,10 @@ model.
 | `solarPvAreaM2` | first known of `measuredArrayAreaM2`, `estimatedArrayAreaM2` | Measured before estimated |
 | `arrayAreaDivergencePercent` | `(measuredArrayAreaM2 − estimatedArrayAreaM2) ÷ estimatedArrayAreaM2 × 100` | Shows how far the design has moved from the estimate |
 | `solarResourceKwhPerM2PerYear` | The site's value, fetched by discovery | Sunlight belongs to the site, not to the study |
-| `solarGenerationMwhPerYear` | `solarPvAreaM2 × solarResourceKwhPerM2PerYear × moduleEfficiency × performanceRatio ÷ 1,000` | Two factors, not one: the panel's efficiency and what is lost between panel and meter. Kept apart, leaving the losses out is a visible omission. Efficiency alone would overstate output by about a third. Dividing by 1,000 turns kilowatt-hours into megawatt-hours |
+| `moduleEfficiency` | `panelRatedPowerWatts ÷ (panelAreaSquareMetres × 1,000)` | A panel is rated under a test light of 1,000 watts a square metre, so its rated power over that light on its area is the share of sunlight it turns into electricity |
+| `dustEventDaysPerYear` | The site's `dustMicrogramsPerCubicMetre` readings over the latest ten complete calendar years in the site's own time, averaged for each day with at least 20 readings; the days at or above `dustEventLevelMicrogramsPerCubicMetre` counted for each year; the yearly counts averaged | |
+| `solarSoilingLoss` | The smaller of `solarSoilingLossCeilingPercent` and `panelSoilingPercentPerDay × panelCleaningIntervalDays ÷ 2 +` first known of `dustEventDaysPerYear`, `estimatedDustEventDaysPerYear` `× dustEventSoilingPercent × panelCleaningIntervalDays ÷ 2 ÷ 365`, divided by 100 | Dust builds up from one cleaning to the next, so the panels carry half the interval's dust on an average day. A dust-event day's loss lasts until the next cleaning, half an interval on average |
+| `solarGenerationMwhPerYear` | `solarPvAreaM2 × solarResourceKwhPerM2PerYear × moduleEfficiency × performanceRatio × (1 − solarSoilingLoss) ÷ 1,000` | Three factors, not one: the panel's efficiency, what is lost between panel and meter, and what dust takes. Kept apart, leaving a loss out is a visible omission. Efficiency alone would overstate output by more than a third. Dividing by 1,000 turns kilowatt-hours into megawatt-hours |
 | `otherGenerationMwhPerYear` | `annualGenerationMwhPerUnit` of every generator in the building model, added up | |
 | `totalGenerationMwhPerYear` | `solarGenerationMwhPerYear +` first known of `otherGenerationMwhPerYear`, 0 | The one place a missing value counts as zero: a model with no other generators has no other generation to add |
 | `estimatedConsumptionMwhPerYear` | `statedPopulation × energyPerPersonKwhPerYear ÷ 1,000` | |
@@ -3632,7 +3635,7 @@ rather than at a level of self-sufficiency no site reaches.
 
 ### Climate
 
-Each figure is folded from the last ten years of hourly readings: those discovery fetched for the site,
+Each figure is worked out from the last ten years of hourly readings: those discovery fetched for the site,
 and those Stomata works out from them.
 
 | Figure | How it is worked out | Why |
@@ -3644,8 +3647,8 @@ and those Stomata works out from them.
 | `referenceEvaporationMillimetresPerYear` | The site's reference evaporation, totalled for each year; the yearly totals averaged | As above |
 | `aridityIndex` | `precipitationMillimetresPerYear` divided by `referenceEvaporationMillimetresPerYear` | The rain a year set against the water the air could take up, which the aridity classes read |
 
-Stomata also draws the study's outlines each time it stamps it, so they always come from the inputs
-it was stamped with: `comfortZoneInStillAirOutline`, `comfortZoneWithAirMovementOutline`,
+Stomata also draws the study's outlines each time it works out the study's climate, so they always
+come from the inputs of that run: `comfortZoneInStillAirOutline`, `comfortZoneWithAirMovementOutline`,
 `directEvaporativeCoolingOutline` and `twoStageEvaporativeCoolingOutline`. Each is a GeoJSON Polygon in the
 psychrometric chart's own units, air temperature in °C across and humidity ratio in g/kg up, its corners
 rounded to a hundredth. An evaporative outline is drawn over the temperatures and humidity ratios the site
@@ -3655,8 +3658,8 @@ brings no air in the site's recorded range into the summer zone.
 Two more outlines, `comfortZoneInSummerClothingOutline` and `comfortZoneInWinterClothingOutline`, are
 drawn against relative humidity: air temperature in °C across and relative humidity in percent up, one
 row at each 5 % where the predicted mean vote in that clothing is −0.5 and +0.5 in still air, each row cut
-off where its air holds `comfortHumidityRatioLimitGramsPerKilogram` at the site's air pressure. With the
-stamp Stomata also writes `summerComfortLowerCelsius`, `summerComfortUpperCelsius`,
+off where its air holds `comfortHumidityRatioLimitGramsPerKilogram` at the site's air pressure. In the
+same run Stomata also writes `summerComfortLowerCelsius`, `summerComfortUpperCelsius`,
 `winterComfortLowerCelsius` and `winterComfortUpperCelsius`: the temperatures where the vote in that
 clothing is −0.5 and +0.5 in still air at the study's `comfortBandRelativeHumidityPercent`. The humidity
 ratio limit does not cut these four, and a study that declares no such humidity gets no limit. For each
@@ -3678,9 +3681,9 @@ earlier instant holds the replaced sector only with `retracted=true`. With the l
 `utcOffsetSeconds` unknown, no month is written; with the vocabulary missing, a warning names what is
 missing. Either way, the rest of the run goes on.
 
-Stomata stamps `climateWorkedOutAt` with the model instant it read before it read the study's inputs,
-so a correction made during a run is later than the stamp and calls the step again. A model clock
-Stomata cannot read fails the call before anything is read or deposited, as one the orchestrator may
+Stomata writes `climateWorkedOutAt` as the model time it read before it read the study's inputs,
+so a correction made during a run is later than that time and calls the step again. A model clock
+Stomata cannot read fails the call before anything is read or written, as one the orchestrator may
 try again.
 
 Every threshold these read is an assumption on the study, so nothing that reads one holds a number of
@@ -3728,10 +3731,8 @@ one of the rules in the next section.
 
 1. **A dry winter counts the same as rain all year.** The table already does this: it puts Dwa in one
    row with Dfa, and Dwb with Dfb. The same grouping gives Cwa, Cwb and Cwc the factors of Cfa, Cfb and
-   Cfc, and Dwc and Dwd the factor of Dfc and Dfd. Two other ways were weighed for Cwb and turned down,
-   because each mixes factors from two different rows, which the table never does: charging Cwb the
-   Mediterranean row's dry-season rainfall factor (giving 0.96), or giving a nearly frost-free highland
-   the tropical savanna's growing days (giving 1.28). If a highland site deserves more credit, that is a
+   Cfc, and Dwc and Dwd the factor of Dfc and Dfd. The rule takes both factors from one row, as the
+   table always does, rather than mixing a row's growing days with another row's rainfall. If a highland site deserves more credit, that is a
    farming judgement for the table, not for this rule.
 2. **Csc joins the Mediterranean row.** That row already covers both a hot summer (Csa) and a warm
    one (Csb). What defines it is the dry summer, which Csc shares.
