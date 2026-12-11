@@ -48,9 +48,9 @@ resolves to the closest ancestor that declares it:
 ```mermaid
 flowchart TB
     Endpoint["<b>Endpoint</b> (root)<br/>reaches no kind"]
-    Esri["<b>EsriEndpoint</b> (source type)<br/>ArcGIS field names fixed as canonical-defaults"]
+    Esri["<b>EsriEndpoint</b> (source type)<br/>ArcGIS field names fixed by the source type"]
     Tile["<b>TileEndpoint</b> (source type)"]
-    Reg["<b>a registration</b><br/>supplies the required-structural blanks:<br/>url, tokenUrl, tokenRequest"]
+    Reg["<b>a registration</b><br/>fills the required blanks:<br/>url, tokenUrl, tokenRequest"]
     Auth["<b>TokenExchangeAuthentication</b> (kind)<br/>requires tokenUrl, tokenRequest, tokenPath"]
     Page["<b>OffsetPaging</b> (kind)<br/>requires offsetParameter, hasMorePath, itemsPath"]
     Bin["<b>BinaryResponse</b> (kind)<br/>requires nothing"]
@@ -78,8 +78,8 @@ The shape:
   are **every property key declared along that template's chain**, and Delta refuses a
   registration stating any other key.
 - A property's effective value is **closest-ancestor-wins**: the nearest template in the
-  chain that declares a non-blank value for the key. A blank value is *structural* — it
-  makes the key admissible without supplying an inherited default.
+  chain that declares a non-blank value for the key. A key declared blank may be stated by a registration, but
+  gives no value to inherit.
 - Tributary never walks the template graph itself. It reads the **resolved properties** for
   the endpoint Thing (Mycelium merges the `is`-chain) and resolves each property by
   the end of its name (`EffectivePropertyResolver` in `vos.Service.Shared`, which Delta uses
@@ -94,27 +94,27 @@ The shape:
   (`http.url` against `resource.url`), and the call fails with a `conflicts` list rather than
   picking one arbitrarily.
 
-## The field taxonomy
+## Who supplies each property
 
-Every endpoint property falls into one of these roles. The role says who supplies the
-value and whether it is expected to be overridden.
+Every endpoint property is one of the kinds below. The kind says who supplies the
+value and whether a registration is expected to change it.
 
-| Role | Meaning | Examples |
+| Kind | Meaning | Examples |
 |------|---------|----------|
-| **required-structural** | A structural key (declared blank on a template) that a registration MUST fill. Admissible because the template declares it; rejected if missing at use. | `url`; `tokenUrl`, `tokenRequest` (when minting a token); `assetProperty`, `assetSubject` (when keeping retrievals) |
-| **canonical-default** | A value a *child* template fixes to define a source type's identity — not normally overridden per registration. | `tokenPath`, `expiryPath`, `expiryUnit`; `offsetParameter`, `pageSizeParameter`, `hasMorePath`, `itemsPath` |
-| **sensible-default** | Has a built-in fallback (in code or a generic template default); commonly overridden per endpoint. | `enabled` (true; a Boolean on the root `Endpoint` template that a registration inherits, read on every call), `httpMethod` (GET), `requestContentType` (application/json), `timeout` (seconds, a number above zero, own or inherited: the root `Endpoint` template gives 10, and nothing in code does, so an endpoint whose model gives none, or one that is not a number, is refused with `400` naming the endpoint and nothing is fetched; one not shorter than `--passedOnRequestLimitSeconds` is warned about once, the first time it is used, naming both numbers and the property to change), `tokenParameter` (token), `unavailableAnswer` and `unavailableRetryAfter` (the words and the wait a proxy's 404 is read with — see *404 is the exception* below) |
-| **optional** | May be absent entirely; the feature is then off. | `responseTransform` (absent → the body is returned unchanged, nothing is ingested), `headers`, `queryParams`, `acceptHeader`, `token` (pre-minted), `tokenHeader` / `tokenScheme`, `pageSize`, `observedAtParameter` |
+| **Required; a registration fills it** | Declared blank on a template, so a registration may state it and must. A call that needs it and finds none is refused. | `url`; `tokenUrl`, `tokenRequest` (when asking for a token); `assetProperty`, `assetSubject` (when keeping retrievals) |
+| **Set by the source type** | A value a *child* template fixes because it makes the source type what it is; a registration does not normally change it. | `tokenPath`, `expiryPath`, `expiryUnit`; `offsetParameter`, `pageSizeParameter`, `hasMorePath`, `itemsPath` |
+| **Defaults to the standard value** | Has a fallback, in code or on a general template; an endpoint often changes it. | `enabled` (true; a Boolean on the root `Endpoint` template that a registration inherits, read on every call), `httpMethod` (GET), `requestContentType` (application/json), `timeout` (seconds, a number above zero, own or inherited: the root `Endpoint` template gives 10, and nothing in code does, so an endpoint whose model gives none, or one that is not a number, is refused with `400` naming the endpoint and nothing is fetched; one not shorter than `--passedOnRequestLimitSeconds` is warned about once, the first time it is used, naming both numbers and the property to change), `tokenParameter` (token), `unavailableAnswer` and `unavailableRetryAfter` (the words and the wait a proxy's 404 is read with — see *404 is the exception* below) |
+| **Optional** | May be absent entirely; the feature is then off. | `responseTransform` (absent → the body is returned unchanged, nothing is ingested), `headers`, `queryParams`, `acceptHeader`, `token` (one issued beforehand), `tokenHeader` / `tokenScheme`, `pageSize`, `observedAtParameter` |
 
 Which *mechanisms* apply is not in the table because it is not a property: an endpoint
 reaches `TokenExchangeAuthentication`, `OffsetPaging`, or `BinaryResponse` through its template's
-role relationships, and the kinds themselves name the required-structural keys above.
+role relationships, and the mechanisms themselves name the required keys above.
 
 The `EsriEndpoint` template is the worked example: it restates only the keys it narrows
 (`httpMethod=POST`, form-encoded `requestContentType`), reaches `TokenExchangeAuthentication` and
-`OffsetPaging`, and fixes the ArcGIS field names as canonical-defaults
+`OffsetPaging`, and fixes the ArcGIS field names, which a registration does not change
 (`tokenPath=token`, `expiryUnit=epochMillis`, `hasMorePath=exceededTransferLimit`,
-`itemsPath=features`, …). A registration then supplies only the required-structural
+`itemsPath=features`, …). A registration then supplies only the required
 blanks (`url`, `tokenUrl`, `tokenRequest`). The full template JSON is below.
 
 ## An endpoint switched off
@@ -174,8 +174,8 @@ timestamps, attributed to the wrong site. `subjectId` on the request closes that
   a name that fits only one of them — `{"properties": {…}}` with no `name` is enough.
 - **An id, not a name.** The caller already holds the Thing it asked about. A name would have to be
   resolved, a name matching two Things is refused as ambiguous and reads back as absent, and this
-  ingest creates what it cannot find — so a name would answer a duplicate by quietly minting a third.
-- **The subject is never created.** It exists already, so nothing is minted from the reading's name.
+  write creates what it cannot find — so a name matching two Things would quietly create a third.
+- **The subject is never created.** It exists already, so nothing is created from the reading's name.
   A reading may carry `related` entries, each `{ role, key, name, properties }`: each is written as a
   Thing of the kind the subject's kind relates to along the predicate that role binds, found by its
   `key`, created where missing and updated where held, and the subject is related to it along that
@@ -237,7 +237,7 @@ plain REST call (a *static* key needs no authentication kind — configure it di
 `queryParams` entry or header). Reaching **`TokenExchangeAuthentication`** selects the
 token-exchange mechanism:
 
-- a pre-minted `token` is used directly; otherwise a token is minted
+- a `token` issued beforehand is used directly; otherwise a token is asked for
   by POSTing the configured `tokenRequest` form fields to `tokenUrl`, reading the token
   out at the simple dotted `tokenPath` (and optional `expiryPath` + `expiryUnit` of
   `epochMillis`/`epochSeconds`/`seconds`). Tokens live in a per-process
@@ -293,8 +293,8 @@ A registration under `EsriEndpoint` supplies the blanks (`url`, `tokenUrl`,
 `tokenRequest` = `{username, password, referer, f, client}`, optional `pageSize`). An
 OAuth2 source reuses the same code with `tokenPath=access_token`,
 `expiryPath=expires_in`, `expiryUnit=seconds`, `tokenHeader=Authorization`,
-`tokenScheme=Bearer`. Blank values are structural keys — allowed on a registration
-but supplying no inherited default. The template's shape is checked by the platform's own tests of
+`tokenScheme=Bearer`. A key declared blank may be stated by a registration, but
+gives no value to inherit. The template's shape is checked by the platform's own tests of
 its seed templates; behavior by `EsriHandleTests`,
 `TokenExchangeCacheTests`, and `OffsetPaginatorTests` (Tributary).
 

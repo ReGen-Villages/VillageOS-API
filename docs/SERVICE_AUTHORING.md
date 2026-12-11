@@ -96,7 +96,7 @@ child's environment, not in its arguments. Xylem hands the IFC ingest tool its `
 
 | Setting | Meaning |
 |---------|---------|
-| `Token` | Pre-minted service JWT for outbound calls. It lasts 24 hours; a service that runs longer swaps it through the token exchange at `POST /oauth/token` before it expires: form fields `grant_type=urn:ietf:params:oauth:grant-type:token-exchange`, `subject_token` the token held and `subject_token_type=urn:ietf:params:oauth:token-type:access_token`, with no `Authorization` header |
+| `Token` | A service token issued beforehand, for the calls the service makes. It lasts 24 hours; a service that runs longer swaps it through the token exchange at `POST /oauth/token` before it expires: form fields `grant_type=urn:ietf:params:oauth:grant-type:token-exchange`, `subject_token` the token held and `subject_token_type=urn:ietf:params:oauth:token-type:access_token`, with no `Authorization` header |
 | `ApiKey` | For a service Mycelium does not launch, in place of `Token`: a key exchanged at `POST /oauth/token`, in the `Authorization: Basic` header, for a short-lived JWT, and exchanged again shortly before that expires. Give `Token` or `ApiKey`, not both: a C# or Go service given the two refuses to start, and the Node, Python and Rust examples use the key and leave the token unused. The route refuses a call that carries no key, so a service holding neither setting should make no call for a token and say so |
 | `VerificationKey` | Base64 of Mycelium's **public** signing key (its SubjectPublicKeyInfo encoding), for checking **inbound** requests. When present, `/handle` and `/shutdown` require a signed token; when absent, no token is checked |
 

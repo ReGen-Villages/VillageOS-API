@@ -37,7 +37,7 @@ reads them from configuration:
 
 | Setting | Meaning |
 |---------|---------|
-| `Token` | Pre-minted service JWT. A service holding an `ApiKey` in its place exchanges the key for one (see Authentication) |
+| `Token` | A service token issued beforehand. A service holding an `ApiKey` in its place exchanges the key for one (see Authentication) |
 | `VerificationKey` | Base64 of Mycelium's public signing key, for checking inbound `/handle` JWTs |
 
 A command line is readable by every process on the host and is recorded by anything that logs the

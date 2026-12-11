@@ -45,7 +45,7 @@ The templates and the kinds ship in the platform's seed templates: the shared si
 `EsriTileEndpoint`.
 The platform's seed validation checks the tree when a model is loaded, and holds every seeded
 registration to the rule Delta applies. See [`TRIBUTARY.md`](TRIBUTARY.md) for the `EsriEndpoint`
-template and the property-field taxonomy.
+template and the list of who supplies each property.
 
 **The tree is read from the model on every registration.** In one read of `POST /api/snapshots`,
 which registers nothing, Delta reads the Thing the `Endpoint` role binds and the named template beneath it, then the template's keys as
