@@ -1402,7 +1402,7 @@ beside it, and closes again once a page is chosen.
 | **Accounts**, **API keys** | The pages the platform declares for administrators: who may sign in, which models each account may enter and who is active now; and every key, with a form that issues one and the acts that revoke one (chapter 54). Listed only to an administrator, before the model's own pages |
 | **Compose** | A table built from what the model declares for a kind — its properties, its links and its states — kept as a page of the model's own |
 | **Design** | A page laid out on a grid from the palette every seeded page was drawn with, and kept as a page of the model's own (chapter 53) |
-| **Land intake** | The six-step wizard that describes a piece of land, shown where an intake service is configured |
+| **Land intake** | The step-by-step form that describes a piece of land, shown where an intake service is configured |
 | **Graph** | The model as a picture: search, clustering, the 3D view of one building, and every create, edit and delete |
 | **Model** | The whole building model in 3D, with filtering by element type and a map of where the site is |
 | **Pipelines** | The canvas where a pipeline is drawn, wired, run and watched (Part VI) |
@@ -1423,8 +1423,8 @@ server, so a model that names recipients for operator alerts hears of them.
 Above the controls a **model statement** says three things. The first is the state of the live
 stream, as a coloured mark and in words: amber *Connecting…* while a stream is being opened, green
 *Live* once it is open, red *Connection lost* after a stream fails and while the console retries. A
-stream that has sent nothing for thirty seconds counts as failed: the server sends a heartbeat every
-fifteen seconds, and the console asks for it as an event so the page can notice it stopping. The
+stream that has sent nothing for thirty seconds counts as failed: the server sends a short signal every
+fifteen seconds to say it is still there, and the console asks for it as an event so the page can notice it stopping. The
 second is how many Things and relationships the model holds — *Reading the model…* until it is
 loaded, and *On this page:* before the count where the open page holds only its own set of Things
 and not the whole model. The third is when the newest event arrived (*Nothing has moved yet* before
@@ -1439,7 +1439,7 @@ is taken in day mode; here is the Dashboard in both.
 
 **Switching and saving models.** Switch Model opens the seed library: every seed file in the
 server's seeds directory, searchable and sortable by name and size. Choosing one replaces the model
-the session is on — the server clears what it holds, loads the seed, and the console re-scopes your
+the session is on — the server clears what it holds, loads the seed, and the console moves your
 session to the new model; the graph resets and draws it. To move to a model that is already loaded,
 sign out and choose it after signing in again. At the bottom of the same picker, type a name and
 click **Save** to write the current model to the library; it appears in the list at once.
@@ -1451,10 +1451,10 @@ on: it has kinds several levels deep, energy, water, biodiversity and transport 
 building geometry for the 3D views.
 
 ### 47. The graph page
-The Graph page draws every Thing as a node and every relationship as a line with an arrowhead, laid out by a force
-simulation: Things with many relationships drift to the centre and leaf Things to the edge.
+The Graph page draws every Thing as a node and every relationship as a line with an arrowhead, laid out by a
+simulation that pulls related Things together and pushes the rest apart: Things with many relationships drift to the centre, and Things with only one drift to the edge.
 
-![The Graph page on the village seed: the force-directed layout, the search bar top left, the predicate and type filters on the right and the toolbar bottom left](assets/trellis-graph.png)
+![The Graph page on the village seed: the drawn graph, the search bar top left, the predicate and type filters on the right and the toolbar bottom left](assets/trellis-graph.png)
 
 On a screen narrower than a tablet's the two filter panels start closed, so the graph keeps the width.
 
@@ -1484,8 +1484,8 @@ On a screen narrower than a tablet's the two filter panels start closed, so the 
 | **Fit** | Frame the drawing. On a large graph the outermost half percent of nodes at each edge is left out of the fit, so a few nodes the simulation briefly throws far out do not shrink the whole drawing; a small graph is framed to every node |
 | **Re-layout** | Nudge every node so the simulation settles into a new arrangement |
 | **Spread** | Push nodes apart while keeping their clusters; click again to return |
-| **Pause** and **Play** | Freeze the simulation to read the graph as it stands; resume it |
-| **Semantic zoom** | Open the logical Things near the pointer as you zoom in; close them all as you zoom out |
+| **Freeze layout** and **Resume layout** | Stop the simulation to read the graph as it stands; start it again |
+| **Enable semantic zoom** | Open the logical Things near the pointer as you zoom in; close them all as you zoom out |
 | **Layers** | The predicate menu, the same as a right-click on the background |
 
 A top-right control imports a fragment file into the model. When clustering is active, the active
@@ -1504,7 +1504,7 @@ with geometry.
 | **Ranges** | The states the Thing currently holds as coloured badges; its own ranges with their criteria and whether each holds; the ranges it inherits, grouped by the kind that supplies them, each name a link to that kind; the ranges on every relationship it sits on; and, per binding, how far a value sits from its bounds. **Add Range** creates one from a name and a criterion; each own range has a delete control; an inherited range is removed from the kind that declares it. The tab holds a still picture of the world while you read it, so a stream of state changes does not shuffle the panel under you; the refresh control takes a fresh one |
 | **Properties** | The Thing's own values, each formatted to its type — a date as a date, an identifier shortened, geometry as a summary, decimals to the precision the model's display settings ask for, a ticket naming a stored image as the image itself (the ticket text, with the reason, where the image cannot be shown). Under them, what the Thing inherits, grouped by source, each group a link to that kind. The pencil turns on editing: each value becomes a field that follows its type (a checkbox, a date picker, a number field, a text box), saved on Enter or on clicking away, cancelled with Escape; a value the type cannot hold is refused before it is sent, naming the property. A value the model takes only from readings keeps no field and says so, because the platform refuses one written by hand. A row at the bottom adds a property with a name, a type and a value. Editing an inherited value creates an override on this Thing. Geometry is not edited here |
 | **Relationships** | What points at the Thing and what it points to, each name a link. A chevron opens a relationship's own values for editing; an icon opens the relationship's own panel. In editing mode a row at the bottom of each list adds a relationship from a predicate and a Thing, and a **retype** row repoints the Thing's `is` to another kind in one step, offering declared kinds only |
-| **3D** | An auto-rotating view of the element. Drag to orbit, scroll to zoom. A container with no geometry of its own — a building, a storey — shows what it contains, coloured by element class |
+| **3D** | A slowly turning view of the element. Drag to orbit, scroll to zoom. A container with no geometry of its own — a building, a storey — shows what it contains, coloured by element class |
 
 ![The Properties tab in edit mode: each own value in a field with a delete control, an add-property row beneath, the inherited groups below](assets/trellis-graph-properties-edit.png)
 
