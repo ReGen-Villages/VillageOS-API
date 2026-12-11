@@ -112,7 +112,7 @@ stateDiagram-v2
 
 If a relationship is registered again (such as on seed reload), the previous simulation is cancelled and replaced.
 
-### Live hot-reload
+### Changes while a simulation runs
 
 The handler receives `RelationshipPropertyChanged` events over its Mycelium subscription. When a tracked property changes:
 
@@ -122,9 +122,9 @@ The handler receives `RelationshipPropertyChanged` events over its Mycelium subs
 | `frequencySeconds` | Changes the tick interval; a change under one second is refused and logged, and the interval is kept |
 | `unit` | Updates the unit label |
 | `propertyPath` | Changes which property on the target is modified |
-| `startDelaySeconds` | Changes the initial delay (restarts the loop) |
+| `startDelaySeconds` | Changes the initial delay |
 
-The `Metabolism.UpdateProperty` method uses a lock to prevent race conditions when multiple properties change in rapid succession (such as a user updating both `quantity` and `frequencySeconds` in the console). Each change cancels the current loop and starts a fresh one with the updated settings.
+The `Metabolism.UpdateProperty` method takes a lock, so that properties changed in quick succession do not overwrite each other's change (such as a user updating both `quantity` and `frequencySeconds` in the console). Each change cancels the current loop and starts a fresh one with the updated settings.
 
 ## Code Structure
 
@@ -150,13 +150,13 @@ vos.Service.Metabolism/
 
 ### Key classes
 
-**`Metabolism`** — The simulation engine. Holds a `ConcurrentDictionary<string, SimulationEntry>` keyed by relationship ID. Each entry has its own async loop running in a `Task`. Handles registration, cancellation, property hot-reload, and graceful shutdown.
+**`Metabolism`** — The simulation engine. Holds a `ConcurrentDictionary<string, SimulationEntry>` keyed by relationship ID. Each entry has its own async loop running in a `Task`. Handles registration, cancellation, property changes while running, and an orderly shutdown.
 
 **`MyceliumClient`** — HTTP communication with Mycelium: the service token from the `Token` startup setting, or the one exchanged for an `ApiKey`, and the quantity increment and decrement calls.
 
 **`MetabolismSubscriptionService`** — Hosted service owning the subscription: streams `RelationshipPropertyChanged` events into the engine and keeps the subscription's membership in step with registered simulations: on Register it adds the relationship's subject with an outgoing relationship rule; on Cancel it removes the relationship, and the subject when no running simulation shares it.
 
-**`HandleRequestProcessor`** — Pure extraction logic. Takes a `HandleRequest`, extracts a `SimulationConfig` with sensible defaults, and registers it with Metabolism. The `ExtractConfig` method is `internal static` and side-effect-free, making it testable.
+**`HandleRequestProcessor`** — Pure extraction logic. Takes a `HandleRequest`, extracts a `SimulationConfig` with the defaults listed under Relationship Properties, and registers it with Metabolism. The `ExtractConfig` method is `internal static` and side-effect-free, making it testable.
 
 **`SimulationEntry`** — Runtime state for one simulation: the config, a `CancellationTokenSource`, tick count, last tick time, status string, and last error message.
 
