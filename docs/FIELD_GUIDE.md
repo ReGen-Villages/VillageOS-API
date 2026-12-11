@@ -2715,7 +2715,7 @@ The model store holds each Thing's **own** properties and its **stored overrides
 list read returns — and not the inherited defaults a Thing never overrode; those are resolved on the
 server.
 
-- **Live pages** read a synchronous client-side merge of own values and overrides, memoised per
+- **Live pages** read own values and overrides merged in the browser, with the result kept per
   Thing, because it stays live with the stream and costs no request per Thing.
 - **The detail panel and the property search** need the complete resolved view, inherited defaults
   included, and read it from the server: one Thing's resolved properties, or every Thing's in one
@@ -2734,7 +2734,7 @@ both, rather than take whichever arrived first; the platform refuses the bare re
 
 Every write names a type from the platform's own set, checked when the code compiles; a type a
 property *reports* arrives over the network and is narrowed against that set before a write, and a
-property outside it is refused naming the type rather than sent for an opaque rejection. An edit
+property outside it is refused naming the type rather than sent to be refused without saying why. An edit
 sends the type the platform reports for the property; nothing infers a type from the typed text.
 A `vos.Grid` is read as Tendril's `GridValue`, which mirrors it: the origin, the steps, the cell
 size, the rows and columns, and the values row by row from the south-west point, west to east, with
@@ -2792,9 +2792,9 @@ read-only rule is the one the dashboard uses: an editor or an administrator may 
 Two streams. The **object stream** carries changes to one subscription's membership, resumable
 from the last sequence applied; the **events stream** carries operational events with no resume.
 A browser cannot set a header on a stream, so both carry a short-lived **stream pass** in the
-address, minted for every open and reconnect — viewer role, minutes of life, refused on every route
+address, issued for every open and every reconnect — viewer role, minutes of life, refused on every route
 that is not a stream — because an address is recorded in logs and history where a header is not.
-Each stream sends a heartbeat every fifteen seconds whatever else it sends. It is a comment line
+Each stream sends a line saying it is still open every fifteen seconds, whatever else it sends. It is a comment line
 unless the reader adds `heartbeatAsEvent=true` to the address, and then an event named `Heartbeat`;
 a browser hands a page an event and never a comment, so the console asks for the event and counts a
 stream silent for thirty seconds as failed. Every stream ends when the server begins to stop.
@@ -2842,21 +2842,22 @@ busy simulation costs no request per creation. A property change updates one val
 writing a property never reloads the model — and a retraction is its own event, so a deleted
 property does not linger as an empty row. The retraction removes the name wherever the Thing held
 it, among its own values or in its override store, so a value written on a name the kind declares
-stops showing and the kind's value applies. Derived states ride beside the model in their own map,
-because a state moves far more often than the model's shape does. A flush costs the size of the
-batch, not the size of the model: the store keeps identifier-keyed maps outside its state and
+stops showing and the kind's value applies. Derived states are kept beside the model in their own map,
+because a state moves far more often than the model's shape does. Applying a batch of changes costs
+the size of the batch, not the size of the model: the store keeps identifier-keyed maps outside its state and
 rebuilds only the arrays the pages read. Every open — the first, a reconnect, a page changing what
 it covers — starts a load: a narrowed page is filled from its snapshot; a whole-model page re-reads
 the model, which is the one path that honours the load narrowing the display settings declare. The
-stream resumes from the last sequence applied, so a drop replays exactly what was missed; the
-position is reset on a model switch and on a change of declaration. Reconnection backs off in
-steps up to thirty seconds. A page waits a moment before opening a subscription only when no page
+stream resumes from the last sequence applied, so after a drop the server sends again exactly what was
+missed; the position is reset on a model switch and on a change of declaration. After each failed
+reconnect the console waits longer before the next, up to thirty seconds. A page waits a moment before opening a subscription only when no page
 holds a declaration — the hand-over between one page leaving and the next loading — so a subscription
 is never opened for a reader that never arrives. Any subscription nothing will read is handed back
 to the server, because nothing expires one.
 
-The Dashboard page refetches its service registry once per two-second window when a service event
-arrives, the first event claiming the window and the rest absorbed, so it keeps reading while a
+When a service event arrives, the Dashboard page reads its service registry again, at most once
+in any two seconds: the first event starts the two seconds, and the read at their end covers the
+rest. So it keeps reading while a
 simulation keeps completing requests. It also rereads the registry every fifteen seconds with no event
 at all; that read is what turns the **Mycelium** light red when the server stops answering, and green
 again when it answers.
