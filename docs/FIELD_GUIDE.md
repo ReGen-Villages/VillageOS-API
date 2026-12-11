@@ -3204,8 +3204,8 @@ stream, so each handled relationship is read back in the same request round as t
 **Why a service decided about a Thing.** For a Thing a service decided about, the card opens a second
 block: the kind of decision, the instant, what was chosen and the rule it was decided under. Both halves
 come from one renderer — a consideration held through the support predicate reads *for* the choice, one
-held through the refusal predicate reads *against* it, naming the candidates it turned away and the true
-count kept for the ones past the naming bound. Every property a constraint names is read at the
+held through the refusal predicate reads *against* it, naming the candidates it turned away and, where it
+turned away more than it names, how many in total. Every property a constraint names is read at the
 decision's own instant, through the things route's timestamp, never live: a value the platform cannot
 answer for that instant reads as *not recorded*, and a Thing retracted since the decision still answers,
 because that route resolves before the active filter. Where more than one decision was taken about a
@@ -3216,7 +3216,7 @@ found through the role that binds it.
 **A figure opens to show what it is made of.** A dotted rule under a kpi appears only where the
 binding's shape says the model derived the figure, and opens to the same narrowed question asked for
 its rows: the Things a count counted, the members an aggregate reduced with each one's contribution,
-both sides of a ratio, the buckets a window folded. Nothing is resolved until a reader opens it.
+both sides of a ratio, the periods a window covered. Nothing is resolved until a reader opens it.
 
 ### 93. The widgets that write, and translation
 Two widgets write, both to the route the description names under the console's session — a service
@@ -3226,9 +3226,9 @@ Thing the act is about (a reason, a verdict, a disposition), sent as `reason`, o
 sent as `view`; a row may ask for a value first, typed (a `secret` is typed masked, for a password) or chosen by
 name from a roster, and a row marked `repeatable` can be pressed again, with the answer to the last
 press shown beside it — and **`form`** records something nothing on the page lists yet, with typed
-or chosen fields and an optional preview act. What is sent is stated purely: a number as a number, a multiple choice as the
+or chosen fields and an optional preview act. What is sent is plain data: a number as a number, a multiple choice as the
 names chosen, an optional field left empty not at all, no field naming an actor. A refusal is
-shown in the endpoint's own words. A press the route accepted starts a new generation of platform reads,
+shown in the endpoint's own words. A press the route accepted makes the page ask the platform again,
 so a table on the same page shows what the press changed — a write the platform records outside the
 model, an account, announces nothing on the stream. The platform's own administration route,
 `POST /api/auth/administration`, takes these bodies for its Accounts and API keys pages; no shipped
@@ -3246,7 +3246,7 @@ An `action` widget can say more than its listed choices:
   and says when a roster could not be read.
 - **`writes.stamps`** sets a time on the row after a press, and **`decided`** puts the decided rows
   behind a **Show decided** switch.
-- **`writes.carries`** declares `{ property, reads }` values the minted Thing carries, read off the
+- **`writes.carries`** declares `{ property, reads }` values the created Thing carries, read off the
   row. It is a declaration only: the endpoint decides what is written.
 - **`visibleRows`** caps the list at that many rows and scrolls the rest inside the card; every row
   stays in the page, unlike a table's.
@@ -3309,14 +3309,14 @@ coverage to its source; `variable`, from a source to each variable it provides; 
 source to its licence. It also names the property read at each stop: `resolvedAt` on a coverage,
 `name` on a source (the source's wording, translated), `propertyName` on a variable and `credit` on a
 licence. The console's page selector and the intake service's findings reading both follow the four
-steps, one hop each, after the page's own walks. On such a page a waiting tile names each source that
+steps, one step each, after the page's own walks. On such a page a waiting tile names each source that
 provides a property its chart asks the history of and whose coverage has not resolved, by its words in
 the page language, or by its name where it has none; and an opened section draws one line under its
 widgets listing the credit line of the licence of each resolved source its charts read, each credit
-line once. A page without the part draws no such line, and its waiting tiles read as before.
+line once. A page without the part draws no such line, and its waiting tiles say only that they are waiting.
 A `format` may be `latitude` or `longitude`, which read signed degrees as "25.13° N" and "55.34° E",
 or `utcOffset`, which reads a number of seconds as "UTC+5:30", rounded to the minute, so an offset
-within half a minute of nought reads "UTC+0". A format may show the value it is given in another unit,
+within half a minute of zero reads "UTC+0". A format may show the value it is given in another unit,
 with that unit's label beside it; a figure worked out from several values, a judged threshold or an
 aggregate comes from the model, never from the page. The signed-in pages draw no tiles, so a description naming a theme renders
 there as a list of sections. The themes reach the public pages through the intake service's form
@@ -3325,7 +3325,7 @@ route, found through the role.
 **What a page is sent.** A page opens the subscription its description implies (chapter
 87), so a binding reaches its subject either by naming it or by walking to it; a
 Thing the description never mentions is not sent, and a binding over it resolves to nothing. A walk
-of two steps is asked for as one path, because the second step applied to the scope entity would
+of two steps is asked for as one path, because the second step applied to the scope Thing would
 reach nothing.
 
 ### 95. The map and its basemap sources
@@ -3337,10 +3337,10 @@ role binding and the property names are the whole contract, and the archetype ma
 
 | Property | Required | Meaning |
 | --- | --- | --- |
-| `styleUrl` or `tileUrl` | one of the two | A vector style document the map loads whole, or a raster tile pyramid's address carrying `{z}`, `{x}` and `{y}` |
+| `styleUrl` or `tileUrl` | one of the two | A map style file the map loads whole, or the address of picture tiles carrying `{z}`, `{x}` and `{y}` |
 | `attribution` | yes | The credit the source's licence requires |
-| `maximumZoom` | no | The deepest zoom a raster pyramid has tiles for |
-| `terrainTileUrl`, `terrainEncoding` | together | An elevation tile pyramid, and how it packs a height into a pixel (`terrarium` or `mapbox`); the encoding is stated, never guessed |
+| `maximumZoom` | no | The deepest zoom the picture tiles exist for |
+| `terrainTileUrl`, `terrainEncoding` | together | The address of height tiles, and how each packs a height into a pixel (`terrarium` or `mapbox`); the encoding is stated, never guessed |
 | `terrainExaggeration` | no | How far to raise what the tiles describe |
 | `buildingSourceLayer` | no | The layer inside the source's own tiles holding building footprints |
 | `order` | no | Where the source stands in the layer switch |
@@ -3352,11 +3352,11 @@ properties draws land in three dimensions — the ground raised, the basemap's b
 of it, a tilt control offered, the camera lifted far enough to see the horizon — and one declaring
 none draws flat. The globe and the sky need no declaration. A source is dropped rather than drawn
 when it carries no attribution, no address, or both a style and a tile address. Discovery reads
-effective properties, because a normalised seed keeps a source's address one level down as an
-override. The platform repository ships a basemap template declaring a keyless street-map source and a
+effective properties, because a loaded seed keeps a source's address as an override of what the
+archetype declares, not as the source's own value. The platform repository ships a basemap template declaring a keyless street-map source and a
 **Satellite** source, offered first, whose tiles come from the `eox-satellite-tiles` registration
 through the platform's own tile route rather than the provider's address. The map shows each
-source's credit in full at every width and never folds it, because a source's terms can require it
+source's credit in full at every width and never shortens it, because a source's terms can require it
 whenever its imagery is shown. A relative `tileUrl` — a path such as
 `/basemaps/eox-satellite-tiles/{z}/{x}/{y}` — is asked of
 the server that served the page: the intake service for the public pages, the server itself for the
@@ -3367,11 +3367,11 @@ the sky — goes on once the map has settled, and once only, because each repain
 draws a border's handles and reports each edit: a corner placed, the border closed on its first
 corner, a corner moved, a corner dragged out of a side. A dragged handle goes back where it was, and
 the page decides whether the edit stands, so the study's Location page refuses a border that crosses
-itself while the intake wizard takes every corner where it is put. The page gives the border's
+itself while the intake pages take every corner where it is put. The page gives the border's
 colours; the console keeps its green. A label the page gives, such as the study's "parcel · area",
-sits at the middle of a border that encloses land. The map library is chunked on its own and loaded when a map
-mounts, and its tile worker is named in the source so the bundler emits it; unnamed, no tile is ever
-parsed and nothing says so.
+sits at the middle of a border that encloses land. The map library is a separate download, loaded when a map
+first appears, and the background script that reads its tiles is named in the source so the build
+includes it; without the name, no tile is ever read and nothing says so.
 
 ### 96. Verifying a change
 `npm run dev` serves the console, passing `/api` and `/basemaps` through to the server and `/feedback`
