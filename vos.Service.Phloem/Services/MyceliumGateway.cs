@@ -534,7 +534,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
                 || !Guid.TryParse(nodeRun.PropertyString(ModelNames.NodeId), out var nodeId)
                 || graph.RelationshipsInto(nodeRun, ModelNames.Has).FirstOrDefault() is not { } held)
                 continue;
-            waits.Add(new HeldWait(held.SubjectId, nodeId, WatchOf(graph, nodeRun), AnswerOf(graph, nodeRun)));
+            waits.Add(new HeldWait(held.SubjectId, nodeId, WatchOf(graph, nodeRun), AnswerOf(graph, nodeRun), CallFailedWithOf(graph, nodeRun)));
         }
         return waits;
     }
@@ -550,6 +550,12 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         graph.RelationshipsIntoAlong(nodeRun, PipelineRoles.CallRecord).FirstOrDefault() is not { } record ? WaitAnswer.None
         : record.Properties.TryGetValue(CallStateProperty, out var state) && state.ValueKind == JsonValueKind.String && state.GetString() == CallCompleted ? WaitAnswer.Done
         : WaitAnswer.Underway;
+
+    private static string? CallFailedWithOf(PipelineGraph graph, GraphThing nodeRun) =>
+        graph.RelationshipsIntoAlong(nodeRun, PipelineRoles.CallRecord).FirstOrDefault() is { } record
+        && record.Properties.TryGetValue(ModelNames.CallFailedWith, out var error) && error.ValueKind == JsonValueKind.String
+            ? error.GetString()
+            : null;
 
     private const string CallStateProperty = "__CallState";
     private const string CallCompleted = "Completed";
