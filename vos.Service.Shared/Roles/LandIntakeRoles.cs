@@ -31,6 +31,9 @@ public static class LandIntakeRoles
     public static readonly Role Theme = new("theme", new("d81072a6-1f26-5d4c-a8ce-59957f25ca29"));
     public static readonly Role SubmitterProDataPage = new("submitterProDataPage", new("f7976253-aff8-5f8e-b5cf-dd822312c2ee"));
     public static readonly Role SubmitterLiteDataPage = new("submitterLiteDataPage", new("5bf9dc23-f819-5480-9cc4-b57cec64540c"));
+    public static readonly Role SubmitterLocationPage = new("submitterLocationPage", new("953d7334-e109-5e42-ac34-6b6addfbe680"));
+    public static readonly Role SubmitterProStudyEdition = new("submitterProStudyEdition", new("7ff5fcf3-767f-5c26-b932-dcf24c1e3f3a"));
+    public static readonly Role SubmitterLiteStudyEdition = new("submitterLiteStudyEdition", new("085e15cf-ddcb-594b-a289-b530147a6a96"));
     public static readonly Role RootPlace = new("rootPlace", new("18d228a8-2bed-5b05-8026-2526cf939dfd"));
     public static readonly Role PlaceNesting = new("placeNesting", new("c3c9edde-b271-5a52-8f23-cc6bae9ea1d1"));
     public static readonly Role PlaceArchetype = new("placeArchetype", new("8360ea47-ae00-5727-bc79-27a518276327"));
@@ -99,7 +102,7 @@ public static class LandIntakeRoles
         SiteStudy, Site, AllocationCategory, CategorizedAs, WaterDemandComponent, PropertyName, ProposedSite,
         PersonalDetail, SharedDocument, Shares, BoundarySource, .. BoundarySourceRoles, ObtainedBy, HazardType, Assesses, HazardLevel,
         ReportedLevel, SubmissionDisposition, ResolvedAs, Theme, SubmitterProDataPage, SubmitterLiteDataPage, RootPlace,
-        PlaceNesting,
+        PlaceNesting, SubmitterLocationPage, SubmitterProStudyEdition, SubmitterLiteStudyEdition,
         PlaceArchetype, ProvidedVariable, AreaNameLookup, LocalAreaNameLookup, HazardDivisionLookup, ParcelLookup,
         PlaceSearch, SourceCoverage, AwaitingDiscovery, DiscoveredVocabulary, StudiedSite, ServiceOrder, Parcel,
         Project, ProgrammeAllocation, HazardAssessment, SubmittedSource, Submission, Observed, BasemapSource,
