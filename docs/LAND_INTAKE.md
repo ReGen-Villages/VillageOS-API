@@ -1165,8 +1165,7 @@ them in the background every ten seconds, so a changed budget applies within tha
 and the rate limiter never waits on the model. Until the model gives budgets it can be held to, both are 20
 requests in 600 seconds. The same applies to a budget the model gives with no request count, with a window
 under 60 seconds, or, for the verified budget, with fewer requests than the unverified one; each such budget is
-logged once. VillageOS Task 8694 will declare the budgets' lowest, highest and step, which replaces those
-checks. A model that cannot be read leaves the last budgets read in place.
+logged once. A model that cannot be read leaves the last budgets read in place.
 
 Every refusal the service answers carries a `code`, such as `serviceUnavailable` or `fieldTooLong`, and
 the `values` its wording needs, so a page words it in the reader's language; a `503` carries the code
