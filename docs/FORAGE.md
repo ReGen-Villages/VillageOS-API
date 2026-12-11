@@ -245,9 +245,11 @@ runs.
 
 **Then from the source itself.** Beneath everything the subject supplies, the source's own values fill
 placeholders by name, so a registration declaring `granularity` addresses `{granularity}`; a source
-declaring `historyYears` is given `{startDate}` and `{endDate}`, a window of that many years ending
-today — in the wall clock's date, because an archive holds the years that actually happened whatever
-time the model is anchored to; and a source reaching Things along the predicate the
+declaring `historyYears` is given `{startDate}` and `{endDate}`, the latest that many complete
+calendar years, 1 January to 31 December, judged by the site's own date where it states
+`utcOffsetSeconds` and twelve hours behind UTC otherwise, where a year ends last. The year is read from
+the wall clock, because an archive holds the years that actually happened whatever time the model is
+anchored to; and a source reaching Things along the predicate the
 `providedVariable` role binds is given `{variables}`, each Thing's `providerName` joined with commas
 in the Things' name order, so two runs address one call the same way. A name the subject and the
 source both carry takes the subject's. That is how a climate history source's reach, granularity and
