@@ -107,8 +107,8 @@ curl -H "Authorization: Bearer $TOKEN" https://localhost:7243/api/mycelium/servi
 ```
 
 **Multi-model Mycelium instances:** if more than one model is loaded, add
-`"modelId":"<guid>"` to the login JSON body, or use `?modelId=<guid>` on
-`/api/auth/token`.
+`"modelId":"<guid>"` to the login JSON body, or the form field `model=<guid>` on
+`POST /oauth/token`.
 
 ## 3. Project shape
 
@@ -144,8 +144,8 @@ every service needs. There is one implementation; no service writes its own.
   tokens, for a service Mycelium does not launch — §12) and
   `VerificationKey` (base64 of Mycelium's public signing key, for checking
   **inbound** Mycelium requests). A service holds `Token` or `ApiKey`, never both, and refuses to
-  start given the two. A launch `Token` lasts 24 hours; one that is a service token is swapped at
-  `POST /api/auth/service-token` once two hours or less are left (`AddLaunchToken`, checked every 15
+  start given the two. A launch `Token` lasts 24 hours; one that is a service token is swapped through
+  the token exchange at `POST /oauth/token` once two hours or less are left (`AddLaunchToken`, checked every 15
   minutes), and one that is not, such as a token minted for a key, is not renewed and the service logs
   one line saying so
 
@@ -563,7 +563,7 @@ What makes it work:
 - **Each project is followed separately.** Mycelium binds a subscription to one model when it creates it, and
   a change event names no model — so one subscription cannot carry every project a shared daemon serves. The
   service holds one per model instead. It learns which model a subject belongs to from the bearer on the
-  `/handle` call that watched it, trades that bearer at `POST /api/auth/service-token` for one that outlasts
+  `/handle` call that watched it, trades that bearer through the token exchange at `POST /oauth/token` for one that outlasts
   the subscription, and replaces it before it expires. Every recompute then runs under its own model's token,
   so a handler writes its results back into the project the subject lives in without knowing there is more
   than one. A project whose token cannot be extended does not take the others down with it.
@@ -669,7 +669,7 @@ embedded as resources in the shared assembly. The validator runtime lives in
 | Schema | Producer → Consumer | Source of truth in code |
 |---|---|---|
 | `mycelium-register-request` | a registering microservice → Mycelium `POST /api/mycelium/register` | `MyceliumClientBase.RegisterAsync`, which sends the optional `logFilePrefix` when the host writes a log file, and `logDirectory` when the service was given a log folder |
-| `token-response` | Mycelium `POST /api/auth/token` → a microservice | No client checks a reply against it now: the key exchange (`ApiKeyTokenSource`) reads the same reply without the schema check |
+| `token-response` | Mycelium `POST /oauth/token` → a microservice: `access_token`, `token_type`, `expires_in`, and `issued_token_type` for a token exchange | No client checks a reply against it now: the key exchange (`ApiKeyTokenSource`) reads the same reply without the schema check |
 | `handle-request-metabolism` | Mycelium → Metabolism `POST /handle` | `vos.Service.Metabolism.Models.HandleRequest` |
 | `apply-quantity-request` | Metabolism → Mycelium `POST /api/things/{id}/properties/{path}/{decrements\|increments}` | `vos.Service.Metabolism.Services.MyceliumClient.ApplyQuantityAsync` |
 | `relationship-property-increment-request` | Metabolism → Mycelium `POST /api/relationships/{id}/properties/{path}/increments` | `vos.Service.Metabolism.Services.MyceliumClient.IncrementRelationshipPropertyAsync` |
@@ -983,7 +983,7 @@ streams, seed-loading, and JWT minting. Quick map for what calls what:
 | Area | Endpoint (on Mycelium) | Method |
 |---|---|---|
 | Login | `/api/auth/login` | POST |
-| API-key exchange | `/api/auth/token` | POST (`X-API-Key` header) |
+| API-key exchange, and a service token's swap | `/oauth/token` | POST (form body; a key in the `Authorization: Basic` header) |
 | Session restore | `/api/auth/restore-session` | GET (HttpOnly cookie) |
 | Stream token (for `?access_token=` on an SSE address) | `/api/auth/stream-token` | POST |
 | Things | `/api/things` | GET, POST, DELETE |
@@ -1007,7 +1007,8 @@ launches the daemon, and the service swaps it before it expires, §4). A service
 Mycelium does not launch — the public intake service most of all — holds an
 **API key** instead, supplied through the `ApiKey` setting (configuration or
 environment, never the command line). `ServiceCredential` exchanges it at
-`POST /api/auth/token` with the `X-API-Key` header, holds the minted token, and
+`POST /oauth/token` with `grant_type=client_credentials` and the key in the `Authorization: Basic`
+header (its first 17 characters as the client identifier, the whole key as the secret), holds the minted token, and
 exchanges again shortly before it expires — never per call. A service holds one
 of the two: given both `ApiKey` and `Token`, it refuses to start. A failed
 exchange answers nothing rather than falling back to a broader credential.
@@ -1035,7 +1036,8 @@ A service key names its service's Thing in `serviceId` and that Thing's model in
 service key that names no service. The key's token carries that service's grants.
 The response includes a `rawKey` field (such as `vos_sk_...`) — store it securely,
 it is only shown once. Give it to a service through the `ApiKey` setting, or
-exchange it yourself via `POST /api/auth/token` (`X-API-Key: <rawKey>`) and
+exchange it yourself at `POST /oauth/token` (`grant_type=client_credentials`, the key in the
+`Authorization: Basic` header) and
 hand the short-lived token over through the `Token` setting. A key name stands
 for one key in use: a name a key in use already has is refused with `409`, so a
 second run of the example needs the first key revoked (`DELETE /api/auth/keys/{id}`,

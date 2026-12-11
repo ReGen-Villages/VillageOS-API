@@ -97,8 +97,8 @@ child's environment, not in its arguments. Xylem hands the IFC ingest tool its `
 
 | Setting | Meaning |
 |---------|---------|
-| `Token` | Pre-minted service JWT for outbound calls. It lasts 24 hours; a service that runs longer swaps it at `POST /api/auth/service-token` before it expires |
-| `ApiKey` | For a service Mycelium does not launch, in place of `Token`: a key exchanged at `POST /api/auth/token`, in the `X-API-Key` header, for a short-lived JWT, and exchanged again shortly before that expires. Give `Token` or `ApiKey`, not both: a C# or Go service given the two refuses to start, and the Node, Python and Rust examples use the key and leave the token unused. The route refuses a call that carries no key, so a service holding neither setting should make no call for a token and say so |
+| `Token` | Pre-minted service JWT for outbound calls. It lasts 24 hours; a service that runs longer swaps it through the token exchange at `POST /oauth/token` before it expires: form fields `grant_type=urn:ietf:params:oauth:grant-type:token-exchange`, `subject_token` the token held and `subject_token_type=urn:ietf:params:oauth:token-type:access_token`, with no `Authorization` header |
+| `ApiKey` | For a service Mycelium does not launch, in place of `Token`: a key exchanged at `POST /oauth/token`, in the `Authorization: Basic` header, for a short-lived JWT, and exchanged again shortly before that expires. Give `Token` or `ApiKey`, not both: a C# or Go service given the two refuses to start, and the Node, Python and Rust examples use the key and leave the token unused. The route refuses a call that carries no key, so a service holding neither setting should make no call for a token and say so |
 | `VerificationKey` | Base64 of Mycelium's **public** signing key (its SubjectPublicKeyInfo encoding), for checking **inbound** requests. When present, `/handle` and `/shutdown` require auth; when absent, auth is disabled |
 
 `VerificationKey` checks a signature and cannot produce one. Mycelium keeps the private half and
@@ -108,7 +108,7 @@ never releases it, so no handler — yours included — can mint a token Myceliu
 
 On startup, obtain a bearer token then register.
 
-1. **Token** — use the `Token` setting. A service holding an `ApiKey` in its place sends `POST {myceliumUrl}/api/auth/token` with the header `X-API-Key: <key>` and no body → `{ "token": "<jwt>" }`.
+1. **Token** — use the `Token` setting. A service holding an `ApiKey` in its place sends `POST {myceliumUrl}/oauth/token` with the form body `grant_type=client_credentials` and the header `Authorization: Basic <base64 of "<the key's first 17 characters>:<key>">` → `{ "access_token": "<jwt>", "token_type": "Bearer", "expires_in": <seconds> }`.
 2. **Register** — `POST {myceliumUrl}/api/mycelium/register` with `Authorization: Bearer <token>` and body:
 
 ```json
@@ -282,7 +282,7 @@ Mycelium signs each `/handle` call with a short-lived (5-minute) service JWT car
 
 **Calling back into Mycelium.** If your handler writes back during `/handle` (Facts, Observations, relationships), authenticate those calls with the **inbound** request token, not the startup JWT from `Token` — otherwise a daemon shared by several models writes to whichever model launched it. Handlers built on `MyceliumClientBase` need only one line for this: add `app.UseMyceliumModelToken()` after `UseAuthorization()`, and `GetTokenAsync()` prefers the bearer of the work in hand.
 
-**Work that outlives the request.** A request bearer expires in 5 minutes, so anything you keep open past the call — a change subscription, most obviously — cannot use it. Exchange it at `POST /api/auth/service-token` for one naming the same model with a full lifetime, and replace that before it expires; a subscription can sit quiet for longer than a token lives, and once it has lapsed there is no valid token left to ask with. `AddInputChangeRecompute` does all of this for you, including running each recompute under its own model's token so your handler writes back where the subject actually lives. Work a `/handle` call starts and that runs on after the answer — a simulation loop, a discovery run — takes `HeldModelToken.SwapFromTheCallAsync` while the call is still being answered and acts through its `ActAsync`; when Mycelium will not swap the token, answer `503` and start nothing, since the work would be refused partway through. Inside `ActAsync`, `HeldModelToken.Current` is the token the work in hand acts under, so work left to begin later, such as a queued run, can keep it.
+**Work that outlives the request.** A request bearer expires in 5 minutes, so anything you keep open past the call — a change subscription, most obviously — cannot use it. Exchange it through the token exchange at `POST /oauth/token` for one naming the same model with a full lifetime, and replace that before it expires; a subscription can sit quiet for longer than a token lives, and once it has lapsed there is no valid token left to ask with. `AddInputChangeRecompute` does all of this for you, including running each recompute under its own model's token so your handler writes back where the subject actually lives. Work a `/handle` call starts and that runs on after the answer — a simulation loop, a discovery run — takes `HeldModelToken.SwapFromTheCallAsync` while the call is still being answered and acts through its `ActAsync`; when Mycelium will not swap the token, answer `503` and start nothing, since the work would be refused partway through. Inside `ActAsync`, `HeldModelToken.Current` is the token the work in hand acts under, so work left to begin later, such as a queued run, can keep it.
 
 ## Deregistration & health
 
@@ -297,8 +297,8 @@ Mycelium signs each `/handle` call with a short-lived (5-minute) service JWT car
 - [ ] Parse the `--key=value` flags; exit with usage if `--port`/`--myceliumUrl` missing
 - [ ] Read `Token` (or `ApiKey`) and `VerificationKey` from configuration or the environment, not from the command line
 - [ ] Generate a `handlerId` UUID at startup
-- [ ] Get a token (the `Token` setting, or an `ApiKey` exchanged at `/api/auth/token`) and `POST /api/mycelium/register`
-- [ ] Swap the `Token` at `POST /api/auth/service-token` before it expires (C# services: `builder.Services.AddLaunchToken`)
+- [ ] Get a token (the `Token` setting, or an `ApiKey` exchanged at `/oauth/token`) and `POST /api/mycelium/register`
+- [ ] Swap the `Token` through the token exchange at `POST /oauth/token` before it expires (C# services: `builder.Services.AddLaunchToken`)
 - [ ] Serve `/handle`, `/health`, `/stats`, `/shutdown`
 - [ ] Validate the inbound JWT when a `VerificationKey` is set (ES256 named explicitly, iss/aud/exp, 30 seconds of clock difference)
 - [ ] Refuse a token whose recipient is not your own `--audience`, and one claiming any algorithm other than ES256

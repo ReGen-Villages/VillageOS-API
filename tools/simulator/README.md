@@ -123,7 +123,7 @@ reads both from the environment, and `--token` or `--api-key` is refused as an u
 | Variable | Meaning |
 | --- | --- |
 | `VOS_TOKEN` | An editor or admin token, used as it is. |
-| `VOS_API_KEY` | An API key a token is fetched with: `POST /api/auth/token` with the key in the **`X-API-Key`** header (add `--model-id` for a host holding several models, sent as `?modelId=`), which answers `{token}`. |
+| `VOS_API_KEY` | An API key a token is fetched with: `POST /oauth/token` with `grant_type=client_credentials` and the key in the **`Authorization: Basic`** header, its first 17 characters as the client identifier and the whole key as the secret (add `--model-id` for a host holding several models, sent as the form field `model`), which answers `access_token`. |
 
 With neither set, the first request fails saying so. A caller in the same process may still hand a
 credential straight to `MyceliumClient(...)` — a library call is not a command line — and that wins

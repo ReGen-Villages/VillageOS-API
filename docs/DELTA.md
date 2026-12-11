@@ -107,8 +107,8 @@ across. Everything else follows from that:
 - **Tributary reads the endpoint and writes the observations under one token, in one call.** The
   endpoint Thing and the Site the readings name must therefore sit in the same model. A registration
   parked in a catalogue model could not ingest onto a project's Site at all.
-- **No daemon can reach a second model.** `POST /api/auth/service-token` reads the model, service and
-  scope from the caller's own claims and takes nothing from the request, so holding a token for one
+- **No daemon can reach a second model.** The token exchange at `POST /oauth/token` reads the model,
+  service and scope from the claims of the token it is given and takes nothing else from the request, so holding a token for one
   project buys no reach into another. That refusal is deliberate; a shared catalogue would need a
   cross-model authorization rule built on purpose to undo it.
 - **Credentials decide it on their own.** A registration under `TokenExchangeAuthentication` carries

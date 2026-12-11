@@ -500,18 +500,18 @@ The handler's own obligations — implementing `/handle`, `/health` and `/shutdo
 Every call a handler makes to Mycelium carries a JWT as a bearer. Which one it presents is decided in this order:
 
 1. **The bearer of the request in hand.** Mycelium signs each `/handle` call with a JWT that lasts five minutes and names the request's model. A handler calling back during that request presents the same token, so a daemon shared by several models writes to the model the request was about.
-2. **The token exchanged for the service's API key**, where it holds one in the `ApiKey` setting. The key is exchanged at `POST /api/auth/token` in the `X-API-Key` header for a JWT that lasts five minutes, and exchanged again shortly before that expires.
+2. **The token exchanged for the service's API key**, where it holds one in the `ApiKey` setting. The key is exchanged at `POST /oauth/token` with `grant_type=client_credentials`, the key in the `Authorization: Basic` header (its first 17 characters as the client identifier, the whole key as the secret), for a JWT that lasts the answer's `expires_in`, five minutes, and exchanged again shortly before that expires.
 3. **The `Token` setting.** Mycelium mints a service JWT that lasts a day and sets it on the environment of every daemon it launches, so a launched daemon can authenticate at once. A `Token` that is a service token is swapped two hours before it runs out; one that is not, such as a token minted for a key, is not renewed, and the service logs one information line saying so.
 
 A service holds an `ApiKey` or a `Token`, not both: one given the two refuses to start.
 
-A service started by hand with neither an `ApiKey` nor a `Token` has nothing to present, since `POST /api/auth/token` answers `401` to a call that carries no key. It therefore makes no call for a token: its registration logs that neither setting is set, and a call that needs a token fails with that reason.
+A service started by hand with neither an `ApiKey` nor a `Token` has nothing to present, since `POST /oauth/token` answers `401` to a call that carries no key. It therefore makes no call for a token: its registration logs that neither setting is set, and a call that needs a token fails with that reason.
 
 ### Available Endpoints
 
 | Endpoint | Method | Purpose |
 |----------|--------|---------|
-| `https://localhost:7243/api/auth/token` | POST | Exchange an API key (`X-API-Key` header) for a short-lived JWT |
+| `https://localhost:7243/oauth/token` | POST | Exchange an API key (`Authorization: Basic` header, `grant_type=client_credentials`) for a short-lived JWT |
 | `https://localhost:7243/api/things/{id}` | GET | Get thing with all properties |
 | `https://localhost:7243/api/things/{id}/properties/{propertyName}/increments` | POST | Increment numeric property (used by `produces`) |
 | `https://localhost:7243/api/things/{id}/properties/{propertyName}/decrements` | POST | Decrement numeric property (used by `consumes`) |
@@ -636,8 +636,8 @@ To hand over a `Token` instead, exchange the key yourself. The token lasts five 
 service does not renew it, because it is not a service token:
 
 ```bash
-export Token=$(curl -s -X POST "https://localhost:7243/api/auth/token" -H "X-API-Key: vos_sk_..." \
-  | python3 -c "import sys,json; print(json.load(sys.stdin)['token'])")
+export Token=$(curl -s -X POST "https://localhost:7243/oauth/token" -u "<first 17 characters of the key>:vos_sk_..." \
+  -d grant_type=client_credentials | python3 -c "import sys,json; print(json.load(sys.stdin)['access_token'])")
 ```
 
 #### Example: Start Metabolism (consumes)

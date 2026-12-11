@@ -57,11 +57,11 @@ and cannot make one. See [`SERVICE_AUTHORING.md`](SERVICE_AUTHORING.md) § Inbou
 why naming the algorithm matters.
 
 A service the broker launches is handed a `Token` that lasts 24 hours, and outlives it: a .NET service
-swaps it at `POST /api/auth/service-token` once two hours or less are left (`AddLaunchToken`, checked
-every 15 minutes). A service the broker does not launch holds an **API key** (the
+swaps it through the token exchange at `POST /oauth/token` once two hours or less are left
+(`AddLaunchToken`, checked every 15 minutes). A service the broker does not launch holds an **API key** (the
 `ApiKey` setting) instead of a `Token`, never both: given the two, a service refuses to start.
-`ServiceCredential` exchanges it at `POST /api/auth/token`
-with the `X-API-Key` header, holds the minted token, and exchanges again shortly before it expires.
+`ServiceCredential` exchanges it at `POST /oauth/token` with `grant_type=client_credentials` and the
+key in the `Authorization: Basic` header, holds the minted token, and exchanges again shortly before it expires.
 A key can be confined to one model, which is what confines the service. Ask `ServiceCredential` for
 what to present rather than reading the `Token` setting, so a service that builds its own requests
 honours a key as well as one calling through the shared client.
