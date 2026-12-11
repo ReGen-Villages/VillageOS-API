@@ -3,7 +3,7 @@
 **Works out a study's climate, as a pipeline step, from its site's hourly history.**
 
 A pipeline hands Stomata a SiteStudy on its `subject` input. Stomata finds the study's site along the predicate the
-`StudiedSite` role binds, and reads the site's hourly history of six series: `temperatureCelsius`,
+`StudiedSite` role binds, and reads the site's hourly history of these series: `temperatureCelsius`,
 `relativeHumidityPercent`, `windSpeedMetresPerSecond`, `windDirectionDegrees`,
 `particulateMatterTenMicrogramsPerCubicMetre` and `particulateMatterTwoAndAHalfMicrogramsPerCubicMetre`. Where one
 instant holds more than one reading, the last one received is used.
@@ -32,10 +32,10 @@ comfort score in that clothing is -0.5 and +0.5 in still air. Each row is cut of
 humidity ratio limit at the site's air pressure, and the outline has a corner where its warm edge meets that limit
 and one where its cool edge does, which is the top of the zone.
 
-It also writes four limits as numbers, `summerComfortLowerCelsius`, `summerComfortUpperCelsius`,
+It also writes comfort limits as numbers, `summerComfortLowerCelsius`, `summerComfortUpperCelsius`,
 `winterComfortLowerCelsius` and `winterComfortUpperCelsius`: the temperatures where the comfort score in that
 clothing is -0.5 and +0.5 in still air at the study's `comfortBandRelativeHumidityPercent`. The humidity ratio
-limit does not cut these four. A study that declares no such humidity gets no limit and everything else. A study
+limit does not cut these comfort limits. A study that declares no such humidity gets no limit and everything else. A study
 that loses an input keeps the limits and outlines it was last given.
 
 After the readings, it relates each month of the study to the WindDirectionSector its wind prevails from:
