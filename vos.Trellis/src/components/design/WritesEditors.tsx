@@ -16,7 +16,7 @@ import { Removable } from './Removable';
  * anything else reaches nothing and says so only when pressed.
  */
 
-const ASKED_KINDS = ['text', 'number', 'datetime', 'secret', 'choice', 'multichoice'] as const;
+const ASKED_KINDS = ['text', 'number', 'datetime', 'secret', 'choice', 'multichoice', 'lines'] as const;
 
 /** The values a person supplies before pressing — typed, or chosen by name from a roster. */
 export function AskedEditor({

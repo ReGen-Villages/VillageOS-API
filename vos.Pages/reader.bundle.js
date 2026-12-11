@@ -4258,21 +4258,22 @@
   }
 
   // vos.Tendril/src/widgets/writeRequest.ts
-  function chosen(entered, key) {
-    const value = entered[key];
+  function chosen(entered, field) {
+    const value = entered[field.key];
     if (Array.isArray(value)) return value.filter((name) => name.trim() !== "");
+    if (field.kind === "lines") return (value ?? "").split("\n").map((line) => line.trim()).filter((line) => line !== "");
     return (value ?? "").trim() === "" ? [] : [String(value).trim()];
   }
   function nameOf(widget, row) {
     return String(row[widget.label ?? "name"] ?? row.id ?? "");
   }
   function complete(fields, entered) {
-    return (fields ?? []).every((field) => field.optional || chosen(entered, field.key).length > 0);
+    return (fields ?? []).every((field) => field.optional || chosen(entered, field).length > 0);
   }
   function toSend(field, entered) {
-    const chosenNames = chosen(entered, field.key);
+    const chosenNames = chosen(entered, field);
     if (chosenNames.length === 0) return void 0;
-    if (field.kind === "multichoice") return chosenNames;
+    if (field.kind === "multichoice" || field.kind === "lines") return chosenNames;
     return field.kind === "number" ? Number(chosenNames[0]) : chosenNames[0];
   }
   function withValues(body, fields, entered) {
