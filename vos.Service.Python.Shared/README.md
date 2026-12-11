@@ -39,7 +39,7 @@ host = ServiceHost("Example", parse_args(sys.argv[1:]) or Config(), node.handle)
 node.mount(host)
 ```
 
-- **The request.** `runId` and `nodeId` (GUIDs), `params`, `inputs`, `index` (the item's place when a node runs once
+- **The request.** `runId` and `nodeId` (identifiers), `params`, `inputs`, `index` (the item's place when a node runs once
   per item, otherwise absent) and `rehearsal` (sent only when true) arrive as a `NodeContext`. A body without both
   `runId` and `nodeId` is not a node's request and is refused with `400`. A field that is present but malformed is a
   `fail` answer saying which.
