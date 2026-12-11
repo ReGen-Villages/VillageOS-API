@@ -3388,8 +3388,7 @@ for every Thing the stream already delivered — is settled by counting, and onl
 `npm run count-requests -- --url <console> --page / --seconds 60 --out counts.json` signs in, opens
 the page, watches, and writes how many requests the tab made per route (identifiers taken out, so a
 hundred Things read one by one count as one route a hundred times) and how many stream events it
-handled per kind. Point it at a broker that serves the built console, or at `npm run dev`; a scenario
-runs it during a play and keeps the file with its readings.
+handled per kind. Point it at a broker that serves the built console, or at `npm run dev`.
 
 ---
 
@@ -3437,7 +3436,7 @@ runs it during a play and keeps the file with its readings.
 | Quantifiers over related Things | `ANY` (default), `ALL`, `NONE` | `ALL [feeds].quantity > 0` |
 | Totals over related Things | `MIN`, `MAX`, `SUM`, `AVG`, `COUNT` over `[path.Kind].property`, on the left of a comparison | `SUM [<-is.SolarArray].area > 5000` |
 | A trailing window | `OVER instant LAST seconds` after a total | `COUNT [feeds] OVER flowed_at LAST 900 > 20` |
-| A property's readings, folded (in a formula) | `HISTORY series LAST seconds` then `BY fold function [parameter]` per step, the last `BY all`; a parameter is arithmetic, so `TO comfortHighCelsius * 1.1` ends a band at that product. A parameter ends at the next `BY`, `FROM` or `TO`, a comparison or a closing bracket, so scaling the whole term takes brackets: `(HISTORY … TO comfortHighCelsius) * 100` | `HISTORY [studies].temperature LAST 31536000 BY day Min BY all CountAtOrBelow frostCelsius` |
+| A property's readings, grouped (in a formula) | `HISTORY series LAST seconds` then `BY fold function [parameter]` per step, the last `BY all`; a parameter is arithmetic, so `TO comfortHighCelsius * 1.1` ends a band at that product. A parameter ends at the next `BY`, `FROM` or `TO`, a comparison or a closing bracket, so scaling the whole term takes brackets: `(HISTORY … TO comfortHighCelsius) * 100` | `HISTORY [studies].temperature LAST 31536000 BY day Min BY all CountAtOrBelow frostCelsius` |
 | The clock | `elapsed(x)` in seconds, `Now()` | `elapsed(lastInspected) > 86400` |
 | The smaller of two figures | `min(a, b)`; unknown when either is | `min(harvestM3PerYear, demandM3PerYear)` |
 | The larger of two figures | `max(a, b)`; unknown when either is | `max(countryKwhPerPersonPerDay, buildingKwhPerPersonPerDay)` |
@@ -3471,7 +3470,7 @@ Land Intake guide works the same figures through with numbers for an invented si
 
 Four rules hold for every figure:
 
-- **A missing input leaves the figure unknown, never nought.** A site nobody has assessed reads as
+- **A missing input leaves the figure unknown, never zero.** A site nobody has assessed reads as
   *not assessed*, not as a site that failed.
 - **An input takes the first of its sources that has a value**, always in the same order: measured from
   the building model, then stated by a person, then estimated from the land. A measured figure needs at
