@@ -1937,7 +1937,7 @@ written `2026-01-15T12:30:00Z`, in universal time, or as `now`.
 | `list things [--type=<kind>] [--within=<thing>] [--limit=N] [--properties=a,b] [--name=x,y]` | Things narrowed to a kind, a container, a count, some properties or some names; with no option, all of them |
 | `list relations`, `list predicates` | Every relationship; predicates with how often each is used |
 | `query property <name> <value>`, `query predicate <name>` | Things by property value; relationships by predicate |
-| `query stats` | Counts of Things, relationships, properties and predicates |
+| `query stats` | Counts of Things, relationships, predicates, properties and handlers, and the most-used predicates |
 | `temporal snapshot [instant]` | The whole model at an instant |
 | `temporal at <thing> <instant>` | A Thing as it stood then |
 | `temporal history <thing> <property> [from] [to]` | Every version of a property |
@@ -2051,7 +2051,7 @@ Deleted thing Catchment-Test
 ```
 
 `query property biomeType Temperate` lists every Thing with that value; `query stats` gives the
-model's counts and the relationships per predicate.
+model's counts and its most-used predicates.
 
 ### 63. Time from the shell
 ```text
