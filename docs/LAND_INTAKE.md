@@ -243,7 +243,7 @@ constant `AREA_MATCH_TOLERANCE` in `vos.Trellis/src/utils/parcelGeometry.ts`.
 
 > **How an area is measured is the model's choice.** The Parcel archetype relates along `measuresAreaWith`
 > to one area method, which the intake recognises through the role that binds it. **Mean sphere**
-> (`meanSphereAreaMethod`) measures on a sphere of the Earth's mean radius, as the platform always has.
+> (`MeanSphereAreaMethod`) measures on a sphere of the Earth's mean radius, as the platform always has.
 > **WGS84 ellipsoid** (`wgs84EllipsoidAreaMethod`) moves each latitude onto the ellipsoid's equal-area sphere
 > and takes the border's edges as great circles there; on the shapes its tests measure it agrees with
 > Karney's ellipsoid area to within a part per million. The intake measures each submitted parcel with the
@@ -336,7 +336,7 @@ figure the planner saw and the figure the model holds cannot drift apart. Coordi
 downstream can catch; the boundary is stored as a GeoJSON polygon, which is longitude-first.
 
 **A site's elevation is looked up by the service, never taken from the page.** When a submission arrives
-with a boundary, the service asks the registration the `borderElevation` role binds, in its fallback
+with a boundary, the service asks the registration the `BorderElevation` role binds, in its fallback
 order, and writes the centre, lowest and highest point (`elevationMetres`, `elevationMinimumMetres`,
 `elevationMaximumMetres`) onto the site as facts. What a page sends is a claim; what the lookup answered
 is what the site keeps. A page may post the whole submission again each time a figure changes, so
@@ -566,7 +566,7 @@ start from; a click outside every register's bounds is refused before any provid
 further country's register is one more registration — data, not code.
 
 **Place searches and border elevations are asked in the model's order.** The intake service asks the
-registration the role binds first and follows the predicate the `fallsBackTo` role binds from it. A
+registration the role binds first and follows the predicate the `FallsBackTo` role binds from it. A
 search that is refused (one whose provider key is missing, for instance), cannot be reached or finds
 nothing hands the query to the next. A call the provider's request budgets hold back is refused in
 the same way (Tributary answers 429), so it falls back too. Finding nothing in any search is answered as no places; every
@@ -575,7 +575,7 @@ is logged as a warning that says how many elevation lookups the model declares a
 without a height, so a model declaring none can be told from providers holding no height.
 
 **Plots in view come from every register that covers the view.** Each registration of the kind the
-`plotsInViewLookup` role binds states the closest zoom it answers from (`minimumZoom`) and the most plots
+`PlotsInViewLookup` role binds states the closest zoom it answers from (`minimumZoom`) and the most plots
 it answers a call (`mostPlotsPerRequest`). The intake service asks every one whose bounds overlap the view
 and that answers at the zoom asked for, and answers their plots together, crediting each register that
 answered plots.
@@ -722,8 +722,8 @@ from, and two readings of one value
 can come to disagree with nothing to notice.
 
 **A site is also related to the Place it sits in, and that is not a vocabulary.** Nothing is resolved
-against it — a submission names no Place. The producer relates every site to the Place the `rootPlace`
-role binds, along the predicate the `placeNesting` role binds, because discovery walks outwards from the site
+against it — a submission names no Place. The producer relates every site to the Place the `RootPlace`
+role binds, along the predicate the `PlaceNesting` role binds, because discovery walks outwards from the site
 through that relationship to find which sources cover it. A site related to no Place reaches none, every source
 then reads as covering nowhere, and the run reports neither a resolved source nor an unresolved one — a
 planner is told nothing was found rather than that nothing was looked for.
@@ -1159,8 +1159,8 @@ different way the route can be abused, and each owned by this service rather tha
 | **Verified address** | `POST /submissions/verification` sends a code to an address; `POST /submissions/ticket` exchanges that code for a short-lived ticket signed against it; `POST /submissions` reads the ticket back in `X-Submission-Ticket` and refuses a submission naming any other address | Say who the person is. It establishes that somebody reads that mailbox, and a person may hold as many mailboxes as they like |
 | **Rate limit** | Every public route except the map tiles counts requests under one of two budgets, each a request count in a window of seconds. A request carrying a live ticket is counted against the address it was issued for, under the verified budget, so renewing a ticket keeps the count and moving to another network does not reset it. Every other request, an expired or forged ticket included, is counted against its source, under the unverified budget; verification and ticket requests are among them. `GET /basemaps/{registration}/{z}/{x}/{y}` has a separate budget per address, 600 tiles a minute, so drawing a map never spends the budget a submission needs. Over any budget, `429` with a `Retry-After` telling the caller when to come back | Tell two submitters behind one address apart before they verify |
 
-**Where the two budgets come from.** The land-intake template binds each to a role, `verifiedRequestBudget` and
-`unverifiedRequestBudget`, and each bound Thing states `requestCount` and `windowSeconds`. The service reads
+**Where the two budgets come from.** The land-intake template binds each to a role, `VerifiedRequestBudget` and
+`UnverifiedRequestBudget`, and each bound Thing states `requestCount` and `windowSeconds`. The service reads
 them in the background every ten seconds, so a changed budget applies within that time and without a restart,
 and the rate limiter never waits on the model. Until the model gives budgets it can be held to, both are 20
 requests in 600 seconds. The same applies to a budget the model gives with no request count, with a window
@@ -1251,15 +1251,15 @@ application, so sharing a file is the point and reaching the broker through one 
 **`GET /submissions/form` answers what a form draws itself with and nothing else.** It demands no
 credential for the same reason `POST /submissions` demands none, and it spends the same request budget.
 The categories are found through the role that binds their archetype; the basemap sources are the
-Things of the archetype the `basemapSource` role binds, whatever that archetype is called, each
+Things of the archetype the `BasemapSource` role binds, whatever that archetype is called, each
 carrying its `order` (see
 [the Field Guide's map chapter](FIELD_GUIDE.md#95-the-map-and-its-basemap-sources));
-the themes a report's tiles are faced with are the members of the archetype the `theme` role binds, each with its colour, icon
+the themes a report's tiles are faced with are the members of the archetype the `Theme` role binds, each with its colour, icon
 and order as the model states them, and none where the model declares no themes. The kinds a layer
-file's shapes may be given are the members of the archetype the `siteLayerKind` role binds, each with its
+file's shapes may be given are the members of the archetype the `SiteLayerKind` role binds, each with its
 colour, and none where the model declares no site layer. Each kind also carries `themes`, the names of
-the form's themes it is related to along the predicate the `shownUnder` role binds, in the order the
-form offers its themes; a model that binds no `shownUnder` role answers every kind with an empty list.
+the form's themes it is related to along the predicate the `ShownUnder` role binds, in the order the
+form offers its themes; a model that binds no `ShownUnder` role answers every kind with an empty list.
 The form's `wording` holds the words of each category,
 hazard type, hazard level, theme and layer kind in every language the model states them in, keyed by
 the term's name, so the form offers a term in the reader's language. Each category, hazard type,
@@ -1317,11 +1317,11 @@ already cleared are answered in one wording.** Told apart, answering would say w
 to whoever tried one.
 
 **Three things decide what may travel, and all three are the model's.** Which page a submitter may read
-is the Thing bound to the page role the request names in `page`, `submitterLiteDataPage` or
-`submitterProDataPage`; any other role is refused with `400` `pageNotOffered` before the model is
+is the Thing bound to the page role the request names in `page`, `SubmitterLiteDataPage` or
+`SubmitterProDataPage`; any other role is refused with `400` `pageNotOffered` before the model is
 read. The findings reduction and the shared-document routes read the contact's address alone and
 need no page bound. What never leaves the model is whatever `is`
-the archetype the `personalDetail` role binds, dropped whatever walk reached it rather than by trusting
+the archetype the `PersonalDetail` role binds, dropped whatever walk reached it rather than by trusting
 that no walk does; and the relationships the reading follows are the ones that page's own specification walks. A model
 whose roles bind neither is a deployment that was never seeded for this, answered `503` as an unseeded model
 is — not `200` with a page drawn from a reading nothing was filtered out of.
@@ -1336,7 +1336,7 @@ the same words on both. That works because the resolver opens no connection of i
 [the Field Guide](FIELD_GUIDE.md#85-the-pages-and-their-addresses).
 
 The answer says whether the site awaits discovery. `awaitsDiscovery` is true while the site holds the
-state of the range the `awaitingDiscovery` role binds, and false once it has left it or where a model
+state of the range the `AwaitingDiscovery` role binds, and false once it has left it or where a model
 binds no such role. The service names no range: it reads the one the role binds. The site study's Data
 step reads the findings again every 15 seconds while the answer says true and says that discovery is
 still running. It makes no read while its tab is hidden, reads at once when the tab is shown again,
@@ -1357,7 +1357,7 @@ a question the platform refuses reaches the page with the reason. The satellite 
 the `eox-satellite-tiles` registration in the shipped templates, come
 through `GET /basemaps/{registration}/{z}/{x}/{y}`, anonymous like the position lookups because the
 opening map is drawn before anything is verified: the route serves only the registration the
-`basemapTileRegistration` role binds, one per model, forwards the three placeholders through the
+`BasemapTileRegistration` role binds, one per model, forwards the three placeholders through the
 fetching service — which keeps the bytes on its disk for the registration's cache life — and serves
 the bytes back with a `Cache-Control` of the same life. A route naming any other registration is not
 served, so this service is a proxy for the basemaps the model declares and for nothing else. Tiles are
@@ -1369,9 +1369,9 @@ them.** `POST /submissions/{submissionId}/documents`, under the ticket, is a for
 `file` and a `description`: any type, up to 25 MB, refused over that with the limit named. The bytes
 go to a folder beside the service (`--documentDirectory`, `documents` by default), keyed by submission
 and under a key of the store's own, so the name a person gave the file is a value on a Thing and never
-a path. The model gets what it declares for one — a Thing of the archetype the `sharedDocument` role
+a path. The model gets what it declares for one — a Thing of the archetype the `SharedDocument` role
 binds, with the file's name, description, media type, size and when it was shared — related to the
-submission's project along the predicate the `shares` role binds, so the review page
+submission's project along the predicate the `Shares` role binds, so the review page
 lists a submission's files from the model and never asks this service. `GET
 /submissions/{submissionId}/documents`, under the ticket, lists the same for the page that shared them.
 A model declaring no shared file takes none: the route says files are not taken here rather than
@@ -1382,11 +1382,11 @@ keeping bytes nothing can list.
 for it, such as `{"Mill Brook": "brook-or-wadi"}`; a page offers the kinds `GET /submissions/form`
 answers. The service reads the file itself — KML, KMZ (the first
 KML inside), GeoJSON or GPX — and keeps its named outlines and lines; points and unnamed shapes are left
-out. In the one write that stores the document it adds one Thing of the archetype the `siteLayerFeature`
+out. In the one write that stores the document it adds one Thing of the archetype the `SiteLayerFeature`
 role binds for every shape bearing a chosen name: its outline as `geometry`, related from the site along
-the predicate the `holding` role binds, to its kind along the predicate the `ofLayerKind` role binds, and to the document along the
-predicate the `sourcedFrom` role binds. A kind is resolved against the Things that `is` the archetype the
-`siteLayerKind` role binds, so a kind added to the model needs no change here. A name the file does not
+the predicate the `Holding` role binds, to its kind along the predicate the `OfLayerKind` role binds, and to the document along the
+predicate the `SourcedFrom` role binds. A kind is resolved against the Things that `is` the archetype the
+`SiteLayerKind` role binds, so a kind added to the model needs no change here. A name the file does not
 hold, a kind the model does not declare, a file that is not a layer, and a shape with more corners than a
 border may have are each refused before anything is kept. KML and GPX are read with external references
 switched off, and a KMZ is unpacked no further than a file may be.
@@ -1474,8 +1474,8 @@ Most of land intake is the platform's general machinery, pointed at land by data
 | The map, the wizard, and drawing a parcel with the drawn area checked against the stated area | `vos.Trellis` |
 | Anonymous submission: rate limits, size caps, field bounds, a verified address | `vos.Service.Intake`, guarded as [§9](#what-guards-the-route) describes |
 | The public pages, one empty page until the site study's first pages ship | A build of their own from `vos.Trellis`, drawn from the intake service because they hold no credential to read the model with — see [§9](#where-the-form-lives) |
-| The parcel boundary at a clicked position, a place search, the plots in a map view and a border's elevation, answered to a page with no credential | `POST /submissions/parcel-at-position`, `POST /submissions/place-search`, `POST /submissions/plots-in-view` and `POST /submissions/border-elevation`, from the registrations the `parcelLookup`, `placeSearch`, `plotsInViewLookup` and `borderElevation` roles bind |
-| A site's centre, lowest and highest point, kept when its border arrives | `vos.Service.Intake`, from the registration the `borderElevation` role binds |
+| The parcel boundary at a clicked position, a place search, the plots in a map view and a border's elevation, answered to a page with no credential | `POST /submissions/parcel-at-position`, `POST /submissions/place-search`, `POST /submissions/plots-in-view` and `POST /submissions/border-elevation`, from the registrations the `ParcelLookup`, `PlaceSearch`, `PlotsInViewLookup` and `BorderElevation` roles bind |
+| A site's centre, lowest and highest point, kept when its border arrives | `vos.Service.Intake`, from the registration the `BorderElevation` role binds |
 | The features of a shared layer file, kept under the site and removed with the file | `POST` and `DELETE` on `/submissions/{submissionId}/documents`, under the ticket |
 | Every shape in a border or layer file, and its largest polygon, read before anything is kept | `POST /submissions/read-file`, under the ticket |
 | Land-intake archetypes, registrations, the discovery drawings, dashboard specification | Data in the platform's templates, not code |
