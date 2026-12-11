@@ -2196,7 +2196,7 @@ Ingested building.ifc: 1240 thing(s) created, 0 updated, 3180 relationship(s) cr
 ```
 
 A fragment file is `{ "Name", "Things": [ … ], "Relationships": [ … ] }`. Applying it again
-neither duplicates nor errors, and the server resolves inheritance, so a
+adds no second copy and is not refused, and the server resolves inheritance, so a
 Thing may carry a value for a name it will inherit. An exported model carries each Thing's own
 properties and its overrides keyed by the kind each overrides; loading one restores inheritance
 without re-running any service. `ingest` uploads a building model to the Xylem service, merging by
@@ -2269,7 +2269,7 @@ Deleted bo
 The platform can measure what it costs — processor, memory, request timing, what each engine holds
 — as Observations on Things a model makes measurable, shown on a page any model can install by
 applying one fragment. Because a reading is an ordinary property value, history, retention,
-thresholds and totals come free. The read and write counts and average times leave out event
+thresholds and totals work on it with nothing more to set up. The read and write counts and average times leave out event
 streams, which stay open for as long as their reader is connected. Sampling is off until a
 deployment turns it on, and a server started
 without it writes one line saying so; that line is what to search the log for when the page is
@@ -2284,14 +2284,14 @@ empty.
 | The console says *not signed in* over a plain `http` address | Sessions need a secure `https` origin; use the server's own secure address or the reverse proxy |
 | The console's stream light is red and reads *Connection lost* | The stream has failed, or has sent nothing for thirty seconds while the browser still shows it open; the console retries on its own, waiting at most half a minute between tries. Amber *Connecting…* is a stream being opened and is not a fault. A red **Mycelium** light means the server itself does not answer |
 | A created Thing never appears on a page | The page's subscription did not cover it. A narrowed page is sent a Thing later typed into one of its kinds, whether named, marked or bound by a role, or reached by one step of a walk, but not one named by identifier or name, or reached by a deeper walk, after the page opened; those arrive on the next open |
-| The graph never settles | **Pause** it and read it as it stands |
+| The graph never settles | **Freeze layout** and read it as it stands |
 | Search finds nothing | Check the case-sensitive, exact-match and pattern toggles; a pattern gives `.` and `(` special meaning |
 | Taproot: *Could not connect* | The server is not running, or the address is wrong: `--mycelium-url=` |
 | Taproot: *The SSL connection could not be established* | The server presents a certificate the machine does not trust — a development certificate. Set `VOS_INSECURE_TLS=true` for development only; install a trusted certificate for anything else |
 | Taproot: *Unknown command* | Commands are case-insensitive; `help` lists them |
 | A refused sign-in or key | Get a fresh key or pass; search the server log for the refusal, which names the key, the reason and the caller |
-| A service reads *Unreachable* | Its health check failed three times. Check the server's log, where a service the server launched has its error output written when it exits, that its port answers, and its executable path |
-| A dashboard figure reads *absent* | Nothing has written that property yet, or the page names something the model does not hold; the page says which |
+| A service reads *Unreachable* | Its last health check got no answer. Check the server's log, where a service the server launched has its error output written when it exits, that its port answers, and its executable path |
+| A dashboard figure shows a dash (—) | Nothing has written that property yet, or the page names something the model does not hold |
 | A balance reads *not assessed* | Its input is unknown. Look for the service or discovery run that should have written it |
 | The seed will not load | Run the validator (chapter 76): it names every problem in one pass |
 | A range never activates | `range validate` the criterion; check the property values and the relationships the path walks. A criterion over a property nothing can supply answers false forever |
