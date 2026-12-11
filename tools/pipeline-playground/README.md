@@ -112,7 +112,7 @@ through the playground's orchestrator and stop requests through the model's own,
 neither. Everything else is namespaced so it will not collide with a
 host model's own Things.
 
-The playground also declares the three roots every archetype in a model sits under, `Configuration`,
+The playground also declares the roots every archetype in a model sits under, `Configuration`,
 `Operation` and `Predicate`, bound by the `Configuration`, `Operation` and `Predicate` roles, and places
 what it mints: the pipeline, node, port, wire, service, connection, external-system, message-kind and
 strategy archetypes under `Configuration`; every predicate it declares under `Predicate`; every role
@@ -134,7 +134,7 @@ change, because every model declares them alike. Use the same `--namespace` with
 a `Service` that declares typed ports): text and data transforms (Echo, Uppercase, Reverse, JSON Merge,
 Format Report), sources (Generate Text, Timer Tick, Random Number, Site Parameters), arithmetic (Multiply,
 Sum), the site-analysis domains (Water Reserve, Energy Balance, Metabolism, Model Bridge), a fan-out Scorer
-and Batch Enrich, a Decide block whose `strategy` port offers three Things to choose from, and a Publish
+and Batch Enrich, a Decide block whose `strategy` port offers Things to choose from, and a Publish
 sink. Subdomains match a shipped service where one exists
 (`echo`, `water-reserve`, `energy-balance`, `metabolism`, `model-bridge`), so a saved pipeline can also be
 Run against a live platform; the rest are stand-ins with no service behind them that still drive the editor end to end.
@@ -171,7 +171,7 @@ node may stand for it: `Every hour` starts the Hourly Tally drawing.
 | Each Item Reshaped | An item transform on the wire between two enrichment nodes that run once per item, so each record goes on reshaped without waiting for slower ones. |
 
 Every drawing is published. Every service rehearses except Water Reserve, Energy Balance, Metabolism and
-Model Bridge, which nobody has yet checked to write nothing.
+Model Bridge, which the catalog does not mark as writing nothing but their answer.
 
 ## The graph shape it writes
 
