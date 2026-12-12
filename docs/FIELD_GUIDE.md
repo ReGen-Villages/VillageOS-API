@@ -2705,10 +2705,16 @@ email as the contact's name, since the sign-in asks for none, and the site named
 else the plot pressed, else the address, else the project, and keeps an imported file as a document of the submission.
 Once the site is confirmed, Location reads the page bound to the Location page role, and reads it
 again every 15 seconds while a layer feature has no figure yet, or the site awaits discovery and
-discovery has not stopped. A drawer at the top right of the map
+discovery has not stopped. The wait for figures lasts at most ten minutes; after that the bottom sheet
+says "Figures have not arrived for some features." with a **Look again** button, which reads the page
+once and waits another ten minutes. Sending a data layer or removing a sent one reads the page once and
+starts the ten minutes again: a sent file's features are in the model as soon as the send is answered,
+without figures, so the wait for figures takes them up. A drawer at the top right of the map
 has three tabs: the page's title and subtitle; the layer kinds grouped by theme, each with a box that
 hides its shapes when unticked and highlights them on hover; and each feature's figures under its kind,
-nothing added up, with "not yet" where Watershed has written none. The map draws each feature's shape.
+nothing added up, with "not yet" where Watershed has written none. Until a data layer is added, that
+tab says "No data layer has been added yet. Add one to see its features here." The map draws each
+feature's shape.
 The step's own content sits in a bottom sheet whose height the browser keeps; a double-click restores
 the default.
 **Data** opens in Pro once the site is confirmed and is not built in Lite. It reads the page bound to
