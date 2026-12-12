@@ -130,6 +130,7 @@ type service struct {
 	requests  atomic.Int64
 	client    *http.Client
 	now       func() time.Time
+	wait      func(time.Duration)
 
 	holding         sync.Mutex
 	heldToken       string
