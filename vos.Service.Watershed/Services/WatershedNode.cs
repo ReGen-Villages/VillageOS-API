@@ -175,7 +175,7 @@ public sealed class WatershedNode : DagNodeService
             ["lowestPointLatitude"] = lowest.Latitude,
             ["lowestPointLongitude"] = lowest.Longitude,
         };
-        if (runoff is not null && RunoffInputsOf(ground.Study) is { } inputs)
+        if (runoff is not null && ground.RunoffInputs is { } inputs)
         {
             var hollows = Hollows.Of(surface, analysed);
             foreach (var (grid, returnPeriodYears, builtOver) in RunoffGrids)
@@ -349,20 +349,6 @@ public sealed class WatershedNode : DagNodeService
             throw new NodeFailedException($"The model refused the read: {refused.Message}");
         }
     }
-
-    private static RunoffInputs? RunoffInputsOf(SnapshotThing study) =>
-        study.StatedNumber("openGroundRunoffCoefficient") is { } open
-        && study.StatedNumber("roofAndPavingRunoffCoefficient") is { } roofAndPaving
-        && study.StatedNumber("plantedGroundRunoffCoefficient") is { } planted
-        && study.StatedNumber("imperviousShareOfBuiltGround") is { } impervious
-        && study.StatedNumber("sheetFlowManningRoughness") is { } sheetRoughness
-        && study.StatedNumber("channelManningRoughness") is { } channelRoughness
-        && study.StatedNumber("shortestTimeOfConcentrationMinutes") is { } shortest
-        && study.StatedNumber("sheetFlowLengthMetres") is { } sheetLength
-        && study.StatedNumber("smallestOverlandSlope") is { } overlandSlope
-        && study.StatedNumber("smallestChannelSlope") is { } channelSlope
-            ? new RunoffInputs(open, roofAndPaving, planted, impervious, sheetRoughness, channelRoughness, shortest, sheetLength, overlandSlope, channelSlope)
-            : null;
 
     private static Guid? StudyOf(JsonElement? subject)
     {

@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useRef, useState } from 'react';
+import type { VosThing } from '@tendril-ui/tendril';
 import i18n from '../i18n';
+import { findingsApi } from '../api/findingsApi';
+import { LAND_INTAKE_ROLE } from '../api/landIntakeRoles';
+import type { FindingsAnswer } from '../publicPages/answeredFindings';
 import type { BorderEdit } from '../components/map/borderEdit';
 import type { BoundaryPoint } from '../utils/parcelGeometry';
 
@@ -35,8 +39,10 @@ vi.mock('../api/intakeApi', () => ({
     borderElevation: vi.fn(),
     submitWithTicket: vi.fn(),
     sendDocument: vi.fn(),
+    removeDocument: vi.fn(),
   },
 }));
+vi.mock('../api/findingsApi', () => ({ findingsApi: { readWithTicket: vi.fn(), reduceWithTicket: vi.fn() } }));
 
 import { intakeApi, type FormOptions } from '../api/intakeApi';
 import { LocationPage } from './LocationPage';
@@ -52,24 +58,34 @@ const FORM = {
   placeSearch: true,
   areaMethod: 'meanSphereAreaMethod',
   boundarySources: { drawn: 'source-drawn', imported: 'source-imported', register: 'source-register' },
+  themes: [],
+  layerKinds: [],
+  wording: {},
+  lookups: [],
 } as unknown as FormOptions;
 
 const confirmed = vi.fn();
 const sitesShown: (LocationSite | null)[] = [];
 
-function Page() {
+function Page({ confirmedAtStart = null }: { confirmedAtStart?: string | null }) {
   const [site, setSite] = useState<LocationSite | null>(null);
+  const [submissionId, setSubmissionId] = useState<string | null>(confirmedAtStart);
   const ticket = useRef(SESSION.ticket);
   return (
     <LocationPage
       session={SESSION}
       ticket={ticket}
+      submissionId={submissionId}
       site={site}
       onSiteChange={(changed) => {
         sitesShown.push(changed);
         setSite(changed);
+        setSubmissionId(null);
       }}
-      onConfirmed={confirmed}
+      onConfirmed={(confirmedId) => {
+        confirmed(confirmedId);
+        setSubmissionId(confirmedId);
+      }}
     />
   );
 }
@@ -159,6 +175,7 @@ describe('finding the site', () => {
         { name: 'Al Awir 2, Dubai', latitude: 25.15, longitude: 55.55 },
         { name: 'Al Awir 1, Dubai', latitude: 25.1, longitude: 55.5 },
       ],
+      attribution: null,
       ticket: 'ticket-2',
     });
     await opened();
@@ -180,7 +197,7 @@ describe('finding the site', () => {
   });
 
   it('says so when nothing is found, and when the search is unavailable', async () => {
-    vi.mocked(intakeApi.searchPlaces).mockResolvedValueOnce({ places: [], ticket: 'ticket-2' }).mockRejectedValueOnce(new Error('down'));
+    vi.mocked(intakeApi.searchPlaces).mockResolvedValueOnce({ places: [], attribution: null, ticket: 'ticket-2' }).mockRejectedValueOnce(new Error('down'));
     await opened();
     const box = screen.getByRole('searchbox', { name: 'Address or coordinates' });
 
@@ -332,6 +349,7 @@ describe('importing a parcel file', () => {
   it('sends the file with the address and ticket, and takes the largest area as the border', async () => {
     vi.mocked(intakeApi.readFile).mockResolvedValue({
       largestArea: { name: 'North field', boundary: BORDER, hectares: 10.14 },
+      shapeNames: ['North field'],
       ticket: 'ticket-2',
     });
     await opened();
@@ -347,6 +365,7 @@ describe('importing a parcel file', () => {
   const fileRead = () =>
     vi.mocked(intakeApi.readFile).mockResolvedValue({
       largestArea: { name: 'North field', boundary: BORDER, hectares: 10.14 },
+      shapeNames: ['North field'],
       ticket: 'ticket-2',
     });
 
@@ -365,6 +384,7 @@ describe('importing a parcel file', () => {
     fileRead();
     vi.mocked(intakeApi.searchPlaces).mockResolvedValue({
       places: [{ name: 'Al Awir 2, Dubai', latitude: 25.15, longitude: 55.55 }],
+      attribution: null,
       ticket: 'ticket-2',
     });
     await opened();
@@ -397,7 +417,7 @@ describe('importing a parcel file', () => {
 
   it('says so when the file holds no polygon, and when the intake refuses it', async () => {
     vi.mocked(intakeApi.readFile)
-      .mockResolvedValueOnce({ largestArea: null, ticket: 'ticket-2' })
+      .mockResolvedValueOnce({ largestArea: null, shapeNames: ['A track'], ticket: 'ticket-2' })
       .mockRejectedValueOnce(new Error('the file is not a parcel file'));
     await opened();
 
@@ -470,6 +490,7 @@ describe('the label on the border', () => {
   it('names the parcel and its area', async () => {
     vi.mocked(intakeApi.readFile).mockResolvedValue({
       largestArea: { name: 'North field', boundary: BORDER, hectares: 10.14 },
+      shapeNames: ['North field'],
       ticket: 'ticket-2',
     });
     await opened();
@@ -504,10 +525,11 @@ describe('confirming the site', () => {
     const file = new File(['<kml/>'], 'site.kml');
     vi.mocked(intakeApi.readFile).mockResolvedValue({
       largestArea: { name: 'North field', boundary: BORDER, hectares: 10.14 },
+      shapeNames: ['North field'],
       ticket: 'ticket-2',
     });
     vi.mocked(intakeApi.submitWithTicket).mockResolvedValue({ accepted: { reference: 'reference-1' }, ticket: 'ticket-4' });
-    vi.mocked(intakeApi.sendDocument).mockResolvedValue('ticket-5');
+    vi.mocked(intakeApi.sendDocument).mockResolvedValue({ documentId: 'document-1', ticket: 'ticket-5' });
     await opened();
     fireEvent.change(screen.getByLabelText('Parcel file'), { target: { files: [file] } });
     await screen.findByRole('definition', { name: 'Site area' });
@@ -537,5 +559,187 @@ describe('confirming the site', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('the site name is missing');
     expect(confirmed).not.toHaveBeenCalled();
+  });
+});
+
+const LOCATION_PAGE = {
+  title: 'Location',
+  subtitle: 'Where the site is, and what each map layer shows there',
+  sections: [
+    {
+      title: 'Map layers',
+      widgets: [
+        {
+          type: 'table',
+          columns: [{ key: 'kind', label: 'Kind' }],
+          rows: { kind: 'thingList', archetype: 'SiteLayerFeature', scope: { viaPredicate: 'has' } },
+        },
+      ],
+    },
+  ],
+};
+
+function locationFindings(awaitsDiscovery: boolean): FindingsAnswer {
+  const site = { Id: 'site-1', Name: 'Al Awir', Properties: {} } as unknown as VosThing;
+  return { specification: JSON.stringify(LOCATION_PAGE), scopeId: 'site-1', things: [site], relationships: [], ranges: {}, awaitsDiscovery };
+}
+
+describe('the drawer beside the map', () => {
+  beforeEach(() => {
+    vi.mocked(findingsApi.readWithTicket).mockResolvedValue({ findings: locationFindings(false), ticket: 'ticket-findings' });
+  });
+
+  it('reads nothing before the site is confirmed', async () => {
+    await opened();
+    expect(findingsApi.readWithTicket).not.toHaveBeenCalled();
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+  });
+
+  it("reads the Location page once the site is confirmed, and explains the step in the page's own words", async () => {
+    render(<Page confirmedAtStart="submission-1" />);
+
+    expect(await screen.findByRole('tab', { name: 'Explain' })).toBeInTheDocument();
+    expect(screen.getByText('Where the site is, and what each map layer shows there')).toBeInTheDocument();
+    expect(findingsApi.readWithTicket).toHaveBeenCalledWith(
+      'submission-1',
+      SESSION.emailAddress,
+      LAND_INTAKE_ROLE.SubmitterLocationPage,
+      'ticket-1',
+    );
+  });
+
+  it('reads again every 15 seconds while the analysis has not written its figures, and stops once it has', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.mocked(findingsApi.readWithTicket)
+        .mockResolvedValueOnce({ findings: locationFindings(true), ticket: 'ticket-findings' })
+        .mockResolvedValue({ findings: locationFindings(false), ticket: 'ticket-findings' });
+      render(<Page confirmedAtStart="submission-1" />);
+      await screen.findByRole('tab', { name: 'Explain' });
+
+      await act(() => vi.advanceTimersByTimeAsync(15_000));
+      expect(findingsApi.readWithTicket).toHaveBeenCalledTimes(2);
+
+      await act(() => vi.advanceTimersByTimeAsync(15_000));
+      expect(findingsApi.readWithTicket).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('stops reading again once a read is refused, and keeps the page it read', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.mocked(findingsApi.readWithTicket)
+        .mockResolvedValueOnce({ findings: locationFindings(true), ticket: 'ticket-findings' })
+        .mockRejectedValue(new Error('down'));
+      render(<Page confirmedAtStart="submission-1" />);
+      await screen.findByRole('tab', { name: 'Explain' });
+
+      await act(() => vi.advanceTimersByTimeAsync(15_000));
+      await act(() => vi.advanceTimersByTimeAsync(15_000));
+
+      expect(findingsApi.readWithTicket).toHaveBeenCalledTimes(2);
+      expect(screen.getByText('Where the site is, and what each map layer shows there')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps a kind unticked once it is unticked in the drawer', async () => {
+    vi.mocked(intakeApi.formOptions).mockResolvedValue({
+      ...FORM,
+      layerKinds: [{ id: 'kind-spring', name: 'spring', colour: null, themes: [] }],
+    });
+    render(<Page confirmedAtStart="submission-1" />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Layers' }));
+    const kind = within(screen.getByRole('tabpanel')).getByRole('checkbox');
+    expect(kind).toBeChecked();
+
+    fireEvent.click(kind);
+
+    expect(within(screen.getByRole('tabpanel')).getByRole('checkbox')).not.toBeChecked();
+  });
+});
+
+describe('Sources and credits on the Location step', () => {
+  it('lists the place search the page called, once, with the credit it answered', async () => {
+    vi.mocked(intakeApi.formOptions).mockResolvedValue({
+      ...FORM,
+      lookups: [{ role: LAND_INTAKE_ROLE.PlaceSearch, id: 'gazetteer', name: 'Gazetteer', licences: [] }],
+    });
+    vi.mocked(intakeApi.searchPlaces).mockResolvedValue({
+      places: [{ name: 'Al Awir 2, Dubai', latitude: 25.15, longitude: 55.55 }],
+      attribution: '© Gazetteer contributors',
+      ticket: 'ticket-2',
+    });
+    await opened();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Address or coordinates' }), { target: { value: 'Al Awir' } });
+    press('Find');
+    await screen.findByRole('definition', { name: 'Address' });
+
+    press('Sources and credits');
+
+    const lookups = within(screen.getByRole('dialog', { name: 'Sources and credits' })).getByRole('region', { name: 'Searches and lookups' });
+    expect(within(lookups).getAllByRole('listitem').map((item) => item.getAttribute('aria-label'))).toEqual(['Gazetteer']);
+    expect(within(lookups).getByText('© Gazetteer contributors')).toBeInTheDocument();
+  });
+
+  it('closes again from its own button', async () => {
+    await opened();
+    press('Sources and credits');
+
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Sources and credits' })).getByRole('button', { name: 'Close' }));
+
+    expect(screen.queryByRole('dialog', { name: 'Sources and credits' })).not.toBeInTheDocument();
+  });
+});
+
+describe('adding a data layer', () => {
+  const KINDS = [{ id: 'kind-flood', name: 'FloodExtent', colour: null, themes: [] }];
+
+  async function confirmedSite() {
+    vi.mocked(intakeApi.submitWithTicket).mockResolvedValue({ accepted: { reference: 'reference-1' }, ticket: 'ticket-4' });
+    await opened();
+    await findSiteByCoordinates();
+    await drawBorder();
+  }
+
+  it('offers the window once the site is confirmed, since a layer is sent to the submission', async () => {
+    vi.mocked(intakeApi.formOptions).mockResolvedValue({ ...FORM, layerKinds: KINDS, wording: {} });
+    await confirmedSite();
+    expect(screen.queryByRole('button', { name: 'Add data layer' })).toBeNull();
+
+    press('Confirm site');
+    fireEvent.click(await screen.findByRole('button', { name: 'Add data layer' }));
+
+    expect(screen.getByRole('dialog', { name: 'Add data layer' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Layer file')).toBeInTheDocument();
+  });
+
+  it('keeps the files read when the window is closed and opened again', async () => {
+    vi.mocked(intakeApi.formOptions).mockResolvedValue({ ...FORM, layerKinds: KINDS, wording: {} });
+    vi.mocked(intakeApi.readFile).mockResolvedValue({ largestArea: null, shapeNames: ['Upper catchment'], ticket: 'ticket-5' });
+    await confirmedSite();
+    press('Confirm site');
+    fireEvent.click(await screen.findByRole('button', { name: 'Add data layer' }));
+    fireEvent.change(screen.getByLabelText('Layer file'), { target: { files: [new File(['{}'], 'layers.geojson')] } });
+    await screen.findByRole('region', { name: 'layers.geojson' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog', { name: 'Add data layer' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Add data layer' }));
+
+    expect(screen.getByRole('region', { name: 'layers.geojson' })).toBeInTheDocument();
+  });
+
+  it('offers no window where the model declares no layer kind, since no feature could be given one', async () => {
+    vi.mocked(intakeApi.formOptions).mockResolvedValue({ ...FORM, layerKinds: [], wording: {} });
+    await confirmedSite();
+
+    press('Confirm site');
+    await waitFor(() => expect(confirmed).toHaveBeenCalled());
+
+    expect(screen.queryByRole('button', { name: 'Add data layer' })).toBeNull();
   });
 });

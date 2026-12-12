@@ -485,6 +485,7 @@ export interface BulletWidget {
 export interface TableColumn {
   key: string;
   label: string;
+  unit?: string;
   numeric?: boolean;
   format?: NumberFormat;
   /** 'badge' renders a status pill; 'agebar' renders value + inline severity bar; default text. */
@@ -1390,6 +1391,9 @@ export interface SourcesSpecification {
   name: string;
   propertyName: string;
   credit: string;
+  termsAddress?: string;
+  commercialUseAllowed?: string;
+  creditRequired?: string;
 }
 
 export interface DashboardDescriptor {

@@ -4522,7 +4522,43 @@
     return { lowest: worded(figures.lowest), highest: worded(figures.highest), difference: worded(figures.difference) };
   }
 
+  // vos.Tendril/src/wording/gridReading.ts
+  function hasTwoRowsAndColumns(grid) {
+    return grid.rows >= 2 && grid.columns >= 2;
+  }
+  function knownRange(values, counted) {
+    let lowest = Infinity;
+    let highest = -Infinity;
+    for (const value of values) {
+      if (value === null || !counted(value)) continue;
+      if (value < lowest) lowest = value;
+      if (value > highest) highest = value;
+    }
+    return lowest <= highest ? { lowest, highest } : null;
+  }
+  function gridLegend(grid, widget) {
+    if ((widget.classes ?? []).length > 0 || cellsIn(grid) > MOST_CELLS_A_MAP_DRAWS) return null;
+    const all = knownRange(grid.values, () => true);
+    if (!all) return null;
+    const lowest = widget.scale === "logarithmic" ? knownRange(grid.values, (value) => value > 0)?.lowest : all.lowest;
+    return { floor: widget.floor ?? lowest ?? 0, ceiling: widget.ceiling ?? all.highest };
+  }
+  function raisedSurfaceRange(grid) {
+    return hasTwoRowsAndColumns(grid) ? knownRange(grid.values, () => true) : null;
+  }
+  function cellWords(value, format, unit, language) {
+    return `${formatNumberIn(value, format, language)}${unit ? ` ${unit}` : ""}`;
+  }
+  function cellCountWords(grid, language) {
+    return { cells: formatNumberIn(cellsIn(grid), "integer", language), most: formatNumberIn(MOST_CELLS_A_MAP_DRAWS, "integer", language) };
+  }
+
   // vos.Tendril/src/wording/readWidget.ts
+  async function slotsRead(widget, context) {
+    const slots = [];
+    for (const binding of slotsOf(widget)) slots.push({ kind: binding.kind, result: await resolveBinding(binding, context) });
+    return slots;
+  }
   async function readWidget(widget, context) {
     const language = context.language ?? BASE_LANGUAGE;
     const titled = widget.title !== void 0 ? { title: widget.title } : {};
@@ -4579,9 +4615,38 @@
           worded: figures ? profileWords(figures, widget.format, widget.unit, language) : null
         };
       }
+      case "gridMap": {
+        const slots = await slotsRead(widget, context);
+        const grid = gridOf(slots[0]?.result);
+        const legend = grid ? gridLegend(grid, widget) : null;
+        const worded = (value) => cellWords(value, widget.format, widget.unit, language);
+        return {
+          ...titled,
+          type: "gridMap",
+          slots,
+          cells: grid ? cellsIn(grid) : null,
+          drawn: grid !== null && cellsIn(grid) <= MOST_CELLS_A_MAP_DRAWS,
+          legend,
+          worded: grid ? { ...cellCountWords(grid, language), legend: legend ? { floor: worded(legend.floor), ceiling: worded(legend.ceiling) } : null } : null
+        };
+      }
+      case "raisedSurface": {
+        const slots = await slotsRead(widget, context);
+        const grid = gridOf(slots[0]?.result);
+        const range = grid ? raisedSurfaceRange(grid) : null;
+        const worded = (value) => cellWords(value, widget.format, widget.unit, language);
+        return {
+          ...titled,
+          type: "raisedSurface",
+          slots,
+          cells: grid ? cellsIn(grid) : null,
+          tabled: grid !== null && cellsIn(grid) <= MOST_CELLS_A_MAP_DRAWS,
+          range,
+          worded: grid ? { ...cellCountWords(grid, language), range: range ? { lowest: worded(range.lowest), highest: worded(range.highest) } : null } : null
+        };
+      }
       default: {
-        const slots = [];
-        for (const binding of slotsOf(widget)) slots.push({ kind: binding.kind, result: await resolveBinding(binding, context) });
+        const slots = await slotsRead(widget, context);
         return { ...titled, type: widget.type, ..."columns" in widget && widget.columns ? { columns: widget.columns } : {}, slots };
       }
     }

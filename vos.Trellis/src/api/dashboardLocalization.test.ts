@@ -61,7 +61,7 @@ function fixture(): DashboardSpecification {
             type: 'table',
             title: 'Backlog',
             hint: 'oldest first',
-            columns: [{ key: 'name', label: 'Reservoir' }, { key: 'age', label: 'Age' }],
+            columns: [{ key: 'name', label: 'Reservoir' }, { key: 'age', label: 'Age', unit: 'weeks' }],
             rows: { kind: 'stateList', state: 'Open' },
           } satisfies TableWidget,
           {
@@ -118,6 +118,7 @@ function fixture(): DashboardSpecification {
         Backlog: 'Pendientes',
         'oldest first': 'más antiguos primero',
         Age: 'Antigüedad',
+        weeks: 'semanas',
         Targets: 'Objetivos',
         'Fill rate': 'Tasa de ocupación',
         Sites: 'Sitios',
@@ -163,6 +164,7 @@ describe('localizeSpecification', () => {
 
     const table = yieldSection.widgets[2] as TableWidget;
     expect(table.columns.map((c) => c.label)).toEqual(['Embalse', 'Antigüedad']);
+    expect(table.columns.map((c) => c.unit)).toEqual([undefined, 'semanas']);
 
     const leaderboard = yieldSection.widgets[4] as LeaderboardWidget;
     expect(leaderboard.metrics[0].label).toBe('Rendimiento');

@@ -5,20 +5,19 @@ against the endpoint-template tree the caller's model holds, and writes it — c
 attach it to its template with an `is` relationship, and set its properties. The tree comes from the
 seed the model was loaded from; Delta writes no templates.
 
-Delta is the **write/validate** side of the endpoint story; [Tributary](TRIBUTARY.md) is the
-**runtime fetch** side. Delta decides *what a valid endpoint is and writes it*; Tributary later
-*resolves that endpoint's effective properties and calls it*. Neither contains per-source
-(ESRI/OAuth/…) code — a source is expressed entirely as template + registration data. `SERVICES.md`
-§1 lists Delta as one of the .NET services; this page is its canonical reference.
+Delta checks an endpoint and writes it; [Tributary](TRIBUTARY.md) later reads that endpoint's
+properties and calls it. Neither holds code for one source (Esri, OAuth or any other): a source is
+described entirely by a template and a registration. `SERVICES.md` §1 lists Delta among the .NET
+services; this page describes it in full.
 
 ## The endpoint-template tree
 
-Endpoints are not free-form. They are governed by a **single-rooted template hierarchy**: the root
-is the Thing the model's `endpoint` role binds (the platform's templates name it `Endpoint`), and
-inheritance is expressed model-natively as `is` relationships (`EsriEndpoint is Endpoint`), never a
-scalar field. A registration nominates a template via its own `is` relationship (or defaults to the
-root); its admissible properties are the **union of property keys along that template's chain**, and
-a property's effective value is **closest-ancestor-wins**.
+Every endpoint descends from one tree of templates. Its root is the Thing the model's `Endpoint`
+role binds (in the platform's templates, a Thing also named `Endpoint`), and a template descends
+from another through an `is` relationship (`EsriEndpoint is Endpoint`), never through a text field.
+A registration names its template with its own `is` relationship, or descends from the root when it
+names none. It may set only the properties its template or one of that template's ancestors
+declares, and where two of them declare the same property, the nearest one's value is used.
 
 ```mermaid
 flowchart TB
@@ -45,10 +44,10 @@ The templates and the kinds ship in the platform's seed templates: the shared si
 `EsriTileEndpoint`.
 The platform's seed validation checks the tree when a model is loaded, and holds every seeded
 registration to the rule Delta applies. See [`TRIBUTARY.md`](TRIBUTARY.md) for the `EsriEndpoint`
-template and the property-field taxonomy.
+template and the list of who supplies each property.
 
 **The tree is read from the model on every registration.** In one read of `POST /api/snapshots`,
-which registers nothing, Delta reads the Thing the `endpoint` role binds and the named template beneath it, then the template's keys as
+which registers nothing, Delta reads the Thing the `Endpoint` role binds and the named template beneath it, then the template's keys as
 the broker resolves them up the `is` chain. Nothing is cached, so a template added to or changed in a
 live model is what the next registration is checked against.
 
@@ -74,7 +73,7 @@ The handler validates, then commits, in this order:
 - At most one `is` relationship for the subject (else `400`).
 - `url` must be a non-empty, **absolute** URI (else `400`). This is checked before the model is read.
 - The model must hold exactly one `is` predicate (else `500`, as is a model whose templates cannot be read).
-- The model must bind exactly one Thing to the `endpoint` role (`409` where it binds none or several).
+- The model must bind exactly one Thing to the `Endpoint` role (`409` where it binds none or several).
 - The named template (or the root, if no `is`) must be a type beneath the bound root (else `400`;
   another registration named as a template is not one), and its name must be one no other template
   beneath the root carries (else `409`).
@@ -83,15 +82,15 @@ The handler validates, then commits, in this order:
 - **Effective** `httpMethod` — the request value, else the closest-ancestor template value — must be
   present and a supported method (else `400`).
 
-**Commit (with compensation)**
+**Write**
 - Create the endpoint Thing.
-- Create its `is` relationship to the template Thing. *(Mycelium resolves `is` in-process, so
-  inherited properties resolve as soon as this returns.)*
-- Set each **user-supplied** property. Inherited values are **not** materialized — they resolve
-  live through the `is`-chain.
+- Create its `is` relationship to the template Thing. *(Mycelium applies the `is` relationship before it
+  answers, so inherited properties can be read as soon as this returns.)*
+- Set each property the request gives. Inherited values are **not** copied onto the endpoint: they
+  are read through the `is` chain each time.
 
-If the `is`-wire or any property-set fails, Delta runs a **compensating delete** (`CompensateAsync`)
-to remove the orphaned Thing, so a partial registration never lingers. Success returns the new
+If the `is` relationship or any property fails to write, Delta deletes the Thing it created
+(`CompensateAsync`), so a partial registration never stays in the model. Success returns the new
 `registeredThingId`, `endpointTemplateId`, and `predicateId`.
 
 ## Which model a registration lives in
@@ -106,10 +105,10 @@ across. Everything else follows from that:
   bearer that arrived, so one shared Delta registers into the model of whoever called it.
 - **Tributary reads the endpoint and writes the observations under one token, in one call.** The
   endpoint Thing and the Site the readings name must therefore sit in the same model. A registration
-  parked in a catalogue model could not ingest onto a project's Site at all.
-- **No daemon can reach a second model.** `POST /api/auth/service-token` reads the model, service and
-  scope from the caller's own claims and takes nothing from the request, so holding a token for one
-  project buys no reach into another. That refusal is deliberate; a shared catalogue would need a
+  kept in a catalogue model could not write readings onto a project's Site at all.
+- **No service can reach a second model.** The token exchange at `POST /oauth/token` reads the model,
+  service and scope from the claims of the token it is given and takes nothing else from the request, so holding a token for one
+  project gives no access to another. That refusal is deliberate; a shared catalogue would need a
   cross-model authorization rule built on purpose to undo it.
 - **Credentials decide it on their own.** A registration under `TokenExchangeAuthentication` carries
   `tokenRequest` — a username and password for the upstream. A catalogue every project reads is a
@@ -130,12 +129,12 @@ template added to a live model is used by the next registration.
 | `POST /handle` | Register an endpoint (the entry point the broker calls). |
 | `POST /register` | Same handler as `/handle` (direct alias). |
 | `GET /health` | `{ "status": "Healthy", "service": "Delta" }`. |
-| `POST /shutdown` | Graceful stop after a short delay. |
+| `POST /shutdown` | Stops the service after a short delay. |
 
 When a `VerificationKey` is supplied, `/handle`, `/register`, and `/shutdown` require a valid
 Mycelium-signed JSON Web Token (JWT) addressed to Delta; `/health` stays open. Delta exposes no `/stats` endpoint.
 
-## CLI & configuration
+## Command line and configuration
 
 Delta takes the **standard launch settings** (see [`SERVICES.md`](SERVICES.md) §4):
 

@@ -188,17 +188,79 @@ describe('a widget read out for a reader with no screen', () => {
     });
   });
 
-  it('reads a grid map as the grid and outline the page\'s own Thing holds', async () => {
-    const depths = { originLatitude: 25, originLongitude: 55, cellSizeMetres: 30, latitudeStepDegrees: 0.001, longitudeStepDegrees: 0.001, rows: 1, columns: 2, values: [3.5, null] };
+  describe('a grid widget', () => {
+    const gridOfValues = (rows: number, columns: number, values: (number | null)[]) => ({
+      originLatitude: 25, originLongitude: 55, cellSizeMetres: 30, latitudeStepDegrees: 0.001, longitudeStepDegrees: 0.001, rows, columns, values,
+    });
     const boundary = { type: 'Polygon', coordinates: [[[55, 25], [55.001, 25], [55.001, 25.001], [55, 25]]] };
-    const withAGrid: ResolveContext = {
-      ...context('en'),
-      index: buildModelIndex([thing('r1', 'Spring reservoir', { Properties: { depths, boundary: { Json: JSON.stringify(boundary) } } })], []),
-    };
-    const widget: Widget = { type: 'gridMap', title: 'Depth', grid: { kind: 'value', property: 'depths' }, outline: { kind: 'value', property: 'boundary' } };
+    const holding = (values: Record<string, unknown>, language: string): ResolveContext => ({
+      ...context(language),
+      index: buildModelIndex([thing('r1', 'Spring reservoir', { Properties: values })], []),
+    });
+    const tooManyCells = gridOfValues(1, 10_001, Array.from({ length: 10_001 }, (_, at) => at));
 
-    expect(await readWidget(widget, withAGrid)).toEqual({
-      type: 'gridMap', title: 'Depth', slots: [{ kind: 'value', result: depths }, { kind: 'value', result: boundary }],
+    it('reads a grid map as its grid and outline, how many cells it holds, and its legend\'s ends with the unit, in the page language', async () => {
+      const depths = gridOfValues(1, 3, [1.5, null, 3.5]);
+      const widget: Widget = {
+        type: 'gridMap', title: 'Depth', grid: { kind: 'value', property: 'depths' }, outline: { kind: 'value', property: 'boundary' },
+        format: 'decimal1', unit: 'm',
+      };
+
+      expect(await readWidget(widget, holding({ depths, boundary: { Json: JSON.stringify(boundary) } }, 'de'))).toEqual({
+        type: 'gridMap', title: 'Depth', slots: [{ kind: 'value', result: depths }, { kind: 'value', result: boundary }],
+        cells: 3, drawn: true, legend: { floor: 1.5, ceiling: 3.5 },
+        worded: { cells: '3', most: '10.000', legend: { floor: '1,5 m', ceiling: '3,5 m' } },
+      });
+    });
+
+    it('reads a grid map over the most a map draws as not drawn, with how many cells it holds and the most, and no legend', async () => {
+      const widget: Widget = { type: 'gridMap', title: 'Depth', grid: { kind: 'value', property: 'depths' }, unit: 'm' };
+
+      expect(await readWidget(widget, holding({ depths: tooManyCells }, 'de'))).toMatchObject({
+        type: 'gridMap', cells: 10_001, drawn: false, legend: null, worded: { cells: '10.001', most: '10.000', legend: null },
+      });
+    });
+
+    it('reads a grid map drawn in classes with no legend ends, since its legend is the classes\' own labels', async () => {
+      const widget: Widget = {
+        type: 'gridMap', title: 'Depth', grid: { kind: 'value', property: 'depths' },
+        classes: [{ label: 'Shallow', colour: '#a6d96a', to: { kind: 'const', value: 2 } }],
+      };
+
+      expect(await readWidget(widget, holding({ depths: gridOfValues(1, 2, [1.5, 3.5]) }, 'en'))).toMatchObject({
+        type: 'gridMap', cells: 2, drawn: true, legend: null, worded: { cells: '2', most: '10,000', legend: null },
+      });
+    });
+
+    it('reads a grid map whose value is not a grid as what its bindings resolved to, with no figure', async () => {
+      const widget: Widget = { type: 'gridMap', title: 'Depth', grid: { kind: 'value', property: 'depths' } };
+
+      expect(await readWidget(widget, holding({ depths: 'not a grid' }, 'en'))).toEqual({
+        type: 'gridMap', title: 'Depth', slots: [{ kind: 'value', result: 'not a grid' }], cells: null, drawn: false, legend: null, worded: null,
+      });
+    });
+
+    it('reads a raised surface as its lowest and highest with the unit, and one too large for its table as how many cells it holds and the most', async () => {
+      const levels = gridOfValues(2, 2, [10.5, 20, 30.5, null]);
+      const widget: Widget = { type: 'raisedSurface', title: 'Ground', surface: { kind: 'value', property: 'levels' }, format: 'decimal1', unit: 'm' };
+
+      expect(await readWidget(widget, holding({ levels }, 'de'))).toEqual({
+        type: 'raisedSurface', title: 'Ground', slots: [{ kind: 'value', result: levels }],
+        cells: 4, tabled: true, range: { lowest: 10.5, highest: 30.5 },
+        worded: { cells: '4', most: '10.000', range: { lowest: '10,5 m', highest: '30,5 m' } },
+      });
+      expect(await readWidget(widget, holding({ levels: gridOfValues(2, 5_001, Array.from({ length: 10_002 }, (_, at) => at)) }, 'de'))).toMatchObject({
+        cells: 10_002, tabled: false, range: { lowest: 0, highest: 10_001 },
+        worded: { cells: '10.002', most: '10.000', range: { lowest: '0,0 m', highest: '10.001,0 m' } },
+      });
+    });
+
+    it('reads a raised surface of one row as how many cells it holds, with no range', async () => {
+      const widget: Widget = { type: 'raisedSurface', title: 'Ground', surface: { kind: 'value', property: 'levels' } };
+
+      expect(await readWidget(widget, holding({ levels: gridOfValues(1, 3, [1, 2, 3]) }, 'en'))).toMatchObject({
+        cells: 3, tabled: true, range: null, worded: { cells: '3', most: '10,000', range: null },
+      });
     });
   });
 });
