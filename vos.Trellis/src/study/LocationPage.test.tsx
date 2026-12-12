@@ -53,6 +53,8 @@ const FORM = {
   placeSearch: true,
   areaMethod: 'meanSphereAreaMethod',
   boundarySources: { drawn: 'source-drawn', imported: 'source-imported', register: 'source-register' },
+  layerKinds: [],
+  wording: {},
 } as unknown as FormOptions;
 
 const confirmed = vi.fn();
