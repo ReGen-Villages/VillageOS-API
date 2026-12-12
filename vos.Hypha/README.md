@@ -90,7 +90,9 @@ can do nothing but this swap.
 Hypha itself answers plain HTTP on its own machine. Put it behind a web server or tunnel that gives
 it the public HTTPS address, and send that address's `/mcp` and
 `/.well-known/oauth-protected-resource/mcp` to Hypha. A chat application reads the second address to
-learn where people sign in.
+learn where people sign in. The web server or tunnel must run on Hypha's own machine and send
+`X-Forwarded-Proto: https`: Hypha answers the second address only at HTTPS, and it believes that
+header only from its own machine.
 
 **Settings for the Mycelium**
 
@@ -117,7 +119,7 @@ Restart the Mycelium after changing either.
      --mycelium-url=https://localhost:7243
    ```
 
-5. Check that it answers: `curl http://localhost:7320/.well-known/oauth-protected-resource/mcp`
+5. Check that it answers: `curl -H 'Host: example.org' -H 'X-Forwarded-Proto: https' http://localhost:7320/.well-known/oauth-protected-resource/mcp`
    answers a short description naming Hypha's address and the Mycelium's.
 6. Register each chat application. An administrator opens the **Chat applications** page in the
    console, gives the application's name and the addresses it asks people to be sent back to, one a
