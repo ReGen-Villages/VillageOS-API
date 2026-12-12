@@ -88,7 +88,18 @@ public class AChatApplicationSignsInOverHttpsTests
     }
 
     [Fact]
-    public async Task The_metadata_names_Mycelium_as_the_sign_in_server_with_the_scopes_read_and_write()
+    public async Task The_token_check_reads_its_keys_from_the_mycelium_address_while_the_sign_in_server_answers_nothing()
+    {
+        await using var server = await StartAsync(_ => "editor");
+
+        var answer = await server.PostAsync(server.AccessTokenFor("x"), Initialize);
+
+        answer.StatusCode.Should().Be(HttpStatusCode.OK);
+        server.Mycelium.Requests.Should().NotContain(request => request.RequestUri!.Host == new Uri(SignInServerUrl).Host);
+    }
+
+    [Fact]
+    public async Task The_metadata_names_the_sign_in_server_it_is_given_with_the_scopes_read_and_write()
     {
         await using var server = await StartAsync(_ => "editor");
 
@@ -96,7 +107,7 @@ public class AChatApplicationSignsInOverHttpsTests
 
         metadata.RootElement.GetProperty("resource").GetString()!.TrimEnd('/').Should().Be(HyphaUrl);
         metadata.RootElement.GetProperty("authorization_servers").EnumerateArray().Select(server => server.GetString()!.TrimEnd('/'))
-            .Should().Equal(MyceliumUrl);
+            .Should().Equal(SignInServerUrl);
         metadata.RootElement.GetProperty("scopes_supported").EnumerateArray().Select(scope => scope.GetString())
             .Should().BeEquivalentTo("read", "write");
     }
