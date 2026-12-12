@@ -84,8 +84,14 @@ public static class FormOptionsReader
                 .. categories, .. hazardTypes, .. hazardLevels, .. layerKinds,
                 .. themes.Select(theme => new DeclaredTerm(theme.Name ?? string.Empty, theme.Id)),
             ]),
-            DeclaredVocabularyReader.AreaMethod(snapshot).RoleWord);
+            DeclaredVocabularyReader.AreaMethod(snapshot).RoleWord,
+            []);
     }
+
+    public const string CreditLineProperty = "creditLine";
+    public const string TermsAddressProperty = "termsAddress";
+    public const string CommercialUseAllowedProperty = "commercialUseAllowed";
+    public const string CreditRequiredProperty = "creditRequired";
 
     private static List<DeclaredLayerKind> LayerKinds(
         SnapshotDocument snapshot, IReadOnlyList<DeclaredTerm> kinds, IReadOnlyList<SnapshotThing> themes)

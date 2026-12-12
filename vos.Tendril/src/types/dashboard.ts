@@ -1343,6 +1343,9 @@ export interface SourcesSpecification {
   name: string;
   propertyName: string;
   credit: string;
+  termsAddress?: string;
+  commercialUseAllowed?: string;
+  creditRequired?: string;
 }
 
 export interface DashboardDescriptor {

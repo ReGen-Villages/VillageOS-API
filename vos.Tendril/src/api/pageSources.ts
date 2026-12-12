@@ -11,6 +11,15 @@ export interface PageSource {
   credits: string[];
   resolved: boolean;
   propertyNames: string[];
+  licences: PageLicence[];
+}
+
+export interface PageLicence {
+  name: string;
+  creditLine: string | null;
+  termsAddress: string | null;
+  commercialUseAllowed: boolean | null;
+  creditRequired: boolean | null;
 }
 
 function along(roleId: string, inbound: boolean, index: ModelIndex): (fromId: string) => string[] {
@@ -54,6 +63,7 @@ export function pageSourcesOf(
         credits: licencesOf(sourceId).flatMap((licenceId) => textOf(valueOf(licenceId, sources.credit)) ?? []),
         resolved,
         propertyNames: variablesOf(sourceId).flatMap((variableId) => textOf(valueOf(variableId, sources.propertyName)) ?? []),
+        licences: [],
       }];
     });
   });

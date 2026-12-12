@@ -2,6 +2,7 @@ using FluentAssertions;
 using vos.Service.Intake.Models;
 using vos.Service.Intake.Services;
 using vos.Service.Shared.Roles;
+using vos.Service.Shared.Subscriptions;
 using Xunit;
 
 namespace vos.Service.Intake.Tests;
@@ -375,5 +376,64 @@ public class FormOptionsReaderTests
         var options = FormOptionsReader.Read(model.Build());
 
         options.Wording.Should().NotContainKey(hazardType);
+    }
+
+    private const string RegisterTerms = "Register terms";
+
+    private static DeclaredModel WithRegisterTerms() => DeclaredModel.Seeded()
+        .With("needs").Bound(PlatformRoles.Licence, "needs")
+        .Stating(RegisterTerms,
+            (FormOptionsReader.WordingProperty, """{"en": "Register terms", "nl": "Registervoorwaarden"}"""),
+            (FormOptionsReader.CreditLineProperty, "© The parcel register"),
+            (FormOptionsReader.TermsAddressProperty, "https://register.example/terms"),
+            (FormOptionsReader.CommercialUseAllowedProperty, false),
+            (FormOptionsReader.CreditRequiredProperty, true))
+        .Relate(WillowBend.ParcelRegisterName, "needs", RegisterTerms);
+
+    // A page holds no credential to read the model, so the credits it shows for the lookups it called come from here.
+    [Fact]
+    public void Each_lookup_travels_with_the_role_that_binds_it_and_the_fields_of_each_licence_it_needs()
+    {
+        var model = WithRegisterTerms();
+
+        var options = FormOptionsReader.Read(model.Build());
+
+        options.Lookups.Should().BeEquivalentTo(
+        [
+            new DeclaredLookupLicences(PositionLookupReader.ParcelLookupRole.Id, model.Id(WillowBend.ParcelRegisterName),
+                WillowBend.ParcelRegisterName,
+                [
+                    new DeclaredLicence(model.Id(RegisterTerms), RegisterTerms,
+                        new Dictionary<string, string> { ["en"] = "Register terms", ["nl"] = "Registervoorwaarden" },
+                        "© The parcel register", "https://register.example/terms", false, true),
+                ]),
+            new DeclaredLookupLicences(PositionLookupReader.PlaceSearchRole.Id, model.Id(WillowBend.PlaceSearchName),
+                WillowBend.PlaceSearchName, []),
+        ]);
+        FormOptionsReader.Selector().Ids.Should().Contain(PlatformRoles.Licence.Id);
+        FormOptionsReader.Selector().Traverse.Should().ContainEquivalentOf(
+            new TraverseRule { PredicateRole = PlatformRoles.Licence.Id, Direction = "outgoing", Depth = 1 });
+    }
+
+    [Fact]
+    public void A_licence_stating_none_of_its_fields_travels_with_its_name_alone()
+    {
+        var model = DeclaredModel.Seeded()
+            .With("needs").Bound(PlatformRoles.Licence, "needs")
+            .With(RegisterTerms)
+            .Relate(WillowBend.ParcelRegisterName, "needs", RegisterTerms);
+
+        var licence = FormOptionsReader.Read(model.Build()).Lookups
+            .Single(lookup => lookup.Role == PositionLookupReader.ParcelLookupRole.Id).Licences.Single();
+
+        licence.Should().Be(new DeclaredLicence(model.Id(RegisterTerms), RegisterTerms, null, null, null, null, null));
+    }
+
+    [Fact]
+    public void A_model_binding_no_licence_role_answers_each_lookup_with_no_licences()
+    {
+        var model = WithRegisterTerms().Unbound(PlatformRoles.Licence);
+
+        FormOptionsReader.Read(model.Build()).Lookups.Should().AllSatisfy(lookup => lookup.Licences.Should().BeEmpty());
     }
 }
