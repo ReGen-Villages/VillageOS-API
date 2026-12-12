@@ -10,7 +10,7 @@ public sealed record RouteExclusion(string Route, string Kind, string? Group = n
 
 public static class RouteCoverage
 {
-    public const string ExclusionsFile = "vos.Hypha/RoutesNoToolReaches.json";
+    private const string ExclusionsFile = "vos.Hypha/RoutesNoToolReaches.json";
 
     public const string AnyMethod = "ANY";
 
