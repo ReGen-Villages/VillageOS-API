@@ -579,9 +579,17 @@ const LOCATION_PAGE = {
   ],
 };
 
-function locationFindings(awaitsDiscovery: boolean): FindingsAnswer {
+function locationFindings(awaitsDiscovery: boolean, discoveryStopped = false): FindingsAnswer {
   const site = { Id: 'site-1', Name: 'Al Awir', Properties: {} } as unknown as VosThing;
-  return { specification: JSON.stringify(LOCATION_PAGE), scopeId: 'site-1', things: [site], relationships: [], ranges: {}, awaitsDiscovery };
+  return {
+    specification: JSON.stringify(LOCATION_PAGE),
+    scopeId: 'site-1',
+    things: [site],
+    relationships: [],
+    ranges: {},
+    awaitsDiscovery,
+    discoveryStopped,
+  };
 }
 
 describe('the drawer beside the map', () => {
@@ -614,6 +622,25 @@ describe('the drawer beside the map', () => {
       vi.mocked(findingsApi.readWithTicket)
         .mockResolvedValueOnce({ findings: locationFindings(true), ticket: 'ticket-findings' })
         .mockResolvedValue({ findings: locationFindings(false), ticket: 'ticket-findings' });
+      render(<Page confirmedAtStart="submission-1" />);
+      await screen.findByRole('tab', { name: 'Explain' });
+
+      await act(() => vi.advanceTimersByTimeAsync(15_000));
+      expect(findingsApi.readWithTicket).toHaveBeenCalledTimes(2);
+
+      await act(() => vi.advanceTimersByTimeAsync(15_000));
+      expect(findingsApi.readWithTicket).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('stops reading again once an answer says discovery has stopped', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.mocked(findingsApi.readWithTicket)
+        .mockResolvedValueOnce({ findings: locationFindings(true), ticket: 'ticket-findings' })
+        .mockResolvedValue({ findings: locationFindings(true, true), ticket: 'ticket-findings' });
       render(<Page confirmedAtStart="submission-1" />);
       await screen.findByRole('tab', { name: 'Explain' });
 

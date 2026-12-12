@@ -45,7 +45,11 @@ const SPECIFICATION = {
 
 function answered(
   specification: string = JSON.stringify(SPECIFICATION),
-  { awaitsDiscovery = false, distanceKilometres }: { awaitsDiscovery?: boolean; distanceKilometres?: number } = {},
+  {
+    awaitsDiscovery = false,
+    discoveryStopped = false,
+    distanceKilometres,
+  }: { awaitsDiscovery?: boolean; discoveryStopped?: boolean; distanceKilometres?: number } = {},
 ): FindingsAnswer {
   const site: VosThing = {
     Id: SITE,
@@ -57,7 +61,7 @@ function answered(
       ...(distanceKilometres === undefined ? {} : { dataDistanceKilometres: held(distanceKilometres) }),
     },
   } as unknown as VosThing;
-  return { specification, scopeId: SITE, things: [site], relationships: [], ranges: {}, awaitsDiscovery };
+  return { specification, scopeId: SITE, things: [site], relationships: [], ranges: {}, awaitsDiscovery, discoveryStopped };
 }
 
 const reads = (...answers: FindingsAnswer[]) => {
@@ -70,6 +74,8 @@ const reads = (...answers: FindingsAnswer[]) => {
 };
 const awaiting = (distanceKilometres?: number) => answered(undefined, { awaitsDiscovery: true, distanceKilometres });
 const discovered = (distanceKilometres?: number) => answered(undefined, { awaitsDiscovery: false, distanceKilometres });
+const stopped = (distanceKilometres?: number) =>
+  answered(undefined, { awaitsDiscovery: true, discoveryStopped: true, distanceKilometres });
 const DISCOVERY_RUNNING = 'Discovery is still running. Values appear here as they arrive.';
 const distance = () => screen.getByText('Distance from the site').nextElementSibling;
 const fifteenSeconds = () => act(() => vi.advanceTimersByTimeAsync(15_000));
@@ -231,6 +237,32 @@ describe('the Data step while the site awaits discovery', () => {
 
     await fifteenSeconds();
     expect(screen.queryByRole('status')).toBeNull();
+    expect(distance()).toHaveTextContent('4.3 km');
+
+    await fifteenSeconds();
+    await fifteenSeconds();
+    expect(findingsApi.readWithTicket).toHaveBeenCalledTimes(2);
+  });
+
+  it('says nothing of discovery running and reads once when the first answer says discovery has stopped', async () => {
+    reads(stopped());
+    draw();
+    await screen.findByRole('heading', { name: 'Site data' });
+
+    await fifteenSeconds();
+    await fifteenSeconds();
+
+    expect(screen.queryByText(DISCOVERY_RUNNING)).toBeNull();
+    expect(findingsApi.readWithTicket).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops the running line and reads no more once an answer says discovery has stopped', async () => {
+    reads(awaiting(), stopped(4.26));
+    draw();
+    await screen.findByText(DISCOVERY_RUNNING);
+
+    await fifteenSeconds();
+    expect(screen.queryByText(DISCOVERY_RUNNING)).toBeNull();
     expect(distance()).toHaveTextContent('4.3 km');
 
     await fifteenSeconds();
