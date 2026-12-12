@@ -82,8 +82,9 @@ can do nothing but this swap.
 | --- | --- | --- |
 | Run for many people | `--transport=http` on the command line | Hypha runs the first way, on one person's machine |
 | Hypha's public address | `--hypha-url=<address>`, or the `VOS_HYPHA_URL` environment variable: the HTTPS address people give their chat application, ending `/mcp`, such as `https://example.org/mcp` | Hypha refuses to start, naming both |
+| Where a chat application sends people to sign in | `--sign-in-server-url=<address>`, or `VOS_SIGN_IN_SERVER_URL`: the Mycelium's public HTTPS address, the same as its `Jwt:Issuer`, such as `https://example.org` | Hypha refuses to start, naming both |
 | Where Hypha listens on its own machine | `--urls=<address>`, such as `--urls=http://localhost:7320`, or the `ASPNETCORE_URLS` environment variable | `http://localhost:5000` |
-| The Mycelium's address | `--mycelium-url=<address>`, or `VOS_MYCELIUM_URL` | `https://localhost:7243` |
+| The address Hypha calls the Mycelium at, which may be one only Hypha's machine can reach | `--mycelium-url=<address>`, or `VOS_MYCELIUM_URL` | `https://localhost:7243` |
 | The exchange key | The file `VOS_API_KEY_FILE` names | Hypha cannot swap anyone's pass, so every tool call fails |
 | How many people's connections Hypha keeps ready at once | `VOS_HYPHA_HELD_CALLERS`, a whole number above zero | 1,000. A connection let go only costs one more swap on its next call |
 
@@ -99,7 +100,7 @@ header only from its own machine.
 | Setting | Value |
 | --- | --- |
 | `OAuth:HyphaAddress` (environment variable `OAuth__HyphaAddress`) | Hypha's public address, exactly as given to `--hypha-url`. Unset, every sign-in for a chat application is refused |
-| `Jwt:Issuer` (environment variable `Jwt__Issuer`) | The Mycelium's own HTTPS address, such as `https://example.org`. Hypha reads the Mycelium's sign-in details from `<Mycelium address>/.well-known/oauth-authorization-server`, which answers only when this is an HTTPS address |
+| `Jwt:Issuer` (environment variable `Jwt__Issuer`) | The Mycelium's own HTTPS address, such as `https://example.org`. Hypha reads the Mycelium's sign-in details from `<Mycelium address>/.well-known/oauth-authorization-server`, which answers only when this is an HTTPS address. Give Hypha the same address as `--sign-in-server-url` |
 
 Restart the Mycelium after changing either.
 
@@ -116,11 +117,14 @@ Restart the Mycelium after changing either.
    export VOS_API_KEY_FILE=/path/to/the/exchange-key
    dotnet vos.Hypha/bin/Release/net10.0/vos.Hypha.dll --transport=http \
      --hypha-url=https://example.org/mcp --urls=http://localhost:7320 \
-     --mycelium-url=https://localhost:7243
+     --sign-in-server-url=https://example.org --mycelium-url=https://localhost:7243
    ```
 
 5. Check that it answers: `curl -H 'Host: example.org' -H 'X-Forwarded-Proto: https' http://localhost:7320/.well-known/oauth-protected-resource/mcp`
-   answers a short description naming Hypha's address and the Mycelium's.
+   answers a short description naming `https://example.org/mcp` as `resource` and
+   `https://example.org` under `authorization_servers`. Then, from another machine, ask for
+   `https://example.org/.well-known/oauth-protected-resource/mcp`: the answer is the same. Ask for
+   `https://example.org/mcp` with no pass: the answer is `401` and names `resource_metadata`.
 6. Register each chat application. An administrator opens the **Chat applications** page in the
    console, gives the application's name and the addresses it asks people to be sent back to, one a
    line, and presses **Register**. The reply shows the application's identifier and secret once; put
