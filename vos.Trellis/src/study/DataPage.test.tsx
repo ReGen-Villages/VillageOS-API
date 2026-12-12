@@ -80,6 +80,12 @@ function showTheTab(hidden: boolean) {
   });
 }
 
+const FORM = {
+  themes: [{ name: 'Temperature', colour: '#F0A840', icon: 'thermometer', order: 1 }],
+  wording: { Temperature: { en: 'Temperature and comfort', de: 'Temperatur und Behaglichkeit' } },
+  basemapSources: [],
+} as unknown as FormOptions;
+
 function draw(ticket = { current: 'ticket-4' }) {
   render(
     <StrictMode>
@@ -92,10 +98,7 @@ function draw(ticket = { current: 'ticket-4' }) {
 beforeEach(async () => {
   vi.clearAllMocks();
   await i18n.changeLanguage('en');
-  vi.mocked(intakeApi.formOptions).mockResolvedValue({
-    themes: [{ name: 'Temperature', colour: '#F0A840', icon: 'thermometer', order: 1 }],
-    wording: { Temperature: { en: 'Temperature and comfort', de: 'Temperatur und Behaglichkeit' } },
-  } as unknown as FormOptions);
+  vi.mocked(intakeApi.formOptions).mockResolvedValue(FORM);
   vi.mocked(findingsApi.readWithTicket).mockResolvedValue({ findings: answered(), ticket: 'ticket-5' });
 });
 
@@ -121,6 +124,20 @@ describe('the Data step', () => {
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('credits under Map tiles each map tile source the form declares', async () => {
+    vi.mocked(intakeApi.formOptions).mockResolvedValue({
+      ...FORM,
+      basemapSources: [{ id: 'streets', name: 'Streets', attribution: '© Street map', kind: 'raster', tileUrl: 'x', maximumZoom: 19 }],
+    } as unknown as FormOptions);
+    draw();
+    await screen.findByRole('heading', { name: 'Site data' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sources and credits' }));
+    const tiles = within(screen.getByRole('dialog', { name: 'Sources and credits' })).getByRole('region', { name: 'Map tiles' });
+
+    expect(within(tiles).getByRole('listitem', { name: 'Streets' })).toHaveTextContent('© Street map');
   });
 
   it('says a refusal in the service\'s words and draws no card', async () => {
