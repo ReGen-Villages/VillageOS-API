@@ -550,6 +550,7 @@ export const ar: WithArabicPluralForms<Resources> = {
   },
   tiles: {
     notAssessed: "لم يُقيَّم",
+    waiting: "بانتظار قيمته",
     open: "فتح {{title}}",
     allCharts: "كل مخططات {{topic}}",
     backToTopics: "العودة إلى المواضيع",
