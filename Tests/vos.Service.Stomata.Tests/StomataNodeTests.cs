@@ -1137,6 +1137,120 @@ public class StomataNodeTests
         Stamp(broker).Should().BeNull();
     }
 
+    // The broker's lists are not safe to write from two asks at once, so it answers one request at a time.
+    private sealed class HeldSeriesRead
+    {
+        private static readonly string TemperaturePath =
+            $"/api/things/{Model.Site}/properties/{StomataNode.TemperatureSeries}/observations";
+
+        private readonly Broker _broker;
+        private readonly StomataNode _node;
+        private readonly TaskCompletionSource _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly Lock _oneAtATime = new();
+        private int _temperatureReads;
+
+        public HeldSeriesRead(Broker broker)
+        {
+            _broker = broker;
+            _node = new StomataNode(
+                new PerCallHttpClientFactory(MockHttpMessageHandler.AnsweringAsynchronously(AnswerAsync)), NullLogger<StomataNode>.Instance,
+                MyceliumUrl, new StatedComfort(), new LaunchToken("svc-jwt"));
+        }
+
+        public int TemperatureReads => Volatile.Read(ref _temperatureReads);
+
+        public void Release() => _released.TrySetResult();
+
+        public Task<NodeResponse> AskAsync(CancellationToken requestAborted = default) =>
+            _node.HandleNodeAsync(JsonDocument.Parse(
+                    $$$"""{"runId":"{{{Run}}}","nodeId":"{{{Node}}}","params":{},"inputs":{"subject":"{{{Model.Study}}}"}}""").RootElement,
+                    PassedOnRequestDeadline.None(requestAborted));
+
+        public DateTime? Stamp()
+        {
+            lock (_oneAtATime)
+                return StomataNodeTests.Stamp(_broker);
+        }
+
+        private async Task<HttpResponseMessage> AnswerAsync(HttpRequestMessage request)
+        {
+            if (request.RequestUri!.AbsolutePath == TemperaturePath)
+            {
+                Interlocked.Increment(ref _temperatureReads);
+                await _released.Task;
+            }
+            lock (_oneAtATime)
+                return _broker.Answer(request);
+        }
+    }
+
+    [Fact]
+    public async Task The_node_answers_while_the_site_series_read_is_held_open_and_stamps_only_after_it_is_released()
+    {
+        var held = new HeldSeriesRead(new Broker(new Model()));
+        try
+        {
+            var answer = held.AskAsync();
+
+            await Settle.ForAsync(answer, "the node answers while the site's series read is still held open");
+            answer.Result.Result.Should().Be(NodeResponse.Succeeded);
+            held.Stamp().Should().BeNull("the climate is not worked out until the series is read");
+
+            held.Release();
+            await Settle.UntilAsync(() => held.Stamp() is not null, "the stamp is written once the series read is released");
+        }
+        finally
+        {
+            held.Release();
+        }
+    }
+
+    [Fact]
+    public async Task A_second_ask_for_the_same_study_while_the_first_is_under_way_reads_the_series_once()
+    {
+        var held = new HeldSeriesRead(new Broker(new Model()));
+        try
+        {
+            var first = held.AskAsync();
+            await Settle.UntilAsync(() => held.TemperatureReads == 1, "the first ask reads the site's series");
+
+            var second = held.AskAsync();
+            await Settle.UntilAsync(
+                () => second.IsCompleted || held.TemperatureReads > 1, "the second ask answers, or reads the series a second time");
+
+            held.Release();
+            await Settle.ForAsync(Task.WhenAll(first, second), "both asks answer once the series read is released");
+            await Settle.UntilAsync(() => held.Stamp() is not null, "the stamp is written once the series read is released");
+            held.TemperatureReads.Should().Be(1, "the second ask joins the work already under way");
+        }
+        finally
+        {
+            held.Release();
+        }
+    }
+
+    [Fact]
+    public async Task The_stamp_is_written_when_the_request_is_aborted_after_the_node_answers()
+    {
+        var held = new HeldSeriesRead(new Broker(new Model()));
+        using var requestAborted = new CancellationTokenSource();
+        try
+        {
+            var answer = held.AskAsync(requestAborted.Token);
+            await Settle.UntilAsync(() => answer.IsCompleted || held.TemperatureReads == 1, "the node answers, or reads the site's series");
+
+            await requestAborted.CancelAsync();
+            held.Release();
+
+            await Settle.ForAsync(answer, "the node answers");
+            await Settle.UntilAsync(() => held.Stamp() is not null, "the stamp is written though the request was aborted after the answer");
+        }
+        finally
+        {
+            held.Release();
+        }
+    }
+
     private static string PathOf(string asked) => asked switch
     {
         "the snapshot" => "/api/snapshots",
