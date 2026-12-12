@@ -15,7 +15,8 @@ use std::sync::{
     atomic::{AtomicU64, Ordering},
     Arc,
 };
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::future::Future;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use axum::{
     extract::{Request, State},
@@ -302,7 +303,7 @@ async fn token_at(cfg: &Config, http: &reqwest::Client, now_seconds: u64) -> Res
 
 /// Registers with Mycelium and says what happened. A call carrying no credential is always
 /// refused, so with none the service makes no call.
-async fn registration(state: &AppState) -> String {
+async fn registration<Pause: Future<Output = ()>>(state: &AppState, wait: impl Fn(Duration) -> Pause) -> String {
     if state.config.api_key.is_none() && state.config.token.is_none() {
         return format!("{NO_CREDENTIAL}, so this service has not registered with mycelium");
     }
@@ -642,7 +643,7 @@ async fn main() {
     let reg_state = state.clone();
     tokio::spawn(async move {
         tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-        println!("{}", registration(&reg_state).await);
+        println!("{}", registration(&reg_state, tokio::time::sleep).await);
     });
 
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", port))
@@ -1339,7 +1340,7 @@ mod tests {
         let cap: Captured = Arc::new(Mutex::new(Vec::new()));
         let cfg = Config { token: None, ..test_cfg(spawn_mock(cap.clone()).await) };
 
-        let said = registration(&AppState::serving(cfg)).await;
+        let said = registration(&AppState::serving(cfg), tokio::time::sleep).await;
 
         assert!(cap.lock().unwrap().is_empty(), "a call carrying no credential is always refused");
         assert!(said.contains("ApiKey") && said.contains("Token"), "{said}");
@@ -1512,7 +1513,7 @@ mod tests {
     async fn registers_with_the_platform_named_in_the_environment() {
         let Ok(url) = std::env::var(PLATFORM_UNDER_TEST) else { return };
 
-        let said = registration(&AppState::serving(test_cfg(url))).await;
+        let said = registration(&AppState::serving(test_cfg(url)), tokio::time::sleep).await;
 
         assert!(said.starts_with("registered with mycelium"), "{said}");
     }
@@ -1532,7 +1533,7 @@ mod tests {
     async fn registration_does_not_send_a_token_to_a_platform_whose_certificate_the_machine_does_not_trust() {
         let (url, requests) = untrusted_platform().await;
 
-        let said = registration(&AppState::serving(test_cfg(url))).await;
+        let said = registration(&AppState::serving(test_cfg(url)), tokio::time::sleep).await;
 
         assert_eq!(requests.load(Ordering::SeqCst), 0, "the token reached a server whose certificate nothing vouches for");
         assert!(said.contains("certificate"), "{said}");
@@ -1554,5 +1555,153 @@ mod tests {
             assert!(said["error"].as_str().unwrap().contains("certificate"), "{said}");
         }
         assert_eq!(requests.load(Ordering::SeqCst), 0, "the token reached a server whose certificate nothing vouches for");
+    }
+
+    const REGISTER_ROUTE: &str = "/api/mycelium/register";
+
+    /// Answers the calls to `path` with the refusals in turn and takes every call after them.
+    async fn broker_refusing(path: &'static str, refusals: Vec<(StatusCode, Option<&'static str>)>) -> (String, Arc<AtomicU64>) {
+        let asked = Arc::new(AtomicU64::new(0));
+        let counted = asked.clone();
+        let app = Router::new().fallback(move |req: Request| async move {
+            if req.uri().path() == path {
+                if let Some(&(status, retry_after)) = refusals.get(counted.fetch_add(1, Ordering::SeqCst) as usize) {
+                    let mut answer = status.into_response();
+                    if let Some(named) = retry_after {
+                        answer.headers_mut().insert(axum::http::header::RETRY_AFTER, axum::http::HeaderValue::from_static(named));
+                    }
+                    return answer;
+                }
+            }
+            if req.uri().path() == "/oauth/token" {
+                return Json(json!({ "access_token": "a-token", "token_type": "Bearer", "expires_in": 300 })).into_response();
+            }
+            StatusCode::OK.into_response()
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        (format!("http://{addr}"), asked)
+    }
+
+    fn recording_waits() -> (Arc<Mutex<Vec<Duration>>>, impl Fn(Duration) -> std::future::Ready<()>) {
+        let waited = Arc::new(Mutex::new(Vec::new()));
+        let recorded = waited.clone();
+        (waited, move |pause| {
+            recorded.lock().unwrap().push(pause);
+            std::future::ready(())
+        })
+    }
+
+    fn seconds(each: &[u64]) -> Vec<Duration> {
+        each.iter().map(|&second| Duration::from_secs(second)).collect()
+    }
+
+    #[tokio::test]
+    async fn bug8768_a_registration_refused_with_503_is_asked_again_and_the_second_is_taken() {
+        let (url, asked) = broker_refusing(REGISTER_ROUTE, vec![(StatusCode::SERVICE_UNAVAILABLE, None)]).await;
+        let (waited, wait) = recording_waits();
+
+        let said = registration(&AppState::serving(test_cfg(url)), wait).await;
+
+        assert_eq!(asked.load(Ordering::SeqCst), 2, "{said}");
+        assert!(said.starts_with("registered with mycelium"), "{said}");
+        assert_eq!(*waited.lock().unwrap(), seconds(&[1]));
+    }
+
+    #[tokio::test]
+    async fn bug8768_the_wait_is_the_retry_after_the_broker_names_capped_at_five_minutes() {
+        let refusals = vec![(StatusCode::SERVICE_UNAVAILABLE, Some("7")), (StatusCode::SERVICE_UNAVAILABLE, Some("3600"))];
+        let (url, _) = broker_refusing(REGISTER_ROUTE, refusals).await;
+        let (waited, wait) = recording_waits();
+
+        registration(&AppState::serving(test_cfg(url)), wait).await;
+
+        assert_eq!(*waited.lock().unwrap(), seconds(&[7, 300]));
+    }
+
+    #[tokio::test]
+    async fn bug8768_with_no_retry_after_the_wait_doubles_from_one_second_up_to_five_minutes() {
+        let (url, _) = broker_refusing(REGISTER_ROUTE, vec![(StatusCode::SERVICE_UNAVAILABLE, None); 10]).await;
+        let (waited, wait) = recording_waits();
+
+        registration(&AppState::serving(test_cfg(url)), wait).await;
+
+        assert_eq!(*waited.lock().unwrap(), seconds(&[1, 2, 4, 8, 16, 32, 64, 128, 256, 300]));
+    }
+
+    #[tokio::test]
+    async fn bug8768_a_408_and_a_429_are_asked_again_like_a_503() {
+        for status in [StatusCode::REQUEST_TIMEOUT, StatusCode::TOO_MANY_REQUESTS, StatusCode::BAD_GATEWAY] {
+            let (url, asked) = broker_refusing(REGISTER_ROUTE, vec![(status, None)]).await;
+            let (_, wait) = recording_waits();
+
+            let said = registration(&AppState::serving(test_cfg(url)), wait).await;
+
+            assert_eq!(asked.load(Ordering::SeqCst), 2, "{status}: {said}");
+            assert!(said.starts_with("registered with mycelium"), "{status}: {said}");
+        }
+    }
+
+    #[tokio::test]
+    async fn bug8768_a_key_exchange_refused_with_503_is_asked_again() {
+        let (url, asked) = broker_refusing("/oauth/token", vec![(StatusCode::SERVICE_UNAVAILABLE, None)]).await;
+        let cfg = Config { api_key: Some("vos_ak_example".into()), token: None, ..test_cfg(url) };
+        let (_, wait) = recording_waits();
+
+        let said = registration(&AppState::serving(cfg), wait).await;
+
+        assert_eq!(asked.load(Ordering::SeqCst), 2, "{said}");
+        assert!(said.starts_with("registered with mycelium"), "{said}");
+    }
+
+    // The broker starts listening during the wait, on the address the first ask found nothing on.
+    #[tokio::test]
+    async fn bug8768_a_refused_connection_is_asked_again() {
+        let vacant = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = vacant.local_addr().unwrap();
+        drop(vacant);
+        let asked = Arc::new(AtomicU64::new(0));
+        let counted = asked.clone();
+        let broker_starts = move |_pause: Duration| {
+            let listener = std::net::TcpListener::bind(address).unwrap();
+            listener.set_nonblocking(true).unwrap();
+            let counted = counted.clone();
+            let app = Router::new().fallback(move || async move {
+                counted.fetch_add(1, Ordering::SeqCst);
+                StatusCode::OK
+            });
+            tokio::spawn(async move { axum::serve(tokio::net::TcpListener::from_std(listener).unwrap(), app).await.unwrap() });
+            std::future::ready(())
+        };
+
+        let said = registration(&AppState::serving(test_cfg(format!("http://{address}"))), broker_starts).await;
+
+        assert!(said.starts_with("registered with mycelium"), "{said}");
+        assert_eq!(asked.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn bug8768_a_4xx_the_broker_would_give_again_is_reported_and_not_asked_again() {
+        for status in [StatusCode::BAD_REQUEST, StatusCode::UNAUTHORIZED, StatusCode::FORBIDDEN, StatusCode::NOT_FOUND] {
+            let (url, asked) = broker_refusing(REGISTER_ROUTE, vec![(status, None)]).await;
+            let (waited, wait) = recording_waits();
+
+            let said = registration(&AppState::serving(test_cfg(url)), wait).await;
+
+            assert_eq!(asked.load(Ordering::SeqCst), 1, "{status}: {said}");
+            assert!(said.starts_with("registration failed"), "{status}: {said}");
+            assert!(waited.lock().unwrap().is_empty(), "{status}");
+        }
+    }
+
+    #[tokio::test]
+    async fn bug8768_a_refused_certificate_is_reported_and_not_asked_again() {
+        let (url, _) = untrusted_platform().await;
+        let never = |_pause: Duration| -> std::future::Ready<()> { panic!("a refused certificate was asked again") };
+
+        let said = registration(&AppState::serving(test_cfg(url)), never).await;
+
+        assert!(said.starts_with("registration failed") && said.contains("certificate"), "{said}");
     }
 }
