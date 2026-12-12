@@ -1087,7 +1087,7 @@ value read from the model, transformed and written back.
 ### 41. Building one on the canvas
 The **Pipelines** page in the console is the editor.
 
-![The Pipelines page with a saved pipeline loaded: the catalysts and the roster on the left, the nodes wired on the canvas, the outputs and the services on the right, the parameters along the top](assets/trellis-pipelines.png)
+![The Pipelines page with a saved pipeline loaded: the catalysts and the roster on the left, the nodes wired on the canvas, the outputs and the services on the right, the name and the Save, Run and Try it buttons along the top](assets/trellis-pipelines.png)
 
 - **The catalysts**, in the rail on the left, are everything in the model that sets a run off, in
   four groups that are always shown: *Messages from outside*, *States the model enters*, *The clock*
@@ -1838,6 +1838,8 @@ The land-intake template declares a **Submissions** page, listed in the rail wit
 pages. It lists what has arrived in this model: when, what it proposes, and what has been decided
 about it — **Waiting** for no decision. Decided rows leave the queue; **Show decided** brings them
 back.
+
+![The Submissions page with Show decided ticked: one submission waiting with a Promote and a Reject button, and one already rejected](assets/trellis-submissions.png)
 
 - **A button for each decision the model holds.** The buttons are the Things under the
   `SubmissionDisposition` kind, each labelled by its wording, so a disposition added to the model is
