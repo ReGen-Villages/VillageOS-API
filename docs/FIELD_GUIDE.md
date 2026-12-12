@@ -2987,6 +2987,16 @@ labels first, numbers as numbers, in the current sort and under the current sear
 named after the table. Every section column and every card declares a minimum width of zero, so a
 wide table scrolls inside its card rather than pushing the page off the screen.
 
+**How a cell is drawn.** A column, and a list's detail field, may name a `render`: `text`, the
+default, draws the value as it is; `badge` draws it in a coloured pill; `agebar` draws the number
+with a short bar whose length and colour follow its share of the column's largest value; `id`
+draws it in a fixed-width font; and `emphasis` draws text a source writes with light markup, words
+between a pair of `**` bold and every other character as plain text, so nothing in the source's
+text can add to the page. Either may also name a `fill`: its `words` are the source's unfilled
+words in the text, such as the words "name of location", and each is drawn as the row's value at
+`key`, or left out where the row holds none. The stored text stays as the source sent it; only its
+drawing changes.
+
 **A list with detail.** A `listDetail` draws the rows of its `rows` binding as a list of buttons, each
 worded by the words in the page language from the cell `label.wordingKey` names, where it names one,
 then the base language's words, then the cell `label.key` names, and carrying the cell its `badge` names in the colours of a table's
