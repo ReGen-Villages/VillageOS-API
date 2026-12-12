@@ -39,7 +39,7 @@ describe('the properties a page reads', () => {
             {
               type: 'kpi',
               title: 'Flow',
-              value: { kind: 'history', thing: '$scope', property: 'flowLitres', pairedWith: { property: 'levelMetres' } },
+              value: { kind: 'history', thing: '$scope', property: 'flowLitres', steps: [], pairedWith: { property: 'levelMetres' } },
             },
           ],
           card: { reading: { kind: 'property', thing: '$scope', property: 'rainfallMillimetres' } },

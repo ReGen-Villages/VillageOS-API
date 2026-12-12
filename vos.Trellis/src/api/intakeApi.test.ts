@@ -423,7 +423,7 @@ describe('the place search after sign-in', () => {
 
     const [, posted] = fetchMock.mock.calls[0];
     expect(posted.headers['X-Submission-Ticket']).toBe('ticket-1');
-    expect(answered).toEqual({ places: [place], ticket: 'ticket-2' });
+    expect(answered).toEqual({ places: [place], attribution: null, ticket: 'ticket-2' });
   });
 });
 
