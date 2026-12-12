@@ -1,6 +1,11 @@
-import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { asRows, useBinding, useTermWords, type TableWidget } from '@tendril-ui/tendril';
+import { localizeSpecification } from '../api/dashboardLocalization';
 import { intakeApi, type FormOptions, type RegisteredPlot, type ViewBox } from '../api/intakeApi';
+import { LAND_INTAKE_ROLE } from '../api/landIntakeRoles';
+import { useResolveContext } from '../hooks/useDashboard';
+import type { Findings } from '../publicPages/answeredFindings';
 import type { BorderEdit } from '../components/map/borderEdit';
 import { enclosesLand, type BoundaryPoint } from '../utils/parcelGeometry';
 import {
@@ -27,6 +32,21 @@ import {
 import { searchOnSubmit } from './placeSearch';
 import type { StudySession } from './SignIn';
 import { coordinatesText, elevationText, hectaresText, searchBoxText, type Elevation } from './siteFacts';
+import { BottomSheet } from './BottomSheet';
+import { afterReadingAgain, type DrawnFindings } from './drawnFindings';
+import { LayerDrawer } from './LayerDrawer';
+import {
+  awaitsFigures,
+  featuresByKind,
+  featuresShown,
+  kindsByTheme,
+  withKindShown,
+  type KindFeatures,
+} from './layerKindsAndFeatures';
+import { readPageFindings } from './pageFindings';
+import { SourcesDialog } from './SourcesDialog';
+import { basemapsCredited, lookupsCalled, withCall, type CalledLookup } from './sourcesAndCredits';
+import { useReadAgain } from './useReadAgain';
 
 const MapView = lazy(() => import('../components/map/MapView').then((module) => ({ default: module.MapView })));
 
@@ -44,6 +64,7 @@ type ElevationLookup = { readonly kind: 'loading' } | { readonly kind: 'found'; 
 export function LocationPage({
   session,
   ticket,
+  submissionId,
   site,
   onSiteChange,
   onConfirmed,
@@ -57,7 +78,7 @@ export function LocationPage({
   onSiteChange: (site: LocationSite) => void;
   onConfirmed: (submissionId: string) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [form, setForm] = useState<FormOptions | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
 
@@ -83,6 +104,46 @@ export function LocationPage({
   const [choosingPlot, setChoosingPlot] = useState(false);
   const [plots, setPlots] = useState<readonly RegisteredPlot[]>([]);
   const [noPlotRegister, setNoPlotRegister] = useState(false);
+  const [calledLookups, setCalledLookups] = useState<readonly CalledLookup[]>([]);
+  const [sourcesOpen, setSourcesOpen] = useState(false);
+
+  const [locationFindings, setLocationFindings] = useState<DrawnFindings | null>(null);
+  const [layerFeatures, setLayerFeatures] = useState<readonly KindFeatures[]>([]);
+  const [hiddenKinds, setHiddenKinds] = useState<ReadonlySet<string>>(new Set());
+  const [hoveredKind, setHoveredKind] = useState<string | null>(null);
+  const [readingAgainRefused, setReadingAgainRefused] = useState(false);
+  // Strict mode runs an effect twice; the second run waits on the first read, so the page is read once.
+  const reading = useRef<{ submissionId: string; answer: Promise<DrawnFindings> } | null>(null);
+  useEffect(() => {
+    if (submissionId === null) return;
+    let live = true;
+    if (reading.current?.submissionId !== submissionId) {
+      reading.current = {
+        submissionId,
+        answer: readPageFindings(LAND_INTAKE_ROLE.SubmitterLocationPage, session, submissionId, ticket),
+      };
+    }
+    reading.current.answer.then(
+      (answer) => live && setLocationFindings(answer),
+      () => live && setReadingAgainRefused(true),
+    );
+    return () => {
+      live = false;
+    };
+  }, [session, submissionId, ticket]);
+  const shownFindings = submissionId === null ? null : locationFindings;
+  useReadAgain(
+    shownFindings !== null && !readingAgainRefused && (shownFindings.awaitsDiscovery || awaitsFigures(layerFeatures)),
+    () => readPageFindings(LAND_INTAKE_ROLE.SubmitterLocationPage, session, submissionId ?? '', ticket),
+    (read) => setLocationFindings((current) => (current === null ? read : afterReadingAgain(current, read))),
+    () => setReadingAgainRefused(true),
+  );
+  const layerKinds = form?.layerKinds;
+  const drawnLayerFeatures = useMemo(
+    () => (shownFindings === null ? undefined : featuresShown(layerFeatures, layerKinds ?? [], hiddenKinds, hoveredKind)),
+    [shownFindings, layerFeatures, layerKinds, hiddenKinds, hoveredKind],
+  );
+
   const lastView = useRef<{ view: ViewBox; zoom: number } | null>(null);
   const plotsTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [confirming, setConfirming] = useState(false);
@@ -114,8 +175,9 @@ export function LocationPage({
     await new Promise((resolve) => setTimeout(resolve, decision.afterMilliseconds));
     lastSearchAt.current = Date.now();
     try {
-      const { places, ticket: renewed } = await intakeApi.searchPlaces(decision.query, ticket.current);
+      const { places, attribution, ticket: renewed } = await intakeApi.searchPlaces(decision.query, ticket.current);
       ticket.current = renewed;
+      setCalledLookups((earlier) => withCall(earlier, LAND_INTAKE_ROLE.PlaceSearch, [attribution]));
       const first = places[0];
       if (first === undefined) return setSearchNotice(t('study.location.searchNoMatch'));
       setSearchNotice(null);
@@ -192,6 +254,7 @@ export function LocationPage({
           setChoosingPlot(false);
           return;
         }
+        setCalledLookups((earlier) => withCall(earlier, LAND_INTAKE_ROLE.PlotsInViewLookup, answered.attributions));
         setPlots(answered.plots);
       } catch (error) {
         setRefusal(messageOf(error));
@@ -217,6 +280,9 @@ export function LocationPage({
     intakeApi.borderElevation(border, ticket.current).then(
       ({ elevation: found, ticket: renewed }) => {
         ticket.current = renewed;
+        if (found !== null) {
+          setCalledLookups((earlier) => withCall(earlier, LAND_INTAKE_ROLE.BorderElevation, [found.attribution]));
+        }
         if (live) setElevation({ border, lookup: found === null ? { kind: 'none' } : { kind: 'found', elevation: found } });
       },
       () => live && setElevation({ border, lookup: { kind: 'none' } }),
@@ -284,11 +350,12 @@ export function LocationPage({
             onPlotPress={(index) => choose(plotChosen(site, plots[index]))}
             onViewSettle={viewSettled}
             showMarker={site !== null && !enclosesLand(shownBorder ?? [])}
+            layerFeatures={drawnLayerFeatures}
           />
         </Suspense>
       </div>
 
-      <section className="absolute inset-x-0 bottom-0 max-h-[60%] overflow-auto border-t border-zinc-200 bg-white/95 px-6 py-4 text-sm dark:border-zinc-800 dark:bg-zinc-900/95">
+      <BottomSheet onSourcesOpen={() => setSourcesOpen(true)}>
         <h1 className="text-lg font-bold">{t('study.steps.location')}</h1>
         {site === null && <p className="mt-1">{t('study.location.findSentence')}</p>}
 
@@ -402,7 +469,29 @@ export function LocationPage({
             {refusal}
           </p>
         )}
-      </section>
+      </BottomSheet>
+
+      {form !== null && shownFindings !== null && (
+        <div className="pointer-events-none absolute right-2 top-2 flex max-h-[55%]">
+          <LocationLayers
+            findings={shownFindings.findings}
+            form={form}
+            hiddenKinds={hiddenKinds}
+            onKindShown={(kind, shown) => setHiddenKinds((hidden) => withKindShown(hidden, kind, shown))}
+            onKindHovered={setHoveredKind}
+            onFeatures={setLayerFeatures}
+          />
+        </div>
+      )}
+
+      {sourcesOpen && (
+        <SourcesDialog
+          sources={[]}
+          lookups={lookupsCalled(calledLookups, form?.lookups ?? [], i18n.language)}
+          basemaps={basemapsCredited(form?.basemapSources ?? [])}
+          onClose={() => setSourcesOpen(false)}
+        />
+      )}
     </div>
   );
 
@@ -468,4 +557,47 @@ function ActionButton({
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function LocationLayers({
+  findings,
+  form,
+  hiddenKinds,
+  onKindShown,
+  onKindHovered,
+  onFeatures,
+}: {
+  findings: Findings;
+  form: FormOptions;
+  hiddenKinds: ReadonlySet<string>;
+  onKindShown: (kind: string, shown: boolean) => void;
+  onKindHovered: (kind: string | null) => void;
+  onFeatures: (features: readonly KindFeatures[]) => void;
+}) {
+  const { i18n } = useTranslation();
+  const specification = useMemo(
+    () => localizeSpecification(findings.specification, i18n.language),
+    [findings.specification, i18n.language],
+  );
+  const context = useResolveContext(findings.index, findings.scopeId, specification.compare?.archetype, () => findings.reads);
+  const table = specification.sections
+    .flatMap((section) => section.widgets)
+    .find((widget): widget is TableWidget => widget.type === 'table');
+  const rows = useBinding(table?.rows, context);
+  const features = useMemo(() => featuresByKind(asRows(rows.value), table?.columns ?? []), [rows.value, table]);
+  useEffect(() => onFeatures(features), [features, onFeatures]);
+  const kindLabel = useTermWords(form.wording);
+
+  return (
+    <LayerDrawer
+      title={specification.title}
+      subtitle={specification.subtitle ?? null}
+      themes={kindsByTheme(form.layerKinds, form.themes)}
+      features={features}
+      hiddenKinds={hiddenKinds}
+      onKindShown={onKindShown}
+      onKindHovered={onKindHovered}
+      kindLabel={kindLabel}
+    />
+  );
 }

@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { TableColumn } from '@tendril-ui/tendril';
-import { awaitsFigures, featuresByKind, kindsByTheme, type LayerKind } from './layerKindsAndFeatures';
+import {
+  awaitsFigures,
+  featuresByKind,
+  featuresShown,
+  kindsByTheme,
+  withKindShown,
+  type LayerKind,
+} from './layerKindsAndFeatures';
 
 const SPRING: LayerKind = { id: 'spring', name: 'spring', colour: '#2F80ED', themes: ['Water'] };
 const RESERVOIR: LayerKind = { id: 'reservoir', name: 'reservoir', colour: null, themes: ['Water', 'Terrain', 'Water'] };
@@ -86,6 +93,25 @@ describe('the Location page rows grouped by kind', () => {
   it('draws no shape for a feature whose geometry is not one', () => {
     const [group] = featuresByKind([{ id: 'a', name: 'Spring', kind: 'spring', geometry: 'not a shape' }], COLUMNS);
     expect(group.features[0].geometry).toBeNull();
+  });
+
+  it("draws the features of each kind still ticked, in its kind's colour, and marks the hovered kind's", () => {
+    const grouped = featuresByKind(
+      [
+        { id: 'a', name: 'North reservoir', kind: 'reservoir', geometry: AREA },
+        { id: 'b', name: 'East track', kind: 'track', geometry: LINE },
+        { id: 'c', name: 'Spring', kind: 'spring', geometry: 'not a shape' },
+      ],
+      COLUMNS,
+    );
+
+    expect(featuresShown(grouped, [SPRING, RESERVOIR, TRACK], withKindShown(new Set(), 'track', false), 'reservoir')).toEqual([
+      { geometry: AREA, colour: null, highlighted: true },
+    ]);
+    expect(featuresShown(grouped, [SPRING, RESERVOIR, TRACK], withKindShown(new Set(['track']), 'track', true), null)).toEqual([
+      { geometry: AREA, colour: null, highlighted: false },
+      { geometry: LINE, colour: null, highlighted: false },
+    ]);
   });
 
   it('reads again while any feature has no figure yet', () => {

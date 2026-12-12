@@ -44,6 +44,8 @@ const APPROXIMATE_AREA_SOURCE_ID = 'approximate-area';
 const PLOTS_SOURCE_ID = 'plots';
 const PLOTS_FILL_LAYER_ID = `${PLOTS_SOURCE_ID}-fill`;
 const PLOT_OUTLINE_COLOUR = '#f5f5f4';
+const LAYER_FEATURES_SOURCE_ID = 'layer-features';
+const LAYER_FEATURE_COLOUR = '#0e7490';
 
 export interface BorderColours {
   readonly outline: string;
@@ -155,7 +157,6 @@ export function MapView({
   showMarker = true,
   layerFeatures,
 }: MapViewProps) {
-  void layerFeatures;
   const { t } = useTranslation();
   const ownServerHeaders = useContext(OwnServerRequestHeaders);
   const container = useRef<HTMLDivElement | null>(null);
@@ -274,6 +275,9 @@ export function MapView({
   );
   const plotLayers = useMemo(() => plotsLayers(borderColours), [borderColours]);
   useOverlay(map, mapGeneration, PLOTS_SOURCE_ID, plotOutlines, plotLayers);
+
+  const drawnLayerFeatures = useMemo(() => layerFeatureCollection(layerFeatures), [layerFeatures]);
+  useOverlay(map, mapGeneration, LAYER_FEATURES_SOURCE_ID, drawnLayerFeatures, LAYER_FEATURES_LAYERS);
 
   const plotsShown = plotOutlines !== null;
   useEffect(() => {
@@ -645,6 +649,43 @@ function approximateAreaLayers(colours: BorderColours): AddLayerObject[] {
       paint: { 'line-color': colours.outline, 'line-width': 2, 'line-dasharray': [2, 2] },
     },
   ];
+}
+
+const LAYER_FEATURES_LAYERS: readonly AddLayerObject[] = [
+  {
+    id: `${LAYER_FEATURES_SOURCE_ID}-fill`,
+    type: 'fill',
+    source: LAYER_FEATURES_SOURCE_ID,
+    filter: ['match', ['geometry-type'], ['Polygon', 'MultiPolygon'], true, false],
+    paint: { 'fill-color': ['get', 'colour'], 'fill-opacity': ['case', ['get', 'highlighted'], 0.55, 0.25] },
+  },
+  {
+    id: `${LAYER_FEATURES_SOURCE_ID}-line`,
+    type: 'line',
+    source: LAYER_FEATURES_SOURCE_ID,
+    filter: ['match', ['geometry-type'], ['Point', 'MultiPoint'], false, true],
+    paint: { 'line-color': ['get', 'colour'], 'line-width': ['case', ['get', 'highlighted'], 4, 2] },
+  },
+  {
+    id: `${LAYER_FEATURES_SOURCE_ID}-point`,
+    type: 'circle',
+    source: LAYER_FEATURES_SOURCE_ID,
+    filter: ['match', ['geometry-type'], ['Point', 'MultiPoint'], true, false],
+    paint: { 'circle-color': ['get', 'colour'], 'circle-radius': ['case', ['get', 'highlighted'], 7, 4] },
+  },
+];
+
+function layerFeatureCollection(features: readonly DrawnLayerFeature[] | undefined): FeatureCollection | null {
+  return features?.length
+    ? {
+        type: 'FeatureCollection',
+        features: features.map((feature) => ({
+          type: 'Feature' as const,
+          geometry: feature.geometry,
+          properties: { colour: feature.colour ?? LAYER_FEATURE_COLOUR, highlighted: feature.highlighted },
+        })),
+      }
+    : null;
 }
 
 function plotsLayers(colours: BorderColours): AddLayerObject[] {

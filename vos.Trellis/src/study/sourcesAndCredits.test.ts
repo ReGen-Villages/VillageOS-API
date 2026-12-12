@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { PageSource } from '@tendril-ui/tendril';
+import type { DashboardSpecification, PageSource } from '@tendril-ui/tendril';
 import type { DeclaredLicence, DeclaredLookup } from '../api/intakeApi';
 import type { BasemapSource } from '../types/basemap';
 import {
   basemapsCredited,
   lookupsCalled,
+  propertiesReadBy,
   SHIPPED_CREDITS,
   sourcesTheBindingsRead,
   withCall,
@@ -26,6 +27,29 @@ const RAINFALL: PageSource = {
   licences: [OPEN_LICENCE],
 };
 const SOILS: PageSource = { name: 'Soil survey', credits: [], resolved: true, propertyNames: ['soilDepthMetres'], licences: [] };
+
+describe('the properties a page reads', () => {
+  it("names each property its widgets' bindings and its tiles' readings read, once", () => {
+    const specification = {
+      title: 'Site data',
+      sections: [
+        {
+          widgets: [
+            { type: 'kpi', title: 'Rain', value: { kind: 'property', thing: '$scope', property: 'rainfallMillimetres' } },
+            {
+              type: 'kpi',
+              title: 'Flow',
+              value: { kind: 'history', thing: '$scope', property: 'flowLitres', pairedWith: { property: 'levelMetres' } },
+            },
+          ],
+          card: { reading: { kind: 'property', thing: '$scope', property: 'rainfallMillimetres' } },
+        },
+      ],
+    } as unknown as DashboardSpecification;
+
+    expect(propertiesReadBy(specification).sort()).toEqual(['flowLitres', 'levelMetres', 'rainfallMillimetres']);
+  });
+});
 
 describe('the sources a page lists', () => {
   it('lists only the sources whose properties the page reads, each with its licences', () => {

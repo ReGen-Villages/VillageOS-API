@@ -143,6 +143,20 @@ export const intakeApi = {
       layerKinds?: { id?: string; name?: string; colour?: string | null; themes?: string[] }[];
       wording?: TermWording;
       areaMethod?: string;
+      lookups?: {
+        role?: string;
+        id?: string;
+        name?: string;
+        licences?: {
+          id?: string;
+          name?: string;
+          wording?: Record<string, string>;
+          creditLine?: string | null;
+          termsAddress?: string | null;
+          commercialUseAllowed?: boolean | null;
+          creditRequired?: boolean | null;
+        }[];
+      }[];
     };
     return {
       allocationCategories: answered.allocationCategories ?? [],
@@ -167,7 +181,20 @@ export const intakeApi = {
         themes: kind.themes ?? [],
       })),
       areaMethod: AREA_METHODS.find((method) => method === answered.areaMethod) ?? null,
-      lookups: [],
+      lookups: (answered.lookups ?? []).map((lookup) => ({
+        role: lookup.role ?? '',
+        id: lookup.id ?? '',
+        name: lookup.name ?? '',
+        licences: (lookup.licences ?? []).map((licence) => ({
+          id: licence.id ?? '',
+          name: licence.name ?? '',
+          wordingByLanguage: licence.wording ?? {},
+          creditLine: licence.creditLine ?? null,
+          termsAddress: licence.termsAddress ?? null,
+          commercialUseAllowed: licence.commercialUseAllowed ?? null,
+          creditRequired: licence.creditRequired ?? null,
+        })),
+      })),
     };
   },
 
@@ -254,8 +281,8 @@ export const intakeApi = {
   ): Promise<{ places: FoundPlace[]; attribution: string | null; ticket: string }> => {
     const response = await intakeRequest('/submissions/place-search', { body: { query }, ticket, passNotFound: true });
     if (response.status === 404) return { places: [], attribution: null, ticket };
-    const answered = (await response.json()) as { places?: FoundPlace[] };
-    return { places: answered.places ?? [], attribution: null, ticket: renewedTicket(response, ticket) };
+    const answered = (await response.json()) as { places?: FoundPlace[]; attribution?: string | null };
+    return { places: answered.places ?? [], attribution: answered.attribution ?? null, ticket: renewedTicket(response, ticket) };
   },
 
   /** The code proves somebody reads what is sent to the address. */
