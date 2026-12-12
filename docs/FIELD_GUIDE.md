@@ -2698,6 +2698,13 @@ names, an imported one reads the intake's own measure, and a plot reads the regi
 elevation is looked up for each finished border. **Confirm site** posts the submission, with the
 email as the contact's name, since the sign-in asks for none, and the site named after the parcel,
 else the plot pressed, else the address, else the project, and keeps an imported file as a document of the submission.
+Once the site is confirmed, Location reads the page bound to the Location page role, and reads it
+again every 15 seconds while a layer feature has no figure yet. A drawer at the top right of the map
+has three tabs: the page's title and subtitle; the layer kinds grouped by theme, each with a box that
+hides its shapes when unticked and highlights them on hover; and each feature's figures under its kind,
+nothing added up, with "not yet" where Watershed has written none. The map draws each feature's shape.
+The step's own content sits in a bottom sheet whose height the browser keeps; a double-click restores
+the default.
 **Data** opens in Pro once the site is confirmed and is not built in Lite. It reads the page bound to
 the Pro Data page role once, under the ticket the study holds, which every step renews from each
 answer and hands to the next. It draws the page's title, the section marked `facts` as one row of
@@ -2705,6 +2712,12 @@ figures, then the themed sections as cards with a strip under them (chapter 94).
 in the service's words in place of the page. While the findings say the site awaits discovery, a line
 under the title says discovery is still running and the step reads the findings again every 15
 seconds, as the Land Intake guide describes.
+**Sources and credits**, a button on every study page, opens a dialog listing the sources whose
+properties the page's bindings read, each with the licence fields its `sources` part names
+(`termsAddress`, `commercialUseAllowed`, `creditRequired`, each optional); each lookup the page called,
+once, with its credit and licences from `GET /submissions/form`; each basemap's attribution; and the
+libraries the console ships. The study page sets its own tab title, language, reading direction and
+dark theme, since it is served with no application shell.
 Every request after sign-in carries the ticket, renewed from each answer, so the page is counted
 against the signed-in budget. A test reads the build's pages from `vite.public.config.ts` and walks every
 import of every script they load, and fails if one leads to the server client, the signed-in state,

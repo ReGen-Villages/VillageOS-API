@@ -1166,6 +1166,7 @@ is drawn with:
 |---|---|---|
 | Programme categories | Read from the model over the authenticated API | `GET /submissions/form` |
 | Basemap sources | Read from the model over the authenticated API | `GET /submissions/form` |
+| Lookups and their licences | Read from the model over the authenticated API | `GET /submissions/form` |
 | Where the draft is kept | Under the model it proposes into | Under the form |
 | What it may reach | The whole API | The intake service, and nothing else |
 
@@ -1186,6 +1187,12 @@ file's shapes may be given are the members of the archetype the `SiteLayerKind` 
 colour, and none where the model declares no site layer. Each kind also carries `themes`, the names of
 the form's themes it is related to along the predicate the `ShownUnder` role binds, in the order the
 form offers its themes; a model that binds no `ShownUnder` role answers every kind with an empty list.
+Its `lookups` name each Thing bound to the parcel lookup, place search, border elevation and
+plots-in-view roles, with the role that binds it, and the licences it needs along the predicate the
+`licence` role binds: each licence's wording in every page language, its credit line, its terms
+address, whether commercial use is allowed and whether credit is required, each absent where the model
+states none. A page credits a lookup it called from these, since it holds no credential to read the
+model itself.
 The form's `wording` holds the words of each category,
 hazard type, hazard level, theme and layer kind in every language the model states them in, keyed by
 the term's name, so the form offers a term in the reader's language. Each category, hazard type,
@@ -1243,8 +1250,8 @@ already cleared are answered in one wording.** Told apart, answering would say w
 to whoever tried one.
 
 **The model decides what may travel.** Which page a submitter may read
-is the Thing bound to the page role the request names in `page`, `SubmitterLiteDataPage` or
-`SubmitterProDataPage`; any other role is refused with `400` `pageNotOffered` before the model is
+is the Thing bound to the page role the request names in `page`, `SubmitterLiteDataPage`,
+`SubmitterProDataPage` or `SubmitterLocationPage`; any other role is refused with `400` `pageNotOffered` before the model is
 read. The findings reduction and the shared-document routes read the contact's address alone and
 need no page bound. What never leaves the model is whatever `is`
 the archetype the `PersonalDetail` role binds, dropped whatever walk reached it rather than by trusting
