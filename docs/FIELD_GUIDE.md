@@ -2704,7 +2704,8 @@ elevation is looked up for each finished border. **Confirm site** posts the subm
 email as the contact's name, since the sign-in asks for none, and the site named after the parcel,
 else the plot pressed, else the address, else the project, and keeps an imported file as a document of the submission.
 Once the site is confirmed, Location reads the page bound to the Location page role, and reads it
-again every 15 seconds while a layer feature has no figure yet. A drawer at the top right of the map
+again every 15 seconds while a layer feature has no figure yet, or the site awaits discovery and
+discovery has not stopped. A drawer at the top right of the map
 has three tabs: the page's title and subtitle; the layer kinds grouped by theme, each with a box that
 hides its shapes when unticked and highlights them on hover; and each feature's figures under its kind,
 nothing added up, with "not yet" where Watershed has written none. The map draws each feature's shape.
@@ -2716,7 +2717,9 @@ answer and hands to the next. It draws the page's title, the section marked `fac
 figures, then the themed sections as cards with a strip under them (chapter 94). A refusal is shown
 in the service's words in place of the page. While the findings say the site awaits discovery, a line
 under the title says discovery is still running and the step reads the findings again every 15
-seconds, as the Land Intake guide describes.
+seconds; once they say discovery has stopped, the line says that some sources did not answer and
+that missing values appear once someone asks for discovery again, and the step reads no more, as
+the Land Intake guide describes.
 **Sources and credits**, a button on every study page, opens a dialog listing the sources whose
 properties the page's bindings read, each with the licence fields its `sources` part names
 (`termsAddress`, `commercialUseAllowed`, `creditRequired`, each optional); each lookup the page called,
