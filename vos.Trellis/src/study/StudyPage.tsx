@@ -62,6 +62,7 @@ function StudyFrame({ session }: { session: StudySession }) {
             session={session}
             ticket={ticket}
             site={site}
+            submissionId={confirmedSubmission}
             onSiteChange={siteChanged}
             onConfirmed={setConfirmedSubmission}
           />

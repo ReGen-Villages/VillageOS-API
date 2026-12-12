@@ -35,6 +35,7 @@ vi.mock('../api/intakeApi', () => ({
     borderElevation: vi.fn(),
     submitWithTicket: vi.fn(),
     sendDocument: vi.fn(),
+    removeDocument: vi.fn(),
   },
 }));
 
@@ -52,6 +53,8 @@ const FORM = {
   placeSearch: true,
   areaMethod: 'meanSphereAreaMethod',
   boundarySources: { drawn: 'source-drawn', imported: 'source-imported', register: 'source-register' },
+  layerKinds: [],
+  wording: {},
 } as unknown as FormOptions;
 
 const confirmed = vi.fn();
@@ -59,17 +62,23 @@ const sitesShown: (LocationSite | null)[] = [];
 
 function Page() {
   const [site, setSite] = useState<LocationSite | null>(null);
+  const [submissionId, setSubmissionId] = useState<string | null>(null);
   const ticket = useRef(SESSION.ticket);
   return (
     <LocationPage
       session={SESSION}
       ticket={ticket}
       site={site}
+      submissionId={submissionId}
       onSiteChange={(changed) => {
         sitesShown.push(changed);
         setSite(changed);
+        setSubmissionId(null);
       }}
-      onConfirmed={confirmed}
+      onConfirmed={(confirmedId) => {
+        confirmed(confirmedId);
+        setSubmissionId(confirmedId);
+      }}
     />
   );
 }
@@ -332,6 +341,7 @@ describe('importing a parcel file', () => {
   it('sends the file with the address and ticket, and takes the largest area as the border', async () => {
     vi.mocked(intakeApi.readFile).mockResolvedValue({
       largestArea: { name: 'North field', boundary: BORDER, hectares: 10.14 },
+      shapeNames: ['North field'],
       ticket: 'ticket-2',
     });
     await opened();
@@ -347,6 +357,7 @@ describe('importing a parcel file', () => {
   const fileRead = () =>
     vi.mocked(intakeApi.readFile).mockResolvedValue({
       largestArea: { name: 'North field', boundary: BORDER, hectares: 10.14 },
+      shapeNames: ['North field'],
       ticket: 'ticket-2',
     });
 
@@ -397,7 +408,7 @@ describe('importing a parcel file', () => {
 
   it('says so when the file holds no polygon, and when the intake refuses it', async () => {
     vi.mocked(intakeApi.readFile)
-      .mockResolvedValueOnce({ largestArea: null, ticket: 'ticket-2' })
+      .mockResolvedValueOnce({ largestArea: null, shapeNames: ['A track'], ticket: 'ticket-2' })
       .mockRejectedValueOnce(new Error('the file is not a parcel file'));
     await opened();
 
@@ -470,6 +481,7 @@ describe('the label on the border', () => {
   it('names the parcel and its area', async () => {
     vi.mocked(intakeApi.readFile).mockResolvedValue({
       largestArea: { name: 'North field', boundary: BORDER, hectares: 10.14 },
+      shapeNames: ['North field'],
       ticket: 'ticket-2',
     });
     await opened();
@@ -504,10 +516,11 @@ describe('confirming the site', () => {
     const file = new File(['<kml/>'], 'site.kml');
     vi.mocked(intakeApi.readFile).mockResolvedValue({
       largestArea: { name: 'North field', boundary: BORDER, hectares: 10.14 },
+      shapeNames: ['North field'],
       ticket: 'ticket-2',
     });
     vi.mocked(intakeApi.submitWithTicket).mockResolvedValue({ accepted: { reference: 'reference-1' }, ticket: 'ticket-4' });
-    vi.mocked(intakeApi.sendDocument).mockResolvedValue('ticket-5');
+    vi.mocked(intakeApi.sendDocument).mockResolvedValue({ documentId: 'document-1', ticket: 'ticket-5' });
     await opened();
     fireEvent.change(screen.getByLabelText('Parcel file'), { target: { files: [file] } });
     await screen.findByRole('definition', { name: 'Site area' });
@@ -537,5 +550,54 @@ describe('confirming the site', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('the site name is missing');
     expect(confirmed).not.toHaveBeenCalled();
+  });
+});
+
+describe('adding a data layer', () => {
+  const KINDS = [{ id: 'kind-flood', name: 'FloodExtent', colour: null, themes: [] }];
+
+  async function confirmedSite() {
+    vi.mocked(intakeApi.submitWithTicket).mockResolvedValue({ accepted: { reference: 'reference-1' }, ticket: 'ticket-4' });
+    await opened();
+    await findSiteByCoordinates();
+    await drawBorder();
+  }
+
+  it('offers the window once the site is confirmed, since a layer is sent to the submission', async () => {
+    vi.mocked(intakeApi.formOptions).mockResolvedValue({ ...FORM, layerKinds: KINDS, wording: {} });
+    await confirmedSite();
+    expect(screen.queryByRole('button', { name: 'Add data layer' })).toBeNull();
+
+    press('Confirm site');
+    fireEvent.click(await screen.findByRole('button', { name: 'Add data layer' }));
+
+    expect(screen.getByRole('dialog', { name: 'Add data layer' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Layer file')).toBeInTheDocument();
+  });
+
+  it('keeps the files read when the window is closed and opened again', async () => {
+    vi.mocked(intakeApi.formOptions).mockResolvedValue({ ...FORM, layerKinds: KINDS, wording: {} });
+    vi.mocked(intakeApi.readFile).mockResolvedValue({ largestArea: null, shapeNames: ['Upper catchment'], ticket: 'ticket-5' });
+    await confirmedSite();
+    press('Confirm site');
+    fireEvent.click(await screen.findByRole('button', { name: 'Add data layer' }));
+    fireEvent.change(screen.getByLabelText('Layer file'), { target: { files: [new File(['{}'], 'layers.geojson')] } });
+    await screen.findByRole('region', { name: 'layers.geojson' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog', { name: 'Add data layer' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Add data layer' }));
+
+    expect(screen.getByRole('region', { name: 'layers.geojson' })).toBeInTheDocument();
+  });
+
+  it('offers no window where the model declares no layer kind, since no feature could be given one', async () => {
+    vi.mocked(intakeApi.formOptions).mockResolvedValue({ ...FORM, layerKinds: [], wording: {} });
+    await confirmedSite();
+
+    press('Confirm site');
+    await waitFor(() => expect(confirmed).toHaveBeenCalled());
+
+    expect(screen.queryByRole('button', { name: 'Add data layer' })).toBeNull();
   });
 });
