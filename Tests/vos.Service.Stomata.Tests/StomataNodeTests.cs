@@ -1044,7 +1044,7 @@ public class StomataNodeTests
         (await WorkOutAsync(broker, logger: logger)).Result.Should().Be(NodeResponse.Succeeded);
 
         MonthlyWrite(broker).Should().BeNull();
-        logger.Logged.Where(logged => logged.Level == LogLevel.Warning && logged.Message.EndsWith($"the model lacks {RoleMembers.IsPredicateName}.", StringComparison.Ordinal))
+        logger.Logged.Where(logged => logged.Level == LogLevel.Warning && logged.Message.EndsWith($"the model lacks {PlatformPredicates.Is}.", StringComparison.Ordinal))
             .Should().ContainSingle();
         Stamp(broker).Should().Be(ModelNow.UtcDateTime);
     }
