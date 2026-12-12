@@ -14,9 +14,6 @@ namespace vos.BrokerContract.Tests.AgainstTheEngine;
 
 public class EveryCallAToolMakesReachesARouteItStatesTests : IClassFixture<TheEngine>
 {
-    // The shared client exchanges its key for a token before a tool's first call, whichever tool it is.
-    private static readonly (string Method, string Path) TheClientsOwnTokenExchange = ("POST", TokenRoute.Path);
-
     private readonly TheEngine _engine;
 
     public EveryCallAToolMakesReachesARouteItStatesTests(TheEngine engine) => _engine = engine;
@@ -48,7 +45,6 @@ public class EveryCallAToolMakesReachesARouteItStatesTests : IClassFixture<TheEn
             calls.Forget();
             await chatApplication.CallToolAsync(tool.Name, EveryToolAKeyIsListedIsOneMyceliumLetsItCallTests.ArgumentsFor(tool.ProtocolTool));
             unstated.AddRange(calls.Called
-                .Where(call => call != TheClientsOwnTokenExchange)
                 .Where(call => !stated[tool.Name].Any(route => RouteCoverage.IsReachedBy(route, call)))
                 .Select(call => $"{tool.Name} called {call.Method} {call.Path}"));
         }
