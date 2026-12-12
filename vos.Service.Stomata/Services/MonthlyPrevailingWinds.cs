@@ -9,6 +9,7 @@ namespace vos.Service.Stomata.Services;
 public sealed class MonthlyPrevailingWinds
 {
     public const string OrderProperty = "order";
+    public const string MonthsStatingEachOrder = "a month stating each order from 1 to 12";
 
     private readonly record struct Edge(Guid Subject, Guid Predicate, Guid Target);
 
@@ -67,8 +68,8 @@ public sealed class MonthlyPrevailingWinds
             .Where(month => month.Order is >= 1 and <= 12)
             .OrderBy(month => month.Order)
             .ToList();
-        if (months.Select(month => month.Order).Distinct().Count() != 12 || months.Count != 12)
-            missing.Add(StomataRoles.MonthOfTheYear.Word);
+        if (Bound(StomataRoles.MonthOfTheYear) != Guid.Empty && (months.Select(month => month.Order).Distinct().Count() != 12 || months.Count != 12))
+            missing.Add(MonthsStatingEachOrder);
 
         lacking = missing.Count == 0 ? null : string.Join(", ", missing);
         return lacking is null
@@ -107,7 +108,5 @@ public sealed class MonthlyPrevailingWinds
     }
 
     private static int? OrderOf(SnapshotThing month) =>
-        month.Properties.TryGetValue(OrderProperty, out var held) && held.Value.ValueKind == JsonValueKind.Number && held.Value.TryGetInt32(out var order)
-            ? order
-            : null;
+        month.StatedValue(OrderProperty) is { Value.ValueKind: JsonValueKind.Number } held && held.Value.TryGetInt32(out var order) ? order : null;
 }
