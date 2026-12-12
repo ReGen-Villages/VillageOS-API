@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useRef, useState } from 'react';
+import type { VosThing } from '@tendril-ui/tendril';
 import i18n from '../i18n';
+import { findingsApi } from '../api/findingsApi';
+import { LAND_INTAKE_ROLE } from '../api/landIntakeRoles';
+import type { FindingsAnswer } from '../publicPages/answeredFindings';
 import type { BorderEdit } from '../components/map/borderEdit';
 import type { BoundaryPoint } from '../utils/parcelGeometry';
 
@@ -37,6 +41,7 @@ vi.mock('../api/intakeApi', () => ({
     sendDocument: vi.fn(),
   },
 }));
+vi.mock('../api/findingsApi', () => ({ findingsApi: { readWithTicket: vi.fn(), reduceWithTicket: vi.fn() } }));
 
 import { intakeApi, type FormOptions } from '../api/intakeApi';
 import { LocationPage } from './LocationPage';
@@ -57,13 +62,14 @@ const FORM = {
 const confirmed = vi.fn();
 const sitesShown: (LocationSite | null)[] = [];
 
-function Page() {
+function Page({ submissionId = null }: { submissionId?: string | null }) {
   const [site, setSite] = useState<LocationSite | null>(null);
   const ticket = useRef(SESSION.ticket);
   return (
     <LocationPage
       session={SESSION}
       ticket={ticket}
+      submissionId={submissionId}
       site={site}
       onSiteChange={(changed) => {
         sitesShown.push(changed);
@@ -159,6 +165,7 @@ describe('finding the site', () => {
         { name: 'Al Awir 2, Dubai', latitude: 25.15, longitude: 55.55 },
         { name: 'Al Awir 1, Dubai', latitude: 25.1, longitude: 55.5 },
       ],
+      attribution: null,
       ticket: 'ticket-2',
     });
     await opened();
@@ -180,7 +187,7 @@ describe('finding the site', () => {
   });
 
   it('says so when nothing is found, and when the search is unavailable', async () => {
-    vi.mocked(intakeApi.searchPlaces).mockResolvedValueOnce({ places: [], ticket: 'ticket-2' }).mockRejectedValueOnce(new Error('down'));
+    vi.mocked(intakeApi.searchPlaces).mockResolvedValueOnce({ places: [], attribution: null, ticket: 'ticket-2' }).mockRejectedValueOnce(new Error('down'));
     await opened();
     const box = screen.getByRole('searchbox', { name: 'Address or coordinates' });
 
@@ -365,6 +372,7 @@ describe('importing a parcel file', () => {
     fileRead();
     vi.mocked(intakeApi.searchPlaces).mockResolvedValue({
       places: [{ name: 'Al Awir 2, Dubai', latitude: 25.15, longitude: 55.55 }],
+      attribution: null,
       ticket: 'ticket-2',
     });
     await opened();
@@ -537,5 +545,95 @@ describe('confirming the site', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('the site name is missing');
     expect(confirmed).not.toHaveBeenCalled();
+  });
+});
+
+const LOCATION_PAGE = {
+  title: 'Location',
+  subtitle: 'Where the site is, and what each map layer shows there',
+  sections: [
+    {
+      title: 'Map layers',
+      widgets: [
+        {
+          type: 'table',
+          columns: [{ key: 'kind', label: 'Kind' }],
+          rows: { kind: 'thingList', archetype: 'SiteLayerFeature', scope: { viaPredicate: 'has' } },
+        },
+      ],
+    },
+  ],
+};
+
+function locationFindings(awaitsDiscovery: boolean): FindingsAnswer {
+  const site = { Id: 'site-1', Name: 'Al Awir', Properties: {} } as unknown as VosThing;
+  return { specification: JSON.stringify(LOCATION_PAGE), scopeId: 'site-1', things: [site], relationships: [], ranges: {}, awaitsDiscovery };
+}
+
+describe('the drawer beside the map', () => {
+  beforeEach(() => {
+    vi.mocked(findingsApi.readWithTicket).mockResolvedValue({ findings: locationFindings(false), ticket: 'ticket-findings' });
+  });
+
+  it('reads nothing before the site is confirmed', async () => {
+    await opened();
+    expect(findingsApi.readWithTicket).not.toHaveBeenCalled();
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+  });
+
+  it("reads the Location page once the site is confirmed, and explains the step in the page's own words", async () => {
+    render(<Page submissionId="submission-1" />);
+
+    expect(await screen.findByRole('tab', { name: 'Explain' })).toBeInTheDocument();
+    expect(screen.getByText('Where the site is, and what each map layer shows there')).toBeInTheDocument();
+    expect(findingsApi.readWithTicket).toHaveBeenCalledWith(
+      'submission-1',
+      SESSION.emailAddress,
+      LAND_INTAKE_ROLE.SubmitterLocationPage,
+      'ticket-1',
+    );
+  });
+
+  it('reads again every 15 seconds while the analysis has not written its figures, and stops once it has', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.mocked(findingsApi.readWithTicket)
+        .mockResolvedValueOnce({ findings: locationFindings(true), ticket: 'ticket-findings' })
+        .mockResolvedValue({ findings: locationFindings(false), ticket: 'ticket-findings' });
+      render(<Page submissionId="submission-1" />);
+      await screen.findByRole('tab', { name: 'Explain' });
+
+      await act(() => vi.advanceTimersByTimeAsync(15_000));
+      expect(findingsApi.readWithTicket).toHaveBeenCalledTimes(2);
+
+      await act(() => vi.advanceTimersByTimeAsync(15_000));
+      expect(findingsApi.readWithTicket).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('Sources and credits on the Location step', () => {
+  it('lists the place search the page called, once, with the credit it answered', async () => {
+    vi.mocked(intakeApi.formOptions).mockResolvedValue({
+      ...FORM,
+      lookups: [{ role: LAND_INTAKE_ROLE.PlaceSearch, id: 'gazetteer', name: 'Gazetteer', licences: [] }],
+    });
+    vi.mocked(intakeApi.searchPlaces).mockResolvedValue({
+      places: [{ name: 'Al Awir 2, Dubai', latitude: 25.15, longitude: 55.55 }],
+      attribution: '© Gazetteer contributors',
+      ticket: 'ticket-2',
+    });
+    await opened();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Address or coordinates' }), { target: { value: 'Al Awir' } });
+    press('Find');
+    await screen.findByRole('definition', { name: 'Address' });
+
+    press('Sources and credits');
+
+    const lookups = within(screen.getByRole('dialog', { name: 'Sources and credits' })).getByRole('region', { name: 'Searches and lookups' });
+    expect(within(lookups).getAllByRole('listitem').map((item) => item.getAttribute('aria-label'))).toEqual(['Gazetteer']);
+    expect(within(lookups).getByText('© Gazetteer contributors')).toBeInTheDocument();
   });
 });

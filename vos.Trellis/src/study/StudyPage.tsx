@@ -61,6 +61,7 @@ function StudyFrame({ session }: { session: StudySession }) {
           <LocationPage
             session={session}
             ticket={ticket}
+            submissionId={confirmedSubmission}
             site={site}
             onSiteChange={siteChanged}
             onConfirmed={setConfirmedSubmission}

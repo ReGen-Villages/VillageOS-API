@@ -15,7 +15,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { carryingOwnServerHeaders, OwnServerRequestHeaders } from './ownServerRequests';
 import { Navigation2 } from 'lucide-react';
-import type { Feature, FeatureCollection, Polygon } from 'geojson';
+import type { Feature, FeatureCollection, Geometry, Polygon } from 'geojson';
 import { styleForSource } from '../../utils/basemapSources';
 import { useMapStore, resolveSelectedSource } from '../../stores/mapStore';
 import type { BasemapSource, RaisedGround } from '../../types/basemap';
@@ -124,6 +124,14 @@ interface MapViewProps {
   /** False while the position props are a stand-in rather than anywhere anybody chose — the pin, the
    *  recentre control and the coordinate readout would all present the stand-in as an answer. */
   showMarker?: boolean;
+  layerFeatures?: readonly DrawnLayerFeature[];
+}
+
+export interface DrawnLayerFeature {
+  readonly geometry: Geometry;
+  /** Null where the model gives the feature's kind no colour. */
+  readonly colour: string | null;
+  readonly highlighted: boolean;
 }
 
 /** Knows nothing about the page showing it: each caller supplies its own position and passes the model's
@@ -145,7 +153,9 @@ export function MapView({
   onViewSettle,
   onPositionPick,
   showMarker = true,
+  layerFeatures,
 }: MapViewProps) {
+  void layerFeatures;
   const { t } = useTranslation();
   const ownServerHeaders = useContext(OwnServerRequestHeaders);
   const container = useRef<HTMLDivElement | null>(null);

@@ -51,6 +51,8 @@ export function LocationPage({
   session: StudySession;
   /** Renewed from every answer the intake gives, so each request carries the newest, on this step and the next. */
   ticket: { current: string };
+  /** Null until the site is confirmed. */
+  submissionId: string | null;
   site: LocationSite | null;
   onSiteChange: (site: LocationSite) => void;
   onConfirmed: (submissionId: string) => void;

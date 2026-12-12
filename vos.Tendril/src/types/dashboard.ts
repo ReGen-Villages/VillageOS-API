@@ -485,6 +485,7 @@ export interface BulletWidget {
 export interface TableColumn {
   key: string;
   label: string;
+  unit?: string;
   numeric?: boolean;
   format?: NumberFormat;
   /** 'badge' renders a status pill; 'agebar' renders value + inline severity bar; default text. */
