@@ -8,6 +8,7 @@ import { useResolveContext } from '../hooks/useDashboard';
 import type { Findings } from '../publicPages/answeredFindings';
 import type { BorderEdit } from '../components/map/borderEdit';
 import { enclosesLand, type BoundaryPoint } from '../utils/parcelGeometry';
+import { AddDataLayerWindow } from './AddDataLayerWindow';
 import {
   applyBorderEdit,
   finishDrawing,
@@ -72,7 +73,7 @@ export function LocationPage({
   session: StudySession;
   /** Renewed from every answer the intake gives, so each request carries the newest, on this step and the next. */
   ticket: { current: string };
-  /** Null until the site is confirmed. */
+  /** Null until the site is confirmed, since the findings are read from, and a data layer is sent to, the submission the confirmation posted. */
   submissionId: string | null;
   site: LocationSite | null;
   onSiteChange: (site: LocationSite) => void;
@@ -147,6 +148,7 @@ export function LocationPage({
   const lastView = useRef<{ view: ViewBox; zoom: number } | null>(null);
   const plotsTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [confirming, setConfirming] = useState(false);
+  const [layersOpen, setLayersOpen] = useState(false);
 
   useEffect(() => () => clearTimeout(plotsTimer.current), []);
 
@@ -309,7 +311,7 @@ export function LocationPage({
         ticket.current,
       );
       ticket.current = posted.ticket;
-      if (importedFile !== null) ticket.current = await intakeApi.sendDocument(submissionId, importedFile, ticket.current);
+      if (importedFile !== null) ticket.current = (await intakeApi.sendDocument(submissionId, importedFile, ticket.current)).ticket;
       onConfirmed(submissionId);
     } catch (error) {
       setRefusal(messageOf(error));
@@ -323,6 +325,10 @@ export function LocationPage({
   const centre = site?.position ?? OPENING_VIEW;
   const hasBorder = site !== null && enclosesLand(site.border);
   const plotsOffered = form?.parcelLookup === true && !noPlotRegister;
+  const layerWindow =
+    submissionId !== null && form !== null && form.layerKinds.length > 0
+      ? { submissionId, layerKinds: form.layerKinds, wording: form.wording }
+      : null;
 
   return (
     <div className="relative h-full min-h-[32rem] flex-1">
@@ -462,6 +468,7 @@ export function LocationPage({
             <ActionButton disabled={!hasBorder || confirming} onClick={() => void confirm()}>
               {t('study.location.confirmSite')}
             </ActionButton>
+            {layerWindow !== null && <ActionButton onClick={() => setLayersOpen(true)}>{t('study.layers.title')}</ActionButton>}
           </div>
         )}
         {refusal !== null && (
@@ -490,6 +497,19 @@ export function LocationPage({
           lookups={lookupsCalled(calledLookups, form?.lookups ?? [], i18n.language)}
           basemaps={basemapsCredited(form?.basemapSources ?? [])}
           onClose={() => setSourcesOpen(false)}
+        />
+      )}
+
+      {layerWindow !== null && (
+        <AddDataLayerWindow
+          key={layerWindow.submissionId}
+          session={session}
+          ticket={ticket}
+          submissionId={layerWindow.submissionId}
+          layerKinds={layerWindow.layerKinds}
+          wording={layerWindow.wording}
+          open={layersOpen}
+          onClose={() => setLayersOpen(false)}
         />
       )}
     </div>
