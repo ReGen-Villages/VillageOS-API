@@ -27,7 +27,7 @@ Everything talks to **Mycelium**, the VillageOS server that stores the graph and
 - Live updates from the Mycelium's event stream, with each changed node flashing on the graph
 - Zustand state management
 - An **Operations** dashboard drawn from a JSON page description the model holds: figures, charts, funnels, tables, leaderboards and the widgets that write, each binding read through Tendril, so the console holds no word of any one domain
-- Dashboard, Operations, Compose, Design, Land intake, Graph, Model, Pipelines, Temporal, Things, Properties, Logs and Requests pages, plus every page the model publishes (the land-intake template's Submissions review among them) and every page the platform declares for the signed-in account (Accounts and API keys, for an administrator), drawn like a model's own
+- Dashboard, Operations, Compose, Design, Land intake, Graph, Model, Pipelines, Temporal, Things, Properties, Logs and Requests pages, plus every page the model publishes (the land-intake template's Submissions review among them) and every page the platform declares for the signed-in account (Accounts, Chat applications and API keys, for an administrator), drawn like a model's own
 
 ### Tendril (page reader and writing widgets)
 

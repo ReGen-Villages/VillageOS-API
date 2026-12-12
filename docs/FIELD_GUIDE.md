@@ -1724,14 +1724,14 @@ value. A map reading a shape or a grid across a relationship, or
 from a Thing it names, is refused, and a grid map bound to a grid larger than a map draws is warned
 about where a Thing of the page's kind already holds one.
 
-### 54. The Accounts and API keys pages
-**Accounts** and **API keys** are neither pages the console ships nor pages a model publishes: the
+### 54. The Accounts, Chat applications and API keys pages
+**Accounts**, **Chat applications** and **API keys** are neither pages the console ships nor pages a model publishes: the
 platform declares them, as page descriptions, to an administrator, and the console draws them exactly
 as it draws a model's own pages. Anyone who is not an administrator sees no such entry.
 
 ![The Accounts page: every account, a form that adds one, and the acts that grant, revoke, change a role, reset a password and delete](assets/trellis-accounts.png)
 
-Every read and write on either page goes to the platform's administration route. The Accounts page
+Every read and write on these pages goes to the platform's administration route. The Accounts page
 opens with an **Active now** figure: how many accounts have a request open now or made one in the last
 five minutes with their own credentials, and which, each with when it was last seen and whether it is
 still connected. The record is kept in memory only, so a restart clears it, and services and keys are
@@ -1750,6 +1750,19 @@ the reply. A service key is issued **For service**: it names the service's Thing
 model, and its token carries that service's grants; a caller key names its model. **Revoke a key** names a key in use, so a name belongs to one key in use at a time: a name a
 key in use already has is refused, and a revoked or expired key frees its name. The first
 administrator key the server wrote at its first start can be revoked here once nothing uses it.
+
+The **Chat applications** page registers the chat applications people may connect to Hypha
+(chapter 97). **Register a chat application** takes the application's name and its return addresses,
+one a line: the addresses a person's browser may be sent back to after signing in. Each is HTTPS, or
+HTTP to `127.0.0.1` or `[::1]`. The reply shows the application's identifier and its secret once; only
+a fingerprint of the secret is kept, so copy it then and give both to the people who connect that
+application. **Issue a new secret** shows a new one once and refuses the old one from then on.
+**Withdraw** stops anyone signing in through the application; only a withdrawn application can be
+removed, and **Remove** removes it with every connection made through it. Under **Connections** the
+page lists every connection anyone has made, with the account, the application, what it was allowed,
+when, when it was last used and whether it is in use; **End** ends one, and the application cannot
+renew it. Each person sees and ends their own on the **Connected applications** page (chapter 97).
+These acts are refused with an API key: only an administrator who has signed in may make them.
 
 ### 55. Time and the log
 **Temporal** reads the model's past: property changes across the model or for one Thing, the model
@@ -3249,7 +3262,7 @@ names chosen, an optional field left empty not at all, no field naming an actor.
 shown in the endpoint's own words. A press the route accepted makes the page ask the platform again,
 so a table on the same page shows what the press changed — a write the platform records outside the
 model, an account, announces nothing on the stream. The platform's own administration route,
-`POST /api/auth/administration`, takes these bodies for its Accounts and API keys pages; no shipped
+`POST /api/auth/administration`, takes these bodies for its Accounts, Chat applications and API keys pages; no shipped
 service endpoint takes them, and one a model registers has to accept
 `{ view | reason, record, …asked }` or `{ view, …fields }` and answer `{ said }` or `{ error }`.
 A route on the platform is also sent the row's id as `recordId`.
