@@ -3077,7 +3077,8 @@ A table sorts by the cell its `sortKey` names, which need not be a shown column 
 reading a class's `order`, for example — or by its first column when it names none, largest first
 unless `sortDirection` is `ascending`. Two cells holding numbers compare as numbers and any other pair
 as text, capitals ignored, so 9 and 10 are ordered as numbers, not as text, even in a cell the table
-does not show. A reader can sort by another column by pressing its header.
+does not show. A column marked `numeric` sorts every cell as a number, and a cell that is not a number
+counts as 0. A reader can sort by another column by pressing its header.
 
 ### 91. Series and charts
 **`timeseries`** reduces the members of an archetype over equal time periods across a window
