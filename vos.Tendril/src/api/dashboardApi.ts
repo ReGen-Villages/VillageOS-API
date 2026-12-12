@@ -19,6 +19,7 @@ import type {
   TemporalAggregateQuery,
   DerivedDefinition,
   HistoryStep,
+  PathStep,
 } from '../types/vos';
 import {
   DASHBOARD_SPECIFICATION_PROPERTY,
@@ -692,6 +693,15 @@ export function inputsOf(thing: VosThing, index: ModelIndex, figure?: string): {
     }
   }
   return { inputs, leftOut };
+}
+
+export type AbsentInput =
+  | { term: string }
+  | { term: string; along: PathStep[] }
+  | { term: string; heldByEachMemberOfKind: string };
+
+export function absentInputsOf(_thing: VosThing, _index: ModelIndex, _figure: string): AbsentInput[] {
+  return [];
 }
 
 /**
