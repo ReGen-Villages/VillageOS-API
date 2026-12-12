@@ -2962,6 +2962,12 @@ subject (chapter 94). A section's `layout` sets how its widgets sit: `kpi-strip`
 `split` in two weighted columns, `single` at full width, `grid` each where its own placement says, and
 `bulletin` one at a time, in order, as pages. In a bulletin each widget's title is the page's title
 and its `hint` the line under it, with forward and back controls and which page of how many.
+A bulletin holds the month shown for every page and keeps it when the page turns. It may declare an
+`overlayMap` as its `backdrop` (chapter 91): the pages lie over the map on a wide screen and under it on
+a narrow one, each page lists in `overlays` the drawings the map shows while it is open and in
+`overlayTag` the sentences of the map's tag, and a Play button steps through the year. Play shows each
+month for 1.5 s on a page that lists a drawing, rests 6 s on a page that lists none, and stops after the
+last page; the map moves only while play runs, and never for a reader who asks for reduced motion.
 
 **When a description is wrong**, the reader gets something to act on rather than a blank page: a
 `specification` that is not readable is still listed under the Thing's name and says so when opened; a
@@ -2973,7 +2979,9 @@ platform and draws a card naming the kind and the part; a binding that
 resolves to nothing draws a dash, never a zero. The seed validator resolves the model names a
 description holds; the set of widget and binding kinds is declared in Tendril (`vos.Tendril`), the
 package the console reads pages with, and the page check that holds a description to them is part of
-Tendril too; the console runs it in the designer.
+Tendril too; the console runs it in the designer. It refuses a bulletin page that lists in `overlays` a
+drawing an overlay map does not draw, naming the page and the word, and checks a `backdrop`'s bindings
+and each `overlayTag` figure as it checks a widget's.
 The console holds no domain word of its own — every noun a reader sees is the description's — and a
 test over the source fails on a widget named for what one model measures.
 
@@ -3148,7 +3156,8 @@ every value it draws, opened from its **Table** button, so nothing a chart shows
 | `columns` | One bar per group of one `history` binding in `value`, in the order the platform answers, each rising from zero and a value under zero dropping below the line; a fold by `monthOfYear` names its bars by month, any other by its key |
 | `boxPlot` | Twelve boxes, one a month, each from `boxLow` to `boxHigh` with the `median` across it and a line from `whiskerLow` to `whiskerHigh` (usually percentiles 5, 25, 50, 75 and 95), with an optional `annual` box beside them and `bands` behind; a band whose stated bound the model does not answer is left out |
 | `heatmap` | Every hour of every day as one cell — the `hourOfDay,dayOfYear` fold — or a column a month — the `monthOfYear,hourOfDay` fold — painted on a canvas because thousands of drawn rectangles would outweigh the page, with sunrise and sunset curves where `sun` binds the latitude, longitude and offset. Optional `classes` (a label, bounds from and to, a colour) paint each cell by the first class holding its value, the legend giving each class's share of the cells. A class whose stated bound the model does not answer is left out, and a chart none of whose classes is answered paints no cell. Its table, on the day fold, is built only when asked for |
-| `monthStrip` | Twelve bars, one a month, each from `low` (or zero) to `value`, both `history` bindings grouped last by `monthOfYear`, each times `scale` where given. A bar takes the colour of the first of `classes` holding its value, a class's bounds bound to lines on the study. `note` writes a second monthly figure under each month; `bearing` draws an arrow under each month its rows name, pointing the way its `bearingKey` gives in degrees, zero north, clockwise; `icon` sits on each bar; `monthWords` names the months by the model's own words, and left out the page language names them |
+| `monthStrip` | Twelve bars, one a month, each from `low` (or zero) to `value`, both `history` bindings grouped last by `monthOfYear`, each times `scale` where given. A bar takes the colour of the first of `classes` holding its value, a class's bounds bound to lines on the study. `note` writes a second monthly figure under each month; `bearing` draws an arrow under each month its rows name, pointing the way its `bearingKey` gives in degrees, zero north, clockwise; `icon` sits on each bar; `monthWords` names the months by the model's own words, and left out the page language names them. Inside a bulletin each month is a button that shows that month on every page, by pointer, Enter or Space, and the month shown is marked |
+| `overlayMap` | Declared only as a bulletin's `backdrop` (chapter 89). The page Thing's border, read through `outline`, on the page's basemap, or on a plain ground where the page gives no sources. Over it, for the month shown, the drawings the open page lists in `overlays`, each from `history` bindings folded last by `monthOfYear`: `classTint` takes the colour of the first of `classes` holding the month's value, stronger the higher the month stands in the year; `bearingLines` run along the month's bearing at its `speed`, straight from `straightAt`; `leaningDrops` fall more thickly the higher the month's value, leaning along the lines' bearing fully from `fullLeanAt`; `arcDisc` crosses a fixed arc once in 4 s, then rests at the top, larger the higher the month's value. `straightAt` and `fullLeanAt` are in the speed's unit after its `scale`. A month with no figure for a drawing draws nothing for it. The page's `overlayTag` sentences are written on the map in the page language |
 | `stackedShares` | Twelve bars stacked from the `share` of each of the `classes` listed, each a `ShareWithin` per month, colours and bounds bound to the class Things; a class may bind an `annual` share, the same question grouped by `all`, drawn as a column after December. Nothing is scaled to a hundred, so classes that do not sum to one draw a bar that stops short. Alternatively `counted` takes the classes from the model: `groups` is a row binding, one row per group Thing, with its order, label and colour under `orderKey`, `labelKey` and `colourKey`, and `wordingKey` optionally naming a column whose words in the page language label the group; `counts` is grouped by `monthOfYear,value` and counted, `annual` by `value`; each share is a group's hours over the hours counted under a declared group, so these bars reach the top. With `counted`, `classes` is not read |
 | `polarShares` | A rose of the hours counted under each cell Thing: `counts` is a `history` binding grouped by `value` (one rose) or `monthOfYear,value` (a rose a month, all on one scale) and counted; `cells` is a row binding, one row per cell Thing, whose `id` the counts are keyed by. Each cell sits in the sector its row's `bearingKey` names (degrees, zero north, clockwise) and stacks outward by `classOrderKey`, labelled and coloured by `classLabelKey` and `classColourKey`; `classWordingKey` optionally names a column holding the class Thing's wording, whose words in the page language label the class. A wedge's reach is its share of the hours counted under a declared cell |
 | `densityGrid` | The hours two readings of one Thing spent in each cell of their bins, shaded by each cell's share of the hours counted. `cells` is a `history` binding whose first step is `cell`, counted; `across` and `up` name the two properties and their units. `outlines` draw a GeoJSON Polygon (filled faintly) or LineString (unfilled) that a `value` binding reads in the chart's own units. `coverage` is the same binding with `answer: 'coverage'`, and a note says how many readings had no partner at their instant |
@@ -3293,7 +3302,9 @@ map from language code to base string to translated string, keyed by language ra
 else the base text — never blank, never a raw key. Every human-facing label is looked up: titles,
 subtitles, hints, the compare label, units, target labels, footnotes, column and row labels, stage
 labels, a verdict's `reads` and `levers` wordings, an origin's wordings, a form's fields and
-submit label, and the detail block's labels. Model vocabulary is never looked up — binding values,
+submit label, the detail block's labels, an overlay map's class labels, and each `overlayTag` sentence
+and its figures' units; the tag's `{month}` and `{bearing}` are the model's month words and the words of
+the bearing row's Thing, read as model content. Model vocabulary is never looked up — binding values,
 state names, archetypes, property names, predicate names, row keys, colours, formats, the page
 Thing's own name — so a translation can never corrupt what a binding resolves; and resolved row data
 is model content, shown in the model's own language. A row's label is shown in the page language where
@@ -3366,7 +3377,10 @@ reach nothing.
 
 ### 95. The map and its basemap sources
 The console ships the map; the model supplies what it draws. No provider address, tile-server name
-or attribution text appears in the console, so changing a deployment's imagery is a model edit.
+or attribution text appears in the console, so changing a deployment's imagery is a model edit. The
+Data and Operations pages hand their basemap sources to an overlay map (chapter 91), which offers them
+as every map does; with no source, or a border of fewer than three corners, it draws a plain ground. It
+paints its drawings on a canvas over the map, not onto the map's style.
 
 A model declares an archetype that the `BasemapSource` role binds, and Things of that archetype; the
 role binding and the property names are the whole contract, and the archetype may carry any name.
