@@ -6,6 +6,7 @@ namespace vos.Hypha.Tests;
 public class HyphaSettingsTests
 {
     private const string Address = "https://hypha.test";
+    private const string SignInServer = "https://sign-in.test";
 
     private static Func<string, string?> Environment(params (string Name, string Value)[] set) =>
         name => set.Where(setting => setting.Name == name).Select(setting => setting.Value).FirstOrDefault();
@@ -22,7 +23,7 @@ public class HyphaSettingsTests
     [Fact]
     public void The_https_transport_is_chosen_on_the_command_line()
     {
-        HyphaSettings.Parse(["--transport=http"], Environment(("VOS_HYPHA_URL", Address)))
+        HyphaSettings.Parse(["--transport=http"], Environment(("VOS_HYPHA_URL", Address), ("VOS_SIGN_IN_SERVER_URL", SignInServer)))
             .Transport.Should().Be(HyphaTransport.Https);
     }
 
@@ -40,8 +41,8 @@ public class HyphaSettingsTests
     {
         var environment = Environment(("VOS_SIGN_IN_SERVER_URL", "https://from-the-environment.test"));
 
-        HyphaSettings.Parse(["--sign-in-server-url=https://sign-in.test"], environment)
-            .SignInServerUrl.Should().Be("https://sign-in.test");
+        HyphaSettings.Parse(["--sign-in-server-url=" + SignInServer], environment)
+            .SignInServerUrl.Should().Be(SignInServer);
         HyphaSettings.Parse([], environment).SignInServerUrl.Should().Be("https://from-the-environment.test");
     }
 
@@ -68,5 +69,19 @@ public class HyphaSettingsTests
         var parsing = () => HyphaSettings.Parse(["--transport=http"], Environment());
 
         parsing.Should().Throw<ArgumentException>().Which.Message.Should().Contain("VOS_HYPHA_URL");
+    }
+
+    [Fact]
+    public void The_https_transport_without_a_sign_in_server_stops_the_start_naming_the_setting()
+    {
+        var parsing = () => HyphaSettings.Parse(["--transport=http"], Environment(("VOS_HYPHA_URL", Address)));
+
+        parsing.Should().Throw<ArgumentException>().Which.Message.Should().Contain("VOS_SIGN_IN_SERVER_URL");
+    }
+
+    [Fact]
+    public void The_local_transport_needs_no_sign_in_server()
+    {
+        HyphaSettings.Parse([], Environment()).SignInServerUrl.Should().BeNull();
     }
 }
