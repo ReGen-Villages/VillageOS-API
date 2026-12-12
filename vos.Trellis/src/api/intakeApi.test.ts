@@ -261,6 +261,67 @@ describe('what the form draws itself with', () => {
     expect((await intakeApi.formOptions()).layerKinds).toEqual([]);
   });
 
+  it('reads each lookup the model declares with the licences it needs', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: () =>
+        Promise.resolve({
+          lookups: [
+            {
+              role: 'place-search-role',
+              id: 'gazetteer',
+              name: 'Gazetteer',
+              licences: [
+                {
+                  id: 'open-licence',
+                  name: 'Open licence',
+                  wording: { en: 'Open licence', nl: 'Open licentie' },
+                  creditLine: '© Gazetteer contributors',
+                  termsAddress: 'https://licence.example/terms',
+                  commercialUseAllowed: true,
+                  creditRequired: true,
+                },
+                { id: 'bare-licence' },
+              ],
+            },
+            { role: 'border-elevation-role', id: 'elevation', name: 'Elevation' },
+          ],
+        }),
+    });
+
+    expect((await intakeApi.formOptions()).lookups).toEqual([
+      {
+        role: 'place-search-role',
+        id: 'gazetteer',
+        name: 'Gazetteer',
+        licences: [
+          {
+            id: 'open-licence',
+            name: 'Open licence',
+            wordingByLanguage: { en: 'Open licence', nl: 'Open licentie' },
+            creditLine: '© Gazetteer contributors',
+            termsAddress: 'https://licence.example/terms',
+            commercialUseAllowed: true,
+            creditRequired: true,
+          },
+          {
+            id: 'bare-licence',
+            name: '',
+            wordingByLanguage: {},
+            creditLine: null,
+            termsAddress: null,
+            commercialUseAllowed: null,
+            creditRequired: null,
+          },
+        ],
+      },
+      { role: 'border-elevation-role', id: 'elevation', name: 'Elevation', licences: [] },
+    ]);
+
+    fetchMock.mockResolvedValue({ ok: true, json: () => Promise.resolve({ allocationCategories: [] }) });
+    expect((await intakeApi.formOptions()).lookups).toEqual([]);
+  });
+
   // A deployment with no seeded model answers with a problem document; read as an empty model, the form
   // would offer an empty programme step with no explanation.
   it('raises what the service said rather than reading a refusal as an empty model', async () => {
@@ -279,7 +340,21 @@ describe('the lookups a deployment may not register', () => {
     fetchMock.mockResolvedValue({ ok: false, status: 404, headers: new Headers(), json: () => Promise.resolve({}) });
 
     await expect(intakeApi.parcelAt(39.5, -8.4)).resolves.toBeNull();
-    await expect(intakeApi.searchPlaces('Willow', 'ticket-1')).resolves.toEqual({ places: [], ticket: 'ticket-1' });
+    await expect(intakeApi.searchPlaces('Willow', 'ticket-1')).resolves.toEqual({
+      places: [],
+      attribution: null,
+      ticket: 'ticket-1',
+    });
+  });
+
+  it('reads the credit the place search answers, so the page can list the lookup it called', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      headers: new Headers(),
+      json: () => Promise.resolve({ places: [{ name: 'Willow', latitude: 1, longitude: 2 }], attribution: '© Gazetteer' }),
+    });
+
+    expect((await intakeApi.searchPlaces('Willow', 'ticket-1')).attribution).toBe('© Gazetteer');
   });
 
   it('raises any other refusal of a lookup rather than reading it as nothing there', async () => {
@@ -348,7 +423,7 @@ describe('the place search after sign-in', () => {
 
     const [, posted] = fetchMock.mock.calls[0];
     expect(posted.headers['X-Submission-Ticket']).toBe('ticket-1');
-    expect(answered).toEqual({ places: [place], ticket: 'ticket-2' });
+    expect(answered).toEqual({ places: [place], attribution: null, ticket: 'ticket-2' });
   });
 });
 

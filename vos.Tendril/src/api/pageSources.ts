@@ -11,6 +11,15 @@ export interface PageSource {
   credits: string[];
   resolved: boolean;
   propertyNames: string[];
+  licences: PageLicence[];
+}
+
+export interface PageLicence {
+  name: string;
+  creditLine: string | null;
+  termsAddress: string | null;
+  commercialUseAllowed: boolean | null;
+  creditRequired: boolean | null;
 }
 
 function along(roleId: string, inbound: boolean, index: ModelIndex): (fromId: string) => string[] {
@@ -27,6 +36,10 @@ function along(roleId: string, inbound: boolean, index: ModelIndex): (fromId: st
 
 function textOf(value: unknown): string | null {
   return typeof value === 'string' && value !== '' ? value : null;
+}
+
+function truthOf(value: unknown): boolean | null {
+  return typeof value === 'boolean' ? value : null;
 }
 
 export function pageSourcesOf(
@@ -54,6 +67,13 @@ export function pageSourcesOf(
         credits: licencesOf(sourceId).flatMap((licenceId) => textOf(valueOf(licenceId, sources.credit)) ?? []),
         resolved,
         propertyNames: variablesOf(sourceId).flatMap((variableId) => textOf(valueOf(variableId, sources.propertyName)) ?? []),
+        licences: licencesOf(sourceId).map((licenceId) => ({
+          name: wordsInLanguage(wordingIn(valueOf(licenceId, sources.name)) ?? undefined, language) ?? index.byId.get(licenceId)?.Name ?? licenceId,
+          creditLine: textOf(valueOf(licenceId, sources.credit)),
+          termsAddress: sources.termsAddress ? textOf(valueOf(licenceId, sources.termsAddress)) : null,
+          commercialUseAllowed: sources.commercialUseAllowed ? truthOf(valueOf(licenceId, sources.commercialUseAllowed)) : null,
+          creditRequired: sources.creditRequired ? truthOf(valueOf(licenceId, sources.creditRequired)) : null,
+        })),
       }];
     });
   });
