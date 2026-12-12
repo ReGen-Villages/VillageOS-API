@@ -218,6 +218,10 @@ export const intakeApi = {
     return renewedTicket(response, ticket);
   },
 
+  removeDocument: async (_submissionId: string, _documentId: string, _ticket: string): Promise<string> => {
+    throw new Error('Not built yet.');
+  },
+
   /** Null for no register, a position outside every register, or no parcel there, because in each case the
    *  page does the same thing and lets the person draw. */
   parcelAt: async (latitude: number, longitude: number): Promise<FetchedParcel | null> => {
