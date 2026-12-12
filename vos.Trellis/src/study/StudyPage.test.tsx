@@ -361,3 +361,14 @@ describe('in another page language', () => {
     expect(i18n.t('study.signIn.emailMissing')).not.toBe('Enter your email.');
   });
 });
+
+describe('the page document', () => {
+  it('sets the tab title, language and reading direction itself, since the study page is served with no application shell', async () => {
+    await i18n.changeLanguage('ar');
+    render(<StudyPage />);
+
+    await waitFor(() => expect(document.title).toBe('دراسة الموقع'));
+    expect(document.documentElement.getAttribute('lang')).toBe('ar');
+    expect(document.documentElement.getAttribute('dir')).toBe('rtl');
+  });
+});
