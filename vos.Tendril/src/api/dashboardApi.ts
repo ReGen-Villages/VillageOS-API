@@ -700,8 +700,56 @@ export type AbsentInput =
   | { term: string; along: PathStep[] }
   | { term: string; heldByEachMemberOfKind: string };
 
-export function absentInputsOf(_thing: VosThing, _index: ModelIndex, _figure: string): AbsentInput[] {
-  return [];
+/** An unknown figure read by another is named itself where nothing below it is missing, so a reader
+ *  told a figure is unknown is always given something to look at. */
+export function absentInputsOf(thing: VosThing, index: ModelIndex, figure: string): AbsentInput[] {
+  const definitions = effectiveDerivedDefinitions(thing, index);
+  const values = effectiveProperties(thing, index);
+  const absent = new Map<string, AbsentInput>();
+  const visiting = new Set<string>();
+
+  const missesBelow = (property: string): boolean => {
+    const definition = definitions[property];
+    let found = false;
+    const miss = (input: AbsentInput) => {
+      found = true;
+      const key = JSON.stringify(input);
+      if (!absent.has(key)) absent.set(key, input);
+    };
+    visiting.add(property);
+    if (definition.Expression === undefined) {
+      for (const term of definition.Reads ?? []) miss(definition.RelatedType !== undefined ? { term, heldByEachMemberOfKind: definition.RelatedType } : { term });
+    } else {
+      for (const term of definition.Reads ?? []) {
+        if (values[term] != null) continue;
+        const followed = definitions[term] !== undefined && !visiting.has(term) && missesBelow(term);
+        if (!followed) miss({ term });
+      }
+      for (const { Path, Term } of definition.ReadsAlong ?? []) {
+        if (!heldAlong(thing, Path, Term, index)) miss({ term: Term, along: Path });
+      }
+    }
+    visiting.delete(property);
+    return found;
+  };
+
+  if (values[figure] == null && definitions[figure] !== undefined) missesBelow(figure);
+  return [...absent.values()];
+}
+
+function heldAlong(thing: VosThing, path: PathStep[], term: string, index: ModelIndex): boolean {
+  let reached = [thing.Id];
+  for (const step of path) {
+    const predicateId = index.predicateNameToId.get(step.Predicate);
+    if (!predicateId) return false;
+    const edges = adjacency(predicateId, step.Direction === 'Incoming', index);
+    const ofKind = step.Kind === undefined ? undefined : thingIdsOfArchetype(step.Kind, index);
+    reached = [...new Set(reached.flatMap((id) => edges.get(id) ?? []))].filter((id) => ofKind === undefined || ofKind.has(id));
+  }
+  return reached.some((id) => {
+    const holder = index.byId.get(id);
+    return holder !== undefined && effectiveProperties(holder, index)[term] != null;
+  });
 }
 
 /**
