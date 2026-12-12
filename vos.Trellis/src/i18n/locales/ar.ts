@@ -1074,6 +1074,8 @@ export const ar: WithArabicPluralForms<Resources> = {
       preview: 'معاينة',
       numeric: 'رقمي',
       render: 'يُرسم كـ',
+      fill: 'كلمات تُملأ',
+      words: 'الكلمات',
     },
     bindingField: {
       value: 'القيمة',
