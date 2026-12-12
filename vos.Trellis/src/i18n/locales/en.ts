@@ -1009,7 +1009,7 @@ export const en = {
       via: 'Path',
       states: 'States',
       reads: 'Reads',
-      levers: 'Levers',
+      levers: 'What would change the verdict',
       raise: 'To raise',
       lower: 'To lower',
       numerator: 'Numerator',

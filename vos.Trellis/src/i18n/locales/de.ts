@@ -1010,7 +1010,7 @@ export const de: PartialResources = {
       via: 'Pfad',
       states: 'Zustände',
       reads: 'Liest sich als',
-      levers: 'Hebel',
+      levers: 'Was das Urteil ändern würde',
       raise: 'Zum Anheben',
       lower: 'Zum Senken',
       numerator: 'Zähler',
