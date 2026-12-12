@@ -877,7 +877,9 @@ A service that needs live model data does not poll. It opens a **subscription** 
 identifier or name; every Thing of a kind, found by name, by mark or by the role that binds the
 kind; the one Thing a role binds, which is how the console asks for its pages and its display
 settings; the neighbours of those along a predicate; and which relationships should travel with
-them. The answer is a **snapshot** of that
+them. Walks along predicates are followed in the order the selector gives them, each from every Thing
+reached so far; a walk listed before the one that reaches its starting Thing finds nothing from it.
+The answer is a **snapshot** of that
 slice, stamped with the sequence number it was taken at, and from then on a **stream** carries
 every change to those Things and no others: created, deleted, a property changed, a relationship
 added, a Thing entering the slice because it was later typed into a watched kind. A subscriber that
@@ -3019,7 +3021,7 @@ the compared Things instead. A reference matching neither resolves to nothing.
 | `aggregate` | A function over a property across the members of an archetype, optionally narrowed by a scope and a comparison | Nothing: the loaded model |
 | `ratio` | Two bindings divided | Nothing |
 | `stateCount`, `stateList` | How many Things hold a state, and which; narrowed by archetype, scope, an excluded state and a cap, all sent on the request so the server answers the question asked | One request per distinct question per refresh, shared across every widget asking it |
-| `thingList` | Every Thing of an archetype whatever state it is in or, with `via`, only those the walk reaches from the page's scope Thing, not narrowed while no scope Thing is chosen; ordered by name as the page language orders names; a `limit` keeps the first rows in that order | Nothing: the loaded model |
+| `thingList` | Every Thing of an archetype whatever state it is in or, with `via`, only those the walk reaches from the page's scope Thing, not narrowed while no scope Thing is chosen; on a submitter's page, a list with no `via` is answered only for a kind every site shares (see [What a submitter gets back](LAND_INTAKE.md#what-a-submitter-gets-back)); ordered by name as the page language orders names; a `limit` keeps the first rows in that order | Nothing: the loaded model |
 | `related`, `stateOf` | What a relationship says; which of several states a Thing holds | Nothing |
 | `value` | One Thing's property as it is held, reached through `thing` and `via` as `related` reaches it: a GeoJson value as its parsed geometry, an object as it is, a number or text as it is; nothing unless exactly one Thing is reached | Nothing, unless a walk step names a state |
 | `timeseries`, `latest`, `history` | The two temporal reductions (chapter 91) | One request per distinct question per refresh |
@@ -3070,6 +3072,10 @@ and a status cell has to be single-valued.
 A column may name a `wordingKey`, a cell holding the Thing's `wording` (a `related` walk with
 `"property": "wording"`). The column then shows, sorts by and exports its words in the page language,
 then the base language's words, then its own cell.
+
+A table sorts by the cell its `sortKey` names, which need not be a shown column — a computed cell
+reading a class's `order`, for example — or by its first column when it names none, largest first
+unless `sortDirection` is `ascending`. A reader can sort by another column by pressing its header.
 
 ### 91. Series and charts
 **`timeseries`** reduces the members of an archetype over equal time periods across a window
