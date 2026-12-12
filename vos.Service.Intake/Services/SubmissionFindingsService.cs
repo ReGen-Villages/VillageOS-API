@@ -35,8 +35,7 @@ public sealed class SubmissionFindingsService(
         if (declarations is null) return null;
 
         var siteId = StableIdentity.Derive(submissionId, SiteRole);
-        using var reading = await mycelium.ReadAsync(
-            FindingsReader.FindingsSelector(siteId, declarations.Specification), cancellation);
+        using var reading = await ReadSiteAsync(siteId, declarations.Specification, cancellation);
 
         var things = FindingsReader.ThingsToAnswerWith(
             reading.RootElement, declarations.PersonalDetailArchetype);
@@ -56,6 +55,9 @@ public sealed class SubmissionFindingsService(
             await RangesAsync(FindingsReader.JudgedThings(things), cancellation),
             FindingsReader.HoldsState(things, siteId, declarations.AwaitingDiscoveryState));
     }
+
+    public Task<JsonDocument> ReadSiteAsync(Guid siteId, string specification, CancellationToken cancellation) =>
+        mycelium.ReadAsync(FindingsReader.FindingsSelector(siteId, specification), cancellation);
 
     // A reduction over one of the submission's own site's series, or null where the ticket was
     // issued for no address the submission names. The page names no Thing: the service supplies the site,

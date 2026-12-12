@@ -1,6 +1,7 @@
 using System.Text.Json;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
+using vos.Service.Intake;
 using vos.Service.Intake.Services;
 using vos.Service.Shared.Roles;
 using Xunit;
@@ -201,8 +202,6 @@ public class IntakeReadsOneSubmittersFindingsTests : IClassFixture<TheEngine>
         ShouldCarry(reading, landCover);
     }
 
-    private static readonly Role SharedBetweenGroupsRole = new("sharedBetweenGroups", RoleIdentity.Of("sharedBetweenGroups"));
-
     private static string ListedWithNoScope(string archetype) => $$$"""
         {"title": "Site study",
          "sections": [{"title": "Wind", "widgets": [
@@ -220,7 +219,7 @@ public class IntakeReadsOneSubmittersFindingsTests : IClassFixture<TheEngine>
         if (sharedKind is null)
         {
             sharedKind = await _engine.DeclareAsync("SharedBetweenGroups", isArchetype: true);
-            await _engine.BindAsync(SharedBetweenGroupsRole, sharedKind.Value);
+            await _engine.BindAsync(PlatformRoles.SharedBetweenGroups, sharedKind.Value);
         }
         await _engine.RelateAsync(kind, isPredicate, sharedKind.Value);
         return kind;
@@ -238,7 +237,8 @@ public class IntakeReadsOneSubmittersFindingsTests : IClassFixture<TheEngine>
         var mycelium = new IntakeMyceliumClient(
             _engine.ClientFactory, NullLogger<IntakeMyceliumClient>.Instance, TheEngine.Url, new LaunchToken(_engine.AdminToken),
             TimeSpan.FromSeconds(35));
-        return await mycelium.ReadAsync(FindingsReader.FindingsSelector(site, specification), CancellationToken.None);
+        return await new SubmissionFindingsService(mycelium, NullLogger<SubmissionFindingsService>.Instance)
+            .ReadSiteAsync(site, specification, CancellationToken.None);
     }
 
     private static List<Guid> ThingsIn(JsonDocument reading) =>
@@ -267,16 +267,17 @@ public class IntakeReadsOneSubmittersFindingsTests : IClassFixture<TheEngine>
     }
 
     [FactAgainstTheEngine]
-    public async Task The_read_carries_no_member_of_a_kind_not_shared_between_sites_that_the_page_lists_with_no_scope()
+    public async Task A_page_listing_with_no_scope_a_kind_not_shared_between_sites_is_refused()
     {
         var kindName = $"Parcel{Guid.NewGuid():N}";
         var kind = await KindAsync(kindName, shared: false);
-        var anotherSitesParcel = await MemberAsync($"Alder Rise Parcel-01 {Guid.NewGuid():N}", kind);
+        await MemberAsync($"Alder Rise Parcel-01 {Guid.NewGuid():N}", kind);
         var site = await _engine.DeclareAsync($"Willow Bend {Guid.NewGuid():N}");
 
-        using var reading = await ReadAsync(site, ListedWithNoScope(kindName));
+        var reading = () => ReadAsync(site, ListedWithNoScope(kindName));
 
-        ThingsIn(reading).Should().NotContain(anotherSitesParcel, "a kind not shared between sites holds other submitters' Things");
+        (await reading.Should().ThrowAsync<ModelNotSeededError>("a kind not shared between sites holds other submitters' Things"))
+            .Which.Message.Should().Contain(kindName);
     }
 
     // The address read names one identifier and walks nothing, so only the engine can say it is answered with that

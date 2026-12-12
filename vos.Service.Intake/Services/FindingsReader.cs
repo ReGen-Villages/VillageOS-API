@@ -167,6 +167,18 @@ public static class FindingsReader
         };
     }
 
+    public static List<string> KindsListedWithNoWalk(string specification) => [];
+
+    public static SubscriptionSelector KindsSelector(IReadOnlyCollection<string> kinds) => new();
+
+    public static void RefuseKindsNotShared(JsonElement snapshot, IReadOnlyCollection<string> kinds)
+    {
+    }
+
+    public static SubscriptionSelector MembersSelector(string specification) => new();
+
+    public static JsonDocument Joined(JsonElement findings, JsonElement members) => JsonDocument.Parse(findings.GetRawText());
+
     private sealed record SourceStep(Guid Role, string Direction);
 
     // A coverage relates to the site it covers, so the first step is followed inbound from the site.
