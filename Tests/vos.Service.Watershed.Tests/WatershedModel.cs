@@ -306,6 +306,15 @@ public sealed class WatershedModel
         return id;
     }
 
+    public void DeclaresBeneathANarrowerKind(Guid member, Guid kind)
+    {
+        var narrower = Guid.NewGuid();
+        Thing(narrower, $"Narrower{_things[kind].Name}", isArchetype: true);
+        Relate(narrower, Is, kind);
+        _edges.RemoveAll(edge => edge.SubjectId == member && edge.PredicateId == Is && edge.TargetId == kind);
+        Relate(member, Is, narrower);
+    }
+
     public Guid HoldsAShareOfAnotherKind()
     {
         var archetype = Guid.NewGuid();
