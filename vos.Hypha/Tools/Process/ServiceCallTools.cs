@@ -39,6 +39,11 @@ public sealed class ServiceCallTools(ModelClients clients, TimeProvider? clock =
         + "relationships answers about 1 MB.")]
     [RequiresPolicy(MyceliumPolicy.ReadModel)]
     [RequiresBoundRole("d5a3c29f-67c1-55a5-b0e4-9241378bd08d")]
+    [ReachesRoute("GET /api/models")]
+    [ReachesRoute("GET /api/things")]
+    [ReachesRoute("GET /api/things/{id:guid}")]
+    [ReachesRoute("GET /api/relationships/{id:guid}")]
+    [ReachesRoute("POST /api/snapshots")]
     public async Task<CallToolResult> ShowCallsAsync(
         [Description("The Thing, by its identifier or by its name where one Thing holds that name.")] string thing,
         CancellationToken cancellationToken,

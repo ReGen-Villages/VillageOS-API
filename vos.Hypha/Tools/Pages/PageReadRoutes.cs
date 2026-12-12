@@ -31,14 +31,23 @@ public static partial class PageReadRoutes
         $"A page read does not {verb} \"{path}\". It reads the Things in a state, a Thing's ranges, the two temporal reads, "
         + "and a service under /api/endpoints/, each as a path on this Mycelium.";
 
+    public const string ThingsInAStateRoute = "GET /api/states/{stateName}/things";
+
     [GeneratedRegex(@"\A/api/states/" + Segment + "/things" + Query + @"\z")]
     private static partial Regex ThingsInAState();
+
+    public const string RangesOfAThingRoute = "GET /api/things/{id:guid}/ranges";
 
     [GeneratedRegex(@"\A/api/things/" + Identifier + @"/ranges\z")]
     private static partial Regex RangesOfAThing();
 
+    public const string AggregateRoute = "POST /api/temporal/aggregate";
+    public const string ReduceRoute = "POST /api/temporal/reduce";
+
     [GeneratedRegex(@"\A/api/temporal/(?:aggregate|reduce)\z")]
     private static partial Regex TemporalRead();
+
+    public const string ServiceEndpointRoute = "POST /api/endpoints/{subdomain}";
 
     [GeneratedRegex(@"\A/api/endpoints/" + Segment + @"\z")]
     private static partial Regex ServiceEndpoint();

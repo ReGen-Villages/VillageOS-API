@@ -12,20 +12,100 @@ platform's server. Hypha holds no rights of its own. Everything it reads or writ
 Mycelium for, and the Mycelium decides what is allowed. The **console** is the platform's web pages,
 where people sign in and issue keys.
 
+## Connecting your chat application
+
+To connect your own chat application to a platform where Hypha already runs, and to learn what to ask
+it, read [97. Asking an assistant about a model](../docs/FIELD_GUIDE.md#97-asking-an-assistant-about-a-model)
+in the Field Guide. The rest of this page is for the person who runs Hypha and for engineers who add
+tools.
+
 ## Running it
 
-There are two ways to run Hypha.
+There are two ways to run Hypha. A platform that people reach over the internet runs it on a server.
 
-| | On one person's machine | On a server, for many people |
+| | On a server, for many people | On one person's machine |
 | --- | --- | --- |
-| Who starts Hypha | The chat application, each time it starts | You, once, as a long-running program |
-| How the two talk | Through Hypha's standard input and output | Over the internet, at an HTTPS address ending `/mcp` |
-| Whose rights Hypha acts with | Those of one API key, issued for that assistant | Those of the person signed in, each person separately |
-| How a person connects | Someone edits the chat application's list of servers | The person adds Hypha's address and signs in |
+| Who starts Hypha | You, once, as a long-running program | The chat application, each time it starts |
+| How the two talk | Over the internet, at an HTTPS address ending `/mcp` | Through Hypha's standard input and output |
+| Whose rights Hypha acts with | Those of the person signed in, each person separately | Those of one API key, issued for that assistant |
+| How a person connects | The person adds Hypha's address and signs in | Someone edits the chat application's list of servers |
+
+### On a server, for many people
+
+Hypha runs as one long-running program. Each person connects their own chat application to it and
+signs in with their own account, so Hypha acts with that person's rights and no one else's. The
+Mycelium does the signing in: it shows the person a page asking whether to allow the application,
+and gives the application a pass that works only through Hypha. Hypha swaps each person's pass with
+the Mycelium for a short-lived one for the model being asked, using an **exchange key**: a key that
+can do nothing but this swap.
+
+**Settings for Hypha**
+
+| Setting | Where it comes from | If it is not set |
+| --- | --- | --- |
+| Run for many people | `--transport=http` on the command line | Hypha runs on one person's machine, through its standard input and output |
+| Hypha's public address | `--hypha-url=<address>`, or the `VOS_HYPHA_URL` environment variable: the HTTPS address people give their chat application, ending `/mcp`, such as `https://example.org/mcp` | Hypha refuses to start, naming both |
+| Where a chat application sends people to sign in | `--sign-in-server-url=<address>`, or `VOS_SIGN_IN_SERVER_URL`: the Mycelium's public HTTPS address, the same as its `Jwt:Issuer`, such as `https://example.org` | Hypha refuses to start, naming both |
+| Where Hypha listens on its own machine | `--urls=<address>`, such as `--urls=http://localhost:7320`, or the `ASPNETCORE_URLS` environment variable | `http://localhost:5000` |
+| The address Hypha calls the Mycelium at, which may be one only Hypha's machine can reach | `--mycelium-url=<address>`, or `VOS_MYCELIUM_URL` | `https://localhost:7243` |
+| The exchange key | The file `VOS_API_KEY_FILE` names | Hypha cannot swap anyone's pass, so every tool call fails |
+| How many people's connections Hypha keeps ready at once | `VOS_HYPHA_HELD_CALLERS`, a whole number above zero | 1,000. A connection let go only costs one more swap on its next call |
+
+Hypha itself answers plain HTTP on its own machine. Put it behind a web server or tunnel that gives
+it the public HTTPS address, and send that address's `/mcp` and
+`/.well-known/oauth-protected-resource/mcp` to Hypha. A chat application reads the second address to
+learn where people sign in. The web server or tunnel must run on Hypha's own machine and send
+`X-Forwarded-Proto: https`: Hypha answers the second address only at HTTPS, and it believes that
+header only from its own machine.
+
+**Settings for the Mycelium**
+
+| Setting | Value |
+| --- | --- |
+| `OAuth:HyphaAddress` (environment variable `OAuth__HyphaAddress`) | Hypha's public address, exactly as given to `--hypha-url`. Unset, every sign-in for a chat application is refused |
+| `Jwt:Issuer` (environment variable `Jwt__Issuer`) | The Mycelium's own HTTPS address, such as `https://example.org`. Hypha reads the Mycelium's sign-in details from `<Mycelium address>/.well-known/oauth-authorization-server`, which answers only when this is an HTTPS address. Give Hypha the same address as `--sign-in-server-url` |
+
+Restart the Mycelium after changing either.
+
+**Steps**
+
+1. Set the Mycelium's two settings above and restart it.
+2. Issue the exchange key. In the console, open the **API keys** page and issue a key with the role
+   **exchange**. Copy it: it is shown once. Save it in a file only the account that runs Hypha can
+   read, as step 2 of [On one person's machine](#on-one-persons-machine) shows.
+3. Build Hypha: `dotnet build vos.Hypha --configuration Release`.
+4. Start it:
+
+   ```bash
+   export VOS_API_KEY_FILE=/path/to/the/exchange-key
+   dotnet vos.Hypha/bin/Release/net10.0/vos.Hypha.dll --transport=http \
+     --hypha-url=https://example.org/mcp --urls=http://localhost:7320 \
+     --sign-in-server-url=https://example.org --mycelium-url=https://localhost:7243
+   ```
+
+5. Check that it answers: `curl -H 'Host: example.org' -H 'X-Forwarded-Proto: https' http://localhost:7320/.well-known/oauth-protected-resource/mcp`
+   answers a short description naming `https://example.org/mcp` as `resource` and
+   `https://example.org` under `authorization_servers`. Then, from another machine, ask for
+   `https://example.org/.well-known/oauth-protected-resource/mcp`: the answer is the same. Ask for
+   `https://example.org/mcp` with no pass: the answer is `401` and names `resource_metadata`.
+6. Register each chat application. An administrator opens the **Chat applications** page in the
+   console, gives the application's name and the addresses it asks people to be sent back to, one a
+   line, and presses **Register**. The reply shows the application's identifier and secret once; put
+   both into the chat application's settings. A return address is HTTPS, or HTTP to `127.0.0.1`.
+7. Each person adds Hypha's public address to their chat application. The application opens the
+   console's page **An application asks to connect**: they sign in if they have not, then choose
+   **Read only** or **Read and change**, and press **Allow** or **Refuse**. Only an administrator or
+   an editor is offered **Read and change**.
+
+A person sees their connections on the console's **Connected applications** page, linked beside
+**Log out**, and ends one there with **End**. On a read-only connection, a tool that changes anything
+is refused. What each person does to connect is in
+[97. Asking an assistant about a model](../docs/FIELD_GUIDE.md#97-asking-an-assistant-about-a-model).
 
 ### On one person's machine
 
-The chat application starts Hypha and talks to it directly. Hypha acts with one API key.
+The chat application starts Hypha and talks to it directly. Hypha acts with one API key. This suits
+one person trying Hypha against a Mycelium on their own machine.
 
 **Settings**
 
@@ -67,110 +147,12 @@ The chat application starts Hypha and talks to it directly. Hypha acts with one 
 With a viewer's key, no tool that changes anything is listed. Hypha writes its log to standard error,
 because standard output carries the conversation with the chat application.
 
-### On a server, for many people
-
-Hypha runs as one long-running program. Each person connects their own chat application to it and
-signs in with their own account, so Hypha acts with that person's rights and no one else's. The
-Mycelium does the signing in: it shows the person a page asking whether to allow the application,
-and gives the application a pass that works only through Hypha. Hypha swaps each person's pass with
-the Mycelium for a short-lived one for the model being asked, using an **exchange key**: a key that
-can do nothing but this swap.
-
-**Settings for Hypha**
-
-| Setting | Where it comes from | If it is not set |
-| --- | --- | --- |
-| Run for many people | `--transport=http` on the command line | Hypha runs the first way, on one person's machine |
-| Hypha's public address | `--hypha-url=<address>`, or the `VOS_HYPHA_URL` environment variable: the HTTPS address people give their chat application, ending `/mcp`, such as `https://example.org/mcp` | Hypha refuses to start, naming both |
-| Where a chat application sends people to sign in | `--sign-in-server-url=<address>`, or `VOS_SIGN_IN_SERVER_URL`: the Mycelium's public HTTPS address, the same as its `Jwt:Issuer`, such as `https://example.org` | Hypha refuses to start, naming both |
-| Where Hypha listens on its own machine | `--urls=<address>`, such as `--urls=http://localhost:7320`, or the `ASPNETCORE_URLS` environment variable | `http://localhost:5000` |
-| The address Hypha calls the Mycelium at, which may be one only Hypha's machine can reach | `--mycelium-url=<address>`, or `VOS_MYCELIUM_URL` | `https://localhost:7243` |
-| The exchange key | The file `VOS_API_KEY_FILE` names | Hypha cannot swap anyone's pass, so every tool call fails |
-| How many people's connections Hypha keeps ready at once | `VOS_HYPHA_HELD_CALLERS`, a whole number above zero | 1,000. A connection let go only costs one more swap on its next call |
-
-Hypha itself answers plain HTTP on its own machine. Put it behind a web server or tunnel that gives
-it the public HTTPS address, and send that address's `/mcp` and
-`/.well-known/oauth-protected-resource/mcp` to Hypha. A chat application reads the second address to
-learn where people sign in. The web server or tunnel must run on Hypha's own machine and send
-`X-Forwarded-Proto: https`: Hypha answers the second address only at HTTPS, and it believes that
-header only from its own machine.
-
-**Settings for the Mycelium**
-
-| Setting | Value |
-| --- | --- |
-| `OAuth:HyphaAddress` (environment variable `OAuth__HyphaAddress`) | Hypha's public address, exactly as given to `--hypha-url`. Unset, every sign-in for a chat application is refused |
-| `Jwt:Issuer` (environment variable `Jwt__Issuer`) | The Mycelium's own HTTPS address, such as `https://example.org`. Hypha reads the Mycelium's sign-in details from `<Mycelium address>/.well-known/oauth-authorization-server`, which answers only when this is an HTTPS address. Give Hypha the same address as `--sign-in-server-url` |
-
-Restart the Mycelium after changing either.
-
-**Steps**
-
-1. Set the Mycelium's two settings above and restart it.
-2. Issue the exchange key. In the console, open the **API keys** page and issue a key with the role
-   **exchange**. Copy it: it is shown once. Save it in a file only the account that runs Hypha can
-   read, as in the first way.
-3. Build Hypha: `dotnet build vos.Hypha --configuration Release`.
-4. Start it:
-
-   ```bash
-   export VOS_API_KEY_FILE=/path/to/the/exchange-key
-   dotnet vos.Hypha/bin/Release/net10.0/vos.Hypha.dll --transport=http \
-     --hypha-url=https://example.org/mcp --urls=http://localhost:7320 \
-     --sign-in-server-url=https://example.org --mycelium-url=https://localhost:7243
-   ```
-
-5. Check that it answers: `curl -H 'Host: example.org' -H 'X-Forwarded-Proto: https' http://localhost:7320/.well-known/oauth-protected-resource/mcp`
-   answers a short description naming `https://example.org/mcp` as `resource` and
-   `https://example.org` under `authorization_servers`. Then, from another machine, ask for
-   `https://example.org/.well-known/oauth-protected-resource/mcp`: the answer is the same. Ask for
-   `https://example.org/mcp` with no pass: the answer is `401` and names `resource_metadata`.
-6. Register each chat application. An administrator opens the **Chat applications** page in the
-   console, gives the application's name and the addresses it asks people to be sent back to, one a
-   line, and presses **Register**. The reply shows the application's identifier and secret once; put
-   both into the chat application's settings. A return address is HTTPS, or HTTP to `127.0.0.1`.
-7. Each person adds Hypha's public address to their chat application. The application opens the
-   console's page **An application asks to connect**: they sign in if they have not, then choose
-   **Read only** or **Read and change**, and press **Allow** or **Refuse**. Only an administrator or
-   an editor is offered **Read and change**.
-
-A person sees their connections on the console's **Connected applications** page, linked beside
-**Log out**, and ends one there with **End**. On a read-only connection, a tool that changes anything
-is refused.
-
-### Connecting your chat application
-
-This is for a person who has an account on the platform and wants their assistant to use it, from
-anywhere on the internet. Ask the platform's administrator for two things: Hypha's address, which ends
-`/mcp`, and whether your chat application is registered. If it is not, the administrator registers it
-(step 6 above) and gives you its identifier and secret, if your chat application asks for them.
-
-1. In your chat application, add a server (some call it a connector or an integration) and give it
-   Hypha's address, such as `https://example.org/mcp`.
-2. Your browser opens the platform's sign-in page. Sign in with your own account.
-3. The page **An application asks to connect** names the application. Choose **Read only**, or
-   **Read and change** if you want the assistant to make changes and your account may make them. Press
-   **Allow**.
-4. Your browser goes back to the chat application, which now lists Hypha's tools. Ask the assistant
-   about your models in your own words: it finds Things, follows their relationships, reads
-   pages and figures, explains where a figure came from and compares Things. On a **Read and change**
-   connection it can also set inputs, press a page's choices, send a page's forms and publish pages. Before a
-   change it shows you what will be written and asks you, where your chat application can ask.
-
-The assistant sees only what your account may see, and every change it makes is recorded under your
-account. To disconnect an application, open the console, choose **Connected applications** beside
-**Log out**, and press **End** on its row. The application is refused from then on; connecting again
-starts at step 1.
-
-The pass the application holds lasts fifteen minutes, and the application renews it without asking
-you. A connection not used for thirty days ends, and you connect again from step 1.
-
 ## Tools
 
 Every account may use the tools that only read. Only an editor or an administrator may use a tool that
-changes the model. Some tools are offered only where the model marks the Things they work on, with a
-role: the page role marks the pages a model publishes, and the connection role marks its connections
-to services.
+changes the model. Some tools are offered only where the model has the Things they work on: pages it
+publishes, or connections to services. The model marks those Things with a role
+([18. Roles](../docs/FIELD_GUIDE.md#18-roles-how-the-platform-finds-what-it-needs-without-names)).
 
 | Tool | What it does | Who may use it | Offered only where the model has | Changes the model |
 | --- | --- | --- | --- | --- |
@@ -189,13 +171,13 @@ to services.
 | `set_input` | Sets one input on one Thing | An editor or an administrator | — | Yes, once the person agrees |
 | `set_shared_input` | Sets one input on a kind, for every Thing of that kind that has no value of its own | An editor or an administrator | — | Yes, once the person agrees |
 | `reset_input` | Removes the value a Thing or a kind sets for one input, so the inherited value applies again | An editor or an administrator | — | Yes, once the person agrees |
-| `list_actions` | Lists what can be pressed on a page: each list of rows waiting for a decision with the choices on a row, and each form, with the fields asked, what pressing it writes, and whether it can be pressed through Hypha | Every account | The page role | No |
-| `press` | Presses one choice on a row, or sends a form, making the same changes the console makes. A row already decided is refused, with what was decided | An editor or an administrator | The page role | Yes, once the person agrees |
-| `publish_page` | Publishes a new page, or a new description for a page an assistant or the console's designer published. The description is checked first; if it is refused, each reason is answered and nothing is written. A page the model was loaded with is never replaced, and no tool removes a page | An editor or an administrator | The page role | Yes, once the person agrees |
-| `show_calls` | Lists every service the platform called on one Thing: the connection, its service, the call's state, the attempts, the error recorded, and the Things waiting for this one | Every account | The connection role | No |
+| `list_actions` | Lists what can be pressed on a page: each list of rows waiting for a decision with the choices on a row, and each form, with the fields asked, what pressing it writes, and whether it can be pressed through Hypha | Every account | Pages it publishes | No |
+| `press` | Presses one choice on a row, or sends a form, making the same changes the console makes. A row already decided is refused, with what was decided | An editor or an administrator | Pages it publishes | Yes, once the person agrees |
+| `publish_page` | Publishes a new page, or a new description for a page an assistant or the console's designer published. The description is checked first; if it is refused, each reason is answered and nothing is written. A page the model was loaded with is never replaced, and no tool removes a page | An editor or an administrator | Pages it publishes | Yes, once the person agrees |
+| `show_calls` | Lists every service the platform called on one Thing: the connection, its service, the call's state, the attempts, the error recorded, and the Things waiting for this one | Every account | Connections to services | No |
 
 A tool that lists answers at most a default number of entries unless `limit` asks for more, never more
-than a ceiling, and says whether more exist. Both numbers are in `ListingLimits`.
+than a ceiling, and says whether more exist. Both numbers are set in the code, in `ListingLimits`.
 
 The most steps a `walk` may take is the `mostWalkSteps` property of the Thing the model marks with the
 `assistantSettings` role, or 99 where the model marks no such Thing or gives no whole number of at
