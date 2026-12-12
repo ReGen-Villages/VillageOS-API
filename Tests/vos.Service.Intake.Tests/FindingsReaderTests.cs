@@ -352,6 +352,28 @@ public class FindingsReaderTests
             .And.NotContain(RoleBindings.BindsPredicateName);
     }
 
+    private static readonly Guid ClassNamedByIdentifier = Guid.NewGuid();
+
+    private static readonly string PageBindingNamedThings = $$"""
+        {"title": "Site submission",
+         "sections": [{"title": "Climate", "widgets": [
+           {"type": "heatmap", "title": "Temperature by hour",
+            "value": {"kind": "history", "property": "temperatureCelsius", "steps": [{"fold": "monthOfYear,hourOfDay", "function": "Average"}]},
+            "classes": [
+              {"label": "Under 10", "to": {"kind": "property", "thing": "Under10DegreesCelsius", "property": "belowCelsius"}, "colour": "#9ec5f4"},
+              {"label": "10 and over", "from": {"kind": "property", "thing": "{{ClassNamedByIdentifier}}", "property": "atLeastCelsius"}, "colour": "#3987e5"}]},
+           {"type": "kpi", "title": "Stated area", "value": {"kind": "property", "thing": "$scope", "property": "statedAreaHectares"} }]}]}
+        """;
+
+    [Fact]
+    public void A_thing_a_binding_names_is_read_by_its_name_or_its_identifier()
+    {
+        var selector = FindingsReader.FindingsSelector(ThisSite, PageBindingNamedThings);
+
+        selector.Names.Should().Contain("Under10DegreesCelsius").And.NotContain("$scope");
+        selector.Ids.Should().Equal(ThisSite, ClassNamedByIdentifier);
+    }
+
     private static readonly Guid CoverageRole = Guid.NewGuid();
     private static readonly Guid SourceRole = Guid.NewGuid();
     private static readonly Guid VariableRole = Guid.NewGuid();
