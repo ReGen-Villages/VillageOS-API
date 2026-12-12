@@ -1772,7 +1772,11 @@ export const nl: PartialResources = {
     noAddress: '—',
     version: 'Versie:',
     editions: { lite: 'Lite', pro: 'Pro' },
-    data: { discoveryRunning: 'De ontdekking loopt nog. Waarden verschijnen hier zodra ze binnenkomen.' },
+    data: {
+      discoveryRunning: 'De ontdekking loopt nog. Waarden verschijnen hier zodra ze binnenkomen.',
+      discoveryStopped:
+        'De ontdekking is gestopt omdat sommige bronnen niet antwoordden. Ontbrekende waarden verschijnen zodra iemand de ontdekking opnieuw aanvraagt.',
+    },
     drawer: {
       hide: 'Details verbergen',
       show: 'Details tonen',

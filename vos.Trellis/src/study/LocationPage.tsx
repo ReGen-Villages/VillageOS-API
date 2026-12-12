@@ -134,7 +134,9 @@ export function LocationPage({
   }, [session, submissionId, ticket]);
   const shownFindings = submissionId === null ? null : locationFindings;
   useReadAgain(
-    shownFindings !== null && !readingAgainRefused && (shownFindings.awaitsDiscovery || awaitsFigures(layerFeatures)),
+    shownFindings !== null &&
+      !readingAgainRefused &&
+      ((shownFindings.awaitsDiscovery && !shownFindings.discoveryStopped) || awaitsFigures(layerFeatures)),
     () => readPageFindings(LAND_INTAKE_ROLE.SubmitterLocationPage, session, submissionId ?? '', ticket),
     (read) => setLocationFindings((current) => (current === null ? read : afterReadingAgain(current, read))),
     () => setReadingAgainRefused(true),

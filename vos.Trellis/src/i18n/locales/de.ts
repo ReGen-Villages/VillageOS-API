@@ -1772,7 +1772,11 @@ export const de: PartialResources = {
     noAddress: '—',
     version: 'Version:',
     editions: { lite: 'Lite', pro: 'Pro' },
-    data: { discoveryRunning: 'Der Abruf läuft noch. Werte erscheinen hier, sobald sie eintreffen.' },
+    data: {
+      discoveryRunning: 'Der Abruf läuft noch. Werte erscheinen hier, sobald sie eintreffen.',
+      discoveryStopped:
+        'Der Abruf wurde angehalten, weil einige Quellen nicht geantwortet haben. Fehlende Werte erscheinen, sobald jemand den Abruf erneut anstößt.',
+    },
     drawer: {
       hide: 'Details ausblenden',
       show: 'Details einblenden',

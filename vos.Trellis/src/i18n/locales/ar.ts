@@ -1886,7 +1886,10 @@ export const ar: WithArabicPluralForms<Resources> = {
     noAddress: '—',
     version: 'الإصدار:',
     editions: { lite: 'Lite', pro: 'Pro' },
-    data: { discoveryRunning: 'الاستكشاف ما زال جارياً. تظهر القيم هنا فور وصولها.' },
+    data: {
+      discoveryRunning: 'الاستكشاف ما زال جارياً. تظهر القيم هنا فور وصولها.',
+      discoveryStopped: 'توقف الاستكشاف لأن بعض المصادر لم تُجب. ستظهر القيم الناقصة حين يطلب أحدٌ الاستكشاف من جديد.',
+    },
     drawer: {
       hide: 'إخفاء التفاصيل',
       show: 'إظهار التفاصيل',

@@ -60,6 +60,7 @@ function answered(over: Partial<FindingsAnswer> = {}): FindingsAnswer {
       } as unknown as FindingsAnswer['ranges'][string],
     },
     awaitsDiscovery: false,
+    discoveryStopped: false,
     ...over,
   };
 }

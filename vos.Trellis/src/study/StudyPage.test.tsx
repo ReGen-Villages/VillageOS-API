@@ -65,6 +65,7 @@ beforeEach(async () => {
       relationships: [],
       ranges: {},
       awaitsDiscovery: false,
+      discoveryStopped: false,
     },
     ticket: 'ticket-5',
   });

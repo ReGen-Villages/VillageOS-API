@@ -1772,7 +1772,11 @@ export const it: PartialResources = {
     noAddress: '—',
     version: 'Versione:',
     editions: { lite: 'Lite', pro: 'Pro' },
-    data: { discoveryRunning: 'La scoperta è ancora in corso. I valori compaiono qui man mano che arrivano.' },
+    data: {
+      discoveryRunning: 'La scoperta è ancora in corso. I valori compaiono qui man mano che arrivano.',
+      discoveryStopped:
+        'La scoperta si è fermata perché alcune fonti non hanno risposto. I valori mancanti compariranno quando qualcuno chiederà di nuovo la scoperta.',
+    },
     drawer: {
       hide: 'Nascondi dettagli',
       show: 'Mostra dettagli',

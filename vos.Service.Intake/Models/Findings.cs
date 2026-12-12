@@ -20,7 +20,8 @@ public sealed record Findings(
     IReadOnlyList<JsonElement> Things,
     IReadOnlyList<JsonElement> Relationships,
     IReadOnlyDictionary<string, JsonElement> Ranges,
-    bool AwaitsDiscovery);
+    bool AwaitsDiscovery,
+    bool DiscoveryStopped);
 
 // What the model says about answering somebody who holds no account: which page they may read,
 // which Things never travel, and — for the one submission being asked about — the address it names.

@@ -1771,7 +1771,11 @@ export const en = {
     noAddress: '—',
     version: 'Version:',
     editions: { lite: 'Lite', pro: 'Pro' },
-    data: { discoveryRunning: 'Discovery is still running. Values appear here as they arrive.' },
+    data: {
+      discoveryRunning: 'Discovery is still running. Values appear here as they arrive.',
+      discoveryStopped:
+        'Discovery has stopped because some sources did not answer. Missing values appear once someone asks for discovery again.',
+    },
     drawer: {
       hide: 'Hide details',
       show: 'Show details',

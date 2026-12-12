@@ -70,8 +70,8 @@ public sealed class BrokerSnapshot
     {
         _edges.Add(new Edge(id, subject, predicate, connection, new()
         {
-            ["__CallRecordState"] = enteredState,
-            ["__CallState"] = callState,
+            ["__CallRecordState"] = new { value = enteredState },
+            ["__CallState"] = new { value = callState },
         }));
         return this;
     }
