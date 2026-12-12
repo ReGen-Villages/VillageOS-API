@@ -54,7 +54,9 @@ public class AModelIsDescribedAndThingsAreFoundTests
 
     internal static Func<HttpRequestMessage, HttpResponseMessage> AModel(
         Func<HttpRequestMessage, HttpResponseMessage?> answering) =>
-        MyceliumFor(() => "viewer", request => answering(request) ?? new HttpResponseMessage(HttpStatusCode.NotFound));
+        MyceliumFor(() => "viewer", request => ServerUnderTest.AsksWhatTheModelMarksAsPersonal(request)
+            ? new HttpResponseMessage(HttpStatusCode.NotFound)
+            : answering(request) ?? new HttpResponseMessage(HttpStatusCode.NotFound));
 
     private static JsonElement Structured(CallToolResult answer) =>
         JsonSerializer.SerializeToElement(answer.StructuredContent);

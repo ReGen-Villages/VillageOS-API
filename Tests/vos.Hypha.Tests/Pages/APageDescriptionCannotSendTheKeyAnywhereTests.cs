@@ -58,7 +58,8 @@ public class APageDescriptionCannotSendTheKeyAnywhereTests
         read.GetProperty("notAsked").EnumerateArray().Should().ContainSingle().Which.GetString().Should().Contain("/api/states/");
         Widgets(read).Single(widget => widget.GetProperty("title").GetString() == "Counted").TryGetProperty("unreadable", out _).Should().BeTrue();
         Widgets(read).Single(widget => widget.GetProperty("title").GetString() == "Fixed").GetProperty("value").GetDouble().Should().Be(7);
-        server.Mycelium.Requests.Select(request => request.RequestUri!.AbsolutePath)
+        server.Mycelium.Requests.Where(request => !ServerUnderTest.AsksWhatTheModelMarksAsPersonal(request))
+            .Select(request => request.RequestUri!.AbsolutePath)
             .Should().OnlyContain(path => path == "/api/snapshots" || path == TokenRoute.Path);
     }
 
