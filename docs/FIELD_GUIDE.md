@@ -3806,8 +3806,9 @@ under `prevailingWindLeastSteadiness` holds no sector. One write per run makes t
 MonthlyPrevailingWind Things that are missing, relates each changed sector along `prevailsFrom`, and
 retracts the sector it replaces; a run that changes nothing writes nothing. A read of the model at an
 earlier instant holds the replaced sector only with `retracted=true`. With the limit or the site's
-`utcOffsetSeconds` unknown, no month is written; with the vocabulary missing, a warning names what is
-missing. Either way, the rest of the run goes on.
+`utcOffsetSeconds` unknown, no month is written; with the vocabulary missing, or the months not each
+stating a different `order` from 1 to 12, a warning names what is missing. Either way, the rest of
+the run goes on.
 
 Stomata writes `climateWorkedOutAt` as the model time it read before it read the study's inputs,
 so a correction made during a run is later than that time and calls the step again. A model clock

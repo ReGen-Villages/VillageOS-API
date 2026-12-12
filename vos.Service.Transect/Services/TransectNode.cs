@@ -95,7 +95,7 @@ public sealed class TransectNode : DagNodeService
     // A GeoJSON value may arrive as the polygon itself or as its text, depending on how it was written.
     private static IReadOnlyList<(double Latitude, double Longitude)> Corners(SnapshotThing parcel)
     {
-        if (!parcel.Properties.TryGetValue(BoundaryProperty, out var stated) || stated.Value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+        if (parcel.StatedValue(BoundaryProperty) is not { } stated || stated.Value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
             throw new NodeFailedException($"'{parcel.Name}' has no {BoundaryProperty}, so there is no border to measure.");
 
         JsonElement polygon;
