@@ -59,6 +59,7 @@ public sealed class ThingTools(ModelClients clients)
     [ReachesRoute("GET /api/models")]
     [ReachesRoute("GET /api/things")]
     [ReachesRoute("GET /api/things/{id:guid}/properties/by-path/{*path}")]
+    [ReachesRoute("GET /api/relationships/{id:guid}")]
     [ReachesRoute("GET /api/relationships/{id:guid}/properties/by-path/{*path}")]
     [ReachesRoute("POST /api/snapshots")]
     public async Task<PropertyAtPath> ReadPropertyAsync(
@@ -74,8 +75,7 @@ public sealed class ThingTools(ModelClients clients)
         {
             var read = thing is not null
                 ? mycelium.GetThingPropertyByPathAsync(await ThingNotWithheldAsync(mycelium, thing), path)
-                : mycelium.GetRelationshipPropertyByPathAsync(
-                    Guid.TryParse(relationship, out var id) ? id : throw new McpException(RelationshipByIdentifier), path);
+                : mycelium.GetRelationshipPropertyByPathAsync(await RelationshipNotWithheldAsync(mycelium, relationship!), path);
             return await read ?? throw new McpException(NothingAtThePath);
         }
         catch (ArgumentException notARoute)
@@ -91,5 +91,15 @@ public sealed class ThingTools(ModelClients clients)
 
         (await PersonalDetails.OfAsync(mycelium)).RefuseIfHeld(found.Id, thing, NameResolver.NoThingFoundWithName);
         return found.Id;
+    }
+
+    private static async Task<Guid> RelationshipNotWithheldAsync(MyceliumClient mycelium, string relationship)
+    {
+        if (!Guid.TryParse(relationship, out var id)) throw new McpException(RelationshipByIdentifier);
+
+        var personal = await PersonalDetails.OfAsync(mycelium);
+        if (personal.MarksAny && await mycelium.GetRelationshipAsync(id) is { } held && personal.Touches(held))
+            throw new McpException(PersonalDetails.RelationshipRefusal);
+        return id;
     }
 }

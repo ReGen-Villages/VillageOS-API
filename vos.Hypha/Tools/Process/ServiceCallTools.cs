@@ -55,7 +55,8 @@ public sealed class ServiceCallTools(ModelClients clients, TimeProvider? clock =
 
         var mycelium = await clients.ForAsync(model);
         var found = await ThingLookup.FindAsync(mycelium, thing);
-        (await PersonalDetails.OfAsync(mycelium)).RefuseIfHeld(found.Id, thing, ThingLookup.NoThingNamed);
+        var personal = await PersonalDetails.OfAsync(mycelium);
+        personal.RefuseIfHeld(found.Id, thing, ThingLookup.NoThingNamed);
 
         var started = _clock.GetTimestamp();
         var selection = await SelectAsync(mycelium, found.Id);
@@ -66,6 +67,7 @@ public sealed class ServiceCallTools(ModelClients clients, TimeProvider? clock =
             await Task.Delay(BetweenReads, _clock, cancellationToken);
             read = await WithEachCallReadAgainAsync(mycelium, found.Id, selection);
         }
+        read = ServiceCalls.Withholding(read, personal);
 
         var waited = wait_seconds == 0
             ? null

@@ -36,28 +36,24 @@ public sealed class MyceliumPageReads(MyceliumClient mycelium, PersonalDetails? 
     }
 
     private string WithoutPersonalDetails(JsonElement listed, params string[] fieldsNamingAThing) =>
-        personal is not { Things.Count: > 0 } withheld
+        personal is not { MarksAny: true } withheld
             ? listed.GetRawText()
             : JsonSerializer.Serialize(listed.EnumerateArray()
                 .Where(each => !fieldsNamingAThing.Any(field => withheld.Holds(each.GetProperty(field).GetString() ?? ""))));
 
     public Task<string> GetAsync(string path, CancellationToken cancellation) =>
-        Refusing(PageReadRoutes.RefusalToGet(path)) ?? StateListWithoutPersonalDetailsAsync(AskedOnceAsync(HttpMethod.Get, path, bodyJson: null));
-
-    private async Task<string> StateListWithoutPersonalDetailsAsync(Task<string> asked)
-    {
-        var answer = await asked;
-        if (personal is not { Things.Count: > 0 } withheld
-            || JsonNode.Parse(answer) is not JsonObject whole || whole["Things"] is not JsonArray things)
-            return answer;
-
-        foreach (var held in things.Where(thing => withheld.Holds(thing?["Id"]?.GetValue<string>() ?? "")).ToList())
-            things.Remove(held);
-        return whole.ToJsonString();
-    }
+        Refusing(PageReadRoutes.RefusalToGet(path) ?? personal?.RefusalToAsk(path, bodyJson: null))
+        ?? AnswerWithoutPersonalDetailsAsync(AskedOnceAsync(HttpMethod.Get, path, bodyJson: null));
 
     public Task<string> PostAsync(string path, string bodyJson, CancellationToken cancellation) =>
-        Refusing(PageReadRoutes.RefusalToPost(path)) ?? AskedOnceAsync(HttpMethod.Post, path, bodyJson);
+        Refusing(PageReadRoutes.RefusalToPost(path) ?? personal?.RefusalToAsk(path, bodyJson))
+        ?? AnswerWithoutPersonalDetailsAsync(AskedOnceAsync(HttpMethod.Post, path, bodyJson));
+
+    private async Task<string> AnswerWithoutPersonalDetailsAsync(Task<string> asked)
+    {
+        var answer = await asked;
+        return personal is { MarksAny: true } withheld ? withheld.LeftOutOf(answer) : answer;
+    }
 
     private Task<string> AskedOnceAsync(HttpMethod method, string path, string? bodyJson) =>
         _answers.GetOrAdd((method, path, bodyJson), _ => new Lazy<Task<string>>(() => mycelium.RequestAsync(method, path, bodyJson))).Value;
