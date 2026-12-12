@@ -48,7 +48,6 @@ public class StomataNodeTests
         private readonly List<SnapshotThing> _things = [];
         private readonly List<SnapshotRelationship> _edges = [];
         private readonly Dictionary<Guid, string> _kindNames = [];
-        private readonly bool _statesOverItsKinds;
 
         public static readonly Guid Has = Guid.NewGuid();
         public static readonly Guid ForMonth = Guid.NewGuid();
@@ -63,9 +62,8 @@ public class StomataNodeTests
         public Model(
             bool studiesASite = true, string? withoutGroup = null, string? groupWithoutOrder = null, string namedAs = "",
             (Guid Id, string Name)? sharingTheHeatingOrder = null, bool holdsMonthlyWind = false, string holdingPredicateName = "has",
-            bool holdsTwoThingsNamedIs = false, bool statesOverItsKinds = false, bool monthsStateNoOrder = false)
+            bool holdsTwoThingsNamedIs = false, bool monthsStateNoOrder = false)
         {
-            _statesOverItsKinds = statesOverItsKinds;
             if (holdsMonthlyWind)
             {
                 Thing(Has, holdingPredicateName);
@@ -167,16 +165,9 @@ public class StomataNodeTests
         }
 
         // The broker sends a value a member states over its kind's declaration among the overrides under that kind, not among its own properties.
-        private void Stated(Guid member, string name, Guid kind, Dictionary<string, SnapshotProperty> values)
-        {
-            if (!_statesOverItsKinds)
-            {
-                Thing(member, name, properties: values);
-                return;
-            }
+        private void Stated(Guid member, string name, Guid kind, Dictionary<string, SnapshotProperty> values) =>
             _things.Add(new SnapshotThing(member, name, false, [],
                 new Dictionary<string, InheritedPropertySet> { [kind.ToString()] = new(_kindNames[kind], values, null) }, [], null));
-        }
 
         private void Bind(Role role, Guid bound)
         {
@@ -184,8 +175,8 @@ public class StomataNodeTests
             Relate(role.Id, Binds, bound);
         }
 
-        private void Thing(Guid id, string name, bool isArchetype = false, Dictionary<string, SnapshotProperty>? properties = null) =>
-            _things.Add(new SnapshotThing(id, name, isArchetype, properties ?? [], null, [], null));
+        private void Thing(Guid id, string name, bool isArchetype = false) =>
+            _things.Add(new SnapshotThing(id, name, isArchetype, [], null, [], null));
 
         private void Relate(Guid subject, Guid predicate, Guid target) =>
             _edges.Add(new SnapshotRelationship(Guid.NewGuid(), null, subject, predicate, target, [], null, []));
@@ -471,7 +462,7 @@ public class StomataNodeTests
     [Fact]
     public async Task A_group_whose_order_and_tests_are_stated_over_its_kind_takes_its_hours()
     {
-        var model = new Model(statesOverItsKinds: true);
+        var model = new Model();
         var broker = new Broker(model);
         AnHourOf(broker, 25.0, 40.0);
 
@@ -484,7 +475,7 @@ public class StomataNodeTests
     [Fact]
     public async Task A_sector_and_a_speed_class_whose_bounds_are_stated_over_their_kinds_place_an_hour_in_its_wind_rose_cell()
     {
-        var model = new Model(statesOverItsKinds: true);
+        var model = new Model();
         var broker = new Broker(model);
 
         await WorkOutAsync(broker);
@@ -496,7 +487,7 @@ public class StomataNodeTests
     [Fact]
     public async Task A_month_whose_order_is_stated_over_its_kind_is_related_to_its_prevailing_sector()
     {
-        var model = new Model(holdsMonthlyWind: true, statesOverItsKinds: true);
+        var model = new Model(holdsMonthlyWind: true);
         var broker = new Broker(model);
         Winds(broker, (InJanuary, 10.0, 90.0));
 

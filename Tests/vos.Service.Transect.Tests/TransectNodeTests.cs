@@ -51,7 +51,7 @@ public class TransectNodeTests
         private readonly List<SnapshotThing> _things = [];
         private readonly List<SnapshotRelationship> _edges = [];
 
-        public Model(Guid measuredWith, JsonElement? boundary, bool statesOverItsKind = false)
+        public Model(Guid measuredWith, JsonElement? boundary)
         {
             Thing(Binds, RoleBindings.BindsPredicateName);
             Thing(ParcelArchetype, "Parcel", isArchetype: true);
@@ -69,11 +69,8 @@ public class TransectNodeTests
             Dictionary<string, SnapshotProperty> stated = boundary is { } held
                 ? new Dictionary<string, SnapshotProperty> { ["boundary"] = new(held, "vos.GeoJson", "Fact") }
                 : [];
-            if (statesOverItsKind)
-                _things.Add(new SnapshotThing(Parcel, "Willow Bend Parcel-01", false, [],
-                    new Dictionary<string, InheritedPropertySet> { [ParcelArchetype.ToString()] = new("Parcel", stated, null) }, [], null));
-            else
-                Thing(Parcel, "Willow Bend Parcel-01", properties: stated);
+            _things.Add(new SnapshotThing(Parcel, "Willow Bend Parcel-01", false, [],
+                new Dictionary<string, InheritedPropertySet> { [ParcelArchetype.ToString()] = new("Parcel", stated, null) }, [], null));
         }
 
         public bool HoldsTheParcel { get; init; } = true;
@@ -94,8 +91,8 @@ public class TransectNodeTests
                 new JsonSerializerOptions(JsonSerializerDefaults.Web));
         }
 
-        private void Thing(Guid id, string name, bool isArchetype = false, Dictionary<string, SnapshotProperty>? properties = null) =>
-            _things.Add(new SnapshotThing(id, name, isArchetype, properties ?? [], null, [], null));
+        private void Thing(Guid id, string name, bool isArchetype = false) =>
+            _things.Add(new SnapshotThing(id, name, isArchetype, [], null, [], null));
 
         private void Bind(Role role, Guid bound)
         {
@@ -217,7 +214,7 @@ public class TransectNodeTests
     [Fact]
     public async Task A_parcel_whose_boundary_is_stated_over_its_kind_is_measured()
     {
-        var (response, broker) = await MeasureAsync(new Model(Model.MeanSphere, StringValue(GeoJsonOf(ReferenceBorder)), statesOverItsKind: true));
+        var (response, broker) = await MeasureAsync(new Model(Model.MeanSphere, StringValue(GeoJsonOf(ReferenceBorder))));
 
         response.Result.Should().Be(NodeResponse.Succeeded, response.Error);
         broker.Fragments.Should().ContainSingle();
