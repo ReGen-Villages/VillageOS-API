@@ -413,7 +413,19 @@ describe('reading a border file', () => {
     expect(posted.headers['Content-Type']).toBeUndefined();
     expect((posted.body as FormData).get('file')).toBe(file);
     expect((posted.body as FormData).get('emailAddress')).toBe('ana.ferreira@example.pt');
-    expect(answered).toEqual({ largestArea: { name: 'Willow Bend', boundary: BORDER, hectares: 62.5 }, ticket: 'ticket-2' });
+    expect(answered).toEqual({
+      largestArea: { name: 'Willow Bend', boundary: BORDER, hectares: 62.5 },
+      shapeNames: ['Barn', 'Willow Bend'],
+      ticket: 'ticket-2',
+    });
+  });
+
+  it('answers every shape’s name, and none for a shape the file names nothing', async () => {
+    answeringWithTicket(200, { shapes: [{ name: 'Upper catchment' }, { name: null }, { name: 'Tree belt' }], largestArea: null });
+
+    const answered = await intakeApi.readFile(new File(['{}'], 'layers.geojson'), 'ana.ferreira@example.pt', 'ticket-1');
+
+    expect(answered.shapeNames).toEqual(['Upper catchment', null, 'Tree belt']);
   });
 
   it('answers no largest area for a file holding no polygon', async () => {
@@ -433,15 +445,50 @@ describe('reading a border file', () => {
 
 describe('keeping the imported file with the submission', () => {
   it('sends the file as a form to the submission documents under the ticket, and renews the ticket', async () => {
-    answeringWithTicket(200, { documentId: 'doc-1' });
+    answeringWithTicket(201, { id: 'document-1', fileName: 'parcel.kml' });
     const file = new File(['<kml/>'], 'parcel.kml');
 
-    const ticket = await intakeApi.sendDocument('sub-1', file, 'ticket-1');
+    const sent = await intakeApi.sendDocument('sub-1', file, 'ticket-1');
 
     const [url, posted] = fetchMock.mock.calls[0];
     expect(url).toBe('http://localhost:6200/submissions/sub-1/documents');
     expect(posted.headers['X-Submission-Ticket']).toBe('ticket-1');
     expect((posted.body as FormData).get('file')).toBe(file);
+    expect((posted.body as FormData).get('features')).toBeNull();
+    expect(sent).toEqual({ documentId: 'document-1', ticket: 'ticket-2' });
+  });
+});
+
+describe('sending a data layer', () => {
+  it('sends the kind chosen for each feature, by the kind’s identifier, beside the file', async () => {
+    answeringWithTicket(201, { id: 'document-1', fileName: 'layers.geojson' });
+    const file = new File(['{}'], 'layers.geojson');
+
+    await intakeApi.sendDocument('sub-1', file, 'ticket-1', { 'Upper catchment': 'kind-flood', 'Tree belt': 'kind-tree' });
+
+    const [, posted] = fetchMock.mock.calls[0];
+    expect(JSON.parse((posted.body as FormData).get('features') as string)).toEqual({
+      'Upper catchment': 'kind-flood',
+      'Tree belt': 'kind-tree',
+    });
+  });
+
+  it('removes a sent file, and the features it brought, under the ticket, and renews the ticket', async () => {
+    answeringWithTicket(204, {});
+
+    const ticket = await intakeApi.removeDocument('sub-1', 'document-1', 'ticket-1');
+
+    const [url, posted] = fetchMock.mock.calls[0];
+    expect(url).toBe('http://localhost:6200/submissions/sub-1/documents/document-1');
+    expect(posted.method).toBe('DELETE');
+    expect(posted.headers['X-Submission-Ticket']).toBe('ticket-1');
+    expect(posted.body).toBeUndefined();
     expect(ticket).toBe('ticket-2');
+  });
+
+  it('raises what the service said when it refuses the removal', async () => {
+    answeringWithTicket(404, { error: 'This file is not one this submission shares.' }, null);
+
+    await expect(intakeApi.removeDocument('sub-1', 'document-9', 'ticket-1')).rejects.toThrow('not one this submission shares');
   });
 });
