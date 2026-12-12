@@ -15,7 +15,7 @@ import { afterReadingAgain, type DrawnFindings } from './drawnFindings';
 import { readPageFindings } from './pageFindings';
 import type { StudySession } from './SignIn';
 import { SourcesDialog } from './SourcesDialog';
-import { propertiesReadBy, sourcesTheBindingsRead } from './sourcesAndCredits';
+import { basemapsCredited, propertiesReadBy, sourcesTheBindingsRead } from './sourcesAndCredits';
 import { useReadAgain } from './useReadAgain';
 
 interface Loaded {
@@ -112,7 +112,12 @@ function Drawn({ findings, form, awaitsDiscovery }: { findings: Findings; form: 
   return (
     <div className="px-6 py-4">
       {sourcesOpen && (
-        <SourcesDialog sources={listedSources} lookups={[]} basemaps={[]} onClose={() => setSourcesOpen(false)} />
+        <SourcesDialog
+          sources={listedSources}
+          lookups={[]}
+          basemaps={basemapsCredited(form.basemapSources)}
+          onClose={() => setSourcesOpen(false)}
+        />
       )}
       <h2 className="text-lg font-bold">{specification.title}</h2>
       {awaitsDiscovery && (
