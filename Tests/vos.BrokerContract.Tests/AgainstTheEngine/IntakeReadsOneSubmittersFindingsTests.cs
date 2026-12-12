@@ -1,3 +1,4 @@
+using System.Text.Json;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using vos.Service.Intake.Services;
@@ -105,6 +106,104 @@ public class IntakeReadsOneSubmittersFindingsTests : IClassFixture<TheEngine>
 
         answered.Should().Contain([site, temperatureClass]);
         answered.Should().NotContain(contact);
+    }
+
+    // No binding and no `thing` names the kinds the rows assess, so only the walks can bring them in.
+    private const string SiteStudySpecification = """
+        {"title": "Site study",
+         "sections": [
+           {"title": "Hazard", "widgets": [
+             {"type": "listDetail", "title": "Hazards assessed",
+              "rows": {"kind": "thingList", "archetype": "HazardAssessment", "scope": {"viaPredicate": "has"},
+                       "computed": [{"key": "hazard", "value": {"kind": "related", "via": [{"predicate": "assesses"}]}},
+                                    {"key": "hazardWording", "value": {"kind": "related", "via": [{"predicate": "assesses"}], "property": "wording"}}]},
+              "label": {"key": "hazard", "wordingKey": "hazardWording"}}]},
+           {"title": "Terrain", "widgets": [
+             {"type": "table", "title": "Which way the land faces",
+              "rows": {"kind": "thingList", "archetype": "AspectShare", "scope": {"viaPredicate": "has"},
+                       "computed": [{"key": "aspectWording", "value": {"kind": "related", "via": [{"predicate": "assesses"}], "property": "wording"}}]},
+              "columns": [{"key": "aspectWording", "label": "Facing", "wordingKey": "aspectWording"},
+                          {"key": "sharePercent", "label": "Share (%)", "numeric": true}]}]},
+           {"title": "Vegetation", "widgets": [
+             {"type": "table", "title": "Land cover",
+              "rows": {"kind": "thingList", "archetype": "LandCoverShare", "scope": {"viaPredicate": "has"},
+                       "computed": [{"key": "landCoverWording", "value": {"kind": "related", "via": [{"predicate": "assesses"}], "property": "wording"}}]},
+              "columns": [{"key": "landCoverWording", "label": "Land cover", "wordingKey": "landCoverWording"},
+                          {"key": "sharePercent", "label": "Share (%)", "numeric": true}]}]}]}
+        """;
+
+    private sealed record AssessedKind(Guid Row, Guid Kind, string Name, string Wording);
+
+    private async Task<AssessedKind> AssessedAsync(Guid site, string rowArchetypeName, string kindName, string wording)
+    {
+        var isPredicate = await _engine.DeclareOnceAsync("is");
+        var hasPredicate = await _engine.DeclareOnceAsync("has");
+        var assessesPredicate = await _engine.DeclareOnceAsync("assesses");
+        var rowArchetype = await _engine.DeclareOnceAsync(rowArchetypeName, isArchetype: true);
+        var kind = await _engine.DeclareAsync(kindName, properties: new Dictionary<string, object?> { ["wording"] = wording });
+        var row = await _engine.DeclareAsync($"{kindName} {rowArchetypeName}");
+        await _engine.RelateAsync(row, isPredicate, rowArchetype);
+        await _engine.RelateAsync(site, hasPredicate, row);
+        await _engine.RelateAsync(row, assessesPredicate, kind);
+        return new AssessedKind(row, kind, kindName, wording);
+    }
+
+    private async Task<JsonDocument> SiteStudyReadAsync(Guid site)
+    {
+        var mycelium = new IntakeMyceliumClient(
+            _engine.ClientFactory, NullLogger<IntakeMyceliumClient>.Instance, TheEngine.Url, new LaunchToken(_engine.AdminToken),
+            TimeSpan.FromSeconds(35));
+        return await mycelium.ReadAsync(FindingsReader.FindingsSelector(site, SiteStudySpecification), CancellationToken.None);
+    }
+
+    private static void ShouldCarry(JsonDocument reading, AssessedKind assessed)
+    {
+        var kind = reading.RootElement.GetProperty("things").EnumerateArray()
+            .SingleOrDefault(thing => thing.GetProperty("Id").GetGuid() == assessed.Kind);
+        kind.ValueKind.Should().Be(JsonValueKind.Object, "the page names each row by the Thing the row assesses");
+        kind.GetProperty("Name").GetString().Should().Be(assessed.Name);
+        var wording = MyceliumClientBase.TryGetPropertyCaseInsensitive(kind, "Properties", out var properties)
+            && MyceliumClientBase.TryGetPropertyCaseInsensitive(properties, "wording", out var held)
+            && MyceliumClientBase.TryGetPropertyCaseInsensitive(held, "value", out var value)
+                ? value.GetString()
+                : null;
+        wording.Should().Be(assessed.Wording);
+        reading.RootElement.GetProperty("relationships").EnumerateArray()
+            .Select(edge => (Subject: edge.GetProperty("SubjectId").GetGuid(), Target: edge.GetProperty("TargetId").GetGuid()))
+            .Should().Contain((assessed.Row, assessed.Kind));
+    }
+
+    [FactAgainstTheEngine]
+    public async Task The_site_study_read_carries_each_hazard_assessments_hazard_type_and_its_wording()
+    {
+        var site = await _engine.DeclareAsync($"Willow Bend {Guid.NewGuid():N}");
+        var hazard = await AssessedAsync(site, "HazardAssessment", $"RiverFlood{Guid.NewGuid():N}", """{"en":"River flood"}""");
+
+        using var reading = await SiteStudyReadAsync(site);
+
+        ShouldCarry(reading, hazard);
+    }
+
+    [FactAgainstTheEngine]
+    public async Task The_site_study_read_carries_each_aspect_shares_direction_and_its_wording()
+    {
+        var site = await _engine.DeclareAsync($"Willow Bend {Guid.NewGuid():N}");
+        var direction = await AssessedAsync(site, "AspectShare", $"NorthWestFacing{Guid.NewGuid():N}", """{"en":"North-west"}""");
+
+        using var reading = await SiteStudyReadAsync(site);
+
+        ShouldCarry(reading, direction);
+    }
+
+    [FactAgainstTheEngine]
+    public async Task The_site_study_read_carries_each_land_cover_shares_class_and_its_wording()
+    {
+        var site = await _engine.DeclareAsync($"Willow Bend {Guid.NewGuid():N}");
+        var landCover = await AssessedAsync(site, "LandCoverShare", $"Grassland{Guid.NewGuid():N}", """{"en":"Grassland"}""");
+
+        using var reading = await SiteStudyReadAsync(site);
+
+        ShouldCarry(reading, landCover);
     }
 
     // The address read names one identifier and walks nothing, so only the engine can say it is answered with that
