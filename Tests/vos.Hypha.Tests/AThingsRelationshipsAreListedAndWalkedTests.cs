@@ -67,6 +67,10 @@ public class AThingsRelationshipsAreListedAndWalkedTests
                 return _things.Where(thing => thing.Value == name).Select(thing => thing.Key).ToList() is [var only]
                     ? Json(AsAnswered(only, name).ToJsonString())
                     : null;
+            if (path == "/api/things" && asked["type"] is { } kind && asked["nameContains"] is null)
+                return Json(new JsonArray([.. _things
+                    .Where(thing => OfKind(thing.Key, kind) && HoldsTheTextAsked(thing.Key, asked["propertyName"], asked["propertyValue"]))
+                    .Select(thing => AsAnswered(thing.Key, thing.Value))]).ToJsonString());
             if (path == "/api/things" && asked["nameContains"] is { } part)
                 return Json(new JsonArray([.. _things
                     .Where(thing => thing.Value.Contains(part, StringComparison.OrdinalIgnoreCase))
@@ -140,9 +144,13 @@ public class AThingsRelationshipsAreListedAndWalkedTests
         }
 
         private bool IsOfTheKindAsked(JsonNode rule, Guid farEnd) =>
-            Texts(rule["farEndType"]).ToList() is not { Count: > 0 } kinds
-            || kinds.SelectMany(Named).Any(kind =>
-                _relationships.Any(each => each.Subject == farEnd && each.Predicate == Is && each.Target == kind));
+            Texts(rule["farEndType"]).ToList() is not { Count: > 0 } kinds || kinds.Any(kind => OfKind(farEnd, kind));
+
+        private bool OfKind(Guid thing, string kind) =>
+            Named(kind).Any(named => _relationships.Any(each => each.Subject == thing && each.Predicate == Is && each.Target == named));
+
+        private bool HoldsTheTextAsked(Guid thing, string? property, string? text) =>
+            property is null || _texts.GetValueOrDefault(thing)?.GetValueOrDefault(property) == text;
     }
 
     internal sealed record Hillside(
