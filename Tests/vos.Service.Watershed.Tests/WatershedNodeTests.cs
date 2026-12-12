@@ -650,6 +650,58 @@ public class WatershedNodeTests
         Values(SiteBatch(model)["runoffClassOneInHundredGrid"]).Should().NotContain(WatershedModel.StandingWaterGridCode);
     }
 
+    [Fact]
+    public async Task A_study_whose_runoff_inputs_its_kind_states_has_its_three_runoff_grids_written()
+    {
+        var model = ABowlWithRunoffVocabulary();
+        model.HoldsRainTable(500);
+        model.StatesTheRunoffInputsOnTheSiteStudyKindOnly();
+
+        var response = await RunAsync(model);
+
+        response.Result.Should().Be(NodeResponse.Succeeded, response.Error);
+        SiteBatch(model).Keys.Should().Contain(RunoffGrids);
+        Values(SiteBatch(model)["runoffClassOneInHundredGrid"]).Should().Contain(WatershedModel.StandingWaterGridCode);
+    }
+
+    [Fact]
+    public async Task A_runoff_input_the_study_states_wins_over_the_one_its_kind_states()
+    {
+        var model = ABowlWithRunoffVocabulary();
+        model.HoldsRainTable(500);
+        model.StatesTheRunoffInputsOnTheSiteStudyKindOnly();
+        model.States(WatershedModel.Study, "openGroundRunoffCoefficient", 1e-9);
+
+        await RunAsync(model);
+
+        Values(SiteBatch(model)["runoffClassOneInHundredGrid"]).Should().NotContain(WatershedModel.StandingWaterGridCode);
+    }
+
+    [Theory]
+    [MemberData(nameof(EachRunoffInput))]
+    public async Task A_runoff_input_neither_the_study_nor_its_kind_states_leaves_every_runoff_grid_unwritten(string input)
+    {
+        var model = ABowlWithRunoffVocabulary();
+        model.HoldsRainTable(100);
+        model.StatesTheRunoffInputsOnTheSiteStudyKindOnly();
+        model.Unstates(WatershedModel.SiteStudyArchetype, input);
+
+        var response = await RunAsync(model);
+
+        response.Result.Should().Be(NodeResponse.Succeeded, response.Error);
+        SiteBatch(model).Keys.Should().Contain("terrainHeightGrid").And.NotContain(RunoffGrids);
+    }
+
+    [Fact]
+    public async Task The_ground_read_asks_for_the_site_study_kind()
+    {
+        var model = ABowlWithRunoffVocabulary();
+
+        await RunAsync(model);
+
+        model.AskedForTheSiteStudyKind.Should().BeTrue();
+    }
+
     [Theory]
     [InlineData("null")]
     [InlineData("\"not-a-thing\"")]
