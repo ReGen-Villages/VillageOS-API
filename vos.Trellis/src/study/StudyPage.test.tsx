@@ -46,6 +46,7 @@ beforeEach(async () => {
     areaMethod: 'meanSphereAreaMethod',
     boundarySources: { drawn: 'source-drawn' },
     themes: [],
+    layerKinds: [],
     wording: {},
   } as unknown as FormOptions);
   vi.mocked(intakeApi.searchPlaces).mockResolvedValue({
