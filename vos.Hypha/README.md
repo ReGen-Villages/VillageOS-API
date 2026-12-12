@@ -91,7 +91,7 @@ Restart the Mycelium after changing either.
 6. Register each chat application. An administrator opens the **Chat applications** page in the
    console, gives the application's name and the addresses it asks people to be sent back to, one a
    line, and presses **Register**. The reply shows the application's identifier and secret once; put
-   both into the chat application's settings. A return address is HTTPS, or HTTP to `127.0.0.1`.
+   both into the chat application's settings. A return address is HTTPS, or HTTP to `127.0.0.1` or `[::1]`.
 7. Each person adds Hypha's public address to their chat application. The application opens the
    console's page **An application asks to connect**: they sign in if they have not, then choose
    **Read only** or **Read and change**, and press **Allow** or **Refuse**. Only an administrator or
