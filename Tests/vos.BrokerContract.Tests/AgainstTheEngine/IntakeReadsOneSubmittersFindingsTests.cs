@@ -2,6 +2,7 @@ using System.Text.Json;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using vos.Service.Intake.Services;
+using vos.Service.Shared.Roles;
 using Xunit;
 using vos.Service.Shared;
 
@@ -148,13 +149,7 @@ public class IntakeReadsOneSubmittersFindingsTests : IClassFixture<TheEngine>
         return new AssessedKind(row, kind, kindName, wording);
     }
 
-    private async Task<JsonDocument> SiteStudyReadAsync(Guid site)
-    {
-        var mycelium = new IntakeMyceliumClient(
-            _engine.ClientFactory, NullLogger<IntakeMyceliumClient>.Instance, TheEngine.Url, new LaunchToken(_engine.AdminToken),
-            TimeSpan.FromSeconds(35));
-        return await mycelium.ReadAsync(FindingsReader.FindingsSelector(site, SiteStudySpecification), CancellationToken.None);
-    }
+    private Task<JsonDocument> SiteStudyReadAsync(Guid site) => ReadAsync(site, SiteStudySpecification);
 
     private static void ShouldCarry(JsonDocument reading, AssessedKind assessed)
     {
@@ -204,6 +199,84 @@ public class IntakeReadsOneSubmittersFindingsTests : IClassFixture<TheEngine>
         using var reading = await SiteStudyReadAsync(site);
 
         ShouldCarry(reading, landCover);
+    }
+
+    private static readonly Role SharedBetweenGroupsRole = new("sharedBetweenGroups", RoleIdentity.Of("sharedBetweenGroups"));
+
+    private static string ListedWithNoScope(string archetype) => $$$"""
+        {"title": "Site study",
+         "sections": [{"title": "Wind", "widgets": [
+           {"type": "polarShares", "title": "Wind rose",
+            "cells": {"kind": "thingList", "archetype": "{{{archetype}}}",
+                      "computed": [{"key": "bearing", "value": {"kind": "related", "via": [{"predicate": "inSector"}], "property": "centreDegrees"}}]}}]}]}
+        """;
+
+    private async Task<Guid> KindAsync(string name, bool shared)
+    {
+        var isPredicate = await _engine.DeclareOnceAsync("is");
+        var kind = await _engine.DeclareAsync(name, isArchetype: true);
+        if (!shared) return kind;
+        var sharedKind = await _engine.FindAsync("SharedBetweenGroups");
+        if (sharedKind is null)
+        {
+            sharedKind = await _engine.DeclareAsync("SharedBetweenGroups", isArchetype: true);
+            await _engine.BindAsync(SharedBetweenGroupsRole, sharedKind.Value);
+        }
+        await _engine.RelateAsync(kind, isPredicate, sharedKind.Value);
+        return kind;
+    }
+
+    private async Task<Guid> MemberAsync(string name, Guid kind)
+    {
+        var member = await _engine.DeclareAsync(name);
+        await _engine.RelateAsync(member, await _engine.DeclareOnceAsync("is"), kind);
+        return member;
+    }
+
+    private async Task<JsonDocument> ReadAsync(Guid site, string specification)
+    {
+        var mycelium = new IntakeMyceliumClient(
+            _engine.ClientFactory, NullLogger<IntakeMyceliumClient>.Instance, TheEngine.Url, new LaunchToken(_engine.AdminToken),
+            TimeSpan.FromSeconds(35));
+        return await mycelium.ReadAsync(FindingsReader.FindingsSelector(site, specification), CancellationToken.None);
+    }
+
+    private static List<Guid> ThingsIn(JsonDocument reading) =>
+        reading.RootElement.GetProperty("things").EnumerateArray().Select(thing => thing.GetProperty("Id").GetGuid()).ToList();
+
+    [FactAgainstTheEngine]
+    public async Task The_read_carries_every_member_of_a_kind_shared_between_sites_that_the_page_lists_with_no_scope()
+    {
+        var cellKindName = $"WindRoseCell{Guid.NewGuid():N}";
+        var cellKind = await KindAsync(cellKindName, shared: true);
+        var sectorKind = await KindAsync($"WindSector{Guid.NewGuid():N}", shared: true);
+        var inSector = await _engine.DeclareOnceAsync("inSector");
+        var north = await MemberAsync($"North{Guid.NewGuid():N}", sectorKind);
+        var calmNorth = await MemberAsync($"CalmNorth{Guid.NewGuid():N}", cellKind);
+        var breezyNorth = await MemberAsync($"BreezyNorth{Guid.NewGuid():N}", cellKind);
+        await _engine.RelateAsync(calmNorth, inSector, north);
+        await _engine.RelateAsync(breezyNorth, inSector, north);
+        var site = await _engine.DeclareAsync($"Willow Bend {Guid.NewGuid():N}");
+
+        using var reading = await ReadAsync(site, ListedWithNoScope(cellKindName));
+
+        ThingsIn(reading).Should().Contain([calmNorth, breezyNorth, north], "the chart draws every cell of the shared kind it lists");
+        reading.RootElement.GetProperty("relationships").EnumerateArray()
+            .Select(edge => (Subject: edge.GetProperty("SubjectId").GetGuid(), Target: edge.GetProperty("TargetId").GetGuid()))
+            .Should().Contain([(calmNorth, north), (breezyNorth, north)]);
+    }
+
+    [FactAgainstTheEngine]
+    public async Task The_read_carries_no_member_of_a_kind_not_shared_between_sites_that_the_page_lists_with_no_scope()
+    {
+        var kindName = $"Parcel{Guid.NewGuid():N}";
+        var kind = await KindAsync(kindName, shared: false);
+        var anotherSitesParcel = await MemberAsync($"Alder Rise Parcel-01 {Guid.NewGuid():N}", kind);
+        var site = await _engine.DeclareAsync($"Willow Bend {Guid.NewGuid():N}");
+
+        using var reading = await ReadAsync(site, ListedWithNoScope(kindName));
+
+        ThingsIn(reading).Should().NotContain(anotherSitesParcel, "a kind not shared between sites holds other submitters' Things");
     }
 
     // The address read names one identifier and walks nothing, so only the engine can say it is answered with that
