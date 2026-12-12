@@ -25,7 +25,7 @@ public static class StudyStepsReader
         Ids =
         [
             edition.Id,
-            .. LandIntakeRoles.StudyStepPages.Select(page => page.Id),
+            .. LandIntakeRoles.SubmitterPages.Select(page => page.Id),
             .. new[] { contactId, studyId }.OfType<Guid>(),
         ],
         Names = [RoleBindings.BindsPredicateName, .. ChainPredicates],
@@ -59,7 +59,7 @@ public static class StudyStepsReader
         foreach (var thing in things) named.TryAdd(FindingsReader.Identifier(thing), thing);
         var chain = new Chain(snapshot, things);
         var pageRoles = new Dictionary<Guid, Guid>();
-        foreach (var page in LandIntakeRoles.StudyStepPages)
+        foreach (var page in LandIntakeRoles.SubmitterPages)
         foreach (var bound in FindingsReader.Bound(snapshot, things, page))
             pageRoles.TryAdd(FindingsReader.Identifier(bound), page.Id);
 

@@ -101,8 +101,9 @@ public static class LandIntakeRoles
     [
         SiteStudy, Site, AllocationCategory, CategorizedAs, WaterDemandComponent, PropertyName, ProposedSite,
         PersonalDetail, SharedDocument, Shares, BoundarySource, .. BoundarySourceRoles, ObtainedBy, HazardType, Assesses, HazardLevel,
-        ReportedLevel, SubmissionDisposition, ResolvedAs, Theme, SubmitterProDataPage, SubmitterLiteDataPage, RootPlace,
-        PlaceNesting, SubmitterLocationPage, SubmitterProStudyEdition, SubmitterLiteStudyEdition,
+        ReportedLevel, SubmissionDisposition, ResolvedAs, Theme, SubmitterProDataPage, SubmitterLiteDataPage,
+        SubmitterLocationPage, SubmitterProStudyEdition, SubmitterLiteStudyEdition, RootPlace,
+        PlaceNesting,
         PlaceArchetype, ProvidedVariable, AreaNameLookup, LocalAreaNameLookup, HazardDivisionLookup, ParcelLookup,
         PlaceSearch, SourceCoverage, AwaitingDiscovery, DiscoveredVocabulary, StudiedSite, ServiceOrder, Parcel,
         Project, ProgrammeAllocation, HazardAssessment, SubmittedSource, Submission, Observed, BasemapSource,
@@ -116,9 +117,7 @@ public static class LandIntakeRoles
 
     // A request naming any other role is refused before the model is read, so a stranger's browser reaches only
     // these pages and never whatever else a project binds.
-    public static readonly IReadOnlyList<Role> SubmitterPages = [SubmitterProDataPage, SubmitterLiteDataPage];
+    public static readonly IReadOnlyList<Role> SubmitterPages = [SubmitterProDataPage, SubmitterLiteDataPage, SubmitterLocationPage];
 
     public static readonly IReadOnlyList<Role> StudyEditions = [SubmitterProStudyEdition, SubmitterLiteStudyEdition];
-
-    public static readonly IReadOnlyList<Role> StudyStepPages = [SubmitterLocationPage, .. SubmitterPages];
 }

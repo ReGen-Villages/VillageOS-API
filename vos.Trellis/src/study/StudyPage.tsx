@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LAND_INTAKE_ROLE } from '../api/landIntakeRoles';
 import { studyStepsApi, type StudyStepAnswer } from '../api/studyStepsApi';
+import { useStandalonePageDocument } from '../hooks/useStandalonePageDocument';
 import { DataPage } from './DataPage';
 import { LocationPage } from './LocationPage';
 import type { LocationSite } from './locationSite';
@@ -9,6 +10,7 @@ import { SignIn, type StudySession } from './SignIn';
 import { chooseEdition, EDITION_ROLE, EDITIONS, editionChosen, type Edition } from './studySteps';
 
 export function StudyPage() {
+  useStandalonePageDocument('study.title');
   const [session, setSession] = useState<StudySession | null>(null);
   return session === null ? <SignIn onSignedIn={setSession} /> : <StudyFrame session={session} />;
 }
@@ -86,6 +88,7 @@ function StudyFrame({ session }: { session: StudySession }) {
           <LocationPage
             session={session}
             ticket={ticket}
+            submissionId={confirmedSubmission}
             site={site}
             onSiteChange={siteChanged}
             onConfirmed={setConfirmedSubmission}

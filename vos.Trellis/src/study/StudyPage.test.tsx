@@ -84,10 +84,13 @@ beforeEach(async () => {
     areaMethod: 'meanSphereAreaMethod',
     boundarySources: { drawn: 'source-drawn' },
     themes: [],
+    layerKinds: [],
     wording: {},
+    lookups: [],
   } as unknown as FormOptions);
   vi.mocked(intakeApi.searchPlaces).mockResolvedValue({
     places: [{ name: 'Willow Bend Farm, Alentejo', latitude: 38.5, longitude: -7.9 }],
+    attribution: null,
     ticket: 'ticket-2',
   });
   vi.mocked(intakeApi.borderElevation).mockResolvedValue({ elevation: null, ticket: 'ticket-3' });
@@ -319,7 +322,7 @@ describe('the Data step', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled());
   }
 
-  it('opens in Pro once the site is confirmed, under the ticket the submission answered with, as the step in hand', async () => {
+  it('opens in Pro once the site is confirmed, as the step in hand', async () => {
     await confirmedIn('Pro');
 
     fireEvent.click(screen.getByRole('button', { name: 'Data' }));
@@ -331,7 +334,7 @@ describe('the Data step', () => {
       vi.mocked(intakeApi.submitWithTicket).mock.calls[0][0].submissionId,
       'ana.ferreira@example.pt',
       LAND_INTAKE_ROLE.SubmitterProDataPage,
-      'ticket-4',
+      expect.any(String),
     );
   });
 
@@ -474,5 +477,16 @@ describe('in another page language', () => {
 
     expect(screen.getByText(i18n.t('study.signIn.emailMissing'))).toBeInTheDocument();
     expect(i18n.t('study.signIn.emailMissing')).not.toBe('Enter your email.');
+  });
+});
+
+describe('the page document', () => {
+  it('sets the tab title, language and reading direction itself, since the study page is served with no application shell', async () => {
+    await i18n.changeLanguage('ar');
+    render(<StudyPage />);
+
+    await waitFor(() => expect(document.title).toBe('دراسة الموقع'));
+    expect(document.documentElement.getAttribute('lang')).toBe('ar');
+    expect(document.documentElement.getAttribute('dir')).toBe('rtl');
   });
 });

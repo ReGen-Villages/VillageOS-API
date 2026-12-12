@@ -78,10 +78,40 @@ describe("the rows of a page's sources part", () => {
   it("answers each coverage of the subject with its source's name, the credit line of each licence it needs, whether it resolved, and the property names the source provides", () => {
     const rows = pageSourcesOf(sources, 'site', modelWhere(false), 'en');
 
-    expect(byName(rows)).toEqual([
+    expect(byName(rows)).toMatchObject([
       { name: 'Source A', credits: [OPEN_CREDIT, SURVEY_CREDIT], resolved: true, propertyNames: ['temperatureCelsius', 'precipitationMillimetres'] },
       { name: 'Wind readings', credits: [OPEN_CREDIT], resolved: false, propertyNames: ['windSpeedMetresPerSecond'] },
     ]);
+  });
+
+  it('answers each licence a source needs with its words in the page language and each field the sources part names', () => {
+    const named = { ...sources, termsAddress: 'termsAddress', commercialUseAllowed: 'commercialUseAllowed', creditRequired: 'creditRequired' };
+    const index = modelWhere(true);
+    Object.assign(index.byId.get('open-licence')!.Properties, {
+      wording: JSON.stringify({ en: 'Open licence', de: 'Offene Lizenz' }),
+      termsAddress: 'https://open.example/terms',
+      commercialUseAllowed: true,
+      creditRequired: true,
+    });
+
+    const sourceB = pageSourcesOf(named, 'site', index, 'de').find((row) => row.name === 'Windmessungen')!;
+
+    expect(sourceB.licences).toEqual([{
+      name: 'Offene Lizenz',
+      creditLine: OPEN_CREDIT,
+      termsAddress: 'https://open.example/terms',
+      commercialUseAllowed: true,
+      creditRequired: true,
+    }]);
+  });
+
+  it('answers a licence field the sources part does not name, or the licence does not state, as absent', () => {
+    const [survey] = pageSourcesOf(sources, 'site', modelWhere(false), 'en').find((row) => row.name === 'Source A')!.licences
+      .filter((licence) => licence.name === 'Survey licence');
+
+    expect(survey).toEqual({
+      name: 'Survey licence', creditLine: SURVEY_CREDIT, termsAddress: null, commercialUseAllowed: null, creditRequired: null,
+    });
   });
 
   it("names a source by its words in the page language, the base language's where it has none in that language, and by its name where it has no words", () => {

@@ -63,7 +63,7 @@ export function makeSpecificationTranslator(specification: DashboardSpecificatio
 }
 
 function localizeColumns(columns: TableColumn[] | undefined, tr: SpecificationTranslator): TableColumn[] | undefined {
-  return columns?.map((column) => ({ ...column, label: tr(column.label) }));
+  return columns?.map((column) => ({ ...column, label: tr(column.label), unit: tr(column.unit) }));
 }
 
 /** A verdict's and an origin's wording are the only display strings a binding keeps, so they alone are
