@@ -73,9 +73,10 @@ SiteStudy kind it is, so a submitted study takes the kind's until a planner corr
 states one of them, no runoff grid is written. The rain comes from a table
 reached through the site's Places, nearest first: of the tables that apply in that Place, the one used east of the
 greatest longitude west of the site, else the one with no such longitude. Each RunoffClass holds the conditions a cell
-meets to take it, and a class that can be met more than one way has alternatives, each holding its own. A cell takes
-the class of highest order whose conditions hold, with all of one alternative's where it has any, and the cell holds
-that class's `gridCode`. A site in no Place with a table, or a model with no runoff class, gets no runoff grid. A
+meets to take it, and a class that can be met more than one way has alternatives, each holding its own. Only a cell
+inside the site border takes a class; every other cell of the grid stays empty. A cell inside takes the class of
+highest order whose conditions hold, with all of one alternative's where it has any, and the cell holds that class's
+`gridCode`. A site in no Place with a table, or a model with no runoff class, gets no runoff grid. A
 table's intensities are reached through the holding role. The table is read on the logarithms of its figures, so an
 intensity whose rate or duration is not above 0 fails the step with no retry, naming that intensity.
 
