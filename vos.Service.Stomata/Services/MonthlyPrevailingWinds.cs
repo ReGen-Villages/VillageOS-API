@@ -1,4 +1,5 @@
 using System.Text.Json;
+using vos.Service.Shared;
 using vos.Service.Shared.Roles;
 using vos.Service.Shared.Subscriptions;
 using vos.StableIdentifiers;
@@ -60,7 +61,7 @@ public sealed class MonthlyPrevailingWinds
         var prevailsFrom = Bound(StomataRoles.PrevailsFrom);
         Bound(StomataRoles.WindDirectionSector);
         var has = Bound(PlatformRoles.Holding);
-        var isPredicate = Named(RoleMembers.IsPredicateName);
+        var isPredicate = Named(PlatformPredicates.Is);
         var months = RoleMembers.Of(snapshot, StomataRoles.MonthOfTheYear)
             .Select(month => (Order: OrderOf(month), Month: month))
             .Where(month => month.Order is >= 1 and <= 12)

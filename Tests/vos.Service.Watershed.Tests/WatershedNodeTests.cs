@@ -621,6 +621,19 @@ public class WatershedNodeTests
             .And.Contain(value => value != null);
     }
 
+    [Fact]
+    public async Task A_runoff_class_declared_beneath_a_narrower_kind_of_runoff_class_is_used()
+    {
+        var model = ABowlWithRunoffVocabulary();
+        model.HoldsRainTable(500);
+        model.DeclaresBeneathANarrowerKind(model.StandingWaterClass, WatershedModel.RunoffClassArchetype);
+
+        var response = await RunAsync(model);
+
+        response.Result.Should().Be(NodeResponse.Succeeded, response.Error);
+        Values(SiteBatch(model)["runoffClassOneInHundredGrid"]).Should().Contain(WatershedModel.StandingWaterGridCode);
+    }
+
     public static TheoryData<string> EachRunoffInput { get; } = new(WatershedModel.RunoffInputs.Keys);
 
     [Theory]
