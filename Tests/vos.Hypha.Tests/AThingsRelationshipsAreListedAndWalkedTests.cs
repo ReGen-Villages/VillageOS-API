@@ -19,6 +19,7 @@ public class AThingsRelationshipsAreListedAndWalkedTests
     {
         private readonly Dictionary<Guid, string> _things = [];
         private readonly List<(Guid Id, Guid Subject, Guid Predicate, Guid Target)> _relationships = [];
+        private readonly Dictionary<Guid, Dictionary<string, string>> _texts = [];
         private readonly Guid _settings = Guid.NewGuid();
 
         public List<JsonNode> Selectors { get; } = [];
@@ -29,11 +30,17 @@ public class AThingsRelationshipsAreListedAndWalkedTests
 
         public AModelHeld() => Is = Thing("is");
 
-        public Guid Thing(string name)
+        public Guid Thing(string name, Guid? identifier = null)
         {
-            var id = Guid.NewGuid();
+            var id = identifier ?? Guid.NewGuid();
             _things[id] = name;
             return id;
+        }
+
+        public void Hold(Guid thing, string property, string text)
+        {
+            if (!_texts.ContainsKey(thing)) _texts[thing] = [];
+            _texts[thing][property] = text;
         }
 
         public Guid Relate(Guid subject, Guid predicate, Guid target)
@@ -50,17 +57,42 @@ public class AThingsRelationshipsAreListedAndWalkedTests
             if (path == "/api/snapshots") return Json(Selected(JsonNode.Parse(request.Content!.ReadAsStringAsync().Result)!));
             if (path == $"/api/things/{_settings}/properties/by-path/{AssistantSettings.MostWalkSteps}")
                 return Json($$"""{"Path":"{{AssistantSettings.MostWalkSteps}}","Value":{{MostWalkStepsStated}},"Type":"vos.Integer","IsInherited":true}""");
-            if (path == "/api/things" && asked["boundBy"] is not null)
-                return asked["boundBy"] == AssistantSettings.Role.ToString() && MostWalkStepsStated is not null
+            if (path == "/api/things" && asked["boundBy"] == AssistantSettings.Role.ToString())
+                return MostWalkStepsStated is not null
                     ? Json(AsAnswered(_settings, "Assistant performance settings").ToJsonString())
                     : null;
+            if (path == "/api/things" && asked["boundBy"] is { } role)
+                return BoundBy(Guid.Parse(role)) is [var bound] ? Json(AsAnswered(bound, _things[bound]).ToJsonString()) : null;
             if (path == "/api/things" && asked["name"] is { } name)
                 return _things.Where(thing => thing.Value == name).Select(thing => thing.Key).ToList() is [var only]
                     ? Json(AsAnswered(only, name).ToJsonString())
                     : null;
-            if (path.StartsWith("/api/things/") && Guid.TryParse(path["/api/things/".Length..], out var id))
-                return _things.TryGetValue(id, out var held) ? Json(AsAnswered(id, held).ToJsonString()) : null;
-            return null;
+            if (path == "/api/things" && asked["nameContains"] is { } part)
+                return Json(new JsonArray([.. _things
+                    .Where(thing => thing.Value.Contains(part, StringComparison.OrdinalIgnoreCase))
+                    .Select(thing => AsAnswered(thing.Key, thing.Value))]).ToJsonString());
+            if (!path.StartsWith("/api/things/")) return null;
+
+            var segments = path["/api/things/".Length..].Split('/', 2);
+            if (!Guid.TryParse(segments[0], out var id) || !_things.TryGetValue(id, out var held)) return null;
+            var texts = _texts.GetValueOrDefault(id) ?? [];
+            return segments switch
+            {
+                [_] => Json(AsAnswered(id, held).ToJsonString()),
+                [_, "properties"] => Json(new JsonObject([.. texts.Select(text => KeyValuePair.Create(
+                    text.Key, (JsonNode?)new JsonObject { ["Value"] = text.Value, ["Type"] = "vos.String", ["IsInherited"] = false }))]).ToJsonString()),
+                [_, "inherited-properties"] => Json("[]"),
+                [_, "states"] => Json($$"""{"ObjectId":"{{id}}","ObjectName":"{{held}}","CurrentStates":[],"RangeEvaluations":[],"OutOfBoundsCount":0}"""),
+                [_, var rest] when rest.StartsWith("properties/by-path/") && texts.TryGetValue(rest["properties/by-path/".Length..], out var text) =>
+                    Json(new JsonObject { ["Path"] = rest["properties/by-path/".Length..], ["Value"] = text, ["Type"] = "vos.String", ["IsInherited"] = false }.ToJsonString()),
+                _ => null,
+            };
+        }
+
+        private List<Guid> BoundBy(Guid role)
+        {
+            var binds = Named("binds").ToHashSet();
+            return [.. _relationships.Where(each => each.Subject == role && binds.Contains(each.Predicate)).Select(each => each.Target)];
         }
 
         private static JsonObject AsAnswered(Guid id, string name) => new() { ["Id"] = id.ToString(), ["Name"] = name };
