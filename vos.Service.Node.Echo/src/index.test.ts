@@ -636,3 +636,150 @@ test("each other guarded route refuses a stop token", async () => {
 test("the stop route accepts a stop token", async () => {
   assert.equal(await postWithTokenType("/shutdown", "service_stop"), 200);
 });
+
+/** Answers the calls whose address ends with path with the refusals in turn, and takes every call after them. */
+function brokerRefusing(path: string, ...refusals: { status: number; retryAfter?: string }[]): { asked: string[]; restore: () => void } {
+  const asked: string[] = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = (async (input: unknown): Promise<Response> => {
+    const url = String(input);
+    if (url.endsWith(path)) {
+      asked.push(url);
+      const refusal = refusals[asked.length - 1];
+      if (refusal) {
+        return new Response(null, { status: refusal.status, headers: refusal.retryAfter ? { "Retry-After": refusal.retryAfter } : {} });
+      }
+    }
+    if (url.endsWith("/oauth/token")) {
+      return new Response(JSON.stringify({ access_token: "a-token", token_type: "Bearer", expires_in: 300 }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    return new Response(null, { status: 200 });
+  }) as typeof fetch;
+  return { asked, restore: () => void (globalThis.fetch = original) };
+}
+
+function failingFirst(failure: Error): () => void {
+  const then = globalThis.fetch;
+  let failed = false;
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+    if (failed) return then(input, init);
+    failed = true;
+    throw failure;
+  }) as typeof fetch;
+  return () => void (globalThis.fetch = then);
+}
+
+function recordingWaits(): { waited: number[]; wait: (milliseconds: number) => Promise<void> } {
+  const waited: number[] = [];
+  return { waited, wait: async (milliseconds) => void waited.push(milliseconds) };
+}
+
+const REGISTER_ROUTE = "/api/mycelium/register";
+
+test("bug 8768: a registration refused with 503 is asked again and the second is taken", async () => {
+  const broker = brokerRefusing(REGISTER_ROUTE, { status: 503 });
+  const { waited, wait } = recordingWaits();
+  try {
+    const said = await registration(CFG, wait);
+    assert.equal(broker.asked.length, 2);
+    assert.match(said, /^registered with mycelium/);
+    assert.deepEqual(waited, [1000]);
+  } finally {
+    broker.restore();
+  }
+});
+
+test("bug 8768: the wait is the Retry-After the broker names, capped at five minutes", async () => {
+  const broker = brokerRefusing(REGISTER_ROUTE, { status: 503, retryAfter: "7" }, { status: 503, retryAfter: "3600" });
+  const { waited, wait } = recordingWaits();
+  try {
+    await registration(CFG, wait);
+    assert.deepEqual(waited, [7000, FIVE_MINUTES]);
+  } finally {
+    broker.restore();
+  }
+});
+
+test("bug 8768: with no Retry-After the wait doubles from one second up to five minutes", async () => {
+  const broker = brokerRefusing(REGISTER_ROUTE, ...Array.from({ length: 10 }, () => ({ status: 503 })));
+  const { waited, wait } = recordingWaits();
+  try {
+    await registration(CFG, wait);
+    assert.deepEqual(waited, [1, 2, 4, 8, 16, 32, 64, 128, 256, 300].map((seconds) => seconds * 1000));
+  } finally {
+    broker.restore();
+  }
+});
+
+for (const status of [408, 429, 502]) {
+  test(`bug 8768: a ${status} is asked again like a 503`, async () => {
+    const broker = brokerRefusing(REGISTER_ROUTE, { status });
+    const { wait } = recordingWaits();
+    try {
+      const said = await registration(CFG, wait);
+      assert.equal(broker.asked.length, 2);
+      assert.match(said, /^registered with mycelium/);
+    } finally {
+      broker.restore();
+    }
+  });
+}
+
+test("bug 8768: a key exchange refused with 503 is asked again", async () => {
+  const broker = brokerRefusing("/oauth/token", { status: 503 });
+  const { wait } = recordingWaits();
+  try {
+    const said = await registration(withAKey(), wait);
+    assert.equal(broker.asked.length, 2);
+    assert.match(said, /^registered with mycelium/);
+  } finally {
+    broker.restore();
+  }
+});
+
+test("bug 8768: a refused connection is asked again", async () => {
+  const broker = brokerRefusing(REGISTER_ROUTE);
+  const restoreFailure = failingFirst(new TypeError("fetch failed", { cause: Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:7243"), { code: "ECONNREFUSED" }) }));
+  const { wait } = recordingWaits();
+  try {
+    const said = await registration(CFG, wait);
+    assert.equal(broker.asked.length, 1);
+    assert.match(said, /^registered with mycelium/);
+  } finally {
+    restoreFailure();
+    broker.restore();
+  }
+});
+
+for (const status of [400, 401, 403, 404]) {
+  test(`bug 8768: a ${status}, which the broker would give again, is reported and not asked again`, async () => {
+    const broker = brokerRefusing(REGISTER_ROUTE, { status });
+    const { waited, wait } = recordingWaits();
+    try {
+      const said = await registration(CFG, wait);
+      assert.equal(broker.asked.length, 1);
+      assert.match(said, /^registration failed/);
+      assert.deepEqual(waited, []);
+    } finally {
+      broker.restore();
+    }
+  });
+}
+
+test("bug 8768: a refused certificate is reported and not asked again", async () => {
+  const broker = brokerRefusing(REGISTER_ROUTE);
+  const restoreFailure = failingFirst(new TypeError("fetch failed", { cause: Object.assign(new Error("self-signed certificate"), { code: "DEPTH_ZERO_SELF_SIGNED_CERT" }) }));
+  const { waited, wait } = recordingWaits();
+  try {
+    const said = await registration(CFG, wait);
+    assert.equal(broker.asked.length, 0);
+    assert.match(said, /registration failed.*NODE_EXTRA_CA_CERTS/);
+    assert.deepEqual(waited, []);
+  } finally {
+    restoreFailure();
+    broker.restore();
+  }
+});

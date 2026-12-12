@@ -129,8 +129,10 @@ export function reasonACallFailed(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+const pauseFor = (milliseconds: number) => new Promise<void>((resolve) => setTimeout(resolve, milliseconds));
+
 /** Registers with Mycelium and says what happened. A call carrying no credential is always refused, so with none the service makes no call. */
-export async function registration(cfg: Config): Promise<string> {
+export async function registration(cfg: Config, wait: (milliseconds: number) => Promise<void> = pauseFor): Promise<string> {
   if (!cfg.apiKey && !cfg.token) return `${NO_CREDENTIAL}, so this service has not registered with mycelium`;
   try {
     await register(cfg);
