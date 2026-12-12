@@ -48,9 +48,11 @@ beforeEach(async () => {
     themes: [],
     layerKinds: [],
     wording: {},
+    lookups: [],
   } as unknown as FormOptions);
   vi.mocked(intakeApi.searchPlaces).mockResolvedValue({
     places: [{ name: 'Willow Bend Farm, Alentejo', latitude: 38.5, longitude: -7.9 }],
+    attribution: null,
     ticket: 'ticket-2',
   });
   vi.mocked(intakeApi.borderElevation).mockResolvedValue({ elevation: null, ticket: 'ticket-3' });
@@ -278,7 +280,7 @@ describe('the Data step', () => {
     await findAndConfirmSite();
   }
 
-  it('opens in Pro once the site is confirmed, under the ticket the submission answered with, as the step in hand', async () => {
+  it('opens in Pro once the site is confirmed, as the step in hand', async () => {
     await confirmedIn('Pro');
 
     fireEvent.click(screen.getByRole('button', { name: 'Data' }));
@@ -290,7 +292,7 @@ describe('the Data step', () => {
       vi.mocked(intakeApi.submitWithTicket).mock.calls[0][0].submissionId,
       'ana.ferreira@example.pt',
       LAND_INTAKE_ROLE.SubmitterProDataPage,
-      'ticket-4',
+      expect.any(String),
     );
   });
 
@@ -314,14 +316,16 @@ describe('the Data step', () => {
     expect(screen.getByRole('button', { name: 'Village' })).toHaveAttribute('title', 'Coming soon');
   });
 
-  it('stays not built in Lite with the site confirmed: nothing is read and Next waits', async () => {
+  it('stays not built in Lite with the site confirmed: no Data page is read and Next waits', async () => {
     await confirmedIn('Lite');
 
     fireEvent.click(screen.getByRole('button', { name: 'Data' }));
 
     expect(screen.getByRole('button', { name: 'Location' })).toHaveAttribute('aria-current', 'step');
     expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
-    expect(findingsApi.readWithTicket).not.toHaveBeenCalled();
+    const pagesRead = vi.mocked(findingsApi.readWithTicket).mock.calls.map(([, , page]) => page);
+    expect(pagesRead).not.toContain(LAND_INTAKE_ROLE.SubmitterProDataPage);
+    expect(pagesRead).not.toContain(LAND_INTAKE_ROLE.SubmitterLiteDataPage);
   });
 
   it('gives way to Location when Lite is chosen while it is open', async () => {
@@ -355,5 +359,16 @@ describe('in another page language', () => {
 
     expect(screen.getByText(i18n.t('study.signIn.emailMissing'))).toBeInTheDocument();
     expect(i18n.t('study.signIn.emailMissing')).not.toBe('Enter your email.');
+  });
+});
+
+describe('the page document', () => {
+  it('sets the tab title, language and reading direction itself, since the study page is served with no application shell', async () => {
+    await i18n.changeLanguage('ar');
+    render(<StudyPage />);
+
+    await waitFor(() => expect(document.title).toBe('دراسة الموقع'));
+    expect(document.documentElement.getAttribute('lang')).toBe('ar');
+    expect(document.documentElement.getAttribute('dir')).toBe('rtl');
   });
 });

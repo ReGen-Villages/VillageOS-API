@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { VosThing } from '@tendril-ui/tendril';
 import i18n from '../i18n';
 import type { FormOptions } from '../api/intakeApi';
@@ -109,6 +109,18 @@ describe('the Data step', () => {
       'submission-1', 'ana.ferreira@example.pt', LAND_INTAKE_ROLE.SubmitterProDataPage, 'ticket-4',
     );
     expect(ticket.current).toBe('ticket-5');
+  });
+
+  it('opens Sources and credits from the bottom right of the page, and closes it again', async () => {
+    draw();
+    await screen.findByRole('heading', { name: 'Site data' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sources and credits' }));
+    const dialog = screen.getByRole('dialog', { name: 'Sources and credits' });
+    expect(within(dialog).getByRole('region', { name: 'Software' })).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('says a refusal in the service\'s words and draws no card', async () => {
