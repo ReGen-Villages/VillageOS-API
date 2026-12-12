@@ -1260,7 +1260,9 @@ whose roles bind neither is a deployment that was never seeded for this, answere
 is — not `200` with a page drawn from a reading nothing was filtered out of.
 
 **The walk is rooted at one site.** A selector naming the archetypes instead would answer with every
-Thing of that kind, which in a staging model is every other submitter's land.
+Thing of that kind, which in a staging model is every other submitter's land. Beside the site, the reading
+asks for each Thing a binding names by its name or identifier, such as the class Things a chart's bounds
+are read from, and drops personal details from those as from everything else.
 
 **The page is the model's own dashboard, not a second telling of it.** It renders the same specification, through
 the same resolver and the same widgets the signed-in page uses, so a figure added to that dashboard
