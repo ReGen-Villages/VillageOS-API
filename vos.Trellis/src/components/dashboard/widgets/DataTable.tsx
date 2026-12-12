@@ -87,6 +87,7 @@ export function DataTable({
         y = Number(y) || 0;
         return ((x as number) - (y as number)) * sort.direction;
       }
+      if (typeof x === 'number' && typeof y === 'number') return (x - y) * sort.direction;
       const sx = String(x ?? '').toLowerCase();
       const sy = String(y ?? '').toLowerCase();
       return (sx < sy ? -1 : sx > sy ? 1 : 0) * sort.direction;
