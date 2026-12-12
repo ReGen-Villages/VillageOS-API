@@ -30,7 +30,7 @@ function Window() {
   return (
     <AddDataLayerWindow
       session={SESSION}
-      ticket={ticket}
+      ticketRef={ticket}
       submissionId="submission-1"
       layerKinds={KINDS}
       wording={WORDING}

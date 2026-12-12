@@ -10,7 +10,7 @@ const LAYER_FILE_TYPES = '.kml,.kmz,.geojson,.json,.gpx';
 /** Kept mounted while closed, so the files read so far stay listed when the window is opened again. */
 export function AddDataLayerWindow({
   session,
-  ticket,
+  ticketRef,
   submissionId,
   layerKinds,
   wording,
@@ -18,7 +18,7 @@ export function AddDataLayerWindow({
   onClose,
 }: {
   session: StudySession;
-  ticket: { current: string };
+  ticketRef: { current: string };
   submissionId: string;
   layerKinds: FormOptions['layerKinds'];
   wording: TermWording;
@@ -35,8 +35,8 @@ export function AddDataLayerWindow({
   async function read(file: File) {
     setRefusal(null);
     try {
-      const { shapeNames, ticket: renewed } = await intakeApi.readFile(file, session.emailAddress, ticket.current);
-      ticket.current = renewed;
+      const { shapeNames, ticket: renewed } = await intakeApi.readFile(file, session.emailAddress, ticketRef.current);
+      ticketRef.current = renewed;
       setFiles((current) => [...current, layerFileRead(crypto.randomUUID(), file, shapeNames)]);
     } catch (error) {
       setRefusal(t('study.location.fileUnreadable', { reason: messageOf(error) }));
@@ -47,8 +47,8 @@ export function AddDataLayerWindow({
     setBusy(layer.key);
     setRefusal(null);
     try {
-      const sent = await intakeApi.sendDocument(submissionId, layer.file, ticket.current, chosenKinds(layer));
-      ticket.current = sent.ticket;
+      const sent = await intakeApi.sendDocument(submissionId, layer.file, ticketRef.current, chosenKinds(layer));
+      ticketRef.current = sent.ticket;
       setFiles((current) => fileSent(current, layer.key, sent.documentId));
     } catch (error) {
       setRefusal(messageOf(error));
@@ -61,7 +61,7 @@ export function AddDataLayerWindow({
     setBusy(layer.key);
     setRefusal(null);
     try {
-      if (layer.documentId !== null) ticket.current = await intakeApi.removeDocument(submissionId, layer.documentId, ticket.current);
+      if (layer.documentId !== null) ticketRef.current = await intakeApi.removeDocument(submissionId, layer.documentId, ticketRef.current);
       setFiles((current) => fileRemoved(current, layer.key));
     } catch (error) {
       setRefusal(messageOf(error));

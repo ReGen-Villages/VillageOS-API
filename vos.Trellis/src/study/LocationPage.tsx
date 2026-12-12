@@ -415,7 +415,7 @@ export function LocationPage({
         <AddDataLayerWindow
           key={layerWindow.submissionId}
           session={session}
-          ticket={ticket}
+          ticketRef={ticket}
           submissionId={layerWindow.submissionId}
           layerKinds={layerWindow.layerKinds}
           wording={layerWindow.wording}
