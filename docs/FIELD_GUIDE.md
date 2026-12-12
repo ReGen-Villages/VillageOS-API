@@ -3450,16 +3450,20 @@ integration.
 **Connecting.**
 
 1. In your chat application, add a server and give it Hypha's address, such as
-   `https://example.org/mcp`.
+   `https://example.org/mcp`. If the chat application asks for an identifier and a secret, enter the
+   ones your administrator gave you.
 2. Your browser opens the platform's sign-in page. Sign in with your own account.
 3. The page **An application asks to connect** names the application. Under **What it may do**,
    choose **Read only**, or **Read and change** if you want the assistant to make changes. **Read and
    change** is offered only to an administrator or an editor
-   ([54. The Accounts and API keys pages](#54-the-accounts-and-api-keys-pages)). Press **Allow**, or
+   ([54. The Accounts, Chat applications and API keys pages](#54-the-accounts-chat-applications-and-api-keys-pages)). Press **Allow**, or
    **Refuse** to send the application away with nothing.
 4. Your browser goes back to the chat application, which now lists Hypha's tools. Start a new
    conversation: one begun before you connected does not see them. Some chat applications also need
    the server switched on in each conversation, in the menu of tools beside the message box.
+5. Ask your question. The chat application may ask you before the assistant uses a tool; Hypha marks
+   which of its tools only read and which change something, and many chat applications ask only before
+   a change.
 
 The application holds a pass that lasts fifteen minutes and renews it without asking you.
 
@@ -3506,9 +3510,9 @@ used. Press **End** to disconnect it: its calls are refused from then on, and co
 at step 1. To remove the server from the chat application too, remove it in the chat application's own
 settings.
 
-**Setting it up.** How to run Hypha, how an administrator registers a chat application on the
-console's **Chat applications** page, and every tool Hypha offers, are in
-[vos.Hypha/README.md](../vos.Hypha/README.md).
+**Setting it up.** An administrator registers a chat application on the console's **Chat
+applications** page ([54. The Accounts, Chat applications and API keys pages](#54-the-accounts-chat-applications-and-api-keys-pages)).
+How to run Hypha, and every tool Hypha offers, are in [vos.Hypha/README.md](../vos.Hypha/README.md).
 
 ---
 
