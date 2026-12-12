@@ -1153,13 +1153,18 @@ public class StomataNodeTests
         {
             _broker = broker;
             _node = new StomataNode(
-                new PerCallHttpClientFactory(MockHttpMessageHandler.AnsweringAsynchronously(AnswerAsync)), NullLogger<StomataNode>.Instance,
+                new PerCallHttpClientFactory(MockHttpMessageHandler.ObservingCancellation(AnswerAsync)), NullLogger<StomataNode>.Instance,
                 MyceliumUrl, new StatedComfort(), new LaunchToken("svc-jwt"));
         }
 
         public int TemperatureReads => Volatile.Read(ref _temperatureReads);
 
         public void Release() => _released.TrySetResult();
+
+        public Task DisposeNodeAsync() =>
+            (object)_node is IAsyncDisposable disposable
+                ? disposable.DisposeAsync().AsTask()
+                : throw new InvalidOperationException("StomataNode cannot be disposed, so stopping the service cannot stop its work.");
 
         public Task<NodeResponse> AskAsync(CancellationToken requestAborted = default) =>
             _node.HandleNodeAsync(JsonDocument.Parse(
@@ -1172,12 +1177,15 @@ public class StomataNodeTests
                 return StomataNodeTests.Stamp(_broker);
         }
 
-        private async Task<HttpResponseMessage> AnswerAsync(HttpRequestMessage request)
+        private async Task<HttpResponseMessage> AnswerAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             if (request.RequestUri!.AbsolutePath == TemperaturePath)
             {
                 Interlocked.Increment(ref _temperatureReads);
-                await _released.Task;
+                var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                await using (cancellationToken.Register(() => cancelled.TrySetResult()))
+                    await Task.WhenAny(_released.Task, cancelled.Task);
+                cancellationToken.ThrowIfCancellationRequested();
             }
             lock (_oneAtATime)
                 return _broker.Answer(request);
@@ -1244,6 +1252,27 @@ public class StomataNodeTests
 
             await Settle.ForAsync(answer, "the node answers");
             await Settle.UntilAsync(() => held.Stamp() is not null, "the stamp is written though the request was aborted after the answer");
+        }
+        finally
+        {
+            held.Release();
+        }
+    }
+
+    [Fact]
+    public async Task Disposing_the_node_while_a_study_is_worked_out_stops_the_work_and_writes_no_stamp()
+    {
+        var held = new HeldSeriesRead(new Broker(new Model()));
+        try
+        {
+            var answer = held.AskAsync();
+            await Settle.UntilAsync(() => held.TemperatureReads == 1, "the node reads the site's series");
+
+            await Settle.ForAsync(held.DisposeNodeAsync(), "disposing the node returns once the work under way has stopped");
+            held.Release();
+
+            await Settle.ForAsync(answer, "the node answers");
+            held.Stamp().Should().BeNull("the work stopped before the series was read");
         }
         finally
         {
