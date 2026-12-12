@@ -5,13 +5,10 @@ import { findingsApi } from './findingsApi';
 export async function reduceUnderTicket(
   query: TemporalReduceQuery,
   submissionId: string,
-  ticket: { current: string | null },
-  noTicket: string,
+  ticket: { current: string },
 ): Promise<TemporalReduceResponse> {
-  const held = ticket.current;
-  if (held === null) throw new Error(noTicket);
   const { thingId: _scopedByTheService, ...question } = query;
-  const reduced = await findingsApi.reduceWithTicket(submissionId, held, question);
+  const reduced = await findingsApi.reduceWithTicket(submissionId, ticket.current, question);
   ticket.current = reduced.ticket;
   return reduced.answer;
 }

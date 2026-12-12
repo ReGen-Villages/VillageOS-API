@@ -38,6 +38,8 @@ export interface VosThing {
    *  keeps only what a value *is*; this is what the model says about how it came to be one, and it is
    *  the only record of that a client holds. */
   PropertyWriteKinds?: Record<string, DeclaredWriteKind>;
+  /** The platform type each property arrives with, such as `vos.String`, keyed the way `Properties` is. */
+  PropertyTypes?: Record<string, string>;
   /** Stored per-instance overrides of inherited names, keyed by source (the wire field
    *  `InheritedOverrides`). Override-only — NOT the full inherited view; for that read the
    *  server-resolved effective properties (GET /api/things/{id}/properties). */
@@ -76,6 +78,7 @@ export interface InheritedPropertySet {
   /** As on {@link VosThing} — a value stored under an inherited name keeps the write kind the
    *  declaration gave it. */
   PropertyWriteKinds?: Record<string, DeclaredWriteKind>;
+  PropertyTypes?: Record<string, string>;
   Inherited?: Record<string, InheritedPropertySet>;
 }
 
@@ -89,6 +92,9 @@ export interface VosRelationship {
   PredicateId: string;
   TargetId: string;
   Properties: Record<string, unknown>;
+  /** As on {@link VosThing}. */
+  PropertyWriteKinds?: Record<string, DeclaredWriteKind>;
+  PropertyTypes?: Record<string, string>;
 }
 
 export interface ModelSummary {
@@ -102,8 +108,7 @@ export interface PropertyVersion {
 }
 
 /** A reduction of one type's instances into fixed time buckets across the trailing window. The
- *  window must be a whole number of buckets, and a container is only accepted with the predicate its
- *  containment is written with. */
+ *  window must be a whole number of buckets. */
 export interface TemporalAggregateQuery {
   function: 'Min' | 'Max' | 'Sum' | 'Average' | 'Count';
   memberType: string;
@@ -112,7 +117,6 @@ export interface TemporalAggregateQuery {
   windowSeconds: number;
   bucketSeconds: number;
   within?: string;
-  withinPredicate?: string;
 }
 
 export interface TemporalAggregateResponse {
@@ -150,6 +154,19 @@ export interface HistoryStep {
   threshold?: number;
 }
 
+/** A `vos.Grid` value: numbers sampled at points over the ground, row by row from the south-west point,
+ *  west to east, `null` where a value is not known. */
+export interface GridValue {
+  originLatitude: number;
+  originLongitude: number;
+  cellSizeMetres: number;
+  latitudeStepDegrees: number;
+  longitudeStepDegrees: number;
+  rows: number;
+  columns: number;
+  values: (number | null)[];
+}
+
 /** Bins of one property's readings, counted from nought in steps of `width`; a reading at or above `upTo`
  *  falls in the bin below it. */
 export interface HistoryBins {
@@ -169,7 +186,9 @@ export interface HistoryPairing {
 export interface TemporalReduceQuery {
   thingId: string;
   property: string;
-  windowSeconds: number;
+  windowSeconds?: number;
+  calendarYears?: number;
+  minimumDaysPerYear?: number;
   utcOffsetSeconds?: number;
   steps: HistoryStep[];
   bins?: HistoryBins;
@@ -266,6 +285,8 @@ export interface RangeDto {
   ActiveBindings: number;
   Bindings: PropertyBindingDto[];
   Comparisons: CriteriaComparisonDto[];
+  /** The range Thing's `wording`, words by language as JSON text; absent where its range Thing states none. */
+  Wording?: string;
 }
 
 export interface InheritedRangeSetDto {

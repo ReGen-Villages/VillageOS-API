@@ -200,6 +200,26 @@ public class ServiceLaunchSettingsTests
         result.PassedOnRequestLimit.Should().BeNull();
     }
 
+    [Theory]
+    [InlineData(30, 35)]
+    [InlineData(60, 65)]
+    public void WaitForAPassedOnRequest_IsThePassedOnRequestLimitAndFiveSecondsMore(int limitSeconds, int waitSeconds)
+    {
+        var result = ServiceLaunchSettings.Parse([
+            "--port=7111", "--myceliumUrl=https://localhost:7243", $"--passedOnRequestLimitSeconds={limitSeconds}"
+        ]);
+
+        result!.WaitForAPassedOnRequest.Should().Be(TimeSpan.FromSeconds(waitSeconds));
+    }
+
+    [Fact]
+    public void WaitForAPassedOnRequest_WithNoPassedOnRequestLimitGiven_IsThirtyFiveSeconds()
+    {
+        var result = ServiceLaunchSettings.Parse(["--port=7111", "--myceliumUrl=https://localhost:7243"]);
+
+        result!.WaitForAPassedOnRequest.Should().Be(TimeSpan.FromSeconds(35));
+    }
+
     [Fact]
     public void UsageMessage_NamesThePlatformsLimits() =>
         ServiceLaunchSettings.UsageMessage.Should()

@@ -9,7 +9,9 @@ namespace vos.Service.Shared.Tests.Roles;
 // template declares, and every reader of that role would find the model binding nothing.
 public class LandIntakeRolesTests
 {
-    public static IEnumerable<object[]> EveryRole() => LandIntakeRoles.All.Select(role => new object[] { role });
+    private static readonly IReadOnlyList<Role> Roles = [.. LandIntakeRoles.All, .. PlatformRoles.All];
+
+    public static IEnumerable<object[]> EveryRole() => Roles.Select(role => new object[] { role });
 
     [Theory]
     [MemberData(nameof(EveryRole))]
@@ -21,18 +23,30 @@ public class LandIntakeRolesTests
     [Fact]
     public void No_two_roles_share_a_word_or_an_identifier()
     {
-        LandIntakeRoles.All.Select(role => role.Word).Should().OnlyHaveUniqueItems();
-        LandIntakeRoles.All.Select(role => role.Id).Should().OnlyHaveUniqueItems();
+        Roles.Select(role => role.Word).Should().OnlyHaveUniqueItems();
+        Roles.Select(role => role.Id).Should().OnlyHaveUniqueItems();
     }
 
-    // The identifiers the platform's templates declare, copied from land-intake.template.json and
-    // site-analysis.template.json, so a derivation that drifted from the platform's would be caught here.
+    // The identifiers the platform's templates declare, copied from land-intake.template.json,
+    // site-analysis.template.json and open-data-sources.template.json, so a derivation that drifted from the platform's would be caught here.
     [Theory]
     [InlineData("siteStudy", "e9036a23-21c1-5956-b0d8-a212e8ad8272")]
     [InlineData("proposedSite", "ac8f6596-7dd4-53bb-bcc9-01d3f7b78b5b")]
     [InlineData("placeNesting", "c3c9edde-b271-5a52-8f23-cc6bae9ea1d1")]
     [InlineData("shownUnder", "70b382c6-edfa-5295-9b43-de0471b147a4")]
+    [InlineData("appliesTo", "793e1740-4d2f-5224-8fdb-e966530860bb")]
+    [InlineData("covers", "c899aca2-c5e3-5668-9122-62719a431d96")]
+    [InlineData("resolvedBy", "ef723e95-87a4-576e-9ef2-bd060f75e249")]
+    [InlineData("resolvesOnto", "3ad9e09e-0a78-5e86-9a24-40ff47fccf3f")]
     [InlineData("historySource", "db993771-bdc0-513f-a5c2-dab3e999471d")]
+    [InlineData("slopeClass", "5d4a58bc-6177-5b10-8619-f78851d54173")]
+    [InlineData("slopeClassShare", "35b8a44c-d5ff-5dc3-bc31-d53e596854a8")]
+    [InlineData("aspectDirection", "ee170eb3-5323-5601-88be-9c764477c447")]
+    [InlineData("aspectShare", "eaff61c7-9ed9-5c26-9040-42c88f5d8f99")]
+    [InlineData("landCoverRaster", "e04416cd-ece6-5a3b-895f-5a550f4a1065")]
+    [InlineData("licence", "bfb62f83-4059-5c4d-93bb-2f2cee7a4e6f")]
+    [InlineData("holding", "d04c93e4-ff1c-50f8-92bb-facbf2c208ff")]
+    [InlineData("awaitingDiscovery", "27ac891f-4f5e-5c34-8aee-f64dc4c1e120")]
     public void The_derivation_agrees_with_the_identifiers_the_templates_declare(string word, string declared)
     {
         RoleIdentity.Of(word).Should().Be(Guid.Parse(declared));

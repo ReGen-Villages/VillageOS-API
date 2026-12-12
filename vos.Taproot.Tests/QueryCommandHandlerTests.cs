@@ -18,7 +18,7 @@ public class QueryCommandHandlerTests
     private async Task ExecuteHandler(string arg)
     {
         var handler = new QueryCommandHandler(arg, _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
     }
 
     private void SetupEffective(string effectiveJson) =>

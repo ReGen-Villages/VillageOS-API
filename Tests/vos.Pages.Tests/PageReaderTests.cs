@@ -20,7 +20,9 @@ public class PageReaderTests
         Assert.Equal(
             [
                 new PageListing(HandBuiltModel.UnreadablePageId, "Catchment inflow", "catchment-inflow", Readable: false),
+                new PageListing(HandBuiltModel.ReservoirCapacitiesPageId, "Reservoir capacities", "reservoir-capacities", Readable: true),
                 new PageListing(HandBuiltModel.ReservoirLevelsPageId, "Reservoir levels", "reservoir-levels", Readable: true),
+                new PageListing(HandBuiltModel.ReservoirsToDrainPageId, HandBuiltModel.DrainWidget, "reservoirs-to-drain", Readable: true),
             ],
             pages);
     }
@@ -70,9 +72,7 @@ public class PageReaderTests
         var read = await ReadOneAsync(reader, reads, scopeId: null);
 
         Assert.Equal(2, ResultOf(read, "Reservoirs running low").GetInt32());
-        var asked = Assert.Single(reads.StatesAsked);
-        Assert.Equal(HandBuiltModel.RunningLow, asked.State);
-        Assert.True(JsonDocument.Parse(asked.NarrowingJson!).RootElement.GetProperty("countOnly").GetBoolean());
+        Assert.Equal($"/api/states/{HandBuiltModel.RunningLow}/things?countOnly=true", Assert.Single(reads.Got));
     }
 
     [Fact]
@@ -120,23 +120,26 @@ public class PageReaderTests
     }
 
     [Fact]
-    public async Task Page_reads_waiting_on_the_model_at_the_same_time_give_the_answers_they_give_one_after_another()
+    public async Task A_page_read_asked_while_another_waits_on_the_model_starts_only_after_it_and_each_gives_its_own_answer()
     {
         using var reader = new PageReader();
-        string?[] scopes = [null, HandBuiltModel.AsenReservoirId, HandBuiltModel.OstraReservoirId, HandBuiltModel.SpringReservoirId];
-        var oneAfterAnother = new List<string>();
+        string?[] scopes = [HandBuiltModel.AsenReservoirId, HandBuiltModel.OstraReservoirId];
+        var alone = new List<string>();
         foreach (var scope in scopes)
-            oneAfterAnother.Add((await reader.ReadPageAsync(HandBuiltModel.ReservoirLevelsPageId, [scope], English, new ReadsAnsweredFromMemory(), s_none))[0]);
+            alone.Add((await reader.ReadPageAsync(HandBuiltModel.ReservoirLevelsPageId, [scope], English, new ReadsAnsweredFromMemory(), s_none))[0]);
 
-        var everyReadIsWaiting = new TaskCompletionSource();
-        var heldReads = new ReadsAnsweredFromMemory { EachReadWaitsFor = everyReadIsWaiting.Task };
-        var together = scopes
-            .Select(scope => Task.Run(() => reader.ReadPageAsync(HandBuiltModel.ReservoirLevelsPageId, [scope], English, heldReads, s_none)))
-            .ToList();
-        await Settle.UntilAsync(() => heldReads.StatesAsked.Count == scopes.Length, "every page read is waiting on its read of the state");
-        everyReadIsWaiting.SetResult();
+        var firstMayGoOn = new TaskCompletionSource();
+        var firstReads = new ReadsAnsweredFromMemory { EachReadWaitsFor = firstMayGoOn.Task };
+        var secondReads = new ReadsAnsweredFromMemory();
+        var first = Task.Run(() => reader.ReadPageAsync(HandBuiltModel.ReservoirLevelsPageId, [scopes[0]], English, firstReads, s_none));
+        await Settle.UntilAsync(() => !firstReads.Got.IsEmpty, "the first page read is waiting on its read of the state");
+        var second = Task.Run(() => reader.ReadPageAsync(HandBuiltModel.ReservoirLevelsPageId, [scopes[1]], English, secondReads, s_none));
 
-        Assert.Equal(oneAfterAnother, (await Task.WhenAll(together)).Select(answers => answers[0]));
+        await Settle.BeforeAssertingAbsenceAsync(TimeSpan.FromMilliseconds(300));
+        Assert.Empty(secondReads.Selectors);
+        firstMayGoOn.SetResult();
+
+        Assert.Equal(alone, new[] { (await first)[0], (await second)[0] });
     }
 
     [Fact]
@@ -163,7 +166,7 @@ public class PageReaderTests
 
         var read = await ReadOneAsync(reader, new ReadsAnsweredFromMemory(), scopeId: null);
 
-        var kinds = WidgetTitled(read, "Reservoirs to inspect").GetProperty("bindings").EnumerateArray().Select(binding => binding.GetProperty("kind").GetString());
+        var kinds = WidgetTitled(read, "Reservoirs to inspect").GetProperty("slots").EnumerateArray().Select(binding => binding.GetProperty("kind").GetString());
         Assert.Equal(["thingList"], kinds);
     }
 
@@ -201,14 +204,66 @@ public class PageReaderTests
         Assert.Contains("Catchment inflow", refused.Message);
     }
 
+    [Fact]
+    public void A_reader_whose_bundle_counts_its_lines_reports_the_counts_when_it_is_disposed()
+    {
+        var reported = new List<string>();
+        var reader = new PageReader(null, """globalThis.__coverage__ = { "readerHost.ts": { "s": { "0": 2 } } };""", reported.Add);
+
+        reader.Dispose();
+
+        var counts = JsonDocument.Parse(Assert.Single(reported)).RootElement;
+        Assert.Equal(2, counts.GetProperty("readerHost.ts").GetProperty("s").GetProperty("0").GetInt32());
+    }
+
+    [Fact]
+    public void A_reader_whose_bundle_counts_nothing_reports_nothing()
+    {
+        var reported = new List<string>();
+        var reader = new PageReader(null, "globalThis.pageReader = {};", reported.Add);
+
+        reader.Dispose();
+
+        Assert.Empty(reported);
+    }
+
+    [Fact]
+    public void Counts_are_written_to_a_file_of_their_own_in_the_folder_a_run_names()
+    {
+        var folder = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            var write = ReaderCounts.WrittenInto(folder)!;
+
+            write("""{ "first": 1 }""");
+            write("""{ "second": 2 }""");
+
+            Assert.Equal(
+                ["""{ "first": 1 }""", """{ "second": 2 }"""],
+                Directory.GetFiles(folder, "*.json").Select(File.ReadAllText).Order());
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public void A_run_that_names_no_folder_keeps_no_counts(string? folder) => Assert.Null(ReaderCounts.WrittenInto(folder));
+
     private static async Task<JsonElement> ReadOneAsync(PageReader reader, IPageReads reads, string? scopeId)
     {
         var answers = await reader.ReadPageAsync(HandBuiltModel.ReservoirLevelsPageId, [scopeId], English, reads, s_none);
         return JsonDocument.Parse(Assert.Single(answers)).RootElement;
     }
 
-    private static JsonElement ResultOf(JsonElement page, string widgetTitle) =>
-        WidgetTitled(page, widgetTitle).GetProperty("bindings")[0].GetProperty("result");
+    private static JsonElement ResultOf(JsonElement page, string widgetTitle)
+    {
+        var widget = WidgetTitled(page, widgetTitle);
+        return widget.TryGetProperty("value", out var figure) ? figure : widget.GetProperty("slots")[0].GetProperty("result");
+    }
 
     private static JsonElement WidgetTitled(JsonElement page, string title) =>
         page.GetProperty("sections").EnumerateArray()

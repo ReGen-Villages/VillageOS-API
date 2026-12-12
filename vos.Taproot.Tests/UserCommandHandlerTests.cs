@@ -20,7 +20,7 @@ public class UserCommandHandlerTests
     {
         var r = reader ?? new StringReader("");
         var handler = new UserCommandHandler(arg, r, _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
     }
 
     // The act the handler posted, as the route would read it.

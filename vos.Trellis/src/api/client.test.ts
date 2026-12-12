@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
-import { ApiError, AuthenticationRequiredError, apiClient } from './client';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { ACTION_ACTIVITY_ROLE_ID, ApiError, AuthenticationRequiredError, apiClient } from './client';
 
 function mockResponse(status: number, body: unknown): Response {
   const text = typeof body === 'string' ? body : JSON.stringify(body);
@@ -471,29 +474,122 @@ describe('a change a person asks for', () => {
     vi.restoreAllMocks();
   });
 
+  let boundKind: string | null;
+  let takes: (kind: string) => number;
+
+  function answering(change: () => Response) {
+    boundKind = 'kind-action';
+    takes = (kind) => (kind === boundKind ? 202 : 400);
+    fetchSpy.mockImplementation(async (address, request) => {
+      if (String(address).endsWith(`/api/things?boundBy=${ACTION_ACTIVITY_ROLE_ID}`))
+        return boundKind === null ? mockResponse(404, '{"error":"none"}') : mockResponse(200, { Id: boundKind, Name: 'Action' });
+      if (String(address).endsWith('/api/operator-activity'))
+        return mockResponse(takes(JSON.parse(request?.body as string).Kind), '{}');
+      return change();
+    });
+  }
+
   function reports() {
     return fetchSpy.mock.calls
       .filter(([address]) => String(address).endsWith('/api/operator-activity'))
       .map(([, request]) => JSON.parse(request?.body as string));
   }
 
-  it('is reported once, after it succeeds, in the words it was described in', async () => {
-    fetchSpy.mockResolvedValue(mockResponse(200, { Id: 'thing-1' }));
+  function kindReads() {
+    return fetchSpy.mock.calls.filter(([address]) => String(address).includes('/api/things?boundBy='));
+  }
+
+  it('is reported once, after it succeeds, in the words it was described in, naming the Thing the model binds to the action role', async () => {
+    answering(() => mockResponse(200, { Id: 'thing-1' }));
 
     await apiClient.action('rename Thing thing-1 to "Pump"', () => apiClient.put('/api/things/thing-1/name', { Name: 'Pump' }));
     await vi.waitFor(() => expect(reports()).toHaveLength(1));
 
-    expect(reports()[0]).toEqual({ Kind: 'action', Description: 'rename Thing thing-1 to "Pump"', Succeeded: true });
+    expect(reports()[0]).toEqual({ Kind: 'kind-action', Description: 'rename Thing thing-1 to "Pump"', Succeeded: true });
+    expect(kindReads()).toHaveLength(1);
   });
 
   it('is reported as failed when the broker refuses it, and the refusal still reaches the caller', async () => {
-    fetchSpy.mockResolvedValueOnce(mockResponse(409, '{"error":"taken"}')).mockResolvedValue(mockResponse(202, '{}'));
+    answering(() => mockResponse(409, '{"error":"taken"}'));
 
     await expect(apiClient.action('create Thing "Pump"', () => apiClient.post('/api/things', { Name: 'Pump' })))
       .rejects.toThrow('taken');
     await vi.waitFor(() => expect(reports()).toHaveLength(1));
 
     expect(reports()[0].Succeeded).toBe(false);
+  });
+
+  it('reads the action kind once and holds it', async () => {
+    answering(() => mockResponse(200, {}));
+
+    await apiClient.reportAction('rename Thing thing-1 to "Pump"', true);
+    await apiClient.reportAction('delete Thing thing-1', true);
+
+    expect(reports().map((report) => report.Kind)).toEqual(['kind-action', 'kind-action']);
+    expect(kindReads()).toHaveLength(1);
+  });
+
+  it('reads the action kind afresh once the person signs out and in again', async () => {
+    answering(() => mockResponse(200, tokenResponse));
+    await apiClient.reportAction('rename Thing thing-1 to "Pump"', true);
+
+    await apiClient.logout();
+    await apiClient.login('testuser', 'pass');
+    await apiClient.reportAction('delete Thing thing-1', true);
+
+    expect(kindReads()).toHaveLength(2);
+  });
+
+  it('is not reported where the model binds no action kind', async () => {
+    answering(() => mockResponse(200, {}));
+    boundKind = null;
+
+    await apiClient.reportAction('delete Thing thing-1', true);
+
+    expect(kindReads()).toHaveLength(1);
+    expect(reports()).toHaveLength(0);
+  });
+
+  it('reads the action kind again and sends once more when the broker refuses the one held and the model binds another', async () => {
+    answering(() => mockResponse(200, {}));
+    await apiClient.reportAction('rename Thing thing-1 to "Pump"', true);
+
+    boundKind = 'another-kind';
+    await apiClient.reportAction('delete Thing thing-1', true);
+
+    expect(reports().map((report) => report.Kind)).toEqual(['kind-action', 'kind-action', 'another-kind']);
+    expect(reports()[2].Description).toBe('delete Thing thing-1');
+    expect(kindReads()).toHaveLength(2);
+  });
+
+  it('is not sent again when the broker refuses it while the model binds the same action kind', async () => {
+    answering(() => mockResponse(200, {}));
+    takes = () => 400;
+
+    await apiClient.reportAction('delete Thing thing-1', true);
+
+    expect(reports()).toHaveLength(1);
+    expect(kindReads()).toHaveLength(2);
+  });
+
+  it('is not sent again when the broker refuses it and the model now binds no action kind', async () => {
+    answering(() => mockResponse(200, {}));
+    await apiClient.reportAction('rename Thing thing-1 to "Pump"', true);
+
+    boundKind = null;
+    await apiClient.reportAction('delete Thing thing-1', true);
+
+    expect(reports()).toHaveLength(2);
+    expect(kindReads()).toHaveLength(2);
+  });
+
+  it('names the action role by the identifier the platform client holds', () => {
+    const roles = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'vos.MyceliumClient', 'OperatorActivityRoles.cs'),
+      'utf-8',
+    );
+
+    expect(roles).toContain(`ActionActivity = new("${ACTION_ACTIVITY_ROLE_ID}")`);
   });
 
   it('stands when the report cannot be made', async () => {
@@ -528,5 +624,97 @@ describe('a change a person asks for', () => {
 
     const signIn = fetchSpy.mock.calls.find(([address]) => String(address).endsWith('/api/auth/login'))!;
     expect((signIn[1]?.headers as Record<string, string>)['X-Vos-Client']).toBe('Trellis');
+  });
+});
+
+describe('signing in with a key', () => {
+  const key = 'vos_sk_0123456789abcdefghij';
+  let fetchSpy: MockInstance<typeof fetch>;
+  let client: typeof apiClient;
+  let RefusedError: typeof AuthenticationRequiredError;
+
+  beforeEach(async () => {
+    vi.stubEnv('VITE_API_KEY', key);
+    vi.resetModules();
+    ({ apiClient: client, AuthenticationRequiredError: RefusedError } = await import('./client'));
+    fetchSpy = vi.spyOn(globalThis, 'fetch');
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  function granted(body: Record<string, unknown> = { access_token: 'key-token', token_type: 'Bearer', expires_in: 300 }) {
+    return mockResponse(200, body);
+  }
+
+  it('asks the standard token route with the key as a Basic client and the client credentials grant', async () => {
+    fetchSpy.mockResolvedValueOnce(granted());
+
+    await client.ensureToken();
+
+    const [address, request] = fetchSpy.mock.calls[0];
+    expect(String(address)).toMatch(/\/oauth\/token$/);
+    expect(request?.method).toBe('POST');
+    const headers = request?.headers as Record<string, string>;
+    expect(headers.Authorization).toBe(`Basic ${btoa(`vos_sk_0123456789:${key}`)}`);
+    expect(headers['Content-Type']).toBe('application/x-www-form-urlencoded');
+    expect(headers['X-API-Key']).toBeUndefined();
+    const fields = new URLSearchParams(String(request?.body));
+    expect(fields.get('grant_type')).toBe('client_credentials');
+    expect(fields.has('model')).toBe(false);
+  });
+
+  it('names the model a person chose when the person sign-in has run out', async () => {
+    vi.useFakeTimers();
+    fetchSpy.mockResolvedValueOnce(mockResponse(200, tokenResponse)).mockResolvedValueOnce(granted());
+    await client.login('testuser', 'pass');
+    vi.setSystemTime(Date.now() + 26 * 60 * 1000);
+
+    await client.ensureToken();
+
+    const fields = new URLSearchParams(String(fetchSpy.mock.calls[1][1]?.body));
+    expect(fields.get('model')).toBe('model-1');
+  });
+
+  it('uses the access token the answer carries', async () => {
+    fetchSpy.mockResolvedValueOnce(granted());
+
+    expect(await client.ensureToken()).toBe('key-token');
+  });
+
+  it('holds the token until a minute before the lifetime the answer states', async () => {
+    vi.useFakeTimers();
+    fetchSpy
+      .mockResolvedValueOnce(granted({ access_token: 'first', token_type: 'Bearer', expires_in: 600 }))
+      .mockResolvedValueOnce(granted({ access_token: 'second', token_type: 'Bearer', expires_in: 600 }));
+    const start = Date.now();
+    await client.ensureToken();
+
+    vi.setSystemTime(start + 538 * 1000);
+    expect(await client.ensureToken()).toBe('first');
+    vi.setSystemTime(start + 541 * 1000);
+    expect(await client.ensureToken()).toBe('second');
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not hold a token whose answer states no lifetime', async () => {
+    fetchSpy
+      .mockResolvedValueOnce(granted({ access_token: 'first', token_type: 'Bearer' }))
+      .mockResolvedValueOnce(granted({ access_token: 'second', token_type: 'Bearer' }));
+
+    expect(await client.ensureToken()).toBe('first');
+    expect(await client.ensureToken()).toBe('second');
+  });
+
+  it('treats an answer with no access token as a refusal', async () => {
+    const authenticationRequired = vi.fn();
+    client.setAuthenticationRequiredCallback(authenticationRequired);
+    fetchSpy.mockResolvedValueOnce(granted({ token_type: 'Bearer', expires_in: 300 }));
+
+    await expect(client.ensureToken()).rejects.toThrow(RefusedError);
+    expect(authenticationRequired).toHaveBeenCalledTimes(1);
   });
 });

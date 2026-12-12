@@ -17,43 +17,33 @@ namespace vos.Taproot
 
         public async Task ExecuteAsync()
         {
-            try
+            var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var subcommand = tok.Length > 0 ? tok[0] : "";
+
+            switch (_cmd)
             {
-                var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                var subcommand = tok.Length > 0 ? tok[0] : "";
+                case "pwd":
+                    _writer.WriteLine($"Current directory: {Directory.GetCurrentDirectory()}");
+                    break;
 
-                switch (_cmd)
-                {
-                    case "pwd":
-                        _writer.WriteLine($"Current directory: {Directory.GetCurrentDirectory()}");
-                        break;
+                case "cd":
+                    ChangeDirectory(subcommand);
+                    break;
 
-                    case "cd":
-                        ChangeDirectory(subcommand);
-                        break;
+                case "serialize":
+                    await SerializeModelAsync(subcommand);
+                    break;
 
-                    case "serialize":
-                        await SerializeModelAsync(subcommand);
-                        break;
-
-                    case "deserialize":
-                        await DeserializeModelAsync(subcommand);
-                        break;
-                }
-            }
-            catch (Exception ex)
-            {
-                _writer.WriteLine("Error: " + OperatorMessage.For(ex));
+                case "deserialize":
+                    await DeserializeModelAsync(subcommand);
+                    break;
             }
         }
 
         private void ChangeDirectory(string path)
         {
             if (string.IsNullOrEmpty(path))
-            {
-                _writer.WriteLine("Usage: cd <path>");
-                return;
-            }
+                throw new CommandRefusedException("Usage: cd <path>");
 
             Directory.SetCurrentDirectory(path);
             _writer.WriteLine($"Changed directory to: {Directory.GetCurrentDirectory()}");
@@ -62,10 +52,7 @@ namespace vos.Taproot
         private async Task DeserializeModelAsync(string filePath)
         {
             if (string.IsNullOrEmpty(filePath))
-            {
-                _writer.WriteLine("Usage: deserialize <filePath>");
-                return;
-            }
+                throw new CommandRefusedException("Usage: deserialize <filePath>");
 
             if (!Path.HasExtension(filePath))
             {
@@ -73,10 +60,7 @@ namespace vos.Taproot
             }
 
             if (!File.Exists(filePath))
-            {
-                _writer.WriteLine($"Error: File not found: {filePath}");
-                return;
-            }
+                throw new CommandRefusedException($"File not found: {filePath}");
 
             var modelJson = await File.ReadAllTextAsync(filePath);
             await _mycelium.SetModelAsync(modelJson);

@@ -17,6 +17,10 @@ public static class LandIntakeRoles
     public static readonly Role SharedDocument = new("sharedDocument", new("a3605555-fa7a-50c0-9422-3085734c5c22"));
     public static readonly Role Shares = new("shares", new("bdd517c7-e2d1-5b2f-a8ef-dad58e1fc8c7"));
     public static readonly Role BoundarySource = new("boundarySource", new("ec334dde-46d5-5696-9f80-5963dcea3dc7"));
+    public static readonly Role BoundaryDrawnByHand = new("boundaryDrawnByHand", new("7fa9991f-e235-573f-a196-0d3046222cd9"));
+    public static readonly Role BoundaryImportedFromFile = new("boundaryImportedFromFile", new("26221822-cf64-5fe9-8f25-c516c47899ee"));
+    public static readonly Role BoundaryFetchedFromRegister = new("boundaryFetchedFromRegister", new("b2ddf387-62c0-5ff0-ae93-989b50877937"));
+    public static readonly Role BoundaryGeneratedFromStatedArea = new("boundaryGeneratedFromStatedArea", new("695a4985-1d51-5554-9777-71d8eec62a1a"));
     public static readonly Role ObtainedBy = new("obtainedBy", new("fffc87a4-7fef-5a2c-b56e-dee55bab3ea3"));
     public static readonly Role HazardType = new("hazardType", new("84c01d40-c4d9-56ec-b31a-b168be53e2f9"));
     public static readonly Role Assesses = new("assesses", new("d6515c5a-ce3e-5484-a1b4-ab19d5fb9876"));
@@ -25,7 +29,9 @@ public static class LandIntakeRoles
     public static readonly Role SubmissionDisposition = new("submissionDisposition", new("f4c54fc1-2c17-54bc-b8e8-c467e8fa321a"));
     public static readonly Role ResolvedAs = new("resolvedAs", new("92e4581a-4936-58b1-a783-36a051aa0a43"));
     public static readonly Role Theme = new("theme", new("d81072a6-1f26-5d4c-a8ce-59957f25ca29"));
-    public static readonly Role SubmitterFindingsDashboard = new("submitterFindingsDashboard", new("3a2e1317-ea1d-5f38-be9d-6c2faf0a30a7"));
+    public static readonly Role SubmitterProDataPage = new("submitterProDataPage", new("f7976253-aff8-5f8e-b5cf-dd822312c2ee"));
+    public static readonly Role SubmitterLiteDataPage = new("submitterLiteDataPage", new("5bf9dc23-f819-5480-9cc4-b57cec64540c"));
+    public static readonly Role SubmitterLocationPage = new("submitterLocationPage", new("953d7334-e109-5e42-ac34-6b6addfbe680"));
     public static readonly Role RootPlace = new("rootPlace", new("18d228a8-2bed-5b05-8026-2526cf939dfd"));
     public static readonly Role PlaceNesting = new("placeNesting", new("c3c9edde-b271-5a52-8f23-cc6bae9ea1d1"));
     public static readonly Role PlaceArchetype = new("placeArchetype", new("8360ea47-ae00-5727-bc79-27a518276327"));
@@ -36,6 +42,7 @@ public static class LandIntakeRoles
     public static readonly Role ParcelLookup = new("parcelLookup", new("b4094d7a-944f-52ca-8ec5-856526b76195"));
     public static readonly Role PlaceSearch = new("placeSearch", new("cdb5e35c-ba1d-5e9f-be4e-330b3b234223"));
     public static readonly Role SourceCoverage = new("sourceCoverage", new("2b8de5b8-d8ff-503d-86d8-38b53c00d438"));
+    public static readonly Role AwaitingDiscovery = new("awaitingDiscovery", new("27ac891f-4f5e-5c34-8aee-f64dc4c1e120"));
     public static readonly Role DiscoveredVocabulary = new("discoveredVocabulary", new("7f80ce0e-0cc2-58c4-a1ad-92df27b2cbbd"));
     public static readonly Role StudiedSite = new("studiedSite", new("84e004bc-835c-5888-81ab-2a8c70c1a086"));
     public static readonly Role ServiceOrder = new("serviceOrder", new("f5c493f4-5c42-5d83-9948-9850d3e41869"));
@@ -55,20 +62,58 @@ public static class LandIntakeRoles
     public static readonly Role SiteLayerFeature = new("siteLayerFeature", new("da99b07b-fa78-581c-bb5f-7560773cbee4"));
     public static readonly Role OfLayerKind = new("ofLayerKind", new("f60956a5-cde5-5f08-8176-6e98f7d69d2b"));
     public static readonly Role SourcedFrom = new("sourcedFrom", new("7b89b20c-9f9c-5d60-9481-56c524dd1370"));
+    public static readonly Role AppliesTo = new("appliesTo", new("793e1740-4d2f-5224-8fdb-e966530860bb"));
+    public static readonly Role Covers = new("covers", new("c899aca2-c5e3-5668-9122-62719a431d96"));
+    public static readonly Role ResolvedBy = new("resolvedBy", new("ef723e95-87a4-576e-9ef2-bd060f75e249"));
+    public static readonly Role ResolvesOnto = new("resolvesOnto", new("3ad9e09e-0a78-5e86-9a24-40ff47fccf3f"));
     public static readonly Role ShownUnder = new("shownUnder", new("70b382c6-edfa-5295-9b43-de0471b147a4"));
     public static readonly Role HistorySource = new("historySource", new("db993771-bdc0-513f-a5c2-dab3e999471d"));
     public static readonly Role SoilDepth = new("soilDepth", new("7adcafde-a041-5e55-bb29-c3a03bd35493"));
     public static readonly Role SoilHorizon = new("soilHorizon", new("67af9641-6c6e-56ac-b58b-20039cf040e1"));
+    public static readonly Role LandCoverClass = new("landCoverClass", new("e849536c-e5de-52e1-a7c9-b0a59ee7f591"));
+    public static readonly Role LandCoverShare = new("landCoverShare", new("865a1a58-ea9e-5699-8a76-73b48e705042"));
+    public static readonly Role LandCoverRaster = new("landCoverRaster", new("e04416cd-ece6-5a3b-895f-5a550f4a1065"));
+    public static readonly Role SlopeClass = new("slopeClass", new("5d4a58bc-6177-5b10-8619-f78851d54173"));
+    public static readonly Role SlopeClassShare = new("slopeClassShare", new("35b8a44c-d5ff-5dc3-bc31-d53e596854a8"));
+    public static readonly Role AspectDirection = new("aspectDirection", new("ee170eb3-5323-5601-88be-9c764477c447"));
+    public static readonly Role AspectShare = new("aspectShare", new("eaff61c7-9ed9-5c26-9040-42c88f5d8f99"));
+    public static readonly Role MeasuresAreaWith = new("measuresAreaWith", new("0ba45c9f-fdb9-53f1-9576-76fb041629e8"));
+    public static readonly Role AreaMeasuredWith = new("areaMeasuredWith", new("b1cbb4b6-a7b6-50e7-b974-bbde68dd2d14"));
+    public static readonly Role MeanSphereAreaMethod = new("meanSphereAreaMethod", new("5ec67ad4-faf3-54c5-bdd5-ccf6502b139b"));
+    public static readonly Role Wgs84EllipsoidAreaMethod = new("wgs84EllipsoidAreaMethod", new("54961752-debb-572e-94b9-748a56921ba5"));
+    public static readonly Role VerifiedRequestBudget = new("verifiedRequestBudget", new("f333535d-e10e-5ed6-b21f-9b9e1002f18f"));
+    public static readonly Role UnverifiedRequestBudget = new("unverifiedRequestBudget", new("7d88b06c-605d-5d3f-8f4c-46c2801ecc1a"));
+    public static readonly Role RunoffClass = new("runoffClass", new("152196ea-969e-589f-bbce-8e2a0d358c4f"));
+    public static readonly Role RunoffClassAlternative = new("runoffClassAlternative", new("7e1b9c86-eeff-5955-b619-e0939d6f0fcd"));
+    public static readonly Role AlternativeOf = new("alternativeOf", new("991a1daf-7239-5d6f-9e1a-b1254a6b4c65"));
+    public static readonly Role DesignStorm = new("designStorm", new("b02b4a00-ff83-5434-8297-bce625291799"));
+    public static readonly Role RainfallTable = new("rainfallTable", new("427b2470-d7f5-5f5c-a920-4b2041dfd452"));
+    public static readonly Role RainfallIntensity = new("rainfallIntensity", new("90d71d24-ee08-52f3-b6c3-9c8f8db09400"));
+    public static readonly Role ForStorm = new("forStorm", new("1d927020-c97b-52bf-ae13-762800989a4e"));
+    public static readonly Role AppliesIn = new("appliesIn", new("ced2c68d-48f9-521d-a70b-bed43aa64e66"));
+
+    public static readonly IReadOnlyList<Role> BoundarySourceRoles =
+        [BoundaryDrawnByHand, BoundaryImportedFromFile, BoundaryFetchedFromRegister, BoundaryGeneratedFromStatedArea];
 
     public static readonly IReadOnlyList<Role> All =
     [
         SiteStudy, Site, AllocationCategory, CategorizedAs, WaterDemandComponent, PropertyName, ProposedSite,
-        PersonalDetail, SharedDocument, Shares, BoundarySource, ObtainedBy, HazardType, Assesses, HazardLevel,
-        ReportedLevel, SubmissionDisposition, ResolvedAs, Theme, SubmitterFindingsDashboard, RootPlace, PlaceNesting,
+        PersonalDetail, SharedDocument, Shares, BoundarySource, .. BoundarySourceRoles, ObtainedBy, HazardType, Assesses, HazardLevel,
+        ReportedLevel, SubmissionDisposition, ResolvedAs, Theme, SubmitterProDataPage, SubmitterLiteDataPage,
+        SubmitterLocationPage, RootPlace,
+        PlaceNesting,
         PlaceArchetype, ProvidedVariable, AreaNameLookup, LocalAreaNameLookup, HazardDivisionLookup, ParcelLookup,
-        PlaceSearch, SourceCoverage, DiscoveredVocabulary, StudiedSite, ServiceOrder, Parcel,
+        PlaceSearch, SourceCoverage, AwaitingDiscovery, DiscoveredVocabulary, StudiedSite, ServiceOrder, Parcel,
         Project, ProgrammeAllocation, HazardAssessment, SubmittedSource, Submission, Observed, BasemapSource,
         Predicate, FallsBackTo, PlotsInViewLookup, BorderElevation, SiteLayerKind, SiteLayerFeature, OfLayerKind,
-        SourcedFrom, ShownUnder, HistorySource, SoilDepth, SoilHorizon,
+        SourcedFrom, AppliesTo, Covers, ResolvedBy, ResolvesOnto, ShownUnder, HistorySource, SoilDepth, SoilHorizon, LandCoverClass, LandCoverShare, LandCoverRaster,
+        SlopeClass, SlopeClassShare, AspectDirection, AspectShare,
+        MeasuresAreaWith, AreaMeasuredWith, MeanSphereAreaMethod, Wgs84EllipsoidAreaMethod,
+        VerifiedRequestBudget, UnverifiedRequestBudget,
+        RunoffClass, RunoffClassAlternative, AlternativeOf, DesignStorm, RainfallTable, RainfallIntensity, ForStorm, AppliesIn,
     ];
+
+    // A request naming any other role is refused before the model is read, so a stranger's browser reaches only
+    // these pages and never whatever else a project binds.
+    public static readonly IReadOnlyList<Role> SubmitterPages = [SubmitterProDataPage, SubmitterLiteDataPage, SubmitterLocationPage];
 }

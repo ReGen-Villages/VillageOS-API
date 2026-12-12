@@ -45,6 +45,7 @@ builder.Services.AddSingleton(sp =>
         "Echo",
         myceliumUrl,
         launchToken, apiKey: apiKey));
+builder.Services.AddMyceliumRegistration("Echo", launchSettings);
 
 builder.Services.AddSingleton(sp =>
     new EchoNode(
@@ -52,6 +53,8 @@ builder.Services.AddSingleton(sp =>
         sp.GetRequiredService<ILogger<EchoNode>>(),
         myceliumUrl,
         launchToken, apiKey: apiKey));
+
+var passedOnRequestLimit = new PassedOnRequestLimit(launchSettings.PassedOnRequestLimit, TimeProvider.System);
 
 var app = builder.Build();
 
@@ -62,21 +65,6 @@ if (authEnabled)
     app.UseMyceliumModelToken();
 }
 
-app.Lifetime.ApplicationStarted.Register(() => _ = Task.Run(async () =>
-{
-    try
-    {
-        var myceliumClient = app.Services.GetRequiredService<EndpointServiceMyceliumClient>();
-        var registered = await myceliumClient.RegisterAsync(servicePort);
-        Log.Information("Echo endpoint service {Status} with mycelium",
-            registered ? "registered" : "failed to register");
-    }
-    catch (Exception ex)
-    {
-        Log.Error(ex, "Error during Echo startup registration");
-    }
-}));
-
 app.Lifetime.ApplicationStopping.Register(() =>
     Log.Information("Shutting down Echo endpoint service — processed {Count} request(s)", requestCount));
 
@@ -84,6 +72,7 @@ var handleEndpoint = app.MapPost("/handle", async (HttpContext ctx, EchoNode nod
 {
     var count = Interlocked.Increment(ref requestCount);
 
+    using var deadline = passedOnRequestLimit.StartDeadline(ctx.RequestAborted);
     using var reader = new StreamReader(ctx.Request.Body);
     var rawJson = await reader.ReadToEndAsync();
     var request = HandleRequestRouter.Classify(rawJson);
@@ -96,7 +85,7 @@ var handleEndpoint = app.MapPost("/handle", async (HttpContext ctx, EchoNode nod
     if (request.Kind == HandleRequestKind.NodeEnvelope)
     {
         Log.Information("Echo node invocation #{Count}", count);
-        return Results.Ok(await node.HandleNodeAsync(request.Json, ctx.RequestAborted));
+        return Results.Ok(await node.HandleNodeAsync(request.Json, deadline, ctx.RequestAborted));
     }
 
     Log.Information("Echo request #{Count} received", count);

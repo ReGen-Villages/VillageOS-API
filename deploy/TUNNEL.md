@@ -46,8 +46,8 @@ to `<id>.cfargotunnel.com`, proxied (orange cloud).
 Nothing to do in the account: the machine serves the pages at `submit.example.org` through the tunnel,
 and wrote that hostname's record in step 1.
 
-Only if the machine side has chosen not to serve them, it hands you a folder of files (the form,
-findings and explore pages) to host instead:
+Only if the machine side has chosen not to serve them, it hands you a folder of files (the public
+pages) to host instead:
 
 1. **Workers & Pages → Create → Pages → Upload assets**; name the project; upload the folder.
 2. **Custom domains → Set up a custom domain →** `submit.example.org`. Cloudflare creates the
@@ -70,6 +70,20 @@ server. Adding a person later is adding one email to this list.
 
 **Not on `intake.` or `submit.`** — the form is for people without an account, and it posts to the
 intake service; a gate on either breaks every submission.
+
+**Leave the chat application paths outside the gate** where the main host also serves Hypha, the
+server assistants in chat applications connect to. A chat application calls these addresses itself,
+not through a person's browser, so it cannot pass the gate's email code. Add one more self-hosted
+application on `app.example.org` for each path below, each with one policy: action **Bypass**,
+include **Everyone**.
+
+- `/mcp`
+- `/.well-known/oauth-protected-resource/mcp`
+- `/.well-known/oauth-authorization-server`
+- `/oauth/token`
+
+The sign-in and **An application asks to connect** pages open in the person's browser, so the gate
+may stay in front of them.
 
 ## What not to touch
 

@@ -30,6 +30,7 @@ COMMITTED_SEED_WITH_AN_UNREADABLE_PAGE = SEED_FOLDER / f"{SEED_NAME}WithAnUnread
 ECHO_SUBDOMAIN = "echo"
 ECHO_PORT = 5790
 TARGET_DAYS_OF_SUPPLY = 14
+MOST_WALK_STEPS = 3
 
 LANGUAGES_WORDED = ("en", "de", "ar")
 
@@ -275,6 +276,14 @@ def declare_service_calls(model, ranges):
     and at a subdomain a page's form and action list post to."""
     kit = model.kit
     service_kind = kit.archetype("Service")
+    kit.things[service_kind]["Properties"] = {
+        "ExecutablePath": typed("", "vos.String"),
+        # Empty, because where a service is built depends on the machine, so whoever runs the seed with a live service writes it in.
+        "ExecutablePathTemplate": typed("", "vos.String"),
+        "ServicePort": typed(0, "vos.LongInteger"),
+        "ServiceArgs": typed("", "vos.String"),
+        "AutoStart": typed(False, "vos.Boolean"),
+    }
     connection_kind = kit.archetype("Connection", "PlatformServiceConnection")
     model.configured += [service_kind, connection_kind]
     triggered_by = model.predicate("triggeredBy")
@@ -299,10 +308,15 @@ def declare_service_calls(model, ranges):
                         {"ServiceAssembly": typed("vos.Service.CSharp.Echo", "vos.String")}, archetype=True)
     model.relate(prototype, model.is_, service_kind)
     model.relate(prototype, completes_when, when_the_service_answers)
-    service = kit.thing(identifier("service", "Echo service"), "Echo service", {
-        "ServicePort": typed(ECHO_PORT, "vos.LongInteger"),
-        "AutoStart": typed(False, "vos.Boolean"),
-    })
+    service = kit.thing(identifier("service", "Echo service"), "Echo service")
+    # A value stated over a name declared two kinds up is read only where it is nested under each kind on the way.
+    kit.things[service]["InheritedOverrides"] = {prototype: {
+        "SourceId": prototype, "SourceName": "Echo prototype", "Properties": {},
+        "Inherited": {service_kind: {
+            "SourceId": service_kind, "SourceName": "Service", "Inherited": None,
+            "Properties": {"ServicePort": typed(ECHO_PORT, "vos.LongInteger"), "AutoStart": typed(False, "vos.Boolean")},
+        }},
+    }}
     model.relate(service, model.is_, prototype)
 
     surveys = kit.thing(identifier("connection", "surveysCatchment"), "surveysCatchment",
@@ -395,7 +409,7 @@ def catchments_page():
                 catchment_figure("Silt depth", "siltDepthMetres", "m"),
             ]},
             {"title": "Catchments", "layout": "single", "widgets": [
-                {"type": "table", "title": "Every catchment", "rowDetail": True,
+                {"type": "table", "title": "Every catchment", "rowDetail": True, "visibleRows": 8,
                  "columns": [{"key": "name", "label": "Catchment"},
                              {"key": "site", "label": "Site"},
                              {"key": "areaHectares", "label": "Area", "numeric": True, "format": "decimal1"},
@@ -407,7 +421,7 @@ def catchments_page():
                               {"key": "condition",
                                "value": {"kind": "stateOf",
                                          "states": ["WaterShortOfTarget", "WaterResilient", "WaterNotAssessed"]}}]}},
-                {"type": "table", "title": "Awaiting a survey",
+                {"type": "table", "title": "Awaiting a survey", "visibleRows": 8,
                  "columns": [{"key": "name", "label": "Catchment"},
                              {"key": "areaHectares", "label": "Area", "numeric": True, "format": "decimal1"}],
                  "rows": {"kind": "stateList", "state": "CatchmentAwaitingSurvey", "archetype": "Catchment",
@@ -490,6 +504,13 @@ def declare_pages(model, with_an_unreadable_page):
     }))
 
 
+def declare_assistant_settings(model):
+    model.kind("AssistantPerformanceSettings", {"mostWalkSteps": declared("vos.Integer", "FactOnly")})
+    settings = model.member("AssistantPerformanceSettings", "Assistant performance settings",
+                            stated={"mostWalkSteps": typed(MOST_WALK_STEPS, "vos.Integer")})
+    model.kit.bind("assistantSettings", settings)
+
+
 def build(with_an_unreadable_page=False):
     model = Model()
     declare_kinds(model)
@@ -498,6 +519,7 @@ def build(with_an_unreadable_page=False):
     ranges = declare_range_things(model)
     declare_service_calls(model, ranges)
     declare_pages(model, with_an_unreadable_page)
+    declare_assistant_settings(model)
     model.place_under_roots()
     return model.kit
 

@@ -89,7 +89,28 @@ public abstract class MyceliumClientBase
         return client;
     }
 
-    public async Task<bool> RegisterAsync(int port, string serviceName, string startCommand, string? logFilePrefix = null, string? logDirectory = null)
+    // Pauses on real time, never the model's clock, which a simulation runs faster.
+    public async Task<bool> RegisterUntilSettledAsync(int port, string serviceName, string startCommand, string? logFilePrefix,
+        string? logDirectory, TimeProvider time, CancellationToken cancellationToken)
+    {
+        for (var asks = 1; ; asks++)
+        {
+            var answer = await RegisterAsync(port, serviceName, startCommand, logFilePrefix, logDirectory);
+            if (answer.Outcome != RegistrationOutcome.AskAgain)
+            {
+                if (asks > 1 && answer.Outcome == RegistrationOutcome.Accepted)
+                    Logger.LogInformation("Mycelium took the registration at ask {Asks}", asks);
+                return answer.Outcome == RegistrationOutcome.Accepted;
+            }
+
+            if (asks == 1)
+                Logger.LogWarning("Mycelium has not taken the registration ({Why}); it is asked again, each pause longer, until it does",
+                    answer.Why);
+            await Task.Delay(AskingAgain.PauseAfter(asks, answer.RetryAfter), time, cancellationToken);
+        }
+    }
+
+    public async Task<RegistrationAnswer> RegisterAsync(int port, string serviceName, string startCommand, string? logFilePrefix = null, string? logDirectory = null)
     {
         var registration = new Dictionary<string, object>
         {
@@ -111,34 +132,49 @@ public abstract class MyceliumClientBase
         if (!HoldsACredential)
         {
             Logger.LogWarning("{Reason}, so this service has not registered with mycelium", NoCredential);
-            return false;
+            return RegistrationAnswer.Refused;
         }
 
         try
         {
             var client = await CreateAuthenticatedClientAsync();
-            var response = await client.PostAsync(
+            using var response = await client.PostAsync(
                 $"{MyceliumUrl}/api/mycelium/register",
                 new StringContent(json, Encoding.UTF8, "application/json"));
 
-            if (response.IsSuccessStatusCode)
-            {
+            var answer = RegistrationAnswer.To(response);
+            if (answer.Outcome == RegistrationOutcome.Accepted)
                 Logger.LogInformation("Registered with mycelium as {HandlerId}", HandlerId);
-                return true;
-            }
-
-            Logger.LogError("Registration failed: {StatusCode}", response.StatusCode);
-            return false;
+            else if (answer.Outcome == RegistrationOutcome.Refused)
+                Logger.LogError("Mycelium refused the registration and would refuse it again: {StatusCode}", response.StatusCode);
+            return answer;
         }
         catch (InvalidOperationException)
         {
-            Logger.LogError("Cannot register: failed to get token");
-            return false;
+            return RegistrationAnswer.AskAgainBecause("no token could be had");
         }
-        catch (Exception ex)
+        catch (Exception exception)
         {
-            Logger.LogError(ex, "Error registering with mycelium");
-            return false;
+            return RegistrationAnswer.AskAgainBecause(exception.Message);
+        }
+    }
+
+    public async Task<RegistrationStanding> RegistrationStandingAsync()
+    {
+        try
+        {
+            var client = await CreateAuthenticatedClientAsync();
+            using var response = await client.GetAsync($"{MyceliumUrl}/api/mycelium/services/{HandlerId}");
+            return response.StatusCode switch
+            {
+                HttpStatusCode.OK => RegistrationStanding.Held,
+                HttpStatusCode.NotFound => RegistrationStanding.Gone,
+                _ => RegistrationStanding.Unknown,
+            };
+        }
+        catch (Exception)
+        {
+            return RegistrationStanding.Unknown;
         }
     }
 
@@ -188,6 +224,74 @@ public abstract class MyceliumClientBase
 
     protected Task<PlatformAnswer> AskToApplyFragmentAsync(HttpContent fragment, TimeSpan? timeout, CancellationToken cancellationToken) =>
         AskAsync(HttpMethod.Post, "/api/model/fragment", fragment, timeout, cancellationToken);
+
+    // On a loaded build agent one relationship write took fifteen seconds, and a shorter wait reported a failure while
+    // the write went on to land.
+    public static readonly TimeSpan BrokerPatience = TimeSpan.FromSeconds(30);
+
+    // The broker refuses a request above its body limit, and one slice of every climate property comes close to it, so a
+    // slice goes in several requests.
+    public const int ReadingsPerDeposit = 50_000;
+
+    // The broker validates a request whole before storing any of it and drops a reading it already holds with the same
+    // value, so a deposit that stopped at a refused request can be sent again from the start.
+    public async Task<BrokerAnswer> DepositReadingsAsync(
+        Guid subjectId, IReadOnlyList<ObservationSample> readings, CancellationToken cancellationToken = default)
+    {
+        var untimed = readings.Where(reading => reading.ObservedAt is null).Select(reading => reading.Property).Distinct().ToList();
+        if (untimed.Count > 0)
+            return new BrokerAnswer(false, $"The bulk route takes only readings with their time, and {string.Join(", ", untimed)} carries none.");
+
+        foreach (var request in DepositRequests.Of(readings, ReadingsPerDeposit))
+        {
+            var json = JsonSerializer.Serialize(request.Select(reading => new
+            {
+                objectId = subjectId,
+                property = reading.Property,
+                value = ResolveObservationValue(reading.Value),
+                observedAt = reading.ObservedAt,
+            }));
+            ValidateOutbound(json, SedimentDepositRequestSchemaId);
+
+            var answer = await PostAsync("/api/sediment", new StringContent(json, Encoding.UTF8, "application/json"), cancellationToken);
+            if (!answer.Accepted) return answer;
+        }
+        return BrokerAnswer.Done;
+    }
+
+    public Task<BrokerAnswer> ReportHistoryChangedAsync(Guid thingId, CancellationToken cancellationToken = default) =>
+        PostAsync($"/api/things/{thingId}/history/changed", content: null, cancellationToken);
+
+    // A reshaped reading carries whatever the source's JSON held. Unwrap the element to the scalar
+    // the observation route stores; a shape it has no scalar for keeps its own JSON text.
+    protected static object? ResolveObservationValue(object? value) =>
+        value is not JsonElement element ? value
+        : JsonScalar.TryRead(element, out var scalar) ? scalar
+        : element.GetRawText();
+
+    private async Task<BrokerAnswer> PostAsync(string path, HttpContent? content, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var client = await CreateAuthenticatedClientAsync(BrokerPatience);
+            using var response = await client.PostAsync($"{MyceliumUrl}{path}", content, cancellationToken);
+            if (response.IsSuccessStatusCode) return BrokerAnswer.Done;
+
+            var answerBody = await response.Content.ReadAsStringAsync(cancellationToken);
+            var refusal = $"{(int)response.StatusCode}: {PlatformAnswer.ErrorWordsIn(answerBody) ?? answerBody}";
+            Logger.LogWarning("The broker refused {Path}: {Refusal}", path, refusal);
+            return new BrokerAnswer(false, refusal, CanBeTriedAgain: RegistrationAnswer.MaySucceedLater(response.StatusCode), response.Headers.RetryAfter?.Delta);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning(exception, "The broker could not be reached for {Path}", path);
+            return new BrokerAnswer(false, $"The broker could not be reached: {exception.Message}", CanBeTriedAgain: true);
+        }
+    }
 
     private async Task<PlatformAnswer> AskAsync(
         HttpMethod method, string path, HttpContent? content, TimeSpan? timeout, CancellationToken cancellationToken)

@@ -1,10 +1,13 @@
 import { useId } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { AskedValue } from '../types/dashboard';
 import type { Row } from '../api/dashboardApi';
-import type { Entered } from './writeRequest';
+import { choiceLabelOf, type Entered } from './writeRequest';
 import { FIELD_BORDER_CLASS, FIELD_SURFACE_CLASS, MUTED_CLASS, TEXT_CLASS } from './roleClasses';
 
 const INPUT_TYPES = { text: 'text', number: 'number', datetime: 'datetime-local', secret: 'password' } as const;
+
+const LINES_ROWS = 3;
 
 const FIELD_CLASS = `w-full rounded border ${FIELD_BORDER_CLASS} ${FIELD_SURFACE_CLASS} px-2 py-1 text-sm ${TEXT_CLASS}`;
 
@@ -12,17 +15,17 @@ const FIELD_CLASS = `w-full rounded border ${FIELD_BORDER_CLASS} ${FIELD_SURFACE
  *  the first one, and short enough that the field beside it stays on the same card. */
 const MULTICHOICE_ROWS = 6;
 
-/** What a row reads as in a list somebody chooses from: its name, and beside it the values the
+/** What a row reads as in a list somebody chooses from: its wording, and beside it the values the
  *  field says it shows. The field decides, so a roster shows what somebody is choosing on rather
  *  than everything its rows happen to carry. */
-function nameAndDetail(row: Row, shows: string[]): string {
-  const name = String(row.name ?? '');
+function labelAndDetail(row: Row, shows: string[], language: string): string {
+  const label = choiceLabelOf(row, language);
   const detail = shows.map((key) => String(row[key] ?? '')).filter((value) => value !== '');
-  return detail.length === 0 ? name : `${name} · ${detail.join(' · ')}`;
+  return detail.length === 0 ? label : `${label} · ${detail.join(' · ')}`;
 }
 
 /** The values a widget asks a person for, each drawn as the input its kind names. A choice offers
- *  the Things its binding listed by name, with nothing chosen until somebody chooses — a field that
+ *  the Things its binding listed by wording, with nothing chosen until somebody chooses — a field that
  *  defaulted to the first name would record against it by accident. A field taking several names
  *  at once is the same list, left open so several can be chosen without holding a key down. */
 export function AskedFields({
@@ -42,6 +45,7 @@ export function AskedFields({
   inline?: boolean;
 }) {
   const prefix = useId();
+  const { i18n } = useTranslation();
   return (
     <>
       {fields.map((field, i) => {
@@ -68,7 +72,7 @@ export function AskedFields({
               >
                 {rows.map((row) => (
                   <option key={String(row.id)} value={String(row.name ?? '')}>
-                    {nameAndDetail(row, field.shows ?? [])}
+                    {labelAndDetail(row, field.shows ?? [], i18n.language)}
                   </option>
                 ))}
               </select>
@@ -83,10 +87,19 @@ export function AskedFields({
                 <option value="">—</option>
                 {rows.map((row) => (
                   <option key={String(row.id)} value={String(row.name ?? '')}>
-                    {String(row.name ?? '')}
+                    {choiceLabelOf(row, i18n.language)}
                   </option>
                 ))}
               </select>
+            ) : field.kind === 'lines' ? (
+              <textarea
+                id={id}
+                rows={LINES_ROWS}
+                value={typed}
+                disabled={disabled}
+                onChange={(event) => set(event.target.value)}
+                className={FIELD_CLASS}
+              />
             ) : (
               <input
                 id={id}

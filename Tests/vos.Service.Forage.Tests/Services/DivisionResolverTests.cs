@@ -1,7 +1,9 @@
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 using vos.Service.Forage.Helpers;
 using vos.Service.Forage.Services;
+using vos.Service.Shared.DagNode;
 using Xunit;
 
 namespace vos.Service.Forage.Tests.Services;
@@ -15,9 +17,9 @@ public class DivisionResolverTests
 {
     private const string CodeProperty = "hazardPortalDivision";
     private const string NameProperty = "hazardPortalDivisionName";
-    private const string AreaNameEndpoint = "area-name-at-position";
-    private const string LocalAreaNameEndpoint = "local-area-name-at-position";
-    private const string SearchEndpoint = "hazard-division-search";
+    private const string AreaNameEndpoint = "AreaNameAtPosition";
+    private const string LocalAreaNameEndpoint = "LocalAreaNameAtPosition";
+    private const string SearchEndpoint = "HazardDivisionSearch";
     private const string AreaNameParameter = "areaName";
 
     private static readonly DivisionLookup Lookup = new(
@@ -87,7 +89,7 @@ public class DivisionResolverTests
         DivisionLookup? lookup, params (string Name, string Value)[] address) =>
         new(
             [
-                new CoveringSource(Guid.NewGuid(), "ThinkHazard", "hazard-grading",
+                new CoveringSource(Guid.NewGuid(), "ThinkHazard", "HazardGrading",
                 [
                     new SourceCall(Guid.NewGuid(), "River flood",
                         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -130,6 +132,8 @@ public class DivisionResolverTests
         CoverageOf(LookupWithCodedPlaces, ("latitude", "39.5012"), ("longitude", "-8.4137"))
             with { CodedPlaces = new CodedPlaces(NestingPredicateId, places) };
 
+    private static readonly PassedOnRequestDeadline NoLimit = PassedOnRequestDeadline.None(CancellationToken.None);
+
     private static DivisionResolver ResolverOver(ScriptedReader reader, RecordingWriter writer) =>
         new(reader, writer, NullLogger<DivisionResolver>.Instance);
 
@@ -142,7 +146,9 @@ public class DivisionResolverTests
         private readonly string? _position;
 
         public readonly List<(string Endpoint, string? AreaName)> Asked = new();
+        public readonly List<TimeSpan?> AskedToAnswerWithin = new();
         public string? LocalPosition { get; init; }
+        public Action? OnEachAnswer { get; init; }
 
         public ScriptedReader(string? position, params string?[] searchAnswers)
         {
@@ -153,9 +159,12 @@ public class DivisionResolverTests
         public Task<string?> ReadAsync(
             string endpointName,
             IReadOnlyDictionary<string, string> addressParameters,
+            TimeSpan? answerWithin,
             CancellationToken cancellationToken)
         {
             Asked.Add((endpointName, addressParameters.GetValueOrDefault(AreaNameParameter)));
+            AskedToAnswerWithin.Add(answerWithin);
+            OnEachAnswer?.Invoke();
             return Task.FromResult(endpointName switch
             {
                 AreaNameEndpoint => _position,
@@ -193,12 +202,31 @@ public class DivisionResolverTests
     }
 
     [Fact]
+    public async Task EachLookupIsGivenOnlyTheTimeTheStepHasLeft()
+    {
+        var clock = new FakeTimeProvider();
+        using var deadline = PassedOnRequestDeadline.Start(TimeSpan.FromSeconds(30), clock, CancellationToken.None);
+        var reader = new ScriptedReader(InPoland, DivisionsNamedMazowieckie)
+        {
+            LocalPosition = InPolandLocally,
+            OnEachAnswer = () => clock.Advance(TimeSpan.FromSeconds(5)),
+        };
+
+        await ResolverOver(reader, new RecordingWriter())
+            .RegionAsync(SiteId, AtKirsztajnowWithLocalNames(), deadline, CancellationToken.None);
+
+        reader.Asked.Take(3).Select(asked => asked.Endpoint).Should().Equal(AreaNameEndpoint, LocalAreaNameEndpoint, SearchEndpoint);
+        reader.AskedToAnswerWithin.Take(3).Should().Equal(
+            TimeSpan.FromSeconds(28), TimeSpan.FromSeconds(23), TimeSpan.FromSeconds(18));
+    }
+
+    [Fact]
     public async Task TheFinestDivisionOfTheSitesCountryIsWrittenOntoIt()
     {
         var writer = new RecordingWriter();
         var resolver = ResolverOver(new ScriptedReader(InPortugal, DivisionsNamedSantarem), writer);
 
-        await resolver.RegionAsync(SiteId, AtWillowBend(), CancellationToken.None);
+        await resolver.RegionAsync(SiteId, AtWillowBend(), NoLimit, CancellationToken.None);
 
         writer.Facts.Should().Contain((SiteId, CodeProperty, "24889"));
         writer.Facts.Should().Contain((SiteId, NameProperty, "Portugal / Santarem / Santarem"));
@@ -212,7 +240,7 @@ public class DivisionResolverTests
         var writer = new RecordingWriter();
         var reader = new ScriptedReader(InPortugalAsTheGeocoderWritesIt, DivisionsNamedSantarem);
 
-        await ResolverOver(reader, writer).RegionAsync(SiteId, AtWillowBend(), CancellationToken.None);
+        await ResolverOver(reader, writer).RegionAsync(SiteId, AtWillowBend(), NoLimit, CancellationToken.None);
 
         reader.Asked.Select(asked => asked.AreaName).Should().Equal(null, "Santarém");
         writer.Facts.Should().Contain((SiteId, CodeProperty, "24889"));
@@ -226,7 +254,7 @@ public class DivisionResolverTests
         var resolver = ResolverOver(
             new ScriptedReader(InPortugal, DivisionsNamedSantarem), new RecordingWriter());
 
-        var region = await resolver.RegionAsync(SiteId, AtWillowBend(), CancellationToken.None);
+        var region = await resolver.RegionAsync(SiteId, AtWillowBend(), NoLimit, CancellationToken.None);
 
         DivisionAddressing(region).Should().Be("24889");
     }
@@ -241,7 +269,7 @@ public class DivisionResolverTests
         var writer = new RecordingWriter();
 
         var addressed = await ResolverOver(reader, writer)
-            .RegionAsync(SiteId, AtKirsztajnowAmong(Poland(), Mazowieckie()), CancellationToken.None);
+            .RegionAsync(SiteId, AtKirsztajnowAmong(Poland(), Mazowieckie()), NoLimit, CancellationToken.None);
 
         writer.Related.Should().Equal((SiteId, NestingPredicateId, MazowieckieId));
         DivisionAddressing(addressed).Should().Be("2376");
@@ -256,7 +284,7 @@ public class DivisionResolverTests
         var writer = new RecordingWriter();
 
         var addressed = await ResolverOver(new ScriptedReader(InPoland), writer)
-            .RegionAsync(SiteId, AtKirsztajnowAmong(Mazowieckie(), Poland("185")), CancellationToken.None);
+            .RegionAsync(SiteId, AtKirsztajnowAmong(Mazowieckie(), Poland("185")), NoLimit, CancellationToken.None);
 
         writer.Related.Should().Equal((SiteId, NestingPredicateId, MazowieckieId));
         DivisionAddressing(addressed).Should().Be("2376");
@@ -270,12 +298,50 @@ public class DivisionResolverTests
         var writer = new RecordingWriter();
 
         var addressed = await ResolverOver(reader, writer)
-            .RegionAsync(SiteId, AtWillowBendAmong(Portugal()), CancellationToken.None);
+            .RegionAsync(SiteId, AtWillowBendAmong(Portugal()), NoLimit, CancellationToken.None);
 
         writer.Related.Should().Equal((SiteId, NestingPredicateId, PortugalId));
         reader.Asked.Select(asked => asked.AreaName).Should().Equal(null, "Santarem");
         DivisionAddressing(addressed).Should().Be("24889");
         writer.Facts.Should().Contain((SiteId, CodeProperty, "24889"));
+    }
+
+    private const string InHongKong = """
+        {"address": {"suburb": "Tsuen Wan District", "region": "New Territories", "city": "Hong Kong",
+                     "ISO3166-2-lvl3": "CN-HK", "country": "China", "country_code": "cn"}}
+        """;
+
+    private static readonly Guid HongKongId = Guid.NewGuid();
+
+    [Fact]
+    public async Task ASiteWhoseReplyNamesNoAreaIsRelatedToItsCodedPlaceAndThePortalIsNotSearched()
+    {
+        var reader = new ScriptedReader(InHongKong, DivisionsNamedSantarem);
+        var writer = new RecordingWriter();
+
+        var addressed = await ResolverOver(reader, writer).RegionAsync(
+            SiteId,
+            AtWillowBendAmong(new CodedPlace(HongKongId, "Hong Kong", "CN-HK", false, ValuesOf(null))),
+            NoLimit, CancellationToken.None);
+
+        writer.Related.Should().Equal((SiteId, NestingPredicateId, HongKongId));
+        reader.Asked.Should().ContainSingle().Which.Endpoint.Should().Be(AreaNameEndpoint);
+        addressed.Should().BeNull();
+        writer.Facts.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ASiteWhoseReplyNamesNoAreaIsGradedAtTheDivisionItsCodedPlaceCarries()
+    {
+        var writer = new RecordingWriter();
+
+        var addressed = await ResolverOver(new ScriptedReader(InHongKong), writer).RegionAsync(
+            SiteId,
+            AtWillowBendAmong(new CodedPlace(HongKongId, "Hong Kong", "CN-HK", false, ValuesOf("1137"))),
+            NoLimit, CancellationToken.None);
+
+        writer.Related.Should().Equal((SiteId, NestingPredicateId, HongKongId));
+        DivisionAddressing(addressed).Should().Be("1137");
     }
 
     [Fact]
@@ -284,7 +350,7 @@ public class DivisionResolverTests
         var writer = new RecordingWriter();
 
         await ResolverOver(new ScriptedReader(InPoland, DivisionsNamedMazowieckie), writer)
-            .RegionAsync(SiteId, AtKirsztajnowAmong(Mazowieckie(division: null, siteIsIn: true)), CancellationToken.None);
+            .RegionAsync(SiteId, AtKirsztajnowAmong(Mazowieckie(division: null, siteIsIn: true)), NoLimit, CancellationToken.None);
 
         writer.Related.Should().BeEmpty();
     }
@@ -296,7 +362,7 @@ public class DivisionResolverTests
         var writer = new RecordingWriter { RefusesRelating = true };
 
         var addressed = await ResolverOver(new ScriptedReader(InPortugalWithItsCode, DivisionsNamedSantarem), writer)
-            .RegionAsync(SiteId, AtWillowBendAmong(Portugal("185")), CancellationToken.None);
+            .RegionAsync(SiteId, AtWillowBendAmong(Portugal("185")), NoLimit, CancellationToken.None);
 
         writer.Related.Should().BeEmpty();
         DivisionAddressing(addressed).Should().Be("24889");
@@ -311,7 +377,7 @@ public class DivisionResolverTests
         var twice = new CodedPlace(Guid.NewGuid(), "Masovia", "PL-14", false, ValuesOf("99"));
 
         var addressed = await ResolverOver(new ScriptedReader(InPoland, DivisionsNamedMazowieckie), writer)
-            .RegionAsync(SiteId, AtKirsztajnowAmong(Mazowieckie(), twice, Poland("185")), CancellationToken.None);
+            .RegionAsync(SiteId, AtKirsztajnowAmong(Mazowieckie(), twice, Poland("185")), NoLimit, CancellationToken.None);
 
         writer.Related.Should().Equal((SiteId, NestingPredicateId, PolandId));
         DivisionAddressing(addressed).Should().Be("185");
@@ -323,7 +389,7 @@ public class DivisionResolverTests
         var writer = new RecordingWriter();
 
         var addressed = await ResolverOver(new ScriptedReader(InPortugalWithItsCode, DivisionsNamedSantarem), writer)
-            .RegionAsync(SiteId, AtWillowBendAmong(), CancellationToken.None);
+            .RegionAsync(SiteId, AtWillowBendAmong(), NoLimit, CancellationToken.None);
 
         writer.Related.Should().BeEmpty();
         DivisionAddressing(addressed).Should().Be("24889");
@@ -346,7 +412,7 @@ public class DivisionResolverTests
         var writer = new RecordingWriter();
 
         var addressed = await ResolverOver(reader, writer)
-            .RegionAsync(SiteId, AtKirsztajnowWithLocalNames(), CancellationToken.None);
+            .RegionAsync(SiteId, AtKirsztajnowWithLocalNames(), NoLimit, CancellationToken.None);
 
         reader.Asked.Select(asked => asked.AreaName).Should().Equal(
             null, null,
@@ -363,7 +429,7 @@ public class DivisionResolverTests
         var writer = new RecordingWriter();
 
         await ResolverOver(reader, writer)
-            .RegionAsync(SiteId, CoverageOf(LookupWithLocalNames, ("latitude", "41.4"), ("longitude", "-70.6")), CancellationToken.None);
+            .RegionAsync(SiteId, CoverageOf(LookupWithLocalNames, ("latitude", "41.4"), ("longitude", "-70.6")), NoLimit, CancellationToken.None);
 
         reader.Asked.Select(asked => asked.Endpoint).Take(3).Should().Equal(AreaNameEndpoint, LocalAreaNameEndpoint, SearchEndpoint);
         writer.Facts.Should().Contain((SiteId, CodeProperty, "29898"));
@@ -374,7 +440,7 @@ public class DivisionResolverTests
     {
         var reader = new ScriptedReader(InPortugal, DivisionsNamedSantarem);
 
-        await ResolverOver(reader, new RecordingWriter()).RegionAsync(SiteId, AtWillowBend(), CancellationToken.None);
+        await ResolverOver(reader, new RecordingWriter()).RegionAsync(SiteId, AtWillowBend(), NoLimit, CancellationToken.None);
 
         reader.Asked.Select(asked => asked.Endpoint).Should().Equal(AreaNameEndpoint, SearchEndpoint);
     }
@@ -388,7 +454,7 @@ public class DivisionResolverTests
         var writer = new RecordingWriter();
         var coverage = CoverageOf(Lookup, ("latitude", "39.5012"), (CodeProperty, "2409"));
 
-        await ResolverOver(reader, writer).RegionAsync(SiteId, coverage, CancellationToken.None);
+        await ResolverOver(reader, writer).RegionAsync(SiteId, coverage, NoLimit, CancellationToken.None);
 
         reader.Asked.Should().BeEmpty();
         writer.Facts.Should().BeEmpty();
@@ -402,7 +468,7 @@ public class DivisionResolverTests
         var reader = new ScriptedReader(OnMarthasVineyard, NoDivisionOfThatName, DivisionsNamedDukes);
         var writer = new RecordingWriter();
 
-        await ResolverOver(reader, writer).RegionAsync(SiteId, AtWillowBend(), CancellationToken.None);
+        await ResolverOver(reader, writer).RegionAsync(SiteId, AtWillowBend(), NoLimit, CancellationToken.None);
 
         reader.Asked.Should().Equal(
             (AreaNameEndpoint, null),
@@ -418,7 +484,7 @@ public class DivisionResolverTests
             NoDivisionOfThatName, NoDivisionOfThatName, NoDivisionOfThatName, DivisionsNamedMassachusetts);
         var writer = new RecordingWriter();
 
-        await ResolverOver(reader, writer).RegionAsync(SiteId, AtWillowBend(), CancellationToken.None);
+        await ResolverOver(reader, writer).RegionAsync(SiteId, AtWillowBend(), NoLimit, CancellationToken.None);
 
         reader.Asked.Select(asked => asked.AreaName).Should().Equal(
             null, "Dukes County", "Dukes", "County", "Massachusetts");
@@ -433,7 +499,7 @@ public class DivisionResolverTests
         var reader = new ScriptedReader(OnMarthasVineyard, null, DivisionsNamedMassachusetts);
         var writer = new RecordingWriter();
 
-        await ResolverOver(reader, writer).RegionAsync(SiteId, AtWillowBend(), CancellationToken.None);
+        await ResolverOver(reader, writer).RegionAsync(SiteId, AtWillowBend(), NoLimit, CancellationToken.None);
 
         reader.Asked.Should().HaveCount(2);
         writer.Facts.Should().BeEmpty();
@@ -445,7 +511,7 @@ public class DivisionResolverTests
         var writer = new RecordingWriter();
         var reader = new ScriptedReader(InPortugal, """{"data": [{"code": 8836, "admin0": "Brazil", "admin1": "Para", "admin2": "Santarem"}]}""");
 
-        var addressed = await ResolverOver(reader, writer).RegionAsync(SiteId, AtWillowBend(), CancellationToken.None);
+        var addressed = await ResolverOver(reader, writer).RegionAsync(SiteId, AtWillowBend(), NoLimit, CancellationToken.None);
 
         writer.Facts.Should().BeEmpty();
         DivisionAddressing(addressed).Should().BeEmpty();
@@ -459,7 +525,7 @@ public class DivisionResolverTests
         var reader = new ScriptedReader(null, DivisionsNamedSantarem);
         var writer = new RecordingWriter();
 
-        await ResolverOver(reader, writer).RegionAsync(SiteId, AtWillowBend(), CancellationToken.None);
+        await ResolverOver(reader, writer).RegionAsync(SiteId, AtWillowBend(), NoLimit, CancellationToken.None);
 
         reader.Asked.Should().ContainSingle().Which.Endpoint.Should().Be(AreaNameEndpoint);
         writer.Facts.Should().BeEmpty();
@@ -471,7 +537,7 @@ public class DivisionResolverTests
         var reader = new ScriptedReader("""{"error": "Unable to geocode"}""", DivisionsNamedSantarem);
         var writer = new RecordingWriter();
 
-        await ResolverOver(reader, writer).RegionAsync(SiteId, AtWillowBend(), CancellationToken.None);
+        await ResolverOver(reader, writer).RegionAsync(SiteId, AtWillowBend(), NoLimit, CancellationToken.None);
 
         reader.Asked.Should().ContainSingle();
         writer.Facts.Should().BeEmpty();
@@ -483,7 +549,7 @@ public class DivisionResolverTests
         var reader = new ScriptedReader(InPortugal, DivisionsNamedSantarem);
 
         var addressed = await ResolverOver(reader, new RecordingWriter())
-            .RegionAsync(SiteId, AtWillowBendWithNoLookupDeclared(), CancellationToken.None);
+            .RegionAsync(SiteId, AtWillowBendWithNoLookupDeclared(), NoLimit, CancellationToken.None);
 
         reader.Asked.Should().BeEmpty();
         DivisionAddressing(addressed).Should().BeEmpty();
@@ -497,7 +563,7 @@ public class DivisionResolverTests
         var writer = new RecordingWriter { RefusedProperty = CodeProperty };
 
         var addressed = await ResolverOver(new ScriptedReader(InPortugal, DivisionsNamedSantarem), writer)
-            .RegionAsync(SiteId, AtWillowBend(), CancellationToken.None);
+            .RegionAsync(SiteId, AtWillowBend(), NoLimit, CancellationToken.None);
 
         writer.Facts.Should().BeEmpty();
         DivisionAddressing(addressed).Should().BeEmpty();
@@ -511,7 +577,7 @@ public class DivisionResolverTests
         var writer = new RecordingWriter { RefusedProperty = NameProperty };
 
         var addressed = await ResolverOver(new ScriptedReader(InPortugal, DivisionsNamedSantarem), writer)
-            .RegionAsync(SiteId, AtWillowBend(), CancellationToken.None);
+            .RegionAsync(SiteId, AtWillowBend(), NoLimit, CancellationToken.None);
 
         writer.Facts.Should().Contain((SiteId, CodeProperty, "24889"));
         DivisionAddressing(addressed).Should().Be("24889");

@@ -2,15 +2,18 @@ import type { ActionChoice, ActionWidget, AskedValue, FormWidget } from '../type
 import type { Row } from '../api/dashboardApi';
 import { isPlatformRoute, postToEndpoint, type EndpointAnswer } from '../api/dashboardWrites';
 import type { ModelReads } from '../api/modelReads';
+import { PROPERTY_NAME_WORDING } from '../api/propertyNames';
+import { wordingIn, wordsInLanguage } from '../i18n/termWording';
 import { tendrilWord } from '../i18n/words';
 
 /** What a person has entered so far, by the key each value is sent under. A field taking several
  *  names at once holds them as a list; every other field holds what was typed or chosen. */
 export type Entered = Record<string, string | string[]>;
 
-function chosen(entered: Entered, key: string): string[] {
-  const value = entered[key];
+function chosen(entered: Entered, field: AskedValue): string[] {
+  const value = entered[field.key];
   if (Array.isArray(value)) return value.filter((name) => name.trim() !== '');
+  if (field.kind === 'lines') return (value ?? '').split('\n').map((line) => line.trim()).filter((line) => line !== '');
   return (value ?? '').trim() === '' ? [] : [String(value).trim()];
 }
 
@@ -23,15 +26,16 @@ export function nameOf(widget: ActionWidget, row: Row): string {
 /** Whether every value a person must supply has been. Blank space counts as nothing, and so does
  *  a field where nothing was chosen. */
 export function complete(fields: AskedValue[] | undefined, entered: Entered): boolean {
-  return (fields ?? []).every((field) => field.optional || chosen(entered, field.key).length > 0);
+  return (fields ?? []).every((field) => field.optional || chosen(entered, field).length > 0);
 }
 
-/** A value as the endpoint receives it: the names chosen where the field takes several, a number
- *  where it asks for one, text otherwise, and nothing where an optional field was left empty. */
+/** A value as the endpoint receives it: the names chosen where the field takes several, the lines
+ *  typed where it takes lines, a number where it asks for one, text otherwise, and nothing where an
+ *  optional field was left empty. */
 function toSend(field: AskedValue, entered: Entered): number | string | string[] | undefined {
-  const chosenNames = chosen(entered, field.key);
+  const chosenNames = chosen(entered, field);
   if (chosenNames.length === 0) return undefined;
-  if (field.kind === 'multichoice') return chosenNames;
+  if (field.kind === 'multichoice' || field.kind === 'lines') return chosenNames;
   return field.kind === 'number' ? Number(chosenNames[0]) : chosenNames[0];
 }
 
@@ -64,7 +68,7 @@ export function asksOf(widget: ActionWidget, choice: ActionChoice): AskedValue[]
 }
 
 /** One button on a row: the choice it makes, and the Thing a press relates the row to where the
- *  model offered it rather than the specification.
+ *  model offered it, also where a listed choice takes that Thing's place.
  *
  *  `key` names the choice to a caller that lists the choices in one call and presses one in another:
  *  the Thing a choice the model offered stands for, otherwise the place of a listed choice in the
@@ -85,7 +89,7 @@ export function offeredChoices(widget: ActionWidget, drawn: Row[], wordsOf: (row
   const fromTheModel = drawn.map((row): OfferedChoice => {
     const replacing = listed.find((choice) => choice.target !== undefined && choice.target === row.name);
     const drawnId = String(row.id ?? '');
-    return replacing ? asListed(replacing) : { key: drawnId, choice: { label: wordsOf(row) }, drawnId };
+    return replacing ? { ...asListed(replacing), drawnId } : { key: drawnId, choice: { label: wordsOf(row) }, drawnId };
   });
   const listedOnly = listed
     .filter((choice) => choice.target === undefined || !drawnNames.has(choice.target))
@@ -93,8 +97,13 @@ export function offeredChoices(widget: ActionWidget, drawn: Row[], wordsOf: (row
   return [...fromTheModel, ...listedOnly];
 }
 
+/** What a choice the model offers is called in a language: the drawn Thing's own wording, or its name. */
+export function choiceLabelOf(drawn: Row, language: string): string {
+  return wordsInLanguage(wordingIn(drawn[PROPERTY_NAME_WORDING]) ?? undefined, language) ?? String(drawn.name ?? '');
+}
+
 /** Where a press is posted, or nothing where it relates the row to a drawn Thing instead. */
-function routeFor(widget: ActionWidget, offered: OfferedChoice): string | undefined {
+export function routeFor(widget: ActionWidget, offered: OfferedChoice): string | undefined {
   if (offered.choice.via) return offered.choice.via;
   return offered.drawnId === undefined ? widget.writes.via : undefined;
 }

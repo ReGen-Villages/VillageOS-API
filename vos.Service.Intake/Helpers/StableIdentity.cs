@@ -1,4 +1,4 @@
-using vos.Service.Shared.Roles;
+using vos.StableIdentifiers;
 
 namespace vos.Service.Intake.Helpers;
 

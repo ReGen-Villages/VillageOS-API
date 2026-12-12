@@ -2,11 +2,11 @@ import { useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SmallMultiplesWidget } from '@tendril-ui/tendril';
 import type { ResolveContext } from '@tendril-ui/tendril';
-import { asNumber } from '@tendril-ui/tendril';
 import { useBindings } from '@tendril-ui/tendril';
 import { useElementWidth } from '../../../hooks/useElementWidth';
 import { WidgetCard } from './WidgetCard';
 import { ChartTooltip, HistoryWindow, SeriesTable } from './chartChrome';
+import { answeredRanges } from './chartClasses';
 import { FALLBACK_WIDTH } from './chartFrame';
 import { linearScale, paddedDomain } from './chartScale';
 import { groupsByKey, monthNames, windowOf } from './historySeries';
@@ -48,9 +48,7 @@ export function SmallMultiples({ widget, context }: { widget: SmallMultiplesWidg
   const resolved = useBindings([widget.bars.value, widget.line.value, widget.band?.from, widget.band?.to], context);
   const bars = byMonth(groupsByKey(resolved[0]?.value ?? null));
   const line = byMonth(groupsByKey(resolved[1]?.value ?? null));
-  const band = widget.band
-    ? { label: widget.band.label, colour: widget.band.colour, from: asNumber(resolved[2]?.value ?? null), to: asNumber(resolved[3]?.value ?? null) }
-    : null;
+  const band = answeredRanges(widget.band ? [widget.band] : [], resolved.slice(2))[0] ?? null;
 
   const names = monthNames(i18n.language);
   const panels: Panel[] = names
@@ -126,8 +124,8 @@ export function SmallMultiples({ widget, context }: { widget: SmallMultiplesWidg
                 onKeyDown={walk(panel)}
                 className="outline-none"
               >
-                {band && band.from !== null && band.to !== null && (
-                  <rect data-band={band.label} x={0} y={yLine(band.to)} width={panelWidth} height={Math.max(0, yLine(band.from) - yLine(band.to))} fill={band.colour} opacity={0.3} />
+                {band && (
+                  <rect data-band={band.label} x={0} y={yLine(band.to ?? lineDomain[1])} width={panelWidth} height={Math.max(0, yLine(band.from ?? lineDomain[0]) - yLine(band.to ?? lineDomain[1]))} fill={band.colour} opacity={0.3} />
                 )}
                 {panel.bars.map((value, hour) =>
                   value === undefined ? null : (

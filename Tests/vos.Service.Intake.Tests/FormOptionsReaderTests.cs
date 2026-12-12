@@ -1,8 +1,8 @@
-using System.Text.Json;
 using FluentAssertions;
 using vos.Service.Intake.Models;
 using vos.Service.Intake.Services;
 using vos.Service.Shared.Roles;
+using vos.Service.Shared.Subscriptions;
 using Xunit;
 
 namespace vos.Service.Intake.Tests;
@@ -12,12 +12,15 @@ namespace vos.Service.Intake.Tests;
 // basemap sources are found by the archetype name every client that draws a map already reads.
 public class FormOptionsReaderTests
 {
+    private static IEnumerable<DeclaredTerm> Terms(IEnumerable<string> names) =>
+        names.Select(name => new DeclaredTerm(name, WillowBend.TermId(name)));
+
     [Fact]
-    public void The_categories_are_the_terms_declared_under_the_marked_archetype()
+    public void Each_category_travels_with_its_identifier_beside_its_name()
     {
         var options = FormOptionsReader.Read(DeclaredModel.Seeded().Build());
 
-        options.AllocationCategories.Should().BeEquivalentTo(WillowBend.AllocationCategoryNames);
+        options.AllocationCategories.Should().BeEquivalentTo(Terms(WillowBend.AllocationCategoryNames));
     }
 
     [Fact]
@@ -26,11 +29,12 @@ public class FormOptionsReaderTests
         var model = new DeclaredModel()
             .WithArchetype("LandUse").Bound(LandIntakeRoles.AllocationCategory, "LandUse")
             .With("putTo").Bound(LandIntakeRoles.CategorizedAs, "putTo")
-            .Relate("Orchard", "is", "LandUse");
+            .Relate("Orchard", "is", "LandUse")
+            .WithArchetype("Parcel").Bound(LandIntakeRoles.Parcel, "Parcel").WithAreaMethods();
 
         var options = FormOptionsReader.Read(model.Build());
 
-        options.AllocationCategories.Should().Equal("Orchard");
+        options.AllocationCategories.Select(term => term.Name).Should().Equal("Orchard");
     }
 
     // A category the form offers and a submission is then refused for naming would be worse than no form,
@@ -90,6 +94,19 @@ public class FormOptionsReaderTests
         aerial.MaximumZoom.Should().BeNull();
     }
 
+    [Fact]
+    public void A_source_carries_the_order_the_model_states_and_none_it_does_not()
+    {
+        var model = DeclaredModel.Seeded()
+            .Stating("Aerial", ("attribution", "Orthophoto"), ("tileUrl", "https://tiles.example.test/{z}/{x}/{y}.png"), ("order", 2L))
+            .Relate("Aerial", "is", DeclaredModel.BasemapSourceArchetype);
+
+        var options = FormOptionsReader.Read(model.Build());
+
+        options.BasemapSources.Single(source => source.Name == "Aerial").Order.Should().Be(2);
+        options.BasemapSources.Single(source => source.Name == WillowBend.VectorBasemapName).Order.Should().BeNull();
+    }
+
     // A deployment whose model declares no imagery draws no map, which is a form with one step less rather
     // than a service that cannot answer.
     [Fact]
@@ -98,34 +115,49 @@ public class FormOptionsReaderTests
         var model = new DeclaredModel()
             .WithArchetype("AllocationCategory").Bound(LandIntakeRoles.AllocationCategory, "AllocationCategory")
             .With("categorizedAs").Bound(LandIntakeRoles.CategorizedAs, "categorizedAs")
-            .Relate("Orchard", "is", "AllocationCategory");
+            .Relate("Orchard", "is", "AllocationCategory")
+            .WithArchetype("Parcel").Bound(LandIntakeRoles.Parcel, "Parcel").WithAreaMethods();
 
         var options = FormOptionsReader.Read(model.Build());
 
         options.BasemapSources.Should().BeEmpty();
     }
 
-    // The route is anonymous, so what it answers is what anybody may read: the vocabularies the form draws
-    // itself with, and nothing else the model happens to hold. How a boundary was obtained is not among
-    // them — the parcel step records that from what it did rather than asking.
+    // The parcel step records how it obtained a boundary rather than asking, so it needs to know which source
+    // is which without reading a name.
     [Fact]
-    public void Nothing_the_form_does_not_draw_itself_with_travels()
+    public void Each_boundary_source_travels_with_the_role_that_binds_it()
     {
-        var answered = JsonSerializer.Serialize(FormOptionsReader.Read(DeclaredModel.Seeded().Build()));
+        var options = FormOptionsReader.Read(DeclaredModel.Seeded().Build());
 
-        foreach (var withheld in WillowBend.BoundarySourceNames)
-            answered.Should().NotContain(withheld);
+        options.BoundarySources.Should().BeEquivalentTo(
+        [
+            new DeclaredBoundarySource(LandIntakeRoles.BoundaryDrawnByHand.Id, WillowBend.TermId("drawn-by-hand"), "drawn-by-hand"),
+            new DeclaredBoundarySource(LandIntakeRoles.BoundaryImportedFromFile.Id, WillowBend.TermId("imported-from-file"), "imported-from-file"),
+            new DeclaredBoundarySource(LandIntakeRoles.BoundaryFetchedFromRegister.Id, WillowBend.TermId("fetched-from-register"), "fetched-from-register"),
+            new DeclaredBoundarySource(LandIntakeRoles.BoundaryGeneratedFromStatedArea.Id, WillowBend.TermId("generated-from-stated-area"), "generated-from-stated-area"),
+        ]);
+        FormOptionsReader.Selector().Ids.Should().Contain(LandIntakeRoles.BoundaryDrawnByHand.Id);
+    }
+
+    [Fact]
+    public void A_model_binding_no_boundary_source_roles_answers_with_none()
+    {
+        var model = DeclaredModel.Seeded();
+        foreach (var role in LandIntakeRoles.BoundarySourceRoles) model.Unbound(role);
+
+        FormOptionsReader.Read(model.Build()).BoundarySources.Should().BeEmpty();
     }
 
     // The hazards a form asks about are the model's to name, so they have to reach it. A form offering a
     // word the model does not hold collects an answer the submission is then refused for.
     [Fact]
-    public void The_hazards_a_form_asks_about_are_the_ones_the_model_declares()
+    public void Each_hazard_type_and_level_travels_with_its_identifier_beside_its_name()
     {
         var options = FormOptionsReader.Read(DeclaredModel.Seeded().Build());
 
-        options.HazardTypes.Should().BeEquivalentTo(WillowBend.HazardTypeNames);
-        options.HazardLevels.Should().BeEquivalentTo(WillowBend.HazardLevelNames);
+        options.HazardTypes.Should().BeEquivalentTo(Terms(WillowBend.HazardTypeNames));
+        options.HazardLevels.Should().BeEquivalentTo(Terms(WillowBend.HazardLevelNames));
     }
 
     // The same kindness the basemap gets: a deployment declaring no hazards draws one step fewer rather
@@ -136,7 +168,8 @@ public class FormOptionsReaderTests
         var model = new DeclaredModel()
             .WithArchetype("AllocationCategory").Bound(LandIntakeRoles.AllocationCategory, "AllocationCategory")
             .With("categorizedAs").Bound(LandIntakeRoles.CategorizedAs, "categorizedAs")
-            .Relate("Orchard", "is", "AllocationCategory");
+            .Relate("Orchard", "is", "AllocationCategory")
+            .WithArchetype("Parcel").Bound(LandIntakeRoles.Parcel, "Parcel").WithAreaMethods();
 
         var options = FormOptionsReader.Read(model.Build());
 
@@ -227,7 +260,11 @@ public class FormOptionsReaderTests
 
         var options = FormOptionsReader.Read(model.Build());
 
-        options.LayerKinds.Should().BeEquivalentTo([new DeclaredLayerKind("flood-extent", "#56CCF2", []), new DeclaredLayerKind("other-layer", null, [])]);
+        options.LayerKinds.Should().BeEquivalentTo(
+        [
+            new DeclaredLayerKind(WillowBend.TermId("flood-extent"), "flood-extent", "#56CCF2", []),
+            new DeclaredLayerKind(WillowBend.TermId("other-layer"), "other-layer", null, []),
+        ]);
         options.Wording["flood-extent"]["de"].Should().Be("Überflutungsfläche");
         FormOptionsReader.Selector().Ids.Should().Contain(LandIntakeRoles.SiteLayerKind.Id);
         FormOptionsReader.Selector().BoundTypes.Should().Contain(LandIntakeRoles.SiteLayerKind.Id,
@@ -241,9 +278,9 @@ public class FormOptionsReaderTests
 
         options.LayerKinds.Should().BeEquivalentTo(
         [
-            new DeclaredLayerKind("brook-or-wadi", null, ["Vegetation", "Water"]),
-            new DeclaredLayerKind("flood-extent", null, ["Water"]),
-            new DeclaredLayerKind("other-layer", null, []),
+            new DeclaredLayerKind(WillowBend.TermId("brook-or-wadi"), "brook-or-wadi", null, ["Vegetation", "Water"]),
+            new DeclaredLayerKind(WillowBend.TermId("flood-extent"), "flood-extent", null, ["Water"]),
+            new DeclaredLayerKind(WillowBend.TermId("other-layer"), "other-layer", null, []),
         ], strictly => strictly.WithStrictOrdering());
         FormOptionsReader.Selector().Ids.Should().Contain(LandIntakeRoles.ShownUnder.Id,
             "the predicate is known only through the role that binds it");
@@ -339,5 +376,64 @@ public class FormOptionsReaderTests
         var options = FormOptionsReader.Read(model.Build());
 
         options.Wording.Should().NotContainKey(hazardType);
+    }
+
+    private const string RegisterTerms = "Register terms";
+
+    private static DeclaredModel WithRegisterTerms() => DeclaredModel.Seeded()
+        .With("needs").Bound(PlatformRoles.Licence, "needs")
+        .Stating(RegisterTerms,
+            (FormOptionsReader.WordingProperty, """{"en": "Register terms", "nl": "Registervoorwaarden"}"""),
+            (FormOptionsReader.CreditLineProperty, "© The parcel register"),
+            (FormOptionsReader.TermsAddressProperty, "https://register.example/terms"),
+            (FormOptionsReader.CommercialUseAllowedProperty, false),
+            (FormOptionsReader.CreditRequiredProperty, true))
+        .Relate(WillowBend.ParcelRegisterName, "needs", RegisterTerms);
+
+    // A page holds no credential to read the model, so the credits it shows for the lookups it called come from here.
+    [Fact]
+    public void Each_lookup_travels_with_the_role_that_binds_it_and_the_fields_of_each_licence_it_needs()
+    {
+        var model = WithRegisterTerms();
+
+        var options = FormOptionsReader.Read(model.Build());
+
+        options.Lookups.Should().BeEquivalentTo(
+        [
+            new DeclaredLookupLicences(PositionLookupReader.ParcelLookupRole.Id, model.Id(WillowBend.ParcelRegisterName),
+                WillowBend.ParcelRegisterName,
+                [
+                    new DeclaredLicence(model.Id(RegisterTerms), RegisterTerms,
+                        new Dictionary<string, string> { ["en"] = "Register terms", ["nl"] = "Registervoorwaarden" },
+                        "© The parcel register", "https://register.example/terms", false, true),
+                ]),
+            new DeclaredLookupLicences(PositionLookupReader.PlaceSearchRole.Id, model.Id(WillowBend.PlaceSearchName),
+                WillowBend.PlaceSearchName, []),
+        ]);
+        FormOptionsReader.Selector().Ids.Should().Contain(PlatformRoles.Licence.Id);
+        FormOptionsReader.Selector().Traverse.Should().ContainEquivalentOf(
+            new TraverseRule { PredicateRole = PlatformRoles.Licence.Id, Direction = "outgoing", Depth = 1 });
+    }
+
+    [Fact]
+    public void A_licence_stating_none_of_its_fields_travels_with_its_name_alone()
+    {
+        var model = DeclaredModel.Seeded()
+            .With("needs").Bound(PlatformRoles.Licence, "needs")
+            .With(RegisterTerms)
+            .Relate(WillowBend.ParcelRegisterName, "needs", RegisterTerms);
+
+        var licence = FormOptionsReader.Read(model.Build()).Lookups
+            .Single(lookup => lookup.Role == PositionLookupReader.ParcelLookupRole.Id).Licences.Single();
+
+        licence.Should().Be(new DeclaredLicence(model.Id(RegisterTerms), RegisterTerms, null, null, null, null, null));
+    }
+
+    [Fact]
+    public void A_model_binding_no_licence_role_answers_each_lookup_with_no_licences()
+    {
+        var model = WithRegisterTerms().Unbound(PlatformRoles.Licence);
+
+        FormOptionsReader.Read(model.Build()).Lookups.Should().AllSatisfy(lookup => lookup.Licences.Should().BeEmpty());
     }
 }

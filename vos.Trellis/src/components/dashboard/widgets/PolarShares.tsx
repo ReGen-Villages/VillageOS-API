@@ -7,7 +7,8 @@ import { useElementWidth } from '../../../hooks/useElementWidth';
 import { WidgetCard } from './WidgetCard';
 import { ChartTooltip, HistoryWindow, SeriesTable } from './chartChrome';
 import { FALLBACK_WIDTH } from './chartFrame';
-import { groupsByKey, monthNames, rowLabel, windowOf } from './historySeries';
+import { groupsByKey, monthNames, windowOf } from './historySeries';
+import { rowLabel } from './rowLabel';
 import { formatNumber } from './format';
 
 const ONE_ROSE = 260;

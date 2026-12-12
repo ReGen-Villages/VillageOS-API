@@ -6,7 +6,7 @@ using vos.Service.Shared.Subscriptions;
 namespace vos.Service.Intake.Services;
 
 public sealed record SiteLayerDeclarations(
-    DeclaredTerm Feature, DeclaredTerms Kinds, DeclaredTerm SourcedFrom, DeclaredTerm Has);
+    DeclaredTerm Feature, DeclaredTerms Kinds, DeclaredTerm SourcedFrom, DeclaredTerm Holding);
 
 public static class SiteLayerReader
 {
@@ -16,12 +16,8 @@ public static class SiteLayerReader
     {
         Ids = RoleBindings.Identifiers(
             LandIntakeRoles.SiteLayerFeature, LandIntakeRoles.SiteLayerKind,
-            LandIntakeRoles.OfLayerKind, LandIntakeRoles.SourcedFrom),
-        Names =
-        [
-            PlatformPredicates.Is, SubmissionFragmentComposer.HasPredicateName,
-            RoleBindings.BindsPredicateName,
-        ],
+            LandIntakeRoles.OfLayerKind, LandIntakeRoles.SourcedFrom, PlatformRoles.Holding),
+        Names = [PlatformPredicates.Is, RoleBindings.BindsPredicateName],
         BoundTypes = RoleBindings.Identifiers(LandIntakeRoles.SiteLayerKind),
         Traverse = [RoleBindings.FollowBindings],
         IncludeRelationships = true,
@@ -34,15 +30,14 @@ public static class SiteLayerReader
         var kind = snapshot.Bound(LandIntakeRoles.SiteLayerKind).FirstOrDefault();
         var ofKind = snapshot.Bound(LandIntakeRoles.OfLayerKind).FirstOrDefault();
         var sourcedFrom = snapshot.Bound(LandIntakeRoles.SourcedFrom).FirstOrDefault();
-        var has = snapshot.Things.FirstOrDefault(thing =>
-            string.Equals(thing.Name, SubmissionFragmentComposer.HasPredicateName, StringComparison.Ordinal));
-        if (feature is null || kind is null || ofKind is null || sourcedFrom is null || has is null) return null;
+        var holding = snapshot.Bound(PlatformRoles.Holding).FirstOrDefault();
+        if (feature is null || kind is null || ofKind is null || sourcedFrom is null || holding is null) return null;
 
         return new SiteLayerDeclarations(
             Term(feature),
             new DeclaredTerms(Term(ofKind), DeclaredVocabularyReader.TermsUnder(snapshot, kind.Id)),
             Term(sourcedFrom),
-            Term(has));
+            Term(holding));
     }
 
     public static SubscriptionSelector FeaturesSelector(Guid documentId) => new()

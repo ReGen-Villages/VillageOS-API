@@ -9,43 +9,29 @@ namespace vos.Taproot
 
         public async Task ExecuteAsync()
         {
-            try
+            var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+            if (tok.Length == 0)
+                throw new CommandRefusedException(Usage);
+
+            var cmd = tok[0];
+            tok = tok.Skip(1).ToArray();
+
+            switch (cmd)
             {
-                var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                case "service":
+                    await StopServiceAsync(tok);
+                    break;
 
-                if (tok.Length == 0)
-                {
-                    ShowUsage();
-                    return;
-                }
-
-                var cmd = tok[0];
-                tok = tok.Skip(1).ToArray();
-
-                switch (cmd)
-                {
-                    case "service":
-                        await StopServiceAsync(tok);
-                        break;
-
-                    default:
-                        ShowUsage();
-                        break;
-                }
-            }
-            catch (Exception ex)
-            {
-                _writer.WriteLine("Error: " + OperatorMessage.For(ex));
+                default:
+                    throw new CommandRefusedException(Usage);
             }
         }
 
         private async Task StopServiceAsync(string[] tok)
         {
             if (tok.Length == 0)
-            {
-                _writer.WriteLine("Usage: stop service <handlerNameOrId> [--showguids]");
-                return;
-            }
+                throw new CommandRefusedException("Usage: stop service <handlerNameOrId> [--showguids]");
 
             var result = await _resolver.ResolveThingAsync(tok[0]);
             Guid handlerId;
@@ -62,28 +48,22 @@ namespace vos.Taproot
             }
             else
             {
-                _writer.WriteLine($"Error: {result.ErrorMessage}");
-                return;
+                throw new CommandRefusedException(result.ErrorMessage);
             }
 
             var display = _options.FormatIdentifier(handlerName, handlerId);
 
-            if (await _mycelium.StopServiceAsync(handlerId))
-            {
-                _writer.WriteLine($"Stop request sent to service {display}");
-            }
-            else
-            {
-                _writer.WriteLine($"Service {display} is not registered or has no running daemon");
-            }
+            if (!await _mycelium.StopServiceAsync(handlerId))
+                throw new CommandRefusedException($"Service {display} is not registered or has no running daemon");
+
+            _writer.WriteLine($"Stop request sent to service {display}");
         }
 
-        private void ShowUsage()
-        {
-            _writer.WriteLine("Usage: stop service <handlerNameOrId> [--showguids]  - Stop a running microservice");
-            _writer.WriteLine();
-            _writer.WriteLine("Options:");
-            _writer.WriteLine("  --showguids, -g  Show GUIDs in addition to names");
-        }
+        private const string Usage = """
+            Usage: stop service <handlerNameOrId> [--showguids]  - Stop a running microservice
+
+            Options:
+              --showguids, -g  Show GUIDs in addition to names
+            """;
     }
 }

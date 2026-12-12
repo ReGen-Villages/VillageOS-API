@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { en } from '../i18n/locales/en';
+import { BINDING_KINDS } from '@tendril-ui/tendril';
 import { WIDGET_KINDS } from './gridLayout';
 import {
   BINDING_FIELD_KEYS,
-  BINDING_KINDS,
   BINDING_SCHEMAS,
+  COLUMN_FIELDS,
   WIDGET_FIELD_KEYS,
   WIDGET_SCHEMAS,
   kindsForShape,
@@ -67,5 +68,54 @@ describe('the binding schemas', () => {
     expect(forNumber).toHaveLength(BINDING_KINDS.length);
     expect(kindsForShape('rows')[0]).toBe('stateList');
     expect(kindsForShape('series')).toContain('history');
+  });
+});
+
+describe('what the designer offers for a chart over calendar years, a scaled line, bands and columns', () => {
+  const keysIn = (field: FieldSpecification | undefined) => (field?.kind === 'list' ? keysOf(field.of) : []);
+
+  it('offers a thing list the walk from the page\'s scope that related offers', () => {
+    expect(BINDING_SCHEMAS.thingList.find((field) => field.key === 'via')).toEqual(BINDING_SCHEMAS.related.find((field) => field.key === 'via'));
+    expect(keysOf(BINDING_SCHEMAS.thingList)).toContain('via');
+  });
+
+  it('offers a history binding its calendar window beside its trailing one', () => {
+    expect(keysOf(BINDING_SCHEMAS.history)).toEqual(expect.arrayContaining(['windowSeconds', 'calendarYears', 'minimumDaysPerYear']));
+    expect(BINDING_SCHEMAS.history.find((field) => field.key === 'calendarYears')).toMatchObject({ kind: 'number' });
+    expect(BINDING_SCHEMAS.history.find((field) => field.key === 'minimumDaysPerYear')).toMatchObject({ kind: 'number' });
+  });
+
+  it('offers each line of a line chart a scale, and the chart its bands', () => {
+    const series = WIDGET_SCHEMAS.lineSeries.find((field) => field.key === 'series');
+    const bands = WIDGET_SCHEMAS.lineSeries.find((field) => field.key === 'bands');
+
+    expect(keysIn(series)).toEqual(['label', 'value', 'scale']);
+    expect(keysIn(bands)).toEqual(keysIn(WIDGET_SCHEMAS.rangeBar.find((field) => field.key === 'bands')));
+    expect(keysIn(bands).length).toBeGreaterThan(0);
+  });
+
+  it('offers a columns chart its one binding, its format and its unit, and no axis ends', () => {
+    expect(keysOf(WIDGET_SCHEMAS.columns ?? [])).toEqual(['title', 'hint', 'value', 'format', 'unit']);
+    expect(WIDGET_SCHEMAS.columns?.find((field) => field.key === 'value')).toMatchObject({ kind: 'binding', shape: 'number' });
+  });
+
+  it('offers a table column, a list-and-detail label and a depth profile the row key holding their words (Test Cases 9635, 9636, 9637)', () => {
+    const label = WIDGET_SCHEMAS.listDetail?.find((field) => field.key === 'label');
+    const offered = [COLUMN_FIELDS, label?.kind === 'group' ? label.of : [], WIDGET_SCHEMAS.depthProfile ?? []]
+      .map((fields) => fields.find((field) => field.key === 'wordingKey'));
+
+    for (const wordingKey of offered) expect(wordingKey).toMatchObject({ kind: 'text', offers: 'rowKey' });
+  });
+});
+
+describe('what the designer offers as a number format', () => {
+  it('offers the latitude, the longitude and the offset from UTC wherever it offers a format', () => {
+    const offered = [WIDGET_SCHEMAS.kpi, WIDGET_SCHEMAS.columns, COLUMN_FIELDS]
+      .map((fields) => fields.find((field) => field.key === 'format'));
+
+    for (const format of offered) {
+      expect(format).toMatchObject({ kind: 'choice' });
+      expect((format as { options: readonly string[] }).options).toEqual(expect.arrayContaining(['latitude', 'longitude', 'utcOffset']));
+    }
   });
 });

@@ -45,4 +45,8 @@ public sealed record IngestSummary(
     Guid EndpointThingId,
     int EntitiesTouched,
     int ObservationsSubmitted,
-    IReadOnlyDictionary<string, object?>? Written = null);
+    IReadOnlyDictionary<string, object?>? Written = null)
+{
+    public IReadOnlyList<string> LeftOut { get; init; } = [];
+    public IReadOnlyList<string> UnboundRoles { get; init; } = [];
+}

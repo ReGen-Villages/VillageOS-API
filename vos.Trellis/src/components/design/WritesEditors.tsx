@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Plus } from 'lucide-react';
-import type { ActionChoice, ActionRecords, AskedValue, CarriedValue, FormWidget } from '@tendril-ui/tendril';
+import { rowKindOf, type ActionChoice, type ActionRecords, type AskedValue, type CarriedValue, type FormWidget } from '@tendril-ui/tendril';
 import { ChoiceField, Field, SwitchField, TextField } from './DesignFields';
 import { OfferedField } from './OfferedField';
 import { BindingEditor } from './BindingEditor';
@@ -9,7 +9,6 @@ import { StringsField } from './FieldControls';
 import { dropAt, replaceAt } from '../../utils/listEdits';
 import { nestedClass, offeredFor, smallButtonClass, withKey } from './fieldSupport';
 import { Removable } from './Removable';
-import { rowKindOf } from '../../utils/rowKind';
 
 /**
  * The two widgets that write, wired from the panel: what a press or a form asks for first, and what
@@ -17,7 +16,7 @@ import { rowKindOf } from '../../utils/rowKind';
  * anything else reaches nothing and says so only when pressed.
  */
 
-const ASKED_KINDS = ['text', 'number', 'datetime', 'secret', 'choice', 'multichoice'] as const;
+const ASKED_KINDS = ['text', 'number', 'datetime', 'secret', 'choice', 'multichoice', 'lines'] as const;
 
 /** The values a person supplies before pressing — typed, or chosen by name from a roster. */
 export function AskedEditor({

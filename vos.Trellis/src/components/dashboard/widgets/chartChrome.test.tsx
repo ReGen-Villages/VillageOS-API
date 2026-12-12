@@ -1,6 +1,7 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { AxisUnit, MonthColumn, SeriesTable, ValueGridlines } from './chartChrome';
+import i18n from '../../../i18n';
+import { AxisUnit, HistoryWindow, MonthColumn, SeriesTable, ValueGridlines } from './chartChrome';
 import { formatNumber } from './format';
 
 describe('ValueGridlines', () => {
@@ -110,5 +111,42 @@ describe('SeriesTable', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Table' }));
 
     expect(screen.getByRole('table', { name: 'Every day' })).toBeInTheDocument();
+  });
+});
+
+describe('HistoryWindow', () => {
+  afterEach(async () => {
+    await i18n.changeLanguage('en');
+  });
+
+  it('words a trailing window as its years or days', () => {
+    render(<><HistoryWindow window={{ unit: 'years', count: 11 }} /><HistoryWindow window={{ unit: 'days', count: 90 }} /></>);
+
+    expect(screen.getByText('last 11 years')).toBeInTheDocument();
+    expect(screen.getByText('last 90 days')).toBeInTheDocument();
+  });
+
+  it('words a calendar window as calendar years, one or several', () => {
+    render(<><HistoryWindow window={{ unit: 'calendarYears', count: 10 }} /><HistoryWindow window={{ unit: 'calendarYears', count: 1 }} /></>);
+
+    expect(screen.getByText('last 10 calendar years')).toBeInTheDocument();
+    expect(screen.getByText('last calendar year')).toBeInTheDocument();
+  });
+
+  it.each(['de', 'es', 'fr', 'it', 'nl', 'ar'])('words a calendar window in %s apart from a trailing one', async (language) => {
+    await i18n.changeLanguage(language);
+    const { container } = render(
+      <><HistoryWindow window={{ unit: 'calendarYears', count: 10 }} /><HistoryWindow window={{ unit: 'years', count: 10 }} /></>);
+
+    const [calendar, trailing] = [...container.querySelectorAll('span')].map((span) => span.textContent);
+    expect(calendar).toContain('10');
+    expect(calendar).not.toBe(trailing);
+    expect(calendar).not.toContain('lastCalendarYears');
+  });
+
+  it('draws nothing for a chart that reads no window', () => {
+    const { container } = render(<HistoryWindow window={null} />);
+
+    expect(container).toBeEmptyDOMElement();
   });
 });

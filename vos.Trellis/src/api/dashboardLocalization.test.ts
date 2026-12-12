@@ -6,6 +6,9 @@ import type {
   DashboardSpecification,
   DepthProfileWidget,
   FunnelWidget,
+  GridMapWidget,
+  ProfileLineWidget,
+  RaisedSurfaceWidget,
   PolarSharesWidget,
   KpiWidget,
   LeaderboardWidget,
@@ -13,16 +16,19 @@ import type {
   VerdictWidget,
   RangeBarWidget,
   LineSeriesWidget,
+  ColumnsWidget,
   HeatmapWidget,
   StackedSharesWidget,
   DivergingBarWidget,
   SmallMultiplesWidget,
   ActionWidget,
   FormWidget,
+  MonthStripWidget,
+  Widget,
 } from '@tendril-ui/tendril';
 
 /** Every widget type and a detail card. The exceptions section title is left untranslated to show fallback
- *  for one string, and the state name "Harvested" is also a KPI unit, to show a binding value matching a
+ *  for one string, and the state name "Overflowing" is also a KPI unit, to show a binding value matching a
  *  translation is never rewritten. */
 function fixture(): DashboardSpecification {
   return {
@@ -36,25 +42,25 @@ function fixture(): DashboardSpecification {
         widgets: [
           {
             type: 'kpi',
-            title: 'Harvest logged',
-            value: { kind: 'stateCount', state: 'Harvested' },
-            unit: 'Harvested',
+            title: 'Overflow logged',
+            value: { kind: 'stateCount', state: 'Overflowing' },
+            unit: 'Overflowing',
             targetLabel: 'goal',
             footnote: 'since midnight',
           } satisfies KpiWidget,
           {
             type: 'funnel',
-            title: 'Growth',
+            title: 'Filling',
             hint: 'by stage',
-            searchNoun: 'harvests',
-            stages: [{ label: 'Planted', sublabel: 'ready to grow', count: { kind: 'const', value: 1 } }],
-            drillColumns: [{ key: 'name', label: 'Plot' }],
+            searchNoun: 'reservoirs',
+            stages: [{ label: 'Filled', sublabel: 'ready to draw', count: { kind: 'const', value: 1 } }],
+            drillColumns: [{ key: 'name', label: 'Reservoir' }],
           } satisfies FunnelWidget,
           {
             type: 'table',
             title: 'Backlog',
             hint: 'oldest first',
-            columns: [{ key: 'name', label: 'Plot' }, { key: 'age', label: 'Age' }],
+            columns: [{ key: 'name', label: 'Reservoir' }, { key: 'age', label: 'Age', unit: 'weeks' }],
             rows: { kind: 'stateList', state: 'Open' },
           } satisfies TableWidget,
           {
@@ -99,18 +105,19 @@ function fixture(): DashboardSpecification {
         site: 'sitio',
         Yield: 'Rendimiento',
         'last hour': 'última hora',
-        'Harvest logged': 'Cosecha registrada',
+        'Overflow logged': 'Desbordamiento registrado',
         goal: 'objetivo',
         'since midnight': 'desde medianoche',
-        Growth: 'Crecimiento',
+        Filling: 'Llenado',
         'by stage': 'por etapa',
-        harvests: 'cosechas',
-        Planted: 'Plantado',
-        'ready to grow': 'listo para crecer',
-        Plot: 'Parcela',
+        reservoirs: 'embalses',
+        Filled: 'Lleno',
+        'ready to draw': 'listo para extraer',
+        Reservoir: 'Embalse',
         Backlog: 'Pendientes',
         'oldest first': 'más antiguos primero',
         Age: 'Antigüedad',
+        weeks: 'semanas',
         Targets: 'Objetivos',
         'Fill rate': 'Tasa de ocupación',
         Sites: 'Sitios',
@@ -124,7 +131,7 @@ function fixture(): DashboardSpecification {
         Tasks: 'Tareas',
         Resource: 'Recurso',
         // "Yield" (metric label) shares the section-title translation above.
-        // "Harvested" is intentionally absent: it is a state name / binding value,
+        // "Overflowing" is intentionally absent: it is a state name / binding value,
         // never a translatable label.
       },
     },
@@ -143,19 +150,20 @@ describe('localizeSpecification', () => {
     expect(yieldSection.hint).toBe('última hora');
 
     const kpi = yieldSection.widgets[0] as KpiWidget;
-    expect(kpi.title).toBe('Cosecha registrada');
+    expect(kpi.title).toBe('Desbordamiento registrado');
     expect(kpi.targetLabel).toBe('objetivo');
     expect(kpi.footnote).toBe('desde medianoche');
 
     const funnel = yieldSection.widgets[1] as FunnelWidget;
-    expect(funnel.title).toBe('Crecimiento');
-    expect(funnel.searchNoun).toBe('cosechas');
-    expect(funnel.stages[0].label).toBe('Plantado');
-    expect(funnel.stages[0].sublabel).toBe('listo para crecer');
-    expect(funnel.drillColumns?.[0].label).toBe('Parcela');
+    expect(funnel.title).toBe('Llenado');
+    expect(funnel.searchNoun).toBe('embalses');
+    expect(funnel.stages[0].label).toBe('Lleno');
+    expect(funnel.stages[0].sublabel).toBe('listo para extraer');
+    expect(funnel.drillColumns?.[0].label).toBe('Embalse');
 
     const table = yieldSection.widgets[2] as TableWidget;
-    expect(table.columns.map((c) => c.label)).toEqual(['Parcela', 'Antigüedad']);
+    expect(table.columns.map((c) => c.label)).toEqual(['Embalse', 'Antigüedad']);
+    expect(table.columns.map((c) => c.unit)).toEqual([undefined, 'semanas']);
 
     const leaderboard = yieldSection.widgets[4] as LeaderboardWidget;
     expect(leaderboard.metrics[0].label).toBe('Rendimiento');
@@ -169,8 +177,8 @@ describe('localizeSpecification', () => {
   it('never translates binding values or model-vocabulary keys', () => {
     const specification = localizeSpecification(fixture(), 'es');
     const kpi = specification.sections[0].widgets[0] as KpiWidget;
-    // The state name stays "Harvested" even though the KPI unit "Harvested" was translatable.
-    expect(kpi.value).toEqual({ kind: 'stateCount', state: 'Harvested' });
+    // The state name stays "Overflowing" even though the KPI unit "Overflowing" was translatable.
+    expect(kpi.value).toEqual({ kind: 'stateCount', state: 'Overflowing' });
     const table = specification.sections[0].widgets[2] as TableWidget;
     expect(table.columns.map((c) => c.key)).toEqual(['name', 'age']);
     expect(specification.detail?.relations?.[0].predicate).toBe('has');
@@ -507,6 +515,90 @@ describe('localizeSpecification over a heatmap widget', () => {
   });
 });
 
+describe('localizeSpecification over a gridMap widget', () => {
+  const specification: DashboardSpecification = {
+    title: 'Analysis',
+    sections: [{ widgets: [{
+              type: 'gridMap',
+              title: 'Elevation',
+              hint: 'one cell per point',
+              unit: 'metres',
+              grid: { kind: 'value', property: 'heights' },
+              classes: [{ label: 'steep', colour: '#ffcc00' }],
+            } satisfies GridMapWidget] }],
+    translations: {
+      es: {
+          'Elevation': 'Altura',
+          'one cell per point': 'una celda por punto',
+          'metres': 'metros',
+          'steep': 'empinada',
+      },
+    },
+  };
+  const localized = localizeSpecification(specification, 'es').sections[0].widgets[0] as GridMapWidget;
+
+  it('translates the wording the widget shows', () => {
+    expect(localized.title).toBe('Altura');
+    expect(localized.hint).toBe('una celda por punto');
+    expect(localized.unit).toBe('metros');
+    expect(localized.classes?.[0].label).toBe('empinada');
+  });
+});
+
+describe('localizeSpecification over a profileLine widget', () => {
+  const specification: DashboardSpecification = {
+    title: 'Analysis',
+    sections: [{ widgets: [{
+              type: 'profileLine',
+              title: 'West to east',
+              hint: 'one point per cell',
+              unit: 'metres',
+              profile: { kind: 'value', property: 'levels' },
+            } satisfies ProfileLineWidget] }],
+    translations: {
+      es: {
+          'West to east': 'De oeste a este',
+          'one point per cell': 'un punto por celda',
+          'metres': 'metros',
+      },
+    },
+  };
+  const localized = localizeSpecification(specification, 'es').sections[0].widgets[0] as ProfileLineWidget;
+
+  it('translates the wording the widget shows', () => {
+    expect(localized.title).toBe('De oeste a este');
+    expect(localized.hint).toBe('un punto por celda');
+    expect(localized.unit).toBe('metros');
+  });
+});
+
+describe('localizeSpecification over a raisedSurface widget', () => {
+  const specification: DashboardSpecification = {
+    title: 'Analysis',
+    sections: [{ widgets: [{
+              type: 'raisedSurface',
+              title: 'Levels in 3D',
+              hint: 'one point per cell',
+              unit: 'metres',
+              surface: { kind: 'value', property: 'levels' },
+            } satisfies RaisedSurfaceWidget] }],
+    translations: {
+      es: {
+          'Levels in 3D': 'Niveles en 3D',
+          'one point per cell': 'un punto por celda',
+          'metres': 'metros',
+      },
+    },
+  };
+  const localized = localizeSpecification(specification, 'es').sections[0].widgets[0] as RaisedSurfaceWidget;
+
+  it('translates the wording the widget shows', () => {
+    expect(localized.title).toBe('Niveles en 3D');
+    expect(localized.hint).toBe('un punto por celda');
+    expect(localized.unit).toBe('metros');
+  });
+});
+
 describe('localizeSpecification over a stackedShares widget', () => {
   const specification: DashboardSpecification = {
     title: 'Analysis',
@@ -686,5 +778,181 @@ describe('displayStringsOf', () => {
     expect(localized.title).toBe('Springs (nl)');
     expect(localized.sections[0].title).toBe('Flow (nl)');
     expect((localized.sections[0].widgets[0] as { footnote?: string }).footnote).toBe('sampled hourly (nl)');
+  });
+});
+
+describe('localizeSpecification over a lineSeries widget with bands', () => {
+  const specification: DashboardSpecification = {
+    title: 'Analysis',
+    sections: [{ widgets: [{
+              type: 'lineSeries',
+              title: 'Temperature',
+              series: [{ label: 'Daily high', scale: 3.6, value: { kind: 'const', value: 1 } }],
+              bands: [{ label: 'Comfortable', from: { kind: 'const', value: 20 }, to: { kind: 'const', value: 26 }, colour: '#4f9a6a' }],
+            } satisfies LineSeriesWidget] }],
+    translations: { es: { 'Comfortable': 'Confortable', 'Daily high': 'Máxima diaria', '#4f9a6a': 'verde' } },
+  };
+  const localized = localizeSpecification(specification, 'es').sections[0].widgets[0] as LineSeriesWidget;
+
+  it('translates each band\'s label and nothing else of the band', () => {
+    expect(localized.bands).toEqual([
+      { label: 'Confortable', from: { kind: 'const', value: 20 }, to: { kind: 'const', value: 26 }, colour: '#4f9a6a' },
+    ]);
+  });
+
+  it('keeps a line\'s scale beside its translated label', () => {
+    expect(localized.series[0]).toMatchObject({ label: 'Máxima diaria', scale: 3.6 });
+  });
+});
+
+describe('localizeSpecification over a columns widget', () => {
+  const value = { kind: 'history', property: 'rainfall', calendarYears: 1, steps: [{ fold: 'monthOfYear', function: 'Sum' }] } as const;
+  const specification: DashboardSpecification = {
+    title: 'Analysis',
+    sections: [{ widgets: [{
+              type: 'columns', title: 'Rain', hint: 'by month', unit: 'millimetres', format: 'integer', value: { ...value, steps: [...value.steps] },
+            } satisfies ColumnsWidget] }],
+    translations: { es: { 'Rain': 'Lluvia', 'by month': 'por mes', 'millimetres': 'milímetros', 'rainfall': 'lluvia' } },
+  };
+  const localized = localizeSpecification(specification, 'es').sections[0].widgets[0] as ColumnsWidget;
+
+  it('translates the wording the widget shows', () => {
+    expect(localized?.title).toBe('Lluvia');
+    expect(localized?.hint).toBe('por mes');
+    expect(localized?.unit).toBe('milímetros');
+  });
+
+  it('leaves the binding as the specification wrote it', () => {
+    expect(localized?.value).toEqual(value);
+  });
+});
+
+describe('a list with detail', () => {
+  const specification: DashboardSpecification = {
+    title: 'Springs',
+    sections: [
+      {
+        widgets: [
+          {
+            type: 'listDetail',
+            title: 'Springs assessed',
+            hint: 'by catchment',
+            rows: { kind: 'thingList', archetype: 'Spring' },
+            label: { key: 'name' },
+            badge: { key: 'level' },
+            detail: [{ key: 'advice', label: 'Advice' }, { key: 'level', label: 'Graded', render: 'badge' }],
+          },
+        ],
+      },
+    ],
+    translations: { nl: { 'Springs assessed': 'Beoordeelde bronnen', 'by catchment': 'per stroomgebied', Advice: 'Advies', Graded: 'Ingedeeld' } },
+  };
+
+  it('lists its title, its hint and each detail label as display strings', () => {
+    expect(displayStringsOf(specification)).toEqual(['Springs', 'Springs assessed', 'by catchment', 'Advice', 'Graded']);
+  });
+
+  it('words them in the page language and leaves the keys and the binding as written', () => {
+    const [widget] = localizeSpecification(specification, 'nl').sections[0].widgets;
+
+    expect(widget).toEqual({
+      type: 'listDetail',
+      title: 'Beoordeelde bronnen',
+      hint: 'per stroomgebied',
+      rows: { kind: 'thingList', archetype: 'Spring' },
+      label: { key: 'name' },
+      badge: { key: 'level' },
+      detail: [{ key: 'advice', label: 'Advies' }, { key: 'level', label: 'Ingedeeld', render: 'badge' }],
+    });
+  });
+
+  it('words a figures field\'s label and wording, and leaves its figures and its rule as written', () => {
+    const days = { kind: 'property', thing: '$scope', property: 'floodDaysPerYear' } as const;
+    const shownWhere = { key: 'level', equals: 'High' };
+    const withFigures: DashboardSpecification = {
+      ...specification,
+      sections: [{
+        ...specification.sections[0],
+        widgets: [{
+          type: 'listDetail', rows: { kind: 'thingList', archetype: 'Spring' }, label: { key: 'name' },
+          detail: [{ label: 'Advice', wording: '{days} days a year', figures: { days }, shownWhere }],
+        }],
+      }],
+      translations: { nl: { Advice: 'Advies', '{days} days a year': '{days} dagen per jaar' } },
+    };
+
+    expect(displayStringsOf(withFigures)).toContain('{days} days a year');
+    expect(localizeSpecification(withFigures, 'nl').sections[0].widgets[0]).toMatchObject({
+      detail: [{ label: 'Advies', wording: '{days} dagen per jaar', figures: { days }, shownWhere }],
+    });
+  });
+});
+
+describe('localizeSpecification over a monthStrip widget', () => {
+  const monthly: Binding = { kind: 'const', value: 1 };
+  const specification: DashboardSpecification = {
+    title: 'Analysis',
+    sections: [{ widgets: [{
+      type: 'monthStrip',
+      title: 'Rain',
+      hint: 'by month',
+      unit: 'mm',
+      value: monthly,
+      classes: [{ label: 'wet', from: monthly, colour: 'wet' }],
+      note: { value: monthly, unit: 'days' },
+    } satisfies MonthStripWidget] }],
+    translations: { es: { Rain: 'Lluvia', 'by month': 'por mes', mm: 'mm', wet: 'húmedo', days: 'días' } },
+  };
+  const localized = localizeSpecification(specification, 'es').sections[0].widgets[0] as MonthStripWidget;
+
+  it('translates the wording the widget shows', () => {
+    expect(localized.title).toBe('Lluvia');
+    expect(localized.hint).toBe('por mes');
+    expect(localized.classes?.[0].label).toBe('húmedo');
+    expect(localized.note?.unit).toBe('días');
+  });
+
+  it('never rewrites a value that is not wording, even when a translation entry matches it', () => {
+    expect(localized.classes?.[0].colour).toBe('wet');
+  });
+});
+
+describe('localizeSpecification over the words any widget carries', () => {
+  const verdict: Binding = { kind: 'verdict', states: [{ state: 'HotClimate' }] };
+  const specification: DashboardSpecification = {
+    title: 'Analysis',
+    sections: [{ widgets: [{
+      type: 'columns',
+      title: '{climate} and {rain}',
+      value: { kind: 'const', value: 1 },
+      figures: [{ key: 'climate', value: verdict }, { key: 'veryHot', value: { kind: 'const', value: 38 }, unit: 'degrees' }],
+      says: [{ reads: '{pleasantMonths} are the pleasant months.', whenEmpty: 'There is no cool season to speak of.' }],
+    } satisfies Widget] }],
+    translations: {
+      de: {
+        '{climate} and {rain}': '{climate} und {rain}',
+        degrees: 'Grad',
+        '{pleasantMonths} are the pleasant months.': 'Angenehm sind {pleasantMonths}.',
+        'There is no cool season to speak of.': 'Eine kühle Jahreszeit gibt es nicht.',
+        climate: 'Klima',
+      },
+    },
+  };
+  const localized = localizeSpecification(specification, 'de').sections[0].widgets[0];
+
+  it('translates each sentence, the sentence for an empty list and each figure\'s unit, placeholders intact', () => {
+    expect(localized.title).toBe('{climate} und {rain}');
+    expect(localized.says).toEqual([{ reads: 'Angenehm sind {pleasantMonths}.', whenEmpty: 'Eine kühle Jahreszeit gibt es nicht.' }]);
+    expect(localized.figures?.[1].unit).toBe('Grad');
+  });
+
+  it('never rewrites a figure\'s key, even when a translation entry matches it', () => {
+    expect(localized.figures?.map((figure) => figure.key)).toEqual(['climate', 'veryHot']);
+  });
+
+  it('lists each sentence and unit among the words to translate', () => {
+    expect(displayStringsOf(specification)).toEqual(expect.arrayContaining([
+      '{pleasantMonths} are the pleasant months.', 'There is no cool season to speak of.', 'degrees',
+    ]));
   });
 });

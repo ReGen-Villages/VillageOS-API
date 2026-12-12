@@ -193,27 +193,6 @@ public class SubscriptionClientTests
         await reading.Should().ThrowAsync<InvalidOperationException>();
     }
 
-    [Fact]
-    public async Task SubscribeAsync_sends_a_traversal_predicate_flag_under_the_name_the_broker_binds()
-    {
-        // A field the broker does not bind is dropped silently, and the traversal then follows nothing
-        // while the read looks ordinary.
-        HttpRequestMessage? captured = null;
-        var body = $$"""
-        { "subscriptionId": "{{Guid.NewGuid()}}", "watermark": 1,
-          "snapshot": { "watermark": 1, "things": [], "relationships": [] } }
-        """;
-        var (client, _) = Build(req => { captured = req; return Json(body); });
-
-        await client.SubscribeAsync(new SubscriptionSelector
-        {
-            Traverse = [new TraverseRule { PredicateFlag = "__IsExamplePredicate" }],
-        });
-
-        (await captured!.Content!.ReadAsStringAsync())
-            .Should().Contain("\"predicateFlag\":\"__IsExamplePredicate\"");
-    }
-
     // A field the broker does not bind is dropped silently, so a reader asking by role would read the whole
     // model minus the Things it asked for, with nothing to say so.
     [Fact]
@@ -280,7 +259,7 @@ public class SubscriptionClientTests
             Relationships =
             [
                 new RelationshipRule { Predicate = "holds" },
-                new RelationshipRule { PredicateFlag = "__IsStandsAtPredicate", Direction = "incoming" },
+                new RelationshipRule { PredicateRole = MeterRole, Direction = "incoming" },
             ],
         });
 
@@ -288,7 +267,7 @@ public class SubscriptionClientTests
         sent.Should().Contain("\"relationships\":[");
         sent.Should().Contain("\"predicate\":\"holds\"");
         sent.Should().Contain("\"direction\":\"outgoing\"");
-        sent.Should().Contain("\"predicateFlag\":\"__IsStandsAtPredicate\"");
+        sent.Should().Contain($"\"predicateRole\":\"{MeterRole}\"");
         sent.Should().Contain("\"direction\":\"incoming\"");
     }
 
@@ -333,7 +312,7 @@ public class SubscriptionClientTests
         });
 
         JsonDocument.Parse(sent).RootElement.GetProperty("relationships")[0].GetRawText()
-            .Should().Be("{\"predicate\":\"holds\",\"predicateFlag\":null,\"predicateRole\":null,\"direction\":\"outgoing\"}");
+            .Should().Be("{\"predicate\":\"holds\",\"predicateRole\":null,\"direction\":\"outgoing\"}");
     }
 
     // A test stub reads a service's selector back from the request it was sent.
@@ -507,6 +486,144 @@ public class SubscriptionClientTests
         sequences.Should().Equal(50, 51);
         lastEventIds[0].Should().Be("49");  // initial resume from fromSequence
         lastEventIds[1].Should().Be("50");  // reconnect resumes after the last delivered event
+    }
+
+    private static HttpResponseMessage Status(HttpStatusCode status) => new(status);
+
+    private static string AChange(long sequence) =>
+        $"id: {sequence}\nevent: PropertyChanged\ndata: {{\"EntityId\":\"{Guid.NewGuid()}\"}}\n\n";
+
+    private static async Task<List<ModelChangeEvent>> ReadToTheEndAsync(SubscriptionClient client, Guid subscriptionId)
+    {
+        using var cts = new CancellationTokenSource(Settle.Ceiling);
+        var changes = new List<ModelChangeEvent>();
+        await foreach (var change in client.StreamAsync(subscriptionId, fromSequence: 0, cts.Token))
+            changes.Add(change);
+        cts.IsCancellationRequested.Should().BeFalse("the stream ends by itself");
+        return changes;
+    }
+
+    [Fact]
+    public async Task StreamAsync_ends_when_the_broker_no_longer_holds_the_subscription()
+    {
+        var (client, handler) = Build(_ => Status(HttpStatusCode.NotFound));
+
+        (await ReadToTheEndAsync(client, Guid.NewGuid())).Should().BeEmpty();
+
+        handler.Requests.Should().HaveCount(1, "a subscription that is gone is not asked for again");
+    }
+
+    [Fact]
+    public async Task StreamAsync_ends_when_a_dropped_subscription_is_found_gone()
+    {
+        var connects = 0;
+        var (client, _) = Build(_ => ++connects == 1 ? Sse(AChange(1)) : Status(HttpStatusCode.NotFound));
+
+        (await ReadToTheEndAsync(client, Guid.NewGuid())).Should().ContainSingle().Which.Sequence.Should().Be(1);
+
+        connects.Should().Be(2);
+    }
+
+    private const string PositionNoLongerKept =
+        "event: SnapshotRequired\ndata: {\"resumeAfter\":7,\"reason\":\"resume position precedes the retained commit-log floor\"}\n\n";
+
+    [Fact]
+    public async Task StreamAsync_closes_the_subscription_and_ends_when_the_platform_no_longer_keeps_its_position()
+    {
+        var subscriptionId = Guid.NewGuid();
+        var (client, handler) = Build(request => request.Method == HttpMethod.Delete
+            ? new HttpResponseMessage(HttpStatusCode.OK)
+            : Sse(AChange(1) + PositionNoLongerKept));
+
+        (await ReadToTheEndAsync(client, subscriptionId)).Should().ContainSingle().Which.Sequence.Should().Be(1);
+
+        handler.Requests.Select(request => (request.Method, request.RequestUri!.AbsolutePath)).Should().Equal(
+            (HttpMethod.Get, $"/api/subscriptions/{subscriptionId}/stream"),
+            (HttpMethod.Delete, $"/api/subscriptions/{subscriptionId}"));
+    }
+
+    [Fact]
+    public async Task StreamAsync_ends_when_the_platform_no_longer_keeps_its_position_even_if_the_close_fails()
+    {
+        var (client, handler) = Build(request => request.Method == HttpMethod.Delete
+            ? throw new HttpRequestException("the platform went away")
+            : Sse(PositionNoLongerKept));
+
+        (await ReadToTheEndAsync(client, Guid.NewGuid())).Should().BeEmpty();
+
+        handler.Requests.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task Reconnected_is_raised_when_the_stream_after_a_position_no_longer_kept_opens()
+    {
+        var behind = Guid.NewGuid();
+        var (client, _) = Build(request => request.Method == HttpMethod.Delete
+            ? new HttpResponseMessage(HttpStatusCode.OK)
+            : request.RequestUri!.AbsolutePath.Contains(behind.ToString()) ? Sse(PositionNoLongerKept) : Sse(AChange(1)));
+        var raised = 0;
+        client.Reconnected += () => raised++;
+
+        await ReadToTheEndAsync(client, behind);
+        using var cts = new CancellationTokenSource(Settle.Ceiling);
+        await foreach (var _ in client.StreamAsync(Guid.NewGuid(), fromSequence: 0, cts.Token))
+            break;
+
+        raised.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.BadGateway)]
+    public async Task StreamAsync_asks_again_after_any_other_refusal(HttpStatusCode refusal)
+    {
+        var connects = 0;
+        var (client, _) = Build(_ => ++connects == 1 ? Status(refusal) : Sse(AChange(1)));
+
+        using var cts = new CancellationTokenSource(Settle.Ceiling);
+        ModelChangeEvent? got = null;
+        await foreach (var change in client.StreamAsync(Guid.NewGuid(), fromSequence: 0, cts.Token))
+        {
+            got = change;
+            break;
+        }
+
+        got!.Sequence.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task StreamAsync_waits_the_reconnect_delay_before_it_ends()
+    {
+        var (client, _) = Build(_ => Status(HttpStatusCode.NotFound));
+        client.ReconnectDelay = TimeSpan.FromMilliseconds(300);
+        var began = Environment.TickCount64;
+
+        await ReadToTheEndAsync(client, Guid.NewGuid());
+
+        (Environment.TickCount64 - began).Should().BeGreaterThanOrEqualTo(250,
+            "a broker that holds no subscription it opens would otherwise be asked in a tight loop");
+    }
+
+    [Fact]
+    public async Task Reconnected_is_raised_when_the_next_subscriptions_stream_opens_and_not_for_the_first()
+    {
+        var gone = Guid.NewGuid();
+        var next = Guid.NewGuid();
+        var connectsToTheFirst = 0;
+        var (client, _) = Build(request => request.RequestUri!.AbsolutePath.Contains(next.ToString())
+            ? Sse(AChange(1))
+            : ++connectsToTheFirst == 1 ? Sse(AChange(1)) : Status(HttpStatusCode.NotFound));
+        var raised = 0;
+        client.Reconnected += () => raised++;
+
+        await ReadToTheEndAsync(client, gone);
+        raised.Should().Be(0, "the first stream opened once and then found its subscription gone");
+
+        using var cts = new CancellationTokenSource(Settle.Ceiling);
+        await foreach (var _ in client.StreamAsync(next, fromSequence: 0, cts.Token))
+            break;
+        raised.Should().Be(1);
     }
 
     [Fact]

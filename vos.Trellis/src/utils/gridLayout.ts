@@ -21,6 +21,7 @@ export const DEFAULT_SIZE: Record<Widget['type'], { width: number; height: numbe
   funnel: { width: 6, height: 8 },
   bullet: { width: 6, height: 6 },
   table: { width: 6, height: 8 },
+  listDetail: { width: 6, height: 8 },
   gantt: { width: 12, height: 7 },
   leaderboard: { width: 6, height: 7 },
   verdict: { width: 6, height: 5 },
@@ -31,7 +32,12 @@ export const DEFAULT_SIZE: Record<Widget['type'], { width: number; height: numbe
   depthProfile: { width: 6, height: 5 },
   polarShares: { width: 6, height: 8 },
   densityGrid: { width: 6, height: 8 },
+  gridMap: { width: 6, height: 8 },
+  profileLine: { width: 6, height: 6 },
+  raisedSurface: { width: 6, height: 9 },
   lineSeries: { width: 6, height: 7 },
+  columns: { width: 6, height: 5 },
+  monthStrip: { width: 6, height: 7 },
   heatmap: { width: 6, height: 7 },
   stackedShares: { width: 6, height: 4 },
   divergingBar: { width: 6, height: 5 },
@@ -189,6 +195,7 @@ export function sectionGrid(section: DashboardSection, wide: boolean): SectionGr
       return { gridTemplateColumns: widths.map((width) => `minmax(0, ${width}fr)`).join(' '), cells: none };
     }
     case 'single':
+    case 'bulletin':
       return { gridTemplateColumns: 'minmax(0, 1fr)', cells: none };
   }
 }

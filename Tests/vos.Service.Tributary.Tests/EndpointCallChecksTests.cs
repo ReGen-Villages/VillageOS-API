@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using FluentAssertions;
 using vos.Service.Tributary.Helpers;
@@ -16,6 +17,37 @@ public class EndpointCallChecksTests
     private static readonly ResolvedKind OffsetPaging = new("OffsetPaging", []);
     private static readonly ResolvedKind DiskCache = new("DiskCache", ["cacheTtl"]);
     private static readonly ResolvedKind ModelAsset = new("ModelAsset", ["assetProperty", "assetSubject"]);
+
+    [Theory]
+    [InlineData("true")]
+    [InlineData("null")]
+    public void NotEnabled_SwitchedOnOrLeftUnset_RefusesNothing(string json) =>
+        EndpointCallChecks.NotEnabled("tiles", EffectiveRaw(("Endpoint.enabled", json))).Should().BeNull();
+
+    [Fact]
+    public void NotEnabled_NoSwitchDeclared_RefusesNothing() =>
+        EndpointCallChecks.NotEnabled("tiles", Effective()).Should().BeNull();
+
+    [Fact]
+    public void NotEnabled_SwitchedOff_RefusesNamingTheEndpoint()
+    {
+        var refusal = EndpointCallChecks.NotEnabled("tiles", EffectiveRaw(("Endpoint.enabled", "false")));
+
+        refusal!.StatusCode.Should().Be(409);
+        refusal.Error.Should().Contain("'tiles'").And.Contain("disabled");
+    }
+
+    [Theory]
+    [InlineData("\"false\"")]
+    [InlineData("\"\"")]
+    [InlineData("0")]
+    public void NotEnabled_NeitherTrueNorFalse_RefusesRatherThanCalling(string json)
+    {
+        var refusal = EndpointCallChecks.NotEnabled("tiles", EffectiveRaw(("Endpoint.enabled", json)));
+
+        refusal!.StatusCode.Should().Be(400);
+        refusal.Error.Should().Contain("enabled");
+    }
 
     [Fact]
     public void UnmetRequirement_EverythingSupplied_RefusesNothing()
@@ -263,11 +295,48 @@ public class EndpointCallChecksTests
     }
 
     [Fact]
-    public void TryTimeout_Declared_IsReadAsSeconds()
+    public void TryTimeout_DeclaredAsANumber_IsReadAsSeconds()
     {
-        EndpointCallChecks.TryTimeout(Effective(("timeout", "5")), out var timeout, out _).Should().BeTrue();
+        EndpointCallChecks.TryTimeout("tiles", EffectiveRaw(("Endpoint.timeout", "5")), out var timeout, out _)
+            .Should().BeTrue();
 
         timeout.Should().Be(TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public void TryTimeout_Absent_RefusesNamingTheEndpointAndWhatToGiveIt()
+    {
+        EndpointCallChecks.TryTimeout("tiles", Effective(), out _, out var refusal).Should().BeFalse();
+
+        refusal!.StatusCode.Should().Be(400);
+        refusal.Error.Should().Contain("'tiles'").And.Contain("timeout").And.Contain("archetype");
+    }
+
+    [Theory]
+    [InlineData("\"45\"")]
+    [InlineData("\"\"")]
+    [InlineData("\"nope\"")]
+    [InlineData("0")]
+    [InlineData("-5")]
+    [InlineData("true")]
+    [InlineData("null")]
+    public void TryTimeout_NotANumberOfSecondsAboveZero_IsRefusedAsAbsent(string json)
+    {
+        EndpointCallChecks.TryTimeout("tiles", EffectiveRaw(("Endpoint.timeout", json)), out _, out var refusal)
+            .Should().BeFalse();
+
+        refusal!.Error.Should().Contain("'tiles'").And.Contain("archetype");
+    }
+
+    [Fact]
+    public void TryTimeout_AtOrAboveTheLongestDuration_IsRefused()
+    {
+        var atTheLongest = TimeSpan.MaxValue.TotalSeconds.ToString("R", CultureInfo.InvariantCulture);
+
+        EndpointCallChecks.TryTimeout("tiles", EffectiveRaw(("Endpoint.timeout", atTheLongest)), out _, out var refusal)
+            .Should().BeFalse();
+
+        refusal!.Error.Should().Contain("'tiles'");
     }
 
     private static readonly ProviderUnavailability Configured = new("404 page not found", TimeSpan.FromSeconds(15));

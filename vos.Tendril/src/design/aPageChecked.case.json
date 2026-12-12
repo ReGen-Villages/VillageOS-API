@@ -1,0 +1,38 @@
+{
+  "name": "Springs by catchment",
+  "model": {
+    "kinds": ["Site", "Catchment", "Spring", "Reservoir"],
+    "predicates": ["has", "feeds"]
+  },
+  "specification": {
+    "title": "Springs by catchment",
+    "icon": "droplets",
+    "sections": [
+      {
+        "title": "Springs",
+        "widgets": [
+          {
+            "type": "table",
+            "title": "Every spring",
+            "visibleRows": 10,
+            "columns": [
+              { "key": "name", "label": "Spring" },
+              { "key": "flowM3PerDay", "label": "Flow" },
+              { "key": "feeds", "label": "Feeds" }
+            ],
+            "rows": {
+              "kind": "thingList",
+              "archetype": "Sprung",
+              "computed": [{ "key": "feeds", "value": { "kind": "related", "via": [{ "predicate": "feeds" }] } }]
+            }
+          },
+          { "type": "kpi", "title": "Springs flowing" }
+        ]
+      }
+    ]
+  },
+  "findings": [
+    { "severity": "refusal", "code": "namesAnUnknownKind", "section": 0, "widget": 0, "named": "Sprung" },
+    { "severity": "warning", "code": "widgetBoundToNothing", "section": 0, "widget": 1 }
+  ]
+}

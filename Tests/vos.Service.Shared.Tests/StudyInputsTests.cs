@@ -26,9 +26,9 @@ public class StudyInputsTests
     [Fact]
     public void An_inherited_value_is_read_by_the_name_it_is_declared_under()
     {
-        var inputs = Reading("""{ "SiteStudy.perCapitaConsumptionM3": { "Value": 55 } }""");
+        var inputs = Reading("""{ "SiteStudy.domesticWaterLitresPerResidentPerDay": { "Value": 55 } }""");
 
-        inputs.Number("perCapitaConsumptionM3").Should().Be(55);
+        inputs.Number("domesticWaterLitresPerResidentPerDay").Should().Be(55);
     }
 
     // A study's own value overrides the archetype's, and the answer carries both.
@@ -61,9 +61,9 @@ public class StudyInputsTests
     {
         var inputs = Reading("""{ "SiteStudy.population": { "Value": 300 } }""");
 
-        var act = () => inputs.Number("perCapitaConsumptionM3");
+        var act = () => inputs.Number("domesticWaterLitresPerResidentPerDay");
 
-        act.Should().Throw<KeyNotFoundException>().WithMessage($"*{Service}*perCapitaConsumptionM3*");
+        act.Should().Throw<KeyNotFoundException>().WithMessage($"*{Service}*domesticWaterLitresPerResidentPerDay*");
     }
 
     [Fact]
@@ -74,6 +74,24 @@ public class StudyInputsTests
         var act = () => inputs.Number("daysOfSupply");
 
         act.Should().Throw<InvalidOperationException>().WithMessage("*no value*");
+    }
+
+    [Fact]
+    public void A_number_held_as_text_is_read_as_that_number()
+    {
+        var inputs = Reading("""{ "SiteStudy.population": { "Value": "300.5" } }""");
+
+        inputs.Number("population").Should().Be(300.5);
+    }
+
+    [Fact]
+    public void Text_where_a_number_belongs_is_refused_naming_the_input()
+    {
+        var inputs = Reading("""{ "SiteStudy.population": { "Value": "three hundred" } }""");
+
+        var act = () => inputs.Number("population");
+
+        act.Should().Throw<InvalidOperationException>().WithMessage($"{Service} input 'population' is not numeric: String.");
     }
 
     // An input a study does not carry is a figure that has not arrived rather than a fault, so a
@@ -100,10 +118,10 @@ public class StudyInputsTests
     public void Nothing_is_waited_for_when_every_name_is_carried_own_or_inherited()
     {
         var inputs = Reading("""
-            { "population": { "Value": 300 }, "SiteStudy.perCapitaConsumptionM3": { "Value": 55 } }
+            { "population": { "Value": 300 }, "SiteStudy.domesticWaterLitresPerResidentPerDay": { "Value": 55 } }
             """);
 
-        inputs.WaitingFor(["population", "perCapitaConsumptionM3"]).Should().BeEmpty();
+        inputs.WaitingFor(["population", "domesticWaterLitresPerResidentPerDay"]).Should().BeEmpty();
     }
 
     // The route wraps every value in an envelope, and a value answered bare is read as itself rather than

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import sys
 from collections.abc import Mapping
 from dataclasses import dataclass
 
@@ -18,6 +19,7 @@ class Config:
     #: None when the platform did not say, which leaves the service free to set any limit of its own or none.
     service_call_limit_seconds: int | None = None
     passed_on_request_limit_seconds: int | None = None
+    registration_check_seconds: int = 60
 
 
 def _limit_seconds(value: str) -> int | None:
@@ -55,6 +57,12 @@ def parse_args(argv: list[str], environment: Mapping[str, str] = os.environ) -> 
             cfg.service_call_limit_seconds = _limit_seconds(value)
         elif key == "--passedOnRequestLimitSeconds":
             cfg.passed_on_request_limit_seconds = _limit_seconds(value)
+        elif key == "--registrationCheckSeconds":
+            if (seconds := _limit_seconds(value)) is None:
+                print(f"--registrationCheckSeconds={value} is not a whole number of seconds above 0, "
+                      f"so the registration is checked every {cfg.registration_check_seconds} seconds", file=sys.stderr)
+            else:
+                cfg.registration_check_seconds = seconds
     if not (seen_port and seen_url):
         return None
     # No default issuer or recipient name to fall back on. Each handler is addressed by its own
@@ -67,7 +75,8 @@ def parse_args(argv: list[str], environment: Mapping[str, str] = os.environ) -> 
 def usage(program: str) -> str:
     return (
         f"Usage: .venv/bin/python {program} --port=<port> --myceliumUrl=<url> "
-        "[--issuer=<iss>] [--audience=<aud>] [--serviceCallLimitSeconds=<n>] [--passedOnRequestLimitSeconds=<n>]\n"
+        "[--issuer=<iss>] [--audience=<aud>] [--serviceCallLimitSeconds=<n>] [--passedOnRequestLimitSeconds=<n>] "
+        "[--registrationCheckSeconds=<n>]\n"
         "--issuer and --audience are required whenever a VerificationKey is set; --audience is this "
         "service's own name.\n"
         "Credentials come from the environment, never the command line: ApiKey, Token, VerificationKey"

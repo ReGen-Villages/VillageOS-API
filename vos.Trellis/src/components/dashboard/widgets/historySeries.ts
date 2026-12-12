@@ -1,15 +1,17 @@
 /** Shared, so every chart reads a series and names a month the same way. */
-import { asRows, nullableNumber, wordingIn, wordsInLanguage, type BindingResult } from '@tendril-ui/tendril';
-import type { Binding, Row } from '@tendril-ui/tendril';
+import { asRows, nullableNumber, type BindingResult } from '@tendril-ui/tendril';
+import type { Binding } from '@tendril-ui/tendril';
 
 const SECONDS_PER_DAY = 86_400;
 const SECONDS_PER_YEAR = 365 * SECONDS_PER_DAY;
 
-/** The reach of a history binding, as a chart labels it: whole years once it spans a year, days
- *  under that. Nothing for a binding of another kind. */
-export function windowOf(binding: Binding | undefined): { unit: 'years' | 'days'; count: number } | null {
+/** The reach of a history binding, as a chart labels it: the calendar years it asks for, or for a
+ *  trailing window whole years once it spans a year and days under that. Nothing for a binding of
+ *  another kind. */
+export function windowOf(binding: Binding | undefined): { unit: 'calendarYears' | 'years' | 'days'; count: number } | null {
   if (binding?.kind !== 'history') return null;
-  const seconds = binding.windowSeconds;
+  if (binding.calendarYears !== undefined) return { unit: 'calendarYears', count: binding.calendarYears };
+  const seconds = binding.windowSeconds ?? 0;
   return seconds >= SECONDS_PER_YEAR
     ? { unit: 'years', count: Math.round(seconds / SECONDS_PER_YEAR) }
     : { unit: 'days', count: Math.round(seconds / SECONDS_PER_DAY) };
@@ -26,9 +28,23 @@ export function groupsByKey(result: BindingResult): Map<string, number> {
   return groups;
 }
 
-export function rowLabel(row: Row, labelKey: string, wordingKey: string | undefined, language: string): string {
-  const words = wordingKey === undefined ? undefined : wordingIn(row[wordingKey]) ?? undefined;
-  return wordsInLanguage(words, language) ?? String(row[labelKey] ?? '');
+/** Keys in the order the platform answers them: by number where both are numbers, as text otherwise. */
+export function inPlatformOrder(keys: Iterable<string>): string[] {
+  return [...keys].sort((left, right) => {
+    const [first, second] = [Number(left), Number(right)];
+    if (Number.isFinite(first) && Number.isFinite(second)) return first - second;
+    return left < right ? -1 : left > right ? 1 : 0;
+  });
+}
+
+export function foldsByMonthOfYear(binding: Binding | undefined): boolean {
+  return binding?.kind === 'history' && binding.steps[binding.steps.length - 1]?.fold === 'monthOfYear';
+}
+
+export function groupNamesOf(binding: Binding | undefined, locale: string): (key: string) => string {
+  if (!foldsByMonthOfYear(binding)) return (key) => key;
+  const months = monthNames(locale);
+  return (key) => months[Number(key) - 1] ?? key;
 }
 
 /** The twelve month names in the reader's language, abbreviated, January first. */

@@ -20,7 +20,9 @@ import { intakeApi, type SubmissionAccepted } from '../api/intakeApi';
 import { toast } from '../components/common/toastStore';
 import type { BasemapSource } from '../types/basemap';
 import { locationFromMapLink, type MapLinkReading } from '../utils/mapLink';
-import { areaMatch, sphericalAreaHectares, type BoundaryPoint } from '../utils/parcelGeometry';
+import { borderAreaHectares, type AreaMethod } from '../utils/borderArea';
+import { areaMatch, type BoundaryPoint } from '../utils/parcelGeometry';
+import { freehandBoundary } from '../components/map/borderEdit';
 import {
   STEPS,
   boundaryCleared,
@@ -44,6 +46,7 @@ import {
   type StepId,
   withHazardReported,
   type SubmissionDraft,
+  type SubmissionWords,
 } from './submissionDraft';
 import { figureRefusals, FIGURE_REFUSAL_WORDING } from './typedFigure';
 import { useTermWords, type TermWording } from '@tendril-ui/tendril';
@@ -51,28 +54,29 @@ import { useTermWords, type TermWording } from '@tendril-ui/tendril';
 const MapView = lazy(() => import('../components/map/MapView').then((m) => ({ default: m.MapView })));
 
 export function IntakeWizard({
-  categories,
+  words,
   basemapSources,
-  hazardTypes,
-  hazardLevels,
   wording,
   draftOwner,
+  areaMethod,
 }: {
-  categories: readonly string[];
+  /** The model's categories, hazards and levels, and its boundary sources. The hazard lists are empty where a
+   *  deployment declares none, which draws the step with nothing to mark rather than hiding it — a person who
+   *  reached it should be told why there is nothing there. */
+  words: SubmissionWords;
   basemapSources: BasemapSource[];
-  /** The hazards somebody may report on and the words they may use, both the model's. Empty where a
-   *  deployment declares none, which draws the step with nothing to mark rather than hiding it — a
-   *  person who reached it should be told why there is nothing there. */
-  hazardTypes: readonly string[];
-  hazardLevels: readonly string[];
-  /** What each category, hazard and level is called in each language. Each is still submitted by its
-   *  name, which is what the service resolves against. */
+  /** What each category, hazard and level is called in each language, keyed by its name. */
   wording: TermWording;
   /** What the half-finished submission is kept under, or null while that is still being established. */
   draftOwner: string | null;
+  /** The model's, so a drawn border reads what the intake will measure; none shows no drawn area. */
+  areaMethod: AreaMethod | null;
 }) {
   const { t } = useTranslation();
   const wordsFor = useTermWords(wording);
+  const categoryNames = useMemo(() => words.categories.map((term) => term.name), [words]);
+  const hazardTypeNames = useMemo(() => words.hazardTypes.map((term) => term.name), [words]);
+  const hazardLevelNames = useMemo(() => words.hazardLevels.map((term) => term.name), [words]);
   const [draft, setDraft] = useState<SubmissionDraft | null>(null);
   const [step, setStep] = useState<StepId>('project');
   const [submitting, setSubmitting] = useState(false);
@@ -143,7 +147,7 @@ export function IntakeWizard({
     if (!draft) return;
     setSubmitting(true);
     try {
-      const result = await intakeApi.submit(documentFrom(draft), code.trim());
+      const result = await intakeApi.submit(documentFrom(draft, words), code.trim());
       setAccepted(result);
       setAwaitingCode(false);
       setCode('');
@@ -181,10 +185,12 @@ export function IntakeWizard({
         {step === 'project' && <ProjectStep draft={draft} onChange={change} />}
         {step === 'contact' && <ContactStep draft={draft} onChange={change} />}
         {step === 'location' && <LocationStep draft={draft} sources={basemapSources} onChange={change} />}
-        {step === 'programme' && <ProgrammeStep draft={draft} categories={categories} wordsFor={wordsFor} onChange={change} />}
-        {step === 'parcel' && <ParcelStep draft={draft} sources={basemapSources} onChange={change} />}
+        {step === 'programme' && (
+          <ProgrammeStep draft={draft} categories={categoryNames} wordsFor={wordsFor} onChange={change} />
+        )}
+        {step === 'parcel' && <ParcelStep draft={draft} sources={basemapSources} areaMethod={areaMethod} onChange={change} />}
         {step === 'hazards' && (
-          <HazardsStep draft={draft} types={hazardTypes} levels={hazardLevels} wordsFor={wordsFor} onChange={change} />
+          <HazardsStep draft={draft} types={hazardTypeNames} levels={hazardLevelNames} wordsFor={wordsFor} onChange={change} />
         )}
       </div>
       <Navigation
@@ -407,7 +413,7 @@ function SiteMap({
   position: { latitude: number; longitude: number };
   sources: BasemapSource[];
   boundary?: readonly BoundaryPoint[];
-  onBoundaryChange?: (boundary: BoundaryPoint[]) => void;
+  onBoundaryChange?: (boundary: readonly BoundaryPoint[]) => void;
 }) {
   return (
     <div className="h-72 overflow-hidden rounded-md border border-zinc-200 dark:border-zinc-700">
@@ -417,7 +423,13 @@ function SiteMap({
           longitude={position.longitude}
           sources={sources}
           boundary={boundary}
-          onBoundaryChange={onBoundaryChange}
+          borderEditing={
+            onBoundaryChange && {
+              placesCorners: true,
+              movesCorners: true,
+              onEdit: (edit) => onBoundaryChange(freehandBoundary(boundary ?? [], edit)),
+            }
+          }
         />
       </Suspense>
     </div>
@@ -519,11 +531,16 @@ function ProgrammeStep({
   );
 }
 
-function ParcelStep({ draft, sources, onChange }: StepProps & { sources: BasemapSource[] }) {
+function ParcelStep({
+  draft,
+  sources,
+  areaMethod,
+  onChange,
+}: StepProps & { sources: BasemapSource[]; areaMethod: AreaMethod | null }) {
   const { t, i18n } = useTranslation();
   const position = coordinatesFrom(draft);
   const stated = statedAreaHectares(draft);
-  const drawn = draft.boundary.length >= 3 ? sphericalAreaHectares(draft.boundary) : null;
+  const drawn = areaMethod !== null && draft.boundary.length >= 3 ? borderAreaHectares(draft.boundary, areaMethod) : null;
   const compared = drawn !== null && stated !== null ? areaMatch(drawn, stated) : null;
   const drafted = boundaryDrafted(draft);
   const unit = t(`intake.${draft.areaUnit}`);

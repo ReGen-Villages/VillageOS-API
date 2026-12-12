@@ -236,6 +236,24 @@ public class RetryTests
         gateway.Called.Should().HaveCount(1, "two real minutes on a clock 6000 times faster is 200 model hours, past the hour of trying");
     }
 
+    // Each row is too long for a different step: making the wait, turning it into model time, or adding it to the time
+    // the attempt finished.
+    [Theory]
+    [InlineData(1e300, 6000.0)]
+    [InlineData(1e10, 6000.0)]
+    [InlineData(3e11, 1.0)]
+    public async Task A_wait_the_step_asks_for_that_is_too_long_to_hold_ends_the_trying_with_its_answer(double afterSeconds, double clockRate)
+    {
+        var (retry, gateway, executor) = Arrange(_ => FailureThatCanBeTriedAgain(afterSeconds), clockRate: clockRate,
+            policy: [("attempts", 5), ("pauseMinutes", 0), ("tryingMinutes", 60)]);
+
+        var result = await executor.RunAsync(retry.PipelineId, Seed(), CancellationToken.None);
+
+        result.Success.Should().BeFalse();
+        gateway.Called.Should().HaveCount(1);
+        result.Nodes.Single(node => node.Name == "Echo").Error.Should().Be("the provider is down");
+    }
+
     [Fact]
     public async Task A_step_with_no_retry_policy_answering_that_it_can_be_tried_again_fails_at_once()
     {
@@ -263,6 +281,91 @@ public class RetryTests
         result.Success.Should().BeTrue();
         ReadingsCalled(gateway).Should().BeEquivalentTo("North", "South", "South", "East");
         gateway.AttemptsRecorded.Where(made => made.Index == 1).Select(made => made.Attempt.Status).Should().Equal(RunStatus.Failed, RunStatus.Succeeded);
+    }
+
+    private static string ReadingOf(JsonElement envelope) => envelope.GetProperty("inputs").GetProperty("in").GetString()!;
+
+    [Fact]
+    public async Task With_one_item_at_once_the_other_items_are_called_while_the_first_waits_to_be_tried_again()
+    {
+        var (retry, gateway, executor) = Arrange(_ => Answer(), perItem: true,
+            policy: [("attempts", 2), ("pauseMinutes", 1), (ModelNames.ItemsAtOnce, 1)]);
+        var northCalls = 0;
+        gateway.OnCall = (_, envelope) => ReadingOf(envelope) == "North" && Interlocked.Increment(ref northCalls) == 1
+            ? FailureThatCanBeTriedAgain()
+            : Answer();
+
+        var result = await executor.RunAsync(retry.PipelineId,
+            JsonSerializer.SerializeToElement(new { seed = new[] { "North", "South", "East" } }), CancellationToken.None);
+
+        result.Success.Should().BeTrue();
+        ReadingsCalled(gateway).Should().Equal(new[] { "North", "South", "East", "North" },
+            "an item that waits to be tried again gives its place up, so its pause holds up no other item");
+    }
+
+    [Fact]
+    public async Task With_one_item_at_once_an_item_whose_pause_is_over_is_not_called_while_another_item_is_being_called()
+    {
+        var (retry, gateway, executor) = Arrange(_ => Answer(), perItem: true,
+            policy: [("attempts", 2), ("pauseMinutes", 1), (ModelNames.ItemsAtOnce, 1)]);
+        var southAnswer = new TaskCompletionSource<NodeCallResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var northCalls = 0;
+        gateway.OnCallAsync = async (_, envelope) =>
+        {
+            if (ReadingOf(envelope) == "South") return await southAnswer.Task;
+            return Interlocked.Increment(ref northCalls) == 1 ? FailureThatCanBeTriedAgain() : Answer();
+        };
+
+        var running = executor.RunAsync(retry.PipelineId,
+            JsonSerializer.SerializeToElement(new { seed = new[] { "North", "South" } }), CancellationToken.None);
+        await Settle.UntilAsync(() => ReadingsCalled(gateway).Contains("South"), "the second item is called");
+        await Settle.BeforeAssertingAbsenceAsync(TimeSpan.FromMilliseconds(100));
+        var calledWhileSouthWasUnanswered = ReadingsCalled(gateway).ToArray();
+        southAnswer.SetResult(Answer());
+        var result = await running;
+
+        calledWhileSouthWasUnanswered.Should().Equal(new[] { "North", "South" },
+            "the first item takes a place again before its second attempt, and the second item holds the only place");
+        result.Success.Should().BeTrue();
+        ReadingsCalled(gateway).Count(reading => reading == "North").Should().Be(2);
+    }
+
+    [Fact]
+    public async Task A_run_cancelled_while_an_item_waits_to_be_tried_again_ends_as_cancelled()
+    {
+        var (retry, gateway, executor) = Arrange(call => call < 2 ? Unreachable() : Answer(), clockRate: 600, perItem: true,
+            policy: [("attempts", 2), ("pauseMinutes", 600), (ModelNames.ItemsAtOnce, 1)]);
+        using var cancelling = new CancellationTokenSource();
+
+        var running = executor.RunAsync(retry.PipelineId, JsonSerializer.SerializeToElement(new { seed = new[] { "North" } }), cancelling.Token);
+        await Settle.UntilAsync(() => gateway.NodeStatuses.Contains(("Echo", RunStatus.Trying)), "the item pauses before its second attempt");
+        cancelling.Cancel();
+
+        var ending = () => running;
+        await ending.Should().ThrowAsync<OperationCanceledException>("the item gave its place up for the pause and holds none to give up again");
+    }
+
+    [Fact]
+    public async Task An_item_recovered_in_the_middle_of_its_pause_waits_it_out_without_holding_a_place()
+    {
+        var (retry, gateway, executor) = Arrange(_ => Answer(), perItem: true,
+            policy: [("attempts", 3), ("pauseMinutes", 10), (ModelNames.ItemsAtOnce, 1)]);
+        var runId = Guid.NewGuid();
+        var readings = JsonSerializer.SerializeToElement(new[] { "North", "South", "East" });
+        var noon = new DateTimeOffset(2026, 10, 15, 12, 0, 0, TimeSpan.Zero);
+        gateway.Runs[runId] = (retry.PipelineId, JsonSerializer.SerializeToElement(new { seed = readings }));
+        gateway.Records[(runId, retry.In.Id)] = new NodeRecord(RunStatus.Succeeded, new Dictionary<string, JsonElement> { ["seed"] = readings });
+        gateway.Records[(runId, retry.Echo.Id)] = new NodeRecord(RunStatus.Running, new Dictionary<string, JsonElement>());
+        gateway.RecordItem(runId, retry.Echo.Id, new NodeRecord(RunStatus.Trying, new Dictionary<string, JsonElement>(),
+            [new AttemptRecord(1, noon.AddSeconds(-1), noon, RunStatus.Failed, "the service was away")], Number: new ItemNumber(0, 3)));
+
+        await executor.RecoverUnfinishedAsync();
+
+        await Settle.UntilAsync(() => gateway.RunStatusOf(runId) is RunStatus.Succeeded or RunStatus.Failed, "the run carries on to its end");
+        (gateway.RunStatusOf(runId), gateway.RunError).Should().Be((RunStatus.Succeeded, (string?)null));
+        ReadingsCalled(gateway).Should().Equal(new[] { "South", "East", "North" },
+            "the recovered item gives its place up for the rest of its pause");
+        gateway.AttemptsRecorded.Where(made => made.Index == 0).Select(made => made.Attempt.Number).Should().Equal(2);
     }
 
     [Fact]
@@ -353,7 +456,7 @@ public class RetryTests
         gateway.Records[(runId, retry.Echo.Id)] = new NodeRecord(RunStatus.Trying, new Dictionary<string, JsonElement>(),
             [new AttemptRecord(1, anHourAgo, anHourAgo.AddSeconds(1), RunStatus.Failed, "the service was away")]);
 
-        var carriedOn = await executor.RecoverUnfinishedAsync(CancellationToken.None);
+        var carriedOn = await executor.RecoverUnfinishedAsync();
 
         carriedOn.Should().Be(1);
         await Settle.UntilAsync(() => gateway.StatusUpdates.Contains(RunStatus.Succeeded), "the run carries on to its end");
@@ -375,7 +478,7 @@ public class RetryTests
         gateway.Records[(runId, retry.Echo.Id)] = new NodeRecord(RunStatus.Trying, new Dictionary<string, JsonElement>(),
             [new AttemptRecord(1, anHourAgo, anHourAgo.AddSeconds(1), RunStatus.Failed, "the service was away")]);
 
-        await executor.RecoverUnfinishedAsync(CancellationToken.None);
+        await executor.RecoverUnfinishedAsync();
 
         await Settle.UntilAsync(() => gateway.StatusUpdates.Contains(RunStatus.Rehearsed), "the rehearsal carries on to its end");
         gateway.Envelopes.Single().Envelope.GetProperty(ModelNames.Rehearsal).GetBoolean().Should().BeTrue();
@@ -413,7 +516,7 @@ public class RetryTests
         gateway.RecordItem(runId, retry.Echo.Id, new NodeRecord(RunStatus.Trying, new Dictionary<string, JsonElement>(),
             [new AttemptRecord(1, anHourAgo, anHourAgo.AddSeconds(1), RunStatus.Failed, "the service was away")], Number: new ItemNumber(1, 3)));
 
-        await executor.RecoverUnfinishedAsync(CancellationToken.None);
+        await executor.RecoverUnfinishedAsync();
 
         await Settle.UntilAsync(() => gateway.RunStatusOf(runId) is RunStatus.Succeeded or RunStatus.Failed, "the run carries on to its end");
         gateway.Records[(runId, retry.Echo.Id)].Error.Should().Be("Fan-out failed: north is dry");
@@ -430,7 +533,7 @@ public class RetryTests
     {
         var (retry, gateway, executor, runId) = ArrangeARunStoppedPartWayThroughItsItems(RunStatus.Trying);
 
-        var carriedOn = await executor.RecoverUnfinishedAsync(CancellationToken.None);
+        var carriedOn = await executor.RecoverUnfinishedAsync();
 
         carriedOn.Should().Be(1);
         await Settle.UntilAsync(() => gateway.RunStatusOf(runId) is RunStatus.Succeeded or RunStatus.Failed, "the run carries on to its end");
@@ -463,7 +566,7 @@ public class RetryTests
         gateway.RecordItem(runId, check, new NodeRecord(RunStatus.Trying, new Dictionary<string, JsonElement>(),
             [new AttemptRecord(1, anHourAgo, anHourAgo.AddSeconds(1), RunStatus.Failed, "the service was away")], Number: new ItemNumber(1, 3)));
 
-        await executor.RecoverUnfinishedAsync(CancellationToken.None);
+        await executor.RecoverUnfinishedAsync();
 
         await Settle.UntilAsync(() => gateway.RunStatusOf(runId) is RunStatus.Succeeded or RunStatus.Failed, "the run carries on to its end");
         List<string> Called(string subdomain)
@@ -481,7 +584,7 @@ public class RetryTests
         var (retry, gateway, executor, runId) = ArrangeARunStoppedPartWayThroughItsItems(RunStatus.Running);
         gateway.RecordItem(runId, retry.Echo.Id, new NodeRecord(RunStatus.Trying, new Dictionary<string, JsonElement>(), Number: new ItemNumber(2, 3)));
 
-        var carriedOn = await executor.RecoverUnfinishedAsync(CancellationToken.None);
+        var carriedOn = await executor.RecoverUnfinishedAsync();
 
         carriedOn.Should().Be(0);
         gateway.Called.Should().BeEmpty();
@@ -495,7 +598,7 @@ public class RetryTests
         var (retry, gateway, executor, runId) = ArrangeARunStoppedPartWayThroughItsItems(RunStatus.Running);
         MayBeCalledAgain(retry, gateway);
 
-        var carriedOn = await executor.RecoverUnfinishedAsync(CancellationToken.None);
+        var carriedOn = await executor.RecoverUnfinishedAsync();
 
         carriedOn.Should().Be(1);
         await Settle.UntilAsync(() => gateway.RunStatusOf(runId) is RunStatus.Succeeded or RunStatus.Failed, "the run carries on to its end");
@@ -524,7 +627,7 @@ public class RetryTests
     {
         var (_, gateway, executor, runId) = ArrangeARunCaughtInTheMiddleOfACall();
 
-        var carriedOn = await executor.RecoverUnfinishedAsync(CancellationToken.None);
+        var carriedOn = await executor.RecoverUnfinishedAsync();
 
         carriedOn.Should().Be(0);
         gateway.Called.Should().BeEmpty();
@@ -539,7 +642,7 @@ public class RetryTests
         var (retry, gateway, executor, runId) = ArrangeARunCaughtInTheMiddleOfACall();
         MayBeCalledAgain(retry, gateway);
 
-        var carriedOn = await executor.RecoverUnfinishedAsync(CancellationToken.None);
+        var carriedOn = await executor.RecoverUnfinishedAsync();
 
         carriedOn.Should().Be(1);
         await Settle.UntilAsync(() => gateway.RunStatusOf(runId) is RunStatus.Succeeded or RunStatus.Failed, "the run carries on to its end");
@@ -554,7 +657,7 @@ public class RetryTests
         MayBeCalledAgain(retry, gateway);
         gateway.RunStatuses[runId] = RunStatus.Succeeded;
 
-        var carriedOn = await executor.RecoverUnfinishedAsync(CancellationToken.None);
+        var carriedOn = await executor.RecoverUnfinishedAsync();
 
         carriedOn.Should().Be(0);
         gateway.Called.Should().BeEmpty();
@@ -569,7 +672,7 @@ public class RetryTests
         gateway.Runs[runId] = (retry.PipelineId, Seed());
         gateway.Records[(runId, retry.In.Id)] = new NodeRecord(RunStatus.Running, new Dictionary<string, JsonElement>());
 
-        var carriedOn = await executor.RecoverUnfinishedAsync(CancellationToken.None);
+        var carriedOn = await executor.RecoverUnfinishedAsync();
 
         carriedOn.Should().Be(1);
         await Settle.UntilAsync(() => gateway.RunStatusOf(runId) is RunStatus.Succeeded or RunStatus.Failed, "the run carries on to its end");
@@ -592,7 +695,7 @@ public class RetryTests
         gateway.Records[(runId, Named("Echo"))] = new NodeRecord(RunStatus.Succeeded, new Dictionary<string, JsonElement> { ["echo"] = world["seed"] });
         gateway.Records[(runId, Named(TestGraphs.TellNode))] = new NodeRecord(RunStatus.Running, new Dictionary<string, JsonElement>());
 
-        var carriedOn = await executor.RecoverUnfinishedAsync(CancellationToken.None);
+        var carriedOn = await executor.RecoverUnfinishedAsync();
 
         carriedOn.Should().Be(0);
         gateway.MessagesSent.Should().BeEmpty();
@@ -615,7 +718,7 @@ public class RetryTests
     private static async Task<(TestGraphs.RetryFixture Retry, FakeGateway Gateway, PipelineExecutor Executor, Guid RunId)> ARunARestartStoppedAsync()
     {
         var (retry, gateway, executor, runId) = ArrangeARunCaughtInTheMiddleOfACall();
-        await executor.RecoverUnfinishedAsync(CancellationToken.None);
+        await executor.RecoverUnfinishedAsync();
         return (retry, gateway, executor, runId);
     }
 
@@ -646,7 +749,7 @@ public class RetryTests
     public async Task A_person_carrying_on_a_run_a_restart_stopped_part_way_through_its_items_calls_only_the_items_not_answered()
     {
         var (_, gateway, executor, runId) = ArrangeARunStoppedPartWayThroughItsItems(RunStatus.Running);
-        await executor.RecoverUnfinishedAsync(CancellationToken.None);
+        await executor.RecoverUnfinishedAsync();
 
         (await executor.CarryOnAsync(runId, CancellationToken.None)).Should().BeNull();
 

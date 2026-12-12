@@ -1,3 +1,5 @@
+using System.Net.Http.Headers;
+using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 
@@ -7,8 +9,8 @@ namespace vos.Service.Shared;
 //
 // A key does not expire, but the token it is exchanged for lasts minutes — so the token is held and
 // the exchange repeated shortly before it runs out, rather than on every call, which would double
-// the traffic of every write. A token stating no expiry is never held: it would be trusted forever
-// and fail only once something depended on it.
+// the traffic of every write. An answer stating no lifetime is never held: its token would be trusted
+// forever and fail only once something depended on it.
 //
 // An exchange that produced no usable token is remembered for a few seconds. One attempt runs at a
 // time, so without that memory every caller waiting on a broker that is refusing or unreachable
@@ -16,7 +18,7 @@ namespace vos.Service.Shared;
 // others first.
 public sealed class ApiKeyTokenSource
 {
-    public const string Header = "X-API-Key";
+    private const int KeyPrefixLength = 17;
 
     private static readonly TimeSpan ReplacementLeadTime = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan ExchangeTimeout = TimeSpan.FromSeconds(5);
@@ -83,8 +85,12 @@ public sealed class ApiKeyTokenSource
         try
         {
             var client = _httpClientFactory.CreateClient();
-            using var request = new HttpRequestMessage(HttpMethod.Post, $"{_myceliumUrl}/api/auth/token");
-            request.Headers.Add(Header, _apiKey);
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"{_myceliumUrl}/oauth/token")
+            {
+                Content = new FormUrlEncodedContent([new("grant_type", "client_credentials")]),
+            };
+            request.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(
+                Encoding.UTF8.GetBytes($"{_apiKey[..Math.Min(KeyPrefixLength, _apiKey.Length)]}:{_apiKey}")));
 
             // A timeout per request, not on the client: a shared HttpClient refuses a Timeout change
             // once it has sent anything.
@@ -100,16 +106,16 @@ public sealed class ApiKeyTokenSource
 
             var body = await response.Content.ReadAsStringAsync(timeout.Token);
             var issued = JsonSerializer.Deserialize<JsonElement>(body);
-            var token = issued.TryGetProperty("token", out var value) ? value.GetString() : null;
+            var token = issued.TryGetProperty("access_token", out var value) ? value.GetString() : null;
 
-            var payload = JwtPayload.Read(token);
-            if (payload is null || JwtPayload.ExpiryOf(payload.Value) is not { } expiresAt)
+            if (string.IsNullOrEmpty(token)
+                || !issued.TryGetProperty("expires_in", out var lifetime) || !lifetime.TryGetInt32(out var seconds))
             {
                 _logger.LogWarning("Mycelium exchanged the API key for a token this service cannot hold");
                 return null;
             }
 
-            return new HeldToken(token!, expiresAt);
+            return new HeldToken(token, _now() + TimeSpan.FromSeconds(seconds));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

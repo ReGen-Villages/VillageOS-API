@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using FluentAssertions;
+using vos.Service.Shared.Roles;
 using Xunit;
 
 namespace vos.Service.Intake.Tests;
@@ -20,7 +21,7 @@ public class TicketRenewalTests
          + "'project':{'name':'Willow Bend Regeneration'},"
          + "'contact':{'name':'Ana Ferreira','emailAddress':'" + AnasAddress + "'},"
          + "'site':{'name':'Willow Bend'},"
-         + "'parcel':{'boundarySource':'generated-from-stated-area','boundary':["
+         + "'parcel':{'boundarySource':'" + WillowBend.Word("generated-from-stated-area") + "','boundary':["
          + "{'latitude':39.4988,'longitude':-8.4168},{'latitude':39.5036,'longitude':-8.4168},"
          + "{'latitude':39.5036,'longitude':-8.4106}]}}").Replace('\'', '"');
 
@@ -136,7 +137,7 @@ public class TicketRenewalTests
         using var request = new HttpRequestMessage(HttpMethod.Post, "/submissions/findings")
         {
             Content = JsonContent.Create(
-                new { submissionId = WillowBend.SubmissionId, emailAddress = address }),
+                new { submissionId = WillowBend.SubmissionId, emailAddress = address, page = LandIntakeRoles.SubmitterProDataPage.Id }),
             Headers = { { TicketHeader, ticket } },
         };
         return await client.SendAsync(request);

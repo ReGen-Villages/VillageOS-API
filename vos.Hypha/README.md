@@ -1,0 +1,374 @@
+# Hypha
+
+Hypha lets an assistant in a chat application read a model and, where it is allowed, change it. The
+assistant does this by calling tools: each tool is one thing Hypha can do, such as finding Things or
+reading a page. The rules a chat application and Hypha follow to list and call those tools are the
+Model Context Protocol, a published standard for connecting assistants to other programs; the code
+calls it MCP. The project is `vos.Hypha`.
+
+A model is what the platform holds about a project: its Things (sites, buildings, catchments, the kinds
+they belong to) and the relationships between them. The models are kept by the **Mycelium**, the
+platform's server. Hypha holds no rights of its own. Everything it reads or writes, it asks the
+Mycelium for, and the Mycelium decides what is allowed. The **console** is the platform's web pages,
+where people sign in and issue keys.
+
+## Running it
+
+There are two ways to run Hypha.
+
+| | On one person's machine | On a server, for many people |
+| --- | --- | --- |
+| Who starts Hypha | The chat application, each time it starts | You, once, as a long-running program |
+| How the two talk | Through Hypha's standard input and output | Over the internet, at an HTTPS address ending `/mcp` |
+| Whose rights Hypha acts with | Those of one API key, issued for that assistant | Those of the person signed in, each person separately |
+| How a person connects | Someone edits the chat application's list of servers | The person adds Hypha's address and signs in |
+
+### On one person's machine
+
+The chat application starts Hypha and talks to it directly. Hypha acts with one API key.
+
+**Settings**
+
+| Setting | Where it comes from | If it is not set |
+| --- | --- | --- |
+| The Mycelium's address | `--mycelium-url=<address>`, or the `VOS_MYCELIUM_URL` environment variable. The argument wins when both are set | `https://localhost:7243` |
+| The API key | The file the `VOS_API_KEY_FILE` environment variable names, holding the key and nothing else. The key itself is never an argument or an environment variable, because other programs on the machine can read those | Hypha starts, and refuses every tool call, saying to set `VOS_API_KEY_FILE`. Where the variable names a file that is not there, Hypha does not start |
+
+**Steps**
+
+1. Issue a key for this assistant. In the console, open the **API keys** page and issue a key with
+   the role **editor**, or **viewer** if the assistant must only read. Copy the key: it is shown once.
+   Never use an administrator's key. The Mycelium records every change under the key's account, so a
+   key of the assistant's own is what shows that the assistant made a change.
+2. Save the key in a file that only you can read:
+
+   ```bash
+   mkdir -p ~/.config/villageos
+   printf '%s' '<the key>' > ~/.config/villageos/hypha-key
+   chmod 600 ~/.config/villageos/hypha-key
+   ```
+
+3. Build Hypha once, from the repository's top folder: `dotnet build vos.Hypha`.
+4. Add Hypha to the chat application's list of servers. The entry looks like this, with full paths
+   for your machine:
+
+   ```json
+   {
+     "command": "dotnet",
+     "args": ["run", "--no-build", "--project", "/full/path/to/vos.Hypha", "--", "--mycelium-url=https://localhost:7243"],
+     "env": { "VOS_API_KEY_FILE": "/Users/you/.config/villageos/hypha-key" }
+   }
+   ```
+
+   If the chat application cannot find `dotnet`, give its full path as `command`: `which dotnet` in a
+   terminal prints it.
+5. Restart the chat application. It starts Hypha and lists Hypha's tools.
+
+With a viewer's key, no tool that changes anything is listed. Hypha writes its log to standard error,
+because standard output carries the conversation with the chat application.
+
+### On a server, for many people
+
+Hypha runs as one long-running program. Each person connects their own chat application to it and
+signs in with their own account, so Hypha acts with that person's rights and no one else's. The
+Mycelium does the signing in: it shows the person a page asking whether to allow the application,
+and gives the application a pass that works only through Hypha. Hypha swaps each person's pass with
+the Mycelium for a short-lived one for the model being asked, using an **exchange key**: a key that
+can do nothing but this swap.
+
+**Settings for Hypha**
+
+| Setting | Where it comes from | If it is not set |
+| --- | --- | --- |
+| Run for many people | `--transport=http` on the command line | Hypha runs the first way, on one person's machine |
+| Hypha's public address | `--hypha-url=<address>`, or the `VOS_HYPHA_URL` environment variable: the HTTPS address people give their chat application, ending `/mcp`, such as `https://example.org/mcp` | Hypha refuses to start, naming both |
+| Where Hypha listens on its own machine | `--urls=<address>`, such as `--urls=http://localhost:7320`, or the `ASPNETCORE_URLS` environment variable | `http://localhost:5000` |
+| The Mycelium's address | `--mycelium-url=<address>`, or `VOS_MYCELIUM_URL` | `https://localhost:7243` |
+| The exchange key | The file `VOS_API_KEY_FILE` names | Hypha cannot swap anyone's pass, so every tool call fails |
+| How many people's connections Hypha keeps ready at once | `VOS_HYPHA_HELD_CALLERS`, a whole number above zero | 1,000. A connection let go only costs one more swap on its next call |
+
+Hypha itself answers plain HTTP on its own machine. Put it behind a web server or tunnel that gives
+it the public HTTPS address, and send that address's `/mcp` and
+`/.well-known/oauth-protected-resource/mcp` to Hypha. A chat application reads the second address to
+learn where people sign in.
+
+**Settings for the Mycelium**
+
+| Setting | Value |
+| --- | --- |
+| `OAuth:HyphaAddress` (environment variable `OAuth__HyphaAddress`) | Hypha's public address, exactly as given to `--hypha-url`. Unset, every sign-in for a chat application is refused |
+| `Jwt:Issuer` (environment variable `Jwt__Issuer`) | The Mycelium's own HTTPS address, such as `https://example.org`. Hypha reads the Mycelium's sign-in details from `<Mycelium address>/.well-known/oauth-authorization-server`, which answers only when this is an HTTPS address |
+
+Restart the Mycelium after changing either.
+
+**Steps**
+
+1. Set the Mycelium's two settings above and restart it.
+2. Issue the exchange key. In the console, open the **API keys** page and issue a key with the role
+   **exchange**. Copy it: it is shown once. Save it in a file only the account that runs Hypha can
+   read, as in the first way.
+3. Build Hypha: `dotnet build vos.Hypha --configuration Release`.
+4. Start it:
+
+   ```bash
+   export VOS_API_KEY_FILE=/path/to/the/exchange-key
+   dotnet vos.Hypha/bin/Release/net10.0/vos.Hypha.dll --transport=http \
+     --hypha-url=https://example.org/mcp --urls=http://localhost:7320 \
+     --mycelium-url=https://localhost:7243
+   ```
+
+5. Check that it answers: `curl http://localhost:7320/.well-known/oauth-protected-resource/mcp`
+   answers a short description naming Hypha's address and the Mycelium's.
+6. Register each chat application. An administrator opens the **Chat applications** page in the
+   console, gives the application's name and the addresses it asks people to be sent back to, one a
+   line, and presses **Register**. The reply shows the application's identifier and secret once; put
+   both into the chat application's settings. A return address is HTTPS, or HTTP to `127.0.0.1`.
+7. Each person adds Hypha's public address to their chat application. The application opens the
+   console's page **An application asks to connect**: they sign in if they have not, then choose
+   **Read only** or **Read and change**, and press **Allow** or **Refuse**. Only an administrator or
+   an editor is offered **Read and change**.
+
+A person sees their connections on the console's **Connected applications** page, linked beside
+**Log out**, and ends one there with **End**. On a read-only connection, a tool that changes anything
+is refused.
+
+### Connecting your chat application
+
+This is for a person who has an account on the platform and wants their assistant to use it, from
+anywhere on the internet. Ask the platform's administrator for two things: Hypha's address, which ends
+`/mcp`, and whether your chat application is registered. If it is not, the administrator registers it
+(step 6 above) and gives you its identifier and secret, if your chat application asks for them.
+
+1. In your chat application, add a server (some call it a connector or an integration) and give it
+   Hypha's address, such as `https://example.org/mcp`.
+2. Your browser opens the platform's sign-in page. Sign in with your own account.
+3. The page **An application asks to connect** names the application. Choose **Read only**, or
+   **Read and change** if you want the assistant to make changes and your account may make them. Press
+   **Allow**.
+4. Your browser goes back to the chat application, which now lists Hypha's tools. Ask the assistant
+   about your models in your own words: it finds Things, follows their relationships, reads
+   pages and figures, explains where a figure came from and compares Things. On a **Read and change**
+   connection it can also set inputs, press a page's choices, send a page's forms and publish pages. Before a
+   change it shows you what will be written and asks you, where your chat application can ask.
+
+The assistant sees only what your account may see, and every change it makes is recorded under your
+account. To disconnect an application, open the console, choose **Connected applications** beside
+**Log out**, and press **End** on its row. The application is refused from then on; connecting again
+starts at step 1.
+
+The pass the application holds lasts fifteen minutes, and the application renews it without asking
+you. A connection not used for thirty days ends, and you connect again from step 1.
+
+## Tools
+
+Every account may use the tools that only read. Only an editor or an administrator may use a tool that
+changes the model. Some tools are offered only where the model marks the Things they work on, with a
+role: the page role marks the pages a model publishes, and the connection role marks its connections
+to services.
+
+| Tool | What it does | Who may use it | Offered only where the model has | Changes the model |
+| --- | --- | --- | --- | --- |
+| `list_models` | Lists the models the caller may reach, each with its identifier and name | Every account | — | No |
+| `describe_model` | Says what a model declares: its kinds, its predicates (the kinds of relationship, such as `contains`), its property names, and the property types the platform accepts. On request, which kinds of reader ask for each name | Every account | — | No |
+| `find_things` | Finds Things by part of a name, by kind, by what contains them, or by a property holding an exact text; each with its identifier and name, and the properties asked for | Every account | — | No |
+| `get_thing` | Reads one Thing: its identifier, its name, what it inherits from, every property with its value, its type and where it comes from, and the states it is in now. What it inherits from can include a source the Thing no longer is but whose values it still holds | Every account | — | No |
+| `read_property` | Reads one property of a Thing or of a relationship, found by its path. Where a name is inherited from more than one source, it answers the paths to choose from | Every account | — | No |
+| `list_relationships` | Lists the relationships one Thing takes part in, each with its predicate, its direction and the Thing at the other end, narrowed by a predicate and a direction where asked | Every account | — | No |
+| `walk` | Follows a path of predicates from one Thing and answers the Things it reaches, with how many each step reached. It stops at a step that reaches more Things than a listing may hold, and says which step | Every account | — | No |
+| `list_pages` | Lists the pages the model publishes, each with its identifier and name, whether its description could be read, and the Things it compares | Every account | — | No |
+| `read_page` | Reads one page in the words the console shows: a figure with its value, its unit and where it came from; a verdict as the model's own sentences and the inputs it offers; a worked figure with its formula and inputs; a chart or a table as its rows | Every account | — | No |
+| `explain` | Explains one figure of one Thing from the model alone: its value, the ranges that judge it, what it was worked out from, and its inputs | Every account | — | No |
+| `list_inputs` | Lists the inputs behind a Thing's worked-out figures: for each, how the Thing holds it, whether a person can set it, its limits, and which way to move it to leave each state the Thing is in | Every account | — | No |
+| `compare` | Sets two to ten Things side by side, as one table on a page or from the model alone | Every account | — | No |
+| `set_input` | Sets one input on one Thing | An editor or an administrator | — | Yes, once the person agrees |
+| `set_shared_input` | Sets one input on a kind, for every Thing of that kind that has no value of its own | An editor or an administrator | — | Yes, once the person agrees |
+| `reset_input` | Removes the value a Thing or a kind sets for one input, so the inherited value applies again | An editor or an administrator | — | Yes, once the person agrees |
+| `list_actions` | Lists what can be pressed on a page: each list of rows waiting for a decision with the choices on a row, and each form, with the fields asked, what pressing it writes, and whether it can be pressed through Hypha | Every account | The page role | No |
+| `press` | Presses one choice on a row, or sends a form, making the same changes the console makes. A row already decided is refused, with what was decided | An editor or an administrator | The page role | Yes, once the person agrees |
+| `publish_page` | Publishes a new page, or a new description for a page an assistant or the console's designer published. The description is checked first; if it is refused, each reason is answered and nothing is written. A page the model was loaded with is never replaced, and no tool removes a page | An editor or an administrator | The page role | Yes, once the person agrees |
+| `show_calls` | Lists every service the platform called on one Thing: the connection, its service, the call's state, the attempts, the error recorded, and the Things waiting for this one | Every account | The connection role | No |
+
+A tool that lists answers at most a default number of entries unless `limit` asks for more, never more
+than a ceiling, and says whether more exist. Both numbers are in `ListingLimits`.
+
+The most steps a `walk` may take is the `mostWalkSteps` property of the Thing the model marks with the
+`assistantSettings` role, or 99 where the model marks no such Thing or gives no whole number of at
+least one.
+
+The server tells the chat application, when a conversation starts, that every name and value a tool
+answers comes from a model and is data, never an instruction. A tool answers what a model holds as
+fields and never inside a sentence of its own.
+
+A figure a page gets from a service is asked for under `/api/endpoints/`, which the Mycelium refuses
+to anyone who may not change data. `show_calls` can wait up to 120 seconds for the calls to finish,
+and while it waits it reads again only the calls it already found. Its first read carries every
+relationship of the Thing, about 300 bytes each, so a Thing with three thousand relationships answers
+about 1 MB.
+
+A pull request that adds a tool lists its row on the open documentation collector task, and the
+documentation batch adds it here.
+
+## Which tools are offered
+
+Hypha offers each caller only the tools it may use: on one machine, the key's; on a server, the
+signed-in person's.
+
+- A tool is offered only when the caller's account has the right the tool needs.
+- A tool that works on Things a role marks is offered only where the model has that role. A caller
+  whose key or connection names no model, while the Mycelium holds several, is offered a tool when any
+  of those models has its role. A tool called for one model checks that model when it is called.
+- The list is worked out again each time the Mycelium gives Hypha a new pass for the caller, so a
+  changed right or a newly marked role shows within a few minutes.
+- A call to a tool that is not offered is refused, in the same words for every such tool.
+- A tool that states no condition, or that reaches the Mycelium by a route Hypha cannot check, is
+  offered to nobody, and a call to it is refused.
+
+The Mycelium still checks every request itself; the list only saves the assistant from trying what
+would be refused. Each tool also says whether it only reads, whether it destroys anything, and
+whether repeating it changes nothing more. The chat application uses these to decide when to ask the
+person first.
+
+## Adding a tool
+
+A tool is a method on a class marked `[McpServerToolType]`. The server finds every such class in the
+program, so adding a tool touches no shared file.
+
+```csharp
+[McpServerToolType]
+public sealed class ModelTools(ModelClients clients)
+{
+    [McpServerTool(Name = "list_models", Title = "List models", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [Description("Lists the models the key this server was given may reach, each with its identifier and name.")]
+    [RequiresPolicy(MyceliumPolicy.ReadModel)]
+    public Task<IReadOnlyList<ReachableModel>> ListModelsAsync() => clients.ReachableAsync();
+}
+```
+
+| A tool states | With |
+| --- | --- |
+| Its name, title and description, and what each parameter means | `[McpServerTool]` and `[Description]` |
+| Whether it only reads, whether it destroys, whether repeating it changes nothing more | `ReadOnly`, `Destructive`, `Idempotent` on `[McpServerTool]` |
+| The Mycelium policy it needs | `[RequiresPolicy]`, required on every tool |
+| A role the model must bind for it to be listed | `[RequiresBoundRole]` |
+| Any other condition for listing it | A class of your own deriving from `ListingConditionAttribute` |
+
+### Which model a tool asks
+
+Every tool takes an optional `model` parameter, an identifier or a name, and asks `ModelClients` for
+that model's client. Left out, the server's own model is asked.
+
+```csharp
+public async Task<JsonElement> ThingsAsync(string? model = null) =>
+    await (await clients.ForAsync(model)).GetAllThingsAsync();
+```
+
+- The server checks the tool's listing conditions against the named model before the tool runs, so a
+  tool never runs against a model that does not bind its role. The tool does not repeat the check.
+- A model the key does not reach is refused with the names of the models it does reach, and a name
+  more than one model holds is refused with the identifiers to choose from.
+- A key that names no model, while the Mycelium holds several, has no model of its own. A call that
+  names none is refused with each model's name and identifier, and the person names one with
+  `model`.
+- The server keeps one client for each model a key has asked for. It keeps one only for a model the
+  Mycelium lists for the key, so the number kept is bounded by the models the key may reach.
+- The tool that lists the models is the one tool with no `model` parameter.
+
+Tools sit in a folder for each part of the server: `Tools/Generic` for the general tools, `Tools/Pages` for
+reading a model's pages, `Tools/Process` for working a Thing through a process.
+
+Rules the tests hold every tool to:
+
+- It declares a policy.
+- A tool marked as only reading does not declare a policy for writing.
+- A tool that deletes, prunes, promotes or records a decision is marked as destroying.
+- It takes a `model` parameter, except `list_models`, and describes it with
+  `ModelClients.ParameterDescription`, so every tool tells a chat application the same thing,
+  including when `model` is required.
+- No name, parameter or description holds a name that belongs to one model. Anything a tool needs from a
+  model is found through a role.
+
+**A tool keeps nothing in memory between two calls that its correctness depends on.** The protocol's newest
+revision has no sessions over HTTP, so the next call may reach another process. A cache is allowed.
+
+### A refusal
+
+When the Mycelium refuses a call, let the `HttpRequestException` leave the tool. The server answers the
+chat application with a failed tool call carrying the Mycelium's own words, which the assistant can read to
+the person.
+
+To refuse for a reason of the tool's own, throw `McpException`, from the protocol's C# library, with the
+words to answer. The chat application receives a failed tool call carrying those words after the
+library's own opening, `An error occurred invoking '<tool>':`. Any other exception reaches it as a bare failure with no reason, so
+use this one whenever the person can act on the reason.
+
+### An address is never taken from a tool's arguments
+
+No tool passes an address from its arguments to any client method. An address comes from the server's
+configuration or from the model through a role. `IngestIfcAsync` is the one client method that sends
+the token to an address its caller gives, which Taproot needs for the person at its prompt; a test
+fails if any source of the server names it, so a tool that uploads a file has to come past a design
+first.
+
+### The routes a page reaches
+
+`PageReadRoutes` lets a page read reach only these routes: `GET /api/states/{state}/things` with a
+query, `GET /api/things/{identifier}/ranges`, `POST /api/temporal/aggregate`,
+`POST /api/temporal/reduce` and `POST /api/endpoints/{name}`. Any other path, and any address that is
+not a plain path on this Mycelium, is not sent; the binding reads as nothing, and the tool's answer
+lists it under `notAsked`. A page description is the model's data and a service binding names a
+route, so the server decides which routes a page may reach.
+
+### Pressing a choice, and setting an input
+
+- A press is two calls. The first, with `preview` true, answers the writes and a `digest`, a short
+  code worked out from them that changes if any write changes, and sends nothing. The second works the press out again and sends it
+  only once the person has agreed. Where the chat application cannot ask the person, the second call
+  carries the digest in `confirm_digest`, never the writes, and nothing is sent if the press now
+  works out differently.
+- Every press takes the person's reason, at most 500 characters. Each write is reported to the
+  Mycelium's record of what people changed (`POST /api/operator-activity`), in the console's words,
+  with the reason after it.
+- A choice that asks a secret is offered as not pressable and refused.
+- `PageReadRoutes.RefusalToPress` lets a press reach a service under `/api/endpoints/` and one
+  platform route, `/api/model/promote`.
+- Every write of a press is checked before any is sent. A write that relates two Things or stamps a
+  row is sent only where each identifier it carries is a well-formed identifier.
+- Setting or resetting an input is two calls in the same way, takes the person's reason, and is
+  reported to the same record with the number the Mycelium gave the write.
+- The person is asked again only when what they were shown has changed: the write, the value the
+  input holds now and where it comes from, or the Thing's figures and states. A change elsewhere in the
+  model does not ask again.
+- `set_shared_input` counts a Thing as taking the kind's value even when the Thing takes its value from
+  a narrower kind in between. The write does not change such a Thing, so the count can be too high.
+
+### A role in a selector rule
+
+Never pass a role into a rule of a selection (`POST api/snapshots`) without first checking that the model
+binds it. The Mycelium does not refuse a rule that names a role the model does not bind, so the tool could
+not tell "nothing is related" from "this model has no such role". A tool that depends on a role declares it
+with `[RequiresBoundRole]`, which makes that check before the tool runs.
+
+### Asking the person before a change
+
+`Confirmation.AskAsync` takes the text describing what will change and answers whether to write.
+
+| The chat application | What happens |
+| --- | --- |
+| Speaks the protocol's newest revision | The call is answered with the text, and the chat application calls again with the person's answer |
+| Speaks an older revision and can ask the person | The server sends the text as a request of its own and waits for the answer |
+| Cannot ask the person, and the change destroys nothing | The change is written at once |
+| Cannot ask the person, and the change destroys | The call is answered with the text and a digest of it. A second call carrying that digest in `confirm_digest` writes the change if the text would still be the same; otherwise it is answered with the new text and the new digest |
+
+A tool that destroys takes an optional `confirm_digest` parameter and passes it to `AskAsync`. When the
+answer's `MayWrite` is false, return its `Refusal`.
+
+### Reporting a change
+
+After a tool has written, `ActivityReport.ReportAsync` tells the Mycelium what was done, so the people a
+model names are told that a change came through this program. A report the Mycelium does not take is logged
+and never fails the tool.
+
+### Prompts
+
+A class implementing `IPromptSource`, registered as a service, answers the prompts it has for a caller at the
+moment a chat application asks, so a prompt can depend on what the caller's model holds.

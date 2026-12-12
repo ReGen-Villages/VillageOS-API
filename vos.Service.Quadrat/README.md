@@ -26,7 +26,8 @@ python3 -m venv .venv
 
 A request Quadrat will not answer prints `{"refused": "<code>", "reason": "..."}` and exits 2. Codes:
 `outside_raster`, `unreadable_raster`, `no_crs`, `unknown_resampling`, `unsupported_geometry`, `invalid_geometry`,
-`invalid_bbox`, `rotated_raster`, `invalid_classes`, `too_many_values`, `invalid_sampling`, `ambiguous_sampling`, `too_many_samples`.
+`invalid_bbox`, `rotated_raster`, `invalid_classes`, `too_many_values`, `invalid_sampling`, `ambiguous_sampling`, `too_many_samples`. A request that asks for observations (below) can also be refused as
+`invalid_thing`, `invalid_observations`, `unknown_statistic`, `not_a_reading` or `write_failed`.
 
 ## As a service
 
@@ -49,8 +50,8 @@ for that:
 | | |
 |---|---|
 | `service` | `Quadrat` |
-| `rehearses` | `true`: Quadrat writes nothing but its answer, so a rehearsal may call it |
-| `ports` | `raster` (required), `tile`, `lon`, `lat`, `bbox`, `geometry`, `classes`, `line`, `spacing`, `samples` in; `result` out |
+| `rehearses` | `true`: a rehearsal reads and answers, and records nothing |
+| `ports` | `raster` (required), `tile`, `lon`, `lat`, `bbox`, `geometry`, `classes`, `line`, `spacing`, `samples`, `thingId`, `observations` in; `result` and `written` out |
 | `settings` | `operation` (required: `metadata`, `point`, `zonal`, `histogram`, `classify`, `profile`), `resampling` (`nearest` or `bilinear`, default `nearest`; `point` and `profile` only) and `encoding` (`terrarium` or `mapbox`; with a `tile` only) |
 
 The settings arrive in `params`, not through ports. A node declared from the manifest carries every setting, empty
@@ -74,7 +75,7 @@ library's own virtual file systems (`/vsicurl/…`, `/vsizip/…`) and driver or
 #### Rasters at a web address
 
 An allowed address is read with byte-range requests, so a Cloud Optimized GeoTIFF is fetched a block at a time and a
-point or a small zone never downloads the file. In the tests, describing a 15 MB COG, reading a point from it and
+point or a small zone never downloads the file. In the tests, describing a 15 MB Cloud Optimized GeoTIFF, reading a point from it and
 reading a zone from it each fetched under a quarter of it. A GeoTIFF that is not tiled still works but is fetched in
 much larger pieces.
 
@@ -86,6 +87,8 @@ much larger pieces.
   request, with no retries. When Quadrat is started by hand, `GDAL_HTTP_TIMEOUT`, `GDAL_HTTP_CONNECTTIMEOUT` or
   `GDAL_HTTP_MAX_RETRY` in its environment change them, and the environment's own value wins. A service Mycelium
   starts is handed only a short list of the broker's variables, none of these, so it uses the values above.
+  Each read waits for a host no longer than that or the time left before the run's deadline, whichever is shorter,
+  and a read not done by the deadline is answered `not_read_in_time`, naming the raster and the seconds Quadrat had.
 - Directory listings are not requested (`GDAL_DISABLE_READDIR_ON_OPEN`), so a read makes no requests beyond the file.
 
 | | |
@@ -103,8 +106,8 @@ much larger pieces.
 
 The answer is `{"result": "success", "outputs": {"result": ...}, "error": null}`, the shape Phloem reads. A request
 Quadrat will not answer comes back as `{"result": "fail", "outputs": {}, "error": "<code>: <reason>"}` with the codes
-below, plus `missing_input`, `unknown_operation`, `ambiguous_zone`, `unstated_encoding`, `unknown_encoding`,
-`encoding_without_tile`, `ambiguous_sampling`, `invalid_sampling`, `too_many_samples`, `invalid_tile`, `not_a_terrain_tile`, `source_not_allowed`, `invalid_classes`, `too_many_values`, `redirected`, `invalid_ticket`, `ticket_not_found`, `ticket_unreadable`, `ticket_too_large`, `too_many_cells` and `read_failed`.
+above, plus `missing_input`, `unknown_operation`, `ambiguous_zone`, `unstated_encoding`, `unknown_encoding`,
+`encoding_without_tile`, `ambiguous_sampling`, `invalid_sampling`, `too_many_samples`, `invalid_tile`, `not_a_terrain_tile`, `source_not_allowed`, `invalid_classes`, `too_many_values`, `redirected`, `invalid_ticket`, `ticket_not_found`, `ticket_unreadable`, `ticket_too_large`, `too_many_cells`, `read_failed` and `not_read_in_time`.
 
 #### Rasters held in the asset store
 
@@ -236,6 +239,34 @@ elevation profile, a transect or a cross-section needs.
   a shorter line.
 - Distances come from the line's own vertices, not from the raster, so they do not depend on its projection.
 
+## Recording the answer as observations
+
+A request that names a Thing and the properties to fill has its answer recorded on that Thing, as observations, through
+Mycelium's batch route (`POST /api/things/{id}/observations`), in the same call that reads. Nothing is written
+otherwise.
+
+| Input | |
+|---|---|
+| `thingId` | The identifier of the Thing to record on |
+| `observations` | Each property to record, mapped to the statistic of the answer that fills it: `{"elevation_mean_m": "mean", "elevation_max_m": "max"}`. A statistic is a path through the answer, so `samples.0.value` is the first sample of a `profile` |
+
+Both are given, or neither. The answer still comes out on `result`; what was recorded comes out on `written`:
+`{"thingId", "accepted", "properties", "skipped"}`, or `{"accepted": 0}` when nothing was asked for.
+
+- **Refused before anything is read:** `thingId` that is not shaped like an identifier (`invalid_thing`), observations that are not a
+  non-empty map of names (`invalid_observations`), one of the two inputs without the other (`missing_input`).
+- **Refused after the read, with nothing recorded:** a statistic the answer does not have (`unknown_statistic`) or that
+  is not one value (`not_a_reading`, e.g. `unclassified`).
+- **Left out, not refused:** a statistic the answer holds as null (a nodata cell). Its property is listed in `skipped`.
+- **A rehearsal** records nothing and answers what it would record, with `"rehearsal": true`.
+- **A write Mycelium refuses** fails the node as `write_failed`, with the platform's status: a property that does not
+  accept observations is `405`, an unknown Thing or property `404`. Quadrat writes with its own credential (`ApiKey` or
+  `Token`), which needs permission to modify data.
+- **Quadrat names no property itself.** Which properties exist and which statistic fills each is the caller's, from the
+  pipeline's registration, so no source is named in code.
+- A node the pipeline retries after a transport failure records its observations again. Whether the platform keeps a
+  repeated reading is the platform's rule, not Quadrat's.
+
 ## Terrain tiles
 
 Elevation is often served as PNG map tiles whose red, green and blue bytes hold the height. A PNG has no position of
@@ -251,8 +282,8 @@ places the decoded image on that tile and answers `metadata`, `point` and `zonal
 is not stated or not one of these is refused (`unstated_encoding`, `unknown_encoding`), as is an `encoding` with no
 `tile`.
 
-A tile is small (a 256 pixel Terrarium tile at zoom 10 has cells of 153 web-mercator metres, about 100 m on the ground at this latitude), so the limits below
-apply with force: on the Tatra tile the 256 pixel PNG reads a maximum 18 m below the 512 pixel GeoTIFF of the same
+A tile is small (a 256 pixel Terrarium tile at zoom 10 has cells of 153 web-mercator metres, about 100 m on the ground at this latitude), so the limits of raster data below
+matter most here: on the Tatra tile the 256 pixel PNG reads a maximum 18 m below the 512 pixel GeoTIFF of the same
 tile, and its mean agrees to within 0.5 m.
 
 ## Sample data
@@ -267,7 +298,7 @@ curl -o samples/tatra-z10-568-350.terrarium.png https://s3.amazonaws.com/elevati
 
 ## Contract and smoke tests
 
-Two checks sit above the unit tests, and they answer different questions.
+Besides the unit tests, a contract test and a smoke test answer different questions.
 
 **The contract test** (`tests/test_contract.py`, part of `pytest`) checks what the rest of the platform depends on
 Quadrat being, from the platform's side of [docs/SERVICES.md §16.2](../docs/SERVICES.md): a manifest whose ports and
@@ -331,6 +362,10 @@ A zone is a WGS84 Polygon or MultiPolygon, given one of two ways:
 A zone that does not overlap the raster is refused as `outside_raster`; one that overlaps partly is clipped to the
 raster, and `covered_cells` says how much of it was read.
 
+A `geometry` (and a `line`) is read from the GeoJSON object, from its text, or from a GeoJson value `{"Json": text}`,
+which is how the platform holds a property of that type: a graph reference to a Parcel's `boundary` works as it is.
+Anything else is refused as `invalid_geometry`, naming what was given.
+
 ## What a reading means: limits of raster data
 
 - **Peaks are read low and pits high.** A cell holds one value for a whole patch of ground, an average or a
@@ -343,8 +378,8 @@ raster, and `covered_cells` says how much of it was read.
 - **Position matters on slopes.** A point a few cells away from the one meant can read tens of metres different.
 - **Web mercator cells are not equal in ground size.** The sample tiles are in EPSG:3857, where a cell covers much
   less ground than its nominal size away from the equator (about half the linear size at 49 N). `count` is a
-  number of cells, not ground area, and must not be multiplied into hectares. Area per class has to be worked out in an
-  equal-area projection.
+  number of cells, not ground area, and must not be multiplied into hectares. For ground area, use the `area_m2` that `histogram` and
+  `classify` answer.
 - **Nodata is never a value.** A point on a nodata cell has `value: null`, and nodata cells inside a zone are left
   out of the statistics and reported as `nodata_cells`.
 - **Partial cells are weighted.** A cell the zone half covers counts as 0.5 in `count` and in the mean.

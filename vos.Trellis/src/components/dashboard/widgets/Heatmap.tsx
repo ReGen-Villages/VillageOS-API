@@ -3,12 +3,13 @@ import { useTranslation } from 'react-i18next';
 import type { Binding, HeatmapWidget } from '@tendril-ui/tendril';
 import type { ResolveContext } from '@tendril-ui/tendril';
 import { asNumber } from '@tendril-ui/tendril';
-import { useBindings } from '@tendril-ui/tendril';
+import { useChartBindings } from './useChartBindings';
 import { useElementWidth } from '../../../hooks/useElementWidth';
 import { WidgetCard } from './WidgetCard';
-import { ChartTooltip, HistoryWindow, SeriesTable } from './chartChrome';
+import { AxisLabel, ChartLegend, ChartTooltip, HistoryWindow, SeriesTable } from './chartChrome';
 import { FALLBACK_WIDTH } from './chartFrame';
 import { rampColour } from './chartRamp';
+import { answeredRanges, classHolding, type DrawnClass } from './chartClasses';
 import { linearScale } from './chartScale';
 import { useChartSurface } from './useChartSurface';
 import { dayOfYearLabel, groupsByKey, monthNames, monthStarts, windowOf } from './historySeries';
@@ -77,12 +78,6 @@ function gridOf(groups: Map<string, number>, columns: Columns): (number | undefi
   return grid;
 }
 
-type DrawnClass = { label: string; colour: string; from: number | null; to: number | null };
-
-function classHolding(classes: DrawnClass[], value: number): DrawnClass | undefined {
-  return classes.find((entry) => (entry.from === null || value >= entry.from) && (entry.to === null || value < entry.to));
-}
-
 export function Heatmap({ widget, context }: { widget: HeatmapWidget; context: ResolveContext }) {
   const { t, i18n } = useTranslation();
   const [measure, measuredWidth] = useElementWidth();
@@ -90,19 +85,15 @@ export function Heatmap({ widget, context }: { widget: HeatmapWidget; context: R
   const [active, setActive] = useState<Cell | null>(null);
   const surface = useChartSurface();
 
-  const [value, latitude, longitude, offset, ...classBounds] = useBindings(
+  const [value, latitude, longitude, offset, ...classBounds] = useChartBindings(
     [widget.value, widget.sun?.latitude, widget.sun?.longitude, widget.sun?.utcOffsetSeconds,
       ...(widget.classes ?? []).flatMap((entry) => [entry.from, entry.to])],
     context);
   const columns = columnsOf(widget.value);
   const grid = useMemo(() => gridOf(groupsByKey(value.value), columns), [value.value, columns]);
   // Kept by its contents, because the bindings answer a fresh array on every render.
-  const classKey = JSON.stringify((widget.classes ?? []).map((entry, at) => ({
-    label: entry.label,
-    colour: entry.colour,
-    from: entry.from ? asNumber(classBounds[at * 2]?.value ?? null) : null,
-    to: entry.to ? asNumber(classBounds[at * 2 + 1]?.value ?? null) : null,
-  })));
+  const drawnInClasses = (widget.classes ?? []).length > 0;
+  const classKey = JSON.stringify(answeredRanges(widget.classes, classBounds));
   const classes = useMemo<DrawnClass[]>(() => JSON.parse(classKey), [classKey]);
   // Fixed once per answer rather than per render: the pointer moving over the grid re-renders the
   // tooltip, and must not walk the cells again or repaint them.
@@ -157,13 +148,13 @@ export function Heatmap({ widget, context }: { widget: HeatmapWidget; context: R
     grid.forEach((column, columnIndex) => {
       column.forEach((cell, hour) => {
         if (cell === undefined) return;
-        const colour = classShares.length > 0 ? classHolding(classShares, cell)?.colour : rampColour(share(cell), surface);
+        const colour = drawnInClasses ? classHolding(classShares, cell)?.colour : rampColour(share(cell), surface);
         if (!colour) return;
         context.fillStyle = colour;
         context.fillRect(columnIndex * cellWidth, hour * cellHeight, across, down);
       });
     });
-  }, [grid, classShares, floor, ceiling, surface, plotWidth, cellWidth, cellHeight]);
+  }, [grid, drawnInClasses, classShares, floor, ceiling, surface, plotWidth, cellWidth, cellHeight]);
 
   const sun = useMemo(() => {
     const at = asNumber(latitude.value);
@@ -244,9 +235,9 @@ export function Heatmap({ widget, context }: { widget: HeatmapWidget; context: R
             className="pointer-events-none absolute inset-0 block max-w-full"
           >
             {HOUR_TICKS.map((hour) => (
-              <text key={hour} x={LEFT_GUTTER - 6} y={y(hour) + 3.5} fontSize={10} textAnchor="end" fill="var(--chart-ink-muted)" className="tabular-nums">
+              <AxisLabel key={hour} x={LEFT_GUTTER - 6} y={y(hour) + 3.5} fontSize={10} textAnchor="end" fill="var(--chart-ink-muted)" className="tabular-nums">
                 {`${String(hour).padStart(2, '0')}:00`}
-              </text>
+              </AxisLabel>
             ))}
             {columns === BY_DAY
               ? monthStarts().map((start, month) => (
@@ -254,15 +245,15 @@ export function Heatmap({ widget, context }: { widget: HeatmapWidget; context: R
                   {month > 0 && (
                     <line x1={x(start)} x2={x(start)} y1={TOP_GUTTER} y2={TOP_GUTTER + PLOT_HEIGHT} stroke="var(--card-bg)" strokeWidth={1} opacity={0.6} />
                   )}
-                  <text x={x(start) + (cellWidth * 30) / 2} y={TOP_GUTTER + PLOT_HEIGHT + 15} fontSize={10} textAnchor="middle" fill="var(--chart-ink-muted)">
+                  <AxisLabel x={x(start) + (cellWidth * 30) / 2} y={TOP_GUTTER + PLOT_HEIGHT + 15} fontSize={10} textAnchor="middle" fill="var(--chart-ink-muted)">
                     {names[month]}
-                  </text>
+                  </AxisLabel>
                 </g>
               ))
               : names.map((name, month) => (
-                <text key={name} x={x(month + 1) + cellWidth / 2} y={TOP_GUTTER + PLOT_HEIGHT + 15} fontSize={10} textAnchor="middle" fill="var(--chart-ink-muted)">
+                <AxisLabel key={name} x={x(month + 1) + cellWidth / 2} y={TOP_GUTTER + PLOT_HEIGHT + 15} fontSize={10} textAnchor="middle" fill="var(--chart-ink-muted)">
                   {name}
-                </text>
+                </AxisLabel>
               ))}
             {sun && (
               <>
@@ -270,8 +261,8 @@ export function Heatmap({ widget, context }: { widget: HeatmapWidget; context: R
                 <path d={curve((day) => day.sunrise)} fill="none" stroke="var(--card-bg)" strokeWidth={1.5} />
                 <path data-curve="sunset" data-first-hour={sun[0].sunset} d={curve((day) => day.sunset)} fill="none" stroke="var(--chart-ink)" strokeWidth={3} opacity={0.5} />
                 <path d={curve((day) => day.sunset)} fill="none" stroke="var(--card-bg)" strokeWidth={1.5} />
-                <text x={x(columns.sunLabelColumn)} y={y(sun[columns.sunLabelColumn - 1].sunrise) - 5} fontSize={10} fill="var(--chart-ink)">{t('widgets.heatmap.sunrise')}</text>
-                <text x={x(columns.sunLabelColumn)} y={y(sun[columns.sunLabelColumn - 1].sunset) + 13} fontSize={10} fill="var(--chart-ink)">{t('widgets.heatmap.sunset')}</text>
+                <AxisLabel x={x(columns.sunLabelColumn)} y={y(sun[columns.sunLabelColumn - 1].sunrise) - 5} fontSize={10} fill="var(--chart-ink)">{t('widgets.heatmap.sunrise')}</AxisLabel>
+                <AxisLabel x={x(columns.sunLabelColumn)} y={y(sun[columns.sunLabelColumn - 1].sunset) + 13} fontSize={10} fill="var(--chart-ink)">{t('widgets.heatmap.sunset')}</AxisLabel>
               </>
             )}
             {active && (
@@ -285,15 +276,15 @@ export function Heatmap({ widget, context }: { widget: HeatmapWidget; context: R
           </ChartTooltip>
         )}
       </div>
-      {classShares.length > 0 ? (
-        <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+      {drawnInClasses ? (
+        <ChartLegend>
           {classShares.map((entry) => (
             <li key={entry.label} className="inline-flex items-center gap-1.5">
               <i className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: entry.colour }} aria-hidden="true" />
               {`${entry.label} ${formatNumber(entry.share, 'percent')}`}
             </li>
           ))}
-        </ul>
+        </ChartLegend>
       ) : (
         <div className="mt-2 flex items-center gap-2 text-[11px] text-zinc-500 dark:text-zinc-400">
           <span className="tabular-nums">{figure(floor)}</span>

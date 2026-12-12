@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { X } from 'lucide-react';
-import type { ComposedColumn, Composition, PropertyFilter } from '@tendril-ui/tendril';
+import { propertiesOf, type ComposedColumn, type Composition, type PropertyCandidate, type PropertyFilter } from '@tendril-ui/tendril';
 import { WHOLE_MODEL } from '../types/subscription';
 import { brokerModelReads } from '../api/brokerModelReads';
 import { dashboardPages, dashboardWriteContext } from '../api/dashboardPages';
-import { edgeKey, edgesFrom, kindsOffered, propertiesOf, type EdgeCandidate, type PropertyCandidate } from '../api/modelDeclaration';
+import { edgeKey, edgesFrom, kindsOffered, type EdgeCandidate } from '../api/modelDeclaration';
 import { useDashboards, useModelIndex, useResolveContext } from '../hooks/useDashboard';
 import { useModelIndexAt } from '../hooks/useModelIndexAt';
 import { useSubscription } from '../hooks/useSse';

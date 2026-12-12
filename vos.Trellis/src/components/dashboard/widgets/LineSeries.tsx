@@ -2,13 +2,15 @@ import { useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { LineSeriesWidget } from '@tendril-ui/tendril';
 import type { ResolveContext } from '@tendril-ui/tendril';
-import { useBindings } from '@tendril-ui/tendril';
+import { scaledRows } from '@tendril-ui/tendril';
+import { useChartBindings } from './useChartBindings';
 import { useElementWidth } from '../../../hooks/useElementWidth';
 import { WidgetCard } from './WidgetCard';
-import { AxisUnit, ChartTooltip, HistoryWindow, SeriesTable, ValueGridlines } from './chartChrome';
+import { AxisLabel, AxisUnit, ChartBands, ChartLegend, ChartTooltip, HistoryWindow, SeriesTable, ValueGridlines } from './chartChrome';
+import { answeredRanges } from './chartClasses';
 import { frameOf } from './chartFrame';
 import { linearScale, paddedDomain } from './chartScale';
-import { groupsByKey, windowOf } from './historySeries';
+import { foldsByMonthOfYear, groupNamesOf, groupsByKey, inPlatformOrder, windowOf } from './historySeries';
 import { formatNumber } from './format';
 
 const LINE_WIDTH = 2;
@@ -31,17 +33,30 @@ function yearTicks(keys: string[]): { at: number; label: string }[] {
 }
 
 export function LineSeries({ widget, context }: { widget: LineSeriesWidget; context: ResolveContext }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [measure, measuredWidth] = useElementWidth();
   const [active, setActive] = useState<number | null>(null);
 
-  const resolved = useBindings(widget.series.map((entry) => entry.value), context);
+  const stated = widget.bands ?? [];
+  const resolved = useChartBindings(
+    [...widget.series.map((entry) => entry.value), ...stated.flatMap((band) => [band.from, band.to])], context);
   const series = widget.series
-    .map((entry, at) => ({ label: entry.label, slot: at + 1, groups: groupsByKey(resolved[at]?.value ?? null) }))
+    .map((entry, at) => ({
+      label: entry.label,
+      slot: at + 1,
+      groups: groupsByKey(scaledRows(resolved[at]?.value ?? null, entry.scale)),
+    }))
     .filter((entry) => entry.groups.size > 0 && entry.slot <= PALETTE_SLOTS);
-  const keys = [...new Set(series.flatMap((entry) => [...entry.groups.keys()]))].sort();
+  const keys = inPlatformOrder(new Set(series.flatMap((entry) => [...entry.groups.keys()])));
+  const byMonthOfYear = foldsByMonthOfYear(widget.series[0]?.value);
+  const nameOf = groupNamesOf(widget.series[0]?.value, i18n.language);
 
-  const drawn = series.flatMap((entry) => [...entry.groups.values()]);
+  const bands = answeredRanges(stated, resolved.slice(widget.series.length));
+
+  const drawn = [
+    ...series.flatMap((entry) => [...entry.groups.values()]),
+    ...bands.flatMap((band) => [band.from, band.to]).filter((bound): bound is number => bound !== null),
+  ];
   const domain = paddedDomain(
     drawn.length ? [Math.min(...drawn), Math.max(...drawn)] : [0, 1], widget.floor, widget.ceiling);
   const { width, height, plotTop, plotBottom, plotLeft, plotRight, y, ticks } = frameOf(measuredWidth, domain);
@@ -65,6 +80,8 @@ export function LineSeries({ widget, context }: { widget: LineSeriesWidget; cont
   };
 
   const shown = active === null ? undefined : keys[active];
+  const axisTicks = byMonthOfYear ? keys.map((key, at) => ({ at, label: nameOf(key) })) : yearTicks(keys);
+  const labelAnchorAt = (at: number) => (!byMonthOfYear || at === 0 ? 'start' : at === keys.length - 1 ? 'end' : 'middle');
 
   return (
     <WidgetCard title={widget.title} hint={widget.hint} right={<HistoryWindow window={windowOf(widget.series[0]?.value)} />}>
@@ -85,12 +102,13 @@ export function LineSeries({ widget, context }: { widget: LineSeriesWidget; cont
         >
           <ValueGridlines ticks={ticks} y={y} left={plotLeft} right={plotRight} />
           <AxisUnit unit={widget.unit} left={plotLeft} plotBottom={plotBottom} />
-          {yearTicks(keys).map((tick) => (
+          <ChartBands bands={bands} domain={domain} y={y} left={plotLeft} right={plotRight} />
+          {axisTicks.map((tick) => (
             <g key={tick.label}>
               <line x1={x(tick.at)} x2={x(tick.at)} y1={plotTop} y2={plotBottom} stroke="var(--chart-grid)" strokeWidth={1} />
-              <text x={x(tick.at)} y={plotBottom + 15} fontSize={10} textAnchor="start" fill="var(--chart-ink-muted)">
+              <AxisLabel x={x(tick.at)} y={plotBottom + 15} fontSize={10} textAnchor={labelAnchorAt(tick.at)} fill="var(--chart-ink-muted)">
                 {tick.label}
-              </text>
+              </AxisLabel>
             </g>
           ))}
           {series.map((entry) => {
@@ -126,7 +144,7 @@ export function LineSeries({ widget, context }: { widget: LineSeriesWidget; cont
           )}
         </svg>
         {shown !== undefined && active !== null && (
-          <ChartTooltip left={x(active)} top={plotTop} width={width} title={shown}>
+          <ChartTooltip left={x(active)} top={plotTop} width={width} title={nameOf(shown)}>
             {series.map((entry) => (
               <div key={entry.label} className="flex items-baseline gap-2">
                 <i className="inline-block h-0.5 w-3" style={{ background: `var(--series-${entry.slot})` }} aria-hidden="true" />
@@ -138,19 +156,19 @@ export function LineSeries({ widget, context }: { widget: LineSeriesWidget; cont
         )}
       </div>
       {series.length > 0 && (
-        <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+        <ChartLegend>
           {series.map((entry) => (
             <li key={entry.label} className="inline-flex items-center gap-1.5">
               <i className="inline-block h-0.5 w-3" style={{ background: `var(--series-${entry.slot})` }} aria-hidden="true" />
               {entry.label}
             </li>
           ))}
-        </ul>
+        </ChartLegend>
       )}
       <SeriesTable
         caption={widget.title ?? t('widgets.history.series')}
         columns={series.map((entry) => entry.label)}
-        rows={keys.map((key) => ({ name: key, cells: series.map((entry) => figure(entry.groups.get(key))) }))}
+        rows={keys.map((key) => ({ name: nameOf(key), cells: series.map((entry) => figure(entry.groups.get(key))) }))}
       />
     </WidgetCard>
   );

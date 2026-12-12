@@ -4,6 +4,7 @@ import type { Binding, DivergingBarWidget } from '@tendril-ui/tendril';
 import type { ResolveContext } from '@tendril-ui/tendril';
 
 import { values } from '../../../testBindingValues';
+import { expectASmallPictureOf } from '../../../testSmallPicture';
 
 vi.mock('@tendril-ui/tendril', async (importOriginal) =>
   (await import('../../../testBindingValues')).withAnsweredBindings(importOriginal));
@@ -112,5 +113,11 @@ describe('the diverging bar', () => {
 
     expect(container.querySelectorAll('[data-month]')).toHaveLength(2);
     expect(within(screen.getByRole('list')).getByText('Heating')).toBeInTheDocument();
+  });
+});
+
+describe('DivergingBar as a small picture', () => {
+  it('draws its marks with no legend, labels, tooltip or table button', () => {
+    expectASmallPictureOf(<DivergingBar widget={widget} context={{} as ResolveContext} />);
   });
 });

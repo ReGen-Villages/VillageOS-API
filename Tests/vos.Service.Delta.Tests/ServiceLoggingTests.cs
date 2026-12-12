@@ -14,7 +14,7 @@ public class ServiceLoggingTests
     [Fact]
     public async Task A_service_under_Testing_prints_what_it_logs_to_standard_output()
     {
-        var delta = Start("Testing", UnusedPort());
+        var delta = Start(DeltaStart("Testing", UnusedPort()));
         try
         {
             await UntilOrItExits(delta, () => delta.PrintedItsStartLine, "Delta prints its start line");
@@ -29,7 +29,7 @@ public class ServiceLoggingTests
     public async Task A_folder_given_at_launch_receives_the_log_file()
     {
         var folder = Directory.CreateTempSubdirectory("delta-logs-");
-        var delta = Start("Development", UnusedPort(), $"--logDirectory={folder.FullName}");
+        var delta = Start(DeltaStart("Development", UnusedPort(), $"--logDirectory={folder.FullName}"));
         try
         {
             await UntilTheLogIsWritten(delta, folder);
@@ -42,10 +42,55 @@ public class ServiceLoggingTests
     }
 
     [Fact]
+    public async Task Bug8796_A_service_given_only_the_environment_the_broker_passes_writes_its_log_file()
+    {
+        var folder = Directory.CreateTempSubdirectory("delta-logs-");
+        var start = DeltaStart("Development", UnusedPort(), $"--logDirectory={folder.FullName}");
+        KeepOnlyWhatTheBrokerPasses(start.Environment);
+        var delta = Start(start);
+        try
+        {
+            await UntilTheLogIsWritten(delta, folder);
+        }
+        finally
+        {
+            Stop(delta);
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Bug8796_A_service_whose_log_file_cannot_be_opened_says_so_on_standard_error()
+    {
+        var notAFolder = new FileInfo(Path.Combine(Path.GetTempPath(), $"delta-logs-{Guid.NewGuid():N}"));
+        using (notAFolder.Create()) { }
+        var delta = Start(DeltaStart("Development", UnusedPort(), $"--logDirectory={notAFolder.FullName}"));
+        try
+        {
+            await UntilOrItExits(delta, () => delta.SaidOnStandardError(notAFolder.FullName),
+                "Delta says on standard error that it cannot open its log file");
+        }
+        finally
+        {
+            Stop(delta);
+            notAFolder.Delete();
+        }
+    }
+
+    // A copy of the broker's own list of the names it passes a service, which this repository cannot reference.
+    private static void KeepOnlyWhatTheBrokerPasses(IDictionary<string, string?> environment)
+    {
+        string[] passed = ["PATH", "HOME", "LANG", "LANGUAGE", "ASPNETCORE_ENVIRONMENT", "DOTNET_ROOT"];
+        foreach (var name in environment.Keys
+                     .Where(name => !passed.Contains(name) && !name.StartsWith("LC_", StringComparison.Ordinal)).ToList())
+            environment.Remove(name);
+    }
+
+    [Fact]
     public async Task Bug8414_A_service_that_exits_before_writing_its_log_fails_the_wait_at_once_and_says_how_it_exited()
     {
         var folder = Directory.CreateTempSubdirectory("delta-logs-");
-        var delta = Start("Development", port: 0, $"--logDirectory={folder.FullName}");
+        var delta = Start(DeltaStart("Development", port: 0, $"--logDirectory={folder.FullName}"));
         try
         {
             var waited = Stopwatch.StartNew();
@@ -89,7 +134,7 @@ public class ServiceLoggingTests
             Assert.Fail($"Delta exited before this was true: {expectation}\n{delta.Describe(alsoSay)}");
     }
 
-    private static RunningDelta Start(string environment, int port, params string[] extraArguments)
+    private static ProcessStartInfo DeltaStart(string environment, int port, params string[] extraArguments)
     {
         var start = new ProcessStartInfo("dotnet")
         {
@@ -103,7 +148,11 @@ public class ServiceLoggingTests
         start.ArgumentList.Add("--myceliumUrl=http://127.0.0.1:1");
         foreach (var argument in extraArguments)
             start.ArgumentList.Add(argument);
+        return start;
+    }
 
+    private static RunningDelta Start(ProcessStartInfo start)
+    {
         var delta = new RunningDelta(Process.Start(start)!);
         delta.Service.OutputDataReceived += (_, line) => delta.Printed(line.Data);
         delta.Service.ErrorDataReceived += (_, line) => delta.Complained(line.Data);
@@ -149,6 +198,11 @@ public class ServiceLoggingTests
         public void Complained(string? line)
         {
             if (line is not null) Keep(_errors, line);
+        }
+
+        public bool SaidOnStandardError(string text)
+        {
+            lock (_errors) return _errors.Any(line => line.Contains(text, StringComparison.Ordinal));
         }
 
         public string Describe(Func<string>? alsoSay)

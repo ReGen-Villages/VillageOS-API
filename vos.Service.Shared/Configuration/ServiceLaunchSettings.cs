@@ -15,10 +15,25 @@ public record ServiceLaunchSettings(
     string? LogDirectory = null,
     TimeSpan? ServiceCallLimit = null,
     TimeSpan? PassedOnRequestLimit = null,
-    bool LogToFile = true)
+    bool LogToFile = true,
+    TimeSpan? RegistrationCheck = null,
+    string? UnusableRegistrationCheck = null)
 {
     public const int LowestPort = 1;
     public const int HighestPort = 65535;
+
+    public static readonly TimeSpan DefaultRegistrationCheck = TimeSpan.FromSeconds(60);
+
+    public TimeSpan RegistrationCheckEvery => RegistrationCheck ?? DefaultRegistrationCheck;
+
+    // The broker's own default, for a service started by hand with no limit given.
+    public static readonly TimeSpan PassedOnRequestLimitWhenNoneIsGiven = TimeSpan.FromSeconds(30);
+
+    public static readonly TimeSpan WaitBeyondThePassedOnRequestLimit = TimeSpan.FromSeconds(5);
+
+    // Longer than the broker's limit, so the broker, which holds the number, always gives up first.
+    public TimeSpan WaitForAPassedOnRequest =>
+        (PassedOnRequestLimit ?? PassedOnRequestLimitWhenNoneIsGiven) + WaitBeyondThePassedOnRequestLimit;
 
     public static ServiceLaunchSettings? Parse(string[]? arguments, IConfiguration? configuration = null) =>
         Parse(new LaunchSettingReader(arguments, configuration));
@@ -39,6 +54,7 @@ public record ServiceLaunchSettings(
         if (!string.IsNullOrEmpty(token) && !string.IsNullOrEmpty(apiKey))
             return null;
 
+        var registrationCheck = ReadLimit(reader, "registrationCheckSeconds");
         return new ServiceLaunchSettings(
             port,
             myceliumUrl,
@@ -50,7 +66,9 @@ public record ServiceLaunchSettings(
             reader.Read("logDirectory"),
             ReadLimit(reader, "serviceCallLimitSeconds"),
             ReadLimit(reader, "passedOnRequestLimitSeconds"),
-            LogToFile: reader.Read("logToFile") != "false");
+            LogToFile: reader.Read("logToFile") != "false",
+            RegistrationCheck: registrationCheck,
+            UnusableRegistrationCheck: registrationCheck is null ? reader.Read("registrationCheckSeconds") : null);
     }
 
     // An unusable value is read as no limit, the way every other optional setting falls back.
@@ -71,7 +89,7 @@ public record ServiceLaunchSettings(
 
     private const string CommonFlagSummary =
         "--port=<port> --myceliumUrl=<url> [--issuer=<issuer>] [--audience=<audience>] [--logDirectory=<folder>]" +
-        " [--serviceCallLimitSeconds=<n>] [--passedOnRequestLimitSeconds=<n>] [--logToFile=false]";
+        " [--serviceCallLimitSeconds=<n>] [--passedOnRequestLimitSeconds=<n>] [--registrationCheckSeconds=<n>] [--logToFile=false]";
 
     private const string CommonFlagDescriptions =
         "  --port          Port number for the service to listen on\n" +
@@ -81,6 +99,7 @@ public record ServiceLaunchSettings(
         "  --logDirectory  Folder the service writes its log file to (default: logs, four folders above the build)\n" +
         "  --serviceCallLimitSeconds      How long Mycelium waits for this service to answer a service call\n" +
         "  --passedOnRequestLimitSeconds  How long Mycelium waits for an answer to a request it passes on\n" +
+        "  --registrationCheckSeconds     How often the service checks Mycelium still holds its registration (default: 60)\n" +
         "  --logToFile     false writes no log file, only standard output, for a service whose output is captured";
 
     private const string CredentialDescriptions =

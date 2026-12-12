@@ -15,11 +15,8 @@ public class DeleteCommandHandlerTests
         _writer = new StringWriter();
     }
 
-    private async Task ExecuteHandler(string arg)
-    {
-        var handler = new DeleteCommandHandler(arg, _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
-    }
+    private Task<bool> ExecuteHandler(string arg) =>
+        CommandHandler.RunAsync(new DeleteCommandHandler(arg, _writer, _myceliumMock.Object).ExecuteAsync, _writer);
 
     [Fact]
     public async Task Delete_NoArgs_ShowsUsage()
@@ -137,14 +134,15 @@ public class DeleteCommandHandlerTests
     }
 
     [Fact]
-    public async Task DeleteRelationship_WhenNotFound_ShowsNotFoundMessage()
+    public async Task Bug9067_DeleteRelationship_WhenNotFound_IsReportedFailedSayingSo()
     {
         var relationshipId = Guid.NewGuid();
         _myceliumMock.Setup(b => b.DeleteRelationshipAsync(relationshipId)).ReturnsAsync(false);
 
-        await ExecuteHandler($"relationship {relationshipId}");
+        var succeeded = await ExecuteHandler($"relationship {relationshipId}");
 
-        Assert.Contains($"Relationship {relationshipId} not found", _writer.ToString());
+        Assert.False(succeeded);
+        Assert.Contains($"Error: Relationship {relationshipId} not found", _writer.ToString());
     }
 
     [Fact]

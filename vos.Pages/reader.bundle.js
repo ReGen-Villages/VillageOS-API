@@ -1378,12 +1378,12 @@
       this.formats[name.toLowerCase().trim()] = createCachedFormatter(fc);
     }
     format(value, format, lng, options = {}) {
-      const formats = format.split(this.formatSeparator);
-      if (formats.length > 1 && formats[0].indexOf("(") > 1 && formats[0].indexOf(")") < 0 && formats.find((f) => f.indexOf(")") > -1)) {
-        const lastIndex = formats.findIndex((f) => f.indexOf(")") > -1);
-        formats[0] = [formats[0], ...formats.splice(1, lastIndex)].join(this.formatSeparator);
+      const formats2 = format.split(this.formatSeparator);
+      if (formats2.length > 1 && formats2[0].indexOf("(") > 1 && formats2[0].indexOf(")") < 0 && formats2.find((f) => f.indexOf(")") > -1)) {
+        const lastIndex = formats2.findIndex((f) => f.indexOf(")") > -1);
+        formats2[0] = [formats2[0], ...formats2.splice(1, lastIndex)].join(this.formatSeparator);
       }
-      const result = formats.reduce((mem, f) => {
+      const result = formats2.reduce((mem, f) => {
         const {
           formatName,
           formatOptions
@@ -2259,6 +2259,7 @@
 
   // vos.Tendril/src/types/vos.ts
   var DECLARED_WRITE_KINDS = ["FactOnly", "ObservationOnly"];
+  var ORIGIN_KINDS = ["stated", "measured", "assumed", "unknown"];
 
   // vos.Tendril/src/utils/precedenceOrder.ts
   function inPrecedenceOrder(a, b) {
@@ -2285,6 +2286,16 @@
     }
     return Object.keys(kinds).length ? kinds : void 0;
   }
+  function declaredTypes(props) {
+    if (!props) return void 0;
+    const types = {};
+    for (const [key, value] of Object.entries(props)) {
+      if (value === null || typeof value !== "object") continue;
+      const declared = value.typeInfo;
+      if (typeof declared === "string") types[key] = declared;
+    }
+    return Object.keys(types).length ? types : void 0;
+  }
   function unwrapProperties(props) {
     if (!props) return {};
     const result = {};
@@ -2301,6 +2312,7 @@
         ...set,
         Properties: unwrapProperties(set.Properties),
         PropertyWriteKinds: declaredWriteKinds(set.Properties),
+        PropertyTypes: declaredTypes(set.Properties),
         Inherited: unwrapInheritedPropertySet(set.Inherited)
       };
     }
@@ -2311,6 +2323,7 @@
       ...thing,
       Properties: unwrapProperties(thing.Properties),
       PropertyWriteKinds: declaredWriteKinds(thing.Properties),
+      PropertyTypes: declaredTypes(thing.Properties),
       InheritedOverrides: unwrapInheritedPropertySet(thing.InheritedOverrides)
     };
   }
@@ -2322,6 +2335,12 @@
       collectOverrides(set.Inherited, merged);
       Object.assign(merged, set.Properties);
     }
+  }
+  function statedProperties(thing) {
+    const stated = {};
+    collectOverrides(thing.InheritedOverrides, stated);
+    Object.assign(stated, thing.Properties);
+    return stated;
   }
   function effectiveProperties(thing, lookup) {
     return resolveEffective(thing, lookup, /* @__PURE__ */ new Set());
@@ -2371,7 +2390,9 @@
   function unwrapRelationship(relationship) {
     return {
       ...relationship,
-      Properties: unwrapProperties(relationship.Properties)
+      Properties: unwrapProperties(relationship.Properties),
+      PropertyWriteKinds: declaredWriteKinds(relationship.Properties),
+      PropertyTypes: declaredTypes(relationship.Properties)
     };
   }
 
@@ -2388,6 +2409,23 @@
       default:
         return { origin: "unknown", assumedFrom: null };
     }
+  }
+  function resolvedWriteKind(thing, property, lookup) {
+    const holder = holderOfName(thing, property, lookup, /* @__PURE__ */ new Set());
+    return holder ? storedWriteKind(holder, property) : void 0;
+  }
+  function holderOfName(thing, property, lookup, visiting) {
+    if (holdsName(thing, property)) return thing;
+    if (visiting.has(thing.Id)) return null;
+    visiting.add(thing.Id);
+    for (const parent of ancestorsInPrecedenceOrder(thing, lookup)) {
+      const holder = holderOfName(parent, property, lookup, visiting);
+      if (holder) return holder;
+    }
+    return null;
+  }
+  function holdsName(thing, property) {
+    return Object.hasOwn(thing.Properties ?? {}, property) || firstInStoredSets(thing.InheritedOverrides, (set) => Object.hasOwn(set.Properties ?? {}, property) ? true : void 0) === true;
   }
   function statedBy(thing, property, lookup, visiting) {
     if (storedValue(thing, property) != null) return thing;
@@ -2447,6 +2485,156 @@
     return walk(data.InheritedRanges);
   }
 
+  // vos.Tendril/src/i18n/designFindingWords.ts
+  var DESIGN_FINDING_WORDS = {
+    en: {
+      namesAnUnknownKind: "Names the kind “{{named}}”, which the model does not declare.",
+      namesAnUnknownPredicate: "Names the link “{{named}}”, which the model holds no relationship under.",
+      namesAnUnknownState: "Reads the state “{{named}}”, which the kind does not derive.",
+      namesAnUnknownProperty: "Reads the property “{{named}}”, which the kind does not declare.",
+      sortKeyNoColumnCarries: "Sorts by “{{named}}”, which no column carries.",
+      searchKeyNoRowCarries: "Searches on “{{named}}”, which no row carries.",
+      tableWithoutARowCap: "A table states no row cap, so it does not decide its height.",
+      pageWithoutAnIcon: "The page names no icon.",
+      iconAlreadyTaken: "The icon “{{named}}” is one another page already asks for.",
+      nameCarriesDashboard: "The name “{{named}}” carries the word the navigation drops.",
+      comparedPropertyIsNotANumber: "Compares on “{{named}}”, which is not a number; a compared property is asked only for numbers.",
+      columnOnAnUnboundedValue: "A column on “{{named}}”, a value the model puts no bound on, decides the page’s width.",
+      stateBindingWithoutScope: "A state count or list on a comparing page names no scope, so the switcher cannot narrow it.",
+      widgetBoundToNothing: "A widget is bound to nothing and draws a placeholder.",
+      mapReadsAcrossARelationship: "A map reads a shape or grid across a relationship; it reads only the page’s own Thing, since a related Thing’s shapes may be in a chart’s units, not on the ground.",
+      gridOverTheMostAMapDraws: "A Thing of this kind holds a grid of {{named}} cells, more than a grid map draws, so the map shows a note instead of its cells.",
+      nameOrTitleHeldByAPage: "The page “{{named}}” already carries this name or title.",
+      replacesAPageTheSeedPublished: "The page “{{named}}” is the seed’s and is not replaced; publish under a new name."
+    },
+    de: {
+      namesAnUnknownKind: "Benennt die Art „{{named}}“, die das Modell nicht erklärt.",
+      namesAnUnknownPredicate: "Benennt die Verbindung „{{named}}“, unter der das Modell keine Beziehung hält.",
+      namesAnUnknownState: "Liest den Zustand „{{named}}“, den die Art nicht ableitet.",
+      namesAnUnknownProperty: "Liest die Eigenschaft „{{named}}“, die die Art nicht erklärt.",
+      sortKeyNoColumnCarries: "Sortiert nach „{{named}}“, was keine Spalte trägt.",
+      searchKeyNoRowCarries: "Durchsucht nach „{{named}}“, was keine Zeile trägt.",
+      tableWithoutARowCap: "Eine Tabelle nennt keine Zeilenobergrenze und legt daher ihre Höhe nicht fest.",
+      pageWithoutAnIcon: "Die Seite nennt kein Symbol.",
+      iconAlreadyTaken: "Das Symbol „{{named}}“ wird bereits von einer anderen Seite verlangt.",
+      nameCarriesDashboard: "Der Name „{{named}}“ trägt das Wort, das die Navigation weglässt.",
+      comparedPropertyIsNotANumber: "Vergleicht nach „{{named}}“, das keine Zahl ist; eine verglichene Eigenschaft wird nur nach Zahlen gefragt.",
+      columnOnAnUnboundedValue: "Eine Spalte auf „{{named}}“, einem Wert ohne Grenze im Modell, bestimmt die Seitenbreite.",
+      stateBindingWithoutScope: "Eine Zustandszählung oder -liste auf einer vergleichenden Seite nennt keinen Bereich, daher kann der Umschalter sie nicht eingrenzen.",
+      widgetBoundToNothing: "Ein Widget ist an nichts gebunden und zeichnet einen Platzhalter.",
+      mapReadsAcrossARelationship: "Eine Karte liest eine Form oder ein Raster über eine Beziehung; sie liest nur das eigene Ding der Seite, da die Formen eines verbundenen Dings in Diagrammeinheiten statt auf dem Boden liegen können.",
+      gridOverTheMostAMapDraws: "Ein Ding dieser Art hat ein Raster mit {{named}} Zellen, mehr als eine Rasterkarte zeichnet, daher zeigt die Karte statt der Zellen einen Hinweis.",
+      nameOrTitleHeldByAPage: "Die Seite „{{named}}“ trägt diesen Namen oder Titel bereits.",
+      replacesAPageTheSeedPublished: "Die Seite „{{named}}“ stammt aus dem Seed und wird nicht ersetzt; unter einem neuen Namen veröffentlichen."
+    },
+    es: {
+      namesAnUnknownKind: "Nombra el tipo «{{named}}», que el modelo no declara.",
+      namesAnUnknownPredicate: "Nombra el enlace «{{named}}», bajo el que el modelo no tiene ninguna relación.",
+      namesAnUnknownState: "Lee el estado «{{named}}», que el tipo no deriva.",
+      namesAnUnknownProperty: "Lee la propiedad «{{named}}», que el tipo no declara.",
+      sortKeyNoColumnCarries: "Ordena por «{{named}}», que ninguna columna lleva.",
+      searchKeyNoRowCarries: "Busca en «{{named}}», que ninguna fila lleva.",
+      tableWithoutARowCap: "Una tabla no indica un límite de filas, así que no decide su altura.",
+      pageWithoutAnIcon: "La página no nombra ningún icono.",
+      iconAlreadyTaken: "El icono «{{named}}» ya lo pide otra página.",
+      nameCarriesDashboard: "El nombre «{{named}}» lleva la palabra que la navegación omite.",
+      comparedPropertyIsNotANumber: "Compara por «{{named}}», que no es un número; a una propiedad comparada solo se le piden números.",
+      columnOnAnUnboundedValue: "Una columna sobre «{{named}}», un valor sin límite en el modelo, decide el ancho de la página.",
+      stateBindingWithoutScope: "Un recuento o lista de estado en una página comparativa no nombra ningún ámbito, así que el selector no puede acotarlo.",
+      widgetBoundToNothing: "Un widget no está vinculado a nada y dibuja un marcador.",
+      mapReadsAcrossARelationship: "Un mapa lee una forma o una cuadrícula a través de una relación; solo lee la Cosa propia de la página, porque las formas de una Cosa relacionada pueden estar en unidades del gráfico y no sobre el terreno.",
+      gridOverTheMostAMapDraws: "Una Cosa de este tipo tiene una cuadrícula de {{named}} celdas, más de las que dibuja un mapa de cuadrícula, así que el mapa muestra una nota en lugar de sus celdas.",
+      nameOrTitleHeldByAPage: "La página «{{named}}» ya lleva este nombre o título.",
+      replacesAPageTheSeedPublished: "La página «{{named}}» es de la semilla y no se reemplaza; publique con otro nombre."
+    },
+    fr: {
+      namesAnUnknownKind: "Nomme le type « {{named}} », que le modèle ne déclare pas.",
+      namesAnUnknownPredicate: "Nomme le lien « {{named}} », sous lequel le modèle ne tient aucune relation.",
+      namesAnUnknownState: "Lit l’état « {{named}} », que le type ne dérive pas.",
+      namesAnUnknownProperty: "Lit la propriété « {{named}} », que le type ne déclare pas.",
+      sortKeyNoColumnCarries: "Trie par « {{named}} », qu’aucune colonne ne porte.",
+      searchKeyNoRowCarries: "Recherche sur « {{named}} », qu’aucune ligne ne porte.",
+      tableWithoutARowCap: "Un tableau ne fixe aucun plafond de lignes, il ne décide donc pas sa hauteur.",
+      pageWithoutAnIcon: "La page ne nomme aucune icône.",
+      iconAlreadyTaken: "L’icône « {{named}} » est déjà demandée par une autre page.",
+      nameCarriesDashboard: "Le nom « {{named}} » porte le mot que la navigation omet.",
+      comparedPropertyIsNotANumber: "Compare sur « {{named}} », qui n’est pas un nombre ; une propriété comparée n’est demandée qu’en nombres.",
+      columnOnAnUnboundedValue: "Une colonne sur « {{named}} », une valeur sans borne dans le modèle, décide la largeur de la page.",
+      stateBindingWithoutScope: "Un compte ou une liste d’état sur une page comparative ne nomme aucune portée, le sélecteur ne peut donc pas le restreindre.",
+      widgetBoundToNothing: "Un widget n’est lié à rien et dessine un substitut.",
+      mapReadsAcrossARelationship: "Une carte lit une forme ou une grille à travers une relation ; elle ne lit que la Chose propre de la page, car les formes d’une Chose liée peuvent être en unités du graphique et non sur le terrain.",
+      gridOverTheMostAMapDraws: "Une Chose de ce type tient une grille de {{named}} cellules, plus qu’une carte en grille n’en dessine, donc la carte affiche une note au lieu de ses cellules.",
+      nameOrTitleHeldByAPage: "La page « {{named}} » porte déjà ce nom ou ce titre.",
+      replacesAPageTheSeedPublished: "La page « {{named}} » vient de la graine et n’est pas remplacée ; publiez sous un nouveau nom."
+    },
+    it: {
+      namesAnUnknownKind: "Nomina il tipo “{{named}}”, che il modello non dichiara.",
+      namesAnUnknownPredicate: "Nomina il collegamento “{{named}}”, sotto cui il modello non ha alcuna relazione.",
+      namesAnUnknownState: "Legge lo stato “{{named}}”, che il tipo non deriva.",
+      namesAnUnknownProperty: "Legge la proprietà “{{named}}”, che il tipo non dichiara.",
+      sortKeyNoColumnCarries: "Ordina per “{{named}}”, che nessuna colonna porta.",
+      searchKeyNoRowCarries: "Cerca su “{{named}}”, che nessuna riga porta.",
+      tableWithoutARowCap: "Una tabella non indica un limite di righe, quindi non decide la propria altezza.",
+      pageWithoutAnIcon: "La pagina non nomina alcuna icona.",
+      iconAlreadyTaken: "L’icona “{{named}}” è già richiesta da un’altra pagina.",
+      nameCarriesDashboard: "Il nome “{{named}}” porta la parola che la navigazione omette.",
+      comparedPropertyIsNotANumber: "Confronta su “{{named}}”, che non è un numero; a una proprietà confrontata si chiedono solo numeri.",
+      columnOnAnUnboundedValue: "Una colonna su “{{named}}”, un valore senza limite nel modello, decide la larghezza della pagina.",
+      stateBindingWithoutScope: "Un conteggio o un elenco di stato su una pagina di confronto non nomina alcun ambito, quindi il selettore non può restringerlo.",
+      widgetBoundToNothing: "Un widget non è legato a niente e disegna un segnaposto.",
+      mapReadsAcrossARelationship: "Una mappa legge una forma o una griglia attraverso una relazione; legge solo la Cosa propria della pagina, perché le forme di una Cosa collegata possono essere in unità del grafico e non sul terreno.",
+      gridOverTheMostAMapDraws: "Una Cosa di questo tipo ha una griglia di {{named}} celle, più di quante ne disegni una mappa a griglia, quindi la mappa mostra una nota al posto delle celle.",
+      nameOrTitleHeldByAPage: "La pagina “{{named}}” porta già questo nome o titolo.",
+      replacesAPageTheSeedPublished: "La pagina “{{named}}” viene dal seme e non viene sostituita; pubblica con un nuovo nome."
+    },
+    nl: {
+      namesAnUnknownKind: "Noemt de soort “{{named}}”, die het model niet verklaart.",
+      namesAnUnknownPredicate: "Noemt de koppeling “{{named}}”, waaronder het model geen relatie heeft.",
+      namesAnUnknownState: "Leest de toestand “{{named}}”, die de soort niet afleidt.",
+      namesAnUnknownProperty: "Leest de eigenschap “{{named}}”, die de soort niet verklaart.",
+      sortKeyNoColumnCarries: "Sorteert op “{{named}}”, dat geen kolom draagt.",
+      searchKeyNoRowCarries: "Zoekt op “{{named}}”, dat geen rij draagt.",
+      tableWithoutARowCap: "Een tabel noemt geen rijlimiet en bepaalt dus haar hoogte niet.",
+      pageWithoutAnIcon: "De pagina noemt geen pictogram.",
+      iconAlreadyTaken: "Het pictogram “{{named}}” wordt al door een andere pagina gevraagd.",
+      nameCarriesDashboard: "De naam “{{named}}” draagt het woord dat de navigatie weglaat.",
+      comparedPropertyIsNotANumber: "Vergelijkt op “{{named}}”, dat geen getal is; aan een vergeleken eigenschap worden alleen getallen gevraagd.",
+      columnOnAnUnboundedValue: "Een kolom op “{{named}}”, een waarde zonder grens in het model, bepaalt de paginabreedte.",
+      stateBindingWithoutScope: "Een toestandstelling of -lijst op een vergelijkende pagina noemt geen bereik, dus de schakelaar kan hem niet beperken.",
+      widgetBoundToNothing: "Een widget is aan niets gebonden en tekent een tijdelijke aanduiding.",
+      mapReadsAcrossARelationship: "Een kaart leest een vorm of raster via een relatie; ze leest alleen het eigen Ding van de pagina, omdat de vormen van een gekoppeld Ding in grafiekeenheden kunnen staan in plaats van op de grond.",
+      gridOverTheMostAMapDraws: "Een Ding van deze soort heeft een raster van {{named}} cellen, meer dan een rasterkaart tekent, dus de kaart toont een opmerking in plaats van de cellen.",
+      nameOrTitleHeldByAPage: "De pagina “{{named}}” draagt deze naam of titel al.",
+      replacesAPageTheSeedPublished: "De pagina “{{named}}” komt uit de seed en wordt niet vervangen; publiceer onder een nieuwe naam."
+    },
+    ar: {
+      namesAnUnknownKind: "يسمّي النوع «{{named}}» الذي لا يعلنه النموذج.",
+      namesAnUnknownPredicate: "يسمّي الرابط «{{named}}» الذي لا يحمل النموذج أي علاقة تحته.",
+      namesAnUnknownState: "يقرأ الحالة «{{named}}» التي لا يشتقها النوع.",
+      namesAnUnknownProperty: "يقرأ الخاصية «{{named}}» التي لا يعلنها النوع.",
+      sortKeyNoColumnCarries: "يرتب حسب «{{named}}» الذي لا يحمله أي عمود.",
+      searchKeyNoRowCarries: "يبحث في «{{named}}» الذي لا يحمله أي صف.",
+      tableWithoutARowCap: "لا يحدد الجدول سقفًا للصفوف، فلا يقرر ارتفاعه.",
+      pageWithoutAnIcon: "لا تسمّي الصفحة أيقونة.",
+      iconAlreadyTaken: "الأيقونة «{{named}}» تطلبها صفحة أخرى بالفعل.",
+      nameCarriesDashboard: "يحمل الاسم «{{named}}» الكلمة التي يحذفها التنقل.",
+      comparedPropertyIsNotANumber: "يقارن على «{{named}}» الذي ليس رقمًا؛ ولا يُطلب من خاصية مقارنة إلا الأرقام.",
+      columnOnAnUnboundedValue: "عمود على «{{named}}»، وهي قيمة لا يحدّها النموذج، يقرر عرض الصفحة.",
+      stateBindingWithoutScope: "عدّ حالة أو قائمة حالة في صفحة مقارنة لا تسمّي نطاقًا، فلا يمكن للمبدّل تضييقها.",
+      widgetBoundToNothing: "عنصر غير مرتبط بشيء ويرسم عنصرًا نائبًا.",
+      mapReadsAcrossARelationship: "خريطة تقرأ شكلًا أو شبكة عبر علاقة؛ إنها تقرأ فقط الشيء الخاص بالصفحة، لأن أشكال الشيء المرتبط قد تكون بوحدات المخطط لا على الأرض.",
+      gridOverTheMostAMapDraws: "شيء من هذا النوع يحمل شبكة من {{named}} خلية، أكثر مما ترسمه الخريطة الشبكية، لذلك تعرض الخريطة ملاحظة بدلًا من خلاياها.",
+      nameOrTitleHeldByAPage: "الصفحة «{{named}}» تحمل هذا الاسم أو العنوان بالفعل.",
+      replacesAPageTheSeedPublished: "الصفحة «{{named}}» من البذرة ولا تُستبدل؛ انشر باسم جديد."
+    }
+  };
+
+  // vos.Tendril/src/i18n/languages.ts
+  var BASE_LANGUAGE = "en";
+  function primarySubtag(tag) {
+    return tag.split("-")[0]?.toLowerCase() ?? "";
+  }
+
   // vos.Tendril/src/i18n/words.ts
   var TENDRIL_NAMESPACE = "tendril";
   var en = {
@@ -2455,25 +2643,27 @@
     cancel: "Cancel",
     cannotRelate: "This page cannot relate a row along “{{predicate}}”.",
     rosterUnreadable: "The list to choose from could not be read.",
-    cannotPress: "This page cannot send changes."
+    cannotPress: "This page cannot send changes.",
+    designFinding: DESIGN_FINDING_WORDS.en
   };
   var TENDRIL_WORDS = {
     en,
-    de: { stateCountMissing: "Die Anzahl der Dinge in „{{state}}“ konnte nicht gelesen werden.", showDecided: "Entschiedene zeigen", cancel: "Abbrechen", cannotRelate: "Diese Seite kann eine Zeile nicht über „{{predicate}}“ verknüpfen.", rosterUnreadable: "Die Liste zur Auswahl konnte nicht gelesen werden.", cannotPress: "Diese Seite kann keine Änderungen senden." },
-    es: { stateCountMissing: "No se ha podido leer el número de cosas en «{{state}}».", showDecided: "Mostrar decididos", cancel: "Cancelar", cannotRelate: "Esta página no puede relacionar una fila mediante «{{predicate}}».", rosterUnreadable: "No se ha podido leer la lista para elegir.", cannotPress: "Esta página no puede enviar cambios." },
-    fr: { stateCountMissing: "Le nombre de choses dans « {{state}} » n’a pas pu être lu.", showDecided: "Afficher les décidés", cancel: "Annuler", cannotRelate: "Cette page ne peut pas relier une ligne par « {{predicate}} ».", rosterUnreadable: "La liste où choisir n’a pas pu être lue.", cannotPress: "Cette page ne peut pas envoyer de modifications." },
-    it: { stateCountMissing: "Impossibile leggere il numero di cose in «{{state}}».", showDecided: "Mostra decisi", cancel: "Annulla", cannotRelate: "Questa pagina non può collegare una riga tramite «{{predicate}}».", rosterUnreadable: "Impossibile leggere l’elenco da cui scegliere.", cannotPress: "Questa pagina non può inviare modifiche." },
-    nl: { stateCountMissing: "Het aantal dingen in ‘{{state}}’ kon niet worden gelezen.", showDecided: "Besliste tonen", cancel: "Annuleren", cannotRelate: "Deze pagina kan een rij niet verbinden via ‘{{predicate}}’.", rosterUnreadable: "De lijst om uit te kiezen kon niet worden gelezen.", cannotPress: "Deze pagina kan geen wijzigingen verzenden." },
-    ar: { stateCountMissing: "تعذّرت قراءة عدد الأشياء في «{{state}}».", showDecided: "إظهار ما تقرّر", cancel: "إلغاء", cannotRelate: "لا تستطيع هذه الصفحة ربط صف عبر «{{predicate}}».", rosterUnreadable: "تعذّرت قراءة القائمة للاختيار منها.", cannotPress: "لا تستطيع هذه الصفحة إرسال تغييرات." }
+    de: { stateCountMissing: "Die Anzahl der Dinge in „{{state}}“ konnte nicht gelesen werden.", showDecided: "Entschiedene zeigen", cancel: "Abbrechen", cannotRelate: "Diese Seite kann eine Zeile nicht über „{{predicate}}“ verknüpfen.", rosterUnreadable: "Die Liste zur Auswahl konnte nicht gelesen werden.", cannotPress: "Diese Seite kann keine Änderungen senden.", designFinding: DESIGN_FINDING_WORDS.de },
+    es: { stateCountMissing: "No se ha podido leer el número de cosas en «{{state}}».", showDecided: "Mostrar decididos", cancel: "Cancelar", cannotRelate: "Esta página no puede relacionar una fila mediante «{{predicate}}».", rosterUnreadable: "No se ha podido leer la lista para elegir.", cannotPress: "Esta página no puede enviar cambios.", designFinding: DESIGN_FINDING_WORDS.es },
+    fr: { stateCountMissing: "Le nombre de choses dans « {{state}} » n’a pas pu être lu.", showDecided: "Afficher les décidés", cancel: "Annuler", cannotRelate: "Cette page ne peut pas relier une ligne par « {{predicate}} ».", rosterUnreadable: "La liste où choisir n’a pas pu être lue.", cannotPress: "Cette page ne peut pas envoyer de modifications.", designFinding: DESIGN_FINDING_WORDS.fr },
+    it: { stateCountMissing: "Impossibile leggere il numero di cose in «{{state}}».", showDecided: "Mostra decisi", cancel: "Annulla", cannotRelate: "Questa pagina non può collegare una riga tramite «{{predicate}}».", rosterUnreadable: "Impossibile leggere l’elenco da cui scegliere.", cannotPress: "Questa pagina non può inviare modifiche.", designFinding: DESIGN_FINDING_WORDS.it },
+    nl: { stateCountMissing: "Het aantal dingen in ‘{{state}}’ kon niet worden gelezen.", showDecided: "Besliste tonen", cancel: "Annuleren", cannotRelate: "Deze pagina kan een rij niet verbinden via ‘{{predicate}}’.", rosterUnreadable: "De lijst om uit te kiezen kon niet worden gelezen.", cannotPress: "Deze pagina kan geen wijzigingen verzenden.", designFinding: DESIGN_FINDING_WORDS.nl },
+    ar: { stateCountMissing: "تعذّرت قراءة عدد الأشياء في «{{state}}».", showDecided: "إظهار ما تقرّر", cancel: "إلغاء", cannotRelate: "لا تستطيع هذه الصفحة ربط صف عبر «{{predicate}}».", rosterUnreadable: "تعذّرت قراءة القائمة للاختيار منها.", cannotPress: "لا تستطيع هذه الصفحة إرسال تغييرات.", designFinding: DESIGN_FINDING_WORDS.ar }
   };
+  var TENDRIL_SENTENCE_OPTIONS = { fallbackLng: BASE_LANGUAGE, interpolation: { escapeValue: false } };
   function tendrilWord(key, values) {
-    return instance.t(key, { ...values, ns: TENDRIL_NAMESPACE });
+    return instance.t(key, { ...values, ns: TENDRIL_NAMESPACE, ...TENDRIL_SENTENCE_OPTIONS });
   }
 
-  // vos.Tendril/src/i18n/languages.ts
-  var BASE_LANGUAGE = "en";
-
   // vos.Tendril/src/i18n/termWording.ts
+  function wordsInLanguage(words, language) {
+    return words?.[language] ?? words?.[primarySubtag(language)] ?? words?.[BASE_LANGUAGE];
+  }
   function wordingIn(stated) {
     if (typeof stated !== "string") return null;
     try {
@@ -2530,6 +2720,7 @@
   function buildModelIndex(things, relationships) {
     const byId = /* @__PURE__ */ new Map();
     const byName = /* @__PURE__ */ new Map();
+    const kindsByName = /* @__PURE__ */ new Map();
     const otherTypesByName = /* @__PURE__ */ new Map();
     const archetypeIds = /* @__PURE__ */ new Set();
     for (const t2 of things) {
@@ -2540,7 +2731,10 @@
         if (others) others.push(t2.Id);
         else otherTypesByName.set(t2.Name, [t2.Id]);
       }
-      if (t2.IsArchetype) archetypeIds.add(t2.Id);
+      if (t2.IsArchetype) {
+        archetypeIds.add(t2.Id);
+        if (!kindsByName.has(t2.Name)) kindsByName.set(t2.Name, t2);
+      }
     }
     const predicateNameToId = /* @__PURE__ */ new Map();
     const predicateIdToName = /* @__PURE__ */ new Map();
@@ -2576,6 +2770,7 @@
     return {
       byId,
       byName,
+      kindsByName,
       otherTypesByName,
       relationships,
       relationshipsByPredicate,
@@ -2706,7 +2901,7 @@
   }
   function containerFor(scope, context) {
     if (!scope || !context.scopeId || scope.direction === "in") return null;
-    return { within: context.scopeId, withinPredicate: scope.viaPredicate };
+    return { within: context.scopeId };
   }
   async function stateMemberIds(state, context) {
     return new Set((await context.reads.thingsInState(state)).Things?.map((t2) => t2.Id) ?? []);
@@ -3016,7 +3211,7 @@
       case "service":
         return resolveService(binding, context);
       case "history":
-        return resolveHistory(binding, context);
+        return resolveHistory(binding, context).catch(() => null);
     }
   }
   function resolveProperty(binding, context) {
@@ -3075,11 +3270,12 @@
       const ranges = await context.reads.thingRanges(thing.Id);
       const properties = effectiveProperties(thing, context.index);
       return held2.map((candidate) => {
-        const judgedAgainst = ranges ? findRange(candidate.state, ranges)?.Comparisons?.[0] : void 0;
+        const range = ranges ? findRange(candidate.state, ranges) : void 0;
+        const judgedAgainst = range?.Comparisons?.[0];
         const levers = candidate.levers && judgedAgainst ? leversFor(judgedAgainst.PropertyName, judgedAgainst.Operator, thing, context.index) : [];
         return {
           state: candidate.state,
-          reads: candidate.reads,
+          reads: candidate.reads ?? wordsInLanguage(wordingIn(range?.Wording) ?? void 0, context.language ?? BASE_LANGUAGE),
           property: judgedAgainst ? judgedAgainst.PropertyName : null,
           operator: judgedAgainst ? judgedAgainst.Operator : null,
           target: judgedAgainst ? nullableNumber(judgedAgainst.Value) : null,
@@ -3146,11 +3342,12 @@
     if (response.Count === void 0) throw new Error(tendrilWord("stateCountMissing", { state: binding.state }));
     return response.Count;
   }
-  async function resolveStateList(binding, context) {
+  async function resolveStateList(binding, context, thingId) {
     const container = containerFor(binding.scope, context);
     const members = container ? null : scopeMemberIds(binding.scope, context);
     const response = await context.reads.thingsInState(binding.state, {
       type: binding.archetype,
+      thing: thingId,
       // A Thing in a later stage still holds every earlier stage's state, so excluding the next stage's state keeps only the Things that reached this stage and no further.
       notIn: binding.excludeState ? [binding.excludeState] : void 0,
       // A cap the server applied would keep its first rows before the scope is narrowed here, so the cap is applied after narrowing.
@@ -3170,6 +3367,10 @@
     let list = thingsOfArchetype(binding.archetype, context.index);
     const members = scopeMemberIds(binding.scope, context);
     if (members) list = list.filter((t2) => members.has(t2.Id));
+    if (binding.via?.length && context.scopeId) {
+      const reached = new Set((await thingsReached(SCOPE_REFERENCE, binding.via, context)).map((t2) => t2.Id));
+      list = list.filter((t2) => reached.has(t2.Id));
+    }
     if (binding.where) list = list.filter((t2) => passesFilters(t2, binding.where, context.index));
     if (binding.inState && list.length) {
       const inState = new Set(((await context.reads.thingsInState(binding.inState, { type: binding.archetype })).Things ?? []).map((t2) => t2.Id));
@@ -3252,22 +3453,20 @@
     const offset = entity ? nullableNumber(effectiveProperties(entity, context.index)[UTC_OFFSET_PROPERTY]) : null;
     const steps = await resolveSteps(binding.steps, context);
     if (!steps) return null;
-    try {
-      const answer = await context.reads.reduce({
-        thingId: context.scopeId,
-        property: binding.property,
-        windowSeconds: binding.windowSeconds,
-        ...offset !== null ? { utcOffsetSeconds: offset } : {},
-        steps,
-        ...binding.bins ? { bins: binding.bins } : {},
-        ...binding.pairedWith ? { pairedWith: binding.pairedWith } : {}
-      });
-      if (binding.answer === "coverage")
-        return [{ samples: answer.Samples, unpairedSamples: answer.UnpairedSamples ?? 0, unusableSamples: answer.UnusableSamples }];
-      return answer.Groups.map((group) => ({ key: group.Key, value: group.Value }));
-    } catch {
-      return null;
-    }
+    const answer = await context.reads.reduce({
+      thingId: context.scopeId,
+      property: binding.property,
+      ...binding.windowSeconds !== void 0 ? { windowSeconds: binding.windowSeconds } : {},
+      ...binding.calendarYears !== void 0 ? { calendarYears: binding.calendarYears } : {},
+      ...binding.minimumDaysPerYear !== void 0 ? { minimumDaysPerYear: binding.minimumDaysPerYear } : {},
+      ...offset !== null ? { utcOffsetSeconds: offset } : {},
+      steps,
+      ...binding.bins ? { bins: binding.bins } : {},
+      ...binding.pairedWith ? { pairedWith: binding.pairedWith } : {}
+    });
+    if (binding.answer === "coverage")
+      return [{ samples: answer.Samples, unpairedSamples: answer.UnpairedSamples ?? 0, unusableSamples: answer.UnusableSamples }];
+    return answer.Groups.map((group) => ({ key: group.Key, value: group.Value }));
   }
   var STEP_PARAMETERS = ["percentile", "from", "to", "threshold"];
   async function resolveSteps(steps, context) {
@@ -3292,6 +3491,38 @@
     if (typeof r === "string") return r;
     return asNumber(r);
   }
+  function asRows(r) {
+    return Array.isArray(r) && (r.length === 0 || typeof r[0] === "object") ? r : [];
+  }
+
+  // vos.Tendril/src/api/askedOptions.ts
+  var chooses = (field) => field.kind === "choice" || field.kind === "multichoice";
+  function rostersForRow(fields, context, rowId) {
+    const rowContext = { ...context, scopeId: rowId };
+    return Promise.all(
+      fields.map(async (field) => chooses(field) && field.options ? asRows(await resolveBinding(field.options, rowContext)) : [])
+    );
+  }
+
+  // vos.Tendril/src/api/dashboardWrites.ts
+  async function postToEndpoint(reads, via, body, wordRefusal) {
+    if (!reads.press) return { error: tendrilWord("cannotPress") };
+    let answer;
+    try {
+      answer = await reads.press(routeOf(via), body) ?? {};
+    } catch (refusal) {
+      answer = { error: refusal instanceof Error ? refusal.message : String(refusal) };
+    }
+    reads.recordAction?.(`send a form to ${via}`, answer.error === void 0);
+    if (answer.error === void 0) return answer;
+    return { ...answer, error: wordRefusal?.(answer) ?? String(answer.error) };
+  }
+  function routeOf(via) {
+    return isPlatformRoute(via) ? via : `/api/endpoints/${via}`;
+  }
+  function isPlatformRoute(via) {
+    return via.startsWith("/");
+  }
 
   // vos.Tendril/src/api/pageSelector.ts
   var NAVIGATION_AND_SETTINGS = {
@@ -3303,6 +3534,7 @@
   };
   var UNBOUNDED_DEPTH = 2147483647;
   var IDENTIFIER = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  var hasTheShapeOfAnIdentifier = (reference) => IDENTIFIER.test(reference);
   function ruleFor(predicate, direction, depth) {
     const followed = direction === "in" ? "incoming" : "outgoing";
     return { predicate, direction: followed, depth };
@@ -3317,6 +3549,8 @@
         return widget.rows.map((row) => row.value);
       case "table":
         return [widget.rows];
+      case "listDetail":
+        return [widget.rows, ...widget.detail.flatMap((field) => "figures" in field ? Object.values(field.figures) : [])];
       case "gantt":
         return [widget.rows];
       case "leaderboard":
@@ -3351,8 +3585,28 @@
         return [widget.counts, widget.cells];
       case "densityGrid":
         return [widget.cells, widget.coverage, ...(widget.outlines ?? []).map((outline) => outline.shape)];
+      case "gridMap":
+        return [widget.grid, widget.outline, ...(widget.classes ?? []).flatMap((entry) => [entry.from, entry.to])];
+      case "profileLine":
+        return [widget.profile, widget.span?.from, widget.span?.to];
+      case "raisedSurface":
+        return [widget.surface];
       case "lineSeries":
-        return widget.series.map((entry) => entry.value);
+        return [
+          ...widget.series.map((entry) => entry.value),
+          ...(widget.bands ?? []).flatMap((band) => [band.from, band.to])
+        ];
+      case "columns":
+        return [widget.value];
+      case "monthStrip":
+        return [
+          widget.value,
+          widget.low,
+          widget.note?.value,
+          widget.bearing?.rows,
+          widget.monthWords?.rows,
+          ...(widget.classes ?? []).flatMap((entry) => [entry.from, entry.to])
+        ];
       case "heatmap":
         return [
           widget.value,
@@ -3397,14 +3651,49 @@
     }
     return [binding, ...inner.filter((nested) => !!nested).flatMap(withNested)];
   }
+  var REQUIRED_PARTS = {
+    funnel: ["stages"],
+    bullet: ["rows"],
+    listDetail: ["label", "detail"],
+    verdict: ["rows"],
+    working: ["rows"],
+    exceptionBar: ["buckets"],
+    lineSeries: ["series"],
+    monthStrip: ["value"],
+    stackedShares: ["classes"],
+    divergingBar: ["up", "down"],
+    smallMultiples: ["bars", "line"],
+    action: ["writes", "writes.choices"],
+    form: ["fields"]
+  };
+  function isWritten(widget, part) {
+    let held2 = widget;
+    for (const name of part.split(".")) held2 = held2?.[name];
+    if (held2 === void 0 || held2 === null) return false;
+    return !Array.isArray(held2) || held2.every((entry) => entry !== void 0 && entry !== null);
+  }
+  function missingPartsOf(widget) {
+    const missing = [];
+    for (const part of REQUIRED_PARTS[widget.type] ?? []) {
+      const insideAMissingPart = missing.some((outer) => part.startsWith(`${outer}.`));
+      if (!insideAMissingPart && !isWritten(widget, part)) missing.push(part);
+    }
+    return missing;
+  }
   function slotsOf(widget) {
-    return (widgetBindings(widget) ?? []).filter((binding) => !!binding);
+    if (missingPartsOf(widget).length > 0) return [];
+    const worded = (widget.figures ?? []).flatMap((figure) => [figure.value, figure.months?.atOrAbove, figure.months?.below]);
+    return [...widgetBindings(widget) ?? [], ...worded].filter((binding) => !!binding);
   }
   function bindingsOf(widget) {
     return slotsOf(widget).flatMap(withNested);
   }
+  function cardBindings(card) {
+    if (!card) return [];
+    return [card.reading, ...(card.detail?.figures ?? []).map((figure) => figure?.value), card.tick].filter((binding) => !!binding).flatMap(withNested);
+  }
   function specificationBindings(specification) {
-    return specification.sections.flatMap((section) => section.widgets).flatMap(bindingsOf);
+    return specification.sections.flatMap((section) => [...section.widgets.flatMap(bindingsOf), ...cardBindings(section.card)]);
   }
   function detailWalks(relations) {
     if (!relations?.length) return [];
@@ -3451,6 +3740,15 @@
     }
     return rules;
   }
+  function sourceRules(sources) {
+    if (!sources) return [];
+    return [
+      { predicateRole: sources.coverage, direction: "incoming", depth: 1 },
+      { predicateRole: sources.source, direction: "outgoing", depth: 1 },
+      { predicateRole: sources.variable, direction: "outgoing", depth: 1 },
+      { predicateRole: sources.licence, direction: "outgoing", depth: 1 }
+    ];
+  }
   var READS_ITS_TYPE_LOCALLY = /* @__PURE__ */ new Set(["thingList", "aggregate", "stateList"]);
   function drawnTypes(specification, scopeId) {
     const types = /* @__PURE__ */ new Set();
@@ -3459,7 +3757,7 @@
       if (!READS_ITS_TYPE_LOCALLY.has(binding.kind)) continue;
       const archetype = "archetype" in binding ? binding.archetype : void 0;
       if (!archetype) continue;
-      const narrowed = "scope" in binding && !!binding.scope;
+      const narrowed = "scope" in binding && !!binding.scope || binding.kind === "thingList" && !!binding.via?.length;
       if (!narrowed || scopeId === null) types.add(archetype);
     }
     return [...types];
@@ -3471,25 +3769,28 @@
       if (thing && thing !== SCOPE_REFERENCE) referenced.add(thing);
     }
     return {
-      ids: [...referenced].filter((reference) => IDENTIFIER.test(reference)),
-      names: [...referenced].filter((reference) => !IDENTIFIER.test(reference))
+      ids: [...referenced].filter(hasTheShapeOfAnIdentifier),
+      names: [...referenced].filter((reference) => !hasTheShapeOfAnIdentifier(reference))
     };
   }
   function subscriptionForSpecification(specification, scopeId, alsoRead = []) {
     const named = namedThings(specification);
     const levers = offersLevers(specification);
+    const sources = specification.sources;
     const traverse = [
       ...scopeRules(specification),
       ...walkRules(specificationWalks(specification)),
+      ...sourceRules(sources),
       ...levers ? [ruleFor(NAMES_PROPERTY_OF_PREDICATE, "out", 1)] : [],
       ruleFor(BINDS_PREDICATE_NAME, "out", 1)
     ];
-    const selector = {
+    return {
       ids: [.../* @__PURE__ */ new Set([
         ...NAVIGATION_AND_SETTINGS.ids,
         ...scopeId ? [scopeId] : [],
         ...named.ids,
         ...levers ? [PROPERTY_NAME_ROLE] : [],
+        ...sources ? [sources.coverage, sources.source, sources.variable, sources.licence] : [],
         ...alsoRead
       ])],
       boundTypes: [...NAVIGATION_AND_SETTINGS.boundTypes, ...levers ? [PROPERTY_NAME_ROLE] : []],
@@ -3497,21 +3798,858 @@
       types: drawnTypes(specification, scopeId),
       names: [.../* @__PURE__ */ new Set([
         ...NAVIGATION_AND_SETTINGS.names,
-        ...traverse.map((rule) => rule.predicate),
+        ...traverse.flatMap((rule) => rule.predicate ? [rule.predicate] : []),
         ...named.names,
         ...predicatesAPressRelatesAlong(specification)
       ])],
       includeLaterMatches: true,
-      includeObservations: true
+      includeObservations: true,
+      traverse
     };
-    if (traverse.length) selector.traverse = traverse;
-    return selector;
   }
   function predicatesAPressRelatesAlong(specification) {
-    return specification.sections.flatMap((section) => section.widgets).flatMap((widget) => widget.type === "action" && widget.writes.choicesFrom ? [widget.writes.choicesFrom.predicate] : []);
+    return specification.sections.flatMap((section) => section.widgets).filter((widget) => missingPartsOf(widget).length === 0).flatMap((widget) => widget.type === "action" && widget.writes.choicesFrom ? [widget.writes.choicesFrom.predicate] : []);
   }
   function offersLevers(specification) {
     return specificationBindings(specification).some((binding) => binding.kind === "verdict" && binding.states.some((state) => !!state.levers));
+  }
+
+  // vos.Tendril/src/api/stateQuery.ts
+  function thingsInStatePath(stateName, narrowing) {
+    const path = `/api/states/${encodeURIComponent(stateName)}/things`;
+    if (!narrowing) return path;
+    const asked = [];
+    const ask = (name, value) => asked.push(`${name}=${asInAForm(value)}`);
+    if (narrowing.alsoIn?.length) ask("alsoIn", narrowing.alsoIn.join(","));
+    if (narrowing.notIn?.length) ask("notIn", narrowing.notIn.join(","));
+    if (narrowing.type) ask("type", narrowing.type);
+    if (narrowing.within) ask("within", narrowing.within);
+    if (narrowing.thing) ask("thing", narrowing.thing);
+    if (narrowing.includeArchetypes) ask("includeArchetypes", "true");
+    if (narrowing.limit !== void 0) ask("limit", String(narrowing.limit));
+    if (narrowing.properties?.length) ask("properties", narrowing.properties.join(","));
+    if (narrowing.countOnly) ask("countOnly", "true");
+    return asked.length ? `${path}?${asked.join("&")}` : path;
+  }
+  function asInAForm(value) {
+    return encodeURIComponent(value).replace(/%20/g, "+").replace(/[!'()~]/g, (kept) => `%${kept.charCodeAt(0).toString(16).toUpperCase()}`);
+  }
+
+  // vos.Tendril/src/design/bindingKinds.ts
+  var EVERY_BINDING_KIND = {
+    const: true,
+    stateCount: true,
+    stateList: true,
+    thingList: true,
+    aggregate: true,
+    property: true,
+    related: true,
+    value: true,
+    stateOf: true,
+    verdict: true,
+    working: true,
+    origin: true,
+    ratio: true,
+    compareEntities: true,
+    timeseries: true,
+    latest: true,
+    service: true,
+    history: true
+  };
+  var BINDING_KINDS = Object.keys(EVERY_BINDING_KIND);
+
+  // vos.Tendril/src/utils/gridValue.ts
+  var MOST_CELLS_A_MAP_DRAWS = 1e4;
+  var GRID_NUMBERS = ["originLatitude", "originLongitude", "cellSizeMetres", "latitudeStepDegrees", "longitudeStepDegrees"];
+  function gridOf(value) {
+    if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
+    const held2 = value;
+    if (GRID_NUMBERS.some((name) => typeof held2[name] !== "number" || !Number.isFinite(held2[name]))) return null;
+    if (held2.latitudeStepDegrees <= 0 || held2.longitudeStepDegrees <= 0) return null;
+    const { rows, columns, values } = held2;
+    if (!Number.isInteger(rows) || !Number.isInteger(columns) || rows < 1 || columns < 1) return null;
+    if (!Array.isArray(values) || values.length !== rows * columns) return null;
+    if (!values.every((cell) => cell === null || typeof cell === "number" && Number.isFinite(cell))) return null;
+    return held2;
+  }
+  function cellsIn(grid) {
+    return grid.rows * grid.columns;
+  }
+
+  // vos.Tendril/src/design/geoJsonDrawing.ts
+  function readsOnlyThePage(binding) {
+    if (binding.kind !== "value") return true;
+    return (binding.via?.length ?? 0) === 0 && (binding.thing === void 0 || binding.thing === SCOPE_REFERENCE);
+  }
+  var GEOJSON_DRAWN_IN = {
+    kpi: null,
+    funnel: null,
+    bullet: null,
+    table: null,
+    listDetail: null,
+    gantt: null,
+    leaderboard: null,
+    verdict: null,
+    working: null,
+    exceptionBar: null,
+    rangeBar: null,
+    boxPlot: null,
+    depthProfile: null,
+    polarShares: null,
+    densityGrid: "chartUnits",
+    gridMap: "map",
+    profileLine: null,
+    raisedSurface: null,
+    lineSeries: null,
+    columns: null,
+    monthStrip: null,
+    heatmap: null,
+    stackedShares: null,
+    divergingBar: null,
+    smallMultiples: null,
+    action: null,
+    form: null
+  };
+
+  // vos.Tendril/src/design/rowKind.ts
+  function rowsBindingOf(widget) {
+    switch (widget.type) {
+      case "table":
+      case "listDetail":
+      case "gantt":
+      case "action":
+        return widget.rows;
+      case "leaderboard":
+        return widget.entities;
+      case "funnel":
+        return widget.stages.find((stage) => stage.drill)?.drill;
+      default:
+        return void 0;
+    }
+  }
+  function rowKindOf(rows, compareKind) {
+    if (!rows) return void 0;
+    if (rows.kind === "stateList" || rows.kind === "thingList") return rows.archetype;
+    if (rows.kind === "compareEntities") return compareKind;
+    return void 0;
+  }
+
+  // vos.Tendril/src/design/unboundSlots.ts
+  function unboundSlots(widget) {
+    switch (widget.type) {
+      case "kpi":
+      case "heatmap":
+        return widget.value ? [] : ["value"];
+      case "table":
+      case "listDetail":
+      case "gantt":
+      case "action":
+      case "depthProfile":
+        return widget.rows ? [] : ["rows"];
+      case "leaderboard":
+        return widget.entities ? [] : ["entities"];
+      case "densityGrid":
+        return widget.cells ? [] : ["cells"];
+      case "gridMap":
+        return widget.grid ? [] : ["grid"];
+      case "profileLine":
+        return widget.profile ? [] : ["profile"];
+      case "raisedSurface":
+        return widget.surface ? [] : ["surface"];
+      case "columns":
+      case "monthStrip":
+        return widget.value ? [] : ["value"];
+      case "polarShares":
+        return [widget.counts ? null : "counts", widget.cells ? null : "cells"].filter((slot) => slot !== null);
+      case "rangeBar":
+      case "boxPlot":
+        return widget.months ? [] : ["months"];
+      case "divergingBar":
+        return [widget.up ? null : "up", widget.down ? null : "down"].filter((slot) => slot !== null);
+      case "smallMultiples":
+        return [widget.bars ? null : "bars", widget.line ? null : "line"].filter((slot) => slot !== null);
+      default:
+        return [];
+    }
+  }
+
+  // vos.Tendril/src/design/designFindings.ts
+  function designFindingSentence(finding, language) {
+    return instance.t(`designFinding.${finding.code}`, {
+      named: finding.named ?? "",
+      ns: TENDRIL_NAMESPACE,
+      lng: language,
+      ...TENDRIL_SENTENCE_OPTIONS
+    });
+  }
+  var NUMBER_TYPES = /* @__PURE__ */ new Set([
+    "vos.Integer",
+    "vos.LongInteger",
+    "vos.Double",
+    "vos.Float",
+    "vos.Decimal",
+    "vos.DerivedDecimal",
+    "vos.DerivedInteger",
+    "vos.DecimalExpression"
+  ]);
+  var RANKED_AS_A_NUMBER = /* @__PURE__ */ new Set([...NUMBER_TYPES, "vos.Boolean"]);
+  function comparesAsANumber(property) {
+    return property.declaredType !== void 0 ? RANKED_AS_A_NUMBER.has(property.declaredType) : property.numeric || typeof property.example !== "string";
+  }
+  var UNBOUNDED_TEXT = 80;
+  var WORD_THE_NAVIGATION_DROPS = "Dashboard";
+  function kindOf(binding, context, rowKind) {
+    if (binding.kind === "thingList") return binding.archetype;
+    const path = "via" in binding ? binding.via : void 0;
+    if (path && path.length > 0) return path[path.length - 1].archetype;
+    if ("archetype" in binding && binding.archetype) return binding.archetype;
+    if (binding.kind === "compareEntities") return context.compareKind;
+    if ("thing" in binding && binding.thing && binding.thing !== "$scope") return void 0;
+    return rowKind ?? context.compareKind;
+  }
+  function kindHoldingTheStates(binding, kind) {
+    const selectsMembersOfTheState = binding.kind === "stateCount" || binding.kind === "stateList";
+    return selectsMembersOfTheState ? binding.archetype : kind;
+  }
+  function bindingsOf2(node, rowKind, underOptions, found) {
+    if (Array.isArray(node)) {
+      for (const entry of node) bindingsOf2(entry, rowKind, underOptions, found);
+      return;
+    }
+    if (!node || typeof node !== "object") return;
+    const held2 = node;
+    const isBinding = typeof held2.kind === "string" && BINDING_KINDS.includes(held2.kind);
+    if (isBinding) {
+      const binding = held2;
+      found.push({ binding, rowKind, underOptions });
+      const rowKindWithin = binding.kind === "stateList" || binding.kind === "thingList" ? binding.archetype : binding.kind === "compareEntities" ? void 0 : rowKind;
+      for (const [key, value] of Object.entries(held2)) {
+        if (key === "computed") bindingsOf2(value, rowKindWithin, underOptions, found);
+        else bindingsOf2(value, rowKind, underOptions, found);
+      }
+      return;
+    }
+    for (const [key, value] of Object.entries(held2)) bindingsOf2(value, rowKind, underOptions || key === "options", found);
+  }
+  function namedStatesOf(binding) {
+    const named = [];
+    if ("state" in binding && binding.state) named.push(binding.state);
+    if ("excludeState" in binding && binding.excludeState) named.push(binding.excludeState);
+    if ("inState" in binding && binding.inState) named.push(binding.inState);
+    if (binding.kind === "stateOf") named.push(...binding.states);
+    if (binding.kind === "verdict") named.push(...binding.states.map((candidate) => candidate.state));
+    return named;
+  }
+  function namedPropertiesOf(binding) {
+    switch (binding.kind) {
+      case "aggregate":
+        return binding.property ? [binding.property] : [];
+      case "history":
+        return [binding.property, binding.pairedWith?.property].filter((name) => !!name);
+      case "property":
+      case "working":
+      case "origin":
+        return binding.property ? [binding.property] : [];
+      case "timeseries":
+        return [binding.happenedAt, ...binding.property ? [binding.property] : []];
+      default:
+        return [];
+    }
+  }
+  function checkDesign(specification, name, context) {
+    const findings = [];
+    const refuse = (code, where, named) => findings.push({ severity: "refusal", code, ...where, ...named ? { named } : {} });
+    const warn = (code, where, named) => findings.push({ severity: "warning", code, ...where, ...named ? { named } : {} });
+    if (!specification.icon) refuse("pageWithoutAnIcon", {});
+    else if (context.iconsTaken.has(specification.icon)) refuse("iconAlreadyTaken", {}, specification.icon);
+    if (name.includes(WORD_THE_NAVIGATION_DROPS) || specification.title.includes(WORD_THE_NAVIGATION_DROPS)) refuse("nameCarriesDashboard", {}, name);
+    if (specification.compare && !context.isKind(specification.compare.archetype)) refuse("namesAnUnknownKind", {}, specification.compare.archetype);
+    const report = { refuse, warn };
+    specification.sections.forEach((section, sectionIndex) => {
+      section.widgets.forEach((widget, widgetIndex) => {
+        const where = { section: sectionIndex, widget: widgetIndex };
+        const rows = rowsBindingOf(widget);
+        const rowKind = rowKindOf(rows, context.compareKind);
+        if (unboundSlots(widget).length > 0) warn("widgetBoundToNothing", where);
+        if (widget.type === "table") checkTable(widget, rows, rowKind ? context.propertiesOf(rowKind) : void 0, where, report);
+        if (widget.type === "leaderboard") checkLeaderboard(widget, context, where, report);
+        const relatedAlong = widget.type === "action" ? widget.writes.choicesFrom?.predicate : void 0;
+        if (relatedAlong !== void 0 && !context.isPredicate(relatedAlong)) refuse("namesAnUnknownPredicate", where, relatedAlong);
+        const bindings = [];
+        bindingsOf2(widget, rowKind, false, bindings);
+        for (const held2 of bindings) {
+          checkTheKindsAndPredicatesNamed(held2.binding, context, where, report);
+          checkTheStatesAndPropertiesNamed(held2, context, where, report);
+        }
+        if (GEOJSON_DRAWN_IN[widget.type] === "map" && bindings.some((held2) => !readsOnlyThePage(held2.binding)))
+          refuse("mapReadsAcrossARelationship", where);
+        if (widget.type === "gridMap") checkTheGridSize(widget.grid, context, where, report);
+      });
+    });
+    return findings;
+  }
+  function checkTheGridSize(binding, context, where, { warn }) {
+    if (binding.kind !== "value" || !readsOnlyThePage(binding)) return;
+    const kind = kindOf(binding, context, void 0);
+    const held2 = kind ? context.propertiesOf(kind)?.find((candidate) => candidate.name === binding.property) : void 0;
+    const grid = gridOf(held2?.example);
+    if (grid && cellsIn(grid) > MOST_CELLS_A_MAP_DRAWS) warn("gridOverTheMostAMapDraws", where, String(cellsIn(grid)));
+  }
+  function checkTable(widget, rows, rowProperties, where, { refuse, warn }) {
+    if (widget.visibleRows === void 0) refuse("tableWithoutARowCap", where);
+    const carried = /* @__PURE__ */ new Set([
+      ...widget.columns.map((column) => column.key),
+      ...rows && "computed" in rows ? (rows.computed ?? []).map((column) => column.key) : []
+    ]);
+    if (widget.sortKey && !carried.has(widget.sortKey)) refuse("sortKeyNoColumnCarries", where, widget.sortKey);
+    if (!rowProperties) return;
+    for (const key of widget.searchKeys ?? [])
+      if (!carried.has(key) && !rowProperties.some((property) => property.name === key)) refuse("searchKeyNoRowCarries", where, key);
+    for (const column of widget.columns) {
+      const property = rowProperties.find((candidate) => candidate.name === column.key);
+      if (typeof property?.example === "string" && property.example.length > UNBOUNDED_TEXT) warn("columnOnAnUnboundedValue", where, column.key);
+    }
+  }
+  function checkLeaderboard(widget, context, where, { refuse }) {
+    if (widget.entities?.kind !== "compareEntities" || !context.compareKind) return;
+    const compared = context.propertiesOf(context.compareKind);
+    for (const key of widget.entities.properties) {
+      const property = compared?.find((candidate) => candidate.name === key);
+      if (property && !comparesAsANumber(property)) refuse("comparedPropertyIsNotANumber", where, key);
+    }
+  }
+  function checkTheKindsAndPredicatesNamed(binding, context, where, { refuse }) {
+    if ("archetype" in binding && binding.archetype && !context.isKind(binding.archetype)) refuse("namesAnUnknownKind", where, binding.archetype);
+    if ("scope" in binding && binding.scope && !context.isPredicate(binding.scope.viaPredicate)) refuse("namesAnUnknownPredicate", where, binding.scope.viaPredicate);
+    if (!("via" in binding)) return;
+    for (const step of binding.via ?? []) {
+      if (step.predicate && !context.isPredicate(step.predicate)) refuse("namesAnUnknownPredicate", where, step.predicate);
+      if (step.archetype && !context.isKind(step.archetype)) refuse("namesAnUnknownKind", where, step.archetype);
+    }
+  }
+  function checkTheStatesAndPropertiesNamed({ binding, rowKind, underOptions }, context, where, { refuse, warn }) {
+    const kind = kindOf(binding, context, rowKind);
+    const holdingStates = kindHoldingTheStates(binding, kind);
+    const namedStates = namedStatesOf(binding);
+    const states = holdingStates && namedStates.length > 0 ? context.statesOf(holdingStates) : void 0;
+    if (states) {
+      for (const state of namedStates) if (!states.includes(state)) refuse("namesAnUnknownState", where, state);
+    }
+    if (kind) {
+      for (const property of namedPropertiesOf(binding)) if (context.holdsProperty(kind, property) === false) refuse("namesAnUnknownProperty", where, property);
+    }
+    if (context.compareKind && !underOptions && (binding.kind === "stateCount" || binding.kind === "stateList") && !binding.scope) warn("stateBindingWithoutScope", where);
+  }
+
+  // vos.Tendril/src/design/kindDeclarations.ts
+  var NOT_OFFERED = /* @__PURE__ */ new Set(["name_prefix", "geometry", "footprint", "__geometry_envelope"]);
+  function isOffered(name) {
+    return !name.startsWith("__") && !NOT_OFFERED.has(name);
+  }
+  function kindNamed(kind, modelIndex) {
+    return modelIndex.kindsByName.get(kind);
+  }
+  function propertiesOf(kind, modelIndex) {
+    const start = kindNamed(kind, modelIndex);
+    if (!start) return [];
+    const example = thingsOfArchetype(kind, modelIndex)[0];
+    const exampleValues = example ? effectiveProperties(example, modelIndex) : {};
+    const offered = [];
+    const seen = /* @__PURE__ */ new Set();
+    const visited = /* @__PURE__ */ new Set();
+    const queue = [start];
+    while (queue.length > 0) {
+      const declaring = queue.shift();
+      if (visited.has(declaring.Id)) continue;
+      visited.add(declaring.Id);
+      for (const [name, declared] of Object.entries(declaring.Properties)) {
+        if (!isOffered(name) || seen.has(name)) continue;
+        seen.add(name);
+        const value = name in exampleValues ? exampleValues[name] : declared;
+        const declaredType = declaring.PropertyTypes?.[name];
+        offered.push({
+          name,
+          declaredBy: declaring.Name,
+          example: value,
+          numeric: declaredType !== void 0 ? NUMBER_TYPES.has(declaredType) : typeof value === "number" || typeof declared === "number",
+          ...declaredType !== void 0 && { declaredType }
+        });
+      }
+      for (const parentId of modelIndex.isParents.get(declaring.Id) ?? []) {
+        const parent = modelIndex.byId.get(parentId);
+        if (parent) queue.push(parent);
+      }
+    }
+    return offered;
+  }
+  function statesOf(ranges) {
+    const names = new Set(ranges.OwnRanges.map((range) => range.Name));
+    const walk = (sets) => {
+      for (const set of sets) {
+        for (const range of set.Ranges) names.add(range.Name);
+        walk(set.Inherited ?? []);
+      }
+    };
+    walk(ranges.InheritedRanges);
+    return [...names].sort((a, b) => a.localeCompare(b));
+  }
+
+  // vos.Tendril/src/design/widgetTypes.ts
+  var EVERY_WIDGET_TYPE = {
+    kpi: true,
+    funnel: true,
+    bullet: true,
+    table: true,
+    listDetail: true,
+    gantt: true,
+    leaderboard: true,
+    verdict: true,
+    working: true,
+    exceptionBar: true,
+    rangeBar: true,
+    boxPlot: true,
+    depthProfile: true,
+    polarShares: true,
+    densityGrid: true,
+    gridMap: true,
+    profileLine: true,
+    raisedSurface: true,
+    lineSeries: true,
+    columns: true,
+    heatmap: true,
+    stackedShares: true,
+    divergingBar: true,
+    smallMultiples: true,
+    monthStrip: true,
+    action: true,
+    form: true
+  };
+  var WIDGET_TYPES = Object.keys(EVERY_WIDGET_TYPE);
+
+  // vos.Tendril/src/design/kindHoldsProperty.ts
+  function kindHoldsProperty(kind, property, modelIndex) {
+    const first = modelIndex.byName.get(kind);
+    const waiting = [...first ? [first.Id] : [], ...modelIndex.otherTypesByName.get(kind) ?? []].filter((id) => modelIndex.archetypeIds.has(id));
+    if (waiting.length === 0) return void 0;
+    const seen = /* @__PURE__ */ new Set();
+    while (waiting.length > 0) {
+      const id = waiting.pop();
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const declaring = modelIndex.byId.get(id);
+      if (!declaring) continue;
+      if (Object.hasOwn(declaring.Properties, property) || declaring.DerivedProperties && Object.hasOwn(declaring.DerivedProperties, property)) return true;
+      waiting.push(...modelIndex.isParents.get(id) ?? []);
+    }
+    return false;
+  }
+
+  // vos.Tendril/src/design/publishedPageFindings.ts
+  function checkAgainstPublishedPages(name, title, pages, replaced) {
+    const findings = [];
+    const replacedPage = replaced === void 0 ? void 0 : pages.find((page) => page.id === replaced);
+    if (replacedPage && !replacedPage.designed) findings.push({ severity: "refusal", code: "replacesAPageTheSeedPublished", named: replacedPage.name });
+    const asked = [name, title].filter((word) => !!word);
+    for (const page of pages) {
+      if (page.id === replaced) continue;
+      if (asked.includes(page.name) || !!page.title && asked.includes(page.title)) findings.push({ severity: "refusal", code: "nameOrTitleHeldByAPage", named: page.name });
+    }
+    return findings;
+  }
+
+  // vos.Tendril/src/widgets/writeRequest.ts
+  function chosen(entered, field) {
+    const value = entered[field.key];
+    if (Array.isArray(value)) return value.filter((name) => name.trim() !== "");
+    if (field.kind === "lines") return (value ?? "").split("\n").map((line) => line.trim()).filter((line) => line !== "");
+    return (value ?? "").trim() === "" ? [] : [String(value).trim()];
+  }
+  function nameOf(widget, row) {
+    return String(row[widget.label ?? "name"] ?? row.id ?? "");
+  }
+  function complete(fields, entered) {
+    return (fields ?? []).every((field) => field.optional || chosen(entered, field).length > 0);
+  }
+  function toSend(field, entered) {
+    const chosenNames = chosen(entered, field);
+    if (chosenNames.length === 0) return void 0;
+    if (field.kind === "multichoice" || field.kind === "lines") return chosenNames;
+    return field.kind === "number" ? Number(chosenNames[0]) : chosenNames[0];
+  }
+  function withValues(body, fields, entered) {
+    for (const field of fields ?? []) {
+      const value = toSend(field, entered);
+      if (value !== void 0) body[field.key] = value;
+    }
+    return body;
+  }
+  function actionRequest(widget, row, choice, entered, route) {
+    const body = {};
+    if (choice.act) body.view = choice.act;
+    body.record = nameOf(widget, row);
+    if (isPlatformRoute(route) && row.id !== void 0) body.recordId = String(row.id);
+    if (choice.target) body.reason = choice.target;
+    return withValues(body, asksOf(widget, choice), entered);
+  }
+  function asksOf(widget, choice) {
+    return choice.asks ?? widget.asks ?? [];
+  }
+  function offeredChoices(widget, drawn, wordsOf) {
+    const listed = widget.writes.choices;
+    const drawnNames = new Set(drawn.map((row) => String(row.name ?? "")));
+    const asListed = (choice) => ({ key: `listed:${listed.indexOf(choice)}`, choice });
+    const fromTheModel = drawn.map((row) => {
+      const replacing = listed.find((choice) => choice.target !== void 0 && choice.target === row.name);
+      const drawnId = String(row.id ?? "");
+      return replacing ? { ...asListed(replacing), drawnId } : { key: drawnId, choice: { label: wordsOf(row) }, drawnId };
+    });
+    const listedOnly = listed.filter((choice) => choice.target === void 0 || !drawnNames.has(choice.target)).map(asListed);
+    return [...fromTheModel, ...listedOnly];
+  }
+  function choiceLabelOf(drawn, language) {
+    return wordsInLanguage(wordingIn(drawn[PROPERTY_NAME_WORDING]) ?? void 0, language) ?? String(drawn.name ?? "");
+  }
+  function routeFor(widget, offered) {
+    if (offered.choice.via) return offered.choice.via;
+    return offered.drawnId === void 0 ? widget.writes.via : void 0;
+  }
+  function pressOf(widget, row, offered, entered, predicateIdOf) {
+    const rowId = String(row.id ?? "");
+    const writes = [];
+    const route = routeFor(widget, offered);
+    if (route) {
+      writes.push({ write: "post", via: route, body: actionRequest(widget, row, offered.choice, entered, route) });
+    } else {
+      const predicate = widget.writes.choicesFrom?.predicate ?? "";
+      const predicateId = predicateIdOf(predicate);
+      if (!predicateId) return { refusal: tendrilWord("cannotRelate", { predicate }) };
+      writes.push({ write: "relate", predicate, subjectId: rowId, predicateId, targetId: offered.drawnId });
+    }
+    if (widget.writes.stamps) writes.push({ write: "stamp", thingId: rowId, property: widget.writes.stamps });
+    return { writes };
+  }
+  async function sendPress(writes, reads, wordRefusal) {
+    let answer = {};
+    try {
+      for (const write of writes) {
+        if (write.write === "post") {
+          answer = await postToEndpoint(reads, write.via, write.body, wordRefusal);
+          if (answer.error) return answer;
+        } else if (write.write === "relate") {
+          if (!reads.relate) return { error: tendrilWord("cannotRelate", { predicate: write.predicate }) };
+          await reads.relate(write.subjectId, write.predicateId, write.targetId);
+        } else if (reads.stampTime) {
+          await reads.stampTime(write.thingId, write.property, /* @__PURE__ */ new Date());
+        }
+      }
+    } catch (refused) {
+      return { error: refused instanceof Error ? refused.message : String(refused) };
+    }
+    return answer;
+  }
+  function formRequest(widget, entered, act) {
+    return withValues({ view: act }, widget.fields, entered);
+  }
+
+  // vos.Tendril/src/wording/formatNumber.ts
+  var formats = /* @__PURE__ */ new Map();
+  function numberIn(value, language, options = {}) {
+    const key = `${language}|${JSON.stringify(options)}`;
+    let format = formats.get(key);
+    if (!format) {
+      format = new Intl.NumberFormat(language, { numberingSystem: "latn", ...options });
+      formats.set(key, format);
+    }
+    return format.format(value);
+  }
+  function formatNumberIn(value, format, language) {
+    if (value === null || value === void 0 || isNaN(value)) return "—";
+    switch (format) {
+      case "integer":
+        return numberIn(Math.round(value), language);
+      case "decimal1":
+        return numberIn(value, language, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+      case "decimal2":
+        return numberIn(value, language, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      case "percent":
+        return numberIn(value, language, { style: "percent", maximumFractionDigits: 0 });
+      case "percent1":
+        return numberIn(value, language, { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 });
+      case "percentOutOf100":
+        return numberIn(value / 100, language, { style: "percent", maximumFractionDigits: 0 });
+      case "hours":
+        return `${numberIn(value, language, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} h`;
+      case "money":
+        return numberIn(value, language, { style: "currency", currency: "USD" });
+      case "compact":
+        return numberIn(value, language, { notation: "compact", maximumFractionDigits: 1 });
+      case "bytes":
+        return formatBytes(value, language);
+      case "latitude":
+        return formatDegrees(value, "N", "S", language);
+      case "longitude":
+        return formatDegrees(value, "E", "W", language);
+      case "utcOffset":
+        return formatUtcOffset(value);
+      default:
+        return numberIn(value, language);
+    }
+  }
+  function formatDegrees(value, positive, negative, language) {
+    const degrees = numberIn(Math.abs(value), language, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return `${degrees}° ${value < 0 ? negative : positive}`;
+  }
+  function formatUtcOffset(seconds) {
+    const wholeMinutes = Math.round(Math.abs(seconds) / 60);
+    const hours = Math.floor(wholeMinutes / 60);
+    const minutes = wholeMinutes % 60;
+    const sign = seconds < 0 && wholeMinutes > 0 ? "-" : "+";
+    return minutes === 0 ? `UTC${sign}${hours}` : `UTC${sign}${hours}:${String(minutes).padStart(2, "0")}`;
+  }
+  var BYTE_UNITS = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
+  var BYTE_FRACTION_DIGITS = 1;
+  function roundedAsShown(figure) {
+    return Math.round(figure * 10 ** BYTE_FRACTION_DIGITS) / 10 ** BYTE_FRACTION_DIGITS;
+  }
+  function formatBytes(value, language) {
+    const size = Math.abs(value);
+    let unitIndex = 0;
+    while (unitIndex < BYTE_UNITS.length - 1 && roundedAsShown(size / 1024 ** unitIndex) >= 1024) {
+      unitIndex++;
+    }
+    const figure = numberIn(value / 1024 ** unitIndex, language, { maximumFractionDigits: BYTE_FRACTION_DIGITS });
+    return `${figure} ${BYTE_UNITS[unitIndex]}`;
+  }
+
+  // vos.Tendril/src/wording/originSentence.ts
+  function originSentence(reads, saidBy) {
+    const substituted = reads.replace(/\{(source|resolvedAt)\}/g, (_, placeholder) => (placeholder === "source" ? saidBy.source : saidBy.resolvedAt) ?? "");
+    return substituted.replace(/\s{2,}/g, " ").trim();
+  }
+
+  // vos.Tendril/src/wording/verdictSentence.ts
+  function verdictSentence(reads, figures, language, format, unit) {
+    const substituted = reads.replace(/\{(value|target)\}/g, (_, placeholder) => {
+      const figure = placeholder === "value" ? figures.value : figures.target;
+      return figure === null ? "" : `${formatNumberIn(figure, format, language)}${unit ? ` ${unit}` : ""}`;
+    });
+    return substituted.replace(/\s{2,}/g, " ").trim();
+  }
+
+  // vos.Tendril/src/wording/figureReadings.ts
+  function figureText(value, format, language) {
+    if (typeof value === "string" && value !== "") return value;
+    return formatNumberIn(typeof value === "number" ? value : null, format, language);
+  }
+  function originLines(rows) {
+    return rows.filter((row) => ORIGIN_KINDS.includes(row.origin) && typeof row.reads === "string").map((row) => ({
+      origin: row.origin,
+      sentence: originSentence(row.reads, {
+        source: typeof row.source === "string" ? row.source : null,
+        resolvedAt: typeof row.resolvedAt === "string" ? row.resolvedAt : null
+      })
+    })).filter((line) => line.sentence !== "");
+  }
+  function verdictReadings(row, verdicts, language) {
+    const candidates = row.verdicts.kind === "verdict" ? row.verdicts.states : [];
+    return verdicts.map((verdict) => {
+      const offered = Array.isArray(verdict.levers) ? verdict.levers : [];
+      const wording = candidates.find((candidate) => candidate.state === verdict.state)?.levers;
+      return {
+        state: String(verdict.state),
+        sentence: verdictSentence(
+          typeof verdict.reads === "string" ? verdict.reads : "",
+          { value: nullableNumber(verdict.value), target: nullableNumber(verdict.target) },
+          language,
+          row.format,
+          row.unit
+        ),
+        levers: wording ? offered.map((lever) => leverReading(lever.direction === "raise" ? wording.raise : wording.lower, lever, language)) : []
+      };
+    }).filter((reading) => reading.sentence !== "");
+  }
+  function leverReading(wording, lever, language) {
+    const [before, after] = wording.split("{term}", 2);
+    const declaredName = wordsInLanguage(lever.words, language);
+    return {
+      lever,
+      before,
+      ...after !== void 0 ? { after } : {},
+      ...declaredName !== void 0 ? { declaredName } : {}
+    };
+  }
+  function leverSentence(reading) {
+    if (reading.after === void 0) return reading.before;
+    const named = reading.declaredName ?? (reading.lever.memberArchetype ? `${reading.lever.term} · ${reading.lever.memberArchetype}` : reading.lever.term);
+    return `${reading.before}${named}${reading.after}`;
+  }
+  function workingRuns(inputs, language) {
+    const runs = [];
+    for (const input of inputs) {
+      const formula = typeof input.formula === "string" ? input.formula : null;
+      const read = "memberArchetype" in input ? { term: String(input.term), memberKind: input.memberArchetype ? String(input.memberArchetype) : "" } : { term: String(input.term), value: formatNumberIn(input.value, void 0, language) };
+      const current = runs[runs.length - 1];
+      if (current && current.formula === formula) current.inputs.push(read);
+      else runs.push({ formula, inputs: [read] });
+    }
+    return runs;
+  }
+
+  // vos.Tendril/src/wording/profileReading.ts
+  function profilePoints(value) {
+    const grid = gridOf(value);
+    if (!grid || grid.rows !== 1 && grid.columns !== 1) return null;
+    return grid.values.map((value2, at) => ({ distanceMetres: at * grid.cellSizeMetres, value: value2 }));
+  }
+  function profileSpanOf(from, to) {
+    const start = asNumber(from ?? null);
+    const end = asNumber(to ?? null);
+    return start !== null && end !== null ? { from: start, to: end } : null;
+  }
+  function profileFigures(points, span) {
+    let lowest = Infinity;
+    let highest = -Infinity;
+    for (const point of points) {
+      if (point.value === null) continue;
+      if (span && (point.distanceMetres < span.from || point.distanceMetres > span.to)) continue;
+      if (point.value < lowest) lowest = point.value;
+      if (point.value > highest) highest = point.value;
+    }
+    return lowest <= highest ? { lowest, highest, difference: highest - lowest } : null;
+  }
+  function profileWords(figures, format, unit, language) {
+    const worded = (value) => `${formatNumberIn(value, format, language)}${unit ? ` ${unit}` : ""}`;
+    return { lowest: worded(figures.lowest), highest: worded(figures.highest), difference: worded(figures.difference) };
+  }
+
+  // vos.Tendril/src/wording/gridReading.ts
+  function hasTwoRowsAndColumns(grid) {
+    return grid.rows >= 2 && grid.columns >= 2;
+  }
+  function knownRange(values, counted) {
+    let lowest = Infinity;
+    let highest = -Infinity;
+    for (const value of values) {
+      if (value === null || !counted(value)) continue;
+      if (value < lowest) lowest = value;
+      if (value > highest) highest = value;
+    }
+    return lowest <= highest ? { lowest, highest } : null;
+  }
+  function gridLegend(grid, widget) {
+    if ((widget.classes ?? []).length > 0 || cellsIn(grid) > MOST_CELLS_A_MAP_DRAWS) return null;
+    const all = knownRange(grid.values, () => true);
+    if (!all) return null;
+    const lowest = widget.scale === "logarithmic" ? knownRange(grid.values, (value) => value > 0)?.lowest : all.lowest;
+    return { floor: widget.floor ?? lowest ?? 0, ceiling: widget.ceiling ?? all.highest };
+  }
+  function raisedSurfaceRange(grid) {
+    return hasTwoRowsAndColumns(grid) ? knownRange(grid.values, () => true) : null;
+  }
+  function cellWords(value, format, unit, language) {
+    return `${formatNumberIn(value, format, language)}${unit ? ` ${unit}` : ""}`;
+  }
+  function cellCountWords(grid, language) {
+    return { cells: formatNumberIn(cellsIn(grid), "integer", language), most: formatNumberIn(MOST_CELLS_A_MAP_DRAWS, "integer", language) };
+  }
+
+  // vos.Tendril/src/wording/readWidget.ts
+  async function slotsRead(widget, context) {
+    const slots = [];
+    for (const binding of slotsOf(widget)) slots.push({ kind: binding.kind, result: await resolveBinding(binding, context) });
+    return slots;
+  }
+  async function readWidget(widget, context) {
+    const language = context.language ?? BASE_LANGUAGE;
+    const titled = widget.title !== void 0 ? { title: widget.title } : {};
+    const missingParts = missingPartsOf(widget);
+    if (missingParts.length > 0) return { ...titled, type: widget.type, slots: [], missingParts };
+    switch (widget.type) {
+      case "kpi": {
+        const value = await resolveBinding(widget.value, context);
+        const origin = widget.origin ? asRows(await resolveBinding(widget.origin, context)) : [];
+        const isAWord = typeof value === "string" && value !== "";
+        return {
+          ...titled,
+          type: "kpi",
+          value,
+          worded: figureText(value, widget.format, language),
+          ...widget.unit && !isAWord ? { unit: widget.unit } : {},
+          origin: originLines(origin)
+        };
+      }
+      case "verdict": {
+        const rows = [];
+        for (const row of widget.rows) {
+          const verdicts = verdictReadings(row, asRows(await resolveBinding(row.verdicts, context)), language);
+          rows.push({
+            label: row.label,
+            verdicts: verdicts.map((verdict) => ({ state: verdict.state, sentence: verdict.sentence, levers: verdict.levers.map(leverSentence) }))
+          });
+        }
+        return { ...titled, type: "verdict", rows };
+      }
+      case "working": {
+        const rows = [];
+        for (const row of widget.rows) {
+          const value = asNumber(await resolveBinding(row.value, context));
+          rows.push({
+            label: row.label,
+            value,
+            worded: formatNumberIn(value, row.format, language),
+            ...row.unit ? { unit: row.unit } : {},
+            runs: workingRuns(asRows(await resolveBinding(row.working, context)), language)
+          });
+        }
+        return { ...titled, type: "working", rows };
+      }
+      case "profileLine": {
+        const points = profilePoints(await resolveBinding(widget.profile, context));
+        const span = widget.span ? profileSpanOf(await resolveBinding(widget.span.from, context), await resolveBinding(widget.span.to, context)) : null;
+        const figures = points ? profileFigures(points, span) : null;
+        return {
+          ...titled,
+          type: "profileLine",
+          span,
+          figures,
+          worded: figures ? profileWords(figures, widget.format, widget.unit, language) : null
+        };
+      }
+      case "gridMap": {
+        const slots = await slotsRead(widget, context);
+        const grid = gridOf(slots[0]?.result);
+        const legend = grid ? gridLegend(grid, widget) : null;
+        const worded = (value) => cellWords(value, widget.format, widget.unit, language);
+        return {
+          ...titled,
+          type: "gridMap",
+          slots,
+          cells: grid ? cellsIn(grid) : null,
+          drawn: grid !== null && cellsIn(grid) <= MOST_CELLS_A_MAP_DRAWS,
+          legend,
+          worded: grid ? { ...cellCountWords(grid, language), legend: legend ? { floor: worded(legend.floor), ceiling: worded(legend.ceiling) } : null } : null
+        };
+      }
+      case "raisedSurface": {
+        const slots = await slotsRead(widget, context);
+        const grid = gridOf(slots[0]?.result);
+        const range = grid ? raisedSurfaceRange(grid) : null;
+        const worded = (value) => cellWords(value, widget.format, widget.unit, language);
+        return {
+          ...titled,
+          type: "raisedSurface",
+          slots,
+          cells: grid ? cellsIn(grid) : null,
+          tabled: grid !== null && cellsIn(grid) <= MOST_CELLS_A_MAP_DRAWS,
+          range,
+          worded: grid ? { ...cellCountWords(grid, language), range: range ? { lowest: worded(range.lowest), highest: worded(range.highest) } : null } : null
+        };
+      }
+      default: {
+        const slots = await slotsRead(widget, context);
+        return { ...titled, type: widget.type, ..."columns" in widget && widget.columns ? { columns: widget.columns } : {}, slots };
+      }
+    }
   }
 
   // vos.Pages/bundle/readerHost.ts
@@ -3532,14 +4670,446 @@
     if (!page) throw new Error(`The Things held include no page with the identifier ${pageId}.`);
     return page;
   }
+  function thingOf(index, thingId) {
+    const thing = index.byId.get(thingId);
+    if (!thing) throw new Error(`The model holds no Thing with the identifier ${thingId}.`);
+    return thing;
+  }
   function readsAnsweredBy(host) {
-    const ask = async (method, ...given) => JSON.parse(await host.read(method, JSON.stringify(given)));
+    const got = async (path) => JSON.parse(await host.get(path));
+    const posted = async (path, body) => JSON.parse(await host.post(path, JSON.stringify(body ?? {})));
     return {
-      thingsInState: (state, narrowing) => ask("thingsInState", state, narrowing ?? null),
-      thingRanges: (thingId) => ask("thingRanges", thingId),
-      aggregate: (query) => ask("aggregate", query),
-      reduce: (query) => ask("reduce", query),
-      fromService: (endpoint, body) => ask("fromService", endpoint, body ?? null)
+      thingsInState: (state, narrowing) => got(thingsInStatePath(state, narrowing)),
+      // A Thing whose ranges cannot be read still reads: a verdict it holds is shown without its target.
+      thingRanges: (thingId) => got(`/api/things/${thingId}/ranges`).catch(() => null),
+      aggregate: (query) => posted("/api/temporal/aggregate", query),
+      reduce: (query) => posted("/api/temporal/reduce", query),
+      fromService: (endpoint, body) => posted(endpoint, body)
+    };
+  }
+  function contextFor(index, scopeId, language, host, compareArchetype) {
+    return { index, scopeId, compareArchetype, reads: readsAnsweredBy(host), language, warn: toldOfAWarning };
+  }
+  function writesAnsweredBy(writes) {
+    const notARead = () => {
+      throw new Error("Sending a press reads nothing.");
+    };
+    return {
+      thingsInState: notARead,
+      thingRanges: notARead,
+      aggregate: notARead,
+      reduce: notARead,
+      fromService: notARead,
+      press: async (path, body) => JSON.parse(await writes.press(path, JSON.stringify(body))),
+      recordAction: (description, succeeded) => writes.recordAction(description, succeeded),
+      relate: (subjectId, predicateId, targetId) => writes.relate(subjectId, predicateId, targetId),
+      stampTime: (thingId, property, at) => writes.stamp(thingId, property, at.toISOString())
+    };
+  }
+  var quoted = (value) => JSON.stringify(value);
+  var isAnActionList = (widget) => widget.type === "action";
+  var isPressed = (widget) => widget.type === "action" || widget.type === "form";
+  function widgetsOf(page) {
+    return page.specification.sections.flatMap((section) => section.widgets);
+  }
+  function oneTitled(page, title, isOne, called, notOne) {
+    const titled = widgetsOf(page).filter((widget) => widget.title === title);
+    const found = titled.filter(isOne);
+    if (found.length === 1) return found[0];
+    if (found.length > 1) throw new Error(`More than one ${called} on the page "${page.name}" has the title ${quoted(title)}`);
+    if (titled.length > 0) throw new Error(`${notOne}: ${quoted(title)}`);
+    throw new Error(`No widget on the page "${page.name}" has the title ${quoted(title)}`);
+  }
+  var actionWidgetOf = (page, title) => oneTitled(page, title, isAnActionList, "action widget", "Only an action widget offers choices, and this widget is not one");
+  var pressedWidgetOf = (page, title) => oneTitled(page, title, isPressed, "action list or form", "Only an action list or a form is pressed, and this widget is neither");
+  function rowsMatching(widget, rows, asked) {
+    const byId = rows.filter((row) => String(row.id ?? "").toLowerCase() === asked.toLowerCase());
+    return byId.length === 1 ? byId : rows.filter((row) => nameOf(widget, row) === asked);
+  }
+  var readsOneRow = (binding) => binding.kind === "stateList" && binding.limit === void 0;
+  async function rowsOf(binding, context, thingId) {
+    return asRows(await (thingId !== void 0 && readsOneRow(binding) ? resolveStateList(binding, context, thingId) : resolveBinding(binding, context)));
+  }
+  async function rowOf(widget, rows, asked, context, thingId) {
+    const matching = rowsMatching(widget, rows, asked);
+    if (matching.length === 1) return matching[0];
+    if (matching.length > 1) {
+      throw new Error(`More than one row of this widget is named so. Ask by identifier, one of ${matching.map((row) => quoted(String(row.id ?? ""))).join(", ")}: ${quoted(asked)}`);
+    }
+    if (widget.decided) {
+      const decided = rowsMatching(widget, await rowsOf(widget.decided.rows, context, thingId), asked);
+      if (decided.length === 1) {
+        throw new Error(`The row ${quoted(nameOf(widget, decided[0]))} was already decided: ${quoted(String(decided[0][widget.decided.decision] ?? ""))}. It was asked as: ${quoted(asked)}`);
+      }
+    }
+    throw new Error(`The widget lists no row with this identifier or name: ${quoted(asked)}`);
+  }
+  var SECRET_REFUSED = "It asks a secret, which is not sent through this program. Press it on the page.";
+  var asksASecret = (fields) => fields.some((field) => field.kind === "secret");
+  function pageInHand(key, pageId, scopeId, language, host) {
+    const index = indexHeldAs(key);
+    const page = pageOf(index, pageId);
+    if (!page.specification) throw new Error(`The description of the page "${page.name}" could not be read.`);
+    return { page, context: contextFor(index, scopeId, language, host, page.specification.compare?.archetype) };
+  }
+  async function actionListInHand(widget, context, language, thingId) {
+    const rows = await rowsOf(widget.rows, context, thingId);
+    const drawn = widget.writes.choicesFrom ? asRows(await resolveBinding(widget.writes.choicesFrom.from, context)) : [];
+    return { widget, rows, drawn, context, offered: offeredChoices(widget, drawn, (thing) => choiceLabelOf(thing, language)) };
+  }
+  async function rowInHand(page, widgetTitle, asked, context, language) {
+    const widget = actionWidgetOf(page, widgetTitle);
+    const thingId = hasTheShapeOfAnIdentifier(asked) && readsOneRow(widget.rows) ? asked : void 0;
+    const inHand = await actionListInHand(widget, context, language, thingId);
+    return { ...inHand, row: await rowOf(widget, inHand.rows, asked, context, thingId) };
+  }
+  function rostersOfFields(fields, context) {
+    return Promise.all(fields.map(async (field) => chooses(field) && field.options ? asRows(await resolveBinding(field.options, context)) : []));
+  }
+  async function rostersOf(inHand, choice) {
+    const fields = asksOf(inHand.widget, choice.choice);
+    return choice.choice.asks ? rostersForRow(fields, inHand.context, String(inHand.row.id ?? "")) : rostersOfFields(fields, inHand.context);
+  }
+  function rowNamed(widget, row) {
+    return { id: String(row.id ?? ""), name: nameOf(widget, row) };
+  }
+  function choiceKeyed(inHand, choiceKey) {
+    const offered = inHand.offered.find((candidate) => candidate.key === choiceKey);
+    if (!offered) throw new Error(`The row is offered no choice with this key: ${quoted(choiceKey)}`);
+    return offered;
+  }
+  function thingStoodFor(inHand, offered) {
+    const drawn = inHand.drawn.find((thing) => String(thing.id ?? "") === offered.drawnId);
+    return drawn ? { id: String(drawn.id), name: String(drawn.name ?? "") } : void 0;
+  }
+  function standsFor(inHand, offered) {
+    const thing = thingStoodFor(inHand, offered);
+    return thing ? { standsFor: thing } : {};
+  }
+  function writesOfChoice(inHand, offered) {
+    const route = routeFor(inHand.widget, offered);
+    const first = route ? { write: "post", via: route } : { write: "relate", predicate: inHand.widget.writes.choicesFrom?.predicate ?? "", to: thingStoodFor(inHand, offered) };
+    return [first, ...inHand.widget.writes.stamps ? [{ write: "stamp", property: inHand.widget.writes.stamps }] : []];
+  }
+  function asksListed(fields, rosters) {
+    return fields.map((field, position) => ({
+      key: field.key,
+      label: field.label,
+      kind: field.kind ?? "text",
+      optional: field.optional === true,
+      ...chooses(field) ? rosters ? { from: rosters[position] } : { fromReadForARow: true } : {}
+    }));
+  }
+  var notPressableWhere = (secret) => ({ pressable: !secret, ...secret ? { notPressable: SECRET_REFUSED } : {} });
+  async function choicesListed(inHand, row) {
+    const choices = [];
+    let widgetRosters;
+    for (const offered of inHand.offered) {
+      const fields = asksOf(inHand.widget, offered.choice);
+      const secret = asksASecret(fields);
+      const rosters = secret ? fields.map(() => []) : !offered.choice.asks ? await (widgetRosters ??= rostersOfFields(fields, inHand.context)) : row ? await rostersForRow(fields, inHand.context, String(row.id ?? "")) : void 0;
+      choices.push({
+        key: offered.key,
+        label: offered.choice.label,
+        ...standsFor(inHand, offered),
+        asks: asksListed(fields, rosters),
+        writes: writesOfChoice(inHand, offered),
+        ...notPressableWhere(secret)
+      });
+    }
+    return choices;
+  }
+  async function formListed(widget, context) {
+    const secret = asksASecret(widget.fields);
+    const rosters = secret ? widget.fields.map(() => []) : await rostersOfFields(widget.fields, context);
+    return {
+      widget: widget.title,
+      label: widget.submit,
+      asks: asksListed(widget.fields, rosters),
+      writes: [{ write: "post", via: widget.writes.via }],
+      ...notPressableWhere(secret)
+    };
+  }
+  var unreadable = (widget, refused) => ({ widget: widget.title, unreadable: refused instanceof Error ? refused.message : String(refused) });
+  function enteredFrom(answersJson, fields, rosters, asking) {
+    const answers = JSON.parse(answersJson);
+    const entered = {};
+    for (const [answeredKey, value] of Object.entries(answers)) {
+      const position = fields.findIndex((field) => field.key === answeredKey);
+      if (position < 0) throw new Error(`The ${asking} does not ask for this: ${quoted(answeredKey)}`);
+      const values = Array.isArray(value) ? value.map(String) : value === null || value === void 0 ? [] : [String(value)];
+      if (chooses(fields[position])) {
+        const offeredNames = new Set(rosters[position].map((thing) => String(thing.name ?? "")));
+        const notOffered = values.find((name) => name.trim() !== "" && !offeredNames.has(name));
+        if (notOffered !== void 0) throw new Error(`The field ${quoted(answeredKey)} does not offer this: ${quoted(notOffered)}`);
+      }
+      entered[answeredKey] = Array.isArray(value) ? values : values[0] ?? "";
+    }
+    const missing = fields.filter((field) => !complete([field], entered)).map((field) => quoted(field.key));
+    if (missing.length > 0) throw new Error(`The ${asking} needs an answer for each of these: ${missing.join(", ")}`);
+    return entered;
+  }
+  function everyRangeOf(ranges) {
+    if (!ranges) return [];
+    const inherited = (sets) => sets.flatMap((set) => [...set.Ranges, ...inherited(set.Inherited)]);
+    const byName = /* @__PURE__ */ new Map();
+    for (const range of [...ranges.OwnRanges, ...inherited(ranges.InheritedRanges)]) {
+      if (!byName.has(range.Name)) byName.set(range.Name, findRange(range.Name, ranges) ?? range);
+    }
+    return [...byName.values()];
+  }
+  function judgementsOf(thing, figure, ranges) {
+    const holds = new Set(thing.States ?? []);
+    return everyRangeOf(ranges).map((range) => ({ range, compared: range.Comparisons?.[0] })).filter(({ compared }) => compared?.PropertyName === figure).map(({ range, compared }) => ({
+      state: range.Name,
+      comparison: compared.Operator,
+      target: nullableNumber(compared.Value),
+      held: holds.has(range.Name)
+    }));
+  }
+  function directionToLeave(comparison, figureMoves) {
+    const figureMustRise = comparison === "<" || comparison === "<=" ? true : comparison === ">" || comparison === ">=" ? false : null;
+    if (figureMustRise === null) return null;
+    return figureMoves === "with" === figureMustRise ? "raise" : "lower";
+  }
+  function holdingOf(thing, property, index) {
+    const own = thing.Properties?.[property] != null;
+    const stated = statedProperties(thing)[property] != null;
+    const withoutItsOwn = { ...thing, Properties: {}, InheritedOverrides: void 0 };
+    const inherited = effectiveProperties(withoutItsOwn, index)[property];
+    const from = valueOrigin(withoutItsOwn, property, index).assumedFrom;
+    return {
+      held: own ? "own" : stated ? "statedOverInherited" : inherited != null ? "inheritedOnly" : "notHeld",
+      value: effectiveProperties(thing, index)[property] ?? null,
+      ...inherited != null ? { inheritedValue: inherited, inheritedFrom: from } : {},
+      origin: valueOrigin(thing, property, index).origin,
+      derived: effectiveDerivedDefinitions(thing, index)[property] !== void 0
+    };
+  }
+  async function inputsRead(index, thing, figure, language, ranges) {
+    const found = inputsOf(thing, index, figure ?? void 0);
+    return {
+      thing: { id: thing.Id, name: thing.Name },
+      inputs: found.inputs.map((input) => ({
+        figure: input.figure,
+        term: input.term,
+        ...input.words ? { name: input.words[language] ?? input.words[language.split("-")[0]] ?? input.words[BASE_LANGUAGE] ?? null } : {},
+        figureMoves: input.figureMoves,
+        ...input.memberKind !== void 0 ? { heldByEachMemberOfKind: input.memberKind } : { heldBy: input.heldBy, ...holdingOf(thing, input.term, index) },
+        toLeave: judgementsOf(thing, input.figure, ranges).filter((judged) => judged.held).map((judged) => ({ state: judged.state, direction: directionToLeave(judged.comparison, input.figureMoves) })).filter((leaving) => leaving.direction !== null)
+      })),
+      leftOut: found.leftOut
+    };
+  }
+  var BOUND_NAMES = ["lowest", "highest", "stepSize"];
+  function boundsDeclaredIn(index) {
+    const declared = /* @__PURE__ */ new Map();
+    const namesPropertyOf = index.predicateNameToId.get(NAMES_PROPERTY_OF_PREDICATE);
+    if (!namesPropertyOf) return declared;
+    const kindsNamedFor = /* @__PURE__ */ new Map();
+    for (const relationship of index.relationshipsByPredicate.get(namesPropertyOf) ?? []) {
+      kindsNamedFor.set(relationship.SubjectId, [...kindsNamedFor.get(relationship.SubjectId) ?? [], relationship.TargetId]);
+    }
+    for (const name of thingsOfArchetypeBoundBy(PROPERTY_NAME_ROLE, index)) {
+      const properties = effectiveProperties(name, index);
+      const property = properties[NAMED_PROPERTY];
+      if (typeof property !== "string") continue;
+      const bounds = {};
+      for (const bound of BOUND_NAMES) {
+        const stated = nullableNumber(properties[bound]);
+        if (stated !== null) bounds[bound] = stated;
+      }
+      if (Object.keys(bounds).length === 0) continue;
+      const byKind = declared.get(property) ?? /* @__PURE__ */ new Map();
+      for (const kindId of kindsNamedFor.get(name.Id) ?? []) byKind.set(kindId, bounds);
+      declared.set(property, byKind);
+    }
+    return declared;
+  }
+  function boundsOfTheNearestKind(boundsByKind, holderIds, index) {
+    if (!boundsByKind) return null;
+    const seen = /* @__PURE__ */ new Set();
+    let level = holderIds;
+    while (level.length) {
+      for (const id of level) {
+        const bounds = boundsByKind.get(id);
+        if (bounds) return bounds;
+      }
+      const above = [];
+      for (const id of level) {
+        seen.add(id);
+        for (const parentId of index.isParents.get(id) ?? []) if (!seen.has(parentId)) above.push(parentId);
+      }
+      level = above;
+    }
+    return null;
+  }
+  function carriesTheName(thing, property, index, seen = /* @__PURE__ */ new Set()) {
+    if (seen.has(thing.Id)) return false;
+    seen.add(thing.Id);
+    if (Object.hasOwn(thing.Properties ?? {}, property) || Object.hasOwn(statedProperties(thing), property)) return true;
+    return (index.isParents.get(thing.Id) ?? []).some((parentId) => {
+      const parent = index.byId.get(parentId);
+      return parent !== void 0 && carriesTheName(parent, property, index, seen);
+    });
+  }
+  function statingOf(thing, property, index, declared) {
+    const because = effectiveDerivedDefinitions(thing, index)[property] !== void 0 ? "derived" : resolvedWriteKind(thing, property, index) === "ObservationOnly" ? "observationsOnly" : !carriesTheName(thing, property, index) ? "notCarried" : null;
+    const bounds = boundsOfTheNearestKind(declared.get(property), [thing.Id], index);
+    return {
+      canBeStated: because === null,
+      ...because !== null ? { cannotBeStatedBecause: because } : {},
+      ...bounds ? { bounds } : {}
+    };
+  }
+  function statesHeldBy(thing) {
+    return thing.States ?? [];
+  }
+  async function inputsListed(index, thing, figure, language, ranges) {
+    const read = await inputsRead(index, thing, figure, language, ranges);
+    const derivedFigures = Object.keys(effectiveDerivedDefinitions(thing, index));
+    const values = effectiveProperties(thing, index);
+    const declared = boundsDeclaredIn(index);
+    const inputs = read.inputs.map((input) => {
+      const memberKind = input.heldByEachMemberOfKind;
+      const holder = memberKind === void 0 ? thing : kindNamed(memberKind, index);
+      return { ...input, ...holder ? statingOf(holder, input.term, index, declared) : { canBeStated: false, cannotBeStatedBecause: "notCarried" } };
+    });
+    return {
+      thing: read.thing,
+      derivedFigures,
+      inputs,
+      leftOut: read.leftOut,
+      unknownFigures: (figure === null ? derivedFigures : [figure]).filter((one) => values[one] == null).map((one) => ({
+        figure: one,
+        absent: inputs.filter((input) => input.figure === one && input.value === null).map((input) => input.term)
+      }))
+    };
+  }
+  async function sectionsRead(index, page, scopeId, language, host) {
+    if (!page.specification) throw new Error(`The description of the page "${page.name}" could not be read.`);
+    const context = contextFor(index, scopeId, language, host, page.specification.compare?.archetype);
+    const sections = [];
+    for (const section of page.specification.sections) {
+      const widgets = [];
+      for (const widget of section.widgets) {
+        try {
+          widgets.push(await readWidget(widget, context));
+        } catch (refused) {
+          widgets.push({ type: widget.type, ...widget.title !== void 0 ? { title: widget.title } : {}, unreadable: refused instanceof Error ? refused.message : String(refused) });
+        }
+      }
+      sections.push({ ...section.title !== void 0 ? { title: section.title } : {}, widgets });
+    }
+    return sections;
+  }
+  function comparedRows(readings) {
+    const rows = [];
+    const notCompared = [];
+    readings[0].forEach((section, sectionAt) => section.widgets.forEach((first, widgetAt) => {
+      const each = readings.map((reading) => reading[sectionAt].widgets[widgetAt]);
+      const named = {
+        ...section.title !== void 0 ? { section: section.title } : {},
+        ...first.title !== void 0 ? { widget: first.title } : {}
+      };
+      const unreadable2 = each.find((widget) => widget.unreadable !== void 0)?.unreadable;
+      if (unreadable2 !== void 0) {
+        notCompared.push({ ...named, type: first.type, because: unreadable2 });
+      } else if (first.type === "kpi") {
+        rows.push({ ...named, kind: "figure", values: each.map(({ value, worded, unit }) => ({ value, worded, ...unit !== void 0 ? { unit } : {} })) });
+      } else if (first.type === "working") {
+        first.rows.forEach((row, rowAt) => rows.push({
+          ...named,
+          kind: "figure",
+          label: row.label,
+          values: each.map((widget) => widget.rows[rowAt]).map(({ value, worded, unit }) => ({ value, worded, ...unit !== void 0 ? { unit } : {} }))
+        }));
+      } else if (first.type === "verdict") {
+        first.rows.forEach((row, rowAt) => rows.push({
+          ...named,
+          kind: "verdict",
+          label: row.label,
+          values: each.map((widget) => ({
+            verdicts: widget.rows[rowAt].verdicts.map(({ state, sentence }) => ({ state, sentence }))
+          }))
+        }));
+      } else {
+        notCompared.push({ ...named, type: first.type });
+      }
+    }));
+    return { rows, notCompared };
+  }
+  var NOT_A_PAGE = "The description cannot be read as a page";
+  var isATypeOfWidget = (type) => typeof type === "string" && WIDGET_TYPES.includes(type);
+  function descriptionRead(descriptionJson) {
+    const specification = parseSpecification(descriptionJson);
+    if (!specification) throw new Error(`${NOT_A_PAGE}: it has to be a JSON object holding a list of sections.`);
+    if (typeof specification.title !== "string") throw new Error(`${NOT_A_PAGE}: it has no title.`);
+    for (const section of specification.sections) {
+      if (!section || !Array.isArray(section.widgets)) throw new Error(`${NOT_A_PAGE}: a section holds no list of widgets.`);
+      for (const widget of section.widgets) {
+        if (!widget || !isATypeOfWidget(widget.type)) throw new Error(`${NOT_A_PAGE}: ${quoted(String(widget?.type))} is not a type of widget.`);
+        const unknown = slotsOf(widget).find((binding) => !BINDING_KINDS.includes(binding.kind));
+        if (unknown) throw new Error(`${NOT_A_PAGE}: ${quoted(String(unknown.kind))} is not a kind of binding.`);
+      }
+    }
+    return specification;
+  }
+  function pageNamedIn(replaces, published) {
+    const named = published.find((page) => page.id === replaces) ?? published.find((page) => page.name === replaces);
+    if (!named) throw new Error(`No page is published as ${quoted(replaces)}, so there is nothing for replaces to name.`);
+    return named;
+  }
+  function inKeyOrder(value) {
+    if (Array.isArray(value)) return value.map(inKeyOrder);
+    if (!value || typeof value !== "object") return value;
+    const keys = Object.keys(value).sort();
+    return Object.fromEntries(keys.map((key) => [key, inKeyOrder(value[key])]));
+  }
+  function describesTheSamePage(held2, sent) {
+    const compared = (specification) => JSON.stringify(inKeyOrder({ ...specification, designed: void 0 }));
+    return compared(held2) === compared(sent);
+  }
+  function findingsOf(specification, name, answers) {
+    try {
+      return checkDesign(specification, name, answers);
+    } catch (unreadable2) {
+      throw new Error(`${NOT_A_PAGE}: ${unreadable2 instanceof Error ? unreadable2.message : String(unreadable2)}`);
+    }
+  }
+  function namesAskedOf(specification, name) {
+    const asked = /* @__PURE__ */ new Set();
+    const noted = (named) => {
+      asked.add(named);
+      return true;
+    };
+    findingsOf(specification, name, {
+      isKind: noted,
+      isPredicate: noted,
+      statesOf: () => void 0,
+      propertiesOf: () => void 0,
+      holdsProperty: () => void 0,
+      iconsTaken: /* @__PURE__ */ new Set(),
+      compareKind: specification.compare?.archetype
+    });
+    return [...asked].filter((named) => typeof named === "string");
+  }
+  async function statesRead(kind, host) {
+    try {
+      return statesOf(JSON.parse(await host.get(`/api/things/${kind.Id}/ranges`)));
+    } catch {
+      throw new Error(`The states of the kind ${quoted(kind.Name)} could not be read, so the description was not checked.`);
+    }
+  }
+  function findingPlaced(finding, specification, language) {
+    const section = finding.section === void 0 ? void 0 : specification.sections[finding.section];
+    const widget = finding.widget === void 0 ? void 0 : section?.widgets[finding.widget];
+    return {
+      code: finding.code,
+      ...finding.named ? { named: finding.named } : {},
+      ...section?.title ? { section: section.title } : {},
+      ...widget?.title ? { widget: widget.title } : {},
+      sentence: designFindingSentence(finding, language)
     };
   }
   var pageReader = {
@@ -3572,6 +5142,28 @@
       const scopeIds = JSON.parse(scopeIdsJson);
       return JSON.stringify({ ...selector, ids: [.../* @__PURE__ */ new Set([...selector.ids ?? [], ...scopeIds])], includeLaterMatches: false, includeObservations: false });
     },
+    /** What one Thing needs sent for its figures to be explained: the Thing, the kinds it is, and the
+     *  Things that word its inputs, with the kinds whose members hold an input where it totals over them. */
+    selectorForThing(thingId, memberKindsJson) {
+      const memberKinds = JSON.parse(memberKindsJson);
+      const selector = {
+        ids: [thingId, PROPERTY_NAME_ROLE],
+        boundTypes: [PROPERTY_NAME_ROLE],
+        names: [IS_PREDICATE, BINDS_PREDICATE_NAME, NAMES_PROPERTY_OF_PREDICATE, ...memberKinds],
+        traverse: [
+          { predicate: NAMES_PROPERTY_OF_PREDICATE, direction: "outgoing", depth: 1 },
+          { predicate: BINDS_PREDICATE_NAME, direction: "outgoing", depth: 1 }
+        ]
+      };
+      return JSON.stringify(selector);
+    },
+    /** The kinds whose members hold an input of the Thing's figures, which have to be loaded as well
+     *  before those inputs can be named in the reader's language. */
+    memberKindsOf(key, thingId) {
+      const index = indexHeldAs(key);
+      const kinds = inputsOf(thingOf(index, thingId), index).inputs.flatMap((input) => input.memberKind ? [input.memberKind] : []);
+      return JSON.stringify([...new Set(kinds)]);
+    },
     scopesOf(key, pageId, language) {
       const index = indexHeldAs(key);
       const page = pageOf(index, pageId);
@@ -3580,32 +5172,205 @@
     async readPage(key, pageId, scopeId, language, host) {
       const index = indexHeldAs(key);
       const page = pageOf(index, pageId);
-      if (!page.specification) throw new Error(`The description of the page "${page.name}" could not be read.`);
-      const context = {
-        index,
-        scopeId,
-        compareArchetype: page.specification.compare?.archetype,
-        reads: readsAnsweredBy(host),
+      return JSON.stringify({ page: page.name, scopeId, language, sections: await sectionsRead(index, page, scopeId, language, host) });
+    },
+    async comparePage(key, pageId, scopeIdsJson, language, host) {
+      const index = indexHeldAs(key);
+      const page = pageOf(index, pageId);
+      const scopeIds = JSON.parse(scopeIdsJson);
+      const readings = [];
+      for (const scopeId of scopeIds) readings.push(await sectionsRead(index, page, scopeId, language, host));
+      return JSON.stringify({
+        page: page.name,
         language,
-        warn: toldOfAWarning
+        things: scopeIds.map((scopeId) => ({ id: scopeId, name: thingOf(index, scopeId).Name })),
+        ...comparedRows(readings)
+      });
+    },
+    async listInputs(key, thingId, figure, language, host) {
+      const index = indexHeldAs(key);
+      const ranges = await readsAnsweredBy(host).thingRanges(thingId);
+      return JSON.stringify(await inputsListed(index, thingOf(index, thingId), figure, language, ranges));
+    },
+    inputOfThing(key, thingId, property) {
+      const index = indexHeldAs(key);
+      const thing = thingOf(index, thingId);
+      return JSON.stringify({
+        thing: { id: thing.Id, name: thing.Name, isKind: index.archetypeIds.has(thing.Id) },
+        property,
+        ...holdingOf(thing, property, index),
+        ...statingOf(thing, property, index, boundsDeclaredIn(index))
+      });
+    },
+    async figuresOfThing(key, thingId, language, host) {
+      const index = indexHeldAs(key);
+      const thing = thingOf(index, thingId);
+      const ranges = await readsAnsweredBy(host).thingRanges(thingId);
+      const values = effectiveProperties(thing, index);
+      const held2 = new Set(statesHeldBy(thing));
+      return JSON.stringify({
+        thing: { id: thing.Id, name: thing.Name },
+        figures: Object.keys(effectiveDerivedDefinitions(thing, index)).map((figure) => ({
+          figure,
+          value: values[figure] ?? null,
+          worded: formatNumberIn(nullableNumber(values[figure]), void 0, language),
+          judgedBy: judgementsOf(thing, figure, ranges)
+        })),
+        statesHeld: [...held2],
+        ranges: everyRangeOf(ranges).map((range) => ({ state: range.Name, criteria: range.Criteria, held: held2.has(range.Name) }))
+      });
+    },
+    async inputsOfThing(key, thingId, figure, language, host) {
+      const index = indexHeldAs(key);
+      const thing = thingOf(index, thingId);
+      const ranges = await readsAnsweredBy(host).thingRanges(thingId);
+      return JSON.stringify(await inputsRead(index, thing, figure, language, ranges));
+    },
+    originOf(key, thingId, property) {
+      const index = indexHeldAs(key);
+      const thing = thingOf(index, thingId);
+      return JSON.stringify({ thing: { id: thing.Id, name: thing.Name }, property, ...holdingOf(thing, property, index), assumedFrom: valueOrigin(thing, property, index).assumedFrom });
+    },
+    pageRole() {
+      return PAGE_ROLE_ID;
+    },
+    /** No Thing of a kind is asked for, so the cost does not grow with the model. */
+    selectorForDescription(name, descriptionJson) {
+      const selector = {
+        ...NAVIGATION_AND_SETTINGS,
+        names: [.../* @__PURE__ */ new Set([...NAVIGATION_AND_SETTINGS.names, ...namesAskedOf(descriptionRead(descriptionJson), name ?? "")])],
+        includeLaterMatches: false
       };
-      const sections = [];
-      for (const section of page.specification.sections) {
-        const widgets = [];
-        for (const widget of section.widgets) {
-          const bindings = [];
-          for (const binding of slotsOf(widget)) {
-            try {
-              bindings.push({ kind: binding.kind, result: await resolveBinding(binding, context) });
-            } catch (refused) {
-              bindings.push({ kind: binding.kind, unreadable: refused instanceof Error ? refused.message : String(refused) });
-            }
-          }
-          widgets.push({ type: widget.type, title: widget.title ?? null, bindings });
-        }
-        sections.push({ title: section.title ?? null, widgets });
+      return JSON.stringify(selector);
+    },
+    async checkDescription(key, nameAsked, descriptionJson, replaces, language, host) {
+      const index = indexHeldAs(key);
+      const specification = descriptionRead(descriptionJson);
+      const published = discoverDashboardsFromIndex(index);
+      const replaced = replaces === null ? void 0 : pageNamedIn(replaces, published);
+      const asked = nameAsked?.trim() ?? "";
+      if (replaced && asked && asked !== replaced.name) throw new Error("With replaces the page keeps its name; leave name out.");
+      if (!replaced && !asked) throw new Error("A new page needs a name.");
+      const name = replaced?.name ?? asked;
+      const publishedUnderTheName = replaced ? void 0 : published.find((page) => page.name === name);
+      if (publishedUnderTheName?.specification && describesTheSamePage(publishedUnderTheName.specification, specification))
+        return JSON.stringify({ refusals: [], warnings: [], name, alreadyPublished: { id: publishedUnderTheName.id, name } });
+      const iconsTaken = new Set(published.filter((page) => page.id !== replaced?.id).map((page) => page.specification?.icon).filter((icon) => !!icon));
+      const answersWith = (statesOfKind) => ({
+        isKind: (kind) => !!kindNamed(kind, index),
+        isPredicate: (predicate) => index.predicateNameToId.has(predicate),
+        statesOf: statesOfKind,
+        propertiesOf: (kind) => kindNamed(kind, index) ? propertiesOf(kind, index) : void 0,
+        holdsProperty: (kind, property) => kindHoldsProperty(kind, property, index),
+        iconsTaken,
+        compareKind: specification.compare?.archetype
+      });
+      const kindsWithAStateNamed = /* @__PURE__ */ new Set();
+      findingsOf(specification, name, answersWith((kind) => {
+        kindsWithAStateNamed.add(kind);
+        return void 0;
+      }));
+      const states = /* @__PURE__ */ new Map();
+      for (const kind of kindsWithAStateNamed) {
+        const held2 = kindNamed(kind, index);
+        if (held2) states.set(kind, await statesRead(held2, host));
       }
-      return JSON.stringify({ page: page.name, scopeId, language, sections });
+      const heldByPublishedPages = checkAgainstPublishedPages(
+        name,
+        specification.title,
+        published.map((page) => ({ id: page.id, name: page.name, title: page.specification?.title, designed: page.specification?.designed === true })),
+        replaced?.id
+      );
+      const findings = [...findingsOf(specification, name, answersWith((kind) => states.get(kind))), ...heldByPublishedPages];
+      const pageKind = thingIdBoundBy(PAGE_ROLE_ID, index);
+      const isPredicate = index.predicateNameToId.get(IS_PREDICATE);
+      const placedWhere = (severity) => findings.filter((finding) => finding.severity === severity).map((finding) => findingPlaced(finding, specification, language));
+      const refusals = placedWhere("refusal");
+      return JSON.stringify({
+        refusals,
+        warnings: placedWhere("warning"),
+        name,
+        ...replaced ? { replaces: { id: replaced.id, name: replaced.name } } : {},
+        ...pageKind ? { pageKind } : {},
+        ...isPredicate ? { isPredicate } : {},
+        ...refusals.length === 0 ? { description: JSON.stringify({ ...specification, designed: true }) } : {}
+      });
+    },
+    async listActions(key, pageId, widgetTitle, scopeId, row, limit, language, host) {
+      const { page, context } = pageInHand(key, pageId, scopeId, language, host);
+      if (row !== null) {
+        if (widgetTitle === null) throw new Error("A row is named with the action widget that lists it.");
+        const inHand = await rowInHand(page, widgetTitle, row, context, language);
+        const listed = { widget: widgetTitle, rows: [rowNamed(inHand.widget, inHand.row)], rowsNotShown: 0, choices: await choicesListed(inHand, inHand.row) };
+        return JSON.stringify({ page: page.name, actionLists: [listed], forms: [] });
+      }
+      const pressed = widgetTitle === null ? widgetsOf(page).filter(isPressed) : [pressedWidgetOf(page, widgetTitle)];
+      const actionLists = [];
+      const forms = [];
+      for (const widget of pressed) {
+        try {
+          if (widget.type === "form") {
+            forms.push(await formListed(widget, context));
+          } else {
+            const inHand = await actionListInHand(widget, context, language);
+            actionLists.push({
+              widget: widget.title,
+              rows: inHand.rows.slice(0, limit).map((waiting) => rowNamed(widget, waiting)),
+              rowsNotShown: Math.max(0, inHand.rows.length - limit),
+              choices: await choicesListed(inHand)
+            });
+          }
+        } catch (refused) {
+          (widget.type === "form" ? forms : actionLists).push(unreadable(widget, refused));
+        }
+      }
+      const nothingToPress = pressed.length === 0 ? { nothingToPress: "This page holds no action list and no form, so there is nothing on it to press." } : {};
+      return JSON.stringify({ page: page.name, actionLists, forms, ...nothingToPress });
+    },
+    async composePress(key, pageId, widgetTitle, scopeId, row, choiceKey, answersJson, language, host) {
+      const { page, context } = pageInHand(key, pageId, scopeId, language, host);
+      const pressed = pressedWidgetOf(page, widgetTitle);
+      if (pressed.type === "form") {
+        if (row !== null || choiceKey !== null) throw new Error("A press on a form names no row and no choice.");
+        if (asksASecret(pressed.fields)) throw new Error(`${SECRET_REFUSED} The form: ${quoted(widgetTitle)}`);
+        const filled = enteredFrom(answersJson, pressed.fields, await rostersOfFields(pressed.fields, context), "form");
+        return JSON.stringify({ widget: widgetTitle, writes: [{ write: "post", via: pressed.writes.via, body: formRequest(pressed, filled, pressed.writes.act) }] });
+      }
+      if (row === null || choiceKey === null) throw new Error("A press on an action list names the row and the choice.");
+      const inHand = await rowInHand(page, widgetTitle, row, context, language);
+      const offered = choiceKeyed(inHand, choiceKey);
+      const fields = asksOf(inHand.widget, offered.choice);
+      if (asksASecret(fields)) throw new Error(`${SECRET_REFUSED} The choice: ${quoted(offered.choice.label)}`);
+      const entered = enteredFrom(answersJson, fields, await rostersOf(inHand, offered), "choice");
+      const composed = pressOf(inHand.widget, inHand.row, offered, entered, (predicate) => inHand.context.index.predicateNameToId.get(predicate));
+      if ("refusal" in composed) throw new Error(composed.refusal);
+      return JSON.stringify({
+        widget: widgetTitle,
+        row: rowNamed(inHand.widget, inHand.row),
+        choice: { key: offered.key, label: offered.choice.label, ...standsFor(inHand, offered) },
+        writes: composed.writes
+      });
+    },
+    async sendPress(writesJson, writes) {
+      return JSON.stringify(await sendPress(JSON.parse(writesJson), writesAnsweredBy(writes)));
+    },
+    async explain(key, thingId, figure, language, host) {
+      const index = indexHeldAs(key);
+      const thing = thingOf(index, thingId);
+      const context = contextFor(index, thingId, language, host);
+      const ranges = await context.reads.thingRanges(thingId);
+      const worked = asRows(await resolveBinding({ kind: "working", thing: thingId, property: figure }, context));
+      const read = await inputsRead(index, thing, figure, language, ranges);
+      return JSON.stringify({
+        thing: read.thing,
+        figure,
+        ...holdingOf(thing, figure, index),
+        worded: formatNumberIn(nullableNumber(effectiveProperties(thing, index)[figure]), void 0, language),
+        judgedBy: judgementsOf(thing, figure, ranges),
+        workedOutFrom: workingRuns(worked, language),
+        inputs: read.inputs,
+        inputsLeftOut: read.leftOut
+      });
     }
   };
   globalThis.pageReader = pageReader;

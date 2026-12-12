@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import type { DashboardSection, Widget } from '@tendril-ui/tendril';
 import type { ResolveContext } from '@tendril-ui/tendril';
 
@@ -46,5 +46,38 @@ describe('a strip', () => {
   it('draws as many columns as it has figures, up to four', () => {
     const { grid } = draw({ widgets: [figure('a'), figure('b')] }, true);
     expect(grid.style.gridTemplateColumns).toBe('repeat(2, minmax(0, 1fr))');
+  });
+});
+
+describe('a bulletin section', () => {
+  const bulletin: DashboardSection = { layout: 'bulletin', widgets: [figure('Headline'), figure('Temperature'), figure('Rain')] };
+  const shown = () => screen.getAllByTestId('widget').map((drawn) => drawn.textContent);
+
+  it('draws its first widget alone and says which page of how many it is', () => {
+    render(<DashboardSections sections={[bulletin]} context={{} as ResolveContext} isWide whenEmpty={null} />);
+
+    expect(shown()).toEqual(['Headline']);
+    expect(screen.getByText('Page 1 of 3')).toBeInTheDocument();
+  });
+
+  it('goes forward and back one widget at a time, in the order the section lists them', () => {
+    render(<DashboardSections sections={[bulletin]} context={{} as ResolveContext} isWide whenEmpty={null} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    expect(shown()).toEqual(['Rain']);
+    expect(screen.getByText('Page 3 of 3')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Previous page' }));
+    expect(shown()).toEqual(['Temperature']);
+  });
+
+  it('offers no way back from the first page and no way on from the last', () => {
+    render(<DashboardSections sections={[bulletin]} context={{} as ResolveContext} isWide whenEmpty={null} />);
+
+    expect(screen.getByRole('button', { name: 'Previous page' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled();
   });
 });

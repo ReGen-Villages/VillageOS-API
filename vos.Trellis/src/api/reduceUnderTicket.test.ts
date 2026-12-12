@@ -13,16 +13,11 @@ beforeEach(() => vi.clearAllMocks());
 describe('reduceUnderTicket', () => {
   it('asks without the Thing, under the ticket held, and keeps the ticket the answer hands back', async () => {
     vi.mocked(findingsApi.reduceWithTicket).mockResolvedValue({ answer, ticket: 'ticket-2' });
-    const ticket = { current: 'ticket-1' as string | null };
+    const ticket = { current: 'ticket-1' };
 
-    await expect(reduceUnderTicket(question, 'submission-1', ticket, 'no ticket')).resolves.toBe(answer);
+    await expect(reduceUnderTicket(question, 'submission-1', ticket)).resolves.toBe(answer);
     const { thingId: _dropped, ...asked } = question;
     expect(findingsApi.reduceWithTicket).toHaveBeenCalledWith('submission-1', 'ticket-1', asked);
     expect(ticket.current).toBe('ticket-2');
-  });
-
-  it('refuses with the page\'s words and asks nothing while no ticket is held', async () => {
-    await expect(reduceUnderTicket(question, 'submission-1', { current: null }, 'no ticket')).rejects.toThrow('no ticket');
-    expect(findingsApi.reduceWithTicket).not.toHaveBeenCalled();
   });
 });

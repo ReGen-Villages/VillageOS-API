@@ -19,7 +19,8 @@ vi.mock('../api/relationshipApi', () => ({
 import type { VosThing, VosRelationship } from '@tendril-ui/tendril';
 import { PipelineModel, ROLE } from './model';
 import { playing, withRoles } from './roles.test.fixture';
-import { savePipeline, loadPipeline, type EditorNode } from './serialize';
+import { savePipeline, loadPipeline, publishPipeline, retractPipeline, type EditorNode } from './serialize';
+import { liveAndDraft } from './drafts.test.fixture';
 import { modelApi } from '../api/modelApi';
 import { thingApi } from '../api/thingApi';
 import { relationshipApi } from '../api/relationshipApi';
@@ -142,16 +143,24 @@ describe('savePipeline — create (no existing pipeline id)', () => {
       r.Subject === saved.pipelineId && r.Name === 'is' && r.Target === 'arch-pipeline')).toBe(true);
   });
 
-  it('saves every pipeline published, so the model starts what the page draws', async () => {
+  it('saves a node calling a connection under the archetype bound as node, since it has no kind of its own', async () => {
+    const model = buildModel();
+    await savePipeline('Fresh', [node('n1', 'A')], [], model);
+
+    const frag: Frag = JSON.parse(applyFragment.mock.calls[0][0]);
+    const nodeThing = frag.Things.find((t) => t.Name === 'A')!;
+    expect(frag.Relationships.filter((r) => r.Subject === nodeThing.Id && r.Name === 'is').map((r) => r.Target))
+      .toEqual(['arch-node']);
+  });
+
+  it('saves a new pipeline unpublished, and leaves a saved pipeline’s published value as it stands', async () => {
     const model = buildModel();
     await savePipeline('Fresh', [node('n1', 'A')], [], model);
     await savePipeline('Kept', [node('n1', 'A')], [], model, 'P');
 
-    for (const call of applyFragment.mock.calls) {
-      const frag = JSON.parse(call[0]);
-      const pipeline = frag.Things.find((t: { Name: string }) => t.Name === 'Fresh' || t.Name === 'Kept');
-      expect(pipeline.Properties.published).toEqual({ typeInfo: 'vos.Boolean', value: true });
-    }
+    const [fresh, kept] = applyFragment.mock.calls.map((call) => (JSON.parse(call[0]) as Frag).Things[0]);
+    expect(fresh.Properties.published).toEqual({ typeInfo: 'vos.Boolean', value: false });
+    expect(kept.Properties).not.toHaveProperty('published');
   });
 
   it('persists a node’s parameter bindings under the property spelled in full', async () => {
@@ -220,7 +229,7 @@ type Frag = {
 };
 
 describe('savePipeline — boundary nodes', () => {
-  it('persists an Input node under the archetypes bound as input and as node, with its declared output port and no connection', async () => {
+  it('persists an Input node under the archetype bound as input alone, with its declared output port and no connection', async () => {
     const model = buildModel();
     const inputNode: EditorNode = {
       id: 'nin', label: 'Input', connectionId: '', x: 0, y: 0, kind: 'input',
@@ -232,8 +241,7 @@ describe('savePipeline — boundary nodes', () => {
     const frag: Frag = JSON.parse(applyFragment.mock.calls[0][0]);
     const nodeThing = frag.Things.find((t) => t.Name === 'Input')!;
     const isTargets = frag.Relationships.filter((r) => r.Subject === nodeThing.Id && r.Name === 'is').map((r) => r.Target);
-    expect(isTargets).toContain('arch-input');
-    expect(isTargets).toContain('arch-node');
+    expect(isTargets).toEqual(['arch-input']);
 
     const portThing = frag.Things.find((t) => t.Name === 'seed')!;
     expect(portThing.Id).toBe('seed-port');
@@ -273,6 +281,25 @@ describe('savePipeline — boundary nodes', () => {
     await savePipeline(loaded.name, trimmed, [], model, 'BP');
 
     expect(thingRemove.mock.calls.map((call) => call[0])).toEqual(['IN.topic']);
+  });
+
+  it('saves a node placed on the page into the same Thing on a second save, keeping its port', async () => {
+    const { T, R, port, things, relationships } = graphWithVocabulary();
+    T('BP', 'Boundary'); R('BP', 'is', 'arch-pipeline');
+    T('first-save', 'Start'); R('first-save', 'is', 'arch-input'); R('BP', 'has', 'first-save');
+    port('seed-port', 'seed', 'out', 'first-save');
+    const model = new PipelineModel(...withRoles(things, relationships));
+    const placed: EditorNode = {
+      id: 'n1', label: 'Start', connectionId: '', x: 0, y: 0, kind: 'input',
+      ports: [{ portId: 'seed-port', portName: 'seed', direction: 'out', type: 'any', required: false }],
+    };
+
+    const saved = await savePipeline('Boundary', [placed], [], model, 'BP', { thingIdByCanvasId: { n1: 'first-save' } });
+
+    const frag: Frag = JSON.parse(applyFragment.mock.calls[0][0]);
+    expect(frag.Things.filter((t) => t.Name === 'Start').map((t) => t.Id)).toEqual(['first-save']);
+    expect(saved.nodeIdMap).toEqual({ n1: 'first-save' });
+    expect(thingRemove).not.toHaveBeenCalled();
   });
 });
 
@@ -1003,9 +1030,9 @@ describe('nodes the orchestrator runs', () => {
 
     const frag: Frag = JSON.parse(applyFragment.mock.calls[0][0]);
     const kindOf = (id: string) => frag.Relationships.filter((r) => r.Subject === id && r.Name === 'is').map((r) => r.Target).sort();
-    expect(kindOf('TELL')).toEqual(['arch-node', 'arch-tell']);
-    expect(kindOf('FOLLOW')).toEqual(['arch-follow-on', 'arch-node']);
-    expect(kindOf('STOP')).toEqual(['arch-node', 'arch-stop']);
+    expect(kindOf('TELL')).toEqual(['arch-tell']);
+    expect(kindOf('FOLLOW')).toEqual(['arch-follow-on']);
+    expect(kindOf('STOP')).toEqual(['arch-stop']);
     expect(frag.Relationships.filter((r) => ['TELL', 'FOLLOW', 'STOP'].includes(r.Subject) && r.Name === 'has').map((r) => r.Target).sort())
       .toEqual(['FOLLOW.in.payload', 'FOLLOW.out.payload', 'TELL.in.payload', 'TELL.out.payload']);
     expect(frag.Things.some((t) => t.Id.startsWith('arch-stop.'))).toBe(false);
@@ -1028,7 +1055,7 @@ describe('nodes the orchestrator runs', () => {
     const frag: Frag = JSON.parse(applyFragment.mock.calls[0][0]);
     const id = frag.Things.find((t) => t.Name === 'Tell the office')!.Id;
     expect(frag.Relationships.filter((r) => r.Subject === id).map((r) => [r.Name, r.Target]).sort()).toEqual([
-      ['has', 'p.in'], ['has', 'p.out'], ['is', 'arch-node'], ['is', 'arch-tell'], ['standsFor', 'OFFICE'],
+      ['has', 'p.in'], ['has', 'p.out'], ['is', 'arch-tell'], ['standsFor', 'OFFICE'],
     ]);
     expect(frag.Things.find((t) => t.Id === 'p.in')!.Properties.required).toEqual({ typeInfo: 'vos.String', value: 'true' });
   });
@@ -1040,5 +1067,123 @@ describe('nodes the orchestrator runs', () => {
 
     await expect(savePipeline('Fresh', [stop], [], new PipelineModel(...withRoles(things, relationships)))).rejects.toThrow(/binds no archetype/);
     expect(applyFragment).not.toHaveBeenCalled();
+  });
+});
+
+function buildModelWithRetries(retry: Record<string, unknown>): PipelineModel {
+  const { T, R, port, things, relationships } = graphWithVocabulary();
+  T('svc', 'svc'); R('svc', 'is', 'arch-service');
+  port('svc.in', 'in', 'in', 'svc');
+  T('conn', 'conn', { Subdomain: 'fetch' }); R('conn', 'is', 'arch-connection'); R('conn', 'has', 'svc');
+  T('P', 'Fetch the forecast'); R('P', 'is', 'arch-pipeline');
+  T('FETCH', 'Fetch', retry); R('FETCH', 'is', 'arch-node'); R('FETCH', 'has', 'conn'); R('P', 'has', 'FETCH');
+  return new PipelineModel(...withRoles(things, relationships));
+}
+
+describe('the retry settings of a node that calls a service', () => {
+  const stated = { attempts: '4', pauseMinutes: '2', pauseGrowth: '1.5', pauseSpread: '0.25', tryingMinutes: '120' };
+
+  it('keeps each retry number through a load and a save, the count whole and the rest decimal', async () => {
+    const model = buildModelWithRetries(stated);
+    const loaded = loadPipeline('P', model)!;
+
+    await savePipeline(loaded.name, loaded.nodes, loaded.edges, model, 'P');
+
+    expect(loaded.nodes[0].retry).toEqual({ attempts: 4, pauseMinutes: 2, pauseGrowth: 1.5, pauseSpread: 0.25, tryingMinutes: 120 });
+    const frag: Frag = JSON.parse(applyFragment.mock.calls[0][0]);
+    expect(frag.Things.find((t) => t.Id === 'FETCH')!.Properties).toMatchObject({
+      attempts: { typeInfo: 'vos.Integer', value: 4 },
+      pauseMinutes: { typeInfo: 'vos.Double', value: 2 },
+      pauseGrowth: { typeInfo: 'vos.Double', value: 1.5 },
+      pauseSpread: { typeInfo: 'vos.Double', value: 0.25 },
+      tryingMinutes: { typeInfo: 'vos.Double', value: 120 },
+    });
+  });
+
+  it('writes a cleared retry number empty, so the orchestrator falls back to its default', async () => {
+    const model = buildModelWithRetries(stated);
+    const loaded = loadPipeline('P', model)!;
+    const cleared = loaded.nodes.map((n) => ({ ...n, retry: { ...n.retry, pauseGrowth: undefined } }));
+
+    await savePipeline(loaded.name, cleared, loaded.edges, model, 'P');
+
+    const frag: Frag = JSON.parse(applyFragment.mock.calls[0][0]);
+    expect(frag.Things.find((t) => t.Id === 'FETCH')!.Properties.pauseGrowth).toEqual({ typeInfo: 'vos.Double', value: null });
+  });
+
+  it('writes no retry number for a node that carries none', async () => {
+    const model = buildModelWithRetries({});
+    const loaded = loadPipeline('P', model)!;
+
+    await savePipeline(loaded.name, loaded.nodes, loaded.edges, model, 'P');
+
+    expect(loaded.nodes[0].retry).toBeUndefined();
+    const frag: Frag = JSON.parse(applyFragment.mock.calls[0][0]);
+    expect(Object.keys(frag.Things.find((t) => t.Id === 'FETCH')!.Properties).sort()).toEqual(['x', 'y']);
+  });
+});
+
+describe('drafts of a live pipeline', () => {
+  function liveWithRevises(bindsRevises = true): PipelineModel {
+    const { T, R, port, things, relationships } = graphWithVocabulary();
+    if (bindsRevises) T('revises', 'reworks', playing(ROLE.Revises));
+    T('L', 'Readings arrive', { published: true }); R('L', 'is', 'arch-pipeline');
+    T('S', 'A reading arrives'); R('S', 'is', 'arch-input'); R('L', 'has', 'S');
+    port('S.seed', 'seed', 'out', 'S');
+    return new PipelineModel(...withRoles(things, relationships));
+  }
+  const copiedStart: EditorNode = {
+    id: 'c1', label: 'A reading arrives', connectionId: '', x: 0, y: 0, kind: 'input', revises: 'S',
+    ports: [{ portId: 'copied-seed', portName: 'seed', direction: 'out', type: 'any', required: false }],
+  };
+
+  it('saves a draft unpublished, revising the live pipeline, and each node revising the live node it copies', async () => {
+    const saved = await savePipeline('Readings arrive', [copiedStart], [], liveWithRevises(), undefined, { revises: 'L' });
+
+    const frag: Frag = JSON.parse(applyFragment.mock.calls[0][0]);
+    expect(frag.Things[0].Properties.published).toEqual({ typeInfo: 'vos.Boolean', value: false });
+    expect(frag.Relationships.filter((r) => r.Predicate === 'revises').map((r) => [r.Subject, r.Target])).toEqual([
+      [saved.pipelineId, 'L'],
+      [saved.nodeIdMap.c1, 'S'],
+    ]);
+  });
+
+  it('refuses to save a draft in a model that binds no revises role, naming the role, and writes nothing', async () => {
+    await expect(savePipeline('Readings arrive', [copiedStart], [], liveWithRevises(false), undefined, { revises: 'L' }))
+      .rejects.toThrow('revises role');
+
+    expect(applyFragment).not.toHaveBeenCalled();
+  });
+
+  it('loads each node of a draft with the live node it revises', () => {
+    const loaded = loadPipeline('D', liveAndDraft())!;
+
+    expect(loaded.nodes.map((n) => [n.id, n.revises])).toEqual([['D.S', 'S']]);
+  });
+
+  it('publishes a pipeline never published by stating it published, and writes nothing else', async () => {
+    await publishPipeline('Q', 'Refill');
+
+    expect(JSON.parse(applyFragment.mock.calls[0][0])).toEqual({
+      Name: 'Refill',
+      Things: [{ Id: 'Q', Name: 'Refill', Properties: { published: { typeInfo: 'vos.Boolean', value: true } } }],
+      Relationships: [],
+    });
+    expect(thingRemove).not.toHaveBeenCalled();
+    expect(relationshipCreate).not.toHaveBeenCalled();
+  });
+
+  it('retracts a pipeline with its wires, the ports its nodes declare, its nodes, and then the pipeline itself', async () => {
+    await retractPipeline('P', buildModel());
+    await retractPipeline('D', liveAndDraft());
+
+    expect(thingRemove.mock.calls.map((call) => call[0])).toEqual(['W0', 'N1', 'N2', 'P', 'D.S.seed', 'D.S', 'D']);
+  });
+
+  it('retracts the choices a node holds with it', async () => {
+    const model = liveAndDraft();
+    await retractPipeline('L', model);
+
+    expect(thingRemove.mock.calls.map((call) => call[0])).toEqual(['S.seed', 'S', 'N.high', 'N', 'L']);
   });
 });

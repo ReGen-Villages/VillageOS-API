@@ -12,5 +12,6 @@ public interface IEndpointBodyReader
     Task<string?> ReadAsync(
         string endpointName,
         IReadOnlyDictionary<string, string> addressParameters,
+        TimeSpan? answerWithin,
         CancellationToken cancellationToken);
 }

@@ -10,7 +10,8 @@ namespace vos.Service.Shared.Tests;
 public class ApiKeyTokenSourceTests
 {
     private const string MyceliumUrl = "http://localhost:7243";
-    private const string Key = "api-key-abc";
+    private const string KeyPrefix = "vos_sk_0123456789";
+    private const string Key = KeyPrefix + "abcdefghijklmnopqrstuv";
 
     private static readonly DateTimeOffset Start = new(2026, 8, 24, 12, 0, 0, TimeSpan.Zero);
 
@@ -27,21 +28,28 @@ public class ApiKeyTokenSourceTests
         Content = new StringContent(body, Encoding.UTF8, "application/json")
     };
 
-    private static HttpResponseMessage Minted(string token) => JsonAnswer($"{{\"token\":\"{token}\"}}");
+    private static HttpResponseMessage Minted(string token) => TokenRoute.Granted(token);
 
     [Fact]
-    public async Task TheKeyIsSentAsTheHeader_AndTheMintedTokenComesBack()
+    public async Task TheKeyIsTheClientOfTheClientCredentialsGrant_AndTheAccessTokenComesBack()
     {
         var minted = TestTokens.For(Guid.NewGuid(), Start.AddMinutes(5));
+        TokenRequest? sent = null;
         var (source, handler) = Build(request =>
         {
-            request.RequestUri!.AbsolutePath.Should().Be("/api/auth/token");
-            request.Headers.GetValues("X-API-Key").Should().ContainSingle().Which.Should().Be(Key);
+            sent = TokenRoute.Read(request);
             return Minted(minted);
         });
 
         (await source.GetTokenAsync()).Should().Be(minted);
+
         handler.Requests.Should().ContainSingle();
+        sent!.Method.Should().Be(HttpMethod.Post);
+        sent.Path.Should().Be(TokenRoute.Path);
+        sent.MediaType.Should().Be("application/x-www-form-urlencoded");
+        sent.ClientId.Should().Be(KeyPrefix);
+        sent.Secret.Should().Be(Key);
+        sent.Fields.Should().Equal(new Dictionary<string, string> { ["grant_type"] = TokenRoute.ClientCredentialsGrant });
     }
 
     [Fact]
@@ -80,18 +88,37 @@ public class ApiKeyTokenSourceTests
         (await source.GetTokenAsync()).Should().BeNull();
     }
 
-    [Fact]
-    public async Task ATokenStatingNoExpiry_IsNotHeld()
+    [Theory]
+    [InlineData(120)]
+    [InlineData(600)]
+    public async Task TheTokenIsHeldForTheLifetimeTheAnswerStates_NotTheOneItCarries(int expiresInSeconds)
     {
         var now = Start;
-        var unbounded = TestTokens.Jwt(new Dictionary<string, object> { ["vos:scope"] = "endpoint:test:*" });
-        var (source, handler) = Build(_ => Minted(unbounded), () => now);
+        var minted = TestTokens.For(Guid.NewGuid(), Start.AddMinutes(5));
+        var (source, handler) = Build(_ => TokenRoute.Granted(minted, expiresInSeconds), () => now);
+
+        await source.GetTokenAsync();
+        now = Start.AddSeconds(expiresInSeconds - 31);
+        await source.GetTokenAsync();
+        handler.Requests.Should().ContainSingle("the token is held until shortly before the lifetime the answer states");
+
+        now = Start.AddSeconds(expiresInSeconds - 30);
+        await source.GetTokenAsync();
+        handler.Requests.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task AnAnswerStatingNoLifetime_IsNotHeld()
+    {
+        var now = Start;
+        var minted = TestTokens.For(Guid.NewGuid(), Start.AddMinutes(5));
+        var (source, handler) = Build(_ => TokenRoute.GrantedStatingNoLifetime(minted), () => now);
 
         (await source.GetTokenAsync()).Should().BeNull();
         now = Start.AddMinutes(1);
         (await source.GetTokenAsync()).Should().BeNull();
 
-        handler.Requests.Should().HaveCount(2, "a token with no stated end is never held, so a later ask exchanges anew");
+        handler.Requests.Should().HaveCount(2, "an answer with no stated lifetime is never held, so a later ask exchanges anew");
     }
 
     // Asking runs on the caller's thread as far as the wait for the exchange, so the second ask below is
@@ -130,11 +157,13 @@ public class ApiKeyTokenSourceTests
     }
 
     [Fact]
-    public async Task AnAnswerWhoseTokenIsNotAJwt_IsNotHeld()
+    public async Task ATokenThatIsNotAJwt_IsHeldForTheStatedLifetime()
     {
-        var (source, _) = Build(_ => Minted("not-a-jwt"));
+        var (source, handler) = Build(_ => Minted("not-a-jwt"));
 
-        (await source.GetTokenAsync()).Should().BeNull();
+        (await source.GetTokenAsync()).Should().Be("not-a-jwt");
+        (await source.GetTokenAsync()).Should().Be("not-a-jwt");
+        handler.Requests.Should().ContainSingle();
     }
 
     [Fact]

@@ -18,46 +18,29 @@ namespace vos.Taproot
             var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
             if (tok.Length == 0)
-            {
-                ShowUsage();
-                return;
-            }
+                throw new CommandRefusedException(Usage);
 
             await ExecuteCommandAsync(tok[0], tok.Skip(1).ToArray());
         }
 
         private async Task ExecuteCommandAsync(string command, string[] args)
         {
-            try
-            {
-                if (_commandHandlers.TryGetValue(command, out var handler))
-                    await handler(args);
-                else
-                    ShowUsage();
-            }
-            catch (Exception ex)
-            {
-                _writer.WriteLine("Error: " + OperatorMessage.For(ex));
-            }
+            if (_commandHandlers.TryGetValue(command, out var handler))
+                await handler(args);
+            else
+                throw new CommandRefusedException(Usage);
         }
 
         private async Task StartServiceAsync(string[] tok)
         {
             if (tok.Length == 0)
-            {
-                _writer.WriteLine("Usage: start service <handlerNameOrId> [--showguids]");
-                return;
-            }
+                throw new CommandRefusedException("Usage: start service <handlerNameOrId> [--showguids]");
 
-            var resolution = await ResolveHandlerAsync(tok[0]);
-            if (!resolution.HasValue)
-                return;
-
-            var (handlerId, handlerName) = resolution.Value;
+            var (handlerId, handlerName) = await ResolveHandlerAsync(tok[0]);
             await ExecuteStartServiceAsync(handlerId, handlerName);
         }
 
-        private async Task<(Guid Id, string Name)?> ResolveHandlerAsync(string identifier)
+        private async Task<(Guid Id, string Name)> ResolveHandlerAsync(string identifier)
         {
             var result = await _resolver.ResolveThingAsync(identifier);
             if (result.IsSuccess)
@@ -66,26 +49,23 @@ namespace vos.Taproot
             if (Guid.TryParse(identifier, out var handlerId))
                 return (handlerId, await _resolver.ResolveNameAsync(handlerId));
 
-            _writer.WriteLine($"Error: {result.ErrorMessage}");
-            return null;
+            throw new CommandRefusedException(result.ErrorMessage);
         }
 
         private async Task ExecuteStartServiceAsync(Guid handlerId, string handlerName)
         {
             var display = _options.FormatIdentifier(handlerName, handlerId);
-            var success = await _mycelium.StartServiceAsync(handlerId);
-            var message = success
-                ? $"Service {display} started successfully"
-                : $"Service {display} is not registered";
-            _writer.WriteLine(message);
+            if (!await _mycelium.StartServiceAsync(handlerId))
+                throw new CommandRefusedException($"Service {display} is not registered");
+
+            _writer.WriteLine($"Service {display} started successfully");
         }
 
-        private void ShowUsage()
-        {
-            _writer.WriteLine("Usage: start service <handlerNameOrId> [--showguids]  - Start a registered microservice");
-            _writer.WriteLine();
-            _writer.WriteLine("Options:");
-            _writer.WriteLine("  --showguids, -g  Show GUIDs in addition to names");
-        }
+        private const string Usage = """
+            Usage: start service <handlerNameOrId> [--showguids]  - Start a registered microservice
+
+            Options:
+              --showguids, -g  Show GUIDs in addition to names
+            """;
     }
 }

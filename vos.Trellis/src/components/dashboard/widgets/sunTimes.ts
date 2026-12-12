@@ -16,7 +16,7 @@ export function sunTimes(
   const declination =
     0.006918 - 0.399912 * Math.cos(gamma) + 0.070257 * Math.sin(gamma)
     - 0.006758 * Math.cos(2 * gamma) + 0.000907 * Math.sin(2 * gamma)
-    - 0.002697 * Math.cos(3 * gamma) + 0.014615 * Math.sin(3 * gamma);
+    - 0.002697 * Math.cos(3 * gamma) + 0.00148 * Math.sin(3 * gamma);
   const equationOfTimeMinutes = 229.18 * (
     0.000075 + 0.001868 * Math.cos(gamma) - 0.032077 * Math.sin(gamma)
     - 0.014615 * Math.cos(2 * gamma) - 0.040849 * Math.sin(2 * gamma));

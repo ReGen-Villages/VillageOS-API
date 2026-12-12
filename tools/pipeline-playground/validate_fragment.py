@@ -24,6 +24,7 @@ CADENCE = "f3883eaf-4e52-5c0c-887b-1bc696578812"
 SENDS = "ab3334f4-cb8e-5513-94b4-43debdb73acd"
 TOLD = "08104fb0-e74f-511a-9598-62c20da9083c"
 TOLD_THROUGH = "d94c1844-76e6-56fa-ae38-d10405d52826"
+NOTIFIED_CONNECTION = "8ac302e3-3de9-51db-8960-65f33396838e"
 ARRIVES_AT = "79f0afcb-8c66-53dd-8081-43af167fc07a"
 STANDS_FOR = "4277647a-93f8-5860-8717-da2a12673dbf"
 CHOICE = "043b23a9-d2e8-5a8a-b81c-1a56bf0f525a"
@@ -118,14 +119,6 @@ class Model:
                 stack.append(parent["Id"])
         return ports
 
-    def error_port(self):
-        bound = self.bound_to(ERROR_PORT)
-        if bound is None:
-            return []
-        port = self.things[bound]
-        return [{"id": bound, "portName": str(port["P"].get("portName", port["Name"])), "direction": "out",
-                 "type": str(port["P"].get("type", "")), "required": False}]
-
     def connections(self):
         res = []
         for t in self.things.values():
@@ -149,6 +142,13 @@ class Model:
         predicate = self.bound_to(role)
         return [self.things[r["Target"]] for r in self.bysubj.get(subj, [])
                 if r["Predicate"] == predicate and r["Target"] in self.things]
+
+    def told_through(self, system_id):
+        """What a tell node standing for the system relates a sent message along, as Phloem's TellingOf
+        reads it, or None when a run could not tell the system."""
+        return next((predicate for predicate in self.reached_along(system_id, TOLD_THROUGH)
+                     if any(self.is_of(c["Id"], CONNECTION) for c in self.reached_along(predicate["Id"], NOTIFIED_CONNECTION))),
+                    None)
 
     def wires(self, subj):
         out = []
@@ -206,8 +206,8 @@ def main():
                     problems.append(f"[{pipe['Name']}] node '{t['Name']}' binds no connection")
                     ports = []
                 else:
-                    # Every service node has the error port without declaring it, as the orchestrator lists it last.
-                    ports = m.resolve_ports(t["Id"]) + conn_by_id.get(conn["Id"], {}).get("ports", []) + m.error_port()
+                    # Phloem would also take the bound error port, but the Pipelines page offers only the ports held here.
+                    ports = m.resolve_ports(t["Id"]) + conn_by_id.get(conn["Id"], {}).get("ports", [])
                 # A Thing the node chose must be offered by one of its in ports along the same predicate, or
                 # the orchestrator refuses the run.
                 for chosen in m.reached_along(t["Id"], CHOICE):
@@ -253,8 +253,8 @@ def main():
                         problems.append(f"[{pipe['Name']}] required input '{p['portName']}' on '{n['name']}' unwired/unbound")
 
         # What each node stands for (model.ts endInformation): a start may stand for a kind some system sends, a
-        # system that sends, an HTTP connection, a cadence or a pipeline; a tell node for a system naming the connection it is
-        # told through (Phloem refuses the run otherwise), a follow-on node for a pipeline. The Output node stands
+        # system that sends, an HTTP connection, a cadence or a pipeline; a tell node for a system told through a predicate
+        # that names its connection along notifies (Phloem refuses the run otherwise), a follow-on node for a pipeline. The Output node stands
         # for nothing, as Phloem reads it.
         stands = []
         for t in node_things:
@@ -270,8 +270,7 @@ def main():
                     may = any(sid in [k["Id"] for k in m.reached_along(s["Id"], SENDS if is_start else TOLD)]
                               for s in m.things.values() if m.is_of(s["Id"], EXTERNAL_SYSTEM))
                 elif m.is_of(sid, EXTERNAL_SYSTEM):
-                    may = bool(m.reached_along(sid, SENDS)) if is_start else any(
-                        m.is_of(c["Id"], CONNECTION) for c in m.reached_along(sid, TOLD_THROUGH))
+                    may = bool(m.reached_along(sid, SENDS)) if is_start else m.told_through(sid) is not None
                 elif m.is_of(sid, PIPELINE):
                     may = True
                 elif m.is_of(sid, CONNECTION) or m.is_of(sid, CADENCE):

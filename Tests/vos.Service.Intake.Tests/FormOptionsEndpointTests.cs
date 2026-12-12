@@ -29,6 +29,7 @@ public class FormOptionsEndpointTests
         public SnapshotDocument Model { get; set; } = model;
         public HttpStatusCode Answers { get; set; } = HttpStatusCode.OK;
         public Func<string>? TokenMinted { get; set; }
+        public int TokenLifetimeSeconds { get; set; } = 300;
         public List<HttpRequestMessage> Requests { get; } = [];
 
         public int DeclarationReads => Requests.Count(request =>
@@ -38,8 +39,8 @@ public class FormOptionsEndpointTests
         public HttpResponseMessage Answer(HttpRequestMessage request)
         {
             Requests.Add(request);
-            if (request.RequestUri!.AbsolutePath == "/api/auth/token")
-                return ModelStub.Json(JsonSerializer.Serialize(new { token = TokenMinted!() }));
+            if (request.RequestUri!.AbsolutePath == TokenRoute.Path)
+                return TokenRoute.Granted(TokenMinted!(), TokenLifetimeSeconds);
             if (Answers != HttpStatusCode.OK) return new HttpResponseMessage(Answers);
             return ModelStub.Json(JsonSerializer.Serialize(new SnapshotReadResult(0, Model), AsTheBrokerWritesIt));
         }
@@ -55,7 +56,7 @@ public class FormOptionsEndpointTests
     }
 
     private static IEnumerable<string?> Categories(JsonElement form) =>
-        form.GetProperty("allocationCategories").EnumerateArray().Select(category => category.GetString());
+        form.GetProperty("allocationCategories").EnumerateArray().Select(category => category.GetProperty("name").GetString());
 
     // Every public request asks the model the same question, and the answer changes only when the model does.
     [Fact]
@@ -93,10 +94,11 @@ public class FormOptionsEndpointTests
     public async Task A_token_naming_another_model_reads_again_within_the_hold()
     {
         var modelNamed = Guid.NewGuid();
-        // Expiring too soon to be held, so every call exchanges the key and gets the token the test mints now.
+        // A lifetime too short to be held, so every call exchanges the key and gets the token the test mints now.
         var broker = new CountingBroker(DeclaredModel.Seeded().Build())
         {
             TokenMinted = () => TestTokens.For(modelNamed, DateTimeOffset.UtcNow.AddSeconds(20)),
+            TokenLifetimeSeconds = 20,
         };
         await using var factory = new IntakeWebApplicationFactory
         {
@@ -163,8 +165,8 @@ public class FormOptionsEndpointTests
         var answered = await client.GetFromJsonAsync<JsonElement>("/submissions/form");
 
         answered.GetProperty("allocationCategories").EnumerateArray()
-            .Select(category => category.GetString()).Should()
-            .BeEquivalentTo(WillowBend.AllocationCategoryNames);
+            .Select(category => (category.GetProperty("id").GetString(), category.GetProperty("name").GetString()))
+            .Should().BeEquivalentTo(WillowBend.AllocationCategoryNames.Select(name => (WillowBend.Word(name), name)));
         answered.GetProperty("basemapSources").EnumerateArray()
             .Select(source => source.GetProperty("name").GetString()).Should()
             .Contain(WillowBend.VectorBasemapName);
@@ -179,7 +181,8 @@ public class FormOptionsEndpointTests
             .WithArchetype("LandUse").Bound(LandIntakeRoles.AllocationCategory, "LandUse")
             .With("putTo").Bound(LandIntakeRoles.CategorizedAs, "putTo")
             .Relate("Orchard", "is", "LandUse")
-            .Stating("Orchard", (FormOptionsReader.WordingProperty, """{"en": "Orchard", "fr": "Verger"}"""));
+            .Stating("Orchard", (FormOptionsReader.WordingProperty, """{"en": "Orchard", "fr": "Verger"}"""))
+            .WithArchetype("Parcel").Bound(LandIntakeRoles.Parcel, "Parcel").WithAreaMethods();
         await using var factory = AnsweringWith(model.Build());
         using var client = factory.CreateClient();
 
@@ -244,7 +247,7 @@ public class FormOptionsEndpointTests
             .Select(share => (share.GetProperty("category").GetString(),
                 share.GetProperty("sharePercent").GetDouble()))
             .Should().BeEquivalentTo(
-                WillowBend.DefaultProgramme.Select(share => (share.Category, share.SharePercent)));
+                WillowBend.DefaultProgramme.Select(share => (WillowBend.Word(share.Category), share.SharePercent)));
         answered.GetProperty("parcelLookup").GetBoolean().Should().BeTrue();
         answered.GetProperty("placeSearch").GetBoolean().Should().BeTrue();
     }
@@ -311,7 +314,7 @@ public class FormOptionsEndpointTests
         using var client = factory.CreateClient();
 
         HttpResponseMessage? refused = null;
-        for (var attempt = 0; attempt <= SubmissionRate.RequestsAllowed; attempt++)
+        for (var attempt = 0; attempt <= RequestBudget.Fallback.RequestCount; attempt++)
             refused = await client.GetAsync("/submissions/form");
 
         refused!.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);

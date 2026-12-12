@@ -36,6 +36,7 @@ public class RelationshipDisplayTests
     {
         _mycelium.Setup(m => m.GetAllThingsAsync()).ReturnsAsync(Parse(Things()));
         _mycelium.Setup(m => m.GetAllRelationshipsAsync()).ReturnsAsync(Parse(relationships));
+        ThePlatformSelecting.Answers(_mycelium, () => relationships, Things);
         _mycelium.Setup(m => m.GetThingAsync(Kitchen))
             .ReturnsAsync(Parse($@"{{""Id"":""{Kitchen}"",""Name"":""Kitchen""}}"));
         _mycelium.Setup(m => m.GetAllPropertiesAsync(It.IsAny<string>())).ReturnsAsync(Parse("[]"));

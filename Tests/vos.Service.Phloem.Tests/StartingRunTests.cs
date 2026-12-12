@@ -1,5 +1,6 @@
 using System.Text.Json;
 using FluentAssertions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using vos.Service.Phloem.Execution;
 using vos.Service.Phloem.Model;
@@ -15,17 +16,31 @@ public class StartingRunTests
 {
     private static readonly RunSubject Plot = new(Guid.NewGuid(), "Plot 7");
 
-    private static (TestGraphs.StartingFixture Starting, FakeGateway Gateway, PipelineExecutor Executor) Arrange(string? transformIntoTheFollowOn = null)
+    private static readonly JsonElement Seed = JsonSerializer.SerializeToElement(new { seed = "world" });
+
+    private static (TestGraphs.StartingFixture Starting, FakeGateway Gateway, PipelineExecutor Executor) Arrange(
+        string? transformIntoTheFollowOn = null, bool nextPublished = true, string nextReads = "result", ILogger<PipelineExecutor>? logger = null)
     {
-        var starting = TestGraphs.StartingPipeline(transformIntoTheFollowOn: transformIntoTheFollowOn);
+        var starting = TestGraphs.StartingPipeline(transformIntoTheFollowOn: transformIntoTheFollowOn, nextPublished: nextPublished, nextReads: nextReads);
         var gateway = new FakeGateway(starting.Fixture.Build())
         {
-            OnCall = (subdomain, envelope) => subdomain == "ech"
+            OnCall = (subdomain, envelope) => subdomain is "ech" or TestGraphs.NextSubdomain
                 ? NodeOk(("echo", envelope.GetProperty("inputs").GetProperty("message").GetString()!))
                 : NodeFail($"unexpected {subdomain}"),
         };
-        return (starting, gateway, new PipelineExecutor(gateway, NullLogger<PipelineExecutor>.Instance, new ModelClock()));
+        return (starting, gateway, new PipelineExecutor(gateway, logger ?? NullLogger<PipelineExecutor>.Instance, new ModelClock()));
     }
+
+    private static async Task<PipelineRunResult> FirstRunAsync(PipelineExecutor executor, TestGraphs.StartingFixture starting)
+    {
+        var running = executor.RunAsync(starting.PipelineId, Seed, CancellationToken.None);
+        await Settle.ForAsync(running, "the first run ends without waiting for the run it started to end");
+        return await running;
+    }
+
+    private static NodeRunResult FollowOn(PipelineRunResult run) => run.Nodes.Single(node => node.Name == TestGraphs.FollowOnNode);
+
+    private static string NotStarted(string why) => $"'What follows' could not be started from '{TestGraphs.FollowOnNode}': {why}";
 
     [Fact]
     public async Task A_follow_on_node_leaves_a_second_run_about_the_same_subject_carrying_what_reached_it_and_naming_the_first()
@@ -71,6 +86,120 @@ public class StartingRunTests
         await executor.RunAsync(starting.PipelineId, JsonSerializer.SerializeToElement(new { seed = "world" }), CancellationToken.None);
 
         gateway.RunsCreated.First().StartedBy.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Bug9701_A_follow_on_node_to_a_pipeline_not_yet_published_fails_naming_that_pipeline_and_the_refusal()
+    {
+        var (starting, gateway, executor) = Arrange(nextPublished: false);
+
+        var first = await FirstRunAsync(executor, starting);
+
+        first.Success.Should().BeFalse();
+        FollowOn(first).Status.Should().Be(RunStatus.Failed);
+        FollowOn(first).Error.Should().Be(NotStarted("Pipeline is invalid: 'What follows' is a draft, so it runs only as a rehearsal."));
+        gateway.RunStatusOf(gateway.RunsCreated.Last().RunId).Should().Be(RunStatus.Refused);
+    }
+
+    [Fact]
+    public async Task Bug9701_A_follow_on_node_whose_parameters_leave_a_required_input_of_the_started_pipeline_empty_fails_with_that_refusal()
+    {
+        var (starting, gateway, executor) = Arrange(nextReads: "greeting");
+
+        var first = await FirstRunAsync(executor, starting);
+
+        FollowOn(first).Status.Should().Be(RunStatus.Failed);
+        FollowOn(first).Error.Should().Be(NotStarted(
+            $"Pipeline is invalid: '{TestGraphs.NextNode}' needs its port 'message' filled from the run parameter 'greeting', which the run was not given."));
+        gateway.RunStatusOf(gateway.RunsCreated.Last().RunId).Should().Be(RunStatus.Refused);
+    }
+
+    [Fact]
+    public async Task Bug9701_A_follow_on_node_to_a_published_pipeline_succeeds_naming_the_started_run_while_that_run_still_goes_on()
+    {
+        var (starting, gateway, executor) = Arrange();
+        var nextAnswer = new TaskCompletionSource<NodeCallResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        gateway.OnCallAsync = (subdomain, envelope) =>
+            subdomain == TestGraphs.NextSubdomain ? nextAnswer.Task : Task.FromResult(gateway.OnCall(subdomain, envelope));
+
+        var first = await FirstRunAsync(executor, starting);
+
+        FollowOn(first).Status.Should().Be(RunStatus.Succeeded);
+        var started = Guid.Parse(FollowOn(first).Outputs[ModelNames.StartedRun].GetString()!);
+        gateway.RunStatusOf(started).Should().Be(RunStatus.Running);
+        nextAnswer.SetResult(NodeOk(("echo", "world")));
+        await Settle.UntilAsync(() => gateway.RunStatusOf(started) == RunStatus.Succeeded, "the started run ends once its call is answered");
+    }
+
+    [Fact]
+    public async Task Bug9701_A_run_cancelled_while_its_follow_on_node_waits_for_the_started_run_to_be_recorded_ends_without_waiting_further()
+    {
+        var (starting, gateway, executor) = Arrange();
+        var recording = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var echo = gateway.OnCall;
+        gateway.OnCall = (subdomain, envelope) =>
+        {
+            gateway.RunCreationHeldUntil = recording.Task;
+            return echo(subdomain, envelope);
+        };
+        using var caller = new CancellationTokenSource();
+
+        var running = executor.RunAsync(starting.PipelineId, Seed, caller.Token);
+        await Settle.UntilAsync(() => gateway.WrittenUnder.Select(write => write.RunId).Distinct().Count() == 2, "the started run is being recorded");
+        caller.Cancel();
+
+        await Settle.ForAsync(running.ContinueWith(_ => { }, TaskScheduler.Default), "the cancelled run ends while the started run is still being recorded");
+        recording.SetResult();
+    }
+
+    [Fact]
+    public async Task Bug9701_A_follow_on_node_whose_started_run_cannot_be_recorded_fails_saying_why()
+    {
+        var (starting, gateway, executor) = Arrange();
+        var echo = gateway.OnCall;
+        gateway.OnCall = (subdomain, envelope) =>
+        {
+            gateway.RunCreationFailure = new InvalidOperationException("The model refused the write.");
+            return echo(subdomain, envelope);
+        };
+
+        var first = await FirstRunAsync(executor, starting);
+
+        FollowOn(first).Status.Should().Be(RunStatus.Failed);
+        FollowOn(first).Error.Should().Be(NotStarted("The model refused the write."));
+    }
+
+    [Fact]
+    public async Task Bug9701_A_follow_on_node_whose_started_run_throws_before_it_is_recorded_fails_saying_why()
+    {
+        var (starting, gateway, executor) = Arrange(logger: new ThrowingFromItsFirstError());
+        var echo = gateway.OnCall;
+        gateway.OnCall = (subdomain, envelope) =>
+        {
+            gateway.LoadFailure = new InvalidOperationException("The model did not answer.");
+            return echo(subdomain, envelope);
+        };
+
+        var first = await FirstRunAsync(executor, starting);
+
+        FollowOn(first).Status.Should().Be(RunStatus.Failed);
+        FollowOn(first).Error.Should().Be(NotStarted(ThrowingFromItsFirstError.Thrown));
+    }
+
+    // Nothing else throws out of a run before it is recorded, so a failing log stands in for whatever might.
+    private sealed class ThrowingFromItsFirstError : ILogger<PipelineExecutor>
+    {
+        public const string Thrown = "The log could not be written.";
+        private int _errors;
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel >= LogLevel.Error && Interlocked.Increment(ref _errors) == 1) throw new InvalidOperationException(Thrown);
+        }
     }
 
     private static NodeCallResult NodeOk(params (string Port, string Value)[] outputs) =>

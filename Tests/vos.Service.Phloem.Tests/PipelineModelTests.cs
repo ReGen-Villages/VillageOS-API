@@ -36,7 +36,7 @@ public class PipelineModelTests
     }
 
     [Fact]
-    public void Build_ATellNode_TellsTheSystemItStandsForThroughTheConnectionItNames_AndCallsNoService()
+    public void Build_ATellNode_TellsTheSystemItStandsForAlongThePredicateThatNamesItsConnection_AndCallsNoService()
     {
         var telling = TestGraphs.TellingPipeline();
 
@@ -44,7 +44,7 @@ public class PipelineModelTests
 
         var tell = dag.Node(telling.Fixture.Get(TestGraphs.TellNode).Id)!;
         tell.Kind.Should().Be(DagNodeKind.Tell);
-        tell.Tells.Should().Be(new Telling(telling.SystemId, "Reporting office", telling.ConnectionId));
+        tell.Tells.Should().Be(new Telling(telling.SystemId, "Reporting office", telling.PredicateId));
         tell.Subdomain.Should().BeEmpty();
         dag.Problems.Should().BeEmpty();
     }
@@ -97,12 +97,12 @@ public class PipelineModelTests
     }
 
     [Fact]
-    public void Build_ATellNodeStandingForASystemThatNamesNoConnection_IsRefusedNamingTheSystem()
+    public void Build_ATellNodeStandingForASystemToldThroughNoPredicateNamingAConnection_IsRefusedNamingTheSystem()
     {
         var telling = TestGraphs.TellingPipeline(namesItsConnection: false);
 
         PipelineDagBuilder.Build(telling.Fixture.Build(), telling.PipelineId).Problems
-            .Should().ContainMatch("*'Reporting office'*names no connection it is told through*");
+            .Should().ContainMatch("*'Reporting office'*is told through no predicate that names a connection*");
     }
 
     [Fact] // A boundary pipeline validates: every wire connects real ports and the graph is acyclic.
@@ -628,6 +628,80 @@ public class PipelineModelTests
         PipelineDagBuilder.Build(none.Fixture.Build(), none.PipelineId).Problems.Should().ContainMatch("*'Echo'*holds 0 items at once*");
     }
 
+    private static PipelineDag RetryDemoWith(params (string Name, object Value)[] policy)
+    {
+        var drawing = TestGraphs.RetryPipeline(policy: policy);
+        return PipelineDagBuilder.Build(drawing.Fixture.Build(), drawing.PipelineId);
+    }
+
+    [Theory]
+    [InlineData(1.5)]
+    [InlineData("one")]
+    [InlineData(1e12)]
+    public void Build_RefusesANodeWhoseItemsAtOnceIsWrittenButIsNotAWholeNumber_NamingTheNodeAndTheValue(object written) =>
+        RetryDemoWith((ModelNames.ItemsAtOnce, written)).Problems
+            .Should().ContainMatch("Node 'Echo' holds '*' items at once, which is not a whole number of at least one.");
+
+    [Theory]
+    [InlineData(2.5)]
+    [InlineData("twice")]
+    public void Build_RefusesANodeWhoseAttemptsIsWrittenButIsNotAWholeNumber_NamingTheNodeAndTheValue(object written) =>
+        RetryDemoWith((ModelNames.Attempts, written)).Problems
+            .Should().ContainMatch("Node 'Echo' allows '*' attempts, which is not a whole number of at least one.");
+
+    [Theory]
+    [InlineData(ModelNames.PauseMinutes, "soon")]
+    [InlineData(ModelNames.PauseGrowth, "double")]
+    [InlineData(ModelNames.PauseSpread, "some")]
+    [InlineData(ModelNames.TryingMinutes, "a day")]
+    public void Build_RefusesANodeWhosePauseSettingIsWrittenButIsNotANumber_NamingTheNodeTheSettingAndTheValue(string setting, string written) =>
+        RetryDemoWith((ModelNames.Attempts, 2), (setting, written)).Problems
+            .Should().Contain($"Node 'Echo' sets {setting} to '{written}', which is not a number.");
+
+    [Fact]
+    public void Build_ReadsABlankItemsAtOnceAttemptsOrPauseSettingAsNoValue()
+    {
+        var blankItemsAtOnce = RetryDemoWith((ModelNames.ItemsAtOnce, ""));
+        var blankAttempts = RetryDemoWith((ModelNames.Attempts, ""));
+        var blankPause = RetryDemoWith((ModelNames.Attempts, 2), (ModelNames.PauseMinutes, ""), (ModelNames.PauseGrowth, " "),
+            (ModelNames.PauseSpread, ""), (ModelNames.TryingMinutes, ""));
+
+        blankItemsAtOnce.Problems.Should().BeEmpty();
+        blankItemsAtOnce.Nodes.Single(node => node.Name == "Echo").ItemsAtOnce.Should().BeNull();
+        blankAttempts.Problems.Should().BeEmpty();
+        blankAttempts.Nodes.Single(node => node.Name == "Echo").Retries.Should().BeNull();
+        blankPause.Problems.Should().BeEmpty();
+        blankPause.Nodes.Single(node => node.Name == "Echo").Retries.Should().Be(new RetryPolicy(2, 1, 1, 0, 24 * 60));
+    }
+
+    private static PipelineDag DemoStatingRunsAtOnce(object stated)
+    {
+        var (fx, pipelineId) = TestGraphs.DemoPipeline();
+        fx.State(fx.Get("Demo"), ModelNames.RunsAtOnce, stated);
+        return PipelineDagBuilder.Build(fx.Build(), pipelineId);
+    }
+
+    [Fact]
+    public void Build_ReadsHowManyRunsAPipelineHoldsAtOnce_AndNoLimitWithoutOne()
+    {
+        var (fx, pipelineId) = TestGraphs.DemoPipeline();
+
+        PipelineDagBuilder.Build(fx.Build(), pipelineId).RunsAtOnce.Should().BeNull();
+        DemoStatingRunsAtOnce("").RunsAtOnce.Should().BeNull();
+        DemoStatingRunsAtOnce(5).RunsAtOnce.Should().Be(5);
+        DemoStatingRunsAtOnce("5").RunsAtOnce.Should().Be(5);
+        DemoStatingRunsAtOnce(5).Problems.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(2.5)]
+    [InlineData("a few")]
+    [InlineData(1e12)]
+    public void Build_RefusesAPipelineWhoseRunsAtOnceIsNotAWholeNumberOfAtLeastOne(object stated) =>
+        DemoStatingRunsAtOnce(stated).Problems.Should().ContainMatch("'Demo' holds * runs at once; *whole number of at least one*");
+
     [Fact]
     public void A_retry_pause_grows_by_its_multiplier_each_attempt_and_its_spread_adds_up_to_that_fraction()
     {
@@ -648,7 +722,7 @@ public class PipelineModelTests
     {
         var policy = new RetryPolicy(Attempts: 3, PauseMinutes: 2, PauseGrowth: 1, PauseSpread: 0, TryingMinutes: 60);
 
-        policy.PauseBefore(2, spreadDraw: 0, TimeSpan.FromSeconds(askedSeconds), clockRate)
+        policy.PauseBefore(2, spreadDraw: 0, askedSeconds, clockRate, timeLeft: TimeSpan.FromHours(1))
             .Should().Be(TimeSpan.FromMinutes(expectedModelMinutes));
     }
 
@@ -657,7 +731,28 @@ public class PipelineModelTests
     {
         var policy = new RetryPolicy(Attempts: 3, PauseMinutes: 2, PauseGrowth: 3, PauseSpread: 0, TryingMinutes: 60);
 
-        policy.PauseBefore(3, spreadDraw: 0, asked: null, clockRate: 10).Should().Be(TimeSpan.FromMinutes(6));
+        policy.PauseBefore(3, spreadDraw: 0, askedSeconds: null, clockRate: 10, timeLeft: TimeSpan.FromHours(1)).Should().Be(TimeSpan.FromMinutes(6));
+    }
+
+    [Theory]
+    [InlineData(null, 1.0, 1.0)]
+    [InlineData(120.0, 6000.0, 60.0)]
+    [InlineData(1e300, 6000.0, 60.0)]
+    [InlineData(1e308, 6000.0, 60.0)]
+    [InlineData(30.0, 1.0, -1.0)]
+    public void A_pause_that_would_end_past_the_time_left_for_trying_is_none(double? askedSeconds, double clockRate, double minutesLeft)
+    {
+        var policy = new RetryPolicy(Attempts: 3, PauseMinutes: 2, PauseGrowth: 1, PauseSpread: 0, TryingMinutes: 60);
+
+        policy.PauseBefore(2, spreadDraw: 0, askedSeconds, clockRate, TimeSpan.FromMinutes(minutesLeft)).Should().BeNull();
+    }
+
+    [Fact]
+    public void A_pause_ending_exactly_as_the_time_for_trying_runs_out_is_taken()
+    {
+        var policy = new RetryPolicy(Attempts: 3, PauseMinutes: 2, PauseGrowth: 1, PauseSpread: 0, TryingMinutes: 60);
+
+        policy.PauseBefore(2, spreadDraw: 0, askedSeconds: 300, clockRate: 1, timeLeft: TimeSpan.FromMinutes(5)).Should().Be(TimeSpan.FromMinutes(5));
     }
 
     [Theory]
@@ -748,7 +843,7 @@ public class PipelineModelTests
         fx.Rel(fx.Get(TestGraphs.TellNode), fx.Get("has"), unfilled);
 
         DagValidator.Validate(PipelineDagBuilder.Build(fx.Build(), telling.PipelineId)).Should()
-            .ContainMatch("*'Reporting office'*names no connection*")
+            .ContainMatch("*'Reporting office'*is told through no predicate that names a connection*")
             .And.ContainMatch($"*'{TestGraphs.TellNode}' needs its port 'context' filled*");
     }
 
@@ -1045,5 +1140,90 @@ public class PipelineModelTests
 
         DagValidator.Validate(PipelineDagBuilder.Build(fx.Build(), pipelineId)).Should()
             .Contain("The wire from 'Echo' to 'Generate' is drawn as a relationship between the two nodes; a wire is a Thing the node it leaves has, related to the two ports it connects.");
+    }
+
+    [Fact]
+    public void Build_AServicesCallParameters_AreMergedUnderTheBoxsOwnProperties()
+    {
+        var (fx, pipelineId) = TestGraphs.BoundaryPipeline();
+        fx.Hold(fx.Get("echSvc"), "callParameters", """{"step":"fetch","sliceDays":30}""");
+        fx.Hold(fx.Get("Echo"), "attempts", 3);
+
+        var dag = PipelineDagBuilder.Build(fx.Build(), pipelineId);
+
+        dag.Problems.Should().BeEmpty();
+        dag.Node(fx.Get("Echo").Id)!.Params.ToDictionary(setting => setting.Key, setting => setting.Value.GetRawText())
+            .Should().Equal(new Dictionary<string, string> { ["step"] = "\"fetch\"", ["sliceDays"] = "30", ["attempts"] = "3" });
+    }
+
+    [Fact]
+    public void Build_ABoxSettingAKeyItsServicesCallParametersSet_IsRefusedNamingTheBoxTheKeyAndTheService()
+    {
+        var (fx, pipelineId) = TestGraphs.BoundaryPipeline();
+        fx.Hold(fx.Get("echSvc"), "callParameters", """{"step":"fetch"}""");
+        fx.Hold(fx.Get("Echo"), "step", "historyChanged");
+
+        PipelineDagBuilder.Build(fx.Build(), pipelineId).Problems.Should()
+            .Contain("Node 'Echo' sets 'step', which its service 'echSvc' already sets in callParameters; a box cannot change what its service is called with.");
+    }
+
+    [Fact]
+    public void Build_AServiceHoldingNoCallParameters_GivesTheBoxOnlyItsOwnProperties()
+    {
+        var (fx, pipelineId) = TestGraphs.BoundaryPipeline();
+        fx.Hold(fx.Get("Echo"), "attempts", 3);
+
+        var dag = PipelineDagBuilder.Build(fx.Build(), pipelineId);
+
+        dag.Problems.Should().BeEmpty();
+        dag.Node(fx.Get("Echo").Id)!.Params.Keys.Should().Equal("attempts");
+    }
+
+    [Fact]
+    public void Build_AServiceHoldingCallParametersWithNoValue_GivesTheBoxOnlyItsOwnProperties()
+    {
+        var (fx, pipelineId) = TestGraphs.BoundaryPipeline();
+        fx.Hold(fx.Get("echSvc"), "callParameters", null!);
+        fx.Hold(fx.Get("Echo"), "attempts", 3);
+
+        var dag = PipelineDagBuilder.Build(fx.Build(), pipelineId);
+
+        dag.Problems.Should().BeEmpty();
+        dag.Node(fx.Get("Echo").Id)!.Params.Keys.Should().Equal("attempts");
+    }
+
+    [Fact]
+    public void Build_CallParametersHeldByTheKindAServiceIs_AreNotRead()
+    {
+        var (fx, pipelineId) = TestGraphs.BoundaryPipeline();
+        fx.Hold(fx.Get("EchoProto"), "callParameters", """{"step":"fetch"}""");
+
+        var dag = PipelineDagBuilder.Build(fx.Build(), pipelineId);
+
+        dag.Problems.Should().BeEmpty();
+        dag.Node(fx.Get("Echo").Id)!.Params.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("""["step","fetch"]""")]
+    [InlineData("fetch")]
+    [InlineData("""{"step":""")]
+    public void Build_AServicesCallParametersThatAreNotAJsonObject_AreRefusedNamingTheService(string callParameters)
+    {
+        var (fx, pipelineId) = TestGraphs.BoundaryPipeline();
+        fx.Hold(fx.Get("echSvc"), "callParameters", callParameters);
+
+        PipelineDagBuilder.Build(fx.Build(), pipelineId).Problems.Should()
+            .Contain("Service 'echSvc' of node 'Echo' holds callParameters that are not a JSON object, so the box could not be called with them.");
+    }
+
+    [Fact]
+    public void Build_AServicesCallParametersHeldAsANumber_AreRefusedNamingTheService()
+    {
+        var (fx, pipelineId) = TestGraphs.BoundaryPipeline();
+        fx.Hold(fx.Get("echSvc"), "callParameters", 3);
+
+        PipelineDagBuilder.Build(fx.Build(), pipelineId).Problems.Should()
+            .Contain("Service 'echSvc' of node 'Echo' holds callParameters that are not a JSON object, so the box could not be called with them.");
     }
 }

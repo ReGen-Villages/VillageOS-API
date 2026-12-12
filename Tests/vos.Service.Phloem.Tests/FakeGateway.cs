@@ -1,6 +1,8 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using vos.Service.Phloem.Execution;
 using vos.Service.Phloem.Model;
+using vos.Service.Shared;
 using vos.Service.Shared.ServiceCalls;
 
 namespace vos.Service.Phloem.Tests;
@@ -14,6 +16,9 @@ internal sealed class FakeGateway : IMyceliumGateway
     public PipelineGraph Graph { get; set; }
     public Exception? LoadFailure { get; set; }
 
+    // As the real gateway's HTTP calls do: a write given a cancelled token throws, and a held answer or read stops waiting.
+    public bool HonoursCancellation { get; set; }
+
     public Func<string, JsonElement, NodeCallResult> OnCall { get; set; } = (_, _) => new NodeCallResult(200, "{\"result\":\"success\",\"outputs\":{}}");
     public List<string> Called { get; } = new();
     public List<(string Subdomain, JsonElement Envelope)> Envelopes { get; } = new();
@@ -24,6 +29,11 @@ internal sealed class FakeGateway : IMyceliumGateway
     public List<Guid> RelatedFromAsked { get; } = new();
     public List<IReadOnlyCollection<Guid>> StartReadsWidenedBy { get; } = new();
     public JsonElement? RunResult { get; private set; }
+
+    // A null token stands for the service's own credential.
+    public ConcurrentQueue<(Guid RunId, string? Token)> WrittenUnder { get; } = new();
+
+    private void RecordToken(Guid runId) => WrittenUnder.Enqueue((runId, MyceliumModelToken.Current));
 
     // A graph caches what it has resolved, as each snapshot the broker answers does, so runs read at once each need
     // their own; set this where runs start concurrently.
@@ -85,9 +95,10 @@ internal sealed class FakeGateway : IMyceliumGateway
     public bool RunCreationStarted { get; private set; }
 
     public async Task CreateRunAsync(Guid runId, Guid pipelineId, CancellationToken ct, RunSubject? subject = null, Guid? requestId = null, JsonElement? parameters = null, Guid? startedBy = null,
-        string? refusal = null, bool rehearsal = false, Guid? repeats = null, Guid? callRecordId = null)
+        string? refusal = null, bool rehearsal = false, Guid? repeats = null, Guid? callRecordId = null, long? queueNumber = null)
     {
         RunCreationStarted = true;
+        RecordToken(runId);
         await RunCreationHeldUntil;
         if (RunCreationFailure is not null) throw RunCreationFailure;
         if (rehearsal) lock (Rehearsals) Rehearsals.Add(runId);
@@ -95,7 +106,7 @@ internal sealed class FakeGateway : IMyceliumGateway
         lock (RunsCreated) RunsCreated.Add((runId, pipelineId, subject, requestId, startedBy, repeats));
         if (refusal is not null)
         {
-            StatusUpdates.Add(RunStatus.Refused);
+            lock (StatusUpdates) StatusUpdates.Add(RunStatus.Refused);
             RunError = refusal;
         }
         var recorded = parameters is { ValueKind: not JsonValueKind.Undefined } given ? given.Clone() : (JsonElement?)null;
@@ -103,8 +114,51 @@ internal sealed class FakeGateway : IMyceliumGateway
         lock (_model)
         {
             Runs[runId] = (pipelineId, recorded ?? default);
-            RunStatuses[runId] = refusal is null ? RunStatus.Running : RunStatus.Refused;
+            RunStatuses[runId] = refusal is not null ? RunStatus.Refused : queueNumber is null ? RunStatus.Running : RunStatus.Queued;
+            if (queueNumber is { } number) QueueNumbers[runId] = number;
         }
+    }
+
+    public Dictionary<Guid, long> QueueNumbers { get; } = new();
+    public Exception? BeginFailure { get; set; }
+    public Task BeginHeldUntil { get; set; } = Task.CompletedTask;
+
+    private int _beginsAsked;
+    public int BeginsAsked => Volatile.Read(ref _beginsAsked);
+
+    public async Task BeginQueuedRunAsync(Guid runId, CancellationToken ct)
+    {
+        Interlocked.Increment(ref _beginsAsked);
+        RecordToken(runId);
+        await BeginHeldUntil;
+        if (BeginFailure is { } failure) throw failure;
+        lock (_model) RunStatuses[runId] = RunStatus.Running;
+    }
+
+    private readonly TaskCompletionSource _listed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public Task Listed => _listed.Task;
+
+    // Read, then held here, so a test can act while the caller does not yet have the listing.
+    public Task ListingHeldUntil { get; set; } = Task.CompletedTask;
+
+    private int _listingsRead;
+    public int ListingsRead => Volatile.Read(ref _listingsRead);
+
+    public Queue<Exception> ListingFailures { get; } = new();
+
+    public async Task<HeldRunsListing> ListHeldRunsAsync(CancellationToken ct)
+    {
+        Interlocked.Increment(ref _listingsRead);
+        if (ListingFailures.TryDequeue(out var failure)) throw failure;
+        HeldRunsListing listing;
+        lock (_model)
+            listing = new HeldRunsListing(Owed.ToList(), WaitingNodeRuns(), UnfinishedNodeRuns(),
+                RunStatuses.Where(run => run.Value == RunStatus.Queued)
+                    .Select(run => new QueuedRun(run.Key, Runs[run.Key].PipelineId, QueueNumbers[run.Key],
+                        CallRecordsOfRuns.TryGetValue(run.Key, out var callRecord) ? callRecord : null)).ToList());
+        _listed.TrySetResult();
+        await ListingHeldUntil;
+        return listing;
     }
 
     public List<(string Name, int? Index, string Status, IReadOnlyDictionary<string, JsonElement>? Outputs)> NodeRunsPersisted { get; } = new();
@@ -116,6 +170,7 @@ internal sealed class FakeGateway : IMyceliumGateway
     public Dictionary<(Guid RunId, Guid NodeId), NodeRecord> Records { get; } = new();
     private readonly Dictionary<(Guid RunId, Guid NodeId), SortedList<int, NodeRecord>> _itemRecords = new();
     public Exception? RecordReadFailure { get; set; }
+    public Func<Guid, Exception?> RecordReadFailureOf { get; set; } = _ => null;
 
     public Func<Guid, string, bool> RefuseNodeRunWrite { get; set; } = (_, _) => false;
 
@@ -130,6 +185,8 @@ internal sealed class FakeGateway : IMyceliumGateway
     public Task SetNodeRunStatusAsync(Guid runId, Guid nodeId, string nodeName, string status, string? error, CancellationToken ct, int? index = null, int total = 0,
         IReadOnlyDictionary<string, JsonElement>? outputs = null, Guid? decision = null, Watch? watch = null)
     {
+        if (HonoursCancellation) ct.ThrowIfCancellationRequested();
+        RecordToken(runId);
         lock (NodeStatuses)
         {
             NodeStatuses.Add((nodeName, status));
@@ -215,26 +272,6 @@ internal sealed class FakeGateway : IMyceliumGateway
         lock (Cadences) return Task.FromResult<IReadOnlyList<Cadence>>(Cadences.ToList());
     }
 
-    public RunsToJudge RunsJudged { get; set; } = new([], new KeepPeriods(null, null), new Dictionary<Guid, KeepPeriods>(), RunRetention.RunsPerLookOf(null));
-    public List<Guid> Cleared { get; } = new();
-    public HashSet<Guid> RefusesToClear { get; } = new();
-
-    public int JudgingReadsThatFail { get; set; }
-
-    public Task<RunsToJudge> RunsToJudgeAsync(CancellationToken ct)
-    {
-        if (JudgingReadsThatFail <= 0) return Task.FromResult(RunsJudged);
-        JudgingReadsThatFail--;
-        return Task.FromException<RunsToJudge>(new HttpRequestException("the snapshot read failed"));
-    }
-
-    public Task<int> ClearRunAsync(Guid runId, CancellationToken ct)
-    {
-        if (RefusesToClear.Contains(runId)) return Task.FromException<int>(new HttpRequestException("refused"));
-        lock (Cleared) Cleared.Add(runId);
-        return Task.FromResult(3);
-    }
-
     public Task SetLastDueAsync(Guid cadenceId, DateTimeOffset due, CancellationToken ct)
     {
         if (LastDueFailure is { } failure) return Task.FromException(failure);
@@ -247,22 +284,29 @@ internal sealed class FakeGateway : IMyceliumGateway
         return Task.CompletedTask;
     }
 
-    public Task<IReadOnlyList<UnfinishedNodeRun>> UnfinishedNodeRunsAsync(CancellationToken ct)
-    {
-        lock (_model)
-            return Task.FromResult<IReadOnlyList<UnfinishedNodeRun>>(Records.Where(record => Unfinished(record.Value)).Select(record => record.Key)
-                .Concat(_itemRecords.Where(items => items.Value.Values.Any(Unfinished)).Select(items => items.Key))
-                .Select(key => new UnfinishedNodeRun(key.RunId, key.NodeId)).ToList());
-    }
+    private List<UnfinishedNodeRun> UnfinishedNodeRuns() =>
+        Records.Where(record => Unfinished(record.Value)).Select(record => record.Key)
+            .Concat(_itemRecords.Where(items => items.Value.Values.Any(Unfinished)).Select(items => items.Key))
+            .Select(key => new UnfinishedNodeRun(key.RunId, key.NodeId)).ToList();
 
     private static bool Unfinished(NodeRecord record) => record.Status is RunStatus.Trying or RunStatus.Running;
 
-    public Task<RunRecord?> ReadRunRecordAsync(Guid runId, CancellationToken ct)
+    public Task RecordReadHeldUntil { get; set; } = Task.CompletedTask;
+
+    private int _recordReadsHeld;
+    public int RecordReadsHeld => Volatile.Read(ref _recordReadsHeld);
+
+    public async Task<RunRecord?> ReadRunRecordAsync(Guid runId, CancellationToken ct)
     {
-        if (RecordReadFailure is { } failure) return Task.FromException<RunRecord?>(failure);
+        if (!RecordReadHeldUntil.IsCompleted)
+        {
+            Interlocked.Increment(ref _recordReadsHeld);
+            await (HonoursCancellation ? RecordReadHeldUntil.WaitAsync(ct) : RecordReadHeldUntil);
+        }
+        if ((RecordReadFailure ?? RecordReadFailureOf(runId)) is { } failure) throw failure;
         lock (_model)
         {
-            if (!Runs.TryGetValue(runId, out var run)) return Task.FromResult<RunRecord?>(null);
+            if (!Runs.TryGetValue(runId, out var run)) return null;
             var nodes = Records.Where(record => record.Key.RunId == runId).ToDictionary(record => record.Key.NodeId,
                 record => (_itemRecords.TryGetValue(record.Key, out var items) ? record.Value with { Items = items.Values.ToList() } : record.Value)
                     with { Watching = Watches.GetValueOrDefault(record.Key) });
@@ -270,8 +314,8 @@ internal sealed class FakeGateway : IMyceliumGateway
             lock (Rehearsals) rehearsal = Rehearsals.Contains(runId);
             Guid? repeatedBy;
             lock (RunsCreated) repeatedBy = RunsCreated.Where(created => created.Repeats == runId).Select(created => (Guid?)created.RunId).FirstOrDefault();
-            return Task.FromResult<RunRecord?>(new RunRecord(runId, run.PipelineId, run.Parameters, nodes, rehearsal, RunStatuses.GetValueOrDefault(runId, RunStatus.Running),
-                repeatedBy, CallRecordsOfRuns.TryGetValue(runId, out var callRecord) ? callRecord : null));
+            return new RunRecord(runId, run.PipelineId, run.Parameters, nodes, rehearsal, RunStatuses.GetValueOrDefault(runId, RunStatus.Running),
+                repeatedBy, CallRecordsOfRuns.TryGetValue(runId, out var callRecord) ? callRecord : null);
         }
     }
 
@@ -300,13 +344,14 @@ internal sealed class FakeGateway : IMyceliumGateway
     public Task ResumeFromWaitAsync(Guid runId, Guid nodeId, string nodeName, IReadOnlyDictionary<string, JsonElement> outputs, Guid? decision, Watch watch,
         CancellationToken ct)
     {
+        RecordToken(runId);
         lock (NodeStatuses)
         {
             NodeStatuses.Add((nodeName, RunStatus.Succeeded));
             NodeRunsPersisted.Add((nodeName, null, RunStatus.Succeeded, outputs));
             WatchWrites.Add((nodeName, RunStatus.Succeeded, watch));
         }
-        StatusUpdates.Add(RunStatus.Running);
+        lock (StatusUpdates) StatusUpdates.Add(RunStatus.Running);
         lock (_model)
         {
             ResumesWritten.Add((runId, nodeId));
@@ -353,14 +398,11 @@ internal sealed class FakeGateway : IMyceliumGateway
         }
     }
 
-    public Task<IReadOnlyList<HeldWait>> WaitingNodeRunsAsync(CancellationToken ct)
-    {
-        lock (_model)
-            return Task.FromResult<IReadOnlyList<HeldWait>>(Records.Where(record => record.Value.Status == RunStatus.Waiting)
-                .Select(record => new HeldWait(record.Key.RunId, record.Key.NodeId,
-                    Watches.GetValueOrDefault(record.Key) ?? new Watch(null, null), Answers.GetValueOrDefault(record.Key)))
-                .ToList());
-    }
+    private List<HeldWait> WaitingNodeRuns() =>
+        Records.Where(record => record.Value.Status == RunStatus.Waiting)
+            .Select(record => new HeldWait(record.Key.RunId, record.Key.NodeId,
+                Watches.GetValueOrDefault(record.Key) ?? new Watch(null, null), Answers.GetValueOrDefault(record.Key)))
+            .ToList();
 
     public List<(Guid NodeId, int? Index, IReadOnlyList<Guid> Things)> Produced { get; } = new();
 
@@ -372,17 +414,25 @@ internal sealed class FakeGateway : IMyceliumGateway
 
     public string? RunError { get; private set; }
 
-    public Task SetRunStatusAsync(Guid runId, string status, CancellationToken ct, string? error = null, bool heldUntilReported = false)
+    public Task RunEndHeldUntil { get; set; } = Task.CompletedTask;
+
+    public async Task SetRunStatusAsync(Guid runId, string status, CancellationToken ct, string? error = null, bool heldUntilReported = false)
     {
-        StatusUpdates.Add(status);
+        if (HonoursCancellation) ct.ThrowIfCancellationRequested();
+        if (RunStatus.IsFinished(status) && !RunEndHeldUntil.IsCompleted)
+            await (HonoursCancellation ? RunEndHeldUntil.WaitAsync(ct) : RunEndHeldUntil);
+        RecordToken(runId);
+        lock (StatusUpdates) StatusUpdates.Add(status);
         if (error != null) RunError = error;
         lock (_model)
         {
             RunStatuses[runId] = status;
             if (RunStatus.IsFinished(status) && heldUntilReported) HeldUntilReported.Add(runId);
         }
-        return Task.CompletedTask;
+        if (RunStatus.IsFinished(status)) OnRunFinished();
     }
+
+    public Action OnRunFinished { get; set; } = () => { };
 
     public Dictionary<Guid, string> RunStatuses { get; } = new();
 
@@ -412,8 +462,6 @@ internal sealed class FakeGateway : IMyceliumGateway
 
     public List<OwedReport> Owed { get; } = new();
 
-    public Task<IReadOnlyList<OwedReport>> OwedReportsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<OwedReport>>(Owed.ToList());
-
     public string? RunStatusOf(Guid runId)
     {
         lock (_model) return RunStatuses.GetValueOrDefault(runId);
@@ -424,8 +472,25 @@ internal sealed class FakeGateway : IMyceliumGateway
     public string StopReason { get; set; } = "withdrawn by its owner";
     public List<(Guid RunId, Guid StopRequestId)> StoppedBy { get; } = new();
 
-    public Task<bool> IsStopAsync(Guid relationshipId, CancellationToken ct) =>
-        Task.FromResult(PredicatesByRelationship.TryGetValue(relationshipId, out var predicate) && predicate == StopsConnection);
+    private readonly HashSet<Guid> _stopsMarkedAnswered = new();
+
+    public Task<StopDelivery> ReadStopDeliveryAsync(Guid relationshipId, CancellationToken ct)
+    {
+        if (!PredicatesByRelationship.TryGetValue(relationshipId, out var predicate) || predicate != StopsConnection)
+            return Task.FromResult(StopDelivery.NotAStop);
+        return Task.FromResult(StopMarkedAnswered(relationshipId) ? StopDelivery.Answered : StopDelivery.NotYetAnswered);
+    }
+
+    public Task MarkStopAnsweredAsync(Guid relationshipId, CancellationToken ct)
+    {
+        lock (_stopsMarkedAnswered) _stopsMarkedAnswered.Add(relationshipId);
+        return Task.CompletedTask;
+    }
+
+    public bool StopMarkedAnswered(Guid relationshipId)
+    {
+        lock (_stopsMarkedAnswered) return _stopsMarkedAnswered.Contains(relationshipId);
+    }
 
     public Task<StopRequested> StopRequestedAsync(Guid stopRequestId, Guid targetId, CancellationToken ct)
     {
@@ -437,7 +502,8 @@ internal sealed class FakeGateway : IMyceliumGateway
                 return Task.FromResult(new StopRequested(stopRequestId, StopReason, targetId == requestedBy ? [] : [targetId]));
             List<Guid> about;
             lock (RunsCreated) about = RunsCreated.Where(run => run.Subject?.Id == targetId).Select(run => run.RunId).ToList();
-            var going = about.Where(run => run != requestedBy && RunStatuses.GetValueOrDefault(run) is RunStatus.Running or RunStatus.Waiting or RunStatus.Trying).ToList();
+            var going = about.Where(run => run != requestedBy
+                && RunStatuses.GetValueOrDefault(run) is RunStatus.Queued or RunStatus.Running or RunStatus.Waiting or RunStatus.Trying).ToList();
             return Task.FromResult(new StopRequested(stopRequestId, StopReason, going));
         }
     }
@@ -468,7 +534,8 @@ internal sealed class FakeGateway : IMyceliumGateway
     public Task<NodeCallResult> CallAsync(string subdomain, JsonElement envelope, CancellationToken ct)
     {
         lock (Called) { Called.Add(subdomain); Envelopes.Add((subdomain, envelope.Clone())); }
-        return OnCallAsync?.Invoke(subdomain, envelope) ?? Task.FromResult(OnCall(subdomain, envelope));
+        var answer = OnCallAsync?.Invoke(subdomain, envelope) ?? Task.FromResult(OnCall(subdomain, envelope));
+        return HonoursCancellation ? answer.WaitAsync(ct) : answer;
     }
 
     // OnCall answers before the sweep can start anything else; this answers when the test completes the task.

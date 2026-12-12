@@ -44,24 +44,21 @@ describe('stateApi.getThingsInState, narrowed', () => {
       notIn: ['decommissioned'],
       type: 'Water Reservoir',
       within: 'site-1',
-      withinPredicate: 'contains',
       includeArchetypes: true,
       limit: 300,
       properties: ['volume', 'capacity'],
     });
     expect(mockGet).toHaveBeenCalledWith(
       '/api/states/flagged/things?alsoIn=metered%2Cverified&notIn=decommissioned&type=Water+Reservoir' +
-        '&within=site-1&withinPredicate=contains&includeArchetypes=true&limit=300' +
+        '&within=site-1&includeArchetypes=true&limit=300' +
         '&properties=volume%2Ccapacity',
     );
   });
 
-  // The endpoint refuses a container without the predicate its containment is written with, so a
-  // half-given scope is not a question worth spending a request on.
-  it('sends a container only with the predicate it is reached by', async () => {
+  it('sends a container alone, because the model marks the predicates it is reached by', async () => {
     mockGet.mockResolvedValue({ StateName: 'flagged', Things: [] });
     await stateApi.getThingsInState('flagged', { within: 'site-1' });
-    expect(mockGet).toHaveBeenCalledWith('/api/states/flagged/things');
+    expect(mockGet).toHaveBeenCalledWith('/api/states/flagged/things?within=site-1');
   });
 
   it('carries the properties the caller asked for back to it', async () => {

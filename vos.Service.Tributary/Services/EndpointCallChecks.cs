@@ -52,8 +52,23 @@ public static class EndpointCallChecks
     public const string DiskCacheMechanism = "DiskCache";
     public const string ModelAssetMechanism = "ModelAsset";
 
+    private const string EnabledProperty = "enabled";
+
     private const string BinaryTransformClash =
         "A binary body cannot be combined with a response transform: there is no text to transform.";
+
+    public static Refusal? NotEnabled(string endpointName, IReadOnlyDictionary<string, JsonElement> effective)
+    {
+        if (!EffectivePropertyResolver.TryGetEffectiveProperty(effective, EnabledProperty, out var enabled, out var conflicts))
+            return conflicts is null ? null : AmbiguousProperty(EnabledProperty, conflicts);
+
+        return enabled.ValueKind switch
+        {
+            JsonValueKind.True or JsonValueKind.Null => null,
+            JsonValueKind.False => new Refusal(409, $"Endpoint '{endpointName}' is disabled."),
+            _ => Refusal.BadRequest($"Endpoint '{endpointName}' states {EnabledProperty} as neither true nor false."),
+        };
+    }
 
     // Refused before any outbound call, which is the whole reason a kind declares its requirements
     // instead of the code knowing them. The roles are asked in a fixed order so the first unmet one
@@ -246,19 +261,26 @@ public static class EndpointCallChecks
     }
 
     public static bool TryTimeout(
+        string endpointName,
         IReadOnlyDictionary<string, JsonElement> effective,
-        out TimeSpan? statedTimeout, [NotNullWhen(false)] out Refusal? refusal)
+        out TimeSpan timeout, [NotNullWhen(false)] out Refusal? refusal)
     {
-        statedTimeout = null;
+        timeout = default;
         refusal = null;
-        if (EffectivePropertyResolver.TryGetEffectiveProperty(effective, "timeout", out var element, out var conflicts))
-            statedTimeout = OutboundRequest.ResolveTimeout(element);
+        EffectivePropertyResolver.TryGetEffectiveProperty(effective, "timeout", out var element, out var conflicts);
         if (conflicts != null)
         {
             refusal = AmbiguousProperty("timeout", conflicts);
             return false;
         }
-        return true;
+        if (element.ValueKind == JsonValueKind.Number && OutboundRequest.SecondsIn(element) is { } seconds and > 0)
+        {
+            timeout = TimeSpan.FromSeconds(seconds);
+            return true;
+        }
+        refusal = Refusal.BadRequest(
+            $"Endpoint '{endpointName}' has no timeout. Give it, or its archetype, a timeout as a number of seconds above zero.");
+        return false;
     }
 
     public static bool TryUnavailability(

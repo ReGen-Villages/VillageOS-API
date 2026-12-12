@@ -1,9 +1,11 @@
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { render, screen, fireEvent, within, act } from '@testing-library/react';
 import type { Binding, DepthProfileWidget } from '@tendril-ui/tendril';
 import type { ResolveContext } from '@tendril-ui/tendril';
+import i18n from '../../../i18n';
 
 import { values } from '../../../testBindingValues';
+import { expectASmallPictureOf } from '../../../testSmallPicture';
 
 vi.mock('@tendril-ui/tendril', async (importOriginal) =>
   (await import('../../../testBindingValues')).withAnsweredBindings(importOriginal));
@@ -102,5 +104,42 @@ describe('the depth profile', () => {
     const { container } = draw({ ...texture, rows: { kind: 'const', value: 0 } });
 
     expect(container.querySelectorAll('[data-layer]')).toHaveLength(0);
+  });
+});
+
+describe('the depth profile naming a wordingKey (Test Case 9637)', () => {
+  const depths: Binding = { kind: 'thingList', archetype: 'SoilDepth', scope: { viaPredicate: 'has' } };
+  values.set(JSON.stringify(depths), [
+    { depth: 'From0To5Centimetres', depthWording: JSON.stringify({ en: '0–5 cm', de: '0 bis 5 cm' }), topCentimetres: 0, pH: 8.1 },
+    { depth: 'From5To15Centimetres', depthWording: JSON.stringify({ en: '5–15 cm' }), topCentimetres: 5, pH: 8.2 },
+    { depth: 'From15To30Centimetres', topCentimetres: 15, pH: 8.3 },
+  ]);
+  const worded: DepthProfileWidget = { ...acidity, rows: depths, labelKey: 'depth', wordingKey: 'depthWording' };
+  const layers = (container: HTMLElement) =>
+    [...container.querySelectorAll('[data-layer]')].map((row) => row.getAttribute('data-layer'));
+
+  afterEach(async () => {
+    await act(() => i18n.changeLanguage('en'));
+  });
+
+  it('labels each layer by its words in the page language, then the English words, then the label cell', async () => {
+    await act(() => i18n.changeLanguage('de'));
+    const { container } = draw(worded);
+
+    expect(layers(container)).toEqual(['0 bis 5 cm', '5–15 cm', 'From15To30Centimetres']);
+    expect(within(screen.getByRole('table')).getAllByRole('row')[1].textContent).toBe('0 bis 5 cm8,1');
+  });
+
+  it('labels each layer by its label cell where the widget names no wordingKey', async () => {
+    await act(() => i18n.changeLanguage('de'));
+    const { container } = draw({ ...worded, wordingKey: undefined });
+
+    expect(layers(container)).toEqual(['From0To5Centimetres', 'From5To15Centimetres', 'From15To30Centimetres']);
+  });
+});
+
+describe('DepthProfile as a small picture', () => {
+  it('draws its marks with no legend, labels, tooltip or table button', () => {
+    expectASmallPictureOf(<DepthProfile widget={texture} context={{} as ResolveContext} />);
   });
 });

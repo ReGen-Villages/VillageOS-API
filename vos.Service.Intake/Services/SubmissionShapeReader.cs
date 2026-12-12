@@ -20,7 +20,10 @@ public static class SubmissionShapeReader
         [LandIntakeRoles.StudiedSite, LandIntakeRoles.ProposedSite, LandIntakeRoles.ServiceOrder];
 
     // Read where bound and left out where not, so a model that reads no soil still takes submissions.
-    private static readonly Role[] OptionalArchetypeRoles = [LandIntakeRoles.SoilHorizon];
+    private static readonly Role[] OptionalArchetypeRoles =
+    [
+        LandIntakeRoles.SoilHorizon, LandIntakeRoles.LandCoverShare, LandIntakeRoles.SlopeClassShare, LandIntakeRoles.AspectShare,
+    ];
 
     public static SubscriptionSelector Selector() => new()
     {
@@ -42,6 +45,8 @@ public static class SubmissionShapeReader
             return new DeclaredTerm(bound.Name ?? "", bound.Id);
         }
 
+        DeclaredTerm? ArchetypeWhereBound(Role role) => snapshot.Bound(role).Count == 0 ? null : Archetype(role);
+
         PredicateIdentity Predicate(Role role)
         {
             var bound = DeclaredVocabularyReader.OneBound(snapshot, role, $"the predicate {role.Word} names");
@@ -54,7 +59,8 @@ public static class SubmissionShapeReader
                 Archetype(LandIntakeRoles.PersonalDetail), Archetype(LandIntakeRoles.ProgrammeAllocation),
                 Archetype(LandIntakeRoles.HazardAssessment), Archetype(LandIntakeRoles.SubmittedSource),
                 Archetype(LandIntakeRoles.Submission),
-                snapshot.Bound(LandIntakeRoles.SoilHorizon).Count == 0 ? null : Archetype(LandIntakeRoles.SoilHorizon)),
+                ArchetypeWhereBound(LandIntakeRoles.SoilHorizon), ArchetypeWhereBound(LandIntakeRoles.LandCoverShare),
+                ArchetypeWhereBound(LandIntakeRoles.SlopeClassShare), ArchetypeWhereBound(LandIntakeRoles.AspectShare)),
             Predicate(LandIntakeRoles.StudiedSite), Predicate(LandIntakeRoles.ProposedSite),
             Predicate(LandIntakeRoles.ServiceOrder));
     }

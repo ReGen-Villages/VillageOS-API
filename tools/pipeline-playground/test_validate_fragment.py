@@ -27,6 +27,34 @@ class PredicateNamesAreMatchedExactly(unittest.TestCase):
         self.assertIsNone(model.bound.get("subject"))
 
 
+def told_through_seed(notified_from):
+    things = [{"Id": thing_id, "Name": name} for thing_id, name in [
+        ("is", "is"), ("binds", "binds"), ("toldThrough", "toldThrough"), ("notifies", "notifies"),
+        (V.EXTERNAL_SYSTEM, "externalSystem"), (V.CONNECTION, "connection"), (V.TOLD_THROUGH, "toldThroughPredicate"),
+        (V.NOTIFIED_CONNECTION, "notifiedConnection"), ("ExternalSystem", "ExternalSystem"), ("Connection", "Connection"),
+        ("Telling", "Telling"), ("office", "Reporting office"), ("tellsReportingOffice", "tellsReportingOffice"),
+        ("office-connection", "tellsReportingOffice connection")]]
+    relationships = [{"Subject": subject, "Predicate": predicate, "Target": target} for subject, predicate, target in [
+        (V.EXTERNAL_SYSTEM, "binds", "ExternalSystem"), (V.CONNECTION, "binds", "Connection"),
+        (V.TOLD_THROUGH, "binds", "toldThrough"), (V.NOTIFIED_CONNECTION, "binds", "notifies"),
+        ("office", "is", "ExternalSystem"), ("office-connection", "is", "Connection"),
+        ("tellsReportingOffice", "is", "Telling"), ("office", "toldThrough", "tellsReportingOffice"),
+        (notified_from, "notifies", "office-connection")]]
+    return {"Things": things, "Relationships": relationships}
+
+
+class ATellNodeTellsASystemAlongAPredicateThatNamesItsConnection(unittest.TestCase):
+    def test_a_system_told_through_a_predicate_naming_a_connection_along_notifies_is_told_along_that_predicate(self):
+        model = V.Model(told_through_seed("tellsReportingOffice"))
+
+        self.assertIs(model.told_through("office"), model.things["tellsReportingOffice"])
+
+    def test_a_system_whose_told_through_predicate_names_a_connection_only_through_a_kind_it_is_cannot_be_told(self):
+        model = V.Model(told_through_seed("Telling"))
+
+        self.assertIsNone(model.told_through("office"))
+
+
 class ThePaletteListsServicesAStepCanWire(unittest.TestCase):
     def test_a_connection_whose_service_declares_no_port_is_left_out(self):
         kit = G.build()

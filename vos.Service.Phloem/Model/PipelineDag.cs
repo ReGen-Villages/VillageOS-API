@@ -21,8 +21,8 @@ public sealed record DagPort(Guid Id, string PortName, string Direction, string 
 // service itself.
 public enum DagNodeKind { Service, Input, Output, Tell, FollowOn, Stop, Wait, Relate }
 
-// The external system an end node stands for, and the connection that system is told through.
-public sealed record Telling(Guid SystemId, string SystemName, Guid ConnectionId);
+// The external system an end node stands for, and the predicate a message to it is related along.
+public sealed record Telling(Guid SystemId, string SystemName, Guid PredicateId);
 
 // The pipeline an end node stands for: a run reaching the end starts a run of it with what reached the end.
 public sealed record Starting(Guid PipelineId, string PipelineName);
@@ -35,14 +35,15 @@ public sealed record RetryPolicy(int Attempts, double PauseMinutes, double Pause
     public TimeSpan PauseBefore(int attemptNumber, double spreadDraw) =>
         TimeSpan.FromMinutes(PauseMinutes * Math.Pow(PauseGrowth, attemptNumber - 2) * (1 + PauseSpread * spreadDraw));
 
-    // The asked wait is real time, so it is turned into model time at the clock's rate; a clock standing still takes
-    // a pause in real time.
-    public TimeSpan PauseBefore(int attemptNumber, double spreadDraw, TimeSpan? asked, double clockRate)
+    // The asked wait is real seconds, so it is turned into model time at the clock's rate; a clock standing still takes
+    // a pause in real time. It is compared in seconds, so a wait too long for a time span ends trying as any wait past
+    // the time left does.
+    public TimeSpan? PauseBefore(int attemptNumber, double spreadDraw, double? askedSeconds, double clockRate, TimeSpan timeLeft)
     {
         var pause = PauseBefore(attemptNumber, spreadDraw);
-        if (asked is not { } wait) return pause;
-        var askedInModelTime = wait * (clockRate > 0 ? clockRate : 1);
-        return askedInModelTime > pause ? askedInModelTime : pause;
+        var askedInModelSeconds = askedSeconds * (clockRate > 0 ? clockRate : 1);
+        if (pause > timeLeft || askedInModelSeconds > timeLeft.TotalSeconds) return null;
+        return askedInModelSeconds is { } seconds && seconds > pause.TotalSeconds ? TimeSpan.FromSeconds(seconds) : pause;
     }
 
     public TimeSpan TryingTime => TimeSpan.FromMinutes(TryingMinutes);
@@ -146,6 +147,7 @@ public sealed class PipelineDag
     public Guid PipelineId { get; init; }
     public string Name { get; init; } = string.Empty;
     public bool Published { get; init; }
+    public int? RunsAtOnce { get; init; }
     public IReadOnlyList<DagNode> Nodes { get; init; } = Array.Empty<DagNode>();
     public IReadOnlyList<DagWire> Wires { get; init; } = Array.Empty<DagWire>();
     public Guid Success { get; init; }

@@ -202,7 +202,10 @@ public class SubmissionFragmentComposerTests
     {
         var submission = WillowBend.Submission();
 
-        var composed = Compose(submission with { Parcel = submission.Parcel! with { BoundarySource = "imported-from-file" } });
+        var composed = Compose(submission with
+        {
+            Parcel = submission.Parcel! with { BoundarySource = WillowBend.Word("imported-from-file") },
+        });
 
         Relates(composed, composed.ParcelId!.Value, WillowBend.ObtainedByPredicateId,
             WillowBend.TermId("imported-from-file")).Should().BeTrue();
@@ -234,31 +237,6 @@ public class SubmissionFragmentComposerTests
             .NotContain(WillowBend.ObtainedByPredicateId);
     }
 
-    // Two terms a submitted word cannot be told apart by is a model nothing can resolve against, and picking
-    // either would send two submissions naming one word to two different Things.
-    [Fact]
-    public void A_model_declaring_two_terms_that_differ_only_in_case_is_refused()
-    {
-        var vocabulary = WillowBend.KnownVocabulary with
-        {
-            AllocationCategories = new DeclaredTerms(
-                WillowBend.KnownVocabulary.AllocationCategories.Predicate,
-                [
-                    new DeclaredTerm("residential", WillowBend.TermId("residential")),
-                    new DeclaredTerm("Residential", WillowBend.TermId("Residential")),
-                ]),
-        };
-
-        var refusal = Assert.Throws<ModelNotSeededError>(() => Compose(
-            WillowBend.Submission() with
-            {
-                Allocations = [new SubmittedAllocation { Category = "residential", SharePercent =100 }],
-            },
-            vocabulary));
-
-        refusal.Message.Should().Contain("residential").And.Contain("Residential");
-    }
-
     [Fact]
     public void An_allocation_writes_the_properties_its_archetype_declares()
     {
@@ -276,7 +254,7 @@ public class SubmissionFragmentComposerTests
     {
         var composed = Compose(WillowBend.Submission() with
         {
-            Allocations = [new SubmittedAllocation { Category = "residential", SharePercent =22 }],
+            Allocations = [new SubmittedAllocation { Category = WillowBend.Word("residential"), SharePercent =22 }],
         });
 
         AllocationFor(composed, "residential").Properties.Keys.Should().Equal("sharePercent");
@@ -289,7 +267,7 @@ public class SubmissionFragmentComposerTests
     {
         var composed = Compose(WillowBend.Submission() with
         {
-            Allocations = [new SubmittedAllocation { Category = "residential", SharePercent =12 }],
+            Allocations = [new SubmittedAllocation { Category = WillowBend.Word("residential"), SharePercent =12 }],
         });
 
         Allocations(composed).Single().Properties["sharePercent"].Value.Should().Be(12.0);
@@ -311,7 +289,7 @@ public class SubmissionFragmentComposerTests
         var composed = Compose(
             WillowBend.Submission() with
             {
-                Allocations = [new SubmittedAllocation { Category = "silvopasture", SharePercent =100 }],
+                Allocations = [new SubmittedAllocation { Category = WillowBend.Word("silvopasture"), SharePercent =100 }],
             },
             vocabulary);
 
@@ -323,47 +301,60 @@ public class SubmissionFragmentComposerTests
     // A word no term matches is refused by naming what the model declares, so a planner is corrected by the
     // vocabulary the analysis will read rather than by a list this service was compiled with.
     [Fact]
-    public void A_category_the_model_does_not_declare_is_refused_by_naming_what_it_does()
+    public void A_category_the_model_does_not_declare_is_refused_naming_each_declared_term()
     {
         var refusal = Assert.Throws<SubmissionError>(() => Compose(WillowBend.Submission() with
         {
-            Allocations = [new SubmittedAllocation { Category = "Silvopasture", SharePercent =100 }],
+            Allocations = [new SubmittedAllocation { Category = WillowBend.Word("silvopasture"), SharePercent =100 }],
         }));
 
-        refusal.Message.Should().Contain("Silvopasture").And.Contain("food-and-agriculture");
+        refusal.Message.Should().Contain("allocation.category").And.Contain(WillowBend.Word("silvopasture"));
+        foreach (var declared in WillowBend.AllocationCategoryNames)
+            refusal.Message.Should().Contain(WillowBend.Word(declared)).And.Contain(declared);
     }
 
-    // A term is named as the model spells it, and case and surrounding space are not part of what a planner
-    // meant by it.
-    [Fact]
-    public void A_category_typed_with_stray_case_and_space_resolves_to_the_term_the_model_declares()
+    [Theory]
+    [InlineData("allocation.category")]
+    [InlineData("hazard.hazardType")]
+    [InlineData("hazard.reportedLevel")]
+    [InlineData("parcel.boundarySource")]
+    public void A_word_sent_by_its_name_is_refused(string field)
     {
-        var composed = Compose(WillowBend.Submission() with
+        var submission = WillowBend.Submission();
+        var byName = field switch
         {
-            Allocations = [new SubmittedAllocation { Category = "  Food-And-Agriculture ", SharePercent =100 }],
-        });
+            "allocation.category" => submission with
+            {
+                Allocations = [new SubmittedAllocation { Category = "residential", SharePercent = 100 }],
+            },
+            "hazard.hazardType" => submission with { Hazards = [new SubmittedHazard { HazardType = "river-flood" }] },
+            "hazard.reportedLevel" => submission with
+            {
+                Hazards = [new SubmittedHazard { HazardType = WillowBend.Word("river-flood"), ReportedLevel = "high" }],
+            },
+            _ => submission with { Parcel = submission.Parcel! with { BoundarySource = "drawn-by-hand" } },
+        };
 
-        var allocation = Allocations(composed).Single();
-        Relates(composed, allocation.Id, WillowBend.CategorizedAsPredicateId,
-            WillowBend.TermId("food-and-agriculture")).Should().BeTrue();
-        allocation.Name.Should().Be("Willow Bend food-and-agriculture");
+        var refusal = Assert.Throws<SubmissionError>(() => Compose(byName));
+
+        refusal.AsRefusal().Code.Should().Be(RefusalCode.TermUnknown);
+        refusal.Message.Should().Contain(field);
     }
 
-    // Two shares of one category disagree about it and nothing here can say which was meant. They are one
-    // category because they resolve to one term, not because they were spelled alike.
     [Fact]
-    public void Two_allocations_naming_one_category_are_refused()
+    public void Two_allocations_naming_one_category_are_refused_naming_the_category()
     {
         var refusal = Assert.Throws<SubmissionError>(() => Compose(WillowBend.Submission() with
         {
             Allocations =
             [
-                new SubmittedAllocation { Category = "Residential", SharePercent =22 },
-                new SubmittedAllocation { Category = " residential ", SharePercent =30 },
+                new SubmittedAllocation { Category = WillowBend.Word("residential"), SharePercent =22 },
+                new SubmittedAllocation { Category = WillowBend.Word("residential"), SharePercent =30 },
             ],
         }));
 
-        refusal.Message.Should().Contain("Residential").And.Contain("residential");
+        refusal.AsRefusal().Code.Should().Be(RefusalCode.SharesDisagree);
+        refusal.Message.Should().Contain("'residential'");
     }
 
     // Identity comes from the category, not from a position in the list, so a wizard that reorders them
@@ -398,9 +389,8 @@ public class SubmissionFragmentComposerTests
         composed.Fragment.Things.Where(thing =>
             IsEdgeTo(composed, thing.Id, WillowBend.HazardAssessmentArchetypeId));
 
-    private static FragmentThing HazardOf(ComposedSubmission composed, string hazardType) =>
-        Hazards(composed).Single(thing =>
-            Relates(composed, thing.Id, WillowBend.AssessesPredicateId, WillowBend.TermId(hazardType)));
+    private static FragmentThing HazardOf(ComposedSubmission composed, Guid hazardType) =>
+        Hazards(composed).Single(thing => Relates(composed, thing.Id, WillowBend.AssessesPredicateId, hazardType));
 
     // The discovery run grades one hazard per assessment the site has, so a site with none is graded on
     // nothing — which is what every submitted site was, because no form asks about hazards and a
@@ -413,7 +403,7 @@ public class SubmissionFragmentComposerTests
 
         Hazards(composed).Should().HaveCount(WillowBend.HazardTypeNames.Length);
         foreach (var hazardType in WillowBend.HazardTypeNames)
-            HazardOf(composed, hazardType).Should().NotBeNull();
+            HazardOf(composed, WillowBend.TermId(hazardType)).Should().NotBeNull();
     }
 
     // A hazard the submitter raised and one nobody mentioned are the same assessment of the same land, so
@@ -434,10 +424,10 @@ public class SubmissionFragmentComposerTests
     {
         var composed = Compose(WillowBend.Submission() with
         {
-            Hazards = [new SubmittedHazard { HazardType = "river-flood", ReportedLevel = "high" }],
+            Hazards = [new SubmittedHazard { HazardType = WillowBend.Word("river-flood"), ReportedLevel = WillowBend.Word("high") }],
         });
 
-        var flood = HazardOf(composed, "river-flood");
+        var flood = HazardOf(composed, WillowBend.TermId("river-flood"));
         flood.Properties["reportedLevel"].Value.Should().Be("high");
         flood.Properties.Should().NotContainKey("hazardLevel",
             "what the portal grades is an observation this producer may not write");
@@ -452,10 +442,10 @@ public class SubmissionFragmentComposerTests
     {
         var composed = Compose(WillowBend.Submission() with
         {
-            Hazards = [new SubmittedHazard { HazardType = "river-flood" }],
+            Hazards = [new SubmittedHazard { HazardType = WillowBend.Word("river-flood") }],
         });
 
-        HazardOf(composed, "river-flood").Properties.Should().NotContainKey("reportedLevel");
+        HazardOf(composed, WillowBend.TermId("river-flood")).Properties.Should().NotContainKey("reportedLevel");
         composed.Fragment.Relationships.Should()
             .NotContain(edge => edge.Predicate == WillowBend.ReportedAsPredicateId);
     }
@@ -467,7 +457,7 @@ public class SubmissionFragmentComposerTests
     {
         var refusal = Assert.Throws<SubmissionError>(() => Compose(WillowBend.Submission() with
         {
-            Hazards = [new SubmittedHazard { HazardType = "river-flood", ReportedLevel = "catastrophic" }],
+            Hazards = [new SubmittedHazard { HazardType = WillowBend.Word("river-flood"), ReportedLevel = WillowBend.Word("catastrophic") }],
         }));
 
         refusal.Message.Should().Contain("hazard.reportedLevel");
@@ -481,7 +471,7 @@ public class SubmissionFragmentComposerTests
     {
         var composed = Compose(WillowBend.Submission());
 
-        var flood = HazardOf(composed, "river-flood");
+        var flood = HazardOf(composed, WillowBend.TermId("river-flood"));
 
         flood.Properties.Should().NotContainKey("hazardType",
             "a word beside the edge can be read but not walked from, and the two can come to disagree");
@@ -505,10 +495,10 @@ public class SubmissionFragmentComposerTests
     {
         var refusal = Assert.Throws<SubmissionError>(() => Compose(WillowBend.Submission() with
         {
-            Hazards = [new SubmittedHazard { HazardType = "volcano" }],
+            Hazards = [new SubmittedHazard { HazardType = WillowBend.Word("volcano") }],
         }));
 
-        refusal.Message.Should().Contain("hazard.hazardType").And.Contain("volcano");
+        refusal.Message.Should().Contain("hazard.hazardType").And.Contain(WillowBend.Word("volcano"));
         foreach (var declared in WillowBend.HazardTypeNames)
             refusal.Message.Should().Contain(declared);
     }
@@ -557,11 +547,110 @@ public class SubmissionFragmentComposerTests
     }
 
     [Fact]
+    public void Every_land_cover_class_the_model_declares_is_a_share_the_site_has()
+    {
+        var vocabulary = WillowBend.KnownVocabulary with
+        {
+            LandCoverClasses = new DeclaredTerms(
+                new DeclaredTerm("assesses", WillowBend.AssessesPredicateId),
+                [.. WillowBend.LandCoverClassNames.Select(name => new DeclaredTerm(name, WillowBend.TermId(name)))]),
+        };
+        var archetypes = WillowBend.KnownArchetypes with
+        {
+            LandCoverShare = new DeclaredTerm("LandCoverShare", WillowBend.LandCoverShareArchetypeId),
+        };
+
+        var composed = SubmissionFragmentComposer.Compose(
+            WillowBend.Submission(), WillowBend.KnownPredicates, archetypes, vocabulary, WillowBend.ArrivedAt, elevation: null);
+        var site = Named(composed, "Willow Bend");
+        var shares = composed.Fragment.Things.Where(thing => IsEdgeTo(composed, thing.Id, WillowBend.LandCoverShareArchetypeId)).ToList();
+
+        shares.Should().HaveCount(WillowBend.LandCoverClassNames.Length);
+        foreach (var name in WillowBend.LandCoverClassNames)
+        {
+            var share = shares.Single(thing => Relates(composed, thing.Id, WillowBend.AssessesPredicateId, WillowBend.TermId(name)));
+            share.Name.Should().Be($"Willow Bend {name}");
+            Holds(composed, site.Id, share.Id).Should().BeTrue();
+        }
+    }
+
+    private static DeclaredTerms Assessed(string[] names) => new(
+        new DeclaredTerm("assesses", WillowBend.AssessesPredicateId),
+        [.. names.Select(name => new DeclaredTerm(name, WillowBend.TermId(name)))]);
+
+    private static DeclaredVocabulary TerrainVocabulary => WillowBend.KnownVocabulary with
+    {
+        SlopeClasses = Assessed(WillowBend.SlopeClassNames),
+        AspectDirections = Assessed(WillowBend.AspectNames),
+    };
+
+    private static ResolvedArchetypes TerrainArchetypes => WillowBend.KnownArchetypes with
+    {
+        SlopeClassShare = new DeclaredTerm("SlopeClassShare", WillowBend.SlopeClassShareArchetypeId),
+        AspectShare = new DeclaredTerm("AspectShare", WillowBend.AspectShareArchetypeId),
+    };
+
+    private static ComposedSubmission ComposeWith(ResolvedArchetypes archetypes, DeclaredVocabulary vocabulary) =>
+        SubmissionFragmentComposer.Compose(
+            WillowBend.Submission(), WillowBend.KnownPredicates, archetypes, vocabulary, WillowBend.ArrivedAt, elevation: null);
+
+    private static ComposedSubmission ComposeWithTerrain() => ComposeWith(TerrainArchetypes, TerrainVocabulary);
+
+    private static List<FragmentThing> SharesOf(ComposedSubmission composed, Guid archetype) =>
+        [.. composed.Fragment.Things.Where(thing => IsEdgeTo(composed, thing.Id, archetype))];
+
+    private static void AssertTheSiteHasASharePerTerm(ComposedSubmission composed, Guid archetype, string[] names)
+    {
+        var site = Named(composed, "Willow Bend");
+        var shares = SharesOf(composed, archetype);
+
+        shares.Should().HaveCount(names.Length);
+        foreach (var name in names)
+        {
+            var share = shares.Single(thing => Relates(composed, thing.Id, WillowBend.AssessesPredicateId, WillowBend.TermId(name)));
+            share.Name.Should().Be($"Willow Bend {name}");
+            Holds(composed, site.Id, share.Id).Should().BeTrue();
+        }
+    }
+
+    [Fact]
+    public void Every_slope_class_the_model_declares_is_a_share_the_site_has() =>
+        AssertTheSiteHasASharePerTerm(ComposeWithTerrain(), WillowBend.SlopeClassShareArchetypeId, WillowBend.SlopeClassNames);
+
+    [Fact]
+    public void Every_aspect_the_model_declares_is_a_share_the_site_has() =>
+        AssertTheSiteHasASharePerTerm(ComposeWithTerrain(), WillowBend.AspectShareArchetypeId, WillowBend.AspectNames);
+
+    [Fact]
+    public void A_slope_share_and_an_aspect_share_of_one_name_are_two_Things()
+    {
+        var composed = ComposeWithTerrain();
+        var slope = SharesOf(composed, WillowBend.SlopeClassShareArchetypeId).Single(thing => thing.Name == "Willow Bend Flat");
+        var aspect = SharesOf(composed, WillowBend.AspectShareArchetypeId).Single(thing => thing.Name == "Willow Bend Flat");
+
+        slope.Id.Should().NotBe(aspect.Id);
+    }
+
+    [Fact]
+    public void A_model_declaring_no_slope_class_or_aspect_composes_no_share_of_either()
+    {
+        var composed = ComposeWith(TerrainArchetypes, WillowBend.KnownVocabulary);
+
+        SharesOf(composed, WillowBend.SlopeClassShareArchetypeId).Should().BeEmpty();
+        SharesOf(composed, WillowBend.AspectShareArchetypeId).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_model_binding_no_share_archetype_composes_no_share_for_the_classes_it_declares() =>
+        ComposeWith(WillowBend.KnownArchetypes, TerrainVocabulary).Fragment.Things
+            .Should().NotContain(thing => thing.Name == "Willow Bend Flat");
+
+    [Fact]
     public void A_model_declaring_no_soil_vocabulary_composes_no_horizon()
     {
         var composed = Compose(WillowBend.Submission());
 
-        composed.Fragment.Things.Should().NotContain(thing => thing.Name.EndsWith("0-5cm"));
+        composed.Fragment.Things.Should().NotContain(thing => thing.Name.EndsWith("From0To5Centimetres"));
     }
 
     // A term added to the model reaches the next submission without this service being rebuilt, which is
@@ -578,11 +667,11 @@ public class SubmissionFragmentComposerTests
         };
 
         var composed = SubmissionFragmentComposer.Compose(
-            WillowBend.Submission() with { Hazards = [new SubmittedHazard { HazardType = "volcano" }] },
+            WillowBend.Submission() with { Hazards = [new SubmittedHazard { HazardType = WillowBend.Word("volcano") }] },
             WillowBend.KnownPredicates, WillowBend.KnownArchetypes, withVolcano, WillowBend.ArrivedAt,
             elevation: null);
 
-        Relates(composed, HazardOf(composed, "volcano").Id, WillowBend.AssessesPredicateId,
+        Relates(composed, HazardOf(composed, WillowBend.TermId("volcano")).Id, WillowBend.AssessesPredicateId,
             WillowBend.TermId("volcano")).Should().BeTrue();
     }
 
@@ -594,7 +683,7 @@ public class SubmissionFragmentComposerTests
     {
         var composed = Compose(WillowBend.Submission());
 
-        var flood = HazardOf(composed, "river-flood");
+        var flood = HazardOf(composed, WillowBend.TermId("river-flood"));
         var source = Named(composed, "National flood portal");
 
         Holds(composed, flood.Id, source.Id).Should().BeTrue();
@@ -611,8 +700,8 @@ public class SubmissionFragmentComposerTests
         var composed = Compose(WillowBend.Submission());
 
         composed.Fragment.Things.Where(thing => thing.Name == "National flood portal").Should().HaveCount(1);
-        var named = WillowBend.Submission().Hazards!.Select(hazard => hazard.HazardType!);
-        foreach (var hazardType in named)
+        var cited = WillowBend.Submission().Hazards!.Select(hazard => Guid.Parse(hazard.HazardType!));
+        foreach (var hazardType in cited)
             Holds(composed, HazardOf(composed, hazardType).Id, Named(composed, "National flood portal").Id)
                 .Should().BeTrue();
     }
@@ -647,12 +736,13 @@ public class SubmissionFragmentComposerTests
         {
             Hazards =
             [
-                new SubmittedHazard { HazardType = "river-flood" },
-                new SubmittedHazard { HazardType = " River-Flood " },
+                new SubmittedHazard { HazardType = WillowBend.Word("river-flood") },
+                new SubmittedHazard { HazardType = WillowBend.Word("river-flood") },
             ],
         }));
 
-        refusal.Message.Should().Contain("river-flood").And.Contain("River-Flood");
+        refusal.AsRefusal().Code.Should().Be(RefusalCode.HazardsDisagree);
+        refusal.Message.Should().Contain("'river-flood'");
     }
 
     // One source is one Thing, so a second description has nowhere to land. Keeping the first silently would
@@ -667,12 +757,12 @@ public class SubmissionFragmentComposerTests
             [
                 new SubmittedHazard
                 {
-                    HazardType = "river-flood",
+                    HazardType = WillowBend.Word("river-flood"),
                     Source = new SubmittedDataSource { Name = "Portal", CoverageDescription = "Rivers." },
                 },
                 new SubmittedHazard
                 {
-                    HazardType = "wildfire",
+                    HazardType = WillowBend.Word("wildfire"),
                     Source = new SubmittedDataSource { Name = "Portal", CoverageDescription = "Forests." },
                 },
             ],
@@ -696,10 +786,10 @@ public class SubmissionFragmentComposerTests
     {
         var composed = Compose(WillowBend.Submission() with
         {
-            Hazards = [new SubmittedHazard { HazardType = "landslide" }],
+            Hazards = [new SubmittedHazard { HazardType = WillowBend.Word("landslide") }],
         });
 
-        Relates(composed, HazardOf(composed, "landslide").Id, WillowBend.AssessesPredicateId,
+        Relates(composed, HazardOf(composed, WillowBend.TermId("landslide")).Id, WillowBend.AssessesPredicateId,
             WillowBend.TermId("landslide")).Should().BeTrue();
         composed.Fragment.Relationships.Should()
             .NotContain(edge => edge.Target == WillowBend.SubmittedSourceArchetypeId);
@@ -751,9 +841,9 @@ public class SubmissionFragmentComposerTests
     {
         var composed = Compose(WillowBend.Submission());
 
-        ServedBefore(composed, "domestic-demand").Should().BeEmpty();
-        ServedBefore(composed, "irrigation-demand").Should()
-            .Equal(Named(composed, "Willow Bend Site Study domestic-demand").Id);
+        ServedBefore(composed, "DomesticDemand").Should().BeEmpty();
+        ServedBefore(composed, "IrrigationDemand").Should()
+            .Equal(Named(composed, "Willow Bend Site Study DomesticDemand").Id);
     }
 
     private static IEnumerable<Guid> ServedBefore(ComposedSubmission composed, string demand) =>
@@ -772,8 +862,97 @@ public class SubmissionFragmentComposerTests
 
         composed.Fragment.Relationships.Should()
             .NotContain(edge => edge.Predicate == WillowBend.ServedAfterPredicateId);
-        composed.Fragment.Things.Should()
-            .NotContain(thing => thing.Name!.EndsWith("-demand", StringComparison.Ordinal));
+        var demandKinds = WillowBend.KnownVocabulary.WaterDemands.Select(demand => demand.Id).ToHashSet();
+        composed.Fragment.Relationships.Should()
+            .NotContain(edge => edge.Predicate == WillowBend.IsPredicateId && demandKinds.Contains(edge.Target));
+    }
+
+    public enum DeclaredKind { WaterDemand, AllocationCategory, HazardType, SoilDepth }
+
+    private static readonly Guid FirstKindId = WillowBend.TermId("FirstKind");
+    private static readonly Guid SecondKindId = WillowBend.TermId("SecondKind");
+
+    private static ComposedSubmission ComposeDeclaring(DeclaredKind declared, params DeclaredTerm[] kinds)
+    {
+        var submission = WillowBend.Submission() with { Allocations = [], Hazards = [] };
+        var vocabulary = WillowBend.KnownVocabulary;
+        var archetypes = WillowBend.KnownArchetypes;
+        switch (declared)
+        {
+            case DeclaredKind.WaterDemand:
+                vocabulary = vocabulary with
+                {
+                    WaterDemands = [.. kinds.Select((kind, order) => new DeclaredDemand(kind.Name, kind.Id, order))],
+                };
+                break;
+            case DeclaredKind.AllocationCategory:
+                vocabulary = vocabulary with
+                {
+                    AllocationCategories = new DeclaredTerms(vocabulary.AllocationCategories.Predicate, kinds),
+                };
+                submission = submission with
+                {
+                    Allocations = [.. kinds.Select(kind =>
+                        new SubmittedAllocation { Category = kind.Id.ToString(), SharePercent = 50 })],
+                };
+                break;
+            case DeclaredKind.HazardType:
+                vocabulary = vocabulary with { HazardTypes = new DeclaredTerms(vocabulary.HazardTypes.Predicate, kinds) };
+                break;
+            case DeclaredKind.SoilDepth:
+                vocabulary = vocabulary with
+                {
+                    SoilDepths = new DeclaredTerms(new DeclaredTerm("assesses", WillowBend.AssessesPredicateId), kinds),
+                };
+                archetypes = archetypes with
+                {
+                    SoilHorizon = new DeclaredTerm("SoilHorizon", WillowBend.SoilHorizonArchetypeId),
+                };
+                break;
+        }
+        return SubmissionFragmentComposer.Compose(
+            submission, WillowBend.KnownPredicates, archetypes, vocabulary, WillowBend.ArrivedAt, elevation: null);
+    }
+
+    private static Guid ComposedFor(ComposedSubmission composed, DeclaredKind declared, Guid kind)
+    {
+        var reachedBy = declared switch
+        {
+            DeclaredKind.WaterDemand => WillowBend.IsPredicateId,
+            DeclaredKind.AllocationCategory => WillowBend.CategorizedAsPredicateId,
+            _ => WillowBend.AssessesPredicateId,
+        };
+        return composed.Fragment.Relationships
+            .Single(edge => edge.Predicate == reachedBy && edge.Target == kind).Subject;
+    }
+
+    // Names are not unique on this platform and a model may rename a Thing in place, so a composed Thing's identifier
+    // comes from the identifier of the declared Thing it stands for.
+    [Theory]
+    [InlineData(DeclaredKind.WaterDemand)]
+    [InlineData(DeclaredKind.AllocationCategory)]
+    [InlineData(DeclaredKind.HazardType)]
+    [InlineData(DeclaredKind.SoilDepth)]
+    public void Two_declared_kinds_of_one_name_each_compose_a_Thing_of_their_own(DeclaredKind declared)
+    {
+        var composed = ComposeDeclaring(declared,
+            new DeclaredTerm("SharedName", FirstKindId), new DeclaredTerm("SharedName", SecondKindId));
+
+        ComposedFor(composed, declared, FirstKindId).Should().NotBe(ComposedFor(composed, declared, SecondKindId));
+    }
+
+    [Theory]
+    [InlineData(DeclaredKind.WaterDemand)]
+    [InlineData(DeclaredKind.AllocationCategory)]
+    [InlineData(DeclaredKind.HazardType)]
+    [InlineData(DeclaredKind.SoilDepth)]
+    public void A_kind_renamed_in_the_model_composes_onto_the_same_Thing(DeclaredKind declared)
+    {
+        var beforeTheRename = ComposeDeclaring(declared, new DeclaredTerm("FormerName", FirstKindId));
+        var afterTheRename = ComposeDeclaring(declared, new DeclaredTerm("NewName", FirstKindId));
+
+        ComposedFor(afterTheRename, declared, FirstKindId)
+            .Should().Be(ComposedFor(beforeTheRename, declared, FirstKindId));
     }
 
     [Fact]
@@ -1021,9 +1200,9 @@ public class SubmissionFragmentComposerTests
     {
         var submission = WillowBend.Submission();
 
-        var refusal = Refusal(submission with { Parcel = submission.Parcel! with { BoundarySource = "drawn" } });
+        var refusal = Refusal(submission with { Parcel = submission.Parcel! with { BoundarySource = WillowBend.Word("drawn") } });
 
-        refusal.Message.Should().Contain("drawn-by-hand",
+        refusal.Message.Should().Contain(WillowBend.Word("drawn-by-hand"),
             "the message has to name what would have been accepted, or a typo reads as provenance");
     }
 

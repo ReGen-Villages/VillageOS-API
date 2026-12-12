@@ -17,11 +17,8 @@ public class RangeCommandHandlerTests
         _myceliumMock = new Mock<MyceliumClient>("http://localhost:5000");
     }
 
-    private async Task ExecuteHandler(string arg)
-    {
-        var handler = new RangeCommandHandler(arg, _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
-    }
+    private Task<bool> ExecuteHandler(string arg) =>
+        CommandHandler.RunAsync(new RangeCommandHandler(arg, _writer, _myceliumMock.Object).ExecuteAsync, _writer);
 
     [Fact]
     public async Task Range_WithoutClient_ShowsHelp()
@@ -303,16 +300,16 @@ public class RangeCommandHandlerTests
     }
 
     [Fact]
-    public async Task Validate_InvalidCriteria_ShowsError()
+    public async Task Bug9067_Validate_InvalidCriteria_IsReportedFailedSayingWhy()
     {
         var mockResponse = JsonDocument.Parse("{\"isValid\":false,\"error\":\"Invalid syntax\"}");
         _myceliumMock.Setup(b => b.ValidateCriteriaAsync("invalid"))
             .ReturnsAsync(mockResponse.RootElement);
 
-        await ExecuteHandler("validate invalid");
+        var succeeded = await ExecuteHandler("validate invalid");
 
-        var output = _writer.ToString();
-        Assert.Contains("Invalid criteria", output);
+        Assert.False(succeeded);
+        Assert.Contains("Error: Invalid criteria: Invalid syntax", _writer.ToString());
     }
 
     [Fact]

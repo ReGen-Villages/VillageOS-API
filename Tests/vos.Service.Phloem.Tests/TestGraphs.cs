@@ -407,23 +407,28 @@ public static class TestGraphs
 
     public const string TellNode = "Tell the office";
     public const string FollowOnNode = "Follow on";
+    public const string NextNode = "Carry on";
+    public const string NextSubdomain = "nxt";
 
-    public sealed record TellingFixture(GraphFixture Fixture, Guid PipelineId, Guid SystemId, Guid ConnectionId);
+    public sealed record TellingFixture(GraphFixture Fixture, Guid PipelineId, Guid SystemId, Guid PredicateId);
 
-    // In → Echo → a tell node standing for an external system → Out. Unless told otherwise the system names the
-    // connection it is told through, along the predicate bound to that role.
+    // In → Echo → a tell node standing for an external system → Out. Unless told otherwise the system is told
+    // through a predicate that names its connection along the predicate bound to the notified-connection role.
     public static TellingFixture TellingPipeline(bool namesItsConnection = true)
     {
         var (fx, pipelineId) = BoundaryPipelineThrough((PipelineRoles.PipelineTell, TellNode));
         var isPredicate = fx.Get("is");
         var standsFor = fx.Playing("standsFor", PipelineRoles.StandsFor);
         var toldThrough = fx.Playing("toldThrough", PipelineRoles.ToldThrough);
+        var notifies = fx.Playing("notifies", PipelineRoles.NotifiedConnection);
         var systemKind = fx.Playing("Neighbour", PipelineRoles.ExternalSystem);
         var system = fx.Thing("Reporting office");
         fx.Rel(system, isPredicate, systemKind);
         fx.Rel(fx.Get(TellNode), standsFor, system);
         var tells = fx.Thing("tellsReportingOffice");
-        fx.Rel(tells, isPredicate, fx.Get("PlatformServiceConnection"));
+        var connection = fx.Thing("tellsReportingOffice connection");
+        fx.Rel(connection, isPredicate, fx.Get("PlatformServiceConnection"));
+        fx.Rel(tells, notifies, connection);
         if (namesItsConnection) fx.Rel(system, toldThrough, tells);
         return new TellingFixture(fx, pipelineId, system.Id, tells.Id);
     }
@@ -479,14 +484,26 @@ public static class TestGraphs
 
     public sealed record StartingFixture(GraphFixture Fixture, Guid PipelineId, Guid NextPipelineId);
 
-    // In → Echo → a follow-on node standing for another pipeline, or for its own → Out.
-    public static StartingFixture StartingPipeline(bool itself = false, string? transformIntoTheFollowOn = null)
+    // In → Echo → a follow-on node standing for another pipeline, or for its own → Out. The other pipeline's one node
+    // calls the service at NextSubdomain with the run parameter nextReads.
+    public static StartingFixture StartingPipeline(bool itself = false, string? transformIntoTheFollowOn = null,
+        bool nextPublished = true, string nextReads = "result")
     {
         var (fx, pipelineId) = BoundaryPipelineThrough((PipelineRoles.PipelineFollowOn, FollowOnNode));
         var standsFor = fx.Playing("standsFor", PipelineRoles.StandsFor);
         var next = fx.Thing("What follows");
         fx.Rel(next, fx.Get("is"), fx.Get("Pipeline"));
-        fx.Publish(next);
+        if (nextPublished) fx.Publish(next);
+        var nextService = fx.Thing("nextSvc");
+        fx.Rel(nextService, fx.Get("is"), fx.Get("EchoProto"));
+        var nextConnection = fx.Thing("nextConn", ("Subdomain", NextSubdomain));
+        fx.Rel(nextConnection, fx.Get("is"), fx.Get("PlatformServiceConnection"));
+        fx.Rel(nextConnection, fx.Get("has"), nextService);
+        var nextNode = fx.Thing(NextNode, (ModelNames.ParameterBindings, JsonSerializer.Serialize(new { message = nextReads })));
+        fx.Rel(nextNode, fx.Get("is"), fx.Get("PipelineNode"));
+        fx.Rel(nextNode, fx.Get("has"), nextConnection);
+        fx.Rel(next, fx.Get("has"), nextNode);
+        fx.EndEveryPath(next);
         fx.Rel(fx.Get(FollowOnNode), standsFor, itself ? fx.Get("BoundaryDemo") : next);
         if (transformIntoTheFollowOn is not null)
         {
@@ -723,7 +740,7 @@ public static class TestGraphs
     }
 
     // The Water-reserve site-analysis pipeline: a single WaterReserve node whose three inputs
-    // (population, perCapitaConsumptionM3, storageCapacityM3) are param-bound, so a run supplies them.
+    // (population, domesticWaterLitresPerResidentPerDay, storageCapacityM3) are param-bound, so a run supplies them.
     public static (GraphFixture Fixture, Guid PipelineId) SiteAnalysisWaterPipeline()
     {
         var fx = new GraphFixture();
@@ -732,7 +749,7 @@ public static class TestGraphs
         var proto = fx.Thing("WaterReserveProto");
         fx.Rel(proto, vocabulary.Is, vocabulary.Service);
         NumberPort(fx, vocabulary, proto, "population", "in", required: true);
-        NumberPort(fx, vocabulary, proto, "perCapitaConsumptionM3", "in", required: true);
+        NumberPort(fx, vocabulary, proto, "domesticWaterLitresPerResidentPerDay", "in", required: true);
         NumberPort(fx, vocabulary, proto, "storageCapacityM3", "in", required: true);
         NumberPort(fx, vocabulary, proto, "daysOfSupply", "out");
 
@@ -743,7 +760,7 @@ public static class TestGraphs
         fx.Rel(conn, vocabulary.Has, svc);
 
         var node = fx.Thing("WaterReserve",
-            ("parameterBindings","{\"population\":\"population\",\"perCapitaConsumptionM3\":\"perCapitaConsumptionM3\",\"storageCapacityM3\":\"storageCapacityM3\"}"));
+            ("parameterBindings","{\"population\":\"population\",\"domesticWaterLitresPerResidentPerDay\":\"domesticWaterLitresPerResidentPerDay\",\"storageCapacityM3\":\"storageCapacityM3\"}"));
         fx.Rel(node, vocabulary.Is, vocabulary.PipelineNode);
         fx.Rel(node, vocabulary.Has, conn);
 
@@ -756,7 +773,7 @@ public static class TestGraphs
         return (fx, pipe.Id);
     }
 
-    // The Energy site-analysis pipeline: an EnergyBalance node whose five inputs are param-bound,
+    // The Energy site-analysis pipeline: an EnergyBalance node whose inputs are all param-bound,
     // so a run supplies them. Same shape as SiteAnalysisWaterPipeline — every analysis domain composes
     // the same way.
     public static (GraphFixture Fixture, Guid PipelineId) SiteAnalysisEnergyPipeline()
@@ -770,6 +787,7 @@ public static class TestGraphs
         NumberPort(fx, vocabulary, proto, "solarResourceKwhPerM2PerYear", "in", required: true);
         NumberPort(fx, vocabulary, proto, "moduleEfficiency", "in", required: true);
         NumberPort(fx, vocabulary, proto, "performanceRatio", "in", required: true);
+        NumberPort(fx, vocabulary, proto, "solarSoilingLoss", "in", required: true);
         NumberPort(fx, vocabulary, proto, "otherGenerationMwhPerYear", "in", required: true);
         NumberPort(fx, vocabulary, proto, "annualConsumptionMwhPerYear", "in", required: true);
         NumberPort(fx, vocabulary, proto, "percentOfConsumption", "out");
@@ -781,7 +799,7 @@ public static class TestGraphs
         fx.Rel(conn, vocabulary.Has, svc);
 
         var node = fx.Thing("EnergyBalance",
-            ("parameterBindings","{\"solarPvAreaM2\":\"solarPvAreaM2\",\"solarResourceKwhPerM2PerYear\":\"solarResourceKwhPerM2PerYear\",\"moduleEfficiency\":\"moduleEfficiency\",\"performanceRatio\":\"performanceRatio\",\"otherGenerationMwhPerYear\":\"otherGenerationMwhPerYear\",\"annualConsumptionMwhPerYear\":\"annualConsumptionMwhPerYear\"}"));
+            ("parameterBindings","{\"solarPvAreaM2\":\"solarPvAreaM2\",\"solarResourceKwhPerM2PerYear\":\"solarResourceKwhPerM2PerYear\",\"moduleEfficiency\":\"moduleEfficiency\",\"performanceRatio\":\"performanceRatio\",\"solarSoilingLoss\":\"solarSoilingLoss\",\"otherGenerationMwhPerYear\":\"otherGenerationMwhPerYear\",\"annualConsumptionMwhPerYear\":\"annualConsumptionMwhPerYear\"}"));
         fx.Rel(node, vocabulary.Is, vocabulary.PipelineNode);
         fx.Rel(node, vocabulary.Has, conn);
 

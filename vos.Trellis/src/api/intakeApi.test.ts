@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import { intakeApi } from './intakeApi';
+import { LAND_INTAKE_ROLE } from './landIntakeRoles';
 import type { SubmissionDocument } from '../intake/submissionDraft';
 
 const fetchMock = vi.fn();
@@ -148,7 +149,7 @@ describe('what the form draws itself with', () => {
   it('asks the service, because a page holding no credential cannot read the model', async () => {
     fetchMock.mockResolvedValue({
       ok: true,
-      json: () => Promise.resolve({ allocationCategories: ['residential'], basemapSources: [] }),
+      json: () => Promise.resolve({ allocationCategories: [{ id: 'category-1', name: 'residential' }], basemapSources: [] }),
     });
 
     const options = await intakeApi.formOptions();
@@ -156,7 +157,26 @@ describe('what the form draws itself with', () => {
     const [url, requestOptions] = fetchMock.mock.calls[0];
     expect(url).toBe('http://localhost:6200/submissions/form');
     expect(requestOptions).toEqual({ method: 'GET', headers: {} });
-    expect(options.allocationCategories).toEqual(['residential']);
+    expect(options.allocationCategories).toEqual([{ id: 'category-1', name: 'residential' }]);
+  });
+
+  it('knows each boundary source by the role that binds it, and none whose role binds two', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: () =>
+        Promise.resolve({
+          boundarySources: [
+            { role: LAND_INTAKE_ROLE.BoundaryDrawnByHand, id: 'source-drawn', name: 'traced' },
+            { role: LAND_INTAKE_ROLE.BoundaryFetchedFromRegister, id: 'source-register', name: 'fetched' },
+            { role: LAND_INTAKE_ROLE.BoundaryImportedFromFile, id: 'source-imported-1', name: 'imported' },
+            { role: LAND_INTAKE_ROLE.BoundaryImportedFromFile, id: 'source-imported-2', name: 'uploaded' },
+          ],
+        }),
+    });
+
+    const options = await intakeApi.formOptions();
+
+    expect(options.boundarySources).toEqual({ drawn: 'source-drawn', register: 'source-register' });
   });
 
   it('judges the sources it is told about by the rule the signed-in page judges them by', async () => {
@@ -184,7 +204,7 @@ describe('what the form draws itself with', () => {
         Promise.resolve({
           allocationCategories: [],
           basemapSources: [
-            { id: 'src-1', name: 'Satellite', attribution: 'Example imagery', tileUrl: '/basemaps/satellite-tiles/{z}/{x}/{y}' },
+            { id: 'src-1', name: 'Satellite', attribution: 'Example imagery', tileUrl: '/basemaps/SatelliteTiles/{z}/{x}/{y}' },
             { id: 'src-2', name: 'Streets', attribution: 'Example', styleUrl: 'https://example.test/s.json' },
           ],
         }),
@@ -193,7 +213,7 @@ describe('what the form draws itself with', () => {
     const options = await intakeApi.formOptions();
 
     expect(options.basemapSources.map((source) => source.kind === 'raster' ? source.tileUrl : source.styleUrl)).toEqual([
-      'http://localhost:6200/basemaps/satellite-tiles/{z}/{x}/{y}',
+      'http://localhost:6200/basemaps/SatelliteTiles/{z}/{x}/{y}',
       'https://example.test/s.json',
     ]);
   });
@@ -226,19 +246,80 @@ describe('what the form draws itself with', () => {
         Promise.resolve({
           allocationCategories: [],
           layerKinds: [
-            { name: 'brook-or-wadi', colour: '#2F80ED', themes: ['Vegetation', 'Water'] },
+            { id: 'kind-1', name: 'brook-or-wadi', colour: '#2F80ED', themes: ['Vegetation', 'Water'] },
             { name: 'other-layer' },
           ],
         }),
     });
 
     expect((await intakeApi.formOptions()).layerKinds).toEqual([
-      { name: 'brook-or-wadi', colour: '#2F80ED', themes: ['Vegetation', 'Water'] },
-      { name: 'other-layer', colour: null, themes: [] },
+      { id: 'kind-1', name: 'brook-or-wadi', colour: '#2F80ED', themes: ['Vegetation', 'Water'] },
+      { id: '', name: 'other-layer', colour: null, themes: [] },
     ]);
 
     fetchMock.mockResolvedValue({ ok: true, json: () => Promise.resolve({ allocationCategories: [] }) });
     expect((await intakeApi.formOptions()).layerKinds).toEqual([]);
+  });
+
+  it('reads each lookup the model declares with the licences it needs', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: () =>
+        Promise.resolve({
+          lookups: [
+            {
+              role: 'place-search-role',
+              id: 'gazetteer',
+              name: 'Gazetteer',
+              licences: [
+                {
+                  id: 'open-licence',
+                  name: 'Open licence',
+                  wording: { en: 'Open licence', nl: 'Open licentie' },
+                  creditLine: '© Gazetteer contributors',
+                  termsAddress: 'https://licence.example/terms',
+                  commercialUseAllowed: true,
+                  creditRequired: true,
+                },
+                { id: 'bare-licence' },
+              ],
+            },
+            { role: 'border-elevation-role', id: 'elevation', name: 'Elevation' },
+          ],
+        }),
+    });
+
+    expect((await intakeApi.formOptions()).lookups).toEqual([
+      {
+        role: 'place-search-role',
+        id: 'gazetteer',
+        name: 'Gazetteer',
+        licences: [
+          {
+            id: 'open-licence',
+            name: 'Open licence',
+            wordingByLanguage: { en: 'Open licence', nl: 'Open licentie' },
+            creditLine: '© Gazetteer contributors',
+            termsAddress: 'https://licence.example/terms',
+            commercialUseAllowed: true,
+            creditRequired: true,
+          },
+          {
+            id: 'bare-licence',
+            name: '',
+            wordingByLanguage: {},
+            creditLine: null,
+            termsAddress: null,
+            commercialUseAllowed: null,
+            creditRequired: null,
+          },
+        ],
+      },
+      { role: 'border-elevation-role', id: 'elevation', name: 'Elevation', licences: [] },
+    ]);
+
+    fetchMock.mockResolvedValue({ ok: true, json: () => Promise.resolve({ allocationCategories: [] }) });
+    expect((await intakeApi.formOptions()).lookups).toEqual([]);
   });
 
   // A deployment with no seeded model answers with a problem document; read as an empty model, the form
@@ -259,7 +340,21 @@ describe('the lookups a deployment may not register', () => {
     fetchMock.mockResolvedValue({ ok: false, status: 404, headers: new Headers(), json: () => Promise.resolve({}) });
 
     await expect(intakeApi.parcelAt(39.5, -8.4)).resolves.toBeNull();
-    await expect(intakeApi.searchPlaces('Willow')).resolves.toEqual([]);
+    await expect(intakeApi.searchPlaces('Willow', 'ticket-1')).resolves.toEqual({
+      places: [],
+      attribution: null,
+      ticket: 'ticket-1',
+    });
+  });
+
+  it('reads the credit the place search answers, so the page can list the lookup it called', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      headers: new Headers(),
+      json: () => Promise.resolve({ places: [{ name: 'Willow', latitude: 1, longitude: 2 }], attribution: '© Gazetteer' }),
+    });
+
+    expect((await intakeApi.searchPlaces('Willow', 'ticket-1')).attribution).toBe('© Gazetteer');
   });
 
   it('raises any other refusal of a lookup rather than reading it as nothing there', async () => {
@@ -270,13 +365,13 @@ describe('the lookups a deployment may not register', () => {
     });
 
     await expect(intakeApi.parcelAt(39.5, -8.4)).rejects.toThrow('cannot answer');
-    await expect(intakeApi.searchPlaces('Willow')).rejects.toThrow('cannot answer');
+    await expect(intakeApi.searchPlaces('Willow', 'ticket-1')).rejects.toThrow('cannot answer');
   });
 
   it('posts a lookup as JSON and reads the form options with no body', async () => {
     fetchMock.mockResolvedValue({ ok: true, headers: new Headers(), json: () => Promise.resolve({ places: [] }) });
 
-    await intakeApi.searchPlaces('Willow');
+    await intakeApi.searchPlaces('Willow', 'ticket-1');
     const [, posted] = fetchMock.mock.calls[0];
     expect(posted).toMatchObject({ method: 'POST', body: JSON.stringify({ query: 'Willow' }) });
     expect(posted.headers['Content-Type']).toBe('application/json');
@@ -286,5 +381,189 @@ describe('the lookups a deployment may not register', () => {
     expect(read.method).toBe('GET');
     expect(read.body).toBeUndefined();
     expect(read.headers['Content-Type']).toBeUndefined();
+  });
+});
+
+describe('how the form measures a border', () => {
+  it.each(['meanSphereAreaMethod', 'wgs84EllipsoidAreaMethod'])('carries the area method the service names, %s', async (areaMethod) => {
+    fetchMock.mockResolvedValue({ ok: true, json: () => Promise.resolve({ areaMethod }) });
+
+    expect((await intakeApi.formOptions()).areaMethod).toBe(areaMethod);
+  });
+
+  // Measuring with a method the model did not name would show an area the submission then disagrees with.
+  it.each([undefined, 'geodesicAreaMethod'])('carries no area method where the service names none this page measures with (%s)', async (areaMethod) => {
+    fetchMock.mockResolvedValue({ ok: true, json: () => Promise.resolve({ areaMethod }) });
+
+    expect((await intakeApi.formOptions()).areaMethod).toBeNull();
+  });
+});
+
+const BORDER = [
+  { latitude: 25.15, longitude: 55.55 },
+  { latitude: 25.15, longitude: 55.56 },
+  { latitude: 25.16, longitude: 55.56 },
+];
+
+function answeringWithTicket(status: number, body: object, renewed: string | null = 'ticket-2') {
+  fetchMock.mockResolvedValue({
+    ok: status < 400,
+    status,
+    headers: new Headers(renewed === null ? {} : { 'X-Submission-Ticket': renewed }),
+    json: () => Promise.resolve(body),
+  });
+}
+
+describe('the place search after sign-in', () => {
+  it('carries the ticket, so it is counted against the signed-in budget, and renews it', async () => {
+    const place = { name: 'Al Awir 2, Dubai', latitude: 25.15, longitude: 55.55 };
+    answeringWithTicket(200, { places: [place] });
+
+    const answered = await intakeApi.searchPlaces('Al Awir', 'ticket-1');
+
+    const [, posted] = fetchMock.mock.calls[0];
+    expect(posted.headers['X-Submission-Ticket']).toBe('ticket-1');
+    expect(answered).toEqual({ places: [place], attribution: null, ticket: 'ticket-2' });
+  });
+});
+
+describe('the plots in view', () => {
+  const view ={ southLatitude: 25.1, westLongitude: 55.5, northLatitude: 25.2, eastLongitude: 55.6 };
+
+  it('asks for the plots inside the view at its zoom under the ticket, and renews the ticket', async () => {
+    const plot = { boundary: BORDER, identifier: 'plot 7', areaHectares: 1.2 };
+    answeringWithTicket(200, { plots: [plot], attributions: ['Land register'] });
+
+    const answered = await intakeApi.plotsInView(view, 15, 'ticket-1');
+
+    const [url, posted] = fetchMock.mock.calls[0];
+    expect(url).toBe('http://localhost:6200/submissions/plots-in-view');
+    expect(JSON.parse(posted.body)).toEqual({ ...view, zoom: 15 });
+    expect(posted.headers['X-Submission-Ticket']).toBe('ticket-1');
+    expect(answered).toEqual({ plots: [plot], attributions: ['Land register'], ticket: 'ticket-2' });
+  });
+
+  it('answers no plots where the model has no register for the view', async () => {
+    answeringWithTicket(404, { code: 'noPlots' }, null);
+
+    expect(await intakeApi.plotsInView(view, 15, 'ticket-1')).toEqual({ plots: null, attributions: [], ticket: 'ticket-1' });
+  });
+});
+
+describe('the elevation within a border', () => {
+  it('asks for the border under the ticket and reads the heights it answers', async () => {
+    answeringWithTicket(200, { elevationMetres: 31.6, elevationMinimumMetres: 18.2, elevationMaximumMetres: 44.9, attribution: 'Terrain' });
+
+    const answered = await intakeApi.borderElevation(BORDER, 'ticket-1');
+
+    const [url, posted] = fetchMock.mock.calls[0];
+    expect(url).toBe('http://localhost:6200/submissions/border-elevation');
+    expect(JSON.parse(posted.body)).toEqual({ boundary: BORDER });
+    expect(posted.headers['X-Submission-Ticket']).toBe('ticket-1');
+    expect(answered).toEqual({
+      elevation: { siteMetres: 31.6, lowestMetres: 18.2, highestMetres: 44.9, attribution: 'Terrain' },
+      ticket: 'ticket-2',
+    });
+  });
+
+  it('answers no elevation where no height is held for the border', async () => {
+    answeringWithTicket(404, { code: 'noElevation' }, null);
+
+    expect(await intakeApi.borderElevation(BORDER, 'ticket-1')).toEqual({ elevation: null, ticket: 'ticket-1' });
+  });
+});
+
+describe('reading a border file', () => {
+  it('sends the file with the address the ticket was issued for, as a form, and takes the largest area', async () => {
+    const largestArea = { shape: 1, boundary: BORDER, hectares: 62.5 };
+    answeringWithTicket(200, { shapes: [{ name: 'Barn' }, { name: 'Willow Bend' }], largestArea });
+    const file = new File(['<kml/>'], 'parcel.kml');
+
+    const answered = await intakeApi.readFile(file, 'ana.ferreira@example.pt', 'ticket-1');
+
+    const [url, posted] = fetchMock.mock.calls[0];
+    expect(url).toBe('http://localhost:6200/submissions/read-file');
+    expect(posted.method).toBe('POST');
+    expect(posted.headers['X-Submission-Ticket']).toBe('ticket-1');
+    expect(posted.headers['Content-Type']).toBeUndefined();
+    expect((posted.body as FormData).get('file')).toBe(file);
+    expect((posted.body as FormData).get('emailAddress')).toBe('ana.ferreira@example.pt');
+    expect(answered).toEqual({
+      largestArea: { name: 'Willow Bend', boundary: BORDER, hectares: 62.5 },
+      shapeNames: ['Barn', 'Willow Bend'],
+      ticket: 'ticket-2',
+    });
+  });
+
+  it('answers every shape’s name, and none for a shape the file names nothing', async () => {
+    answeringWithTicket(200, { shapes: [{ name: 'Upper catchment' }, { name: null }, { name: 'Tree belt' }], largestArea: null });
+
+    const answered = await intakeApi.readFile(new File(['{}'], 'layers.geojson'), 'ana.ferreira@example.pt', 'ticket-1');
+
+    expect(answered.shapeNames).toEqual(['Upper catchment', null, 'Tree belt']);
+  });
+
+  it('answers no largest area for a file holding no polygon', async () => {
+    answeringWithTicket(200, { shapes: [{ name: 'A track' }], largestArea: null });
+
+    expect((await intakeApi.readFile(new File([''], 'track.gpx'), 'ana.ferreira@example.pt', 'ticket-1')).largestArea).toBeNull();
+  });
+
+  it('raises what the service said when it refuses the file', async () => {
+    answeringWithTicket(400, { error: 'The file is not one this service reads.' }, null);
+
+    await expect(intakeApi.readFile(new File([''], 'notes.txt'), 'ana.ferreira@example.pt', 'ticket-1')).rejects.toThrow(
+      'not one this service reads',
+    );
+  });
+});
+
+describe('keeping the imported file with the submission', () => {
+  it('sends the file as a form to the submission documents under the ticket, and renews the ticket', async () => {
+    answeringWithTicket(201, { id: 'document-1', fileName: 'parcel.kml' });
+    const file = new File(['<kml/>'], 'parcel.kml');
+
+    const sent = await intakeApi.sendDocument('sub-1', file, 'ticket-1');
+
+    const [url, posted] = fetchMock.mock.calls[0];
+    expect(url).toBe('http://localhost:6200/submissions/sub-1/documents');
+    expect(posted.headers['X-Submission-Ticket']).toBe('ticket-1');
+    expect((posted.body as FormData).get('file')).toBe(file);
+    expect((posted.body as FormData).get('features')).toBeNull();
+    expect(sent).toEqual({ documentId: 'document-1', ticket: 'ticket-2' });
+  });
+});
+
+describe('sending a data layer', () => {
+  it('sends the kind chosen for each feature, by the kind’s identifier, beside the file', async () => {
+    answeringWithTicket(201, { id: 'document-1', fileName: 'layers.geojson' });
+    const file = new File(['{}'], 'layers.geojson');
+
+    await intakeApi.sendDocument('sub-1', file, 'ticket-1', { 'Upper catchment': 'kind-flood', 'Tree belt': 'kind-tree' });
+
+    const [, posted] = fetchMock.mock.calls[0];
+    expect(JSON.parse((posted.body as FormData).get('features') as string)).toEqual({
+      'Upper catchment': 'kind-flood',
+      'Tree belt': 'kind-tree',
+    });
+  });
+
+  it('removes a sent file, and the features it brought, under the ticket, and renews the ticket', async () => {
+    answeringWithTicket(204, {});
+
+    const ticket = await intakeApi.removeDocument('sub-1', 'document-1', 'ticket-1');
+
+    const [url, posted] = fetchMock.mock.calls[0];
+    expect(url).toBe('http://localhost:6200/submissions/sub-1/documents/document-1');
+    expect(posted.method).toBe('DELETE');
+    expect(posted.headers['X-Submission-Ticket']).toBe('ticket-1');
+    expect(posted.body).toBeUndefined();
+    expect(ticket).toBe('ticket-2');
+  });
+
+  it('raises what the service said when it refuses the removal', async () => {
+    answeringWithTicket(404, { error: 'This file is not one this submission shares.' }, null);
+
+    await expect(intakeApi.removeDocument('sub-1', 'document-9', 'ticket-1')).rejects.toThrow('not one this submission shares');
   });
 });

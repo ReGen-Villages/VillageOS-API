@@ -4,7 +4,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Serilog;
+using Serilog.Debugging;
 using Serilog.Events;
+using vos.Service.Shared.Configuration;
 
 namespace vos.Service.Shared.Hosting;
 
@@ -31,6 +33,7 @@ public static class ServiceHost
     {
         LogFilePrefix = writeToFile ? LogFilePrefixOf(logFileName) : null;
         LogDirectory = writeToFile && logDirectory is not null ? Path.GetFullPath(logDirectory) : null;
+        SelfLog.Enable(Console.Error);
         var configuration = LevelsAndEnrichment(serviceName)
             .WriteTo.Console(outputTemplate: LogLineTemplate);
 
@@ -39,11 +42,12 @@ public static class ServiceHost
         {
             var folder = logDirectory ?? Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "logs");
 
+            // Not shared: each service writes a file of its own name, and the lock a shared file takes across
+            // processes cannot be created when the broker passes no TMPDIR.
             configuration = configuration.WriteTo.File(
                 path: Path.Combine(folder, logFileName),
                 rollingInterval: RollingInterval.Day,
-                outputTemplate: LogLineTemplate,
-                shared: true);
+                outputTemplate: LogLineTemplate);
         }
 
         Log.Logger = configuration.CreateLogger();
@@ -68,9 +72,10 @@ public static class ServiceHost
     }
 
     public static IServiceCollection AddMyceliumRegistration(
-        this IServiceCollection services, string serviceName, int port) =>
+        this IServiceCollection services, string serviceName, ServiceLaunchSettings launchSettings) =>
         services.AddHostedService(provider => new MyceliumRegistration(
-            provider.GetRequiredService<EndpointServiceMyceliumClient>(), serviceName, port));
+            provider.GetRequiredService<EndpointServiceMyceliumClient>(), serviceName, launchSettings,
+            provider.GetService<TimeProvider>() ?? TimeProvider.System));
 
     // The clock this service stamps model values with, kept on the broker's. Registered as ModelClock
     // rather than as the injected TimeProvider, because a service also measures real durations of its

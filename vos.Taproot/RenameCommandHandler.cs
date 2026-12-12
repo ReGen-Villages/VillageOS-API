@@ -23,31 +23,23 @@ public class RenameCommandHandler
     {
         var trimmed = _arg.Trim();
         var space = trimmed.IndexOf(' ');
-        if (space < 0) { ShowUsage(); return; }
+        if (space < 0) throw new CommandRefusedException(Usage);
 
         var target = trimmed[..space];
         var newName = trimmed[(space + 1)..].Trim();
-        if (string.IsNullOrWhiteSpace(newName)) { ShowUsage(); return; }
+        if (string.IsNullOrWhiteSpace(newName)) throw new CommandRefusedException(Usage);
 
-        try
-        {
-            var thing = await _resolver.ResolveThingAsync(target);
-            if (!thing.IsSuccess) { _writer.WriteLine($"Error: {thing.ErrorMessage}"); return; }
+        var thing = await _resolver.ResolveThingAsync(target);
+        if (!thing.IsSuccess) throw new CommandRefusedException(thing.ErrorMessage);
 
-            if (await _mycelium.RenameThingAsync(thing.Id, newName))
-                _writer.WriteLine($"Renamed {target} to {newName}.");
-            else
-                _writer.WriteLine($"Error: '{target}' was not found.");
-        }
-        catch (Exception ex)
-        {
-            _writer.WriteLine($"Error: {OperatorMessage.For(ex)}");
-        }
+        if (!await _mycelium.RenameThingAsync(thing.Id, newName))
+            throw new CommandRefusedException($"'{target}' was not found.");
+
+        _writer.WriteLine($"Renamed {target} to {newName}.");
     }
 
-    private void ShowUsage()
-    {
-        _writer.WriteLine("Usage: rename <thing> <new-name>");
-        _writer.WriteLine("  Renames a Thing in place, keeping its Id and all edges. The new name may contain spaces.");
-    }
+    private const string Usage = """
+        Usage: rename <thing> <new-name>
+          Renames a Thing in place, keeping its Id and all edges. The new name may contain spaces.
+        """;
 }

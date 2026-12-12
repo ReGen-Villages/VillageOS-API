@@ -15,6 +15,8 @@ import {
   type RelationSpecification,
   type RelationStep,
   type ScopeReference,
+  type SectionCard,
+  type SourcesSpecification,
   type Widget,
 } from '../types/dashboard';
 import { BINDS_PREDICATE_NAME, DISPLAY_SETTINGS_ROLE_ID, PAGE_ROLE_ID, PREDICATE_ROLE_ID } from './platformRoles';
@@ -105,6 +107,8 @@ const UNBOUNDED_DEPTH = 2147483647;
  *  Shape only, whichever way an id was minted: the platform decides that, not this. */
 const IDENTIFIER = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+export const hasTheShapeOfAnIdentifier = (reference: string): boolean => IDENTIFIER.test(reference);
+
 /** A rule naming its predicate by word, which this page always does, so the words can be asked for alongside. */
 type NamedTraverseRule = TraverseRule & { predicate: string };
 
@@ -119,6 +123,8 @@ function widgetBindings(widget: Widget): (Binding | undefined)[] {
     case 'funnel': return widget.stages.flatMap((stage) => [stage.count, stage.drill]);
     case 'bullet': return widget.rows.map((row) => row.value);
     case 'table': return [widget.rows];
+    case 'listDetail':
+      return [widget.rows, ...widget.detail.flatMap((field) => ('figures' in field ? Object.values(field.figures) : []))];
     case 'gantt': return [widget.rows];
     case 'leaderboard': return [widget.entities];
     case 'verdict': return widget.rows.map((row) => row.verdicts);
@@ -140,7 +146,18 @@ function widgetBindings(widget: Widget): (Binding | undefined)[] {
     case 'depthProfile': return [widget.rows];
     case 'polarShares': return [widget.counts, widget.cells];
     case 'densityGrid': return [widget.cells, widget.coverage, ...(widget.outlines ?? []).map((outline) => outline.shape)];
-    case 'lineSeries': return widget.series.map((entry) => entry.value);
+    case 'gridMap': return [widget.grid, widget.outline, ...(widget.classes ?? []).flatMap((entry) => [entry.from, entry.to])];
+    case 'profileLine': return [widget.profile, widget.span?.from, widget.span?.to];
+    case 'raisedSurface': return [widget.surface];
+    case 'lineSeries': return [
+      ...widget.series.map((entry) => entry.value),
+      ...(widget.bands ?? []).flatMap((band) => [band.from, band.to]),
+    ];
+    case 'columns': return [widget.value];
+    case 'monthStrip': return [
+      widget.value, widget.low, widget.note?.value, widget.bearing?.rows, widget.monthWords?.rows,
+      ...(widget.classes ?? []).flatMap((entry) => [entry.from, entry.to]),
+    ];
     case 'heatmap': return [
       widget.value, widget.sun?.latitude, widget.sun?.longitude, widget.sun?.utcOffsetSeconds,
       ...(widget.classes ?? []).flatMap((entry) => [entry.from, entry.to]),
@@ -184,9 +201,44 @@ function withNested(binding: Binding): Binding[] {
   return [binding, ...inner.filter((nested): nested is Binding => !!nested).flatMap(withNested)];
 }
 
-/** The bindings a widget declares in its own slots, without what is nested inside them. */
+const REQUIRED_PARTS: Partial<Record<Widget['type'], readonly string[]>> = {
+  funnel: ['stages'],
+  bullet: ['rows'],
+  listDetail: ['label', 'detail'],
+  verdict: ['rows'],
+  working: ['rows'],
+  exceptionBar: ['buckets'],
+  lineSeries: ['series'],
+  monthStrip: ['value'],
+  stackedShares: ['classes'],
+  divergingBar: ['up', 'down'],
+  smallMultiples: ['bars', 'line'],
+  action: ['writes', 'writes.choices'],
+  form: ['fields'],
+};
+
+function isWritten(widget: Widget, part: string): boolean {
+  let held: unknown = widget;
+  for (const name of part.split('.')) held = (held as Record<string, unknown> | null | undefined)?.[name];
+  if (held === undefined || held === null) return false;
+  return !Array.isArray(held) || held.every((entry) => entry !== undefined && entry !== null);
+}
+
+export function missingPartsOf(widget: Widget): string[] {
+  const missing: string[] = [];
+  for (const part of REQUIRED_PARTS[widget.type] ?? []) {
+    const insideAMissingPart = missing.some((outer) => part.startsWith(`${outer}.`));
+    if (!insideAMissingPart && !isWritten(widget, part)) missing.push(part);
+  }
+  return missing;
+}
+
+/** The bindings a widget declares in its own slots, without what is nested inside them. A widget
+ *  written without a required part declares none, so one wrong widget stops no other widget's question. */
 export function slotsOf(widget: Widget): Binding[] {
-  return (widgetBindings(widget) ?? []).filter((binding): binding is Binding => !!binding);
+  if (missingPartsOf(widget).length > 0) return [];
+  const worded = (widget.figures ?? []).flatMap((figure) => [figure.value, figure.months?.atOrAbove, figure.months?.below]);
+  return [...(widgetBindings(widget) ?? []), ...worded].filter((binding): binding is Binding => !!binding);
 }
 
 /** Every binding one widget holds: the slots it declares, and everything nested inside them. A
@@ -195,8 +247,15 @@ export function bindingsOf(widget: Widget): Binding[] {
   return slotsOf(widget).flatMap(withNested);
 }
 
-function specificationBindings(specification: DashboardSpecification): Binding[] {
-  return specification.sections.flatMap((section) => section.widgets).flatMap(bindingsOf);
+function cardBindings(card: SectionCard | undefined): Binding[] {
+  if (!card) return [];
+  return [card.reading, ...(card.detail?.figures ?? []).map((figure) => figure?.value), card.tick]
+    .filter((binding): binding is Binding => !!binding)
+    .flatMap(withNested);
+}
+
+export function specificationBindings(specification: DashboardSpecification): Binding[] {
+  return specification.sections.flatMap((section) => [...section.widgets.flatMap(bindingsOf), ...cardBindings(section.card)]);
 }
 
 /** Each root-to-leaf path through a detail card's nested relations. A card walks them one after the
@@ -269,6 +328,17 @@ function walkRules(walks: RelationStep[][]): NamedTraverseRule[] {
   return rules;
 }
 
+/** A coverage relates to the subject it covers, so the first step is followed inbound. */
+function sourceRules(sources: SourcesSpecification | undefined): TraverseRule[] {
+  if (!sources) return [];
+  return [
+    { predicateRole: sources.coverage, direction: 'incoming', depth: 1 },
+    { predicateRole: sources.source, direction: 'outgoing', depth: 1 },
+    { predicateRole: sources.variable, direction: 'outgoing', depth: 1 },
+    { predicateRole: sources.licence, direction: 'outgoing', depth: 1 },
+  ];
+}
+
 /**
  * The binding kinds that read a type's members out of what the page holds.
  *
@@ -297,7 +367,7 @@ function drawnTypes(specification: DashboardSpecification, scopeId: string | nul
     if (!READS_ITS_TYPE_LOCALLY.has(binding.kind)) continue;
     const archetype = 'archetype' in binding ? binding.archetype : undefined;
     if (!archetype) continue;
-    const narrowed = 'scope' in binding && !!binding.scope;
+    const narrowed = ('scope' in binding && !!binding.scope) || (binding.kind === 'thingList' && !!binding.via?.length);
     if (!narrowed || scopeId === null) types.add(archetype);
   }
   return [...types];
@@ -312,8 +382,8 @@ function namedThings(specification: DashboardSpecification): { ids: string[]; na
     if (thing && thing !== SCOPE_REFERENCE) referenced.add(thing);
   }
   return {
-    ids: [...referenced].filter((reference) => IDENTIFIER.test(reference)),
-    names: [...referenced].filter((reference) => !IDENTIFIER.test(reference)),
+    ids: [...referenced].filter(hasTheShapeOfAnIdentifier),
+    names: [...referenced].filter((reference) => !hasTheShapeOfAnIdentifier(reference)),
   };
 }
 
@@ -330,22 +400,25 @@ export function subscriptionForSpecification(
 ): SubscriptionSelector {
   const named = namedThings(specification);
   const levers = offersLevers(specification);
+  const sources = specification.sources;
   // Followed last, and the roles to the Things they bind after that, so no walk the specification takes
   // is applied to what the roles reach.
-  const traverse = [
+  const traverse: TraverseRule[] = [
     ...scopeRules(specification),
     ...walkRules(specificationWalks(specification)),
+    ...sourceRules(sources),
     ...(levers ? [ruleFor(NAMES_PROPERTY_OF_PREDICATE, 'out', 1)] : []),
     ruleFor(BINDS_PREDICATE_NAME, 'out', 1),
   ];
   // A Thing is created before it is typed, so only a subscription that keeps following its types is
   // sent the Thing when its `is` relationship admits it — which is what lets a roster grow on a page left open.
-  const selector: SubscriptionSelector = {
+  return {
     ids: [...new Set([
       ...NAVIGATION_AND_SETTINGS.ids!,
       ...(scopeId ? [scopeId] : []),
       ...named.ids,
       ...(levers ? [PROPERTY_NAME_ROLE] : []),
+      ...(sources ? [sources.coverage, sources.source, sources.variable, sources.licence] : []),
       ...alsoRead,
     ])],
     boundTypes: [...NAVIGATION_AND_SETTINGS.boundTypes!, ...(levers ? [PROPERTY_NAME_ROLE] : [])],
@@ -353,20 +426,20 @@ export function subscriptionForSpecification(
     types: drawnTypes(specification, scopeId),
     names: [...new Set([
       ...NAVIGATION_AND_SETTINGS.names!,
-      ...traverse.map((rule) => rule.predicate),
+      ...traverse.flatMap((rule) => (rule.predicate ? [rule.predicate] : [])),
       ...named.names,
       ...predicatesAPressRelatesAlong(specification),
     ])],
     includeLaterMatches: true,
     includeObservations: true,
+    traverse,
   };
-  if (traverse.length) selector.traverse = traverse;
-  return selector;
 }
 
 function predicatesAPressRelatesAlong(specification: DashboardSpecification): string[] {
   return specification.sections
     .flatMap((section) => section.widgets)
+    .filter((widget) => missingPartsOf(widget).length === 0)
     .flatMap((widget) => (widget.type === 'action' && widget.writes.choicesFrom ? [widget.writes.choicesFrom.predicate] : []));
 }
 

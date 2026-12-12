@@ -84,4 +84,30 @@ public class PositionLookupReaderTests
         PositionLookupReader.PlaceSearches(model).Select(search => search.Name)
             .Should().Equal(FirstSearch, WillowBend.PlaceSearchName);
     }
+
+    [Fact]
+    public void A_border_elevation_lookup_whose_reshape_is_an_inherited_value_is_offered_with_its_fallback_after_it()
+    {
+        const string lookupKind = "PositionLookupEndpoint";
+        const string borderLookup = "border-heights";
+        const string centreLookup = "centre-height";
+        var model = DeclaredModel.Seeded()
+            .With(ThisModelsFallbackPredicate)
+            .Bound(PositionLookupReader.FallsBackToRole, ThisModelsFallbackPredicate)
+            .StatingAsInheritedFrom(lookupKind, borderLookup,
+                (PositionLookupReader.TransformProperty, "{\"elevationMetres\": centre}"),
+                (PositionLookupReader.AttributionProperty, "© the border heights"))
+            .StatingAsInheritedFrom(lookupKind, centreLookup,
+                (PositionLookupReader.TransformProperty, "{\"elevationMetres\": height}"),
+                (PositionLookupReader.AttributionProperty, "© the centre height"))
+            .Bound(PositionLookupReader.BorderElevationRole, borderLookup)
+            .Relate(borderLookup, ThisModelsFallbackPredicate, centreLookup)
+            .Build();
+
+        PositionLookupReader.BorderElevations(model)
+            .Select(lookup => (lookup.Name, lookup.Transform, lookup.Attribution))
+            .Should().Equal(
+                (borderLookup, "{\"elevationMetres\": centre}", "© the border heights"),
+                (centreLookup, "{\"elevationMetres\": height}", "© the centre height"));
+    }
 }

@@ -1,10 +1,11 @@
 from .classes import classify, histogram
+from .geojson import geometry_of
 from .profile import profile as sample_line
 from .limits import Limits
 from .metadata import describe
 from .point import RESAMPLINGS, sample_point
 from .refusal import Refusal
-from .remote import confirm_reachable, is_address
+from .remote import confirm_reachable, is_address, reads_within
 from .sources import Sources
 from .terrain import ENCODINGS, decoded_tile
 from .zonal import zonal_stats
@@ -38,7 +39,7 @@ def zone(inputs):
     if inputs.get("bbox") is not None:
         return bbox_zone(*inputs["bbox"])
     if inputs.get("geometry") is not None:
-        return inputs["geometry"]
+        return geometry_of(inputs["geometry"])
     raise Refusal("missing_input", "a zone is required: give a 'bbox' or a 'geometry'")
 
 
@@ -57,7 +58,7 @@ def classification(params, inputs, limits):
 
 def profile(params, inputs, limits):
     return sample_line(
-        required(inputs, "raster"), required(inputs, "line"), setting(params, "resampling", "nearest"),
+        required(inputs, "raster"), geometry_of(required(inputs, "line")), setting(params, "resampling", "nearest"),
         spacing=inputs.get("spacing"), samples=inputs.get("samples"), max_cells=limits.max_cells, max_samples=limits.max_samples)
 
 
@@ -71,19 +72,21 @@ def read_tile(tile):
     return tuple(coordinates)
 
 
-def run_operation(params: dict, inputs: dict, sources: Sources, limits: Limits) -> dict:
-    """One request, start to finish. It takes its sources and limits as arguments so it can run in a worker process."""
+def run_operation(params: dict, inputs: dict, sources: Sources, limits: Limits, seconds_left: float | None = None) -> dict:
+    """One request, start to finish, waiting for a raster host no longer than `seconds_left`. It takes its sources and
+    limits as arguments so it can run in a worker process."""
     operation = OPERATIONS.get(setting(params, "operation"))
     if operation is None:
         raise Refusal("unknown_operation", f"params.operation is one of {', '.join(OPERATIONS)}; got {params.get('operation')!r}")
-    if inputs.get("raster") is not None:
-        inputs = {**inputs, "raster": sources.permit(inputs["raster"])}
-        if is_address(inputs["raster"]):
-            confirm_reachable(inputs["raster"])
-    if inputs.get("tile") is None:
-        if setting(params, "encoding") is not None:
-            raise Refusal("encoding_without_tile", "params.encoding says how a terrain tile holds elevation, and no 'tile' input says which tile the raster is")
-        return operation(params, inputs, limits)
-    z, x, y = read_tile(inputs["tile"])
-    with decoded_tile(required(inputs, "raster"), z, x, y, setting(params, "encoding"), limits.max_cells) as decoded:
-        return operation(params, {**inputs, "raster": decoded}, limits)
+    with reads_within(seconds_left):
+        if inputs.get("raster") is not None:
+            inputs = {**inputs, "raster": sources.permit(inputs["raster"])}
+            if is_address(inputs["raster"]):
+                confirm_reachable(inputs["raster"])
+        if inputs.get("tile") is None:
+            if setting(params, "encoding") is not None:
+                raise Refusal("encoding_without_tile", "params.encoding says how a terrain tile holds elevation, and no 'tile' input says which tile the raster is")
+            return operation(params, inputs, limits)
+        z, x, y = read_tile(inputs["tile"])
+        with decoded_tile(required(inputs, "raster"), z, x, y, setting(params, "encoding"), limits.max_cells) as decoded:
+            return operation(params, {**inputs, "raster": decoded}, limits)

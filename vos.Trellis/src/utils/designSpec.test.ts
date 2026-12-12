@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { GRID_COLUMNS, type DashboardSpecification, type Widget } from '@tendril-ui/tendril';
+import { GRID_COLUMNS, unboundSlots, type DashboardSpecification, type Widget } from '@tendril-ui/tendril';
 import { WIDGET_KINDS } from './gridLayout';
-import { emptyWidget, isKeptPage, newPage, nextPlacement, openedForDesign, unboundSlots } from './designSpec';
+import { emptyWidget, isKeptPage, newPage, nextPlacement, openedForDesign } from './designSpec';
 
 const figure = (title: string): Widget => ({ type: 'kpi', title, value: { kind: 'const', value: 1 } });
 
@@ -64,15 +64,6 @@ describe('emptyWidget', () => {
   });
 });
 
-describe('unboundSlots', () => {
-  it('names the binding slots the contract requires and the widget has not been given', () => {
-    expect(unboundSlots(emptyWidget('kpi', 't'))).toEqual(['value']);
-    expect(unboundSlots(emptyWidget('table', 't'))).toEqual(['rows']);
-    expect(unboundSlots(emptyWidget('leaderboard', 't'))).toEqual(['entities']);
-    expect(unboundSlots(figure('bound'))).toEqual([]);
-  });
-});
-
 describe('nextPlacement', () => {
   it('lands under everything the section holds, against the left side, no wider than the grid', () => {
     const section = { layout: 'grid' as const, widgets: [{ ...figure('a'), placement: { column: 3, row: 2, width: 3, height: 4 } }] };
@@ -86,5 +77,21 @@ describe('isKeptPage', () => {
     expect(isKeptPage({ title: 's', sections: [] })).toBe(false);
     expect(isKeptPage({ title: 'c', sections: [], composed: { kind: 'Site', columns: [] } })).toBe(true);
     expect(isKeptPage({ title: 'd', sections: [], designed: true })).toBe(true);
+  });
+});
+
+describe('a columns chart dropped on a page', () => {
+  it('starts titled, of its kind, and waiting for its one binding', () => {
+    const widget = emptyWidget('columns', 'Untitled');
+
+    expect(widget).toMatchObject({ type: 'columns', title: 'Untitled' });
+    expect(unboundSlots(widget)).toEqual(['value']);
+  });
+
+  it('waits for nothing once its binding is given', () => {
+    expect(unboundSlots({
+      type: 'columns', title: 't',
+      value: { kind: 'history', property: 'rainfall', calendarYears: 1, steps: [{ fold: 'monthOfYear', function: 'Sum' }] },
+    })).toEqual([]);
   });
 });

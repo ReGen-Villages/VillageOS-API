@@ -21,6 +21,8 @@ public sealed record OwedReport(Guid RunId, Guid CallRecordId, string Status, st
 
 public sealed record StopRequested(Guid RequestId, string Reason, IReadOnlyList<Guid> Runs);
 
+public enum StopDelivery { NotAStop, NotYetAnswered, Answered }
+
 // The two relationships a waiting node run holds, to the Thing it waits for and to the range that Thing must enter.
 // The platform answers a node run holding both when the Thing enters the range. Either may be missing from the model.
 // Until is the model instant the wait fails at, for a box that waits at most a while.
@@ -38,3 +40,9 @@ public sealed record HeldNodeRun(Guid RunId, Guid NodeId);
 
 // A node run, or one of its items, paused between attempts or caught in the middle of a call.
 public sealed record UnfinishedNodeRun(Guid RunId, Guid NodeId);
+
+public sealed record QueuedRun(Guid RunId, Guid PipelineId, long QueueNumber, Guid? CallRecordId = null);
+
+// What the orchestrator holds when it starts, read once, so the start-up recovery works only on runs an earlier orchestrator left.
+public sealed record HeldRunsListing(
+    IReadOnlyList<OwedReport> Owed, IReadOnlyList<HeldWait> Waits, IReadOnlyList<UnfinishedNodeRun> Unfinished, IReadOnlyList<QueuedRun> Queued);

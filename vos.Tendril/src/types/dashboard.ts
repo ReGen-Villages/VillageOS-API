@@ -35,10 +35,13 @@ export type NumberFormat =
   | 'hours'     // "2.8 h"
   | 'compact'   // 12_400 → "12.4k"
   | 'bytes'     // 32_500_000_000 → "30.3 GiB"
-  | 'money';
+  | 'money'
+  | 'latitude'   // signed degrees → "25.13° N"
+  | 'longitude'  // signed degrees → "55.34° E"
+  | 'utcOffset'; // seconds → "UTC+5:30"
 
 /** A step of a history reduction as the specification writes it. A parameter — a percentile, a band's bound, a
- *  threshold — is a number, or a binding onto the model's own value (a setpoint the study declares,
+ *  threshold — is a number, or a binding onto the model's own value (a setpoint a Thing declares,
  *  a bound a class Thing carries) resolved to the number before the platform is asked. */
 type BoundNumber = number | Binding;
 export interface HistoryStepBinding {
@@ -95,6 +98,9 @@ export type Binding =
       kind: 'thingList';
       archetype: string;
       scope?: ScopeReference;
+      /** Keep only the Things this walk reaches from the page's scope Thing, one hop a step, as
+       *  `related` walks; with no scope Thing chosen the list is not narrowed, as with `scope`. */
+      via?: RelationStep[];
       limit?: number;
       computed?: ComputedColumn[];
       /** Keep only the rows the platform lists for this derived state, asked once for the roster.
@@ -254,6 +260,8 @@ export type Binding =
    *  the previous step's groups. Resolves to one row per group, `{ key, value }`, in the platform's
    *  order — a fold by month of year answers keys `1`–`12`, a composite fold `H,D`, `all` one row.
    *  The offset the calendar is folded in is read off the scope entity's {@link UTC_OFFSET_PROPERTY}.
+   *  The window is one of two: `windowSeconds` back from now, or the last `calendarYears` whole years in
+   *  that offset, leaving out a year with fewer than `minimumDaysPerYear` days of readings.
    *  Resolves to nothing where no scope entity is selected — a series is one Thing's — and where the
    *  platform refuses the question, which it does past ten thousand groups.
    *
@@ -267,7 +275,9 @@ export type Binding =
   | {
     kind: 'history';
     property: string;
-    windowSeconds: number;
+    windowSeconds?: number;
+    calendarYears?: number;
+    minimumDaysPerYear?: number;
     steps: HistoryStepBinding[];
     bins?: HistoryBins;
     pairedWith?: HistoryPairing;
@@ -348,7 +358,8 @@ export interface Composition {
  */
 export interface VerdictCandidate {
   state: string;
-  reads: string;
+  /** Left out, the held state's own wording is read, so a judgement worded on its range is not held twice. */
+  reads?: string;
   /** Marks this state as one that offers what would move the judged figure, and the wording each
    *  offer reads as — `{term}` stands for the name the model declares for the input, in the reader's
    *  language, or the input's own name where the model declares none. Which
@@ -474,10 +485,14 @@ export interface BulletWidget {
 export interface TableColumn {
   key: string;
   label: string;
+  unit?: string;
   numeric?: boolean;
   format?: NumberFormat;
   /** 'badge' renders a status pill; 'agebar' renders value + inline severity bar; default text. */
   render?: 'text' | 'badge' | 'agebar' | 'id';
+  /** A column holding the Thing's `wording`; the column shows, sorts by and exports its words in the page
+   *  language, and the `key` column's cell where it has none. */
+  wordingKey?: string;
 }
 
 export interface TableWidget {
@@ -500,6 +515,35 @@ export interface TableWidget {
   searchKeys?: string[];
   /** Clicking a row opens a detail window for that row's Thing. */
   rowDetail?: boolean;
+}
+
+export interface ShownWhere {
+  key: string;
+  equals: string | number;
+}
+
+export type ListDetailColumnField = Omit<TableColumn, 'label'> & { label?: string; shownWhere?: ShownWhere };
+
+export interface ListDetailFiguresField {
+  label?: string;
+  wording: string;
+  figures: Record<string, Binding>;
+  format?: NumberFormat;
+  shownWhere?: ShownWhere;
+}
+
+export type ListDetailField = ListDetailColumnField | ListDetailFiguresField;
+
+export interface ListDetailWidget {
+  type: 'listDetail';
+  title?: string;
+  hint?: string;
+  rows: Binding;
+  /** `wordingKey` names a column holding the Thing's `wording`; its words in the page language label the
+   *  row, and the `key` column does where it has none. */
+  label: { key: string; wordingKey?: string };
+  badge?: { key: string };
+  detail: ListDetailField[];
 }
 
 export interface GanttWidget {
@@ -715,6 +759,56 @@ export interface DensityGridWidget {
   outlines?: DensityGridOutline[];
 }
 
+/** A grid of numbers over the ground, each cell drawn where its point lies on a Web Mercator map with
+ *  no imagery under it, and the page Thing's own outline dashed over the cells. `grid` and `outline` are
+ *  `value` bindings on the page's own Thing, never through a relationship, since a related Thing's shapes
+ *  may be in a chart's units rather than on the ground. Present, `classes` colour each cell by the first class
+ *  holding its value; absent, one hue runs from `floor` to `ceiling` (the grid's own range when left
+ *  out), `logarithmic` placing each value by its order of magnitude. An unknown value is left blank. */
+export interface GridMapWidget {
+  type: 'gridMap';
+  title?: string;
+  hint?: string;
+  grid: Binding;
+  outline?: Binding;
+  classes?: RangeBand[];
+  floor?: number;
+  ceiling?: number;
+  scale?: 'linear' | 'logarithmic';
+  format?: NumberFormat;
+  unit?: string;
+}
+
+/** Values along a line, from a one-row (west to east) or one-column (south to north) `vos.Grid` the
+ *  page's own Thing holds, read through a `value` binding, each point a cell's size further along. The
+ *  stretch from `span.from` to `span.to` metres along the line is shaded, and its lowest and highest
+ *  value and their difference are written under the chart; with no span, the whole line's. What the
+ *  values are is the page's to say, in its title and `unit`. */
+export interface ProfileLineWidget {
+  type: 'profileLine';
+  title?: string;
+  hint?: string;
+  profile: Binding;
+  span?: { from: Binding; to: Binding };
+  format?: NumberFormat;
+  unit?: string;
+}
+
+/** A grid's values drawn as a raised surface in 3D, shaded on one hue from the lowest value to the highest.
+ *  `surface` is a `value` binding onto a `vos.Grid` the page's own Thing holds. Each point rises by its value
+ *  above the lowest, times `exaggeration` (one when left out), the box kept between eight hundredths and
+ *  four tenths of the grid's larger side. The 3D drawing loads only when the widget is shown. What the
+ *  values are is the page's to say, in its title and `unit`. */
+export interface RaisedSurfaceWidget {
+  type: 'raisedSurface';
+  title?: string;
+  hint?: string;
+  surface: Binding;
+  exaggeration?: number;
+  format?: NumberFormat;
+  unit?: string;
+}
+
 /** One part of a depth profile: what it is called, the row key holding its value, and its colour. */
 interface DepthProfilePart {
   label: string;
@@ -732,6 +826,9 @@ export interface DepthProfileWidget {
   hint?: string;
   rows: Binding;
   labelKey: string;
+  /** A column holding the layer Thing's `wording`; its words in the page language label the layer, and
+   *  the `labelKey` column does where it has none. */
+  wordingKey?: string;
   orderKey?: string;
   parts: DepthProfilePart[];
   format?: NumberFormat;
@@ -741,25 +838,85 @@ export interface DepthProfileWidget {
 }
 
 /** One line of a series chart: what it is called in the legend, and the binding whose groups it
- *  joins — a `history` binding folded by a calendar period, so the keys order along the axis. */
+ *  joins — a `history` binding folded by a calendar period or by the months of the year. `scale`
+ *  multiplies each value for display in the unit the chart states, such as 3.6 for metres a second
+ *  drawn as kilometres an hour. */
 interface LineSeriesEntry {
   label: string;
   value: Binding;
+  scale?: number;
 }
 
 /** Several series over one calendar axis, one line with a point per group each, on one scale — the
  *  monthly means of the daily high, mean and low across the window. Series take the categorical
  *  palette in the order listed; the legend names them. A series the platform answered nothing for is
- *  left out. `floor` and `ceiling` fix the axis; absent, it fits the data. */
+ *  left out. `floor` and `ceiling` fix the axis; absent, it fits the data and the bands. */
 export interface LineSeriesWidget {
   type: 'lineSeries';
   title?: string;
   hint?: string;
   series: LineSeriesEntry[];
+  bands?: RangeBand[];
   format?: NumberFormat;
   unit?: string;
   floor?: number;
   ceiling?: number;
+}
+
+/** One bar per group of one `history` binding, in the order the platform answers the groups, each
+ *  rising from nought. A fold by month of year names its bars by month. */
+export interface ColumnsWidget {
+  type: 'columns';
+  title?: string;
+  hint?: string;
+  value: Binding;
+  format?: NumberFormat;
+  unit?: string;
+}
+
+/** Twelve bars, one a month, each from `low` (or nought) to `value`, both `history` bindings folded
+ *  last by `monthOfYear`. A bar takes the colour of the first class holding its value. `note` is a
+ *  second monthly figure written under each month, and `bearing` draws an arrow under each month the
+ *  rows name, pointing the way `bearingKey` gives in degrees, nought north, clockwise. `monthWords`
+ *  names the months by the model's own words; left out, the reader's language names them. */
+export interface MonthStripWidget {
+  type: 'monthStrip';
+  title?: string;
+  hint?: string;
+  value: Binding;
+  low?: Binding;
+  scale?: number;
+  classes?: RangeBand[];
+  note?: { value: Binding; format?: NumberFormat; unit?: string };
+  bearing?: { rows: Binding; monthKey: string; bearingKey: string };
+  monthWords?: { rows: Binding; orderKey: string; wordingKey: string };
+  icon?: string;
+  format?: NumberFormat;
+  unit?: string;
+}
+
+/** A figure put into a widget's title, hint and sentences where they name its `key`. `value` reads one
+ *  number, or a held state's words where it is a `verdict` binding. `months` lists the months of a
+ *  month strip whose drawn value is at or above, or below, a bound. */
+export interface WidgetFigure {
+  key: string;
+  value?: Binding;
+  months?: { atOrAbove?: Binding; below?: Binding };
+  format?: NumberFormat;
+  unit?: string;
+}
+
+/** A sentence drawn under a widget. `whenEmpty` is read instead where a list of months it names is
+ *  empty; without it, the sentence is left out. */
+export interface WidgetSentence {
+  reads: string;
+  whenEmpty?: string;
+}
+
+/** Words with figures any widget may carry. A title, hint or sentence with any figure unanswered is left out whole. */
+export interface Worded {
+  figures?: WidgetFigure[];
+  says?: WidgetSentence[];
 }
 
 /** Where the chart stands on Earth and in what clock, so it can draw when the sun rises and sets:
@@ -879,16 +1036,16 @@ export interface SmallMultiplesWidget {
 
 /** A value a person supplies before pressing — typed, or chosen by name from the Things a binding
  *  lists. Sent to the endpoint under `key`: as a number where `kind` is 'number', as the names
- *  chosen where it is 'multichoice', as text otherwise, and not at all where an optional value was
+ *  chosen where it is 'multichoice', as the lines typed where it is 'lines', as text otherwise, and not at all where an optional value was
  *  left empty, because an endpoint reading "" as an answer would be answering a question nobody
  *  asked. */
 export interface AskedValue {
   key: string;
   label: string;
-  /** How it is entered. 'choice' offers the rows `options` resolves to, by name, and takes one of
-   *  them; 'multichoice' offers the same rows and takes as many as are chosen; 'secret' is typed
-   *  masked, for a password. Default 'text'. */
-  kind?: 'text' | 'number' | 'datetime' | 'secret' | 'choice' | 'multichoice';
+  /** How it is entered. 'choice' offers the rows `options` resolves to, by wording, and takes the
+   *  name of one of them; 'multichoice' offers the same rows and takes as many as are chosen; 'secret' is typed
+   *  masked, for a password; 'lines' takes several typed entries, one on each line. Default 'text'. */
+  kind?: 'text' | 'number' | 'datetime' | 'secret' | 'choice' | 'multichoice' | 'lines';
   options?: Binding;
   /** What is drawn beside each name in the roster. A field chosen from a roster draws no columns,
    *  so this is what says which values its rows carry, the way a table's columns do. */
@@ -1022,11 +1179,12 @@ export interface Placed {
   placement?: Placement;
 }
 
-export type Widget = Placed & (
+export type Widget = Placed & Worded & (
   | KpiWidget
   | FunnelWidget
   | BulletWidget
   | TableWidget
+  | ListDetailWidget
   | GanttWidget
   | LeaderboardWidget
   | VerdictWidget
@@ -1037,7 +1195,12 @@ export type Widget = Placed & (
   | DepthProfileWidget
   | PolarSharesWidget
   | DensityGridWidget
+  | GridMapWidget
+  | ProfileLineWidget
+  | RaisedSurfaceWidget
   | LineSeriesWidget
+  | ColumnsWidget
+  | MonthStripWidget
   | HeatmapWidget
   | StackedSharesWidget
   | DivergingBarWidget
@@ -1050,27 +1213,29 @@ export interface DashboardSection {
   title?: string;
   hint?: string;
   /** 'kpi-strip' = equal columns; 'split' = two weighted columns; 'single' = full width; 'grid' = each
-   *  widget where its own placement says, on {@link GRID_COLUMNS} columns. */
-  layout?: 'kpi-strip' | 'split' | 'single' | 'grid';
+   *  widget where its own placement says, on {@link GRID_COLUMNS} columns; 'bulletin' = one widget at a
+   *  time, in order, its title the page's title, its hint the ticker line, with forward and back. */
+  layout?: 'kpi-strip' | 'split' | 'single' | 'grid' | 'bulletin';
   /** Relative column widths for 'split'/'kpi-strip'. */
   widths?: number[];
   widgets: Widget[];
-  /** The name of a {@link DeclaredTheme} the model holds. A page that draws themes draws this
-   *  section as a tile faced in the theme's colour: its `kpi` widgets are the summary shown while the
-   *  tile is hovered or focused, its other widgets the gallery a click opens, and a card in the
-   *  gallery opens the widget full width. A section with no widgets is a muted tile reading "not
-   *  assessed". A section naming no theme, and every section on a page that draws no themes, renders
-   *  as a list. */
+  /** The name of a {@link DeclaredTheme} the model holds. A page that draws themes draws this section as
+   *  that theme's card, which opens the section's widgets. A section naming no theme, and every section
+   *  on a page that draws no themes, renders as a list. */
   theme?: string;
-  /** Marks the section whose `kpi` widgets are the facts about the land: the explore page draws them
-   *  as cards beside the map — the figure, the title, and where the model says it came from in place
-   *  of a tick — and not in the report beneath. The page draws the area, the coordinates and the
-   *  reference from what it knows itself, so this section carries only what the page cannot know. */
+  /** Marks the section whose `kpi` widgets are facts about the page's subject rather than a topic. */
   facts?: boolean;
-  /** Names the section as a tab of the closing view over the land: the explore page draws every
-   *  section carrying one as a tab in a sheet along the bottom of the map, in specification order, and not in
-   *  the report beneath. The word is the tab's key; the section's title is what the tab reads. */
-  tab?: string;
+  card?: SectionCard;
+}
+
+export interface SectionCard {
+  reading?: Binding;
+  format?: NumberFormat;
+  unit?: string;
+  /** A sentence the specification's `translations` hold under `wordingKey`, with each figure put where the sentence names its `key`. */
+  detail?: { wordingKey: string; figures: { key: string; value: Binding; format?: NumberFormat }[] };
+  /** A `verdict` binding: the card is ticked when the model judges one of its states to hold. */
+  tick?: Binding;
 }
 
 /** Declares the entity type compared in the scope switcher + leaderboard. */
@@ -1166,6 +1331,22 @@ export interface DashboardSpecification {
   /** Marks a page the Design page kept. Like `composed`, it is what lets the console offer to
    *  rename or remove the page and leave a seeded one alone. */
   designed?: true;
+  sources?: SourcesSpecification;
+}
+
+/** Each step is the identifier of the role that binds its predicate, so a model may call the predicate anything. */
+export interface SourcesSpecification {
+  coverage: string;
+  source: string;
+  variable: string;
+  licence: string;
+  resolvedAt: string;
+  name: string;
+  propertyName: string;
+  credit: string;
+  termsAddress?: string;
+  commercialUseAllowed?: string;
+  creditRequired?: string;
 }
 
 export interface DashboardDescriptor {

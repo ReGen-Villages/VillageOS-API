@@ -77,7 +77,8 @@ public sealed class SharedDocumentEndpointTests : IDisposable
             .Bound(LandIntakeRoles.SiteLayerFeature, FeatureArchetype)
             .Bound(LandIntakeRoles.SiteLayerKind, KindArchetype)
             .Bound(LandIntakeRoles.OfLayerKind, OfKindPredicate)
-            .Bound(LandIntakeRoles.SourcedFrom, SourcedFromPredicate);
+            .Bound(LandIntakeRoles.SourcedFrom, SourcedFromPredicate)
+            .Bound(PlatformRoles.Holding, BrokerSnapshot.HasPredicate);
 
     private const string LayerStoredAs = "0f9e8d7c6b5a49382716051423324150.kml";
     private static readonly Guid ALayerDocument = Guid.Parse("00000000-0000-0000-0000-00000000d0c3");
@@ -107,12 +108,19 @@ public sealed class SharedDocumentEndpointTests : IDisposable
     {
         public List<string> Fragments { get; } = [];
         public List<Guid> Removed { get; } = [];
+        public List<(Guid Thing, string Property)> Retracted { get; } = [];
         public Guid? RefusesToRemove { get; init; }
         public Guid? AlreadyGone { get; init; }
 
         public HttpResponseMessage Answer(HttpRequestMessage request)
         {
             var path = request.RequestUri!.AbsolutePath;
+            if (request.Method == HttpMethod.Delete && path.Contains("/properties/", StringComparison.Ordinal))
+            {
+                var segments = path.Split('/');
+                Retracted.Add((Guid.Parse(segments[3]), segments[5]));
+                return new HttpResponseMessage(HttpStatusCode.OK);
+            }
             if (request.Method == HttpMethod.Delete && path.StartsWith("/api/things/", StringComparison.Ordinal))
             {
                 var removing = Guid.Parse(path["/api/things/".Length..]);
@@ -281,6 +289,23 @@ public sealed class SharedDocumentEndpointTests : IDisposable
         broker.Fragments.Should().BeEmpty();
     }
 
+    // Whose submission it is follows from the contact's address alone, not from any page binding.
+    [Fact]
+    public async Task A_submitter_lists_their_files_though_the_model_binds_no_page()
+    {
+        var (factory, _) = Holding(ModelWithDocuments()
+            .Unbound(LandIntakeRoles.SubmitterProDataPage).Unbound(LandIntakeRoles.SubmitterLiteDataPage));
+        await using var __ = factory;
+        using var client = factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/submissions/{WillowBend.SubmissionId}/documents");
+        request.Headers.Add(TicketHeader, await TicketFor(factory, client, ThisAddress));
+
+        var response = await client.SendAsync(request);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("documents").GetArrayLength().Should().Be(1);
+    }
+
     [Fact]
     public async Task A_submitter_lists_the_files_their_project_shares()
     {
@@ -372,7 +397,7 @@ public sealed class SharedDocumentEndpointTests : IDisposable
         </Document></kml>
         """);
 
-    private const string BothChosen = """{"Mill Brook":"brook-or-wadi","Flood Line":"flood-extent"}""";
+    private static readonly string BothChosen = $$"""{"Mill Brook":"{{BrookKind}}","Flood Line":"{{FloodKind}}"}""";
 
     private async Task<(HttpResponseMessage Response, Broker Broker)> ShareLayerAsync(
         string features, BrokerSnapshot? model = null, byte[]? bytes = null, string fileName = "layers.kml")
@@ -419,6 +444,27 @@ public sealed class SharedDocumentEndpointTests : IDisposable
         }
     }
 
+    private static readonly Guid HoldsPredicate = Guid.Parse("00000000-0000-0000-0000-00000000fea6");
+
+    [Fact]
+    public async Task A_layer_files_features_are_held_by_the_site_along_the_predicate_the_holding_role_binds_whatever_its_name()
+    {
+        var model = WithLayers(ModelWithDocuments())
+            .Unbound(PlatformRoles.Holding)
+            .Thing(HoldsPredicate, "holds")
+            .Bound(PlatformRoles.Holding, HoldsPredicate);
+
+        var (response, broker) = await ShareLayerAsync(BothChosen, model);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Created);
+        var fragment = JsonDocument.Parse(broker.Fragments.Single()).RootElement;
+        var features = fragment.GetProperty("Things").EnumerateArray().Skip(1)
+            .Select(thing => thing.GetProperty("Id").GetGuid()).ToList();
+        var edges = Edges(fragment);
+        features.Should().HaveCount(2).And.OnlyContain(feature => Relates(edges, ThisSite, HoldsPredicate, feature));
+        features.Should().NotContain(feature => Relates(edges, ThisSite, BrokerSnapshot.HasPredicate, feature));
+    }
+
     [Fact]
     public async Task A_shape_nobody_chose_is_not_read_so_a_broken_one_keeps_no_file_out()
     {
@@ -429,6 +475,37 @@ public sealed class SharedDocumentEndpointTests : IDisposable
 
         response.StatusCode.Should().Be(HttpStatusCode.Created);
         JsonDocument.Parse(broker.Fragments.Single()).RootElement.GetProperty("Things").GetArrayLength().Should().Be(3);
+    }
+
+    private static readonly Guid ThisStudy = StableIdentity.Derive(WillowBend.SubmissionId, SubmissionFragmentComposer.StudyRole);
+
+    private static BrokerSnapshot WithTheGroundWorkedOut(BrokerSnapshot model) =>
+        model.HoldingOwn(ThisStudy, SiteElevationReader.GroundWorkedOutStamp, new { typeInfo = "vos.DateTime", value = "2031-06-01T09:30:00Z" });
+
+    [Fact]
+    public async Task A_layer_file_adding_features_takes_the_ground_stamp_off_the_study_so_its_ground_is_worked_out_again()
+    {
+        var (response, broker) = await ShareLayerAsync(BothChosen, WithTheGroundWorkedOut(WithLayers(ModelWithDocuments())));
+
+        response.StatusCode.Should().Be(HttpStatusCode.Created);
+        broker.Retracted.Should().Equal((ThisStudy, SiteElevationReader.GroundWorkedOutStamp));
+    }
+
+    [Fact]
+    public async Task A_file_adding_no_feature_keeps_the_ground_stamp()
+    {
+        var (_, broker) = await ShareLayerAsync("{}", WithTheGroundWorkedOut(WithLayers(ModelWithDocuments())));
+
+        broker.Retracted.Should().BeEmpty();
+    }
+
+    // Asking to remove a stamp the study never held would still write a removal into the model's history.
+    [Fact]
+    public async Task A_layer_file_for_a_study_holding_no_stamp_removes_none()
+    {
+        var (_, broker) = await ShareLayerAsync(BothChosen);
+
+        broker.Retracted.Should().BeEmpty();
     }
 
     [Fact]
@@ -455,9 +532,22 @@ public sealed class SharedDocumentEndpointTests : IDisposable
     }
 
     [Fact]
+    public async Task A_kind_sent_by_its_name_is_refused_and_nothing_is_kept()
+    {
+        var (response, broker) = await ShareLayerAsync("""{"Mill Brook":"brook-or-wadi"}""");
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var (code, values) = await RefusalReading.ReadAsync(response);
+        code.Should().Be(RefusalCode.TermUnknown);
+        values.GetProperty("value").GetString().Should().Be("brook-or-wadi");
+        Directory.Exists(_folder).Should().BeFalse();
+        broker.Fragments.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task A_feature_the_file_does_not_hold_is_refused_and_nothing_is_kept()
     {
-        var (response, broker) = await ShareLayerAsync("""{"Upper Catchment":"flood-extent"}""");
+        var (response, broker) = await ShareLayerAsync($$"""{"Upper Catchment":"{{FloodKind}}"}""");
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await RefusalReading.ReadAsync(response)).Code.Should().Be(RefusalCode.FeatureNotInFile);
@@ -552,6 +642,23 @@ public sealed class SharedDocumentEndpointTests : IDisposable
         var (_, broker) = await RemoveAsync(ALayerDocument);
 
         broker.Removed.Should().NotContain(NotAFeature);
+    }
+
+    [Fact]
+    public async Task Removing_a_file_with_features_takes_the_ground_stamp_off_the_study_before_the_features_go()
+    {
+        var (_, broker) = await RemoveAsync(ALayerDocument, WithTheGroundWorkedOut(WithALayerShared(WithLayers(ModelWithDocuments()))));
+
+        broker.Retracted.Should().Equal((ThisStudy, SiteElevationReader.GroundWorkedOutStamp));
+        broker.Removed.Should().Equal(FirstFeature, SecondFeature, ALayerDocument);
+    }
+
+    [Fact]
+    public async Task Removing_a_file_with_no_features_keeps_the_ground_stamp()
+    {
+        var (_, broker) = await RemoveAsync(AnEarlierDocument, model: WithTheGroundWorkedOut(ModelWithDocuments()));
+
+        broker.Retracted.Should().BeEmpty();
     }
 
     [Fact]

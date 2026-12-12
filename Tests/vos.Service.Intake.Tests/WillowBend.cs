@@ -1,5 +1,6 @@
 using vos.Service.Intake.Helpers;
 using vos.Service.Intake.Models;
+using vos.Service.Shared.Geometry;
 
 namespace vos.Service.Intake.Tests;
 
@@ -43,7 +44,18 @@ public static class WillowBend
     public static readonly Guid SubmissionArchetypeId = new("ffffffff-ffff-ffff-ffff-ffffffffffff");
     public static readonly Guid SoilHorizonArchetypeId = new("50505050-5050-5050-5050-505050505050");
 
-    public static readonly string[] SoilDepthNames = ["0-5cm", "5-15cm", "15-30cm"];
+    public static readonly string[] SoilDepthNames = ["From0To5Centimetres", "From5To15Centimetres", "From15To30Centimetres"];
+    public static readonly Guid LandCoverShareArchetypeId = new("60606060-6060-6060-6060-606060606060");
+
+    public static readonly string[] LandCoverClassNames = ["TreeCover", "Cropland", "BuiltUp"];
+
+    public static readonly Guid SlopeClassShareArchetypeId = new("70707070-7070-7070-7070-707070707070");
+
+    public static readonly string[] SlopeClassNames = ["Under2Percent", "Flat"];
+
+    public static readonly Guid AspectShareArchetypeId = new("80808080-8080-8080-8080-808080808080");
+
+    public static readonly string[] AspectNames = ["NorthFacing", "Flat"];
 
     public static ResolvedArchetypes KnownArchetypes =>
         new(new("Site", SiteArchetypeId), new("Parcel", ParcelArchetypeId), new("Project", ProjectArchetypeId),
@@ -56,9 +68,8 @@ public static class WillowBend
     public static readonly Guid AssessesPredicateId = new("0a0a0a0a-0a0a-0a0a-0a0a-0a0a0a0a0a0a");
     public static readonly Guid ReportedAsPredicateId = new("0b0b0b0b-0b0b-0b0b-0b0b-0b0b0b0b0b0b");
 
-    // The vocabularies the land-intake template declares, under the names it declares them
-    // with. A submission names a term as the model spells it; how the term is displayed is the wizard's
-    // business and never reaches here.
+    // The vocabularies the land-intake template declares, under the names it declares them with. A submission
+    // sends each term's identifier, never its name or how it is displayed.
     public static readonly string[] AllocationCategoryNames =
     [
         "residential", "food-and-agriculture", "green-water-and-restoration", "commercial-and-retail",
@@ -66,7 +77,7 @@ public static class WillowBend
     ];
 
     public static readonly string[] BoundarySourceNames =
-        ["drawn-by-hand", "imported-from-file", "generated-from-stated-area"];
+        ["drawn-by-hand", "imported-from-file", "fetched-from-register", "generated-from-stated-area"];
 
     public static readonly string[] HazardTypeNames =
     [
@@ -83,7 +94,7 @@ public static class WillowBend
     // serves them. A study holds one of its own under each.
     public static readonly (string Name, long ServingOrder)[] WaterDemandNames =
     [
-        ("domestic-demand", 1), ("irrigation-demand", 2),
+        ("DomesticDemand", 1), ("IrrigationDemand", 2),
     ];
 
     // What a deployment's model says a map may draw on. The address and the credit are the
@@ -112,10 +123,10 @@ public static class WillowBend
     // alongside invented provider bodies, because what this service owns is applying whatever expression
     // the model declares — the shipped expressions are proven against provider-shaped bodies where they
     // ship, in the platform repository's template tests.
-    public const string ParcelRegisterName = "parcel-at-position";
+    public const string ParcelRegisterName = "ParcelAtPosition";
     public const string ParcelRegisterAttribution = "© the land register";
     public const string ParcelRegisterTransform = "{\"boundary\": ring}";
-    public const string PlaceSearchName = "place-search";
+    public const string PlaceSearchName = "PlaceSearchLookup";
     public const string PlaceSearchAttribution = "© the gazetteer";
     public const string PlaceSearchTransform = "{\"places\": found}";
 
@@ -135,9 +146,24 @@ public static class WillowBend
         new DeclaredPlace(new DeclaredTerm("isIn", IsInPredicateId), new DeclaredTerm("Earth", RootPlaceId)),
         [.. WaterDemandNames.Select(demand =>
             new DeclaredDemand(demand.Name, TermId(demand.Name), demand.ServingOrder))],
-        new DeclaredTerm("SiteStudy", SiteStudyArchetypeId));
+        new DeclaredTerm("SiteStudy", SiteStudyArchetypeId),
+        MeasuredOnTheMeanSphere);
+
+    public static readonly Guid AreaMeasuredWithPredicateId = StableIdentity.Derive("areaMeasuredWith", "predicate");
+
+    public static AreaMethodChoice MeasuredOnTheMeanSphere => new(
+        new AreaMethodThing("Mean sphere", TermId("Mean sphere")), AreaMethod.MeanSphere, "meanSphereAreaMethod",
+        new AreaMethodThing("areaMeasuredWith", AreaMeasuredWithPredicateId),
+        [new AreaMethodThing("WGS84 ellipsoid", TermId("WGS84 ellipsoid"))]);
+
+    public static AreaMethodChoice MeasuredOnTheEllipsoid => new(
+        new AreaMethodThing("WGS84 ellipsoid", TermId("WGS84 ellipsoid")), AreaMethod.Wgs84Ellipsoid, "wgs84EllipsoidAreaMethod",
+        new AreaMethodThing("areaMeasuredWith", AreaMeasuredWithPredicateId),
+        [new AreaMethodThing("Mean sphere", TermId("Mean sphere"))]);
 
     public static Guid TermId(string name) => StableIdentity.Derive(name, "term");
+
+    public static string Word(string name) => TermId(name).ToString();
 
     private static DeclaredTerms Declared(Guid predicateId, string predicateName, IEnumerable<string> terms) =>
         new(new DeclaredTerm(predicateName, predicateId),
@@ -169,17 +195,17 @@ public static class WillowBend
             Population = 320,
             HouseholdSize = 2.4,
         },
-        // The programme from LAND_INTAKE.md §8, each category named as the model declares it. The shares add
-        // to 100 there, but nothing in the producer requires it — they are normalised across the chosen
-        // categories further down the analysis.
+        // The programme from LAND_INTAKE.md §8, each category sent as the identifier the model declares it
+        // under. The shares add to 100 there, but nothing in the producer requires it — they are normalised
+        // across the chosen categories further down the analysis.
         Allocations =
         [
-            new SubmittedAllocation { Category = "residential", SharePercent = 22 },
-            new SubmittedAllocation { Category = "food-and-agriculture", SharePercent = 34 },
-            new SubmittedAllocation { Category = "green-water-and-restoration", SharePercent = 20 },
-            new SubmittedAllocation { Category = "commercial-and-retail", SharePercent = 8 },
-            new SubmittedAllocation { Category = "community-education-and-health", SharePercent = 9 },
-            new SubmittedAllocation { Category = "mobility-and-infrastructure", SharePercent = 7 },
+            new SubmittedAllocation { Category = Word("residential"), SharePercent = 22 },
+            new SubmittedAllocation { Category = Word("food-and-agriculture"), SharePercent = 34 },
+            new SubmittedAllocation { Category = Word("green-water-and-restoration"), SharePercent = 20 },
+            new SubmittedAllocation { Category = Word("commercial-and-retail"), SharePercent = 8 },
+            new SubmittedAllocation { Category = Word("community-education-and-health"), SharePercent = 9 },
+            new SubmittedAllocation { Category = Word("mobility-and-infrastructure"), SharePercent = 7 },
         ],
         // Two hazards read off one portal, so the source is one Thing both hang off. LAND_INTAKE.md §8
         // calls a level without a source a recollection rather than an assessment, so neither is here.
@@ -187,7 +213,7 @@ public static class WillowBend
         [
             new SubmittedHazard
             {
-                HazardType = "river-flood",
+                HazardType = Word("river-flood"),
                 Source = new SubmittedDataSource
                 {
                     Name = "National flood portal",
@@ -196,13 +222,13 @@ public static class WillowBend
             },
             new SubmittedHazard
             {
-                HazardType = "wildfire",
+                HazardType = Word("wildfire"),
                 Source = new SubmittedDataSource { Name = "National flood portal" },
             },
         ],
         Parcel = new SubmittedParcel
         {
-            BoundarySource = "drawn-by-hand",
+            BoundarySource = Word("drawn-by-hand"),
             // A boundary that encloses 23.4 hectares against the 24.0 the planner stated — the disagreement
             // the document's worked example turns on.
             Boundary =

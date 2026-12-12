@@ -11,119 +11,75 @@ namespace vos.Taproot
 
         public async Task ExecuteAsync()
         {
-            try
+            var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+            if (tok.Length == 0)
+                throw new CommandRefusedException(Usage);
+
+            var cmd = tok[0];
+            tok = tok.Skip(1).ToArray();
+
+            switch (cmd)
             {
-                var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                case "thing":
+                case "things":
+                    await FindThingsAsync(tok);
+                    break;
 
-                if (tok.Length == 0)
-                {
-                    ShowUsage();
-                    return;
-                }
+                case "relationships":
+                case "relations":
+                    await FindRelationshipsAsync(tok);
+                    break;
 
-                var cmd = tok[0];
-                tok = tok.Skip(1).ToArray();
-
-                switch (cmd)
-                {
-                    case "thing":
-                    case "things":
-                        await FindThingsAsync(tok);
-                        break;
-
-                    case "relationships":
-                    case "relations":
-                        await FindRelationshipsAsync(tok);
-                        break;
-
-                    default:
-                        ShowUsage();
-                        break;
-                }
-            }
-            catch (Exception ex)
-            {
-                _writer.WriteLine("Error: " + OperatorMessage.For(ex));
+                default:
+                    throw new CommandRefusedException(Usage);
             }
         }
 
         private async Task FindThingsAsync(string[] tok)
         {
             if (tok.Length == 0)
-            {
-                _writer.WriteLine("Usage: find thing <pattern> [--showguids]");
-                return;
-            }
+                throw new CommandRefusedException("Usage: find thing <pattern> [--showguids]");
 
             var pattern = string.Join(" ", tok);
-            var allThings = await _mycelium.GetAllThingsAsync();
-
-            if (allThings.ValueKind != JsonValueKind.Array)
+            if (await ThingSearch.ByPartOfANameAsync(_mycelium, pattern) is not { } found)
             {
                 _writer.WriteLine("No things found.");
                 return;
             }
 
-            var matches = new List<(string Id, string Name)>();
-            foreach (var thing in allThings.EnumerateArray())
-            {
-                var name = thing.TryGetProperty("Name", out var nameProp) ? nameProp.GetString() ?? "" : "";
-                if (name.Contains(pattern, StringComparison.OrdinalIgnoreCase))
-                {
-                    var id = thing.TryGetProperty("Id", out var idProp) ? idProp.GetString() ?? "" : "";
-                    matches.Add((id, name));
-                }
-            }
-
-            if (matches.Count == 0)
+            if (found.Matched == 0)
             {
                 _writer.WriteLine($"No things found matching '{pattern}'");
                 return;
             }
 
-            _writer.WriteLine($"Found {matches.Count} thing(s) matching '{pattern}':");
-            foreach (var (id, name) in matches)
+            _writer.WriteLine($"Found {found.Matched} thing(s) matching '{pattern}':");
+            foreach (var thing in found.Things)
             {
-                _writer.WriteLine($"  {_options.FormatIdentifier(name, id)}");
+                _writer.WriteLine($"  {_options.FormatIdentifier(thing.Name, thing.Id)}");
             }
         }
 
         private async Task FindRelationshipsAsync(string[] tok)
         {
             if (tok.Length == 0)
-            {
-                _writer.WriteLine("Usage: find relationships <thingNameOrId> [--showguids]");
-                return;
-            }
+                throw new CommandRefusedException("Usage: find relationships <thingNameOrId> [--showguids]");
 
             var result = await _resolver.ResolveThingAsync(tok[0]);
             if (!result.IsSuccess)
-            {
-                _writer.WriteLine($"Error: {result.ErrorMessage}");
-                return;
-            }
+                throw new CommandRefusedException(result.ErrorMessage);
 
-            var thing = await _mycelium.GetThingAsync(result.Id);
-            if (thing == null)
-            {
-                _writer.WriteLine($"Thing {result.Id} not found");
-                return;
-            }
+            var thing = await _mycelium.GetThingAsync(result.Id)
+                ?? throw new CommandRefusedException($"Thing {result.Id} not found");
 
-            var thingName = thing.Value.TryGetProperty("Name", out var nameProp) ? nameProp.GetString() : "Unknown";
+            var thingName = thing.TryGetProperty("Name", out var nameProp) ? nameProp.GetString() : "Unknown";
             var thingIdStr = result.Id.ToString();
             var thingDisplay = _options.FormatIdentifier(thingName ?? "Unknown", result.Id);
 
-            var allRelationships = await _mycelium.GetAllRelationshipsAsync();
-
-            if (allRelationships.ValueKind != JsonValueKind.Array)
-            {
-                _writer.WriteLine($"No relationships found for thing '{thingDisplay}'");
-                return;
-            }
-
-            var nameMap = await _resolver.GetGuidToNameMapAsync();
-            var (asSubject, asTarget) = PartitionRelationships(allRelationships, thingIdStr);
+            var held = await ThingRelationships.OfAsync(_mycelium, result.Id);
+            var nameMap = held.Names.ToDictionary(named => named.Key.ToString(), named => named.Value);
+            var (asSubject, asTarget) = PartitionRelationships(held.Relationships.Select(each => each.AsAnswered), thingIdStr);
 
             if (asSubject.Count == 0 && asTarget.Count == 0)
             {
@@ -137,12 +93,12 @@ namespace vos.Taproot
         }
 
         private static (List<JsonElement> AsSubject, List<JsonElement> AsTarget) PartitionRelationships(
-            JsonElement allRelationships, string thingIdStr)
+            IEnumerable<JsonElement> relationshipsOfTheThing, string thingIdStr)
         {
             var asSubject = new List<JsonElement>();
             var asTarget = new List<JsonElement>();
 
-            foreach (var rel in allRelationships.EnumerateArray())
+            foreach (var rel in relationshipsOfTheThing)
             {
                 var subjectId = rel.TryGetProperty("SubjectId", out var subProp) ? subProp.GetString() : null;
                 var targetId = rel.TryGetProperty("TargetId", out var tarProp) ? tarProp.GetString() : null;
@@ -177,8 +133,7 @@ namespace vos.Taproot
             string thingName, string thingIdStr, bool isSubject)
         {
             var id = rel.GetProperty("Id").GetString();
-            var predicateId = rel.TryGetProperty("PredicateId", out var pp) ? pp.GetString() : null;
-            var predicate = ResolveName(predicateId, nameMap);
+            var predicate = ResolveName(rel.GetProperty("PredicateId").GetString()!, nameMap);
 
             var (subjectDisplay, targetDisplay) = isSubject
                 ? GetDisplaysForSubjectRole(rel, nameMap, thingName, thingIdStr)
@@ -200,11 +155,10 @@ namespace vos.Taproot
             JsonElement rel, Dictionary<string, string> nameMap,
             string thingName, string thingIdStr)
         {
-            var targetId = rel.TryGetProperty("TargetId", out var tp) ? tp.GetString() : "unknown";
-            var targetName = ResolveName(targetId, nameMap);
+            var targetId = rel.GetProperty("TargetId").GetString()!;
             return (
                 _options.FormatIdentifier(thingName, thingIdStr),
-                _options.FormatIdentifier(targetName, targetId ?? "unknown")
+                _options.FormatIdentifier(ResolveName(targetId, nameMap), targetId)
             );
         }
 
@@ -212,28 +166,22 @@ namespace vos.Taproot
             JsonElement rel, Dictionary<string, string> nameMap,
             string thingName, string thingIdStr)
         {
-            var subjectId = rel.TryGetProperty("SubjectId", out var sp) ? sp.GetString() : "unknown";
-            var subjectName = ResolveName(subjectId, nameMap);
+            var subjectId = rel.GetProperty("SubjectId").GetString()!;
             return (
-                _options.FormatIdentifier(subjectName, subjectId ?? "unknown"),
+                _options.FormatIdentifier(ResolveName(subjectId, nameMap), subjectId),
                 _options.FormatIdentifier(thingName, thingIdStr)
             );
         }
 
-        private static string ResolveName(string? id, Dictionary<string, string> nameMap)
-        {
-            if (id == null)
-                return "unknown";
-            return nameMap.TryGetValue(id.ToLowerInvariant(), out var name) ? name : id;
-        }
+        private static string ResolveName(string id, Dictionary<string, string> nameMap) =>
+            nameMap.TryGetValue(id.ToLowerInvariant(), out var name) ? name : id;
 
-        private void ShowUsage()
-        {
-            _writer.WriteLine("Usage: find thing <pattern> [--showguids]           - Find things by name pattern");
-            _writer.WriteLine("       find relationships <nameOrId> [--showguids]  - Find all relationships for a thing");
-            _writer.WriteLine();
-            _writer.WriteLine("Options:");
-            _writer.WriteLine("  --showguids, -g  Show GUIDs in addition to names");
-        }
+        private const string Usage = """
+            Usage: find thing <pattern> [--showguids]           - Find things by name pattern
+                   find relationships <nameOrId> [--showguids]  - Find all relationships for a thing
+
+            Options:
+              --showguids, -g  Show GUIDs in addition to names
+            """;
     }
 }

@@ -34,18 +34,32 @@ def value(properties, name):
     return entry["value"] if isinstance(entry, dict) else ""
 
 
+def seed_binding_run_stopping_without_the_orchestrator():
+    return {"Name": "Target",
+            "Things": [{"Id": "target-binds", "Name": "binds", "Properties": {}},
+                       {"Id": "target-has", "Name": "has", "Properties": {}},
+                       {"Id": G.role_id("runStopping"), "Name": "RunStopping", "Properties": {}},
+                       {"Id": "target-stops", "Name": "halts", "Properties": {}},
+                       {"Id": "target-orchestrator", "Name": "runsPipeline service", "Properties": {}}],
+            "Relationships": [{"Id": "target-binding", "Name": "", "Subject": G.role_id("runStopping"),
+                               "Predicate": "target-binds", "Target": "target-stops", "Properties": {}},
+                              {"Id": "target-holds", "Name": "", "Subject": "target-stops",
+                               "Predicate": "target-has", "Target": "target-orchestrator", "Properties": {}}]}
+
+
 EVERY_ROLE = (set(G.ARCHETYPE_ROLE.values()) | set(G.PREDICATE_ROLE.values()) | set(G.ROOT_ROLE.values())
-              | set(G.TRIGGER_ROLE.values()) | set(G.RESULT_ROLE.values()) | {G.ERROR_PORT_ROLE, G.STOPPING_CONNECTION_ROLE})
-SHARED_BY_EVERY_MODEL = {G.role_id(word) for word in EVERY_ROLE | {"role"}}
+              | set(G.TRIGGER_ROLE.values()) | set(G.RESULT_ROLE.values())
+              | {G.ERROR_PORT_ROLE, G.STOPPING_CONNECTION_ROLE, G.ORCHESTRATOR_ROLE, G.DAEMON_RUN_MODE_ROLE})
+SHARED_BY_EVERY_MODEL = {G.role_id(word) for word in EVERY_ROLE | {"role"}} | set(G.SITE_TEMPLATE_ID.values())
 
 
 class NamespaceTests(unittest.TestCase):
-    def test_two_namespaces_share_no_thing_ids_but_the_role_things(self):
+    def test_two_namespaces_share_no_thing_ids_but_the_role_things_and_the_site_template_things(self):
         alpha = build_with_namespace("Alpha")
         beta = build_with_namespace("Beta")
         self.assertTrue(alpha.things and beta.things)
         self.assertEqual(set(alpha.things) & set(beta.things), SHARED_BY_EVERY_MODEL,
-                         "namespaced builds share only the role Things and Role, which every model declares alike")
+                         "namespaced builds share only the role Things, Role and the site template's Things, which every model declares alike")
 
     def test_same_namespace_is_stable(self):
         first = build_with_namespace("Alpha")
@@ -97,6 +111,28 @@ class RoleBindingTests(unittest.TestCase):
         [predicate_root] = bound_by(things, rels, "predicate")
         self.assertEqual(kit.things[carries]["Name"], "carries")
         self.assertEqual(kinds, {predicate_root}, "carries is a Predicate and nothing else, not a kind of wire")
+
+    def test_no_thing_is_a_kind_one_of_its_other_kinds_already_is(self):
+        kit = G.build()
+        is_ids = {t["Id"] for t in kit.things.values() if t["Name"] == "is"}
+        kinds_of = {}
+        for r in kit.rels.values():
+            if r["Predicate"] in is_ids:
+                kinds_of.setdefault(r["Subject"], set()).add(r["Target"])
+
+        def reached_from(start):
+            reached, waiting = set(), list(kinds_of.get(start, ()))
+            while waiting:
+                kind = waiting.pop()
+                if kind not in reached:
+                    reached.add(kind)
+                    waiting.extend(kinds_of.get(kind, ()))
+            return reached
+
+        implied = [(kit.things[thing]["Name"], kit.things[kind]["Name"])
+                   for thing, kinds in kinds_of.items() for kind in kinds
+                   if any(kind in reached_from(other) for other in kinds - {kind})]
+        self.assertEqual(implied, [], "a Thing names only its nearest kinds")
 
     def test_every_role_thing_is_role_and_role_is_configuration(self):
         kit = G.build()
@@ -191,22 +227,34 @@ class RoleBindingTests(unittest.TestCase):
         held = [r["Target"] for r in seed["Relationships"] if r["Subject"] == "target-stop" and r["Predicate"] == "target-has"]
         self.assertEqual(held, ["target-things"])
 
-    def test_merge_keeps_the_service_of_a_stopping_connection_the_target_binds_and_adds_none_of_its_own(self):
-        seed = {"Name": "Target",
-                "Things": [{"Id": "target-binds", "Name": "binds", "Properties": {}},
-                           {"Id": "target-has", "Name": "has", "Properties": {}},
-                           {"Id": G.role_id("runStopping"), "Name": "RunStopping", "Properties": {}},
-                           {"Id": "target-stops", "Name": "halts", "Properties": {}},
-                           {"Id": "target-orchestrator", "Name": "runsPipeline service", "Properties": {}}],
-                "Relationships": [{"Id": "target-binding", "Name": "", "Subject": G.role_id("runStopping"),
-                                   "Predicate": "target-binds", "Target": "target-stops", "Properties": {}},
-                                  {"Id": "target-holds", "Name": "", "Subject": "target-stops",
-                                   "Predicate": "target-has", "Target": "target-orchestrator", "Properties": {}}]}
-        G.merge_into(G.build(), seed)
+    def test_a_merge_into_a_target_binding_run_stopping_without_the_orchestrator_role_is_refused_naming_both(self):
+        import copy
+        seed = seed_binding_run_stopping_without_the_orchestrator()
+        held = copy.deepcopy(seed)
 
-        held = [r["Target"] for r in seed["Relationships"] if r["Subject"] == "target-stops" and r["Predicate"] == "target-has"]
-        self.assertEqual(held, ["target-orchestrator"])
-        self.assertEqual([t for t in seed["Things"] if t["Name"] == "Orchestrator service"], [])
+        with self.assertRaises(ValueError) as refused:
+            G.merge_into(G.build(), seed)
+
+        self.assertIn("runStopping", str(refused.exception))
+        self.assertIn("orchestrator", str(refused.exception))
+        self.assertEqual(seed, held)
+
+    def test_the_generator_refuses_such_a_target_naming_both_roles_and_leaves_the_seed_as_it_was(self):
+        import os, subprocess, sys, tempfile
+        with tempfile.TemporaryDirectory() as scratch:
+            path = os.path.join(scratch, "Target.seed.json")
+            G.dump_seed(seed_binding_run_stopping_without_the_orchestrator(), path)
+            with open(path, encoding="utf-8") as written:
+                held = written.read()
+
+            run = subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "generate.py"),
+                                  "--into", path, "--no-backup"], capture_output=True, text=True)
+
+            self.assertEqual(run.returncode, 2, run.stdout + run.stderr)
+            self.assertIn("runStopping", run.stderr)
+            self.assertIn("orchestrator", run.stderr)
+            with open(path, encoding="utf-8") as written:
+                self.assertEqual(written.read(), held)
 
     def test_remove_leaves_the_stop_kind_its_ports(self):
         seed = {"Name": "Target", "Things": [], "Relationships": []}
@@ -291,45 +339,64 @@ class CatalystVocabularyTests(unittest.TestCase):
         [is_] = [tid for tid, t in self.kit.things.items() if t["Name"] == "is"]
         connections = {r["Subject"] for r in self.kit.rels.values() if r["Predicate"] == is_ and r["Target"] == connection_archetype}
         notified = {r["Target"] for r in self.kit.rels.values() if r["Predicate"] in self.bound("notifiedConnection")}
-        for connection in connections - set(self.told_through().values()) - set(self.bound("runStopping")) - notified:
+        for connection in connections - notified:
             self.assertEqual(self.triggers_of(connection), ["http"], self.kit.things[connection]["Name"])
 
-    def test_a_system_that_is_told_names_a_connection_written_along_and_bound_to_a_service(self):
+    def notified_connection_of(self, predicate):
+        [notifies] = self.bound("notifiedConnection")
+        [connection] = [r["Target"] for r in self.kit.rels.values() if r["Subject"] == predicate and r["Predicate"] == notifies]
+        return connection
+
+    def test_a_system_that_is_told_names_a_predicate_whose_connection_is_written_along_and_bound_to_a_service(self):
         [told] = self.bound("told")
-        [has] = [tid for tid, t in self.kit.things.items() if t["Name"] == "has"]
         told_systems = {r["Subject"] for r in self.kit.rels.values() if r["Predicate"] == told}
         through = self.told_through()
         self.assertEqual(set(through), told_systems)
-        for system, connection in through.items():
+        for system, predicate in through.items():
+            connection = self.notified_connection_of(predicate)
             self.assertEqual(self.triggers_of(connection), ["graph"], self.kit.things[system]["Name"])
-            bound = [r for r in self.kit.rels.values() if r["Subject"] == connection and r["Predicate"] == has]
-            self.assertEqual(len(bound), 1, self.kit.things[system]["Name"])
+            self.assertEqual(len(self.held_by(connection)), 1, self.kit.things[system]["Name"])
 
     def held_by(self, holder):
         [has] = [tid for tid, t in self.kit.things.items() if t["Name"] == "has"]
         return [r["Target"] for r in self.kit.rels.values() if r["Subject"] == holder and r["Predicate"] == has]
 
-    def test_stops_and_each_told_through_predicate_notify_a_connection_with_its_trigger_and_service(self):
-        [notifies] = self.bound("notifiedConnection")
+    def test_stops_is_a_predicate_that_names_a_connection_and_is_no_connection(self):
         [connection_archetype] = self.bound("connection")
+        [predicate_root] = self.bound("predicate")
         [is_] = [tid for tid, t in self.kit.things.items() if t["Name"] == "is"]
-        predicates = [*self.bound("runStopping"), *self.told_through().values()]
-        notified = {r["Subject"]: r["Target"] for r in self.kit.rels.values() if r["Predicate"] == notifies}
-        self.assertEqual(set(notified), set(predicates))
-        for predicate in predicates:
-            name, connection = self.kit.things[predicate]["Name"], notified[predicate]
+        [stops] = self.bound("runStopping")
+        connection = self.notified_connection_of(stops)
+        self.assertEqual(self.kit.things[connection]["Name"], "stops connection")
+        self.assertIn((connection, is_, connection_archetype), self.kit.rels)
+        self.assertIn((stops, is_, predicate_root), self.kit.rels)
+        self.assertNotIn((stops, is_, connection_archetype), self.kit.rels)
+        self.assertEqual(self.triggers_of(stops), [])
+        self.assertEqual(self.held_by(stops), [])
+
+    def test_each_told_through_predicate_is_a_predicate_that_names_its_connection_and_is_no_connection(self):
+        [connection_archetype] = self.bound("connection")
+        [predicate_root] = self.bound("predicate")
+        [is_] = [tid for tid, t in self.kit.things.items() if t["Name"] == "is"]
+        for predicate in self.told_through().values():
+            name, connection = self.kit.things[predicate]["Name"], self.notified_connection_of(predicate)
             self.assertEqual(self.kit.things[connection]["Name"], f"{name} connection")
-            self.assertIn((connection, is_, connection_archetype), self.kit.rels, name)
-            self.assertEqual(self.triggers_of(connection), self.triggers_of(predicate), name)
-            self.assertEqual(self.held_by(connection), self.held_by(predicate), name)
+            self.assertIn((predicate, is_, predicate_root), self.kit.rels, name)
+            self.assertNotIn((predicate, is_, connection_archetype), self.kit.rels, name)
+            self.assertEqual(self.triggers_of(predicate), [], name)
+            self.assertEqual(self.held_by(predicate), [], name)
 
     def test_merge_adds_no_connection_for_a_stopping_predicate_the_target_binds(self):
         seed = {"Name": "Target",
                 "Things": [{"Id": "target-binds", "Name": "binds", "Properties": {}},
                            {"Id": G.role_id("runStopping"), "Name": "RunStopping", "Properties": {}},
-                           {"Id": "target-stops", "Name": "halts", "Properties": {}}],
+                           {"Id": "target-stops", "Name": "halts", "Properties": {}},
+                           {"Id": G.role_id("orchestrator"), "Name": "Orchestrator", "Properties": {}},
+                           {"Id": "target-runner", "Name": "runner", "IsArchetype": True, "Properties": {}}],
                 "Relationships": [{"Id": "target-binding", "Name": "", "Subject": G.role_id("runStopping"),
-                                   "Predicate": "target-binds", "Target": "target-stops", "Properties": {}}]}
+                                   "Predicate": "target-binds", "Target": "target-stops", "Properties": {}},
+                                  {"Id": "target-orchestrator-binding", "Name": "", "Subject": G.role_id("orchestrator"),
+                                   "Predicate": "target-binds", "Target": "target-runner", "Properties": {}}]}
         G.merge_into(self.kit, seed)
 
         self.assertEqual([t for t in seed["Things"] if t["Name"] == "stops connection"], [])
@@ -648,19 +715,19 @@ class CatalystVocabularyTests(unittest.TestCase):
         [stopped_by] = self.bound("stoppedBy")
         self.assertIn(stopped_by, self.kit.predicates)
 
-    def test_a_stop_request_reaches_the_orchestrator_along_a_connection_the_model_triggers_and_its_service_answers(self):
+    def test_a_stop_request_reaches_the_orchestrator_through_the_connection_its_predicate_names(self):
         [stops] = self.bound("runStopping")
+        stops_connection = self.notified_connection_of(stops)
         [connection] = self.bound("connection")
         [graph] = self.bound("graphTrigger")
         [service] = self.bound("service")
         [is_] = [t["Id"] for t in self.kit.things.values() if t["Name"] == "is"]
-        [has] = [t["Id"] for t in self.kit.things.values() if t["Name"] == "has"]
         [triggered_by] = self.bound("trigger")
-        self.assertIn((stops, is_, connection), self.kit.rels)
-        self.assertIn((stops, triggered_by, graph), self.kit.rels)
-        [orchestrator] = [r["Target"] for r in self.kit.rels.values() if r["Subject"] == stops and r["Predicate"] == has]
-        self.assertIn((orchestrator, is_, service), self.kit.rels)
-        self.assertNotIn("Subdomain", self.kit.things[stops]["Properties"])
+        self.assertIn((stops_connection, is_, connection), self.kit.rels)
+        self.assertIn((stops_connection, triggered_by, graph), self.kit.rels)
+        [orchestrator] = self.held_by(stops_connection)
+        self.assertIn(service, is_ancestors(list(self.kit.things.values()), list(self.kit.rels.values()), orchestrator))
+        self.assertNotIn("Subdomain", self.kit.things[stops_connection]["Properties"])
 
     def test_a_run_reaches_the_run_that_started_it_and_the_run_it_repeats_along_predicates_the_model_binds(self):
         [started_by] = self.bound("startingRun")
@@ -773,6 +840,26 @@ class ModelRootsTests(unittest.TestCase):
         self.assertIn("target-doing", is_ancestors(seed["Things"], seed["Relationships"], run))
         self.assertIn("target-joining", is_ancestors(seed["Things"], seed["Relationships"], about))
 
+    def test_merge_adds_no_is_the_targets_own_kinds_already_reach(self):
+        seed = {"Name": "Target",
+                "Things": [{"Id": "target-binds", "Name": "binds", "Properties": {}},
+                           {"Id": "target-is", "Name": "is", "Properties": {}},
+                           {"Id": "target-has", "Name": "has", "Properties": {}},
+                           {"Id": G.role_id("predicate"), "Name": "predicate role", "Properties": {}},
+                           {"Id": "target-joining", "Name": "Joining", "IsArchetype": True, "Properties": {}},
+                           {"Id": "target-holding", "Name": "Holding", "IsArchetype": True, "Properties": {}}],
+                "Relationships": [{"Id": "b1", "Name": "", "Subject": G.role_id("predicate"), "Predicate": "target-binds", "Target": "target-joining", "Properties": {}},
+                                  {"Id": "i1", "Name": "", "Subject": "target-holding", "Predicate": "target-is", "Target": "target-joining", "Properties": {}},
+                                  {"Id": "i2", "Name": "", "Subject": "target-has", "Predicate": "target-is", "Target": "target-holding", "Properties": {}}]}
+        G.merge_into(G.build(), seed)
+
+        def kinds_of(subject):
+            return {r["Target"] for r in seed["Relationships"] if r["Subject"] == subject and r["Predicate"] == "target-is"}
+
+        about = next(t["Id"] for t in seed["Things"] if t["Name"] == "about")
+        self.assertEqual(kinds_of("target-has"), {"target-holding"})
+        self.assertEqual(kinds_of(about), {"target-joining"})
+
     def test_remove_leaves_the_vocabulary_where_the_roots_hold_it(self):
         seed = {"Name": "Target", "Things": [], "Relationships": []}
         G.merge_into(G.build(), seed)
@@ -781,6 +868,205 @@ class ModelRootsTests(unittest.TestCase):
         [configuration] = bound_in_seed(seed, "configuration")
         [pipeline] = bound_in_seed(seed, "pipeline")
         self.assertIn(configuration, is_ancestors(seed["Things"], seed["Relationships"], pipeline))
+
+
+class EachRoleBindsOneTests(unittest.TestCase):
+    """A reader takes the first Thing a role binds, so seed validation holds each role to one binding of a Thing
+    under a root through the rule RoleBindsOne, which a seed written on its own declares as the site template does."""
+
+    def setUp(self):
+        G.set_namespace(None)
+        self.seed = G.as_fragment(G.build())
+
+    def roots_of(self, seed):
+        return {root for word in ("configuration", "operation", "predicate") for root in bound_in_seed(seed, word)}
+
+    def rules_named_role_binds_one(self, seed):
+        return [t for t in seed["Things"] if t["Name"] == "RoleBindsOne"]
+
+    def test_a_seed_written_alone_declares_role_binds_one_once_along_binds_reaching_the_three_roots(self):
+        rules = self.rules_named_role_binds_one(self.seed)
+        self.assertEqual(len(rules), 1, "RoleBindsOne is declared once")
+        [rule] = rules
+        for word in ("relationshipRule", "requires", "along", "arrivingAlong", "reaching"):
+            self.assertEqual(len(bound_in_seed(self.seed, word)), 1, word)
+        [relationship_rule] = bound_in_seed(self.seed, "relationshipRule")
+        things = {t["Id"]: t for t in self.seed["Things"]}
+        self.assertEqual(set(things[relationship_rule]["Properties"]), {"minimum", "maximum"})
+        self.assertIn(relationship_rule, is_ancestors(self.seed["Things"], self.seed["Relationships"], rule["Id"]))
+        self.assertEqual(related_along(self.seed, G.ROLE_ARCHETYPE, "requires"), [rule["Id"]])
+        binds = [t["Id"] for t in self.seed["Things"] if t["Name"] == "binds"]
+        self.assertEqual(related_along(self.seed, rule["Id"], "along"), binds)
+        self.assertEqual(set(related_along(self.seed, rule["Id"], "reaching")), self.roots_of(self.seed))
+        self.assertEqual((value(rule["Properties"], "minimum"), value(rule["Properties"], "maximum")), (1, 1))
+
+    def test_every_role_in_a_seed_written_alone_binds_exactly_one_thing_under_a_root(self):
+        things, rels = self.seed["Things"], self.seed["Relationships"]
+        roots = self.roots_of(self.seed)
+        names = {t["Id"]: t["Name"] for t in things}
+        binds = {t["Id"] for t in things if t["Name"] == "binds"}
+        for role in sorted(G._roles_in(self.seed)):
+            bound = [r["Target"] for r in rels if r["Subject"] == role and r["Predicate"] in binds]
+            under_a_root = [tid for tid in bound if tid in roots or roots & is_ancestors(things, rels, tid)]
+            self.assertEqual(len(under_a_root), 1, f"{names[role]} binds {[names[tid] for tid in bound]}")
+
+    def test_a_merge_declares_role_binds_one_once_whether_or_not_the_target_holds_it(self):
+        without = {"Name": "Target", "Things": [], "Relationships": []}
+        G.merge_into(G.build(), without)
+        self.assertEqual(len(self.rules_named_role_binds_one(without)), 1, "merged into a seed without the rule")
+
+        rule = SITE_TEMPLATE_IDENTIFIER["RoleBindsOne"]
+        holding = {"Name": "Target",
+                   "Things": [{"Id": "target-binds", "Name": "binds", "Properties": {}},
+                              {"Id": "target-requires", "Name": "requires", "Properties": {}},
+                              {"Id": G.role_id("requires"), "Name": "Requires", "Properties": {}},
+                              {"Id": G.ROLE_ARCHETYPE, "Name": "Role", "IsArchetype": True, "Properties": {}},
+                              {"Id": rule, "Name": "RoleBindsOne", "Properties": {}}],
+                   "Relationships": [{"Id": "b1", "Name": "", "Subject": G.role_id("requires"), "Predicate": "target-binds", "Target": "target-requires", "Properties": {}},
+                                     {"Id": "r1", "Name": "", "Subject": G.ROLE_ARCHETYPE, "Predicate": "target-requires", "Target": rule, "Properties": {}}]}
+        G.merge_into(G.build(), holding)
+        self.assertEqual([t["Id"] for t in self.rules_named_role_binds_one(holding)], [rule])
+        self.assertEqual(related_along(holding, G.ROLE_ARCHETYPE, "requires"), [rule])
+
+
+SITE_TEMPLATE_IDENTIFIER = {"ConnectionTrigger": "e4707266-8ff4-5a62-b377-28d10e6ce7e4",
+                            "Result": "fb82a508-e401-59e1-979e-0ed7b591f879",
+                            "RoleBindsOne": "6c90c6a3-a03c-546f-aa41-5ab5cd36ef6b"}
+
+
+class SiteTemplateIdentifierTests(unittest.TestCase):
+    """The kinds the site template declares and no role binds are found by the template's identifier, never by
+    name, since a model may hold another Thing of the same name."""
+
+    def test_a_seed_written_alone_in_any_namespace_writes_each_kind_under_the_site_template_identifier(self):
+        for namespace in (None, "Alpha"):
+            kit = build_with_namespace(namespace)
+            for name, identifier in SITE_TEMPLATE_IDENTIFIER.items():
+                self.assertEqual([tid for tid, t in kit.things.items() if t["Name"] == name], [identifier], (namespace, name))
+
+    def test_a_merge_passes_over_a_target_thing_named_like_a_kind_under_another_identifier(self):
+        others = {"target-trigger": "ConnectionTrigger", "target-result": "Result", "target-rule": "RoleBindsOne"}
+        seed = {"Name": "Target", "Things": [{"Id": tid, "Name": name, "Properties": {}} for tid, name in others.items()],
+                "Relationships": []}
+        G.merge_into(G.build(), seed)
+
+        held = {t["Id"] for t in seed["Things"]}
+        self.assertTrue(set(SITE_TEMPLATE_IDENTIFIER.values()) <= held)
+        self.assertEqual([r["Name"] for r in seed["Relationships"] if r["Subject"] in others or r["Target"] in others], [])
+        [success] = bound_in_seed(seed, "success")
+        self.assertIn(SITE_TEMPLATE_IDENTIFIER["Result"], is_ancestors(seed["Things"], seed["Relationships"], success))
+
+    def test_a_merge_keeps_the_targets_own_thing_under_a_site_template_identifier(self):
+        own = {"Id": SITE_TEMPLATE_IDENTIFIER["Result"], "Name": "Result", "IsArchetype": True,
+               "_comment": "the target's own", "Properties": {}}
+        seed = {"Name": "Target", "Things": [dict(own)], "Relationships": []}
+        G.merge_into(G.build(), seed)
+
+        self.assertEqual([t for t in seed["Things"] if t["Name"] == "Result"], [own])
+
+
+def related_along(seed, subject, word):
+    """The Things a Thing reaches along the predicate the role for `word` binds."""
+    predicates = bound_in_seed(seed, word)
+    return [r["Target"] for r in seed["Relationships"] if r["Subject"] == subject and r["Predicate"] in predicates]
+
+
+def held_in_seed(seed, holder):
+    has = {t["Id"] for t in seed["Things"] if t["Name"] == "has"}
+    return [r["Target"] for r in seed["Relationships"] if r["Subject"] == holder and r["Predicate"] in has]
+
+
+def connections_at(seed, subdomain):
+    return [t["Id"] for t in seed["Things"] if value(t.get("Properties"), "Subdomain") == subdomain]
+
+
+class TheStandaloneSeedStartsARunTests(unittest.TestCase):
+    """A seed written with --out is loaded as the only model, so it declares the orchestrator the broker
+    starts and reaches under its subdomain, and the role through which the orchestrator finds itself."""
+
+    def setUp(self):
+        G.set_namespace(None)
+        self.seed = G.as_fragment(G.build())
+        self.things = {t["Id"]: t for t in self.seed["Things"]}
+
+    def kinds_of(self, tid):
+        return {tid} | is_ancestors(self.seed["Things"], self.seed["Relationships"], tid)
+
+    def orchestrator_service(self):
+        connections = connections_at(self.seed, "phloem")
+        self.assertEqual(len(connections), 1, "one connection is reached under phloem")
+        services = held_in_seed(self.seed, connections[0])
+        self.assertEqual(len(services), 1, "the phloem connection holds one service")
+        return connections[0], services[0]
+
+    def test_the_orchestrator_role_binds_a_kind_of_service_naming_the_program_it_runs_from(self):
+        orchestrators = bound_in_seed(self.seed, "orchestrator")
+        self.assertEqual(len(orchestrators), 1)
+        [service_archetype] = bound_in_seed(self.seed, "service")
+        self.assertIn(service_archetype, self.kinds_of(orchestrators[0]))
+        self.assertTrue(value(self.things[orchestrators[0]]["Properties"], "ExecutablePath").endswith("vos.Service.Phloem.dll"))
+
+    def test_the_broker_finds_an_endpoint_under_phloem_reached_over_http_started_with_the_broker_on_its_port(self):
+        connection, service = self.orchestrator_service()
+        self.assertEqual(related_along(self.seed, connection, "trigger"), bound_in_seed(self.seed, "httpTrigger"))
+        self.assertEqual(set(bound_in_seed(self.seed, "orchestrator")) & self.kinds_of(service), set(bound_in_seed(self.seed, "orchestrator")))
+        properties = self.things[service]["Properties"]
+        self.assertEqual(value(properties, "ServicePort"), 7410)
+        self.assertIs(value(properties, "AutoStart"), True)
+        self.assertIs(value(properties, "SentItsRelationshipsAtLoad"), False)
+
+    def test_the_orchestrator_runs_as_a_daemon(self):
+        _, service = self.orchestrator_service()
+        daemons = bound_in_seed(self.seed, "daemonRunMode")
+        self.assertEqual(len(daemons), 1)
+        run_modes = [mode for kind in self.kinds_of(service) for mode in related_along(self.seed, kind, "runMode")]
+        self.assertEqual(run_modes, daemons)
+
+    def test_the_stop_connection_holds_the_orchestrator_service(self):
+        _, service = self.orchestrator_service()
+        [stops] = bound_in_seed(self.seed, "runStopping")
+        [stops_connection] = related_along(self.seed, stops, "notifiedConnection")
+        self.assertEqual(held_in_seed(self.seed, stops_connection), [service])
+
+
+def seed_binding_its_own_orchestrator():
+    return {"Name": "Target", "Things": [
+        {"Id": "target-binds", "Name": "binds", "Properties": {}},
+        {"Id": "target-is", "Name": "is", "Properties": {}},
+        {"Id": "target-has", "Name": "has", "Properties": {}},
+        {"Id": G.role_id("orchestrator"), "Name": "Orchestrator", "Properties": {}},
+        {"Id": "target-prototype", "Name": "Pipeline runner prototype", "IsArchetype": True, "Properties": {}},
+        {"Id": "target-service", "Name": "Pipeline runner", "Properties": {}},
+        {"Id": "target-connection", "Name": "Pipeline runner connection",
+         "Properties": {"Subdomain": G.typed("phloem", "vos.String")}},
+    ], "Relationships": [
+        {"Id": "target-binding", "Name": "", "Subject": G.role_id("orchestrator"), "Predicate": "target-binds",
+         "Target": "target-prototype", "Properties": {}},
+        {"Id": "target-service-is", "Name": "", "Subject": "target-service", "Predicate": "target-is",
+         "Target": "target-prototype", "Properties": {}},
+        {"Id": "target-connection-has", "Name": "", "Subject": "target-connection", "Predicate": "target-has",
+         "Target": "target-service", "Properties": {}},
+    ]}
+
+
+class AMergeIntoAModelBindingItsOwnOrchestratorTests(unittest.TestCase):
+    def setUp(self):
+        G.set_namespace(None)
+        self.kit = G.build()
+        self.seed = seed_binding_its_own_orchestrator()
+        G.merge_into(self.kit, self.seed)
+
+    def test_no_second_orchestrator_connection_or_kind_is_added(self):
+        self.assertEqual(connections_at(self.seed, "phloem"), ["target-connection"])
+        self.assertEqual(bound_in_seed(self.seed, "orchestrator"), ["target-prototype"])
+        added_services = [t["Name"] for t in self.seed["Things"]
+                          if "target-prototype" in is_ancestors(self.seed["Things"], self.seed["Relationships"], t["Id"])]
+        self.assertEqual(added_services, ["Pipeline runner"])
+
+    def test_the_stop_connection_holds_the_models_own_orchestrator_service(self):
+        [stops] = bound_in_seed(self.seed, "runStopping")
+        [stops_connection] = related_along(self.seed, stops, "notifiedConnection")
+        self.assertEqual(held_in_seed(self.seed, stops_connection), ["target-service"])
 
 
 class SeedWritingTests(unittest.TestCase):

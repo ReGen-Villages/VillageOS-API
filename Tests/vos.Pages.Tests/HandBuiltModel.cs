@@ -17,6 +17,14 @@ internal static class HandBuiltModel
     public const string OstraReservoirId = "00000000-0000-4000-8000-000000000202";
     public const string SpringReservoirId = "00000000-0000-4000-8000-000000000203";
 
+    public const string GateWidget = "Gates to the reservoirs";
+
+    public const string ReservoirsToDrainPageId = "00000000-0000-4000-8000-000000000103";
+    public const string DrainWidget = "Reservoirs to drain";
+    public const string GateCodeForm = "Change a gate code";
+
+    public const string ReservoirCapacitiesPageId = "00000000-0000-4000-8000-000000000104";
+
     public const string RunningLow = "RunningLow";
     public const string Capacity = "capacityCubicMetres";
 
@@ -25,7 +33,7 @@ internal static class HandBuiltModel
     private const string RoleKindId = "00000000-0000-4000-8000-000000000011";
     private const string PredicateKindId = "00000000-0000-4000-8000-000000000012";
     private const string PageKindId = "00000000-0000-4000-8000-000000000013";
-    private const string ReservoirKindId = "00000000-0000-4000-8000-000000000014";
+    public const string ReservoirKindId = "00000000-0000-4000-8000-000000000014";
     private const string SettingsId = "00000000-0000-4000-8000-000000000021";
 
     private static readonly object s_reservoirLevels = new
@@ -49,6 +57,17 @@ internal static class HandBuiltModel
                         rows = new { kind = "thingList", archetype = "Reservoir" },
                         asks = new object[] { new { key = "depthMetres", label = "Depth", kind = "number" } },
                         writes = new { via = "inspections", archetype = "Inspection", predicate = "about", choices = new object[] { new { label = "Cleared" } } },
+                    },
+                    new
+                    {
+                        type = "action",
+                        title = GateWidget,
+                        rows = new { kind = "thingList", archetype = "Reservoir" },
+                        writes = new
+                        {
+                            via = "gates",
+                            choices = new object[] { new { label = "Set the code", act = "setCode", asks = new object[] { new { key = "gateCode", label = "Code", kind = "secret" } } } },
+                        },
                     },
                     new
                     {
@@ -77,6 +96,57 @@ internal static class HandBuiltModel
         },
     };
 
+    private static readonly object s_reservoirsToDrain = new
+    {
+        title = DrainWidget,
+        sections = new object[]
+        {
+            new
+            {
+                title = "Draining",
+                widgets = new object[]
+                {
+                    new
+                    {
+                        type = "action",
+                        title = DrainWidget,
+                        rows = new { kind = "thingList", archetype = "Reservoir" },
+                        asks = new object[]
+                        {
+                            new { key = "into", label = "Into", kind = "choice", options = new { kind = "stateList", state = RunningLow, archetype = "Reservoir" } },
+                        },
+                        writes = new
+                        {
+                            via = "draining",
+                            choices = new object[] { new { label = "Drain now" }, new { label = "Drain tomorrow" }, new { label = "Leave full" } },
+                        },
+                    },
+                    new
+                    {
+                        type = "form",
+                        title = GateCodeForm,
+                        submit = "Change the code",
+                        fields = new object[] { new { key = "gateCode", label = "Code", kind = "secret" } },
+                        writes = new { via = "gates", act = "changeCode", archetype = "Reservoir" },
+                    },
+                },
+            },
+        },
+    };
+
+    private static readonly object s_reservoirCapacities = new
+    {
+        title = "Reservoir capacities",
+        sections = new object[]
+        {
+            new
+            {
+                title = "Capacities",
+                widgets = new object[] { new { type = "table", title = "Reservoirs", rows = new { kind = "thingList", archetype = "Reservoir" } } },
+            },
+        },
+    };
+
     public static SelectedThings Selected()
     {
         var things = new JsonArray
@@ -89,10 +159,12 @@ internal static class HandBuiltModel
             Thing(RoleKindId, "Role", isKind: true),
             Thing(PredicateKindId, "Predicate", isKind: true),
             Thing(PageKindId, "Page", isKind: true),
-            Thing(ReservoirKindId, "Reservoir", isKind: true),
+            WithFigures(Thing(ReservoirKindId, "Reservoir", isKind: true, ("lossFraction", "vos.Double", 0.1))),
             Thing(SettingsId, "Display settings"),
             Thing(ReservoirLevelsPageId, "Reservoir levels", ("specification", "vos.String", JsonSerializer.Serialize(s_reservoirLevels))),
             Thing(UnreadablePageId, "Catchment inflow", ("specification", "vos.String", "{ this is not a page description")),
+            Thing(ReservoirsToDrainPageId, DrainWidget, ("specification", "vos.String", JsonSerializer.Serialize(s_reservoirsToDrain))),
+            Thing(ReservoirCapacitiesPageId, "Reservoir capacities", ("specification", "vos.String", JsonSerializer.Serialize(s_reservoirCapacities))),
             Thing(AsenReservoirId, "Åsen reservoir", (Capacity, "vos.Double", 100.0)),
             Thing(OstraReservoirId, "Östra reservoir", (Capacity, "vos.Double", 300.0)),
             Thing(SpringReservoirId, "Spring reservoir", (Capacity, "vos.Double", 200.0)),
@@ -118,9 +190,105 @@ internal static class HandBuiltModel
         Relate(BindsId, IsId, PredicateKindId);
         Relate(ReservoirLevelsPageId, IsId, PageKindId);
         Relate(UnreadablePageId, IsId, PageKindId);
+        Relate(ReservoirsToDrainPageId, IsId, PageKindId);
+        Relate(ReservoirCapacitiesPageId, IsId, PageKindId);
         foreach (var reservoir in new[] { AsenReservoirId, OstraReservoirId, SpringReservoirId }) Relate(reservoir, IsId, ReservoirKindId);
 
         return new SelectedThings(things.ToJsonString(), relationships.ToJsonString());
+    }
+
+    public const string PropertyNameRoleId = "a44ad23e-44ed-5992-8360-1fdabc1a6240";
+    public const string Headroom = "headroomMetres";
+    public const string Level = "levelMetres";
+    public const string Depth = "depthMetres";
+
+    private const string NamesPropertyOfId = "00000000-0000-4000-8000-000000000003";
+    private const string PropertyNameKindId = "00000000-0000-4000-8000-000000000015";
+    private const string LossFractionNameId = "00000000-0000-4000-8000-000000000301";
+
+    public static SelectedThings SelectedWithDeclaredInputs()
+    {
+        var selected = Selected();
+        var things = JsonNode.Parse(selected.ThingsJson)!.AsArray();
+        var relationships = JsonNode.Parse(selected.RelationshipsJson)!.AsArray();
+
+        var reservoirKind = things.Single(thing => (string?)thing!["Id"] == ReservoirKindId)!;
+        reservoirKind["Properties"]![Level] = new JsonObject { ["typeInfo"] = "vos.Double", ["value"] = null, ["writeKind"] = "ObservationOnly" };
+        reservoirKind["DerivedProperties"]![Headroom] = new JsonObject
+        {
+            ["Expression"] = $"{Depth} - {Level}",
+            ["Reads"] = new JsonArray(Depth, Level),
+            ["RisesWith"] = new JsonArray(Depth),
+            ["FallsWith"] = new JsonArray(Level),
+        };
+        things.Single(thing => (string?)thing!["Id"] == AsenReservoirId)!["States"] = new JsonArray(RunningLow);
+
+        things.Add(Thing(PropertyNameRoleId, "PropertyName"));
+        things.Add(Thing(NamesPropertyOfId, "namesPropertyOf"));
+        things.Add(Thing(PropertyNameKindId, "PropertyName", isKind: true));
+        things.Add(Thing(
+            LossFractionNameId, "Reservoir lossFraction",
+            ("namedProperty", "vos.String", "lossFraction"), ("lowest", "vos.Double", 0.0), ("highest", "vos.Double", 0.5), ("stepSize", "vos.Double", 0.01)));
+
+        foreach (var (subject, predicate, target) in new[]
+                 {
+                     (PropertyNameRoleId, IsId, RoleKindId), (PropertyNameRoleId, BindsId, PropertyNameKindId),
+                     (NamesPropertyOfId, IsId, PredicateKindId), (LossFractionNameId, IsId, PropertyNameKindId),
+                     (LossFractionNameId, NamesPropertyOfId, ReservoirKindId),
+                 })
+            relationships.Add(new JsonObject
+            {
+                ["Id"] = $"00000000-0000-4000-9000-{relationships.Count:D12}",
+                ["Name"] = null,
+                ["SubjectId"] = subject,
+                ["PredicateId"] = predicate,
+                ["TargetId"] = target,
+                ["Properties"] = new JsonObject(),
+                ["InheritedOverrides"] = null,
+                ["States"] = new JsonArray(),
+            });
+
+        return new SelectedThings(things.ToJsonString(), relationships.ToJsonString());
+    }
+
+    public const string SpareDepth = "spareDepthMetres";
+
+    public static SelectedThings SelectedWithAnInputOfNoDeclaredDirection()
+    {
+        var selected = SelectedWithDeclaredInputs();
+        var things = JsonNode.Parse(selected.ThingsJson)!.AsArray();
+        things.Single(thing => (string?)thing!["Id"] == ReservoirKindId)!["DerivedProperties"]![SpareDepth] = new JsonObject
+        {
+            ["Expression"] = $"{Depth} - {Level}",
+            ["Reads"] = new JsonArray(Depth, Level),
+            ["RisesWith"] = new JsonArray(Depth),
+        };
+        return new SelectedThings(things.ToJsonString(), selected.RelationshipsJson);
+    }
+
+    public const string UsableCapacity = "usableCubicMetres";
+    public const string Inflow = "inflowLitresPerDay";
+
+    private static JsonObject WithFigures(JsonObject kind)
+    {
+        kind["DerivedProperties"] = new JsonObject
+        {
+            [UsableCapacity] = new JsonObject
+            {
+                ["Expression"] = $"{Capacity} * (1 - lossFraction)",
+                ["Reads"] = new JsonArray(Capacity, "lossFraction"),
+                ["RisesWith"] = new JsonArray(Capacity),
+                ["FallsWith"] = new JsonArray("lossFraction"),
+            },
+            [Inflow] = new JsonObject
+            {
+                ["Function"] = "Sum",
+                ["RelatedType"] = "Spring",
+                ["Reads"] = new JsonArray("flowLitresPerDay"),
+                ["RisesWith"] = new JsonArray("flowLitresPerDay"),
+            },
+        };
+        return kind;
     }
 
     private static JsonObject Thing(string id, string name, params (string Property, string Type, object Value)[] properties) =>

@@ -1,4 +1,5 @@
 using vos.Service.Forage.Helpers;
+using vos.Service.Shared.DagNode;
 
 namespace vos.Service.Forage.Services;
 
@@ -29,7 +30,7 @@ public sealed class DivisionResolver
     // The division values worked out and written onto the site, or null where there was nothing to work out or
     // nothing came of it.
     public async Task<IReadOnlyDictionary<string, string>?> RegionAsync(
-        Guid siteId, SiteCoverage coverage, CancellationToken cancellationToken)
+        Guid siteId, SiteCoverage coverage, PassedOnRequestDeadline deadline, CancellationToken cancellationToken)
     {
         if (coverage.Lookup is not { } lookup)
         {
@@ -44,7 +45,7 @@ public sealed class DivisionResolver
         // calling two providers on every run for a site that needs neither.
         if (coverage.Address.ContainsKey(lookup.CodeProperty)) return null;
 
-        if (await _reader.ReadAsync(lookup.AreaNameEndpoint, coverage.Address, cancellationToken)
+        if (await _reader.ReadAsync(lookup.AreaNameEndpoint, coverage.Address, deadline.TimeLeft, cancellationToken)
             is not { } geocoded)
             return null;
 
@@ -59,8 +60,16 @@ public sealed class DivisionResolver
         if (await RelateToCodedPlaceAsync(siteId, coverage, lookup, position, cancellationToken) is { } supplied)
             return supplied;
 
+        if (position.AreaNames.Count == 0)
+        {
+            _logger.LogInformation(
+                "The area-name lookup answered no county or state for site {SiteId}, so the hazard portal is not "
+                + "searched and the site keeps no division code", siteId);
+            return null;
+        }
+
         var terms = HazardDivision.SearchTermsFor(
-            position.AreaNames, await LocalAreaNamesAsync(siteId, coverage, lookup, cancellationToken));
+            position.AreaNames, await LocalAreaNamesAsync(siteId, coverage, lookup, deadline, cancellationToken));
 
         foreach (var term in terms)
         {
@@ -71,7 +80,7 @@ public sealed class DivisionResolver
 
             // A refused search is not a name the portal holds nothing for, so a coarser name is not asked
             // for: the run leaves the division unresolved and is driven again.
-            if (await _reader.ReadAsync(lookup.SearchEndpoint, searched, cancellationToken) is not { } answered)
+            if (await _reader.ReadAsync(lookup.SearchEndpoint, searched, deadline.TimeLeft, cancellationToken) is not { } answered)
                 return null;
 
             if (HazardDivision.FinestIn(HazardDivision.DivisionsIn(answered), position.Country, term)
@@ -93,11 +102,12 @@ public sealed class DivisionResolver
     // Empty where it was refused or answered nothing: the English names are still worth searching, and
     // a run stopped for a lookup it could do without would grade no Portuguese site for a Polish gap.
     private async Task<IReadOnlyList<string>> LocalAreaNamesAsync(
-        Guid siteId, SiteCoverage coverage, DivisionLookup lookup, CancellationToken cancellationToken)
+        Guid siteId, SiteCoverage coverage, DivisionLookup lookup, PassedOnRequestDeadline deadline,
+        CancellationToken cancellationToken)
     {
         if (lookup.LocalAreaNameEndpoint is not { } endpoint) return [];
 
-        if (await _reader.ReadAsync(endpoint, coverage.Address, cancellationToken) is not { } answered
+        if (await _reader.ReadAsync(endpoint, coverage.Address, deadline.TimeLeft, cancellationToken) is not { } answered
             || HazardDivision.PositionIn(answered) is not { } local)
         {
             _logger.LogInformation(

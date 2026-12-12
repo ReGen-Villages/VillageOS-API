@@ -5,9 +5,8 @@ using Xunit;
 namespace vos.ContinuousIntegration.Tests;
 
 // The console asks the address that served it for more than its own files, and its development server
-// forwards each of those paths. The reference Caddyfile answers every path it does not forward with the
-// console's page, so a path forwarded in development and not there is answered 200 with HTML and nothing
-// reports a fault.
+// forwards each of those paths. Behind the proxy a path that reaches the wrong program is answered 200
+// with HTML, so nothing reports a fault.
 public class ReferenceProxyForwardsWhatTheConsoleAsksForTests
 {
     // The broker serves its interface description in development alone.
@@ -23,15 +22,25 @@ public class ReferenceProxyForwardsWhatTheConsoleAsksForTests
         var inDevelopment = ForwardedInDevelopment();
         Assert.Contains("/api", inDevelopment.Keys);
 
-        var behindTheProxy = ForwardedByTheReferenceProxy();
         var answeredWrongly = inDevelopment
             .Where(forwarded => !ServedOnlyInDevelopment.Contains(forwarded.Key))
-            .Where(forwarded => behindTheProxy.GetValueOrDefault(forwarded.Key) != forwarded.Value)
+            .Where(forwarded => UpstreamBehindTheProxy(forwarded.Key) != forwarded.Value)
             .Select(forwarded =>
                 $"{forwarded.Key} goes to {forwarded.Value} in development and to "
-                + $"{behindTheProxy.GetValueOrDefault(forwarded.Key) ?? "the console's page"} behind the proxy");
+                + $"{UpstreamBehindTheProxy(forwarded.Key) ?? "a file the proxy serves"} behind the proxy");
 
         Assert.Empty(answeredWrongly);
+    }
+
+    // Served by the broker, each console keeps the broker's headers, redirects and caching, and one added
+    // under a path needs no change here.
+    [Fact]
+    public void The_main_host_serves_no_file_itself_and_sends_every_path_no_block_names_to_the_broker()
+    {
+        var mainHost = MainHost();
+
+        Assert.DoesNotContain("file_server", mainHost);
+        Assert.Equal(ForwardedInDevelopment()["/api"], ForwardedByTheBlockNamingNoPath(mainHost));
     }
 
     // The file is copied as written. A proxy told to skip the check hands a signed-in person's token to
@@ -46,27 +55,29 @@ public class ReferenceProxyForwardsWhatTheConsoleAsksForTests
                 @"'(?<path>/[a-z]+)':\s*\{\s*target:\s*'(?<upstream>https?://localhost:\d+)'")
             .ToDictionary(match => match.Groups["path"].Value, match => match.Groups["upstream"].Value);
 
-    // A path is forwarded by a handle block naming it, or by one naming a matcher that lists it. An
-    // upstream with no scheme is reached over plain HTTP, as Caddy reads it.
-    private static Dictionary<string, string> ForwardedByTheReferenceProxy()
-    {
-        var caddyfile = ReferenceCaddyfile();
-        var pathsByMatcher = Regex.Matches(caddyfile, @"(?<matcher>@\w+) path (?<paths>(?:/[a-z]+/\*[ \t]*)+)")
-            .ToDictionary(
-                match => match.Groups["matcher"].Value,
-                match => Regex.Matches(match.Groups["paths"].Value, @"(?<path>/[a-z]+)/\*").Select(path => path.Groups["path"].Value).ToArray());
+    private static string? UpstreamBehindTheProxy(string path) =>
+        ForwardedByBlocksNamingAPath().GetValueOrDefault(path) ?? ForwardedByTheBlockNamingNoPath(MainHost());
 
-        var forwarded = new Dictionary<string, string>();
-        foreach (Match handle in Regex.Matches(
-                     caddyfile,
-                     @"handle(?:_path)? (?:(?<path>/[a-z]+)/\*|(?<matcher>@\w+)) \{\s*reverse_proxy (?:(?<scheme>https?)://)?localhost:(?<port>\d+)"))
-        {
-            var upstream = $"{(handle.Groups["scheme"].Success ? handle.Groups["scheme"].Value : "http")}://localhost:{handle.Groups["port"].Value}";
-            var paths = handle.Groups["path"].Success ? [handle.Groups["path"].Value] : pathsByMatcher[handle.Groups["matcher"].Value];
-            foreach (var path in paths) forwarded[path] = upstream;
-        }
-        return forwarded;
+    private static Dictionary<string, string> ForwardedByBlocksNamingAPath() =>
+        Regex.Matches(ReferenceCaddyfile(), @"handle(?:_path)? (?<path>/[a-z]+)/\* \{\s*reverse_proxy " + Upstream)
+            .ToDictionary(handle => handle.Groups["path"].Value, UpstreamOf);
+
+    private static string? ForwardedByTheBlockNamingNoPath(string site)
+    {
+        var handle = Regex.Match(site, @"handle \{\s*reverse_proxy " + Upstream);
+        return handle.Success ? UpstreamOf(handle) : null;
     }
+
+    private const string Upstream = @"(?:(?<scheme>https?)://)?localhost:(?<port>\d+)";
+
+    // An upstream with no scheme is reached over plain HTTP, as Caddy reads it.
+    private static string UpstreamOf(Match handle) =>
+        $"{(handle.Groups["scheme"].Success ? handle.Groups["scheme"].Value : "http")}://localhost:{handle.Groups["port"].Value}";
+
+    // The file names the main host first.
+    private static string MainHost() =>
+        Regex.Match(ReferenceCaddyfile(), @"^\S+ \{$(?<body>.*?)^\}$", RegexOptions.Multiline | RegexOptions.Singleline)
+            .Groups["body"].Value;
 
     private static string ReferenceCaddyfile() => File.ReadAllText(Path.Combine(Repository, "deploy", "Caddyfile"));
 }

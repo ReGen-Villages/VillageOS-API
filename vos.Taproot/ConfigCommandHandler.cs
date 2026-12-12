@@ -26,10 +26,7 @@ namespace vos.Taproot
             var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
             if (tok.Length == 0)
-            {
-                ShowHelp();
-                return;
-            }
+                throw new CommandRefusedException(Usage);
 
             var subCommand = tok[0];
             var subArgs = tok.Skip(1).ToArray();
@@ -39,17 +36,10 @@ namespace vos.Taproot
 
         private async Task ExecuteCommandAsync(string command, string[] args)
         {
-            try
-            {
-                if (_commandHandlers.TryGetValue(command, out var handler))
-                    await handler(args);
-                else
-                    ShowHelp();
-            }
-            catch (Exception ex)
-            {
-                _writer.WriteLine($"Error: {OperatorMessage.For(ex)}");
-            }
+            if (_commandHandlers.TryGetValue(command, out var handler))
+                await handler(args);
+            else
+                throw new CommandRefusedException(Usage);
         }
 
         private async Task HandlePropertyModeAsync(string[] args)
@@ -124,10 +114,7 @@ namespace vos.Taproot
             }
 
             if (args.Length < 2)
-            {
-                _writer.WriteLine("Usage: config mode get <thing> <propertyName>");
-                return;
-            }
+                throw new CommandRefusedException("Usage: config mode get <thing> <propertyName>");
 
             await ShowPropertyModeAsync(args[0], args[1]);
         }
@@ -142,10 +129,7 @@ namespace vos.Taproot
         {
             var resolveResult = await _resolver.ResolveThingAsync(thingNameOrId);
             if (!resolveResult.IsSuccess)
-            {
-                _writer.WriteLine($"Error: {resolveResult.ErrorMessage}");
-                return;
-            }
+                throw new CommandRefusedException(resolveResult.ErrorMessage);
 
             var result = await _mycelium.GetPropertyModeAsync(resolveResult.Id, propertyName);
             WritePropertyModeDetails(propertyName, result);
@@ -177,10 +161,7 @@ namespace vos.Taproot
         private async Task HandleSetPropertyModeAsync(string[] args)
         {
             if (args.Length == 0)
-            {
-                ShowSetPropertyModeUsage();
-                return;
-            }
+                throw new CommandRefusedException(SetPropertyModeUsage);
 
             var (positionalArgs, sizes) = ParseModeArgs(args);
 
@@ -193,47 +174,41 @@ namespace vos.Taproot
                     await SetSpecificPropertyModeAsync(positionalArgs[0], positionalArgs[1], positionalArgs[2], sizes);
                     break;
                 default:
-                    ShowSetPropertyModeUsage();
-                    break;
+                    throw new CommandRefusedException(SetPropertyModeUsage);
             }
         }
 
         private async Task SetSpecificPropertyModeAsync(string thingNameOrId, string propertyName, string mode, ModeSizes sizes)
         {
             if (sizes.LimitsVersionsInMemory)
-            {
-                _writer.WriteLine("Error: how many versions a FullHistory property keeps in memory, and for how long, is set for the whole model.");
-                _writer.WriteLine("Use: config mode set <ModeName> --versionsinmemory=N --secondsinmemory=N");
-                return;
-            }
+                throw new CommandRefusedException("""
+                    how many versions a FullHistory property keeps in memory, and for how long, is set for the whole model.
+                    Use: config mode set <ModeName> --versionsinmemory=N --secondsinmemory=N
+                    """);
 
             var resolveResult = await _resolver.ResolveThingAsync(thingNameOrId);
             if (!resolveResult.IsSuccess)
-            {
-                _writer.WriteLine($"Error: {resolveResult.ErrorMessage}");
-                return;
-            }
+                throw new CommandRefusedException(resolveResult.ErrorMessage);
 
             var result = await _mycelium.SetPropertyModeAsync(
                 resolveResult.Id, propertyName, mode, sizes.RingBufferSize, sizes.SampleRate, sizes.SampleSeconds);
             _writer.WriteLine($"Set property '{propertyName}' mode to {result.GetStringOrDefault("Mode", "")}");
         }
 
-        private void ShowSetPropertyModeUsage()
-        {
-            _writer.WriteLine("Usage:");
-            _writer.WriteLine("  config mode set <ModeName>                         - Set default mode");
-            _writer.WriteLine("  config mode set <thing> <property> <ModeName>      - Set mode for specific property");
-            _writer.WriteLine();
-            _writer.WriteLine("Optional parameters:");
-            _writer.WriteLine("  --ringbuffer=N     - Ring buffer size (for RingBuffer mode)");
-            _writer.WriteLine("  --samplerate=N     - Keep 1 in N readings (for SampledByObservations mode)");
-            _writer.WriteLine("  --sampleseconds=N  - Keep the newest reading in each N seconds (for SampledByTime mode)");
-            _writer.WriteLine();
-            _writer.WriteLine("For the whole model only, with the default mode (0 = no limit):");
-            _writer.WriteLine("  --versionsinmemory=N  - Most versions a FullHistory property keeps in memory besides its first");
-            _writer.WriteLine("  --secondsinmemory=N   - Seconds a replaced version of a FullHistory property stays in memory");
-        }
+        private const string SetPropertyModeUsage = """
+            Usage:
+              config mode set <ModeName>                         - Set default mode
+              config mode set <thing> <property> <ModeName>      - Set mode for specific property
+
+            Optional parameters:
+              --ringbuffer=N     - Ring buffer size (for RingBuffer mode)
+              --samplerate=N     - Keep 1 in N readings (for SampledByObservations mode)
+              --sampleseconds=N  - Keep the newest reading in each N seconds (for SampledByTime mode)
+
+            For the whole model only, with the default mode (0 = no limit):
+              --versionsinmemory=N  - Most versions a FullHistory property keeps in memory besides its first
+              --secondsinmemory=N   - Seconds a replaced version of a FullHistory property stays in memory
+            """;
 
         private async Task SetDefaultModeInternalAsync(string mode, ModeSizes sizes)
         {
@@ -288,23 +263,22 @@ namespace vos.Taproot
             return 0;
         }
 
-        private void ShowHelp()
-        {
-            _writer.WriteLine("Config commands:");
-            _writer.WriteLine();
-            _writer.WriteLine("  config mode                                      - Show current property mode config");
-            _writer.WriteLine("  config mode <ModeName>                           - Set default property mode");
-            _writer.WriteLine("  config mode get                                  - Get default property mode");
-            _writer.WriteLine("  config mode get <thing> <property>               - Get mode for specific property");
-            _writer.WriteLine("  config mode set <ModeName>                       - Set default property mode");
-            _writer.WriteLine("  config mode set <thing> <property> <ModeName>    - Set mode for specific property");
-            _writer.WriteLine();
-            _writer.WriteLine("Run 'config mode' to see the modes this platform accepts.");
-            _writer.WriteLine();
-            _writer.WriteLine("Options:");
-            _writer.WriteLine("  --ringbuffer=N      Ring buffer size for RingBuffer mode (default: 100)");
-            _writer.WriteLine("  --samplerate=N      Keep 1 in N readings for SampledByObservations mode (default: 100)");
-            _writer.WriteLine("  --sampleseconds=N   Keep the newest reading in each N seconds for SampledByTime mode (default: 60)");
-        }
+        private const string Usage = """
+            Config commands:
+
+              config mode                                      - Show current property mode config
+              config mode <ModeName>                           - Set default property mode
+              config mode get                                  - Get default property mode
+              config mode get <thing> <property>               - Get mode for specific property
+              config mode set <ModeName>                       - Set default property mode
+              config mode set <thing> <property> <ModeName>    - Set mode for specific property
+
+            Run 'config mode' to see the modes this platform accepts.
+
+            Options:
+              --ringbuffer=N      Ring buffer size for RingBuffer mode (default: 100)
+              --samplerate=N      Keep 1 in N readings for SampledByObservations mode (default: 100)
+              --sampleseconds=N   Keep the newest reading in each N seconds for SampledByTime mode (default: 60)
+            """;
     }
 }

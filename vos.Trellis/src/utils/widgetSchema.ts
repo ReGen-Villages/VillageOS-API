@@ -1,4 +1,4 @@
-import type { Binding, NumberFormat, Widget } from '@tendril-ui/tendril';
+import { BINDING_KINDS, type Binding, type NumberFormat, type Widget } from '@tendril-ui/tendril';
 import type { HistoryFold, HistoryFunction } from '@tendril-ui/tendril';
 import { en } from '../i18n/locales/en';
 
@@ -10,7 +10,7 @@ import { en } from '../i18n/locales/en';
 
 const EVERY_NUMBER_FORMAT: Record<NumberFormat, true> = {
   integer: true, decimal1: true, decimal2: true, percent: true, percent1: true, percentOutOf100: true, hours: true,
-  compact: true, bytes: true, money: true,
+  compact: true, bytes: true, money: true, latitude: true, longitude: true, utcOffset: true,
 };
 const NUMBER_FORMATS = Object.keys(EVERY_NUMBER_FORMAT) as NumberFormat[];
 const DIRECTIONS = ['up-good', 'down-good', 'neither-good'] as const;
@@ -93,6 +93,7 @@ const rangeSeries = [
   binding('averageLow', 'number'), binding('designLow', 'number'), binding('recordedLow', 'number'),
 ];
 const rangeBand = [text('label'), binding('from', 'number'), binding('to', 'number'), text('colour', undefined, true)];
+const GRID_SCALES = ['linear', 'logarithmic'] as const;
 const boxSeries = [
   binding('whiskerLow', 'number'), binding('boxLow', 'number'), binding('median', 'number'), binding('boxHigh', 'number'),
   binding('whiskerHigh', 'number'),
@@ -119,6 +120,11 @@ export const WIDGET_SCHEMAS: Record<Widget['type'], FieldSpecification[]> = {
     title, hint, { key: 'columns', kind: 'columns' }, binding('rows', 'rows'), number('minWidth'), text('sortKey', 'rowKey', true),
     choice('sortDirection', SORT_DIRECTIONS), number('visibleRows'), boolean('searchable'), strings('searchKeys', 'rowKey'), boolean('rowDetail'),
   ],
+  listDetail: [
+    title, hint, binding('rows', 'rows'), group('label', [text('key', 'rowKey', true), text('wordingKey', 'rowKey', true)]),
+    group('badge', [text('key', 'rowKey', true)]),
+    { key: 'detail', kind: 'columns' },
+  ],
   gantt: [title, hint, binding('rows', 'rows'), strings('ticks'), number('now')],
   leaderboard: [
     title, hint, binding('entities', 'rows'),
@@ -131,8 +137,8 @@ export const WIDGET_SCHEMAS: Record<Widget['type'], FieldSpecification[]> = {
   rangeBar: [title, hint, group('months', rangeSeries), group('annual', rangeSeries), list('bands', rangeBand), format, unit, floor, ceiling],
   boxPlot: [title, hint, group('months', boxSeries), group('annual', boxSeries), list('bands', rangeBand), format, unit, floor, ceiling],
   depthProfile: [
-    title, hint, binding('rows', 'rows'), text('labelKey', 'rowKey', true), text('orderKey', 'rowKey', true),
-    list('parts', [text('label'), text('key', 'rowKey', true), text('colour', undefined, true)]), format, unit, floor, ceiling,
+    title, hint, binding('rows', 'rows'), text('labelKey', 'rowKey', true), text('wordingKey', 'rowKey', true),
+    text('orderKey', 'rowKey', true), list('parts', [text('label'), text('key', 'rowKey', true), text('colour', undefined, true)]), format, unit, floor, ceiling,
   ],
   polarShares: [
     title, hint, binding('counts', 'series'), binding('cells', 'rows'), text('bearingKey', 'rowKey', true),
@@ -144,7 +150,24 @@ export const WIDGET_SCHEMAS: Record<Widget['type'], FieldSpecification[]> = {
     group('across', [text('label'), unit]), group('up', [text('label'), unit]),
     list('outlines', [text('label'), text('colour', undefined, true), binding('shape', 'shape')]),
   ],
-  lineSeries: [title, hint, list('series', [text('label'), binding('value', 'number')]), format, unit, floor, ceiling],
+  gridMap: [
+    title, hint, binding('grid', 'shape'), binding('outline', 'shape'), list('classes', rangeBand),
+    floor, ceiling, choice('scale', GRID_SCALES), format, unit,
+  ],
+  profileLine: [title, hint, binding('profile', 'shape'), group('span', [binding('from', 'number'), binding('to', 'number')]), format, unit],
+  raisedSurface: [title, hint, binding('surface', 'shape'), number('exaggeration'), format, unit],
+  lineSeries: [
+    title, hint, list('series', [text('label'), binding('value', 'number'), number('scale')]), list('bands', rangeBand),
+    format, unit, floor, ceiling,
+  ],
+  columns: [title, hint, binding('value', 'number'), format, unit],
+  monthStrip: [
+    title, hint, binding('value', 'number'), binding('low', 'number'), number('scale'), list('classes', rangeBand),
+    group('note', [binding('value', 'number'), format, unit]),
+    group('bearing', [binding('rows', 'rows'), text('monthKey', 'rowKey', true), text('bearingKey', 'rowKey', true)]),
+    group('monthWords', [binding('rows', 'rows'), text('orderKey', 'rowKey', true), text('wordingKey', 'rowKey', true)]),
+    text('icon', undefined, true), format, unit,
+  ],
   heatmap: [
     title, hint, binding('value', 'number'),
     group('sun', [binding('latitude', 'number'), binding('longitude', 'number'), binding('utcOffsetSeconds', 'number')]),
@@ -174,7 +197,7 @@ export const BINDING_SCHEMAS: Record<Binding['kind'], FieldSpecification[]> = {
   const: [number('value')],
   stateCount: [state, text('excludeState', 'state', true), archetype, scope],
   stateList: [state, text('excludeState', 'state', true), archetype, scope, number('limit'), { ...strings('properties', 'property'), derived: true }, computed],
-  thingList: [archetype, scope, number('limit'), computed, text('inState', 'state', true), where],
+  thingList: [archetype, scope, steps, number('limit'), computed, text('inState', 'state', true), where],
   aggregate: [archetype, choice('reduction', REDUCTIONS), property, where, scope],
   property: [thing, property],
   related: [steps, thing, property],
@@ -189,12 +212,11 @@ export const BINDING_SCHEMAS: Record<Binding['kind'], FieldSpecification[]> = {
   latest: [binding('series', 'series')],
   service: [text('endpoint', 'endpoint', true), { key: 'body', kind: 'json' }, text('select', undefined, true)],
   history: [
-    property, number('windowSeconds'), list('steps', historyStep), group('bins', historyBins),
+    property, number('windowSeconds'), number('calendarYears'), number('minimumDaysPerYear'),
+    list('steps', historyStep), group('bins', historyBins),
     group('pairedWith', [property, group('bins', historyBins)]), choice('answer', HISTORY_ANSWERS),
   ],
 };
-
-export const BINDING_KINDS = Object.keys(BINDING_SCHEMAS) as Binding['kind'][];
 
 /** What each kind resolves to, so a slot can offer the kinds that fit it first. */
 const SHAPES: Record<Binding['kind'], BindingShape[]> = {
@@ -226,7 +248,9 @@ export function kindsForShape(shape: BindingShape): Binding['kind'][] {
 }
 
 /** The column fields a table's columns and a funnel's drill columns are edited with. */
-export const COLUMN_FIELDS: FieldSpecification[] = [text('key', 'rowKey', true), text('label'), boolean('numeric'), format, choice('render', RENDERS)];
+export const COLUMN_FIELDS: FieldSpecification[] = [
+  text('key', 'rowKey', true), text('label'), boolean('numeric'), format, choice('render', RENDERS), text('wordingKey', 'rowKey', true),
+];
 
 /** Every key a schema names, at every depth, so the words for each can be held to exist. */
 function keysAtEveryDepth(schemas: FieldSpecification[][]): string[] {

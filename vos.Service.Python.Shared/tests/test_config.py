@@ -99,3 +99,22 @@ def test_parse_args_reads_an_api_key_from_the_environment_and_never_from_a_flag(
 
 def test_usage_names_the_key_among_the_credentials():
     assert "ApiKey" in usage("app.py")
+
+
+STANDARD_FLAGS = ["--port=5103", "--myceliumUrl=https://localhost:7243"]
+
+
+@pytest.mark.parametrize("given, read", [([], 60), (["--registrationCheckSeconds=10"], 10)])
+def test_bug8767_registration_check_seconds_is_read_and_is_sixty_when_not_set(given, read):
+    assert parse_args(STANDARD_FLAGS + given, {}).registration_check_seconds == read
+
+
+@pytest.mark.parametrize("unusable", ["ten", "0", "-5"])
+def test_bug8767_an_unusable_registration_check_is_read_as_sixty_and_named_in_a_warning(unusable, capsys):
+    assert parse_args(STANDARD_FLAGS + [f"--registrationCheckSeconds={unusable}"], {}).registration_check_seconds == 60
+    warning = capsys.readouterr().err
+    assert "--registrationCheckSeconds" in warning and unusable in warning
+
+
+def test_bug8767_usage_names_the_registration_check():
+    assert "--registrationCheckSeconds" in usage("app.py")

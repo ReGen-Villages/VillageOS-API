@@ -13,7 +13,8 @@ namespace vos.Taproot.Tests;
 public class MyceliumClientTests
 {
     private const string MyceliumUrl = "https://localhost:7243";
-    private const string ApiKey = "test-api-key";
+    private const string KeyPrefix = "vos_sk_0123456789";
+    private const string ApiKey = KeyPrefix + "abcdefghijklmnopqrstuv";
     private const string ServiceToken = "test-jwt-from-mycelium";
 
     [Fact]
@@ -27,35 +28,32 @@ public class MyceliumClientTests
     [Fact]
     public async Task Ctor_ExplicitApiKey_UsedDirectlyOnTokenRequest()
     {
-        HttpRequestMessage? captured = null;
+        TokenRequest? sent = null;
         var (client, _) = NewClient(req =>
         {
-            captured = req;
+            sent = TokenRoute.Read(req);
             return TokenResponse(ServiceToken);
-        }, apiKey: "explicit-key");
+        }, apiKey: "vos_sk_9876543210explicit");
 
         await client.GetTokenAsync();
 
-        captured!.Headers.GetValues("X-API-Key").Should().ContainSingle("explicit-key");
+        sent!.ClientId.Should().Be("vos_sk_9876543210");
+        sent.Secret.Should().Be("vos_sk_9876543210explicit");
     }
 
     [Fact]
-    public async Task Ctor_NullApiKey_FallsBackToVosApiKeyEnvVar()
+    public async Task Ctor_NullApiKey_IsRefusedWithoutReadingVosApiKey()
     {
         var original = Environment.GetEnvironmentVariable("VOS_API_KEY");
         try
         {
             Environment.SetEnvironmentVariable("VOS_API_KEY", "from-env");
-            HttpRequestMessage? captured = null;
-            var (client, _) = NewClient(req =>
-            {
-                captured = req;
-                return TokenResponse(ServiceToken);
-            }, apiKey: null);
+            var (client, mycelium) = NewClient(_ => TokenResponse(ServiceToken), apiKey: null);
 
-            await client.GetTokenAsync();
+            var act = async () => await client.GetTokenAsync();
 
-            captured!.Headers.GetValues("X-API-Key").Should().ContainSingle("from-env");
+            await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*VOS_API_KEY*");
+            mycelium.Requests.Should().BeEmpty();
         }
         finally
         {
@@ -64,7 +62,7 @@ public class MyceliumClientTests
     }
 
     [Fact]
-    public async Task Ctor_NoApiKeyAnywhere_GetTokenThrowsNamingVosApiKeyNotAFlag()
+    public async Task Ctor_NoApiKeyAnywhere_GetTokenThrowsNamingVosApiKeyFileNotAFlag()
     {
         var original = Environment.GetEnvironmentVariable("VOS_API_KEY");
         try
@@ -75,7 +73,7 @@ public class MyceliumClientTests
             var act = async () => await client.GetTokenAsync();
 
             await act.Should().ThrowAsync<InvalidOperationException>()
-                .WithMessage("*VOS_API_KEY*")
+                .WithMessage("*VOS_API_KEY_FILE*")
                 .Where(thrown => !thrown.Message.Contains("--api"));
         }
         finally
@@ -84,31 +82,22 @@ public class MyceliumClientTests
         }
     }
 
-    // ConsoleOptions treats a whitespace VOS_API_KEY as no key at all, so the client has to agree:
+    // ConsoleOptions treats a key file holding only whitespace as no key at all, so the client has to agree:
     // otherwise the command line sends the blank key and the operator gets a rejection from the server
-    // instead of being told the variable is empty.
+    // instead of being told the file is empty.
     [Fact]
-    public async Task Ctor_WhitespaceApiKeyInEnvironment_GetTokenThrowsNamingVosApiKey()
+    public async Task Ctor_WhitespaceApiKey_GetTokenThrowsNamingVosApiKeyFile()
     {
-        var original = Environment.GetEnvironmentVariable("VOS_API_KEY");
-        try
-        {
-            Environment.SetEnvironmentVariable("VOS_API_KEY", "   ");
-            var (client, handler) = NewClient(_ => Ok(), apiKey: null);
+        var (client, handler) = NewClient(_ => Ok(), apiKey: "   ");
 
-            var act = async () => await client.GetTokenAsync();
+        var act = async () => await client.GetTokenAsync();
 
-            await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*VOS_API_KEY*");
-            handler.Requests.Should().BeEmpty("a blank key must never reach the server");
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable("VOS_API_KEY", original);
-        }
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*VOS_API_KEY_FILE*");
+        handler.Requests.Should().BeEmpty("a blank key must never reach the server");
     }
 
     [Fact]
-    public async Task Ctor_PublicNoApiKeyOverload_SendsTheKeyFromVosApiKey()
+    public async Task Ctor_PublicNoApiKeyOverload_IsRefusedWithoutReadingVosApiKey()
     {
         var original = Environment.GetEnvironmentVariable("VOS_API_KEY");
         using var broker = new TcpListener(IPAddress.Loopback, 0);
@@ -118,15 +107,10 @@ public class MyceliumClientTests
             Environment.SetEnvironmentVariable("VOS_API_KEY", "from-env");
             var client = new MyceliumClient($"http://127.0.0.1:{((IPEndPoint)broker.LocalEndpoint).Port}");
 
-            var asking = client.GetTokenAsync();
-            var connecting = broker.AcceptTcpClientAsync();
-            await Settle.ForAsync(connecting, "the client calls the broker");
-            using var connection = await connecting;
-            var request = await AnswerWithATokenAsync(connection.GetStream());
+            var act = async () => await client.GetTokenAsync();
 
-            await Settle.ForAsync(asking, "the client reads the token");
-            (await asking).Should().Be(ServiceToken);
-            request.Should().Contain("X-API-Key: from-env");
+            await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*VOS_API_KEY*");
+            broker.Pending().Should().BeFalse("a client given no key calls nothing");
         }
         finally
         {
@@ -134,28 +118,13 @@ public class MyceliumClientTests
         }
     }
 
-    private static async Task<string> AnswerWithATokenAsync(NetworkStream stream)
-    {
-        var buffer = new byte[4096];
-        var request = new StringBuilder();
-        int read;
-        while (!request.ToString().Contains("\r\n\r\n") && (read = await stream.ReadAsync(buffer)) > 0)
-            request.Append(Encoding.ASCII.GetString(buffer, 0, read));
-
-        var body = $"{{\"token\":\"{ServiceToken}\"}}";
-        await stream.WriteAsync(Encoding.ASCII.GetBytes(
-            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
-            + $"Content-Length: {body.Length}\r\nConnection: close\r\n\r\n{body}"));
-        return request.ToString();
-    }
-
     [Fact]
-    public async Task GetTokenAsync_SendsXApiKeyAndReturnsMyceliumToken()
+    public async Task GetTokenAsync_PresentsTheKeyAsTheClientOfTheClientCredentialsGrantAndReturnsTheAccessToken()
     {
+        TokenRequest? sent = null;
         var (client, handler) = NewClient(req =>
         {
-            req.Method.Should().Be(HttpMethod.Post);
-            req.RequestUri!.AbsoluteUri.Should().Be($"{MyceliumUrl}/api/auth/token");
+            sent = TokenRoute.Read(req);
             return TokenResponse(ServiceToken);
         });
 
@@ -163,6 +132,43 @@ public class MyceliumClientTests
 
         token.Should().Be(ServiceToken);
         handler.Requests.Should().ContainSingle();
+        sent!.Method.Should().Be(HttpMethod.Post);
+        handler.Requests.Single().RequestUri!.AbsoluteUri.Should().Be($"{MyceliumUrl}{TokenRoute.Path}");
+        sent.MediaType.Should().Be("application/x-www-form-urlencoded");
+        sent.ClientId.Should().Be(KeyPrefix);
+        sent.Secret.Should().Be(ApiKey);
+        sent.Fields.Should().Equal(new Dictionary<string, string> { ["grant_type"] = TokenRoute.ClientCredentialsGrant });
+    }
+
+    [Fact]
+    public async Task GetTokenAsync_ForAModel_NamesTheModelInTheModelField()
+    {
+        var model = Guid.Parse("7a1f0f5e-52a4-4c7b-9d0a-3f1f3c1f8a10");
+        TokenRequest? sent = null;
+        var (client, _) = NewClient(req =>
+        {
+            sent = TokenRoute.Read(req);
+            return TokenResponse(ServiceToken);
+        });
+
+        await client.ForModel(model).GetTokenAsync();
+
+        sent!.Fields.Should().Equal(new Dictionary<string, string>
+        {
+            ["grant_type"] = TokenRoute.ClientCredentialsGrant,
+            ["model"] = model.ToString(),
+        });
+    }
+
+    [Fact]
+    public async Task GetTokenAsync_Refused_ShowsThePlatformsDescriptionOfTheRefusal()
+    {
+        var (client, _) = NewClient(_ => TokenRoute.Refused(HttpStatusCode.Unauthorized, "invalid_client", "The key is not known."));
+
+        var act = async () => await client.GetTokenAsync();
+
+        (await act.Should().ThrowExactlyAsync<KeyRefusedException>())
+            .Which.Message.Should().Be("API key authentication failed (Unauthorized): The key is not known.");
     }
 
     [Fact]
@@ -186,11 +192,41 @@ public class MyceliumClientTests
         await client.GetTokenAsync();
         handler.Requests.Should().ContainSingle();
 
-        // Advance past the 4-minute expiry window
         now = now.AddMinutes(5);
         await client.GetTokenAsync();
 
         handler.Requests.Should().HaveCount(2, "expired cache should trigger a fresh fetch");
+    }
+
+    [Theory]
+    [InlineData(300)]
+    [InlineData(600)]
+    [InlineData(3600)]
+    public async Task GetTokenAsync_HoldsTheTokenForTheLifetimeTheAnswerStates_LessAMinute(int expiresInSeconds)
+    {
+        var start = new DateTime(2026, 5, 17, 12, 0, 0, DateTimeKind.Utc);
+        var now = start;
+        var (client, handler) = NewClient(_ => TokenRoute.Granted(ServiceToken, expiresInSeconds), clock: () => now);
+
+        await client.GetTokenAsync();
+        now = start.AddSeconds(expiresInSeconds - 61);
+        await client.GetTokenAsync();
+        handler.Requests.Should().ContainSingle("the token is held until a minute before the lifetime the answer states");
+
+        now = start.AddSeconds(expiresInSeconds - 60);
+        await client.GetTokenAsync();
+        handler.Requests.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task GetTokenAsync_AnAnswerStatingNoLifetime_IsNotHeld()
+    {
+        var (client, handler) = NewClient(_ => TokenRoute.GrantedStatingNoLifetime(ServiceToken));
+
+        (await client.GetTokenAsync()).Should().Be(ServiceToken);
+        await client.GetTokenAsync();
+
+        handler.Requests.Should().HaveCount(2);
     }
 
     [Fact]
@@ -214,7 +250,7 @@ public class MyceliumClientTests
         HttpRequestMessage? captured = null;
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token")
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path)
                 return TokenResponse(ServiceToken);
             captured = req;
             return JsonResponse("[]");
@@ -232,7 +268,7 @@ public class MyceliumClientTests
     {
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             req.Method.Should().Be(HttpMethod.Get);
             req.RequestUri!.AbsoluteUri.Should().Be($"{MyceliumUrl}/api/things");
             return JsonResponse("[{\"Id\":\"00000000-0000-0000-0000-000000000001\",\"Name\":\"alice\"}]");
@@ -242,6 +278,19 @@ public class MyceliumClientTests
 
         result.ValueKind.Should().Be(JsonValueKind.Array);
         result.GetArrayLength().Should().Be(1);
+    }
+
+    [Fact]
+    public async Task GetAllConnectionsAsync_ReadsBackWhatThePlatformAnswers()
+    {
+        var (client, _) = NewClient(req => req.RequestUri!.AbsolutePath == TokenRoute.Path
+            ? TokenResponse(ServiceToken)
+            : JsonResponse("""[{"ServiceName":"Xylem","Connected":true}]"""));
+
+        var connections = await client.GetAllConnectionsAsync();
+
+        connections.GetArrayLength().Should().Be(1);
+        connections[0].GetProperty("ServiceName").GetString().Should().Be("Xylem");
     }
 
     [Fact]
@@ -302,7 +351,7 @@ public class MyceliumClientTests
     {
         var (client, handler) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("line\n") };
             response.Content.Headers.ContentDisposition = new ContentDispositionHeaderValue("attachment") { FileName = "\"watch-irrigator.log\"" };
             return response;
@@ -318,7 +367,7 @@ public class MyceliumClientTests
     [Fact]
     public async Task DownloadLogAsync_WithNoFileNameFromThePlatform_NamesTheFileAfterWhatWasAsked()
     {
-        var (client, _) = NewClient(req => req.RequestUri!.AbsolutePath == "/api/auth/token"
+        var (client, _) = NewClient(req => req.RequestUri!.AbsolutePath == TokenRoute.Path
             ? TokenResponse(ServiceToken)
             : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("") });
 
@@ -329,7 +378,7 @@ public class MyceliumClientTests
     [Fact]
     public async Task FollowLogAsync_RoutesToLogsStreamWithABearerTokenAndYieldsEachEvent()
     {
-        var (client, handler) = NewClient(req => req.RequestUri!.AbsolutePath == "/api/auth/token"
+        var (client, handler) = NewClient(req => req.RequestUri!.AbsolutePath == TokenRoute.Path
             ? TokenResponse(ServiceToken)
             : new HttpResponseMessage(HttpStatusCode.OK)
             {
@@ -365,7 +414,7 @@ public class MyceliumClientTests
         var id = Guid.NewGuid();
         var (client, handler) = NewClient(req => req.RequestUri!.AbsolutePath switch
         {
-            "/api/auth/token" => TokenResponse(ServiceToken),
+            TokenRoute.Path => TokenResponse(ServiceToken),
             var path when path == $"/api/requests/{id}" => JsonResponse($"{{\"Id\":\"{id}\"}}"),
             _ => new HttpResponseMessage(HttpStatusCode.NotFound),
         });
@@ -380,7 +429,7 @@ public class MyceliumClientTests
     [Fact]
     public async Task GetRequestAsync_OfAnEntryPastTheRetentionPeriod_ThrowsCarryingGone()
     {
-        var (client, _) = NewClient(req => req.RequestUri!.AbsolutePath == "/api/auth/token"
+        var (client, _) = NewClient(req => req.RequestUri!.AbsolutePath == TokenRoute.Path
             ? TokenResponse(ServiceToken)
             : new HttpResponseMessage(HttpStatusCode.Gone));
 
@@ -394,7 +443,7 @@ public class MyceliumClientTests
     {
         var (client, handler) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}\n") };
             response.Content.Headers.ContentDisposition = new ContentDispositionHeaderValue("attachment") { FileName = "\"requests-2026100311.jsonl\"" };
             return response;
@@ -410,7 +459,7 @@ public class MyceliumClientTests
     [Fact]
     public async Task DownloadRequestsAsync_WithNoFileNameFromThePlatform_NamesTheFileAfterTheHourAsked()
     {
-        var (client, _) = NewClient(req => req.RequestUri!.AbsolutePath == "/api/auth/token"
+        var (client, _) = NewClient(req => req.RequestUri!.AbsolutePath == TokenRoute.Path
             ? TokenResponse(ServiceToken)
             : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("") });
 
@@ -421,7 +470,7 @@ public class MyceliumClientTests
     [Fact]
     public async Task DownloadRequestsAsync_OfAnHourWithNoFile_ReturnsNull()
     {
-        var (client, _) = NewClient(req => req.RequestUri!.AbsolutePath == "/api/auth/token"
+        var (client, _) = NewClient(req => req.RequestUri!.AbsolutePath == TokenRoute.Path
             ? TokenResponse(ServiceToken)
             : new HttpResponseMessage(HttpStatusCode.NotFound));
 
@@ -432,7 +481,7 @@ public class MyceliumClientTests
     public async Task FollowRequestsAsync_RoutesToRequestsStreamWithTheConnectionAsked()
     {
         var connection = Guid.NewGuid();
-        var (client, handler) = NewClient(req => req.RequestUri!.AbsolutePath == "/api/auth/token"
+        var (client, handler) = NewClient(req => req.RequestUri!.AbsolutePath == TokenRoute.Path
             ? TokenResponse(ServiceToken)
             : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("event: request\ndata: {}\n\n") });
 
@@ -447,7 +496,7 @@ public class MyceliumClientTests
     [Fact]
     public async Task WatchEventsAsync_RoutesToEventsStreamWithABearerTokenAndYieldsEachEvent()
     {
-        var (client, handler) = NewClient(req => req.RequestUri!.AbsolutePath == "/api/auth/token"
+        var (client, handler) = NewClient(req => req.RequestUri!.AbsolutePath == TokenRoute.Path
             ? TokenResponse(ServiceToken)
             : new HttpResponseMessage(HttpStatusCode.OK)
             {
@@ -471,7 +520,7 @@ public class MyceliumClientTests
         string? sent = null;
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             captured = req;
             sent = req.Content!.ReadAsStringAsync().Result;
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"said\":1}") };
@@ -504,7 +553,7 @@ public class MyceliumClientTests
         string? sent = null;
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             captured = req;
             sent = req.Content!.ReadAsStringAsync().Result;
             return JsonResponse("{\"state\":\"Pending\"}");
@@ -524,7 +573,7 @@ public class MyceliumClientTests
         string? sent = null;
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             sent = req.Content!.ReadAsStringAsync().Result;
             return JsonResponse("{\"state\":\"Pending\"}");
         });
@@ -537,7 +586,7 @@ public class MyceliumClientTests
     [Fact]
     public async Task RetryCallAsync_OnRefusal_ThrowsCarryingTheStatusAndTheBrokersWords()
     {
-        var (client, _) = NewClient(req => req.RequestUri!.AbsolutePath == "/api/auth/token"
+        var (client, _) = NewClient(req => req.RequestUri!.AbsolutePath == TokenRoute.Path
             ? TokenResponse(ServiceToken)
             : new HttpResponseMessage(HttpStatusCode.Conflict) { Content = new StringContent("{\"error\":\"the record is Sent\"}") });
 
@@ -550,7 +599,7 @@ public class MyceliumClientTests
     [Fact]
     public async Task PostToEndpointAsync_OnRefusal_ThrowsCarryingTheRoutesWords()
     {
-        var (client, _) = NewClient(req => req.RequestUri!.AbsolutePath == "/api/auth/token"
+        var (client, _) = NewClient(req => req.RequestUri!.AbsolutePath == TokenRoute.Path
             ? TokenResponse(ServiceToken)
             : new HttpResponseMessage(HttpStatusCode.NotFound)
             {
@@ -607,7 +656,7 @@ public class MyceliumClientTests
     [Fact]
     public async Task GetRelationshipStatesAsync_OnRefusal_ThrowsCarryingThePlatformsReason()
     {
-        var (client, _) = NewClient(req => req.RequestUri!.AbsolutePath == "/api/auth/token"
+        var (client, _) = NewClient(req => req.RequestUri!.AbsolutePath == TokenRoute.Path
             ? TokenResponse(ServiceToken)
             : new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
             {
@@ -677,7 +726,7 @@ public class MyceliumClientTests
     [Fact]
     public async Task GetThingsAsync_OneNameAnsweredAsAThing_IsAListOfOne()
     {
-        var (client, _) = NewClient(req => req.RequestUri!.AbsolutePath == "/api/auth/token"
+        var (client, _) = NewClient(req => req.RequestUri!.AbsolutePath == TokenRoute.Path
             ? TokenResponse(ServiceToken)
             : JsonResponse("{\"Id\":\"a\",\"Name\":\"Home-1\"}"));
 
@@ -690,7 +739,7 @@ public class MyceliumClientTests
     [Fact]
     public async Task GetThingsAsync_OneNameAnsweredNotFound_IsAnEmptyList()
     {
-        var (client, _) = NewClient(req => req.RequestUri!.AbsolutePath == "/api/auth/token"
+        var (client, _) = NewClient(req => req.RequestUri!.AbsolutePath == TokenRoute.Path
             ? TokenResponse(ServiceToken)
             : new HttpResponseMessage(HttpStatusCode.NotFound));
 
@@ -701,9 +750,38 @@ public class MyceliumClientTests
     }
 
     [Fact]
+    public async Task GetThingsAsync_SeveralNamesAnsweredNotFound_IsAnEmptyList()
+    {
+        var (client, _) = NewClient(req => req.RequestUri!.AbsolutePath == TokenRoute.Path
+            ? TokenResponse(ServiceToken)
+            : new HttpResponseMessage(HttpStatusCode.NotFound));
+
+        var answer = await client.GetThingsAsync(new ThingListNarrowing(Names: "Nobody,Nothing"));
+
+        answer.ValueKind.Should().Be(JsonValueKind.Array);
+        answer.GetArrayLength().Should().Be(0);
+    }
+
+    [Fact]
+    public async Task GetThingsAsync_AKindAnsweredNotFound_ThrowsCarryingThePlatformsReason()
+    {
+        var (client, _) = NewClient(req => req.RequestUri!.AbsolutePath == TokenRoute.Path
+            ? TokenResponse(ServiceToken)
+            : new HttpResponseMessage(HttpStatusCode.NotFound)
+            {
+                Content = new StringContent("{\"error\":\"This model holds no kind named \\\"Sprnig\\\"\"}")
+            });
+
+        var act = async () => await client.GetThingsAsync(new ThingListNarrowing(Type: "Sprnig"));
+
+        (await act.Should().ThrowAsync<HttpRequestException>().WithMessage("*no kind named*Sprnig*"))
+            .Which.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
     public async Task GetThingsAsync_OnRefusal_ThrowsCarryingThePlatformsReason()
     {
-        var (client, _) = NewClient(req => req.RequestUri!.AbsolutePath == "/api/auth/token"
+        var (client, _) = NewClient(req => req.RequestUri!.AbsolutePath == TokenRoute.Path
             ? TokenResponse(ServiceToken)
             : new HttpResponseMessage(HttpStatusCode.BadRequest)
             {
@@ -749,7 +827,7 @@ public class MyceliumClientTests
         var id = Guid.NewGuid();
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             return req.RequestUri.AbsolutePath == $"/api/things/{id}"
                 ? JsonResponse($"{{\"Id\":\"{id}\"}}")
                 : new HttpResponseMessage(HttpStatusCode.NotFound);
@@ -759,7 +837,7 @@ public class MyceliumClientTests
 
         var (client2, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             return new HttpResponseMessage(HttpStatusCode.NotFound);
         });
 
@@ -767,10 +845,52 @@ public class MyceliumClientTests
     }
 
     [Fact]
+    public async Task GetThingBoundByAsync_AsksForTheThingTheRoleBinds()
+    {
+        var role = Guid.NewGuid();
+
+        var captured = await CaptureRequest(client => client.GetThingBoundByAsync(role));
+
+        captured.Method.Should().Be(HttpMethod.Get);
+        captured.RequestUri!.PathAndQuery.Should().Be($"/api/things?boundBy={role}");
+    }
+
+    [Fact]
+    public async Task GetThingBoundByAsync_BoundReturnsTheThing_UnboundReturnsNull()
+    {
+        var role = Guid.NewGuid();
+        var (bound, _) = NewClient(req =>
+            req.RequestUri!.AbsolutePath == TokenRoute.Path ? TokenResponse(ServiceToken) : JsonResponse("{\"Name\":\"Spring\"}"));
+        var (unbound, _) = NewClient(req =>
+            req.RequestUri!.AbsolutePath == TokenRoute.Path ? TokenResponse(ServiceToken) : new HttpResponseMessage(HttpStatusCode.NotFound));
+
+        (await bound.GetThingBoundByAsync(role))!.Value.GetProperty("Name").GetString().Should().Be("Spring");
+        (await unbound.GetThingBoundByAsync(role)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task AClientGivenAProgramName_NamesThatProgramOnEveryRequest()
+    {
+        HttpRequestMessage? captured = null;
+        var client = new MyceliumClient(
+            "https://localhost:7243", "an-api-key",
+            new MockHttpMessageHandler(req =>
+            {
+                captured = req;
+                return TokenResponse(ServiceToken);
+            }),
+            programName: "Another program");
+
+        await client.GetTokenAsync();
+
+        captured!.Headers.GetValues(MyceliumClient.ProgramHeader).Should().ContainSingle("Another program");
+    }
+
+    [Fact]
     public async Task GetRelationshipAsync_NotFound_ReturnsNull()
     {
         var (client, _) = NewClient(req =>
-            req.RequestUri!.AbsolutePath == "/api/auth/token"
+            req.RequestUri!.AbsolutePath == TokenRoute.Path
                 ? TokenResponse(ServiceToken)
                 : new HttpResponseMessage(HttpStatusCode.NotFound));
 
@@ -785,7 +905,7 @@ public class MyceliumClientTests
         HttpRequestMessage? captured = null;
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             captured = req;
             return JsonResponse($"{{\"Id\":\"{id}\"}}");
         });
@@ -802,7 +922,7 @@ public class MyceliumClientTests
         HttpRequestMessage? captured = null;
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             captured = req;
             return JsonResponse($"{{\"Id\":\"{id}\"}}");
         });
@@ -816,7 +936,7 @@ public class MyceliumClientTests
     public async Task GetThingAtTimeAsync_NotFound_ReturnsNull()
     {
         var (client, _) = NewClient(req =>
-            req.RequestUri!.AbsolutePath == "/api/auth/token"
+            req.RequestUri!.AbsolutePath == TokenRoute.Path
                 ? TokenResponse(ServiceToken)
                 : new HttpResponseMessage(HttpStatusCode.NotFound));
 
@@ -827,7 +947,7 @@ public class MyceliumClientTests
     public async Task GetRangeAsync_NotFound_ReturnsNull()
     {
         var (client, _) = NewClient(req =>
-            req.RequestUri!.AbsolutePath == "/api/auth/token"
+            req.RequestUri!.AbsolutePath == TokenRoute.Path
                 ? TokenResponse(ServiceToken)
                 : new HttpResponseMessage(HttpStatusCode.NotFound));
 
@@ -839,7 +959,7 @@ public class MyceliumClientTests
     {
         var thingId = Guid.NewGuid();
         var (client, _) = NewClient(req =>
-            req.RequestUri!.AbsolutePath == "/api/auth/token"
+            req.RequestUri!.AbsolutePath == TokenRoute.Path
                 ? TokenResponse(ServiceToken)
                 : JsonResponse("{\"Name\":\"warm\"}"));
 
@@ -852,7 +972,7 @@ public class MyceliumClientTests
     {
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent("{\"raw\":\"model\"}", Encoding.UTF8, "application/json")
@@ -872,7 +992,7 @@ public class MyceliumClientTests
         JsonElement? capturedBody = null;
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             req.Method.Should().Be(HttpMethod.Post);
             req.RequestUri!.AbsoluteUri.Should().Be($"{MyceliumUrl}/api/things");
             capturedBody = ReadJsonBody(req);
@@ -892,7 +1012,7 @@ public class MyceliumClientTests
         JsonElement? capturedBody = null;
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             req.Method.Should().Be(HttpMethod.Post);
             req.RequestUri!.AbsoluteUri.Should().Be($"{MyceliumUrl}/api/relationships");
             capturedBody = ReadJsonBody(req);
@@ -912,7 +1032,7 @@ public class MyceliumClientTests
         JsonElement? capturedBody = null;
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             req.RequestUri!.AbsoluteUri.Should().Be($"{MyceliumUrl}/api/ranges/validate");
             capturedBody = ReadJsonBody(req);
             return JsonResponse("{\"isValid\":true}");
@@ -930,7 +1050,7 @@ public class MyceliumClientTests
         JsonElement? capturedBody = null;
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             capturedBody = ReadJsonBody(req);
             return JsonResponse("{}");
         });
@@ -951,7 +1071,7 @@ public class MyceliumClientTests
         JsonElement? capturedBody = null;
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             capturedBody = ReadJsonBody(req);
             return JsonResponse("{}");
         });
@@ -964,46 +1084,99 @@ public class MyceliumClientTests
     }
 
     [Fact]
-    public async Task SwitchModelAsync_CachesReturnedToken_AndInvalidatesPreviousCache()
+    public async Task SwitchModelAsync_AgainstTheBrokersAnswerToAKeysToken_EntersTheNewModel()
     {
-        var newToken = "new-jwt-after-switch";
-        var modelId = Guid.NewGuid();
-        var now = new DateTime(2026, 5, 17, 12, 0, 0, DateTimeKind.Utc);
-        var (client, handler) = NewClient(req =>
+        var modelId = Guid.Parse("4c2e9b71-0d3a-4f6e-8a15-6b7d2e9f0c34");
+        var (client, _) = NewClient(req => req.RequestUri!.AbsolutePath switch
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
-            if (req.RequestUri!.AbsolutePath == "/api/auth/switch-model")
-                return JsonResponse($"{{\"token\":\"{newToken}\"}}");
-            return JsonResponse("[]");
-        }, clock: () => now);
-
-        (await client.GetTokenAsync()).Should().Be(ServiceToken);
-        handler.Requests.Count(r => r.RequestUri!.AbsolutePath == "/api/auth/token").Should().Be(1);
-
-        await client.SwitchModelAsync(modelId);
-
-        (await client.GetTokenAsync()).Should().Be(newToken);
-        handler.Requests.Count(r => r.RequestUri!.AbsolutePath == "/api/auth/token").Should().Be(1);
-    }
-
-    [Fact]
-    public async Task SwitchModelAsync_ResponseWithoutToken_KeepsCacheCleared()
-    {
-        var modelId = Guid.NewGuid();
-        var (client, handler) = NewClient(req =>
-        {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
-            if (req.RequestUri!.AbsolutePath == "/api/auth/switch-model") return JsonResponse("{}");
-            return JsonResponse("[]");
+            TokenRoute.Path => TokenRoute.Read(req).Fields.TryGetValue("model", out var model)
+                ? TokenResponse($"key-token-for-{model}")
+                : TokenResponse(ServiceToken),
+            SwitchModelRoute => TheBrokersAnswerToAKeysSwitch(),
+            _ => JsonResponse("[]"),
         });
 
         await client.GetTokenAsync();
         await client.SwitchModelAsync(modelId);
 
-        (await client.GetTokenAsync()).Should().Be(ServiceToken);
-        handler.Requests.Count(r => r.RequestUri!.AbsolutePath == "/api/auth/token").Should().Be(2,
-            "an answer without a token leaves none cached, so the next read asks the broker again");
+        (await client.GetTokenAsync()).Should().Be($"key-token-for-{modelId}");
     }
+
+    [Fact]
+    public async Task SwitchModelAsync_AsksTheTokenRouteForTheNewModel_AndNeverTheSwitchModelRoute()
+    {
+        var modelId = Guid.Parse("9b0e5a37-6c21-4d8f-b4a2-1e7f3c5d9a60");
+        var modelsAsked = new List<string?>();
+        var (client, handler) = NewClient(req =>
+        {
+            if (req.RequestUri!.AbsolutePath == SwitchModelRoute) return TheBrokersAnswerToAKeysSwitch();
+            if (req.RequestUri!.AbsolutePath != TokenRoute.Path) return JsonResponse("[]");
+            modelsAsked.Add(TokenRoute.Read(req).Fields.GetValueOrDefault("model"));
+            return TokenResponse(ServiceToken);
+        });
+
+        await client.GetTokenAsync();
+        await client.SwitchModelAsync(modelId);
+
+        modelsAsked.Should().Equal(null, modelId.ToString());
+        handler.Requests.Should().NotContain(request => request.RequestUri!.AbsolutePath == SwitchModelRoute);
+    }
+
+    [Fact]
+    public async Task SwitchModelAsync_HoldsTheNewModelsTokenUntilAMinuteBeforeTheLifetimeItsAnswerStates()
+    {
+        const int lifetime = 600;
+        var modelId = Guid.Parse("1d6f8c42-a3b9-4e70-9c15-8f2b4a6e0d73");
+        var start = new DateTime(2026, 5, 17, 12, 0, 0, DateTimeKind.Utc);
+        var now = start;
+        var asked = 0;
+        var (client, _) = NewClient(req =>
+        {
+            if (req.RequestUri!.AbsolutePath == SwitchModelRoute) return TheBrokersAnswerToAKeysSwitch();
+            if (req.RequestUri!.AbsolutePath != TokenRoute.Path) return JsonResponse("[]");
+            asked++;
+            return TokenRoute.Granted($"key-token-for-{TokenRoute.Read(req).Fields.GetValueOrDefault("model")}", lifetime);
+        }, clock: () => now);
+
+        await client.SwitchModelAsync(modelId);
+        now = start.AddSeconds(lifetime - 61);
+        (await client.GetTokenAsync()).Should().Be($"key-token-for-{modelId}");
+        asked.Should().Be(1, "the new model's token is held until a minute before the lifetime its answer states");
+
+        now = start.AddSeconds(lifetime - 60);
+        await client.GetTokenAsync();
+        asked.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task SwitchModelAsync_ToAModelTheKeyMayNotEnter_ShowsThePlatformsRefusal_AndStaysInTheModelItWasIn()
+    {
+        const string refusal = "This key may not enter that model";
+        var forbidden = Guid.Parse("e5a2c9d0-7b14-4f63-8e2a-0c9d1b7f4a58");
+        var (client, _) = NewClient(req => req.RequestUri!.AbsolutePath switch
+        {
+            TokenRoute.Path => TokenRoute.Read(req).Fields.GetValueOrDefault("model") == forbidden.ToString()
+                ? TokenRoute.Refused(HttpStatusCode.BadRequest, "invalid_request", refusal)
+                : TokenResponse(ServiceToken),
+            SwitchModelRoute => TheBrokersAnswerToAKeysSwitch(),
+            _ => JsonResponse("[]"),
+        });
+        await client.GetTokenAsync();
+
+        var switching = () => client.SwitchModelAsync(forbidden);
+
+        (await switching.Should().ThrowAsync<KeyRefusedException>()).Which.Message.Should().Contain(refusal);
+        (await client.GetTokenAsync()).Should().Be(ServiceToken);
+    }
+
+    private const string SwitchModelRoute = "/api/auth/switch-model";
+
+    private static HttpResponseMessage TheBrokersAnswerToAKeysSwitch() => new(HttpStatusCode.BadRequest)
+    {
+        Content = new StringContent(
+            """{"error":"Model switching via this endpoint is only supported for user tokens (got: api_key). A key's holder asks POST /oauth/token with grant_type client_credentials and the model it wants."}""",
+            Encoding.UTF8, "application/json"),
+    };
 
     [Fact]
     public async Task ShutdownMyceliumAsync_PostsToTheShutdownRoute()
@@ -1020,7 +1193,7 @@ public class MyceliumClientTests
         var handlerId = Guid.NewGuid();
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             req.RequestUri!.AbsoluteUri.Should().Be($"{MyceliumUrl}/api/mycelium/services/{handlerId}/stop");
             return Ok();
         });
@@ -1034,7 +1207,7 @@ public class MyceliumClientTests
         var handlerId = Guid.NewGuid();
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             req.RequestUri!.AbsoluteUri.Should().Be($"{MyceliumUrl}/api/mycelium/services/{handlerId}/start");
             return Ok();
         });
@@ -1047,7 +1220,7 @@ public class MyceliumClientTests
     {
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             req.RequestUri!.AbsoluteUri.Should().Contain("/api/mycelium/library-seeds/forest/load");
             return JsonResponse("{\"loaded\":true}");
         });
@@ -1061,7 +1234,7 @@ public class MyceliumClientTests
     {
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             req.RequestUri!.AbsoluteUri.Should().Be($"{MyceliumUrl}/api/mycelium/seeds/reload");
             return JsonResponse("{}");
         });
@@ -1075,7 +1248,7 @@ public class MyceliumClientTests
         var modelJson = "{\"Id\":\"...\"}";
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             req.Method.Should().Be(HttpMethod.Post);
             req.RequestUri!.AbsoluteUri.Should().Be($"{MyceliumUrl}/api/model");
             return new HttpResponseMessage(HttpStatusCode.OK)
@@ -1096,7 +1269,7 @@ public class MyceliumClientTests
         JsonElement? capturedBody = null;
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             req.Method.Should().Be(HttpMethod.Post);
             req.RequestUri!.AbsoluteUri.Should().Be($"{MyceliumUrl}/api/model/fragment");
             capturedBody = ReadJsonBody(req);
@@ -1117,7 +1290,7 @@ public class MyceliumClientTests
         JsonElement? capturedBody = null;
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             req.Method.Should().Be(HttpMethod.Post);
             req.RequestUri!.AbsoluteUri.Should().Be($"{MyceliumUrl}/api/model/promote");
             capturedBody = ReadJsonBody(req);
@@ -1142,7 +1315,7 @@ public class MyceliumClientTests
         JsonElement? capturedBody = null;
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             req.Method.Should().Be(HttpMethod.Post);
             req.RequestUri!.AbsoluteUri.Should().Be($"{MyceliumUrl}/api/model/prune");
             capturedBody = ReadJsonBody(req);
@@ -1167,7 +1340,7 @@ public class MyceliumClientTests
             HttpRequestMessage? captured = null;
             var (client, _) = NewClient(req =>
             {
-                if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+                if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
                 captured = req;
                 return JsonResponse("{\"success\":true,\"thingsCreated\":5,\"thingsUpdated\":0,\"relationshipsCreated\":3}");
             });
@@ -1198,8 +1371,7 @@ public class MyceliumClientTests
             var heldToATimeLimit = new MockHttpMessageHandler(_ => TokenResponse(ServiceToken));
             var withNoTimeLimit = new MockHttpMessageHandler(_ => JsonResponse("{\"success\":true}"));
             var client = new MyceliumClient(
-                MyceliumUrl, ApiKey, new HttpClient(heldToATimeLimit),
-                clientWithNoTimeLimit: new HttpClient(withNoTimeLimit));
+                MyceliumUrl, ApiKey, heldToATimeLimit, transportWithNoTimeLimit: withNoTimeLimit);
 
             await client.IngestIfcAsync("http://localhost:6100", tmp, "Demo", "merge");
 
@@ -1207,7 +1379,7 @@ public class MyceliumClientTests
             upload.RequestUri!.AbsolutePath.Should().Be("/ingest");
             upload.Headers.GetValues(MyceliumClient.ProgramHeader).Should().ContainSingle(MyceliumClient.ProgramName);
             heldToATimeLimit.Requests.Should().ContainSingle()
-                .Which.RequestUri!.AbsolutePath.Should().Be("/api/auth/token");
+                .Which.RequestUri!.AbsolutePath.Should().Be(TokenRoute.Path);
         }
         finally
         {
@@ -1222,7 +1394,7 @@ public class MyceliumClientTests
         JsonElement? capturedBody = null;
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             req.Method.Should().Be(HttpMethod.Put);
             req.RequestUri!.AbsoluteUri.Should().Be($"{MyceliumUrl}/api/things/{thingId}/properties");
             capturedBody = ReadJsonBody(req);
@@ -1245,7 +1417,7 @@ public class MyceliumClientTests
         HttpRequestMessage? captured = null;
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             captured = req;
             capturedBody = ReadJsonBody(req);
             return JsonResponse("{}");
@@ -1263,7 +1435,7 @@ public class MyceliumClientTests
     [Fact]
     public async Task AddPropertyAsync_OnRefusal_ThrowsCarryingTheRoutesReason()
     {
-        var (client, _) = NewClient(req => req.RequestUri!.AbsolutePath == "/api/auth/token"
+        var (client, _) = NewClient(req => req.RequestUri!.AbsolutePath == TokenRoute.Path
             ? TokenResponse(ServiceToken)
             : new HttpResponseMessage(HttpStatusCode.Conflict)
             {
@@ -1278,7 +1450,7 @@ public class MyceliumClientTests
     [Fact]
     public async Task SetPropertyAsync_OnRefusal_ThrowsCarryingTheRoutesReason()
     {
-        var (client, _) = NewClient(req => req.RequestUri!.AbsolutePath == "/api/auth/token"
+        var (client, _) = NewClient(req => req.RequestUri!.AbsolutePath == TokenRoute.Path
             ? TokenResponse(ServiceToken)
             : new HttpResponseMessage(HttpStatusCode.NotFound)
             {
@@ -1297,7 +1469,7 @@ public class MyceliumClientTests
         JsonElement? capturedBody = null;
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             req.Method.Should().Be(HttpMethod.Put);
             req.RequestUri!.AbsoluteUri.Should().Be($"{MyceliumUrl}/api/relationships/{relId}/properties");
             capturedBody = ReadJsonBody(req);
@@ -1315,7 +1487,7 @@ public class MyceliumClientTests
         JsonElement? capturedBody = null;
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             capturedBody = ReadJsonBody(req);
             return JsonResponse("{}");
         });
@@ -1334,7 +1506,7 @@ public class MyceliumClientTests
         JsonElement? capturedBody = null;
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             capturedBody = ReadJsonBody(req);
             return JsonResponse("{}");
         });
@@ -1355,7 +1527,7 @@ public class MyceliumClientTests
         JsonElement? capturedBody = null;
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             capturedBody = ReadJsonBody(req);
             return JsonResponse("{}");
         });
@@ -1374,7 +1546,7 @@ public class MyceliumClientTests
         JsonElement? capturedBody = null;
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             capturedBody = ReadJsonBody(req);
             return JsonResponse("{}");
         });
@@ -1393,7 +1565,7 @@ public class MyceliumClientTests
         var bodies = new List<JsonElement>();
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             bodies.Add(ReadJsonBody(req));
             return JsonResponse("{}");
         });
@@ -1411,7 +1583,7 @@ public class MyceliumClientTests
         JsonElement? capturedBody = null;
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             req.Method.Should().Be(HttpMethod.Put);
             req.RequestUri!.AbsoluteUri.Should().Be($"{MyceliumUrl}/api/auth/users/{userId}/password");
             capturedBody = ReadJsonBody(req);
@@ -1431,7 +1603,7 @@ public class MyceliumClientTests
         JsonElement? capturedBody = null;
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             req.Method.Should().Be(HttpMethod.Post);
             req.RequestUri!.AbsoluteUri.Should().Be($"{MyceliumUrl}/api/auth/administration");
             capturedBody = ReadJsonBody(req);
@@ -1452,7 +1624,7 @@ public class MyceliumClientTests
     {
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             return new HttpResponseMessage(HttpStatusCode.NotFound)
             {
                 Content = new StringContent("""{"error":"There is no account named nobody"}""", Encoding.UTF8, "application/json"),
@@ -1469,7 +1641,7 @@ public class MyceliumClientTests
     {
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             req.Method.Should().Be(HttpMethod.Put);
             req.RequestUri!.AbsoluteUri.Should().Contain("/api/mycelium/library-seeds/village");
             return JsonResponse("{}");
@@ -1484,7 +1656,7 @@ public class MyceliumClientTests
         var id = Guid.NewGuid();
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             req.Method.Should().Be(HttpMethod.Delete);
             req.RequestUri!.AbsoluteUri.Should().Be($"{MyceliumUrl}/api/things/{id}");
             return Ok();
@@ -1497,7 +1669,7 @@ public class MyceliumClientTests
     public async Task DeleteThingAsync_NotFoundReturnsFalse()
     {
         var (client, _) = NewClient(req =>
-            req.RequestUri!.AbsolutePath == "/api/auth/token"
+            req.RequestUri!.AbsolutePath == TokenRoute.Path
                 ? TokenResponse(ServiceToken)
                 : new HttpResponseMessage(HttpStatusCode.NotFound));
 
@@ -1510,7 +1682,7 @@ public class MyceliumClientTests
         var thingId = Guid.NewGuid();
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             req.RequestUri!.AbsoluteUri.Should().Contain("/api/things/").And.Contain("/properties/has%20space");
             return Ok();
         });
@@ -1519,12 +1691,87 @@ public class MyceliumClientTests
     }
 
     [Fact]
+    public async Task WriteFactAsync_PostsTheValueToThePropertysFactsAndKeepsTheSequenceNumberAnswered()
+    {
+        var thingId = Guid.NewGuid();
+        string? sent = null;
+        var (client, _) = NewClient(req =>
+        {
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
+            req.Method.Should().Be(HttpMethod.Post);
+            req.RequestUri!.AbsoluteUri.Should().Be($"{MyceliumUrl}/api/things/{thingId}/properties/has%20space/facts");
+            sent = req.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+            return new HttpResponseMessage(HttpStatusCode.Created)
+            {
+                Content = new StringContent("""{"sequenceNumber":4812,"value":0.25}""", Encoding.UTF8, "application/json"),
+            };
+        });
+
+        var sequenceNumber = await client.WriteFactAsync(thingId, "has space", 0.25);
+
+        sequenceNumber.Should().Be(4812);
+        JsonDocument.Parse(sent!).RootElement.GetProperty("Value").GetDouble().Should().Be(0.25);
+    }
+
+    [Fact]
+    public async Task WriteFactAsync_ARefusalCarriesThePlatformsReason()
+    {
+        var (client, _) = NewClient(req =>
+            req.RequestUri!.AbsolutePath == TokenRoute.Path
+                ? TokenResponse(ServiceToken)
+                : new HttpResponseMessage(HttpStatusCode.MethodNotAllowed)
+                {
+                    Content = new StringContent("""{"error":"'quantityM3' takes Observations only."}""", Encoding.UTF8, "application/json"),
+                });
+
+        var refused = await client.Invoking(c => c.WriteFactAsync(Guid.NewGuid(), "quantityM3", 12.0))
+            .Should().ThrowAsync<HttpRequestException>();
+
+        refused.Which.Message.Should().Contain("'quantityM3' takes Observations only.");
+    }
+
+    [Fact]
+    public async Task RetractPropertyAsync_DeletesThePropertyAndKeepsTheSequenceNumberAnswered()
+    {
+        var thingId = Guid.NewGuid();
+        var (client, _) = NewClient(req =>
+        {
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
+            req.Method.Should().Be(HttpMethod.Delete);
+            req.RequestUri!.AbsoluteUri.Should().Be($"{MyceliumUrl}/api/things/{thingId}/properties/has%20space");
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"sequenceNumber":4813,"message":"Deleted"}""", Encoding.UTF8, "application/json"),
+            };
+        });
+
+        (await client.RetractPropertyAsync(thingId, "has space")).Should().Be(4813);
+    }
+
+    [Fact]
+    public async Task RetractPropertyAsync_ARefusalCarriesThePlatformsReason()
+    {
+        var (client, _) = NewClient(req =>
+            req.RequestUri!.AbsolutePath == TokenRoute.Path
+                ? TokenResponse(ServiceToken)
+                : new HttpResponseMessage(HttpStatusCode.BadRequest)
+                {
+                    Content = new StringContent("""{"error":"'North pond' holds no value of its own for 'lossFraction'."}""", Encoding.UTF8, "application/json"),
+                });
+
+        var refused = await client.Invoking(c => c.RetractPropertyAsync(Guid.NewGuid(), "lossFraction"))
+            .Should().ThrowAsync<HttpRequestException>();
+
+        refused.Which.Message.Should().Contain("holds no value of its own");
+    }
+
+    [Fact]
     public async Task DeleteRelationshipAsync_DeletesAtRelationshipEndpoint()
     {
         var id = Guid.NewGuid();
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             req.Method.Should().Be(HttpMethod.Delete);
             req.RequestUri!.AbsoluteUri.Should().Be($"{MyceliumUrl}/api/relationships/{id}");
             return Ok();
@@ -1539,7 +1786,7 @@ public class MyceliumClientTests
         var relId = Guid.NewGuid();
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             req.RequestUri!.AbsoluteUri.Should().Contain($"/api/relationships/{relId}/properties/note");
             return Ok();
         });
@@ -1553,7 +1800,7 @@ public class MyceliumClientTests
         var thingId = Guid.NewGuid();
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             req.Method.Should().Be(HttpMethod.Delete);
             req.RequestUri!.AbsoluteUri.Should().Contain($"/api/things/{thingId}/ranges/warm");
             return Ok();
@@ -1567,7 +1814,7 @@ public class MyceliumClientTests
     {
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             req.Method.Should().Be(HttpMethod.Delete);
             req.RequestUri!.AbsoluteUri.Should().Be($"{MyceliumUrl}/api/model");
             return Ok();
@@ -1584,7 +1831,7 @@ public class MyceliumClientTests
         HttpRequestMessage? captured = null;
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             captured = req;
             return JsonResponse("[]");
         });
@@ -1602,7 +1849,7 @@ public class MyceliumClientTests
         HttpRequestMessage? captured = null;
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             captured = req;
             return JsonResponse("[]");
         });
@@ -1618,7 +1865,7 @@ public class MyceliumClientTests
         HttpRequestMessage? captured = null;
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             captured = req;
             return JsonResponse("[]");
         });
@@ -1634,7 +1881,7 @@ public class MyceliumClientTests
         HttpRequestMessage? captured = null;
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             captured = req;
             return JsonResponse("[]");
         });
@@ -1651,7 +1898,7 @@ public class MyceliumClientTests
         HttpRequestMessage? captured = null;
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             captured = req;
             return JsonResponse("[]");
         });
@@ -1668,7 +1915,7 @@ public class MyceliumClientTests
         HttpRequestMessage? captured = null;
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             captured = req;
             return JsonResponse("[]");
         });
@@ -1685,7 +1932,7 @@ public class MyceliumClientTests
         HttpRequestMessage? captured = null;
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             captured = req;
             return JsonResponse("[]");
         });
@@ -1701,7 +1948,7 @@ public class MyceliumClientTests
         HttpRequestMessage? captured = null;
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             captured = req;
             return JsonResponse("{}");
         });
@@ -1717,7 +1964,7 @@ public class MyceliumClientTests
         HttpRequestMessage? captured = null;
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             captured = req;
             return JsonResponse("{}");
         });
@@ -1733,7 +1980,7 @@ public class MyceliumClientTests
         HttpRequestMessage? captured = null;
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             captured = req;
             return JsonResponse("{}");
         });
@@ -1750,7 +1997,7 @@ public class MyceliumClientTests
         HttpRequestMessage? captured = null;
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             captured = req;
             return JsonResponse("{}");
         });
@@ -1767,7 +2014,7 @@ public class MyceliumClientTests
         HttpRequestMessage? captured = null;
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             captured = req;
             return JsonResponse("{}");
         });
@@ -1785,8 +2032,7 @@ public class MyceliumClientTests
         Func<DateTime>? clock = null)
     {
         var handler = new MockHttpMessageHandler(respond);
-        var http = new HttpClient(handler);
-        var client = new MyceliumClient(myceliumUrl, apiKey, http, clock);
+        var client = new MyceliumClient(myceliumUrl, apiKey, handler, clock);
         return (client, handler);
     }
 
@@ -1795,7 +2041,7 @@ public class MyceliumClientTests
         HttpRequestMessage? captured = null;
         var (client, _) = NewClient(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
             captured = req;
             return JsonResponse("{}");
         });
@@ -1822,8 +2068,7 @@ public class MyceliumClientTests
             Content = new StringContent(json, Encoding.UTF8, "application/json")
         };
 
-    private static HttpResponseMessage TokenResponse(string token)
-        => JsonResponse($"{{\"token\":\"{token}\"}}");
+    private static HttpResponseMessage TokenResponse(string token) => TokenRoute.Granted(token);
 
     // The platform answers a refused mode with the modes it accepts, and the
     // default status-code check discards that body — leaving the operator a bare "400 (Bad Request)".
@@ -1864,25 +2109,123 @@ public class MyceliumClientTests
     }
 
     [Fact]
-    public async Task ReportActivity_PostsWhatThePersonDidToTheActivityRoute()
+    public async Task ReportActivity_PostsTheIdentifierOfTheThingTheKindsRoleBinds()
     {
-        HttpRequestMessage? captured = null;
-        JsonElement body = default;
-        var (client, _) = NewClient(req =>
+        var action = Guid.NewGuid();
+        var model = new AModelBindingAnActivityKind(action);
+
+        var reported = await model.Client.ReportActivityAsync(OperatorActivityRoles.ActionActivity, "list things", succeeded: true);
+
+        reported.Should().BeTrue();
+        model.Reads.Should().ContainSingle().Which.Should().Be($"/api/things?boundBy={OperatorActivityRoles.ActionActivity}");
+        var report = model.Reports.Should().ContainSingle().Subject;
+        report.GetProperty("kind").GetString().Should().Be(action.ToString());
+        report.GetProperty("description").GetString().Should().Be("list things");
+        report.GetProperty("succeeded").GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task ReportActivity_ReadsTheKindOnceAndHoldsIt()
+    {
+        var action = Guid.NewGuid();
+        var model = new AModelBindingAnActivityKind(action);
+
+        await model.Client.ReportActivityAsync(OperatorActivityRoles.ActionActivity, "list things", succeeded: true);
+        await model.Client.ReportActivityAsync(OperatorActivityRoles.ActionActivity, "list models", succeeded: true);
+
+        model.Reads.Should().ContainSingle();
+        model.Reports.Select(report => report.GetProperty("kind").GetString()).Should().Equal(action.ToString(), action.ToString());
+    }
+
+    [Fact]
+    public async Task ReportActivity_SendsNothingWhereTheModelBindsNoKindToTheRole()
+    {
+        var model = new AModelBindingAnActivityKind(null);
+
+        var reported = await model.Client.ReportActivityAsync(OperatorActivityRoles.SignInActivity);
+
+        reported.Should().BeFalse();
+        model.Reads.Should().ContainSingle();
+        model.Reports.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ReportActivity_AKindRefusedOnceTheModelBindsAnotherIsReadAgainAndSentOnceMore()
+    {
+        var before = Guid.NewGuid();
+        var after = Guid.NewGuid();
+        var model = new AModelBindingAnActivityKind(before);
+        await model.Client.ReportActivityAsync(OperatorActivityRoles.ActionActivity, "list things", succeeded: true);
+
+        model.Bound = after;
+        var reported = await model.Client.ReportActivityAsync(OperatorActivityRoles.ActionActivity, "list models", succeeded: true);
+
+        reported.Should().BeTrue();
+        model.Reads.Should().HaveCount(2);
+        model.Reports.Select(report => report.GetProperty("kind").GetString())
+            .Should().Equal(before.ToString(), before.ToString(), after.ToString());
+        model.Reports[^1].GetProperty("description").GetString().Should().Be("list models");
+    }
+
+    [Fact]
+    public async Task ReportActivity_ARefusalWhileTheModelBindsTheSameKindIsAnErrorAndIsNotSentAgain()
+    {
+        var model = new AModelBindingAnActivityKind(Guid.NewGuid()) { Takes = _ => HttpStatusCode.BadRequest };
+
+        var reporting = () => model.Client.ReportActivityAsync(OperatorActivityRoles.ActionActivity, description: null);
+
+        (await reporting.Should().ThrowAsync<HttpRequestException>()).Which.Message.Should().Contain("400");
+        model.Reads.Should().HaveCount(2);
+        model.Reports.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task ReportActivity_AKindRefusedOnceTheModelBindsNoneIsNotSentAgain()
+    {
+        var model = new AModelBindingAnActivityKind(Guid.NewGuid());
+        await model.Client.ReportActivityAsync(OperatorActivityRoles.ActionActivity, "list things", succeeded: true);
+
+        model.Bound = null;
+        var reported = await model.Client.ReportActivityAsync(OperatorActivityRoles.ActionActivity, "list models", succeeded: true);
+
+        reported.Should().BeFalse();
+        model.Reads.Should().HaveCount(2);
+        model.Reports.Should().HaveCount(2);
+    }
+
+    private sealed class AModelBindingAnActivityKind
+    {
+        public Guid? Bound;
+        public Func<string?, HttpStatusCode> Takes;
+        public List<string> Reads { get; } = [];
+        public List<JsonElement> Reports { get; } = [];
+        public MyceliumClient Client { get; }
+
+        public AModelBindingAnActivityKind(Guid? bound)
         {
-            if (req.RequestUri!.AbsolutePath == "/api/auth/token") return TokenResponse(ServiceToken);
-            captured = req;
-            body = ReadJsonBody(req);
-            return new HttpResponseMessage(HttpStatusCode.Accepted);
-        });
+            Bound = bound;
+            Takes = kind => kind == Bound?.ToString() ? HttpStatusCode.Accepted : HttpStatusCode.BadRequest;
+            (Client, _) = NewClient(Answer);
+        }
 
-        await client.ReportActivityAsync("action", "list things", succeeded: true);
+        private HttpResponseMessage Answer(HttpRequestMessage request)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (path == TokenRoute.Path) return TokenResponse(ServiceToken);
+            if (request.Method == HttpMethod.Get && path == "/api/things")
+            {
+                Reads.Add(request.RequestUri.PathAndQuery);
+                return Bound is { } kind
+                    ? JsonResponse($$"""{"Id":"{{kind}}","Name":"Action"}""")
+                    : new HttpResponseMessage(HttpStatusCode.NotFound);
+            }
+            if (request.Method != HttpMethod.Post || path != "/api/operator-activity")
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
 
-        captured!.Method.Should().Be(HttpMethod.Post);
-        captured.RequestUri!.AbsolutePath.Should().Be("/api/operator-activity");
-        body.GetProperty("kind").GetString().Should().Be("action");
-        body.GetProperty("description").GetString().Should().Be("list things");
-        body.GetProperty("succeeded").GetBoolean().Should().BeTrue();
+            var report = ReadJsonBody(request);
+            Reports.Add(report);
+            return new HttpResponseMessage(Takes(report.GetProperty("kind").GetString()));
+        }
     }
 
     [Fact]
@@ -1896,13 +2239,12 @@ public class MyceliumClientTests
     [Fact]
     public async Task ReportActivity_ARefusalIsAnError()
     {
-        var (client, _) = NewClient(req => req.RequestUri!.AbsolutePath == "/api/auth/token"
-            ? TokenResponse(ServiceToken)
-            : new HttpResponseMessage(HttpStatusCode.Forbidden));
+        var model = new AModelBindingAnActivityKind(Guid.NewGuid()) { Takes = _ => HttpStatusCode.Forbidden };
 
-        var reporting = () => client.ReportActivityAsync("sign-in");
+        var reporting = () => model.Client.ReportActivityAsync(OperatorActivityRoles.SignInActivity);
 
         await reporting.Should().ThrowAsync<HttpRequestException>();
+        model.Reports.Should().ContainSingle();
     }
 
     private static JsonElement ReadJsonBody(HttpRequestMessage req)

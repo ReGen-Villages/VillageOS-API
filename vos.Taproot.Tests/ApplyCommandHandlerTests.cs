@@ -22,7 +22,7 @@ public class ApplyCommandHandlerTests : IDisposable
     private async Task Execute(string arg)
     {
         var handler = new ApplyCommandHandler(arg, _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
     }
 
     private string WriteFragmentFile(string content)

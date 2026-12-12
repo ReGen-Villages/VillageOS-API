@@ -42,6 +42,7 @@ import {
   resolveBinding,
   filterRows,
   asNumber,
+  scaledRows,
   type ResolveContext,
   type Row,
 } from '@tendril-ui/tendril';
@@ -375,10 +376,10 @@ describe('resolveBinding', () => {
   });
 
   it('stateCount answers with the count the state endpoint gave', async () => {
-    vi.mocked(stateApi.getThingsInState).mockResolvedValue({ StateName: 'harvested', Count: 3 });
-    const v = await resolveBinding({ kind: 'stateCount', state: 'harvested' }, contextFor(null));
+    vi.mocked(stateApi.getThingsInState).mockResolvedValue({ StateName: 'overflowing', Count: 3 });
+    const v = await resolveBinding({ kind: 'stateCount', state: 'overflowing' }, contextFor(null));
     expect(v).toBe(3);
-    expect(stateApi.getThingsInState).toHaveBeenCalledWith('harvested', expect.objectContaining({ countOnly: true }));
+    expect(stateApi.getThingsInState).toHaveBeenCalledWith('overflowing', expect.objectContaining({ countOnly: true }));
   });
 
   it('stateList lays out the columns the platform sent beside each id', async () => {
@@ -395,21 +396,21 @@ describe('resolveBinding', () => {
 
   // A state can hold Things of several archetypes.
   describe('archetype narrowing', () => {
-    // Model: 2 Orders + 1 OrderLine, all is-typed; state "open" holds all three.
-    function orderContext(): ResolveContext {
+    // Model: 2 Reservoirs + 1 Spring, all is-typed; state "open" holds all three.
+    function reservoirContext(): ResolveContext {
       const t = (Id: string, Name: string): VosThing => ({ Id, Name, Properties: {} });
       const things: VosThing[] = [
-        t('is', 'is'), t('arch-order', 'Order'), t('arch-line', 'OrderLine'),
-        t('o1', 'O-1'), t('o2', 'O-2'), t('l1', 'L-1'),
+        t('is', 'is'), t('arch-reservoir', 'Reservoir'), t('arch-spring', 'Spring'),
+        t('res1', 'RES-1'), t('res2', 'RES-2'), t('spr1', 'SPR-1'),
       ];
       const relationship = (SubjectId: string, TargetId: string): VosRelationship => ({
         Id: `${SubjectId}-is-${TargetId}`, Name: `${SubjectId} is ${TargetId}`,
         SubjectId, PredicateId: 'is', TargetId, Properties: {},
       });
-      const relationships = [relationship('o1', 'arch-order'), relationship('o2', 'arch-order'), relationship('l1', 'arch-line')];
+      const relationships = [relationship('res1', 'arch-reservoir'), relationship('res2', 'arch-reservoir'), relationship('spr1', 'arch-spring')];
       return {
         index: buildModelIndex(declared(things, relationships), relationships),
-        scopeId: null, compareArchetype: 'Order', reads: brokerModelReads(),
+        scopeId: null, compareArchetype: 'Reservoir', reads: brokerModelReads(),
       };
     }
 
@@ -417,28 +418,28 @@ describe('resolveBinding', () => {
     // discarding what it asked for.
     beforeEach(() => {
       vi.mocked(stateApi.getThingsInState).mockImplementation(async (_state, narrowing) => {
-        const Things = narrowing?.type === 'Order'
-          ? [{ Id: 'o1', Name: 'O-1' }, { Id: 'o2', Name: 'O-2' }]
-          : [{ Id: 'o1', Name: 'O-1' }, { Id: 'o2', Name: 'O-2' }, { Id: 'l1', Name: 'L-1' }];
+        const Things = narrowing?.type === 'Reservoir'
+          ? [{ Id: 'res1', Name: 'RES-1' }, { Id: 'res2', Name: 'RES-2' }]
+          : [{ Id: 'res1', Name: 'RES-1' }, { Id: 'res2', Name: 'RES-2' }, { Id: 'spr1', Name: 'SPR-1' }];
         return narrowing?.countOnly ? { StateName: 'open', Count: Things.length } : { StateName: 'open', Things };
       });
     });
 
     it('stateCount counts only Things of the given archetype', async () => {
-      const v = await resolveBinding({ kind: 'stateCount', state: 'open', archetype: 'Order' }, orderContext());
+      const v = await resolveBinding({ kind: 'stateCount', state: 'open', archetype: 'Reservoir' }, reservoirContext());
       expect(v).toBe(2);
     });
 
     it('stateList returns only Things of the given archetype', async () => {
       const rows = (await resolveBinding(
-        { kind: 'stateList', state: 'open', archetype: 'Order' },
-        orderContext(),
+        { kind: 'stateList', state: 'open', archetype: 'Reservoir' },
+        reservoirContext(),
       )) as Record<string, unknown>[];
-      expect(rows.map((r) => r.id)).toEqual(['o1', 'o2']);
+      expect(rows.map((r) => r.id)).toEqual(['res1', 'res2']);
     });
 
     it('without an archetype counts every Thing in the state', async () => {
-      const v = await resolveBinding({ kind: 'stateCount', state: 'open' }, orderContext());
+      const v = await resolveBinding({ kind: 'stateCount', state: 'open' }, reservoirContext());
       expect(v).toBe(3);
     });
   });
@@ -1495,10 +1496,8 @@ describe('state bindings ask the server to narrow', () => {
       estateContext('site1'),
     );
     expect(count).toBe(1);
-    expect(stateApi.getThingsInState).toHaveBeenCalledWith(
-      'flagged',
-      expect.objectContaining({ within: 'site1', withinPredicate: 'contains' }),
-    );
+    expect(stateApi.getThingsInState).toHaveBeenCalledWith('flagged', expect.objectContaining({ within: 'site1' }));
+    expect(vi.mocked(stateApi.getThingsInState).mock.calls[0][1]).not.toHaveProperty('withinPredicate');
   });
 
   it('sends no container when every compare entity is selected', async () => {
@@ -1666,7 +1665,8 @@ describe('state bindings ask the server to narrow', () => {
         { ...estateContext('site1'), reads },
       );
       expect(count).toBe(2);
-      expect(reads.asked[0]).toMatchObject({ countOnly: true, within: 'site1', withinPredicate: 'contains' });
+      expect(reads.asked[0]).toMatchObject({ countOnly: true, within: 'site1' });
+      expect(reads.asked[0]).not.toHaveProperty('withinPredicate');
     });
 
     // Nought is how an empty state reads, and a read that answered no number is not that.
@@ -1797,9 +1797,8 @@ describe('timeseries reads the platform bucketed aggregate', () => {
 
   it('sends the selected compare entity as the container', async () => {
     await resolveBinding({ ...trace, scope: SITE_SCOPE } as Binding, seriesContext('site1'));
-    expect(temporalApi.aggregate).toHaveBeenCalledWith(expect.objectContaining({
-      within: 'site1', withinPredicate: 'contains',
-    }));
+    expect(temporalApi.aggregate).toHaveBeenCalledWith(expect.objectContaining({ within: 'site1' }));
+    expect(vi.mocked(temporalApi.aggregate).mock.calls[0][0]).not.toHaveProperty('withinPredicate');
   });
 
   it('sends no container when every compare entity is selected', async () => {
@@ -2618,12 +2617,52 @@ describe('history reads the platform reduction over a property series', () => {
     expect(await resolveBinding(monthlyHigh, siteContext('site1'))).toBeNull();
   });
 
+  it('resolves a ratio of two refused questions to nothing, and does not fail', async () => {
+    vi.mocked(temporalApi.reduce).mockRejectedValue(new Error('429: the request budget is spent'));
+
+    expect(await resolveBinding({ kind: 'ratio', numerator: monthlyHigh, denominator: monthlyHigh }, siteContext('site1'))).toBeNull();
+  });
+
   it('asks one question once however many widgets bind to it in a refresh', async () => {
     const context = siteContext('site1');
 
     await Promise.all([resolveBinding(monthlyHigh, context), resolveBinding({ ...monthlyHigh }, context)]);
 
     expect(temporalApi.reduce).toHaveBeenCalledTimes(1);
+  });
+
+  const overCalendarYears = (calendarYears: number): Binding => ({
+    kind: 'history', property: 'temperature', calendarYears, minimumDaysPerYear: 365,
+    steps: [{ fold: 'day', function: 'Max' }, { fold: 'monthOfYear', function: 'Average' }],
+  });
+
+  it('asks a calendar window as whole years with the days a year needs, and names no trailing window', async () => {
+    await resolveBinding(overCalendarYears(10), siteContext('site1', { [UTC_OFFSET_PROPERTY]: 7200 }));
+
+    const asked = vi.mocked(temporalApi.reduce).mock.calls[0][0];
+    expect(asked).toMatchObject({ thingId: 'site1', property: 'temperature', calendarYears: 10, minimumDaysPerYear: 365, utcOffsetSeconds: 7200 });
+    expect(asked).not.toHaveProperty('windowSeconds');
+  });
+
+  it('names no calendar window on a question over a trailing one', async () => {
+    await resolveBinding(monthlyHigh, siteContext('site1'));
+
+    const asked = vi.mocked(temporalApi.reduce).mock.calls[0][0];
+    expect(asked).not.toHaveProperty('calendarYears');
+    expect(asked).not.toHaveProperty('minimumDaysPerYear');
+  });
+
+  it('asks one calendar question once, and the same question over another count of years again', async () => {
+    const context = siteContext('site1');
+
+    await Promise.all([
+      resolveBinding(overCalendarYears(10), context),
+      resolveBinding(overCalendarYears(10), context),
+      resolveBinding(overCalendarYears(1), context),
+    ]);
+
+    const years = vi.mocked(temporalApi.reduce).mock.calls.map(([asked]) => asked.calendarYears);
+    expect(years.sort()).toEqual([1, 10]);
   });
 
   // A threshold or a band's bound is the model's — a setpoint the study declares, a bound a class
@@ -2728,5 +2767,26 @@ describe('value reads one Thing\'s property as it is held', () => {
 
     expect(await resolveBinding({ kind: 'value', property: 'elevation' }, context)).toBe(100);
     expect(await resolveBinding({ kind: 'value', property: 'slope' }, context)).toBeNull();
+  });
+});
+
+describe('the rows of a series converted for display', () => {
+  const metresASecond = [{ key: '1', value: 2 }, { key: '2', value: 4.5 }];
+
+  it('multiplies every value by the scale and keeps each key', () => {
+    expect(scaledRows(metresASecond, 3.6)).toEqual([{ key: '1', value: 7.2 }, { key: '2', value: 16.2 }]);
+  });
+
+  it('leaves the rows as they were answered where no scale is stated', () => {
+    expect(scaledRows(metresASecond, undefined)).toBe(metresASecond);
+  });
+
+  it('leaves a row that carries no number without one, never nought', () => {
+    expect(scaledRows([{ key: '1', value: null }, { key: '2', value: 4 }], 0.5))
+      .toEqual([{ key: '1', value: null }, { key: '2', value: 2 }]);
+  });
+
+  it('answers nothing for a series the platform answered nothing for', () => {
+    expect(scaledRows(null, 3.6)).toBeNull();
   });
 });

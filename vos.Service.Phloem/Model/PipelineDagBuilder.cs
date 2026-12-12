@@ -67,6 +67,7 @@ public static class PipelineDagBuilder
             PipelineId = pipelineId,
             Name = pipeline.Name,
             Published = pipeline.CarriesFlag(ModelNames.Published),
+            RunsAtOnce = Judged(problems, () => RunsAtOnceOf(pipeline), null),
             Nodes = nodes,
             Wires = wires,
             Success = graph.Bound(PipelineRoles.Success)!.Id,
@@ -171,7 +172,7 @@ public static class PipelineDagBuilder
             NodeId = nodeThing.Id,
             Name = nodeThing.Name,
             Subdomain = subdomain!,
-            Params = new Dictionary<string, JsonElement>(nodeThing.Properties, StringComparer.Ordinal),
+            Params = Judged(problems, () => ParamsOf(nodeThing, service), nodeThing.Properties),
             Ports = [.. ports.Select(p => p.Port), errorPort],
             ParameterBindings = ParseParameterBindings(nodeThing),
             Choices = Judged(problems, () => ChoicesOf(graph, nodeThing, ports), NoChoices),
@@ -185,6 +186,35 @@ public static class PipelineDagBuilder
                 ? ModelNames.OnItemErrorContinue
                 : ModelNames.OnItemErrorFail,
         };
+    }
+
+    private static IReadOnlyDictionary<string, JsonElement> ParamsOf(GraphThing nodeThing, GraphThing service)
+    {
+        var merged = new Dictionary<string, JsonElement>(nodeThing.Properties, StringComparer.Ordinal);
+        if (!service.Properties.TryGetValue(ModelNames.CallParameters, out var held) || held.ValueKind == JsonValueKind.Null) return merged;
+
+        foreach (var (name, value) in CallParametersOf(nodeThing, service, held))
+            if (!merged.TryAdd(name, value))
+                throw new PipelineModelException($"Node '{nodeThing.Name}' sets '{name}', which its service '{service.Name}' already sets in "
+                    + $"{ModelNames.CallParameters}; a box cannot change what its service is called with.");
+        return merged;
+    }
+
+    private static IEnumerable<KeyValuePair<string, JsonElement>> CallParametersOf(GraphThing nodeThing, GraphThing service, JsonElement held)
+    {
+        var notAnObject = new PipelineModelException($"Service '{service.Name}' of node '{nodeThing.Name}' holds {ModelNames.CallParameters} "
+            + "that are not a JSON object, so the box could not be called with them.");
+        if (held.ValueKind != JsonValueKind.String) throw notAnObject;
+        try
+        {
+            using var parsed = JsonDocument.Parse(held.GetString()!);
+            if (parsed.RootElement.ValueKind != JsonValueKind.Object) throw notAnObject;
+            return parsed.RootElement.EnumerateObject().Select(entry => KeyValuePair.Create(entry.Name, entry.Value.Clone())).ToList();
+        }
+        catch (JsonException)
+        {
+            throw notAnObject;
+        }
     }
 
     // Each Thing the node chose is matched to the in port offering it; a choice no port offers refuses the
@@ -363,7 +393,7 @@ public static class PipelineDagBuilder
 
     private static TimeSpan? LimitOf(GraphThing nodeThing)
     {
-        if (nodeThing.PropertyString(ModelNames.WaitsAtMostMinutes) is not { } written || string.IsNullOrWhiteSpace(written)) return null;
+        if (Written(nodeThing, ModelNames.WaitsAtMostMinutes) is not { } written) return null;
         return long.TryParse(written, NumberStyles.None, CultureInfo.InvariantCulture, out var minutes) && minutes > 0
             ? TimeSpan.FromMinutes(minutes)
             : throw new PipelineModelException(
@@ -388,12 +418,20 @@ public static class PipelineDagBuilder
     // pause that neither grows nor spreads and a trying time of one day, so a node needs only the count.
     private static RetryPolicy? RetryPolicyOf(GraphThing nodeThing)
     {
-        if (!int.TryParse(nodeThing.PropertyString(ModelNames.Attempts), out var attempts)) return null;
+        if (Written(nodeThing, ModelNames.Attempts) is not { } writtenAttempts) return null;
+        var attempts = WholeNumber(writtenAttempts)
+            ?? throw new PipelineModelException(
+                $"Node '{nodeThing.Name}' allows '{writtenAttempts}' attempts, which is not a whole number of at least one.");
         if (attempts < 1)
             throw new PipelineModelException($"Node '{nodeThing.Name}' allows {attempts} attempts; a node that runs allows at least one.");
 
-        double Number(string name, double fallback) =>
-            double.TryParse(nodeThing.PropertyString(name), NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ? value : fallback;
+        double Number(string name, double fallback)
+        {
+            if (Written(nodeThing, name) is not { } written) return fallback;
+            return double.TryParse(written, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+                ? value
+                : throw new PipelineModelException($"Node '{nodeThing.Name}' sets {name} to '{written}', which is not a number.");
+        }
         var policy = new RetryPolicy(attempts, Number(ModelNames.PauseMinutes, 1), Number(ModelNames.PauseGrowth, 1), Number(ModelNames.PauseSpread, 0),
             Number(ModelNames.TryingMinutes, 24 * 60));
         if (policy.PauseMinutes < 0 || policy.PauseGrowth < 1 || policy.PauseSpread < 0 || policy.TryingMinutes <= 0)
@@ -403,10 +441,28 @@ public static class PipelineDagBuilder
 
     private static int? ItemsAtOnceOf(GraphThing nodeThing)
     {
-        if (!int.TryParse(nodeThing.PropertyString(ModelNames.ItemsAtOnce), out var itemsAtOnce)) return null;
+        if (Written(nodeThing, ModelNames.ItemsAtOnce) is not { } written) return null;
+        var itemsAtOnce = WholeNumber(written)
+            ?? throw new PipelineModelException(
+                $"Node '{nodeThing.Name}' holds '{written}' items at once, which is not a whole number of at least one.");
         if (itemsAtOnce < 1)
             throw new PipelineModelException($"Node '{nodeThing.Name}' holds {itemsAtOnce} items at once; a node that runs holds at least one.");
         return itemsAtOnce;
+    }
+
+    private static string? Written(GraphThing nodeThing, string name) =>
+        nodeThing.PropertyString(name) is { } written && !string.IsNullOrWhiteSpace(written) ? written : null;
+
+    private static int? WholeNumber(string written) =>
+        int.TryParse(written, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) ? number : null;
+
+    private static int? RunsAtOnceOf(GraphThing pipeline)
+    {
+        if (pipeline.PropertyString(ModelNames.RunsAtOnce) is not { Length: > 0 } stated) return null;
+        return double.TryParse(stated, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
+            && number >= 1 && number == Math.Floor(number) && number <= int.MaxValue
+            ? (int)number
+            : throw new PipelineModelException($"'{pipeline.Name}' holds {stated} runs at once; a pipeline that limits them holds a whole number of at least one.");
     }
 
     // Refused at build rather than at the tell node, so a run that could never send its message does nothing first.
@@ -416,12 +472,13 @@ public static class PipelineDagBuilder
             .FirstOrDefault(target => graph.IsOf(target, PipelineRoles.ExternalSystem));
         if (system is null) return null;
 
-        var connection = graph.OutgoingAlong(system, PipelineRoles.ToldThrough)
-            .FirstOrDefault(target => graph.IsOf(target, PipelineRoles.Connection))
+        var predicate = graph.OutgoingAlong(system, PipelineRoles.ToldThrough)
+            .FirstOrDefault(target => graph.OutgoingAlong(target, PipelineRoles.NotifiedConnection)
+                .Any(connection => graph.IsOf(connection, PipelineRoles.Connection)))
             ?? throw new PipelineModelException(
-                $"Node '{tellNode.Name}' stands for '{system.Name}', which names no connection it is told through, "
+                $"Node '{tellNode.Name}' stands for '{system.Name}', which is told through no predicate that names a connection, "
                 + "so nothing could send it what reaches the node.");
-        return new Telling(system.Id, system.Name, connection.Id);
+        return new Telling(system.Id, system.Name, predicate.Id);
     }
 
     // Parse the node's parameterBindings property — a JSON object mapping input-port name → the

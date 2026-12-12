@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { buildGraph, getThingType, getLogicalChildren, countLogicalChildren, buildRelationshipIndex } from './graphologyMapper';
 import type { VosThing, VosRelationship } from '@tendril-ui/tendril';
+import { BINDS_PREDICATE_NAME, HOLDING_ROLE_ID } from '@tendril-ui/tendril';
 
 function makeThing(id: string, name: string, props: Record<string, unknown> = {}): VosThing {
   return { Id: id, Name: name, Properties: props };
@@ -17,27 +18,27 @@ const monitorsPredicate = makeThing('p-monitors', 'monitors');
 const zone = makeThing('t-zone', 'Zone', { kind: 'type' });
 const sensor = makeThing('t-sensor', 'Sensor', { kind: 'type' });
 
-const orchardZone = makeThing('i-orchardzone', 'OrchardZone', { capacity: '5000' });
+const catchmentZone = makeThing('i-catchmentzone', 'CatchmentZone', { capacity: '5000' });
 const reservoirZone = makeThing('i-reservoirzone', 'ReservoirZone', { capacity: '15000' });
 const tempSensor = makeThing('i-temp', 'ReservoirTempSensor', { unit: 'celsius' });
-const motionSensor = makeThing('i-motion', 'OrchardMotionSensor', { unit: 'boolean' });
+const motionSensor = makeThing('i-motion', 'CatchmentMotionSensor', { unit: 'boolean' });
 const weightSensor = makeThing('i-weight', 'GateWeightSensor', { unit: 'kg' });
 const leafNode = makeThing('i-leaf', 'LeafNode', {});
 
-const allThings = [isPredicate, hasPredicate, monitorsPredicate, zone, sensor, orchardZone, reservoirZone, tempSensor, motionSensor, weightSensor, leafNode];
+const allThings = [isPredicate, hasPredicate, monitorsPredicate, zone, sensor, catchmentZone, reservoirZone, tempSensor, motionSensor, weightSensor, leafNode];
 
 const relationships: VosRelationship[] = [
-  makeRelationship('r1', 'i-orchardzone', 'p-is', 't-zone'),
+  makeRelationship('r1', 'i-catchmentzone', 'p-is', 't-zone'),
   makeRelationship('r2', 'i-reservoirzone', 'p-is', 't-zone'),
   makeRelationship('r3', 'i-temp', 'p-is', 't-sensor'),
   makeRelationship('r4', 'i-motion', 'p-is', 't-sensor'),
   makeRelationship('r5', 'i-weight', 'p-is', 't-sensor'),
 
   makeRelationship('r6', 'i-reservoirzone', 'p-has', 'i-temp'),
-  makeRelationship('r7', 'i-orchardzone', 'p-has', 'i-motion'),
+  makeRelationship('r7', 'i-catchmentzone', 'p-has', 'i-motion'),
 
   makeRelationship('r8', 'i-temp', 'p-monitors', 'i-reservoirzone'),
-  makeRelationship('r9', 'i-motion', 'p-monitors', 'i-orchardzone'),
+  makeRelationship('r9', 'i-motion', 'p-monitors', 'i-catchmentzone'),
 ];
 
 describe('getThingType', () => {
@@ -72,7 +73,7 @@ describe('getThingType', () => {
   });
 
   it('classifies regular instances as default', () => {
-    expect(getThingType(orchardZone, index)).toBe('default');
+    expect(getThingType(catchmentZone, index)).toBe('default');
     expect(getThingType(tempSensor, index)).toBe('default');
     expect(getThingType(leafNode, index)).toBe('default');
   });
@@ -87,7 +88,7 @@ describe('buildGraph', () => {
 
     it('assigns labels from thing names', () => {
       const graph = buildGraph(allThings, relationships);
-      expect(graph.getNodeAttribute('i-orchardzone', 'label')).toBe('OrchardZone');
+      expect(graph.getNodeAttribute('i-catchmentzone', 'label')).toBe('CatchmentZone');
       expect(graph.getNodeAttribute('t-zone', 'label')).toBe('Zone');
     });
 
@@ -95,7 +96,7 @@ describe('buildGraph', () => {
       const graph = buildGraph(allThings, relationships);
       expect(graph.getNodeAttribute('p-is', 'thingType')).toBe('predicate');
       expect(graph.getNodeAttribute('t-zone', 'thingType')).toBe('type');
-      expect(graph.getNodeAttribute('i-orchardzone', 'thingType')).toBe('default');
+      expect(graph.getNodeAttribute('i-catchmentzone', 'thingType')).toBe('default');
     });
   });
 
@@ -106,7 +107,7 @@ describe('buildGraph', () => {
     });
 
     it('skips edges with missing endpoints', () => {
-      const partialThings = [isPredicate, orchardZone, zone]; // without the sensor and the other endpoints
+      const partialThings = [isPredicate, catchmentZone, zone]; // without the sensor and the other endpoints
       const graph = buildGraph(partialThings, relationships);
       expect(graph.size).toBe(1);
     });
@@ -191,7 +192,7 @@ describe('buildGraph', () => {
 
     it('sets hasGeometry=false for things without lat/lng properties', () => {
       const graph = buildGraph(allThings, relationships);
-      expect(graph.getNodeAttribute('i-orchardzone', 'hasGeometry')).toBe(false);
+      expect(graph.getNodeAttribute('i-catchmentzone', 'hasGeometry')).toBe(false);
       expect(graph.getNodeAttribute('p-is', 'hasGeometry')).toBe(false);
     });
 
@@ -203,8 +204,8 @@ describe('buildGraph', () => {
 
     it('does not set lat/lng on non-geo nodes', () => {
       const graph = buildGraph(allThings, relationships);
-      expect(graph.getNodeAttribute('i-orchardzone', 'lat')).toBeUndefined();
-      expect(graph.getNodeAttribute('i-orchardzone', 'lng')).toBeUndefined();
+      expect(graph.getNodeAttribute('i-catchmentzone', 'lat')).toBeUndefined();
+      expect(graph.getNodeAttribute('i-catchmentzone', 'lng')).toBeUndefined();
     });
   });
 
@@ -224,9 +225,9 @@ describe('buildGraph', () => {
 
     it('derives instance colour from "is" type name consistently', () => {
       const graph = buildGraph(allThings, relationships);
-      const orchardColor = graph.getNodeAttribute('i-orchardzone', 'color');
+      const catchmentColor = graph.getNodeAttribute('i-catchmentzone', 'color');
       const reservoirColor = graph.getNodeAttribute('i-reservoirzone', 'color');
-      expect(orchardColor).toBe(reservoirColor);
+      expect(catchmentColor).toBe(reservoirColor);
       const tempColor = graph.getNodeAttribute('i-temp', 'color');
       const motionColor = graph.getNodeAttribute('i-motion', 'color');
       const weightColor = graph.getNodeAttribute('i-weight', 'color');
@@ -236,7 +237,7 @@ describe('buildGraph', () => {
 
     it('gives different types different colours', () => {
       const graph = buildGraph(allThings, relationships);
-      const zoneInstanceColor = graph.getNodeAttribute('i-orchardzone', 'color');
+      const zoneInstanceColor = graph.getNodeAttribute('i-catchmentzone', 'color');
       const sensorInstanceColor = graph.getNodeAttribute('i-temp', 'color');
       expect(zoneInstanceColor).not.toBe(sensorInstanceColor);
     });
@@ -248,8 +249,8 @@ describe('buildGraph', () => {
 
     it('uses vibrant (non-slate) colour for typed instances', () => {
       const graph = buildGraph(allThings, relationships);
-      const orchardColor = graph.getNodeAttribute('i-orchardzone', 'color');
-      expect(orchardColor).not.toBe('#94a3b8');
+      const catchmentColor = graph.getNodeAttribute('i-catchmentzone', 'color');
+      expect(catchmentColor).not.toBe('#94a3b8');
     });
   });
 
@@ -272,7 +273,7 @@ describe('buildGraph', () => {
       const graph = buildGraph(allThings, relationships);
       expect(graph.getNodeAttribute('p-is', 'isLogical')).toBe(true);
       expect(graph.getNodeAttribute('t-zone', 'isLogical')).toBe(true);
-      expect(graph.getNodeAttribute('i-orchardzone', 'isLogical')).toBe(true);
+      expect(graph.getNodeAttribute('i-catchmentzone', 'isLogical')).toBe(true);
       expect(graph.getNodeAttribute('i-leaf', 'isLogical')).toBe(true);
     });
 
@@ -283,18 +284,26 @@ describe('buildGraph', () => {
       expect(graph.getNodeAttribute('geo-1', 'hasGeometry')).toBe(true);
     });
 
-    it('assigns parentGeoNodeId via "has" edge preferentially', () => {
-      const geoParent = makeThing('geo-parent', 'Building-1', geometryProperties);
+    it('places a logical node beside the parent holding it along the predicate the holding role binds, whatever its name', () => {
+      const holder = makeThing('geo-holder', 'Building-1', geometryProperties);
+      const namesake = makeThing('geo-namesake', 'Building-2', geometryProperties);
       const logicalChild = makeThing('logical-child', 'SensorType');
-      const hasPredicateThing = makeThing('pred-has', 'has');
-      const hasRelationship = makeRelationship('r-has', 'geo-parent', 'pred-has', 'logical-child');
+      const holds = makeThing('pred-holds', 'holds');
+      const notTheHoldingPredicate = makeThing('pred-has', 'has');
+      const binds = makeThing('pred-binds', BINDS_PREDICATE_NAME);
+      const relationshipsHere = [
+        makeRelationship('r-binding', HOLDING_ROLE_ID, 'pred-binds', 'pred-holds'),
+        makeRelationship('r-has', 'geo-namesake', 'pred-has', 'logical-child'),
+        makeRelationship('r-holds', 'geo-holder', 'pred-holds', 'logical-child'),
+      ];
 
-      const graph = buildGraph([geoParent, logicalChild, hasPredicateThing], [hasRelationship]);
-      expect(graph.getNodeAttribute('logical-child', 'isLogical')).toBe(true);
-      expect(graph.getNodeAttribute('logical-child', 'parentGeoNodeId')).toBe('geo-parent');
+      const graph = buildGraph(
+        [holder, namesake, logicalChild, holds, notTheHoldingPredicate, binds], relationshipsHere);
+
+      expect(graph.getNodeAttribute('logical-child', 'parentGeoNodeId')).toBe('geo-holder');
     });
 
-    it('falls back to any geo neighbour when no "has" edge exists', () => {
+    it('falls back to any geo neighbour when no parent holds the node', () => {
       const geoNode = makeThing('geo-1', 'Building-1', geometryProperties);
       const logicalNode = makeThing('logical-1', 'SomeType');
       const predicateThing = makeThing('pred-monitors', 'monitors');

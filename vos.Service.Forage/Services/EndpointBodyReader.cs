@@ -5,7 +5,8 @@ namespace vos.Service.Forage.Services;
 public sealed class EndpointBodyReader : MyceliumClientBase, IEndpointBodyReader
 {
     private readonly string _fetcherSubdomain;
-    private readonly TimeSpan _timeout;
+
+    public TimeSpan WaitForAPassedOnRequest { get; }
 
     public EndpointBodyReader(
         IHttpClientFactory httpClientFactory,
@@ -13,12 +14,12 @@ public sealed class EndpointBodyReader : MyceliumClientBase, IEndpointBodyReader
         string myceliumUrl,
         LaunchToken? launchToken,
         string fetcherSubdomain,
-        TimeSpan timeout,
+        TimeSpan waitForAPassedOnRequest,
         string? apiKey = null)
         : base(httpClientFactory, logger, myceliumUrl, launchToken, apiKey: apiKey)
     {
         _fetcherSubdomain = fetcherSubdomain;
-        _timeout = timeout;
+        WaitForAPassedOnRequest = waitForAPassedOnRequest;
     }
 
     // No subject is named because nothing is written: the registration carries no reshape expression, so
@@ -26,33 +27,34 @@ public sealed class EndpointBodyReader : MyceliumClientBase, IEndpointBodyReader
     public async Task<string?> ReadAsync(
         string endpointName,
         IReadOnlyDictionary<string, string> addressParameters,
+        TimeSpan? answerWithin,
         CancellationToken cancellationToken)
     {
         // Mycelium's limit on the passed-on request ends a call to a provider that goes quiet. This bound is
         // the backstop for a broker that does not answer at all.
         using var bounded = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        bounded.CancelAfter(_timeout);
+        var within = answerWithin is { } left && left < WaitForAPassedOnRequest ? left : WaitForAPassedOnRequest;
+        bounded.CancelAfter(within);
 
         try
         {
-            var client = await CreateAuthenticatedClientAsync(_timeout);
+            var client = await CreateAuthenticatedClientAsync(WaitForAPassedOnRequest);
             var response = await client.PostAsJsonAsync(
                 $"{MyceliumUrl}/api/endpoints/{Uri.EscapeDataString(_fetcherSubdomain)}",
                 new { endpointName, addressParameters }, bounded.Token);
             if (response.IsSuccessStatusCode)
                 return await response.Content.ReadAsStringAsync(bounded.Token);
 
-            // The provider's own words, because a caller deciding whether to ask a coarser question needs
-            // to know it was refused rather than answered nothing.
-            Logger.LogWarning("Reading {Endpoint} through {Subdomain} was answered {Status}: {Body}",
-                endpointName, _fetcherSubdomain, (int)response.StatusCode,
-                Summarize(await response.Content.ReadAsStringAsync(bounded.Token)));
+            // The answer is left out, because a provider can repeat the address it was asked at, which holds a key and
+            // where the site is.
+            Logger.LogWarning("Reading {Endpoint} through {Subdomain} was answered {Status}",
+                endpointName, _fetcherSubdomain, (int)response.StatusCode);
             return null;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             Logger.LogWarning("Reading {Endpoint} through {Subdomain} was not answered within {Seconds} seconds",
-                endpointName, _fetcherSubdomain, _timeout.TotalSeconds);
+                endpointName, _fetcherSubdomain, within.TotalSeconds);
             return null;
         }
         catch (Exception exception)
@@ -61,14 +63,5 @@ public sealed class EndpointBodyReader : MyceliumClientBase, IEndpointBodyReader
                 endpointName, _fetcherSubdomain);
             return null;
         }
-    }
-
-    // A refusal is read by a person, so the log carries the provider's own words but not a whole error document.
-    private const int LongestReason = 300;
-
-    private static string Summarize(string body)
-    {
-        var trimmed = body.Trim();
-        return trimmed.Length <= LongestReason ? trimmed : trimmed[..LongestReason] + "…";
     }
 }

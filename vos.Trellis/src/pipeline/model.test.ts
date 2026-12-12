@@ -9,6 +9,8 @@ import { PREDICATE_ROLE_ID } from '@tendril-ui/tendril';
 import { PipelineModel, ROLE, judgeConnection, portOf, typesCompatible, wireEnds } from './model';
 import { loadPipeline } from './serialize';
 import { playing, withRoles } from './roles.test.fixture';
+import { outsideEditorLinks } from '../api/outsideEditors';
+import { modelWithOutsideEditors } from '../api/outsideEditors.test.fixture';
 
 // Every archetype here has a name the editor has never seen and says what it is through its role Thing, so a
 // fixture that resolves at all shows that nothing is found by name.
@@ -153,7 +155,7 @@ describe('PipelineModel', () => {
   it('follows only a predicate named exactly as asked, case included', () => {
     const is: VosThing = { Id: 'is', Name: 'is', Properties: {} };
     const recased: VosThing = { Id: 'Has', Name: 'Has', Properties: {} };
-    const pipeline: VosThing = { Id: 'pipeline', Name: 'Harvest', Properties: {} };
+    const pipeline: VosThing = { Id: 'pipeline', Name: 'Drawdown', Properties: {} };
     const node: VosThing = { Id: 'node', Name: 'Rain gauge', Properties: {} };
     const model = new PipelineModel(...withRoles([is, recased, pipeline, node],
       [{ Id: 'pipeline Has node', Name: '', SubjectId: pipeline.Id, PredicateId: recased.Id, TargetId: node.Id, Properties: {} }]));
@@ -231,7 +233,7 @@ describe('the vocabulary the editor holds', () => {
     ROLE.Range, ROLE.MessageKind, ROLE.Orchestrator,
     ROLE.Trigger, ROLE.HttpTrigger, ROLE.GraphTrigger, ROLE.StateTrigger,
     ROLE.JudgedThing, ROLE.Sends, ROLE.Told, ROLE.ArrivesAt, ROLE.RunResumption,
-    ROLE.CallCompletion, ROLE.CompletesWhen, ROLE.WirePredicate,
+    ROLE.CallCompletion, ROLE.CompletesWhen, ROLE.WirePredicate, ROLE.Revises,
   ]);
 
   it('reads every shared role under the identifier the orchestrator reads it by', () => {
@@ -252,6 +254,7 @@ describe('the vocabulary the editor holds', () => {
     [ROLE.CallCompletion, 'callCompletion'],
     [ROLE.CompletesWhen, 'completesWhen'],
     [ROLE.WirePredicate, 'wirePredicate'],
+    [ROLE.Revises, 'revises'],
   ])('names the role %s by the version 5 identifier of its word, %s', (roleId, word) => {
     expect(roleId).toBe(roleIdentityOf(word));
   });
@@ -747,5 +750,18 @@ describe('how often a cadence comes due', () => {
   it('reads no interval where a cadence states none, or one that is not a positive number', () => {
     expect(cadences(['none', {}], ['zero', { Properties: { intervalMinutes: 0 } }], ['word', { Properties: { intervalMinutes: 'often' } }])
       .map((cadence) => cadence.everyMinutes)).toEqual([0, 0, 0]);
+  });
+});
+
+describe('the pages that edit a kind outside the console', () => {
+  it('are read off the pipeline model as off any other', () => {
+    const model = new PipelineModel(...modelWithOutsideEditors(
+      [{ Id: 'a note', Name: 'a note', Properties: { address: '/notes/{id}' } }],
+      [{ Id: 'r', SubjectId: 'Spring', PredicateId: 'tendedIn', TargetId: 'a note', Properties: {} }],
+    ));
+
+    expect(outsideEditorLinks('spring one', model, 'en')).toEqual([
+      { pageId: 'SpringLedger', page: 'Spring ledger', address: '/springs/spring%20one' },
+    ]);
   });
 });

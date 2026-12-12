@@ -5,6 +5,7 @@ import type { BindingResult, ResolveContext } from '@tendril-ui/tendril';
 import { rampColour } from './chartRamp';
 
 import { values } from '../../../testBindingValues';
+import { expectASmallPictureOf } from '../../../testSmallPicture';
 
 vi.mock('@tendril-ui/tendril', async (importOriginal) =>
   (await import('../../../testBindingValues')).withAnsweredBindings(importOriginal));
@@ -151,5 +152,11 @@ describe('the density grid', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Table' }));
 
     expect(screen.getByRole('rowheader', { name: '22–24 °C, 95–100 %' })).toBeTruthy();
+  });
+});
+
+describe('DensityGrid as a small picture', () => {
+  it('draws its marks with no legend, labels, tooltip or table button', () => {
+    expectASmallPictureOf(<DensityGrid widget={widget} context={{} as ResolveContext} />);
   });
 });

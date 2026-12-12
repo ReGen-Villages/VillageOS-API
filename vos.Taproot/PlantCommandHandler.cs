@@ -20,19 +20,9 @@ public class PlantCommandHandler
         var (filePath, mode, ringBufferSize, sampleRate, sampleSeconds) = ParseArguments();
 
         if (string.IsNullOrEmpty(filePath))
-        {
-            ShowHelp();
-            return;
-        }
+            throw new CommandRefusedException(Usage);
 
-        try
-        {
-            await PlantSeedAsync(filePath, mode, ringBufferSize, sampleRate, sampleSeconds);
-        }
-        catch (Exception ex)
-        {
-            _writer.WriteLine($"Error: {OperatorMessage.For(ex)}");
-        }
+        await PlantSeedAsync(filePath, mode, ringBufferSize, sampleRate, sampleSeconds);
     }
 
     private async Task PlantSeedAsync(string filePath, string? mode, int? ringBufferSize, int? sampleRate, int? sampleSeconds)
@@ -41,10 +31,7 @@ public class PlantCommandHandler
             filePath += ".json";
 
         if (!File.Exists(filePath))
-        {
-            _writer.WriteLine($"Error: File not found: {filePath}");
-            return;
-        }
+            throw new CommandRefusedException($"File not found: {filePath}");
 
         var modelJson = await File.ReadAllTextAsync(filePath);
         await _mycelium.SetModelAsync(modelJson);
@@ -63,6 +50,7 @@ public class PlantCommandHandler
         var things = await _mycelium.GetAllThingsAsync();
         var propertyCount = 0;
         var thingCount = 0;
+        var notSet = new List<string>();
 
         foreach (var thing in things.EnumerateArray())
         {
@@ -86,6 +74,7 @@ public class PlantCommandHandler
                     catch (Exception ex)
                     {
                         _writer.WriteLine($"  Warning: Could not set mode for {thingName}.{prop.Name}: {OperatorMessage.For(ex)}");
+                        notSet.Add($"{thingName}.{prop.Name}");
                     }
                 }
             }
@@ -102,6 +91,9 @@ public class PlantCommandHandler
             _writer.WriteLine($"  Sample rate: 1 in {sampleRate}");
         else if (mode.Equals("sampledbytime", StringComparison.OrdinalIgnoreCase) && sampleSeconds.HasValue)
             _writer.WriteLine($"  Sample seconds: {sampleSeconds}");
+
+        if (notSet.Count > 0)
+            throw new CommandRefusedException($"The mode was not set for {string.Join(", ", notSet)}.");
     }
 
     private (string? filePath, string? mode, int? ringBufferSize, int? sampleRate, int? sampleSeconds) ParseArguments()
@@ -142,23 +134,22 @@ public class PlantCommandHandler
         return (filePath, mode, ringBufferSize, sampleRate, sampleSeconds);
     }
 
-    private void ShowHelp()
-    {
-        _writer.WriteLine("Usage: plant <file> [mode] [options]");
-        _writer.WriteLine();
-        _writer.WriteLine("Arguments:");
-        _writer.WriteLine("  <file>              Path to the seed JSON file");
-        _writer.WriteLine("  [mode]              Optional temporal mode for all properties.");
-        _writer.WriteLine("                      Run 'config mode' to see the modes this platform accepts.");
-        _writer.WriteLine();
-        _writer.WriteLine("Options:");
-        _writer.WriteLine("  --ringbuffer=N      Ring buffer size (for RingBuffer mode, default: 100)");
-        _writer.WriteLine("  --samplerate=N      Keep 1 in N readings (for SampledByObservations mode, default: 100)");
-        _writer.WriteLine("  --sampleseconds=N   Keep the newest reading in each N seconds (for SampledByTime mode, default: 60)");
-        _writer.WriteLine();
-        _writer.WriteLine("Examples:");
-        _writer.WriteLine("  plant mymodel.json                         Load seed with default mode");
-        _writer.WriteLine("  plant mymodel.json FullHistory             Load and enable full history");
-        _writer.WriteLine("  plant mymodel.json RingBuffer --ringbuffer=50   Load with ring buffer of 50");
-    }
+    private const string Usage = """
+        Usage: plant <file> [mode] [options]
+
+        Arguments:
+          <file>              Path to the seed JSON file
+          [mode]              Optional temporal mode for all properties.
+                              Run 'config mode' to see the modes this platform accepts.
+
+        Options:
+          --ringbuffer=N      Ring buffer size (for RingBuffer mode, default: 100)
+          --samplerate=N      Keep 1 in N readings (for SampledByObservations mode, default: 100)
+          --sampleseconds=N   Keep the newest reading in each N seconds (for SampledByTime mode, default: 60)
+
+        Examples:
+          plant mymodel.json                         Load seed with default mode
+          plant mymodel.json FullHistory             Load and enable full history
+          plant mymodel.json RingBuffer --ringbuffer=50   Load with ring buffer of 50
+        """;
 }

@@ -381,6 +381,91 @@ public class PositionLookupEndpointTests
         calls.Should().BeEmpty();
     }
 
+    private static StringContent ABorderOf(int corners, string? padding = null) =>
+        new(JsonSerializer.Serialize(new
+        {
+            boundary = Enumerable.Range(0, corners).Select(corner => new
+            {
+                latitude = 25.02 + 0.02 * Math.Sin(2 * Math.PI * corner / corners),
+                longitude = 55.42 + 0.02 * Math.Cos(2 * Math.PI * corner / corners),
+            }),
+            padding,
+        }), System.Text.Encoding.UTF8, "application/json");
+
+    [Theory]
+    [InlineData(30)]
+    [InlineData(SubmissionLimits.MostBoundaryCorners)]
+    public async Task A_border_whose_body_is_larger_than_a_verification_body_is_read_and_answered_with_its_heights(int corners)
+    {
+        var calls = new List<string>();
+        await using var factory = Answering(ElevationFirstThenCentre(),
+            providerBody: """{"centre": 100, "low": 84, "high": 112}""", endpointCalls: calls);
+        using var client = factory.CreateClient();
+        var border = ABorderOf(corners);
+        border.Headers.ContentLength.Should().BeGreaterThan(SubmissionLimits.MaximumVerificationBytes);
+
+        var response = await client.PostAsync("/submissions/border-elevation", border);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var answered = await response.Content.ReadFromJsonAsync<JsonElement>();
+        answered.GetProperty("elevationMetres").GetDouble().Should().Be(100);
+        answered.GetProperty("elevationMinimumMetres").GetDouble().Should().Be(84);
+        answered.GetProperty("elevationMaximumMetres").GetDouble().Should().Be(112);
+        answered.GetProperty("attribution").GetString().Should().Be("© the border heights");
+        calls.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task A_border_of_one_corner_more_than_a_submission_takes_is_refused_naming_the_corner_limit()
+    {
+        var calls = new List<string>();
+        await using var factory = Answering(ElevationFirstThenCentre(), providerBody: """{"centre": 1}""", endpointCalls: calls);
+        using var client = factory.CreateClient();
+
+        var response = await client.PostAsync("/submissions/border-elevation",
+            ABorderOf(SubmissionLimits.MostBoundaryCorners + 1));
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var refusal = await RefusalReading.ReadAsync(response);
+        refusal.Code.Should().Be(RefusalCode.FieldTooMany);
+        refusal.Values.GetProperty("field").GetString().Should().Be("boundary");
+        refusal.Values.GetProperty("most").GetInt32().Should().Be(SubmissionLimits.MostBoundaryCorners);
+        calls.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_border_elevation_body_beyond_the_submission_cap_is_refused_as_too_large_not_as_too_few_corners()
+    {
+        var calls = new List<string>();
+        await using var factory = Answering(ElevationFirstThenCentre(), providerBody: """{"centre": 1}""", endpointCalls: calls);
+        using var client = factory.CreateClient();
+
+        var response = await client.PostAsync("/submissions/border-elevation",
+            ABorderOf(4, padding: new string('x', (int)SubmissionLimits.MaximumBodyBytes)));
+
+        response.StatusCode.Should().Be(HttpStatusCode.RequestEntityTooLarge);
+        (await RefusalReading.ReadAsync(response)).Code.Should().Be(RefusalCode.SubmissionTooLarge);
+        calls.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_verification_body_larger_than_its_cap_is_still_not_read()
+    {
+        await using var factory = Answering();
+        using var client = factory.CreateClient();
+        var body = JsonSerializer.Serialize(new
+        {
+            emailAddress = "someone@example.org",
+            padding = new string('x', (int)SubmissionLimits.MaximumVerificationBytes),
+        });
+
+        var response = await client.PostAsync("/submissions/verification",
+            new StringContent(body, System.Text.Encoding.UTF8, "application/json"));
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await RefusalReading.ReadAsync(response)).Code.Should().Be(RefusalCode.EmailAddressMissing);
+    }
+
     private const string PlotsKind = "PlotsInViewLookup";
     private const string PlotsRegister = "emirate-plots";
 
@@ -618,6 +703,44 @@ public class PositionLookupEndpointTests
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await RefusalReading.ReadAsync(response)).Code.Should().Be(RefusalCode.NoElevation);
         asked.Should().Equal(BorderLookup, CentreLookup);
+    }
+
+    private static string TheLineSayingNoElevationIsAvailable(IntakeWebApplicationFactory factory) =>
+        factory.Log.Lines.Should().ContainSingle(line => line.Contains("no elevation is available")).Which;
+
+    [Fact]
+    public async Task A_border_answered_that_none_is_available_in_a_model_declaring_no_lookup_is_logged_as_none_declared()
+    {
+        await using var factory = Answering(providerBody: """{"centre": 100}""");
+        using var client = factory.CreateClient();
+
+        await client.PostAsJsonAsync("/submissions/border-elevation", ASquareBorder);
+
+        TheLineSayingNoElevationIsAvailable(factory).Should().Contain("declares 0 elevation lookups and 0 answered");
+    }
+
+    [Fact]
+    public async Task A_border_every_lookup_answered_without_a_height_for_is_logged_with_how_many_were_declared_and_answered()
+    {
+        await using var factory = AnsweringPerSearch(ElevationFirstThenCentre(), _ => ModelStub.Json("{}"), []);
+        using var client = factory.CreateClient();
+
+        await client.PostAsJsonAsync("/submissions/border-elevation", ASquareBorder);
+
+        TheLineSayingNoElevationIsAvailable(factory).Should().Contain("declares 2 elevation lookups and 2 answered");
+    }
+
+    [Fact]
+    public async Task A_border_answered_with_its_heights_logs_nothing_about_elevation_being_unavailable()
+    {
+        await using var factory = AnsweringPerSearch(ElevationFirstThenCentre(),
+            _ => ModelStub.Json("""{"centre": 100, "low": 84, "high": 112}"""), []);
+        using var client = factory.CreateClient();
+
+        var response = await client.PostAsJsonAsync("/submissions/border-elevation", ASquareBorder);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        factory.Log.Lines.Should().NotContain(line => line.Contains("no elevation is available"));
     }
 
     // A connection that dies mid-call surfaces as an exception rather than a status; the lookup treats

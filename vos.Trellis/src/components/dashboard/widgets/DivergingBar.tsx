@@ -3,10 +3,10 @@ import { useTranslation } from 'react-i18next';
 import type { DivergingBarSide, DivergingBarWidget } from '@tendril-ui/tendril';
 import type { ResolveContext } from '@tendril-ui/tendril';
 import { asNumber } from '@tendril-ui/tendril';
-import { useBindings } from '@tendril-ui/tendril';
+import { useChartBindings } from './useChartBindings';
 import { useElementWidth } from '../../../hooks/useElementWidth';
 import { WidgetCard } from './WidgetCard';
-import { ChartTooltip, HistoryWindow, MonthColumn, SeriesTable, ValueGridlines } from './chartChrome';
+import { ChartLegend, ChartTooltip, HistoryWindow, MonthColumn, SeriesTable, ValueGridlines } from './chartChrome';
 import { frameOf, PLOT_HEIGHT } from './chartFrame';
 import { linearScale, monthSlots, niceTicks } from './chartScale';
 import { groupsByKey, monthNames, windowOf } from './historySeries';
@@ -27,7 +27,7 @@ export function DivergingBar({ widget, context }: { widget: DivergingBarWidget; 
   const [active, setActive] = useState<number | null>(null);
 
   const sides: Record<Direction, DivergingBarSide> = { up: widget.up, down: widget.down };
-  const resolved = useBindings([widget.up.value, widget.up.threshold, widget.down.value, widget.down.threshold], context);
+  const resolved = useChartBindings([widget.up.value, widget.up.threshold, widget.down.value, widget.down.threshold], context);
   const groups: Record<Direction, Map<string, number>> = {
     up: groupsByKey(resolved[0]?.value ?? null),
     down: groupsByKey(resolved[2]?.value ?? null),
@@ -116,14 +116,14 @@ export function DivergingBar({ widget, context }: { widget: DivergingBarWidget; 
           </ChartTooltip>
         )}
       </div>
-      <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+      <ChartLegend>
         {SIDES.map((side) => (
           <li key={side.direction} className="inline-flex items-center gap-1.5">
             <Swatch fill={side.fill} />
             {legendOf(side.direction)}
           </li>
         ))}
-      </ul>
+      </ChartLegend>
       <SeriesTable
         caption={widget.title ?? ''}
         columns={[sides.up.label, sides.down.label]}

@@ -17,7 +17,6 @@ public class SimulationTokenTests
 {
     private const string Issuer = "VillageOS";
     private const string Audience = "metabolism-handler";
-    private const string SwapRoute = "/api/auth/service-token";
 
     private static readonly MyceliumSigner Signer = new();
     private static readonly Guid Model = Guid.NewGuid();
@@ -54,8 +53,8 @@ public class SimulationTokenTests
         var firstTick = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var factory = AuthenticatedFactory(request =>
         {
-            if (request.RequestUri!.AbsolutePath == SwapRoute)
-                return Json(HttpStatusCode.OK, $$"""{"token":"{{swappedToken}}"}""");
+            if (request.RequestUri!.AbsolutePath == TokenRoute.Path)
+                return TokenRoute.Granted(swappedToken);
             if (request.RequestUri.AbsolutePath.StartsWith("/api/things/"))
                 firstTick.TrySetResult(request.Headers.Authorization?.Parameter);
             return Json(HttpStatusCode.OK, "{}");
@@ -75,8 +74,8 @@ public class SimulationTokenTests
     [Fact]
     public async Task Bug8006_ACallWhoseTokenMyceliumWillNotSwap_IsRefusedAndStartsNoSimulation()
     {
-        await using var factory = AuthenticatedFactory(request => request.RequestUri!.AbsolutePath == SwapRoute
-            ? Json(HttpStatusCode.Forbidden, """{"error":"refused"}""")
+        await using var factory = AuthenticatedFactory(request => request.RequestUri!.AbsolutePath == TokenRoute.Path
+            ? TokenRoute.Refused(HttpStatusCode.BadRequest, "invalid_grant", "The token cannot be swapped.")
             : Json(HttpStatusCode.OK, "{}"));
         await factory.InitializeAsync();
         using var client = ClientCallingWith(factory, CallToken());

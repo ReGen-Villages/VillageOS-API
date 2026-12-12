@@ -4,6 +4,7 @@ import type { Binding, HeatmapWidget } from '@tendril-ui/tendril';
 import type { BindingResult, ResolveContext } from '@tendril-ui/tendril';
 
 import { values } from '../../../testBindingValues';
+import { expectASmallPictureOf } from '../../../testSmallPicture';
 
 vi.mock('@tendril-ui/tendril', async (importOriginal) =>
   (await import('../../../testBindingValues')).withAnsweredBindings(importOriginal));
@@ -60,8 +61,8 @@ const widget: HeatmapWidget = {
     HOUR_BY_DAY,
   ),
   sun: {
-    latitude: bound({ kind: 'property', thing: '$scope', property: 'latitude' }, -25.83),
-    longitude: bound({ kind: 'property', thing: '$scope', property: 'longitude' }, 28.17),
+    latitude: bound({ kind: 'property', thing: '$scope', property: 'latitude' }, -26),
+    longitude: bound({ kind: 'property', thing: '$scope', property: 'longitude' }, 28),
     utcOffsetSeconds: bound({ kind: 'property', thing: '$scope', property: 'utcOffsetSeconds' }, 7200),
   },
   unit: '°C',
@@ -101,7 +102,7 @@ describe('the hour-by-day heatmap', () => {
     const sunrise = container.querySelector('path[data-curve="sunrise"]')!;
     const sunset = container.querySelector('path[data-curve="sunset"]')!;
     expect(sunrise).not.toBeNull();
-    // Near Pretoria in January the sun rises before six and sets after seven, local time.
+    // At 26° south in January the sun rises before six and sets after seven, local time.
     const risesAt = Number(sunrise.getAttribute('data-first-hour'));
     const setsAt = Number(sunset.getAttribute('data-first-hour'));
     expect(risesAt).toBeGreaterThan(5);
@@ -260,5 +261,39 @@ describe('a heatmap drawn in classes', () => {
 
     expect(painted.every((cell) => cell.fillStyle === '#fdae61')).toBe(true);
     expect(painted.length).toBeLessThan(288);
+  });
+
+  const unanswered = { kind: 'property', thing: '$scope', property: 'neverStated' } as const;
+
+  it('leaves out a class whose written bound the model does not answer, from the cells and from the legend', () => {
+    draw({
+      ...classed,
+      classes: [
+        { label: 'below an unanswered bound', to: unanswered, colour: '#000000' },
+        classed.classes![1],
+        { label: 'between 40 and an unanswered bound', from: { kind: 'const', value: 40 }, to: unanswered, colour: '#000000' },
+      ],
+    });
+
+    expect(painted.every((cell) => cell.fillStyle === '#fdae61')).toBe(true);
+    expect(painted.length).toBeLessThan(288);
+    const items = within(screen.getByRole('list')).getAllByRole('listitem').map((item) => item.textContent);
+    const from30To40 = monthByHour().filter((row) => row.value >= 30 && row.value < 40).length;
+    expect(items).toEqual([`30 to 40 ${Math.round((from30To40 / 288) * 100)}%`]);
+  });
+
+  it('paints no cell and no colour ramp where classes are written and none is answered', () => {
+    draw({ ...classed, classes: [{ label: 'below an unanswered bound', to: unanswered, colour: '#000000' }] });
+
+    expect(painted).toHaveLength(0);
+    expect(screen.queryAllByRole('listitem')).toHaveLength(0);
+    expect(screen.queryByText('below an unanswered bound', { exact: false })).toBeNull();
+    expect(screen.getByRole('list')).toBeInTheDocument();
+  });
+});
+
+describe('Heatmap as a small picture', () => {
+  it('draws its marks with no legend, labels, tooltip or table button', () => {
+    expectASmallPictureOf(<Heatmap widget={widget} context={{} as ResolveContext} />);
   });
 });

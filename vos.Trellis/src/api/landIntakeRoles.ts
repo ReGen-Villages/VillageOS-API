@@ -5,6 +5,7 @@
  * role's word, which the intake service and the command line read too.
  */
 import { PROPERTY_NAME_ROLE } from '@tendril-ui/tendril';
+import type { BoundaryWay } from '../intake/submissionDraft';
 
 export const LAND_INTAKE_ROLE = {
   SiteStudy: 'e9036a23-21c1-5956-b0d8-a212e8ad8272',
@@ -17,13 +18,26 @@ export const LAND_INTAKE_ROLE = {
   SharedDocument: 'a3605555-fa7a-50c0-9422-3085734c5c22',
   Shares: 'bdd517c7-e2d1-5b2f-a8ef-dad58e1fc8c7',
   BoundarySource: 'ec334dde-46d5-5696-9f80-5963dcea3dc7',
+  BoundaryDrawnByHand: '7fa9991f-e235-573f-a196-0d3046222cd9',
+  BoundaryImportedFromFile: '26221822-cf64-5fe9-8f25-c516c47899ee',
+  BoundaryFetchedFromRegister: 'b2ddf387-62c0-5ff0-ae93-989b50877937',
+  BoundaryGeneratedFromStatedArea: '695a4985-1d51-5554-9777-71d8eec62a1a',
   ObtainedBy: 'fffc87a4-7fef-5a2c-b56e-dee55bab3ea3',
   HazardType: '84c01d40-c4d9-56ec-b31a-b168be53e2f9',
   Assesses: 'd6515c5a-ce3e-5484-a1b4-ab19d5fb9876',
   HazardLevel: '0b02fd28-a6c5-5f1c-ac48-3b82fe33a462',
   ReportedLevel: 'bb61c39c-019f-502b-9232-6f9acd848817',
   Theme: 'd81072a6-1f26-5d4c-a8ce-59957f25ca29',
-  SubmitterFindingsDashboard: '3a2e1317-ea1d-5f38-be9d-6c2faf0a30a7',
+  SubmitterProDataPage: 'f7976253-aff8-5f8e-b5cf-dd822312c2ee',
+  SubmitterLiteDataPage: '5bf9dc23-f819-5480-9cc4-b57cec64540c',
+  SubmitterLocationPage: '953d7334-e109-5e42-ac34-6b6addfbe680',
+  PlaceSearch: 'cdb5e35c-ba1d-5e9f-be4e-330b3b234223',
+  PlotsInViewLookup: 'bdb1e270-c1ef-55eb-8cfd-7cb053b23ae9',
+  BorderElevation: 'bf5f80ab-6a4a-5d16-8f70-8f9c51005b72',
+  Parcel: 'af18300a-eebf-59ea-abab-79de771dc012',
+  MeasuresAreaWith: '0ba45c9f-fdb9-53f1-9576-76fb041629e8',
+  MeanSphereAreaMethod: '5ec67ad4-faf3-54c5-bdd5-ccf6502b139b',
+  Wgs84EllipsoidAreaMethod: '54961752-debb-572e-94b9-748a56921ba5',
   RootPlace: '18d228a8-2bed-5b05-8026-2526cf939dfd',
   PlaceNesting: 'c3c9edde-b271-5a52-8f23-cc6bae9ea1d1',
   Decision: 'b29b4a43-211b-5d07-9ca1-761675bafc6b',
@@ -40,3 +54,10 @@ export const LAND_INTAKE_ROLE = {
   RefusedCandidate: '3634a526-0bab-5e7b-ae8f-6d822ce7c1b1',
   BasemapSource: '61066752-41d5-5bea-a1cd-5450e6603486',
 } as const;
+
+export const BOUNDARY_WAY_ROLES: Readonly<Record<BoundaryWay, string>> = {
+  drawn: LAND_INTAKE_ROLE.BoundaryDrawnByHand,
+  imported: LAND_INTAKE_ROLE.BoundaryImportedFromFile,
+  register: LAND_INTAKE_ROLE.BoundaryFetchedFromRegister,
+  generated: LAND_INTAKE_ROLE.BoundaryGeneratedFromStatedArea,
+};

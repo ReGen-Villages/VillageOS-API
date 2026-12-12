@@ -1,6 +1,6 @@
-import type { ModelIndex } from '@tendril-ui/tendril';
+import { propertiesOf, type ModelIndex, type PropertyCandidate } from '@tendril-ui/tendril';
 import type { RelationStep } from '@tendril-ui/tendril';
-import { edgesFrom, kindsOffered, propertiesOf, type EdgeCandidate, type PropertyCandidate } from '../../api/modelDeclaration';
+import { edgesFrom, kindsOffered, type EdgeCandidate } from '../../api/modelDeclaration';
 
 /**
  * The model's own words, as the binding builder offers them: the readings the Compose page

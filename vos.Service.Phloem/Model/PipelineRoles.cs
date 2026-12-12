@@ -43,7 +43,7 @@ public static class PipelineRoles
     // A state connection reaches the range it watches: a state row on the page stands for the range, since several
     // connections may watch one state, and the broker calls the connection, so the two meet through this edge.
     public static readonly Role StateWatch = new("stateWatch", new("03590900-eb28-55bf-9731-e9a0c03dce82"));
-    // An external system reaches the connection it is told through.
+    // An external system reaches the predicate it is told through.
     public static readonly Role ToldThrough = new("toldThrough", new("d94c1844-76e6-56fa-ae38-d10405d52826"));
     // An in port reaches the Things it offers, and a node reaches the one it chose, along the same predicate.
     public static readonly Role Choice = new("choice", new("043b23a9-d2e8-5a8a-b81c-1a56bf0f525a"));

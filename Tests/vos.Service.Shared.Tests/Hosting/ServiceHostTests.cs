@@ -12,9 +12,11 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 using Serilog;
 using Serilog.Core;
 using Serilog.Events;
+using vos.Service.Shared.Configuration;
 using vos.Service.Shared.Hosting;
 using vos.Tests.Shared;
 using Xunit;
@@ -30,11 +32,15 @@ public class ServiceHostTests
     private static WebApplication BuildApp(
         Func<HttpRequestMessage, HttpResponseMessage>? respond = null,
         bool withMyceliumRegistration = false,
-        bool withModelClock = false)
+        bool withModelClock = false,
+        TimeProvider? time = null,
+        string[]? registrationArguments = null)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders();
+        if (time is not null)
+            builder.Services.AddSingleton(time);
 
         var handler = new MockHttpMessageHandler(respond ?? (_ => new HttpResponseMessage(HttpStatusCode.OK)));
         builder.Services.AddSingleton(new EndpointServiceMyceliumClient(
@@ -45,7 +51,8 @@ public class ServiceHostTests
             new LaunchToken("svc-token")));
 
         if (withMyceliumRegistration)
-            builder.Services.AddMyceliumRegistration(ServiceName, port: 7100);
+            builder.Services.AddMyceliumRegistration(ServiceName, ServiceLaunchSettings.Parse(
+                ["--port=7100", $"--myceliumUrl={MyceliumUrl}", .. registrationArguments ?? []])!);
 
         if (withModelClock)
             builder.Services.AddModelClock<EndpointServiceMyceliumClient>(ServiceName);
@@ -285,6 +292,206 @@ public class ServiceHostTests
         await app.StopAsync();
 
         deleted.Task.IsCompleted.Should().BeFalse("a service cannot deregister itself, so shutdown must not try");
+    }
+
+    [Fact]
+    public async Task Bug8746_AddMyceliumRegistration_WhenTheStartingBrokerAnswers503_AsksAgainUntilItIsTaken()
+    {
+        var time = new FakeTimeProvider();
+        var askedAt = new ConcurrentQueue<DateTimeOffset>();
+        await using var app = BuildApp(request =>
+        {
+            if (request.RequestUri!.AbsolutePath != "/api/mycelium/register")
+                return new HttpResponseMessage(HttpStatusCode.OK);
+            askedAt.Enqueue(time.GetUtcNow());
+            return askedAt.Count < 3 ? StillStarting() : new HttpResponseMessage(HttpStatusCode.OK);
+        }, withMyceliumRegistration: true, time: time);
+
+        await app.StartAsync();
+
+        await Settle.UntilAsync(() =>
+        {
+            time.Advance(TimeSpan.FromSeconds(1));
+            return askedAt.Count == 3;
+        }, "the service asks again each time the broker's Retry-After runs out, until the broker takes it");
+        var asks = askedAt.ToArray();
+        asks.Zip(asks.Skip(1), (earlier, later) => later - earlier).Should().AllSatisfy(
+            gap => gap.Should().BeGreaterThanOrEqualTo(TimeSpan.FromSeconds(5)));
+    }
+
+    [Fact]
+    public async Task AddMyceliumRegistration_StopsAskingWhenTheServiceStops()
+    {
+        var time = new PauseWatchingClock();
+        var asks = 0;
+        await using var app = BuildApp(request =>
+        {
+            if (request.RequestUri!.AbsolutePath == "/api/mycelium/register")
+                Interlocked.Increment(ref asks);
+            return StillStarting();
+        }, withMyceliumRegistration: true, time: time);
+        await app.StartAsync();
+        await Settle.ForAsync(time.PauseBegun, "the service pauses after the broker's 503");
+
+        await app.StopAsync();
+        time.Advance(TimeSpan.FromSeconds(5));
+
+        await Settle.BeforeAssertingAbsenceAsync(TimeSpan.FromMilliseconds(200));
+        Volatile.Read(ref asks).Should().Be(1);
+    }
+
+    private sealed record RegistrationTraffic(Func<int> Registrations, Func<int> Checks);
+
+    private static async Task<(WebApplication App, RegistrationTraffic Traffic)> StartedRegisteringAsync(
+        PausesRecordingClock time, Func<int, HttpStatusCode?> checkAnswer, params string[] registrationArguments)
+    {
+        var registrations = 0;
+        var checks = 0;
+        var app = BuildApp(request =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (path == "/api/mycelium/register")
+                Interlocked.Increment(ref registrations);
+            if (request.Method == HttpMethod.Get && path.StartsWith("/api/mycelium/services/"))
+                return checkAnswer(Interlocked.Increment(ref checks)) is { } status
+                    ? new HttpResponseMessage(status)
+                    : throw new HttpRequestException("connection refused");
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        }, withMyceliumRegistration: true, time: time, registrationArguments: registrationArguments);
+        await app.StartAsync();
+        await Settle.UntilAsync(() => registrations == 1 && time.Pauses.Count == 1,
+            "the service registers, then waits for its first check");
+        return (app, new RegistrationTraffic(() => registrations, () => checks));
+    }
+
+    [Fact]
+    public async Task Bug8767_AHostWhoseRegistrationTheBrokerNoLongerHolds_RegistersAgainAtItsNextCheck()
+    {
+        var time = new PausesRecordingClock();
+        var (app, traffic) = await StartedRegisteringAsync(time, check => check == 1 ? HttpStatusCode.NotFound : HttpStatusCode.OK);
+        await using var running = app;
+
+        time.Advance(ServiceLaunchSettings.DefaultRegistrationCheck);
+
+        await Settle.UntilAsync(() => traffic.Registrations() == 2,
+            "a 404 for its own registration means the broker lost it, so the service registers again");
+    }
+
+    [Fact]
+    public async Task Bug8767_AHostWhoseRegistrationTheBrokerStillHolds_DoesNotRegisterAgain()
+    {
+        var time = new PausesRecordingClock();
+        var (app, traffic) = await StartedRegisteringAsync(time, _ => HttpStatusCode.OK);
+        await using var running = app;
+
+        time.Advance(ServiceLaunchSettings.DefaultRegistrationCheck);
+
+        await Settle.UntilAsync(() => traffic.Checks() == 1 && time.Pauses.Count == 2,
+            "the service checks, then waits for its next check");
+        traffic.Registrations().Should().Be(1, "the broker still holds the registration");
+    }
+
+    [Fact]
+    public async Task Bug8767_ACheckTheBrokerDoesNotAnswer_RegistersNothingAndChecksAgain()
+    {
+        var time = new PausesRecordingClock();
+        var (app, traffic) = await StartedRegisteringAsync(time, check => check switch
+        {
+            1 => null,
+            2 => HttpStatusCode.ServiceUnavailable,
+            _ => HttpStatusCode.OK,
+        });
+        await using var running = app;
+
+        foreach (var check in new[] { 1, 2, 3 })
+        {
+            time.Advance(ServiceLaunchSettings.DefaultRegistrationCheck);
+            await Settle.UntilAsync(() => traffic.Checks() == check && time.Pauses.Count == check + 1,
+                "the service checks, then waits for its next check");
+        }
+
+        traffic.Registrations().Should().Be(1,
+            "a check with no answer, or an answer neither 200 nor 404, says nothing about the registration");
+    }
+
+    [Fact]
+    public async Task Bug8767_TheCheckRunsAtTheFrequencySetAndNotBefore()
+    {
+        var time = new PausesRecordingClock();
+        var (app, traffic) = await StartedRegisteringAsync(time, _ => HttpStatusCode.OK, "--registrationCheckSeconds=10");
+        await using var running = app;
+
+        time.Pauses.Single().Should().Be(TimeSpan.FromSeconds(10));
+        time.Advance(TimeSpan.FromSeconds(9));
+        traffic.Checks().Should().Be(0, "nine seconds is before the check is due");
+
+        time.Advance(TimeSpan.FromSeconds(1));
+        await Settle.UntilAsync(() => traffic.Checks() == 1, "the check runs once ten seconds have passed");
+    }
+
+    [Fact]
+    public async Task Bug8767_WithNoFrequencySet_TheCheckRunsEverySixtySeconds()
+    {
+        var time = new PausesRecordingClock();
+        var (app, _) = await StartedRegisteringAsync(time, _ => HttpStatusCode.OK);
+        await using var running = app;
+
+        time.Pauses.Single().Should().Be(TimeSpan.FromSeconds(60));
+    }
+
+    [Fact]
+    public async Task Bug8767_AnUnusableFrequency_IsReadAsSixtySecondsAndNamedInAWarning()
+    {
+        var sink = new CollectingSink();
+        var before = Log.Logger;
+        Log.Logger = new LoggerConfiguration().WriteTo.Sink(sink).CreateLogger();
+        try
+        {
+            var time = new PausesRecordingClock();
+            var (app, _) = await StartedRegisteringAsync(time, _ => HttpStatusCode.OK, "--registrationCheckSeconds=ten");
+            await using var running = app;
+
+            time.Pauses.Single().Should().Be(TimeSpan.FromSeconds(60));
+            sink.MessagesWritten().Should().Contain(message => message.Contains("registrationCheckSeconds") && message.Contains("ten"));
+        }
+        finally
+        {
+            Log.Logger = before;
+        }
+    }
+
+    private sealed class PausesRecordingClock : FakeTimeProvider
+    {
+        private readonly ConcurrentQueue<TimeSpan> _pauses = new();
+
+        public IReadOnlyCollection<TimeSpan> Pauses => _pauses;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            _pauses.Enqueue(dueTime);
+            return base.CreateTimer(callback, state, dueTime, period);
+        }
+    }
+
+    private sealed class PauseWatchingClock : FakeTimeProvider
+    {
+        private readonly TaskCompletionSource _pauseBegun = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task PauseBegun => _pauseBegun.Task;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var timer = base.CreateTimer(callback, state, dueTime, period);
+            _pauseBegun.TrySetResult();
+            return timer;
+        }
+    }
+
+    private static HttpResponseMessage StillStarting()
+    {
+        var refused = new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+        refused.Headers.Add("Retry-After", "5");
+        return refused;
     }
 
     // A broker that is slow, absent or refusing must not stop the service coming up.

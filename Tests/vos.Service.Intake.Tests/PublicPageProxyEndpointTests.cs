@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using FluentAssertions;
 using vos.Service.Intake.Services;
+using vos.Service.Shared.Roles;
 using Xunit;
 
 namespace vos.Service.Intake.Tests;
@@ -31,7 +32,7 @@ public class PublicPageProxyEndpointTests
     // it: a standalone Thing the role binds, its cache life, and the tile address.
     private static BrokerSnapshot ModelWithTiles() =>
         BrokerSnapshot.WithTwoSubmissions().Thing(
-            TileRegistration, "satellite-tiles",
+            TileRegistration, "SatelliteTiles",
             properties: new Dictionary<string, object>
             {
                 [BasemapTileReader.CacheLifeProperty] = new { typeInfo = "vos.LongInteger", value = 86400 },
@@ -136,6 +137,22 @@ public class PublicPageProxyEndpointTests
         response.Headers.GetValues(TicketHeader).Single().Should().NotBeNullOrEmpty("every act with a live ticket hands a fresh one back");
     }
 
+    // Whose submission it is follows from the contact's address alone, not from any page binding.
+    [Fact]
+    public async Task A_submitter_reduces_a_series_of_their_own_site_though_the_model_binds_no_page()
+    {
+        var (factory, broker) = Holding(ModelWithTiles()
+            .Unbound(LandIntakeRoles.SubmitterProDataPage).Unbound(LandIntakeRoles.SubmitterLiteDataPage));
+        await using var _ = factory;
+        using var client = factory.CreateClient();
+        var ticket = await TicketFor(factory, client, ThisAddress);
+
+        var response = await ReduceAsync(client, WillowBend.SubmissionId, ticket);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        broker.ReduceCalls.Should().ContainSingle();
+    }
+
     [Fact]
     public async Task A_question_the_platform_refuses_is_answered_in_the_platforms_words()
     {
@@ -169,6 +186,52 @@ public class PublicPageProxyEndpointTests
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         broker.ReduceCalls.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task The_refusal_of_a_question_that_is_not_an_object_names_both_windows_a_question_may_state()
+    {
+        var (factory, _) = Holding();
+        await using var held = factory;
+        using var client = factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/findings/{WillowBend.SubmissionId}/reduce")
+        {
+            Content = JsonContent.Create(new[] { "day", "Max" }),
+        };
+        request.Headers.Add(TicketHeader, await TicketFor(factory, client, ThisAddress));
+
+        var response = await client.SendAsync(request);
+
+        var refusal = await response.Content.ReadAsStringAsync();
+        refusal.Should().Contain("'windowSeconds' or 'calendarYears'");
+    }
+
+    [Fact]
+    public async Task A_question_over_calendar_years_reaches_the_platform_with_the_years_and_the_days_a_year_needs()
+    {
+        var (factory, broker) = Holding();
+        await using var held = factory;
+        using var client = factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/findings/{WillowBend.SubmissionId}/reduce")
+        {
+            Content = JsonContent.Create(new
+            {
+                property = "temperatureCelsius",
+                calendarYears = 10,
+                minimumDaysPerYear = 365,
+                steps = new[] { new { fold = "monthOfYear", function = "Average" } },
+            }),
+        };
+        request.Headers.Add(TicketHeader, await TicketFor(factory, client, ThisAddress));
+
+        var response = await client.SendAsync(request);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var asked = JsonDocument.Parse(broker.ReduceCalls.Single()).RootElement;
+        asked.GetProperty("thingId").GetGuid().Should().Be(ThisSite);
+        asked.GetProperty("calendarYears").GetInt32().Should().Be(10);
+        asked.GetProperty("minimumDaysPerYear").GetInt32().Should().Be(365);
+        asked.TryGetProperty("windowSeconds", out _).Should().BeFalse();
     }
 
     [Fact]
@@ -207,7 +270,7 @@ public class PublicPageProxyEndpointTests
         await using var _ = factory;
         using var client = factory.CreateClient();
 
-        var response = await client.GetAsync("/basemaps/satellite-tiles/3/4/5");
+        var response = await client.GetAsync("/basemaps/SatelliteTiles/3/4/5");
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         response.Content.Headers.ContentType!.MediaType.Should().Be("image/jpeg");
@@ -215,7 +278,7 @@ public class PublicPageProxyEndpointTests
         response.Headers.CacheControl!.Public.Should().BeTrue();
         response.Headers.CacheControl.MaxAge.Should().Be(TimeSpan.FromSeconds(86400));
         var asked = JsonDocument.Parse(broker.EndpointCalls.Single()).RootElement;
-        asked.GetProperty("endpointName").GetString().Should().Be("satellite-tiles");
+        asked.GetProperty("endpointName").GetString().Should().Be("SatelliteTiles");
         var parameters = asked.GetProperty("addressParameters");
         (parameters.GetProperty("z").GetString(), parameters.GetProperty("x").GetString(), parameters.GetProperty("y").GetString())
             .Should().Be(("3", "4", "5"));
@@ -243,7 +306,7 @@ public class PublicPageProxyEndpointTests
         await using var _ = factory;
         using var client = factory.CreateClient();
 
-        var response = await client.GetAsync("/basemaps/satellite-tiles/3/4/5");
+        var response = await client.GetAsync("/basemaps/SatelliteTiles/3/4/5");
 
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
         broker.EndpointCalls.Should().BeEmpty();
@@ -257,7 +320,7 @@ public class PublicPageProxyEndpointTests
         await using var _ = factory;
         using var client = factory.CreateClient();
 
-        var response = await client.GetAsync("/basemaps/satellite-tiles/3/4/5");
+        var response = await client.GetAsync("/basemaps/SatelliteTiles/3/4/5");
 
         response.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
     }
@@ -269,8 +332,8 @@ public class PublicPageProxyEndpointTests
         await using var __ = factory;
         using var client = factory.CreateClient();
 
-        for (var tile = 0; tile <= SubmissionRate.RequestsAllowed; tile++)
-            (await client.GetAsync($"/basemaps/satellite-tiles/10/{tile}/5")).StatusCode
+        for (var tile = 0; tile <= RequestBudget.Fallback.RequestCount; tile++)
+            (await client.GetAsync($"/basemaps/SatelliteTiles/10/{tile}/5")).StatusCode
                 .Should().Be(HttpStatusCode.OK, "one screen of a map is more tiles than a form's whole budget");
 
         (await client.PostAsJsonAsync("/submissions/verification", new { emailAddress = ThisAddress })).StatusCode
@@ -286,7 +349,7 @@ public class PublicPageProxyEndpointTests
 
         HttpResponseMessage? refused = null;
         for (var tile = 0; tile <= TileRate.RequestsAllowed; tile++)
-            refused = await client.GetAsync($"/basemaps/satellite-tiles/10/{tile}/5");
+            refused = await client.GetAsync($"/basemaps/SatelliteTiles/10/{tile}/5");
 
         refused!.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
         refused.Headers.RetryAfter!.Delta.Should().BeLessThanOrEqualTo(TileRate.Window,

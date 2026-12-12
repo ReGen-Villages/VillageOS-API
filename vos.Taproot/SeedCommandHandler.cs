@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 namespace vos.Taproot;
@@ -17,36 +18,28 @@ public class SeedCommandHandler
 
     public async Task ExecuteAsync()
     {
-        try
-        {
-            var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (tok.Length == 0) { ShowUsage(); return; }
+        var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (tok.Length == 0) throw new CommandRefusedException(Usage);
 
-            switch (tok[0])
-            {
-                case "status":
-                    await ShowStatusAsync();
-                    break;
-                case "list":
-                    await ListLibrarySeedsAsync();
-                    break;
-                case "load" when tok.Length >= 2:
-                    await LoadSeedAsync(tok[1]);
-                    break;
-                case "save" when tok.Length >= 2:
-                    await SaveSeedAsync(tok[1]);
-                    break;
-                case "reload":
-                    await ReloadSeedsAsync();
-                    break;
-                default:
-                    ShowUsage();
-                    break;
-            }
-        }
-        catch (Exception ex)
+        switch (tok[0])
         {
-            _writer.WriteLine("Error: " + OperatorMessage.For(ex));
+            case "status":
+                await ShowStatusAsync();
+                break;
+            case "list":
+                await ListLibrarySeedsAsync();
+                break;
+            case "load" when tok.Length >= 2:
+                await LoadSeedAsync(tok[1]);
+                break;
+            case "save" when tok.Length >= 2:
+                await SaveSeedAsync(tok[1]);
+                break;
+            case "reload":
+                await ReloadSeedsAsync();
+                break;
+            default:
+                throw new CommandRefusedException(Usage);
         }
     }
 
@@ -67,10 +60,8 @@ public class SeedCommandHandler
 
         _writer.WriteLine("Library seeds:");
         foreach (var seed in seeds.EnumerateArray())
-        {
-            var name = seed.GetStringOrDefault("Name", seed.ToString());
-            _writer.WriteLine($"  {name}");
-        }
+            _writer.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"  {seed.GetProperty("name").GetString()} ({seed.GetProperty("sizeMb").GetDouble():0.0} MB)"));
     }
 
     private async Task LoadSeedAsync(string name)
@@ -94,13 +85,12 @@ public class SeedCommandHandler
         _writer.WriteLine("Seeds reloaded.");
     }
 
-    private void ShowUsage()
-    {
-        _writer.WriteLine("Usage:");
-        _writer.WriteLine("  seed status               - Show seed loading status");
-        _writer.WriteLine("  seed list                 - List available library seeds");
-        _writer.WriteLine("  seed load <name>          - Load a library seed by name");
-        _writer.WriteLine("  seed save <name>          - Save current model as a library seed");
-        _writer.WriteLine("  seed reload               - Reload seeds from the seeds directory");
-    }
+    private const string Usage = """
+        Usage:
+          seed status               - Show seed loading status
+          seed list                 - List available library seeds
+          seed load <name>          - Load a library seed by name
+          seed save <name>          - Save current model as a library seed
+          seed reload               - Reload seeds from the seeds directory
+        """;
 }

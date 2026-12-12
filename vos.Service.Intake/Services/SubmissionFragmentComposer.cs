@@ -1,5 +1,6 @@
 using vos.Service.Intake.Helpers;
 using vos.Service.Intake.Models;
+using vos.Service.Shared.Geometry;
 
 namespace vos.Service.Intake.Services;
 
@@ -39,6 +40,7 @@ public static class SubmissionFragmentComposer
     public const string SubmissionRole = "submission";
     public const string SiteRole = "site";
     public const string ParcelRole = "parcel";
+    public const string StudyRole = "study";
 
     // arrivedAt: When this submission reached the service, or null when the model already
     // holds its record and its arrival is already recorded.
@@ -56,7 +58,7 @@ public static class SubmissionFragmentComposer
         var siteName = Required(site.Name, "site.name", "a Thing is created under a name");
 
         var siteThing = new NamedThing(StableIdentity.Derive(submissionId, SiteRole), siteName);
-        var studyThing = new NamedThing(StableIdentity.Derive(submissionId, "study"), $"{siteName} Site Study");
+        var studyThing = new NamedThing(StableIdentity.Derive(submissionId, StudyRole), $"{siteName} Site Study");
 
         var things = new List<FragmentThing>
         {
@@ -96,7 +98,7 @@ public static class SubmissionFragmentComposer
         foreach (var demand in vocabulary.WaterDemands)
         {
             var demandThing = new NamedThing(
-                StableIdentity.Derive(submissionId, $"demand:{demand.Name}"),
+                StableIdentity.Derive(submissionId, $"demand:{demand.Id}"),
                 $"{studyThing.Name} {demand.Name}");
             things.Add(new FragmentThing(
                 demandThing.Id, demandThing.Name, new Dictionary<string, TypedValue>()));
@@ -180,12 +182,16 @@ public static class SubmissionFragmentComposer
 
         var parcelThing = new NamedThing(StableIdentity.Derive(submissionId, ParcelRole), $"{siteName} Parcel-01");
         var parcelId = parcelThing.Id;
-        things.Add(new FragmentThing(parcelThing.Id, parcelThing.Name, ParcelProperties(parcel)));
+        things.Add(new FragmentThing(parcelThing.Id, parcelThing.Name, ParcelProperties(parcel, vocabulary.AreaMethod.Formula)));
         Relate(siteThing, predicates.Has, parcelThing);
         BeArchetype(parcelThing, archetypes.Parcel);
         RelateToTerm(parcelThing, vocabulary.BoundarySources, obtainedBy);
+        var areaMethod = vocabulary.AreaMethod;
+        Relate(parcelThing,
+            new PredicateIdentity(areaMethod.AreaMeasuredWith.Name, areaMethod.AreaMeasuredWith.Id, Minted: false),
+            new NamedThing(areaMethod.Method.Id, areaMethod.Method.Name));
 
-        var categoriesAlreadyGiven = new Dictionary<Guid, string>();
+        var categoriesGiven = new HashSet<Guid>();
         foreach (var allocation in submission.Allocations ?? [])
         {
             var submitted = Required(allocation.Category, "allocation.category",
@@ -193,17 +199,15 @@ public static class SubmissionFragmentComposer
             var category = Resolve(vocabulary.AllocationCategories, "allocation.category", submitted);
 
             // Identity comes from the category rather than from a position in the list, so a wizard that
-            // reorders them re-posts onto the same Things. It comes from the resolved term rather than the
-            // word submitted, so two spellings of one category are one share and not two.
-            if (categoriesAlreadyGiven.TryGetValue(category.Id, out var alreadyGiven))
+            // reorders them re-posts onto the same Things.
+            if (!categoriesGiven.Add(category.Id))
                 throw new SubmissionError(RefusalCode.SharesDisagree,
-                    $"'allocations' gives '{alreadyGiven}' and '{submitted}' as separate shares of one "
-                    + "category: they disagree about it and nothing here can say which was meant.",
-                    Refusal.With(("first", alreadyGiven), ("second", submitted)));
-            categoriesAlreadyGiven[category.Id] = submitted;
+                    $"'allocations' gives '{category.Name}' twice as separate shares: they disagree about it "
+                    + "and nothing here can say which was meant.",
+                    Refusal.With(("first", category.Name), ("second", category.Name)));
 
             var allocationThing = new NamedThing(
-                StableIdentity.Derive(submissionId, $"allocation:{Key(category.Name)}"),
+                StableIdentity.Derive(submissionId, $"allocation:{category.Id}"),
                 $"{siteName} {category.Name}");
             things.Add(new FragmentThing(allocationThing.Id, allocationThing.Name,
                 AllocationProperties(allocation)));
@@ -216,7 +220,7 @@ public static class SubmissionFragmentComposer
         // source's name for the same reason an allocation's comes from its category.
         var sourcesAlreadyMinted = new Dictionary<string, NamedThing>();
         var coverageAlreadyGiven = new Dictionary<string, string?>();
-        var hazardsAlreadyGiven = new Dictionary<Guid, string>();
+        var hazardsGiven = new HashSet<Guid>();
         var assessments = new Dictionary<Guid, NamedThing>();
         var assessedProperties = new Dictionary<Guid, Dictionary<string, TypedValue>>();
 
@@ -229,7 +233,7 @@ public static class SubmissionFragmentComposer
             if (assessments.TryGetValue(hazardType.Id, out var alreadyMade)) return alreadyMade;
 
             var made = new NamedThing(
-                StableIdentity.Derive(submissionId, $"hazard:{Key(hazardType.Name)}"),
+                StableIdentity.Derive(submissionId, $"hazard:{hazardType.Id}"),
                 $"{siteName} {hazardType.Name}");
             assessments[hazardType.Id] = made;
             assessedProperties[made.Id] = HazardProperties();
@@ -242,31 +246,36 @@ public static class SubmissionFragmentComposer
 
         foreach (var hazardType in vocabulary.HazardTypes.Terms) AssessmentOf(hazardType);
 
-        // Discovery reads a site's soil once per horizon the site has, as it grades a hazard once per assessment.
-        if (archetypes.SoilHorizon is { } horizonArchetype && vocabulary.SoilDepths is { } soilDepths)
-            foreach (var depth in soilDepths.Terms)
+        // The site has one Thing per declared term, so each soil depth, land-cover class, slope class and aspect is read on its own, as each hazard is graded on its own assessment.
+        void OnePerTerm(DeclaredTerm? archetype, DeclaredTerms? declared, string kind)
+        {
+            if (archetype is null || declared is null) return;
+            foreach (var term in declared.Terms)
             {
-                var horizon = new NamedThing(
-                    StableIdentity.Derive(submissionId, $"soil:{Key(depth.Name)}"), $"{siteName} {depth.Name}");
-                things.Add(new FragmentThing(horizon.Id, horizon.Name, new Dictionary<string, TypedValue>()));
-                Relate(siteThing, predicates.Has, horizon);
-                BeArchetype(horizon, horizonArchetype);
-                RelateToTerm(horizon, soilDepths, depth);
+                var held = new NamedThing(
+                    StableIdentity.Derive(submissionId, $"{kind}:{term.Id}"), $"{siteName} {term.Name}");
+                things.Add(new FragmentThing(held.Id, held.Name, new Dictionary<string, TypedValue>()));
+                Relate(siteThing, predicates.Has, held);
+                BeArchetype(held, archetype);
+                RelateToTerm(held, declared, term);
             }
+        }
+
+        OnePerTerm(archetypes.SoilHorizon, vocabulary.SoilDepths, "soil");
+        OnePerTerm(archetypes.LandCoverShare, vocabulary.LandCoverClasses, "landcover");
+        OnePerTerm(archetypes.SlopeClassShare, vocabulary.SlopeClasses, "slope");
+        OnePerTerm(archetypes.AspectShare, vocabulary.AspectDirections, "aspect");
         foreach (var hazard in submission.Hazards ?? [])
         {
             var submittedType = Required(hazard.HazardType, "hazard.hazardType",
                 "an assessment is about one named hazard").Trim();
             var hazardType = Resolve(vocabulary.HazardTypes, "hazard.hazardType", submittedType);
 
-            // Identity comes from the resolved term rather than the word submitted, for the same reason an
-            // allocation's comes from its category: two spellings of one hazard are one assessment.
-            if (hazardsAlreadyGiven.TryGetValue(hazardType.Id, out var alreadyGiven))
+            if (!hazardsGiven.Add(hazardType.Id))
                 throw new SubmissionError(RefusalCode.HazardsDisagree,
-                    $"'hazards' gives '{alreadyGiven}' and '{submittedType}' as separate assessments of one "
-                    + "hazard: they disagree about it and nothing here can say which was meant.",
-                    Refusal.With(("first", alreadyGiven), ("second", submittedType)));
-            hazardsAlreadyGiven[hazardType.Id] = submittedType;
+                    $"'hazards' gives '{hazardType.Name}' twice as separate assessments: they disagree about it "
+                    + "and nothing here can say which was meant.",
+                    Refusal.With(("first", hazardType.Name), ("second", hazardType.Name)));
 
             var hazardThing = AssessmentOf(hazardType);
 
@@ -309,7 +318,16 @@ public static class SubmissionFragmentComposer
             Relate(hazardThing, predicates.Has, sourceThing);
         }
 
-        var fragment = new ModelFragment($"{siteName} submission", [.. mintedPredicates.Values, .. things], relationships);
+        // An amendment after the model changed its method would otherwise leave the parcel naming the old method too.
+        var area = vocabulary.AreaMethod;
+        var forgotten = area.OtherMethods
+            .Select(other => new FragmentRelationship(
+                $"{parcelThing.Name} {area.AreaMeasuredWith.Name} {other.Name}", parcelId, area.AreaMeasuredWith.Id, other.Id))
+            .ToList();
+        var fragment = new ModelFragment($"{siteName} submission", [.. mintedPredicates.Values, .. things], relationships)
+        {
+            Retractions = forgotten,
+        };
         return new ComposedSubmission(fragment, submissionId, siteThing.Id, studyThing.Id, parcelId);
     }
 
@@ -399,7 +417,7 @@ public static class SubmissionFragmentComposer
     }
 
     // How the boundary was obtained is the relationship to the declared term, not a value here.
-    private static Dictionary<string, TypedValue> ParcelProperties(SubmittedParcel parcel)
+    private static Dictionary<string, TypedValue> ParcelProperties(SubmittedParcel parcel, AreaMethod method)
     {
         var boundary = parcel.Boundary
             ?? throw new SubmissionError(RefusalCode.FieldMissing,
@@ -412,30 +430,24 @@ public static class SubmissionFragmentComposer
 
         return new Dictionary<string, TypedValue>
         {
-            ["measuredAreaHectares"] = TypedValue.Written(VosTypeNames.Double, BoundaryGeometry.MeasureHectares(boundary)),
+            ["measuredAreaHectares"] = TypedValue.Written(VosTypeNames.Double, BorderArea.Hectares(BoundaryGeometry.Corners(boundary), method)),
             ["boundary"] = TypedValue.Written(VosTypeNames.GeoJson, BoundaryGeometry.ToGeoJson(boundary)),
         };
     }
 
-    // A word the model does not declare is refused by naming what the model does declare, so a planner is
-    // corrected by the vocabulary the analysis will actually read rather than by whatever list this service
-    // was compiled with. A term added to the model needs no change here.
+    // A word is sent as the identifier the form options served for it, so no client holds a term's name. One the
+    // model does not declare is refused by naming what the model does declare, so a planner is corrected by the
+    // vocabulary the analysis will actually read rather than by whatever list this service was compiled with.
     internal static DeclaredTerm Resolve(DeclaredTerms declared, string field, string submitted)
     {
-        var byKey = new Dictionary<string, DeclaredTerm>();
-        foreach (var term in declared.Terms)
-            if (!byKey.TryAdd(Key(term.Name), term))
-                throw new ModelNotSeededError(
-                    $"this model declares '{byKey[Key(term.Name)].Name}' and '{term.Name}' as separate terms, "
-                    + $"and a submitted '{field}' cannot say which of them it means.");
-
-        if (byKey.TryGetValue(Key(submitted), out var found))
+        if (Guid.TryParse(submitted, out var identifier)
+            && declared.Terms.FirstOrDefault(term => term.Id == identifier) is { } found)
             return found;
 
         throw new SubmissionError(RefusalCode.TermUnknown, declared.Terms.Count == 0
             ? $"'{field}' is '{submitted}', and this model declares no term to resolve it against."
-            : $"'{field}' is '{submitted}': the model declares "
-              + string.Join(", ", declared.Terms.Select(term => $"'{term.Name}'")) + ".",
+            : $"'{field}' is '{submitted}', which is not the identifier of a term the model declares: it declares "
+              + string.Join(", ", declared.Terms.Select(term => $"'{term.Id}' ({term.Name})")) + ".",
             Refusal.With(("field", field), ("value", submitted)));
     }
 
@@ -445,10 +457,8 @@ public static class SubmissionFragmentComposer
             properties[name] = TypedValue.Written(typeInfo, value);
     }
 
-    // What a planner named, as against how they happened to type it — which is both what a submitted word is
-    // matched to a declared term by and what identifies the Thing it mints. Case and surrounding
-    // space are not part of what they meant, so a wizard that re-posts with either changed lands on the Thing
-    // it landed on before rather than building a second beside it.
+    // Case and surrounding space are ignored so a wizard that re-posts a typed source name written differently lands
+    // on the source Thing it made before rather than making a second.
     private static string Key(string named) => named.Trim().ToLowerInvariant();
 
     private static string Required(string? value, string field, string why) =>

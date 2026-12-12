@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import {
   ActionList,
   RecordForm,
+  missingPartsOf,
+  useBindings,
   type ResolveContext,
   type Row,
   type TableWidget,
@@ -19,18 +21,26 @@ import { VerdictList } from './VerdictList';
 import { WorkingList } from './WorkingList';
 import { ExceptionBar } from './ExceptionBar';
 import { DataTable } from './DataTable';
+import { ListDetail } from './ListDetail';
 import { RangeBar } from './RangeBar';
 import { BoxPlot } from './BoxPlot';
 import { DepthProfile } from './DepthProfile';
 import { PolarShares } from './PolarShares';
 import { DensityGrid } from './DensityGrid';
+import { GridMap } from './GridMap';
+import { ProfileLine } from './ProfileLine';
+import { RaisedSurface } from './RaisedSurface';
 import { LineSeries } from './LineSeries';
+import { Columns } from './Columns';
 import { Heatmap } from './Heatmap';
 import { StackedShares } from './StackedShares';
 import { DivergingBar } from './DivergingBar';
 import { SmallMultiples } from './SmallMultiples';
 import { SearchBox } from './SearchBox';
 import { WidgetCard } from './WidgetCard';
+import { MonthStrip } from './MonthStrip';
+import { answersOf } from '../cardFigures';
+import { widgetWordBindings, widgetWords } from '../widgetWords';
 
 /** The only place that knows the widget union. */
 export function WidgetRenderer({
@@ -45,14 +55,40 @@ export function WidgetRenderer({
   /** The word for the compared entity while none is selected and several could be. */
   entityToChoose?: string;
 }) {
+  const missingParts = missingPartsOf(widget);
+  if (missingParts.length > 0) return <UnknownWidget reason={{ kind: widget.type, missingParts }} />;
   // Asked before anything resolves, because a widget drawn from a question this build only half
   // understands shows a figure rather than a gap — and a figure is read as an answer.
   const unanswered = unimplementedWordsIn(widget);
   if (unanswered.length > 0) return <UnknownWidget reason={{ unanswered }} />;
   // An empty figure here would read as no value, when the value is only waiting for an entity.
   if (entityToChoose && widgetNeedsOneEntity(widget)) return <ChooseOneEntity title={widget.title} label={entityToChoose} />;
+  if (widget.figures !== undefined || widget.says !== undefined) return <WordedWidget widget={widget} context={context} openDetail={openDetail} />;
 
+  return <DrawnWidget widget={widget} context={context} openDetail={openDetail} />;
+}
+
+/** Nothing is drawn while a figure is awaited, so no title shows a placeholder before the model has answered. */
+function WordedWidget({ widget, context, openDetail }: { widget: Widget; context: ResolveContext; openDetail?: (thingId: string) => void }) {
+  const { t, i18n } = useTranslation();
+  const answers = answersOf(useBindings(widgetWordBindings(widget), context));
+  if (answers === null) return null;
+  const words = widgetWords(widget, answers, i18n.language, (first, last) => t('widgets.monthStrip.span', { first, last }));
+  const drawn = { ...widget, title: words.title ?? undefined, hint: words.hint ?? undefined, figures: undefined, says: undefined } as Widget;
+  return (
+    <div>
+      <DrawnWidget widget={drawn} context={context} openDetail={openDetail} />
+      {words.says.map((sentence) => (
+        <p key={sentence} className="mt-2 text-[13px] leading-relaxed text-zinc-700 dark:text-zinc-200">{sentence}</p>
+      ))}
+    </div>
+  );
+}
+
+function DrawnWidget({ widget, context, openDetail }: { widget: Widget; context: ResolveContext; openDetail?: (thingId: string) => void }) {
   switch (widget.type) {
+    case 'monthStrip':
+      return <MonthStrip widget={widget} context={context} />;
     case 'kpi':
       return <KpiCard widget={widget} context={context} openDetail={openDetail} />;
     case 'funnel':
@@ -71,6 +107,8 @@ export function WidgetRenderer({
       return <ExceptionBar widget={widget} context={context} />;
     case 'table':
       return <TableWidgetView widget={widget} context={context} openDetail={openDetail} />;
+    case 'listDetail':
+      return <ListDetail widget={widget} context={context} />;
     case 'rangeBar':
       return <RangeBar widget={widget} context={context} />;
     case 'boxPlot':
@@ -81,8 +119,16 @@ export function WidgetRenderer({
       return <PolarShares widget={widget} context={context} />;
     case 'densityGrid':
       return <DensityGrid widget={widget} context={context} />;
+    case 'gridMap':
+      return <GridMap widget={widget} context={context} />;
+    case 'profileLine':
+      return <ProfileLine widget={widget} context={context} />;
+    case 'raisedSurface':
+      return <RaisedSurface widget={widget} context={context} />;
     case 'lineSeries':
       return <LineSeries widget={widget} context={context} />;
+    case 'columns':
+      return <Columns widget={widget} context={context} />;
     case 'heatmap':
       return <Heatmap widget={widget} context={context} />;
     case 'stackedShares':
@@ -117,18 +163,22 @@ function ChooseOneEntity({ title, label }: { title?: string; label: string }) {
   );
 }
 
-/** The specification is model data, so it can name a kind misspelt or newer than this client, or ask in words
+/** The specification is model data, so it can name a kind misspelt or newer than this client, leave out a part its kind requires, or ask in words
  *  this client cannot answer; the view draws everything else and says what it left out, rather than leaving a
  *  gap an author cannot account for. */
-function UnknownWidget({ reason }: { reason: { unknownType: unknown } | { unanswered: string[] } }) {
+function UnknownWidget({ reason }: {
+  reason: { unknownType: unknown } | { unanswered: string[] } | { kind: string; missingParts: string[] };
+}) {
   const { t } = useTranslation();
   // A specification can leave the word out as easily as misspell it, and either way the reader is owed a
   // sentence in their own language rather than a gap where the word would be.
   const named = (word: unknown) =>
     typeof word === 'string' && word !== '' ? word : t('widgets.unknown.noKind');
-  const body = 'unanswered' in reason
-    ? t('widgets.unknown.unanswerable', { words: reason.unanswered.map(named).join(', ') })
-    : t('widgets.unknown.body', { kind: named(reason.unknownType) });
+  const body = 'missingParts' in reason
+    ? t('widgets.unknown.missingParts', { kind: reason.kind, parts: reason.missingParts.join(', ') })
+    : 'unanswered' in reason
+      ? t('widgets.unknown.unanswerable', { words: reason.unanswered.map(named).join(', ') })
+      : t('widgets.unknown.body', { kind: named(reason.unknownType) });
   return (
     <WidgetCard title={t('widgets.unknown.title')}>
       <p className="mt-2 text-[13px] leading-relaxed text-zinc-500 dark:text-zinc-400">{body}</p>

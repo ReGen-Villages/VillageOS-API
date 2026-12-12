@@ -1,0 +1,237 @@
+import { beforeAll, describe, it, expect } from 'vitest';
+import i18next from 'i18next';
+import type { Binding, DashboardSpecification, Widget } from '../types/dashboard';
+import { TENDRIL_NAMESPACE, TENDRIL_WORDS } from '../i18n/words';
+import { DESIGN_FINDING_CODES, checkDesign, designFindingSentence, type DesignCheckContext, type DesignFindingCode } from './designFindings';
+
+/** A catchment: springs (flow, a long note) and reservoirs (capacity), springs feed reservoirs. */
+const context: DesignCheckContext = {
+  isKind: (name) => ['Spring', 'Reservoir', 'Village'].includes(name),
+  isPredicate: (name) => ['feeds', 'supplies'].includes(name),
+  statesOf: (kind) => (kind === 'Spring' ? ['dry', 'flowing'] : kind === 'Reservoir' ? ['full'] : undefined),
+  propertiesOf: (kind) =>
+    kind === 'Spring'
+      ? [{ name: 'flow', declaredBy: 'Spring', example: 12.5, numeric: true }, { name: 'note', declaredBy: 'Spring', example: 'x'.repeat(120), numeric: false }, { name: 'region', declaredBy: 'Spring', example: 'North', numeric: false }]
+      : kind === 'Reservoir'
+        ? [{ name: 'capacity', declaredBy: 'Reservoir', example: 900, numeric: true }]
+        : undefined,
+  holdsProperty: (kind, property) =>
+    kind === 'Spring' ? ['flow', 'note', 'region'].includes(property) : kind === 'Reservoir' ? property === 'capacity' : undefined,
+  iconsTaken: new Set(['droplets']),
+  compareKind: 'Reservoir',
+};
+
+const page = (...widgets: Widget[]): DashboardSpecification => ({ title: 'Springs', icon: 'waves', sections: [{ layout: 'grid', widgets }] });
+const figure = (title: string, value: Binding): Widget => ({ type: 'kpi', title, value });
+const codes = (specification: DashboardSpecification, name = 'Springs', checkedAgainst = context) => checkDesign(specification, name, checkedAgainst).map((finding) => `${finding.severity}:${finding.code}${finding.named ? ':' + finding.named : ''}`);
+
+describe('the page', () => {
+  it('is kept as it is when it breaks no rule', () => {
+    expect(codes(page(figure('Flowing', { kind: 'stateCount', state: 'flowing', archetype: 'Spring', scope: { viaPredicate: 'feeds', direction: 'in' } })))).toEqual([]);
+  });
+
+  it('is refused without an icon, with an icon another page asks for, or with the word the navigation drops in its name', () => {
+    expect(codes({ ...page(), icon: undefined })).toEqual(['refusal:pageWithoutAnIcon']);
+    expect(codes({ ...page(), icon: 'droplets' })).toEqual(['refusal:iconAlreadyTaken:droplets']);
+    expect(codes(page(), 'Springs Dashboard')).toEqual(['refusal:nameCarriesDashboard:Springs Dashboard']);
+    expect(codes({ ...page(), compare: { label: 'Dam', archetype: 'Dam' } })).toEqual(['refusal:namesAnUnknownKind:Dam']);
+  });
+});
+
+describe('a widget', () => {
+  const each = (code: DesignFindingCode, specification: DashboardSpecification) => expect(codes(specification).some((found) => found.includes(code)), code).toBe(true);
+
+  it('checks a walked list against the kind it lists, not the walk\'s last step', () => {
+    const walked = { kind: 'thingList' as const, archetype: 'Spring', via: [{ predicate: 'feeds', direction: 'in' as const }] };
+    each('namesAnUnknownState', page({ type: 'table', title: 't', columns: [], visibleRows: 5, rows: { ...walked, inState: 'gushing' } }));
+    expect(codes(page({ type: 'table', title: 't', columns: [{ key: 'flow', label: 'Flow' }], visibleRows: 5, rows: { ...walked, inState: 'flowing' } }))).toEqual([]);
+  });
+
+  it('is warned about when bound to nothing', () => {
+    each('widgetBoundToNothing', page({ type: 'kpi', title: 'Empty', value: undefined as never }));
+  });
+
+  it('refuses a kind, a predicate or a state the model does not declare, at any depth', () => {
+    each('namesAnUnknownKind', page(figure('a', { kind: 'stateCount', state: 'flowing', archetype: 'Dam' })));
+    each('namesAnUnknownPredicate', page(figure('a', { kind: 'stateCount', state: 'flowing', archetype: 'Spring', scope: { viaPredicate: 'drains' } })));
+    each('namesAnUnknownPredicate', page(figure('a', { kind: 'related', via: [{ predicate: 'drains' }], thing: '$scope' })));
+    each('namesAnUnknownPredicate', page({
+      type: 'action',
+      rows: { kind: 'thingList', archetype: 'Spring' },
+      writes: { choicesFrom: { from: { kind: 'thingList', archetype: 'Spring' }, predicate: 'drains' }, choices: [] },
+    }));
+    each('namesAnUnknownState', page(figure('a', { kind: 'stateCount', state: 'gushing', archetype: 'Spring' })));
+    each('namesAnUnknownState', page(figure('a', { kind: 'stateOf', states: ['overflowing'], thing: '$scope' })));
+    each('namesAnUnknownState', page({ type: 'table', title: 't', columns: [], visibleRows: 5, rows: { kind: 'thingList', archetype: 'Spring', computed: [{ key: 'c', value: { kind: 'stateOf', states: ['gushing'], thing: '$scope' } }] } }));
+  });
+
+  it('refuses nothing on a state until the kind holding it has been read', () => {
+    expect(codes(page(figure('a', { kind: 'stateCount', state: 'anything', archetype: 'Village', scope: { viaPredicate: 'supplies' } })))).toEqual([]);
+    const unread: DesignCheckContext = { ...context, statesOf: () => undefined };
+    expect(checkDesign(page(figure('a', { kind: 'stateCount', state: 'gushing', archetype: 'Spring', scope: { viaPredicate: 'feeds' } })), 'Springs', unread)).toEqual([]);
+  });
+
+  it('asks for the states of a kind only where a binding names a state', () => {
+    const asked: string[] = [];
+    const noting: DesignCheckContext = {
+      ...context,
+      statesOf: (kind) => {
+        asked.push(kind);
+        return context.statesOf(kind);
+      },
+    };
+    checkDesign(
+      page(
+        figure('Reservoirs', { kind: 'aggregate', archetype: 'Reservoir', reduction: 'count' }),
+        figure('Flowing', { kind: 'stateCount', state: 'flowing', archetype: 'Spring', scope: { viaPredicate: 'feeds', direction: 'in' } }),
+      ),
+      'Springs',
+      noting,
+    );
+    expect(asked).toEqual(['Spring']);
+  });
+
+  it('refuses a property the kind does not hold, and nothing where the kind is not known', () => {
+    expect(codes(page(figure('a', { kind: 'property', thing: '$scope', property: 'depth' })))).toEqual(['refusal:namesAnUnknownProperty:depth']);
+    expect(codes(page(figure('a', { kind: 'property', thing: '$scope', property: 'capacity' })))).toEqual([]);
+    expect(codes(page(figure('a', { kind: 'aggregate', archetype: 'Village', reduction: 'sum', property: 'depth', scope: { viaPredicate: 'supplies' } })))).toEqual([]);
+  });
+
+  it('judges a binding with a path on the kind its last step names, not on the kind the page compares', () => {
+    const fromTheSprings = (property: string): Binding => ({ kind: 'working', property, via: [{ predicate: 'supplies' }, { predicate: 'feeds', direction: 'in', archetype: 'Spring' }] });
+
+    expect(codes(page(figure('a', fromTheSprings('flow'))))).toEqual([]);
+    expect(codes(page(figure('a', fromTheSprings('capacity'))))).toEqual(['refusal:namesAnUnknownProperty:capacity']);
+  });
+
+  it('refuses nothing on a binding whose path ends at a step that names no kind', () => {
+    expect(codes(page(figure('a', { kind: 'working', property: 'depth', via: [{ predicate: 'feeds', direction: 'in', archetype: 'Spring' }, { predicate: 'supplies' }] })))).toEqual([]);
+  });
+
+  it('refuses a paired property the kind does not hold, as it does the first', () => {
+    const found = codes(page({
+      type: 'densityGrid', title: 'g', across: { label: 'Capacity' }, up: { label: 'Depth' },
+      cells: {
+        kind: 'history', property: 'capacity', windowSeconds: 86_400, steps: [{ fold: 'cell', function: 'Count' }],
+        bins: { width: 10 }, pairedWith: { property: 'depth', bins: { width: 1 } },
+      },
+    }));
+    expect(found).toContain('refusal:namesAnUnknownProperty:depth');
+    expect(found).not.toContain('refusal:namesAnUnknownProperty:capacity');
+  });
+
+  it('refuses a map that reads its grid or outline from anything but the page\'s own Thing', () => {
+    const map = (grid: Binding, outline?: Binding): Widget => ({ type: 'gridMap', title: 'm', grid, outline });
+    const onTheScope: Binding = { kind: 'value', property: 'heights' };
+
+    expect(codes(page(map(onTheScope, { kind: 'value', thing: '$scope', property: 'boundary' })))).not.toContain('refusal:mapReadsAcrossARelationship');
+    expect(codes(page(map(onTheScope, { kind: 'value', via: [{ predicate: 'feeds', direction: 'in' }], property: 'zone' }))))
+      .toContain('refusal:mapReadsAcrossARelationship');
+    expect(codes(page(map({ kind: 'value', thing: 'Spring A', property: 'heights' })))).toContain('refusal:mapReadsAcrossARelationship');
+  });
+
+  it('warns about a map bound to a grid larger than a map draws, when a Thing of the kind holds one', () => {
+    const gridOf = (rows: number, columns: number) => ({
+      originLatitude: 25, originLongitude: 55, cellSizeMetres: 30, latitudeStepDegrees: 0.001, longitudeStepDegrees: 0.001,
+      rows, columns, values: new Array(rows * columns).fill(1),
+    });
+    const holding = (example: unknown): DesignCheckContext => ({
+      ...context,
+      propertiesOf: (kind) => (kind === 'Reservoir' ? [{ name: 'heights', declaredBy: 'Reservoir', example, numeric: false }] : undefined),
+    });
+    const map = page({ type: 'gridMap', title: 'm', grid: { kind: 'value', property: 'heights' } });
+    const found = (example: unknown) => checkDesign(map, 'Springs', holding(example)).map((finding) => `${finding.code}:${finding.named ?? ''}`);
+
+    expect(found(gridOf(1, 10_001))).toContain('gridOverTheMostAMapDraws:10001');
+    expect(found(gridOf(100, 100))).not.toContain('gridOverTheMostAMapDraws:10000');
+    expect(found(null).some((each) => each.startsWith('gridOverTheMostAMapDraws'))).toBe(false);
+  });
+
+  it('holds a table to a row cap, to a sort key a column carries, and to search keys a row carries', () => {
+    const rows = { kind: 'thingList' as const, archetype: 'Spring' };
+    each('tableWithoutARowCap', page({ type: 'table', title: 't', columns: [], rows }));
+    each('sortKeyNoColumnCarries', page({ type: 'table', title: 't', columns: [{ key: 'flow', label: 'Flow' }], rows, visibleRows: 5, sortKey: 'capacity' }));
+    each('searchKeyNoRowCarries', page({ type: 'table', title: 't', columns: [{ key: 'flow', label: 'Flow' }], rows, visibleRows: 5, searchKeys: ['depth'] }));
+    expect(codes(page({ type: 'table', title: 't', columns: [{ key: 'flow', label: 'Flow' }], rows, visibleRows: 5, sortKey: 'flow', searchKeys: ['region'] }))).toEqual([]);
+  });
+
+  it('warns about a column on a value the model puts no bound on', () => {
+    each('columnOnAnUnboundedValue', page({ type: 'table', title: 't', columns: [{ key: 'note', label: 'Note' }], rows: { kind: 'thingList', archetype: 'Spring' }, visibleRows: 5 }));
+  });
+
+  it('refuses a compared property a Thing holds as text, on a kind that declares no type for it, but only on a page that compares', () => {
+    const text: DesignCheckContext = { ...context, propertiesOf: () => [{ name: 'name', declaredBy: 'Reservoir', example: 'RES-1', numeric: false }] };
+    const board: Widget = { type: 'leaderboard', title: 'l', entities: { kind: 'compareEntities', properties: ['name'] }, metrics: [] };
+    expect(checkDesign(page(board), 'Springs', text).map((finding) => finding.code)).toContain('comparedPropertyIsNotANumber');
+    expect(checkDesign(page(board), 'Springs', { ...text, compareKind: undefined }).map((finding) => finding.code)).not.toContain('comparedPropertyIsNotANumber');
+  });
+
+  const rankedByOperator = page({ type: 'leaderboard', title: 'l', entities: { kind: 'compareEntities', properties: ['operator'] }, metrics: [] });
+  const declaring = (declaredType: string, example: unknown = null, numeric = false): DesignCheckContext => ({
+    ...context,
+    propertiesOf: () => [{ name: 'operator', declaredBy: 'Reservoir', example, numeric, declaredType }],
+  });
+  const comparedFindings = (checkedAgainst: DesignCheckContext) =>
+    codes(rankedByOperator, 'Springs', checkedAgainst).filter((code) => code.includes('comparedProperty'));
+
+  it.each(['vos.String', 'vos.DateTime', 'vos.Guid', 'vos.IfcGeometry', 'vos.GeoJson', 'vos.Grid', 'vos.DerivedSet'])(
+    'refuses a compared property its kind declares %s, with no value in hand',
+    (type) => {
+      expect(comparedFindings(declaring(type))).toEqual(['refusal:comparedPropertyIsNotANumber:operator']);
+    },
+  );
+
+  it.each([[null], [true], [false]])('accepts a compared property declared a yes or no, with %s in hand', (example) => {
+    expect(comparedFindings(declaring('vos.Boolean', example))).toEqual([]);
+  });
+
+  it.each(['vos.Integer', 'vos.Double', 'vos.DerivedDecimal', 'vos.DecimalExpression'])('accepts a compared property declared %s, with no value in hand', (type) => {
+    expect(comparedFindings(declaring(type, null, true))).toEqual([]);
+  });
+
+  it('warns about a state binding on a comparing page that names no scope, but not for a roster a field picks from', () => {
+    each('stateBindingWithoutScope', page(figure('a', { kind: 'stateCount', state: 'flowing', archetype: 'Spring' })));
+    const form: Widget = { type: 'form', title: 'f', fields: [{ key: 'to', label: 'To', kind: 'choice', options: { kind: 'stateList', state: 'flowing', archetype: 'Spring' } }], submit: 'Go', writes: { via: 'intake', act: 'move' } };
+    expect(codes(page(form))).toEqual([]);
+  });
+});
+
+describe('the sentence of a finding', () => {
+  beforeAll(() => {
+    for (const [language, words] of Object.entries(TENDRIL_WORDS)) i18next.addResourceBundle(language, TENDRIL_NAMESPACE, words);
+  });
+
+  it('holds the name it is about, written as it was sent', () => {
+    expect(designFindingSentence({ code: 'namesAnUnknownKind', named: 'Pump & <valve>' })).toBe('Names the kind “Pump & <valve>”, which the model does not declare.');
+  });
+
+  it.each([
+    ['en', 'Compares on “operator”, which is not a number; a compared property is asked only for numbers.'],
+    ['de', 'Vergleicht nach „operator“, das keine Zahl ist; eine verglichene Eigenschaft wird nur nach Zahlen gefragt.'],
+    ['es', 'Compara por «operator», que no es un número; a una propiedad comparada solo se le piden números.'],
+    ['fr', 'Compare sur « operator », qui n’est pas un nombre ; une propriété comparée n’est demandée qu’en nombres.'],
+    ['it', 'Confronta su “operator”, che non è un numero; a una proprietà confrontata si chiedono solo numeri.'],
+    ['nl', 'Vergelijkt op “operator”, dat geen getal is; aan een vergeleken eigenschap worden alleen getallen gevraagd.'],
+    ['ar', 'يقارن على «operator» الذي ليس رقمًا؛ ولا يُطلب من خاصية مقارنة إلا الأرقام.'],
+  ])('says in %s that a compared property is not a number', (language, sentence) => {
+    expect(designFindingSentence({ code: 'comparedPropertyIsNotANumber', named: 'operator' }, language)).toBe(sentence);
+  });
+
+  it('is answered in the base language where the language asked has no words', () => {
+    expect(designFindingSentence({ code: 'pageWithoutAnIcon' }, 'tlh')).toBe('The page names no icon.');
+  });
+
+  it('names the page that holds a name or a title, and the seed’s page that is not replaced', () => {
+    expect(designFindingSentence({ code: 'nameOrTitleHeldByAPage', named: 'Reservoir watch' })).toBe('The page “Reservoir watch” already carries this name or title.');
+    expect(designFindingSentence({ code: 'replacesAPageTheSeedPublished', named: 'Catchments' })).toBe('The page “Catchments” is the seed’s and is not replaced; publish under a new name.');
+  });
+
+  it('is held for every finding in every language, and keeps the name where the base sentence has one', () => {
+    for (const [language, words] of Object.entries(TENDRIL_WORDS)) {
+      for (const code of DESIGN_FINDING_CODES) {
+        expect(words.designFinding[code], `${language} ${code}`).toBeTruthy();
+        expect(words.designFinding[code].includes('{{named}}'), `${language} ${code}`).toBe(TENDRIL_WORDS.en.designFinding[code].includes('{{named}}'));
+      }
+    }
+  });
+});

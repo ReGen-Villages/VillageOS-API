@@ -79,12 +79,12 @@ function ordered(rows: CatalystRow[]): CatalystRow[] {
 }
 
 /** Everything that sets a run off, in groups: messages from outside, states the model enters, the clock, and
- *  relationships written. Every group is returned, empty or not. The orchestrator's own connections and a
- *  connection a system is told through are left out, since no run starts from them. */
+ *  relationships written. Every group is returned, empty or not. The orchestrator's own connections and the
+ *  predicate a system is told through are left out with the connections they name, since no run starts from them. */
 export function catalystRail(model: PipelineModel): CatalystGroup[] {
   const leftOut = new Set([
     model.boundTo(ROLE.RunResumption), model.boundTo(ROLE.RunStopping),
-    ...model.externalSystems().map((system) => system.toldThroughConnectionId),
+    ...model.externalSystems().map((system) => system.toldThroughPredicateId),
   ].filter((thingId): thingId is string => thingId !== undefined));
   const notifying = model.predicatesNotifying();
   const notifiesName = model.thing(model.boundTo(ROLE.NotifiedConnection) ?? '')?.Name ?? '';
@@ -190,18 +190,20 @@ export interface OutputRow {
 
 /** What a run may leave behind: the answer to whatever started it, another pipeline started by a follow-on node,
  *  a system told by a tell node, and the runs a stop node stops. Each node is offered only where the model binds its
- *  kind, a system only where it names the connection it is told through, and a stop node only where a request can
- *  name the run that wrote it, since Phloem refuses each of those otherwise. The open pipeline is not offered to itself. */
+ *  kind, a system only where it is told through a predicate naming its connection, and a stop node only where a request can
+ *  name the run that wrote it, since Phloem refuses each of those otherwise. The open pipeline is not offered to itself,
+ *  nor an open draft to the live pipeline it revises; a draft of a live pipeline is not offered, as Publish retracts it. */
 export function outputRail(model: PipelineModel, openedPipelineId: string | null): OutputRow[] {
+  const itself = openedPipelineId ? [openedPipelineId, model.liveOf(openedPipelineId)] : [];
   const pipelines = model.boundTo(ROLE.PipelineFollowOn)
     ? model.thingsOf(ROLE.Pipeline)
-      .filter((pipeline) => pipeline.Id !== openedPipelineId)
+      .filter((pipeline) => !itself.includes(pipeline.Id) && !model.liveOf(pipeline.Id))
       .map((pipeline) => ({ id: pipeline.Id, kind: 'pipeline' as const, name: pipeline.Name }))
       .sort((a, b) => a.name.localeCompare(b.name))
     : [];
   const systems = model.boundTo(ROLE.PipelineTell)
     ? model.externalSystems()
-      .filter((system) => system.toldThroughConnectionId)
+      .filter((system) => system.toldThroughPredicateId)
       .map((system) => ({ id: system.id, kind: 'externalSystem' as const, name: system.name, told: system.told.map((kind) => kind.name) }))
     : [];
   const stop = model.boundTo(ROLE.PipelineStop) && model.boundTo(ROLE.RequestedBy) ? [{ id: 'stop', kind: 'stop' as const, name: '' }] : [];

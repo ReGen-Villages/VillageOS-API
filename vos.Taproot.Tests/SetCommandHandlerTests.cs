@@ -25,7 +25,7 @@ public class SetCommandHandlerTests
         _myceliumMock.Setup(b => b.SetPropertyAsync(thingId, "MyProp", "string", "TestValue")).ReturnsAsync(json);
 
         var handler = new SetCommandHandler($"{thingId} MyProp TestValue", _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
 
         _myceliumMock.Verify(b => b.SetPropertyAsync(thingId, "MyProp", "string", "TestValue"), Times.Once);
         var output = _writer.ToString();
@@ -37,7 +37,7 @@ public class SetCommandHandlerTests
     public async Task Set_InsufficientArgs_ShowsUsage()
     {
         var handler = new SetCommandHandler("onlyOneArg", _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
 
         Assert.Contains("Usage:", _writer.ToString());
     }
@@ -47,7 +47,7 @@ public class SetCommandHandlerTests
     {
         var id = Guid.NewGuid();
         var handler = new SetCommandHandler($"{id} PropName", _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
 
         Assert.Contains("Usage:", _writer.ToString());
     }
@@ -59,7 +59,7 @@ public class SetCommandHandlerTests
         _myceliumMock.Setup(b => b.GetAllThingsAsync()).ReturnsAsync(things);
 
         var handler = new SetCommandHandler("not-a-thing PropName Value", _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
 
         Assert.Contains("Error:", _writer.ToString());
     }
@@ -75,7 +75,7 @@ public class SetCommandHandlerTests
         _myceliumMock.Setup(b => b.SetPropertyAsync(thingId, "MyProp", "string", "TestValue")).ReturnsAsync(json);
 
         var handler = new SetCommandHandler("MyThing MyProp TestValue", _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
 
         _myceliumMock.Verify(b => b.SetPropertyAsync(thingId, "MyProp", "string", "TestValue"), Times.Once);
         var output = _writer.ToString();
@@ -94,7 +94,7 @@ public class SetCommandHandlerTests
         _myceliumMock.Setup(b => b.SetPropertyAsync(thingId, "MyProp", "string", "TestValue")).ReturnsAsync(json);
 
         var handler = new SetCommandHandler("MyThing MyProp TestValue --showguids", _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
 
         var output = _writer.ToString();
         Assert.Contains("Set MyProp = TestValue", output);
@@ -113,7 +113,7 @@ public class SetCommandHandlerTests
         _myceliumMock.Setup(b => b.SetPropertyAsync(thingId, "MyProp", "string", "TestValue")).ReturnsAsync(json);
 
         var handler = new SetCommandHandler("MyThing MyProp TestValue", _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
+        await CommandHandler.RunAsync(handler.ExecuteAsync, _writer);
 
         var output = _writer.ToString();
         Assert.Contains("Set MyProp = TestValue", output);

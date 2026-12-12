@@ -43,6 +43,7 @@ export function statesRead(binding: Binding): string[] {
     case 'ratio':
       return [...statesRead(binding.numerator), ...statesRead(binding.denominator)];
     case 'thingList':
+      return [...stepStates(binding.via), ...columnStates(binding.computed)];
     case 'compareEntities':
       return columnStates(binding.computed);
     default:

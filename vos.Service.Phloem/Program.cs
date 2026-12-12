@@ -3,6 +3,7 @@ using vos.Service.Auth;
 using vos.Service.Shared;
 using vos.Service.Shared.Hosting;
 using vos.Service.Shared.Configuration;
+using vos.Service.Shared.Subscriptions;
 using vos.Service.Phloem.Execution;
 using vos.Service.Phloem.Services;
 using Serilog;
@@ -44,12 +45,12 @@ try
             sp.GetRequiredService<ModelClock>(),
             launchToken, apiKey: apiKey));
     builder.Services.AddSingleton<IMyceliumGateway>(sp => sp.GetRequiredService<MyceliumGateway>());
+    builder.Services.AddServiceTokenExchange(myceliumUrl);
     builder.Services.AddModelClock<MyceliumGateway>("Phloem");
+    builder.Services.AddSingleton<BeginningGate>();
     builder.Services.AddSingleton<PipelineExecutor>();
     builder.Services.AddSingleton<PipelineStarter>();
     builder.Services.AddHostedService<CadenceKeeper>();
-    builder.Services.AddHostedService(sp => new RunClearingKeeper(
-        sp.GetRequiredService<IMyceliumGateway>(), sp.GetRequiredService<ModelClock>(), sp.GetRequiredService<ILogger<RunClearingKeeper>>()));
     builder.Services.AddHostedService<WaitTimeKeeper>();
 
     var app = builder.Build();
@@ -61,30 +62,16 @@ try
         app.UseMyceliumModelToken();
     }
 
-    app.Lifetime.ApplicationStarted.Register(() => _ = Task.Run(async () =>
-    {
-        try
-        {
-            var registered = await app.Services.GetRequiredService<MyceliumGateway>().RegisterAsync(servicePort);
-            Log.Information("Phloem orchestrator {Status} with mycelium", registered ? "registered" : "failed to register");
-            var executor = app.Services.GetRequiredService<PipelineExecutor>();
-            // Sent first, so a run that the recovery below ends reports its start before its end.
-            var owed = await executor.SendOwedReportsAsync(CancellationToken.None);
-            if (owed > 0) Log.Information("Sending again the reports {Count} run(s) started by a state entry still owe", owed);
-            var waits = await executor.RecoverWaitsAsync(CancellationToken.None);
-            if (waits.Resumed > 0) Log.Information("Resumed {Count} run(s) whose wait was answered while the orchestrator was away", waits.Resumed);
-            if (waits.WatchedAgain > 0) Log.Information("Watched again for {Count} waiting node run(s) whose watch was missing a relationship", waits.WatchedAgain);
-            var carriedOn = await executor.RecoverUnfinishedAsync(CancellationToken.None);
-            if (carriedOn > 0) Log.Information("Carried {Count} run(s) on from a node that was trying or in the middle of a call", carriedOn);
-        }
-        catch (Exception ex)
-        {
-            Log.Error(ex, "Error during Phloem startup registration");
-        }
-    }));
+    app.Lifetime.ApplicationStarted.Register(() => _ = Task.Run(() => new StartUpSequence(
+        app.Services.GetRequiredService<MyceliumGateway>(),
+        app.Services.GetRequiredService<PipelineExecutor>(),
+        app.Services.GetRequiredService<BeginningGate>(),
+        app.Services.GetRequiredService<ILogger<StartUpSequence>>(),
+        servicePort).RunAsync(app.Lifetime.ApplicationStopping)));
 
     // Takes { pipelineId, params? }, runs the pipeline to its end, and answers with the result.
-    var handleEndpoint = app.MapPost("/handle", async (HttpContext httpContext, PipelineExecutor executor, PipelineStarter starter, ILogger<Program> log) =>
+    var handleEndpoint = app.MapPost("/handle", async (
+        HttpContext httpContext, PipelineExecutor executor, PipelineStarter starter, IServiceTokenExchange exchange, ILogger<Program> log) =>
     {
         var timings = new AnswerTimings();
         JsonElement root;
@@ -102,7 +89,7 @@ try
         var target = trigger.Kind == SpawnKind.Http ? trigger.PipelineId : trigger.TargetId;
         try
         {
-            var answer = await AnswerAsync(httpContext, executor, starter, trigger, timings);
+            var answer = await AnswerAsync(httpContext, executor, starter, exchange, log, trigger, timings);
             log.LogInformation("Answered {StatusCode} for {TargetId} in {TotalMilliseconds} ms: {Steps}",
                 (answer as IStatusCodeHttpResult)?.StatusCode, target, timings.TotalMilliseconds, timings.Steps);
             return answer;
@@ -117,8 +104,12 @@ try
     if (authEnabled) handleEndpoint.RequireAuthorization();
 
     static async Task<IResult> AnswerAsync(
-        HttpContext httpContext, PipelineExecutor executor, PipelineStarter starter, SpawnTrigger trigger, AnswerTimings timings)
+        HttpContext httpContext, PipelineExecutor executor, PipelineStarter starter, IServiceTokenExchange exchange, ILogger<Program> log,
+        SpawnTrigger trigger, AnswerTimings timings)
     {
+        if (trigger.Kind == SpawnKind.Invalid)
+            return Results.BadRequest(new { error = trigger.Error });
+
         // The broker's name for this call in its request log. A call without one, or with one that is not an
         // identifier, still runs; the run simply records no request.
         var requestId = Guid.TryParse(httpContext.Request.Headers[RequestLogHeader].ToString(), out var named) ? named : (Guid?)null;
@@ -131,6 +122,22 @@ try
             heldSubject = reading.Subject;
         }
 
+        var held = await timings.TimeAsync("swapping the call's token",
+            () => HeldModelToken.SwapFromTheCallAsync(exchange, log, httpContext.RequestAborted));
+        if (held is null)
+            return Results.Json(
+                new { error = "Mycelium would not swap this call's token for one that outlasts the run" },
+                statusCode: StatusCodes.Status503ServiceUnavailable);
+
+        IResult? answer = null;
+        await held.ActAsync(async () => answer = await AnswerUnderTheHeldTokenAsync(httpContext, executor, starter, trigger, timings, requestId, heldSubject));
+        return answer!;
+    }
+
+    static async Task<IResult> AnswerUnderTheHeldTokenAsync(
+        HttpContext httpContext, PipelineExecutor executor, PipelineStarter starter, SpawnTrigger trigger, AnswerTimings timings,
+        Guid? requestId, RunSubject? heldSubject)
+    {
         switch (trigger.Kind)
         {
             case SpawnKind.Http when trigger.Async:
@@ -149,19 +156,23 @@ try
 
             case SpawnKind.Http:
                 // The caller, such as a program, waits for the result.
-                var result = await executor.RunAsync(trigger.PipelineId, trigger.Parameters, httpContext.RequestAborted, subject: heldSubject, requestId: requestId, rehearsal: trigger.Rehearsal);
+                var result = await executor.RunAsync(trigger.PipelineId, trigger.Parameters, httpContext.RequestAborted, subject: heldSubject, requestId: requestId, rehearsal: trigger.Rehearsal, waitsForItsPlace: true);
                 return Results.Ok(result);
 
             case SpawnKind.Relationship when trigger.RelationshipId is { } written
-                && await timings.TimeAsync("checking for a stop", () => executor.IsStopAsync(written, httpContext.RequestAborted)):
+                && await timings.TimeAsync("checking for a stop", () => executor.ReadStopDeliveryAsync(written, httpContext.RequestAborted))
+                    is var delivery && delivery != StopDelivery.NotAStop:
                 // A stop request written along the orchestrator's own connection: to a run, or to a Thing whose runs
-                // it stops. Acknowledged first, since a run under way stops only at its next step.
+                // it stops. Acknowledged first, since a run under way stops only at its next step. A stop sent again
+                // after it was answered stops nothing, so a run of the Thing started since keeps going.
+                if (delivery == StopDelivery.Answered)
+                    return Results.Ok(new { success = true, accepted = true, stops = trigger.TargetId, alreadyAnswered = true });
                 if (trigger.Subject is not { } stopRequest)
                     return Results.BadRequest(new { error = "A stop names no stop request as its subject." });
                 var stopping = trigger.TargetId;
                 _ = Task.Run(async () =>
                 {
-                    try { await executor.StopAsync(stopRequest.Id, stopping, CancellationToken.None); }
+                    try { await executor.StopAsync(stopRequest.Id, stopping, written, CancellationToken.None); }
                     catch (Exception ex) { Log.Error(ex, "Stopping the runs of {TargetId} failed", stopping); }
                 });
                 return Results.Ok(new { success = true, accepted = true, stops = stopping });
@@ -178,8 +189,14 @@ try
                 // animates from the change stream. A
                 // detached token lets it outlive the request. A start that fits no pipeline, or fits two equally,
                 // is refused with 400: the broker records that as refused rather than failed, and nothing retries it.
+                var relationship = trigger.RelationshipId;
+                if (relationship is { } sentBefore
+                    && await timings.TimeAsync("checking for the run it already started",
+                        () => executor.RunStartedByAsync(sentBefore, httpContext.RequestAborted)) is { } alreadyStarted)
+                    return Results.Ok(new { success = true, accepted = true, runId = alreadyStarted, alreadyStarted = true });
+
                 var start = await timings.TimeAsync("finding the pipeline it starts",
-                    () => starter.ResolveAsync(trigger.TargetId, trigger.RelationshipId, trigger.Subject?.Id, httpContext.RequestAborted));
+                    () => starter.ResolveAsync(trigger.TargetId, relationship, trigger.Subject?.Id, httpContext.RequestAborted));
                 if (!start.Started)
                     return Results.BadRequest(new { error = start.Refusal });
 
@@ -187,12 +204,17 @@ try
                 var runParameters = trigger.Parameters;
                 var subject = trigger.Subject;
                 var callRecordId = start.CallRecordId;
+                var runId = relationship is { } startedBy ? PipelineExecutor.RunStartedBy(startedBy) : Guid.NewGuid();
                 _ = Task.Run(async () =>
                 {
-                    try { await executor.RunAsync(pipelineId, runParameters, CancellationToken.None, subject: subject, requestId: requestId, callRecordId: callRecordId); }
+                    try
+                    {
+                        await executor.RunAsync(pipelineId, runParameters, CancellationToken.None, runId, subject: subject, requestId: requestId,
+                            callRecordId: callRecordId, startsOnce: relationship is not null);
+                    }
                     catch (Exception ex) { Log.Error(ex, "Pipeline run {PipelineId} started by the broker failed", pipelineId); }
                 });
-                return Results.Ok(new { success = true, accepted = true, pipelineId });
+                return Results.Ok(new { success = true, accepted = true, runId, pipelineId });
 
             case SpawnKind.StartAgain:
                 var (startedAgain, notStartedAgain) = await executor.StartAgainAsync(trigger.TargetId, httpContext.RequestAborted);
@@ -201,12 +223,10 @@ try
                     : Results.BadRequest(new { error = notStartedAgain });
 
             case SpawnKind.CarryOn:
+            default:
                 return await executor.CarryOnAsync(trigger.TargetId, httpContext.RequestAborted) is { } notCarriedOn
                     ? Results.BadRequest(new { error = notCarriedOn })
                     : Results.Ok(new { success = true, accepted = true, runId = trigger.TargetId });
-
-            default:
-                return Results.BadRequest(new { error = trigger.Error });
         }
     }
 

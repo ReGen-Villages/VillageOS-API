@@ -5,6 +5,7 @@ import type { HistoryStep } from '@tendril-ui/tendril';
 import type { ResolveContext } from '@tendril-ui/tendril';
 
 import { values } from '../../../testBindingValues';
+import { expectASmallPictureOf } from '../../../testSmallPicture';
 
 vi.mock('@tendril-ui/tendril', async (importOriginal) =>
   (await import('../../../testBindingValues')).withAnsweredBindings(importOriginal));
@@ -126,6 +127,24 @@ describe('the stacked range bar', () => {
     expect(screen.getByText('Comfort')).toBeInTheDocument();
   });
 
+  it('leaves out a band whose written bound the model does not answer, and still shades an unwritten side to the edge', () => {
+    const unanswered: Binding = { kind: 'property', thing: '$scope', property: 'neverStated' };
+    const { container } = draw({
+      ...widget,
+      bands: [
+        { label: 'Neither bound answered', from: unanswered, to: unanswered, colour: '#000000' },
+        { label: 'One bound answered', from: bound('comfortLowCelsius', 20), to: unanswered, colour: '#000000' },
+        { label: 'Fatal', from: bound('wetBulbFatalCelsius', 35), colour: '#dc2626' },
+      ],
+    });
+
+    const bands = [...container.querySelectorAll('rect[data-band]')];
+    expect(bands.map((band) => band.getAttribute('data-band'))).toEqual(['Fatal']);
+    expect(Number(bands[0].getAttribute('height'))).toBeGreaterThan(0);
+    expect(screen.queryByText('Neither bound answered')).toBeNull();
+    expect(screen.queryByText('One bound answered')).toBeNull();
+  });
+
   it('labels the axis in the specification\'s floor and ceiling and the widget\'s unit', () => {
     draw();
 
@@ -188,5 +207,11 @@ describe('the stacked range bar', () => {
 
     expect(screen.getAllByRole('img', { name: /Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec/ })).toHaveLength(11);
     expect(screen.queryByRole('img', { name: /Annual/ })).toBeNull();
+  });
+});
+
+describe('RangeBar as a small picture', () => {
+  it('draws its marks with no legend, labels, tooltip or table button', () => {
+    expectASmallPictureOf(<RangeBar widget={widget} context={{} as ResolveContext} />);
   });
 });

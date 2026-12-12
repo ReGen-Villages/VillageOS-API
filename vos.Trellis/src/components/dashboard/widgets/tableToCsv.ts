@@ -1,12 +1,17 @@
 import type { TableColumn } from '@tendril-ui/tendril';
 import type { Row } from '@tendril-ui/tendril';
+import { rowLabel } from './rowLabel';
 
 /** A number is written as a number, not as the table draws it, because a spreadsheet cannot sum "45%" or
  *  "1,234". Line endings and quoting follow what every spreadsheet reads without being asked. */
-export function tableToCsv(columns: TableColumn[], rows: Row[]): string {
+export function tableToCsv(columns: TableColumn[], rows: Row[], language: string): string {
   const lines = [columns.map((column) => cell(column.label))];
-  for (const row of rows) lines.push(columns.map((column) => cell(row[column.key])));
+  for (const row of rows) lines.push(columns.map((column) => cell(shownCell(row, column, language))));
   return lines.map((line) => line.join(',') + '\r\n').join('');
+}
+
+export function shownCell(row: Row, column: Pick<TableColumn, 'key' | 'wordingKey'>, language: string): unknown {
+  return column.wordingKey === undefined ? row[column.key] : rowLabel(row, column.key, column.wordingKey, language);
 }
 
 function cell(value: unknown): string {

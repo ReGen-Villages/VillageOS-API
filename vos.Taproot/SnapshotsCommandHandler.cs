@@ -18,19 +18,9 @@ public class SnapshotsCommandHandler
     public async Task ExecuteAsync()
     {
         if (!string.IsNullOrWhiteSpace(_arg))
-        {
-            ShowUsage();
-            return;
-        }
+            throw new CommandRefusedException(Usage);
 
-        try
-        {
-            await ShowResolutionMetricsAsync();
-        }
-        catch (Exception ex)
-        {
-            _writer.WriteLine("Error: " + OperatorMessage.For(ex));
-        }
+        await ShowResolutionMetricsAsync();
     }
 
     private async Task ShowResolutionMetricsAsync()
@@ -52,9 +42,8 @@ public class SnapshotsCommandHandler
     private static string Share(long part, long total) =>
         total == 0 ? "" : $"   {(double)part / total:P1} of resolutions";
 
-    private void ShowUsage()
-    {
-        _writer.WriteLine("Usage:");
-        _writer.WriteLine("  snapshots          - Resolutions served, taken again, and forced to take the lock");
-    }
+    private const string Usage = """
+        Usage:
+          snapshots          - Resolutions served, taken again, and forced to take the lock
+        """;
 }

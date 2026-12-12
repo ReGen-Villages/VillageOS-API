@@ -6,6 +6,8 @@
 # A feature branch is built when its pull request is validated and again after the merge; building
 # every push as well took an agent from the pool a third time for a result nothing waits on.
 trigger:
+  # Every build runs on one machine, so a build for each merge would queue each merge behind the last.
+  batch: true
   branches:
     include:
       - develop
@@ -52,7 +54,7 @@ variables:
   # One exact release, in a folder of its own, because a floating version unpacked each new release
   # over the dotnet an agent was running, and macOS then killed it on every start.
   - name: dotnetSdkVersion
-    value: '10.0.403'
+    value: '10.0.405'
 
 # Every job says how long it may run. Left to the pool's default, a step that stops making progress
 # holds an agent for an hour, and a pull request in either repository waits behind it. The limit
@@ -101,10 +103,30 @@ jobs:
     inputs:
       version: '22.x'
 
+  - script: npm ci
+    displayName: 'Install Tendril dependencies'
+    workingDirectory: vos.Tendril
+    condition: always()
+
+  # vos.Pages embeds the reader as one committed JavaScript file, so the solution builds without
+  # Node. This is what keeps that file from falling behind the reader it was built from.
+  - script: node vos.Pages/bundle/build.mjs --check
+    displayName: 'Check the embedded page reader is what the reader builds to'
+    condition: always()
+
+  - script: node --test vos.Pages/bundle/build.test.mjs vos.Pages/bundle/coverage-report.test.mjs
+    displayName: 'Test the page reader build and its line report'
+    condition: always()
+
+  # Nothing this pipeline builds from the solution is shipped, so the C# tests can run against a
+  # reader that counts its own lines.
+  - script: node vos.Pages/bundle/build.mjs --counting $(Agent.TempDirectory)/reader.counting.js
+    displayName: 'Build the page reader that counts its lines'
+
   - script: dotnet restore
     displayName: 'Restore NuGet Packages'
 
-  - script: dotnet build --configuration $(buildConfiguration) --no-restore
+  - script: dotnet build --configuration $(buildConfiguration) --no-restore -p:ReaderBundle=$(Agent.TempDirectory)/reader.counting.js
     displayName: 'Build Solution'
 
   # The solution rather than a wildcard over the test projects: a wildcard starts a separate test run
@@ -120,6 +142,12 @@ jobs:
       projects: 'VillageOS-API.sln'
       arguments: '--configuration $(buildConfiguration) --no-build -maxcpucount:4 --logger trx --results-directory $(testResultsDirectory) --collect:"XPlat Code Coverage" -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=cobertura'
       publishTestResults: false
+    env:
+      READER_COUNTS_FOLDER: $(Agent.TempDirectory)/reader-counts
+
+  - script: node vos.Pages/bundle/coverage-report.mjs $(Agent.TempDirectory)/reader-counts $(testResultsDirectory)/reader-host
+    displayName: 'Report the reader host lines the C# tests ran'
+    condition: succeededOrFailed()
 
   - task: PublishTestResults@2
     displayName: 'Publish Test Results'
@@ -310,17 +338,6 @@ jobs:
   # — had never gated a merge. Each step runs even when an earlier one failed, so one run reports
   # every problem rather than one per push. They sit ahead of the wiki publish, whose succeeded()
   # condition then stops a red GUI from being published.
-  - script: npm ci
-    displayName: 'Install Tendril dependencies'
-    workingDirectory: vos.Tendril
-    condition: always()
-
-  # vos.Pages embeds the reader as one committed JavaScript file, so the solution builds without
-  # Node. This is what keeps that file from falling behind the reader it was built from.
-  - script: node vos.Pages/bundle/build.mjs --check
-    displayName: 'Check the embedded page reader is what the reader builds to'
-    condition: always()
-
   - script: node vos.Tendril/node_modules/typescript/bin/tsc -p vos.Pages/bundle/tsconfig.json
     displayName: 'Type-check the page reader bundle entry'
     condition: always()
@@ -406,7 +423,7 @@ jobs:
   # Built here because nothing else exercises their configuration, and a page that will not build is one
   # nobody discovers until they come to place it on the site.
   - script: npm run build:public
-    displayName: 'Build the public submission form, findings page and explore page'
+    displayName: 'Build the public pages'
     workingDirectory: vos.Trellis
     condition: always()
 

@@ -5,16 +5,16 @@ main one. The split lives in the reverse proxy and nowhere else.**
 
 ## What the Caddyfile does
 
-- `app.example.org` — `/api/*` and `/basemaps/*` go to the broker at `https://localhost:7243`;
-  `/basemaps/*` carries the satellite map tiles a signed-in page asks for. The proxy checks the
-  broker's certificate against the file the Caddyfile names (`/srv/villageos/broker-certificate.pem`).
-  `/feedback/*` goes to the feedback relay on `localhost:7310` with the prefix removed; every other
-  path serves the built console (`vos.Trellis`'s build output).
+- `app.example.org` — `/feedback/*` goes to the feedback relay on `localhost:7310` with the prefix
+  removed; every other path goes to the broker at `https://localhost:7243`, which serves its API, the
+  satellite map tiles a signed-in page asks for under `/basemaps/*`, the console, and each further
+  console named in its `Consoles` setting. The proxy checks the broker's certificate against the file
+  the Caddyfile names (`/srv/villageos/broker-certificate.pem`), and serves no file itself.
 - `intake.example.org` — everything goes to the intake service on `localhost:7300`.
-- TLS terminates at the proxy for both hosts. Caddy provisions and renews the certificates itself.
+- The proxy holds the encrypted connection (HTTPS) with visitors to both hosts. Caddy obtains and renews
+  the certificates itself.
 
-Replace the hostnames and the intake and feedback ports with the deployment's own, put the console's
-build output where `root` points, put a copy of the certificate the broker presents at the path the
+Replace the hostnames and the intake and feedback ports with the deployment's own, put a copy of the certificate the broker presents at the path the
 Caddyfile names, and run `caddy run --config deploy/Caddyfile`. For the development certificate,
 `dotnet dev-certs https --export-path broker-certificate.pem --format PEM --no-password` writes it,
 with a key file beside it that is not needed and should be deleted.
@@ -85,8 +85,8 @@ reconnects with replay if a stream is ever cut.
 - **The intake service holds a service key** (`ApiKey` in configuration or the environment) created
   against the intake model and naming the intake service's Thing, so its credential does not expire,
   carries that service's grants and reaches no project model — see "Giving a service an API key" in
-  [`../docs/SERVICES.md`](../docs/SERVICES.md). An existing deployment makes a new one after
-  upgrading, because start-up revokes a service key that names no service.
+  [`../docs/SERVICES.md`](../docs/SERVICES.md). The key must name the service: start-up revokes a
+  service key that names none.
 - **The proxy passes the caller's address on.** The submission route is anonymous and rate limited per
   source, and every caller reaches the service from loopback, so the address the limit partitions on is
   the one in `X-Forwarded-For`. Caddy's `reverse_proxy` sets it; a different proxy has to be configured
@@ -95,12 +95,12 @@ reconnects with replay if a stream is ever cut.
 
 ## The public pages
 
-**Three pages are a build of their own, served from a public site, and their only correspondent is the
-intake service:** the submission form, the findings page a submitter opens to read what the platform
-worked out about the land they submitted, and the plot-first explore page that runs beside the form —
-see [`../docs/LAND_INTAKE.md`](../docs/LAND_INTAKE.md#the-plot-first-page). None carries sign-in, a
-broker client or any part of the signed-in application;
-`vos.Trellis/src/publicForm/noSignedInCode.test.ts` walks every entry and fails
+**The public pages are a build of their own, served from a public site, and their only correspondent is
+the intake service.** The build serves the site study, from `public-study.html`: a person signs in with a
+code the intake service sends to their mailbox, then works through the steps of the edition chosen in
+the footer. No page in it carries the platform's sign-in, a broker client or any part of the signed-in
+application;
+`vos.Trellis/src/publicPages/noSignedInCode.test.ts` walks every page the build names and fails
 if an import ever leads back to one.
 
 ```
@@ -109,12 +109,8 @@ VITE_INTAKE_URL=https://intake.example.org npm run build:public
 ```
 
 `dist-public/` is the whole deliverable, addressed relatively so the directory can be placed at any path
-on the site: `index.html` is the form, `findings.html` is the page a submitter reads their own findings
-on, `explore.html` is the plot-first page, and the three share their assets. The explore page leans on
-two lookups the model registers — the parcel boundary at a position and a place search — and draws
-neither where the model registers none; the calls go out through the broker's fetching service, on the
-routing label named in `OutsideCalls.FetcherSubdomain`, the shipped template's label. `VITE_INTAKE_URL` is read at build time, not at run time — a form
-built without it collects answers it cannot post, and says so instead of offering the button.
+on the site, with `index.html` as its first page. `VITE_INTAKE_URL` is read at build time, not at run
+time, so a page built without it cannot post to the intake service.
 
 Two things have to agree for the pages to work:
 

@@ -46,6 +46,10 @@ public sealed class DeclaredModel
                 .Relate(category, "is", "AllocationCategory");
         foreach (var source in WillowBend.BoundarySourceNames)
             model.Relate(source, "is", "BoundarySource");
+        model.Bound(LandIntakeRoles.BoundaryDrawnByHand, "drawn-by-hand")
+            .Bound(LandIntakeRoles.BoundaryImportedFromFile, "imported-from-file")
+            .Bound(LandIntakeRoles.BoundaryFetchedFromRegister, "fetched-from-register")
+            .Bound(LandIntakeRoles.BoundaryGeneratedFromStatedArea, "generated-from-stated-area");
         foreach (var hazardType in WillowBend.HazardTypeNames)
             model.Relate(hazardType, "is", "HazardType");
         foreach (var level in WillowBend.HazardLevelNames)
@@ -85,7 +89,24 @@ public sealed class DeclaredModel
                 (FormOptionsReader.BuildingSourceLayerProperty, WillowBend.BuildingSourceLayer))
             .Relate(WillowBend.VectorBasemapName, "is", BasemapSourceArchetype);
 
-        return model;
+        return model.WithAreaMethods();
+    }
+
+    public const string MeanSphere = "Mean sphere";
+    public const string Wgs84Ellipsoid = "WGS84 ellipsoid";
+
+    // The Parcel archetype must already be declared and bound.
+    public DeclaredModel WithAreaMethods(string measuredWith = MeanSphere) =>
+        With("measuresAreaWith").Bound(LandIntakeRoles.MeasuresAreaWith, "measuresAreaWith")
+            .With("areaMeasuredWith").Bound(LandIntakeRoles.AreaMeasuredWith, "areaMeasuredWith")
+            .With(MeanSphere).Bound(LandIntakeRoles.MeanSphereAreaMethod, MeanSphere)
+            .With(Wgs84Ellipsoid).Bound(LandIntakeRoles.Wgs84EllipsoidAreaMethod, Wgs84Ellipsoid)
+            .Relate("Parcel", "measuresAreaWith", measuredWith);
+
+    public DeclaredModel Unrelate(string subject, string predicate)
+    {
+        _edges.RemoveAll(edge => edge.SubjectId == Id(subject) && edge.PredicateId == Id(predicate));
+        return this;
     }
 
     public const string BasemapSourceArchetype = "BasemapSource";
@@ -93,7 +114,7 @@ public sealed class DeclaredModel
     public Guid Id(string name)
     {
         if (_idsByName.TryGetValue(name, out var existing)) return existing;
-        var id = Guid.NewGuid();
+        var id = WillowBend.TermId(name);
         _idsByName[name] = id;
         _things.Add(Thing(id, name, isArchetype: false, []));
         return id;
@@ -147,6 +168,20 @@ public sealed class DeclaredModel
         _things.RemoveAll(thing => thing.Id == id);
         _things.Add(Thing(id, name, isArchetype,
             values.ToDictionary(stated => stated.Property, stated => Stated(stated.Value))));
+        return this;
+    }
+
+    // A seeded Thing keeps a value for a name its archetype declares under that archetype, with no property of its own.
+    public DeclaredModel StatingAsInheritedFrom(string archetype, string name, params (string Property, object Value)[] values)
+    {
+        var id = Id(name);
+        _things.RemoveAll(thing => thing.Id == id);
+        _things.Add(new SnapshotThing(id, name, false, [],
+            new Dictionary<string, InheritedPropertySet>
+            {
+                [Id(archetype).ToString()] = new(archetype, values.ToDictionary(stated => stated.Property, stated => Stated(stated.Value)), null),
+            },
+            [], []));
         return this;
     }
 

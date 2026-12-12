@@ -16,7 +16,7 @@ function rail(offersWait = false, offersRelate = false) {
 }
 
 describe('OutputRail', () => {
-  it('offers the answer, the other pipelines, the systems told through a connection with what each is told, and stopping runs', () => {
+  it('offers the answer, the other pipelines, the systems told through a predicate naming a connection with what each is told, and stopping runs', () => {
     rail();
     expect(screen.getByText('The answer')).toBeInTheDocument();
     expect(screen.getByText('Refill')).toBeInTheDocument();
@@ -37,7 +37,7 @@ describe('OutputRail', () => {
     expect(onPlaceOutput).toHaveBeenCalledWith(expect.objectContaining({ kind }));
   });
 
-  it('says a system told through a connection is told nothing yet, and offers no stopping where the model binds no stop kind', () => {
+  it('says a system told through a predicate naming a connection is told nothing yet, and offers no stopping where the model binds no stop kind', () => {
     const { model } = catalystFixture({ bindsTellFollowOnAndStop: false });
     const silent = { id: 'office', kind: 'externalSystem' as const, name: 'Quiet office', told: [] };
     render(<OutputRail outputs={[...outputRail(model, null), silent]} connections={[]} onPlaceOutput={vi.fn()} onAddService={vi.fn()}

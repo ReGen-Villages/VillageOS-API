@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
+using System.Text.Json.Nodes;
 
 namespace vos.Service.Tributary.Tests;
 
@@ -36,10 +37,17 @@ internal static class MyceliumStub
         return null;
     }
 
+    internal const int EndpointArchetypeTimeoutSeconds = 10;
+
     // The registration a handle test names "EP", read the three ways Tributary reads it before it calls out.
     internal static HttpResponseMessage? RouteEndpoint(HttpRequestMessage request, Guid id, string properties) =>
         RouteFindThing(request, id, "EP")
         ?? RouteEffectiveProperties(request, id, properties)
+        ?? RouteKindsFromProperties(request, id, properties);
+
+    internal static HttpResponseMessage? RouteEndpointAsGiven(HttpRequestMessage request, Guid id, string properties) =>
+        RouteFindThing(request, id, "EP")
+        ?? RouteEffectivePropertiesAsGiven(request, id, properties)
         ?? RouteKindsFromProperties(request, id, properties);
 
     internal static HttpResponseMessage? RouteFindThing(HttpRequestMessage request, Guid id, string name)
@@ -51,12 +59,26 @@ internal static class MyceliumStub
         return null;
     }
 
-    internal static HttpResponseMessage? RouteEffectiveProperties(HttpRequestMessage request, Guid id, string jsonObject)
+    // The broker's effective properties include what an endpoint inherits, such as the Endpoint archetype's timeout.
+    internal static HttpResponseMessage? RouteEffectiveProperties(HttpRequestMessage request, Guid id, string jsonObject) =>
+        RouteEffectivePropertiesAsGiven(request, id, WithTheEndpointArchetypesTimeout(jsonObject));
+
+    internal static HttpResponseMessage? RouteEffectivePropertiesAsGiven(HttpRequestMessage request, Guid id, string jsonObject)
     {
         if (request.Method == HttpMethod.Get
             && request.RequestUri!.AbsolutePath == $"/api/things/{id}/properties")
             return Json(jsonObject);
         return null;
+    }
+
+    private static string WithTheEndpointArchetypesTimeout(string jsonObject)
+    {
+        if (JsonNode.Parse(jsonObject) is not JsonObject properties
+            || !properties.Any(property => property.Key.StartsWith("Endpoint.", StringComparison.Ordinal))
+            || properties.ContainsKey("Endpoint.timeout"))
+            return jsonObject;
+        properties["Endpoint.timeout"] = new JsonObject { ["Value"] = EndpointArchetypeTimeoutSeconds };
+        return properties.ToJsonString();
     }
 
     // The broker's asset store, stubbed exactly as Tributary relies on it: bytes in, 201 and a
@@ -129,9 +151,13 @@ internal static class MyceliumStub
         ("pagingKind", "offset", EndpointKindRoles.Paging, "OffsetPaging"),
     ];
 
+    // The identifier is the test's own, not made per read, so one test's calls spend one count.
+    internal readonly record struct Budget(Guid Id, string Name, string RequestCount, string WindowSeconds, string? ArrivalMarginSeconds = "0.8");
+
     internal static HttpResponseMessage? RouteKindsFromProperties(
         HttpRequestMessage request, Guid endpointId, string effectiveProperties,
-        IReadOnlyCollection<Guid>? alreadyObserved = null, bool historySource = false)
+        IReadOnlyCollection<Guid>? alreadyObserved = null, bool historySource = false,
+        IReadOnlyList<Budget>? budgets = null)
     {
         var kinds = new List<Kind>();
         foreach (var (key, word, role, kind) in DerivedKinds)
@@ -142,17 +168,21 @@ internal static class MyceliumStub
             if (declared.Success && string.Equals(declared.Groups[1].Value.Trim(), word, StringComparison.OrdinalIgnoreCase))
                 kinds.Add(new Kind(role, kind));
         }
-        return RouteKindsAndObserved(request, endpointId, alreadyObserved ?? [], historySource, [.. kinds]);
+        return RouteKindsAndObserved(request, endpointId, alreadyObserved ?? [], historySource, budgets ?? [], [.. kinds]);
     }
 
     internal static HttpResponseMessage? RouteKinds(HttpRequestMessage request, Guid endpointId, params Kind[] kinds) =>
-        RouteKindsAndObserved(request, endpointId, [], historySource: false, kinds);
+        RouteKindsAndObserved(request, endpointId, [], historySource: false, [], kinds);
+
+    internal static HttpResponseMessage? RouteKindsAndBudgets(
+        HttpRequestMessage request, Guid endpointId, IReadOnlyList<Budget> budgets, params Kind[] kinds) =>
+        RouteKindsAndObserved(request, endpointId, [], historySource: false, budgets, kinds);
 
     // The same snapshot, with the `observed` relationships the endpoint already carries — what a real read
     // returns on every run after the first, and what stops a second one writing a parallel relationship.
     private static HttpResponseMessage? RouteKindsAndObserved(
         HttpRequestMessage request, Guid endpointId, IReadOnlyCollection<Guid> alreadyObserved, bool historySource,
-        params Kind[] kinds)
+        IReadOnlyList<Budget> budgets, params Kind[] kinds)
     {
         if (request.Method != HttpMethod.Post || request.RequestUri!.AbsolutePath != "/api/snapshots")
             return null;
@@ -186,6 +216,29 @@ internal static class MyceliumStub
         foreach (var observed in alreadyObserved)
             edges.Add(Edge(endpointId, ObservedPredicateId, observed));
 
+        if (budgets.Count > 0)
+        {
+            var needs = Guid.NewGuid();
+            var has = Guid.NewGuid();
+            var licence = Guid.NewGuid();
+            things.AddRange([
+                Thing(needs, "needs"), Thing(has, "has"), Thing(licence, "Licence"),
+                Thing(PlatformRoles.Licence.Id, "Licence"), Thing(PlatformRoles.Holding.Id, "Holding")]);
+            edges.AddRange([
+                Edge(PlatformRoles.Licence.Id, bindsId, needs), Edge(PlatformRoles.Holding.Id, bindsId, has),
+                Edge(endpointId, needs, licence)]);
+            foreach (var budget in budgets)
+            {
+                (string Name, string Json)[] stated =
+                [
+                    ("requestCount", budget.RequestCount), ("windowSeconds", budget.WindowSeconds),
+                    .. budget.ArrivalMarginSeconds is { } margin ? [("arrivalMarginSeconds", margin)] : Array.Empty<(string, string)>(),
+                ];
+                things.Add(ThingStating(budget.Id, budget.Name, stated));
+                edges.Add(Edge(licence, has, budget.Id));
+            }
+        }
+
         return Json("{\"watermark\":0,\"snapshot\":{"
             + "\"watermark\":0,\"things\":[" + string.Join(",", things) + "],"
             + "\"relationships\":[" + string.Join(",", edges) + "]}}");
@@ -195,6 +248,15 @@ internal static class MyceliumStub
         "{\"id\":\"" + Guid.NewGuid() + "\",\"name\":null,\"subjectId\":\"" + subjectId
         + "\",\"predicateId\":\"" + predicateId + "\",\"targetId\":\"" + targetId
         + "\",\"properties\":{},\"inheritedProperties\":{},\"states\":[]}";
+
+    private static string ThingStating(Guid id, string name, params (string Name, string Json)[] stated)
+    {
+        var values = stated.Select(value =>
+            "\"" + value.Name + "\":{\"value\":" + value.Json + ",\"typeInfo\":\"vos.LongInteger\",\"mode\":null}");
+        return "{\"id\":\"" + id + "\",\"name\":\"" + name + "\",\"isArchetype\":false,"
+            + "\"properties\":{" + string.Join(",", values) + "},"
+            + "\"inheritedProperties\":{},\"states\":[],\"relationships\":[]}";
+    }
 
     private static string Thing(Guid id, string name, params string[] declaredProperties)
     {

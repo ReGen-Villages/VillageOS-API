@@ -1,14 +1,16 @@
 from __future__ import annotations
 
+import asyncio
+import base64
 import contextlib
 import os
 import ssl
+import sys
 from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
 import httpx
-import jwt
 import truststore
 
 from .config import Config
@@ -20,6 +22,8 @@ from .config import Config
 #: A held token is exchanged again this long before it runs out.
 REPLACEMENT_LEAD = timedelta(seconds=30)
 
+KEY_PREFIX_LENGTH = 17
+
 
 def platform_client(timeout: float) -> httpx.AsyncClient:
     """A client for calls to Mycelium, which carry the key or a token.
@@ -29,6 +33,34 @@ def platform_client(timeout: float) -> httpx.AsyncClient:
     anything else presenting a certificate nothing vouches for is never sent the credential.
     """
     return httpx.AsyncClient(timeout=timeout, verify=truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT))
+
+
+LONGEST_PAUSE = 300.0
+
+
+class NotAcceptedYet(RuntimeError):
+    """Mycelium did not take the request this time and may take it later: a 503 while it starts, a 408 or a 429."""
+
+    def __init__(self, message: str, retry_after: float | None = None):
+        super().__init__(message)
+        self.retry_after = retry_after
+
+
+def pause_after(failures_in_a_row: int, retry_after: float | None = None) -> float:
+    """Capped, so a broker that names an hour is asked again within minutes of being ready."""
+    if retry_after is not None:
+        return min(retry_after, LONGEST_PAUSE)
+    return min(LONGEST_PAUSE, 2.0 ** min(max(failures_in_a_row - 1, 0), 30))
+
+
+def would_be_given_again(status: int) -> bool:
+    """408 and 429 say the same request may succeed later; every other 4xx says it will not."""
+    return 400 <= status < 500 and status not in (408, 429)
+
+
+def _retry_after(res: httpx.Response) -> float | None:
+    value = res.headers.get("Retry-After", "")
+    return float(value) if value.isdigit() else None
 
 
 def sediment_reading(thing_id: str, prop: str, value, observed_at: str) -> dict:
@@ -91,24 +123,45 @@ class MyceliumClient:
         raise RuntimeError("neither ApiKey nor Token is set, so there is no credential to present to Mycelium")
 
     async def _exchange_the_key(self, client: httpx.AsyncClient | None) -> tuple[str, datetime]:
-        url = f"{self._config.mycelium_url}/api/auth/token"
-        headers = {"X-API-Key": self._config.api_key}
+        url = f"{self._config.mycelium_url}/oauth/token"
+        key = self._config.api_key
+        client_identifier = key[:KEY_PREFIX_LENGTH]
+        credentials = base64.b64encode(f"{client_identifier}:{key}".encode()).decode()
+        headers = {"Authorization": f"Basic {credentials}"}
+        form = {"grant_type": "client_credentials"}
         if client is not None:
-            res = await client.post(url, headers=headers)
+            res = await client.post(url, headers=headers, data=form)
         else:
             async with platform_client(timeout=5) as c:
-                res = await c.post(url, headers=headers)
+                res = await c.post(url, headers=headers, data=form)
         if not res.is_success:
-            raise RuntimeError(f"Mycelium refused to exchange the API key ({res.status_code})")
-        token = res.json()["token"]
-        # Read, not checked: only Mycelium can check its own signature, and it does on every call.
-        expires = jwt.decode(token, options={"verify_signature": False}).get("exp")
-        if expires is None:
+            refusal = f"Mycelium refused to exchange the API key ({res.status_code})"
+            if would_be_given_again(res.status_code):
+                raise RuntimeError(refusal)
+            raise NotAcceptedYet(refusal, _retry_after(res))
+        answer = res.json()
+        lifetime = answer.get("expires_in")
+        if not isinstance(lifetime, int):
             # It would be held forever and fail only once something depended on it.
-            raise RuntimeError("Mycelium exchanged the API key for a token that states no expiry")
-        return token, datetime.fromtimestamp(expires, timezone.utc)
+            raise RuntimeError("Mycelium exchanged the API key for a token that states no lifetime")
+        return answer["access_token"], self._now() + timedelta(seconds=lifetime)
+
+    async def register_until_settled(
+        self, service_name: str, handler_id: str, *, client: httpx.AsyncClient | None = None, sleep=asyncio.sleep
+    ) -> bool:
+        asks = 1
+        while True:
+            try:
+                return await self.register(service_name, handler_id, client=client)
+            except (NotAcceptedYet, httpx.TransportError) as exc:
+                if asks == 1:
+                    print(f"mycelium has not taken the registration ({exc}); it is asked again, each pause longer, until it does",
+                          file=sys.stderr)
+                await sleep(pause_after(asks, getattr(exc, "retry_after", None)))
+                asks += 1
 
     async def register(self, service_name: str, handler_id: str, *, client: httpx.AsyncClient | None = None) -> bool:
+        """True once Mycelium takes it, False for an answer it would give again, NotAcceptedYet for one it may not."""
         base = f"http://localhost:{self._config.port}"
         payload = {
             "handlerId": handler_id,
@@ -119,7 +172,35 @@ class MyceliumClient:
             "healthEndpoint": f"{base}/health",
         }
         res = await self._post("/api/mycelium/register", payload, client=client, timeout=5)
-        return res.is_success
+        if res.is_success:
+            return True
+        if would_be_given_again(res.status_code):
+            return False
+        raise NotAcceptedYet(f"{res.status_code}", _retry_after(res))
+
+    async def keep_registered(
+        self, service_name: str, handler_id: str, every_seconds: int, *, client: httpx.AsyncClient | None = None, sleep=asyncio.sleep
+    ) -> None:
+        """Checks the registration every `every_seconds` and registers again when the broker no longer holds it.
+
+        Only a 404 says the broker lost it, after a restart or a liveness check; any other answer, or none, is asked again.
+        """
+        while True:
+            await sleep(every_seconds)
+            if await self._registration_standing(handler_id, client=client) == 404:
+                print("mycelium no longer holds this service's registration, so it is made again", file=sys.stderr)
+                await self.register_until_settled(service_name, handler_id, client=client, sleep=sleep)
+
+    async def _registration_standing(self, handler_id: str, *, client: httpx.AsyncClient | None) -> int | None:
+        url = f"{self._config.mycelium_url}/api/mycelium/services/{quote(handler_id, safe='')}"
+        try:
+            headers = {"Authorization": f"Bearer {await self.token(client=client)}"}
+            if client is not None:
+                return (await client.get(url, headers=headers)).status_code
+            async with platform_client(timeout=5) as c:
+                return (await c.get(url, headers=headers)).status_code
+        except (httpx.HTTPError, RuntimeError):
+            return None
 
     async def set_fact(self, thing_id: str, prop: str, value, *, client: httpx.AsyncClient | None = None) -> int:
         """Assert a structural Fact; return the commit sequence number (405 if ObservationOnly)."""

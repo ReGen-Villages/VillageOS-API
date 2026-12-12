@@ -8,4 +8,7 @@ public static class VosClaims
 
     // Which kind of credential the token is: a person's sign-in, a service's, a stream's, an API key's.
     public const string TokenType = "vos:token_type";
+
+    // Which of a person's chat applications a token was issued to, as the person allowed it in.
+    public const string Connection = "vos:connection";
 }

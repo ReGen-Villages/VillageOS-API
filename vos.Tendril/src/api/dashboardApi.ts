@@ -42,7 +42,7 @@ import { effectiveProperties, effectiveDerivedDefinitions } from '../utils/prope
 import { valueOrigin } from '../utils/propertyOrigin';
 import { findRange } from '../utils/rangeHelpers';
 import { tendrilWord } from '../i18n/words';
-import { wordingIn } from '../i18n/termWording';
+import { wordingIn, wordsInLanguage } from '../i18n/termWording';
 import { BASE_LANGUAGE } from '../i18n/languages';
 import { compareNamesIn } from './compareNames';
 import { BINDS_PREDICATE_NAME, PAGE_ROLE_ID, PREDICATE_ROLE_ID } from './platformRoles';
@@ -61,6 +61,9 @@ export type BindingResult = number | string | Row[] | number[] | HeldObject | nu
 export interface ModelIndex {
   byId: Map<string, VosThing>;
   byName: Map<string, VosThing>;
+  /** The first declared type of each name, which `byName` misses where a Thing that is not a type
+   *  carries the same name and comes first. */
+  kindsByName: Map<string, VosThing>;
   /** name → ids of the declared types carrying a name `byName` already answers for. The platform
    *  keeps no name unique, and its type lookup starts from every Thing a name names, so a walk that
    *  started from one of them would lose the members it was sent for the others. Types only: a
@@ -127,6 +130,7 @@ function declaredPredicates(
 export function buildModelIndex(things: VosThing[], relationships: VosRelationship[]): ModelIndex {
   const byId = new Map<string, VosThing>();
   const byName = new Map<string, VosThing>();
+  const kindsByName = new Map<string, VosThing>();
   const otherTypesByName = new Map<string, string[]>();
   const archetypeIds = new Set<string>();
   for (const t of things) {
@@ -137,7 +141,10 @@ export function buildModelIndex(things: VosThing[], relationships: VosRelationsh
       if (others) others.push(t.Id);
       else otherTypesByName.set(t.Name, [t.Id]);
     }
-    if (t.IsArchetype) archetypeIds.add(t.Id);
+    if (t.IsArchetype) {
+      archetypeIds.add(t.Id);
+      if (!kindsByName.has(t.Name)) kindsByName.set(t.Name, t);
+    }
   }
   const predicateNameToId = new Map<string, string>();
   const predicateIdToName = new Map<string, string>();
@@ -173,7 +180,7 @@ export function buildModelIndex(things: VosThing[], relationships: VosRelationsh
     if (!predicateNameToId.has(predicate.Name)) predicateNameToId.set(predicate.Name, predicate.Id);
   }
   return {
-    byId, byName, otherTypesByName, relationships, relationshipsByPredicate,
+    byId, byName, kindsByName, otherTypesByName, relationships, relationshipsByPredicate,
     predicateNameToId, predicateIdToName, isChildren, archetypeIds, isParents,
     archetypeMembers: new Map(),
     adjacencyByPredicate: new Map(),
@@ -422,14 +429,14 @@ function namesInOrder(context: ResolveContext): (a: string, b: string) => number
 }
 
 /** The scope as the state and temporal endpoints express it: the selected compare entity as a
- *  container, with the predicate its containment is written with. Both walk outward from the
- *  container, so an inbound scope has no server expression and resolves to nothing here. */
+ *  container, reached through the predicates the model marks as containment. Both walk outward from
+ *  the container, so an inbound scope has no server expression and resolves to nothing here. */
 function containerFor(
   scope: ScopeReference | undefined,
   context: ResolveContext,
-): { within: string; withinPredicate: string } | null {
+): { within: string } | null {
   if (!scope || !context.scopeId || scope.direction === 'in') return null;
-  return { within: context.scopeId, withinPredicate: scope.viaPredicate };
+  return { within: context.scopeId };
 }
 
 async function stateMemberIds(state: string, context: ResolveContext): Promise<Set<string>> {
@@ -855,6 +862,10 @@ export function rowOfThing(id: string, name: string, context: ResolveContext): R
   return { id, name, ...(held ? effectiveProperties(held, context.index) : {}) };
 }
 
+export function resolveBindingOrRefusal(binding: Binding, context: ResolveContext): Promise<BindingResult> {
+  return binding.kind === 'history' ? resolveHistory(binding, context) : resolveBinding(binding, context);
+}
+
 export async function resolveBinding(binding: Binding, context: ResolveContext): Promise<BindingResult> {
   switch (binding.kind) {
     case 'const':
@@ -916,7 +927,8 @@ export async function resolveBinding(binding: Binding, context: ResolveContext):
       return resolveService(binding, context);
 
     case 'history':
-      return resolveHistory(binding, context);
+      // A page read as words and a question nested in another must get nothing for a refusal, not fail whole.
+      return resolveHistory(binding, context).catch(() => null);
   }
 }
 
@@ -989,13 +1001,14 @@ async function resolveVerdict(binding: Extract<Binding, { kind: 'verdict' }>, co
     const properties = effectiveProperties(thing, context.index);
     return held.map((candidate) => {
       // A judging range tests one value, so its first comparison is the one shown; a range with none leaves the verdict without a figure.
-      const judgedAgainst = ranges ? findRange(candidate.state, ranges)?.Comparisons?.[0] : undefined;
+      const range = ranges ? findRange(candidate.state, ranges) : undefined;
+      const judgedAgainst = range?.Comparisons?.[0];
       const levers = candidate.levers && judgedAgainst
         ? leversFor(judgedAgainst.PropertyName, judgedAgainst.Operator, thing, context.index)
         : [];
       return {
         state: candidate.state,
-        reads: candidate.reads,
+        reads: candidate.reads ?? wordsInLanguage(wordingIn(range?.Wording) ?? undefined, context.language ?? BASE_LANGUAGE),
         property: judgedAgainst ? judgedAgainst.PropertyName : null,
         operator: judgedAgainst ? judgedAgainst.Operator : null,
         target: judgedAgainst ? nullableNumber(judgedAgainst.Value) : null,
@@ -1072,11 +1085,13 @@ async function resolveStateCount(binding: Extract<Binding, { kind: 'stateCount' 
   return response.Count;
 }
 
-async function resolveStateList(binding: Extract<Binding, { kind: 'stateList' }>, context: ResolveContext) {
+/** A state list's rows; given a Thing, only that Thing's row, or none where the list does not hold it. */
+export async function resolveStateList(binding: Extract<Binding, { kind: 'stateList' }>, context: ResolveContext, thingId?: string) {
   const container = containerFor(binding.scope, context);
   const members = container ? null : scopeMemberIds(binding.scope, context);
   const response = await context.reads.thingsInState(binding.state, {
     type: binding.archetype,
+    thing: thingId,
     // A Thing in a later stage still holds every earlier stage's state, so excluding the next stage's state keeps only the Things that reached this stage and no further.
     notIn: binding.excludeState ? [binding.excludeState] : undefined,
     // A cap the server applied would keep its first rows before the scope is narrowed here, so the cap is applied after narrowing.
@@ -1098,6 +1113,10 @@ async function resolveThingList(binding: Extract<Binding, { kind: 'thingList' }>
   let list = thingsOfArchetype(binding.archetype, context.index);
   const members = scopeMemberIds(binding.scope, context);
   if (members) list = list.filter((t) => members.has(t.Id));
+  if (binding.via?.length && context.scopeId) {
+    const reached = new Set((await thingsReached(SCOPE_REFERENCE, binding.via, context)).map((t) => t.Id));
+    list = list.filter((t) => reached.has(t.Id));
+  }
   if (binding.where) list = list.filter((t) => passesFilters(t, binding.where, context.index));
   if (binding.inState && list.length) {
     const inState = new Set(((await context.reads.thingsInState(binding.inState, { type: binding.archetype })).Things ?? []).map((t) => t.Id));
@@ -1201,9 +1220,7 @@ async function resolveTimeseries(
 }
 
 /** The platform's reduction over one property's history on the scope entity, as rows keyed the way
- *  the platform keyed the groups. The calendar offset is the entity's own where it states one. A
- *  question the platform refuses resolves to nothing rather than to an empty series, as a bucketed
- *  one does. */
+ *  the platform keyed the groups. The calendar offset is the entity's own where it states one. */
 async function resolveHistory(
   binding: Extract<Binding, { kind: 'history' }>,
   context: ResolveContext,
@@ -1213,22 +1230,20 @@ async function resolveHistory(
   const offset = entity ? nullableNumber(effectiveProperties(entity, context.index)[UTC_OFFSET_PROPERTY]) : null;
   const steps = await resolveSteps(binding.steps, context);
   if (!steps) return null;
-  try {
-    const answer = await context.reads.reduce({
-      thingId: context.scopeId,
-      property: binding.property,
-      windowSeconds: binding.windowSeconds,
-      ...(offset !== null ? { utcOffsetSeconds: offset } : {}),
-      steps,
-      ...(binding.bins ? { bins: binding.bins } : {}),
-      ...(binding.pairedWith ? { pairedWith: binding.pairedWith } : {}),
-    });
-    if (binding.answer === 'coverage')
-      return [{ samples: answer.Samples, unpairedSamples: answer.UnpairedSamples ?? 0, unusableSamples: answer.UnusableSamples }];
-    return answer.Groups.map((group) => ({ key: group.Key, value: group.Value }));
-  } catch {
-    return null;
-  }
+  const answer = await context.reads.reduce({
+    thingId: context.scopeId,
+    property: binding.property,
+    ...(binding.windowSeconds !== undefined ? { windowSeconds: binding.windowSeconds } : {}),
+    ...(binding.calendarYears !== undefined ? { calendarYears: binding.calendarYears } : {}),
+    ...(binding.minimumDaysPerYear !== undefined ? { minimumDaysPerYear: binding.minimumDaysPerYear } : {}),
+    ...(offset !== null ? { utcOffsetSeconds: offset } : {}),
+    steps,
+    ...(binding.bins ? { bins: binding.bins } : {}),
+    ...(binding.pairedWith ? { pairedWith: binding.pairedWith } : {}),
+  });
+  if (binding.answer === 'coverage')
+    return [{ samples: answer.Samples, unpairedSamples: answer.UnpairedSamples ?? 0, unusableSamples: answer.UnusableSamples }];
+  return answer.Groups.map((group) => ({ key: group.Key, value: group.Value }));
 }
 
 const STEP_PARAMETERS = ['percentile', 'from', 'to', 'threshold'] as const;
@@ -1263,6 +1278,12 @@ function asCell(r: BindingResult): number | string | null {
 }
 export function asRows(r: BindingResult): Row[] {
   return Array.isArray(r) && (r.length === 0 || typeof r[0] === 'object') ? (r as Row[]) : [];
+}
+export function scaledRows(result: BindingResult, scale: number | undefined): BindingResult {
+  if (scale === undefined) return result;
+  const rows = asRows(result);
+  if (rows.length === 0) return result;
+  return rows.map((row) => (typeof row.value === 'number' ? { ...row, value: row.value * scale } : row));
 }
 export function asSeries(r: BindingResult): number[] {
   return Array.isArray(r) && (r.length === 0 || typeof r[0] === 'number') ? (r as number[]) : [];

@@ -99,7 +99,7 @@ function asPlaceholders(value: unknown, modelIds: Set<string>, referenced: Set<s
 }
 
 /**
- * Draws the drawing with the page's own hook and saves it, recording every request the save sends. Ids the page
+ * Draws the drawing with the page's own hook, saves it and publishes it, recording every request the page sends. Ids the page
  * draws read `{{new:N}}`, ids the platform answers with read `{{created:N}}`, and the model's own read `{{model:id}}`.
  */
 export async function recordTheSavedDrawing(): Promise<SavedDrawing> {
@@ -146,9 +146,12 @@ export async function recordTheSavedDrawing(): Promise<SavedDrawing> {
     wire(1, 'wait.thing.out', 2, 'relate.thing.in');
     wire(2, 'relate.thing.out', 3, endPort.portId);
 
-    let saved = false;
+    let saved: string | null = null;
     await act(async () => { saved = await result.current.save(); });
     if (!saved) throw new Error(`The page refused to save the drawing: ${JSON.stringify(setError.mock.calls)}`);
+    let published: string | null = null;
+    await act(async () => { published = await result.current.publish(); });
+    if (!published) throw new Error(`The page refused to publish the drawing: ${JSON.stringify(setError.mock.calls)}`);
   } finally {
     for (const spy of spies) spy.mockRestore();
   }

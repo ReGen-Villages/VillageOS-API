@@ -13,7 +13,8 @@ public class LogsCommandHandlerTests
     private readonly Mock<MyceliumClient> _myceliumMock = new("https://localhost:7243") { CallBase = false };
     private readonly StringWriter _writer = new();
 
-    private Task Execute(string arg) => new LogsCommandHandler(arg, _writer, _myceliumMock.Object).ExecuteAsync();
+    private Task<bool> Execute(string arg) =>
+        CommandHandler.RunAsync(new LogsCommandHandler(arg, _writer, _myceliumMock.Object).ExecuteAsync, _writer);
 
     [Fact]
     public async Task Execute_NoSubcommand_ShowsUsage()
@@ -46,13 +47,14 @@ public class LogsCommandHandlerTests
     }
 
     [Fact]
-    public async Task Tail_WhenThePlatformHasNoFile_SaysSo()
+    public async Task Bug9067_Tail_WhenThePlatformHasNoFile_IsReportedFailedSayingSo()
     {
         _myceliumMock.Setup(c => c.GetLogTailAsync(null, "ghost")).ReturnsAsync(Parse("{\"file\":null,\"lines\":[]}"));
 
-        await Execute("tail --service=ghost");
+        var succeeded = await Execute("tail --service=ghost");
 
-        _writer.ToString().Should().Contain("No log file found.");
+        succeeded.Should().BeFalse();
+        _writer.ToString().Should().Be("Error: No log file found.\n");
     }
 
     [Fact]
@@ -67,13 +69,14 @@ public class LogsCommandHandlerTests
     }
 
     [Fact]
-    public async Task Follow_EndsWhenTheWindowClosesOnAStreamThatNeverEnds()
+    public async Task Bug9067_Follow_EndsWhenTheWindowClosesOnAStreamThatNeverEndsAndIsReportedSucceeded()
     {
         _myceliumMock.Setup(c => c.FollowLogAsync(null, null, It.IsAny<CancellationToken>()))
             .Returns((int? _, string? _, CancellationToken token) => EndlessAfter(token, new ServerSentEvent("log", "\"only\"")));
 
-        await Execute("follow --for=1");
+        var succeeded = await Execute("follow --for=1");
 
+        succeeded.Should().BeTrue();
         _writer.ToString().Should().Be("only\nFollowed for 1 s.\n");
     }
 

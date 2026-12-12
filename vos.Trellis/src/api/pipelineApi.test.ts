@@ -22,3 +22,15 @@ describe('asking the orchestrator about a run a restart stopped', () => {
     expect(vi.mocked(apiClient.post)).toHaveBeenCalledWith('/api/endpoints/phloem', body);
   });
 });
+
+describe('starting a pipeline from the page', () => {
+  it('asks for a rehearsal only when the pipeline is tried', async () => {
+    await pipelineApi.spawnAsync('pipeline-1', { rhythm: 'daily' }, true);
+    await pipelineApi.spawnAsync('pipeline-1', { rhythm: 'daily' });
+
+    expect(vi.mocked(apiClient.post).mock.calls.map((call) => call[1])).toEqual([
+      { pipelineId: 'pipeline-1', parameters: { rhythm: 'daily' }, async: true, rehearsal: true },
+      { pipelineId: 'pipeline-1', parameters: { rhythm: 'daily' }, async: true },
+    ]);
+  });
+});

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { VosThing, VosRelationship } from '@tendril-ui/tendril';
 import { buildModelIndex } from '@tendril-ui/tendril';
-import { edgesFrom, kindsOffered, propertiesOf, statesOf } from './modelDeclaration';
+import { edgesFrom, kindsOffered } from './modelDeclaration';
 
 function thing(Id: string, Name: string, Properties: Record<string, unknown> = {}, IsArchetype = false): VosThing {
   return { Id, Name, Properties, IsArchetype };
@@ -46,29 +46,6 @@ function site() {
   );
 }
 
-describe('the properties a kind declares', () => {
-  it('offers a property declared two kinds up with the kind that declares it', () => {
-    const offered = propertiesOf('Spring', site());
-    expect(offered.find((p) => p.name === 'capacity')).toMatchObject({ declaredBy: 'Feature' });
-    expect(offered.find((p) => p.name === 'flow')).toMatchObject({ declaredBy: 'Spring', numeric: true });
-  });
-
-  it('reads an example off an instance rather than the declaration', () => {
-    expect(propertiesOf('Spring', site()).find((p) => p.name === 'flow')?.example).toBe(12.5);
-  });
-
-  it('leaves the platform’s own marks and the geometry out', () => {
-    const names = propertiesOf('Spring', site()).map((p) => p.name);
-    expect(names).not.toContain('__hidden');
-    expect(names).not.toContain('geometry');
-  });
-
-  it('offers nothing for a word that is not a kind', () => {
-    expect(propertiesOf('SPRING-1', site())).toEqual([]);
-    expect(propertiesOf('Nowhere', site())).toEqual([]);
-  });
-});
-
 describe('the links a kind’s instances carry', () => {
   it('names the far-end kind and counts the instances carrying each', () => {
     const links = edgesFrom('Spring', site());
@@ -84,24 +61,32 @@ describe('the links a kind’s instances carry', () => {
     expect(edgesFrom('Catchment', site())).toEqual([{ predicate: 'within', direction: 'out', reaches: 'Spring', count: 1 }]);
     expect(edgesFrom('Wellhead', site())).toEqual([]);
   });
+
+  it('offers the links of a kind whose role of the same name comes first', () => {
+    const modelIndex = buildModelIndex(
+      [
+        thing('is', 'is'),
+        thing('feeds', 'feeds'),
+        thing('binds', 'binds'),
+        thing('spring-role', 'Spring'),
+        thing('spring', 'Spring', {}, true),
+        thing('reservoir', 'Reservoir', {}, true),
+        thing('s1', 'SPRING-1'),
+        thing('r1', 'RESERVOIR-1'),
+      ],
+      [
+        relationship('b1', 'spring-role', 'binds', 'spring'),
+        relationship('i1', 's1', 'is', 'spring'),
+        relationship('i2', 'r1', 'is', 'reservoir'),
+        relationship('e1', 's1', 'feeds', 'r1'),
+      ],
+    );
+    expect(edgesFrom('Spring', modelIndex)).toEqual([{ predicate: 'feeds', direction: 'out', reaches: 'Reservoir', count: 1 }]);
+  });
 });
 
 describe('the kinds offered', () => {
   it('offers every kind with an instance below it, in name order, and no kind without one', () => {
     expect(kindsOffered(site())).toEqual(['Catchment', 'Feature', 'Reservoir', 'Source', 'Spring']);
-  });
-});
-
-describe('the states a kind derives', () => {
-  it('lists own and inherited states once each, in name order', () => {
-    const states = statesOf({
-      OwnRanges: [{ Name: 'dry' }, { Name: 'flowing' }] as never,
-      InheritedRanges: [
-        { SourceId: 'source', SourceName: 'Source', Ranges: [{ Name: 'flowing' }] as never, Inherited: [
-          { SourceId: 'feature', SourceName: 'Feature', Ranges: [{ Name: 'abandoned' }] as never, Inherited: [] },
-        ] },
-      ],
-    });
-    expect(states).toEqual(['abandoned', 'dry', 'flowing']);
   });
 });

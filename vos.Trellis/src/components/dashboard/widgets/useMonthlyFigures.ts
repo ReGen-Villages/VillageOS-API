@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import type { Binding, RangeBand, ResolveContext } from '@tendril-ui/tendril';
-import { asNumber, useBindings } from '@tendril-ui/tendril';
+import { useChartBindings } from './useChartBindings';
+import { answeredRanges } from './chartClasses';
 import { ANNUAL, paddedDomain } from './chartScale';
 import { groupsByKey, monthNames } from './historySeries';
 
@@ -35,10 +36,10 @@ export function useMonthlyFigures<Part extends string>(
   const monthBindings = parts.map((part) => widget.months[part]);
   const annualBindings = widget.annual ? parts.map((part) => widget.annual![part]) : [];
   const bandBindings = (widget.bands ?? []).flatMap((band) => [band.from, band.to]);
-  const resolved = useBindings([...monthBindings, ...annualBindings, ...bandBindings], context);
+  const resolved = useChartBindings([...monthBindings, ...annualBindings, ...bandBindings], context);
   const monthSeries = resolved.slice(0, parts.length).map((state) => groupsByKey(state.value));
   const annualSeries = resolved.slice(parts.length, parts.length + annualBindings.length).map((state) => groupsByKey(state.value));
-  const bandBounds = resolved.slice(parts.length + annualBindings.length).map((state) => asNumber(state.value));
+  const bands = answeredRanges(widget.bands, resolved.slice(parts.length + annualBindings.length));
 
   const periods: Period<Part>[] = [
     ...monthNames(i18n.language).map((name, month) =>
@@ -47,10 +48,6 @@ export function useMonthlyFigures<Part extends string>(
       ? [{ name: t('widgets.history.annual'), at: ANNUAL, key: 'annual', figures: figuresOf(parts, annualSeries, null) }]
       : []),
   ].filter((period) => Object.keys(period.figures).length > 0);
-
-  const bands = (widget.bands ?? []).map((band, at) => ({
-    label: band.label, colour: band.colour, from: bandBounds[at * 2], to: bandBounds[at * 2 + 1],
-  }));
 
   const drawn = [
     ...periods.flatMap((period) => Object.values<number | undefined>(period.figures)),

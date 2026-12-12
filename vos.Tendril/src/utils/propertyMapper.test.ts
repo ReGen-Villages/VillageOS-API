@@ -271,6 +271,25 @@ describe('unwrapRelationship', () => {
     expect(result.TargetId).toBe('t1');
     expect(result.PredicateId).toBe('p1');
   });
+
+  it('keeps the write kind each property arrives with', () => {
+    const result = unwrapRelationship({
+      ...baseRelationship,
+      Properties: {
+        flowLitresPerSecond: { typeInfo: 'vos.Double', value: 1.5, writeKind: 'ObservationOnly' },
+        weight: { typeInfo: 'vos.Double', value: 0.5 },
+      },
+    });
+    expect(result.PropertyWriteKinds).toEqual({ flowLitresPerSecond: 'ObservationOnly' });
+  });
+
+  it('records nothing for a relationship whose properties declare nothing', () => {
+    const result = unwrapRelationship({
+      ...baseRelationship,
+      Properties: { weight: { typeInfo: 'vos.Double', value: 0.5 } },
+    });
+    expect(result.PropertyWriteKinds).toBeUndefined();
+  });
 });
 
 // Unwrapping keeps only what a value is, and the declaration is the model's only
@@ -327,6 +346,48 @@ describe('the declaration a value arrives with', () => {
       Properties: { anything: { typeInfo: 'vos.Double', value: 1, writeKind: 'Whenever' } },
     });
     expect(thing.PropertyWriteKinds).toBeUndefined();
+  });
+
+  it('keeps the type of an own property, a property declared with no value included', () => {
+    const thing = unwrapThing({
+      Id: 'reservoir', Name: 'Reservoir',
+      Properties: {
+        operator: { typeInfo: 'vos.String', value: null },
+        openedOn: { typeInfo: 'vos.DateTime', value: null, writeKind: 'FactOnly' },
+        capacity: { typeInfo: 'vos.Double', value: 900 },
+        alreadyPlain: 39.5,
+      },
+    });
+    expect(thing.PropertyTypes).toEqual({ operator: 'vos.String', openedOn: 'vos.DateTime', capacity: 'vos.Double' });
+  });
+
+  it('keeps the type of a value stored under an inherited name', () => {
+    const thing = unwrapThing({
+      Id: 't', Name: 'Willow Bend',
+      Properties: {},
+      InheritedOverrides: {
+        Site: { SourceId: 'site', SourceName: 'Site', Properties: { statedAreaHectares: { typeInfo: 'vos.Double', value: 24 } } },
+      },
+    });
+    expect(thing.InheritedOverrides?.Site.PropertyTypes).toEqual({ statedAreaHectares: 'vos.Double' });
+  });
+
+  it('keeps the type of a relationship property', () => {
+    const relationship = unwrapRelationship({
+      Id: 'r', SubjectId: 's', PredicateId: 'feeds', TargetId: 't',
+      Properties: { weight: { typeInfo: 'vos.Double', value: 0.5 } },
+    });
+    expect(relationship.PropertyTypes).toEqual({ weight: 'vos.Double' });
+  });
+
+  it('records no type for a property that arrives with no envelope around it', () => {
+    const thing = unwrapThing({ Id: 't', Name: 'Willow Bend', Properties: { alreadyPlain: 39.5, nothingAtAll: null } });
+    expect(thing.PropertyTypes).toBeUndefined();
+  });
+
+  it('records no type for a property whose envelope names none', () => {
+    const thing = unwrapThing({ Id: 't', Name: 'Willow Bend', Properties: { depth: { value: 12 } } });
+    expect(thing.PropertyTypes).toBeUndefined();
   });
 });
 

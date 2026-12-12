@@ -21,7 +21,8 @@ public class PhloemReadsAWiresPortsTests : IClassFixture<TheEngine>
     private sealed record TextStudio(Guid Pipeline, Guid Uppercase, Guid Reverse, Guid TextOut, Guid TextIn, Guid? Shout, Guid? Loud,
         Guid? Tell = null, Guid? Office = null, Guid? TellsTheOffice = null);
 
-    private async Task<TextStudio> DrawTextStudioAsync(bool uppercaseChooses, bool tellsTheOffice = false, bool portsOnAPrototype = false)
+    private async Task<TextStudio> DrawTextStudioAsync(bool uppercaseChooses, bool tellsTheOffice = false, bool portsOnAPrototype = false,
+        string? transformCallParameters = null)
     {
         var firstDrawing = await _engine.FindAsync("carries") is null;
         var @is = await _engine.DeclareOnceAsync(PlatformPredicates.Is);
@@ -44,7 +45,9 @@ public class PhloemReadsAWiresPortsTests : IClassFixture<TheEngine>
         var comparesWith = await _engine.PlayingAsync(PipelineRoles.ComparesWith, "comparesWith", isArchetype: false);
         var carries = await _engine.DeclareOnceAsync("carries");
 
-        var transform = await _engine.DeclareAsync("Transform service");
+        var transform = await _engine.DeclareAsync("Transform service", properties: transformCallParameters is null
+            ? null
+            : new Dictionary<string, object?> { ["callParameters"] = transformCallParameters });
         var portHolder = transform;
         if (portsOnAPrototype)
         {
@@ -128,9 +131,12 @@ public class PhloemReadsAWiresPortsTests : IClassFixture<TheEngine>
         var systemArchetype = await _engine.PlayingAsync(PipelineRoles.ExternalSystem, "ExternalSystem", isArchetype: true);
         var office = await _engine.DeclareAsync($"Reporting office {Guid.NewGuid():N}");
         await _engine.RelateAsync(office, @is, systemArchetype);
-        var tellsTheOfficeConnection = await _engine.DeclareAsync($"tells the office {Guid.NewGuid():N}");
+        var notifies = await _engine.PlayingAsync(PipelineRoles.NotifiedConnection, "notifies");
+        var predicateTheOfficeIsToldThrough = await _engine.DeclareAsync($"tells the office {Guid.NewGuid():N}");
+        var tellsTheOfficeConnection = await _engine.DeclareAsync($"tells the office connection {Guid.NewGuid():N}");
         await _engine.RelateAsync(tellsTheOfficeConnection, @is, connectionArchetype);
-        await _engine.RelateAsync(office, toldThrough, tellsTheOfficeConnection);
+        await _engine.RelateAsync(predicateTheOfficeIsToldThrough, notifies, tellsTheOfficeConnection);
+        await _engine.RelateAsync(office, toldThrough, predicateTheOfficeIsToldThrough);
         var tell = await _engine.DeclareAsync("The office is told");
         await _engine.RelateAsync(tell, @is, tellArchetype);
         await _engine.RelateAsync(tell, standsFor, office);
@@ -147,7 +153,7 @@ public class PhloemReadsAWiresPortsTests : IClassFixture<TheEngine>
         await _engine.RelateAsync(pipeline, has, tell);
         await WireAsync("text to the office", reverse, textOut, tell, toldIn, success);
         await WireAsync("told to the end", tell, toldOut, end, reached, success);
-        return new TextStudio(pipeline, uppercase, reverse, textOut, textIn, shout, loud, tell, office, tellsTheOfficeConnection);
+        return new TextStudio(pipeline, uppercase, reverse, textOut, textIn, shout, loud, tell, office, predicateTheOfficeIsToldThrough);
     }
 
     private async Task<PipelineDag> ReadAsync(Guid pipeline) => PipelineDagBuilder.Build(await LoadAsync(pipeline), pipeline);
@@ -185,6 +191,17 @@ public class PhloemReadsAWiresPortsTests : IClassFixture<TheEngine>
     }
 
     [FactAgainstTheEngine]
+    public async Task A_box_drawn_with_no_settings_is_called_with_the_callParameters_its_service_holds()
+    {
+        var studio = await DrawTextStudioAsync(uppercaseChooses: false, transformCallParameters:"""{"step":"uppercase"}""");
+
+        var dag = await ReadAsync(studio.Pipeline);
+
+        DagValidator.Validate(dag).Should().BeEmpty();
+        dag.Node(studio.Uppercase)!.Params.Should().ContainKey("step").WhoseValue.GetString().Should().Be("uppercase");
+    }
+
+    [FactAgainstTheEngine]
     public async Task A_wire_from_an_out_port_named_like_an_in_port_of_the_same_service_is_read_through_its_connectors()
     {
         var studio = await DrawTextStudioAsync(uppercaseChooses: false);
@@ -211,7 +228,7 @@ public class PhloemReadsAWiresPortsTests : IClassFixture<TheEngine>
     }
 
     [FactAgainstTheEngine]
-    public async Task A_tell_node_is_read_as_one_with_the_system_it_stands_for_and_the_connection_that_system_is_told_through()
+    public async Task A_tell_node_is_read_as_one_with_the_system_it_stands_for_and_the_predicate_that_names_the_connection_it_is_told_through()
     {
         var studio = await DrawTextStudioAsync(uppercaseChooses: false, tellsTheOffice: true);
 
@@ -220,6 +237,6 @@ public class PhloemReadsAWiresPortsTests : IClassFixture<TheEngine>
         DagValidator.Validate(dag).Should().BeEmpty();
         var tell = dag.Node(studio.Tell!.Value)!;
         tell.Kind.Should().Be(DagNodeKind.Tell);
-        (tell.Tells!.SystemId, tell.Tells.ConnectionId).Should().Be((studio.Office!.Value, studio.TellsTheOffice!.Value));
+        (tell.Tells!.SystemId, tell.Tells.PredicateId).Should().Be((studio.Office!.Value, studio.TellsTheOffice!.Value));
     }
 }

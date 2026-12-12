@@ -1,6 +1,8 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using FluentAssertions;
 using vos.Service.Intake.Services;
+using vos.Service.Shared.Roles;
 using vos.Service.Shared.Subscriptions;
 using Xunit;
 
@@ -14,37 +16,100 @@ public class FindingsReaderTests
     private static readonly Guid ThisSite = BrokerSnapshot.SiteOf(WillowBend.SubmissionId);
     private static readonly Guid OtherSite = BrokerSnapshot.SiteOf(BrokerSnapshot.OtherSubmissionId);
 
-    [Fact]
-    public void It_reads_the_page_the_model_binds_and_the_address_the_submission_names()
+    public static TheoryData<string, string> EachPage() => new()
+    {
+        { LandIntakeRoles.SubmitterProDataPage.Word, BrokerSnapshot.PageSpecification },
+        { LandIntakeRoles.SubmitterLiteDataPage.Word, BrokerSnapshot.LitePageSpecification },
+    };
+
+    private static Role Page(string word) => LandIntakeRoles.SubmitterPages.Single(role => role.Word == word);
+
+    [Theory]
+    [MemberData(nameof(EachPage))]
+    public void It_reads_the_page_asked_for_and_the_address_the_submission_names(string page, string specification)
     {
         using var model = BrokerSnapshot.WithTwoSubmissions().Parsed();
 
-        var declared = FindingsReader.ReadDeclarations(model.RootElement, ThisContact);
+        var declared = FindingsReader.ReadDeclarations(model.RootElement, ThisContact, Page(page));
 
-        declared.Specification.Should().Contain("Site submission");
+        declared.Specification.Should().Be(specification);
         declared.PersonalDetailArchetype.Should().Be(BrokerSnapshot.ContactArchetype);
         declared.ContactAddress.Should().Be(BrokerSnapshot.AddressOn("Willow Bend"));
     }
 
     // A deployment that was never seeded for this, not a request anybody can correct.
-    [Theory]
-    [InlineData("submitterFindingsDashboard")]
-    [InlineData("personalDetail")]
-    public void It_refuses_a_model_binding_either_role_to_nothing(string unbound)
+    [Fact]
+    public void It_reads_the_name_of_the_range_the_awaiting_discovery_role_binds()
     {
-        var role = new[] { FindingsReader.PageRole, FindingsReader.PersonalDetailRole }.Single(one => one.Word == unbound);
-        using var model = BrokerSnapshot.WithTwoSubmissions().Unbound(role).Parsed();
+        var range = Guid.NewGuid();
+        using var model = BrokerSnapshot.WithTwoSubmissions()
+            .Thing(range, "FirstReadOutstanding")
+            .Bound(LandIntakeRoles.AwaitingDiscovery, range)
+            .Parsed();
 
-        var refusal = Assert.Throws<ModelNotSeededError>(
-            () => FindingsReader.ReadDeclarations(model.RootElement, ThisContact));
+        var declared = FindingsReader.ReadDeclarations(model.RootElement, ThisContact, LandIntakeRoles.SubmitterProDataPage);
 
-        refusal.Message.Should().Contain(unbound);
+        declared.AwaitingDiscoveryState.Should().Be("FirstReadOutstanding");
+    }
+
+    [Fact]
+    public void It_reads_no_state_from_a_model_binding_the_awaiting_discovery_role_to_two_ranges()
+    {
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        using var model = BrokerSnapshot.WithTwoSubmissions()
+            .Thing(first, "FirstReadOutstanding")
+            .Thing(second, "SecondReadOutstanding")
+            .Bound(LandIntakeRoles.AwaitingDiscovery, first)
+            .Bound(LandIntakeRoles.AwaitingDiscovery, second)
+            .Parsed();
+
+        var declared = FindingsReader.ReadDeclarations(model.RootElement, ThisContact, LandIntakeRoles.SubmitterProDataPage);
+
+        declared.AwaitingDiscoveryState.Should().BeNull();
+    }
+
+    [Fact]
+    public void A_state_held_by_another_thing_the_site_reaches_is_not_the_sites_own()
+    {
+        var study = BrokerSnapshot.StudyOf(WillowBend.SubmissionId);
+        using var whole = BrokerSnapshot.WithTwoSubmissions()
+            .InState(ThisSite, "EveryReadAnswered")
+            .InState(study, "FirstReadOutstanding")
+            .Parsed();
+        using var model = OnlyReaching(whole.RootElement, ThisSite);
+        var things = FindingsReader.ThingsToAnswerWith(model.RootElement, BrokerSnapshot.ContactArchetype);
+
+        Identifiers(things).Should().Contain(study);
+        FindingsReader.HoldsState(things, ThisSite, "FirstReadOutstanding").Should().BeFalse();
+    }
+
+    [Fact]
+    public void It_refuses_a_model_binding_the_page_asked_for_to_nothing()
+    {
+        using var model = BrokerSnapshot.WithTwoSubmissions().Unbound(LandIntakeRoles.SubmitterProDataPage).Parsed();
+
+        var refusal = Assert.Throws<ModelNotSeededError>(() =>
+            FindingsReader.ReadDeclarations(model.RootElement, ThisContact, LandIntakeRoles.SubmitterProDataPage));
+
+        refusal.Message.Should().Contain(LandIntakeRoles.SubmitterProDataPage.Word);
+    }
+
+    [Fact]
+    public void It_refuses_a_model_binding_the_personal_detail_role_to_nothing()
+    {
+        using var model = BrokerSnapshot.WithTwoSubmissions().Unbound(FindingsReader.PersonalDetailRole).Parsed();
+
+        var refusal = Assert.Throws<ModelNotSeededError>(() =>
+            FindingsReader.ReadDeclarations(model.RootElement, ThisContact, LandIntakeRoles.SubmitterProDataPage));
+
+        refusal.Message.Should().Contain(FindingsReader.PersonalDetailRole.Word);
     }
 
     // Which of them was meant is not this service's to guess, and guessing would draw one submitter a page
     // somebody authored for a different reader.
     [Fact]
-    public void It_refuses_a_model_binding_the_page_role_to_two_pages()
+    public void It_refuses_a_model_binding_the_page_asked_for_to_two_pages()
     {
         var secondPage = Guid.NewGuid();
         using var model = BrokerSnapshot.WithTwoSubmissions()
@@ -52,10 +117,114 @@ public class FindingsReaderTests
             {
                 [FindingsReader.SpecificationProperty] = new { typeInfo = "vos.String", value = "{}" },
             })
-            .Bound(FindingsReader.PageRole, secondPage)
+            .Bound(LandIntakeRoles.SubmitterProDataPage, secondPage)
             .Parsed();
 
-        Assert.Throws<ModelNotSeededError>(() => FindingsReader.ReadDeclarations(model.RootElement, ThisContact));
+        Assert.Throws<ModelNotSeededError>(() =>
+            FindingsReader.ReadDeclarations(model.RootElement, ThisContact, LandIntakeRoles.SubmitterProDataPage));
+    }
+
+    [Fact]
+    public void It_refuses_a_model_binding_the_personal_detail_role_to_two_archetypes()
+    {
+        var people = Guid.NewGuid();
+        using var model = BrokerSnapshot.WithTwoSubmissions()
+            .Thing(people, "People", isArchetype: true)
+            .Bound(FindingsReader.PersonalDetailRole, people)
+            .Parsed();
+
+        Assert.Throws<ModelNotSeededError>(() =>
+            FindingsReader.ReadDeclarations(model.RootElement, ThisContact, LandIntakeRoles.SubmitterProDataPage));
+    }
+
+    // Only the declared pages may be asked for, so a request cannot reach the personal-detail archetype, or any
+    // other Thing a project binds, by naming its role.
+    [Theory]
+    [InlineData("f7976253-aff8-5f8e-b5cf-dd822312c2ee", "submitterProDataPage")]
+    [InlineData("5bf9dc23-f819-5480-9cc4-b57cec64540c", "submitterLiteDataPage")]
+    [InlineData("953d7334-e109-5e42-ac34-6b6addfbe680", "submitterLocationPage")]
+    [InlineData("2e154d0e-6477-5e2b-9d61-faf40f7d39d1", null)]
+    [InlineData("3a2e1317-ea1d-5f38-be9d-6c2faf0a30a7", null)]
+    [InlineData("0f6a3b2c-9d1e-4f8a-b7c6-5e4d3c2b1a09", null)]
+    [InlineData(null, null)]
+    public void Only_a_declared_page_role_is_offered(string? asked, string? offered)
+    {
+        (FindingsReader.OfferedPage(asked is null ? null : Guid.Parse(asked))?.Word).Should().Be(offered);
+    }
+
+    // The address alone needs no page, so a model binding none still answers whose submission it is.
+    [Fact]
+    public void The_contacts_address_is_read_with_no_role_bound()
+    {
+        using var model = BrokerSnapshot.WithTwoSubmissions()
+            .Unbound(LandIntakeRoles.SubmitterProDataPage)
+            .Unbound(LandIntakeRoles.SubmitterLiteDataPage)
+            .Unbound(FindingsReader.PersonalDetailRole)
+            .Parsed();
+
+        FindingsReader.ReadContactAddress(model.RootElement, ThisContact).Should().Be(BrokerSnapshot.AddressOn("Willow Bend"));
+    }
+
+    [Fact]
+    public void A_contact_holding_nothing_has_no_address()
+    {
+        using var model = BrokerSnapshot.WithTwoSubmissions().Without(ThisContact).Thing(ThisContact, "Willow Bend Contact").Parsed();
+
+        FindingsReader.ReadContactAddress(model.RootElement, ThisContact).Should().BeNull();
+    }
+
+    [Fact]
+    public void A_contact_whose_overrides_name_no_address_has_none()
+    {
+        using var model = BrokerSnapshot.WithTwoSubmissions()
+            .Without(ThisContact)
+            .Thing(ThisContact, "Willow Bend Contact", overriding: new Dictionary<string, object>
+            {
+                ["preferredLanguage"] = new { typeInfo = "vos.String", value = "pt" },
+            })
+            .Parsed();
+
+        FindingsReader.ReadContactAddress(model.RootElement, ThisContact).Should().BeNull();
+    }
+
+    [Fact]
+    public void It_refuses_a_page_carrying_no_specification()
+    {
+        var bare = Guid.NewGuid();
+        using var model = BrokerSnapshot.WithTwoSubmissions()
+            .Unbound(LandIntakeRoles.SubmitterProDataPage)
+            .Thing(bare, "A page with nothing to draw")
+            .Bound(LandIntakeRoles.SubmitterProDataPage, bare)
+            .Parsed();
+
+        var refusal = Assert.Throws<ModelNotSeededError>(() =>
+            FindingsReader.ReadDeclarations(model.RootElement, ThisContact, LandIntakeRoles.SubmitterProDataPage));
+
+        refusal.Message.Should().Contain($"carries no '{FindingsReader.SpecificationProperty}'");
+    }
+
+    [Fact]
+    public void A_contact_the_model_does_not_hold_has_no_address()
+    {
+        using var model = BrokerSnapshot.WithTwoSubmissions().Without(ThisContact).Parsed();
+
+        FindingsReader.ReadContactAddress(model.RootElement, ThisContact).Should().BeNull();
+    }
+
+    // The one contact and nothing it relates to: its relationships would say what its site holds, to a read that
+    // answers nobody.
+    [Fact]
+    public void The_address_read_asks_for_the_one_contact_and_nothing_else()
+    {
+        var selector = FindingsReader.ContactSelector(ThisContact);
+
+        selector.Ids.Should().Equal(ThisContact);
+        selector.Names.Should().BeNull();
+        selector.Traverse.Should().BeNull();
+        selector.IncludeRelationships.Should().BeFalse();
+        selector.IncludeIsAncestors.Should().BeFalse();
+        selector.Types.Should().BeNull();
+        selector.All.Should().BeFalse();
     }
 
     // The roles are what the reader asks for, so a model calling its page and its contact archetype anything
@@ -66,17 +235,17 @@ public class FindingsReaderTests
         var page = Guid.NewGuid();
         var people = Guid.NewGuid();
         using var model = BrokerSnapshot.WithTwoSubmissions()
-            .Unbound(FindingsReader.PageRole).Unbound(FindingsReader.PersonalDetailRole)
+            .Unbound(LandIntakeRoles.SubmitterProDataPage).Unbound(FindingsReader.PersonalDetailRole)
             .Thing(page, "What the land says", properties: new Dictionary<string, object>
             {
                 [FindingsReader.SpecificationProperty] = new { typeInfo = "vos.String", value = "{}" },
             })
             .Thing(people, "People", isArchetype: true)
-            .Bound(FindingsReader.PageRole, page)
+            .Bound(LandIntakeRoles.SubmitterProDataPage, page)
             .Bound(FindingsReader.PersonalDetailRole, people)
             .Parsed();
 
-        var declared = FindingsReader.ReadDeclarations(model.RootElement, ThisContact);
+        var declared = FindingsReader.ReadDeclarations(model.RootElement, ThisContact, LandIntakeRoles.SubmitterProDataPage);
 
         declared.Specification.Should().Be("{}");
         declared.PersonalDetailArchetype.Should().Be(people);
@@ -86,11 +255,13 @@ public class FindingsReaderTests
     // relationships: the contact's own relationships would say what its site holds, to a read that answers
     // nobody.
     [Fact]
-    public void The_declaration_read_asks_for_the_roles_and_the_one_contact_and_nothing_else()
+    public void The_declaration_read_asks_for_the_page_asked_for_the_two_roles_it_reads_and_the_one_contact_and_nothing_else()
     {
-        var selector = FindingsReader.DeclarationSelector(ThisContact);
+        var selector = FindingsReader.DeclarationSelector(ThisContact, LandIntakeRoles.SubmitterLiteDataPage);
 
-        selector.Ids.Should().Equal(ThisContact, FindingsReader.PageRole.Id, FindingsReader.PersonalDetailRole.Id);
+        selector.Ids.Should().Equal(
+            ThisContact, LandIntakeRoles.SubmitterLiteDataPage.Id, FindingsReader.PersonalDetailRole.Id,
+            LandIntakeRoles.AwaitingDiscovery.Id);
         selector.Names.Should().Equal(RoleBindings.BindsPredicateName);
         selector.Traverse.Should().Equal(RoleBindings.FollowBindings);
         selector.Relationships.Should().ContainSingle()
@@ -179,6 +350,90 @@ public class FindingsReaderTests
         selector.Ids.Should().Equal(ThisSite);
         selector.Names.Should().NotContain(FindingsReader.NamesPropertyOfPredicate)
             .And.NotContain(RoleBindings.BindsPredicateName);
+    }
+
+    private static readonly Guid ClassNamedByIdentifier = Guid.NewGuid();
+
+    private static readonly string PageBindingNamedThings = $$"""
+        {"title": "Site submission",
+         "sections": [{"title": "Climate", "widgets": [
+           {"type": "heatmap", "title": "Temperature by hour",
+            "value": {"kind": "history", "property": "temperatureCelsius", "steps": [{"fold": "monthOfYear,hourOfDay", "function": "Average"}]},
+            "classes": [
+              {"label": "Under 10", "to": {"kind": "property", "thing": "Under10DegreesCelsius", "property": "belowCelsius"}, "colour": "#9ec5f4"},
+              {"label": "10 and over", "from": {"kind": "property", "thing": "{{ClassNamedByIdentifier}}", "property": "atLeastCelsius"}, "colour": "#3987e5"}]},
+           {"type": "kpi", "title": "Stated area", "value": {"kind": "property", "thing": "$scope", "property": "statedAreaHectares"} }]}]}
+        """;
+
+    [Fact]
+    public void A_thing_a_binding_names_is_read_by_its_name_or_its_identifier()
+    {
+        var selector = FindingsReader.FindingsSelector(ThisSite, PageBindingNamedThings);
+
+        selector.Names.Should().Contain("Under10DegreesCelsius").And.NotContain("$scope");
+        selector.Ids.Should().Equal(ThisSite, ClassNamedByIdentifier);
+    }
+
+    private static readonly Guid CoverageRole = Guid.NewGuid();
+    private static readonly Guid SourceRole = Guid.NewGuid();
+    private static readonly Guid VariableRole = Guid.NewGuid();
+    private static readonly Guid LicenceRole = Guid.NewGuid();
+
+    private static string WithSources(string specification)
+    {
+        var page = JsonNode.Parse(specification)!.AsObject();
+        page["sources"] = new JsonObject
+        {
+            ["coverage"] = CoverageRole.ToString(),
+            ["source"] = SourceRole.ToString(),
+            ["variable"] = VariableRole.ToString(),
+            ["licence"] = LicenceRole.ToString(),
+            ["resolvedAt"] = "resolvedAt",
+            ["name"] = "wording",
+            ["propertyName"] = "propertyName",
+            ["credit"] = "creditLine",
+        };
+        return page.ToJsonString();
+    }
+
+    [Fact]
+    public void A_page_writing_sources_follows_each_step_after_its_walks_by_the_role_that_binds_its_predicate()
+    {
+        var plain = FindingsReader.FindingsSelector(ThisSite, BrokerSnapshot.PageSpecification);
+
+        var selector = FindingsReader.FindingsSelector(ThisSite, WithSources(BrokerSnapshot.PageSpecification));
+
+        selector.Ids.Should().Equal(ThisSite, CoverageRole, SourceRole, VariableRole, LicenceRole);
+        selector.Names.Should().Contain(RoleBindings.BindsPredicateName);
+        selector.Traverse!.Take(plain.Traverse!.Count).Should().BeEquivalentTo(plain.Traverse, options => options.WithStrictOrdering());
+        selector.Traverse!.Skip(plain.Traverse!.Count).Should().BeEquivalentTo(
+            [
+                new TraverseRule { PredicateRole = CoverageRole, Direction = "incoming", Depth = 1 },
+                new TraverseRule { PredicateRole = SourceRole, Direction = "outgoing", Depth = 1 },
+                new TraverseRule { PredicateRole = VariableRole, Direction = "outgoing", Depth = 1 },
+                new TraverseRule { PredicateRole = LicenceRole, Direction = "outgoing", Depth = 1 },
+                RoleBindings.FollowBindings,
+            ],
+            options => options.WithStrictOrdering());
+        selector.Relationships.Should().ContainEquivalentOf(
+            new { Predicate = "", PredicateRole = CoverageRole, Direction = "incoming" }, options => options.ExcludingMissingMembers());
+        selector.Relationships.Should().ContainEquivalentOf(
+            new { Predicate = "", PredicateRole = SourceRole, Direction = "outgoing" }, options => options.ExcludingMissingMembers());
+        selector.Relationships.Should().ContainEquivalentOf(
+            new { Predicate = "", PredicateRole = VariableRole, Direction = "outgoing" }, options => options.ExcludingMissingMembers());
+        selector.Relationships.Should().ContainEquivalentOf(
+            new { Predicate = "", PredicateRole = LicenceRole, Direction = "outgoing" }, options => options.ExcludingMissingMembers());
+        selector.Relationships.Should().ContainEquivalentOf(
+            new { Predicate = RoleBindings.BindsPredicateName, Direction = "outgoing" }, options => options.ExcludingMissingMembers());
+    }
+
+    [Fact]
+    public void A_page_writing_no_sources_follows_no_role()
+    {
+        var selector = FindingsReader.FindingsSelector(ThisSite, BrokerSnapshot.PageSpecification);
+
+        selector.Traverse!.Should().NotContain(rule => rule.PredicateRole != null);
+        selector.Relationships!.Should().NotContain(rule => rule.PredicateRole != null);
     }
 
     // A selector naming the archetypes would answer with every Thing of that kind, which in a staging
@@ -273,7 +528,7 @@ public class FindingsReaderTests
         var reached = new HashSet<Guid>
         {
             site, BrokerSnapshot.StudyOf(WillowBend.SubmissionId), BrokerSnapshot.ParcelOf(WillowBend.SubmissionId),
-            BrokerSnapshot.ContactOf(WillowBend.SubmissionId), BrokerSnapshot.ContactArchetype, BrokerSnapshot.Page,
+            BrokerSnapshot.ContactOf(WillowBend.SubmissionId), BrokerSnapshot.ContactArchetype, BrokerSnapshot.ProPage,
             BrokerSnapshot.SiteArchetype, BrokerSnapshot.StudyArchetype, BrokerSnapshot.ParcelArchetype,
             BrokerSnapshot.IsPredicate, BrokerSnapshot.HasPredicate, BrokerSnapshot.StudiesPredicate,
         };

@@ -4,7 +4,7 @@ import type { Binding, BoxPlotWidget, BoxSeries } from '@tendril-ui/tendril';
 import type { ResolveContext } from '@tendril-ui/tendril';
 import { useElementWidth } from '../../../hooks/useElementWidth';
 import { WidgetCard } from './WidgetCard';
-import { AxisUnit, ChartBands, ChartTooltip, HistoryWindow, MonthColumn, SeriesTable, ValueGridlines } from './chartChrome';
+import { AxisUnit, ChartBands, ChartLegend, ChartTooltip, HistoryWindow, MonthColumn, SeriesTable, ValueGridlines } from './chartChrome';
 import { frameOf } from './chartFrame';
 import { monthSlots } from './chartScale';
 import { windowOf } from './historySeries';
@@ -121,7 +121,7 @@ export function BoxPlot({ widget, context }: { widget: BoxPlotWidget; context: R
           </ChartTooltip>
         )}
       </div>
-      <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+      <ChartLegend>
         <li className="inline-flex items-center gap-1.5">
           <svg width={12} height={12} aria-hidden="true">
             <line x1={6} x2={6} y1={0} y2={12} stroke="var(--chart-ink-muted)" strokeWidth={1.5} />
@@ -138,7 +138,7 @@ export function BoxPlot({ widget, context }: { widget: BoxPlotWidget; context: R
           </svg>
           {label('median')}
         </li>
-      </ul>
+      </ChartLegend>
       <SeriesTable
         caption={widget.title ?? ''}
         columns={PARTS.map(label)}

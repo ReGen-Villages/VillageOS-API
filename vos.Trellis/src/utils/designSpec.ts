@@ -43,6 +43,7 @@ export function emptyWidget(kind: Widget['type'], title: string): Widget {
     case 'funnel': return { type: 'funnel', title, stages: [] };
     case 'bullet': return { type: 'bullet', title, rows: [] };
     case 'table': return { type: 'table', title, columns: [], rows: UNBOUND };
+    case 'listDetail': return { type: 'listDetail', title, rows: UNBOUND, label: { key: '' }, detail: [] };
     case 'gantt': return { type: 'gantt', title, rows: UNBOUND };
     case 'leaderboard': return { type: 'leaderboard', title, entities: UNBOUND, metrics: [] };
     case 'verdict': return { type: 'verdict', title, rows: [] };
@@ -55,35 +56,18 @@ export function emptyWidget(kind: Widget['type'], title: string): Widget {
       type: 'polarShares', title, counts: UNBOUND, cells: UNBOUND, bearingKey: '', classOrderKey: '', classLabelKey: '', classColourKey: '',
     };
     case 'densityGrid': return { type: 'densityGrid', title, cells: UNBOUND, across: { label: '' }, up: { label: '' } };
+    case 'gridMap': return { type: 'gridMap', title, grid: UNBOUND };
+    case 'profileLine': return { type: 'profileLine', title, profile: UNBOUND };
+    case 'raisedSurface': return { type: 'raisedSurface', title, surface: UNBOUND };
     case 'lineSeries': return { type: 'lineSeries', title, series: [] };
+    case 'columns': return { type: 'columns', title, value: UNBOUND };
+    case 'monthStrip': return { type: 'monthStrip', title, value: UNBOUND };
     case 'heatmap': return { type: 'heatmap', title, value: UNBOUND };
     case 'stackedShares': return { type: 'stackedShares', title, classes: [] };
     case 'divergingBar': return { type: 'divergingBar', title, up: UNBOUND, down: UNBOUND };
     case 'smallMultiples': return { type: 'smallMultiples', title, bars: UNBOUND, line: UNBOUND };
     case 'action': return { type: 'action', title, rows: UNBOUND, writes: { via: '', choices: [] } };
     case 'form': return { type: 'form', title, fields: [], submit: '', writes: { via: '', act: '' } };
-  }
-}
-
-export function unboundSlots(widget: Widget): string[] {
-  switch (widget.type) {
-    case 'kpi':
-    case 'heatmap':
-      return widget.value ? [] : ['value'];
-    case 'table':
-    case 'gantt':
-    case 'action':
-    case 'depthProfile':
-      return widget.rows ? [] : ['rows'];
-    case 'leaderboard': return widget.entities ? [] : ['entities'];
-    case 'densityGrid': return widget.cells ? [] : ['cells'];
-    case 'polarShares': return [widget.counts ? null : 'counts', widget.cells ? null : 'cells'].filter((slot): slot is string => slot !== null);
-    case 'rangeBar':
-    case 'boxPlot':
-      return widget.months ? [] : ['months'];
-    case 'divergingBar': return [widget.up ? null : 'up', widget.down ? null : 'down'].filter((slot): slot is string => slot !== null);
-    case 'smallMultiples': return [widget.bars ? null : 'bars', widget.line ? null : 'line'].filter((slot): slot is string => slot !== null);
-    default: return [];
   }
 }
 

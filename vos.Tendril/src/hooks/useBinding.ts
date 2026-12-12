@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { resolveBinding, type BindingResult, type ModelIndex, type ResolveContext } from '../api/dashboardApi';
+import { resolveBindingOrRefusal, type BindingResult, type ModelIndex, type ResolveContext } from '../api/dashboardApi';
 import { askedOfTheBroker, statesRead } from '../api/bindingRefresh';
 import type { Binding } from '../types/dashboard';
 
@@ -46,13 +46,21 @@ export interface BindingState {
   loading: boolean;
   value: BindingResult;
   error: boolean;
+  failure?: string;
 }
 
 interface Resolved {
   key: string;
   value: BindingResult;
   error: boolean;
+  failure?: string;
 }
+
+const failed = (refusal: unknown) => ({
+  value: null,
+  error: true,
+  ...(refusal instanceof Error && refusal.message ? { failure: refusal.message } : {}),
+});
 
 /** Resolve a single binding, re-running when the binding or context changes.
  *  State is only written from the async callback; `loading` is derived from
@@ -66,9 +74,9 @@ export function useBinding(binding: Binding | undefined, context: ResolveContext
   useEffect(() => {
     if (!binding) return;
     let alive = true;
-    resolveBinding(binding, latestContext.current).then(
+    resolveBindingOrRefusal(binding, latestContext.current).then(
       (value) => alive && setResolved({ key, value, error: false }),
-      () => alive && setResolved({ key, value: null, error: true }),
+      (refusal) => alive && setResolved({ key, ...failed(refusal) }),
     );
     return () => {
       alive = false;
@@ -78,7 +86,12 @@ export function useBinding(binding: Binding | undefined, context: ResolveContext
 
   if (!binding) return { loading: false, value: null, error: false };
   const matched = resolved.key === key;
-  return { loading: !matched, value: matched ? resolved.value : null, error: matched && resolved.error };
+  return {
+    loading: !matched,
+    value: matched ? resolved.value : null,
+    error: matched && resolved.error,
+    ...(matched && resolved.failure ? { failure: resolved.failure } : {}),
+  };
 }
 
 export function useBindings(bindings: (Binding | undefined)[], context: ResolveContext): BindingState[] {
@@ -95,9 +108,9 @@ export function useBindings(bindings: (Binding | undefined)[], context: ResolveC
     Promise.all(
       bindings.map((b) =>
         b
-          ? resolveBinding(b, latestContext.current).then(
+          ? resolveBindingOrRefusal(b, latestContext.current).then(
               (value): BindingState => ({ loading: false, value, error: false }),
-              (): BindingState => ({ loading: false, value: null, error: true }),
+              (refusal): BindingState => ({ loading: false, ...failed(refusal) }),
             )
           : Promise.resolve<BindingState>({ loading: false, value: null, error: false }),
       ),

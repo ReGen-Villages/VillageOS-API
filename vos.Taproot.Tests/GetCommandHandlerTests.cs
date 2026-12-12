@@ -15,11 +15,8 @@ public class GetCommandHandlerTests
         _writer = new StringWriter();
     }
 
-    private async Task ExecuteHandler(string arg)
-    {
-        var handler = new GetCommandHandler(arg, _writer, _myceliumMock.Object);
-        await handler.ExecuteAsync();
-    }
+    private Task<bool> ExecuteHandler(string arg) =>
+        CommandHandler.RunAsync(new GetCommandHandler(arg, _writer, _myceliumMock.Object).ExecuteAsync, _writer);
 
     [Fact]
     public async Task Get_NoArgs_ShowsUsage()
@@ -50,8 +47,7 @@ public class GetCommandHandlerTests
     [Fact]
     public async Task GetThing_InvalidNameOrGuid_ShowsError()
     {
-        var things = JsonSerializer.Deserialize<JsonElement>("[]");
-        _myceliumMock.Setup(b => b.GetAllThingsAsync()).ReturnsAsync(things);
+        _myceliumMock.Setup(b => b.GetThingByNameAsync("invalid-name")).ReturnsAsync(new ThingByName(null, []));
 
         await ExecuteHandler("thing invalid-name");
 
@@ -62,10 +58,8 @@ public class GetCommandHandlerTests
     public async Task GetThing_WithName_ReturnsJson()
     {
         var thingId = Guid.NewGuid();
-        var things = JsonSerializer.Deserialize<JsonElement>($"[{{\"Id\":\"{thingId}\",\"Name\":\"MyThing\"}}]");
-        _myceliumMock.Setup(b => b.GetAllThingsAsync()).ReturnsAsync(things);
-
         var thingJson = JsonSerializer.Deserialize<JsonElement>($"{{\"Id\":\"{thingId}\",\"Name\":\"MyThing\"}}");
+        _myceliumMock.Setup(b => b.GetThingByNameAsync("MyThing")).ReturnsAsync(new ThingByName(thingJson, []));
         _myceliumMock.Setup(b => b.GetThingAsync(thingId)).ReturnsAsync(thingJson);
 
         await ExecuteHandler("thing MyThing");
@@ -88,14 +82,15 @@ public class GetCommandHandlerTests
     }
 
     [Fact]
-    public async Task GetThing_WhenNotFound_ShowsNotFoundMessage()
+    public async Task Bug9067_GetThing_WhenNotFound_IsReportedFailedSayingSo()
     {
         var thingId = Guid.NewGuid();
         _myceliumMock.Setup(b => b.GetThingAsync(thingId)).ReturnsAsync((JsonElement?)null);
 
-        await ExecuteHandler($"thing {thingId}");
+        var succeeded = await ExecuteHandler($"thing {thingId}");
 
-        Assert.Contains($"Thing {thingId} not found", _writer.ToString());
+        Assert.False(succeeded);
+        Assert.Contains($"Error: Thing {thingId} not found", _writer.ToString());
     }
 
     [Fact]
@@ -114,14 +109,15 @@ public class GetCommandHandlerTests
     }
 
     [Fact]
-    public async Task GetRelationship_WhenNotFound_SaysSo()
+    public async Task Bug9067_GetRelationship_WhenNotFound_IsReportedFailedSayingSo()
     {
         var relationshipId = Guid.NewGuid();
         _myceliumMock.Setup(b => b.GetRelationshipAsync(relationshipId)).ReturnsAsync((JsonElement?)null);
 
-        await ExecuteHandler($"relationship {relationshipId}");
+        var succeeded = await ExecuteHandler($"relationship {relationshipId}");
 
-        Assert.Contains($"Relationship {relationshipId} not found", _writer.ToString());
+        Assert.False(succeeded);
+        Assert.Contains($"Error: Relationship {relationshipId} not found", _writer.ToString());
     }
 
     [Fact]

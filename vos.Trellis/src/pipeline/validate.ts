@@ -1,4 +1,5 @@
 import { wireEnds, type EndKind, type NodeKind, type PortInformation } from './model';
+import { retryIsOutOfRange, type RetrySettings } from './retry';
 import i18n from '../i18n';
 
 // Says why a pipeline will not run before Run is pressed, rather than a service call failing with no word; it
@@ -11,9 +12,10 @@ export interface ValidationNode {
   parameterBindings?: Record<string, string>;
   kind?: NodeKind;
   /** What a node stands for, and which end it may be. */
-  standsFor?: { name: string; kind: EndKind; mayStart: boolean; mayEnd: boolean };
+  standsFor?: { name: string; kind: EndKind; mayStart: boolean; mayEnd: boolean; published?: boolean };
   waitsFor?: string;
   waitsAtMostMinutes?: number;
+  retry?: RetrySettings;
   /** Absent until a relate box stands for something. */
   relates?: { refusal?: string };
 }
@@ -29,7 +31,7 @@ type ValidationIssue =
   | { kind: 'unbound-required-input'; nodeId: string; port: string; message: string }
   | {
       kind: 'wait-without-state' | 'wait-without-thing' | 'wait-limit-not-whole-minutes'
-        | 'relate-without-predicate' | 'relate-refused' | 'relate-without-thing';
+        | 'relate-without-predicate' | 'relate-refused' | 'relate-without-thing' | 'retry-out-of-range';
       nodeId: string;
       message: string;
     }
@@ -45,7 +47,11 @@ type ValidationIssue =
 
 type EndIssue =
   | { kind: 'start-cannot-start'; nodeId: string; named: string; message: string }
-  | { kind: 'end-cannot-end'; nodeId: string; named: string; message: string };
+  | { kind: 'end-cannot-end'; nodeId: string; named: string; message: string }
+  | { kind: 'follows-on-to-a-draft'; nodeId: string; named: string; message: string };
+
+/** A rehearsal starts no other pipeline, so a follow-on to a draft holds back only a real run. */
+export const holdsARehearsal = (issue: { kind?: string }) => issue.kind !== 'follows-on-to-a-draft';
 
 const key = (nodeId: string, port: string) => `${nodeId} ${port}`;
 
@@ -56,7 +62,8 @@ const whyNoEnd = (kind: EndKind) =>
 
 /** Whether each end of the drawing stands for something a run may come from or leave behind. A boundary
  *  node standing for nothing is fine: at the start it is a run started by hand, at the end the answer.
- *  Judged on the drawing, before anything runs, because the orchestrator reads none of this. */
+ *  Judged on the drawing, before anything runs, because the orchestrator reads none of this. A follow-on node
+ *  standing for a pipeline not yet published is a finding too, because Phloem refuses that pipeline's run. */
 export function validateEnds(nodes: ValidationNode[], _edges: ValidationEdge[]): EndIssue[] {
   const issues: EndIssue[] = [];
   for (const node of nodes) {
@@ -70,6 +77,11 @@ export function validateEnds(nodes: ValidationNode[], _edges: ValidationEdge[]):
       issues.push({
         kind: 'end-cannot-end', nodeId: node.id, named: node.standsFor.name,
         message: i18n.t(whyNoEnd(node.standsFor.kind), { node: node.label, named: node.standsFor.name }),
+      });
+    if (node.kind === 'followOn' && node.standsFor.published === false)
+      issues.push({
+        kind: 'follows-on-to-a-draft', nodeId: node.id, named: node.standsFor.name,
+        message: i18n.t('pipeline.followsOnToADraft', { node: node.label, named: node.standsFor.name }),
       });
   }
   return issues;
@@ -141,6 +153,10 @@ export function validatePipeline(nodes: ValidationNode[], edges: ValidationEdge[
         message: i18n.t('pipeline.waitLimitNotWholeMinutes', { node: n.label, minutes: limit }),
       });
   }
+
+  for (const n of nodes)
+    if (retryIsOutOfRange(n.retry))
+      issues.push({ kind: 'retry-out-of-range', nodeId: n.id, message: i18n.t('pipeline.retryOutOfRange', { node: n.label }) });
 
   return issues;
 }

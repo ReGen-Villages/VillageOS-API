@@ -47,7 +47,8 @@ public class DeclaredVocabularyReaderTests
             .Relate("housing", "is", "LandUse")
             .Relate("walked", "is", "Provenance")
             .Relate("flooding", "is", "Peril")
-            .Relate("bad", "is", "Severity");
+            .Relate("bad", "is", "Severity")
+            .WithArchetype("Parcel").Bound(LandIntakeRoles.Parcel, "Parcel").WithAreaMethods();
 
         var vocabulary = DeclaredVocabularyReader.Read(model.Build());
 
@@ -190,12 +191,16 @@ public class DeclaredVocabularyReaderTests
         selector.Ids.Should().BeEquivalentTo(RoleBindings.Identifiers(
             LandIntakeRoles.AllocationCategory, LandIntakeRoles.BoundarySource, LandIntakeRoles.HazardType,
             LandIntakeRoles.HazardLevel, LandIntakeRoles.WaterDemandComponent, LandIntakeRoles.SoilDepth,
+            LandIntakeRoles.LandCoverClass, LandIntakeRoles.SlopeClass, LandIntakeRoles.AspectDirection,
             LandIntakeRoles.CategorizedAs, LandIntakeRoles.ObtainedBy, LandIntakeRoles.Assesses,
             LandIntakeRoles.ReportedLevel, LandIntakeRoles.SiteStudy, LandIntakeRoles.RootPlace,
-            LandIntakeRoles.PlaceNesting));
+            LandIntakeRoles.PlaceNesting,
+            LandIntakeRoles.Parcel, LandIntakeRoles.MeasuresAreaWith, LandIntakeRoles.AreaMeasuredWith,
+            LandIntakeRoles.MeanSphereAreaMethod, LandIntakeRoles.Wgs84EllipsoidAreaMethod));
         selector.BoundTypes.Should().BeEquivalentTo(RoleBindings.Identifiers(
             LandIntakeRoles.AllocationCategory, LandIntakeRoles.BoundarySource, LandIntakeRoles.HazardType,
-            LandIntakeRoles.HazardLevel, LandIntakeRoles.WaterDemandComponent, LandIntakeRoles.SoilDepth));
+            LandIntakeRoles.HazardLevel, LandIntakeRoles.WaterDemandComponent, LandIntakeRoles.SoilDepth,
+            LandIntakeRoles.LandCoverClass, LandIntakeRoles.SlopeClass, LandIntakeRoles.AspectDirection));
         selector.Traverse.Should().Equal(RoleBindings.FollowBindings);
         selector.Names.Should().BeEquivalentTo(
             PlatformPredicates.Is, RoleBindings.BindsPredicateName);
@@ -211,7 +216,7 @@ public class DeclaredVocabularyReaderTests
     {
         var demands = DeclaredVocabularyReader.Read(DeclaredModel.Seeded().Build()).WaterDemands;
 
-        demands.Select(demand => demand.Name).Should().Equal("domestic-demand", "irrigation-demand");
+        demands.Select(demand => demand.Name).Should().Equal("DomesticDemand", "IrrigationDemand");
         demands.Select(demand => demand.ServingOrder).Should().Equal(1, 2);
     }
 
@@ -231,13 +236,13 @@ public class DeclaredVocabularyReaderTests
     {
         var model = DeclaredModel.Seeded()
             .WithArchetype("SoilDepth").Bound(LandIntakeRoles.SoilDepth, "SoilDepth")
-            .With("0-5cm").Relate("0-5cm", "is", "SoilDepth")
-            .With("5-15cm").Relate("5-15cm", "is", "SoilDepth");
+            .With("From0To5Centimetres").Relate("From0To5Centimetres", "is", "SoilDepth")
+            .With("From5To15Centimetres").Relate("From5To15Centimetres", "is", "SoilDepth");
 
         var soilDepths = DeclaredVocabularyReader.Read(model.Build()).SoilDepths;
 
         soilDepths.Should().NotBeNull();
-        soilDepths!.Terms.Select(term => term.Name).Should().BeEquivalentTo("0-5cm", "5-15cm");
+        soilDepths!.Terms.Select(term => term.Name).Should().BeEquivalentTo("From0To5Centimetres", "From5To15Centimetres");
         soilDepths.Predicate.Id.Should().Be(model.Id("assesses"));
     }
 
@@ -245,6 +250,48 @@ public class DeclaredVocabularyReaderTests
     public void A_model_declaring_no_soil_depths_reads_none_rather_than_refusing()
     {
         DeclaredVocabularyReader.Read(DeclaredModel.Seeded().Build()).SoilDepths.Should().BeNull();
+    }
+
+    [Fact]
+    public void A_model_declaring_land_cover_classes_reads_them_and_one_declaring_none_reads_none()
+    {
+        var model = DeclaredModel.Seeded()
+            .WithArchetype("LandCoverClass").Bound(LandIntakeRoles.LandCoverClass, "LandCoverClass")
+            .With("Cropland").Relate("Cropland", "is", "LandCoverClass");
+
+        var classes = DeclaredVocabularyReader.Read(model.Build()).LandCoverClasses;
+
+        classes!.Terms.Select(term => term.Name).Should().Equal("Cropland");
+        classes.Predicate.Id.Should().Be(model.Id("assesses"));
+        DeclaredVocabularyReader.Read(DeclaredModel.Seeded().Build()).LandCoverClasses.Should().BeNull();
+    }
+
+    [Fact]
+    public void A_model_declaring_slope_classes_reads_them_and_one_declaring_none_reads_none()
+    {
+        var model = DeclaredModel.Seeded()
+            .WithArchetype("SlopeClass").Bound(LandIntakeRoles.SlopeClass, "SlopeClass")
+            .With("Under2Percent").Relate("Under2Percent", "is", "SlopeClass");
+
+        var classes = DeclaredVocabularyReader.Read(model.Build()).SlopeClasses;
+
+        classes!.Terms.Select(term => term.Name).Should().Equal("Under2Percent");
+        classes.Predicate.Id.Should().Be(model.Id("assesses"));
+        DeclaredVocabularyReader.Read(DeclaredModel.Seeded().Build()).SlopeClasses.Should().BeNull();
+    }
+
+    [Fact]
+    public void A_model_declaring_aspects_reads_them_and_one_declaring_none_reads_none()
+    {
+        var model = DeclaredModel.Seeded()
+            .WithArchetype("AspectDirection").Bound(LandIntakeRoles.AspectDirection, "AspectDirection")
+            .With("NorthFacing").Relate("NorthFacing", "is", "AspectDirection");
+
+        var aspects = DeclaredVocabularyReader.Read(model.Build()).AspectDirections;
+
+        aspects!.Terms.Select(term => term.Name).Should().Equal("NorthFacing");
+        aspects.Predicate.Id.Should().Be(model.Id("assesses"));
+        DeclaredVocabularyReader.Read(DeclaredModel.Seeded().Build()).AspectDirections.Should().BeNull();
     }
 
     // A model doing no water analysis declares no demand vocabulary, and a study then holds no demand and

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, screen, fireEvent, waitFor, within } from '@testing-library/react';
 
 vi.mock('../hooks/useSse', () => ({
   SUBSCRIPTION_OPENED: 'SubscriptionOpened',
@@ -24,7 +24,7 @@ import { modelApi } from '../api/modelApi';
 import { ApiError } from '../api/client';
 import { connectionSettingsFixture } from '../pipeline/connectionSettings.test.fixture';
 import { installResizeObserverDouble } from '../testResizeObserver';
-import { PipelinePage } from './PipelinePage';
+import { renderPipelinePage } from './pipelinePage.test.fixture';
 
 const OPEN_THE_SETTINGS = 'Show the call settings of Catchment · OutOfDate';
 
@@ -36,7 +36,7 @@ function openTheSettings(adjust: (fixture: Fixture) => void = () => {}) {
   vi.mocked(thingApi.getEffectiveProperties).mockResolvedValue(fixture.resolved);
   vi.mocked(callSettingsApi.get).mockResolvedValue(fixture.callSettings);
   useModelStore.setState({ things: fixture.things, relationships: fixture.relationships, loaded: true });
-  render(<PipelinePage />);
+  renderPipelinePage();
   fireEvent.click(screen.getByRole('button', { name: OPEN_THE_SETTINGS }));
   return { ...fixture, panel: screen.getByRole('region', { name: 'Call settings of Estimate-Rainfall' }) };
 }
@@ -274,7 +274,7 @@ describe('the call settings of the connection behind a state', () => {
     vi.mocked(thingApi.getEffectiveProperties).mockRejectedValue(new Error('refused'));
     vi.mocked(callSettingsApi.get).mockResolvedValue(fixture.callSettings);
     useModelStore.setState({ things: fixture.things, relationships: fixture.relationships, loaded: true });
-    render(<PipelinePage />);
+    renderPipelinePage();
     fireEvent.click(screen.getByRole('button', { name: OPEN_THE_SETTINGS }));
     const panel = screen.getByRole('region', { name: 'Call settings of Estimate-Rainfall' });
 
@@ -290,7 +290,7 @@ describe('the call settings of the connection behind a state', () => {
     vi.mocked(thingApi.getEffectiveProperties).mockResolvedValue(fixture.resolved);
     vi.mocked(callSettingsApi.get).mockRejectedValue(refusal);
     useModelStore.setState({ things: fixture.things, relationships: fixture.relationships, loaded: true });
-    render(<PipelinePage />);
+    renderPipelinePage();
     fireEvent.click(screen.getByRole('button', { name: OPEN_THE_SETTINGS }));
     return screen.getByRole('region', { name: 'Call settings of Estimate-Rainfall' });
   }
@@ -313,7 +313,7 @@ describe('the call settings of the connection behind a state', () => {
     vi.mocked(thingApi.getEffectiveProperties).mockResolvedValue(fixture.resolved);
     vi.mocked(callSettingsApi.get).mockRejectedValue('the network is down');
     useModelStore.setState({ things: fixture.things, relationships: fixture.relationships, loaded: true });
-    render(<PipelinePage />);
+    renderPipelinePage();
     fireEvent.click(screen.getByRole('button', { name: OPEN_THE_SETTINGS }));
 
     await waitFor(() => expect(screen.getByRole('region', { name: 'Call settings of Estimate-Rainfall' }))
@@ -331,7 +331,7 @@ describe('the call settings of the connection behind a state', () => {
     vi.mocked(thingApi.getEffectiveProperties).mockResolvedValue(fixture.resolved);
     vi.mocked(callSettingsApi.get).mockReturnValue(new Promise(() => {}));
     useModelStore.setState({ things: fixture.things, relationships: fixture.relationships, loaded: true });
-    render(<PipelinePage />);
+    renderPipelinePage();
     fireEvent.click(screen.getByRole('button', { name: OPEN_THE_SETTINGS }));
 
     expect(screen.getByRole('region', { name: 'Call settings of Estimate-Rainfall' })).toHaveTextContent('Reading the call settings');

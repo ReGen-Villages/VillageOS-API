@@ -168,7 +168,7 @@ namespace vos.Taproot
             if (_commandHandlers.TryGetValue(cmd, out var handler))
                 await handler(cmd, arg ?? string.Empty);
             else
-                _writer.WriteLine("Unknown command; type help for list of commands.");
+                throw new CommandRefusedException("Unknown command; type help for list of commands.");
         }
 
         private async Task ShutdownMyceliumAsync()
@@ -186,7 +186,7 @@ namespace vos.Taproot
             }
             catch (HttpRequestException refused)
             {
-                _writer.WriteLine($"Failed to initiate Mycelium shutdown: {OperatorMessage.For(refused)}");
+                throw new CommandRefusedException($"Failed to initiate Mycelium shutdown: {OperatorMessage.For(refused)}");
             }
         }
 
@@ -194,10 +194,7 @@ namespace vos.Taproot
         {
             var parts = arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length == 0 || parts[0].ToLowerInvariant() != "model")
-            {
-                _writer.WriteLine("Usage: clear model");
-                return;
-            }
+                throw new CommandRefusedException("Usage: clear model");
 
             await _mycelium.ClearModelAsync();
             _writer.WriteLine("Model cleared. All things and relationships have been removed.");
@@ -254,7 +251,7 @@ namespace vos.Taproot
             {
                 await _mycelium.GetTokenAsync();
                 _writer.WriteLine("Successfully authenticated with Mycelium.");
-                await ReportAsync("sign-in");
+                await ReportAsync(OperatorActivityRoles.SignInActivity);
             }
             catch (Exception ex)
             {
@@ -288,7 +285,7 @@ namespace vos.Taproot
 
                 if (cmd == "exit")
                 {
-                    await ReportAsync("sign-out");
+                    await ReportAsync(OperatorActivityRoles.SignOutActivity);
                     break;
                 }
 
@@ -298,38 +295,37 @@ namespace vos.Taproot
                     continue;
                 }
 
-                var succeeded = false;
-                try
-                {
-                    await HandleCommandAsync(cmd, arg);
-                    succeeded = true;
-                }
-                catch (HttpRequestException ex)
-                {
-                    _writer.WriteLine($"Error communicating with Mycelium: {OperatorMessage.For(ex)}");
-                }
-                catch (Exception ex)
-                {
-                    _writer.WriteLine("Error: " + OperatorMessage.For(ex));
-                }
+                var succeeded = await RunAsync(() => HandleCommandAsync(cmd, arg), _writer);
+                await ReportAsync(OperatorActivityRoles.ActionActivity, ReportedCommandLine.For(input), succeeded);
+            }
+        }
 
-                // Most commands catch and print their own failures, so only an error that reached this loop
-                // is known to be one; anything else is reported without claiming it worked.
-                await ReportAsync("action", ReportedCommandLine.For(input), succeeded ? null : false);
+        public static async Task<bool> RunAsync(Func<Task> command, TextWriter writer)
+        {
+            try
+            {
+                await command();
+                return true;
+            }
+            catch (Exception exception)
+            {
+                writer.WriteLine("Error: " + OperatorMessage.For(exception));
+                return false;
             }
         }
 
         // A report that cannot be made is written to the log file and nowhere else: the person asked for the
         // command, not for the report, and its output is what they are reading.
-        private async Task ReportAsync(string kind, string? description = null, bool? succeeded = null)
+        private async Task ReportAsync(Guid kindRole, string? description = null, bool? succeeded = null)
         {
             try
             {
-                await _mycelium.ReportActivityAsync(kind, description, succeeded);
+                await _mycelium.ReportActivityAsync(kindRole, description, succeeded);
             }
             catch (Exception ex)
             {
-                Serilog.Log.Warning("Could not report a {Kind} to Mycelium: {Reason}", kind, OperatorMessage.For(ex));
+                Serilog.Log.Warning(
+                    "Could not report the activity of role {KindRole} to Mycelium: {Reason}", kindRole, OperatorMessage.For(ex));
             }
         }
     }

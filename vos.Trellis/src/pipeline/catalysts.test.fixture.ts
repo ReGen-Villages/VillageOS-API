@@ -17,7 +17,8 @@ interface CatalystFixture {
     | 'watcher' | 'watchesRunningLow' | 'runningLowBinding' | 'conductor' | 'surplus' | 'drought' | 'storeSurplus'
     | 'dry' | 'watchesDry' | 'resumes' | 'everyHour' | 'readingsWire' | 'takenOn' | 'success' | 'fail'
     | 'offers' | 'comparesWith' | 'daily' | 'rhythm' | 'weekly' | 'tellKind' | 'followOnKind' | 'stopKind' | 'officeLine'
-    | 'stops' | 'stopsCalled' | 'balances' | 'balancesCalled' | 'ripens' | 'ripensCalled' | 'tally',
+    | 'officeLineConnection' | 'notifies'
+    | 'stops' | 'stopsCalled' | 'balances' | 'balancesCalled' | 'overflows' | 'overflowsCalled' | 'tally',
     string
   >;
 }
@@ -29,7 +30,7 @@ interface FixtureOptions {
   bindsTellFollowOnAndStop?: boolean;
   bindsRequestedBy?: boolean;
   drawsTheCadence?: boolean;
-  /** Also gives `ripens called` the one state that proves it, so the page can relate along `ripens`. */
+  /** Also gives `overflows called` the one state that proves it, so the page can relate along `overflows`. */
   bindsRelate?: boolean;
 }
 
@@ -138,10 +139,13 @@ export function catalystFixture({
   const dailyDigest = thing('daily digest');
   relate(dailyDigest, is, kindArchetype);
   relate(reportingOffice, tells, dailyDigest);
-  // Reached by a trigger, as every connection a template declares is, though a system is only told through it.
+  const notifies = thing('alerts', playing(ROLE.NotifiedConnection));
   const officeLine = thing('office line');
-  relate(officeLine, is, connectionArchetype);
-  relate(officeLine, triggeredBy, graph);
+  // Reached by a trigger, as every connection a template declares is, though only a sent message is delivered to it.
+  const officeLineConnection = thing('office line called');
+  relate(officeLineConnection, is, connectionArchetype);
+  relate(officeLineConnection, triggeredBy, graph);
+  relate(officeLine, notifies, officeLineConnection);
   relate(reportingOffice, thing('reachedThrough', playing(ROLE.ToldThrough)), officeLine);
 
   const nodeKind = (name: string, roleId: string) => {
@@ -175,16 +179,15 @@ export function catalystFixture({
   const resumes = connection('resumes', graph, conductor, playing(ROLE.RunResumption));
   const stops = connection('stops', graph, conductor, playing(ROLE.RunStopping));
 
-  const notifies = thing('alerts', playing(ROLE.NotifiedConnection));
   const stopsCalled = connection('stops called', graph, conductor);
   relate(stops, notifies, stopsCalled);
   const balancer = service('Balancer');
   const balances = connection('balances', graph, handler);
   const balancesCalled = connection('balances called', graph, balancer);
   relate(balances, notifies, balancesCalled);
-  const ripens = thing('ripens');
-  const ripensCalled = connection('ripens called', graph, balancer);
-  relate(ripens, notifies, ripensCalled);
+  const overflows = thing('overflows');
+  const overflowsCalled = connection('overflows called', graph, balancer);
+  relate(overflows, notifies, overflowsCalled);
   if (bindsRelate) {
     const relateKind = nodeKind('Tie', ROLE.PipelineRelate);
     for (const [portName, direction] of [['thing', 'in'], ['thing', 'out'], ['written', 'out']]) {
@@ -192,7 +195,7 @@ export function catalystFixture({
       relate(port, is, portArchetype);
       relate(relateKind, has, port);
     }
-    relate(ripensCalled, thing('provenBy', playing(ROLE.CompletionRange)), thing('ripe'));
+    relate(overflowsCalled, thing('provenBy', playing(ROLE.CompletionRange)), thing('overflowing'));
   }
   relate(thing('Chore', {}, true), notifies, feeds);
 
@@ -263,8 +266,8 @@ export function catalystFixture({
       readingsStart, readingsEnd, refillStart, digestEnd, standsFor, is, has, binds: BINDS_ID,
       watcher, watchesRunningLow, runningLowBinding: bindings.get(watchesRunningLow)!, conductor, surplus, drought, storeSurplus,
       dry, watchesDry, resumes, everyHour, readingsWire, takenOn, success, fail,
-      offers, comparesWith, daily, rhythm, weekly, tellKind, followOnKind, stopKind, officeLine,
-      stops, stopsCalled, balances, balancesCalled, ripens, ripensCalled, tally,
+      offers, comparesWith, daily, rhythm, weekly, tellKind, followOnKind, stopKind, officeLine, officeLineConnection, notifies,
+      stops, stopsCalled, balances, balancesCalled, overflows, overflowsCalled, tally,
     },
   };
 }

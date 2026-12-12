@@ -11,6 +11,9 @@ import type {
   DepthProfileWidget,
   PolarSharesWidget,
   DensityGridWidget,
+  GridMapWidget,
+  ProfileLineWidget,
+  RaisedSurfaceWidget,
   DashboardSection,
   DashboardSpecification,
   DetailSpecification,
@@ -22,6 +25,9 @@ import type {
   KpiWidget,
   LeaderboardWidget,
   LineSeriesWidget,
+  ListDetailWidget,
+  ColumnsWidget,
+  MonthStripWidget,
   RangeBarWidget,
   RelationSpecification,
   SmallMultiplesWidget,
@@ -57,7 +63,7 @@ export function makeSpecificationTranslator(specification: DashboardSpecificatio
 }
 
 function localizeColumns(columns: TableColumn[] | undefined, tr: SpecificationTranslator): TableColumn[] | undefined {
-  return columns?.map((column) => ({ ...column, label: tr(column.label) }));
+  return columns?.map((column) => ({ ...column, label: tr(column.label), unit: tr(column.unit) }));
 }
 
 /** A verdict's and an origin's wording are the only display strings a binding keeps, so they alone are
@@ -125,6 +131,17 @@ function localizeWidget(widget: Widget, tr: SpecificationTranslator): Widget {
         title: tr(widget.title),
         hint: tr(widget.hint),
         columns: localizeColumns(widget.columns, tr) ?? widget.columns,
+      };
+      return w;
+    }
+    case 'listDetail': {
+      const w: ListDetailWidget = {
+        ...widget,
+        title: tr(widget.title),
+        hint: tr(widget.hint),
+        detail: widget.detail.map((field) =>
+          'figures' in field ? { ...field, label: tr(field.label), wording: tr(field.wording) } : { ...field, label: tr(field.label) },
+        ),
       };
       return w;
     }
@@ -206,6 +223,24 @@ function localizeWidget(widget: Widget, tr: SpecificationTranslator): Widget {
       };
       return w;
     }
+    case 'raisedSurface': {
+      const w: RaisedSurfaceWidget = { ...widget, title: tr(widget.title), hint: tr(widget.hint), unit: tr(widget.unit) };
+      return w;
+    }
+    case 'profileLine': {
+      const w: ProfileLineWidget = { ...widget, title: tr(widget.title), hint: tr(widget.hint), unit: tr(widget.unit) };
+      return w;
+    }
+    case 'gridMap': {
+      const w: GridMapWidget = {
+        ...widget,
+        title: tr(widget.title),
+        hint: tr(widget.hint),
+        unit: tr(widget.unit),
+        classes: widget.classes?.map((entry) => ({ ...entry, label: tr(entry.label) })),
+      };
+      return w;
+    }
     case 'rangeBar':
     case 'boxPlot': {
       const w: RangeBarWidget | BoxPlotWidget = {
@@ -224,6 +259,27 @@ function localizeWidget(widget: Widget, tr: SpecificationTranslator): Widget {
         hint: tr(widget.hint),
         unit: tr(widget.unit),
         series: widget.series.map((entry) => ({ ...entry, label: tr(entry.label) })),
+        bands: widget.bands?.map((band) => ({ ...band, label: tr(band.label) })),
+      };
+      return w;
+    }
+    case 'monthStrip': {
+      const w: MonthStripWidget = {
+        ...widget,
+        title: tr(widget.title),
+        hint: tr(widget.hint),
+        unit: tr(widget.unit),
+        classes: widget.classes?.map((entry) => ({ ...entry, label: tr(entry.label) })),
+        note: widget.note ? { ...widget.note, unit: tr(widget.note.unit) } : undefined,
+      };
+      return w;
+    }
+    case 'columns': {
+      const w: ColumnsWidget = {
+        ...widget,
+        title: tr(widget.title),
+        hint: tr(widget.hint),
+        unit: tr(widget.unit),
       };
       return w;
     }
@@ -306,7 +362,16 @@ function localizeSection(section: DashboardSection, tr: SpecificationTranslator)
     ...section,
     title: tr(section.title),
     hint: tr(section.hint),
-    widgets: section.widgets.map((widget) => localizeWidget(widget, tr)),
+    widgets: section.widgets.map((widget) => localizeWords(localizeWidget(widget, tr), tr)),
+  };
+}
+
+function localizeWords(widget: Widget, tr: SpecificationTranslator): Widget {
+  if (widget.figures === undefined && widget.says === undefined) return widget;
+  return {
+    ...widget,
+    figures: widget.figures?.map((figure) => ({ ...figure, unit: tr(figure.unit) })),
+    says: widget.says?.map((sentence) => ({ ...sentence, reads: tr(sentence.reads), whenEmpty: tr(sentence.whenEmpty) })),
   };
 }
 

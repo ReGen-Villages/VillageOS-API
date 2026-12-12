@@ -2,24 +2,23 @@ import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
 import { NewNameField } from '../common/NewNameField';
 import { SidePanel } from '../common/SidePanel';
+import { TraceField } from './TraceField';
+import type { RosterRow } from '../../pipeline/drafts';
 
-interface PipelineListing {
-  id: string;
-  name: string;
-  nodeCount: number;
-}
 
 interface Props {
-  pipelines: PipelineListing[];
+  pipelines: RosterRow[];
   openedPipelineId: string | null;
   onOpen: (pipelineId: string) => void;
   onCreate: (name: string) => void;
+  tracedThings: { id: string; name: string }[];
+  onTrace: (thingId: string) => void;
 }
 
 const ROSTER_BOUNDS = { initial: 208, min: 160, max: 480 };
 
 /** Every pipeline the model holds, and the field that names a new one. */
-export function PipelineRoster({ pipelines, openedPipelineId, onOpen, onCreate }: Props) {
+export function PipelineRoster({ pipelines, openedPipelineId, onOpen, onCreate, tracedThings, onTrace }: Props) {
   const { t } = useTranslation();
 
   return (
@@ -44,7 +43,14 @@ export function PipelineRoster({ pipelines, openedPipelineId, onOpen, onCreate }
                   : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800',
               )}
             >
-              <span className="block break-words">{pipeline.name}</span>
+              <span className="block break-words">
+                {pipeline.name}
+                {pipeline.draft && (
+                  <span className="ml-1.5 rounded bg-amber-100 px-1 text-xs text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
+                    {t('pipeline.roster.draft')}
+                  </span>
+                )}
+              </span>
               <span className="block text-xs text-zinc-500 dark:text-zinc-400">{t('pipeline.roster.nodes', { count: pipeline.nodeCount })}</span>
             </button>
           </li>
@@ -55,6 +61,7 @@ export function PipelineRoster({ pipelines, openedPipelineId, onOpen, onCreate }
         addLabel={() => t('pipeline.roster.addPipeline')}
         onName={onCreate}
       />
+      <TraceField tracedThings={tracedThings} onTrace={onTrace} />
     </SidePanel>
   );
 }
