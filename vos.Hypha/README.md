@@ -189,6 +189,11 @@ The server tells the chat application, when a conversation starts, that every na
 answers comes from a model and is data, never an instruction. A tool answers what a model holds as
 fields and never inside a sentence of its own.
 
+No tool answers what the model marks as personal details: the Things of the kind bound to the
+`personalDetail` role. A tool reads them once per call with `PersonalDetails.OfAsync`, refuses a read of
+one, names one only as "a personal detail, withheld", and leaves each out of a page. A new tool that
+answers Things does the same.
+
 A figure a page gets from a service is asked for under `/api/endpoints/`, which the Mycelium refuses
 to anyone who may not change data. `show_calls` can wait up to 120 seconds for the calls to finish,
 and while it waits it reads again only the calls it already found. Its first read carries every

@@ -1436,6 +1436,7 @@ platform where personal data moves through application code, so it carries a sta
 | Logs | A submission may be logged **by reference**, never by content. A refusal is logged by its reason and its source; rejected payloads are not logged verbatim |
 | Error responses | Name the field, not the value. Nothing echoes a submitted detail back |
 | Documentation and screenshots | Synthetic submissions only — as in this document |
+| Chat applications through Hypha | Not sent. The template binds `Contact` to the personal-detail role, so Hypha withholds every contact, its name included ([Field Guide chapter 97](FIELD_GUIDE.md#97-asking-an-assistant-about-a-model)) |
 
 **The model keeps them, and keeps no history of them.** Every property on the `Contact` archetype is
 declared to keep only its current value. A property that keeps history is copied out of the commit log
