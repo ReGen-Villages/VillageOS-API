@@ -1010,7 +1010,7 @@ export const nl: PartialResources = {
       via: 'Pad',
       states: 'Toestanden',
       reads: 'Leest als',
-      levers: 'Hendels',
+      levers: 'Wat het oordeel zou veranderen',
       raise: 'Om te verhogen',
       lower: 'Om te verlagen',
       numerator: 'Teller',

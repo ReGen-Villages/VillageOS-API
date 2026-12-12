@@ -19,21 +19,28 @@ both use it, so a call to the Mycelium is written once. Its types are in the nam
   is checked again after the address is built, so the token never goes to a route outside `/api/`
   (`PlatformRoute`). `ReadSelectionAsync` reads a selection once (`POST api/snapshots`). It takes the
   selector as a JSON tree and never as text, so a name the selector holds cannot change what is
-  selected.
+  selected. `WriteFactAsync` states a value on a Thing's property as a fact, and `RetractPropertyAsync`
+  removes the value a Thing states; each answers the sequence number of the write.
 - `NameResolver` — a Thing by its identifier or its name. A name more than one Thing holds is
   refused, with the identifiers to choose from. `FindThingAsync` asks the Mycelium for the one name;
   `ResolveThingAsync` reads every Thing to find it. The Mycelium reads a comma as separating names, so
   `FindThingAsync` finds a name holding one by reading every Thing.
-- `ThingSearch` — Things whose name contains a given text, without regard to case. Every Thing the
-  other narrowings leave is read and its name compared, so the cost grows with the model.
+- `ThingSearch` — Things whose name contains a given text, without regard to case. The Mycelium is
+  asked once with the text and does the matching, so the client compares nothing itself.
 - `ThingReads` — one Thing by its identifier or name (`OneAsync`), and what it holds in whole
   (`WholeAsync`): its properties with their sources, what it inherits from, and its current states,
   read together.
 - `ModelSnapshot` and `ModelReading` — a model read once, and the Thing a role binds read from it.
-- `ConsoleOptions` — the Mycelium's address and the API key. The key is read from `VOS_API_KEY` only,
-  never from the command line.
+- `ConsoleOptions` — the Mycelium's address and the API key. The key is read only from the file the
+  `VOS_API_KEY_FILE` environment variable names, never from the command line or the environment
+  itself.
 - `PropertyTypeNames`, `Timestamps`, `ServerSentEvents`, `OperatorMessage`, `JsonElementExtensions` —
   small helpers the client and its callers share.
+- `ThingRelationships` — a Thing's relationships, along one predicate or all, in either direction
+  (`OfAsync`), and a walk from a Thing along a list of predicates, step by step (`WalkAsync`). Each
+  answer names the Things it reaches.
+- `OperatorActivityRoles` — the identifiers of the role Things for a person signing in, signing out and
+  taking an action, the same in every model.
 
 ## Calls made at the same time
 

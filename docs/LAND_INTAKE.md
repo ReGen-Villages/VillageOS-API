@@ -7,7 +7,7 @@
 ## Contents
 
 - [1. The problem](#1-the-problem)
-- [2. Vocabulary](#2-vocabulary)
+- [2. The parts](#2-the-parts)
 - [3. The three phases in one picture](#3-the-three-phases-in-one-picture)
 - [4. Phase one — intake](#4-phase-one--intake)
 - [5. Phase two — discovery](#5-phase-two--discovery)
@@ -23,20 +23,20 @@
 ## 1. The problem
 
 Someone owns a piece of land and wonders whether a regenerative village could work on it. Answering
-that means knowing four things: **where the land is**, **how big it is**, **what the site's climate
+that means knowing **where the land is**, **how big it is**, **what the site's climate
 and hazards are**, and **whether the land can plausibly feed, water and power the people you would
 put on it**.
 
-A questionnaire and a calculator can ask those questions in the right order, and still leave three
+A questionnaire and a calculator can ask those questions in the right order, and still leave these
 problems behind:
 
 | Problem | What it means in practice |
 |---|---|
 | **Nothing persists** | The answers live in the browser's memory. A page refresh loses them. |
-| **Nothing is fetched** | The "open data sources" step is a list of links. A person opens each one, reads a number off a map, and types it back in. |
-| **No number has a source** | The solar figure is a formula applied to latitude. A hazard level is whatever someone typed. Once it is in a file, an estimate and a measurement look identical. |
+| **Nothing is fetched** | A person opens each data source, reads a number off a map, and types it in. |
+| **No number has a source** | A hazard level is whatever someone typed. Once it is in a file, an estimate and a measurement look identical. |
 
-Land intake keeps the sequence and answers all three, by expressing intake in the platform itself
+Land intake keeps the sequence and answers each of them, by expressing intake in the platform itself
 rather than as a standalone tool.
 
 **The one-line version:** a planner draws a parcel, the platform fetches what is publicly known
@@ -45,50 +45,7 @@ answers, the fetched values, the results, and where each came from — lives in 
 
 ---
 
-## 2. Vocabulary
-
-VillageOS has its own words for things. This section is the glossary; skip it if you already know
-them.
-
-### The model
-
-**Thing** — any object in the model. A site is a Thing. So is a building, a pump, a data source, and
-a pipeline. Everything is a Thing.
-
-**Property** — a named value on a Thing. `areaHectares`, `population`, `rainfallMillimetresPerYear`.
-
-**Relationship** — a named, directed link between two Things: `WillowBend has Parcel-01`. The name in
-the middle is the **predicate**.
-
-**`is` and archetypes** — `is` is a special predicate meaning "is a kind of". `WillowBend is Site`
-makes `Site` an **archetype** — a template Thing whose properties are inherited by everything that
-`is` it. Change the archetype, and every instance sees the change.
-
-**Effective properties** — a Thing's own values, plus everything it inherits through its `is` chain,
-merged with its own values winning. When code asks "what is this site's rainfall", it asks for the
-effective property and does not care whether the value is set directly or inherited.
-
-**Fact vs observation** — the two ways to write a value, chosen by intent:
-
-| | Fact | Observation |
-|---|---|---|
-| **For** | Structural truth — a stated area, a confirmed boundary, a configuration | A sampled reading — a fetched rainfall figure, a sensor value |
-| **Guarantee** | Synchronous, never lossy, survives replay | Queued and batched; retention is bounded |
-| **Example here** | "The planner stated 24 hectares" | "The weather service reported 700 mm/yr on this date" |
-
-A property declares which kinds it accepts. Writing the wrong kind is refused. This matters for
-intake: a planner's assertion and a fetched measurement are genuinely different sorts of claim, and
-the model records which is which.
-
-**Model** — one whole graph of Things. A deployment holds several: one per project, plus special
-ones. Every request carries a token naming the model it applies to, so two projects cannot see each
-other.
-
-**Fragment** — a partial model posted in one call: some Things, some relationships, some values. It
-**adds or updates** — creating what is missing and updating what exists — so posting the same fragment twice
-produces one result, not two. This is how a submission enters the model.
-
-### The parts
+## 2. The parts
 
 ```mermaid
 flowchart LR
@@ -109,54 +66,23 @@ flowchart LR
   M --> I & P & TB & D & F
 ```
 
-**Mycelium** — the broker. It holds the models, serves the API, authenticates every caller, and
-starts and supervises the services. Everything goes through it.
+People use Trellis, the web console, or Taproot, the command line. Both talk to Mycelium, the
+broker: it holds the models, serves the API, checks every caller's credential, and starts and watches
+the services. Each service is a small program that does one job and may be written in any language;
+Mycelium starts it, hands it a token and calls it over plain HTTP. Intake puts a submission into the
+model. Delta checks and registers descriptions of outside data providers. Forage works out which
+registered sources cover a site, plans the calls to each one and records what each call came to.
+Tributary makes those calls; a provider is described entirely by configuration, never by code written
+for that provider. Phloem runs a pipeline drawn as boxes and wires, one box at a time; discovery is one
+such drawing, whose boxes call Forage and Tributary.
 
-**Trellis** — the web console. Has a graph view, a 3D building viewer, a map, and dashboards.
-
-**Taproot** — the command-line client.
-
-**Microservice** — a small program that does one job. Mycelium launches it, hands it a token, and
-calls it over plain HTTP. It can be written in any language.
-
-**Endpoint service** — a microservice that exposes its own API through Mycelium. Callers post to
-`/api/endpoints/<name>` and Mycelium forwards the body to the service. The `<name>` is a routing
-label stored in the model, not a DNS subdomain.
-
-**Tributary** — the service that calls outside data providers. It is deliberately generic: a provider
-is described entirely by configuration, never by code written for that provider.
-
-**Delta** — the service that validates and registers those provider descriptions.
-
-**Forage** — the service that works out which registered sources cover a site, plans the calls to
-each one, and records what each call came to.
-
-**Phloem** — the orchestrator. It runs a drawn pipeline, a drawing of boxes and wires, one box at a
-time. Discovery is one such drawing, whose boxes call Forage and Tributary.
-
-**Derived property** — a formula or a reduction the study declares and the model computes, over the
-study's own values, what it inherits and the Things it is related to. It refuses every value write,
-which is why nothing else may assert a figure declared this way.
-
-**Range** — a condition a Thing is judged by, such as "generation covers consumption". A Thing that
-meets it is in that state, so a verdict is a range rather than a stored yes or no.
-
-### How a calculation is kept current
-
-A calculation here is **not** a service and is not run in steps. It is a derived property the study
-declares, judged by the ranges the study declares.
-
-- **Handled predicate** — a predicate that names a connection. Creating a relationship through it
-  calls the connection's service, handing it the subject. The model carries the trigger.
-- **Connection** — the Thing that binds a trigger to a service: a predicate naming it, a request
-  address, or a state it watches. Discovery is started by a connection watching a state.
-- **Effective properties** — a Thing's own values plus everything it inherits through its `is` chain.
-  A formula reads these, so an assumption declared once on a shared archetype reaches every study.
-- **Recompute round limit** — a bound on a chain where one derived property feeds another. The
-  footprints feed the balances, so the chain settles or stops and names what was still moving.
-
-Nothing has to be re-run: a planner changing an assumption changes a property, and every figure that
-reads it is worked out again.
+A calculation here is **not** a service and is not run in steps. Each figure is a **derived property**
+the study declares: a formula or a sum the model works out over the study's own values, what it
+inherits and the Things it is related to. A formula reads inherited values too, so an assumption
+declared once on a shared archetype reaches every study. Each verdict is a **range** the study
+declares, a condition such as "generation covers consumption": a Thing that meets it is in that
+state, so a verdict is a range rather than a stored yes or no. Nothing has to be run again: a planner
+changing an assumption changes a property, and every figure that reads it is worked out again.
 
 ---
 
@@ -192,8 +118,8 @@ flowchart TB
 
 **Why three phases and not one.** Discovery talks to the outside world; analysis does not. Keeping
 them apart means a planner can adjust an assumption and re-run the analysis instantly, without
-re-calling a public data provider. It also means one unreachable provider degrades the picture
-instead of failing the whole thing.
+re-calling a public data provider. It also means one unreachable provider leaves a gap in the
+picture instead of failing the whole of it.
 
 ---
 
@@ -221,7 +147,7 @@ toggled on or off and given a share.
 ### The map and the parcel
 
 The wizard draws the site on a map as soon as both coordinates are given, and the parcel is drawn
-on that map. Two ways to get a boundary:
+on that map. To get a boundary:
 
 1. **Place a draft.** Given a stated area and a location, drop a square of exactly that area centred
    on the point. The planner then drags its corners to the real boundary.
@@ -234,19 +160,18 @@ Either way, the drawn area is measured and compared against the stated area:
   Stated:  24.00 ha        Drawn:  9.7 ha         ✗ 60% smaller
 ```
 
-That comparison is quietly one of the most valuable things in the whole flow. Someone types "60
-acres" off a deed, draws what they believe the boundary is, and the two disagree by half. Catching
-that here stops a wrong area propagating into every calculation downstream — because **every**
-downstream number is proportional to it. The two read as a match when they are within 8% of each
+That comparison matters. Someone types "60 acres" off a deed, draws what they believe the boundary
+is, and the two disagree by half. Catching that here stops a wrong area reaching every calculation,
+because **every** later figure is proportional to it. The two read as a match when they are within 8% of each
 other: loose enough for hand-drawing and tight enough to catch a wrong unit. The figure is the
 constant `AREA_MATCH_TOLERANCE` in `vos.Trellis/src/utils/parcelGeometry.ts`.
 
 > **How an area is measured is the model's choice.** The Parcel archetype relates along `measuresAreaWith`
 > to one area method, which the intake recognises through the role that binds it. **Mean sphere**
-> (`meanSphereAreaMethod`) measures on a sphere of the Earth's mean radius, as the platform always has.
-> **WGS84 ellipsoid** (`wgs84EllipsoidAreaMethod`) moves each latitude onto the ellipsoid's equal-area sphere
+> (`MeanSphereAreaMethod`) measures on a sphere of the Earth's mean radius.
+> **WGS84 ellipsoid** (`Wgs84EllipsoidAreaMethod`) moves each latitude onto the ellipsoid's equal-area sphere
 > and takes the border's edges as great circles there; on the shapes its tests measure it agrees with
-> Karney's ellipsoid area to within a part per million. The intake measures each submitted parcel with the
+> the exact area on the ellipsoid (Karney's method) to within a part per million. The intake measures each submitted parcel with the
 > chosen method, writes `measuredAreaHectares` with an `areaMeasuredWith` relationship to that method,
 > retracts the parcel's relationship to every other method so an amendment after a change of method names
 > one method only, and
@@ -286,26 +211,26 @@ the work.
     "householdSize": 2.4
   },
   "parcel": {                                 // left out until a boundary has been drawn
-    "boundarySource": "drawn-by-hand",        // a term the model declares, not free text
+    "boundarySource": "<id of a boundary source>", // the id the form options serve for a term the model declares
     "boundary": [
       { "latitude": 39.4990248, "longitude": -8.4165190 }
       // …at least three corners
     ]
   },
   "allocations": [                            // shares are taken as given and normalised later
-    { "category": "residential", "sharePercent": 22 },
-    { "category": "food-and-agriculture", "sharePercent": 34 }
+    { "category": "<id of a category>", "sharePercent": 22 },
+    { "category": "<id of another category>", "sharePercent": 34 }
     // …one entry per category, each naming a category only once
   ],
   "hazards": [                                // no level here: that is read from the source
     {
-      "hazardType": "river-flood",       // a term the model declares, not free text
+      "hazardType": "<id of a hazard type>", // the id of a term the model declares
       "source": {                             // becomes a Thing the assessment hangs off
         "name": "National flood portal",
         "coverageDescription": "Mainland river catchments, updated yearly."
       }
     },
-    { "hazardType": "wildfire", "source": { "name": "National flood portal" } }
+    { "hazardType": "<id of another hazard type>", "source": { "name": "National flood portal" } }
     // …two hazards naming one source share that source
   ]
 }
@@ -336,9 +261,9 @@ figure the planner saw and the figure the model holds cannot drift apart. Coordi
 downstream can catch; the boundary is stored as a GeoJSON polygon, which is longitude-first.
 
 **A site's elevation is looked up by the service, never taken from the page.** When a submission arrives
-with a boundary, the service asks the registration the `borderElevation` role binds, in its fallback
+with a boundary, the service asks the registration the `BorderElevation` role binds, in its fallback
 order, and writes the centre, lowest and highest point (`elevationMetres`, `elevationMinimumMetres`,
-`elevationMaximumMetres`) onto the site as facts. What a page sends is a claim; what the lookup answered
+`elevationMaximumMetres`) onto the site as facts: stated values, written before the answer and never dropped. What a page sends is a claim; what the lookup answered
 is what the site keeps. A page may post the whole submission again each time a figure changes, so
 the boundary is looked up only when it differs from the one the parcel holds or a figure is missing. A
 lookup that answers only some figures, such as a fallback that knows the centre alone, still lets the
@@ -364,7 +289,7 @@ using the wizard has the submissions page for that.
 
 ### The idea
 
-Instead of a list of links a person clicks, each data provider is **registered** as a Thing in the
+Rather than a person looking each figure up, each data provider is **registered** as a Thing in the
 model describing how to call it. Tributary reads that description and makes the call.
 
 There is no code anywhere that knows about any particular provider. A provider is configuration.
@@ -384,7 +309,7 @@ flowchart BT
   E2 -->|is| E1
 ```
 
-A registration's allowed settings are the union of everything declared along its chain, and a value
+A registration may use every setting declared anywhere along its chain, and a value
 resolves to the nearest ancestor that sets it. **Delta** validates all of that at registration time
 and refuses anything that does not fit, so a broken configuration fails immediately rather than
 partway through a run.
@@ -415,7 +340,7 @@ meaning:
 }
 ```
 
-Four parts do the work:
+These parts do the work:
 
 - **`url`**, whose placeholders are the subject's own property names — `{latitude}` and `{longitude}`
   are the Site's — filled in per call from the `addressParameters` the run supplies. One registration
@@ -431,7 +356,7 @@ Four parts do the work:
 
 ### What a reading is
 
-A reading is the standard shape Tributary ingests. Three fields:
+A reading is the standard shape Tributary takes in:
 
 ```jsonc
 {
@@ -442,7 +367,8 @@ A reading is the standard shape Tributary ingests. Three fields:
 ```
 
 Tributary finds the Thing named `Willow Bend` and writes the value onto it as an **observation** at
-that time. The site now carries a solar figure that came from somewhere, with a date attached.
+that time: a sampled reading, written in batches, of which the model keeps only so many. A property
+declares whether it takes facts, observations or both, and the wrong one is refused. The site now carries a solar figure that came from somewhere, with a date attached.
 
 **A registered source leaves `name` out.** The discovery run says which Thing each call is about, so a
 name here would fit one site and be wrong for every other — see
@@ -498,8 +424,8 @@ the call record that writes is what a reader asks afterwards to find out what st
 
 **A source added to the catalogue reaches the sites already in the model the same way.** The source
 enters its own state, `SourceAwaitingSites`, which starts a run of the Source offer drawing; its one
-Forage box walks from the source down through the Places it covers to every site in them and mints the
-coverages those sites' runs will look for, fetching nothing. One outstanding coverage puts a site back
+Forage box walks from the source down through the Places it covers to every site in them and creates the
+coverages those sites' runs will look for, fetching nothing. Any coverage still to be fetched puts a site back
 in `SiteAwaitingDiscovery`, and that site's run plans only the new source — see
 [FORAGE.md](FORAGE.md#a-source-added-to-the-catalogue).
 
@@ -534,9 +460,11 @@ Each of these is registered as seed data.
 | Soil | Bulk density, clay, sand, silt, pH and organic carbon at each soil depth the model declares, called once per soil horizon |
 
 **Rainfall and the solar resource arrive from one call.** The same provider averages both over the
-same twenty years, so a second registration would be a second outage for one answer. An average over
-that span is also what a balance about a place asks for: a single wet year read as the site's
-rainfall would size a harvest nobody gets twice.
+same twenty years, so a second registration would be a second outage for one answer. The site keeps
+that stated yearly rainfall, but the harvest does not read it: the study works out its own yearly rain
+from the site's hourly rain readings, averaged over the latest ten complete years, because an average
+over years is what a balance about a place asks for, and a single wet year would size a harvest nobody
+gets twice.
 
 **Elevation and terrain are not among them.** The intake looks up the site's centre elevation when
 the border arrives and writes it as a fact, so `Site.elevationMetres` takes facts only; its
@@ -555,24 +483,25 @@ cadastre is the one the seed registers — and `place-search` turns what somebod
 `plots-in-view` asks a register for the plots inside the map in view, and `border-elevation` answers a
 finished border's height at the centre of its box and its lowest and highest point. A border's body is
 read under the cap a submission's body has, so the largest border a submission may hold is answered; the
-other three bodies are read under the verification cap.
+other lookups' bodies are read under the verification cap.
 All are called through the same fetching service, and none carries a `responseTransform`: no
-Thing exists to ingest onto at that point, so each carries its reshape under `lookupTransform` and
+Thing exists to write onto at that point, so each carries its reshape under `lookupTransform` and
 the intake service applies it to the raw body. Where a register applies is a pair of latitude and longitude bounds on the
 registration rather than a `covers` relationship, because a bare coordinate is in no Place a walk could
 start from; a click outside every register's bounds is refused before any provider is contacted. A
 further country's register is one more registration — data, not code.
 
 **Place searches and border elevations are asked in the model's order.** The intake service asks the
-registration the role binds first and follows the predicate the `fallsBackTo` role binds from it. A
+registration the role binds first and follows the predicate the `FallsBackTo` role binds from it. A
 search that is refused (one whose provider key is missing, for instance), cannot be reached or finds
-nothing hands the query to the next. Finding nothing in any search is answered as no places; every
+nothing hands the query to the next. A call the provider's request budgets hold back is refused in
+the same way (Tributary answers 429), so it falls back too. Finding nothing in any search is answered as no places; every
 search being unreachable is answered as unavailable. A border answered that no elevation is available
 is logged as a warning that says how many elevation lookups the model declares and how many answered
 without a height, so a model declaring none can be told from providers holding no height.
 
 **Plots in view come from every register that covers the view.** Each registration of the kind the
-`plotsInViewLookup` role binds states the closest zoom it answers from (`minimumZoom`) and the most plots
+`PlotsInViewLookup` role binds states the closest zoom it answers from (`minimumZoom`) and the most plots
 it answers a call (`mostPlotsPerRequest`). The intake service asks every one whose bounds overlap the view
 and that answers at the zoom asked for, and answers their plots together, crediting each register that
 answered plots.
@@ -627,8 +556,8 @@ flowchart TB
 The arrows are property reads on one Thing, not wires. The study's panel area is the arrays' measured
 area once the model holds arrays and an estimate from the land until then, and its consumption is
 worked out from the population. Nothing sequences any of the figures: each is worked out again when a
-term it reads moves, and a chain where one derived property feeds another is bounded by the model's
-recompute round limit.
+term it reads moves, and a chain where one derived property feeds another stops after the model's
+limit of recompute rounds, naming what was still changing.
 
 **Each allocation's own area is a formula, not a write.** An allocation works out its normalised share of
 the stated programme and its share of the parcel from definitions the shared analysis declares on the
@@ -643,9 +572,9 @@ shared `SiteStudy` archetype. A study inherits them through its `is` relationshi
 an edit to the model rather than a redeploy, and a planner varying one sees the balances move without
 asking for anything to run again. A graph of steps run once per request could not do that.
 
-**A missing discovered value is reported, not defaulted.** If rainfall did not resolve, the harvest
-volume the formula reads it into stays unknown rather than falling to nought, and the study's "not
-assessed" range holds. A balance computed against a silently substituted number is worse than no answer,
+**A missing discovered value is reported, not defaulted.** Until the site's hourly rain readings are
+drawn, the harvest volume stays unknown rather than falling to nought, and the study's rain ranges hold
+"not assessed", whatever yearly rainfall the site states. A balance computed against a silently substituted number is worse than no answer,
 because it looks like an answer.
 
 **An input the study does not carry yet is waited for, not failed.** A submission describes land,
@@ -676,9 +605,9 @@ flowchart LR
   ASH["<b>AspectShare</b><br/>share"]
   DS["<b>SubmittedSource</b><br/>which source · coverage<br/>last resolved"]
 
-  BS["<b>BoundarySource</b><br/>drawn-by-hand · imported-from-file<br/>generated-from-stated-area · fetched-from-register"]
-  AC["<b>AllocationCategory</b><br/>residential · food-and-agriculture<br/>…one Thing per category"]
-  HT["<b>HazardType</b><br/>river-flood · landslide · wildfire<br/>…one Thing per hazard"]
+  BS["<b>BoundarySource</b><br/>DrawnByHand · ImportedFromFile<br/>GeneratedFromStatedArea · FetchedFromRegister"]
+  AC["<b>AllocationCategory</b><br/>Residential · FoodAndAgriculture<br/>…one Thing per category"]
+  HT["<b>HazardType</b><br/>RiverFlood · Landslide · Wildfire<br/>…one Thing per hazard"]
   SDE["<b>SoilDepth</b><br/>0-5cm · 5-15cm<br/>…one Thing per depth"]
   LCC["<b>LandCoverClass</b><br/>tree-cover · cropland · built-up<br/>…one Thing per class"]
   SCL["<b>SlopeClass</b><br/>under-2-percent · 2-to-5-percent<br/>…one Thing per class"]
@@ -707,8 +636,8 @@ flowchart LR
   ASH -->|assesses| ADI
 ```
 
-**A category, a boundary source and a hazard type are Things, and a submission relates to them.** All
-three vocabularies are declared in the model, so a project whose programme divides differently, or whose
+**A category, a boundary source and a hazard type are Things, and a submission relates to them.** Each
+vocabulary is declared in the model, so a project whose programme divides differently, or whose
 hazards differ, adds a Thing rather than changing a service. The composer resolves the submitted word against what the model declares and refuses one that
 matches nothing, naming the terms the model holds. It finds each vocabulary through the role that binds
 its archetype and writes the relationship through the predicate a role binds, never by either name — so
@@ -719,14 +648,14 @@ from, and two readings of one value
 can come to disagree with nothing to notice.
 
 **A site is also related to the Place it sits in, and that is not a vocabulary.** Nothing is resolved
-against it — a submission names no Place. The producer relates every site to the Place the `rootPlace`
-role binds, along the predicate the `placeNesting` role binds, because discovery walks outwards from the site
+against it — a submission names no Place. The producer relates every site to the Place the `RootPlace`
+role binds, along the predicate the `PlaceNesting` role binds, because discovery walks outwards from the site
 through that relationship to find which sources cover it. A site related to no Place reaches none, every source
 then reads as covering nowhere, and the run reports neither a resolved source nor an unresolved one — a
 planner is told nothing was found rather than that nothing was looked for.
 
 **Why the country is not used for this.** It is tempting to relate the site to the country the submitter
-named, and wrong twice over: `country` is optional, and the vocabulary pattern above *refuses* a word the
+named, and wrong for two reasons: `country` is optional, and the vocabulary pattern above *refuses* a word the
 model does not hold, which would turn an undeclared country into a rejected submission. Countries are an
 open set nobody can enumerate, so they stay text. A source covering the root covers every site, which is
 all the registered sources need. The hazard portal needs an administrative division code rather than
@@ -735,16 +664,16 @@ narrower coverage, and a discovery run works one out from the site's position wh
 The reasons behind the shape:
 
 **The parcel is its own Thing, not a property on the site.** A site can be re-surveyed. Keeping the
-boundary separate means a new survey is a new Thing with its own history, and the geometry can carry
-its own provenance — drawn by hand, imported from a file, auto-generated from a stated area, or
+boundary separate means a new survey is a new Thing with its own history, and the geometry can record
+where it came from — drawn by hand, imported from a file, auto-generated from a stated area, or
 fetched from a country's land register. The generated one matters most: a square generated from a
 number is not evidence of anything and should not look identical to a surveyed boundary. The
-register's is the other pole — the legal record of the parcel — and it is still its own term rather
+register's boundary is the opposite case — the legal record of the parcel — and it is still its own term rather
 than a survey, because a register records ownership rather than a measurement on the ground.
 
-**Everything hangs off its holder by the generic `has` predicate.** Nothing binds a service to these
+**Everything relates to its holder by the generic `has` predicate.** Nothing binds a service to these
 relationships, so a predicate per pair — `hasParcel`, `hasHazard` — would be vocabulary the platform
-carries for no behaviour. A reader tells a parcel from a hazard by what the target `is`. Two predicates
+carries for no behaviour. A reader tells a parcel from a hazard by what the target `is`. These predicates
 are named instead: `studies`, which relates a study to the site it is about whether the site was
 submitted or surveyed, and `proposes`, which the arrival record uses to reach the site — for the reason
 below.
@@ -759,12 +688,12 @@ copy of it in a project model would read as waiting for ever, because the record
 copy has landed.
 
 **What was decided is a Thing too.** A `SubmissionDisposition` — `rejected`, `promoted` — reached
-through `resolvedAs`, the third declared vocabulary beside the boundary sources and the allocation
-categories. A word would say what was decided and nothing else; a Thing carries what follows from it,
+through `resolvedAs`, a vocabulary the model declares like the boundary sources, the allocation
+categories and the hazard types. A word would say what was decided and nothing else; a Thing carries what follows from it,
 which is where the retention period below lives. A submission with no disposition is one nobody has
 dealt with, and that is what a reviewer's list is.
 
-**Hazards are Things, not a bag of properties.** There is a fixed vocabulary of hazard types and a
+**Hazards are Things, not a set of properties.** There is a fixed vocabulary of hazard types and a
 fixed scale of levels, and modelling each assessment as a Thing lets it carry its date and reach the
 source that produced it. A flat map of levels could say nothing about where any level came from.
 
@@ -784,7 +713,7 @@ disagreeing is the answer rather than a conflict to settle.
 **Every hazard the model declares gets an assessment, whether or not the submission names it.**
 A discovery run grades one hazard per assessment the site has, so a site with none would be
 graded on nothing — and no form asks about hazards. A landowner is asking which hazards apply to their
-land, not asking for a list they supplied to be graded. Naming one is therefore telling us what they have
+land, not asking for a list they supplied to be graded. Naming one therefore tells the reviewer what they have
 seen, not choosing what is looked into: it adds the source they cite, and the assessment is the same
 Thing the site has in any case. A model declaring a hazard of its own gets it assessed with no change here.
 A site likewise gets one `SoilHorizon` per soil depth the model declares, which `assesses` that depth,
@@ -794,7 +723,7 @@ without them. It likewise gets one `SlopeClassShare` per slope class and one `As
 each assessing its class; a model declaring none of these composes without them.
 
 **An assessment reaches its source, rather than naming it.** The source is the `SubmittedSource` Thing
-the assessment hangs off, not a name copied onto it — one per submission, under the archetype that says a
+the assessment is related to, not a name copied onto it — one per submission, under the archetype that says a
 submitter named it rather than the catalogue's, so clearing a rejected submission takes it too.
 Two hazards read off one portal share one source, so
 resolving that source updates both, and a reader can walk from a hazard to what produced it. A copied
@@ -815,19 +744,19 @@ Using a synthetic example throughout — **Willow Bend**, a fictional 24-hectare
 | | `householdSize` | 2.4 | Fact |
 | | `solarResourceKwhPerM2PerYear` | 1750 | **Observation** — discovered |
 | | `rainfallMillimetresPerYear` | 700 | **Observation** — discovered |
-| Willow Bend Site Study *(SiteStudy)* | `percentOfConsumption` | 90.7 | Derived — the model computes it, and `EnergyShortOfTarget` judges it |
+| Willow Bend Site Study *(SiteStudy)* | `percentOfConsumption` | 86.4 | Derived — the model computes it, and `EnergyShortOfTarget` judges it |
 | Parcel-01 *(Parcel)* | `boundary` | GeoJSON polygon | Fact |
 | | `measuredAreaHectares` | 23.4 | Fact |
-| | `obtainedBy` → `drawn-by-hand` | a relationship to the Thing | Relationship — the only place it is recorded |
+| | `obtainedBy` → `DrawnByHand` | a relationship to the Thing | Relationship — the only place it is recorded |
 
 The stated area is what the planner asserted. The measured area is what the boundary actually
 encloses. The solar figure is an observation because it was sampled from a provider on a date. That
 distinction is the whole point of holding this in the model.
 
 **Computed values belong to the study, not the site.** A `SiteStudy` relates to its `Site` by `studies`,
-and it is the study that carries params, computed outputs and judge-ranges — whether the facts came from
+and it is the study that carries the assumptions, the computed outputs and the ranges that judge them — whether the facts came from
 a submission or from an imported building model. The site carries what is true of the land; the
-study carries what an analysis made of it. A submission therefore mints both, in the same relationship
+study carries what an analysis made of it. A submission therefore creates both, in the same relationship
 shape the building-model import produces, so no reader has to ask where a site's facts came from.
 
 Each computed output is **declared on the study with its type and no value** until something writes it.
@@ -860,7 +789,7 @@ if the planner's numbers do not add to 100.
 | Mobility and infrastructure | 7% | 1.68 ha |
 | **Total** | **100%** | **24.00 ha** |
 
-Two footprints are reduced from those shares, because several figures need them and they must be
+Footprints are reduced from those shares, because several figures need them and they must be
 defined in exactly one place:
 
 - **Built footprint** = residential + commercial + mobility = **8.88 ha** — the hard surface that
@@ -883,16 +812,21 @@ parcel is the per-category areas.
 
 ```text
   PV array         = residential 5.28 ha × 6% array coverage      = 3,168 m²
-  Generation       = 3,168 m² × 1,750 kWh/m²/yr × 0.17 × 0.77     = 726 MWh/yr
+  Generation       = 3,168 m² × 1,750 kWh/m²/yr × 0.17 × 0.75
+                     × (1 − 0.0225)                               = 691 MWh/yr
   Demand           = 320 residents × 2,500 kWh/yr                 = 800 MWh/yr
-  Self-sufficiency = 726 ÷ 800                                    = 91%
+  Self-sufficiency = 691 ÷ 800                                    = 86%
 ```
 
-**Solar output takes two factors, not one.** `moduleEfficiency` (0.17) is what the panel delivers
-under test conditions. `performanceRatio` (0.77) is everything lost between panel and meter: inverter
-losses, wiring, soiling, heat and downtime. Together they come to 0.131. The study's formula and the
-energy balance pipeline node each take the two as separate inputs, so leaving the losses out is a visible omission:
-a module efficiency alone would overstate output by about a third.
+**Solar output takes three factors, not one.** `moduleEfficiency` (0.17 for Willow Bend's panels) is what the panel
+delivers under test conditions; the study works it out from one panel's `panelRatedPowerWatts` and
+`panelAreaSquareMetres`. `performanceRatio` (0.75) is what is lost between panel and meter other than
+to dust: inverter losses, wiring, heat and downtime. `solarSoilingLoss` (0.0225) is the dust: the
+panels' daily soiling over half the days between cleanings, plus each dust-event day's loss, read from
+the site's air quality record once it counts them and from an estimate until then, capped at
+`solarSoilingLossCeilingPercent`. The study's formula and the energy balance pipeline node each take
+the three as separate inputs, so leaving a loss out is a visible omission: a module efficiency alone
+would overstate output by more than a third.
 
 **Each input reads the best source the model holds.** The study's array area is the estimate above
 until the model holds arrays, and their measured area from then on; its consumption is population
@@ -904,13 +838,13 @@ the measured area as `arrayAreaDivergencePercent`.
 
 ### What the land could support
 
-Three capacity figures on the study read no population at all, which is what lets a submission
+The capacity figures on the study read no population at all, which is what lets a submission
 carrying only a boundary get a first answer: **people fed** (the growing land times the yield),
-**people watered** (the harvest divided by what one person drinks in a year), and **people powered**
+**people watered** (the harvest divided by the household water one resident uses in a year), and **people powered**
 (the generation the balance reads — the estimate until a building model arrives — divided by what one
 person consumes). For Willow Bend they come to about
-21, 900 and 290 people — the growing land is the binding constraint, which is itself the finding.
-The submitter dashboard leads with them, and a population dialled in afterwards is what turns the
+21, 840 and 280 people — the growing land is what limits the site, which is itself the finding.
+The submitter dashboard leads with them, and a population entered afterwards is what turns the
 percentages and the demand coverages from *not assessed* into verdicts.
 
 ### Food
@@ -948,45 +882,49 @@ Two different questions, both the study's own.
 **Catchment — how much rain can we capture?** *(formulas on the study and on its demands)*
 
 ```text
-  Harvest          = 8.88 ha built × 0.7 m rain × 0.8 runoff      = 49,728 m³/yr
+  Harvest          = 8.88 ha built × 0.7 m rain × 80% collected   = 49,728 m³/yr
 
-  Domestic demand  = 320 × 55 m³/person/yr                        = 17,600 m³/yr
+  Domestic demand  = 320 × 163 litres/day × 365 ÷ 1,000           = 19,038 m³/yr
   Irrigation       = 8.16 ha × 5,000 m³/ha/yr                     = 40,800 m³/yr
-  Total demand                                                    = 58,400 m³/yr
+  Total demand                                                    = 59,838 m³/yr
 
-  Self-sufficiency = 49,728 ÷ 58,400                              = 85%
+  Self-sufficiency = 49,728 ÷ 59,838                              = 83%
 ```
 
-That single 85% hides the most useful fact on the page. It cannot be split by measuring the harvest
+The rain is the study's `precipitationMillimetresPerYear`, 700 mm for Willow Bend: the site's hourly
+rain readings over the latest ten complete calendar years, totalled for each year and averaged.
+
+That single 83% hides the most useful fact on the page. It cannot be split by measuring the harvest
 against each demand on its own — one body of water serves both, so that counts the same cubic metre twice
-and reports 283% and 122%, which between them claim nearly four times the water there is.
+and reports 261% and 122%, which between them claim nearly four times the water there is.
 
 The demands are served in the order the model states: drinking water first, irrigation from what is left.
 
 ```text
-  Domestic     takes 17,600 of the 49,728        covered 100%,  short      0 m³/yr
-  Irrigation   takes the 32,128 left, of 40,800  covered  79%,  short  8,672 m³/yr
+  Domestic     takes 19,038 of the 49,728        covered 100%,  short       0 m³/yr
+  Irrigation   takes the 30,690 left, of 40,800  covered  75%,  short  10,110 m³/yr
 ```
 
 Willow Bend has abundant drinking water and a marginal irrigation position, and the study says so
-with a figure a planner can act on: 8,672 m³ a year has to come from somewhere else. A site with the same
-overall 85% could be the exact opposite.
+with a figure a planner can act on: 10,110 m³ a year has to come from somewhere else. A site with the same
+overall 83% could be the exact opposite.
 
 **Which demands there are and the order they are served in are Things in the shared analysis template**,
-never a list inside a service. A submission mints the study one demand of its own under each, related to
+never a list inside a service. A submission creates for the study one demand of its own under each, related to
 every demand served before it, and each works out what it takes, how much of what it wanted that is and
-what is left short. Every demand is a quantity times a rate — residents times cubic metres a person,
-growing hectares times cubic metres a hectare — so a third demand is a template edit and nothing else.
+what is left short. Every demand is a quantity times a rate — residents times the water a resident
+uses, growing hectares times cubic metres a hectare — so another demand is a template edit and nothing else.
 
-The domestic figure is `perCapitaConsumptionM3` on the shared study archetype — the same water-per-person
+The domestic figure is `domesticWaterLitresPerResidentPerDay` on the shared study archetype, in litres
+a resident uses a day, which the study turns into cubic metres a year itself (× 365 ÷ 1,000) — the same
 assumption the storage question reads. Two questions asked of one figure is what keeps a correction to it
 from having to be made twice.
 
 **Storage — how long does the tank last?** *(formulas on the study)*
 
 ```text
-  Annual consumption = 320 × 55 m³/person/yr                      = 17,600 m³/yr
-  Days of supply     = 3,000 m³ storage ÷ (17,600 ÷ 365)          = 62 days
+  Annual consumption = 320 × 163 litres/day × 365 ÷ 1,000         = 19,038 m³/yr
+  Days of supply     = 3,000 m³ storage ÷ (19,038 ÷ 365)          = 58 days
 ```
 
 Different inputs, different outputs, different question — and every term is a value the study already
@@ -1011,7 +949,7 @@ source and a date, which is the difference between an assessment and a recollect
 | No data | The portal holds nothing for this place, which is not the same as no hazard |
 
 "No data" is a grade of its own and is the reason an unassessed hazard must not read as a safe one: a
-hazard the portal holds nothing about stays unassessed rather than being graded "very low". Those five
+hazard the portal holds nothing about stays unassessed rather than being graded "very low". These grades
 are also the `HazardLevel` Things the platform's intake template declares; the
 discovery run resolves the written word against them by the declaration that template carries.
 
@@ -1027,8 +965,8 @@ Neither is a value a site carries, so the registration leans on the model holdin
   from the site's position and writes it onto the site with the division's name beside it — see
   [`FORAGE.md`](FORAGE.md#resolving-the-hazard-division).
 - **The hazard type carries the portal's own code for it**, as `hazardPortalCode` on the Thing under
-  the `HazardType` archetype reached by `assesses` — a code belonging to one portal hangs
-  off the type Thing, where a word on an assessment could carry nothing.
+  the `HazardType` archetype reached by `assesses` — a code belonging to one portal sits
+  on the type Thing, where a word on an assessment could carry nothing.
 
 The source declares that it resolves onto the assessment archetype, so a discovery run calls it once
 per assessment the site has, with that assessment as the call's subject: the reading — `hazardLevel`
@@ -1043,8 +981,8 @@ portal holds no data about for a hazard is answered 404, so nothing is written a
 honestly unassessed. The proxy in front of the portal answers 404 too while the portal restarts; that
 one is refused rather than taken as an answer, and the grading is asked again on the next run. A site
 that carries no division code and whose position resolved to none has every
-hazard call refused before the provider is contacted and reported with the unfilled placeholder named —
-the model gap said out loud, not an outage invented for the portal.
+hazard call refused before the provider is contacted and reported with the unfilled placeholder named,
+so the value missing from the model is named rather than reported as the portal being down.
 
 ---
 
@@ -1086,7 +1024,7 @@ address. They are reachable only from the machine Mycelium runs on.
 **A signed-in submission goes through the intake service all the same.** Not because it has to — a signed-in
 wizard could compose the fragment itself — but because then there would be two mappings from a
 submission to the model, and the second one to change would be the one that was wrong. The planner's
-wizard and a stranger's form make the same two calls and carry no credential on either, so there is one
+wizard and a stranger's form make the same calls and carry no credential on either, so there is one
 path to keep working rather than a guarded one and an unguarded one that only the stranger ever
 exercises.
 
@@ -1137,7 +1075,7 @@ flowchart TB
 
 ### What guards the route
 
-`POST /submissions` demands no credential of anybody. Four guards stand in place of one, each answering a
+`POST /submissions` demands no credential of anybody. These guards stand in place of one, each answering a
 different way the route can be abused, and each owned by this service rather than by a platform rule.
 
 | Guard | What it does | What it does not do |
@@ -1147,14 +1085,13 @@ different way the route can be abused, and each owned by this service rather tha
 | **Verified address** | `POST /submissions/verification` sends a code to an address; `POST /submissions/ticket` exchanges that code for a short-lived ticket signed against it; `POST /submissions` reads the ticket back in `X-Submission-Ticket` and refuses a submission naming any other address | Say who the person is. It establishes that somebody reads that mailbox, and a person may hold as many mailboxes as they like |
 | **Rate limit** | Every public route except the map tiles counts requests under one of two budgets, each a request count in a window of seconds. A request carrying a live ticket is counted against the address it was issued for, under the verified budget, so renewing a ticket keeps the count and moving to another network does not reset it. Every other request, an expired or forged ticket included, is counted against its source, under the unverified budget; verification and ticket requests are among them. `GET /basemaps/{registration}/{z}/{x}/{y}` has a separate budget per address, 600 tiles a minute, so drawing a map never spends the budget a submission needs. Over any budget, `429` with a `Retry-After` telling the caller when to come back | Tell two submitters behind one address apart before they verify |
 
-**Where the two budgets come from.** The land-intake template binds each to a role, `verifiedRequestBudget` and
-`unverifiedRequestBudget`, and each bound Thing states `requestCount` and `windowSeconds`. The service reads
+**Where the two budgets come from.** The land-intake template binds each to a role, `VerifiedRequestBudget` and
+`UnverifiedRequestBudget`, and each bound Thing states `requestCount` and `windowSeconds`. The service reads
 them in the background every ten seconds, so a changed budget applies within that time and without a restart,
 and the rate limiter never waits on the model. Until the model gives budgets it can be held to, both are 20
 requests in 600 seconds. The same applies to a budget the model gives with no request count, with a window
 under 60 seconds, or, for the verified budget, with fewer requests than the unverified one; each such budget is
-logged once. VillageOS Task 8694 will declare the budgets' lowest, highest and step, which replaces those
-checks. A model that cannot be read leaves the last budgets read in place.
+logged once. A model that cannot be read leaves the last budgets read in place.
 
 Every refusal the service answers carries a `code`, such as `serviceUnavailable` or `fieldTooLong`, and
 the `values` its wording needs, so a page words it in the reader's language; a `503` carries the code
@@ -1205,9 +1142,9 @@ ticket is only good at the instance that issued it — one service, one hostname
 [`deploy/`](../deploy/README.md).
 
 **On "subdomain".** The routing label on an endpoint connection is called a subdomain, but it is a
-path segment, not DNS — nothing in the broker reads the request's host name. If you want
-`intake.example.org`, that split belongs in the reverse proxy. Do not teach the broker host-header
-routing; it knows nothing about deployment topology, and that is deliberate. The proxy
+part of the path, not of the host name — nothing in the broker reads the request's host name. If you want
+`intake.example.org`, that split belongs in the reverse proxy. Do not make the broker route by host
+name; it knows nothing about how it is deployed, and that is deliberate. The proxy
 configuration that makes the split — both hostnames, where HTTPS ends, and the form's cross-origin
 allowance — lives in [`deploy/`](../deploy/README.md).
 
@@ -1215,8 +1152,8 @@ allowance — lives in [`deploy/`](../deploy/README.md).
 
 **The pages somebody with land uses are a build of their own, served from a public site.** Not a route in
 the signed-in application, which renders nothing until somebody has signed in, and not a page the intake
-service serves — the site the pages belong on is the one that brought the person there. Until the site
-study's first pages ship, that build is one empty page, and the routes below wait for them.
+service serves — the site the pages belong on is the one that brought the person there. That build is
+the site study page (`public-study.html`, drawn by `src/study/StudyPage.tsx`), and it calls the routes below.
 
 The public pages are built from `vos.Trellis` all the same, so a form among them renders the same wizard
 the planner's page renders: one definition of what a submission asks for, not two that can disagree. The
@@ -1240,18 +1177,24 @@ application, so sharing a file is the point and reaching the broker through one 
 **`GET /submissions/form` answers what a form draws itself with and nothing else.** It demands no
 credential for the same reason `POST /submissions` demands none, and it spends the same request budget.
 The categories are found through the role that binds their archetype; the basemap sources are the
-Things of the archetype the `basemapSource` role binds, whatever that archetype is called, each
+Things of the archetype the `BasemapSource` role binds, whatever that archetype is called, each
 carrying its `order` (see
 [the Field Guide's map chapter](FIELD_GUIDE.md#95-the-map-and-its-basemap-sources));
-the themes a report's tiles are faced with are the members of the archetype the `theme` role binds, each with its colour, icon
+the themes a report's tiles are faced with are the members of the archetype the `Theme` role binds, each with its colour, icon
 and order as the model states them, and none where the model declares no themes. The kinds a layer
-file's shapes may be given are the members of the archetype the `siteLayerKind` role binds, each with its
+file's shapes may be given are the members of the archetype the `SiteLayerKind` role binds, each with its
 colour, and none where the model declares no site layer. Each kind also carries `themes`, the names of
-the form's themes it is related to along the predicate the `shownUnder` role binds, in the order the
-form offers its themes; a model that binds no `shownUnder` role answers every kind with an empty list.
-Each category, hazard, theme and layer kind carries its
-`wording` — its words in every language the model states them in — so the form
-offers a term in the reader's language and still submits it by its name. A model that was never
+the form's themes it is related to along the predicate the `ShownUnder` role binds, in the order the
+form offers its themes; a model that binds no `ShownUnder` role answers every kind with an empty list.
+The form's `wording` holds the words of each category,
+hazard type, hazard level, theme and layer kind in every language the model states them in, keyed by
+the term's name, so the form offers a term in the reader's language. Each category, hazard type,
+hazard level and layer kind is served as `id` beside `name`; `defaultProgramme` names each category by
+its `id`; and `boundarySources` lists each way of obtaining a boundary as the `role` that binds it, its
+`id` and its `name`. A submission names each term by that `id`: the intake resolves
+`parcel.boundarySource`, `allocation.category`, `hazard.hazardType`, `hazard.reportedLevel` and each
+layer feature's kind by identifier only, and refuses anything else, a name included, with
+`termUnknown`, listing the terms the model declares. A model that was never
 seeded is answered `503` carrying the code `serviceUnavailable` and nothing else, as a submission into
 one is.
 
@@ -1299,12 +1242,12 @@ sequenceDiagram
 already cleared are answered in one wording.** Told apart, answering would say whether a reference exists
 to whoever tried one.
 
-**Three things decide what may travel, and all three are the model's.** Which page a submitter may read
-is the Thing bound to the page role the request names in `page`, `submitterLiteDataPage` or
-`submitterProDataPage`; any other role is refused with `400` `pageNotOffered` before the model is
+**The model decides what may travel.** Which page a submitter may read
+is the Thing bound to the page role the request names in `page`, `SubmitterLiteDataPage` or
+`SubmitterProDataPage`; any other role is refused with `400` `pageNotOffered` before the model is
 read. The findings reduction and the shared-document routes read the contact's address alone and
 need no page bound. What never leaves the model is whatever `is`
-the archetype the `personalDetail` role binds, dropped whatever walk reached it rather than by trusting
+the archetype the `PersonalDetail` role binds, dropped whatever walk reached it rather than by trusting
 that no walk does; and the relationships the reading follows are the ones that page's own specification walks. A model
 whose roles bind neither is a deployment that was never seeded for this, answered `503` as an unseeded model
 is — not `200` with a page drawn from a reading nothing was filtered out of.
@@ -1318,12 +1261,19 @@ appears for the submitter with no code change, and a balance nobody assessed rea
 the same words on both. That works because the resolver opens no connection of its own: see
 [the Field Guide](FIELD_GUIDE.md#85-the-pages-and-their-addresses).
 
+The answer says whether the site awaits discovery. `awaitsDiscovery` is true while the site holds the
+state of the range the `AwaitingDiscovery` role binds, and false once it has left it or where a model
+binds no such role. The service names no range: it reads the one the role binds. The site study's Data
+step reads the findings again every 15 seconds while the answer says true and says that discovery is
+still running. It makes no read while its tab is hidden, reads at once when the tab is shown again,
+and stops on a refusal with what it has drawn left in place.
+
 **The page lives as long as the submission does.** Nothing expires it and nothing stores a link. Once a
 rejected submission's retention period has run and `submissions dispose` has taken it out of the live
 model, the reference and the address name nothing, and the page says so in the same words as a reference
 nobody ever submitted under.
 
-**Two reads the page makes after the document arrived are proxied by the same service.** The
+**Reads the page makes after the document arrived go through the same service.** The
 charts over the site's climate history ask the platform's reduction over one property's series
 ([the Field Guide](FIELD_GUIDE.md#91-series-and-charts)), a question the page cannot put to the broker.
 It puts it to `POST /findings/{submissionId}/reduce`, under the ticket, with the reduce read's request
@@ -1333,7 +1283,7 @@ a question the platform refuses reaches the page with the reason. The satellite 
 the `eox-satellite-tiles` registration in the shipped templates, come
 through `GET /basemaps/{registration}/{z}/{x}/{y}`, anonymous like the position lookups because the
 opening map is drawn before anything is verified: the route serves only the registration the
-`basemapTileRegistration` role binds, one per model, forwards the three placeholders through the
+`BasemapTileRegistration` role binds, one per model, forwards the three placeholders through the
 fetching service — which keeps the bytes on its disk for the registration's cache life — and serves
 the bytes back with a `Cache-Control` of the same life. A route naming any other registration is not
 served, so this service is a proxy for the basemaps the model declares and for nothing else. Tiles are
@@ -1345,9 +1295,9 @@ them.** `POST /submissions/{submissionId}/documents`, under the ticket, is a for
 `file` and a `description`: any type, up to 25 MB, refused over that with the limit named. The bytes
 go to a folder beside the service (`--documentDirectory`, `documents` by default), keyed by submission
 and under a key of the store's own, so the name a person gave the file is a value on a Thing and never
-a path. The model gets what it declares for one — a Thing of the archetype the `sharedDocument` role
+a path. The model gets what it declares for one — a Thing of the archetype the `SharedDocument` role
 binds, with the file's name, description, media type, size and when it was shared — related to the
-submission's project along the predicate the `shares` role binds, so the review page
+submission's project along the predicate the `Shares` role binds, so the review page
 lists a submission's files from the model and never asks this service. `GET
 /submissions/{submissionId}/documents`, under the ticket, lists the same for the page that shared them.
 A model declaring no shared file takes none: the route says files are not taken here rather than
@@ -1358,11 +1308,11 @@ keeping bytes nothing can list.
 for it, such as `{"Mill Brook": "brook-or-wadi"}`; a page offers the kinds `GET /submissions/form`
 answers. The service reads the file itself — KML, KMZ (the first
 KML inside), GeoJSON or GPX — and keeps its named outlines and lines; points and unnamed shapes are left
-out. In the one write that stores the document it adds one Thing of the archetype the `siteLayerFeature`
+out. In the one write that stores the document it adds one Thing of the archetype the `SiteLayerFeature`
 role binds for every shape bearing a chosen name: its outline as `geometry`, related from the site along
-`has`, to its kind along the predicate the `ofLayerKind` role binds, and to the document along the
-predicate the `sourcedFrom` role binds. A kind is resolved against the Things that `is` the archetype the
-`siteLayerKind` role binds, so a kind added to the model needs no change here. A name the file does not
+the predicate the `Holding` role binds, to its kind along the predicate the `OfLayerKind` role binds, and to the document along the
+predicate the `SourcedFrom` role binds. A kind is resolved against the Things that `is` the archetype the
+`SiteLayerKind` role binds, so a kind added to the model needs no change here. A name the file does not
 hold, a kind the model does not declare, a file that is not a layer, and a shape with more corners than a
 border may have are each refused before anything is kept. KML and GPX are read with external references
 switched off, and a KMZ is unpacked no further than a file may be.
@@ -1375,7 +1325,7 @@ geometry.
 
 **A page reads a border or layer file before anything is kept.** `POST /submissions/read-file`, under
 the ticket, is a form carrying `file` and the `emailAddress` the ticket was issued against. It reads the
-same four formats with the same limits and refusals, and keeps nothing: no Thing, no document and no
+same formats with the same limits and refusals, and keeps nothing: no Thing, no document and no
 bytes, and it writes nothing to the model, reading only the area method the model chooses. It answers every shape the file holds, named or not, each with
 its `name`, the KML `folder` it sits in, its `description` and its GeoJSON `geometry`; points are left
 out. `largestArea` names the largest polygon in the file: the `shape` it belongs to, its outer
@@ -1407,19 +1357,19 @@ flowchart LR
 ```
 
 Anything anonymous attracts junk, and junk already sitting in a working model is expensive to remove.
-Promotion is idempotent — a planner double-clicking does not create two projects — because the new
+Promotion is safe to repeat — a planner double-clicking does not create two projects — because the new
 identifiers are derived from the submission rather than generated fresh.
 
 **A rejected submission is cleared once its period has run; every other submission is kept.** The
 period lives on the disposition Thing — `daysBeforeColdStorage` on `rejected`, thirty in the shipped
 template — so changing it is a model edit, and a disposition naming no period is kept. A submission
 nobody has dealt with is kept too. `POST /api/model/prune` takes a submission and everything it
-minted out of the live model, and the contact details go with it, because they are declared to keep
+created out of the live model, and the contact details go with it, because they are declared to keep
 no history ([§11](#11-handling-personal-data)).
 
 A reviewer does this either from the **Submissions** page in Trellis or from `submissions list`,
 `submissions reject` and `submissions promote` in Taproot. Both read the same model the same way — by
-the roles that bind its own vocabulary rather than by any name — and both call the same two actions,
+the roles that bind its own vocabulary rather than by any name — and both call the same actions,
 so a staging model can be worked from a browser or a terminal. Clearing the rejected ones once their
 period has run is `submissions dispose`, which has no page: it is a retention pass rather than
 something a reviewer decides. See [the Field Guide](FIELD_GUIDE.md#58-reviewing-what-has-arrived), which covers the page and the
@@ -1440,18 +1390,18 @@ Most of land intake is the platform's general machinery, pointed at land by data
 | Starting discovery when a site enters a state | A connection watching that state, which calls the orchestrator |
 | Running discovery a box at a time | The Site discovery and Source offer drawings, run by Phloem |
 | Bounding a chain where one computed value feeds another | The recompute round limit |
-| Fetching outside data as configuration, reshaping it, ingesting onto a Thing | Tributary |
+| Fetching outside data as configuration, reshaping it, writing it onto a Thing | Tributary |
 | Checking data-source registrations against the model's template tree, and writing them | Delta |
 | Working out which sources cover a site, planning the calls, and recording what each came to | Forage, as steps of the discovery drawing |
 | Rendering a report from a specification stored in the model | The dashboard pages |
-| Posting a whole submission in one idempotent call | Fragments |
+| Posting a whole submission in one call that is safe to repeat | Fragments |
 | Authentication, model isolation, service supervision | Mycelium |
 | Composing a submission into the model's own shape | `vos.Service.Intake` |
 | The map, the wizard, and drawing a parcel with the drawn area checked against the stated area | `vos.Trellis` |
 | Anonymous submission: rate limits, size caps, field bounds, a verified address | `vos.Service.Intake`, guarded as [§9](#what-guards-the-route) describes |
-| The public pages, one empty page until the site study's first pages ship | A build of their own from `vos.Trellis`, drawn from the intake service because they hold no credential to read the model with — see [§9](#where-the-form-lives) |
-| The parcel boundary at a clicked position, a place search, the plots in a map view and a border's elevation, answered to a page with no credential | `POST /submissions/parcel-at-position`, `POST /submissions/place-search`, `POST /submissions/plots-in-view` and `POST /submissions/border-elevation`, from the registrations the `parcelLookup`, `placeSearch`, `plotsInViewLookup` and `borderElevation` roles bind |
-| A site's centre, lowest and highest point, kept when its border arrives | `vos.Service.Intake`, from the registration the `borderElevation` role binds |
+| The public pages: the site study page | A build of their own from `vos.Trellis`, drawn from the intake service because they hold no credential to read the model with — see [§9](#where-the-form-lives) |
+| The parcel boundary at a clicked position, a place search, the plots in a map view and a border's elevation, answered to a page with no credential | `POST /submissions/parcel-at-position`, `POST /submissions/place-search`, `POST /submissions/plots-in-view` and `POST /submissions/border-elevation`, from the registrations the `ParcelLookup`, `PlaceSearch`, `PlotsInViewLookup` and `BorderElevation` roles bind |
+| A site's centre, lowest and highest point, kept when its border arrives | `vos.Service.Intake`, from the registration the `BorderElevation` role binds |
 | The features of a shared layer file, kept under the site and removed with the file | `POST` and `DELETE` on `/submissions/{submissionId}/documents`, under the ticket |
 | Every shape in a border or layer file, and its largest polygon, read before anything is kept | `POST /submissions/read-file`, under the ticket |
 | Land-intake archetypes, registrations, the discovery drawings, dashboard specification | Data in the platform's templates, not code |
@@ -1503,10 +1453,10 @@ and reads the service's own log back, both when the submission lands and when it
 
 | Doc | Why it matters here |
 |---|---|
-| [TRIBUTARY.md](TRIBUTARY.md) | The fetcher — templates, authentication kinds, paging, and the proven site-ingest examples |
+| [TRIBUTARY.md](TRIBUTARY.md) | The fetcher — templates, authentication kinds, paging, and worked examples of readings written onto a site |
 | [DELTA.md](DELTA.md) | How registrations are checked against the model's template tree |
-| [SERVICES.md](SERVICES.md) | Section 14 for endpoint services and how a handled predicate calls one |
-| [SERVICE_CONTRACT.md](SERVICE_CONTRACT.md) | The wire contract, and the fact / observation / fragment write kinds |
+| [SERVICES.md](SERVICES.md) | Section 14 for endpoint services and how a relationship along a predicate that names a connection calls one |
+| [SERVICE_CONTRACT.md](SERVICE_CONTRACT.md) | The HTTP contract, and the fact / observation / fragment write kinds |
 | [FIELD_GUIDE.md](FIELD_GUIDE.md) | The console and the command line, and the page-authoring contract in Part IX |
 
 ---
@@ -1517,7 +1467,7 @@ and reads the service's own log back, both when the submission lands and when it
 there is nothing to re-render and nothing that can fall behind. A changed picture reads as changed
 text in a pull request, so a reviewer can see what moved.
 
-They draw wherever this page is read: Azure DevOps, the wiki generated from it, GitHub, and the PDF.
+They draw wherever this page is read: GitHub, the wiki generated from it, and the PDF.
 
 Written here, a diagram can also be checked. `ArchetypeDiagramTests` reads the archetype diagram in
 §7 out of this file and fails when a relationship in it names a predicate the submission service does

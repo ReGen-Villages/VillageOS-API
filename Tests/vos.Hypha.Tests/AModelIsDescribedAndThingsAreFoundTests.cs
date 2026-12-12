@@ -37,7 +37,6 @@ public class AModelIsDescribedAndThingsAreFoundTests
             Properties = new { flow = new { Value = number } },
         }));
 
-    // The rules VillageOS Story 8522 gave the platform's list of Things, so these tests read what it would answer.
     internal static HttpResponseMessage AsThePlatformLists(HttpRequestMessage request, string things)
     {
         var asked = HttpUtility.ParseQueryString(request.RequestUri!.Query);

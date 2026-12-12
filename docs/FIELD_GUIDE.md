@@ -13,7 +13,7 @@ Find yourself in the left column and read the parts on the right. Every part sta
 
 | You are | Read | You will come away knowing |
 | --- | --- | --- |
-| Meeting the platform for the first time | Part I | What it is, the three ideas it rests on, and the words it uses |
+| Meeting the platform for the first time | Part I | What it is and the three ideas it rests on; Appendix A says where each word it uses is first explained |
 | A decision-maker, investor, planner or consultant | Parts I and II | What it does for a project, with a worked example, and what a project sets up without writing any code |
 | Curious how it keeps everything judged and up to date | Parts III and IV | The model, and the engine that re-judges every value the moment anything changes |
 | An engineer extending it | Parts V, VI and IX | Services in any programming language, pipelines of services drawn on a canvas, and the inside of the console with the page-authoring contract |
@@ -31,7 +31,7 @@ Find yourself in the left column and read the parts on the right. Every part sta
 - Part VII — Using it day to day
 - Part VIII — Installing and running it
 - Part IX — Inside the console
-- Appendix A — Glossary
+- Appendix A — Where each word is explained
 - Appendix B — The criteria language on one page
 - Appendix C — The guides beside this one
 - Appendix D — How every site figure is worked out
@@ -55,14 +55,14 @@ tool and a design suite.
 
 ### 2. The problem it solves
 Four kinds of tool each solve part of the problem, and a project that uses all four spends its time
-stitching them together.
+joining them together.
 
 | Tool | What it keeps | What it loses |
 | --- | --- | --- |
 | A database of connected records | How things connect | History. It knows what is true now, not what was true last spring |
-| A store of readings over time | Readings, by the second | Connections. A reading is an orphaned number with no building, no system and no goal behind it |
+| A store of readings over time | Readings, by the second | Connections. A reading is a bare number with no building, no system and no goal behind it |
 | A simulation platform | How a system behaves | A shared record. The simulated place and the real place are described in two different ways |
-| A building design tool | The building as designed | Everything after handover. The model is stranded in a design file |
+| A building design tool | The building as designed | Everything after handover. The model stays in a design file |
 
 VillageOS unites the four on one foundation, so history, connections, judgement and simulation are
 the *same* system rather than four integrations to maintain. Two rules make that possible, and
@@ -73,7 +73,7 @@ every chapter of this guide comes back to them:
   "how did we get here?" has an answer.
 - **The platform stays small and general.** The specifics of any domain live in the model and in
   small plug-in services, never in the core. That is why it can grow from one sensor to a whole
-  village without becoming a tangle.
+  village without the core growing.
 
 ### 3. Three ideas, and everything else assembled from them
 ![A kind, a member, a relationship that does work, and a range that judges](assets/field-guide-three-ideas.svg)
@@ -84,7 +84,7 @@ every chapter of this guide comes back to them:
 2. **A relationship that does work.** A relationship is a named link between two Things:
    *Reservoir-01 feeds Home-4*. The name in the middle is the **predicate**. Most predicates only
    describe structure. Some *do* something: when a home *consumes* from an energy pool, a small
-   service wakes up and runs the consumption. Each behaviour is a separate, swappable service that
+   service is called and works out the consumption. Each behaviour is a separate, swappable service that
    can be written in almost any programming language.
 3. **A range that judges.** A target, or a healthy band, that a value should stay inside. The
    instant a value drifts outside it, the platform reacts. It does not matter whether the value
@@ -129,7 +129,7 @@ figure typed by a planner or a wall in a building model:
 1. **The world produces a change** — a meter, a person in the console, a service, an outside data
    source.
 2. **The server identifies the caller** and checks that its role allows the change.
-3. **The change is written to a durable record** — for a Fact, before the caller is answered.
+3. **The change is written to a record on disk** — for a Fact, before the caller is answered.
 4. **The live model is updated.** This is what answers every question about "now".
 5. **Derived values are recomputed** — totals and formulas that read what changed.
 6. **Every range that reads what changed is judged again**, and anything that starts or stops
@@ -159,7 +159,7 @@ better than a technical label would.
 | **Trellis** | The web console | The lattice that gives growth a shape you can see and climb |
 | **Taproot** | The command line | Direct, deep access straight to the ground |
 | **Hyphae** | The reactive engine inside the server, which carries a change through every range that depends on it | The threads along which signals travel through a mycelium |
-| **Rings** | The store of every value over time, in three layers: the last minutes in memory, recent months on disk, and the long past in a cold archive | Growth rings: one layer per period, the oldest at the centre |
+| **Rings** | The store of every value over time, in layers: the last minutes in memory, recent months on disk, and the long past in an archive | Growth rings: one layer per period, the oldest at the centre |
 | **Metabolism** | The service that simulates consumption and production | What a living thing does with what it takes in |
 | **Delta** and **Tributary** | The service that registers outside data sources, and the fetcher that calls one | Channels that bring water in without changing it |
 | **Forage** | The service that looks a site up in every source that covers it | Going out to find what the surroundings hold |
@@ -184,7 +184,7 @@ platform answers it in three phases, each of which can be re-run on its own.
 
 ![From a piece of land to a living village](assets/field-guide-land.svg)
 
-**Intake.** A planner fills in six steps in the console, or a member of the public fills in the
+**Intake.** A planner fills in the intake steps in the console, or a member of the public fills in the
 same steps on a public website: the project, a contact, the location, the size and the programme
 (how the land divides between homes, growing, restoration, commerce, community and transport), the
 parcel boundary drawn on a map, and the hazards the person has seen on the land. The submission becomes Things in the model at once: a Site, a
@@ -196,7 +196,8 @@ planner to reject it or promote it into a project of its own.
 **Discovery.** The platform works out which open data sources cover the site — by walking the
 places the site sits in, never by matching a country name — and calls each one with the site's
 coordinates: rainfall, sunlight, a climate classification, hazard gradings, ten years of hourly
-climate history and of air quality, thirty-five years of daily rain, and the soil at each depth the
+climate history, hourly air quality over as much of those ten years as the provider holds,
+thirty-five years of daily rain, and the soil at each depth the
 model declares. Every fetched value is recorded as an Observation with its source and the date it
 was fetched, so it can never be mistaken for something a person typed. The site's elevation is not
 among them: the intake looks it up when the border arrives and writes it as a fact.
@@ -206,7 +207,7 @@ what a solar panel delivers per square metre and what one person drinks in a yea
 the balances from the site's own figures: how much land each part of the programme takes, how much
 energy the site generates against what it consumes, how many days of water it holds in reserve,
 how many people its growing land could feed, and how far the rain it captures goes towards each
-demand on it. Each balance has three verdicts, so a site nobody has assessed reads as *not
+demand on it. Each balance has a *not assessed* verdict beside its pass and its shortfall, so a site nobody has assessed reads as *not
 assessed*, never as *failed*. [Appendix D](#appendix-d--how-every-site-figure-is-worked-out) lists
 every figure, how it is worked out and why.
 
@@ -227,7 +228,8 @@ an assumption, in the open, on the study, where a reader can see it and a planne
 | --- | --- | --- |
 | Solar array area | Summed live from the building model's panels | 9,400 m² |
 | Solar resource | Assumption: sunlight on a tilted surface at this latitude | 1,600 kWh per m² a year |
-| Panel efficiency × system losses | Two assumptions: what the panel delivers, and what is lost between panel and meter | 0.17 × 0.77 |
+| Panel efficiency × system losses | Two assumptions: what the panel delivers, and what is lost between panel and meter other than to dust | 0.17 × 0.77 |
+| Soiling loss | Worked out from the dust that settles on the panels each day, the days between cleanings and the site's dust-event days | 0.04 |
 | Wind generation | Summed from the model's turbines at an assumed yield per turbine | 10 turbines × 8 MWh = 80 MWh a year |
 | Annual consumption | Assumption: an all-electric settlement at 3.5 MWh per resident | 3,150 MWh a year |
 | Population | Assumption | 900 |
@@ -240,17 +242,19 @@ What the model works out from those, and how it judges the result:
 
 | Quantity | Working | Result |
 | --- | --- | --- |
-| Solar generation | 9,400 × 1,600 × (0.17 × 0.77) ÷ 1,000 | 1,968.7 MWh a year |
-| Total generation | solar + wind | 2,048.7 MWh a year |
-| Share of consumption | 2,048.7 ÷ 3,150 | 65%, so **short of the energy target** |
+| Solar generation | 9,400 × 1,600 × (0.17 × 0.77) × (1 − 0.04) ÷ 1,000 | 1,890.0 MWh a year |
+| Total generation | solar + wind | 1,970.0 MWh a year |
+| Share of consumption | 1,970.0 ÷ 3,150 | 63%, so **short of the energy target** |
 | Daily drinking water | 900 × 55 ÷ 365 | 135.6 m³ a day |
 | Days of supply | 3,000 ÷ 135.6 | 22.1 days, so **water resilient** (the target is 14) |
 | Rain captured | built area × rainfall | served to each water demand in turn: drinking water first, irrigation from what is left |
 
-Two things about the example are the point. **Solar output takes two factors, not one.** Panel
-efficiency is measured at the panel under test conditions; the second factor is everything lost
-between panel and meter. Keeping them separate makes leaving the losses out a visible omission
-rather than a plausible number. **The shortfall is a real result about the site as modelled, not a
+What the example shows: **Solar output takes three factors, not one.** Panel
+efficiency is measured at the panel under test conditions; the second factor is what is lost
+between panel and meter other than to dust; the third is the dust, which depends on the site and on
+how often the panels are cleaned, and reads an estimate of the site's dust-event days until its air
+quality record counts them. Keeping them
+separate makes leaving the losses out a visible omission rather than a plausible number. **The shortfall is a real result about the site as modelled, not a
 defect.** Closing it is a design decision: more array area, less assumed consumption, or more firm
 generation. The dashboard names those inputs beside the figure, and a planner who changes one sees
 every dependent figure move.
@@ -278,7 +282,7 @@ ever ask a question of, such as a phone number.
 
 ### 12. Trust: who can see and do what
 - **Every caller is identified.** People sign in with a username and password, or through the
-  directory their model names, or hold a key; services hold a signed pass the server minted for
+  directory their model names, or hold a key; services hold a signed pass the server issued to
   them. Every pass names the model it may reach.
 - **Roles add up.** A viewer reads. An editor also writes values, structure and ranges. An
   administrator also manages accounts, keys and the server. A service writes values, structure and
@@ -288,7 +292,7 @@ ever ask a question of, such as a phone number.
 - **Some Things are protected.** A model declares the categories only certain accounts may read, such
   as the people who submitted land. A caller without the grant does not see those Things, nor any
   relationship reaching them, and cannot write onto them.
-- **Everything is audited.** Every change is a durable, sequenced record carrying who made it.
+- **Everything is audited.** Every change is a record kept on disk, in order, carrying who made it.
   There is no way to change a value without leaving that record.
 - **Personal data can be cleared.** What a person gave about themselves is declared to keep no
   history, so a rejected submission, once its retention period runs, is gone from disk and not
@@ -311,23 +315,9 @@ of your own. This guide lives in the public repository.
 *For modellers, consultants and anyone who wants to know what the platform holds and how.*
 
 ### 14. Words used in this guide
-| Word | Meaning |
-| --- | --- |
-| **Thing** | One entity in the model, with a name, an identifier, properties and relationships. Everything is a Thing |
-| **Property** | A named value on a Thing, such as `quantity` or `rainfallMillimetresPerYear`, with a type and a history |
-| **Relationship** | A directed link from one Thing to another through a predicate: *subject — predicate → target*. A relationship can carry properties and ranges of its own |
-| **Predicate** | The name of a relationship's kind. A predicate is itself a Thing |
-| **Kind** | A Thing that other Things `is`. It declares defaults and ranges that its members inherit. The platform calls a kind an *archetype*; this guide says *kind* |
-| **Model** | One whole graph of Things and relationships, with its own durable record. A server can hold several, each sealed from the others |
-| **Seed** | The file a model is first planted from. Also the shape a template takes, and the shape a fragment takes |
-| **Fragment** | A partial model — some Things, relationships and values — applied to a live model in one call, creating what is missing and updating what exists |
-| **Fact**, **Observation** | The two kinds of write (chapter 4) |
-| **Range** | A named condition over a Thing's values, written in the criteria language. A Thing's **states** are the ranges that currently hold for it |
-| **Derived value** | A property the platform works out: a total over related Things, or a formula over a Thing's own values |
-| **Role** | A Thing with a fixed identifier standing for something the platform asks for, which reaches the one Thing playing it along `binds`, so the platform finds that Thing without knowing its name (chapter 18) |
-| **Service** | A separate program the server starts and calls, in any programming language, that does the work a relationship, a state or a request asks for |
-| **Connection** | The Thing that binds a service to what calls it: a predicate that names the connection along `notifies`, a state it watches, or a request address |
-| **Pipeline** | A drawing of services joined by typed wires, run by the orchestrator |
+This guide says *kind* where the platform's code and seeds say *archetype*: a Thing that other
+Things `is`. Each word the guide uses is explained in the chapter that first needs it, and
+Appendix A says where.
 
 ### 15. Things, kinds and inheritance
 ![A member resolves what it inherits on read; a value of its own is an override](assets/field-guide-inheritance.svg)
@@ -361,16 +351,16 @@ pair may be joined by several predicates (*Zone-A has Sensor-1* and *Zone-A moni
 but the same triple exists only once, a Thing cannot relate to itself, and the reverse of an
 existing relationship under the same predicate is refused.
 
-Predicates come in two flavours:
+Predicates are of two sorts:
 
-| Flavour | What it does | Examples |
+| Sort | What it does | Examples |
 | --- | --- | --- |
 | **Structural** | Describes how things are arranged. The platform reads it, pages draw it, ranges can follow it, and nothing else happens | `contains`, `has`, `feeds`, `powers`, `isIn` |
-| **Handled** | Names a connection along `notifies`, the predicate the `notifiedConnection` role binds. Creating a relationship through it calls that connection's service with the subject and the target | `consumes`, `produces`, `runs` |
+| **Handled** | Names a connection along `notifies`, the predicate the `NotifiedConnection` role binds. Creating a relationship through it calls that connection's service with the subject and the target | `consumes`, `produces`, `runs` |
 
 Two predicates have behaviour built into the server: `is`, whose behaviour is inheritance, and
 `binds`, along which a role Thing reaches the one Thing playing that role. Every other behaviour is a
-service (Part V). This is the platform's extension point: a new capability ships as a service, a
+service (Part V). This is how the platform grows: a new capability ships as a service, a
 connection bound to it, and a predicate that names the connection, and the server does not change. A
 predicate that names no connection calls nothing, even when it is a connection itself.
 
@@ -410,17 +400,17 @@ a model may call its Things whatever suits it, and a project adds a term of its 
 under the bound kind and deploying nothing.
 
 A role binds one Thing. A lookup by name never answers a role, so a role named like the Thing it
-binds leaves that name answering the Thing. Properties whose names begin with two underscores belong
-to the platform; the marks the platform once found Things by are retired. A seed that declares the
-role or kind a mark was replaced by is refused while it still carries that mark, and the refusal says
-what replaced it. The marks that once declared protection are refused in every seed, because a seed
-relying on them would load protecting nothing.
+binds leaves that name answering the Thing. Properties whose names begin with two underscores, called marks, belong
+to the platform, and no reader finds a Thing by one. A seed that declares a role or kind and still
+carries the mark that role or kind stands in for is refused, and the refusal names the role or kind.
+A mark meant to protect a Thing is refused in every seed, because a seed relying on it would load
+protecting nothing.
 
 ### 19. Seeds, templates and fragments
 A **seed** is a text file (in the JSON format, a plain-text way of writing structured data)
 describing one whole model: its Things with their properties, ranges and derived values, and the
 relationships between them. The server plants a model from it **once**. From then on the model
-lives in its own durable record and is rebuilt from that on every restart; the seed is an initial
+lives in its own record on disk and is rebuilt from that on every restart; the seed is an initial
 import, not a settings file that is re-read. A later version of the seed can be merged into the
 running model on request, which adds only what the model never held and changes nothing it holds. A
 model can be exported back to a seed at any time, and that export is a complete snapshot that can be
@@ -448,7 +438,7 @@ Every value is written with its type beside it. A relationship names its three T
 identifier. A kind is declared with `"IsArchetype": true`, and its derived values are declared
 under `DerivedProperties` (chapter 25 shows one). Every seed carries the `is` predicate and binds a
 display settings Thing through which the model says how it should be displayed: the Thing the
-`displaySettings` role binds, whatever it is called. The console finds it through that binding.
+`DisplaySettings` role binds, whatever it is called. The console finds it through that binding.
 
 A **template** is a seed the server creates new models from — one per project, for instance —
 rather than loading as a model of its own. A **fragment** is a partial model applied to a live one:
@@ -476,7 +466,7 @@ widgets are the console's. A page can show:
 | A table, a leaderboard, bars against a band, a funnel, a timeline, a chart over a calendar | The other widget kinds; each row can open the Thing behind it |
 
 A page authored wrong is never blank: a binding that names something the model does not hold draws
-*absent* and says why, and the validator refuses the seed before it ships when it can. A page
+a dash where the figure would be, and the validator refuses the seed before it ships when it can. A page
 carries its own translations, so it reads in the reader's language.
 
 ---
@@ -495,12 +485,12 @@ change — derived values first, then ranges — so a judgement is always made o
 ![What happens to one committed change, in order](assets/field-guide-evaluation.svg)
 
 **A change is committed.** A Fact — a person editing a value, a service writing a result, a
-relationship created or removed — is written to the durable record and then reacted to at once,
-inside the same request, because a Fact can change the very shape of what depends on what.
+relationship created or removed — is written to a record on disk and then reacted to at once,
+inside the same request, because a Fact can change which values depend on which.
 Observations arrive faster than anything should react to, so they are gathered: the engine collects
-every Thing-and-property that received a reading and fires once per short window of about fifty
-milliseconds. The current value is written first, newest by observed time, so a late sample updates
-history without clobbering a newer reading; the reaction reads it strictly afterwards.
+every Thing-and-property that received a reading and reacts once every fifty
+milliseconds or so. The current value is written first, newest by observed time, so a late sample updates
+history without overwriting a newer reading; the reaction reads it strictly afterwards.
 
 **Step 0: derived values.** Every total and formula the change feeds is recomputed — each after the
 ones it reads, so a chain of any depth settles in one pass — until none moves. Only then are ranges
@@ -538,7 +528,7 @@ LowWater        quantity IS KNOWN AND quantity < capacityM3 * 0.2
 NotMeasured     quantity IS UNKNOWN
 ```
 
-A range is a lens, not a constraint. It never refuses a value; it describes what is true — "this
+A range describes; it does not restrict. It never refuses a value; it describes what is true — "this
 reservoir is low", "this study is water resilient" — and the platform reacts to the description.
 Violations produce deviations, never errors.
 
@@ -677,8 +667,8 @@ A property may be declared as **worked out** rather than written, in one of two 
   distinct set of one property across the Things a path reaches. `Sum` of `quantity` over every
   Thing that `is Reservoir` is the water a site holds.
 - **A formula** over what the owner itself can reach: `storedM3 / dailyDemandM3`. A formula may
-  begin with a total, and may fold a property's history — the frost days a year, from ten years of
-  hourly temperature readings — with the same calendar folds the temporal reads offer (chapter 30).
+  begin with a total, and may sum up a property's history by calendar — the frost days a year, from ten years of
+  hourly temperature readings — in the same steps the questions about time offer (chapter 30).
 
 A derived value reads like any other property — on a page, in a criterion, from the command line
 — and refuses every write, because the platform will only compute it again. It is computed when
@@ -689,7 +679,7 @@ The rules a modeller relies on:
 
 | Rule | What it means |
 | --- | --- |
-| **A total over nothing is nought — unless told otherwise** | `Sum` over an empty set is zero and `Count` is none; `Min`, `Max` and `Average` are unknown, because there is no smallest of nothing. A definition may *require members*, in which case an empty set answers unknown rather than zero, for a model where "none" and "nobody has said" differ |
+| **A total over nothing is zero — unless told otherwise** | `Sum` and `Count` over an empty set are zero; `Min`, `Max` and `Average` are unknown, because there is no smallest of nothing. A definition may *require members*, in which case an empty set answers unknown rather than zero, for a model where "none" and "nobody has said" differ |
 | **A member that cannot contribute** | A missing value, text where a number belongs, an ambiguous name. The model's policy decides: **withhold** the whole total (the default, because a partial total is a wrong answer presented as a right one), or **skip** the member and total the rest. Withholding one value never stops the pass |
 | **A formula with no answer is unknown, never zero** | A term nothing has written, a division by zero, a path reaching several Things, a name the Thing inherits from two kinds — each leaves the figure unknown, which is the one place a formula behaves differently as a value than as a comparison. `firstKnown` is how a figure falls back to a second source instead. A name inherited from two kinds is also logged, naming both kinds: give the Thing its own value, or rename the property on all but one kind |
 | **A condition narrows the members** | A total may carry a criterion each member must satisfy; one that fails it is not a member. This is how the built footprint sums only the programme categories of the built kind: `[categorizedAs] IS BuiltFootprintCategory` |
@@ -732,11 +722,11 @@ Thing entering that range the connection's service is called. Bound to the pipel
 the state starts the pipeline drawn from it rather than one service (chapter 42). Nothing calls the
 service by hand; what started a run is a fact in the model afterwards.
 
-- **The service call is durable.** Entering the state writes a **call record** — a relationship
+- **The service call survives a restart.** Entering the state writes a **call record** — a relationship
   from the Thing to the connection — before the service is called. The record carries how the
   call is going: Pending, Sent, Received (the service has it), Completed, Failed, Refused (the
   service said the request itself was wrong) or Blocked (the connection's limits stopped it). A
-  record is delivered once while its delivery runs, a failed one is called again, and a refused one
+  record is sent once at a time, a failed one is called again, and a refused one
   is not. A server restart brings every record back as it stood: a finished, refused or held one is
   not sent again, one sent before the restart is given its window from that attempt, and one never
   sent is sent at once.
@@ -761,7 +751,7 @@ service by hand; what started a run is a fact in the model afterwards.
 
 A service that needs to be told once, about one particular Thing reaching one particular state,
 writes a **watch**: a Thing of its own that relates to the subject along the predicate the
-`awaitedThing` role binds and to the range along the one the `stateWatch` role binds. When the subject
+`AwaitedThing` role binds and to the range along the one the `StateWatch` role binds. When the subject
 enters the range, the platform calls once the connection the watching Thing or its archetype names
 along `notifies`, with the watching Thing as the call's `targetId`. The record stays until the wait
 ends — either relationship retracted, or the watching Thing deleted — and goes with it.
@@ -785,31 +775,31 @@ costs.
 | What was true at instant T; how did X change between T1 and T2 | Rings, the store of every value over time, reading only the layers that hold the span asked for |
 | The model, or one Thing, as it stood at T | The live model's recent versions, and Rings for a value memory has let go of; a Thing not yet created, or already deleted, at T is answered as absent. One Thing asked about by itself is also read back after the server has let go of it entirely, from the record of its lifetime kept on disk |
 | Which states a Thing held, and when; how long it spent in one | The state records the platform keeps for each range that keeps state history, with the ranges that keep none named |
-| How much happened per slice of time across a kind: litres pumped per quarter hour over the last eight hours | A bucketed reduction over the live model's members and the instant each carries |
-| What one property's readings come to by calendar: the monthly mean of the daily high, the frost days a year, the share of hours inside a comfort band | A reduction over the property's retained readings, folded in steps — by day, then by month, then across the years |
+| How much happened per slice of time across a kind: litres pumped per quarter hour over the last eight hours | A total for each slice of time over the live model's members and the instant each carries |
+| What one property's readings come to by calendar: the monthly mean of the daily high, the frost days a year, the share of hours inside a comfort band | A total over the property's kept readings, worked out in steps — by day, then by month, then across the years |
 
 A value memory no longer holds for the instant asked for is read from Rings, and is left out of the
 answer only when Rings holds nothing for it either — never answered with what it holds now. An absent property means *no value can be known for that
 instant*; a property that genuinely held nothing reports nothing. The two are different answers.
 
 ### 31. Where every value comes to rest
-![Three ways a value arrives, one durable record, and where each comes to rest](assets/field-guide-lanes.svg)
+![Three ways a value arrives, one record on disk, and where each comes to rest](assets/field-guide-lanes.svg)
 
-Every change is a durable, sequenced record; nothing is kept only in memory. A Fact is written and
+Every change is a record kept on disk, in order; nothing is kept only in memory. A Fact is written and
 synced to disk before the writer is answered, then applied to the live model and reacted to at
 once. An Observation is queued and the writer answered in microseconds; a background worker writes
 the queue in batches and applies each batch. Bulk history — a one-time backfill of past readings
-for Things that already exist — is written straight into the history as sealed files.
+for Things that already exist — is written straight into the history as files that are never changed afterwards.
 
-**Rings** holds every value over time in three layers: the most recent buckets in memory, sealed
-bucket files on local disk for recent weeks and months, and, when a deployment turns it on, a cold
-archive for the long past. A reading ages outwards, and a question about the past reads only the
-layers whose span it touches. A Fact-path change to a property that keeps history is projected into
+**Rings** holds every value over time in layers: the most recent slices of time in memory, files
+on local disk for recent weeks and months, never changed once written, and, when a deployment turns it on, an
+archive for the long past. A reading moves outwards through the layers as it ages, and a question about the past reads only the
+layers whose span it touches. A Fact-path change to a property that keeps history is copied into
 the same store, tagged with the path it came from, so one history read spans both kinds of write.
 
 A **checkpoint** of the model's structure is taken every so often, so a restart loads the newest
-checkpoint and replays only the record above it. Older segments of the record are deleted once a
-retained checkpoint supersedes them and their readings have reached the on-disk layer.
+checkpoint and applies again only the changes recorded after it. Older parts of the record are deleted once a
+kept checkpoint covers them and their readings have reached the on-disk layer.
 
 ---
 
@@ -827,7 +817,7 @@ was sent and reflects it back, ready to have its one function replaced.
 ![The life of a service: launched, registered, called, checked, stopped](assets/field-guide-lifecycle.svg)
 
 A service must answer three routes: **handle** (do the work), **health** (say it is alive, quickly,
-with no dependencies) and **shutdown** (stop gracefully). The server launches it with its port and
+with no dependencies) and **shutdown** (finish what it is doing and stop). The server launches it with its port and
 the server's own address on the command line, and hands it its two credentials privately, through
 settings only that process can read — never on the command line, which every program on the host
 can read.
@@ -839,7 +829,7 @@ service shared between several projects always writes into the project the call 
 service the server launches is handed a pass for a day and swaps it for a fresh one before it runs
 out. A service the server does not launch holds a key confined to one model instead, never both.
 
-**Delivery is at-least-once.** When the server cannot confirm a service finished, it sends the
+**A relationship may be delivered more than once.** When the server cannot confirm a service finished, it sends the
 relationship again, and a service that reconnects after a break is sent what it missed. Every
 delivery of one relationship carries the same relationship identifier, so a service does the work
 once per identifier and answers "done" to a repeat.
@@ -851,9 +841,9 @@ value in the batch is readable and every derived value has been recomputed.
 ### 33. Three ways a service is started
 ![How the model says which program a relationship starts](assets/field-guide-connection.svg)
 
-A **connection** is a Thing that routes to a service. It `is` the kind the `connection` role binds,
+A **connection** is a Thing that routes to a service. It `is` the kind the `Connection` role binds,
 `has` a service Thing, and reaches its **trigger** through a relationship. The service Thing `is` a
-shared **prototype** — one program with its shared settings — which `is` the kind the `service` role
+shared **prototype** — one program with its shared settings — which `is` the kind the `Service` role
 binds. Each concrete service overrides only what differs: its port, its arguments, whether it
 starts automatically.
 
@@ -865,7 +855,7 @@ starts automatically.
 
 A connection marked to **start automatically** is launched when the model loads and called for
 every relationship already through it, so a simulation resumes on every start. Otherwise a service
-is launched lazily, the first time something needs it.
+is launched the first time something needs it.
 
 The server probes a service's port before launching: a healthy answer means it is already running;
 a refused connection means nothing is bound and it is launched; a timeout means something holds
@@ -873,7 +863,10 @@ the port but will not answer, and it is left alone rather than duplicated. A ser
 start three times waits out a cooldown. Every launched service runs under a memory ceiling, so one
 that allocates without end fails on its own rather than taking the host down. Health is checked
 every fifteen seconds; a service the model declares is shown as stopped rather than removed, while
-a service that announced itself from outside is removed after three consecutive failures.
+a service that announced itself from outside is removed after three consecutive failures. Such a
+service checks every `--registrationCheckSeconds`, 60 by default, that the server still holds its
+registration, and registers again when the server answers that it holds none, as it does after a
+restart or that removal. A check that gets no answer changes nothing, and the next one still runs.
 
 ### 34. Reading live data: subscriptions
 A service that needs live model data does not poll. It opens a **subscription** with a
@@ -929,7 +922,7 @@ Every change on the stream carries the sequence number it was committed at, so a
 drops its connection resumes from the last sequence it applied and misses nothing. When the platform
 no longer keeps the changes after that position, the shared client closes the subscription and ends
 the stream, and a follower opens a new subscription and recomputes once. A derived
-value's change is announced on the stream but never replayed after a reconnect, so a reconnecting
+value's change is announced on the stream but never sent again after a reconnect, so a reconnecting
 client re-reads the derived values it depends on. The membership of a live subscription can be
 widened or narrowed without reconnecting.
 
@@ -940,12 +933,12 @@ rather than its whole kind. Neither mistake shows on a small model.
 ### 35. Writing back
 | Kind | When | What happens |
 | --- | --- | --- |
-| **Fact** | A structural truth that must survive a restart: a status, a configuration, a corrected value, a computed verdict | Written durably before the reply; every range that reads it is judged at once |
-| **Observation** | One sampled reading, or a batch of readings across one Thing's properties | Queued and batched; the reading's own observed time is kept, so late and out-of-order samples are first class |
-| **Bulk history** | A one-shot backfill whose Things already exist and whose readings all carry an observed time | Written straight into the history as sealed files |
+| **Fact** | A structural truth that must survive a restart: a status, a configuration, a corrected value, a computed verdict | Written to disk before the reply; every range that reads it is judged at once |
+| **Observation** | One sampled reading, or a batch of readings across one Thing's properties | Queued and batched; the reading's own observed time is kept, so late and out-of-order samples land in their right place |
+| **Bulk history** | A one-time load of past readings whose Things already exist and whose readings all carry an observed time | Written straight into the history as files that are never changed afterwards |
 | **A fragment** | Structure: Things, their relationships including `is`, and their initial values, in one call | Created or updated as one batch, whole or not at all; the server resolves inheritance so a value for an inherited name lands as an override |
 
-A property's write kind gates what it accepts; a value its type cannot hold is refused naming the
+A property's write kind decides what it accepts; a value its type cannot hold is refused naming the
 property; a derived property refuses every write.
 
 ### 36. The services that ship
@@ -955,7 +948,7 @@ property; a derived property refuses every write.
 | **Delta** | http | Checks every registration against the catalogue of data-source templates the model holds, and writes it (chapter 38) |
 | **Tributary** | http, and a pipeline node | Fetches a registered source with its resolved settings, reshapes the reply, and writes the readings onto the Thing the call was about: as Observations, except that a history source's timed readings go to bulk history until the Thing's history is judged. As a pipeline step it fetches, or asks for a Thing's history to be judged (chapter 38) |
 | **Forage** | a pipeline node | Discovery's steps: finds every source covering a site, plans each source's calls, records what they came to, resolves each fetched word to the Thing it names, and marks the site discovered (chapter 39) |
-| **EnergyBalance** | a pipeline node | Works out solar and total generation, the share of consumption and whether the site is net positive from the six inputs wired into it, and answers them to the run |
+| **EnergyBalance** | a pipeline node | Works out solar and total generation, the share of consumption and whether the site is net positive from the inputs wired into it, the soiling loss among them, and answers them to the run |
 | **WaterReserve** | a pipeline node | Reserve figures for a pipeline run |
 | **Transect** | a pipeline node | Measures a parcel's border again with the area method the model configures, and records the method |
 | **ModelBridge** | a pipeline node | Reads a Thing's property into a pipeline, or writes a pipeline value onto one (chapter 44) |
@@ -963,15 +956,15 @@ property; a derived property refuses every write.
 | **Xylem** | http | Accepts a building-model upload, runs the importer, and applies the result to the model |
 | **Intake** | its own address | Takes a public submission, composes it into the model as one fragment, sends the verification code, keeps shared files, and answers a submitter's findings page. It registers with nothing and holds its own confined key |
 | **Feedback** | its own address | Takes a bug report or an idea from a signed-in person's report panel and files it as a work item, with the screenshot attached, after the server has accepted the caller's pass (chapter 78). It registers with nothing |
-| **The echo examples** | graph | The reference service in each of five languages, and the reference pipeline node |
+| **The echo examples** | graph | The reference service in each language, and the reference pipeline node |
 
 ### 37. Metabolism: a simulation that runs in the model
 A relationship *Home-4 consumes Energy pool* carries a quantity, a property name on the target, and
 a frequency in seconds — at least one, fractions allowed. Creating it calls Metabolism, which runs a loop: every so many
-seconds it takes that quantity from the pool's property — through the server, as a durable,
-exactly-once change — and adds it to a running total on the relationship itself. `produces` is the
-mirror image. Loops start staggered, so a seed with twenty relationships does not hammer the server
-the moment it loads; a loop may carry a start delay, a start instant and an end instant.
+seconds it takes that quantity from the pool's property — through the server, as a change written to disk and applied
+once — and adds it to a running total on the relationship itself. `produces` does the reverse: it
+adds the quantity to the target's property. Loops start a little apart, so a seed with twenty relationships does not send
+every write at once the moment it loads; a loop may carry a start delay, a start instant and an end instant.
 
 Metabolism subscribes to its own relationships, so when someone edits the frequency in the console
 the running loop picks it up at once, with no restart. Any range on the pool — *low power when
@@ -999,7 +992,7 @@ registration serves every site. The reply is reshaped by the registration's rule
 small expression language for reshaping structured data) into readings: which property, what value,
 observed when. Each reading is written as an Observation onto the subject, and the registration is
 related to that Thing through `observed`, so every fetched value leads back to what produced it. A
-history source, an endpoint under the kind the `historySource` role binds, is the exception: its
+history source, an endpoint under the kind the `HistorySource` role binds, is the exception: its
 readings that carry a time go to bulk history without recomputing anything, until the subject's history
 is judged (the discovery drawing's *Judge history* box), which moves its current values to the newest
 readings and works out again the derived values that read them.
@@ -1020,7 +1013,8 @@ was fetched. The console draws such a property as the image it names.
 Places nest. A source covering a region covers every site within it without naming any, and a
 country spelled two ways can never hide a source. The registrations every project shares ship as
 template data: a climate classification, rainfall and sunlight averaged over twenty years, hazard
-gradings from a public portal, ten years of hourly climate history and of air quality, thirty-five
+gradings from a public portal, ten years of hourly climate history, hourly air quality over as much of those ten years as the
+provider holds, thirty-five
 years of daily rain, and the soil at each declared depth.
 
 ### 39. Discovery: Forage
@@ -1031,7 +1025,9 @@ Its boxes, in order:
 
 1. **Resolve region** reads the site's places, the sources covering them, and their registrations in
    one snapshot. A failed read writes nothing, because an unreachable server must never read as "no
-   source covers this site"; the box fails and may be tried again.
+   source covers this site"; the box fails and may be tried again. It also works out the site's
+   administrative division with outside lookups; a lookup that is slow or refused leaves
+   the division out and does not fail the box.
 2. **Plan calls** records one coverage per call it plans: a Thing per site and source that says whether
    the call answered, when, how many attempts, and why not. Its identifier is worked out from the site
    and the source, and the record and its relationships go in one write, so writing it twice changes
@@ -1051,7 +1047,7 @@ Its boxes, in order:
    in `refusedWords` and the step succeeds; one it rejects makes Forage read the vocabulary again,
    failing at once on the same refusal, failing so it may be tried again where a member changed, and
    reporting the word as unknown where its member is gone.
-7. **Mark discovered** stamps `coverageMatchedAt` on the site and answers the site's one study.
+7. **Mark discovered** writes `coverageMatchedAt` on the site and answers the site's one study.
 
 Partial failure is normal. A source that fails leaves its value undiscovered and its coverage
 outstanding, and the site stays in the state and is driven again, because a site whose sources were
@@ -1083,9 +1079,9 @@ declares its typed ports, a wire is a Thing reaching the two ports it joins — 
 pipeline can be read, exported and judged like anything else. Every role is a role Thing that `binds`
 the archetype or predicate playing it, so a model may name its pipeline vocabulary as it likes.
 
-Pipelines and the reactive engine answer different questions. The engine recomputes and re-judges
-on its own every time anything changes. A pipeline runs a chosen set of services in a chosen order
-when somebody asks — a batch of enrichment over a list, a report assembled from two analyses, a
+Pipelines and the engines of Part IV answer different questions. The engines recompute and re-judge
+on their own every time anything changes. A pipeline runs a chosen set of services in a chosen order
+when somebody asks — fetched details added to each item of a list, a report assembled from two analyses, a
 value read from the model, transformed and written back.
 
 ### 41. Building one on the canvas
@@ -1112,22 +1108,27 @@ The **Pipelines** page in the console is the editor.
   filled from the run's parameters, except `subject`, which reaches the start as `{id, name}` read from
   the model, so a run whose subject names no Thing is refused. Beside
   the catalysts the **roster** lists the model's pipelines; one opens from it, and the first opens on
-  arrival.
+  arrival. A draft of a live pipeline has no row of its own: the live pipeline's row carries a
+  *draft* mark, as does the row of a pipeline never published, and opening a live pipeline that has a
+  draft opens the draft. At the foot of the roster, a **Trace a Thing** field lists by name the Things
+  that kept runs are about or produced.
 - **The outputs**, in the rail on the right, offer the answer, the other pipelines, the external
   systems told through a predicate that names a connection along `notifies`, under *Steps the orchestrator runs* a wait box and a relate box,
   and under *Stopping runs* a stop. The answer places the **Output node**, where every path ends, and
   the value wired into it becomes the run's published result. A pipeline row places a **follow-on
   node**, a system row a **tell node**, the two steps a **wait node** and a **relate node**, each with
   its kind's ports, and the stop row a **stop node** (chapter 42); each is offered only where the model
-  binds its kind. The **services** stand under the outputs: clicking
+  binds its kind. The pipeline rows leave out the open pipeline, any draft of a live pipeline, and, on
+  an open draft, the live pipeline it revises. The **services** stand under the outputs: clicking
   one drops a node bound to its connection, with the typed ports the service declares. Only a service
   that declares at least one port is listed, so the platform's own connections (the orchestrator,
   Tributary and Delta), which declare none, are not.
 - **A boundary node stands for its catalyst or its outcome**, read through roles, never by name. The
   **findings** under the canvas list what stops a run, including an end standing for the wrong kind of
-  Thing. On a screen narrower than a tablet's the rails sit above the canvas rather than beside it.
-- **Wiring** is dragging from an output port to an input port. Wires are type-checked; an
-  incompatible one is refused. A new wire carries on success. Clicking a wire shows what it is taken
+  Thing, and a follow-on node standing for a pipeline not yet published, which publishing that
+  pipeline clears. On a screen narrower than a tablet's the rails sit above the canvas rather than beside it.
+- **Wiring** is dragging from an output port to an input port. Wires are checked by type; a
+  wire between ports of different types is refused. A new wire carries on success. Clicking a wire shows what it is taken
   on — success, fail, or a choice of the node it leaves — and at least one stays ticked. A fail wire is
   drawn dashed, and a wire taken on a choice shows the choice's name.
 - **Choices and the Output rule.** Clicking a service node lists its **choices**, each with a name and
@@ -1139,7 +1140,7 @@ The **Pipelines** page in the console is the editor.
   as `$count(failures) = 0`, and removing it returns the node to failing the run on any fail wire.
 - **Field mapping** on a wire picks a part of the upstream value and places it at a named part of
   the downstream input, so several wires into one input merge into one composed object.
-- **Transforms** on a wire reshape the value in flight, in the same expression language Tributary
+- **Transforms** on a wire reshape the value on its way, in the same expression language Tributary
   uses. The wire's inspector has two fields, each saying what it sees: an **item transform** sees one
   item, which goes on by itself, and a **list transform** sees every item at once, so the items meet on
   that wire. An invalid expression is caught before the run.
@@ -1157,15 +1158,45 @@ The **Pipelines** page in the console is the editor.
   (minutes)* as a wait node does. On the canvas it reads *relates along <predicate>, then waits for
   <state>*, or the orchestrator's reason for refusing it. A relate node loaded from an older drawing
   that the orchestrator would refuse opens unchanged, shows the reason, and is saved back as it was.
+- **Retry settings.** A node that calls a service has *Attempts*, *Pause before the second attempt
+  (minutes)*, *Pause grows by*, *Random share added to the pause* and *Keeps trying for (minutes)*.
+  The last four are greyed out while *Attempts* is empty, because the orchestrator reads none of them
+  then, and one sentence beside them says which failures are tried again (chapter 42). No other kind of
+  node has them.
 - **Parameters.** An unwired input can be bound to a run parameter by name; the parameters appear
   in a bar above the canvas where values are typed at run time.
 - **Validation** runs before every run: a required input neither wired nor bound, a wire with a
   loose end, a wait node with no state, a relate node with no predicate or one the orchestrator would
-  refuse (with the reason), a wait or relate node with nothing wired into its port, and a limit that is
-  not a whole number of minutes above zero each disable Run and say why.
-- **Save and undo.** Saving an opened pipeline updates it in place. Every edit is optimistic and
-  can be undone; a save the server refuses rolls the canvas back to the last saved state.
-- **History** lists a pipeline's past runs; picking one replays each node's status onto the canvas.
+  refuse (with the reason), a wait or relate node with nothing wired into its port, a limit that is
+  not a whole number of minutes above zero, and a retry number out of range each disable Run, **Try
+  it** and **Publish** and say why. A follow-on node standing for a pipeline not yet published
+  withholds Run and Publish but leaves Try it, because a rehearsal starts no other pipeline.
+- **Save and undo.** A new pipeline is saved unpublished. The first save of an edit to a live
+  pipeline saves a draft of it: a pipeline of its own whose nodes each revise the live node they copy.
+  Later saves update the draft, and the live pipeline keeps running as it was; the toolbar names it
+  *Draft of <name>*. **Publish** puts a draft onto its live pipeline, a node by the live node it
+  revises, a port by name and direction and a choice by name, and removes the draft; on a pipeline
+  never published it marks that pipeline published. **Discard draft** asks once, removes the draft
+  and opens the live pipeline. Publish and Try it need the drawing saved, as Run does. Every edit shows
+  at once, before the server answers, and can be undone; a save the server refuses rolls the canvas back to the last saved
+  state. Opening another pipeline, **New** and the browser's Back each ask before unsaved drawing is
+  discarded.
+- **History.** Run is offered only on a published pipeline; **Try it** starts a rehearsal of any
+  pipeline, with the same parameters bar. The history lists a pipeline's past runs; picking one
+  shows each node's status in that run on the canvas. On a draft it holds the draft's rehearsals and the live
+  pipeline's runs, newest first, labelled *rehearsal* and *live*, and a live run is painted on the
+  draft's nodes through the live nodes they revise. Every status the orchestrator writes has a ring of
+  its own, *trying*, *not taken*, *interrupted*, *refused*, *rehearsed* and *cannot rehearse* among
+  them. A refused or cannot-rehearse node shows the orchestrator's sentence, and a trying node shows how
+  many of its attempts it has made. With a run chosen, the inspector lists the node's attempts: each
+  one's number, how it ended, when it started and finished, and its error.
+- **Trace.** The trace of a Thing opens at `/pipelines/trace/<thingId>` in place of the canvas, from
+  the *Trace a Thing* field or from **Trace in Pipelines** in any Thing's detail window. It lists,
+  newest first, each kept run about the Thing or that produced it, labelled *About it* or *Produced it
+  at <nodes>*, with its pipeline, start, status and each node it reached. Choosing a run opens its
+  pipeline with the run painted. **Stop every run about <name>** is offered while such a run is still
+  going; it asks once, naming how many runs it stops, and writes one stop request to the Thing. A
+  sentence under the trace says a run is cleared after the days the model keeps runs for.
 
 ### 42. Running one
 ![What happens when a pipeline runs](assets/field-guide-pipeline-run.svg)
@@ -1173,12 +1204,12 @@ The **Pipelines** page in the console is the editor.
 **Phloem** is the orchestrator, a service like any other. A run reads the pipeline in one
 snapshot, builds the graph — each node's address, its ports, its wires — and checks it up front:
 the nodes are put in dependency order (a cycle is refused), every wire's types must agree, every
-required input must be filled by a wire, a choice or a parameter the run was given, a node fans out
-over one collection input only, there is exactly one **Output node** and every node can reach it, and
+required input must be filled by a wire, a choice or a parameter the run was given, a node runs once
+per item over one collection input only, there is exactly one **Output node** and every node can reach it, and
 every choice a node holds has a wire taken on it. A drawing that fails is refused before anything
 runs: the run is recorded *refused* with every reason listed rather than the first. Then it starts
-each node as soon as every wire into it has a settled source, independent nodes concurrently up to a
-bound, calling each through the server and routing each wire that carries to the input it feeds.
+each node as soon as every wire into it has a settled source, several independent nodes at once, up to a
+limit, calling each through the server and routing each wire that carries to the input it feeds.
 
 **Branching.** A node answers *success* or *fail*, and every wire is taken on one of those or on a
 choice the node holds; a wire carries only when the answer is what it is taken on. A node that fails
@@ -1192,14 +1223,16 @@ and never called.
 over what reached it and one entry for each fail wire that carried into it — the node it came from, the
 port and that node's error. The rule alone decides: true passes the run; false or nothing fails it with
 *its rule does not hold*; any other answer, or an error while evaluating it, fails the run and says
-why. A rule that does not compile refuses the run before anything runs. Without a rule, any fail wire
+why. A rule that cannot be read refuses the run before anything runs. Without a rule, any fail wire
 carrying into the Output node fails the run.
 
 **Telling, starting and stopping.** A **tell node** stands for an external system and sends it what
 reached the node, as a sent message related to the system along the predicate the system is told
 through, which the server delivers once to the connection that predicate names along `notifies`; a
 system told through no predicate that names a connection refuses the run. A **follow-on node** stands for a
-pipeline and starts a run of it, the new run related to this one. A **stop node** takes one Thing or a
+pipeline and starts a run of it, the new run related to this one; it waits until that run is
+recorded, not until it ends, and fails with the started pipeline's reason when that run is refused or
+cannot be recorded. A **stop node** takes one Thing or a
 list and a reason, writes a stop request for each, and answers how many it wrote; its own run is never
 stopped by them. Each answers success or fail, passes on what reached it, and carries on towards the
 Output node. A **wait node** calls no service: the run stands at *waiting* as soon as it reaches the
@@ -1214,11 +1247,12 @@ run wrote the relationship. A wait or relate node may carry `waitsAtMostMinutes`
 model minutes above zero; once that passes without the Thing entering the state, the node fails with a
 reason naming the Thing, the state and the minutes. With none, it waits without limit.
 
-A node may carry a **retry policy**: while a call never reaches its service — a transport failure, a
-timeout, a server error from the broker — it is called again after a pause in model minutes. It is
+A node may carry a **retry policy**: while a call never reaches its service — a failed connection, a
+timeout, an error from the server — it is called again after a pause in model minutes. It is
 also called again when the service answers *fail* and says the failure can be tried again, optionally
 naming how many seconds to wait; a wait longer than the policy's pause is taken in real time, and
-counts against the trying time. Any other answer from the service is final, a refusal among them. Each attempt is recorded as an attempt Thing
+counts against the trying time. A wait that would end past the trying time ends trying, and the node
+takes the service's answer. Any other answer from the service is final, a refusal among them. Each attempt is recorded as an attempt Thing
 the node run holds, and the node run stands at *trying* between attempts. A node that gives up fails
 like any other.
 
@@ -1238,14 +1272,20 @@ colour of its own — and resumes from its record when the platform answers the 
 **Cancel** writes a stop request for the run, with an optional reason, and is offered on a run that
 is queued, running, waiting or trying: a queued run never begins, a run under way stops at its next node, a waiting run stops at once,
 and the reason is recorded on the run and on each node not finished. A pipeline can also stop the
-runs about a Thing itself, with a stop node.
+runs about a Thing itself, with a stop node, and a person can stop them from the Thing's trace on the
+Pipelines page (chapter 41). Once a stop has ended every run it names, the orchestrator writes
+`answeredUtc` onto the stop's relationship, so the same stop delivered again is answered
+`alreadyAnswered` and stops nothing, not even a run started since. A stop that did not finish carries no
+mark and is carried out again on its next delivery.
 
 **Drafts and rehearsals.** Only a published pipeline is started by the model; a draft runs only as a
 rehearsal, in which only services that declare they write nothing but their answer are called. A
 rehearsal stops at a service node that waits; a tell, follow-on, stop, wait or relate node records
-what it would have done instead.
+what it would have done instead. The Pipelines page makes these drafts: a new pipeline is saved
+unpublished, an edit to a live pipeline is saved as a draft that revises it, and **Try it** posts the
+run as a rehearsal. A rehearsal's records are left for the model's usual clearing of runs.
 
-**Fan-out.** A node whose service declares a **collection** input runs once per item when that
+**Once per item.** A node whose service declares a **collection** input runs once per item when that
 input receives a list — the other inputs are the same for every item — and each output is gathered
 into a list for downstream, an output marked as a collection into one flat list. The node may
 continue past a failed item, marking the node partial, its failed items taking the fail wires and
@@ -1260,7 +1300,11 @@ along `notifies` makes creating *X runs Pipeline* start it, so any service can s
 creating one relationship. A relationship written along any other predicate that names a Phloem
 connection starts first a pipeline whose start node stands for that predicate; otherwise it starts the
 one whose start node stands for what the relationship reaches. The orchestrator reads the relationship
-by its identifier to find it. A connection written along directly is no starting point of its own. A **state connection** bound to Phloem starts a pipeline
+by its identifier to find it. A relationship starts one run, whose identifier is worked out from the
+relationship's: the same relationship delivered again is answered with that run and `alreadyStarted`,
+and starts nothing, even when two deliveries arrive together. Every answer to a relationship's start
+names the run as `runId`. Runs started by hand, by a cadence or by a follow-on node each get a new
+identifier. A connection written along directly is no starting point of its own. A **state connection** bound to Phloem starts a pipeline
 drawn from it when a Thing enters the state, with the entering Thing as the run's `subject`: the name
 the Pipelines page gives a start node's port, carrying the Thing's id and name, which a wire narrows
 by its from-path. The run relates to that Thing along the predicate the run-subject role binds, and
@@ -1302,7 +1346,7 @@ three nodes in a row.
 ### 45. The playground
 A generator produces a small seed of example services and pipelines that exercise every feature
 of the editor: the simplest two-node chain, boundary nodes, a three-stage transform, field
-merging, a transform on a wire, a fan-out with a partial run already recorded, a numeric chain
+merging, a transform on a wire, a node run once per item with a partial run already recorded, a numeric chain
 mixing wired and parameter-bound inputs, and a site-analysis pipeline running two balances in
 parallel into a report. Load the playground seed, or drop the same content into any model, and
 open the Pipelines page. Everything on the canvas works from seed data alone; a live run with real
@@ -1358,7 +1402,7 @@ beside it, and closes again once a page is chosen.
 | **Accounts**, **API keys** | The pages the platform declares for administrators: who may sign in, which models each account may enter and who is active now; and every key, with a form that issues one and the acts that revoke one (chapter 54). Listed only to an administrator, before the model's own pages |
 | **Compose** | A table built from what the model declares for a kind — its properties, its links and its states — kept as a page of the model's own |
 | **Design** | A page laid out on a grid from the palette every seeded page was drawn with, and kept as a page of the model's own (chapter 53) |
-| **Land intake** | The six-step wizard that describes a piece of land, shown where an intake service is configured |
+| **Land intake** | The step-by-step form that describes a piece of land, shown where an intake service is configured |
 | **Graph** | The model as a picture: search, clustering, the 3D view of one building, and every create, edit and delete |
 | **Model** | The whole building model in 3D, with filtering by element type and a map of where the site is |
 | **Pipelines** | The canvas where a pipeline is drawn, wired, run and watched (Part VI) |
@@ -1379,8 +1423,8 @@ server, so a model that names recipients for operator alerts hears of them.
 Above the controls a **model statement** says three things. The first is the state of the live
 stream, as a coloured mark and in words: amber *Connecting…* while a stream is being opened, green
 *Live* once it is open, red *Connection lost* after a stream fails and while the console retries. A
-stream that has sent nothing for thirty seconds counts as failed: the server sends a heartbeat every
-fifteen seconds, and the console asks for it as an event so the page can notice it stopping. The
+stream that has sent nothing for thirty seconds counts as failed: the server sends a short signal every
+fifteen seconds to say it is still there, and the console asks for it as an event so the page can notice it stopping. The
 second is how many Things and relationships the model holds — *Reading the model…* until it is
 loaded, and *On this page:* before the count where the open page holds only its own set of Things
 and not the whole model. The third is when the newest event arrived (*Nothing has moved yet* before
@@ -1395,7 +1439,7 @@ is taken in day mode; here is the Dashboard in both.
 
 **Switching and saving models.** Switch Model opens the seed library: every seed file in the
 server's seeds directory, searchable and sortable by name and size. Choosing one replaces the model
-the session is on — the server clears what it holds, loads the seed, and the console re-scopes your
+the session is on — the server clears what it holds, loads the seed, and the console moves your
 session to the new model; the graph resets and draws it. To move to a model that is already loaded,
 sign out and choose it after signing in again. At the bottom of the same picker, type a name and
 click **Save** to write the current model to the library; it appears in the list at once.
@@ -1407,10 +1451,10 @@ on: it has kinds several levels deep, energy, water, biodiversity and transport 
 building geometry for the 3D views.
 
 ### 47. The graph page
-The Graph page draws every Thing as a node and every relationship as a line with an arrowhead, laid out by a force
-simulation: Things with many relationships drift to the centre and leaf Things to the edge.
+The Graph page draws every Thing as a node and every relationship as a line with an arrowhead, laid out by a
+simulation that pulls related Things together and pushes the rest apart: Things with many relationships drift to the centre, and Things with only one drift to the edge.
 
-![The Graph page on the village seed: the force-directed layout, the search bar top left, the predicate and type filters on the right and the toolbar bottom left](assets/trellis-graph.png)
+![The Graph page on the village seed: the drawn graph, the search bar top left, the predicate and type filters on the right and the toolbar bottom left](assets/trellis-graph.png)
 
 On a screen narrower than a tablet's the two filter panels start closed, so the graph keeps the width.
 
@@ -1440,8 +1484,8 @@ On a screen narrower than a tablet's the two filter panels start closed, so the 
 | **Fit** | Frame the drawing. On a large graph the outermost half percent of nodes at each edge is left out of the fit, so a few nodes the simulation briefly throws far out do not shrink the whole drawing; a small graph is framed to every node |
 | **Re-layout** | Nudge every node so the simulation settles into a new arrangement |
 | **Spread** | Push nodes apart while keeping their clusters; click again to return |
-| **Pause** and **Play** | Freeze the simulation to read the graph as it stands; resume it |
-| **Semantic zoom** | Open the logical Things near the pointer as you zoom in; close them all as you zoom out |
+| **Freeze layout** and **Resume layout** | Stop the simulation to read the graph as it stands; start it again |
+| **Enable semantic zoom** | Open the logical Things near the pointer as you zoom in; close them all as you zoom out |
 | **Layers** | The predicate menu, the same as a right-click on the background |
 
 A top-right control imports a fragment file into the model. When clustering is active, the active
@@ -1460,7 +1504,7 @@ with geometry.
 | **Ranges** | The states the Thing currently holds as coloured badges; its own ranges with their criteria and whether each holds; the ranges it inherits, grouped by the kind that supplies them, each name a link to that kind; the ranges on every relationship it sits on; and, per binding, how far a value sits from its bounds. **Add Range** creates one from a name and a criterion; each own range has a delete control; an inherited range is removed from the kind that declares it. The tab holds a still picture of the world while you read it, so a stream of state changes does not shuffle the panel under you; the refresh control takes a fresh one |
 | **Properties** | The Thing's own values, each formatted to its type — a date as a date, an identifier shortened, geometry as a summary, decimals to the precision the model's display settings ask for, a ticket naming a stored image as the image itself (the ticket text, with the reason, where the image cannot be shown). Under them, what the Thing inherits, grouped by source, each group a link to that kind. The pencil turns on editing: each value becomes a field that follows its type (a checkbox, a date picker, a number field, a text box), saved on Enter or on clicking away, cancelled with Escape; a value the type cannot hold is refused before it is sent, naming the property. A value the model takes only from readings keeps no field and says so, because the platform refuses one written by hand. A row at the bottom adds a property with a name, a type and a value. Editing an inherited value creates an override on this Thing. Geometry is not edited here |
 | **Relationships** | What points at the Thing and what it points to, each name a link. A chevron opens a relationship's own values for editing; an icon opens the relationship's own panel. In editing mode a row at the bottom of each list adds a relationship from a predicate and a Thing, and a **retype** row repoints the Thing's `is` to another kind in one step, offering declared kinds only |
-| **3D** | An auto-rotating view of the element. Drag to orbit, scroll to zoom. A container with no geometry of its own — a building, a storey — shows what it contains, coloured by element class |
+| **3D** | A slowly turning view of the element. Drag to orbit, scroll to zoom. A container with no geometry of its own — a building, a storey — shows what it contains, coloured by element class |
 
 ![The Properties tab in edit mode: each own value in a field with a delete control, an add-property row beneath, the inherited groups below](assets/trellis-graph-properties-edit.png)
 
@@ -1471,6 +1515,15 @@ values with editing (a value taken only from readings keeps no field, as on a Th
 states, and a delete control.
 
 ![A relationship selected: subject, predicate and target as links, the Ranges and Properties tabs beneath](assets/trellis-graph-edge-selected.png)
+
+**A page outside the console.** A kind may relate, along the predicate the `editedIn` role binds, to a
+page that edits its members: a Thing under the kind the `outsideEditor` role binds. For a Thing under
+such a kind, the panel shows a link under the Thing's name, **Open in** and the page's wording, read from
+the nearest kinds along `is` that relate to a page. The link opens in a new tab at the page's `address`
+with the Thing's identifier in place of `{id}`. An address is accepted only when it is a path on this
+host that holds `{id}`, does not start with `/api`, and holds no space, control character or backslash.
+The Thing detail window shows the same link, and so does the Pipelines page's step inspector, under the
+node's name for the Thing the node stands for and under each Thing a step chose.
 
 **Right-click a node** for a menu: view details, expand its relationships, show or hide the logical
 Things under it, view it in 3D, copy its identifier, and delete it after a confirmation. Right-click
@@ -1561,7 +1614,7 @@ in relief, raises the buildings its basemap carries, and lets the camera tilt to
 control shows where north lies as the map turns. A model that declares no basemap says so in place of
 the map. Chapter 95 says how a model declares one.
 
-**The 3D tab** on a Thing's panel shows one element, auto-rotating: drag to orbit, scroll to zoom.
+**The 3D tab** on a Thing's panel shows one element, slowly turning: drag to orbit, scroll to zoom.
 Panning is deliberately off, so the element never drifts out of frame.
 
 Safari limits how many drawing surfaces a page may hold, so the 3D tab is hidden there; if the
@@ -1581,8 +1634,8 @@ the whole model; until then each reads as a dash and the card says *Reading the 
 of the model is never shown as its size.
 
 **Reactive engines.** What the two engines are carrying for this model: registered ranges and the
-dependencies they watch, derived-value definitions and the members they reduce over, and an estimated
-memory footprint for each. The card refreshes when the model changes and when a range or definition
+dependencies they watch, derived-value definitions and the members they total over, and an estimate of the
+memory each uses. The card refreshes when the model changes and when a range or definition
 is registered. Before the first load, or while the connection is down, it reads *Metrics
 unavailable* rather than zeros.
 
@@ -1625,8 +1678,8 @@ can show. As a reader:
   no *All*; under *All*, a widget whose figure needs one entity says to choose one, named by the
   page's compare label.
 - A **dotted rule** under a figure means the model derived it, and it opens to show what it is
-  made of: the Things counted, the members summed and what each contributed, the buckets a
-  trailing-window figure was folded from. A row in the evidence opens that Thing's detail window.
+  made of: the Things counted, the members summed and what each contributed, the slices of time a
+  trailing-window figure was added up from. A row in the evidence opens that Thing's detail window.
 - A figure that reads ***not assessed*** has an input nobody has supplied yet. That is a real
   answer, not a fault, and the page names what is missing.
 - A **footnote** under a figure says where it came from — stated by a submitter, fetched from a
@@ -1661,7 +1714,13 @@ page is opened as a copy and never written over; a page the console kept is edit
 binding is chosen from the model's own words — its kinds, properties, links and states — with what each
 costs to read said beside it, and the page's words can be given in every language. What the seed's
 validation would refuse the Design page refuses first, and warns about the rest, so a kept page never
-draws *absent* for a name nothing holds. A map reading a shape or a grid across a relationship, or
+draws a dash for a name nothing holds. It also refuses a binding that reads a property the kind does
+not hold, stored or derived, on the kind or a kind above it; a binding with a path is judged on the kind
+its last step names. A leaderboard that ranks the compared Things is refused when a property it
+compares is declared as anything but a number or a yes or no, which it compares as 1 and 0: a text, a
+date, an identifier, a building shape, a map shape, a grid or a computed set. The declared type is read
+from the kind, so no Thing needs a value yet; a property whose kind declares no type is judged by its
+value. A map reading a shape or a grid across a relationship, or
 from a Thing it names, is refused, and a grid map bound to a grid larger than a map draws is warned
 about where a Thing of the page's kind already holds one.
 
@@ -1702,7 +1761,7 @@ another.
 
 ![The Temporal page: the Mutations tab, a time range and the changes it found](assets/trellis-temporal.png)
 
-**Logs** tails the server's log as it is written, with a pause, a snapshot, and the whole file to
+**Logs** shows the server's log as it is written, with a pause, a snapshot, and the whole file to
 download.
 
 ![The Logs page streaming the server's log](assets/trellis-logs.png)
@@ -1733,12 +1792,12 @@ make comes back to you the same way. Export the model before a destructive chang
 Taproot, or the save control in the seed library.
 
 Whole-model operations — export, import, clear — are the command line's (chapter
-65).
+67).
 
 ### 57. Land intake, from either end
-![The land-intake wizard on its first step, the steps across the top](assets/trellis-land-intake.png)
+![The land-intake form on its first step, the steps across the top](assets/trellis-land-intake.png)
 
-**From the console**, the Land intake page walks six steps: project, contact, location, size and
+**From the console**, the Land intake page goes through these steps: project, contact, location, size and
 programme, parcel, hazards. You can move between any step already visited, and progress is written to browser
 storage on every keystroke, keyed by the model, so closing the tab loses nothing; a posted
 submission clears its draft. The page is offered only where the console was built with an intake
@@ -1769,7 +1828,10 @@ service's address; otherwise the submit button says so and stays disabled.
 
 **From the public site**, a member of the public submits through the site study's pages, which hold
 no sign-in to the console and talk to the intake service alone. The Location page posts the
-submission when its site is confirmed.
+submission when its site is confirmed. Once the site is confirmed, the Location page also offers
+**Add data layer**, which reads a KML, KMZ, GeoJSON or GPX file, asks for a kind for each named
+feature from the layer kinds the model declares, and sends the file with those kinds only when every
+feature has one; removing a sent file removes the layer features it brought.
 
 ### 58. Reviewing what has arrived
 The land-intake template declares a **Submissions** page, listed in the rail with the model's other
@@ -1811,20 +1873,22 @@ with no page.
 | Escape | Close any menu |
 
 Two habits pay off. Start with the whole graph, then cluster by one predicate at a time. Search
-`Home-1, Home-5` to see what two Things share. The force layout reads its strength from the model's
+`Home-1, Home-5` to see what two Things share. The graph layout reads how hard it pulls and pushes from the model's
 display settings, so a model whose graph settles too tightly or too loosely is tuned there rather
 than in the console.
 
 ### 60. Taproot, the command line
 Taproot is an interactive shell with command history and line editing, running against a Mycelium
-over its request interface. It needs a key, read from the `VOS_API_KEY` environment variable and
-never from the command line: a command line is readable by every program on the host for as long
-as the shell runs, and the shell writes it to its history file, while a key keeps working until
-somebody revokes it. The first start wrote a key to `bootstrap-credentials.txt`; an administrator
-creates more (chapter 74).
+over its request interface. It needs a key, read from the file the `VOS_API_KEY_FILE` environment
+variable names, holding the key and nothing else. The key itself is never on the command line or in
+the environment: a command line is readable by every program on the host for as long as the shell
+runs, the shell writes it to its history file, and an environment variable passes to every program
+started from the shell, while a key keeps working until somebody revokes it. The first start wrote a
+key to `bootstrap-credentials.txt`; an administrator creates more (chapter 74).
 
 ```bash
-export VOS_API_KEY=vos_ak_...
+printf '%s' 'vos_ak_...' > ~/.vos-key && chmod 600 ~/.vos-key
+export VOS_API_KEY_FILE=~/.vos-key
 cd vos.Taproot
 dotnet run
 ```
@@ -1847,13 +1911,14 @@ Successfully authenticated with Mycelium.
 | Setting | How |
 | --- | --- |
 | The server's address | `--mycelium-url=https://host:7243` on the command line, else `VOS_MYCELIUM_URL`, else `https://localhost:7243` |
-| The key | `VOS_API_KEY` only |
+| The key | The file `VOS_API_KEY_FILE` names, only. A name with no file there stops Taproot, saying so |
 | A development server's self-signed certificate | `VOS_INSECURE_TLS=true` — never in production |
 
 The key is exchanged for a short-lived pass, renewed on its own. Up and Down recall earlier commands.
 `help` prints the whole reference, grouped as the next chapter groups it; `exit` leaves. Taproot
 reports each session and every command to the server, so a model that names recipients for operator
 alerts hears of them; a password, key or token typed on a line is masked before the line is reported.
+A command that fails or is refused prints its reason after `Error: ` and is reported as failed.
 
 **Naming a Thing.** Wherever a Thing is named you may give its identifier or its name. The name is
 matched exactly, case included, so two Things whose names differ only in case are two different
@@ -1877,7 +1942,7 @@ written `2026-01-15T12:30:00Z`, in universal time, or as `now`.
 | `list things [--type=<kind>] [--within=<thing>] [--limit=N] [--properties=a,b] [--name=x,y]` | Things narrowed to a kind, a container, a count, some properties or some names; with no option, all of them |
 | `list relations`, `list predicates` | Every relationship; predicates with how often each is used |
 | `query property <name> <value>`, `query predicate <name>` | Things by property value; relationships by predicate |
-| `query stats` | Counts of Things, relationships, properties and predicates |
+| `query stats` | Counts of Things, relationships, predicates, properties and handlers, and the most-used predicates |
 | `temporal snapshot [instant]` | The whole model at an instant |
 | `temporal at <thing> <instant>` | A Thing as it stood then |
 | `temporal history <thing> <property> [from] [to]` | Every version of a property |
@@ -1888,17 +1953,17 @@ written `2026-01-15T12:30:00Z`, in universal time, or as `now`.
 | `range validate <criterion>` | Whether a criterion parses, and where it went wrong |
 | `state <thing>` | The states a Thing holds and every range's evaluation |
 | `state query <state> [--type=] [--within=] [--limit=] [--properties=] [--name=] [--also-in=a,b] [--not-in=c] [--include-archetypes] [--count]` | Every Thing in a state, narrowed as `list things` is, and further to those also in or not in other states; kinds left out unless asked for; `--count` prints how many alone |
-| `state history <thing> [start] [end]`, `state occurrences <thing> <state> [start] [end]` | Each change of state the platform records for a range that keeps state history — when, what was entered and left, and the property change that caused it — and each spell spent in one state, an open one named as such. `state history` prints the window, then `Keeps no history: <ranges>.` when any range of the Thing keeps none, then each change; with no change it says `No state changes in the window.`, or `No range on <thing> keeps state history.` when none does. `state occurrences` answers `'<state>' keeps no history on <thing>.` for a range keeping none, and `<thing> has no range '<state>'.` for a name that is no range of the Thing |
-| `engines [ranges \| derived]` | What the two engines carry, and each reactor in detail |
+| `state history <thing> [start] [end]`, `state occurrences <thing> <state> [start] [end]` | Each change of state the platform records for a range that keeps state history — when, what was entered and left, and the property change that caused it — and each spell spent in one state, an open one named as such. `state history` prints the window, then `Keeps no history: <ranges>.` when any range of the Thing keeps none, then each change; with no change it says `No state changes in the window.`, or `No range on <thing> keeps state history.` when none does. `state occurrences` answers `'<state>' keeps no history on <thing>.` for a range keeping none, and refuses a name that is no range of the Thing with `Error: <thing> has no range '<state>'.` |
+| `engines [ranges \| derived]` | What the two engines carry, and each engine in detail |
 | `snapshots` | What subscription snapshots have cost against the writers |
 | `list handlers`, `list services` (`list agents`) | Every connection bound to a service with what the platform resolves for it; every registered service with its running state, endpoint, health, request statistics (count, average milliseconds, errors, last request) and, while running, its process id, whether it was started outside the Mycelium and its last contact; a failure count when not zero |
 | `start service <service>`, `stop service <service>` | Start a service's process; stop it |
-| `call endpoint <subdomain> <json>`, `call service <handler> <json>` | Post the rest of the line as a JSON body to the endpoint service at that subdomain, or to the handler's daemon (started if needed), and print the answer, formatted when it is JSON; a body that is not JSON is refused before anything is sent, and a service answering with an error status is reported as `Error:` followed by its status and body |
+| `call endpoint <subdomain> <json>`, `call service <handler> <json>` | Post the rest of the line as a JSON body to the endpoint service at that subdomain, or to the handler's service (started if needed), and print the answer, formatted when it is JSON; a body that is not JSON is refused before anything is sent, and a service answering with an error status is reported as `Error:` followed by its status and body |
 | `retry call <recordId> [reason]` | Ask the platform to send a Failed or Blocked call again, with the rest of the line as the reason it keeps in the record's history, and print its answer; a `409` is reported as "no longer failed or blocked" and a `403` as "may not change the model", each beside the platform's words |
 | `pipeline list`, `pipeline run <pipeline> [json parameters] [--wait]`, `pipeline cancel <run-id> [reason]`, `pipeline history <pipeline>` | Every pipeline, found through the role that binds its archetype; start a run through the orchestrator (`--wait` prints the per-node result instead of the run id); write a stop request for a run that is running, waiting or trying; the runs, newest first, a run started by a request ending with `request <id>`, the request-log entry it started from |
 | `requests latest [--limit=N] [--connection=<connection>]`, `requests follow [--for=SECONDS] [--connection=<connection>]`, `requests download [--hour=yyyyMMddHH] [file]`, `requests show <request-id>` | The request log: the newest requests the server passed to services in the last day; entries as they are recorded for the given seconds (default 30); one hour's file; one entry in full, or that it is no longer kept once past the log's retention period. A connection is named by identifier or by a unique name |
 | `events watch [--for=SECONDS]` | Each model event as it arrives — time, name, payload — for the given number of seconds (default 30), then return; a watch that received nothing says so |
-| `logs tail [--lines=N] [--service=name]`, `logs follow [--for=SECONDS] [--service=name]`, `logs download [--service=name] [file]` | The last lines of the Mycelium log, or of the named service daemon's log; lines as they are appended for the given number of seconds (default 30); the whole current log file saved into the working directory, under the platform's file name unless one is given |
+| `logs tail [--lines=N] [--service=name]`, `logs follow [--for=SECONDS] [--service=name]`, `logs download [--service=name] [file]` | The last lines of the Mycelium log, or of the named service's log; lines as they are appended for the given number of seconds (default 30); the whole current log file saved into the working directory, under the platform's file name unless one is given |
 | `serialize [file]` (`seed`) | Export the model as a seed, to the screen or a file |
 | `deserialize <file>` | Replace the model from a seed |
 | `plant <file> [mode] [--ringbuffer=N] [--samplerate=N] [--sampleseconds=N]` | Import a seed and set every property's retention |
@@ -1991,7 +2056,7 @@ Deleted thing Catchment-Test
 ```
 
 `query property biomeType Temperate` lists every Thing with that value; `query stats` gives the
-model's counts and the relationships per predicate.
+model's counts and its most-used predicates.
 
 ### 63. Time from the shell
 ```text
@@ -2030,7 +2095,7 @@ it:
 > range create Sensor overheating "temp > 100"
 > range create Sensor nominal "temp >= 20 AND temp <= 80" --property temp --bounds-min 20 --bounds-max 80
 > range validate "temp >> 100"
-Invalid criteria: Parse error at position 5: Unexpected character '>'
+Error: Invalid criteria: Parse error at position 5: Unexpected character '>'
 
 > state Sensor
 {
@@ -2136,13 +2201,13 @@ Ingested building.ifc: 1240 thing(s) created, 0 updated, 3180 relationship(s) cr
 ```
 
 A fragment file is `{ "Name", "Things": [ … ], "Relationships": [ … ] }`. Applying it again
-neither duplicates nor errors, and the server resolves inheritance, so a
+adds no second copy and is not refused, and the server resolves inheritance, so a
 Thing may carry a value for a name it will inherit. An exported model carries each Thing's own
 properties and its overrides keyed by the kind each overrides; loading one restores inheritance
 without re-running any service. `ingest` uploads a building model to the Xylem service, merging by
 default and replacing with `--new`, and waits for as long as the import takes; where the service
 could not say how many Things and relationships it wrote, the line says that instead of printing
-nought. `pwd` and `cd` say where files are read and written.
+zero. `pwd` and `cd` say where files are read and written.
 
 ### 68. Seeds, models, retention and accounts from the shell
 ```text
@@ -2209,7 +2274,7 @@ Deleted bo
 The platform can measure what it costs — processor, memory, request timing, what each engine holds
 — as Observations on Things a model makes measurable, shown on a page any model can install by
 applying one fragment. Because a reading is an ordinary property value, history, retention,
-thresholds and totals come free. The read and write counts and average times leave out event
+thresholds and totals work on it with nothing more to set up. The read and write counts and average times leave out event
 streams, which stay open for as long as their reader is connected. Sampling is off until a
 deployment turns it on, and a server started
 without it writes one line saying so; that line is what to search the log for when the page is
@@ -2224,14 +2289,14 @@ empty.
 | The console says *not signed in* over a plain `http` address | Sessions need a secure `https` origin; use the server's own secure address or the reverse proxy |
 | The console's stream light is red and reads *Connection lost* | The stream has failed, or has sent nothing for thirty seconds while the browser still shows it open; the console retries on its own, waiting at most half a minute between tries. Amber *Connecting…* is a stream being opened and is not a fault. A red **Mycelium** light means the server itself does not answer |
 | A created Thing never appears on a page | The page's subscription did not cover it. A narrowed page is sent a Thing later typed into one of its kinds, whether named, marked or bound by a role, or reached by one step of a walk, but not one named by identifier or name, or reached by a deeper walk, after the page opened; those arrive on the next open |
-| The graph never settles | **Pause** it and read it as it stands |
+| The graph never settles | **Freeze layout** and read it as it stands |
 | Search finds nothing | Check the case-sensitive, exact-match and pattern toggles; a pattern gives `.` and `(` special meaning |
 | Taproot: *Could not connect* | The server is not running, or the address is wrong: `--mycelium-url=` |
 | Taproot: *The SSL connection could not be established* | The server presents a certificate the machine does not trust — a development certificate. Set `VOS_INSECURE_TLS=true` for development only; install a trusted certificate for anything else |
 | Taproot: *Unknown command* | Commands are case-insensitive; `help` lists them |
 | A refused sign-in or key | Get a fresh key or pass; search the server log for the refusal, which names the key, the reason and the caller |
-| A service reads *Unreachable* | Its health check failed three times. Check the server's log, where a service the server launched has its error output written when it exits, that its port answers, and its executable path |
-| A dashboard figure reads *absent* | Nothing has written that property yet, or the page names something the model does not hold; the page says which |
+| A service reads *Unreachable* | Its last health check got no answer. Check the server's log, where a service the server launched has its error output written when it exits, that its port answers, and its executable path |
+| A dashboard figure shows a dash (—) | Nothing has written that property yet, or the page names something the model does not hold |
 | A balance reads *not assessed* | Its input is unknown. Look for the service or discovery run that should have written it |
 | The seed will not load | Run the validator (chapter 76): it names every problem in one pass |
 | A range never activates | `range validate` the criterion; check the property values and the relationships the path walks. A criterion over a property nothing can supply answers false forever |
@@ -2311,8 +2376,8 @@ VOS_ADMIN_PASSWORD_FILE=~/vos-admin-password VOS_MASTER_KEY_FILE=~/vos-master-ke
 
 Each secret is read from a file its setting names, never from a value in the environment, which
 every child process can read. A named file must be readable by its owner only (`chmod 600`), or the
-start is refused. `VOS_ADMIN_PASSWORD` and `VOS_MASTER_KEY` given as values still work, with a warning
-at startup; setting both a value and its file is refused.
+start is refused. `VOS_ADMIN_PASSWORD` or `VOS_MASTER_KEY` given as a value stops the start, and the
+message names the file setting to use instead.
 
 The server listens on `https://localhost:7243`. On a first start with no accounts it:
 
@@ -2329,8 +2394,8 @@ The server listens on `https://localhost:7243`. On a first start with no account
    nothing uses it.
 
 The master key, named by `VOS_MASTER_KEY_FILE`, encrypts the account store and the signing key on
-disk. Without it they are written in plain text and the server warns at startup, unless
-`Auth:AllowPlainTextSecrets=true` says plain text is meant. Set it in any real deployment and back it
+disk. Without it the start is refused, unless `Auth:AllowPlainTextSecrets=true` says plain text
+is meant; then they are written in plain text and the log says so. Set it in any real deployment and back it
 up in a secret store, because losing it means the encrypted files cannot be read. Either way, both
 files are readable and writable by their owner only, and a signing key file that cannot be read
 stops the start rather than being replaced.
@@ -2355,8 +2420,8 @@ Four ways, all reaching the same loader:
 The seeds directory holds live models; `templates/` beneath it holds templates, which are copied
 rather than loaded.
 
-**The second start, and every one after.** The server finds each model's durable record, loads its
-newest checkpoint, replays the record above it, and skips the seed file. Nothing about the seed
+**The second start, and every one after.** The server finds each model's record on disk, loads its
+newest checkpoint, applies every change recorded after it, and skips the seed file. Nothing about the seed
 file matters any more; editing it changes nothing. To reload a changed seed, move the model's data
 aside first.
 
@@ -2366,9 +2431,9 @@ aside first.
 | **By hand** (chapter 19) | The model is small, or you are learning what a seed is |
 | **The demonstration generator** in the private repository's tools: a regenerative village with homes, energy, water, waste and transport, and a consumption simulation wired to the energy pool | A demonstration, or the pattern to copy for a generator of your own |
 | **The building-model importer**: reads a building model in the Industry Foundation Classes format and writes a seed holding its spatial hierarchy, every element, type objects, materials and quantities, and optionally the render file the 3D viewer draws | A project that starts from a building model |
-| **The importer with templates**: the same seed with the site analysis merged in — kinds matched onto elements by their class or name, the study with its assumptions, formulas and judge-ranges, the connections the platform's own services are reached through, the page | A site to be analysed |
+| **The importer with templates**: the same seed with the site analysis merged in — kinds matched onto elements by their class or name, the study with its assumptions, formulas and the ranges that judge each result, the connections the platform's own services are reached through, the page | A site to be analysed |
 | **A template-only import**: the templates as a seed with no building model | A model whose facts arrive from submissions rather than a building model |
-| **Export from a running model**: `serialize` in Taproot, or save in the console's seed library | Snapshotting a model you edited by hand, or moving one between servers |
+| **Export from a running model**: `serialize` in Taproot, or save in the console's seed library | Keeping a copy of a model you edited by hand, or moving one between servers |
 | **The pipeline playground generator** in the public repository's tools | Exercising the pipeline editor |
 | **The layout importer** in the public repository's tools: builds a containment tree — a site, its rooms, the places within — from a naming pattern and a list of names, and applies it as one fragment | A physical structure measured off a drawing |
 | **The simulator** in the public repository's tools: plays a timeline of changes against a live server at a chosen speed | Animating a model as if people and sensors were acting on it |
@@ -2381,12 +2446,12 @@ dotnet run --project vos.Tools.ModelIngest -- --ifc AlderHollow.ifc --name "Alde
 dotnet run --project vos.SeedValidate -- --fix vos.Mycelium/seeds/AlderHollow.seed.json
 ```
 
-Every generator ends with the validator's `--fix`, which normalises inheritance in the file and
-then checks everything chapter 19 lists. A seed the validator accepts is a seed the server loads.
+Every generator ends with the validator's `--fix`, which moves a value a Thing holds under a name it
+also inherits into that Thing's overrides, and then checks everything chapter 19 lists. A seed the validator accepts is a seed the server loads.
 
 **Templates that ship.** The shared site analysis (the study kind with the technology's
 assumptions, every output declared with its type and no value, the formulas and totals, the
-judge-ranges, the water demands served in turn, the climate zones); the land-intake template (what
+ranges that judge each result, the water demands served in turn, the climate zones); the land-intake template (what
 a submission is made of, and the vocabularies a form offers); the open-data sources every project
 shares; and the basemaps a map may draw on. A project's own template adds its match rules, its
 site-specific figures and its page, and is read after the shared one.
@@ -2399,16 +2464,17 @@ left off.
 The server launches a service as a child process when something first needs it, or at load when
 the service is marked to start automatically. The executable path is stated once on the service
 kind as a template with a placeholder for the program's name, and each prototype supplies only its
-name; a deployed layout changes that one value and nothing else. Every launched service binds only
-the local machine and is reachable only through the server. On shutdown the server stops every
+name; a deployed layout changes that one value and nothing else. Every launched service listens only
+on the local machine and is reachable only through the server. On shutdown the server stops every
 service it started and asks every other known service to stop, and reports any that did not.
 
 ### 78. Serving it to people
 ![A deployment: one proxy hears the internet; everything else answers only on the machine itself](assets/field-guide-deployment.svg)
 
 **One host, one proxy.** The reference deployment puts a reverse proxy in front: one hostname
-sends `/api` and `/basemaps` to the server, over a secure connection whose certificate the proxy
-checks, `/feedback` to the feedback relay, and every other path to the built console; a second hostname sends everything to the intake service. The proxy provisions its own
+sends `/feedback` to the feedback relay and every other path to the server, over a secure connection
+whose certificate the proxy checks; the server answers its API and serves the console and any further
+console its settings name. A second hostname sends everything to the intake service. The proxy obtains its own
 certificates. Every service answers only on the machine itself and is unreachable except through the
 proxy; the server itself never reads a request's host name.
 
@@ -2432,8 +2498,8 @@ the prefix and needs no flag. The report panel is part of the console; it is als
 **The intake service** is the one service that takes requests from strangers. It is started with
 the addresses the public pages are served from, and with a mail host and sender, because a
 submission is accepted only from somebody who answered a code sent to their address; it refuses to
-start without either. Its credential is a service key confined to the intake model and naming the
-intake service's Thing, so it never expires, carries that service's grants and reaches no project
+start without either. Its credential is a service key with no expiry, confined to the intake model and naming
+the intake service's Thing, so it carries that service's grants and reaches no project
 model. The proxy passes the caller's address on, because submissions are rate
 limited per source.
 
@@ -2460,7 +2526,7 @@ on the router is opened. The deployment guide beside this one walks the account 
 | --- | --- |
 | The data directory: the account store, the signing key, the first-start credentials | Every account and every key that can be trusted |
 | The seeds directory, and `templates/` beneath it | The seed a model was planted from is not needed to restart it, but is needed to plant it again elsewhere |
-| The persistence directory: per model, its durable record, its checkpoints with the lifetimes of the Things and relationships they left out, and the sealed history files | The record of every Fact, and the only copy of every reading, and of every deleted Thing, once its record segment has been compacted |
+| The persistence directory: per model, its record of changes, its checkpoints with the lifetimes of the Things and relationships they left out, and the closed history files | The record of every Fact, and the only copy of every reading, and of every deleted Thing once the part of the record that held it has been cleared |
 | The asset directory: the bytes kept for every ticket a property holds | The only copy of each kept image or file; a property holding its ticket names it and does not hold it |
 | The master key | Without it the encrypted files above cannot be read |
 
@@ -2472,7 +2538,7 @@ nothing it holds.
 ### 80. Hosting the real server in a test
 The release carries a test host that starts the real server inside a test process — real routes,
 the real engines, real inheritance, real write rules — in milliseconds, over no network, so a
-consumer tests against the platform rather than an imitation that encodes what its author believed.
+project that uses the platform tests against the platform itself rather than an imitation of it.
 One import wires a test project to it; the host loads a seed you name, creates its own
 administrator account, and launches nothing.
 
@@ -2483,7 +2549,7 @@ administrator account, and launches nothing.
 - [ ] Every seed passed the validator before it was placed there
 - [ ] The service kind's executable-path template matches the deployed layout
 - [ ] The reverse proxy routes the server, the console and the intake service, and forwards the caller's address
-- [ ] The intake service has its origins, its mail relay and its confined key
+- [ ] The intake service has its origins, its mail host and its confined key
 - [ ] Backups cover the data directory, the persistence directory, the asset directory and the master key
 
 ---
@@ -2495,19 +2561,20 @@ design; the page-authoring contract is here in full.*
 
 ### 82. What it is built with
 Trellis is a single-page web application written in TypeScript on React. The graph is drawn with a
-WebGL renderer over a directed multigraph — the same pair of Things may be joined by several
-relationships — laid out by a force simulation running in a web worker so the page never stalls
-while it settles. The building model is drawn with a 3D library over the fragments file the
+renderer that draws on the graphics card, over a graph in which the same pair of Things may be joined
+by several relationships, each with a direction. It is laid out by a simulation that pulls related
+Things together and pushes the rest apart, running on a background thread of the browser so the page
+never stalls while it settles. The building model is drawn with a 3D library over the fragments file the
 importer writes. The map is drawn by a vector-tile map library. Page state lives in small stores;
 sign-in state in a context. Everything reaches the server through one client that signs in, renews
-its pass in the background at four-fifths of its lifetime, and re-scopes the session when the model
-changes.
+its pass in the background at four-fifths of its lifetime, and asks for a pass for the new model
+when the model changes.
 
 The console reaches four addresses, each from a build-time setting: the server (`VITE_BROKER_URL`,
 empty for same-origin through the development server's proxy), the building-model upload service
 (`VITE_INGEST_URL`, without which the Model page's upload is hidden and the page points at the
-command line), the intake service (`VITE_INTAKE_URL`, without which the wizard's submit button
-stays disabled), and the feedback relay (`VITE_FEEDBACK_URL`, `/feedback` on the same host by
+command line), the intake service (`VITE_INTAKE_URL`, without which the land-intake form's submit
+button stays disabled), and the feedback relay (`VITE_FEEDBACK_URL`, `/feedback` on the same host by
 default; `off` hides the report button). Intake has its own address rather than the server's forwarding route on purpose:
 that route resolves where to forward from data in the model, so anything the model named would be
 within reach of whoever could call it.
@@ -2554,6 +2621,11 @@ vos.Tendril/
     │                              where a press posts
     ├── hooks/                     resolving a binding again when what its answer reads moves
     ├── widgets/                   the action list, the form and the fields they ask for
+    ├── wording/                   a figure in words: numbers in a format, a verdict's
+    │                              sentence, where a value came from, a widget read out
+    ├── design/                    the page check and what it rests on: the binding kinds,
+    │                              the kind of a row, the slots a widget still waits for,
+    │                              whether a kind holds a property
     ├── utils/                     effective properties, a value's origin, finding a range
     └── i18n/                      Tendril's own words, in every language the console offers
 ```
@@ -2566,29 +2638,29 @@ store current. The graph mapper turns the store into the renderer's graph:
 - **Classification.** A Thing used as a predicate, or carrying a service's launch settings, is a
   predicate node. A Thing that is the target of an `is` is a kind node. Everything else is a member.
 - **Colour** is data-driven throughout. Members are coloured by the classifying property the
-  display settings name (the building element class by default) through a curated table, falling
-  back to a colour hashed from the kind's name, so a new kind is distinct with no configuration.
+  display settings name (the building element class by default) through a fixed table, falling
+  back to a colour worked out from the kind's name, so a new kind is distinct with no configuration.
   The classifying value is read through the override store, because a member that shares a name
   with its kind holds its value as an override rather than an own property. Relationship colours come
-  from the display settings' predicate colours, else a hashed palette, through one resolver shared with
+  from the display settings' predicate colours, else a colour worked out from the predicate's name, through one function shared with
   the predicate menu.
 - **Size** follows incoming relationships only.
 - **Logical Things** — those without geometry — are marked after the graph is built, each with the
   nearest geometry-bearing neighbour as its parent, and revealed on demand.
-- **Layout** runs a force simulation in a worker for every graph, whatever its size, with the
+- **Layout** runs the simulation on its background thread for every graph, whatever its size, with the
   strengths read from the display settings (`LayoutRepulsion`, `LayoutGravity`,
-  `ClusterRepulsion`). No simulation runs while the graph is empty: a worker with nothing to place
+  `ClusterRepulsion`). No simulation runs while the graph is empty: a thread with nothing to place
   exchanges messages as fast as it can and starves the page.
-- **Clustering** uses the layout's own primitives: every node outside the active predicate is
+- **Clustering** uses the same layout: every node outside the active predicate is
   pinned, and only the active predicate's relationships pull, so members gather while the rest hold
   still.
-- **Search** dims and hides through the renderer's reducers; a match is widened to its direct
+- **Search** dims and hides through the renderer's display rules, without changing the graph; a match is widened to its direct
   neighbours and predicates so every visible relationship has both ends and a name.
-- **Removals** are one clear-and-import rather than one drop per node, because the renderer
-  re-indexes the whole graph on every single removal; hiding most of a large model one node at a
+- **Removals** clear the graph and load what remains in one step rather than removing one node at a
+  time, because the renderer rebuilds its index of the whole graph on every single removal; hiding most of a large model one node at a
   time would lock the page for long enough to look like a crash.
 
-The display settings live on the Thing the `displaySettings` role binds, which every seed binds: the layout strengths,
+The display settings live on the Thing the `DisplaySettings` role binds, which every seed binds: the layout strengths,
 the predicate colours (a map from predicate name to colour), the classifying property, the flash
 effects on a live change, the decimal precisions, and which properties a load sends.
 
@@ -2596,25 +2668,31 @@ effects on a live change, the decimal precisions, and which properties a load se
 | Address | Page |
 | --- | --- |
 | `/` | The Dashboard page |
-| `/operations/{page}` | A page the model publishes, one address each — the page's name run together, accents folded, falling back to its identifier where two names collide — and, before them, the pages the platform declares for the signed-in account, read once per account on sign-in and drawn by the same renderer; `/operations` alone settles on the first |
+| `/operations/{page}` | A page the model publishes, one address each — the page's name run together, accents dropped, falling back to its identifier where two names collide — and, before them, the pages the platform declares for the signed-in account, read once per account on sign-in and drawn by the same renderer; `/operations` alone settles on the first |
 | `/compose` | Compose |
 | `/design`, `/design/{page}` | Design: a new page, or one of the model's opened for editing |
-| `/intake` | The land-intake wizard |
-| `/graph`, `/model`, `/temporal`, `/things`, `/properties`, `/pipelines`, `/logs` | As chapter 46 describes them |
+| `/intake` | The land-intake form |
+| `/graph`, `/model`, `/temporal`, `/things`, `/properties`, `/logs` | As chapter 46 describes them |
+| `/pipelines`, `/pipelines/{pipeline}` | The Pipelines page, open on the pipeline whose identifier the address names; `/pipelines` alone settles on the first pipeline in name order. An address naming no pipeline the model holds shows an empty canvas and says so, and a pipeline not yet saved shows `/pipelines` until its first save |
+| `/pipelines/trace/{thing}` | The trace of a Thing on the Pipelines page (chapter 41) |
 | `/requests` | The request log; `?connection=` narrows it to one connection and `?entry=` opens one request |
+| `/consent` | A chat application's waiting request, named by `?request=`: the application by the name its administrator wrote, **Read only** and, where the server allows it, **Read and change**, with **Allow** and **Refuse**; the browser then goes where the server answers, and a refusal is shown in the server's words |
+| `/connections` | The signed-in person's connections in use: what each was allowed, when, and when last used, each with **End**; linked beside sign-out. An ended connection is not listed |
 
-Every address renders only after sign-in; an unauthenticated visitor sees the sign-in form whatever
+Every address is drawn only after sign-in; a visitor who is not signed in sees the sign-in form whatever
 they opened.
 
-**The public pages are a build of their own** (`npm run build:public`), with their own entries and no
-router, reaching the intake service and nothing else. Its one page is the site study
+**The public pages are a build of their own** (`npm run build:public`), with their own entry pages,
+reaching the intake service and nothing else. Its one page is the site study
 (`public-study.html`, built as `index.html`), whose steps are Location, Data, Village, Layout and
 Timeline in Pro and Location, Data, Village layout and Timeline in Lite. The edition is chosen in the
 footer and kept per browser, Lite until Pro is chosen, and a step whose page is not built yet is
-shown greyed. **Location**, the same in both editions, finds the site from one box that takes an
+shown greyed. The steps, their order and the page each shows come from the land-intake template's
+step chain. **Location**, the same in both editions, finds the site from one box that takes an
 address or coordinates, then gives it a border in one of three ways: drawn on the map (a border that
 crosses itself is refused), imported from a parcel file the intake reads (its largest area; a border
-whose centre is more than 300 m from the site moves the site there), or a plot pressed among the
+whose centre is more than 300 m from the site moves the site there, and the box then shows the site's
+address, or its coordinates where it has none), or a plot pressed among the
 register's plots in view from zoom 15. A drawn border is measured with the area method the form
 names, an imported one reads the intake's own measure, and a plot reads the register's area. The
 elevation is looked up for each finished border. **Confirm site** posts the submission, with the
@@ -2624,7 +2702,9 @@ else the plot pressed, else the address, else the project, and keeps an imported
 the Pro Data page role once, under the ticket the study holds, which every step renews from each
 answer and hands to the next. It draws the page's title, the section marked `facts` as one row of
 figures, then the themed sections as cards with a strip under them (chapter 94). A refusal is shown
-in the service's words in place of the page.
+in the service's words in place of the page. While the findings say the site awaits discovery, a line
+under the title says discovery is still running and the step reads the findings again every 15
+seconds, as the Land Intake guide describes.
 Every request after sign-in carries the ticket, renewed from each answer, so the page is counted
 against the signed-in budget. A test reads the build's pages from `vite.public.config.ts` and walks every
 import of every script they load, and fails if one leads to the server client, the signed-in state,
@@ -2640,7 +2720,7 @@ The model store holds each Thing's **own** properties and its **stored overrides
 list read returns — and not the inherited defaults a Thing never overrode; those are resolved on the
 server.
 
-- **Live pages** read a synchronous client-side merge of own values and overrides, memoised per
+- **Live pages** read own values and overrides merged in the browser, with the result kept per
   Thing, because it stays live with the stream and costs no request per Thing.
 - **The detail panel and the property search** need the complete resolved view, inherited defaults
   included, and read it from the server: one Thing's resolved properties, or every Thing's in one
@@ -2659,7 +2739,7 @@ both, rather than take whichever arrived first; the platform refuses the bare re
 
 Every write names a type from the platform's own set, checked when the code compiles; a type a
 property *reports* arrives over the network and is narrowed against that set before a write, and a
-property outside it is refused naming the type rather than sent for an opaque rejection. An edit
+property outside it is refused naming the type rather than sent to be refused without saying why. An edit
 sends the type the platform reports for the property; nothing infers a type from the typed text.
 A `vos.Grid` is read as Tendril's `GridValue`, which mirrors it: the origin, the steps, the cell
 size, the rows and columns, and the values row by row from the south-west point, west to east, with
@@ -2707,9 +2787,9 @@ still reads the connection's resolved properties once for the types it writes va
 A change is the console's ordinary property write (`PUT /api/things/{id}/properties`) on the
 connection, and removing a value is the property delete (`DELETE /api/things/{id}/properties/{name}`);
 neither touches the store, and the change arrives on the stream. The choices are the members of the
-archetype the `callCompletion` role binds, each shown in its `wording` for the page language, or by
+archetype the `CallCompletion` role binds, each shown in its `wording` for the page language, or by
 its name. Choosing one applies one fragment that retracts the connection's own relationship along the
-predicate the `completesWhen` role binds and writes the new one; the platform applies a fragment whole
+predicate the `CompletesWhen` role binds and writes the new one; the platform applies a fragment whole
 and refuses a second `completesWhen` on a Thing, so the old one is never kept beside the new. The
 read-only rule is the one the dashboard uses: an editor or an administrator may change data.
 
@@ -2717,9 +2797,9 @@ read-only rule is the one the dashboard uses: an editor or an administrator may 
 Two streams. The **object stream** carries changes to one subscription's membership, resumable
 from the last sequence applied; the **events stream** carries operational events with no resume.
 A browser cannot set a header on a stream, so both carry a short-lived **stream pass** in the
-address, minted for every open and reconnect — viewer role, minutes of life, refused on every route
+address, issued for every open and every reconnect — viewer role, minutes of life, refused on every route
 that is not a stream — because an address is recorded in logs and history where a header is not.
-Each stream sends a heartbeat every fifteen seconds whatever else it sends. It is a comment line
+Each stream sends a line saying it is still open every fifteen seconds, whatever else it sends. It is a comment line
 unless the reader adds `heartbeatAsEvent=true` to the address, and then an event named `Heartbeat`;
 a browser hands a page an event and never a comment, so the console asks for the event and counts a
 stream silent for thirty seconds as failed. Every stream ends when the server begins to stop.
@@ -2759,7 +2839,7 @@ reload, each series held to the platform's cadence. Two platform rules shape thi
 name, by identifier or by a mark, the kinds a role binds, and what one step of a walk reaches keep matching
 Things created later, while identifiers, names and deeper walks fix their part when the page opens and
 are refreshed by asking again; and a
-derived value's change is announced but never replayed after a reconnect, so a reconnect re-reads.
+derived value's change is announced but never sent again after a reconnect, so a reconnect re-reads.
 
 **How the store applies a change.** Deletions, entries and departures are applied from the event
 with no request. A created Thing or relationship arrives whole and is applied from the event, so a
@@ -2767,21 +2847,22 @@ busy simulation costs no request per creation. A property change updates one val
 writing a property never reloads the model — and a retraction is its own event, so a deleted
 property does not linger as an empty row. The retraction removes the name wherever the Thing held
 it, among its own values or in its override store, so a value written on a name the kind declares
-stops showing and the kind's value applies. Derived states ride beside the model in their own map,
-because a state moves far more often than the model's shape does. A flush costs the size of the
-batch, not the size of the model: the store keeps identifier-keyed maps outside its state and
+stops showing and the kind's value applies. Derived states are kept beside the model in their own map,
+because a state moves far more often than the model's shape does. Applying a batch of changes costs
+the size of the batch, not the size of the model: the store keeps identifier-keyed maps outside its state and
 rebuilds only the arrays the pages read. Every open — the first, a reconnect, a page changing what
 it covers — starts a load: a narrowed page is filled from its snapshot; a whole-model page re-reads
 the model, which is the one path that honours the load narrowing the display settings declare. The
-stream resumes from the last sequence applied, so a drop replays exactly what was missed; the
-position is reset on a model switch and on a change of declaration. Reconnection backs off in
-steps up to thirty seconds. A page waits a moment before opening a subscription only when no page
+stream resumes from the last sequence applied, so after a drop the server sends again exactly what was
+missed; the position is reset on a model switch and on a change of declaration. After each failed
+reconnect the console waits longer before the next, up to thirty seconds. A page waits a moment before opening a subscription only when no page
 holds a declaration — the hand-over between one page leaving and the next loading — so a subscription
 is never opened for a reader that never arrives. Any subscription nothing will read is handed back
 to the server, because nothing expires one.
 
-The Dashboard page refetches its service registry once per two-second window when a service event
-arrives, the first event claiming the window and the rest absorbed, so it keeps reading while a
+When a service event arrives, the Dashboard page reads its service registry again, at most once
+in any two seconds: the first event starts the two seconds, and the read at their end covers the
+rest. So it keeps reading while a
 simulation keeps completing requests. It also rereads the registry every fifteen seconds with no event
 at all; that read is what turns the **Mycelium** light red when the server stops answering, and green
 again when it answers.
@@ -2821,11 +2902,11 @@ Almost every command has an equivalent on the graph page; where one has none, th
 | `serialize`, `deserialize`, `clear model` | None; the command line and the request interface |
 
 ### 89. Authoring a page: the description and its navigation
-A page is a Thing of the kind the `page` role binds, which the platform's templates name
+A page is a Thing of the kind the `Page` role binds, which the platform's templates name
 `Dashboard`, whose `specification` property holds a description in JSON: a title, an
 optional subtitle and icon, an optional compare block, sections of widgets, an optional detail
-block, and optional translations. The navigation lists the members of that kind and nothing of a
-namesake. The console discovers every such Thing, parses each once, and
+block, and optional translations. The navigation lists the members of that kind, never a Thing of
+another kind that only shares its name. The console discovers every such Thing, parses each once, and
 draws one rail entry per page labelled with its translated title and the icon its description names
 from the icon set the console renders with — any name in that set, with a generic icon for none or
 an unknown one.
@@ -2846,7 +2927,10 @@ answers, such as a climate class, with no unit and no target judgement; **funnel
 90); an **exception bar**; the chart widgets (chapter 91); and the
 widgets that write (chapter 93). A section may name a **theme** the model
 declares and be drawn as a tile, or carry `facts: true` to mark its figures as facts about the page's
-subject (chapter 94).
+subject (chapter 94). A section's `layout` sets how its widgets sit: `kpi-strip` in equal columns,
+`split` in two weighted columns, `single` at full width, `grid` each where its own placement says, and
+`bulletin` one at a time, in order, as pages. In a bulletin each widget's title is the page's title
+and its `hint` the line under it, with forward and back controls and which page of how many.
 
 **When a description is wrong**, the reader gets something to act on rather than a blank page: a
 `specification` that is not readable is still listed under the Thing's name and says so when opened; a
@@ -2855,9 +2939,10 @@ build does not know draws a card naming the kind, and every other widget draws; 
 without a part its kind requires, such as a `lineSeries` with no `series`, or with a required list
 that holds an empty entry, asks nothing of the
 platform and draws a card naming the kind and the part; a binding that
-resolves to nothing reads as *absent*, never as zero. The seed validator resolves the model names a
+resolves to nothing draws a dash, never a zero. The seed validator resolves the model names a
 description holds; the set of widget and binding kinds is declared in Tendril (`vos.Tendril`), the
-package the console reads pages with, and is checked by the console.
+package the console reads pages with, and the page check that holds a description to them is part of
+Tendril too; the console runs it in the designer.
 The console holds no domain word of its own — every noun a reader sees is the description's — and a
 test over the source fails on a widget named for what one model measures.
 
@@ -2865,8 +2950,8 @@ test over the source fails on a widget named for what one model measures.
 carrying a field the kind does not read, is not drawn; it renders the notice an unknown widget kind
 renders, naming the word. Every field on a binding changes what is being asked, so an unread one
 is refused; presentation lives on the widget, so a label or footnote this build does not know is
-ignored and gives a plainer card, never a wrong number. The table of fields each kind reads is a
-mapping over the binding union, so a kind added and left out of it fails the build.
+ignored and gives a plainer card, never a wrong number. The table of fields each kind reads is
+keyed by every binding kind, so a kind added and left out of it fails the build.
 
 **Navigation.** Where the rail shows a single **Operations** entry for a model that publishes no
 page and the platform declares none, a model that publishes some gets one entry each in its place,
@@ -2883,10 +2968,16 @@ named after the table. Every section column and every card declares a minimum wi
 wide table scrolls inside its card rather than pushing the page off the screen.
 
 **A list with detail.** A `listDetail` draws the rows of its `rows` binding as a list of buttons, each
-worded by the cell its `label` names and carrying the cell its `badge` names in the colours of a table's
+worded by the words in the page language from the cell `label.wordingKey` names, where it names one,
+then the base language's words, then the cell `label.key` names, and carrying the cell its `badge` names in the colours of a table's
 badge column. The first row is chosen when the widget is drawn; the chosen row's `detail` fields are
-drawn beside the list, each described and formatted as a table column is, and a field whose cell is
-absent is left out. A field written without a `label` is drawn as its value alone. A `listDetail` written without `label` or `detail` draws the card naming the part.
+drawn beside the list as a group named the same way as the row, each described and formatted as a
+table column is, a `wordingKey` included, and a field whose cell is
+absent is left out. A field written without a `label` is drawn as its value alone. A field written
+with `wording` and `figures` is a sentence: each `{name}` in the wording is replaced by the answer of
+the binding `figures` holds under that name, in the field's `format`, and the field is left out while
+any name the wording holds has no answer. Any field may state `shownWhere`, a row `key` and the value
+it `equals`; it is then drawn only for a chosen row whose cell at that key is that value. A `listDetail` written without `label` or `detail` draws the card naming the part.
 
 ### 90. How a binding reads a value
 A binding says where a widget's value comes from. Every binding reads **effective properties** —
@@ -2897,11 +2988,11 @@ description writes its number as a number.
 
 **The Thing a binding names.** `property`, `related`, `stateOf`, `verdict`, `origin` and `working`
 take a `thing`, read as an identifier first and a name second, because two Things may share a
-name. `$scope` means the entity selected in the compare switcher, and inside a computed column the
+name. `$scope` means the Thing selected in the compare switcher, and inside a computed column the
 row's own Thing; a binding naming nothing reads `$scope`. Under *All* nothing is selected: a
 `related`, `stateOf`, `verdict`, `origin`, `working` or `history` binding reading `$scope` has
 nothing to start from, and its widget says to choose one, while a `$scope` property averages across
-the entities instead. A reference matching neither resolves to nothing.
+the compared Things instead. A reference matching neither resolves to nothing.
 
 | Binding | Reads | Costs |
 | --- | --- | --- |
@@ -2910,12 +3001,12 @@ the entities instead. A reference matching neither resolves to nothing.
 | `aggregate` | A function over a property across the members of an archetype, optionally narrowed by a scope and a comparison | Nothing: the loaded model |
 | `ratio` | Two bindings divided | Nothing |
 | `stateCount`, `stateList` | How many Things hold a state, and which; narrowed by archetype, scope, an excluded state and a cap, all sent on the request so the server answers the question asked | One request per distinct question per refresh, shared across every widget asking it |
-| `thingList` | Every Thing of an archetype whatever state it is in, ordered by name as the page language orders names; a `limit` keeps the first rows in that order | Nothing: the loaded model |
+| `thingList` | Every Thing of an archetype whatever state it is in or, with `via`, only those the walk reaches from the page's scope Thing, not narrowed while no scope Thing is chosen; ordered by name as the page language orders names; a `limit` keeps the first rows in that order | Nothing: the loaded model |
 | `related`, `stateOf` | What a relationship says; which of several states a Thing holds | Nothing |
 | `value` | One Thing's property as it is held, reached through `thing` and `via` as `related` reaches it: a GeoJson value as its parsed geometry, an object as it is, a number or text as it is; nothing unless exactly one Thing is reached | Nothing, unless a walk step names a state |
 | `timeseries`, `latest`, `history` | The two temporal reductions (chapter 91) | One request per distinct question per refresh |
 | `verdict`, `working`, `origin` | A judged value as a sentence; a figure's formula and inputs; where a figure came from | One range read per judged Thing; nothing; nothing |
-| `service` | A model-side service's answer | One request per distinct question per refresh, shared while in flight and never replayed once settled, because the writing widgets post through the same port and a press answered from an earlier reply would record nothing and say it had |
+| `service` | A model-side service's answer | One request per distinct question per refresh, shared while it waits for its answer and never answered again from an earlier reply, because the writing widgets post through the same request path and a press answered from an earlier reply would record nothing and say it had |
 
 **When a figure is asked again.** A figure read from the loaded model — `const`, `property`,
 `aggregate`, `thingList`, a walk naming no state — resolves again when the model index is rebuilt.
@@ -2924,7 +3015,7 @@ A figure the platform answers — `stateCount`, `stateList`, `stateOf`, `verdict
 a computed column doing any of these — resolves again when a state change names a state it reads, on
 the description's `refreshSeconds`, on a model reload, after a press one of the page's writing
 widgets took, and each time a load replaces the page's Things; not on a property change, and a live
-batch changing them does not count. A page stating no cadence keeps the live event as its beat.
+batch changing them does not count. A page stating no `refreshSeconds` is asked again only on those events.
 
 **Which Things.** Archetype membership is resolved through the whole `is` chain and counts members
 only — a kind declared as a kind never appears as a row, even before it has members. A `stateCount`
@@ -2932,7 +3023,11 @@ sends `countOnly` and gets a number with no member list, so a figure of four hun
 figure of four costs. A `stateList` names the columns its table draws and the server sends them
 beside each identifier, reading each name own-first and then up the `is` chain; a name the Thing
 does not hold is absent from the row, and a name held by two inheritance paths fails the read
-naming the Thing and the name. An inbound scope — a walk pointing the other way — has no server
+naming the Thing and the name. A press that names its row by identifier, on a `stateList` with no
+`limit`, asks the platform for that one row, and then for the decided row the same way; an identifier
+matching neither is refused, not tried as a name. A row named by name, or on a capped list, is found
+by reading the list whole, because a capped list holds a row only while it is among the first by name.
+An inbound scope — a walk pointing the other way — has no server
 expression and is narrowed in the browser, its cap applied afterwards.
 
 **Columns beyond a Thing's own properties.** Every row-producing binding takes `computed`, a list of
@@ -2954,17 +3049,24 @@ and a status cell has to be single-valued.
         "value": { "kind": "stateOf", "states": ["failed", "running", "idle"] } } ] } }
 ```
 
+A column may name a `wordingKey`, a cell holding the Thing's `wording` (a `related` walk with
+`"property": "wording"`). The column then shows, sorts by and exports its words in the page language,
+then the base language's words, then its own cell.
+
 ### 91. Series and charts
-**`timeseries`** is the bucketed reduction: the members of an archetype folded into fixed time
-buckets across a trailing window, with `happenedAt` naming the property each member carries its
-instant on and `property` the value reduced (absent for a count). A window one bucket wide is a
-number a tile shows; wider, it is the series a chart draws, so a tile and its trace are one
-question at two granularities. `buckets` is how many points the line holds and `bucketsPerPoint`
-how many buckets each point folds — a figure covering an hour plotted every quarter hour — so the
-window is `bucketSeconds × (buckets + bucketsPerPoint − 1)`; an average over several buckets is
+**`timeseries`** reduces the members of an archetype over equal time periods across a window
+ending now, with `happenedAt` naming the property each member carries its instant on and
+`property` the value reduced (left out for a count). A window one period wide is a number a tile
+shows; wider, it is the series a chart draws, so a tile and its trace are one question at two
+widths. `buckets` is how many points the line holds and `bucketsPerPoint` how many periods each
+point covers — a figure covering an hour plotted every quarter hour — so the
+window is `bucketSeconds × (buckets + bucketsPerPoint − 1)`; an average over several periods is
 refused rather than approximated. **`latest`** holds a series and resolves to its newest point, so
 the tile above a line asks the same question as the line. An outgoing `scope` narrows the members;
 an inbound one is refused; a refused question resolves to nothing rather than to an empty series.
+Only `useBinding` and `useBindings` hear a refused `history` question: the binding's state holds
+`error`, and `failure` holds the refusal in the service's words. Every other caller of the resolver
+gets nothing for it, a page read as words among them.
 
 ```json
 { "type": "kpi", "title": "Water pumped", "format": "integer",
@@ -2973,25 +3075,25 @@ an inbound one is refused; a refused question resolves to nothing rather than to
              "bucketSeconds": 900, "buckets": 32, "bucketsPerPoint": 4 } } }
 ```
 
-**`history`** is the reduction over one property's reading series on the page's scope entity, in
-steps: the first step folds the readings, each later one the previous step's groups. A fold is a
-calendar period (`hour`, `day`, `month`, `year`), a cycle laid over itself (`hourOfDay`,
+**`history`** is the reduction over one property's reading series on the page's scope Thing, in
+steps: the first step groups the readings, each later one the previous step's groups. A step's
+`fold` is a calendar period (`hour`, `day`, `month`, `year`), a place in a repeating cycle (`hourOfDay`,
 `dayOfYear`, `monthOfYear`, `hourOfDay,dayOfYear`, `monthOfYear,hourOfDay`) or `all`; a function is
 `Min`, `Max`, `Average`, `Sum`, `Count`, `Percentile`, `ShareWithin` (`from`, `to`), `CountAtOrBelow`,
 `CountAbove` and `CountAtOrAbove` (`threshold`), `SumAbove` and `SumBelow` (`threshold`; degree days).
-A step after a cyclic fold may only fold by `all`. Two more pairs of folds key each reading by what it
-reads, count only, and come only first: `value` and `monthOfYear,value` key a reading by itself (a
+A step after a cycle may only use `all`. Two more pairs of `fold` values group the readings by what
+they read, count only, and may only be the first step: `value` and `monthOfYear,value` key a reading by itself (a
 whole number as written, or a Thing's identifier in lower-case form), and `cell` and
 `monthOfYear,cell` key an instant by the bins its reading and a second property's reading fall in. A
-cell fold carries `bins: { width, upTo? }` and `pairedWith: { property, bins }`, and its keys are the
+`cell` step carries `bins: { width, upTo? }` and `pairedWith: { property, bins }`, and its keys are the
 two bins' lower bounds, such as `21,14`. A binding with `answer: 'coverage'` resolves the same
 question to one row, `{ samples, unpairedSamples, unusableSamples }`, asked once. A parameter may itself be a binding — a study's setpoint read
 across `studies`, a class Thing's bound — so a chart's thresholds are the model's; a bound parameter
-the model answers nothing for leaves the binding unanswered rather than asking with nought. The
-calendar is taken in the offset the scope entity states as `utcOffsetSeconds`.
+the model answers nothing for leaves the binding unanswered rather than asking with zero. The
+calendar is taken in the offset the scope Thing states as `utcOffsetSeconds`.
 
 A `history` binding reads over one window: `windowSeconds` back from now, or `calendarYears`, the
-last whole years in the scope entity's offset, leaving out a year holding fewer than
+last whole years in the scope Thing's offset, leaving out a year holding fewer than
 `minimumDaysPerYear` days of readings. A binding stating both windows, or `minimumDaysPerYear`
 without `calendarYears`, is not asked and its widget names the fields; one stating no window names
 `history`. A calendar window cannot be read by a fold keyed by the reading (`value`, `cell`), which
@@ -3011,28 +3113,30 @@ every value it draws, opened from its **Table** button, so nothing a chart shows
 | Widget | Draws |
 | --- | --- |
 | `rangeBar` | Twelve monthly bars and one annual bar, each stacked from seven statistics (`recordedHigh`, `designHigh`, `averageHigh`, `mean`, `averageLow`, `designLow`, `recordedLow`) on a diverging scale about the mean, against `bands` whose bounds are bindings, a band whose stated bound the model does not answer left out; `floor` and `ceiling` fix the axis |
-| `lineSeries` | Several `series` on one axis and one scale, up to eight, each folded by a calendar period, labelled by year, or by `monthOfYear`, drawn January to December and named by month; a series the platform answered nothing for is left out. A series may state a `scale`, a number each of its values is multiplied by for display in the chart's `unit`, such as 3.6 for metres a second drawn as kilometres an hour; a scale on a chart stating no unit is refused by name. Optional `bands` are drawn behind the lines, their bounds bindings, and the axis fits them; a band whose stated bound the model does not answer is left out |
-| `columns` | One bar per group of one `history` binding in `value`, in the order the platform answers, each rising from nought and a value under nought dropping below the line; a fold by `monthOfYear` names its bars by month, any other by its key |
+| `lineSeries` | Several `series` on one axis and one scale, up to as many as the chart colours, each grouped by a calendar period, labelled by year, or by `monthOfYear`, drawn January to December and named by month; a series the platform answered nothing for is left out. A series may state a `scale`, a number each of its values is multiplied by for display in the chart's `unit`, such as 3.6 for metres a second drawn as kilometres an hour; a scale on a chart stating no unit is refused by name. Optional `bands` are drawn behind the lines, their bounds bindings, and the axis fits them; a band whose stated bound the model does not answer is left out |
+| `columns` | One bar per group of one `history` binding in `value`, in the order the platform answers, each rising from zero and a value under zero dropping below the line; a fold by `monthOfYear` names its bars by month, any other by its key |
 | `boxPlot` | Twelve boxes, one a month, each from `boxLow` to `boxHigh` with the `median` across it and a line from `whiskerLow` to `whiskerHigh` (usually percentiles 5, 25, 50, 75 and 95), with an optional `annual` box beside them and `bands` behind; a band whose stated bound the model does not answer is left out |
 | `heatmap` | Every hour of every day as one cell — the `hourOfDay,dayOfYear` fold — or a column a month — the `monthOfYear,hourOfDay` fold — painted on a canvas because thousands of drawn rectangles would outweigh the page, with sunrise and sunset curves where `sun` binds the latitude, longitude and offset. Optional `classes` (a label, bounds from and to, a colour) paint each cell by the first class holding its value, the legend giving each class's share of the cells. A class whose stated bound the model does not answer is left out, and a chart none of whose classes is answered paints no cell. Its table, on the day fold, is built only when asked for |
-| `stackedShares` | Twelve bars stacked from the `share` of each of the `classes` listed, each a `ShareWithin` per month, colours and bounds bound to the class Things; a class may bind an `annual` share, the same question folded by `all`, drawn as a column after December. Nothing is scaled to a hundred, so classes that do not sum to one draw a bar that stops short. Alternatively `counted` takes the classes from the model: `groups` is a row binding, one row per group Thing, with its order, label and colour under `orderKey`, `labelKey` and `colourKey`, and `wordingKey` optionally naming a column whose words in the page language label the group; `counts` is folded by `monthOfYear,value` and counted, `annual` by `value`; each share is a group's hours over the hours counted under a declared group, so these bars reach the top. With `counted`, `classes` is not read |
-| `polarShares` | A rose of the hours counted under each cell Thing: `counts` is a `history` binding folded by `value` (one rose) or `monthOfYear,value` (a rose a month, all on one scale) and counted; `cells` is a row binding, one row per cell Thing, whose `id` the counts are keyed by. Each cell sits in the sector its row's `bearingKey` names (degrees, nought north, clockwise) and stacks outward by `classOrderKey`, labelled and coloured by `classLabelKey` and `classColourKey`; `classWordingKey` optionally names a column holding the class Thing's wording, whose words in the page language label the class. A wedge's reach is its share of the hours counted under a declared cell |
+| `monthStrip` | Twelve bars, one a month, each from `low` (or zero) to `value`, both `history` bindings grouped last by `monthOfYear`, each times `scale` where given. A bar takes the colour of the first of `classes` holding its value, a class's bounds bound to lines on the study. `note` writes a second monthly figure under each month; `bearing` draws an arrow under each month its rows name, pointing the way its `bearingKey` gives in degrees, zero north, clockwise; `icon` sits on each bar; `monthWords` names the months by the model's own words, and left out the page language names them |
+| `stackedShares` | Twelve bars stacked from the `share` of each of the `classes` listed, each a `ShareWithin` per month, colours and bounds bound to the class Things; a class may bind an `annual` share, the same question grouped by `all`, drawn as a column after December. Nothing is scaled to a hundred, so classes that do not sum to one draw a bar that stops short. Alternatively `counted` takes the classes from the model: `groups` is a row binding, one row per group Thing, with its order, label and colour under `orderKey`, `labelKey` and `colourKey`, and `wordingKey` optionally naming a column whose words in the page language label the group; `counts` is grouped by `monthOfYear,value` and counted, `annual` by `value`; each share is a group's hours over the hours counted under a declared group, so these bars reach the top. With `counted`, `classes` is not read |
+| `polarShares` | A rose of the hours counted under each cell Thing: `counts` is a `history` binding grouped by `value` (one rose) or `monthOfYear,value` (a rose a month, all on one scale) and counted; `cells` is a row binding, one row per cell Thing, whose `id` the counts are keyed by. Each cell sits in the sector its row's `bearingKey` names (degrees, zero north, clockwise) and stacks outward by `classOrderKey`, labelled and coloured by `classLabelKey` and `classColourKey`; `classWordingKey` optionally names a column holding the class Thing's wording, whose words in the page language label the class. A wedge's reach is its share of the hours counted under a declared cell |
 | `densityGrid` | The hours two readings of one Thing spent in each cell of their bins, shaded by each cell's share of the hours counted. `cells` is a `history` binding whose first step is `cell`, counted; `across` and `up` name the two properties and their units. `outlines` draw a GeoJSON Polygon (filled faintly) or LineString (unfilled) that a `value` binding reads in the chart's own units. `coverage` is the same binding with `answer: 'coverage'`, and a note says how many readings had no partner at their instant |
-| `depthProfile` | A `rows` binding drawn one row a layer, top down by `orderKey`, each named by `labelKey`; several `parts` stack across a row, and one part draws a bar from the floor |
+| `depthProfile` | A `rows` binding drawn one row a layer, top down by `orderKey`, each named by its words in the page language from the `wordingKey` cell where the widget names one, then by `labelKey`; several `parts` stack across a row, and one part draws a bar from the floor |
 | `divergingBar` | Twelve months, `up` rising and `down` falling from one line on one scale — cooling and heating degree days — each side's `threshold` bound to the model's value for the legend |
 | `smallMultiples` | Twelve monthly panels, each `bars` by hour on one scale and a `line` through the hours on another, with a `band` behind the line, left out where the model does not answer a bound it states; each scale shared across the panels |
-| `gridMap` | A `vos.Grid` as cells on a Web Mercator map with no imagery, the page Thing's own outline dashed over them. `grid` and `outline` are `value` bindings on the page's own Thing, never across a relationship. `classes` colour each cell by the first class holding its value, a class whose stated bound the model does not answer left out; otherwise one hue runs from `floor` to `ceiling`, `linear` or `logarithmic`. An unknown cell is blank. A grid of more than 10,000 cells is not drawn: the widget says how many cells it holds and the most it draws, and its table follows the same rule. A reader with no screen is answered how many cells the grid holds, whether it is drawn and the legend's two ends, in numbers and in words, from the same functions the widget draws with; a map in `classes` has no legend ends, its legend being the classes' labels |
+| `gridMap` | A `vos.Grid` as cells on a Web Mercator map with no imagery, the page Thing's own outline dashed over them. `grid` and `outline` are `value` bindings on the page's own Thing, never across a relationship. `classes` colour each cell by the first class holding its value, a class whose stated bound the model does not answer left out, and a map none of whose classes is answered paints no cell; otherwise one hue runs from `floor` to `ceiling`, `linear` or `logarithmic`. An unknown cell is blank. A grid of more than 10,000 cells is not drawn: the widget says how many cells it holds and the most it draws, and its table follows the same rule. A reader with no screen is answered how many cells the grid holds, whether it is drawn and the legend's two ends, in numbers and in words, from the same functions the widget draws with; a map in `classes` has no legend ends, its legend being the classes' labels |
 | `profileLine` | A grid's values along a line, from a one-row (west to east) or one-column (south to north) `vos.Grid` the page's own Thing holds, read through a `value` binding, each point a cell's size further along. The stretch from `span.from` to `span.to` metres is shaded, and its lowest, highest and difference are written under the chart; with no span, the whole line's. A value not known leaves a gap. A grid of more than one row and more than one column is not drawn, and the widget says it reads one row or one column. What the values are is the page's to say, in its title and `unit` |
 | `raisedSurface` | A `vos.Grid` the page's own Thing holds, read through a `value` binding, as a raised surface in 3D, shaded on one hue from the lowest value to the highest. Each point rises by its value above the lowest, times `exaggeration` (one when left out); the box stays between eight hundredths and four tenths of the grid's larger side. A value not known leaves a hole. A grid of one row or one column is not drawn, and the widget says it needs two of each; a grid with no known value is not drawn, and the widget says so. Where the browser gives no WebGL 2 context, or the 3D drawing cannot be loaded, the widget says it could not be shown, and its lowest and highest values and its table stay. The 3D drawing loads only when shown, and its table follows the grid map's limit of cells. A reader with no screen is answered how many cells the grid holds and its lowest and highest known values, in numbers and in words, from the same function the widget shades with |
 
 ### 92. Verdicts, the inputs that would move them, origins and working
 **A judged value as a sentence.** The `verdict` widget lists rows, each with a `verdicts` binding
-naming the states a balance can hold and a wording for each. The target comes from the range that
+naming the states a balance can hold and a wording for each; a candidate with no wording of its own
+reads the held state's range `wording` in the page language, then in English. The target comes from the range that
 judges the value — a range written as criteria reports the comparison it makes, and the binding
 reads the property, operator and number out of it — so moving a threshold in the model moves the
 sentence with no change to the description. The verdict comes from the states the Thing holds;
 the binding never compares the value itself, and reports every candidate held. `via` walks from the
-scope entity to the judged Thing, since a page about a site is judged on the study that studies it.
+scope Thing to the judged Thing, since a page about a site is judged on the study that studies it.
 A range whose criteria compare nothing reports no comparison, and the row carries no figure, so a
 balance nobody assessed reads in its own words and never as zero. Where there is no wording there is
 no line.
@@ -3057,9 +3161,9 @@ of the figure's derivation and which way each would have to move. The direction 
 move comes from the held state's own comparison; the direction each input moves the result comes
 from the derived definition, which declares what it rises and falls with. The console composes the
 two and parses nothing. Inputs with definitions of their own are expanded to the leaves a person
-could actually change; an input whose direction the definition does not settle is dropped with its
-subtree, because under a shortfall a wrong direction is worse than none. Each input is named by the
-words the model declares for it — a Thing of the archetype the `propertyName` role binds, reached
+could actually change; an input whose direction the definition does not settle is dropped with every
+input under it, because under a shortfall a wrong direction is worse than none. Each input is named by the
+words the model declares for it — a Thing of the archetype the `PropertyName` role binds, reached
 through `namesPropertyOf` from the archetype holding the property — in the reader's language, else
 English, else the property's own name; a declared name is shown without the archetype beside it.
 
@@ -3071,13 +3175,13 @@ the value names what produced the figure and which property records when it was 
 Every origin the description words is drawn in its own tone; one it leaves unworded draws no line;
 a placeholder with nothing to fill it is dropped with the space beside it, so write the wording to
 read without either. Word only the origins the declaration can produce, and where the model records
-provenance per source rather than per property, name no source at all.
+where values came from per source rather than per property, name no source at all.
 
 **Working.** The `working` widget and binding show the model's own derived definition for a figure
 and every input it reads: a formula once per run of rows, with each input's value on the computing
 Thing; a reduction with no formula and the archetype its input is read off each member of, because
 the members hold it and a same-named property on the computing Thing would be a different property.
-An input the Thing does not carry reads as absent; a figure the model does not derive resolves to no
+An input the Thing does not carry shows no value; a figure the model does not derive resolves to no
 rows and the widget says the model was given the figure. Formula and input names are never
 translated. No request: the definition travels with the Thing.
 
@@ -3094,8 +3198,8 @@ longer Failed or Blocked, the window says so and nothing is sent. The retry post
 and reads that window's call records again at once rather than waiting for the next model change. A
 `409` or `403` is said in plain words under the call; any other refusal shows the platform's `error`
 sentence. The connections, services, the call-record predicate and the `notifies` predicate are the
-Things the `connection`, `service`, `callRecord` and `notifiedConnection` roles bind. The window also
-reads the Things waiting for this one, along the predicate the `awaitedThing` role binds, with what
+Things the `Connection`, `Service`, `CallRecord` and `NotifiedConnection` roles bind. The window also
+reads the Things waiting for this one, along the predicate the `AwaitedThing` role binds, with what
 they are, because a waiting Thing or its archetype names the connection it is answered through. A page's
 subscription carries none of them, so the window reads them once when it opens on a Thing, in one
 request, and keeps reading the Thing's relationships from the page. Only the subject of a
@@ -3105,8 +3209,8 @@ stream, so each handled relationship is read back in the same request round as t
 **Why a service decided about a Thing.** For a Thing a service decided about, the card opens a second
 block: the kind of decision, the instant, what was chosen and the rule it was decided under. Both halves
 come from one renderer — a consideration held through the support predicate reads *for* the choice, one
-held through the refusal predicate reads *against* it, naming the candidates it turned away and the true
-count kept for the ones past the naming bound. Every property a constraint names is read at the
+held through the refusal predicate reads *against* it, naming the candidates it turned away and, where it
+turned away more than it names, how many in total. Every property a constraint names is read at the
 decision's own instant, through the things route's timestamp, never live: a value the platform cannot
 answer for that instant reads as *not recorded*, and a Thing retracted since the decision still answers,
 because that route resolves before the active filter. Where more than one decision was taken about a
@@ -3117,7 +3221,7 @@ found through the role that binds it.
 **A figure opens to show what it is made of.** A dotted rule under a kpi appears only where the
 binding's shape says the model derived the figure, and opens to the same narrowed question asked for
 its rows: the Things a count counted, the members an aggregate reduced with each one's contribution,
-both sides of a ratio, the buckets a window folded. Nothing is resolved until a reader opens it.
+both sides of a ratio, the periods a window covered. Nothing is resolved until a reader opens it.
 
 ### 93. The widgets that write, and translation
 Two widgets write, both to the route the description names under the console's session — a service
@@ -3127,9 +3231,9 @@ Thing the act is about (a reason, a verdict, a disposition), sent as `reason`, o
 sent as `view`; a row may ask for a value first, typed (a `secret` is typed masked, for a password) or chosen by
 name from a roster, and a row marked `repeatable` can be pressed again, with the answer to the last
 press shown beside it — and **`form`** records something nothing on the page lists yet, with typed
-or chosen fields and an optional preview act. What is sent is stated purely: a number as a number, a multiple choice as the
+or chosen fields and an optional preview act. What is sent is plain data: a number as a number, a multiple choice as the
 names chosen, an optional field left empty not at all, no field naming an actor. A refusal is
-shown in the endpoint's own words. A press the route accepted starts a new generation of platform reads,
+shown in the endpoint's own words. A press the route accepted makes the page ask the platform again,
 so a table on the same page shows what the press changed — a write the platform records outside the
 model, an account, announces nothing on the stream. The platform's own administration route,
 `POST /api/auth/administration`, takes these bodies for its Accounts and API keys pages; no shipped
@@ -3147,7 +3251,7 @@ An `action` widget can say more than its listed choices:
   and says when a roster could not be read.
 - **`writes.stamps`** sets a time on the row after a press, and **`decided`** puts the decided rows
   behind a **Show decided** switch.
-- **`writes.carries`** declares `{ property, reads }` values the minted Thing carries, read off the
+- **`writes.carries`** declares `{ property, reads }` values the created Thing carries, read off the
   row. It is a declaration only: the endpoint decides what is written.
 - **`visibleRows`** caps the list at that many rows and scrolls the rest inside the card; every row
   stays in the page, unlike a table's.
@@ -3161,13 +3265,15 @@ labels, a verdict's `reads` and `levers` wordings, an origin's wordings, a form'
 submit label, and the detail block's labels. Model vocabulary is never looked up — binding values,
 state names, archetypes, property names, predicate names, row keys, colours, formats, the page
 Thing's own name — so a translation can never corrupt what a binding resolves; and resolved row data
-is model content, shown in the model's own language. The name of an input that would move a figure is the one exception, read
-from the model's own words by language rather than from the page. A term a form offers — a programme category, a
-hazard — states its words in a `wording` property the model carries, read in the reader's language, and
-is still submitted by its name.
+is model content, shown in the model's own language. A row's label is shown in the page language where
+the page names a `wordingKey` holding the Thing's `wording`: what the binding resolves stays the same in
+every language, and only the drawing picks the language. The name of an input that would move a figure is the one exception, read
+from the model's own words by language rather than from the page. A term a form or an asked field offers — a programme
+category, a hazard, a predicate offered to travel with the site — states its words in a `wording` property the model carries, read in the reader's language, and
+is submitted by its identifier, the `id` the form's options serve beside its name.
 
 ### 94. Tiles, and what a page is sent
-A section may name a **theme** the model declares — a Thing under the archetype the `theme` role binds,
+A section may name a **theme** the model declares — a Thing under the archetype the `Theme` role binds,
 carrying `colour`, `icon`, `order` and `wording` — and a page that draws themes then draws the section
 as a card in the theme's colour, named by the section's own title where the page gives one, then by the theme's words in the
 page language, then by the theme's name. A click opens every widget of the section, its kpi widgets
@@ -3190,35 +3296,56 @@ heading, offers the way back to the section by its name and the way back to the 
 page's facts beside the heading; the row of facts is drawn over the cards and over an opened section. Escape steps back from
 a widget to its section and from a section to the cards. A chart opened full width shows its table in
 place of the chart on its **Table** button and the chart again on the next press; everywhere else the
-table opens under the chart. An opened section offers each chart as a tile: the chart's small picture
+table opens under the chart. A bulletin section draws each chart in full as its page and offers no
+tiles. **Words with figures.** Any widget may carry `figures`, each a `key` with a `value` binding
+(one number, or a held state's words where it is a `verdict` binding) or, on a month strip, `months`
+listing the months whose drawn value is at or above, or below, a bound; and `says`, sentences drawn
+under the widget. Each `{key}` in the widget's title, hint and sentences is replaced by its figure in
+the figure's `format` and `unit`, and a list of months reads as runs of months, such as "October to
+May". A sentence whose list of months is empty reads its `whenEmpty` instead, or is left out; a text
+with any figure unanswered is left out whole, as a card's detail line is. An opened section offers each chart as a tile: the chart's small picture
 (its marks, with no legend, axis labels, tooltip or table), its title and the window its question
 covers, in words. Pressing a tile opens the chart full width. A tile whose answers have not arrived
 says it is waiting; one whose question failed says so, and pressing it asks the chart's questions again
 instead of opening it. A widget that is not a chart is drawn in full with its own button to open it.
+A page may write a `sources` part. It names four steps by the identifiers of the roles that bind their
+predicates: `coverage`, from the page's subject inbound to each coverage of it; `source`, from a
+coverage to its source; `variable`, from a source to each variable it provides; and `licence`, from a
+source to its licence. It also names the property read at each stop: `resolvedAt` on a coverage,
+`name` on a source (the source's wording, translated), `propertyName` on a variable and `credit` on a
+licence. The console's page selector and the intake service's findings reading both follow the four
+steps, one step each, after the page's own walks. On such a page a waiting tile names each source that
+provides a property its chart asks the history of and whose coverage has not resolved, by its words in
+the page language, or by its name where it has none; and an opened section draws one line under its
+widgets listing the credit line of the licence of each resolved source its charts read, each credit
+line once. A page without the part draws no such line, and its waiting tiles say only that they are waiting.
 A `format` may be `latitude` or `longitude`, which read signed degrees as "25.13° N" and "55.34° E",
-or `utcOffset`, which reads a number of seconds as "UTC+5:30". The signed-in pages draw no tiles, so a description naming a theme renders
+or `utcOffset`, which reads a number of seconds as "UTC+5:30", rounded to the minute, so an offset
+within half a minute of zero reads "UTC+0". A format may show the value it is given in another unit,
+with that unit's label beside it; a figure worked out from several values, a judged threshold or an
+aggregate comes from the model, never from the page. The signed-in pages draw no tiles, so a description naming a theme renders
 there as a list of sections. The themes reach the public pages through the intake service's form
 route, found through the role.
 
 **What a page is sent.** A page opens the subscription its description implies (chapter
 87), so a binding reaches its subject either by naming it or by walking to it; a
 Thing the description never mentions is not sent, and a binding over it resolves to nothing. A walk
-of two steps is asked for as one path, because the second step applied to the scope entity would
+of two steps is asked for as one path, because the second step applied to the scope Thing would
 reach nothing.
 
 ### 95. The map and its basemap sources
 The console ships the map; the model supplies what it draws. No provider address, tile-server name
 or attribution text appears in the console, so changing a deployment's imagery is a model edit.
 
-A model declares an archetype that the `basemapSource` role binds, and Things of that archetype; the
+A model declares an archetype that the `BasemapSource` role binds, and Things of that archetype; the
 role binding and the property names are the whole contract, and the archetype may carry any name.
 
 | Property | Required | Meaning |
 | --- | --- | --- |
-| `styleUrl` or `tileUrl` | one of the two | A vector style document the map loads whole, or a raster tile pyramid's address carrying `{z}`, `{x}` and `{y}` |
+| `styleUrl` or `tileUrl` | one of the two | A map style file the map loads whole, or the address of picture tiles carrying `{z}`, `{x}` and `{y}` |
 | `attribution` | yes | The credit the source's licence requires |
-| `maximumZoom` | no | The deepest zoom a raster pyramid has tiles for |
-| `terrainTileUrl`, `terrainEncoding` | together | An elevation tile pyramid, and how it packs a height into a pixel (`terrarium` or `mapbox`); the encoding is stated, never guessed |
+| `maximumZoom` | no | The deepest zoom the picture tiles exist for |
+| `terrainTileUrl`, `terrainEncoding` | together | The address of height tiles, and how each packs a height into a pixel (`terrarium` or `mapbox`); the encoding is stated, never guessed |
 | `terrainExaggeration` | no | How far to raise what the tiles describe |
 | `buildingSourceLayer` | no | The layer inside the source's own tiles holding building footprints |
 | `order` | no | Where the source stands in the layer switch |
@@ -3230,11 +3357,11 @@ properties draws land in three dimensions — the ground raised, the basemap's b
 of it, a tilt control offered, the camera lifted far enough to see the horizon — and one declaring
 none draws flat. The globe and the sky need no declaration. A source is dropped rather than drawn
 when it carries no attribution, no address, or both a style and a tile address. Discovery reads
-effective properties, because a normalised seed keeps a source's address one level down as an
-override. The platform repository ships a basemap template declaring a keyless street-map source and a
+effective properties, because a loaded seed keeps a source's address as an override of what the
+archetype declares, not as the source's own value. The platform repository ships a basemap template declaring a keyless street-map source and a
 **Satellite** source, offered first, whose tiles come from the `eox-satellite-tiles` registration
 through the platform's own tile route rather than the provider's address. The map shows each
-source's credit in full at every width and never folds it, because a source's terms can require it
+source's credit in full at every width and never shortens it, because a source's terms can require it
 whenever its imagery is shown. A relative `tileUrl` — a path such as
 `/basemaps/eox-satellite-tiles/{z}/{x}/{y}` — is asked of
 the server that served the page: the intake service for the public pages, the server itself for the
@@ -3245,11 +3372,11 @@ the sky — goes on once the map has settled, and once only, because each repain
 draws a border's handles and reports each edit: a corner placed, the border closed on its first
 corner, a corner moved, a corner dragged out of a side. A dragged handle goes back where it was, and
 the page decides whether the edit stands, so the study's Location page refuses a border that crosses
-itself while the intake wizard takes every corner where it is put. The page gives the border's
+itself while the intake pages take every corner where it is put. The page gives the border's
 colours; the console keeps its green. A label the page gives, such as the study's "parcel · area",
-sits at the middle of a border that encloses land. The map library is chunked on its own and loaded when a map
-mounts, and its tile worker is named in the source so the bundler emits it; unnamed, no tile is ever
-parsed and nothing says so.
+sits at the middle of a border that encloses land. The map library is a separate download, loaded when a map
+first appears, and the background script that reads its tiles is named in the source so the build
+includes it; without the name, no tile is ever read and nothing says so.
 
 ### 96. Verifying a change
 `npm run dev` serves the console, passing `/api` and `/basemaps` through to the server and `/feedback`
@@ -3266,47 +3393,38 @@ for every Thing the stream already delivered — is settled by counting, and onl
 `npm run count-requests -- --url <console> --page / --seconds 60 --out counts.json` signs in, opens
 the page, watches, and writes how many requests the tab made per route (identifiers taken out, so a
 hundred Things read one by one count as one route a hundred times) and how many stream events it
-handled per kind. Point it at a broker that serves the built console, or at `npm run dev`; a scenario
-runs it during a play and keeps the file with its readings.
+handled per kind. Point it at a broker that serves the built console, or at `npm run dev`.
 
 ---
 
-## Appendix A — Glossary
+## Appendix A — Where each word is explained
 
-| Term | Meaning |
+| Word | Explained in |
 | --- | --- |
-| **Binding** | On a range: a property with bounds and an optional guard, for deviation reporting. On a page: where a widget's value comes from |
-| **Call record** | The durable note of one service call, with its state, that the platform drives to completion |
-| **Checkpoint** | A saved picture of a model's structure that bounds how much of the record a restart replays |
-| **Connection** | A Thing that routes to a service: named by a predicate along `notifies`, reached at a request address, or watching a state |
-| **Criterion** | A condition in the small language ranges, guards, conditions and formulas share |
-| **Dashboard** | A page the model publishes as data; the console draws it |
-| **Derived value** | A property computed by a total over related Things or a formula over a Thing's own values |
-| **Effective properties** | A Thing's own values plus everything it inherits, own values winning |
-| **Fact** | A structural claim that holds until withdrawn; written durably before the writer is answered |
-| **Fragment** | A partial model applied to a live one, creating and updating, whole or not at all |
-| **Kind** (archetype) | A Thing that other Things `is`; declares defaults and ranges its members inherit; never enters a state itself |
-| **Mark** | A property whose name begins with two underscores; the marks readers once found a Thing by are retired, and readers find it through its role instead |
-| **Model** | One whole graph, with its own durable record; a pass names exactly one |
-| **Model clock** | The instant the platform judges by; the wall clock unless anchored |
-| **Mycelium** | The server |
-| **Observation** | A value sampled at one instant; queued, batched, with retention decided per property |
-| **Override** | A value a member holds in place of the one it inherits |
-| **Step 0, 1, 2** | The three steps of reacting to a change: derived values, then states, then bindings |
-| **Predicate** | The name of a relationship's kind; itself a Thing. `is` and `binds` are the two built in |
-| **Range** | A named condition over a Thing's values; the states a Thing holds are the ranges that hold |
-| **Retention** | How much history a property keeps: everything, a ring buffer in memory, a sample by observations or by time, or the current value only |
-| **Rings** | The store of every value over time, in three layers |
-| **Role** | A Thing standing for something the platform asks for, with a fixed identifier, that `binds` the one Thing playing it |
-| **Seed** | The file a model is planted from; also the shape of a template and a fragment |
-| **Selector** | What a subscription names: everything, or identifiers, names, kinds, marks, roles and walks, and which relationships travel with them |
-| **State** | The set of range names that currently hold for a Thing |
-| **Study** | The Thing that holds a site's analysis inputs, outputs and verdicts |
-| **Template** | A seed a model is created from; also a seed that declares how to recognise the elements of a building model |
-| **Thing** | A node in the graph. Everything is one |
-| **Trellis**, **Taproot** | The web console and the command line |
-| **Watch** | A Thing that awaits one subject and watches one range, so its connection is called once when the subject enters the range |
-| **Write kind** | Which kinds of write a property accepts: both, Facts only, Observations only |
+| **Binding** | [27. Bindings, guards and deviations](#27-bindings-guards-and-deviations) |
+| **Call record** | [28. When a state starts work](#28-when-a-state-starts-work) |
+| **Checkpoint** | [31. Where every value comes to rest](#31-where-every-value-comes-to-rest) |
+| **Connection** | [33. Three ways a service is started](#33-three-ways-a-service-is-started) |
+| **Criterion** | [24. The criteria language](#24-the-criteria-language) |
+| **Dashboard** | [20. Pages the model publishes](#20-pages-the-model-publishes) |
+| **Derived value** | [25. Derived values: totals and formulas](#25-derived-values-totals-and-formulas) |
+| **Fact**, **Observation** | [4. Two kinds of knowledge](#4-two-kinds-of-knowledge) |
+| **Fragment**, **Seed**, **Template** | [19. Seeds, templates and fragments](#19-seeds-templates-and-fragments) |
+| **Kind**, **Override**, **Effective properties** | [15. Things, kinds and inheritance](#15-things-kinds-and-inheritance) |
+| **Mark**, **Role** | [18. Roles: how the platform finds what it needs without names](#18-roles-how-the-platform-finds-what-it-needs-without-names) |
+| **Model** | [Part III — The model](#part-iii--the-model) |
+| **Model clock** | [29. The clock](#29-the-clock) |
+| **Mycelium**, **Trellis**, **Taproot**, **Rings** | [8. The names, and why they come from a forest](#8-the-names-and-why-they-come-from-a-forest) |
+| **Pipeline** | [Part VI — Pipelines](#part-vi--pipelines) |
+| **Predicate**, **Relationship** | [16. Relationships and predicates](#16-relationships-and-predicates) |
+| **Range**, **State** | [23. Ranges: a named condition](#23-ranges-a-named-condition) |
+| **Property**, **Retention**, **Write kind** | [17. Properties: type, write kind and retention](#17-properties-type-write-kind-and-retention) |
+| **Selector** | [34. Reading live data: subscriptions](#34-reading-live-data-subscriptions) |
+| **Service** | [32. What a service is](#32-what-a-service-is) |
+| **Step 0, 1, 2** | [22. The journey of one change, in order](#22-the-journey-of-one-change-in-order) |
+| **Study** | [9. From a piece of land to a living village](#9-from-a-piece-of-land-to-a-living-village) |
+| **Thing** | [3. Three ideas, and everything else assembled from them](#3-three-ideas-and-everything-else-assembled-from-them) |
+| **Watch** | [28. When a state starts work](#28-when-a-state-starts-work) |
 
 ## Appendix B — The criteria language on one page
 
@@ -3323,7 +3441,7 @@ runs it during a play and keeps the file with its readings.
 | Quantifiers over related Things | `ANY` (default), `ALL`, `NONE` | `ALL [feeds].quantity > 0` |
 | Totals over related Things | `MIN`, `MAX`, `SUM`, `AVG`, `COUNT` over `[path.Kind].property`, on the left of a comparison | `SUM [<-is.SolarArray].area > 5000` |
 | A trailing window | `OVER instant LAST seconds` after a total | `COUNT [feeds] OVER flowed_at LAST 900 > 20` |
-| A property's readings, folded (in a formula) | `HISTORY series LAST seconds` then `BY fold function [parameter]` per step, the last `BY all`; a parameter is arithmetic, so `TO comfortHighCelsius * 1.1` ends a band at that product. A parameter ends at the next `BY`, `FROM` or `TO`, a comparison or a closing bracket, so scaling the whole term takes brackets: `(HISTORY … TO comfortHighCelsius) * 100` | `HISTORY [studies].temperature LAST 31536000 BY day Min BY all CountAtOrBelow frostCelsius` |
+| A property's readings, grouped (in a formula) | `HISTORY series LAST seconds` then `BY fold function [parameter]` per step, the last `BY all`; a parameter is arithmetic, so `TO comfortHighCelsius * 1.1` ends a band at that product. A parameter ends at the next `BY`, `FROM` or `TO`, a comparison or a closing bracket, so scaling the whole term takes brackets: `(HISTORY … TO comfortHighCelsius) * 100` | `HISTORY [studies].temperature LAST 31536000 BY day Min BY all CountAtOrBelow frostCelsius` |
 | The clock | `elapsed(x)` in seconds, `Now()` | `elapsed(lastInspected) > 86400` |
 | The smaller of two figures | `min(a, b)`; unknown when either is | `min(harvestM3PerYear, demandM3PerYear)` |
 | The larger of two figures | `max(a, b)`; unknown when either is | `max(countryKwhPerPersonPerDay, buildingKwhPerPersonPerDay)` |
@@ -3357,7 +3475,7 @@ Land Intake guide works the same figures through with numbers for an invented si
 
 Four rules hold for every figure:
 
-- **A missing input leaves the figure unknown, never nought.** A site nobody has assessed reads as
+- **A missing input leaves the figure unknown, never zero.** A site nobody has assessed reads as
   *not assessed*, not as a site that failed.
 - **An input takes the first of its sources that has a value**, always in the same order: measured from
   the building model, then stated by a person, then estimated from the land. A measured figure needs at
@@ -3377,13 +3495,18 @@ on its own study. Where no source for the value is recorded, the table says so.
 
 | Assumption | Default | What it stands for | Why this value |
 | --- | --- | --- | --- |
-| `moduleEfficiency` | 0.17 | The share of sunlight a solar panel turns into electricity under test conditions | No source recorded |
-| `performanceRatio` | 0.77 | The share of the panel's output that reaches the meter, after the inverter, wiring, dirt, heat and downtime | No source recorded |
+| `panelRatedPowerWatts`, `panelAreaSquareMetres` | 400 W, 2 m² | One solar panel's rated power and area, from which the study works out `moduleEfficiency`, the share of sunlight a panel turns into electricity under test conditions | A planning estimate for a common crystalline module; to be read from a module data sheet |
+| `performanceRatio` | 0.75 | The share of the panel's output that reaches the meter, after the inverter, wiring, heat and downtime; dust is the soiling loss's | Set by the project owner; a ratio measured on a hot desert site is still to be found |
+| `panelSoilingPercentPerDay` | 0.3 % | The solar output lost to dust each day after a cleaning | The middle of the 0.02 to 0.9 % a day a study of a 10 MW desert plant models |
+| `dustEventSoilingPercent` | 2 % | The solar output a dust-event day takes until the next cleaning | A planning estimate |
+| `panelCleaningIntervalDays` | 15 days | The days between two cleanings of the panels | A desert field study found 15 days the most practical interval |
+| `estimatedDustEventDaysPerYear` | 0 days | The dust-event days a year read until the site's air quality record counts its own | No source yet |
+| `solarSoilingLossCeilingPercent` | 50 % | The most of the solar output the soiling loss may take | No source recorded |
 | `arrayCoverageFraction` | 0.06 | The share of the land set aside for solar arrays that panels cover, read until a building model holds arrays | No source recorded |
 | `energyPerPersonKwhPerYear` | 2,500 kWh | The electricity one resident uses in a year | No source recorded |
-| `perCapitaConsumptionM3` | 55 m³ | The water one person uses in a year: 150 litres a day | No source recorded for 150 litres a day |
+| `domesticWaterLitresPerResidentPerDay` | 163 litres | The household water one resident uses a day | A study of residential water demand in a desert city measured 155 to 171 litres a day |
 | `irrigationDemandM3PerHectarePerYear` | 5,000 m³ | The water a hectare of growing land takes in a year | No source recorded |
-| `runoffCoefficient` | 0.8 | The share of the rain falling on hard surfaces that can be captured | No source recorded |
+| `roofRainCollectedPercent` | 80 % | The share of the rain falling on roofs that can be collected | A runoff coefficient of 0.9 is published for waterproofed roofs, and tiled roofs measure much lower; a rainwater harvesting standard is still to be found |
 | `peopleFedPerHectareBaseline` | 2.5 | The people a hectare of growing land feeds in the baseline climate | Regenerative mixed farming that produces a full diet supports roughly two to three people a hectare. It is a proposal, not a sourced figure |
 | `householdSize` (on the site) | 2.4 | The people who share one home | A planning norm every site starts from. A submission states its own. No source recorded for the value |
 | `frostCelsius` | 0 °C | A day at or below this is a frost day | Water freezes at 0 °C |
@@ -3394,6 +3517,19 @@ on its own study. Where no source for the value is recorded, the table says so.
 | `whoDailyLimitParticulateMatterTwoAndAHalfMicrogramsPerCubicMetre` | 15 µg/m³ | A day whose mean passes it counts as a day over the limit for the finer particles | No source recorded |
 | `dustEventLevelMicrogramsPerCubicMetre` | 100 µg/m³ | A day whose mean reaches it is a dust-event day | No source recorded |
 | `heavyHazeOpticalThickness` | 0.5 | An hour at or above it is a heavy-haze hour | No source recorded |
+| `frostOccursFromDaysPerYear` | 1 day | The frost days a year from which the study says frost occurs | A judgement; no standard found |
+| `hotDaysAreCommonFromDaysPerYear` | 30 days | The hot days a year from which the study says hot days are common | A judgement; no standard found |
+| `heatStressOccursFromDaysPerYear` | 1 day | The heat-stress days a year from which the study says heat stress occurs | A judgement; no standard found |
+| `dustEventsAreCommonFromDaysPerYear` | 10 days | The dust-event days a year from which the study says dust events are common | A judgement; no standard found |
+| `heavyHazeIsCommonFromHoursPerYear` | 438 hours | The heavy-haze hours a year from which the study says heavy haze is common: 5 % of a year | A judgement; no standard found |
+| `mostlyComfortableWithoutASystemFromPercent` | 50 % | The share of hours comfortable without a system from which the study says the site mostly is | A judgement; no standard found |
+| `windowsCanUsuallyBeOpenFromPercent` | 75 % | The share of hours with windows open on the hourly air from which the study says windows can usually be open | A judgement; no standard found |
+| `oftenComfortableInClothingFromPercent` | 20 % | The share of hours comfortable in summer clothing from which the study says the site often is | A judgement; no standard found |
+| `strongSolarResourceFromKilowattHoursPerSquareMetrePerDay` | 4.5 kWh per m² a day | The mean daily sunlight on a flat surface from which the study says the solar resource is strong | A judgement; no standard found |
+| `daysOverADailyParticulateLimitAllowedPerYear` | 3.65 days | The days a year over a daily particle limit the study allows before it says the limit is passed | The WHO global air quality guidelines of 2021 state their 24-hour levels as the 99th percentile, so 1 % of a year |
+| `stormForceGustKilometresPerHour` | 89 km/h | The yearly peak gust from which the study says the site sees storm-force gusts | Force 10 on the Beaufort scale; that scale is for sustained wind and is read here against gusts |
+| `windWorthHarvestingFromKilometresPerHour` | 12.3 km/h | The mean wind speed from which the study says the wind is worth harvesting | The US Department of Energy's small-wind guidance of 4.0 m/s at about 30 m, scaled to 10 m by the one-seventh power rule |
+| `hyperAridBelowAridityIndex`, `aridBelowAridityIndex`, `semiAridBelowAridityIndex`, `drySubHumidBelowAridityIndex` | 0.05, 0.2, 0.5, 0.65 | The `aridityIndex` under which a site is hyper-arid, arid, semi-arid and dry sub-humid; each class starts where the one before ends | The UNEP World Atlas of Desertification, 1992 |
 | `hazeAirMass` | 1.5 | The air mass the direct sunlight lost at the mean haze is worked out at: (1 − e^(−air mass × mean optical thickness)) × 100 % | No source recorded |
 
 The class sets the climate charts colour by (`TemperatureClass`, `RelativeHumidityClass`,
@@ -3411,7 +3547,7 @@ model.
 | `allocatedAreaHectares` (each allocation) | `normalisedSharePercent ÷ 100 × parcelAreaHectares` | The areas of a site's allocations always add up to its parcel |
 | `statedAreaHectares` (the parcel) | The area stated on the site, read back onto the parcel | So the parcel can compare the two areas itself |
 | `statedAreaDivergencePercent` (the parcel) | `(measuredAreaHectares − statedAreaHectares) ÷ statedAreaHectares × 100` | What a person said the land measures and what the drawn boundary encloses are two different claims. Showing how far apart they are stops a wrong area being carried silently into every figure that grows with it. Unknown when nobody stated an area |
-| `productiveFootprintHectares` | The areas of the allocations whose category is a `ProductiveFootprintCategory`, added up | Which categories count is a kind each category is, through `is`, not a list of names in code, so a project whose land divides differently changes a category's `is` relationships and changes no code. At least one allocation must count, so a programme with no growing land reads as not assessed rather than as nought hectares |
+| `productiveFootprintHectares` | The areas of the allocations whose category is a `ProductiveFootprintCategory`, added up | Which categories count is a kind each category is, through `is`, not a list of names in code, so a project whose land divides differently changes a category's `is` relationships and changes no code. At least one allocation must count, so a programme with no growing land reads as not assessed rather than as zero hectares |
 | `allocatedBuiltFootprintHectares` | The areas of the allocations whose category is a `BuiltFootprintCategory`, added up | As above |
 | `arrayHostHectares` | The areas of the allocations whose category is an `ArrayHostCategory`, added up | As above |
 | `measuredRoofAreaM2` | The area of every roof in the building model, added up | |
@@ -3437,9 +3573,12 @@ model.
 | `solarPvAreaM2` | first known of `measuredArrayAreaM2`, `estimatedArrayAreaM2` | Measured before estimated |
 | `arrayAreaDivergencePercent` | `(measuredArrayAreaM2 − estimatedArrayAreaM2) ÷ estimatedArrayAreaM2 × 100` | Shows how far the design has moved from the estimate |
 | `solarResourceKwhPerM2PerYear` | The site's value, fetched by discovery | Sunlight belongs to the site, not to the study |
-| `solarGenerationMwhPerYear` | `solarPvAreaM2 × solarResourceKwhPerM2PerYear × moduleEfficiency × performanceRatio ÷ 1,000` | Two factors, not one: the panel's efficiency and what is lost between panel and meter. Kept apart, leaving the losses out is a visible omission. Efficiency alone would overstate output by about a third. Dividing by 1,000 turns kilowatt-hours into megawatt-hours |
+| `moduleEfficiency` | `panelRatedPowerWatts ÷ (panelAreaSquareMetres × 1,000)` | A panel is rated under a test light of 1,000 watts a square metre, so its rated power over that light on its area is the share of sunlight it turns into electricity |
+| `dustEventDaysPerYear` | The site's `dustMicrogramsPerCubicMetre` readings over the latest ten complete calendar years in the site's own time, averaged for each day with at least 20 readings; the days at or above `dustEventLevelMicrogramsPerCubicMetre` counted for each year; the yearly counts averaged | |
+| `solarSoilingLoss` | The smaller of `solarSoilingLossCeilingPercent` and `panelSoilingPercentPerDay × panelCleaningIntervalDays ÷ 2 +` first known of `dustEventDaysPerYear`, `estimatedDustEventDaysPerYear` `× dustEventSoilingPercent × panelCleaningIntervalDays ÷ 2 ÷ 365`, divided by 100 | Dust builds up from one cleaning to the next, so the panels carry half the interval's dust on an average day. A dust-event day's loss lasts until the next cleaning, half an interval on average |
+| `solarGenerationMwhPerYear` | `solarPvAreaM2 × solarResourceKwhPerM2PerYear × moduleEfficiency × performanceRatio × (1 − solarSoilingLoss) ÷ 1,000` | Three factors, not one: the panel's efficiency, what is lost between panel and meter, and what dust takes. Kept apart, leaving a loss out is a visible omission. Efficiency alone would overstate output by more than a third. Dividing by 1,000 turns kilowatt-hours into megawatt-hours |
 | `otherGenerationMwhPerYear` | `annualGenerationMwhPerUnit` of every generator in the building model, added up | |
-| `totalGenerationMwhPerYear` | `solarGenerationMwhPerYear +` first known of `otherGenerationMwhPerYear`, 0 | The one place a missing value counts as nought: a model with no other generators has no other generation to add |
+| `totalGenerationMwhPerYear` | `solarGenerationMwhPerYear +` first known of `otherGenerationMwhPerYear`, 0 | The one place a missing value counts as zero: a model with no other generators has no other generation to add |
 | `estimatedConsumptionMwhPerYear` | `statedPopulation × energyPerPersonKwhPerYear ÷ 1,000` | |
 | `measuredConsumptionMwhPerYear` | `measuredPopulation × energyPerPersonKwhPerYear ÷ 1,000` | |
 | `annualConsumptionMwhPerYear` | first known of `measuredConsumptionMwhPerYear`, `statedConsumptionMwhPerYear`, `estimatedConsumptionMwhPerYear` | Measured, then stated, then estimated |
@@ -3454,13 +3593,13 @@ judge `percentOfConsumption`, so no service writes the verdict.
 
 | Figure | How it is worked out | Why |
 | --- | --- | --- |
-| `rainfallMillimetresPerYear` | The site's value, fetched by discovery | Rainfall belongs to the site, not to the study |
-| `harvestM3PerYear` | `builtFootprintHectares × rainfallMillimetresPerYear × runoffCoefficient × 10` | The 10 is two unit changes at once: a hectare is 10,000 square metres and a millimetre is a thousandth of a metre |
-| `domesticConsumptionM3PerYear` | `population × perCapitaConsumptionM3` | |
+| `precipitationMillimetresPerYear` | The site's hourly `precipitationMillimetres` readings over the latest ten complete calendar years in the site's own time, totalled for each year; the yearly totals averaged | The rain a typical year brings, from what was measured hour by hour, not one stated yearly figure |
+| `harvestM3PerYear` | `builtFootprintHectares × precipitationMillimetresPerYear × roofRainCollectedPercent ÷ 100 × 10` | The 10 is two unit changes at once: a hectare is 10,000 square metres and a millimetre is a thousandth of a metre |
+| `domesticConsumptionM3PerYear` | `population × domesticWaterLitresPerResidentPerDay × 365 ÷ 1,000` | |
 | `irrigationConsumptionM3PerYear` | `productiveFootprintHectares × irrigationDemandM3PerHectarePerYear` | |
 | `totalWaterDemandM3PerYear` | Every demand's `demandM3PerYear`, added up | |
 | `percentOfWaterDemand` | `harvestM3PerYear ÷ totalWaterDemandM3PerYear × 100` | |
-| `peopleWatered` | `harvestM3PerYear ÷ perCapitaConsumptionM3` | Reads no population, so a submission carrying only a boundary still gets an answer |
+| `peopleWatered` | `harvestM3PerYear × 1,000 ÷ (domesticWaterLitresPerResidentPerDay × 365)` | Reads no population, so a submission carrying only a boundary still gets an answer |
 
 **Each demand on the harvest works out its own share.** Each demand states its `servingOrder`:
 drinking water 1, irrigation 2. Both the demands and their order are declared in the model, not
@@ -3501,7 +3640,7 @@ rather than at a level of self-sufficiency no site reaches.
 
 ### Climate
 
-Each figure is folded from the last ten years of hourly readings: those discovery fetched for the site,
+Each figure is worked out from the last ten years of hourly readings: those discovery fetched for the site,
 and those Stomata works out from them.
 
 | Figure | How it is worked out | Why |
@@ -3510,14 +3649,47 @@ and those Stomata works out from them.
 | `windowsOpenOnHourlyAirPercent`, `windowsOpenOnDailyAirPercent` | The share of the hours the hourly `windowsOpenOnHourlyAirHours` and `windowsOpenOnDailyAirHours` readings mark, averaged for each year and then across the years. Stomata writes both; its README names the limits each reads | An hour's air and a day's air are judged against different limits, so each has its own share |
 | `frostDaysPerYear` | Each day's lowest temperature; the days at or below `frostCelsius`, counted for each year; the yearly counts averaged | The figure describes a typical year, not any single one |
 | `hotDaysPerYear` | Each day's highest temperature; the days above `hotDayCelsius`, counted for each year; the yearly counts averaged | As above |
+| `referenceEvaporationMillimetresPerYear` | The site's reference evaporation, totalled for each year; the yearly totals averaged | As above |
+| `aridityIndex` | `precipitationMillimetresPerYear` divided by `referenceEvaporationMillimetresPerYear` | The rain a year set against the water the air could take up, which the aridity classes read |
 
-Stomata also draws the study's outlines each time it stamps it, so they always come from the inputs
-it was stamped with: `comfortZoneInStillAirOutline`, `comfortZoneWithAirMovementOutline`,
+Stomata also draws the study's outlines each time it works out the study's climate, so they always
+come from the inputs of that run: `comfortZoneInStillAirOutline`, `comfortZoneWithAirMovementOutline`,
 `directEvaporativeCoolingOutline` and `twoStageEvaporativeCoolingOutline`. Each is a GeoJSON Polygon in the
 psychrometric chart's own units, air temperature in °C across and humidity ratio in g/kg up, its corners
 rounded to a hundredth. An evaporative outline is drawn over the temperatures and humidity ratios the site
 recorded. An empty outline, `{"type":"Polygon","coordinates":[]}`, means no hour qualified: that cooling
 brings no air in the site's recorded range into the summer zone.
+
+Two more outlines, `comfortZoneInSummerClothingOutline` and `comfortZoneInWinterClothingOutline`, are
+drawn against relative humidity: air temperature in °C across and relative humidity in percent up, one
+row at each 5 % where the predicted mean vote in that clothing is −0.5 and +0.5 in still air, each row cut
+off where its air holds `comfortHumidityRatioLimitGramsPerKilogram` at the site's air pressure. In the
+same run Stomata also writes `summerComfortLowerCelsius`, `summerComfortUpperCelsius`,
+`winterComfortLowerCelsius` and `winterComfortUpperCelsius`: the temperatures where the vote in that
+clothing is −0.5 and +0.5 in still air at the study's `comfortBandRelativeHumidityPercent`. The humidity
+ratio limit does not cut these four, and a study that declares no such humidity gets no limit. For each
+hour with a temperature and a humidity it writes `comfortableInSummerClothingHours` and
+`comfortableInWinterClothingHours`: 1 when the vote at that hour's own temperature and humidity, in still
+air and in that clothing, is within −0.5 to +0.5 and its humidity ratio is within the limit, else 0. A study
+that loses an input keeps the limits and outlines it was last given.
+
+Stomata also relates each month of the study to the WindDirectionSector its wind prevails from. For
+each month in the site's own time, every hour the site holds with both a direction and a speed adds its
+speed times the unit vector of its direction, which is the rule of the yearly
+`prevailingWindFromDegrees`. Every paired hour is read, not only complete years; on a site holding
+exactly ten complete years, as Tributary fetches, both figures read the same hours. The bearing goes to
+its sector by `centreDegrees`, by the rule the wind rose cells use, and a month whose steadiness is
+under `prevailingWindLeastSteadiness` holds no sector. One write per run makes the study's
+MonthlyPrevailingWind Things that are missing, relates each changed sector along `prevailsFrom`, and
+retracts the sector it replaces; a run that changes nothing writes nothing. A read of the model at an
+earlier instant holds the replaced sector only with `retracted=true`. With the limit or the site's
+`utcOffsetSeconds` unknown, no month is written; with the vocabulary missing, a warning names what is
+missing. Either way, the rest of the run goes on.
+
+Stomata writes `climateWorkedOutAt` as the model time it read before it read the study's inputs,
+so a correction made during a run is later than that time and calls the step again. A model clock
+Stomata cannot read fails the call before anything is read or written, as one the orchestrator may
+try again.
 
 Every threshold these read is an assumption on the study, so nothing that reads one holds a number of
 its own. A study that moves its frost threshold recomputes its frost days.
@@ -3564,10 +3736,8 @@ one of the rules in the next section.
 
 1. **A dry winter counts the same as rain all year.** The table already does this: it puts Dwa in one
    row with Dfa, and Dwb with Dfb. The same grouping gives Cwa, Cwb and Cwc the factors of Cfa, Cfb and
-   Cfc, and Dwc and Dwd the factor of Dfc and Dfd. Two other ways were weighed for Cwb and turned down,
-   because each mixes factors from two different rows, which the table never does: charging Cwb the
-   Mediterranean row's dry-season rainfall factor (giving 0.96), or giving a nearly frost-free highland
-   the tropical savanna's growing days (giving 1.28). If a highland site deserves more credit, that is a
+   Cfc, and Dwc and Dwd the factor of Dfc and Dfd. The rule takes both factors from one row, as the
+   table always does, rather than mixing a row's growing days with another row's rainfall. If a highland site deserves more credit, that is a
    farming judgement for the table, not for this rule.
 2. **Csc joins the Mediterranean row.** That row already covers both a hot summer (Csa) and a warm
    one (Csb). What defines it is the dry summer, which Csc shares.
@@ -3578,7 +3748,7 @@ one of the rules in the next section.
    it, so the same charge applies here. Taking the lower of the two keeps a dry-summer class from
    scoring above its all-year class: Dfc and Dfd already have a rainfall factor of 0.6, below 0.8, so Dsc
    and Dsd keep it.
-4. **EF is nought.** Permanent ice grows nothing. Nought is an assessed answer; leaving the figure
+4. **EF is zero.** Permanent ice grows nothing. Zero is an assessed answer; leaving the figure
    unknown would read as *not assessed*.
 
 A class a project adds without a factor still reads its food figures as unknown, rather than borrowing

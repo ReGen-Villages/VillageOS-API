@@ -52,8 +52,8 @@ transitions, so absence of a transition is not evidence the state never held —
 ## Rings: the tiered time-series store
 
 Rings stores samples keyed by `(entity, property, time-bucket)`. A bucket becomes a sealed,
-immutable file once it rotates — cheap to compress, cache, and tier. There are three tiers, named
-for a tree's layers from the outside in:
+immutable file once it rotates — cheap to compress, cache, and tier. The tiers are named for a tree's
+layers from the outside in:
 
 | Tier | Medium | Holds |
 |------|--------|-------|
@@ -240,8 +240,8 @@ POST /api/temporal/aggregate
 
 The window ends at the **model clock's** now — the same clock as every other temporal read on this
 page — and each bucket is closed at its end, so an event exactly at now falls in the last bucket and
-one exactly at the window start belongs to the window before this. A window equal to one bucket is a
-trailing-window scalar: the question a tile asks, answered by the same code as the series it sits
+one exactly at the window start belongs to the window before this. A window equal to one bucket answers
+one figure for the whole window: the question a tile asks, answered by the same code as the series it sits
 above. An answer holds at most ten thousand values, so a caller reaching further back widens its
 buckets rather than asking for a reply nobody can read.
 

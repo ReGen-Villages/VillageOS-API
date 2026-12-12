@@ -1,15 +1,15 @@
 # Microservices
 
-Canonical C# how-to for `Service` projects. For the **language-agnostic wire contract** —
+How to write a C# `Service` project. For what a service in any language sends and receives —
 plain HTTP, plus Server-Sent Events (SSE), a long-lived HTTP response the server keeps writing
-events into — (Go/Node/Python/Rust subscribe snippets) see
+events into — with subscribe examples in Go, Node, Python and Rust, see
 [`SERVICE_CONTRACT.md`](SERVICE_CONTRACT.md). For the simulation-specific behavior
 of Metabolism, see [`METABOLISM.md`](METABOLISM.md).
 
 ## 1. What a microservice is in this repo
 
-A `Service` is a `Microsoft.NET.Sdk.Web` minimal-API program on
-.NET 10 that talks to the **VillageOS Mycelium** (separate repo, default
+A `Service` is a small .NET 10 web program (`Microsoft.NET.Sdk.Web`)
+that talks to the **VillageOS Mycelium** (separate repo, default
 `https://localhost:7243`). It exposes a `/health` endpoint that Mycelium's
 `LivenessMonitor` polls. A service the model declares is launched by Mycelium
 from that declaration. A service started outside Mycelium announces itself with
@@ -18,7 +18,7 @@ has stopped answering (§8).
 
 The handler contract is **HTTP + one JSON Web Token (JWT) signed on the P-256 elliptic curve**, so it is not tied to
 .NET — a microservice can be written in any language. This doc is the C#
-reference; for the **language-agnostic contract** plus runnable reference
+reference; for **what a service in any language must do** plus runnable reference
 handlers in Go, Node/TypeScript, Python, and Rust, see
 [`SERVICE_AUTHORING.md`](SERVICE_AUTHORING.md).
 
@@ -33,10 +33,12 @@ The .NET services:
 | `Metabolism` | The consume/produce simulation behind the `consumes` and `produces` predicates (see [`METABOLISM.md`](METABOLISM.md)). |
 | `EnergyBalance` | Computes solar and other generation against consumption: the share of consumption covered, and whether the site is net-positive. It runs as a pipeline node only, with its inputs supplied on wired ports. |
 | `WaterReserve` | Computes the emergency reserve, days of supply and share of annual consumption. It runs as a pipeline node only, with its inputs supplied on wired ports. |
-| `Transect` | Measures the Parcel on its `subject` input with the area method the model configures, using `BorderArea` from `vos.Service.Shared` as the intake does, and writes `measuredAreaHectares` and `areaMeasuredWith` in one fragment that retracts the parcel's edge to every other method. A pipeline node only. |
+| `Transect` | Measures the Parcel on its `subject` input with the area method the model configures, using `BorderArea` from `vos.Service.Shared` as the intake does, and writes `measuredAreaHectares` and `areaMeasuredWith` in one fragment that also removes the parcel's relationship to every other method. A pipeline node only. |
+| `Stomata` | Works out the climate of the SiteStudy on its `subject` input from its site's hourly history: each hour's wind rose cell, humidity ratio, design-strategy group, and windows open on the hour's air and on the day's, written through the bulk route, then the study's comfort and evaporative cooling outlines and each month's prevailing wind sector, with `climateWorkedOutAt` at the model's time. A pipeline node only. |
+| `Watershed` | Works out the ground of the site a SiteStudy on its `subject` input studies: heights over its border, slope, aspect, drainage, hollows, land cover and where the rain of a design storm runs (see its README). A pipeline node only. |
 | `ModelBridge` | A generic **bridge between the model and a pipeline**, as a node. With node param `mode:"read"` it outputs a Thing's property value; with `mode:"write"` it writes its `value` input onto a Thing's property as a Fact. The Thing and the property are named in the node params (`thingId`, `property`). See [`MODELBRIDGE.md`](MODELBRIDGE.md). |
 | `Phloem` | The pipeline orchestrator (§16). |
-| `Xylem` | Takes a building-model upload, runs the ingest tool and applies the result to the model. |
+| `Xylem` | Takes a building-model upload, runs the building-model import tool and applies the result to the model. |
 | `Intake` | Takes a land-intake submission from the public (below). |
 | `Feedback` | Files a report from a signed-in person's report panel as a work item (below). |
 
@@ -65,23 +67,23 @@ document is in [`LAND_INTAKE.md`](LAND_INTAKE.md) §4 and what guards the route 
 maps `/health` alone, and checks its caller by presenting the caller's own token to Mycelium. The
 Field Guide's chapter *Serving it to people* describes its settings.
 
-**Two kinds of predicates — the extension point.** Two predicates are built into Mycelium and
+**Built-in predicates and handled predicates.** Two predicates are built into Mycelium and
 neither calls a service: `is`, which gives inheritance, and `binds`, along which a role Thing reaches
 the one Thing playing that role; **every other predicate that does work is a *Handled Predicate***:
-it names a connection along the predicate the `notifiedConnection` role binds (`notifies` in the shared
+it names a connection along the predicate the `NotifiedConnection` role binds (`notifies` in the shared
 site template), and the connection's microservice is called. A predicate that names no connection calls
-nothing. That is the platform's extension point: a new capability — simulation, integration,
+nothing. This is how the platform takes on new work: a new capability — simulation, integration,
 computation — ships as a microservice bound to a connection a predicate names, with no change to
-Mycelium (Metabolism backs `consumes`/`produces`; a pipeline node and the `runs` spawn-trigger are the
-same pattern). Keep the path through a connection even where one service uses it: a predicate wired
+Mycelium (Metabolism backs `consumes`/`produces`; a pipeline node and the `runs` predicate, which starts a
+pipeline, work the same way). Keep the path through a connection even where one service uses it: a predicate tied
 straight to a service inside Mycelium would make every new behaviour a change to Mycelium, and so would
 a third built-in predicate beside `is` and `binds`. The full relationship-service handler model,
 the Mycelium API handlers use, and worked examples are in
 [`RELATIONSHIP_SERVICES.md`](RELATIONSHIP_SERVICES.md).
 
-Project references: `vos.Service.Auth` (inbound JWT validation) and
-`vos.Service.Shared` (Mycelium-client base, validators, contract-
-validation foundation + middleware — see §9). A microservice does **not**
+Project references: `vos.Service.Auth` (checks the token on each request) and
+`vos.Service.Shared` (the base class for calling Mycelium, validators, and the
+checks of request and answer shapes — see §9). A microservice does **not**
 depend on `vos.Core` or `vos.Application`.
 
 ## 2. Quick start
@@ -105,9 +107,9 @@ TOKEN=$(curl -s -X POST https://localhost:7243/api/auth/login \
 curl -H "Authorization: Bearer $TOKEN" https://localhost:7243/api/mycelium/services
 ```
 
-**Multi-model Mycelium instances:** if more than one model is loaded, add
-`"modelId":"<guid>"` to the login JSON body, or use `?modelId=<guid>` on
-`/api/auth/token`.
+**When Mycelium holds more than one model:** add
+`"modelId":"<model id>"` to the login JSON body, or the form field `model=<model id>` on
+`POST /oauth/token`.
 
 ## 3. Project shape
 
@@ -137,15 +139,17 @@ every service needs. There is one implementation; no service writes its own.
   `--passedOnRequestLimitSeconds` (how long Mycelium waits for the service to answer a service call,
   and a request it passes on). Each limit is a positive whole number of seconds; absent or unusable,
   it is read as no limit (`ServiceLaunchSettings.ServiceCallLimit` and `PassedOnRequestLimit` are
-  `null`), and the service is free to keep a limit of its own or none
-- **Credentials, which are never flags:** `Token` (pre-minted service JWT for
+  `null`), and the service is free to keep a limit of its own or none. A service waiting on a request
+  it sends through the broker waits `WaitForAPassedOnRequest`: the passed-on request limit, or 30
+  seconds when none is given, plus 5 seconds, so the broker always gives up first and says why
+- **Credentials, which are never flags:** `Token` (a service token issued in advance, for
   **outbound** Mycelium calls), `ApiKey` (a key exchanged for short-lived
   tokens, for a service Mycelium does not launch — §12) and
   `VerificationKey` (base64 of Mycelium's public signing key, for checking
   **inbound** Mycelium requests). A service holds `Token` or `ApiKey`, never both, and refuses to
-  start given the two. A launch `Token` lasts 24 hours; one that is a service token is swapped at
-  `POST /api/auth/service-token` once two hours or less are left (`AddLaunchToken`, checked every 15
-  minutes), and one that is not, such as a token minted for a key, is not renewed and the service logs
+  start given the two. A launch `Token` lasts 24 hours; one that is a service token is swapped through
+  the token exchange at `POST /oauth/token` once two hours or less are left (`AddLaunchToken`, checked every 15
+  minutes), and one that is not, such as a token issued for a key, is not renewed and the service logs
   one line saying so
 
 Every flag can also come from configuration or the environment under its
@@ -156,11 +160,11 @@ The credentials are read from configuration alone. A command line is visible
 to every process on the host and is recorded by anything that logs the line a
 service was started with, so `--token=`, `--apiKey=` and `--verificationKey=`
 are ignored if given. Mycelium sets `Token` and `VerificationKey` on the
-environment of every daemon it launches.
+environment of every service it launches.
 
 The rule holds in the other direction too: a service that launches a process of
 its own passes any credential on that child's environment, never in its
-arguments. Xylem hands the IFC ingest tool its `Token` that way.
+arguments. Xylem hands the building-model import tool its `Token` that way.
 
 `Parse(args, configuration)` returns `null` when a required setting is missing
 or the port is not a usable number, which is the signal to print
@@ -178,14 +182,14 @@ Xylem, Intake and Feedback do the same for their own settings.
 
 A service that only needs to register under its own name uses
 `vos.Service.Shared.EndpointServiceMyceliumClient` and writes no client of its
-own. A service that makes broker calls of its own — Delta, Tributary,
-Metabolism, Forage, Intake, and Phloem's gateway — derives from
+own. A service that makes broker calls of its own, such as Delta, Tributary
+or Phloem's gateway, derives from
 `MyceliumClientBase` and adds those calls.
 
-`vos.Service.Shared.MyceliumClientBase` owns the
-service-agnostic plumbing:
+`vos.Service.Shared.MyceliumClientBase` holds the parts every service
+shares:
 
-- `HandlerId` (fresh `Guid` per process)
+- `HandlerId` (a new identifier each time the process starts)
 - `MyceliumUrl`
 - `GetTokenAsync()` — answers the token the service presents: the `Token`
   setting, or the one exchanged for its `ApiKey` (§12). A service holding
@@ -194,8 +198,8 @@ service-agnostic plumbing:
   `Token` is set, and a call that needs a token fails with that reason
 - `CreateAuthenticatedClientAsync(timeout?)` — returns an `HttpClient` that
   presents the bearer token
-- `RegisterAsync(port, serviceName, startCommand)` — POSTs the registration
-  envelope once and answers a `RegistrationAnswer`: `Accepted`; `AskAgain`,
+- `RegisterAsync(port, serviceName, startCommand)` — sends the registration
+  once and answers a `RegistrationAnswer`: `Accepted`; `AskAgain`,
   with the `Retry-After` the broker named, after a `408`, a `429`, a `5xx`, no
   answer or no token; or `Refused`, for any other `4xx`, which the broker would
   give again, and for a service holding no credential
@@ -214,8 +218,8 @@ service-agnostic plumbing:
 ### 5.1 Snapshot subscriptions — startup data + live stream (SSE)
 
 `vos.Service.Shared.Subscriptions.SubscriptionClient` (also a
-`MyceliumClientBase` subclass) is how a service gets its working set **without a
-GET storm**: once, with `ReadSnapshotAsync(selector)`, or as a subscription it follows afterward,
+`MyceliumClientBase` subclass) is how a service gets the Things it works on **without
+reading each one on its own**: once, with `ReadSnapshotAsync(selector)`, or as a subscription it follows afterward,
 with `SubscribeAsync(selector)` and `StreamAsync`.
 
 ```csharp
@@ -239,19 +243,19 @@ on every reconnect, so delivery has no gap and no repeat across a dropped connec
 ends when the broker no longer holds the subscription, as after a broker restart, or no longer keeps
 the changes after its position, when the client closes the subscription first; a caller then
 subscribes again after the loop, and takes what changed from the new snapshot. Call
-`UnsubscribeAsync(subscriptionId)` on shutdown. The wire contract and the resume
-semantics are documented in [`SERVICE_CONTRACT.md`](SERVICE_CONTRACT.md) § Subscriptions.
+`UnsubscribeAsync(subscriptionId)` on shutdown. The stream's format and how it
+resumes are described in [`SERVICE_CONTRACT.md`](SERVICE_CONTRACT.md) § Subscriptions.
 
 **A service that reads once and never follows the stream does not subscribe.** It calls
 `ReadSnapshotAsync(selector)`, which posts the same selector to `POST /api/snapshots`, answers a
 `SnapshotReadResult` — the watermark and the snapshot — and registers nothing. Phloem reads every
 drawing and run this way through its own gateway, and Intake every declaration and findings read;
-Tributary's endpoint read, Delta's template read, Forage's coverage and vocabulary reads and the
-console's detail card read the same route. The broker checks every registered subscription on
+other services' one-off reads, such as Delta's template read, and the console's detail card use the
+same route. The broker checks every registered subscription on
 every write until it is deleted, so a subscription opened only to be read once costs every writer
 until somebody deletes it.
 
-Membership is mutable — no reconnect needed to change what you watch:
+What a subscription watches can change without reconnecting:
 
 ```csharp
 // Whole-model consumer (such as the console): one subscription, every change, future objects included.
@@ -290,8 +294,8 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway
 
 ### Registration sequence
 
-Registration is for a service started outside Mycelium. Echo, Phloem,
-EnergyBalance, WaterReserve, Transect and ModelBridge register on start. The other
+Registration is for a service started outside Mycelium. Echo, Phloem and
+every pipeline node register on start. The other
 services are launched by Mycelium from the model's declaration and make no
 registration call.
 
@@ -330,7 +334,7 @@ a service that writes no file sends none. A service started with `--logDirectory
 refuses a folder outside the parent it allows (its `ServiceLogs:ParentDirectory` setting).
 
 A service may delete the registration it made itself, at `DELETE /api/mycelium/services/{id}`;
-another service's is refused with `403`. The liveness monitor still removes one after repeated failed
+another service's is refused with `403`. The broker's health monitor still removes one after repeated failed
 health checks, unless the broker supervises the service.
 
 ## 6. Helpers — pulling logic out of Program.cs
@@ -349,18 +353,18 @@ Worked examples:
   `JsonValueKind` arm + case-insensitive lookup pinned in
   `Tests/.../Helpers/JsonValueCoercionTests.cs`.
 - `vos.Service.Delta/Models/EndpointTemplateTree.cs` —
-  `Locate(SnapshotDocument, string?)` finds the root the `endpoint` role binds and the
+  `Locate(SnapshotDocument, string?)` finds the root the `Endpoint` role binds and the
   named template beneath it in one snapshot, and answers the refusal when it cannot,
   so tests hand it a built snapshot and never start a broker.
 - `vos.Service.Metabolism/Helpers/JsonValueUnwrapper.cs` —
   `Unwrap(object?)` maps `JsonElement` to native CLR types with
   `int → long → decimal` width escalation.
 - `vos.Service.Shared/EffectivePropertyResolver.cs` (used by Tributary and Delta) —
-  `TryGetEffectiveProperty` with exact-match-preempts-suffix precedence and a
-  `conflicts` list for ambiguous suffixes.
+  `TryGetEffectiveProperty`, where an exact name wins over a suffix match, with a
+  `conflicts` list when more than one suffix matches.
 
-What stays in `Program.cs`: DI registration, middleware order, route mapping,
-lifetime callbacks, endpoint lambdas with thin call-through bodies.
+What stays in `Program.cs`: registering dependencies, middleware order, route mapping,
+start and stop callbacks, and route handlers that only call through.
 Composition, not logic. That is what makes the `coverage.runsettings` exclusion
 of an entry point honest: nothing a test could reach sits behind it.
 
@@ -368,7 +372,7 @@ of an entry point honest: nothing a test could reach sits behind it.
 
 Any value that arrives from JSON, from Mycelium, or from a command line and becomes model
 data must be parsed with `CultureInfo.InvariantCulture`, and any number rendered back into a
-wire payload or a model property must be formatted with it. A regional format describes how
+message body or a model property must be formatted with it. A regional format describes how
 numbers are shown to a person; it must never decide how data is read or stored.
 
 ```csharp
@@ -387,8 +391,8 @@ because the dot is read as a thousands separator. A timeout, a site parameter or
 bound silently changes by a factor of ten with no error anywhere.
 
 **Formatting for a person is the opposite case.** Taproot's own output should follow the
-operator's region, so leave display formatting alone. Only values crossing a wire or landing
-in the model are invariant.
+operator's region, so leave display formatting alone. Only values sent between programs or
+stored in the model use the invariant culture.
 
 Tests prove this with `TestCulture` from `vos.Tests.Shared`: `CommaDecimal` forces a
 comma-decimal region around a parse so the test fails on any machine rather than only on one
@@ -464,7 +468,7 @@ a test can reach it — code inside an entry point cannot be called from a test.
 
 A service that is one pipeline node and nothing else takes all these steps from one call,
 `DagNodeHost.Run(args, serviceName, logFileName, createNode)` in `vos.Service.Shared/DagNode`. That
-call is the whole of ModelBridge's, EnergyBalance's, WaterReserve's and Transect's `Program.cs`. Echo, Delta,
+call is the whole `Program.cs` of each such service. Echo, Delta,
 Tributary, Forage, Metabolism, Phloem and Xylem map a `/health` of their own, and Echo and Phloem
 make their own registration call on start; a new service uses the shared calls.
 
@@ -481,12 +485,12 @@ service coming up; it is asked again until it takes the registration, and the
 asking stops when the service does. Nothing is withdrawn on shutdown (§8).
 Once the registration is taken, the service checks every `--registrationCheckSeconds`
 (60 by default) that the broker still holds it, and registers again when the broker
-answers 404: a broker that restarted, or whose liveness check removed the registration,
+answers 404: a broker that restarted, or whose health check removed the registration,
 holds none until then. A value that is not a whole number of seconds above 0 is read
 as 60, with a warning at start.
 
 **What `/handle` receives.** A service is sent either a pipeline node
-envelope or a graph relationship naming the Thing to act on.
+request or a graph relationship naming the Thing to act on.
 `vos.Service.Shared.DagNode.HandleRequestRouter.Classify` makes that call and is
 covered by its own tests, so the entry point only dispatches on the answer.
 Forage's is the example; it answers pipeline steps alone, so it refuses a relationship:
@@ -508,7 +512,7 @@ return request.Kind switch
 so that it can answer `Unrecognised` for a body that is empty or is not JSON at all —
 the same answer it gives JSON that names no subject. A service that deserialised its own
 body would raise on such text instead, and the caller would get a failed request where it
-should have had a refusal — which the broker then re-drives, posting the same unusable
+should have had a refusal — which the broker then calls again, posting the same unusable
 body again. A guard in `vos.ContinuousIntegration.Tests` fails an entry point that
 deserialises a request body itself.
 
@@ -516,7 +520,7 @@ deserialises a request body itself.
 (`vos.Service.Shared.Subscriptions`) keeps the result current afterwards: `/handle` calls
 `Watch(subjectId)` for the subject it just computed, and the service recomputes whenever one of its
 **input** properties moves on a Thing it follows. The set of subjects grows from the calls the
-service already receives, so no discovery rule of its own. One call wires it, naming the handler
+service already receives, so it needs no rule of its own for finding them. One call sets it up, naming the handler
 type that recomputes:
 
 ```csharp
@@ -550,19 +554,19 @@ What makes it work:
   holds no number under — one it does not carry, and one carried with its number withheld — and a handler
   that finds any writes nothing, logs the names, and answers a `RecomputeAnswer` carrying them. The call
   is recorded completed and the watch above is what recomputes the study when the figure lands. A handler that
-  threw instead would have its call recorded `__CallState=Failed` and called again on every
-  reconciliation for the life of the model, which reads in the log exactly like a service that is broken.
+  threw instead would have its call recorded `__CallState=Failed` and called again each time
+  the broker retries failed calls, for the life of the model, which reads in the log exactly like a service that is broken.
   Text where a number belongs is refused: that is a model to fix rather than a figure to wait for.
-- **A reconnect recomputes.** A derived value is published live-only and never enters the journal, so a
-  resumed stream does not replay one. `ISubscriptionClient.Reconnected` fires after any gap in the stream,
+- **A reconnect recomputes.** A derived value is sent only to those following at the time and is never
+  stored with the model's changes, so a resumed stream does not send it again. `ISubscriptionClient.Reconnected` fires after any gap in the stream,
   on the same subscription or on one opened because the broker no longer held it, and every watched
   subject is recomputed rather than trusted — **each subject once**, however many Things it reads. A
   follower whose subscription is gone, or whose position the broker no longer keeps the changes after,
   opens another, adds its watched Things again and recomputes each subject once.
 - **Each project is followed separately.** Mycelium binds a subscription to one model when it creates it, and
-  a change event names no model — so one subscription cannot carry every project a shared daemon serves. The
+  a change event names no model — so one subscription cannot carry every project a shared service process serves. The
   service holds one per model instead. It learns which model a subject belongs to from the bearer on the
-  `/handle` call that watched it, trades that bearer at `POST /api/auth/service-token` for one that outlasts
+  `/handle` call that watched it, trades that bearer through the token exchange at `POST /oauth/token` for one that outlasts
   the subscription, and replaces it before it expires. Every recompute then runs under its own model's token,
   so a handler writes its results back into the project the subject lives in without knowing there is more
   than one. A project whose token cannot be extended does not take the others down with it.
@@ -588,9 +592,9 @@ registered itself:
 A service removed this way registers again when it is next started, under a new
 `HandlerId`: the identifier is made fresh in every process.
 
-Only a service that registered itself is removed this way. A daemon the model
+Only a service that registered itself is removed this way. A service the model
 declares and Mycelium supervises is shown as stopped while its process is not
-running — a dormant state, not a stale registration — and stays listed so that
+running, and stays listed so that
 it can be started.
 
 A service may delete the registration it made itself; another service's is
@@ -609,23 +613,23 @@ it. Nothing else in the body is relied on.
 
 ### Deregistration triggers
 
-| Trigger | Mechanism |
+| What happens | How it is removed |
 |---|---|
-| Liveness failure (3× `/health` timeout) on a self-registered service | Mycelium auto-deregisters |
+| A service that registered itself fails `/health` three times in a row | Mycelium removes the registration |
 | An administrator, or the service itself for its own registration, removing the entry | `DELETE /api/mycelium/services/{handlerId}` |
 
 A service that exits — on SIGTERM, on `POST /shutdown`, or stopped by Mycelium —
-stays registered until the liveness monitor notices it is gone.
+stays registered until the health monitor notices it is gone.
 
 ### A busy service is not a dead one
 
-Before Mycelium launches a daemon it probes the health endpoint, and reads the
-answer three ways:
+Before Mycelium launches a service it calls the service's `/health`, and reads the
+answer one of these ways:
 
 | Probe result | What it means | What Mycelium does |
 |---|---|---|
 | Success status | The service is up | Nothing — it is already running |
-| Connection refused | Nothing is bound to the port | Launch the daemon |
+| Connection refused | Nothing is bound to the port | Launch the service |
 | Timeout, or an error status | Something holds the port but will not answer | Leave it alone |
 
 This matters when your handler is slow. A service saturated with work can miss
@@ -633,13 +637,13 @@ its probe deadline while still holding its port, and a second process launched
 there could only fail to bind — while adding the load that makes the next probe
 time out too. Your service will not be duplicated for being busy.
 
-Note the difference from the liveness table above: `LivenessMonitor` removes a
+Note the difference from the removal table above: `LivenessMonitor` removes a
 self-registered service that misses three polls in a row. The probe described
 here only decides whether to *launch* a process, never whether to retire one.
 
-### Launched daemons run with a memory ceiling
+### Launched services run with a memory ceiling
 
-A daemon Mycelium launches gets a bounded managed heap — `DOTNET_GCHeapHardLimit`
+A service Mycelium launches gets a limit on the memory .NET manages for it — `DOTNET_GCHeapHardLimit`
 in its environment, set from Mycelium's `DaemonLauncher:MemoryCeilingMegabytes`
 (4096 by default, zero to switch it off). A service not on the .NET runtime
 ignores it.
@@ -655,9 +659,10 @@ changes between calls, and collapse a burst of triggers into one pass.
 
 ## 9. Contract validation
 
-JSON Schema artifacts + a runtime that loads and validates against them.
-Schemas pin the wire format of Mycelium ↔ microservice payloads, so a change to
-one is a schema diff in code review rather than a silent runtime surprise.
+JSON Schema files, and the code that loads them and checks messages against them.
+The schemas fix the shape of the messages between Mycelium and a microservice, so a
+change to one shows in code review as a schema change rather than surprising anyone
+when the code runs.
 
 Schemas live under `vos.Service.Shared/Contracts/Schemas/` and are
 embedded as resources in the shared assembly. The validator runtime lives in
@@ -668,7 +673,7 @@ embedded as resources in the shared assembly. The validator runtime lives in
 | Schema | Producer → Consumer | Source of truth in code |
 |---|---|---|
 | `mycelium-register-request` | a registering microservice → Mycelium `POST /api/mycelium/register` | `MyceliumClientBase.RegisterAsync`, which sends the optional `logFilePrefix` when the host writes a log file, and `logDirectory` when the service was given a log folder |
-| `token-response` | Mycelium `POST /api/auth/token` → a microservice | No client checks a reply against it now: the key exchange (`ApiKeyTokenSource`) reads the same reply without the schema check |
+| `token-response` | Mycelium `POST /oauth/token` → a microservice: `access_token`, `token_type`, `expires_in`, and `issued_token_type` for a token exchange | No client checks a reply against it now: the key exchange (`ApiKeyTokenSource`) reads the same reply without the schema check |
 | `handle-request-metabolism` | Mycelium → Metabolism `POST /handle` | `vos.Service.Metabolism.Models.HandleRequest` |
 | `apply-quantity-request` | Metabolism → Mycelium `POST /api/things/{id}/properties/{path}/{decrements\|increments}` | `vos.Service.Metabolism.Services.MyceliumClient.ApplyQuantityAsync` |
 | `relationship-property-increment-request` | Metabolism → Mycelium `POST /api/relationships/{id}/properties/{path}/increments` | `vos.Service.Metabolism.Services.MyceliumClient.IncrementRelationshipPropertyAsync` |
@@ -706,8 +711,8 @@ if (!result.IsValid)
 validator.ValidateOrThrow(json, schema, schemaId);   // throws ContractValidationException
 ```
 
-`ContractValidationError.Code` is a stable public code family — decoupled from
-NJsonSchema's internal `ValidationErrorKind` enum:
+`ContractValidationError.Code` is one of a fixed set of public codes, independent
+of NJsonSchema's own `ValidationErrorKind`:
 
 | Code | Meaning |
 |---|---|
@@ -716,11 +721,11 @@ NJsonSchema's internal `ValidationErrorKind` enum:
 | `Type` | The JSON type does not match `type` (string/integer/number/array/...). |
 | `Format` | The value violates `format` (`uuid`, `uri`, `date-time`, …). |
 | `ArrayLength` | `minItems` / `maxItems` violated. |
-| (other) | Raw NJsonSchema `ValidationErrorKind` name as a fall-through. |
+| (other) | The NJsonSchema `ValidationErrorKind` name, for anything not above. |
 
 ### 9.3 Adding a schema
 
-1. Drop a `.schema.json` file under
+1. Add a `.schema.json` file under
    `vos.Service.Shared/Contracts/Schemas/` with a unique `$id` of
    the form `https://villageos/contracts/<name>.schema.json`.
 2. Set `additionalProperties: false` on every object subschema.
@@ -731,17 +736,17 @@ NJsonSchema's internal `ValidationErrorKind` enum:
 4. Add the schema id to the positive/negative tables in
    `SchemaValidatorTests`. `SchemaSelfValidityTests` discovers it
    automatically.
-5. Tag the C# DTO with `[ContractSchema("<$id>")]` and add
+5. Tag the C# request type with `[ContractSchema("<$id>")]` and add
    `.RequireContract<TRequest>()` to the route that accepts it.
 
 Schemas are authored against Draft 2020-12.
 
 ### 9.4 Inbound middleware
 
-`app.UseRequestContractValidation()` + `endpoint.RequireContract<T>()` gate
-the inbound `/handle` body. A schema violation returns `400` with a
-`{ schemaId, errors[] }` envelope before the handler runs. Adoption is
-per-service: tag the request DTO with `[ContractSchema]` and add
+`app.UseRequestContractValidation()` + `endpoint.RequireContract<T>()` check
+the incoming `/handle` body. A body that breaks the schema is answered `400` with a
+`{ schemaId, errors[] }` body before the handler runs. Each service opts in:
+tag the request type with `[ContractSchema]` and add
 `.RequireContract<T>()` to the route. Metabolism is the one service that
 validates its `/handle` body this way.
 
@@ -773,16 +778,16 @@ rest of the solution under `dotnet test`. The test assembly is excluded from
 coverage measurement by the `ModulePath` filter in `coverage.runsettings`; the
 production code is measured as part of `vos.Service.Shared`.
 
-The `LoadEmbeddedRawSchemas` host-side enumeration has branches (resource-name
-filter, defensive null-stream throw) that are not reachable through the test
-surface; the parsing and registration logic it feeds *is* covered, via the
+`LoadEmbeddedRawSchemas`, which lists the embedded schema files, has branches
+(the resource-name filter, and the throw for a missing file) that no test can
+reach; the reading and registering it feeds *is* covered, through the
 internal `SchemaRegistry` constructor that takes raw `(name, json)` pairs.
 
 ## 10. Testing patterns
 
 Every microservice has a sibling test project at
-`Tests/vos.Service.<Name>.Tests/`. Mirrors the production
-project's reference graph + adds:
+`Tests/vos.Service.<Name>.Tests/`. It references what the service
+references, and adds:
 
 - `Microsoft.NET.Test.Sdk`, `xunit`, `xunit.runner.visualstudio`,
   `coverlet.collector`
@@ -807,7 +812,7 @@ Both live in `vos.Service.Shared` and are covered once, thoroughly, in
 | Shared test file | What it pins |
 |---|---|
 | `Configuration/ServiceLaunchSettingsTests.cs` | Required settings, port bounds, every optional flag, configuration and environment fallback, a flag beating configuration, exact flag matching |
-| `EndpointServiceMyceliumClientTests.cs` | Registration under each service's name, the endpoints Mycelium is given, a refusal returning false, holding no credential returning false without asking, a supplied token short-circuiting the token call |
+| `EndpointServiceMyceliumClientTests.cs` | Registration under each service's name, the endpoints Mycelium is given, a refusal returning false, holding no credential returning false without asking, a supplied token used without asking for one |
 | `MyceliumRoutesTests.cs` | The routes every service builds its requests from, and that a property name which would otherwise change the path is escaped into one segment |
 | `Hosting/ServiceHostTests.cs` | Health and statistics, shutdown answering before it stops, registration on startup, a starting broker asked again until it takes the registration, asking stopping when the service stops, no withdrawal asked of the broker on shutdown, a failing broker not stopping the service serving |
 | `DagNode/HandleRequestRouterTests.cs` | Which shape a `/handle` body is, what an unusable one is answered with, and that text which is not JSON is answered rather than raising |
@@ -866,7 +871,7 @@ and cover the shape of what you write in **10.2.1** as well.
 
 `Tests/vos.BrokerContract.Tests` runs a service's own client against a **real
 Mycelium started inside the test process** — real routes, real inheritance, real
-write semantics, over no network. Nothing about a service has to change to be
+writes, over no network. Nothing about a service has to change to be
 tested this way: it reaches the broker over an `IHttpClientFactory` and a URL, and
 the fixture supplies both.
 
@@ -976,17 +981,17 @@ standard ones, and only add a broker client if it makes broker calls of its own.
 
 ## 12. Pointers
 
-Mycelium repo (`ReGenVillages/VillageOS`) owns the REST surface, SSE change
-streams, seed-loading, and JWT minting. Quick map for what calls what:
+Mycelium repo (`ReGenVillages/VillageOS`) holds the HTTP routes, the SSE change
+streams, seed loading and the issuing of tokens. Where each call goes:
 
 | Area | Endpoint (on Mycelium) | Method |
 |---|---|---|
 | Login | `/api/auth/login` | POST |
-| API-key exchange | `/api/auth/token` | POST (`X-API-Key` header) |
+| API-key exchange, and a service token's swap | `/oauth/token` | POST (form body; a key in the `Authorization: Basic` header) |
 | Session restore | `/api/auth/restore-session` | GET (HttpOnly cookie) |
 | Stream token (for `?access_token=` on an SSE address) | `/api/auth/stream-token` | POST |
 | Things | `/api/things` | GET, POST, DELETE |
-| Properties | `/api/things/{id}/properties`, `…/properties/{name}` | GET, PUT, DELETE |
+| Properties | `/api/things/{id}/properties`, `…/properties/{name}` | GET, POST, PUT, DELETE |
 | Relationships | `/api/relationships` | GET, POST, DELETE |
 | Mycelium registry | `/api/mycelium/register`, `/api/mycelium/services/{id}` | POST, DELETE |
 | A one-off read by selector | `/api/snapshots` | POST |
@@ -994,19 +999,21 @@ streams, seed-loading, and JWT minting. Quick map for what calls what:
 | System events (SSE) | `/api/events/stream` | GET (SSE) |
 
 Full reference: the **Field Guide** on the VillageOS repository's wiki
-(`ReGenVillages/VillageOS` → wiki → Field Guide), chapter *The API, route by route*. Swagger UI is available at
+(`ReGenVillages/VillageOS` → wiki → Field Guide), chapter *The API, route by route*. The route listing (Swagger) is at
 `/swagger` when Mycelium is running (default
-`https://localhost:7243/swagger`).
+`https://localhost:7243/swagger`). Outside development only a signed-in administrator
+can open it, and it sends no requests from the page.
 
 ### Giving a service an API key
 
-Microservices authenticate with a pre-minted JWT supplied through the `Token`
-setting (Mycelium mints it and sets it on the daemon's environment when it
-launches the daemon, and the service swaps it before it expires, §4). A service
+Microservices sign in with a token issued in advance and supplied through the `Token`
+setting (Mycelium issues it and sets it on the service's environment when it
+launches the service, and the service swaps it before it expires, §4). A service
 Mycelium does not launch — the public intake service most of all — holds an
 **API key** instead, supplied through the `ApiKey` setting (configuration or
 environment, never the command line). `ServiceCredential` exchanges it at
-`POST /api/auth/token` with the `X-API-Key` header, holds the minted token, and
+`POST /oauth/token` with `grant_type=client_credentials` and the key in the `Authorization: Basic`
+header (its first 17 characters as the client identifier, the whole key as the secret), holds the token it is given, and
 exchanges again shortly before it expires — never per call. A service holds one
 of the two: given both `ApiKey` and `Token`, it refuses to start. A failed
 exchange answers nothing rather than falling back to a broader credential.
@@ -1014,7 +1021,7 @@ exchange answers nothing rather than falling back to a broader credential.
 Every service presents what `ServiceCredential` answers, whether it calls
 through the shared client or builds the request itself, so a service written
 either way honours `ApiKey`. Xylem, which reaches the broker directly to clear
-a model and to launch the ingest tool, asks the same thing.
+a model and to launch the building-model import tool, asks the same thing.
 
 Create a key like this:
 
@@ -1034,7 +1041,8 @@ A service key names its service's Thing in `serviceId` and that Thing's model in
 service key that names no service. The key's token carries that service's grants.
 The response includes a `rawKey` field (such as `vos_sk_...`) — store it securely,
 it is only shown once. Give it to a service through the `ApiKey` setting, or
-exchange it yourself via `POST /api/auth/token` (`X-API-Key: <rawKey>`) and
+exchange it yourself at `POST /oauth/token` (`grant_type=client_credentials`, the key in the
+`Authorization: Basic` header) and
 hand the short-lived token over through the `Token` setting. A key name stands
 for one key in use: a name a key in use already has is refused with `409`, so a
 second run of the example needs the first key revoked (`DELETE /api/auth/keys/{id}`,
@@ -1056,7 +1064,7 @@ or the API keys page) or another name. A revoked or expired key frees its name.
 Mycelium is not running or not accessible. The service keeps asking, so starting
 Mycelium is enough; the service need not be restarted. Start it
 (`cd ../VillageOS/vos.Mycelium && dotnet run`), verify with
-`curl https://localhost:7243/api/mycelium/startup-status` (the one route that
+`curl https://localhost:7243/api/mycelium/startup-status` (a route that
 needs no credential), and check `--myceliumUrl` matches Mycelium's actual URL.
 
 ### Service shows as "Unreachable" in `/api/mycelium/services`
@@ -1066,7 +1074,7 @@ The `/health` endpoint is not responding. Test directly:
 (`lsof -i :<port>` on macOS and Linux, `netstat -an | findstr :<port>` on Windows) and that the handler returns
 `{ "status": "Healthy" }` with `200`.
 
-### Service was auto-deregistered
+### Service's registration was removed
 
 Three consecutive `/health` failures (45 s window) on a service that registered
 itself. Fix the health issue, then restart — the service registers again with a
@@ -1080,20 +1088,20 @@ in PowerShell — then restart. Or pass `--port=<other>`.
 
 ### Schema validation rejecting valid-looking payloads
 
-Schemas use `additionalProperties: false` strictly. Check that DTO field
-casing matches the schema, that no extra fields are present, and that
+Schemas use `additionalProperties: false` strictly. Check that the request type's
+field names use the schema's casing, that no extra fields are present, and that
 nullable fields are typed correctly (`{ "type": ["string","null"] }` vs
 plain `"string"`).
 
 ## 14. Endpoint services
 
-In addition to relationship-service daemons (invoked when relationships are
+In addition to relationship services (called when relationships are
 created), Mycelium supports **endpoint services** — custom HTTP
 microservices that expose their own API endpoints through
 `POST /api/endpoints/{subdomain}`. They are found at seed load as connections
-whose trigger is `http`, each carrying the `Subdomain` it is reached at, share
-the same managed daemon lifecycle as relationship services, and act as
-pass-through proxies — Mycelium forwards request bodies as-is to the service's
+whose trigger is `http`, each carrying the `Subdomain` it is reached at, are
+launched and supervised as relationship services are, and pass requests
+through — Mycelium forwards request bodies as-is to the service's
 `/handle` endpoint. Mycelium also exposes per-subdomain request figures (count,
 average response time, errors), and a connection may carry
 `AcceptsAnonymousCallers` to admit a caller with no credential, or `acceptsCallerKeys` to admit a
@@ -1106,20 +1114,20 @@ VillageOS repository's wiki.
 
 ### 14.1 Tributary token-exchange authentication and offset paging
 
-Tributary is an endpoint service that stays source-agnostic: it has two
-**generic** capabilities — a token-exchange authentication provider and an offset
-paginator — both driven entirely by the endpoint templates' settings. There is no
+Tributary is an endpoint service that works with any source: it has
+**general** capabilities — signing in to a source by exchanging a token, and
+reading a source page by page by offset — both driven entirely by the endpoint templates' settings. There is no
 ArcGIS vocabulary in the code; ESRI is one configuration among others. No special
-program, and no Delta change — the endpoint-template catalog already resolves
-multi-level hierarchies.
+program, and no Delta change — the endpoint-template catalog already reads
+templates several levels deep.
 
 At the contract level: a template reaches the **kinds** it uses, through
 `authenticatesBy`, `pagesBy` and `readsBodyAs`. A kind is a Thing in the seed,
 not a word on the endpoint, and it declares the keys it requires — so an
 endpoint that cannot satisfy its kind is refused before anything is called,
-naming what is missing. `TokenExchangeAuthentication` mints or reuses a credential;
-`OffsetPaging` walks an offset-paginated source and aggregates every page before
-transforming; `BinaryResponse` reads the body as bytes.
+naming what is missing. `TokenExchangeAuthentication` gets a credential or reuses one;
+`OffsetPaging` reads a source page by page and gathers every page before
+reshaping the answer; `BinaryResponse` reads the body as bytes.
 
 Reaching no kind for a role is a valid answer meaning the plain behaviour — no
 credential, no paging, a text body — and is what the root `Endpoint` template
@@ -1130,27 +1138,30 @@ Adding an endpoint that uses a kind the platform already implements is a seed
 change with no release. Naming a kind nothing implements is refused saying both
 what the model asked for and what this service can do.
 
-The canonical `EsriEndpoint` template JSON, the token-exchange/caching
-mechanics, and the offset-paging mechanics live in
-[`TRIBUTARY.md`](TRIBUTARY.md) — the doc for the service that implements them.
-The endpoint-template graph, the property field taxonomy, and the
-fetch-and-shape (no derived calculation) boundary versus Metabolism are also
-covered there.
+The `EsriEndpoint` template, how a token is exchanged and kept, and how
+offset paging works are in [`TRIBUTARY.md`](TRIBUTARY.md), the document for
+the service that does them. So are the endpoint templates and how they relate,
+the kinds of property a template holds, and why Tributary fetches and reshapes
+but works out no figures, which Metabolism does.
 
 ## 15. Writing data back — Facts, Observations, Sediment
 
 A handler usually reacts to model changes (via subscriptions, §5.1) and writes results back.
 `MyceliumClientBase` ships a helper for each of the three write kinds, so every microservice's
-`MyceliumClient` inherits them — no per-service plumbing. Each validates its outbound payload against
-an embedded contract schema (§9) before the call and surfaces failures as an `HttpRequestException`
-carrying the `StatusCode`.
+`MyceliumClient` inherits them and no service writes its own. Each that sends a body validates it against
+an embedded contract schema (§9) before the call. The first four surface failures as an
+`HttpRequestException` carrying the `StatusCode`; the last two answer with a `BrokerAnswer` instead:
+whether the broker accepted the request, the broker's words, whether the request can be tried again
+(a status of 500 or more, or the broker not reached), and the broker's `Retry-After`.
 
 | Helper | Write kind | Route | Returns |
 |---|---|---|---|
-| `SetFactAsync(thingId, property, value)` | **Fact** — structural, synchronous, never lossy | `POST …/properties/{p}/facts` → 201 | commit `sequenceNumber` |
+| `SetFactAsync(thingId, property, value)` | **Fact** — a settled value, written before the call returns, never dropped | `POST …/properties/{p}/facts` → 201 | the change's `sequenceNumber` |
 | `RecordObservationAsync(thingId, property, value, observedAt?)` | **Observation** (single) | `POST …/properties/{p}/observations` → 202 | — |
 | `RecordObservationsAsync(thingId, samples)` | **Observation** (batch) | `POST …/{id}/observations` → 202 | accepted count |
-| `DepositSedimentAsync(readings)` | **Sediment** — bulk historical, straight to sealed Sapwood | `POST /api/sediment` → 202 | `SedimentDepositResult` |
+| `DepositSedimentAsync(readings)` | **Sediment** — a load of history, written straight into Sapwood's finished history | `POST /api/sediment` → 202 | `SedimentDepositResult` |
+| `DepositReadingsAsync(subjectId, readings)` | **Sediment**, for a service writing a long history: split into requests of at most 50,000 readings, each checked against `sediment-deposit-request` | `POST /api/sediment` → 202 per request | `BrokerAnswer` |
+| `ReportHistoryChangedAsync(thingId)` | Asks the platform to judge a Thing's history again after a deposit | `POST /api/things/{id}/history/changed` | `BrokerAnswer` |
 
 ```csharp
 long seq = await mycelium.SetFactAsync(thingId, "status", "active");
@@ -1166,12 +1177,13 @@ SedimentDepositResult deposit = await mycelium.DepositSedimentAsync(new[]
 });
 ```
 
-**Pick by intent.** A *Fact* is truth that must survive replay (status, configuration, a corrected
-value). An *Observation* is a sampled reading — high-volume, queued, and coalesced. *Sediment* is a
-one-off load of history that bypasses the live queue and writes sealed Sapwood buckets directly;
+**Pick by intent.** A *Fact* is a value that must be kept exactly (status, configuration, a corrected
+value). An *Observation* is a sampled reading — sent often, queued, and merged when several arrive
+together. *Sediment* is a one-off load of history that skips the live queue and writes Sapwood's
+finished history directly;
 its entities must already exist and every reading must carry an `observedAt`.
 
-**Gating.** A property's `AllowedWriteKinds` (`Both` / `FactOnly` / `ObservationOnly`) decides what it
+**Which kinds a property takes.** A property's `AllowedWriteKinds` (`Both` / `FactOnly` / `ObservationOnly`) decides what it
 accepts; the wrong kind returns **405**, an unknown thing/property **404**.
 
 **Reference.** The **Echo** service demonstrates all three in
@@ -1183,17 +1195,17 @@ accepts; the wrong kind returns **405**, an unknown thing/property **404**.
 
 ---
 
-## 16. Pipelines / DAG orchestration
+## 16. Pipelines and how they run
 
-A **pipeline** is a Directed Acyclic Graph whose **nodes are microservices**, joined by **typed
+A **pipeline** is a graph with no loops whose **nodes are microservices**, joined by **typed
 data-flow wires**. You build one visually in **Trellis → Pipelines** (see
-[the Field Guide](FIELD_GUIDE.md#41-building-one-on-the-canvas), Part VI), and the **Phloem** orchestrator microservice executes it — resolving
-dependencies, calling each node through the same `/handle` every handler already serves, and routing
-each node's outputs to its downstream inputs.
+[the Field Guide](FIELD_GUIDE.md#41-building-one-on-the-canvas), Part VI), and the **Phloem** orchestrator microservice runs it — working out
+which node waits for which, calling each node through the same `/handle` every handler already serves,
+and passing each node's outputs to the inputs of the nodes after it.
 
-A pipeline is **Things + relationships** in the model, so the platform stays generic. Three
-pieces hold all the specificity — the model archetypes (seed), the Phloem orchestrator, and the Trellis
-editor.
+A pipeline is **Things + relationships** in the model, so the platform itself knows nothing
+about any one pipeline. What is particular to pipelines sits in the model archetypes (seed), the Phloem
+orchestrator and the Trellis editor.
 
 ### 16.1 The model
 
@@ -1210,12 +1222,12 @@ graph LR
 
 - A **PipelineNode** binds a **Connection** (`node ‑has→ Connection ‑has→ Service`); the Connection's
   `Subdomain` is the address Phloem forwards each node's call to.
-- **Ports** are first-class `Port` Things on the service **prototype**, resolved by walking the bound
-  service's `is`-chain (relationships do **not** inherit through `is`, so ports resolve at read time).
+- **Ports** are `Port` Things of their own on the service **prototype**, found by following the bound
+  service's `is` chain (relationships are **not** inherited through `is`, so ports are found when read).
 - A **wire** is a Thing of the wire archetype that its node `has`. It reaches the node it feeds along
-  `carries`, the predicate the `wirePredicate` role binds, and Phloem follows whichever relationship
+  `carries`, the predicate the `WirePredicate` role binds, and Phloem follows whichever relationship
   from the wire reaches a node. It reaches the out port it takes its value from along the predicate the
-  `inputConnector` role binds, and the in port it delivers to along the one the `outputConnector` role
+  `InputConnector` role binds, and the in port it delivers to along the one the `OutputConnector` role
   binds. It carries `fromPath`,
   `toPath`, `itemTransform` and `listTransform` and no port names. The item transform sees one item,
   which goes on by itself; the list transform sees every item at once, so the items meet on its wire. A
@@ -1224,9 +1236,9 @@ graph LR
 - The `carries` name is the model's to choose, and it is deliberately not `feeds`: that word already
   names matter moving between built things (a swale into a buffer, a compost station into a
   greenhouse), and a dashboard scope resolves a predicate **by name**.
-- **A wire is taken on something.** It relates along the predicate the `takenOn` role binds to the
-  Thing the `success` or `fail` role binds, or to one of its node's choices, and carries only when the
-  node's answer is what it is taken on. Every service node has the shared out port the `errorPort` role
+- **A wire is taken on something.** It relates along the predicate the `TakenOn` role binds to the
+  Thing the `Success` or `Fail` role binds, or to one of its node's choices, and carries only when the
+  node's answer is what it is taken on. Every service node has the shared out port the `ErrorPort` role
   binds, which carries the node's error.
 - **Every path ends at one Output node**, which stands for nothing and may carry a rule in `when` that
   decides how the run ends (§16.3).
@@ -1249,7 +1261,7 @@ graph LR
 ### 16.2 Making a microservice a node — the envelope
 
 A node is a service that, in addition to its normal graph/http handling, recognises one extra `/handle`
-request shape — the **node envelope** — and answers with **outputs**. It is **additive** over the
+request shape — the **node envelope** — and answers with **outputs**. It only adds to the
 [Service Contract](SERVICE_CONTRACT.md): same `POST /handle`, same JWT, same registration.
 
 ```jsonc
@@ -1277,7 +1289,7 @@ its block writes nothing but its answer; only such a block is called in a rehear
 `mayBeCalledAgain` the same way when it answers a repeated call for the same run, node and item with
 its first answer, so a restart that caught the call may make it again (§16.3).
 
-- **Reference inputs.** Large values aren't shipped in-band: an input may be `{ "ref": { "thingId",
+- **Reference inputs.** Large values are not sent in the request itself: an input may be `{ "ref": { "thingId",
   "property" } }`, which the node resolves via `GET /api/things/{id}/properties` before running.
   Return the same shape to hand a large value downstream. The referenced property may be a **derived
   property** — a value computed live from a reduction over related Things (such as the total panel
@@ -1289,30 +1301,30 @@ its first answer, so a restart that caught the call may make it again (§16.3).
 - **Parameter-bound inputs.** An input port can be filled from the **run's parameters** instead of a
   wire: a node's `parameterBindings` property maps an input port to a run-parameter key, and Phloem fills
   that input from the spawn's `parameters` before calling the node (an explicit wire into the same port
-  wins). Lets a source node be parameterized
-  per-run without editing the graph; the editor's **Params** form supplies the values.
+  wins). A source node can then take different values on each run without the drawing being changed; the editor's **Params** form supplies the values.
 - **Settings a service sends with every call.** A service's `callParameters` property holds a JSON
   object in a `vos.String`. Phloem merges it under each box's own properties in every call that box
   makes to the service. A box setting a key the service's `callParameters` already set, or
   `callParameters` that are not a JSON object, is a problem listed when the drawing is built. Only an
-  admin writes `callParameters`.
+  administrator writes `callParameters`.
 - **Ports & `/manifest`.** A node advertises typed ports — `{ portName, direction: in|out, type, required }`,
   and `collection: true` on a collection port, left out when false (`PortDescriptor.Input(..., collection: true)`
-  in C#) — so the editor can type-check wires; expose them at `GET /manifest`. The manifest may also say
+  in C#) — so the editor can check that each wire joins ports of the same type; expose them at `GET /manifest`. The manifest may also say
   `rehearses` (the service writes nothing but its answer, so a rehearsal may call it) and list `settings`,
   each `{ name, required, values, default }`: the values a node carries as properties and the service
   reads from `params`. `tools/pipeline-playground/declare_service.py` reads the manifest to declare the
   service, its connection, its ports and a published pipeline that runs it in a seed.
-- **Collection inputs (fan-out).** A port may be `collection: true`: when that input receives a **list**,
-  Phloem runs the node **once per item** (bounded), broadcasts the node's other inputs to every item, and
-  **gathers** each output port into a list for downstream; an out port marked as a collection gathers every
+- **Collection inputs.** A port may be `collection: true`: when that input receives a **list**,
+  Phloem runs the node **once per item**, hands every item the node's other inputs, and
+  **gathers** each output port into a list for the nodes after it; an out port marked as a collection gathers every
   item's list into one flat list. Several wires into one collection input are gathered as one list in wire
   order. The node service still sees one item per call (a
-  scalar on the collection port, plus the item `index` in the envelope). The node property `onItemError`
+  single value on the collection port, plus the item `index` in the envelope). The node property `onItemError`
   chooses `fail` (any item fails → the node fails, and its failed items take its fail wires) or
   `continue` (failed items take the fail wires, and are dropped where there are none → node `partial`).
   The node property `itemsAtOnce` is the most of its items called at once. It is a whole number of at
-  least 1, and a box with none uses the orchestrator's own limit. It never raises that limit. An item
+  least 1, and a box with none, or a blank one, uses the orchestrator's own limit; any other value
+  refuses the drawing, naming the box and the value. It never raises that limit. An item
   that waits to be tried again gives its place up for the pause and takes a place again before its
   next attempt, so a pause holds up no other item. A
   pipeline's own `runsAtOnce`, a whole number of at least 1, is the most of its runs that go at once;
@@ -1331,19 +1343,19 @@ its first answer, so a restart that caught the call may make it again (§16.3).
   and are gathered into a list as above.
 - **Branching: success, fail and the node's choices.** An answer of `fail` follows the node's fail
   wires; with none, and no rule on the Output node saying otherwise, the run fails. A node holds its
-  choices — Things of the kind the `decisionPath` role binds. Each carries a rule in `when`, an
+  choices — Things of the kind the `DecisionPath` role binds. Each carries a rule in `when`, an
   expression in the language of wire transforms over `{inputs, outputs}`, and sees the Things it relates
   to along `comparesWith` as `$things`, a list of `{id, name}`. On a success the one choice whose rule
   holds is taken, or the one without a rule when none holds; two holding, none holding with no choice
   without a rule, or a rule answering anything but true or false fails the node. A node with no choices
   carries on along its success wires. A node every wire into which carried nothing is recorded
   `notTaken` and never called.
-- **A choice of Thing on an in port.** An in port may offer Things along the predicate the `choice` role
+- **A choice of Thing on an in port.** An in port may offer Things along the predicate the `Choice` role
   binds, and the node names the one chosen along the same predicate, which fills the input unless a wire
   or a parameter does.
 - **A produced Thing.** An out port may carry `produces`. A Thing the node answers under it — a value with
   an `id`, an identifier, or a list of either — is related from the node run along the predicate the
-  `producedThing` role binds.
+  `ProducedThing` role binds.
 
 **.NET SDK base.** `DagNodeService` (`vos.Service.Shared`, namespace `…Shared.DagNode`) maps the
 envelope onto business logic:
@@ -1387,7 +1399,9 @@ app.MapPost("/handle", async (HttpContext ctx, MyNode node) =>
 `--passedOnRequestLimitSeconds` less 2 seconds for the answer, counted from when the request arrived, and
 `PassedOnRequestDeadline.None` when no limit was given. `Deadline.TimeLeft` tells a step whether work it is
 about to wait for can finish before Mycelium gives up on the request. The deadline does not cancel the step's
-work: the cancellation token stays the request's own. A throw becomes `{result:"fail",error:"…"}` — never an unhandled 500 — so the
+work: the cancellation token stays the request's own. The shared Python package hands each run the same
+deadline as `NodeContext.deadline`, whose `time_left()` answers the seconds left or `None`; where the limit
+is 2 seconds or less it gives the whole limit and warns when the step is mounted. A throw becomes `{result:"fail",error:"…"}` — never an unhandled 500 — so the
 orchestrator records the failure and follows the node's fail wires. **Echo** (`EchoNode`) is the reference node
 (`message` → `echo`). Non-.NET services implement the same JSON envelope directly.
 
@@ -1397,17 +1411,17 @@ orchestrator records the failure and follows the node's fail wires. **Echo** (`E
 
 ### 16.3 The orchestrator (Phloem)
 
-Phloem is a managed microservice like any other; everything it does goes **through Mycelium**.
+Phloem is a service like any other; everything it does goes **through Mycelium**.
 
-**Spawn — http (synchronous).** A caller spawns through endpoint-forward and **blocks for the result**:
+**Spawn — http, waiting for the result.** A caller spawns through Mycelium's endpoint route and **waits for the result**:
 
 ```jsonc
 POST /api/endpoints/phloem   { "pipelineId": "<guid>", "parameters": { } }
 // → { "runId", "pipelineId", "success", "nodes": [ { "nodeId","name","status","outputs","error" } ], "error" }
 ```
 
-**Spawn — http (asynchronous).** The Trellis editor spawns with `"async": true` so it gets the run id
-**immediately** and animates the run from the change stream instead of blocking:
+**Spawn — http, answered at once.** The Trellis editor spawns with `"async": true` so it gets the run id
+**immediately** and shows the run's progress from the stream of model changes instead of waiting:
 
 ```jsonc
 POST /api/endpoints/phloem   { "pipelineId": "<guid>", "parameters": { }, "async": true }
@@ -1416,7 +1430,7 @@ POST /api/endpoints/phloem   { "pipelineId": "<guid>", "parameters": { }, "async
 
 **A subject in `parameters`.** Either spawn may name the run's subject as `parameters.subject`, an
 identifier or `{id, name}`. It is read from the model before any run is created: the run carries
-`{id, name}` with the model's name, and relates to the Thing along the predicate the `runSubject` role
+`{id, name}` with the model's name, and relates to the Thing along the predicate the `RunSubject` role
 binds, as a run the model starts does. A subject that is not an identifier, or names no Thing the model
 holds, is answered `400` naming the value; no run is created and no run identifier is returned.
 
@@ -1424,17 +1438,17 @@ Either body may also carry `"rehearsal": true`. **A pipeline without `published:
 model never starts it — a state, a relationship, a cadence or a follow-on node naming it is refused —
 and a draft runs only as a rehearsal.
 
-**Spawn — graph (`X runs Pipeline`, fire-and-forget).** A pipeline can also be spawned **from the model**,
+**Spawn — graph (`X runs Pipeline`, answered at once).** A pipeline can also be spawned **from the model**,
 like `consumes`/`produces` drive Metabolism: the `seed-migrate` tool declares a `runs` predicate that
 names, along `notifies`, a **graph Connection** bound to the Phloem Service. Creating a `<X> runs <Pipeline>` relationship makes Mycelium
 forward the relationship envelope (`{relationshipId, subjectId, targetId, properties}`) to the same
 `/handle`; a body carrying `pipelineId` is an http spawn, and any other is resolved against the model
 (`PipelineStart`): a pipeline runs itself, a connection runs the pipeline drawn from it (chosen as
 *Which pipeline a start runs* below says) or the one it reaches along the predicate the
-`pipelineStart` role binds, and anything else is refused with `400`; `properties` are the parameters.
+`PipelineStart` role binds, and anything else is refused with `400`; `properties` are the parameters.
 So **any service can start a pipeline** by creating that relationship. Because Mycelium gives a
-graph-triggered call only its service call limit (fifteen seconds by default), it is
-**fire-and-forget**: Phloem answers at once and runs the pipeline in the background, persisting the
+graph-triggered call only its service call limit (fifteen seconds by default),
+Phloem answers at once and runs the pipeline in the background, writing the
 result to the `PipelineRun`.
 
 **Spawn — graph (any other predicate naming a Phloem connection).** A relationship written along any
@@ -1447,7 +1461,7 @@ envelope names the relationship, and the orchestrator reads it by its id.
 starts a pipeline drawn from it when a Thing enters the state it watches, with the entering Thing as
 the run's `subject` — the name the Pipelines page gives a start node's port, carrying the Thing's id and
 name, which a wire narrows by its from-path. The run relates to that Thing along the predicate the
-`runSubject` role binds.
+`RunSubject` role binds.
 
 **Which token a run acts under.** While a call is answered, Phloem swaps the call's token for one
 that lasts a day, and the rest of the call acts under it: a start, a start its caller waits for, a
@@ -1473,17 +1487,17 @@ report is taken, even when the run is refused at its start, and on start, before
 unfinished runs, the orchestrator sends again what each such run owes: `received` for one still going,
 its end for one that has ended.
 
-**Spawn — cadence.** The orchestrator holds every Thing of the archetype the `cadence` role binds from
-one subscription on that archetype, which carries each change and each cadence made later, and a
-dropped stream subscribes and reads again. It looks at what it holds once a real second, and starts the pipeline drawn from it (its start node stands for the cadence) for
+**Spawn — cadence.** The orchestrator holds every Thing of the archetype the `Cadence` role binds from
+one subscription on that archetype, which carries each change and each cadence made later, and when
+that stream drops it subscribes and reads them again. It looks at what it holds once every second of real time, and starts the pipeline drawn from it (its start node stands for the cadence) for
 each instant due since its `lastDue`, every `intervalMinutes` of model time, with the cadence as the
 run's `subject` and the instant as the parameter `due`; it writes `lastDue` first. Instants a clock
 jumped over, or that fell while the orchestrator was away, run once at the latest.
 
-**Spawn — a follow-on node.** A node of the kind the `pipelineFollowOn` role binds stands for a pipeline
+**Spawn — a follow-on node.** A node of the kind the `PipelineFollowOn` role binds stands for a pipeline
 and starts a run of it on its own task, with what reached the node as the new run's parameters and the
 subject carried over; the run that started it carries on without waiting. The new run relates to the
-one that started it along the predicate the `startingRun` role binds (`startedBy` in the shipped
+one that started it along the predicate the `StartingRun` role binds (`startedBy` in the shipped
 template), and the node's output `startedRun` names the new run. A node standing for the pipeline it is
 in is refused before the run.
 
@@ -1494,7 +1508,7 @@ one whose start node stands for the most starts, whatever order the pipelines ar
 published pipelines whose start nodes stand for exactly the same Things refuse the start, naming both,
 and so do two that stand for as many different Things; the refusal is answered with `400`. A draft
 never counts. When nothing fits, the start falls back to the pipeline the target reaches along the
-predicate the `pipelineStart` role binds.
+predicate the `PipelineStart` role binds.
 
 ```mermaid
 sequenceDiagram
@@ -1514,10 +1528,10 @@ sequenceDiagram
   Phloem-->>Caller: {runId, success, nodes[...]}
 ```
 
-**What a run does:** (1) load the pipeline's structural closure in one read of `POST /api/snapshots`,
-which registers nothing; (2) build the graph (node→Connection subdomain, ports via the `is`-chain, wires
-by `PipelineWire`); (3) validate up front — an ordering of the nodes by dependency, which fails when the
-graph has a cycle (distinct from Hyphae's runtime oscillation), port-type compatibility, a list or
+**What a run does:** (1) load every Thing the pipeline's drawing is made of in one read of `POST /api/snapshots`,
+which registers nothing; (2) build the graph (each node's connection, its ports read along `is`, its
+wires from `PipelineWire`); (3) check the drawing before anything runs — an ordering of the nodes by
+what each depends on, which fails when the graph has a loop, a wire joining ports of different types, a list or
 item transform that does not compile, an item transform on a wire from a node that runs once (no items
 travel along it), a required input nothing fills (no wire, no choice, and no parameter binding
 whose parameter the run was given), a node with more than one collection input, a pipeline without
@@ -1528,20 +1542,21 @@ compile. Every problem is listed, each node's own among them, and a refused run 
 status `refused` and every reason in `error`, before any node is called; (4) **record the run**: the
 run with its `is` and `of`, and each node run with its `is` and `has`, are written as one fragment. A
 run the broker refuses to record does not start, and its result carries the broker's reason;
-(5) execute — each node starts as soon as every wire into it has a settled source; independent nodes
-run concurrently, bounded — calling each via endpoint-forward and routing each wire that carries to the
+(5) run — each node starts as soon as every node wired into it has finished; nodes that do not depend
+on each other run at the same time, up to a limit, each called through Mycelium's endpoint route, with each wire that carries to the
 input it feeds. A node every wire into which carried nothing is recorded `notTaken` and never called;
 (6) **keep the run current** — the node run is created with `startedUtc` and declares `outputs`,
-`finishedUtc` and `attempts`, and its terminal status writes `outputs` and `finishedUtc`, on **one
-`NodeRun` Thing per node** (deterministic id, so a page following the change stream sees a property
+`finishedUtc` and `attempts`, and its final status writes `outputs` and `finishedUtc`, on **one
+`NodeRun` Thing per node** (its identifier is worked out from the run and the node, so a page following the change stream sees a property
 change, not duplicate Things), each change of state written as one fragment; a Thing answered under an
-out port marked `produces` is related from the node run along the predicate the `producedThing` role
+out port marked `produces` is related from the node run along the predicate the `ProducedThing` role
 binds; the run itself keeps `parameters` as given and writes `finishedUtc` when it ends.
 
 **The broker retires finished runs.** The orchestrator reads no finished run and deletes none. The run
-kind's template declares, along the predicate the `retiringState` role binds, the state a run must be
+kind's template declares, along the predicate the `RetiringState` role binds, the state a run must be
 in and for how many seconds of model time; the shared site template retires a run 30 model days after
-it succeeded or was cancelled, and 90 after it failed or was refused. The broker then retracts the run
+it succeeded, was cancelled or was rehearsed, and 90 after it failed, was refused or could not be
+rehearsed. The broker then retracts the run
 with its node runs and their attempts, which it holds along `has`. A stop request the run's maker wrote
 goes with it too; one a person wrote stays, with its reason, and only the relationship to it goes. A
 run still queued, running, waiting or trying is in neither state and stays, and so does a run that a
@@ -1556,17 +1571,20 @@ The rule alone decides whether the run passes: true passes the run; false or not
 why. Without a rule, any fail wire carrying into the Output node fails the run. A run carries `requestId`, the broker's
 request-log entry that started it, read from the `Vos-Request-Id` header on `/handle`.
 
-**Stopping a run.** A run is stopped by a stop request — a Thing of the kind the `stopRequest` role
-binds, carrying `reason` — related to it along the predicate the `runStopping` role binds (`stops` in
+**Stopping a run.** A run is stopped by a stop request — a Thing of the kind the `StopRequest` role
+binds, carrying `reason` — related to it along the predicate the `RunStopping` role binds (`stops` in
 the shared template, which names the orchestrator's `stops connection` along `notifies`). Related to any other Thing, a stop request stops every run about that Thing
 still queued, running, waiting or trying. A queued run is recorded `cancelled` at once and never
 begins. A run under way stops at its next node, a pause between attempts
 ends at once, and a waiting node run's two relationships are retracted in the write that records it
 `cancelled`; each node not finished is recorded `cancelled` with
 the reason, and the run `cancelled` with the reason as its `error`, related to the request along
-`stoppedBy`.
+`stoppedBy`. Once a stop has ended every run it names, Phloem writes `answeredUtc` onto the stop's
+relationship; a delivery of a stop carrying it is answered `alreadyAnswered` and stops nothing, so a
+stop sent again never stops a run started after it. A stop that did not finish carries no mark and is
+carried out again on its next delivery.
 
-**A stop node.** A pipeline can stop runs itself. A node of the kind the `pipelineStop` role binds takes
+**A stop node.** A pipeline can stop runs itself. A node of the kind the `PipelineStop` role binds takes
 `things` (one Thing or a list) and `reason`, and writes one stop request per Thing carrying the reason,
 related along `requestedBy` to its own run and along the `runStopping` predicate to the Thing. It
 answers `requested`, the number written, or fails naming the Things it could not write a request for,
@@ -1576,12 +1594,16 @@ and carries on. The run a request is `requestedBy` is never stopped by it.
 `pauseGrowth`, `pauseSpread` and `tryingMinutes`) calls again while a call never reaches its service —
 a transport failure, a timeout, a server error from the broker — and when the service answers `fail`
 with `"retry": {}`, optionally `{ "afterSeconds": n }`; the wait asked for is taken in real time when
-it is longer than the policy's pause, and counts against the trying time. Any other answer from the
+it is longer than the policy's pause, and counts against the trying time. A wait, asked for or the
+policy's own, that would end past the trying time ends trying, and the node takes the service's answer. Any other answer from the
 service is final, a refusal among them. Each attempt is an `Attempt` Thing the node run holds, written with its
 relationship as one fragment, its count on the node run's `attempts`, and the node run stands at
-`trying` between them. The pause is in model minutes. A node that gives up fails like any other.
+`trying` between them. The pause is in model minutes. A node that gives up fails like any other. A
+written `attempts` that is not a whole number, or a written `pauseMinutes`, `pauseGrowth`,
+`pauseSpread` or `tryingMinutes` that is not a number, refuses the drawing, naming the box, the setting
+and the value; one left out or blank means no retries, or that setting's default.
 
-**After a restart.** The orchestrator holds each run along `has`, from the Thing the `orchestrator`
+**After a restart.** The orchestrator holds each run along `has`, from the Thing the `Orchestrator`
 role binds, from its first write until it finishes, so on start it reads the runs under way rather
 than every run ever recorded. It carries a trying node run on, and each item of a once-per-item node
 from its own record: an item that answered is not called again, a paused item's next attempt is
@@ -1596,7 +1618,7 @@ behind the runs carried on, and a queued run whose pipeline is deleted is record
 **Starting again, or carrying on, a run a restart stopped.** Two more `/handle` shapes answer a run
 the restart failed with a node `interrupted`. `{"startAgain": runId}` starts a fresh run of the same
 pipeline with that run's parameters and answers its run id once the fresh run is recorded; the fresh
-run relates to the run it repeats along the predicate the `repeatedRun` role binds (`repeats` in the
+run relates to the run it repeats along the predicate the `RepeatedRun` role binds (`repeats` in the
 shipped template). `{"carryOn": runId}` takes a person's word in place of `mayBeCalledAgain`: the
 interrupted node or item is called again and everything that answered is kept. Both come through
 `/api/endpoints/phloem`, which lets only a caller allowed to change data through. Both are refused for
@@ -1611,8 +1633,8 @@ related as its outputs; the run carries `rehearsal`.
 **A node may wait for a state.** A node that relates a range along `provenBy`, and the in port whose Thing
 must enter that range along `awaitsThrough`, waits for that Thing to enter the range. A service node is
 called and its answer recorded with status `waiting`, carrying its outputs before the wait. In the same
-write the node run relates to the Thing it waits for along the predicate the `awaitedThing` role binds
-and to the range along the one the `stateWatch` role binds. The platform answers the node run itself,
+write the node run relates to the Thing it waits for along the predicate the `AwaitedThing` role binds
+and to the range along the one the `StateWatch` role binds. The platform answers the node run itself,
 through the connection its archetype names along `notifies` (the template declares
 `NodeRun notifies resumesRun`); a call whose target is a node run resumes its run, and an answer that
 arrives while the placing sweep still holds the run resumes it once that sweep ends. Resuming is one
@@ -1633,16 +1655,16 @@ restarted orchestrator reads `waitsUntil` back.
 A node that waits runs once, so a collection port on it is refused, and so is a wait through a port
 nothing fills.
 
-**A wait node** — of the kind the `pipelineWait` role binds — calls no service. The run stands at
+**A wait node** — of the kind the `PipelineWait` role binds — calls no service. The run stands at
 `waiting` as soon as it reaches the box, with the Thing on the awaited port as its output, and resumes
 as a waiting service node does. A wait node may relate to a predicate along the predicate the
-`reachedAlong` role binds; when its wait ends it reads what the awaited Thing reaches along that
+`ReachedAlong` role binds; when its wait ends it reads what the awaited Thing reaches along that
 predicate and answers those Things, each with identifier and name, on its `reached` port, an empty list
 when it reaches none. A read that fails fails the node, which takes its fail wires or fails the run. A
 wait node naming no state, following two predicates, or with nothing wired into its port refuses the
 run before anything runs.
 
-**A relate node** — of the kind the `pipelineRelate` role binds — starts a service the way the model
+**A relate node** — of the kind the `PipelineRelate` role binds — starts a service the way the model
 does. It stands for a predicate along `standsFor`, reads the connection that predicate names along
 `notifies`, and from it the service it `has` and the state it relates along `provenBy`. It relates the
 Thing on its `thing` port along the predicate to that service, unless the relationship is there
@@ -1657,10 +1679,10 @@ and refuses relate boxes by the same rule as `PipelineDagBuilder.RelatingOf`, in
 (`PipelineModel.relatingOf` in `vos.Trellis/src/pipeline/model.ts`), so a change to either needs the
 same change to the other.
 
-**A tell node** — of the kind the `pipelineTell` role binds — stands for an external system and sends it
-what reached the node: it writes a Thing under the archetype the `sentMessage` role binds, holding that
+**A tell node** — of the kind the `PipelineTell` role binds — stands for an external system and sends it
+what reached the node: it writes a Thing under the archetype the `SentMessage` role binds, holding that
 value, held on the run along `has` and related to the system along the predicate the system is told
-through (reached along the predicate the `toldThrough` role binds), the message and its relationships as
+through (reached along the predicate the `ToldThrough` role binds), the message and its relationships as
 one fragment. The broker delivers it once to the connection that predicate names along `notifies`, as it
 does any relationship written along a predicate that names one. Only the told-through predicate's own
 `notifies` is read, not one on a kind it `is`, because the drawing's snapshot reaches the predicate's
@@ -1668,7 +1690,7 @@ own connection and not a kind's; `PipelineDagBuilder.RelatingOf` reads a relate 
 way. A system told through no predicate that names a connection refuses the run. The node answers success or fail, passes on what reached it, and
 carries on towards the Output node.
 
-*Internals:* `IMyceliumGateway` is the seam between orchestration and HTTP (so `PipelineExecutor` is
+*Internals:* `IMyceliumGateway` stands between the run logic and HTTP (so `PipelineExecutor` is
 unit-tested without a network); `PipelineGraph` + `PipelineDagBuilder` build the `PipelineDag`,
 `DagValidator` checks it, `MyceliumGateway` is the HTTP implementation. Which archetype plays which role
 is read from the role Thing that binds it (`PipelineRoles`), so Phloem takes no archetype name at launch
@@ -1680,17 +1702,18 @@ and a model may call its archetypes anything.
    (`node tools/seed-migrate/pipeline-enable.js <seed.json> --write`), then reload the
    broker (clear `vos-data`).
 2. **Author:** Trellis → **Pipelines** (the Field Guide, Part VI) — drag services from the palette, wire output→input
-   ports (type-checked), **Save**.
-3. **Run:** click **Run** — the editor uses the async spawn and **animates each node live from the change stream**
+   ports (the editor checks port types), **Save**.
+3. **Run:** click **Run** — the editor uses the spawn answered at once and **shows each node's status as it changes**
    (running → succeeded / failed / skipped / notTaken, and `waiting`, with a ring and colour of its own,
    while a node waits for a state; a node run may also stand at `trying` between attempts, or at
    `interrupted` when a restart caught it in the middle of a call); **Cancel**
    writes a stop request for the run, and is
    offered on a run that is queued, running, waiting or trying. Or create an `X runs Pipeline` relationship to
-   trigger it from the model (fire-and-forget).
+   start it from the model (answered at once).
 
-> **Scope.** Synchronous + async spawn with level-by-level concurrency, **live run animation + cancel**,
-> run-history replay, **run-level param routing**, and **fan-out over collections** (one collection input per
+> **Scope.** Spawns that wait and spawns answered at once, nodes that run at the same time once their
+> inputs are ready, **live run status and Cancel**, past runs shown again from the run history,
+> **run parameters filling inputs**, and **collection inputs** (one collection input per
 > node, several wires into it gathered as one list in wire order). Every run executes every node: nothing is cached between runs. A wire's two port types are checked
 > for equality, with an empty or `any` type matching everything; whether a list is wired into a collection
 > port is not checked before the run.
