@@ -254,7 +254,7 @@ function cardBindings(card: SectionCard | undefined): Binding[] {
     .flatMap(withNested);
 }
 
-function specificationBindings(specification: DashboardSpecification): Binding[] {
+export function specificationBindings(specification: DashboardSpecification): Binding[] {
   return specification.sections.flatMap((section) => [...section.widgets.flatMap(bindingsOf), ...cardBindings(section.card)]);
 }
 
