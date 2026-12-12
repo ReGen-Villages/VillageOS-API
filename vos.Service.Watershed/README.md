@@ -68,7 +68,9 @@ reaches its features along `has`.
 on bare ground, and the 1-in-100 year storm with every cell inside the border built over. The method is the rational
 method of the Dubai Municipality Stormwater Design Guidelines (version 02, July 2024, section 4.4).
 The runoff coefficients, the roughness of the ground, the shortest time of concentration, the
-length of sheet flow and the smallest slopes are the study's own correctable inputs. The rain comes from a table
+length of sheet flow and the smallest slopes are correctable inputs. Each is read from the study, else from the
+SiteStudy kind it is, so a submitted study takes the kind's until a planner corrects one on the study. When neither
+states one of them, no runoff grid is written. The rain comes from a table
 reached through the site's Places, nearest first: of the tables that apply in that Place, the one used east of the
 greatest longitude west of the site, else the one with no such longitude. Each RunoffClass holds the conditions a cell
 meets to take it, and a class that can be met more than one way has alternatives, each holding its own. A cell takes
