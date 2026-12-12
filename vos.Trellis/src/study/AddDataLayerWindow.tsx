@@ -7,10 +7,28 @@ import type { StudySession } from './SignIn';
 
 const LAYER_FILE_TYPES = '.kml,.kmz,.geojson,.json,.gpx';
 
+type Ticket = { current: string };
+
+async function shapeNamesRead(file: File, emailAddress: string, ticket: Ticket): Promise<(string | null)[]> {
+  const read = await intakeApi.readFile(file, emailAddress, ticket.current);
+  ticket.current = read.ticket;
+  return read.shapeNames;
+}
+
+async function layerSent(submissionId: string, layer: LayerFile, ticket: Ticket): Promise<string> {
+  const sent = await intakeApi.sendDocument(submissionId, layer.file, ticket.current, chosenKinds(layer));
+  ticket.current = sent.ticket;
+  return sent.documentId;
+}
+
+async function documentRemoved(submissionId: string, documentId: string, ticket: Ticket): Promise<void> {
+  ticket.current = await intakeApi.removeDocument(submissionId, documentId, ticket.current);
+}
+
 /** Kept mounted while closed, so the files read so far stay listed when the window is opened again. */
 export function AddDataLayerWindow({
   session,
-  ticketRef,
+  ticket,
   submissionId,
   layerKinds,
   wording,
@@ -18,7 +36,7 @@ export function AddDataLayerWindow({
   onClose,
 }: {
   session: StudySession;
-  ticketRef: { current: string };
+  ticket: Ticket;
   submissionId: string;
   layerKinds: FormOptions['layerKinds'];
   wording: TermWording;
@@ -35,8 +53,7 @@ export function AddDataLayerWindow({
   async function read(file: File) {
     setRefusal(null);
     try {
-      const { shapeNames, ticket: renewed } = await intakeApi.readFile(file, session.emailAddress, ticketRef.current);
-      ticketRef.current = renewed;
+      const shapeNames = await shapeNamesRead(file, session.emailAddress, ticket);
       setFiles((current) => [...current, layerFileRead(crypto.randomUUID(), file, shapeNames)]);
     } catch (error) {
       setRefusal(t('study.location.fileUnreadable', { reason: messageOf(error) }));
@@ -47,9 +64,8 @@ export function AddDataLayerWindow({
     setBusy(layer.key);
     setRefusal(null);
     try {
-      const sent = await intakeApi.sendDocument(submissionId, layer.file, ticketRef.current, chosenKinds(layer));
-      ticketRef.current = sent.ticket;
-      setFiles((current) => fileSent(current, layer.key, sent.documentId));
+      const documentId = await layerSent(submissionId, layer, ticket);
+      setFiles((current) => fileSent(current, layer.key, documentId));
     } catch (error) {
       setRefusal(messageOf(error));
     } finally {
@@ -61,7 +77,7 @@ export function AddDataLayerWindow({
     setBusy(layer.key);
     setRefusal(null);
     try {
-      if (layer.documentId !== null) ticketRef.current = await intakeApi.removeDocument(submissionId, layer.documentId, ticketRef.current);
+      if (layer.documentId !== null) await documentRemoved(submissionId, layer.documentId, ticket);
       setFiles((current) => fileRemoved(current, layer.key));
     } catch (error) {
       setRefusal(messageOf(error));

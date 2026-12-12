@@ -227,7 +227,7 @@ export const intakeApi = {
     return { documentId: answered.id, ticket: renewedTicket(response, ticket) };
   },
 
-  /** The service takes the layer features the file brought with it. */
+  /** Removing a document also removes the layer features it brought. */
   removeDocument: async (submissionId: string, documentId: string, ticket: string): Promise<string> => {
     const response = await intakeRequest(
       `/submissions/${encodeURIComponent(submissionId)}/documents/${encodeURIComponent(documentId)}`,
