@@ -20,6 +20,7 @@ public sealed class PageTools(ModelClients clients, PageReader reader)
         + "and the Things it compares, any of which read_page can be asked to read it for.")]
     [RequiresPolicy(MyceliumPolicy.ReadModel)]
     [ReachesRoute("GET /api/models")]
+    [ReachesRoute("GET /api/things")]
     [ReachesRoute("POST /api/snapshots")]
     [ReachesRoute(PageReadRoutes.ThingsInAStateRoute)]
     [ReachesRoute(PageReadRoutes.RangesOfAThingRoute)]
@@ -34,7 +35,7 @@ public sealed class PageTools(ModelClients clients, PageReader reader)
         CancellationToken cancellation = default) =>
         InWordsAsync(async () =>
         {
-            var reads = new MyceliumPageReads(await clients.ForAsync(model));
+            var reads = await MyceliumPageReads.WithholdingPersonalDetailsAsync(await clients.ForAsync(model));
             var asked = language ?? DefaultLanguage;
             var pages = new JsonArray();
             foreach (var page in await reader.ListPagesAsync(asked, reads, cancellation))
@@ -59,6 +60,7 @@ public sealed class PageTools(ModelClients clients, PageReader reader)
         + "The sentences are the model's own wording, which only a page holds.")]
     [RequiresPolicy(MyceliumPolicy.ReadModel)]
     [ReachesRoute("GET /api/models")]
+    [ReachesRoute("GET /api/things")]
     [ReachesRoute("POST /api/snapshots")]
     [ReachesRoute(PageReadRoutes.ThingsInAStateRoute)]
     [ReachesRoute(PageReadRoutes.RangesOfAThingRoute)]
@@ -79,7 +81,7 @@ public sealed class PageTools(ModelClients clients, PageReader reader)
         CancellationToken cancellation = default) =>
         InWordsAsync(async () =>
         {
-            var reads = new MyceliumPageReads(await clients.ForAsync(model));
+            var reads = await MyceliumPageReads.WithholdingPersonalDetailsAsync(await clients.ForAsync(model));
             var asked = language ?? DefaultLanguage;
             var (pageId, scopeIds) = await PageAndScopesAsync(reader, page, scopes ?? [], asked, reads, cancellation);
             var readings = await reader.ReadPageAsync(pageId, scopeIds, asked, reads, cancellation);
@@ -115,7 +117,7 @@ public sealed class PageTools(ModelClients clients, PageReader reader)
         {
             var mycelium = await clients.ForAsync(model);
             var thingId = await ThingAskedAsync(mycelium, thing);
-            var reads = new MyceliumPageReads(mycelium);
+            var reads = await MyceliumPageReads.WithholdingPersonalDetailsAsync(mycelium);
             var explained = await reader.ExplainAsync(thingId, figure, language ?? DefaultLanguage, reads, cancellation);
             return Answered(JsonNode.Parse(explained)!.AsObject(), reads);
         });

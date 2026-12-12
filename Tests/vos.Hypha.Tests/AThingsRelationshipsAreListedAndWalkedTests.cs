@@ -236,7 +236,8 @@ public class AThingsRelationshipsAreListedAndWalkedTests
         }.Select(id => id.ToString()));
         named["includeRelationships"]!.GetValue<bool>().Should().BeFalse();
         named["includeIsAncestors"]!.GetValue<bool>().Should().BeFalse();
-        server.Mycelium.Requests.Select(request => request.RequestUri!.AbsolutePath)
+        server.Mycelium.Requests.Where(request => !ServerUnderTest.AsksWhatTheModelMarksAsPersonal(request))
+            .Select(request => request.RequestUri!.AbsolutePath)
             .Should().NotContain(["/api/relationships", "/api/things"]);
     }
 
@@ -475,7 +476,8 @@ public class AThingsRelationshipsAreListedAndWalkedTests
             ["thing"] = hillside.Reservoir.ToString(), ["predicate"] = awkward,
         });
 
-        server.Mycelium.Requests.Where(request => request.RequestUri!.AbsolutePath == "/api/things")
+        server.Mycelium.Requests
+            .Where(request => request.RequestUri!.AbsolutePath == "/api/things" && !ServerUnderTest.AsksWhatTheModelMarksAsPersonal(request))
             .Select(request => request.RequestUri!.Query).Should().Equal("?name=..%2Fx%3Fall%3Dtrue");
         hillside.Model.Selectors.Should().ContainSingle()
             .Which["relationships"]!.AsArray().Single()!["predicate"]!.GetValue<string>().Should().Be(awkward);

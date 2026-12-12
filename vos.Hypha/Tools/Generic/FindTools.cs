@@ -25,6 +25,7 @@ public sealed class FindTools(ModelClients clients)
     [RequiresPolicy(MyceliumPolicy.ReadModel)]
     [ReachesRoute("GET /api/models")]
     [ReachesRoute("GET /api/things")]
+    [ReachesRoute("POST /api/snapshots")]
     public async Task<ThingsFound> FindThingsAsync(
         [Description("Text the name must contain, compared without regard to case.")] string? name_contains = null,
         [Description("The name of the kind the Things are.")] string? kind = null,
@@ -36,6 +37,8 @@ public sealed class FindTools(ModelClients clients)
         [Description(ModelClients.ParameterDescription)] string? model = null)
     {
         var mycelium = await clients.ForAsync(model);
+        var personal = await PersonalDetails.OfAsync(mycelium);
+        personal.RefuseIfTheKind(kind);
         var most = ListingLimits.For(limit);
         var narrowing = new ThingListNarrowing(
             Type: kind,
@@ -49,11 +52,15 @@ public sealed class FindTools(ModelClients clients)
             var found = await ThingSearch.ByPartOfANameAsync(mycelium, name_contains, narrowing, most)
                 ?? throw new McpException("The platform did not answer a list of Things narrowed by part of a name.");
             return Answer(
-                found.Things.Select(thing => new ThingFound(thing.Id, thing.Name, properties is not null ? thing.Properties : null)),
+                found.Things
+                    .Where(thing => !personal.Holds(thing.Id))
+                    .Select(thing => new ThingFound(thing.Id, thing.Name, properties is not null ? thing.Properties : null)),
                 found.MoreExist);
         }
 
-        var listed = (await mycelium.GetThingsAsync(narrowing with { Limit = most + 1 })).EnumerateArray().ToList();
+        var listed = (await mycelium.GetThingsAsync(narrowing with { Limit = most + 1 })).EnumerateArray()
+            .Where(thing => !personal.Holds(Text(thing, "Id")))
+            .ToList();
         return Answer(
             listed.Take(most).Select(thing => new ThingFound(
                 Text(thing, "Id"), Text(thing, "Name"),

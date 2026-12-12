@@ -35,6 +35,7 @@ public sealed class PressTools(ModelClients clients, PageReader reader, ILogger<
     [RequiresPolicy(MyceliumPolicy.ReadModel)]
     [RequiresBoundRole(PageRoles.Page)]
     [ReachesRoute("GET /api/models")]
+    [ReachesRoute("GET /api/things")]
     [ReachesRoute("POST /api/snapshots")]
     [ReachesRoute(PageReadRoutes.ThingsInAStateRoute)]
     [ReachesRoute(PageReadRoutes.RangesOfAThingRoute)]
@@ -53,7 +54,7 @@ public sealed class PressTools(ModelClients clients, PageReader reader, ILogger<
         PageTools.InWordsAsync(async () =>
         {
             if (limit is < 1 or > MostRowsListed) throw new McpException($"The limit is from 1 to {MostRowsListed} rows.");
-            var reads = new MyceliumPageReads(await clients.ForAsync(model));
+            var reads = await MyceliumPageReads.WithholdingPersonalDetailsAsync(await clients.ForAsync(model));
             var asked = language ?? DefaultLanguage;
             var (pageId, scopeId) = await PageOfTheModelAsync(page, scope, asked, reads, cancellation);
             var listed = await reader.ListActionsAsync(pageId, widget, scopeId, row, limit, asked, reads, cancellation);
@@ -103,7 +104,7 @@ public sealed class PressTools(ModelClients clients, PageReader reader, ILogger<
         {
             var because = ReasonGiven(reason, "A press");
             var mycelium = await clients.ForAsync(model);
-            var reads = new MyceliumPageReads(mycelium);
+            var reads = await MyceliumPageReads.WithholdingPersonalDetailsAsync(mycelium);
             var asked = language ?? DefaultLanguage;
             var (pageId, scopeId) = await PageOfTheModelAsync(page, scope, asked, reads, cancellation);
             var answersJson = JsonSerializer.Serialize(answers ?? []);

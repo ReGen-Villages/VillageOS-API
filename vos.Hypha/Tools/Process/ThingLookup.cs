@@ -7,6 +7,8 @@ namespace vos.Hypha.Tools.Process;
 
 public static class ThingLookup
 {
+    public static string NoThingNamed(string name) => $"No Thing is named '{name}'.";
+
     public static async Task<NamedThing> FindAsync(MyceliumClient mycelium, string nameOrIdentifier)
     {
         if (Guid.TryParse(nameOrIdentifier, out var identifier))
@@ -20,7 +22,7 @@ public static class ThingLookup
 
         var found = await mycelium.GetThingByNameAsync(nameOrIdentifier);
         if (found.Thing is { } only) return Named(only);
-        if (found.Matching.Count == 0) throw new McpException($"No Thing is named '{nameOrIdentifier}'.");
+        if (found.Matching.Count == 0) throw new McpException(NoThingNamed(nameOrIdentifier));
 
         throw new McpException(
             $"More than one Thing is named '{nameOrIdentifier}'. Give the identifier of the one meant:\n"

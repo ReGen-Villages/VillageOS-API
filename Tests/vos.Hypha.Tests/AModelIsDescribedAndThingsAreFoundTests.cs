@@ -64,7 +64,7 @@ public class AModelIsDescribedAndThingsAreFoundTests
 
     private static IEnumerable<string> QueriesFor(ServerUnderTest server, string path) =>
         server.Mycelium.Requests
-            .Where(request => request.RequestUri!.AbsolutePath == path)
+            .Where(request => request.RequestUri!.AbsolutePath == path && !ServerUnderTest.AsksWhatTheModelMarksAsPersonal(request))
             .Select(request => request.RequestUri!.Query);
 
     [Fact]
@@ -379,7 +379,8 @@ public class AModelIsDescribedAndThingsAreFoundTests
 
         Structured(answer).GetProperty("things").GetArrayLength().Should().Be(0);
         TextOf(answer).Should().NotContain("protected");
-        server.Mycelium.Requests.Count(request => request.RequestUri!.AbsolutePath.StartsWith("/api/things")).Should().Be(1);
+        server.Mycelium.Requests.Count(request => request.RequestUri!.AbsolutePath.StartsWith("/api/things")
+            && !ServerUnderTest.AsksWhatTheModelMarksAsPersonal(request)).Should().Be(1);
     }
 
     [Fact]

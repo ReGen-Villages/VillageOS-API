@@ -42,7 +42,7 @@ public sealed class InputTools(ModelClients clients, PageReader reader)
         {
             var mycelium = await clients.ForAsync(model);
             var thingId = await PageTools.ThingAskedAsync(mycelium, thing);
-            var reads = new MyceliumPageReads(mycelium);
+            var reads = await MyceliumPageReads.WithholdingPersonalDetailsAsync(mycelium);
             var listed = JsonNode.Parse(await reader.ListInputsAsync(thingId, figure, language ?? DefaultLanguage, reads, cancellation))!.AsObject();
             if (listed["derivedFigures"]!.AsArray().Count == 0)
                 listed["none"] = $"{listed["thing"]!["name"]} has no derived figure, so it has no inputs.";
@@ -76,7 +76,7 @@ public sealed class InputTools(ModelClients clients, PageReader reader)
                 throw new McpException($"compare takes two to ten Things, and {things.Length} were given.");
 
             var mycelium = await clients.ForAsync(model);
-            var reads = new MyceliumPageReads(mycelium);
+            var reads = await MyceliumPageReads.WithholdingPersonalDetailsAsync(mycelium);
             var asked = language ?? DefaultLanguage;
             if (page is not null)
             {
