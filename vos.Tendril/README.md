@@ -23,9 +23,13 @@ copy of its own.**
   line saying where a value came from, and what a figure was worked out from. The console's KPI
   card, verdict list and working list take their text from these, and `readWidget` reads a whole
   widget out for a program with no screen. It reads a profile line as its span, its lowest, highest
-  and difference, and those in words, from the same function the chart uses.
-- **Reads a grid**: `gridOf` reads a `vos.Grid` value, or nothing for a value that is not one, and
-  `cellsIn` counts its cells.
+  and difference, and those in words, from the same function the chart uses. It reads a grid map as
+  how many cells it holds, whether it is drawn and its legend's ends, and a raised surface as how
+  many cells it holds and its lowest and highest values, each in words, from the same functions the
+  console's two widgets draw them with.
+- **Reads a grid**: `gridOf` reads a `vos.Grid` value, or nothing for a value that is not one,
+  `cellsIn` counts its cells, `gridLegend` gives a grid map's legend ends (none for a map drawn in
+  classes) and `raisedSurfaceRange` a raised surface's lowest and highest known values.
 - **Says which Things a page needs**: `subscriptionForSpecification` turns a page description into
   the selector the platform reads.
 - **Names a figure's inputs**: `inputsOf` walks a Thing's derived figures to the inputs at the
