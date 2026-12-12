@@ -3010,11 +3010,11 @@ name. `$scope` means the Thing selected in the compare switcher, and inside a co
 row's own Thing; a binding naming nothing reads `$scope`. Under *All* nothing is selected: a
 `related`, `stateOf`, `verdict`, `origin`, `working` or `history` binding reading `$scope` has
 nothing to start from, and its widget says to choose one, while a `$scope` property averages across
-the compared Things instead. A reference matching neither resolves to nothing.
+the compared Things instead, leaving out any that holds text. A reference matching neither resolves to nothing.
 
 | Binding | Reads | Costs |
 | --- | --- | --- |
-| `property` | One property of one Thing | Nothing: the loaded model |
+| `property` | One property of one Thing: text as it is held, true and false as 1 and 0, and any other value as a number | Nothing: the loaded model |
 | `const` | A fixed value | Nothing |
 | `aggregate` | A function over a property across the members of an archetype, optionally narrowed by a scope and a comparison | Nothing: the loaded model |
 | `ratio` | Two bindings divided | Nothing |
