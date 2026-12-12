@@ -3,8 +3,11 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using FluentAssertions;
 using ModelContextProtocol.Protocol;
+using vos.Hypha.Registry;
 using vos.Hypha.Tests.Pages;
+using vos.Hypha.Tools.Pages;
 using vos.Hypha.Tools.Process;
+using vos.Tests.Shared;
 using Xunit;
 using static vos.Hypha.Tests.AThingsRelationshipsAreListedAndWalkedTests;
 
@@ -234,6 +237,159 @@ public class APersonalDetailIsWithheldTests
 
         answer.IsError.Should().NotBe(true, Whole(answer));
         Whole(answer).Should().Contain("Hill farm project").And.NotContain(Address).And.NotContain(Phone);
+    }
+
+    [Fact]
+    public async Task The_service_calls_on_a_project_name_a_contact_waiting_for_it_only_as_withheld()
+    {
+        const string Project = "00000000-0000-4000-8000-000000000301";
+        const string Contact = "00000000-0000-4000-8000-000000000302";
+        const string ContactKind = "00000000-0000-4000-8000-000000000311";
+        const string ConnectionKind = "00000000-0000-4000-8000-000000000312";
+        const string Awaits = "00000000-0000-4000-8000-000000000321";
+        var awaitedThing = ServiceCalls.AwaitedThingRole.ToString();
+        var selection = HandMadePages.SelectionWith(
+            [
+                HandMadePages.Thing(Project, "Hill farm project"), HandMadePages.Thing(Contact, Address),
+                HandMadePages.Thing(ContactKind, "Contact", isKind: true), HandMadePages.Thing(ConnectionKind, "Connection", isKind: true),
+                HandMadePages.Thing(Awaits, "awaits"), HandMadePages.Thing(PersonalDetailRole.ToString(), "personalDetail"),
+                HandMadePages.Thing(awaitedThing, "awaitedThing"),
+            ],
+            [
+                (Contact, HandMadePages.IsId, ContactKind), (Contact, Awaits, Project),
+                (PersonalDetailRole.ToString(), HandMadePages.BindsId, ContactKind), (awaitedThing, HandMadePages.BindsId, Awaits),
+            ]);
+        await using var server = await ServerUnderTest.StartAsync(ServerUnderTest.MyceliumFor(() => "viewer", request =>
+            request.RequestUri!.AbsolutePath == "/api/snapshots"
+                ? ServerUnderTest.Json($$"""{"watermark":1,"snapshot":{{selection}}}""")
+                : request.RequestUri.AbsolutePath == $"/api/things/{Project}"
+                    ? ServerUnderTest.Json($$"""{"Id":"{{Project}}","Name":"Hill farm project"}""")
+                    : request.RequestUri.Query == $"?boundBy={PersonalDetailRole}"
+                        ? ServerUnderTest.Json($$"""{"Id":"{{ContactKind}}","Name":"Contact"}""")
+                        : request.RequestUri.Query == $"?boundBy={ServiceCalls.ConnectionRole}"
+                            ? ServerUnderTest.Json($$"""{"Id":"{{ConnectionKind}}","Name":"Connection"}""")
+                            : new HttpResponseMessage(HttpStatusCode.NotFound)));
+
+        var answer = await server.Client.CallToolAsync("show_calls", new Dictionary<string, object?> { ["thing"] = Project });
+
+        answer.IsError.Should().NotBe(true, Whole(answer));
+        ShouldBeWithheld(answer);
+        Whole(answer).Should().Contain("Hill farm project");
+    }
+
+    private const string RelationshipToTheContact = "00000000-0000-4000-9000-000000000431";
+    private const string RelationshipToTheSite = "00000000-0000-4000-9000-000000000432";
+    private const string SiteHeldSince = "2019";
+
+    private static Task<ServerUnderTest> AProjectRelatedToItsSiteAndItsContact()
+    {
+        const string Project = "00000000-0000-4000-8000-000000000401";
+        const string Contact = "00000000-0000-4000-8000-000000000402";
+        const string Site = "00000000-0000-4000-8000-000000000403";
+        const string ContactKind = "00000000-0000-4000-8000-000000000411";
+        const string Has = "00000000-0000-4000-8000-000000000421";
+        var selection = HandMadePages.SelectionWith(
+            [HandMadePages.Thing(Contact, Address), HandMadePages.Thing(ContactKind, "Contact", isKind: true)],
+            [(Contact, HandMadePages.IsId, ContactKind)]);
+        HttpResponseMessage Relationship(string id, string target) => ServerUnderTest.Json(
+            $$"""{"Id":"{{id}}","SubjectId":"{{Project}}","PredicateId":"{{Has}}","TargetId":"{{target}}","Properties":{}}""");
+        HttpResponseMessage Held(string value) =>
+            ServerUnderTest.Json($$"""{"Path":"held","Value":"{{value}}","Type":"vos.String","IsInherited":false}""");
+
+        return ServerUnderTest.StartAsync(ServerUnderTest.MyceliumFor(() => "viewer", request =>
+            request.RequestUri!.AbsolutePath switch
+            {
+                "/api/snapshots" => ServerUnderTest.Json($$"""{"watermark":1,"snapshot":{{selection}}}"""),
+                "/api/things" when request.RequestUri.Query == $"?boundBy={PersonalDetailRole}" =>
+                    ServerUnderTest.Json($$"""{"Id":"{{ContactKind}}","Name":"Contact"}"""),
+                "/api/relationships/" + RelationshipToTheContact => Relationship(RelationshipToTheContact, Contact),
+                "/api/relationships/" + RelationshipToTheSite => Relationship(RelationshipToTheSite, Site),
+                "/api/relationships/" + RelationshipToTheContact + "/properties/by-path/held" => Held(Phone),
+                "/api/relationships/" + RelationshipToTheSite + "/properties/by-path/held" => Held(SiteHeldSince),
+                _ => new HttpResponseMessage(HttpStatusCode.NotFound),
+            }));
+    }
+
+    private static ValueTask<CallToolResult> ReadHeldOnAsync(ServerUnderTest server, string relationship) =>
+        server.Client.CallToolAsync("read_property", new Dictionary<string, object?> { ["relationship"] = relationship, ["path"] = "held" });
+
+    [Fact]
+    public async Task A_property_of_a_relationship_to_a_contact_is_refused_as_withheld()
+    {
+        await using var server = await AProjectRelatedToItsSiteAndItsContact();
+
+        var answer = await ReadHeldOnAsync(server, RelationshipToTheContact);
+
+        answer.IsError.Should().BeTrue(Whole(answer));
+        ShouldBeWithheld(answer);
+    }
+
+    [Fact]
+    public async Task A_property_of_a_relationship_touching_no_contact_is_read_in_a_model_that_marks_its_contacts()
+    {
+        await using var server = await AProjectRelatedToItsSiteAndItsContact();
+
+        var answer = await ReadHeldOnAsync(server, RelationshipToTheSite);
+
+        answer.IsError.Should().NotBe(true, Whole(answer));
+        Whole(answer).Should().Contain(SiteHeldSince);
+    }
+
+    private static readonly Guid ContactOnAPage = Guid.Parse("00000000-0000-4000-8000-000000000501");
+    private static readonly Guid ProjectOnAPage = Guid.Parse("00000000-0000-4000-8000-000000000502");
+
+    private static (MyceliumPageReads Reads, MockHttpMessageHandler Mycelium) PageReadsWithholdingTheContact(string answer)
+    {
+        var mycelium = new MockHttpMessageHandler(request => request.RequestUri!.AbsolutePath == TokenRoute.Path
+            ? TokenRoute.Granted(ServerUnderTest.TokenFor("viewer"))
+            : ServerUnderTest.Json(answer));
+        var personal = new PersonalDetails("Contact", new HashSet<Guid> { ContactOnAPage });
+        return (new MyceliumPageReads(ServerProgram.ClientFor(ServerUnderTest.MyceliumUrl, ServerUnderTest.ApiKey, mycelium), personal), mycelium);
+    }
+
+    public static TheoryData<string, string, string?> PageReadsNamingTheContact => new()
+    {
+        { "GET", $"/api/things/{ContactOnAPage}/ranges", null },
+        { "POST", "/api/temporal/reduce", $$"""{"thingId":"{{ContactOnAPage}}","property":"phone","windowSeconds":86400}""" },
+        { "POST", "/api/temporal/aggregate", """{"function":"Count","memberType":"Contact","timestampProperty":"receivedAt","windowSeconds":86400,"bucketSeconds":3600}""" },
+        { "POST", "/api/endpoints/replies", $$"""{"to":"{{ContactOnAPage}}"}""" },
+    };
+
+    [Theory]
+    [MemberData(nameof(PageReadsNamingTheContact))]
+    public async Task A_page_read_naming_a_contact_or_its_kind_is_refused_as_withheld_and_never_asked(string method, string path, string? body)
+    {
+        var (reads, mycelium) = PageReadsWithholdingTheContact($$"""{"Name":"{{Address}}","phone":"{{Phone}}"}""");
+
+        Func<Task<string>> reading = () =>
+            method == "GET" ? reads.GetAsync(path, CancellationToken.None) : reads.PostAsync(path, body!, CancellationToken.None);
+
+        await reading.Should().ThrowAsync<InvalidOperationException>().WithMessage("*withheld*");
+        reads.Refused.Should().ContainSingle().Which.Should().Contain("withheld");
+        mycelium.Requests.Should().NotContain(request => request.RequestUri!.AbsolutePath == path);
+    }
+
+    [Fact]
+    public async Task A_service_answer_leaves_out_every_entry_naming_a_contact()
+    {
+        var (reads, _) = PageReadsWithholdingTheContact(
+            $$"""{"rows":[{"id":"{{ContactOnAPage}}","name":"{{Address}}"},{"id":"{{ProjectOnAPage}}","name":"Hill farm project"}]}""");
+
+        var answer = await reads.PostAsync("/api/endpoints/replies", $$"""{"project":"{{ProjectOnAPage}}"}""", CancellationToken.None);
+
+        answer.Should().Contain("Hill farm project").And.NotContain(Address);
+    }
+
+    [Fact]
+    public async Task A_page_read_naming_no_contact_is_answered_as_the_platform_answered_it()
+    {
+        const string Answered = """{"Name":"Hill farm project","rainfall":412}""";
+        var (reads, _) = PageReadsWithholdingTheContact(Answered);
+
+        var answer = await reads.PostAsync(
+            "/api/temporal/reduce", $$"""{"thingId":"{{ProjectOnAPage}}","property":"rainfall","windowSeconds":86400}""", CancellationToken.None);
+
+        answer.Should().Be(Answered);
     }
 
     [Fact]
