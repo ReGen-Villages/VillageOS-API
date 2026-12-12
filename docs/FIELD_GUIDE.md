@@ -2718,7 +2718,8 @@ in the service's words in place of the page. While the findings say the site awa
 under the title says discovery is still running and the step reads the findings again every 15
 seconds, as the Land Intake guide describes.
 **Sources and credits**, a button on every study page, opens a dialog listing the sources whose
-properties the page's bindings read, each with the licence fields its `sources` part names
+properties the page's bindings read, each source once, however many of the site's Things it was called
+about, each with the licence fields its `sources` part names
 (`termsAddress`, `commercialUseAllowed`, `creditRequired`, each optional); each lookup the page called,
 once, with its credit and licences from `GET /submissions/form`; each basemap's attribution; and the
 libraries the console ships. The study page sets its own tab title, language, reading direction and
@@ -3326,14 +3327,19 @@ with any figure unanswered is left out whole, as a card's detail line is. An ope
 covers, in words. Pressing a tile opens the chart full width. A tile whose answers have not arrived
 says it is waiting; one whose question failed says so, and pressing it asks the chart's questions again
 instead of opening it. A widget that is not a chart is drawn in full with its own button to open it.
-A page may write a `sources` part. It names four steps by the identifiers of the roles that bind their
-predicates: `coverage`, from the page's subject inbound to each coverage of it; `source`, from a
-coverage to its source; `variable`, from a source to each variable it provides; and `licence`, from a
-source to its licence. It also names the property read at each stop: `resolvedAt` on a coverage,
-`name` on a source (the source's wording, translated), `propertyName` on a variable and `credit` on a
-licence. The console's page selector and the intake service's findings reading both follow the four
-steps, one step each, after the page's own walks. On such a page a waiting tile names each source that
-provides a property its chart asks the history of and whose coverage has not resolved, by its words in
+A page may write a `sources` part. It names its steps by the identifiers of the roles that bind their
+predicates: `held`, which may be left out, from the page's subject to each Thing it has, such as each
+hazard assessment and each soil horizon, because a source called once for each of those records its
+call on that Thing and not on the subject; `coverage`, from the page's subject and from each of those
+Things inbound to each coverage of it; `source`, from a coverage to its source; `variable`, from a
+source to each variable it provides; and `licence`, from a source to its licence. It also names the
+property read at each stop: `resolvedAt` on a coverage, `name` on a source (the source's wording,
+translated), `propertyName` on a variable and `credit` on a licence. The console's page selector and
+the intake service's findings reading both follow the coverage, source, variable and licence steps, one
+step each, after the page's own walks; a Thing the subject has is looked at only when the page's own
+walks reach it. On such a page a waiting tile names each source that provides a property its chart asks
+the history of and whose coverage has not resolved (a source called once for each Thing the subject has
+counts as resolved only when every one of its coverages has), by its words in
 the page language, or by its name where it has none; and an opened section draws one line under its
 widgets listing the credit line of the licence of each resolved source its charts read, each credit
 line once. A page without the part draws no such line, and its waiting tiles say only that they are waiting.
