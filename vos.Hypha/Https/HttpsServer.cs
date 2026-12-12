@@ -66,7 +66,7 @@ public static class HttpsServer
                 options.ResourceMetadata = new ProtectedResourceMetadata
                 {
                     Resource = hyphaUrl,
-                    AuthorizationServers = [myceliumUrl],
+                    AuthorizationServers = [settings.SignInServerUrl],
                     ScopesSupported = [Read, Write],
                 };
             });
