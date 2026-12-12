@@ -1741,6 +1741,7 @@ export const it: PartialResources = {
     documentNotShared: "Questo file non fa parte di questo invio.",
   },
   study: {
+    title: 'Studio del sito',
     signIn: {
       title: 'Accedi',
       emailAddress: 'Email',

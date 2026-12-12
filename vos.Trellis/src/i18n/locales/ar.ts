@@ -1855,6 +1855,7 @@ export const ar: WithArabicPluralForms<Resources> = {
     documentNotShared: "هذا الملف ليس من ملفات هذا الطلب.",
   },
   study: {
+    title: 'دراسة الموقع',
     signIn: {
       title: 'تسجيل الدخول',
       emailAddress: 'البريد الإلكتروني',

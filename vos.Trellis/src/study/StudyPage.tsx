@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useStandalonePageDocument } from '../hooks/useStandalonePageDocument';
 import { DataPage } from './DataPage';
 import { LocationPage } from './LocationPage';
 import type { LocationSite } from './locationSite';
@@ -7,6 +8,7 @@ import { SignIn, type StudySession } from './SignIn';
 import { canOpen, chooseEdition, EDITIONS, editionChosen, stepsFor, type Edition, type StudyStep } from './studySteps';
 
 export function StudyPage() {
+  useStandalonePageDocument('study.title');
   const [session, setSession] = useState<StudySession | null>(null);
   return session === null ? <SignIn onSignedIn={setSession} /> : <StudyFrame session={session} />;
 }

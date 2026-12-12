@@ -1741,6 +1741,7 @@ export const fr: PartialResources = {
     documentNotShared: "Ce fichier ne fait pas partie de cette soumission.",
   },
   study: {
+    title: 'Étude du site',
     signIn: {
       title: 'Se connecter',
       emailAddress: 'E-mail',

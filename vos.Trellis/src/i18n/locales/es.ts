@@ -1741,6 +1741,7 @@ export const es: PartialResources = {
     documentNotShared: "Este archivo no pertenece a esta solicitud.",
   },
   study: {
+    title: 'Estudio del sitio',
     signIn: {
       title: 'Iniciar sesión',
       emailAddress: 'Correo electrónico',

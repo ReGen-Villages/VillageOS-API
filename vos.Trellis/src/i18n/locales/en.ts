@@ -1740,6 +1740,7 @@ export const en = {
     documentNotShared: "This file is not one this submission shares.",
   },
   study: {
+    title: 'Site study',
     signIn: {
       title: 'Sign in',
       emailAddress: 'Email',

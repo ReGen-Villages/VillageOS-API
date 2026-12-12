@@ -1741,6 +1741,7 @@ export const de: PartialResources = {
     documentNotShared: "Diese Datei gehört nicht zu dieser Einreichung.",
   },
   study: {
+    title: 'Standortstudie',
     signIn: {
       title: 'Anmelden',
       emailAddress: 'E-Mail',

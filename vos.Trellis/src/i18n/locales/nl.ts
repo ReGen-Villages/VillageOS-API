@@ -1741,6 +1741,7 @@ export const nl: PartialResources = {
     documentNotShared: "Dit bestand hoort niet bij deze inzending.",
   },
   study: {
+    title: 'Locatiestudie',
     signIn: {
       title: 'Aanmelden',
       emailAddress: 'E-mail',
