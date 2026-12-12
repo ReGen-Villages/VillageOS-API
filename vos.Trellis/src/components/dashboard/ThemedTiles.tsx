@@ -286,11 +286,11 @@ function isNotAssessed(section: DashboardSection, figures: CardFigures): boolean
   return figures.reading === null && (section.card?.reading !== undefined || section.widgets.length === 0);
 }
 
-type AbsentReading = 'tiles.waiting' | 'tiles.notAssessed';
+type AbsentReading = 'tiles.waitingForItsReading' | 'tiles.notAssessed';
 
 function absentReading(section: DashboardSection, figures: CardFigures): AbsentReading | null {
   if (!isNotAssessed(section, figures)) return null;
-  return figures.waiting ? 'tiles.waiting' : 'tiles.notAssessed';
+  return figures.waiting ? 'tiles.waitingForItsReading' : 'tiles.notAssessed';
 }
 
 function ThemeCard({

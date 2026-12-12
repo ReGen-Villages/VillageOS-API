@@ -503,7 +503,7 @@ export const en = {
   },
   tiles: {
     notAssessed: 'Not assessed',
-    waiting: 'Waiting for its reading',
+    waitingForItsReading: 'Waiting for its reading',
     open: 'Open {{title}}',
     allCharts: 'All {{topic}} charts',
     backToTopics: 'Back to the topics',
