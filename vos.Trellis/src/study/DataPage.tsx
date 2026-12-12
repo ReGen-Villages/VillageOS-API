@@ -1,33 +1,29 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { asNumber, useBindings } from '@tendril-ui/tendril';
-import type { DashboardSection, KpiWidget, ResolveContext, TemporalReduceQuery } from '@tendril-ui/tendril';
+import { asNumber, pageSourcesOf, useBindings } from '@tendril-ui/tendril';
+import type { DashboardSection, KpiWidget, ResolveContext } from '@tendril-ui/tendril';
 import { localizeSpecification, makeSpecificationTranslator } from '../api/dashboardLocalization';
-import { findingsApi } from '../api/findingsApi';
 import { intakeApi, type FormOptions } from '../api/intakeApi';
 import { LAND_INTAKE_ROLE } from '../api/landIntakeRoles';
-import { reduceUnderTicket } from '../api/reduceUnderTicket';
 import { ThemedTiles, type FactsLayout } from '../components/dashboard/ThemedTiles';
 import { formatNumber } from '../components/dashboard/widgets/format';
 import { useResolveContext } from '../hooks/useDashboard';
 import type { Findings } from '../publicPages/answeredFindings';
-import { afterReadingAgain, drawnFrom, type DrawnFindings } from './drawnFindings';
+import { SourcesButton } from './BottomSheet';
+import { afterReadingAgain, type DrawnFindings } from './drawnFindings';
+import { readPageFindings } from './pageFindings';
 import type { StudySession } from './SignIn';
-
-const READ_AGAIN_MILLISECONDS = 15_000;
+import { SourcesDialog } from './SourcesDialog';
+import { propertiesReadBy, sourcesTheBindingsRead } from './sourcesAndCredits';
+import { useReadAgain } from './useReadAgain';
 
 interface Loaded {
   drawn: DrawnFindings;
   form: FormOptions;
 }
 
-async function readFindings(session: StudySession, submissionId: string, ticket: { current: string }): Promise<DrawnFindings> {
-  const read = await findingsApi.readWithTicket(
-    submissionId, session.emailAddress, LAND_INTAKE_ROLE.SubmitterProDataPage, ticket.current,
-  );
-  ticket.current = read.ticket;
-  const reduce = (query: TemporalReduceQuery) => reduceUnderTicket(query, submissionId, ticket);
-  return drawnFrom(read.findings, reduce);
+function readFindings(session: StudySession, submissionId: string, ticket: { current: string }): Promise<DrawnFindings> {
+  return readPageFindings(LAND_INTAKE_ROLE.SubmitterProDataPage, session, submissionId, ticket);
 }
 
 async function load(session: StudySession, submissionId: string, ticket: { current: string }): Promise<Loaded> {
@@ -65,36 +61,12 @@ export function DataPage({
 
   const [readingAgainRefused, setReadingAgainRefused] = useState(false);
   const awaitsDiscovery = loaded?.drawn.awaitsDiscovery === true && !readingAgainRefused;
-
-  useEffect(() => {
-    if (!awaitsDiscovery) return;
-    let live = true;
-    let asking = false;
-    const readAgain = () => {
-      if (document.hidden || asking) return;
-      asking = true;
-      readFindings(session, submissionId, ticket).then(
-        (read) => {
-          asking = false;
-          if (live) setLoaded((current) => keepingWhatIsDrawn(current, read));
-        },
-        () => live && setReadingAgainRefused(true),
-      );
-    };
-    let timer = setInterval(readAgain, READ_AGAIN_MILLISECONDS);
-    const readWhenShown = () => {
-      if (document.hidden) return;
-      clearInterval(timer);
-      readAgain();
-      timer = setInterval(readAgain, READ_AGAIN_MILLISECONDS);
-    };
-    document.addEventListener('visibilitychange', readWhenShown);
-    return () => {
-      live = false;
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', readWhenShown);
-    };
-  }, [awaitsDiscovery, session, submissionId, ticket]);
+  useReadAgain(
+    awaitsDiscovery,
+    () => readFindings(session, submissionId, ticket),
+    (read) => setLoaded((current) => keepingWhatIsDrawn(current, read)),
+    () => setReadingAgainRefused(true),
+  );
 
   if (refusal !== null) {
     return (
@@ -126,9 +98,21 @@ function Drawn({ findings, form, awaitsDiscovery }: { findings: Findings; form: 
   );
   const context = useResolveContext(findings.index, findings.scopeId, specification.compare?.archetype, () => findings.reads);
   const facts = specification.sections.find((section) => section.facts === true);
+  const [sourcesOpen, setSourcesOpen] = useState(false);
+  const listedSources = useMemo(
+    () =>
+      sourcesTheBindingsRead(
+        pageSourcesOf(specification.sources, context.scopeId, context.index, i18n.language),
+        propertiesReadBy(specification),
+      ),
+    [specification, context.scopeId, context.index, i18n.language],
+  );
 
   return (
     <div className="px-6 py-4">
+      {sourcesOpen && (
+        <SourcesDialog sources={listedSources} lookups={[]} basemaps={[]} onClose={() => setSourcesOpen(false)} />
+      )}
       <h2 className="text-lg font-bold">{specification.title}</h2>
       {awaitsDiscovery && (
         <p role="status" className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
@@ -144,6 +128,9 @@ function Drawn({ findings, form, awaitsDiscovery }: { findings: Findings; form: 
         sources={specification.sources}
         facts={facts === undefined ? undefined : (layout) => <Facts section={facts} context={context} layout={layout} />}
       />
+      <div className="mt-4 flex justify-end">
+        <SourcesButton onOpen={() => setSourcesOpen(true)} />
+      </div>
     </div>
   );
 }

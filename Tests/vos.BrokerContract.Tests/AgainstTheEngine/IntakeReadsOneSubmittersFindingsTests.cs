@@ -76,6 +76,37 @@ public class IntakeReadsOneSubmittersFindingsTests : IClassFixture<TheEngine>
             || edge.Target == alderRise.Study || edge.Target == alderRise.Site || edge.Target == alderRise.Parcel);
     }
 
+    [FactAgainstTheEngine]
+    public async Task A_thing_a_binding_names_arrives_and_a_personal_one_is_withheld()
+    {
+        var isPredicate = await _engine.DeclareOnceAsync("is");
+        var contactArchetype = await _engine.DeclareAsync($"Contact {Guid.NewGuid():N}", isArchetype: true);
+        var site = await _engine.DeclareAsync($"Willow Bend {Guid.NewGuid():N}");
+        var className = $"Under10DegreesCelsius{Guid.NewGuid():N}";
+        var temperatureClass = await _engine.DeclareAsync(className,
+            properties: new Dictionary<string, object?> { ["belowCelsius"] = 10.0 });
+        var contactName = $"Willow Bend Contact {Guid.NewGuid():N}";
+        var contact = await _engine.DeclareAsync(contactName);
+        await _engine.RelateAsync(contact, isPredicate, contactArchetype);
+
+        var page = $$"""
+            {"title": "Site submission",
+             "sections": [{"title": "Climate", "widgets": [
+               {"type": "kpi", "title": "Coldest class", "value": {"kind": "property", "thing": "{{className}}", "property": "belowCelsius"} },
+               {"type": "kpi", "title": "Contact", "value": {"kind": "property", "thing": "{{contactName}}", "property": "emailAddress"} }]}]}
+            """;
+        var mycelium = new IntakeMyceliumClient(
+            _engine.ClientFactory, NullLogger<IntakeMyceliumClient>.Instance, TheEngine.Url, new LaunchToken(_engine.AdminToken),
+            TimeSpan.FromSeconds(35));
+        using var reading = await mycelium.ReadAsync(FindingsReader.FindingsSelector(site, page), CancellationToken.None);
+
+        var answered = FindingsReader.ThingsToAnswerWith(reading.RootElement, contactArchetype)
+            .Select(thing => thing.GetProperty("Id").GetGuid()).ToList();
+
+        answered.Should().Contain([site, temperatureClass]);
+        answered.Should().NotContain(contact);
+    }
+
     // The address read names one identifier and walks nothing, so only the engine can say it is answered with that
     // Thing and its properties alone.
     [FactAgainstTheEngine]

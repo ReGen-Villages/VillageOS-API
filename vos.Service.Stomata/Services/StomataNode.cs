@@ -304,7 +304,7 @@ public sealed class StomataNode : DagNodeService
     public static SubscriptionSelector Selector(Guid studyId) => new()
     {
         Ids = [studyId, LandIntakeRoles.StudiedSite.Id, .. RoleBindings.Identifiers(RolesRead)],
-        Names = [RoleBindings.BindsPredicateName, RoleMembers.IsPredicateName],
+        Names = [RoleBindings.BindsPredicateName, PlatformPredicates.Is],
         BoundTypes = RoleBindings.Identifiers(RolesRead),
         Traverse = [RoleBindings.FollowBindings, new TraverseRule { PredicateRole = PlatformRoles.Holding.Id }],
         IncludeRelationships = true,

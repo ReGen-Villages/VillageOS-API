@@ -2,9 +2,9 @@
 
 ## Overview
 
-A predicate can name a connection, and a connection is bound to a service. When a relationship is created through a predicate that names one, Mycelium launches (or contacts) a persistent daemon process that performs the predicate's behavior. A predicate that names a connection is a **handled predicate**, and the connection's service is its **handler**.
+A predicate can name a connection, and a connection is bound to a service. When a relationship is created through a predicate that names one, Mycelium launches (or contacts) a long-running service process that performs the predicate's behavior. A predicate that names a connection is a **handled predicate**, and the connection's service is its **handler**.
 
-All handlers run as **daemon-mode** microservices -- persistent processes that stay alive across multiple relationship invocations. This avoids per-request startup overhead and enables continuous operations like resource simulation. Mycelium manages the full daemon lifecycle: lazy startup on first use, health monitoring, and graceful shutdown.
+All handlers run in the **`daemon`** run mode: a process that stays running between relationships, rather than one started for each. That saves the start-up time on every call and lets a service keep working between calls, as resource simulation does. Mycelium starts a handler the first time it is needed, checks its health, and asks it to stop at shutdown.
 
 The relationship services the shipped village seed declares are:
 
@@ -13,9 +13,9 @@ The relationship services the shipped village seed declares are:
 | `consumes` | `vos.Service.Metabolism --mode=consumes` | Continuous resource decrement simulation |
 | `produces` | `vos.Service.Metabolism --mode=produces` | Continuous resource increment simulation |
 
-> **Built-in: `is`.** Type inheritance (property + range **resolution**) is handled in-process by Mycelium, not by a microservice: it is an in-memory graph operation, and a round-trip to a service would add latency for nothing. See [Built-in `is` inheritance](#built-in-is-inheritance) below.
+> **Built-in: `is`.** Type inheritance (property + range **resolution**) is handled by Mycelium itself, not by a microservice: it is a walk over the graph Mycelium holds in memory, and a call to a service would only add time. See [Built-in `is` inheritance](#built-in-is-inheritance) below.
 
-Additionally, VillageOS has **passive (structural) predicates** that have no handler daemon:
+Additionally, VillageOS has **passive (structural) predicates** that have no handler:
 
 | Predicate | Behavior |
 |-----------|----------|
@@ -26,7 +26,7 @@ Passive predicates are created as regular predicate things without `ExecutablePa
 
 ### PlatformServiceConnection / Service model
 
-A predicate that calls a service names a **connection** along the predicate the `notifiedConnection` role binds (`notifies` in the shared site template). The connection is a **PlatformServiceConnection** that **has** a **Service**; the Service carries the launch settings. All three are ordinary model Things related by the generic `is`/`has` predicates — Mycelium resolves them by walking the `is`-chain and never hardcodes type names: the connection archetype is the Thing the `connection` role binds, the service archetype the Thing the `service` role binds, so a model may call them what it likes. A predicate that names no connection calls nothing, even when it is a connection itself.
+A predicate that calls a service names a **connection** along the predicate the `NotifiedConnection` role binds (`notifies` in the shared site template). The connection is a **PlatformServiceConnection** that **has** a **Service**; the Service carries the launch settings. All three are ordinary model Things related by the generic `is`/`has` predicates — Mycelium resolves them by walking the `is`-chain and never hardcodes type names: the connection archetype is the Thing the `Connection` role binds, the service archetype the Thing the `Service` role binds, so a model may call them what it likes. A predicate that names no connection calls nothing, even when it is a connection itself.
 
 ```text
 notifiedConnection role ─binds→ notifies
@@ -49,14 +49,14 @@ is, binds                                   ← built in; in-process, name no co
 has, feeds, powers, ...                     ← passive predicates (name no connection)
 ```
 
-- **PlatformServiceConnection** (archetype): a Thing that routes to a service. Its **trigger** is a Thing it relates to along the predicate the `trigger` role binds (`triggeredBy` above), never a word on the connection — a seed that declares the `trigger` role and still carries a `trigger` property is refused. The trigger is the Thing one of three roles binds, whatever it is named: `graphTrigger` (`graph` above: fired when a relationship is created through a predicate that names the connection), `httpTrigger` (`http`: a subdomain, reached via `POST /api/endpoints/{subdomain}`), or `stateTrigger` (`state`: fired when a Thing enters a state — the connection relates to the range Thing it watches along the predicate the `stateWatch` role binds, the range relates to the archetype it judges, and every Thing that `is` that archetype fires it). A connection with no trigger of its own takes the nearest one up its `is` chain. A predicate that calls a service, like `consumes`, names its connection along `notifies`. A service that needs to be told once about one Thing entering one state, rather than about every Thing of an archetype, writes a **watching Thing** instead — see [Being told once: a watching Thing](SERVICE_CONTRACT.md#being-told-once-a-watching-thing).
-- **Service** (archetype): the microservice process. Carries `ExecutablePathTemplate` (or a stated `ExecutablePath`), `ServicePort`, `ServiceArgs` and `AutoStart`, and reaches its **run mode** along the predicate the `runMode` role binds (`runsAs` above) — a Thing, not a word, and the one the platform implements is the Thing the `daemonRunMode` role binds (`daemon` above).
+- **PlatformServiceConnection** (archetype): a Thing that routes to a service. Its **trigger** is a Thing it relates to along the predicate the `Trigger` role binds (`triggeredBy` above), never a word on the connection — a seed that declares the `Trigger` role and still carries a `trigger` property is refused. The trigger is the Thing one of these roles binds, whatever it is named: `GraphTrigger` (`graph` above: fired when a relationship is created through a predicate that names the connection), `HttpTrigger` (`http`: a subdomain, reached via `POST /api/endpoints/{subdomain}`), or `StateTrigger` (`state`: fired when a Thing enters a state — the connection relates to the range Thing it watches along the predicate the `StateWatch` role binds, the range relates to the archetype it judges, and every Thing that `is` that archetype fires it). A connection with no trigger of its own takes the nearest one up its `is` chain. A predicate that calls a service, like `consumes`, names its connection along `notifies`. A service that needs to be told once about one Thing entering one state, rather than about every Thing of an archetype, writes a **watching Thing** instead — see [Being told once: a watching Thing](SERVICE_CONTRACT.md#being-told-once-a-watching-thing).
+- **Service** (archetype): the microservice process. Carries `ExecutablePathTemplate` (or a stated `ExecutablePath`), `ServicePort`, `ServiceArgs` and `AutoStart`, and reaches its **run mode** along the predicate the `RunMode` role binds (`runsAs` above) — a Thing, not a word, and the one the platform implements is the Thing the `DaemonRunMode` role binds (`daemon` above).
 - **Shared prototype** (such as `Metabolism prototype`): a Service holding one program's shared values — its `ServiceAssembly`, which the archetype's `ExecutablePathTemplate` composes into a path by replacing `{service}`, and its `TokenScope`; concrete services `is` it and override only per-instance values (`ServicePort`, `ServiceArgs`, `AutoStart`). So `consumes connection` and `produces connection` share one program definition but bind two distinct services.
 - **PlatformServiceConnection `has` Service**: the generic `has` relation; the service is identified as the related Thing that is (transitively) a `Service`, never by predicate name.
 - **Built-in `is` and `binds`**: in-process (Mycelium's `is`-inheritance and the range engine; a role Thing reaching the one Thing playing it along `binds`); neither names a connection.
 - **Passive predicates** (`contains`, `aggregates`, `has`, …): name no connection; no service.
 
-At seed load, Mycelium discovers connections by transitive `is`-membership of the archetype the `connection` role binds, and sends each relationship already in the model through a predicate naming a graph connection whose bound Service has `AutoStart: true`. At runtime, the service broker resolves the bound Service to build the daemon's settings (including `TokenScope`).
+At seed load, Mycelium discovers connections by transitive `is`-membership of the archetype the `Connection` role binds, and sends each relationship already in the model through a predicate naming a graph connection whose bound Service has `AutoStart: true`. At runtime, the service broker resolves the bound Service to build the daemon's settings (including `TokenScope`).
 
 ---
 
@@ -147,7 +147,7 @@ it at launch.
 
 ## Built-in `is` inheritance
 
-The `is` predicate is VillageOS's type system. Linking a thing to a type with an `is` relationship copies **nothing**: inheritance is **resolved on read** by walking the `is` chain in-process. No daemon, no HTTP round-trip, and nothing duplicated in memory or on disk.
+The `is` predicate is VillageOS's type system. Linking a thing to a type with an `is` relationship copies **nothing**: inheritance is **resolved on read** by walking the `is` chain inside Mycelium. No service, no HTTP call, and nothing duplicated in memory or on disk.
 
 ### How it resolves
 
@@ -256,7 +256,7 @@ the program. The predicates and the connections hold nothing of their own:
 ```
 
 with `graph is ConnectionTrigger`, `"consumes connection" triggeredBy graph` and
-`"produces connection" triggeredBy graph`, the `graphTrigger` role binding `graph` and the `trigger`
+`"produces connection" triggeredBy graph`, the `GraphTrigger` role binding `graph` and the `Trigger`
 role binding `triggeredBy`. One shared prototype names the program and the
 token scope, which describes what this handler is for and does not restrict it (both services `is` it):
 
@@ -372,7 +372,7 @@ POST https://localhost:7243/api/things
 }
 ```
 
-1. **Create a generator**:
+1. **Create a solar array**:
 
 ```json
 POST https://localhost:7243/api/things
@@ -485,7 +485,7 @@ Relationship behaviors are a **platform extension point**, not a fixed set. This
 
 The platform side of adding a relationship service is purely declarative — you register the behavior with the graph, and Mycelium does the rest:
 
-1. **Declare the connection + service, and name the connection.** Create a connection that `is PlatformServiceConnection`, relate it to the `graph` trigger along the predicate the `trigger` role binds, and give it a Service Thing through `has` carrying the handler configuration (`ServicePort`, optional `ServiceArgs`, `AutoStart`, and through its prototype the `ServiceAssembly` and `TokenScope`) — typically inherited from a shared prototype. Then relate the predicate to the connection along `notifies`. See [How Relationship Services Work](#how-relationship-services-work) for each property's meaning. This is the entire contract the platform needs in order to find and launch the handler.
+1. **Declare the connection + service, and name the connection.** Create a connection that `is PlatformServiceConnection`, relate it to the `graph` trigger along the predicate the `Trigger` role binds, and give it a Service Thing through `has` carrying the handler configuration (`ServicePort`, optional `ServiceArgs`, `AutoStart`, and through its prototype the `ServiceAssembly` and `TokenScope`) — typically inherited from a shared prototype. Then relate the predicate to the connection along `notifies`. See [How Relationship Services Work](#how-relationship-services-work) for each property's meaning. This is the entire contract the platform needs in order to find and launch the handler.
 2. **Discovery.** At seed load, Mycelium discovers connections by walking the `is`-chain and registers them with the service broker; those whose Service has `AutoStart: true` are invoked for existing relationships immediately.
 3. **The call.** When a relationship through the predicate is created, the service broker delegates to the shared daemon lifecycle manager, which lazily launches the daemon (if needed), waits for health, and POSTs the relationship to the handler's `/handle` endpoint.
 
@@ -500,18 +500,18 @@ The handler's own obligations — implementing `/handle`, `/health` and `/shutdo
 Every call a handler makes to Mycelium carries a JWT as a bearer. Which one it presents is decided in this order:
 
 1. **The bearer of the request in hand.** Mycelium signs each `/handle` call with a JWT that lasts five minutes and names the request's model. A handler calling back during that request presents the same token, so a daemon shared by several models writes to the model the request was about.
-2. **The token exchanged for the service's API key**, where it holds one in the `ApiKey` setting. The key is exchanged at `POST /api/auth/token` in the `X-API-Key` header for a JWT that lasts five minutes, and exchanged again shortly before that expires.
+2. **The token exchanged for the service's API key**, where it holds one in the `ApiKey` setting. The key is exchanged at `POST /oauth/token` with `grant_type=client_credentials`, the key in the `Authorization: Basic` header (its first 17 characters as the client identifier, the whole key as the secret), for a JWT that lasts the answer's `expires_in`, five minutes, and exchanged again shortly before that expires.
 3. **The `Token` setting.** Mycelium mints a service JWT that lasts a day and sets it on the environment of every daemon it launches, so a launched daemon can authenticate at once. A `Token` that is a service token is swapped two hours before it runs out; one that is not, such as a token minted for a key, is not renewed, and the service logs one information line saying so.
 
 A service holds an `ApiKey` or a `Token`, not both: one given the two refuses to start.
 
-A service started by hand with neither an `ApiKey` nor a `Token` has nothing to present, since `POST /api/auth/token` answers `401` to a call that carries no key. It therefore makes no call for a token: its registration logs that neither setting is set, and a call that needs a token fails with that reason.
+A service started by hand with neither an `ApiKey` nor a `Token` has nothing to present, since `POST /oauth/token` answers `401` to a call that carries no key. It therefore makes no call for a token: its registration logs that neither setting is set, and a call that needs a token fails with that reason.
 
 ### Available Endpoints
 
 | Endpoint | Method | Purpose |
 |----------|--------|---------|
-| `https://localhost:7243/api/auth/token` | POST | Exchange an API key (`X-API-Key` header) for a short-lived JWT |
+| `https://localhost:7243/oauth/token` | POST | Exchange an API key (`Authorization: Basic` header, `grant_type=client_credentials`) for a short-lived JWT |
 | `https://localhost:7243/api/things/{id}` | GET | Get thing with all properties |
 | `https://localhost:7243/api/things/{id}/properties/{propertyName}/increments` | POST | Increment numeric property (used by `produces`) |
 | `https://localhost:7243/api/things/{id}/properties/{propertyName}/decrements` | POST | Decrement numeric property (used by `consumes`) |
@@ -615,13 +615,13 @@ export VerificationKey=$(openssl pkey -inform DER -in /tmp/vos-signing-key.der \
 rm /tmp/vos-signing-key.der
 ```
 
-With `VOS_MASTER_KEY` set, the key file is encrypted at rest and the first step will not read it —
+With a master key set (`VOS_MASTER_KEY_FILE` names the file holding it), the key file is encrypted on disk and the first step will not read it —
 take the value from a Mycelium started without a master key, or from the deployment's own key
 material. If Mycelium was given its key through `Jwt__PrivateKey` or `Jwt:PrivateKey`, derive the
 public half from that value instead.
 
 You also need `--audience` set to this service's own recipient name, and `--issuer` set to what
-Mycelium signs with. Mycelium passes both when it launches a daemon; starting one by hand means
+Mycelium signs with. Mycelium passes both when it launches a service; starting one by hand means
 supplying them, and a service given a verification key without them refuses to start.
 
 #### Obtaining a credential
@@ -636,8 +636,8 @@ To hand over a `Token` instead, exchange the key yourself. The token lasts five 
 service does not renew it, because it is not a service token:
 
 ```bash
-export Token=$(curl -s -X POST "https://localhost:7243/api/auth/token" -H "X-API-Key: vos_sk_..." \
-  | python3 -c "import sys,json; print(json.load(sys.stdin)['token'])")
+export Token=$(curl -s -X POST "https://localhost:7243/oauth/token" -u "<first 17 characters of the key>:vos_sk_..." \
+  -d grant_type=client_credentials | python3 -c "import sys,json; print(json.load(sys.stdin)['access_token'])")
 ```
 
 #### Example: Start Metabolism (consumes)
@@ -695,7 +695,7 @@ Each example reads the `ApiKey` or `Token` exported above. Without a `Verificati
 |---------|-------|-----|
 | Handler not starting | No `ServiceAssembly` on the prototype (or `ExecutablePath` on the Service) or no `ServicePort` on the Service the connection `has` | Add the missing property; a composed path naming no file refuses the seed at load, naming the service |
 | "Connection refused" in Mycelium logs | Daemon not running and auto-start failed | Check `ExecutablePath` is correct; check `logs/` for startup errors |
-| Daemon enters cooldown | 3+ consecutive startup failures | Wait 5 minutes or restart Mycelium; check handler logs |
+| Mycelium stops trying to start a handler | It failed to start several times in a row (`DaemonLauncher:MaxStartupFailures`, three by default) | Wait out `DaemonLauncher:FailureCooldownMinutes` (five by default) or restart Mycelium; check handler logs |
 | Simulations not ticking | `startUtc` is in the future | Check the relationship's `startUtc` property |
 | Simulation stuck in "delayed" | `startDelaySeconds` is set | Wait for the delay to elapse, or set `startDelaySeconds` to 0 |
 | Inherited property not resolving | The `is` relationship isn't wired | Check both subject and target things exist and the `is` relationship was created; check the Mycelium log for range-evaluation errors |
@@ -716,12 +716,11 @@ Mycelium tracks daemon state internally via its daemon state tracking. Key field
 
 ## Performance Considerations
 
-1. **Daemon Mode**: All handlers run as persistent daemons -- no per-request process startup overhead
+1. **Long-running handlers**: every handler stays running between calls, so no call waits for a process to start
 2. **A service call is waited for**: Creating a relationship through a handled predicate waits for the handler's answer, for up to fifteen seconds. A handler answers quickly and does long work in the background, as Metabolism does by registering the simulation and returning
 3. **Health probe timeout**: The probe before a launch waits `DaemonLauncher:HealthProbeTimeoutMs` (five seconds by default) for an answer
-4. **Connection Pooling**: Handlers use `IHttpClientFactory` for efficient HTTP connection reuse
-5. **Staggered Simulation Ticks**: Resource handlers offset initial ticks by `(order * 200ms) + jitter` to spread load
-6. **Concurrent Dictionary**: `Metabolism` uses `ConcurrentDictionary` for thread-safe simulation management
+4. **Reused connections**: Handlers use `IHttpClientFactory`, so calls to Mycelium reuse open HTTP connections
+5. **Staggered Simulation Ticks**: Resource handlers offset initial ticks by `(order * 200ms)` plus a random wait, so the loops do not all fire at once
 
 ---
 
@@ -731,13 +730,13 @@ Mycelium tracks daemon state internally via its daemon state tracking. Key field
 2. **Per-request model scope**: Mycelium signs each `/handle` call with a 5-minute service JWT carrying the requesting user's `vos:model_id`. The handler reuses this inbound token for its callbacks into Mycelium (via the shared `UseMyceliumModelToken` middleware), so a daemon shared by several models acts on the model of the current request — never the model that first launched it. The startup JWT from the `Token` setting is used for the daemon's own registration, and as the model of last resort for work that begins outside any request.
 3. **Localhost Only**: Handlers bind to `localhost:{port}` — over `https` when Mycelium runs with `Https:Only` — and are not exposed externally
 4. **Checked callers**: With a `VerificationKey` set, a handler's `/handle` and `/shutdown` refuse a call that Mycelium did not sign for that service
-5. **Startup Lock**: A per-daemon lock prevents two concurrent launches of one daemon
+5. **One launch at a time**: a lock per handler stops two launches of the same handler running at once
 
 ---
 
 ## Summary
 
-- **Type system** (`is`): inheritance and classification, resolved in-process on read
+- **Type system** (`is`): inheritance and classification, resolved by Mycelium itself on read
 - **Resource management** (`consumes`, `produces`): continuous flows through one Metabolism service, with a running total on each relationship
 - **Extensibility**: a new behavior is a service that implements `/handle`, `/health` and `/shutdown`, bound to a connection a predicate in the model names
 - **Integration**: what a handler writes is judged by ranges and bindings and answered by temporal reads like any other value

@@ -51,7 +51,7 @@ empty box.
 
 ## What it decides for you
 
-**The fonts travel with the file.** Three fonts are embedded, so a guide renders the same on a
+**The fonts travel with the file.** Its fonts are embedded in the PDF, so a guide renders the same on a
 machine that has none of them.
 
 **A figure drawn dark is turned light.** The `vos-*.svg` figures were drawn for a screen, on a

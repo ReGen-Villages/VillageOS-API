@@ -107,9 +107,15 @@ public static class FindingsReader
         var offersLevers = OffersLevers(parsed.RootElement);
         var sourceSteps = SourceStepsIn(parsed.RootElement);
         var readsBindings = offersLevers || sourceSteps.Count > 0;
+        var named = ThingsNamedIn(parsed.RootElement);
+        var namedByIdentifier = named.Select(reference => Guid.TryParse(reference, out var id) ? id : (Guid?)null).OfType<Guid>().ToList();
         return new SubscriptionSelector
         {
-            Ids = [siteId, .. offersLevers ? [PropertyNameRole.Id] : Array.Empty<Guid>(), .. sourceSteps.Select(step => step.Role)],
+            Ids =
+            [
+                siteId, .. offersLevers ? [PropertyNameRole.Id] : Array.Empty<Guid>(), .. sourceSteps.Select(step => step.Role),
+                .. namedByIdentifier,
+            ],
             // A predicate is a Thing, and what draws the reading reads a relationship's predicate by looking that
             // Thing up. Asked for alongside the relationships they join, or an `is` relationship is one nothing can read
             // and no Thing can be told what it is.
@@ -119,6 +125,7 @@ public static class FindingsReader
                     .Append(PlatformPredicates.Is)
                     .Concat(offersLevers ? [NamesPropertyOfPredicate] : [])
                     .Concat(readsBindings ? [RoleBindings.BindsPredicateName] : [])
+                    .Concat(named.Where(reference => !Guid.TryParse(reference, out _)))
                     .Distinct(),
             ],
             // The names are followed to their archetypes last, and the role to the archetype it binds after
@@ -237,6 +244,30 @@ public static class FindingsReader
     // One relationship a specification follows. Both shapes a specification writes a walk in — a step in
     // a binding's via, and the predicate a scope narrows through — are the same question of the model.
     private readonly record struct Walk(string Predicate, bool Inbound);
+
+    // A chart's class bounds are read off class Things that no walk from the site reaches.
+    private static List<string> ThingsNamedIn(JsonElement specification)
+    {
+        var found = new HashSet<string>(StringComparer.Ordinal);
+        CollectNamedThings(specification, found);
+        found.Remove("$scope");
+        return [.. found.Order(StringComparer.Ordinal)];
+    }
+
+    private static void CollectNamedThings(JsonElement element, HashSet<string> found)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.Object:
+                if (FieldText(element, "thing") is { Length: > 0 } named) found.Add(named);
+                foreach (var property in element.EnumerateObject()) CollectNamedThings(property.Value, found);
+                break;
+
+            case JsonValueKind.Array:
+                foreach (var item in element.EnumerateArray()) CollectNamedThings(item, found);
+                break;
+        }
+    }
 
     private static List<Walk> WalksIn(JsonElement specification)
     {

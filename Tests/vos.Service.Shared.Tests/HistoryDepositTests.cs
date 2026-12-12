@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using FluentAssertions;
@@ -14,14 +15,16 @@ public class HistoryDepositTests
     private const string MyceliumUrl = "http://localhost:7243";
     private static readonly DateTime FirstHour = new(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
-    private sealed class Broker(HttpStatusCode status)
+    private sealed class Broker(HttpStatusCode status, TimeSpan? retryAfter = null)
     {
         public List<(string Path, string Body)> Asked { get; } = [];
 
         public HttpResponseMessage Answer(HttpRequestMessage request)
         {
             Asked.Add((request.RequestUri!.AbsolutePath, request.Content?.ReadAsStringAsync().GetAwaiter().GetResult() ?? ""));
-            return new HttpResponseMessage(status) { Content = new StringContent("{\"error\":\"refused\"}", Encoding.UTF8, "application/json") };
+            var answer = new HttpResponseMessage(status) { Content = new StringContent("{\"error\":\"refused\"}", Encoding.UTF8, "application/json") };
+            if (retryAfter is { } wait) answer.Headers.RetryAfter = new RetryConditionHeaderValue(wait);
+            return answer;
         }
     }
 
@@ -62,7 +65,10 @@ public class HistoryDepositTests
 
     [Theory]
     [InlineData(HttpStatusCode.ServiceUnavailable, true)]
+    [InlineData(HttpStatusCode.RequestTimeout, true)]
+    [InlineData(HttpStatusCode.TooManyRequests, true)]
     [InlineData(HttpStatusCode.NotFound, false)]
+    [InlineData(HttpStatusCode.NotModified, false)]
     public async Task A_refused_deposit_stops_and_says_whether_it_can_be_tried_again(HttpStatusCode refusal, bool triedAgain)
     {
         var broker = new Broker(refusal);
@@ -72,6 +78,17 @@ public class HistoryDepositTests
         answer.Accepted.Should().BeFalse();
         answer.CanBeTriedAgain.Should().Be(triedAgain);
         broker.Asked.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task A_deposit_refused_with_429_can_be_tried_again_after_the_wait_its_answer_names()
+    {
+        var broker = new Broker(HttpStatusCode.TooManyRequests, TimeSpan.FromSeconds(7));
+
+        var answer = await ClientOver(broker).DepositReadingsAsync(Guid.NewGuid(), Hourly("windowsOpenOnHourlyAirHours", MyceliumClientBase.ReadingsPerDeposit + 1));
+
+        answer.CanBeTriedAgain.Should().BeTrue();
+        answer.Wait.Should().Be(TimeSpan.FromSeconds(7));
     }
 
     [Fact]

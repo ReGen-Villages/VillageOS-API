@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -52,6 +53,17 @@ public sealed class HttpsServerUnderTest : IAsyncDisposable
     public HttpClient Http { get; }
 
     public IServiceProvider Services => _app.Services;
+
+    public Task<HttpContext> AskOverPlainHttpAsync(string path, IPAddress from, string forwardedScheme) =>
+        _app.GetTestServer().SendAsync(context =>
+        {
+            context.Request.Method = HttpMethods.Get;
+            context.Request.Scheme = "http";
+            context.Request.Host = new HostString(new Uri(HyphaUrl).Host);
+            context.Request.Path = path;
+            context.Request.Headers["X-Forwarded-Proto"] = forwardedScheme;
+            context.Connection.RemoteIpAddress = from;
+        });
 
     public IReadOnlyList<string> Logged => _logged.Lines;
 

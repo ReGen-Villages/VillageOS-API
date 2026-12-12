@@ -13,7 +13,16 @@ public sealed record FormOptions(
     IReadOnlyList<DeclaredShare> DefaultProgramme, bool ParcelLookup, bool PlaceSearch,
     IReadOnlyList<DeclaredTheme> Themes, IReadOnlyList<DeclaredLayerKind> LayerKinds,
     IReadOnlyList<DeclaredBoundarySource> BoundarySources,
-    IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Wording, string AreaMethod);
+    IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Wording, string AreaMethod,
+    IReadOnlyList<DeclaredLookupLicences> Lookups);
+
+// A lookup a page may call, with the role that binds it, so the page finds the ones it called without reading a name.
+public sealed record DeclaredLookupLicences(Guid Role, Guid Id, string Name, IReadOnlyList<DeclaredLicence> Licences);
+
+// A licence as the model states it, each field absent where it states none and passed through unjudged.
+public sealed record DeclaredLicence(
+    Guid Id, string Name, IReadOnlyDictionary<string, string>? Wording, string? CreditLine, string? TermsAddress,
+    bool? CommercialUseAllowed, bool? CreditRequired);
 
 public sealed record DeclaredLayerKind(Guid Id, string Name, string? Colour, IReadOnlyList<string> Themes);
 

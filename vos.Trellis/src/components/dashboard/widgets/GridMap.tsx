@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Binding, GridMapWidget, GridValue, ResolveContext } from '@tendril-ui/tendril';
-import { MOST_CELLS_A_MAP_DRAWS, cellsIn, gridOf, readsOnlyThePage, useBindings } from '@tendril-ui/tendril';
+import { MOST_CELLS_A_MAP_DRAWS, cellCountWords, cellWords, cellsIn, gridLegend, gridOf, readsOnlyThePage, useBindings } from '@tendril-ui/tendril';
 import { useElementWidth } from '../../../hooks/useElementWidth';
 import { WidgetCard } from './WidgetCard';
 import { ChartTooltip, SeriesTable } from './chartChrome';
@@ -9,7 +9,6 @@ import { rampColour } from './chartRamp';
 import { answeredRanges, classHolding, type DrawnClass } from './chartClasses';
 import { FALLBACK_WIDTH } from './chartFrame';
 import { cellBounds, extentOf, mercator, outerRingsOf, shareOnScale } from './gridGeometry';
-import { formatNumber } from './format';
 import { useChartSurface } from './useChartSurface';
 
 const PLOT_HEIGHT = 280;
@@ -58,7 +57,7 @@ function layOut(grid: GridValue | null, rings: Ring[], width: number): { cells: 
 }
 
 export function GridMap({ widget, context }: { widget: GridMapWidget; context: ResolveContext }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [measure, measuredWidth] = useElementWidth();
   const [active, setActive] = useState<Cell | null>(null);
   const surface = useChartSurface();
@@ -79,19 +78,14 @@ export function GridMap({ widget, context }: { widget: GridMapWidget; context: R
   const classKey = JSON.stringify(answeredRanges(widget.classes, classBounds));
   const classes = useMemo<DrawnClass[]>(() => JSON.parse(classKey), [classKey]);
 
-  const range = useMemo(() => {
-    const known = cells.map((cell) => cell.value);
-    return { all: extentOf(known), aboveNought: extentOf(known.filter((value) => value > 0)) };
-  }, [cells]);
-  const floor = widget.floor ?? (scale === 'logarithmic' ? range.aboveNought?.lowest : range.all?.lowest) ?? 0;
-  const ceiling = widget.ceiling ?? range.all?.highest ?? 1;
-  const figure = (value: number) => `${formatNumber(value, widget.format)}${widget.unit ? ` ${widget.unit}` : ''}`;
+  const legend = useMemo(() => (grid ? gridLegend(grid, widget) : null), [grid, widget]);
+  const figure = (value: number) => cellWords(value, widget.format, widget.unit, i18n.language);
 
   // Built apart from the pointer, so moving over a large grid redraws the tooltip and not every cell.
   const drawnCells = useMemo(() => cells.map((cell) => {
     const colour = drawnInClasses
       ? classHolding(classes, cell.value)?.colour
-      : rampColour(shareOnScale(cell.value, floor, ceiling, scale), surface);
+      : legend && rampColour(shareOnScale(cell.value, legend.floor, legend.ceiling, scale), surface);
     if (!colour) return null;
     return (
       <rect
@@ -107,16 +101,13 @@ export function GridMap({ widget, context }: { widget: GridMapWidget; context: R
         onMouseLeave={() => setActive(null)}
       />
     );
-  }), [cells, drawnInClasses, classes, floor, ceiling, scale, surface]);
+  }), [cells, drawnInClasses, classes, legend, scale, surface]);
 
   return (
     <WidgetCard title={widget.title} hint={widget.hint}>
       {tooManyCells && grid && (
         <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
-          {t('widgets.gridMap.tooManyCells', {
-            cells: formatNumber(cellsIn(grid), 'integer'),
-            most: formatNumber(MOST_CELLS_A_MAP_DRAWS, 'integer'),
-          })}
+          {t('widgets.gridMap.tooManyCells', cellCountWords(grid, i18n.language))}
         </p>
       )}
       <div ref={measure} className="relative mt-2">
@@ -155,15 +146,15 @@ export function GridMap({ widget, context }: { widget: GridMapWidget; context: R
             </li>
           ))}
         </ul>
-      ) : cells.length > 0 && (
+      ) : legend && (
         <div className="mt-2 flex items-center gap-2 text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
-          <span>{figure(floor)}</span>
+          <span>{figure(legend.floor)}</span>
           <span className="flex h-2 flex-1" aria-hidden="true">
             {Array.from({ length: LEGEND_STEPS }, (_, at) => (
               <i key={at} className="h-full flex-1" style={{ background: rampColour(at / (LEGEND_STEPS - 1), surface) }} />
             ))}
           </span>
-          <span>{figure(ceiling)}</span>
+          <span>{figure(legend.ceiling)}</span>
         </div>
       )}
       {drawn && (
