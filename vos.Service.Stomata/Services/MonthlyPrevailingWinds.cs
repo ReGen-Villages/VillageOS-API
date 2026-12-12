@@ -9,6 +9,7 @@ namespace vos.Service.Stomata.Services;
 public sealed class MonthlyPrevailingWinds
 {
     public const string OrderProperty = "order";
+    public const string MonthsStatingEachOrder = "a month stating each order from 1 to 12";
 
     private readonly record struct Edge(Guid Subject, Guid Predicate, Guid Target);
 

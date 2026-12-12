@@ -63,7 +63,7 @@ public class StomataNodeTests
         public Model(
             bool studiesASite = true, string? withoutGroup = null, string? groupWithoutOrder = null, string namedAs = "",
             (Guid Id, string Name)? sharingTheHeatingOrder = null, bool holdsMonthlyWind = false, string holdingPredicateName = "has",
-            bool holdsTwoThingsNamedIs = false, bool statesOverItsKinds = false)
+            bool holdsTwoThingsNamedIs = false, bool statesOverItsKinds = false, bool monthsStateNoOrder = false)
         {
             _statesOverItsKinds = statesOverItsKinds;
             if (holdsMonthlyWind)
@@ -81,7 +81,7 @@ public class StomataNodeTests
                 {
                     Months[month] = Guid.NewGuid();
                     Stated(Months[month], new DateTime(2024, month, 1).ToString("MMMM", System.Globalization.CultureInfo.InvariantCulture), monthKind,
-                        new() { ["order"] = new SnapshotProperty(JsonSerializer.SerializeToElement((long)month), "vos.LongInteger", null) });
+                        monthsStateNoOrder ? [] : new() { ["order"] = new SnapshotProperty(JsonSerializer.SerializeToElement((long)month), "vos.LongInteger", null) });
                     Relate(Months[month], Is, monthKind);
                 }
             }
@@ -1087,6 +1087,19 @@ public class StomataNodeTests
         logger.Logged.Where(logged => logged.Level == LogLevel.Warning && logged.Message.Contains(StomataRoles.MonthOfTheYear.Word))
             .Should().ContainSingle();
         Stamp(broker).Should().Be(ModelNow.UtcDateTime);
+    }
+
+    [Fact]
+    public async Task A_model_whose_months_state_no_order_writes_no_month_and_warns_that_no_month_states_its_order()
+    {
+        var broker = new Broker(new Model(holdsMonthlyWind: true, monthsStateNoOrder: true));
+        var logger = new RecordingLogger();
+
+        (await WorkOutAsync(broker, logger: logger)).Result.Should().Be(NodeResponse.Succeeded);
+
+        MonthlyWrite(broker).Should().BeNull();
+        logger.Logged.Where(logged => logged.Level == LogLevel.Warning && logged.Message.Contains("prevailing wind")).Should().ContainSingle()
+            .Which.Message.Should().EndWith($"the model lacks {MonthlyPrevailingWinds.MonthsStatingEachOrder}.");
     }
 
     [Fact]
