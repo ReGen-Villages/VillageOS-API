@@ -96,8 +96,10 @@ reconnects with replay if a stream is ever cut.
 ## The public pages
 
 **The public pages are a build of their own, served from a public site, and their only correspondent is
-the intake service.** The build is the site study page, from `public-study.html`. No page in it carries
-sign-in, a broker client or any part of the signed-in application;
+the intake service.** The build serves the site study, from `public-study.html`: a person signs in with a
+code the intake service sends to their mailbox, then works through the steps of the edition chosen in
+the footer. No page in it carries the platform's sign-in, a broker client or any part of the signed-in
+application;
 `vos.Trellis/src/publicPages/noSignedInCode.test.ts` walks every page the build names and fails
 if an import ever leads back to one.
 
