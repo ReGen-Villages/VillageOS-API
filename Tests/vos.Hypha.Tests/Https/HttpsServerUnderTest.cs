@@ -158,6 +158,12 @@ public sealed class HttpsServerUnderTest : IAsyncDisposable
         TestTokens.Jwt(new Dictionary<string, object> { [ClaimTypes.Role] = role, ["exchanged_for"] = connection });
 
     private static HttpResponseMessage Answer(HttpRequestMessage request, MyceliumSigner signer, Func<string, string> roleOf) =>
+        request.RequestUri!.GetLeftPart(UriPartial.Authority) == MyceliumUrl
+            ? AnsweredAtTheMyceliumAddress(request, signer, roleOf)
+            : new HttpResponseMessage(HttpStatusCode.NotFound);
+
+    private static HttpResponseMessage AnsweredAtTheMyceliumAddress(
+        HttpRequestMessage request, MyceliumSigner signer, Func<string, string> roleOf) =>
         request.RequestUri!.AbsolutePath switch
         {
             "/.well-known/oauth-authorization-server" => ServerUnderTest.Json(JsonSerializer.Serialize(new Dictionary<string, object>
