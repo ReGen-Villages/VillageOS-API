@@ -102,7 +102,7 @@ async function tokenFromTheKey(cfg: Config, apiKey: string): Promise<string> {
     headers: { "Content-Type": "application/x-www-form-urlencoded", Authorization: `Basic ${credentials}` },
     body: new URLSearchParams({ grant_type: "client_credentials" }).toString(),
   });
-  if (!res.ok) throw new Error(`mycelium refused to exchange the API key (${res.status})`);
+  if (!res.ok) throw notTakenBy(res, `mycelium refused to exchange the API key (${res.status})`);
   const { access_token: token, expires_in: expiresInSeconds } = (await res.json()) as { access_token?: unknown; expires_in?: unknown };
   if (typeof token !== "string" || token === "") throw new Error("mycelium answered the API key with no token");
   if (typeof expiresInSeconds !== "number") {
@@ -131,14 +131,51 @@ export function reasonACallFailed(error: unknown): string {
 
 const pauseFor = (milliseconds: number) => new Promise<void>((resolve) => setTimeout(resolve, milliseconds));
 
+const FIRST_PAUSE_MILLISECONDS = 1000;
+// Capped, so a broker that names an hour is asked again within minutes of being ready.
+const LONGEST_PAUSE_MILLISECONDS = 5 * 60_000;
+
+class NotTaken extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly retryAfterMilliseconds: number | undefined,
+  ) {
+    super(message);
+  }
+}
+
+function notTakenBy(res: Response, message: string): NotTaken {
+  const named = res.headers.get("Retry-After") ?? "";
+  return new NotTaken(message, res.status, /^\d+$/.test(named) ? Number(named) * 1000 : undefined);
+}
+
+// 408 and 429 say the same call may be taken later and a refused connection is a broker not yet
+// listening; every other 4xx, a certificate or a name fails the same way when asked again.
+function asksAgain(error: unknown): boolean {
+  if (error instanceof NotTaken) return error.status < 400 || error.status >= 500 || error.status === 408 || error.status === 429;
+  return ((error as { cause?: { code?: unknown } } | null)?.cause ?? {}).code === "ECONNREFUSED";
+}
+
+function pauseAfter(failuresInARow: number, retryAfterMilliseconds: number | undefined): number {
+  if (retryAfterMilliseconds !== undefined) return Math.min(retryAfterMilliseconds, LONGEST_PAUSE_MILLISECONDS);
+  return Math.min(LONGEST_PAUSE_MILLISECONDS, FIRST_PAUSE_MILLISECONDS * 2 ** Math.min(failuresInARow - 1, 30));
+}
+
 /** Registers with Mycelium and says what happened. A call carrying no credential is always refused, so with none the service makes no call. */
 export async function registration(cfg: Config, wait: (milliseconds: number) => Promise<void> = pauseFor): Promise<string> {
   if (!cfg.apiKey && !cfg.token) return `${NO_CREDENTIAL}, so this service has not registered with mycelium`;
-  try {
-    await register(cfg);
-    return `registered with mycelium as ${handlerId}`;
-  } catch (error) {
-    return `registration failed: ${reasonACallFailed(error)}`;
+  for (let asks = 1; ; asks++) {
+    try {
+      await register(cfg);
+      return `registered with mycelium as ${handlerId}`;
+    } catch (error) {
+      if (!asksAgain(error)) return `registration failed: ${reasonACallFailed(error)}`;
+      if (asks === 1) {
+        console.error(`mycelium has not taken the registration (${reasonACallFailed(error)}); it is asked again, each pause longer, until it does`);
+      }
+      await wait(pauseAfter(asks, error instanceof NotTaken ? error.retryAfterMilliseconds : undefined));
+    }
   }
 }
 
@@ -157,7 +194,7 @@ async function register(cfg: Config): Promise<void> {
       healthEndpoint: `${base}/health`,
     }),
   });
-  if (!res.ok) throw new Error(`register returned ${res.status}`);
+  if (!res.ok) throw notTakenBy(res, `register returned ${res.status}`);
 }
 
 // Write kinds — Facts, Observations, Sediment. docs/SERVICE_CONTRACT.md § "Writing data back".

@@ -172,7 +172,7 @@ func (s *service) tokenFromTheKey() (string, error) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("mycelium refused to exchange the API key (%d)", resp.StatusCode)
+		return "", notTakenBy(resp, fmt.Sprintf("mycelium refused to exchange the API key (%d)", resp.StatusCode))
 	}
 	var body struct {
 		AccessToken string `json:"access_token"`
@@ -191,17 +191,76 @@ func (s *service) tokenFromTheKey() (string, error) {
 	return body.AccessToken, nil
 }
 
+const firstPause = time.Second
+
+// Capped, so a broker that names an hour is asked again within minutes of being ready.
+const longestPause = 5 * time.Minute
+
+type notTaken struct {
+	message    string
+	status     int
+	retryAfter *time.Duration
+}
+
+func (n *notTaken) Error() string { return n.message }
+
+func notTakenBy(resp *http.Response, message string) *notTaken {
+	answer := &notTaken{message: message, status: resp.StatusCode}
+	if seconds, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && seconds >= 0 {
+		named := time.Duration(min(seconds, int(longestPause/time.Second))) * time.Second
+		answer.retryAfter = &named
+	}
+	return answer
+}
+
+// 408 and 429 say the same call may be taken later and a refused connection is a broker not yet
+// listening; every other 4xx, a certificate or a name fails the same way when asked again.
+func asksAgain(err error) bool {
+	var answer *notTaken
+	if errors.As(err, &answer) {
+		return answer.status < 400 || answer.status >= 500 ||
+			answer.status == http.StatusRequestTimeout || answer.status == http.StatusTooManyRequests
+	}
+	return errors.Is(err, syscall.ECONNREFUSED)
+}
+
+func pauseAfter(failuresInARow int, retryAfter *time.Duration) time.Duration {
+	if retryAfter != nil {
+		return min(*retryAfter, longestPause)
+	}
+	return min(longestPause, firstPause<<min(failuresInARow-1, 30))
+}
+
+func (s *service) pause(length time.Duration) {
+	if s.wait == nil {
+		time.Sleep(length)
+		return
+	}
+	s.wait(length)
+}
+
 // registration registers with Mycelium and says what happened. A call carrying no credential is
 // always refused, so with none the service makes no call.
 func (s *service) registration() string {
-	err := s.register()
-	switch {
-	case errors.Is(err, errNoCredential):
-		return "neither ApiKey nor Token is set, so this service has not registered with mycelium"
-	case err != nil:
-		return fmt.Sprintf("registration failed: %v", err)
-	default:
-		return "registered with mycelium as " + s.handlerID
+	for asks := 1; ; asks++ {
+		err := s.register()
+		switch {
+		case err == nil:
+			return "registered with mycelium as " + s.handlerID
+		case errors.Is(err, errNoCredential):
+			return "neither ApiKey nor Token is set, so this service has not registered with mycelium"
+		case !asksAgain(err):
+			return fmt.Sprintf("registration failed: %v", err)
+		}
+		if asks == 1 {
+			log.Printf("mycelium has not taken the registration (%v); it is asked again, each pause longer, until it does", err)
+		}
+		var answer *notTaken
+		var retryAfter *time.Duration
+		if errors.As(err, &answer) {
+			retryAfter = answer.retryAfter
+		}
+		s.pause(pauseAfter(asks, retryAfter))
 	}
 }
 
@@ -228,7 +287,7 @@ func (s *service) register() error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("register returned %d", resp.StatusCode)
+		return notTakenBy(resp, fmt.Sprintf("register returned %d", resp.StatusCode))
 	}
 	return nil
 }

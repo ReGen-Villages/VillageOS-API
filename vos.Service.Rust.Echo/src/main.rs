@@ -260,15 +260,15 @@ fn reason_of(failure: reqwest::Error) -> String {
     reason
 }
 
-async fn get_token(cfg: &Config, http: &reqwest::Client) -> Result<String, String> {
+async fn get_token(cfg: &Config, http: &reqwest::Client) -> Result<String, Failure> {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs());
     token_at(cfg, http, now).await
 }
 
 /// A key is presented before a token given beside it: a token runs out and the key can replace it.
-async fn token_at(cfg: &Config, http: &reqwest::Client, now_seconds: u64) -> Result<String, String> {
+async fn token_at(cfg: &Config, http: &reqwest::Client, now_seconds: u64) -> Result<String, Failure> {
     let Some(api_key) = &cfg.api_key else {
-        return cfg.token.clone().ok_or_else(|| NO_CREDENTIAL.to_string());
+        return cfg.token.clone().ok_or_else(|| Failure::reported(NO_CREDENTIAL));
     };
 
     let mut held = cfg.held_token.lock().await;
@@ -284,19 +284,18 @@ async fn token_at(cfg: &Config, http: &reqwest::Client, now_seconds: u64) -> Res
         .body("grant_type=client_credentials")
         .send()
         .await
-        .map_err(reason_of)?;
+        .map_err(Failure::of_call)?;
     if !resp.status().is_success() {
-        return Err(format!("mycelium refused to exchange the API key ({})", resp.status().as_u16()));
+        return Err(Failure::answered(format!("mycelium refused to exchange the API key ({})", resp.status().as_u16()), &resp));
     }
-    let body: Value = resp.json().await.map_err(|e| e.to_string())?;
+    let body: Value = resp.json().await.map_err(|e| Failure::reported(e.to_string()))?;
     let token = body.get("access_token").and_then(Value::as_str).unwrap_or_default().to_string();
     if token.is_empty() {
-        return Err("mycelium answered the API key with no token".to_string());
+        return Err(Failure::reported("mycelium answered the API key with no token"));
     }
-    let lifetime_seconds = body
-        .get("expires_in")
-        .and_then(Value::as_u64)
-        .ok_or("mycelium answered the API key with a token that states no lifetime, so it cannot be held")?;
+    let lifetime_seconds = body.get("expires_in").and_then(Value::as_u64).ok_or_else(|| {
+        Failure::reported("mycelium answered the API key with a token that states no lifetime, so it cannot be held")
+    })?;
     *held = Some(HeldToken { token: token.clone(), expires_at_seconds: now_seconds + lifetime_seconds });
     Ok(token)
 }
@@ -307,13 +306,82 @@ async fn registration<Pause: Future<Output = ()>>(state: &AppState, wait: impl F
     if state.config.api_key.is_none() && state.config.token.is_none() {
         return format!("{NO_CREDENTIAL}, so this service has not registered with mycelium");
     }
-    match register(state).await {
-        Ok(()) => format!("registered with mycelium as {}", state.handler_id),
-        Err(reason) => format!("registration failed: {reason}"),
+    let mut asks = 0;
+    loop {
+        asks += 1;
+        match register(state).await {
+            Ok(()) => return format!("registered with mycelium as {}", state.handler_id),
+            Err(failure) if !failure.asks_again => return format!("registration failed: {}", failure.reason),
+            Err(failure) => {
+                if asks == 1 {
+                    eprintln!(
+                        "mycelium has not taken the registration ({}); it is asked again, each pause longer, until it does",
+                        failure.reason
+                    );
+                }
+                wait(pause_after(asks, failure.retry_after)).await;
+            }
+        }
     }
 }
 
-async fn register(state: &AppState) -> Result<(), String> {
+const FIRST_PAUSE: Duration = Duration::from_secs(1);
+
+/// Capped, so a broker that names an hour is asked again within minutes of being ready.
+const LONGEST_PAUSE: Duration = Duration::from_secs(300);
+
+fn pause_after(failures_in_a_row: u32, retry_after: Option<Duration>) -> Duration {
+    retry_after
+        .unwrap_or_else(|| FIRST_PAUSE.saturating_mul(1 << (failures_in_a_row - 1).min(30)))
+        .min(LONGEST_PAUSE)
+}
+
+#[derive(Debug)]
+struct Failure {
+    reason: String,
+    asks_again: bool,
+    retry_after: Option<Duration>,
+}
+
+impl Failure {
+    fn reported(reason: impl Into<String>) -> Self {
+        Failure { reason: reason.into(), asks_again: false, retry_after: None }
+    }
+
+    /// 408 and 429 say the same call may be taken later; every other 4xx says it will not.
+    fn answered(reason: String, response: &reqwest::Response) -> Self {
+        let status = response.status().as_u16();
+        let retry_after = response
+            .headers()
+            .get(reqwest::header::RETRY_AFTER)
+            .and_then(|named| named.to_str().ok())
+            .and_then(|named| named.parse().ok())
+            .map(Duration::from_secs);
+        Failure { reason, asks_again: !(400..500).contains(&status) || status == 408 || status == 429, retry_after }
+    }
+
+    /// A refused connection is a broker not yet listening; a certificate or a name fails the same
+    /// way when asked again.
+    fn of_call(failure: reqwest::Error) -> Self {
+        let mut refused = false;
+        let mut cause = std::error::Error::source(&failure);
+        while let Some(beneath) = cause {
+            refused |= beneath
+                .downcast_ref::<std::io::Error>()
+                .is_some_and(|io| io.kind() == std::io::ErrorKind::ConnectionRefused);
+            cause = beneath.source();
+        }
+        Failure { reason: reason_of(failure), asks_again: refused, retry_after: None }
+    }
+}
+
+impl From<Failure> for String {
+    fn from(failure: Failure) -> String {
+        failure.reason
+    }
+}
+
+async fn register(state: &AppState) -> Result<(), Failure> {
     let http = &state.platform;
     let token = get_token(&state.config, http).await?;
     let base = format!("http://localhost:{}", state.config.port);
@@ -325,13 +393,16 @@ async fn register(state: &AppState) -> Result<(), String> {
         "stopEndpoint": format!("{base}/shutdown"),
         "healthEndpoint": format!("{base}/health"),
     });
-    http.post(format!("{}/api/mycelium/register", state.config.mycelium_url))
+    let response = http
+        .post(format!("{}/api/mycelium/register", state.config.mycelium_url))
         .bearer_auth(token)
         .json(&payload)
         .send()
         .await
-        .and_then(reqwest::Response::error_for_status)
-        .map_err(reason_of)?;
+        .map_err(Failure::of_call)?;
+    if !response.status().is_success() {
+        return Err(Failure::answered(format!("register returned {}", response.status().as_u16()), &response));
+    }
     Ok(())
 }
 
@@ -548,7 +619,7 @@ impl From<String> for SubscribeFailure {
 
 /// POST the selector to /api/subscriptions; return the resolved snapshot closure.
 async fn subscribe(cfg: &Config, http: &reqwest::Client, selector: &Selector) -> Result<SubscribeResult, SubscribeFailure> {
-    let token = get_token(cfg, http).await?;
+    let token = get_token(cfg, http).await.map_err(String::from)?;
     let url = format!("{}/api/subscriptions", cfg.mycelium_url);
     let resp = http.post(url).bearer_auth(token).json(selector).send().await.map_err(reason_of)?;
     if !resp.status().is_success() {
@@ -1293,7 +1364,7 @@ mod tests {
         let exchange = KeyExchange::answering(StatusCode::OK, "a-token".into(), None);
         let cfg = exchange.serve().await;
 
-        let refusal = token_at(&cfg, &reqwest::Client::new(), A_MOMENT).await.unwrap_err();
+        let refusal = token_at(&cfg, &reqwest::Client::new(), A_MOMENT).await.unwrap_err().reason;
 
         assert!(refusal.contains("no lifetime"), "{refusal}");
     }
@@ -1303,7 +1374,7 @@ mod tests {
         let exchange = KeyExchange::answering(StatusCode::UNAUTHORIZED, String::new(), None);
         let cfg = exchange.serve().await;
 
-        let refusal = token_at(&cfg, &reqwest::Client::new(), A_MOMENT).await.unwrap_err();
+        let refusal = token_at(&cfg, &reqwest::Client::new(), A_MOMENT).await.unwrap_err().reason;
 
         assert!(refusal.contains("refused to exchange the API key") && refusal.contains("401"), "{refusal}");
     }
@@ -1313,7 +1384,7 @@ mod tests {
         let exchange = KeyExchange::answering(StatusCode::OK, String::new(), Some(FIVE_MINUTES));
         let cfg = exchange.serve().await;
 
-        let refusal = token_at(&cfg, &reqwest::Client::new(), A_MOMENT).await.unwrap_err();
+        let refusal = token_at(&cfg, &reqwest::Client::new(), A_MOMENT).await.unwrap_err().reason;
 
         assert!(refusal.contains("no token"), "{refusal}");
     }
@@ -1322,7 +1393,7 @@ mod tests {
     async fn with_neither_a_key_nor_a_token_there_is_nothing_to_present() {
         let cfg = Config { token: None, ..test_cfg("http://127.0.0.1:1".into()) };
 
-        let refusal = token_at(&cfg, &reqwest::Client::new(), A_MOMENT).await.unwrap_err();
+        let refusal = token_at(&cfg, &reqwest::Client::new(), A_MOMENT).await.unwrap_err().reason;
 
         assert_eq!(refusal, NO_CREDENTIAL);
     }
@@ -1523,7 +1594,7 @@ mod tests {
         let (url, requests) = untrusted_platform().await;
         let cfg = Config { api_key: Some("vos_ak_example".into()), token: None, ..test_cfg(url) };
 
-        let refusal = token_at(&cfg, &platform_client().unwrap(), A_MOMENT).await.unwrap_err();
+        let refusal = token_at(&cfg, &platform_client().unwrap(), A_MOMENT).await.unwrap_err().reason;
 
         assert_eq!(requests.load(Ordering::SeqCst), 0, "the key reached a server whose certificate nothing vouches for");
         assert!(refusal.contains("certificate"), "the refusal does not say the certificate was refused: {refusal}");
