@@ -1336,6 +1336,7 @@ export interface DashboardSpecification {
 
 /** Each step is the identifier of the role that binds its predicate, so a model may call the predicate anything. */
 export interface SourcesSpecification {
+  held?: string;
   coverage: string;
   source: string;
   variable: string;
