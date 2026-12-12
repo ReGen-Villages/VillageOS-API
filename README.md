@@ -27,7 +27,7 @@ Everything talks to **Mycelium**, the VillageOS server that stores the graph and
 - Live updates from the Mycelium's event stream, with each changed node flashing on the graph
 - Zustand state management
 - An **Operations** dashboard drawn from a JSON page description the model holds: figures, charts, funnels, tables, leaderboards and the widgets that write, each binding read through Tendril, so the console holds no word of any one domain
-- Dashboard, Operations, Compose, Design, Land intake, Graph, Model, Pipelines, Temporal, Things, Properties, Logs and Requests pages, plus every page the model publishes (the land-intake template's Submissions review among them) and every page the platform declares for the signed-in account (Accounts and API keys, for an administrator), drawn like a model's own
+- Dashboard, Operations, Compose, Design, Land intake, Graph, Model, Pipelines, Temporal, Things, Properties, Logs and Requests pages, plus every page the model publishes (the land-intake template's Submissions review among them) and every page the platform declares for the signed-in account (Accounts, Chat applications and API keys, for an administrator), drawn like a model's own
 
 ### Tendril (page reader and writing widgets)
 
@@ -63,8 +63,10 @@ bindings. A program other than these references it to make the same calls. See
 **Hypha** (`vos.Hypha`) — a server that lets an assistant in a chat application read and change a
 model. It runs on one person's machine with the rights of an API key, or on a server where each person
 signs in and it acts with their own rights. It follows the Model Context Protocol, the published
-standard a chat application uses to list and call a server's tools. See
-[vos.Hypha/README.md](vos.Hypha/README.md).
+standard a chat application uses to list and call a server's tools. To connect your chat application
+and learn what to ask it, read
+[97. Asking an assistant about a model](docs/FIELD_GUIDE.md#97-asking-an-assistant-about-a-model) in
+the Field Guide. To run Hypha or add a tool, read [vos.Hypha/README.md](vos.Hypha/README.md).
 
 ### Microservices
 
