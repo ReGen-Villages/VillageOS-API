@@ -1092,7 +1092,7 @@ export const ar: WithArabicPluralForms<Resources> = {
       via: 'المسار',
       states: 'الحالات',
       reads: 'يُقرأ',
-      levers: 'الروافع',
+      levers: 'ما الذي سيغيّر الحكم',
       raise: 'للرفع',
       lower: 'للخفض',
       numerator: 'البسط',

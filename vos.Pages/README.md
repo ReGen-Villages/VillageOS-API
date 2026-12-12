@@ -14,19 +14,25 @@ Tendril's reader is TypeScript. This library bundles it into one JavaScript file
 | `PageReader.InputsOfAsync` | The inputs at the bottom of a Thing's derived figures: where each value is held, which way the figure moves with it, and the way out of each state that judges it; the inputs with no direction are listed with the reason |
 | `PageReader.OriginOfAsync` | Where one value came from: stated, measured, assumed from a kind, or unknown |
 | `PageReader.ExplainAsync` | One figure from the model alone: its value, the ranges that judge it, what it was worked out from, and its inputs |
-| `PageReader.OfferedChoicesAsync` | The choices an action widget offers on one row. A widget is named by its title, and a row by its identifier or a name only one row has. A listed choice is keyed `listed:<n>`, which holds only while the description is unchanged, and a drawn choice by its Thing |
+| `PageReader.ListInputsAsync` | The inputs at the bottom of a Thing's derived figures, each with how it is held, whether a person can state it, its bounds, the figure it feeds and the way out of each state the Thing holds |
+| `PageReader.InputOfAsync` | One input of a Thing: its value and where the value comes from |
+| `PageReader.FiguresOfAsync` | A Thing's derived figures and the states it holds |
+| `PageReader.ComparePageAsync` | One page read for several Things at once and answered as one table, a row for each figure and verdict. The page's Things are fetched once for all the Things compared |
+| `PageReader.ListActionsAsync` | The action lists and forms of a page. With a widget and a row named, that row alone with the Things every field is chosen from. A widget is named by its title, and a row by its identifier or a name only one row has. A listed choice is keyed `listed:<n>`, which holds only while the description is unchanged, and a drawn choice by its Thing |
+| `PageReader.CheckDescriptionAsync` | A page description checked as the console's designer checks it, against what a page knows and what the model holds: each refusal and warning, in words |
 | `PageReader.ComposePressAsync` | The writes a press makes, sending nothing. It is refused for a choice that asks a secret, before the answers are read, and for an answer missing, not asked for, or naming a Thing its field does not offer |
 | `PageReader.SendPressAsync` | Sends the composed writes through `IPageWrites`, stopping at the first one refused |
 
-A null scope reads the page across every Thing it compares. `InputsOfAsync`, `OriginOfAsync` and
-`ExplainAsync` need no page, and they answer data, not sentences.
+A null scope reads the page across every Thing it compares. `ListInputsAsync`, `InputOfAsync`,
+`FiguresOfAsync`, `InputsOfAsync`, `OriginOfAsync` and `ExplainAsync` need no page, and they answer
+data, not sentences.
 
 ## What it asks of its caller
 
 The library speaks no HTTP. It asks every read of `IPageReads`, which the caller fills:
 
 - `SelectAsync` takes a selector and answers the Things it reaches and the relationships between them. On Mycelium that is `POST /api/snapshots`.
-- `GetAsync` takes a path on Mycelium, and `PostAsync` a path and a JSON body. The reader names each path. A page description is the model's data and a service binding names a route, so the caller sends only these five and refuses every other path: `GET /api/states/{state}/things` with a query, `GET /api/things/{identifier}/ranges`, `POST /api/temporal/aggregate`, `POST /api/temporal/reduce` and `POST /api/endpoints/{name}`.
+- `GetAsync` takes a path on Mycelium, and `PostAsync` a path and a JSON body. The reader names each path. A page description is the model's data and a service binding names a route, so the caller sends only these and refuses every other path: `GET /api/states/{state}/things` with a query, `GET /api/things/{identifier}/ranges`, `POST /api/temporal/aggregate`, `POST /api/temporal/reduce` and `POST /api/endpoints/{name}`.
 
 A press is sent through `IPageWrites`. `PressAsync` posts to the route the choice or widget names, `RelateAsync` relates the row to a drawn Thing, `StampAsync` sets the stamped time, and `RecordAction` is told of each post. Its route and identifiers come out of the page description, so the caller decides whether to send each write.
 
@@ -68,5 +74,6 @@ node vos.Pages/bundle/build.mjs --check  # what the pipeline runs
 ```
 
 - The pipeline rebuilds the bundle and fails when the committed file differs, so a change to the reader that is not rebuilt cannot merge.
-- The bundle is not minified, so its diff can be read.
+- The pipeline also builds a second reader with `node vos.Pages/bundle/build.mjs --counting <file>`, which counts the lines of `bundle/readerHost.ts` that run, and builds the solution with the `ReaderBundle` property naming that file, so the C# tests run against it. `bundle/coverage-report.mjs` then writes the counts as one Cobertura coverage file. A local build leaves `ReaderBundle` unset and embeds the committed bundle.
+- The bundle's code is not compressed, so a change to it can be read line by line.
 - The bundle is built from Tendril's reader entry, `@tendril-ui/tendril/reader`, which loads no React. The pipeline type-checks `bundle/readerHost.ts` with no browser types, because the engine has none.

@@ -42,7 +42,7 @@ alongside the archetype set. A registration lives in the project's own
 model, so a source every project uses belongs in the seed every project is created from — see
 [`DELTA.md`](DELTA.md#which-model-a-registration-lives-in). **A site's own `isIn` relationship is
 written by its producer, not inherited from the archetype.** The submission producer writes one per
-site, to the Place the `rootPlace` role binds through the predicate the `placeNesting` role binds —
+site, to the Place the `RootPlace` role binds through the predicate the `PlaceNesting` role binds —
 both found through their roles, because a producer naming `Earth` would relate nothing, and say nothing, in a model that
 called its root something else.
 
@@ -51,7 +51,8 @@ submitted site is related by its producer to the root alone: `country` on a subm
 stays text, it names an open set nobody can enumerate, and the vocabulary pattern used elsewhere here
 *refuses* a term the model does not hold — which would turn "we have not declared your country" into
 "your land cannot be submitted". A discovery run then relates the site to the finest Place carrying
-the standard's code (`iso3166Code`) that the geocoder answered for its position, so a project's Place
+the standard's code (`iso3166Code`) that the geocoder (the service that names the place at a
+position) answered for its position, so a project's Place
 with a division code reaches it; the typed country still relates nothing. The hazard portal covers
 the root too — it is global — but its address needs an
 administrative division code (`hazardPortalDivision`), which a project can put on a Place its sites are
@@ -79,7 +80,7 @@ unresolved list either, because nothing knew to look for it.
 | `resolvedBy` | `OpenDataSource resolvedBy Endpoint` | Which Tributary registration a call goes through. A relation, not a copied name, so renaming the registration cannot strand the source. |
 | `resolvesOnto` | `OpenDataSource resolvesOnto archetype` | What a source's readings are about, where that is not the site itself. A source naming an archetype is called once per Thing the site `has` of it, with that Thing as the call's subject — the hazard portal grades one assessment per call, and the soil source reads one soil horizon per call. |
 | `studies` | `SiteStudy studies Site` | The site's study, which Mark discovered hands on. Read incoming, because the relationship runs from the study to the site. |
-| `has`, `is` | `Site has HazardAssessment`, `Site has SoilHorizon`, `Site is Site` | The Things a per-subject source is called about — and whether a Thing is a site, by whether what it `is` is the archetype the `site` role binds. |
+| `has`, `is` | `Site has HazardAssessment`, `Site has SoilHorizon`, `Site is Site` | The Things a per-subject source is called about — and whether a Thing is a site, by whether what it `is` is the archetype the `Site` role binds. |
 | `assesses` | `HazardAssessment assesses HazardType`, `SoilHorizon assesses SoilDepth` | What an assessment or a horizon is about. The Thing it reaches carries the provider's code for it — the hazard code, or the depth label — and a per-subject call is addressed with what its subject reaches. A further per-subject source whose vocabulary hangs off a different predicate adds that predicate here. |
 
 An `OpenDataSource` with no `resolvedBy` relationship is **left out** rather than reported as a failure.
@@ -92,9 +93,9 @@ and stays awaiting discovery, because which study its analyses read is not clear
 One scoped snapshot answers each question. **A site's read** answers everything about it: the site's
 Places, then every source whose coverage reaches one of them, then those sources' registrations — and,
 model-wide, the two division lookups, which no relationship reaches because neither covers a Place, and
-every Place, asked for through the `placeArchetype` role, so the run can relate the site to the one
-carrying the code the geocoder answers. Traverse rules compose over the set built so
-far, so the walk must ask for `isIn` **first** — asking for the incoming `covers` relationships before the
+every Place, asked for through the `PlaceArchetype` role, so the run can relate the site to the one
+carrying the code the geocoder answers. Each traverse rule starts from the set the rules
+before it built, so the walk must ask for `isIn` **first** — asking for the incoming `covers` relationships before the
 Places are in the set finds nothing. Tributary's read of an endpoint's kinds has to keep its rules in
 order for the same reason; see [`TRIBUTARY.md`](TRIBUTARY.md). A site's read carries only the relationships the selected Things
 hold outgoing, in one rule naming no predicate, so the `isIn` every other site writes into a shared
@@ -112,7 +113,7 @@ of them. The step fails, and the box may try it again.
 **A site entering a state, not a call.** The model declares a range on the `Site` archetype,
 `SiteAwaitingDiscovery` — coordinates known, and either the site's coverage never matched or some
 coverage of it still outstanding — and a connection bound to the orchestrator watches it. A site
-entering that state makes the platform write a durable call record from the site to the connection and
+entering that state makes the platform write a call record into the model from the site to the connection and
 call the orchestrator, which runs the **Site discovery** drawing with the site as its subject. Nothing
 in either repository calls Forage directly: **what started a run is a fact in the model afterwards**,
 which a call over HTTP would have left only in a log. The call finishes when the orchestrator reports
@@ -162,7 +163,10 @@ The Source offer drawing has one Forage box, **Offer a source**.
 **Every call a run makes has a `SourceCoverage` to record what it came to** — one Thing per subject and
 source, declared by the platform and filled here. It carries `resolvedAt` when the answer
 landed, and `lastAttemptAt`, `attempts` and `failureReason` when it did not. Plan calls mints one for any
-call the model has none for, relating it `appliesTo` the subject and `sourcedFrom` the source. The
+call the model has none for, relating it to the subject and to the source along the predicates the
+`AppliesTo` and `SourcedFrom` roles bind. Every predicate Forage follows to find the sources, what they
+cover and resolve onto is found the same way, through the role that binds it, so a model that names a
+predicate differently loses nothing. The
 record's identifier is worked out from the subject and the source, and the record and its relationships
 go in one `/api/model/fragment` write, so writing it twice changes nothing.
 
@@ -177,9 +181,9 @@ coverage it was meant for, and the call stays outstanding as any unanswered one 
 **The subject, not the site.** A source that `resolvesOnto` an archetype is called once per Thing the
 site has of it, so its coverage of one assessment is a different Thing from its coverage of another. A
 portal answering for five of a site's assessments and not the sixth records five resolved and one
-outstanding; per source, the sixth would either be lost or re-call all six.
+outstanding. With one record per source, the sixth would either be lost or have all six called again.
 
-**This is where a run's report lives.** On the coverages it is durable and per call, and a planner
+**This is where a run's report lives.** On the coverages it is kept in the model, one record per call, and a planner
 reaches it from the gap it explains; a log line is read by nobody the gap matters to. `attempts` is
 added to rather than overwritten, so a provider that has failed every run since the site was submitted
 reads differently from one that failed once.
@@ -189,7 +193,7 @@ covers has been looked at, and saying so is what tells it apart from one still w
 
 **A model that declares no coverage vocabulary still fetches.** It records nothing and plans every call
 again next time, because discovering nothing at all would be worse than fetching what was already
-fetched; Plan calls logs an error saying so. The archetype is found through the `sourceCoverage` role,
+fetched; Plan calls logs an error saying so. The archetype is found through the `SourceCoverage` role,
 never by name.
 
 ## A source added to the catalogue
@@ -197,14 +201,15 @@ never by name.
 **Offering a source is a site's discovery in reverse, and it mints and fetches nothing.**
 A site's read walks from the site up through its Places to the sources covering them; Offer a source
 walks from the source through the Places it `covers` and *down* their nesting to every site in them.
-Places and sites arrive by the same walk, and the `site` role's binding is what tells them apart — the
+Places and sites arrive by the same walk, and the `Site` role's binding is what tells them apart — the
 `proposes` relationship could not, because it reaches a submitted site only and a surveyed site has no
 such relationship.
 
 **One coverage per call those sites would make.** The step works out, for each site it reaches, the
 calls the source would be asked — one about the site, or one per Thing the site has of what the source
-`resolvesOnto` — and mints a coverage for every call the model records none for, relating it
-`appliesTo` the subject and `sourcedFrom` the source, exactly as the site's run would. A call already
+reaches along the predicate the `ResolvesOnto` role binds — and mints a coverage for every call the
+model records none for, related to the subject and the source along the predicates the `AppliesTo` and
+`SourcedFrom` roles bind, exactly as the site's run would. A call already
 recorded, answered or not, is left alone: a second coverage would let a site be judged against one and
 recorded on the other. A site in a Place the source does not cover is not offered it, however many other
 sources cover that Place.
@@ -245,10 +250,12 @@ runs.
 
 **Then from the source itself.** Beneath everything the subject supplies, the source's own values fill
 placeholders by name, so a registration declaring `granularity` addresses `{granularity}`; a source
-declaring `historyYears` is given `{startDate}` and `{endDate}`, a window of that many years ending
-today — in the wall clock's date, because an archive holds the years that actually happened whatever
-time the model is anchored to; and a source reaching Things along the predicate the
-`providedVariable` role binds is given `{variables}`, each Thing's `providerName` joined with commas
+declaring `historyYears` is given `{startDate}` and `{endDate}`, the latest that many complete
+calendar years, 1 January to 31 December, judged by the site's own date where it states
+`utcOffsetSeconds` and twelve hours behind UTC otherwise, where a year ends last. The year is read from
+the wall clock, because an archive holds the years that actually happened whatever time the model is
+anchored to; and a source reaching Things along the predicate the
+`ProvidedVariable` role binds is given `{variables}`, each Thing's `providerName` joined with commas
 in the Things' name order, so two runs address one call the same way. A name the subject and the
 source both carry takes the subject's. That is how a climate history source's reach, granularity and
 variables live on the model: a deployment edits the registration or adds a variable Thing, and the
@@ -306,7 +313,7 @@ takes a *name*, and answers every division of that name in every country: `Santa
 Portugal and two in Brazil. A reshape expression sees only the provider's reply, and the provider takes
 no country to filter by, so the choosing has to happen where the site's values are known.
 
-Five rules, each of which a wrong answer would break:
+The rules it follows, each of which stops a wrong answer:
 
 - **A model that supplies a code decides.** The site's own value and its Places' are already layered
   into the call's address, so the step resolves only where neither supplies one. A project that coded its
@@ -317,7 +324,7 @@ Five rules, each of which a wrong answer would break:
   neither taken, and a refused relationship leaves the search to grade the site.
 - **English is asked for the country, and the local names beside it.** Left to a geocoder's default a
   Dutch site answers `Nederland`, which the portal matches to nothing, so the address the model holds
-  asks for English. Where the `localAreaNameLookup` role binds a registration the same call is made
+  asks for English. Where the `LocalAreaNameLookup` role binds a registration the same call is made
   with no language, for the names the portal holds a
   division under; a refused local call leaves the English names to be searched.
 - **Only the site's own country counts**, and the two providers do not agree on a country's full name —
@@ -349,7 +356,7 @@ the page as a division the gradings never came from. Resolve region hands the di
 division rather than on the next one.
 
 **Both lookups go through the fetching service**, at addresses the model holds — the registrations are
-the ones the `areaNameLookup` and `hazardDivisionLookup` roles bind (with `localAreaNameLookup` beside
+the ones the `AreaNameLookup` and `HazardDivisionLookup` roles bind (with `LocalAreaNameLookup` beside
 the first). Forage makes them itself, through Mycelium, to the endpoint service named by
 `OutsideCalls.FetcherSubdomain`. They carry no reshape expression, so the provider's own body comes back
 and nothing is written from it (see [`TRIBUTARY.md`](TRIBUTARY.md#fetch-and-shape-not-derive--the-metabolism-boundary)).
@@ -358,9 +365,12 @@ is a reading about the site. A step that resolves nothing writes nothing, so the
 outstanding, the site stays in the state that started the run, and the next run tries again.
 
 **A lookup is bounded twice.** A provider that accepts the connection and then goes quiet is ended by
-Mycelium's limit on the request it passes on. `ForageLaunchSettings.SourceTimeout` ends a lookup the
-broker never answers at all, so it must be longer than `--passedOnRequestLimitSeconds`. When it is not,
-Forage logs one warning at start-up naming both numbers, and starts as usual.
+Mycelium's limit on the request it passes on. Forage's own wait ends a lookup the broker never
+answers at all: `--passedOnRequestLimitSeconds` plus 5 seconds (30 seconds plus 5 when no limit is
+given), so the broker, which holds the limit, always gives up first. Resolve region also gives
+each lookup only the time its own call has left, so the step answers inside Mycelium's limit on a
+passed-on request; a lookup not answered by then is given up, and the step answers the site's address
+without a division.
 
 ## Resolving the fetched words
 
@@ -371,7 +381,7 @@ each written word against the vocabulary the model declares and relates the subj
 names.
 
 **Everything is read from the declaration**: the vocabulary archetype
-`is` the kind the `discoveredVocabulary` role binds and names, in `resolvedFromProperty`, the property its
+`is` the kind the `DiscoveredVocabulary` role binds and names, in `resolvedFromProperty`, the property its
 word arrives under; an archetype-level relationship — `Site classifiedAs ClimateZone`,
 `HazardAssessment gradedAs HazardLevel` — names the Thing the word is written onto and the predicate
 the resolved relationship is written through. Nothing here names a vocabulary, an archetype, a predicate or a
@@ -381,12 +391,12 @@ property of any model, so a project adding a vocabulary edits its model and depl
 predicate its own resolution writes through, so a second would leave it unable to tell which was its —
 and it could write somebody else's. A vocabulary the submission producer resolves is therefore found
 through a role and declares no relationship, which is why `reportedAs` sits beside `gradedAs` as the
-predicate the `reportedLevel` role binds, and carries nothing. What a submitter reports and what a portal grades are two
+predicate the `ReportedLevel` role binds, and carries nothing. What a submitter reports and what a portal grades are two
 predicates to the same Things, and only one of them is a discovery run's.
 
 **The words come from the fetch answers, not from reading the model back.** An observation is
-accepted into a queue and applied by the drainer after the write returns, so a read straight after
-the call races it; the fetching service reports what each subject call wrote (`written`, see
+accepted into a queue and applied after the write returns, so a read made straight after the call can
+come before it is applied; the fetching service reports what each subject call wrote (`written`, see
 [`TRIBUTARY.md`](TRIBUTARY.md)), Record results passes that on, and that is what is resolved.
 
 **A changed word moves the relationship.** A relationship already pointing at the named member is left
@@ -397,7 +407,7 @@ assessment never carries two levels, and a removal another run already made coun
 naming the source, the subject, the property, the word and the vocabulary. Writing it would invent a
 member the scheme does not hold; refusing the fetch would turn a provider's odd answer into an outage.
 The word stays on the subject's series as the record of what the source answered — for these
-vocabularies the series is the provenance and the relationship is the conclusion, so the word is kept
+vocabularies the series records what was answered and the relationship is what was concluded from it, so the word is kept
 beside the relationship. A word that matches a member only up to case, and a member name two Things
 carry, are reported the same way rather than guessed at.
 
@@ -406,7 +416,7 @@ carry, are reported the same way rather than guessed at.
 - **403** is refused for good. The word is reported in `refusedWords`, with the subject and the
   platform's reason, and logged as a warning, and the step succeeds.
 - **400** makes Forage read the vocabulary again. Where the same relationship is still the one to write,
-  the step fails at once with the platform's words. Where the member has changed, the write lost a race,
+  the step fails at once with the platform's words. Where the member has changed, another write got there first,
   and the step fails so it may be tried again. Where the member is gone, the word moves to
   `unknownWords`.
 - **Any other failure** fails the step so it may be tried again.
@@ -431,7 +441,7 @@ the step and is left awaiting discovery, because which study its analyses read i
 Forage answers only step requests on `/handle`, so each step can be a box on a pipeline canvas. A
 relationship call is refused with `400`. The step service's `callParameters` choose the step, and
 each of Forage's step services holds its own, such as `{"step":"planCalls"}`. `GET /manifest/{step}`
-declares each step's ports and offers a box no step setting:
+declares one step's ports; Forage has no manifest of its own, so a box always names its step:
 
 | Step | Takes | Gives |
 | --- | --- | --- |

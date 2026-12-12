@@ -6,18 +6,18 @@ A pipeline hands Watershed a SiteStudy on its `subject` input. Watershed follows
 the site to its Parcel's `boundary`, the share Things the site has and the terms they assess. Each predicate and kind is
 found through the role that binds it, except `has`, which no role binds yet and is read by its name.
 
-**The height grid** covers the border's box plus 30 % on each side, at least 400 m a side, with cells of at least 30 m
+**The height grid** is centred on the border's box and 30 % longer each way than it, at least 400 m a side, with cells of at least 30 m
 and at most 28 points along a side. Its points run row by row from the south-west. The heights come from the source
-the `borderElevation` role binds, asked through the platform's fetcher at most 100 points a call, one call at a time.
+the `BorderElevation` role binds, asked through the platform's fetcher at most 100 points a call, one call at a time.
 The fetcher keeps the provider's request budgets for every caller on the platform, so Watershed keeps no gap of its
 own. Every ground step in one Watershed process shares that one line of calls. A point the provider holds no height
 for is open water at 0 m. A grid whose layout is the one the site already holds reuses the stored heights and asks for
 none, so an unchanged border makes no call and reads no budget.
 
 **A line too long to wait in.** Before it joins the line, a step that will call reads the request budgets of the
-licence its heights source is used under, through the `licence` and `holding` roles. It then works out how long its
+licence its heights source is used under, through the `Licence` and `Holding` roles. It then works out how long its
 calls would take behind those ahead of it: the fetcher starts at most a budget's count of calls in each of its
-windows and 0.2 s, and each call takes at least as long as the last one took. If that would pass the time left of
+windows and its margin, and each call takes at least as long as the last one took. If that would pass the time left of
 `--passedOnRequestLimitSeconds`, less the 2 s the answer needs, the step makes no call and answers at once that it can
 be tried again after the calls ahead are done, for example "The height line is full: 27 calls are ahead of this step's
 9, about 42 s under the heights source's request budgets, past the 24 s left of the time the broker allows, so the
@@ -38,20 +38,20 @@ site's span on each line is written in metres from the line's start.
 
 **Land cover** is read after the terrain's values are recorded, so a run tried again reuses the stored heights. It
 needs only the border, not the heights. Watershed reads it itself from the ESA WorldCover 2021 tiles at the
-`tileAddress` of the source the `landCoverRaster` role binds, by byte range and with no TIFF library:
+`tileAddress` of the source the `LandCoverRaster` role binds, by byte range and with no TIFF library:
 - It reads every 3° tile the border's box touches, named by its south-west corner (N24E054). For each tile it reads
-  the header, the block tables if they lie past the first 16 KiB, and then only the 1,024-pixel blocks the box touches.
-  A run over a site of a few dozen hectares reads about 73 KB.
+  the header, the block tables if they lie past its first 16,384 bytes, and then only the blocks of 1,024 by 1,024
+  pixels the box touches. A run over a site of a few dozen hectares reads about 73 kilobytes.
 - A pixel counts when its centre is inside the border, at its own area at its own latitude. Each share is the share of
   that area, so a pixel whose code no land cover class holds, such as ESA's 0 for no data, is left out and the shares
   add up to 100. Each share gets its `pixelCount`, `areaHectares` and `sharePercent`, and a class with no pixel is written as 0.
 - No tile for the place (ESA answers 404, as for open sea) or no pixel inside the border writes no share. A source
-  that cannot be reached, or answers 429 or 5xx, can be tried again. A file in any layout but ESA's (big-endian,
+  that cannot be reached, or answers 429 (too many requests) or a server error, can be tried again. A file in any layout but ESA's (big-endian,
   BigTIFF, a compression other than deflate, more than 8 bits or one sample a pixel, strips, blocks other than 1,024,
   a predictor, planar configuration 2, no pixel scale or tie point) fails the run and names what differs, as does an
   answer that is not the byte range asked for.
 
-**Site layer features.** Each feature the site has, of the kind the `siteLayerFeature` role binds, is measured against the
+**Site layer features.** Each feature the site has, of the kind the `SiteLayerFeature` role binds, is measured against the
 border in metres east and north of the border's middle. Measuring needs only the border, not the heights. The site
 reaches its features along `has`.
 - A shape (Polygon or MultiPolygon, holes included) gets its `hectaresInside`, its `shareOfSitePercent` of the border's
@@ -87,18 +87,18 @@ along each cell's own route, which puts water on a shelf the hollow's whole flow
 **Writes.** The site's grids, profiles and figures go as one batch of observations, each share's values as one batch
 on that share, and each site layer feature's figures as one batch on that feature. Because a batch is accepted before
 it is stored, Watershed reads one value of each batch back, every 250 ms for at most 15 s, before it writes
-`groundWorkedOutAt` on the study as a fact. The stamp is the model's time as the platform told it before Watershed read
-the study, never this machine's, so a correction made during a run is later than the stamp. A clock it cannot read fails
-the run before anything is read, as one the orchestrator may try again. The stamp is the last write of every run, including a run with no border,
+`groundWorkedOutAt` on the study as a fact. Its value is the model's time as the platform told it before Watershed read
+the study, never this machine's, so a correction made during a run is later than it. A clock it cannot read fails
+the run before anything is read, as one the orchestrator may try again. `groundWorkedOutAt` is the last write of every run, including a run with no border,
 or with no heights source, no land cover and no site layer feature, where nothing else is written. It is what takes the study out of
 the range that started the run.
 
 **Failures.** A model it cannot read or write, a provider at its limit or away, or a batch that never reads back is a
-failure the orchestrator may try again, and the stamp is not written. Any other refusal by the provider, or an
+failure the orchestrator may try again, and `groundWorkedOutAt` is not written. Any other refusal by the provider, or an
 answer holding fewer heights than points asked, fails the run.
 
 **Times.** Each run logs, at information level, how many milliseconds and calls each part took: the model clock read, the model read, the
-height calls, the land cover read, the observation writes, the read back, the pauses between read backs and the stamp.
+height calls, the land cover read, the observation writes, the read back, the pauses between read backs and the `groundWorkedOutAt` write.
 It also logs the run's total, which includes the computing between calls. A run that stops part way, cancelled or
 failed, still logs them and names the part it was in.
 

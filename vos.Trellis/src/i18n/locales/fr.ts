@@ -1010,7 +1010,7 @@ export const fr: PartialResources = {
       via: 'Chemin',
       states: 'États',
       reads: 'Se lit',
-      levers: 'Leviers',
+      levers: 'Ce qui changerait le verdict',
       raise: 'Pour relever',
       lower: 'Pour abaisser',
       numerator: 'Numérateur',

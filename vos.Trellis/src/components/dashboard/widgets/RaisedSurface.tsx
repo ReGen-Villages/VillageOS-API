@@ -1,14 +1,13 @@
 import { Suspense, lazy, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { RaisedSurfaceWidget, ResolveContext } from '@tendril-ui/tendril';
-import { MOST_CELLS_A_MAP_DRAWS, cellsIn, gridOf, useBindings } from '@tendril-ui/tendril';
+import { MOST_CELLS_A_MAP_DRAWS, cellCountWords, cellWords, cellsIn, gridOf, hasTwoRowsAndColumns, useBindings } from '@tendril-ui/tendril';
 import { ErrorBoundary } from '../../common/ErrorBoundary';
 import { canDrawIn3D } from './canDrawIn3D';
 import { WidgetCard } from './WidgetCard';
 import { SeriesTable } from './chartChrome';
 import { rampColour } from './chartRamp';
-import { hasTwoRowsAndColumns, raisedSurfaceOf, type RaisedSurface as Surface } from './surfaceGeometry';
-import { formatNumber } from './format';
+import { raisedSurfaceOf, type RaisedSurface as Surface } from './surfaceGeometry';
 import { useChartSurface } from './useChartSurface';
 
 const RaisedSurfaceScene = lazy(() => import('./RaisedSurfaceScene'));
@@ -33,13 +32,13 @@ function Drawing({ surface, colours, label }: { surface: Surface; colours: strin
 }
 
 export function RaisedSurface({ widget, context }: { widget: RaisedSurfaceWidget; context: ResolveContext }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const theme = useChartSurface();
   const [held] = useBindings([widget.surface], context);
   const grid = useMemo(() => gridOf(held.value), [held.value]);
   const surface = useMemo(() => (grid ? raisedSurfaceOf(grid, widget.exaggeration ?? 1) : null), [grid, widget.exaggeration]);
   const colours = useMemo(() => (surface ? Array.from(surface.shares, (share) => rampColour(share, theme)) : []), [surface, theme]);
-  const figure = (value: number) => `${formatNumber(value, widget.format)}${widget.unit ? ` ${widget.unit}` : ''}`;
+  const figure = (value: number) => cellWords(value, widget.format, widget.unit, i18n.language);
 
   if (!surface || !grid) {
     const whyNot = grid && t(hasTwoRowsAndColumns(grid) ? 'widgets.raisedSurface.noKnownValue' : 'widgets.raisedSurface.notASurface');
@@ -68,10 +67,7 @@ export function RaisedSurface({ widget, context }: { widget: RaisedSurfaceWidget
       </div>
       {cellsIn(grid) > MOST_CELLS_A_MAP_DRAWS ? (
         <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-          {t('widgets.raisedSurface.tableTooLarge', {
-            cells: formatNumber(cellsIn(grid), 'integer'),
-            most: formatNumber(MOST_CELLS_A_MAP_DRAWS, 'integer'),
-          })}
+          {t('widgets.raisedSurface.tableTooLarge', cellCountWords(grid, i18n.language))}
         </p>
       ) : (
         <SeriesTable
