@@ -34,6 +34,10 @@ public class FindingsEndpointTests
             return ModelStub.Json(Reading(request, model));
         if (request.RequestUri!.AbsolutePath.EndsWith("/ranges", StringComparison.Ordinal))
             return ModelStub.Json("""{"ThingId":"x","ThingName":"Study","OwnRanges":[],"InheritedRanges":[]}""");
+        if (IsRelationshipRead(request))
+            return model.RelationshipRead(Guid.Parse(request.RequestUri!.Segments[^1])) is { } read
+                ? ModelStub.Json(read)
+                : new HttpResponseMessage(HttpStatusCode.NotFound);
         return new HttpResponseMessage(HttpStatusCode.OK);
     }
 
@@ -331,6 +335,66 @@ public class FindingsEndpointTests
     public async Task Another_site_awaiting_discovery_does_not_make_this_one_await_it() =>
         (await AwaitsDiscoveryAsync(WithARangeTheAwaitingDiscoveryRoleBinds().InState(OtherSite, "FirstReadOutstanding")))
             .Should().BeFalse();
+
+    private static bool IsRelationshipRead(HttpRequestMessage request) =>
+        request.Method == HttpMethod.Get
+        && request.RequestUri!.AbsolutePath.StartsWith("/api/relationships/", StringComparison.Ordinal);
+
+    private static readonly Guid DiscoveredBy = new("77777777-0000-4000-8000-000000000002");
+    private static readonly Guid DiscoveringConnection = new("77777777-0000-4000-8000-000000000003");
+    private static readonly Guid DiscoveryCall = new("77777777-0000-4000-8000-000000000004");
+
+    private static BrokerSnapshot AwaitingDiscoveryWithACall(string enteredState, string callState, string siteState = "FirstReadOutstanding") =>
+        WithARangeTheAwaitingDiscoveryRoleBinds()
+            .InState(ThisSite, siteState)
+            .Thing(DiscoveredBy, "discoveredBy")
+            .Bound(PlatformRoles.CallRecord, DiscoveredBy)
+            .Thing(DiscoveringConnection, "discoversSite")
+            .CallRecord(DiscoveryCall, ThisSite, DiscoveredBy, DiscoveringConnection, enteredState, callState);
+
+    private static async Task<(bool Stopped, int RelationshipReads)> DiscoveryStoppedAsync(BrokerSnapshot model)
+    {
+        var relationshipReads = 0;
+        await using var factory = new IntakeWebApplicationFactory
+        {
+            HandlerCallback = request =>
+            {
+                if (IsRelationshipRead(request)) Interlocked.Increment(ref relationshipReads);
+                return Answer(request, model);
+            },
+        };
+        using var client = factory.CreateClient();
+
+        var answered = await (await AskAsync(factory, client, WillowBend.SubmissionId, ThisAddress))
+            .Content.ReadFromJsonAsync<JsonElement>();
+
+        return (answered.GetProperty("discoveryStopped").GetBoolean(), relationshipReads);
+    }
+
+    [Fact]
+    public async Task A_site_whose_discovery_call_the_platform_blocked_is_answered_as_discovery_stopped() =>
+        (await DiscoveryStoppedAsync(AwaitingDiscoveryWithACall("FirstReadOutstanding", "Blocked"))).Stopped
+            .Should().BeTrue();
+
+    [Fact]
+    public async Task A_discovery_call_still_being_made_is_answered_as_discovery_not_stopped() =>
+        (await DiscoveryStoppedAsync(AwaitingDiscoveryWithACall("FirstReadOutstanding", "Sent"))).Stopped
+            .Should().BeFalse();
+
+    [Fact]
+    public async Task A_blocked_call_entered_for_another_range_does_not_stop_discovery() =>
+        (await DiscoveryStoppedAsync(AwaitingDiscoveryWithACall("EveryReadAnswered", "Blocked"))).Stopped
+            .Should().BeFalse();
+
+    [Fact]
+    public async Task A_site_not_awaiting_discovery_reads_no_call_record_and_is_answered_as_discovery_not_stopped()
+    {
+        var (stopped, relationshipReads) = await DiscoveryStoppedAsync(
+            AwaitingDiscoveryWithACall("FirstReadOutstanding", "Blocked", siteState: "EveryReadAnswered"));
+
+        stopped.Should().BeFalse();
+        relationshipReads.Should().Be(0);
+    }
 
     [Fact]
     public async Task A_model_binding_no_awaiting_discovery_role_answers_the_page_and_that_the_site_does_not_await_discovery()

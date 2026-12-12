@@ -77,6 +77,8 @@ const discovered = (distanceKilometres?: number) => answered(undefined, { awaits
 const stopped = (distanceKilometres?: number) =>
   answered(undefined, { awaitsDiscovery: true, discoveryStopped: true, distanceKilometres });
 const DISCOVERY_RUNNING = 'Discovery is still running. Values appear here as they arrive.';
+const DISCOVERY_STOPPED =
+  'Discovery has stopped because some sources did not answer. Missing values appear once someone asks for discovery again.';
 const distance = () => screen.getByText('Distance from the site').nextElementSibling;
 const fifteenSeconds = () => act(() => vi.advanceTimersByTimeAsync(15_000));
 function showTheTab(hidden: boolean) {
@@ -268,6 +270,16 @@ describe('the Data step while the site awaits discovery', () => {
     await fifteenSeconds();
     await fifteenSeconds();
     expect(findingsApi.readWithTicket).toHaveBeenCalledTimes(2);
+  });
+
+  it('says discovery has stopped and that someone must ask for it again once an answer says so', async () => {
+    reads(awaiting(), stopped());
+    draw();
+    await screen.findByText(DISCOVERY_RUNNING);
+
+    await fifteenSeconds();
+
+    expect(screen.getByRole('status')).toHaveTextContent(DISCOVERY_STOPPED);
   });
 
   it('makes no read while the tab is hidden, and one at once when it is shown again', async () => {
