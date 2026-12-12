@@ -1160,7 +1160,7 @@ whether the broker accepted the request, the broker's words, whether the request
 | `RecordObservationAsync(thingId, property, value, observedAt?)` | **Observation** (single) | `POST …/properties/{p}/observations` → 202 | — |
 | `RecordObservationsAsync(thingId, samples)` | **Observation** (batch) | `POST …/{id}/observations` → 202 | accepted count |
 | `DepositSedimentAsync(readings)` | **Sediment** — a load of history, written straight into Sapwood's finished history | `POST /api/sediment` → 202 | `SedimentDepositResult` |
-| `DepositReadingsAsync(subjectId, readings)` | **Sediment**, for a service writing a long history: split into requests of at most 50,000 readings, each checked against `sediment-deposit-request` | `POST /api/sediment` → 202 per request | `BrokerAnswer` | `BrokerAnswer` |
+| `DepositReadingsAsync(subjectId, readings)` | **Sediment**, for a service writing a long history: split into requests of at most 50,000 readings, each checked against `sediment-deposit-request` | `POST /api/sediment` → 202 per request | `BrokerAnswer` |
 | `ReportHistoryChangedAsync(thingId)` | Asks the platform to judge a Thing's history again after a deposit | `POST /api/things/{id}/history/changed` | `BrokerAnswer` |
 
 ```csharp

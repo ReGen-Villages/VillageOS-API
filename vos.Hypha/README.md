@@ -32,7 +32,7 @@ The chat application starts Hypha and talks to it directly. Hypha acts with one 
 | Setting | Where it comes from | If it is not set |
 | --- | --- | --- |
 | The Mycelium's address | `--mycelium-url=<address>`, or the `VOS_MYCELIUM_URL` environment variable. The argument wins when both are set | `https://localhost:7243` |
-| The API key | The file the `VOS_API_KEY_FILE` environment variable names, holding the key and nothing else. The key itself is never an argument or an environment variable, because other programs on the machine can read those | Hypha starts with no key, and the Mycelium refuses its requests |
+| The API key | The file the `VOS_API_KEY_FILE` environment variable names, holding the key and nothing else. The key itself is never an argument or an environment variable, because other programs on the machine can read those | Hypha starts, and refuses every tool call, saying to set `VOS_API_KEY_FILE`. Where the variable names a file that is not there, Hypha does not start |
 
 **Steps**
 

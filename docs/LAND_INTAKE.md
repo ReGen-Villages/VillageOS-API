@@ -169,7 +169,7 @@ constant `AREA_MATCH_TOLERANCE` in `vos.Trellis/src/utils/parcelGeometry.ts`.
 > **How an area is measured is the model's choice.** The Parcel archetype relates along `measuresAreaWith`
 > to one area method, which the intake recognises through the role that binds it. **Mean sphere**
 > (`MeanSphereAreaMethod`) measures on a sphere of the Earth's mean radius.
-> **WGS84 ellipsoid** (`wgs84EllipsoidAreaMethod`) moves each latitude onto the ellipsoid's equal-area sphere
+> **WGS84 ellipsoid** (`Wgs84EllipsoidAreaMethod`) moves each latitude onto the ellipsoid's equal-area sphere
 > and takes the border's edges as great circles there; on the shapes its tests measure it agrees with
 > the exact area on the ellipsoid (Karney's method) to within a part per million. The intake measures each submitted parcel with the
 > chosen method, writes `measuredAreaHectares` with an `areaMeasuredWith` relationship to that method,
