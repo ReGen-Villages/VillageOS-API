@@ -94,6 +94,12 @@ Restart the Mycelium after changing either.
    console, gives the application's name and the addresses it asks people to be sent back to, one a
    line, and presses **Register**. The reply shows the application's identifier and secret once; put
    both into the chat application's settings. A return address is HTTPS, or HTTP to `127.0.0.1` or `[::1]`.
+   The return address is the one the chat application's own documentation gives for adding a server
+   by hand. A sign-in whose return address differs by one character is refused; only the port of an
+   address to `127.0.0.1` or `[::1]` may differ. For example, Anthropic's page
+   [Authentication for connectors](https://claude.com/docs/connectors/building/authentication) gives
+   `https://claude.ai/api/mcp/auth_callback` for claude.ai and the Claude desktop and mobile apps.
+   Check that page before you register.
 7. Each person adds Hypha's public address to their chat application. The application opens the
    console's page **An application asks to connect**: they sign in if they have not, then choose
    **Read only** or **Read and change**, and press **Allow** or **Refuse**. Only an administrator or

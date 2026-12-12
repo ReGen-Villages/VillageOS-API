@@ -3545,6 +3545,12 @@ settings.
 
 **Setting it up.** An administrator registers a chat application on the console's **Chat
 applications** page ([54. The Accounts, Chat applications and API keys pages](#54-the-accounts-chat-applications-and-api-keys-pages)).
+Its return addresses are the ones the chat application's own documentation gives for adding a server
+by hand. A sign-in whose return address differs by one character is refused; only the port of an
+address to `127.0.0.1` or `[::1]` may differ. For example, Anthropic's page
+[Authentication for connectors](https://claude.com/docs/connectors/building/authentication) gives
+`https://claude.ai/api/mcp/auth_callback` for claude.ai and the Claude desktop and mobile apps. Check
+that page before you register.
 How to run Hypha, and every tool Hypha offers, are in [vos.Hypha/README.md](../vos.Hypha/README.md).
 
 ---
