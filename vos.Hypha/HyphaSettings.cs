@@ -6,7 +6,7 @@ public enum HyphaTransport
     Https,
 }
 
-public sealed record HyphaSettings(HyphaTransport Transport, string? HyphaUrl, int HeldCallers)
+public sealed record HyphaSettings(HyphaTransport Transport, string? HyphaUrl, string? SignInServerUrl, int HeldCallers)
 {
     public const int DefaultHeldCallers = 1000;
 
@@ -23,7 +23,7 @@ public sealed record HyphaSettings(HyphaTransport Transport, string? HyphaUrl, i
             throw new ArgumentException(
                 $"Hypha answers over HTTPS only at its own address: set {HyphaUrlVariable} or {HyphaUrlArgument}.");
 
-        return new HyphaSettings(transport, hyphaUrl, HeldCallersIn(environment(HeldCallersVariable)));
+        return new HyphaSettings(transport, hyphaUrl, null, HeldCallersIn(environment(HeldCallersVariable)));
     }
 
     private static int HeldCallersIn(string? set) =>

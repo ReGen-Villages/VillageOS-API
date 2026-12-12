@@ -12,7 +12,7 @@ var settings = HyphaSettings.Parse(args, Environment.GetEnvironmentVariable);
 if (settings.Transport == HyphaTransport.Https)
 {
     var web = WebApplication.CreateBuilder(args);
-    web.AddHttpsServer(new HttpsSettings(settings.HyphaUrl!, options.MyceliumUrl, options.ApiKey, settings.HeldCallers));
+    web.AddHttpsServer(new HttpsSettings(settings.HyphaUrl!, options.MyceliumUrl, options.MyceliumUrl, options.ApiKey, settings.HeldCallers));
     var app = web.Build();
     app.MapHttpsServer();
     await app.RunAsync();

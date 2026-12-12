@@ -36,6 +36,16 @@ public class HyphaSettingsTests
     }
 
     [Fact]
+    public void The_sign_in_server_is_read_from_the_command_line_before_the_environment()
+    {
+        var environment = Environment(("VOS_SIGN_IN_SERVER_URL", "https://from-the-environment.test"));
+
+        HyphaSettings.Parse(["--sign-in-server-url=https://sign-in.test"], environment)
+            .SignInServerUrl.Should().Be("https://sign-in.test");
+        HyphaSettings.Parse([], environment).SignInServerUrl.Should().Be("https://from-the-environment.test");
+    }
+
+    [Fact]
     public void The_number_of_held_callers_is_read_from_the_environment()
     {
         HyphaSettings.Parse([], Environment(("VOS_HYPHA_HELD_CALLERS", "250"))).HeldCallers.Should().Be(250);

@@ -16,7 +16,8 @@ using vos.Service.Auth;
 
 namespace vos.Hypha.Https;
 
-public sealed record HttpsSettings(string HyphaUrl, string MyceliumUrl, string? ApiKey, int HeldCallers);
+public sealed record HttpsSettings(
+    string HyphaUrl, string MyceliumUrl, string SignInServerUrl, string? ApiKey, int HeldCallers);
 
 public sealed record ConnectionScope(bool MayWrite);
 
