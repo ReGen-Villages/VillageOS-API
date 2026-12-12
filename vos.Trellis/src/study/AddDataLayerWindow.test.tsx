@@ -151,4 +151,42 @@ describe('removing a data layer', () => {
     await waitFor(() => expect(screen.queryByRole('region', { name: 'layers.geojson' })).toBeNull());
     expect(intakeApi.removeDocument).not.toHaveBeenCalled();
   });
+
+  it('keeps a sent file and names the reason when the intake refuses the removal', async () => {
+    vi.mocked(intakeApi.removeDocument).mockRejectedValue(new Error('The submission is closed.'));
+    render(<Window />);
+    await added(LAYERS, ['Upper catchment']);
+    choose('Upper catchment', 'kind-flood');
+    fireEvent.click(within(fileSection('layers.geojson')).getByRole('button', { name: 'Send' }));
+    await within(fileSection('layers.geojson')).findByText('Sent');
+
+    fireEvent.click(within(fileSection('layers.geojson')).getByRole('button', { name: 'Remove' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The submission is closed.');
+    expect(within(fileSection('layers.geojson')).getByText('Sent')).toBeInTheDocument();
+  });
+});
+
+describe('a refused send', () => {
+  it('names the reason and keeps the file to send again', async () => {
+    vi.mocked(intakeApi.sendDocument).mockRejectedValue(new Error('The file is too large.'));
+    render(<Window />);
+    await added(LAYERS, ['Upper catchment']);
+    choose('Upper catchment', 'kind-flood');
+
+    fireEvent.click(within(fileSection('layers.geojson')).getByRole('button', { name: 'Send' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The file is too large.');
+    expect(within(fileSection('layers.geojson')).getByRole('button', { name: 'Send' })).toBeEnabled();
+  });
+});
+
+describe('closing the window', () => {
+  it('closes from its Close button', () => {
+    render(<Window />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+
+    expect(closed).toHaveBeenCalledTimes(1);
+  });
 });

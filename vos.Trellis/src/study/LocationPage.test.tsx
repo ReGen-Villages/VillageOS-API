@@ -575,6 +575,22 @@ describe('adding a data layer', () => {
     expect(screen.getByLabelText('Layer file')).toBeInTheDocument();
   });
 
+  it('keeps the files read when the window is closed and opened again', async () => {
+    vi.mocked(intakeApi.formOptions).mockResolvedValue({ ...FORM, layerKinds: KINDS, wording: {} });
+    vi.mocked(intakeApi.readFile).mockResolvedValue({ largestArea: null, shapeNames: ['Upper catchment'], ticket: 'ticket-5' });
+    await confirmedSite();
+    press('Confirm site');
+    fireEvent.click(await screen.findByRole('button', { name: 'Add data layer' }));
+    fireEvent.change(screen.getByLabelText('Layer file'), { target: { files: [new File(['{}'], 'layers.geojson')] } });
+    await screen.findByRole('region', { name: 'layers.geojson' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog', { name: 'Add data layer' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Add data layer' }));
+
+    expect(screen.getByRole('region', { name: 'layers.geojson' })).toBeInTheDocument();
+  });
+
   it('offers no window where the model declares no layer kind, since no feature could be given one', async () => {
     vi.mocked(intakeApi.formOptions).mockResolvedValue({ ...FORM, layerKinds: [], wording: {} });
     await confirmedSite();
