@@ -63,8 +63,10 @@ bindings. A program other than these references it to make the same calls. See
 **Hypha** (`vos.Hypha`) — a server that lets an assistant in a chat application read and change a
 model. It runs on one person's machine with the rights of an API key, or on a server where each person
 signs in and it acts with their own rights. It follows the Model Context Protocol, the published
-standard a chat application uses to list and call a server's tools. See
-[vos.Hypha/README.md](vos.Hypha/README.md).
+standard a chat application uses to list and call a server's tools. To connect your chat application
+and learn what to ask it, read
+[97. Asking an assistant about a model](docs/FIELD_GUIDE.md#97-asking-an-assistant-about-a-model) in
+the Field Guide. To run Hypha or add a tool, read [vos.Hypha/README.md](vos.Hypha/README.md).
 
 ### Microservices
 
