@@ -302,13 +302,17 @@ public class StomataNodeTests
     }
 
     private static async Task<NodeResponse> WorkOutAsync(
-        Broker broker, string? subject = null, ILogger<StomataNode>? logger = null, IThermalComfort? comfort = null) =>
-        await new StomataNode(
-                new PerCallHttpClientFactory(new MockHttpMessageHandler(broker.Answer)), logger ?? NullLogger<StomataNode>.Instance, MyceliumUrl,
-                comfort ?? new StatedComfort(), new LaunchToken("svc-jwt"))
-            .HandleNodeAsync(JsonDocument.Parse(
+        Broker broker, string? subject = null, ILogger<StomataNode>? logger = null, IThermalComfort? comfort = null)
+    {
+        var node = new StomataNode(
+            new PerCallHttpClientFactory(new MockHttpMessageHandler(broker.Answer)), logger ?? NullLogger<StomataNode>.Instance, MyceliumUrl,
+            comfort ?? new StatedComfort(), new LaunchToken("svc-jwt"));
+        var response = await node.HandleNodeAsync(JsonDocument.Parse(
                 $$$"""{"runId":"{{{Run}}}","nodeId":"{{{Node}}}","params":{},"inputs":{"subject":{{{subject ?? $"\"{Model.Study}\""}}}}}""").RootElement,
-                PassedOnRequestDeadline.None(CancellationToken.None));
+            PassedOnRequestDeadline.None(CancellationToken.None));
+        await Settle.ForAsync(node.WorkFor(Model.Study), "the study's climate work ends");
+        return response;
+    }
 
     private static IEnumerable<JsonElement> ThingsWritten(Broker broker) =>
         broker.Fragments.SelectMany(fragment => fragment.GetProperty("Things").EnumerateArray());
@@ -859,27 +863,23 @@ public class StomataNodeTests
         Stamp(broker).Should().Be(ModelNow.UtcDateTime);
     }
 
-    [Fact]
-    public async Task A_deposit_the_broker_cannot_take_now_fails_as_one_to_try_again_and_writes_no_stamp()
+    private static void LoggedWithTheStudyAndTheStep(RecordingLogger logger, string words) =>
+        logger.Logged.Should().ContainSingle(entry => entry.Level == LogLevel.Error).Which.Message
+            .Should().Contain(Model.Study.ToString()).And.Contain(Run.ToString()).And.Contain(Node.ToString()).And.Contain(words);
+
+    [Theory]
+    [InlineData(HttpStatusCode.ServiceUnavailable, "could not take the hourly readings now")]
+    [InlineData(HttpStatusCode.NotFound, "refused the hourly readings")]
+    public async Task A_deposit_the_model_cannot_take_or_refuses_is_logged_with_the_study_and_the_step_and_writes_no_stamp(
+        HttpStatusCode answer, string words)
     {
-        var broker = new Broker(new Model()) { DepositStatus = HttpStatusCode.ServiceUnavailable };
+        var broker = new Broker(new Model()) { DepositStatus = answer };
+        var logger = new RecordingLogger();
 
-        var response = await WorkOutAsync(broker);
+        var response = await WorkOutAsync(broker, logger: logger);
 
-        response.Result.Should().Be(NodeResponse.Failed);
-        response.Retry.Should().NotBeNull();
-        broker.Fragments.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task A_refused_deposit_fails_the_node_and_writes_no_stamp()
-    {
-        var broker = new Broker(new Model()) { DepositStatus = HttpStatusCode.NotFound };
-
-        var response = await WorkOutAsync(broker);
-
-        response.Result.Should().Be(NodeResponse.Failed);
-        response.Retry.Should().BeNull();
+        response.Result.Should().Be(NodeResponse.Succeeded);
+        LoggedWithTheStudyAndTheStep(logger, words);
         broker.Fragments.Should().BeEmpty();
     }
 
@@ -910,10 +910,6 @@ public class StomataNodeTests
     [Theory]
     [InlineData("the snapshot", HttpStatusCode.ServiceUnavailable, true, "The model could not be read")]
     [InlineData("the snapshot", HttpStatusCode.Forbidden, false, "The model refused the read")]
-    [InlineData("the study's inputs", HttpStatusCode.ServiceUnavailable, true, "could not answer")]
-    [InlineData("the study's inputs", HttpStatusCode.Forbidden, false, "The model refused /api/things/")]
-    [InlineData("the stamp", HttpStatusCode.InternalServerError, true, "could not take the stamp")]
-    [InlineData("the stamp", HttpStatusCode.BadRequest, false, "refused the stamp")]
     public async Task A_model_that_cannot_answer_now_fails_as_one_to_try_again_and_one_that_refuses_fails_the_node(
         string asked, HttpStatusCode answer, bool triedAgain, string words)
     {
@@ -928,18 +924,49 @@ public class StomataNodeTests
     }
 
     [Theory]
-    [InlineData("the snapshot", "The model could not be read")]
-    [InlineData("the study's inputs", "could not be reached for")]
-    public async Task A_model_that_cannot_be_reached_fails_as_one_to_try_again_and_writes_no_stamp(string asked, string words)
+    [InlineData("the study's inputs", HttpStatusCode.ServiceUnavailable, "could not answer")]
+    [InlineData("the study's inputs", HttpStatusCode.Forbidden, "The model refused /api/things/")]
+    [InlineData("the stamp", HttpStatusCode.InternalServerError, "could not take the stamp")]
+    [InlineData("the stamp", HttpStatusCode.BadRequest, "refused the stamp")]
+    public async Task A_model_that_cannot_answer_or_refuses_after_the_answer_is_logged_with_the_study_and_the_step_and_writes_no_stamp(
+        string asked, HttpStatusCode answer, string words)
     {
         var broker = new Broker(new Model());
-        broker.Instead[PathOf(asked)] = () => throw new HttpRequestException("connection refused");
+        broker.Instead[PathOf(asked)] = () => new HttpResponseMessage(answer) { Content = new StringContent("{\"error\":\"no\"}") };
+        var logger = new RecordingLogger();
+
+        var response = await WorkOutAsync(broker, logger: logger);
+
+        response.Result.Should().Be(NodeResponse.Succeeded);
+        LoggedWithTheStudyAndTheStep(logger, words);
+        Stamp(broker).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_model_that_cannot_be_reached_for_the_snapshot_fails_as_one_to_try_again_and_writes_no_stamp()
+    {
+        var broker = new Broker(new Model());
+        broker.Instead[PathOf("the snapshot")] = () => throw new HttpRequestException("connection refused");
 
         var response = await WorkOutAsync(broker);
 
         response.Result.Should().Be(NodeResponse.Failed);
         response.Retry.Should().NotBeNull();
-        response.Error.Should().Contain(words);
+        response.Error.Should().Contain("The model could not be read");
+        broker.Fragments.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_model_that_cannot_be_reached_for_the_study_inputs_is_logged_with_the_study_and_the_step_and_writes_no_stamp()
+    {
+        var broker = new Broker(new Model());
+        broker.Instead[PathOf("the study's inputs")] = () => throw new HttpRequestException("connection refused");
+        var logger = new RecordingLogger();
+
+        var response = await WorkOutAsync(broker, logger: logger);
+
+        response.Result.Should().Be(NodeResponse.Succeeded);
+        LoggedWithTheStudyAndTheStep(logger, "could not be reached for");
         broker.Fragments.Should().BeEmpty();
     }
 
@@ -1123,17 +1150,17 @@ public class StomataNodeTests
     }
 
     [Fact]
-    public async Task A_months_write_the_model_cannot_take_now_fails_as_one_to_try_again_and_writes_no_stamp()
+    public async Task A_months_write_the_model_cannot_take_now_is_logged_with_the_study_and_the_step_and_writes_no_stamp()
     {
         var broker = new Broker(new Model(holdsMonthlyWind: true));
         Winds(broker, (InJanuary, 10.0, 90.0));
         broker.Instead["/api/model/fragment"] = () => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { Content = new StringContent("{}") };
+        var logger = new RecordingLogger();
 
-        var response = await WorkOutAsync(broker);
+        var response = await WorkOutAsync(broker, logger: logger);
 
-        response.Result.Should().Be(NodeResponse.Failed);
-        response.Retry.Should().NotBeNull();
-        response.Error.Should().Contain("the months' prevailing wind");
+        response.Result.Should().Be(NodeResponse.Succeeded);
+        LoggedWithTheStudyAndTheStep(logger, "the months' prevailing wind");
         Stamp(broker).Should().BeNull();
     }
 
@@ -1161,10 +1188,7 @@ public class StomataNodeTests
 
         public void Release() => _released.TrySetResult();
 
-        public Task DisposeNodeAsync() =>
-            (object)_node is IAsyncDisposable disposable
-                ? disposable.DisposeAsync().AsTask()
-                : throw new InvalidOperationException("StomataNode cannot be disposed, so stopping the service cannot stop its work.");
+        public Task DisposeNodeAsync() => _node.DisposeAsync().AsTask();
 
         public Task<NodeResponse> AskAsync(CancellationToken requestAborted = default) =>
             _node.HandleNodeAsync(JsonDocument.Parse(
