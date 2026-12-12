@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.IO.Pipelines;
 using System.Net;
 using System.Security.Claims;
@@ -64,6 +65,13 @@ public sealed class ServerUnderTest : IAsyncDisposable
     }
 
     public string SentToTheChatApplication => _sentToClient.Written;
+
+    public static Func<HttpRequestMessage, HttpResponseMessage> Recorded(
+        Func<HttpRequestMessage, HttpResponseMessage> mycelium, ConcurrentQueue<(string Method, string Path)> called) => request =>
+    {
+        called.Enqueue((request.Method.Method, request.RequestUri!.AbsolutePath));
+        return mycelium(request);
+    };
 
     public static Func<HttpRequestMessage, HttpResponseMessage> MyceliumFor(
         Func<string> role, Func<HttpRequestMessage, HttpResponseMessage>? otherwise = null) => request =>

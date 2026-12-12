@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using FluentAssertions;
 #if VOS_ENGINE_IS_STAGED
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using vos.Mycelium.Testing;
@@ -53,6 +54,8 @@ public sealed class TheEngine : IAsyncLifetime
     public Task DisposeAsync() => Task.CompletedTask;
 
     private string SeedsDirectory => throw new InvalidOperationException("No engine is staged.");
+
+    public IReadOnlyList<string> Routes => throw new InvalidOperationException("No engine is staged.");
 #else
     private MyceliumTestHost _host = null!;
 
@@ -85,6 +88,15 @@ public sealed class TheEngine : IAsyncLifetime
     }
 
     private string SeedsDirectory => _host.Services.GetRequiredService<IConfiguration>()["Seeds:Directory"]!;
+
+    // Read from the host's endpoint table, because the API listing leaves out each route it has no description for.
+    public IReadOnlyList<string> Routes => _host.Services.GetRequiredService<EndpointDataSource>().Endpoints
+        .OfType<RouteEndpoint>()
+        .SelectMany(endpoint => (endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? [RouteCoverage.AnyMethod])
+            .Select(method => $"{method} /{endpoint.RoutePattern.RawText!.TrimStart('~', '/')}"))
+        .Distinct()
+        .Order(StringComparer.Ordinal)
+        .ToList();
 #endif
 
     public async Task<HttpClient> EditorAsync() => await EditorOfAsync(await TheModelIdAsync());

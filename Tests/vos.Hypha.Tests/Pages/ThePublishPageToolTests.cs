@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -377,6 +378,19 @@ public class ThePublishPageToolTests
 
         answer.GetProperty("written").GetBoolean().Should().BeTrue();
         answer.GetProperty("reported").GetBoolean().Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Each_call_an_agreed_publish_makes_reaches_a_route_the_tool_states()
+    {
+        var model = new ModelTakingPages();
+        var called = new ConcurrentQueue<(string Method, string Path)>();
+        await using var server = await StartAsync(Recorded(MyceliumFor(() => "editor", model.Answer), called));
+
+        await PublishedAsync(server, Publishing(NewName, Described(NewTitle)));
+
+        model.Reports.Should().ContainSingle();
+        EveryRouteIsStatedByAToolOrExcludedForAReasonTests.CallsNotStated("publish_page", called).Should().BeEmpty();
     }
 
     private static string QuotedInAReport(string text) => $"\\u0022{text}\\u0022";
