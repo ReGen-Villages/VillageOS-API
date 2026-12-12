@@ -626,6 +626,40 @@ describe('the drawer beside the map', () => {
       vi.useRealTimers();
     }
   });
+
+  it('stops reading again once a read is refused, and keeps the page it read', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.mocked(findingsApi.readWithTicket)
+        .mockResolvedValueOnce({ findings: locationFindings(true), ticket: 'ticket-findings' })
+        .mockRejectedValue(new Error('down'));
+      render(<Page confirmedAtStart="submission-1" />);
+      await screen.findByRole('tab', { name: 'Explain' });
+
+      await act(() => vi.advanceTimersByTimeAsync(15_000));
+      await act(() => vi.advanceTimersByTimeAsync(15_000));
+
+      expect(findingsApi.readWithTicket).toHaveBeenCalledTimes(2);
+      expect(screen.getByText('Where the site is, and what each map layer shows there')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps a kind unticked once it is unticked in the drawer', async () => {
+    vi.mocked(intakeApi.formOptions).mockResolvedValue({
+      ...FORM,
+      layerKinds: [{ id: 'kind-spring', name: 'spring', colour: null, themes: [] }],
+    });
+    render(<Page confirmedAtStart="submission-1" />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Layers' }));
+    const kind = within(screen.getByRole('tabpanel')).getByRole('checkbox');
+    expect(kind).toBeChecked();
+
+    fireEvent.click(kind);
+
+    expect(within(screen.getByRole('tabpanel')).getByRole('checkbox')).not.toBeChecked();
+  });
 });
 
 describe('Sources and credits on the Location step', () => {
@@ -649,6 +683,15 @@ describe('Sources and credits on the Location step', () => {
     const lookups = within(screen.getByRole('dialog', { name: 'Sources and credits' })).getByRole('region', { name: 'Searches and lookups' });
     expect(within(lookups).getAllByRole('listitem').map((item) => item.getAttribute('aria-label'))).toEqual(['Gazetteer']);
     expect(within(lookups).getByText('© Gazetteer contributors')).toBeInTheDocument();
+  });
+
+  it('closes again from its own button', async () => {
+    await opened();
+    press('Sources and credits');
+
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Sources and credits' })).getByRole('button', { name: 'Close' }));
+
+    expect(screen.queryByRole('dialog', { name: 'Sources and credits' })).not.toBeInTheDocument();
   });
 });
 

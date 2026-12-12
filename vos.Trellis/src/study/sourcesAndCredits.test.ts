@@ -41,13 +41,22 @@ describe('the properties a page reads', () => {
               title: 'Flow',
               value: { kind: 'history', thing: '$scope', property: 'flowLitres', steps: [], pairedWith: { property: 'levelMetres' } },
             },
+            {
+              type: 'kpi',
+              title: 'Rain per area',
+              value: {
+                kind: 'ratio',
+                numerator: { kind: 'property', thing: '$scope', property: 'rainfallMillimetres' },
+                denominator: { kind: 'property', thing: '$scope', property: 'areaSquareMetres' },
+              },
+            },
           ],
           card: { reading: { kind: 'property', thing: '$scope', property: 'rainfallMillimetres' } },
         },
       ],
     } as unknown as DashboardSpecification;
 
-    expect(propertiesReadBy(specification).sort()).toEqual(['flowLitres', 'levelMetres', 'rainfallMillimetres']);
+    expect(propertiesReadBy(specification).sort()).toEqual(['areaSquareMetres', 'flowLitres', 'levelMetres', 'rainfallMillimetres']);
   });
 });
 
