@@ -3475,8 +3475,9 @@ model marks as personal details: the Things of the kind the model binds to the r
 such as the contacts who sent its submissions, with their names, email addresses and phone numbers. Where
 an answer reaches one, it says "a personal detail, withheld" in place of its name. A page leaves it out,
 with every figure about it. A figure a service works out for a page reaches the assistant as the
-service sends it, less any entry that names a withheld Thing by its identifier. A model that binds no kind to that role marks nothing, and then nothing is withheld. Ask only about
-what you may share with them.
+service sends it, less any entry that names a withheld Thing by its identifier. A model that binds
+no kind to that role marks nothing, and then nothing is withheld. Ask only about what you may share
+with them.
 
 **What to ask.** Ask in your own words. Questions like these work well:
 
