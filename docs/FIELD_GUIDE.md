@@ -3469,7 +3469,10 @@ The application holds a pass that lasts fifteen minutes and renews it without as
 
 **What the assistant sees.** Only what your account may see: the models you may enter, and in them the
 Things, their relationships, the pages the model publishes and their figures. Every change it makes is
-recorded under your account, as a change you make in the console is.
+recorded under your account, as a change you make in the console is. What the assistant reads, it sends
+to your chat application, and so to whoever runs that application, including the email addresses and
+phone numbers a model holds for the people who sent its submissions. Ask only about what you may share
+with them.
 
 **What to ask.** Ask in your own words. Questions like these work well:
 
