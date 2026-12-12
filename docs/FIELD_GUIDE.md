@@ -19,6 +19,7 @@ Find yourself in the left column and read the parts on the right. Every part sta
 | An engineer extending it | Parts V, VI and IX | Services in any programming language, pipelines of services drawn on a canvas, and the inside of the console with the page-authoring contract |
 | A person who will use it day to day | Part VII | The web console page by page, the command line command by command, land intake, dashboards, and what to do when something looks wrong |
 | The person installing and running it | Part VIII | What you need, the first start, giving it a model, serving it to people, and keeping it safe |
+| Someone who wants an assistant in a chat application to use it | Part X | How to connect with your own account, what to ask, what a refusal means, and how to disconnect |
 
 ## Contents
 
@@ -31,6 +32,7 @@ Find yourself in the left column and read the parts on the right. Every part sta
 - Part VII — Using it day to day
 - Part VIII — Installing and running it
 - Part IX — Inside the console
+- Part X — Using it from a chat application
 - Appendix A — Where each word is explained
 - Appendix B — The criteria language on one page
 - Appendix C — The guides beside this one
@@ -158,6 +160,7 @@ better than a technical label would.
 | **Mycelium** | The server. It holds the models, answers every request, identifies every caller, and starts and supervises the services | The underground network that connects everything |
 | **Trellis** | The web console | The lattice that gives growth a shape you can see and climb |
 | **Taproot** | The command line | Direct, deep access straight to the ground |
+| **Hypha** | The server an assistant in a chat application connects to, to read and change a model | One thread of a mycelium |
 | **Hyphae** | The reactive engine inside the server, which carries a change through every range that depends on it | The threads along which signals travel through a mycelium |
 | **Rings** | The store of every value over time, in layers: the last minutes in memory, recent months on disk, and the long past in an archive | Growth rings: one layer per period, the oldest at the centre |
 | **Metabolism** | The service that simulates consumption and production | What a living thing does with what it takes in |
@@ -1087,7 +1090,7 @@ value read from the model, transformed and written back.
 ### 41. Building one on the canvas
 The **Pipelines** page in the console is the editor.
 
-![The Pipelines page with a saved pipeline loaded: the catalysts and the roster on the left, the nodes wired on the canvas, the outputs and the services on the right, the parameters along the top](assets/trellis-pipelines.png)
+![The Pipelines page with a saved pipeline loaded: the catalysts and the roster on the left, the nodes wired on the canvas, the outputs and the services on the right, the name and the Save, Run and Try it buttons along the top](assets/trellis-pipelines.png)
 
 - **The catalysts**, in the rail on the left, are everything in the model that sets a run off, in
   four groups that are always shown: *Messages from outside*, *States the model enters*, *The clock*
@@ -1838,6 +1841,8 @@ The land-intake template declares a **Submissions** page, listed in the rail wit
 pages. It lists what has arrived in this model: when, what it proposes, and what has been decided
 about it — **Waiting** for no decision. Decided rows leave the queue; **Show decided** brings them
 back.
+
+![The Submissions page with Show decided ticked: one submission waiting with a Promote and a Reject button, and one already rejected](assets/trellis-submissions.png)
 
 - **A button for each decision the model holds.** The buttons are the Things under the
   `SubmissionDisposition` kind, each labelled by its wording, so a disposition added to the model is
@@ -3410,6 +3415,90 @@ handled per kind. Point it at a broker that serves the built console, or at `npm
 
 ---
 
+## Part X — Using it from a chat application
+
+*For anyone who wants an assistant in a chat application to read a model, or change it, with their
+own account.*
+
+### 97. Asking an assistant about a model
+
+An assistant in a chat application can read the platform's models for you and, if you allow it, change
+them. It does this through **Hypha**, the platform's server for chat applications. Hypha offers the
+assistant tools: each tool is one thing the assistant can ask the platform to do, such as finding
+Things or reading a page. The chat application and Hypha follow the Model Context Protocol, a published
+standard that lets an assistant call other programs.
+
+**What you need.** An account on the platform, the same one you sign in to the console with. From the
+platform's administrator, Hypha's address, which ends `/mcp`, and, if your chat application asks for
+them, the application's identifier and secret. The administrator gets those by registering the
+application. Your chat application must be able to add a server; some call it a connector or an
+integration.
+
+**Connecting.**
+
+1. In your chat application, add a server and give it Hypha's address, such as
+   `https://example.org/mcp`.
+2. Your browser opens the platform's sign-in page. Sign in with your own account.
+3. The page **An application asks to connect** names the application. Under **What it may do**,
+   choose **Read only**, or **Read and change** if you want the assistant to make changes. **Read and
+   change** is offered only to an administrator or an editor
+   ([54. The Accounts and API keys pages](#54-the-accounts-and-api-keys-pages)). Press **Allow**, or
+   **Refuse** to send the application away with nothing.
+4. Your browser goes back to the chat application, which now lists Hypha's tools. Start a new
+   conversation: one begun before you connected does not see them. Some chat applications also need
+   the server switched on in each conversation, in the menu of tools beside the message box.
+
+The application holds a pass that lasts fifteen minutes and renews it without asking you.
+
+**What the assistant sees.** Only what your account may see: the models you may enter, and in them the
+Things, their relationships, the pages the model publishes and their figures. Every change it makes is
+recorded under your account, as a change you make in the console is.
+
+**What to ask.** Ask in your own words. Questions like these work well:
+
+| Ask | What the assistant does |
+| --- | --- |
+| Which models can you reach? | Lists the models your account may enter |
+| Find the sites in this model and give me each one's name. | Finds Things by their kind |
+| What pages does this model publish? Read me the first one for this site. | Lists the pages, then reads one in the words the console shows: each figure with its value, its unit and where it came from |
+| Explain where this figure came from and what judges it. | Gives the figure's value, what it was worked out from, its inputs and the ranges that judge it |
+| Which inputs behind this figure could I correct, and what are they now? | Lists each input, its value, whether a person can set it, and its limits |
+| Compare these two buildings. | Sets the Things side by side in one table |
+| Which services did the platform call for this site, and did each finish? | Lists each service call with its state, where the model connects services |
+
+Ask about one kind or one Thing at a time. A question about everything in a large model at once can
+need an answer too large for the chat application to hold.
+
+On a **Read and change** connection you can also ask the assistant to set an input, to press a choice
+on a page, to send a page's form, or to publish a page. Before each change it shows you what will be
+written and asks you, where your chat application can ask. A choice pressed on a page is not undone by
+any tool.
+
+**When something is refused.**
+
+| What you see | Why | What to do |
+| --- | --- | --- |
+| A tool that changes something is refused | The connection is **Read only** | End the connection and connect again, choosing **Read and change** |
+| **Read and change** is not offered | Your account may only read | Ask an administrator for the editor role |
+| A tool you expect is not listed | Your account may not use it, or the model has nothing it works on, such as no published pages or no connections to services | Ask the administrator |
+| "The platform refused the write, and nothing was written", with a reason | The platform's own checks refused the change | Read the reason and ask again differently |
+| "This model cannot be described yet" | The platform is still preparing the model after a start | Ask again shortly |
+| "A name holding a comma cannot be asked for by name" | A name with a comma cannot be looked up | Ask for the Thing's identifier first, then use it |
+| The answer says more exist | A list answers a limited number of entries | Ask a narrower question, or ask for more |
+| The chat application asks you to connect again | The connection was ended, or not used for thirty days | Connect again from step 1 |
+
+**Seeing and ending your connections.** In the console, choose **Connected applications**, beside
+**Log out**. Each row names an application, what it is allowed, when you allowed it and when it was last
+used. Press **End** to disconnect it: its calls are refused from then on, and connecting again starts
+at step 1. To remove the server from the chat application too, remove it in the chat application's own
+settings.
+
+**Setting it up.** How to run Hypha, how an administrator registers a chat application on the
+console's **Chat applications** page, and every tool Hypha offers, are in
+[vos.Hypha/README.md](../vos.Hypha/README.md).
+
+---
+
 ## Appendix A — Where each word is explained
 
 | Word | Explained in |
@@ -3479,6 +3568,7 @@ whether anything produced a value at all.
 | Temporal Reads | How now and then are served, retention, the model clock, the two reductions |
 | Land Intake | Taking in a piece of land and analysing it: the model, the intake, discovery, the calculations worked through, the public pages |
 | Deployment, and the tunnel | The reverse proxy, what every service must bind, and reaching a machine with no public address |
+| Hypha | Running the server chat applications connect to, registering a chat application, and every tool it offers |
 
 ## Appendix D — How every site figure is worked out
 
