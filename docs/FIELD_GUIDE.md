@@ -3472,16 +3472,16 @@ Things or reading a page. The chat application and Hypha follow the Model Contex
 standard that lets an assistant call other programs.
 
 **What you need.** An account on the platform, the same one you sign in to the console with. From the
-platform's administrator, Hypha's address, which ends `/mcp`, and, if your chat application asks for
-them, the application's identifier and secret. The administrator gets those by registering the
-application. Your chat application must be able to add a server; some call it a connector or an
-integration.
+platform's administrator, Hypha's address, which ends `/mcp`, and the application's identifier and
+secret. The administrator gets those by registering the application. Your chat application must be
+able to add a server; some call it a connector or an integration.
 
 **Connecting.**
 
 1. In your chat application, add a server and give it Hypha's address, such as
-   `https://example.org/mcp`. If the chat application asks for an identifier and a secret, enter the
-   ones your administrator gave you.
+   `https://example.org/mcp`. Enter the identifier and secret your administrator gave you. Some chat
+   applications keep these two fields under advanced settings. Without them the sign-in cannot start,
+   because the platform does not let a chat application register itself.
 2. Your browser opens the platform's sign-in page. Sign in with your own account.
 3. The page **An application asks to connect** names the application. Under **What it may do**,
    choose **Read only**, or **Read and change** if you want the assistant to make changes. **Read and
@@ -3536,6 +3536,8 @@ any tool.
 | "A name holding a comma cannot be asked for by name" | A name with a comma cannot be looked up | Ask for the Thing's identifier first, then use it |
 | The answer says more exist | A list answers a limited number of entries | Ask a narrower question, or ask for more |
 | The chat application asks you to connect again | The connection was ended, or not used for thirty days | Connect again from step 1 |
+| The browser shows "client_id names no registered client in use" instead of the sign-in page | The identifier entered is not one your administrator registered, or the application was withdrawn | Check the identifier with your administrator |
+| The browser shows "redirect_uri is not a return address registered for this client" | The chat application sends people back to an address its registration does not hold | Ask your administrator to register the return address the chat application's own documentation gives |
 
 **Seeing and ending your connections.** In the console, choose **Connected applications**, beside
 **Log out**. Each row names an application, what it is allowed, when you allowed it and when it was last
