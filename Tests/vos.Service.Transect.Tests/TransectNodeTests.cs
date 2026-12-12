@@ -51,7 +51,7 @@ public class TransectNodeTests
         private readonly List<SnapshotThing> _things = [];
         private readonly List<SnapshotRelationship> _edges = [];
 
-        public Model(Guid measuredWith, JsonElement? boundary)
+        public Model(Guid measuredWith, JsonElement? boundary, bool statesOverItsKind = false)
         {
             Thing(Binds, RoleBindings.BindsPredicateName);
             Thing(ParcelArchetype, "Parcel", isArchetype: true);
@@ -66,9 +66,14 @@ public class TransectNodeTests
             Bind(LandIntakeRoles.MeanSphereAreaMethod, MeanSphere);
             Bind(LandIntakeRoles.Wgs84EllipsoidAreaMethod, Wgs84Ellipsoid);
             if (measuredWith != Guid.Empty) Relate(ParcelArchetype, MeasuresAreaWith, measuredWith);
-            Thing(Parcel, "Willow Bend Parcel-01", properties: boundary is { } held
+            Dictionary<string, SnapshotProperty> stated = boundary is { } held
                 ? new Dictionary<string, SnapshotProperty> { ["boundary"] = new(held, "vos.GeoJson", "Fact") }
-                : []);
+                : [];
+            if (statesOverItsKind)
+                _things.Add(new SnapshotThing(Parcel, "Willow Bend Parcel-01", false, [],
+                    new Dictionary<string, InheritedPropertySet> { [ParcelArchetype.ToString()] = new("Parcel", stated, null) }, [], null));
+            else
+                Thing(Parcel, "Willow Bend Parcel-01", properties: stated);
         }
 
         public bool HoldsTheParcel { get; init; } = true;
@@ -204,6 +209,15 @@ public class TransectNodeTests
     public async Task A_boundary_held_as_a_geojson_object_rather_than_text_is_measured_too()
     {
         var (response, broker) = await MeasureAsync(new Model(Model.MeanSphere, ObjectValue(GeoJsonOf(ReferenceBorder))));
+
+        response.Result.Should().Be(NodeResponse.Succeeded, response.Error);
+        broker.Fragments.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task A_parcel_whose_boundary_is_stated_over_its_kind_is_measured()
+    {
+        var (response, broker) = await MeasureAsync(new Model(Model.MeanSphere, StringValue(GeoJsonOf(ReferenceBorder)), statesOverItsKind: true));
 
         response.Result.Should().Be(NodeResponse.Succeeded, response.Error);
         broker.Fragments.Should().ContainSingle();
