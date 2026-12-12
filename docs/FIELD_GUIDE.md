@@ -3117,7 +3117,9 @@ two bins' lower bounds, such as `21,14`. A binding with `answer: 'coverage'` res
 question to one row, `{ samples, unpairedSamples, unusableSamples }`, asked once. A parameter may itself be a binding — a study's setpoint read
 across `studies`, a class Thing's bound — so a chart's thresholds are the model's; a bound parameter
 the model answers nothing for leaves the binding unanswered rather than asking with zero. The
-calendar is taken in the offset the scope Thing states as `utcOffsetSeconds`.
+calendar is taken in the offset the scope Thing states as `utcOffsetSeconds`. While the scope Thing
+states none, a `calendarYears` binding is left unanswered in the same way and nothing is asked, so
+the tile draws the chart with nothing in it rather than the platform's refusal.
 
 A `history` binding reads over one window: `windowSeconds` back from now, or `calendarYears`, the
 last whole years in the scope Thing's offset, leaving out a year holding fewer than
