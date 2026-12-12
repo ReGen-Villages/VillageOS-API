@@ -89,7 +89,7 @@ public sealed class TheEngine : IAsyncLifetime
 
     private string SeedsDirectory => _host.Services.GetRequiredService<IConfiguration>()["Seeds:Directory"]!;
 
-    // Read from the host's own table of endpoints rather than its API listing, which leaves out what the listing does not describe.
+    // Read from the host's endpoint table, because the API listing leaves out each route it has no description for.
     public IReadOnlyList<string> Routes => _host.Services.GetRequiredService<EndpointDataSource>().Endpoints
         .OfType<RouteEndpoint>()
         .SelectMany(endpoint => (endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? [RouteCoverage.AnyMethod])
