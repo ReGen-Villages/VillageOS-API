@@ -19,6 +19,7 @@ public sealed class WatershedModel
     public static readonly Guid SlopeClassShareArchetype = Guid.NewGuid();
     public static readonly Guid AspectShareArchetype = Guid.NewGuid();
     public static readonly Guid SiteLayerFeatureArchetype = Guid.NewGuid();
+    public static readonly Guid SiteStudyArchetype = Guid.NewGuid();
     public static readonly Guid Study = Guid.NewGuid();
     public static readonly Guid Site = Guid.NewGuid();
     public static readonly Guid Parcel = Guid.NewGuid();
@@ -95,7 +96,10 @@ public sealed class WatershedModel
         Relate(HeightsSource, Needs, HeightsLicence);
         HoldsHeightsBudgets((PerSecondBudgetName, 1, 1, 0.8), ("heights budget per day", 1000, 86400, 0.8));
 
+        Thing(SiteStudyArchetype, "SiteStudy", isArchetype: true);
+        Bind(LandIntakeRoles.SiteStudy, SiteStudyArchetype);
         Thing(Study, "Willow Bend Site Study");
+        Relate(Study, Is, SiteStudyArchetype);
         Thing(Site, "Willow Bend");
         Thing(Parcel, "Willow Bend Parcel-01", properties: border is null ? new() : new()
         {
@@ -173,6 +177,9 @@ public sealed class WatershedModel
     public bool AskedForTheHeightsBudgets =>
         SnapshotsAsked.Any(selector => selector.Contains(PlatformRoles.Licence.Id.ToString(), StringComparison.Ordinal));
 
+    public bool AskedForTheSiteStudyKind =>
+        SnapshotsAsked.Any(selector => selector.Contains(LandIntakeRoles.SiteStudy.Id.ToString(), StringComparison.Ordinal));
+
     public void HoldsHeightsBudgets(params (string Name, long? RequestCount, long? WindowSeconds, double? ArrivalMarginSeconds)[] budgets)
     {
         foreach (var held in _edges.Where(edge => edge.SubjectId == HeightsLicence && edge.PredicateId == Has).ToList())
@@ -202,6 +209,15 @@ public sealed class WatershedModel
         _things[thing].Properties[property] = new SnapshotProperty(JsonSerializer.SerializeToElement(value), "vos.Double", "Fact");
 
     public void Unstates(Guid thing, string property) => _things[thing].Properties.Remove(property);
+
+    public void StatesTheRunoffInputsOnTheSiteStudyKindOnly()
+    {
+        foreach (var (property, value) in RunoffInputs)
+        {
+            Unstates(Study, property);
+            States(SiteStudyArchetype, property, value);
+        }
+    }
 
     public void HoldsRunoffVocabulary(bool siteIsInAPlace = true, bool holdsRunoffClasses = true)
     {
