@@ -348,7 +348,7 @@ describe('PipelinePage', () => {
       await waitFor(() => expect(canvasNodes()).toHaveLength(2));
     });
 
-    it('rolls the canvas back to the last save when a save is refused, and says why', async () => {
+    it('keeps the drawing, its unsaved mark and its undo history when a save of a saved pipeline is refused, and says why', async () => {
       const { modelApi } = await import('../api/modelApi');
       await openReadingsArrive();
       placeTheIntakeService();
@@ -358,9 +358,9 @@ describe('PipelinePage', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
       await waitFor(() => expect(screen.getByText('The broker refused the fragment')).toBeInTheDocument());
-      await waitFor(() => expect(canvasNodes()).toHaveLength(2));
-      expect(screen.getByText('saved')).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
+      expect(canvasNodes()).toHaveLength(3);
+      expect(screen.getByText('unsaved changes')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Undo' })).toBeEnabled();
     });
 
     it('keeps the drawing, its unsaved mark and its undo history when the first save of a new pipeline is refused', async () => {
