@@ -97,6 +97,23 @@ public class ServedModelsTests
     }
 
     [Fact]
+    public async Task A_model_a_launch_token_that_is_not_a_service_token_is_scoped_to_is_served_under_the_token_handed_over_for_it()
+    {
+        var launchToken = new LaunchToken(TestTokens.Jwt(new Dictionary<string, object>
+        {
+            ["vos:model_id"] = LaunchModel.ToString(),
+            ["vos:token_type"] = "api_key",
+            ["exp"] = DateTimeOffset.UtcNow.AddMinutes(5).ToUnixTimeSeconds(),
+        }));
+        var tokens = new ModelTokens(launchToken);
+        var served = new ServedModels(tokens, ServedModels.LaunchModelOf(launchToken));
+
+        tokens.Hold(Launched);
+
+        (await TokensTheWorkRanUnder(served)).Should().Equal(null, Launched.Token);
+    }
+
+    [Fact]
     public void The_launch_model_is_the_model_its_launch_token_is_scoped_to()
     {
         ServedModels.LaunchModelOf(new LaunchToken(Launched.Token)).Should().Be(LaunchModel);
