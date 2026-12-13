@@ -12,10 +12,10 @@ interface EditorHistoryInputs {
   onUndone: () => void;
 }
 
-/** Keeps the editor's state before each change for undo, and the last state the platform confirmed, which
- *  a refused save returns to. A reference holds the latest nodes and edges, so any handler can copy them. */
+/** Keeps the editor's state before each change for undo. A reference holds the latest nodes and edges, so any
+ *  handler can copy them. */
 export function useEditorHistory({ nodes, edges, setNodes, setEdges, onUndone }: EditorHistoryInputs) {
-  const historyReference = useRef(new EditorHistory<EditorSnapshot>({ nodes: [], edges: [] }));
+  const historyReference = useRef(new EditorHistory<EditorSnapshot>());
   const stateReference = useRef<EditorSnapshot>({ nodes, edges });
   // Mirrored after each commit rather than during render, so a handler that snapshots for undo
   // reads what is on screen — never values from a render React went on to discard.
@@ -34,10 +34,8 @@ export function useEditorHistory({ nodes, edges, setNodes, setEdges, onUndone }:
     setEdges(structuredClone(s.edges));
   }, [setNodes, setEdges]);
 
-  // The last state the platform confirmed. It also empties the undo history, because nothing before a save,
-  // a load or a new pipeline can be undone.
-  const commitBaseline = useCallback((s: EditorSnapshot) => {
-    historyReference.current.commit(structuredClone(s));
+  const markSaved = useCallback(() => {
+    historyReference.current.forget();
     setCanUndo(false);
     setDirty(false);
   }, []);
@@ -50,16 +48,6 @@ export function useEditorHistory({ nodes, edges, setNodes, setEdges, onUndone }:
     setDirty(true);
     onUndone();
   }, [applySnapshot, onUndone]);
-
-  /** False when there is no confirmed state to return to. */
-  const rollBack = useCallback(() => {
-    const target = historyReference.current.rollbackTarget();
-    if (!target) return false;
-    applySnapshot(target);
-    setCanUndo(false);
-    setDirty(false);
-    return true;
-  }, [applySnapshot]);
 
   const current = useCallback(() => stateReference.current, []);
 
@@ -78,5 +66,5 @@ export function useEditorHistory({ nodes, edges, setNodes, setEdges, onUndone }:
     return () => window.removeEventListener('keydown', onKey);
   }, [onUndo]);
 
-  return { canUndo, dirty, recordSnapshot, commitBaseline, onUndo, rollBack, current };
+  return { canUndo, dirty, recordSnapshot, markSaved, onUndo, current };
 }

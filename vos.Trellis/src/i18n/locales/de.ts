@@ -1415,6 +1415,8 @@ export const de: PartialResources = {
     runFailed: "Ausführung fehlgeschlagen.",
     cancelFailed: "Abbrechen fehlgeschlagen.",
     publishFailed: "Veröffentlichen fehlgeschlagen.",
+    mayNotMakePartOfThisChange: "Sie dürfen einen Teil dieser Änderung nicht vornehmen, deshalb wurde sie abgelehnt. Ihre Zeichnung bleibt auf der Arbeitsfläche.",
+    changeRefused: "Die Änderung wurde abgelehnt: {{reason}}",
     discardDraftFailed: "Verwerfen des Entwurfs fehlgeschlagen.",
     discardDraftQuestion: "Den Entwurf von {{name}} verwerfen? Seine Änderungen lassen sich nicht zurückholen.",
     cancelledFromThePage: "Auf der Pipelines-Seite abgebrochen.",

@@ -1513,6 +1513,8 @@ export const ar: WithArabicPluralForms<Resources> = {
     runFailed: "فشل التشغيل.",
     cancelFailed: "فشل الإلغاء.",
     publishFailed: "فشل النشر.",
+    mayNotMakePartOfThisChange: "لا يحق لك إجراء جزء من هذا التغيير، لذلك رُفض. يبقى رسمك على اللوحة.",
+    changeRefused: "رُفض التغيير: {{reason}}",
     discardDraftFailed: "فشل تجاهل المسودة.",
     discardDraftQuestion: "تجاهل مسودة {{name}}؟ لا يمكن استعادة تغييراتها.",
     cancelledFromThePage: "أُلغي من صفحة خطوط الأنابيب.",

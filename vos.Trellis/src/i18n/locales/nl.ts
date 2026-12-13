@@ -1415,6 +1415,8 @@ export const nl: PartialResources = {
     runFailed: "Uitvoeren mislukt.",
     cancelFailed: "Annuleren mislukt.",
     publishFailed: "Publiceren mislukt.",
+    mayNotMakePartOfThisChange: "U mag een deel van deze wijziging niet aanbrengen, dus is ze geweigerd. Uw tekening blijft op het canvas staan.",
+    changeRefused: "De wijziging is geweigerd: {{reason}}",
     discardDraftFailed: "Het concept verwerpen is mislukt.",
     discardDraftQuestion: "Het concept van {{name}} verwerpen? De wijzigingen kunnen niet worden teruggehaald.",
     cancelledFromThePage: "Geannuleerd vanaf de pijplijnenpagina.",
