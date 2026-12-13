@@ -16,4 +16,10 @@ public class VosClaimsTests
     {
         VosClaims.TokenType.Should().Be("vos:token_type");
     }
+
+    [Fact]
+    public void ServiceTokenType_matches_the_kind_mycelium_writes_into_a_service_token()
+    {
+        VosClaims.ServiceTokenType.Should().Be("service");
+    }
 }

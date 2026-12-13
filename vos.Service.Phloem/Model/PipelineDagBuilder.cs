@@ -160,8 +160,7 @@ public static class PipelineDagBuilder
         if (string.IsNullOrWhiteSpace(subdomain))
             throw new PipelineModelException($"Connection '{connection.Name}' for node '{nodeThing.Name}' has no {ModelNames.Subdomain}.");
 
-        var service = graph.OutgoingTargets(connection, ModelNames.Has)
-            .FirstOrDefault(t => graph.IsOf(t, PipelineRoles.Service))
+        var service = ServiceOf(graph, connection)
             ?? throw new PipelineModelException($"Connection '{connection.Name}' binds no service.");
 
         // The node's own ports come first so one of them wins a name clash with the service's.
@@ -380,7 +379,7 @@ public static class PipelineDagBuilder
                 ? $"Node '{nodeThing.Name}' stands for the connection '{predicate.Name}'; a relate box stands for the predicate that names its connection along '{notifies}'."
                 : $"Node '{nodeThing.Name}' stands for '{predicate.Name}', which names no connection along '{notifies}', so a relationship along it calls nothing.");
         var whose = $"Node '{nodeThing.Name}' stands for '{predicate.Name}', whose connection '{connection.Name}'";
-        var service = graph.OutgoingTargets(connection, ModelNames.Has).FirstOrDefault(target => graph.IsOf(target, PipelineRoles.Service))
+        var service = ServiceOf(graph, connection)
             ?? throw new PipelineModelException($"{whose} binds no service, so nothing would be called.");
         var states = graph.OutgoingAlong(connection, PipelineRoles.CompletionRange).ToList();
         if (states.Count == 0)
@@ -390,6 +389,9 @@ public static class PipelineDagBuilder
         return (new Relating(predicate.Id, predicate.Name, service.Id),
             new DagWait(states[0].Id, states[0].Name, ModelNames.Thing, LimitOf(nodeThing)));
     }
+
+    private static GraphThing? ServiceOf(PipelineGraph graph, GraphThing connection) =>
+        graph.OutgoingAlong(connection, PipelineRoles.RunsOn).FirstOrDefault(target => graph.IsOf(target, PipelineRoles.Service));
 
     private static TimeSpan? LimitOf(GraphThing nodeThing)
     {

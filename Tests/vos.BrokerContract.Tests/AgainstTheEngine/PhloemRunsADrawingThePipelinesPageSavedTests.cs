@@ -47,7 +47,7 @@ public sealed class PhloemRunsADrawingThePipelinesPageSavedTests : IClassFixture
     public async Task A_drawing_saved_by_the_page_waits_for_its_state_relates_its_subject_and_finishes()
     {
         var model = await TheModelTheDrawingNamesAsync();
-        // Only an administrator may save a relate box until AB#10251 changes what the page asks an editor to save.
+        // Only an administrator may save a relate box, so the page offers one to no one else.
         var saved = await ReplayTheSaveAsync(model, _engine.Admin);
         var study = await AStudyAsync(model);
         var executor = new PipelineExecutor(Gateway(), NullLogger<PipelineExecutor>.Instance, new ModelClock());
@@ -145,12 +145,14 @@ public sealed class PhloemRunsADrawingThePipelinesPageSavedTests : IClassFixture
     {
         foreach (var builtIn in new[] { PlatformPredicates.Is, ModelNames.Has, ModelNames.Of, ModelNames.Binds })
             await _engine.DeclareOnceAsync(builtIn);
+        await _engine.BindOnceAsync(PlatformRoles.Holding, await _engine.TheOnlyThingNamedAsync(ModelNames.Has));
         var @is = await _engine.TheOnlyThingNamedAsync(PlatformPredicates.Is);
         var has = await _engine.TheOnlyThingNamedAsync(ModelNames.Has);
         var model = new Dictionary<string, Guid> { ["is"] = @is, ["has"] = has };
 
         var connectionKind = model["arch-connection"] = await _engine.PlayingAsync(PipelineRoles.Connection, "PlatformServiceConnection", isArchetype: true);
         var serviceKind = model["arch-service"] = await _engine.PlayingAsync(PipelineRoles.Service, "Service", isArchetype: true);
+        await _engine.BindOnceAsync(PipelineRoles.RunsOn, has);
         var range = await _engine.PlayingAsync(RangeRole, "Range", isArchetype: true);
         var judges = await _engine.PlayingAsync(JudgedThingRole, "judges");
         await _engine.PlayingAsync(PipelineRoles.StateWatch, "watches");

@@ -35,6 +35,7 @@ public class PhloemHoldsAWaitTests : IClassFixture<TheEngine>
     {
         foreach (var predicate in new[] { PlatformPredicates.Is, ModelNames.Has, ModelNames.Of, ModelNames.Binds })
             await _engine.DeclareOnceAsync(predicate);
+        await _engine.BindOnceAsync(PlatformRoles.Holding, await _engine.TheOnlyThingNamedAsync(ModelNames.Has));
         var isPredicate = await _engine.TheOnlyThingNamedAsync(PlatformPredicates.Is);
 
         await _engine.BindOnceAsync(PipelineRoles.PipelineRun, await _engine.DeclareOnceAsync("PipelineRun", isArchetype: true));

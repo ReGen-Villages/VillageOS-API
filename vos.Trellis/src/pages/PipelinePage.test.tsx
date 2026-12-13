@@ -15,7 +15,8 @@ vi.mock('../api/modelApi', () => ({ modelApi: { applyFragment: vi.fn().mockResol
 vi.mock('../api/thingApi', () => ({ thingApi: { create: vi.fn(), addProperty: vi.fn(), setProperty: vi.fn(), remove: vi.fn() } }));
 vi.mock('../api/relationshipApi', () => ({ relationshipApi: { create: vi.fn(), setProperty: vi.fn(), remove: vi.fn() } }));
 vi.mock('../pipeline/stop', () => ({ requestStop: vi.fn().mockResolvedValue(undefined) }));
-vi.mock('../hooks/useAuthentication', () => ({ useAuthentication: () => ({ role: 'editor' }) }));
+const signedIn = vi.hoisted(() => ({ role: 'editor' }));
+vi.mock('../hooks/useAuthentication', () => ({ useAuthentication: () => ({ role: signedIn.role }) }));
 
 import { useModelStore } from '../stores/modelStore';
 import { ROLE } from '../pipeline/model';
@@ -36,7 +37,26 @@ describe('PipelinePage', () => {
     const { things, relationships } = catalystFixture();
     useModelStore.setState({ things, relationships, loaded: true });
   });
-  afterEach(() => restore());
+  afterEach(() => {
+    restore();
+    signedIn.role = 'editor';
+  });
+
+  it('offers an editor no relate box, since only an admin may save one', async () => {
+    const { things, relationships } = catalystFixture({ bindsRelate: true });
+    useModelStore.setState({ things, relationships, loaded: true });
+    renderPipelinePage();
+    await waitFor(() => expect(screen.getByRole('button', { name: /Digest/ })).toHaveAttribute('aria-current', 'true'));
+    expect(screen.queryByRole('button', { name: 'Place a relate box' })).toBeNull();
+  });
+
+  it('offers an admin a relate box when the model binds one', async () => {
+    signedIn.role = 'admin';
+    const { things, relationships } = catalystFixture({ bindsRelate: true });
+    useModelStore.setState({ things, relationships, loaded: true });
+    renderPipelinePage();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Place a relate box' })).toBeInTheDocument());
+  });
 
   it('opens the first pipeline on arrival, saying its end stands for a system only a tell node wired on to it can tell', async () => {
     renderPipelinePage();
@@ -328,7 +348,7 @@ describe('PipelinePage', () => {
       await waitFor(() => expect(canvasNodes()).toHaveLength(2));
     });
 
-    it('rolls the canvas back to the last save when a save is refused, and says why', async () => {
+    it('keeps the drawing, its unsaved mark and its undo history when a save of a saved pipeline is refused, and says why', async () => {
       const { modelApi } = await import('../api/modelApi');
       await openReadingsArrive();
       placeTheIntakeService();
@@ -338,9 +358,9 @@ describe('PipelinePage', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
       await waitFor(() => expect(screen.getByText('The broker refused the fragment')).toBeInTheDocument());
-      await waitFor(() => expect(canvasNodes()).toHaveLength(2));
-      expect(screen.getByText('saved')).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
+      expect(canvasNodes()).toHaveLength(3);
+      expect(screen.getByText('unsaved changes')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Undo' })).toBeEnabled();
     });
 
     it('keeps the drawing, its unsaved mark and its undo history when the first save of a new pipeline is refused', async () => {

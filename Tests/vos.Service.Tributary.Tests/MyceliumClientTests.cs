@@ -181,71 +181,6 @@ public class MyceliumClientTests
     }
 
     [Fact]
-    public async Task CreateThingAsync_HappyPath_ReturnsCreated()
-    {
-        var newId = Guid.NewGuid();
-        var handler = new MockHttpMessageHandler(req =>
-        {
-            if (req.Method == HttpMethod.Post && req.RequestUri!.AbsolutePath == "/api/things")
-                return JsonResponse($$"""{"Id":"{{newId}}","Name":"X"}""");
-            return new HttpResponseMessage(HttpStatusCode.NotFound);
-        });
-
-        var sut = CreateClient(handler);
-        var result = await sut.CreateThingAsync("X", null);
-
-        result.Should().NotBeNull();
-        result!.Value.Id.Should().Be(newId);
-    }
-
-    // The broker takes a property with its type on it and refuses a bare value, so what this asserts
-    // is the envelope rather than the reading as it arrived. Asserting the bare shape is what
-    // agreed with the writer about a rule neither of them applied; the case that could not is in the
-    // broker-contract suite, which writes into the real engine.
-    [Fact]
-    public async Task CreateThingAsync_WithProperties_PostsEachOneWithItsType()
-    {
-        var newId = Guid.NewGuid();
-        string? sentBody = null;
-        var handler = new MockHttpMessageHandler(req =>
-        {
-            if (req.Method == HttpMethod.Post && req.RequestUri!.AbsolutePath == "/api/things")
-            {
-                sentBody = req.Content?.ReadAsStringAsync().GetAwaiter().GetResult();
-                return JsonResponse($$"""{"Id":"{{newId}}","Name":"X"}""");
-            }
-            return new HttpResponseMessage(HttpStatusCode.NotFound);
-        });
-
-        var sut = CreateClient(handler);
-        await sut.CreateThingAsync("X", new Dictionary<string, object?> { ["k"] = 1 });
-
-        sentBody.Should().NotBeNull();
-        sentBody!.Should().Contain("\"k\":{\"typeInfo\":\"vos.Double\",\"value\":1}");
-    }
-
-    [Fact]
-    public async Task CreateThingAsync_NonSuccessStatus_ReturnsNull()
-    {
-        var handler = new MockHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.BadRequest)
-        {
-            Content = new StringContent("bad", Encoding.UTF8, "text/plain")
-        });
-        var sut = CreateClient(handler);
-
-        (await sut.CreateThingAsync("X", null)).Should().BeNull();
-    }
-
-    [Fact]
-    public async Task CreateThingAsync_TransportThrows_ReturnsNull()
-    {
-        var handler = new MockHttpMessageHandler(_ => throw new HttpRequestException("boom"));
-        var sut = CreateClient(handler);
-
-        (await sut.CreateThingAsync("X", null)).Should().BeNull();
-    }
-
-    [Fact]
     public async Task RelateUnlessHeldAsync_PostsTheOneRelationshipToTheFragmentRoute()
     {
         var (subject, predicate, target) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
@@ -346,7 +281,7 @@ public class MyceliumClientTests
             new ObservationSample("humidity", 55.0, at),
         });
 
-        ok.Should().BeTrue();
+        ok.Accepted.Should().BeTrue();
         path.Should().Be($"/api/things/{thingId}/observations");
         body.Should().Contain("\"property\":\"temp\"").And.Contain("\"value\":21").And.Contain("observedAt");
     }
@@ -367,7 +302,7 @@ public class MyceliumClientTests
             new ObservationSample("temp", 21.0),
         });
 
-        ok.Should().BeTrue();
+        ok.Accepted.Should().BeTrue();
         body.Should().NotContain("observedAt",
             "sending it as null would be the wall clock by another name; leaving it out lets "
             + "Mycelium stamp the whole batch once from the model clock");
@@ -402,7 +337,7 @@ public class MyceliumClientTests
 
         var ok = await sut.SubmitObservationsAsync(Guid.NewGuid(), Array.Empty<ObservationSample>());
 
-        ok.Should().BeTrue();
+        ok.Accepted.Should().BeTrue();
         called.Should().BeFalse();
     }
 
@@ -415,7 +350,35 @@ public class MyceliumClientTests
         var ok = await sut.SubmitObservationsAsync(Guid.NewGuid(),
             new[] { new ObservationSample("temp", 1.0, DateTime.UtcNow) });
 
-        ok.Should().BeFalse();
+        ok.Accepted.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task SubmitObservationsAsync_TransportThrows_AnswersThatTheBrokerCouldNotBeReached()
+    {
+        var handler = new MockHttpMessageHandler(_ => throw new HttpRequestException("connection refused"));
+        var sut = CreateClient(handler);
+
+        var answer = await sut.SubmitObservationsAsync(Guid.NewGuid(), OneReading());
+
+        answer.Accepted.Should().BeFalse();
+        answer.Refusal.Should().Be("The broker could not be reached: connection refused");
+    }
+
+    [Fact]
+    public async Task SubmitObservationsAsync_Refused_AnswersWithTheBrokersReason()
+    {
+        const string reason = "The service Tributary may not write flowLitresPerSecond on Willow Bend spring, of kinds Spring.";
+        var handler = new MockHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.Forbidden)
+        {
+            Content = new StringContent($$"""{"error":"{{reason}}"}""", Encoding.UTF8, "application/json")
+        });
+        var sut = CreateClient(handler);
+
+        var answer = await sut.SubmitObservationsAsync(Guid.NewGuid(), OneReading());
+
+        answer.Accepted.Should().BeFalse();
+        answer.Refusal.Should().Be($"403: {reason}");
     }
 
     [Fact]
@@ -432,7 +395,7 @@ public class MyceliumClientTests
 
         var ok = await sut.SubmitObservationsAsync(Guid.NewGuid(), OneReading());
 
-        ok.Should().BeTrue();
+        ok.Accepted.Should().BeTrue();
         bodies.Should().HaveCount(2);
         bodies[1].Should().Be(bodies[0], "the batch sent again is the one the broker refused");
         clock.Waits.Should().Equal([TimeSpan.FromSeconds(1)], "the wait is the one Retry-After gave");
@@ -448,7 +411,7 @@ public class MyceliumClientTests
 
         var ok = await sut.SubmitObservationsAsync(Guid.NewGuid(), OneReading());
 
-        ok.Should().BeFalse();
+        ok.Accepted.Should().BeFalse();
         handler.Requests.Should().HaveCount(MyceliumClient.MostAttemptsAtOneBatch);
         clock.Waits.Should().HaveCount(MyceliumClient.MostAttemptsAtOneBatch - 1, "nothing is waited for after the last attempt");
         logger.Lines.Should().ContainSingle(line => line.Contains("Dropped") && line.Contains("attempts"));
@@ -463,7 +426,7 @@ public class MyceliumClientTests
 
         var ok = await sut.SubmitObservationsAsync(Guid.NewGuid(), OneReading());
 
-        ok.Should().BeFalse();
+        ok.Accepted.Should().BeFalse();
         handler.Requests.Should().HaveCount(1);
         clock.Waits.Should().BeEmpty();
     }
@@ -482,7 +445,7 @@ public class MyceliumClientTests
 
         var ok = await sut.SubmitObservationsAsync(Guid.NewGuid(), OneReading());
 
-        ok.Should().BeFalse();
+        ok.Accepted.Should().BeFalse();
         handler.Requests.Should().HaveCount(1);
         clock.Waits.Should().BeEmpty();
     }
@@ -496,7 +459,7 @@ public class MyceliumClientTests
 
         var ok = await sut.SubmitObservationsAsync(Guid.NewGuid(), OneReading());
 
-        ok.Should().BeFalse();
+        ok.Accepted.Should().BeFalse();
         handler.Requests.Should().HaveCount(1);
         clock.Waits.Should().BeEmpty();
     }
@@ -514,7 +477,7 @@ public class MyceliumClientTests
 
         var ok = await sut.SubmitObservationsAsync(Guid.NewGuid(), OneReading());
 
-        ok.Should().BeTrue();
+        ok.Accepted.Should().BeTrue();
         clock.Waits.Should().Equal([longest]);
     }
 
@@ -532,7 +495,7 @@ public class MyceliumClientTests
 
         var ok = await sut.SubmitObservationsAsync(Guid.NewGuid(), OneReading(), callGivenUp.Token);
 
-        ok.Should().BeFalse();
+        ok.Accepted.Should().BeFalse();
         handler.Requests.Should().HaveCount(1);
         logger.Lines.Should().ContainSingle(line =>
             line.Contains("Dropped") && line.Contains("given up") && line.Contains("readings queue was full"));
@@ -555,7 +518,7 @@ public class MyceliumClientTests
 
         var ok = await sut.SubmitObservationsAsync(thingId, OneReading(), callGivenUp.Token);
 
-        ok.Should().BeFalse();
+        ok.Accepted.Should().BeFalse();
         var dropped = logger.Lines.Should().ContainSingle(line => line.Contains("Dropped")).Subject;
         dropped.Should().NotContain("queue", "the broker refused nothing; it had not answered");
         dropped.Should().Contain("had not answered the write").And.Contain("1 observations").And.Contain(thingId.ToString());
@@ -580,7 +543,7 @@ public class MyceliumClientTests
 
         var ok = await sut.SubmitObservationsAsync(Guid.NewGuid(), OneReading(), callGivenUp.Token);
 
-        ok.Should().BeFalse();
+        ok.Accepted.Should().BeFalse();
         handler.Requests.Should().HaveCount(2, "the refused batch was sent again before the call was given up");
         var dropped = logger.Lines.Should().ContainSingle(line => line.Contains("Dropped")).Subject;
         dropped.Should().NotContain("queue was full", "the broker had refused the first send but not answered the second");
@@ -705,7 +668,6 @@ public class MyceliumClientTests
     // client that gave it ten would report the source as failed while the write went on to land.
     [Theory]
     [InlineData("FindThingByNameAsync")]
-    [InlineData("CreateThingAsync")]
     [InlineData("RelateUnlessHeldAsync")]
     [InlineData("SetPropertyModeAsync")]
     [InlineData("GetEffectivePropertiesAsync")]
@@ -718,7 +680,6 @@ public class MyceliumClientTests
         Task made = call switch
         {
             "FindThingByNameAsync" => sut.FindThingByNameAsync("a-thing"),
-            "CreateThingAsync" => sut.CreateThingAsync("a-thing", null),
             "RelateUnlessHeldAsync" => sut.RelateUnlessHeldAsync(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()),
             "SetPropertyModeAsync" => sut.SetPropertyModeAsync(Guid.NewGuid(), "level", "Live"),
             "GetEffectivePropertiesAsync" => sut.GetEffectivePropertiesAsync(Guid.NewGuid()),

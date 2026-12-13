@@ -144,12 +144,14 @@ public sealed class PhloemRelatesAThingAlongAPredicateTests : IClassFixture<TheE
     {
         foreach (var builtIn in new[] { PlatformPredicates.Is, ModelNames.Has, ModelNames.Of, ModelNames.Binds })
             await _engine.DeclareOnceAsync(builtIn);
+        await _engine.BindOnceAsync(PlatformRoles.Holding, await _engine.TheOnlyThingNamedAsync(ModelNames.Has));
         var @is = await _engine.TheOnlyThingNamedAsync(PlatformPredicates.Is);
         var has = await _engine.TheOnlyThingNamedAsync(ModelNames.Has);
         var firstCase = await _engine.FindAsync("PipelineRelate") is null;
 
         var connectionKind = await _engine.PlayingAsync(PipelineRoles.Connection, "PlatformServiceConnection", isArchetype: true);
         var serviceKind = await _engine.PlayingAsync(PipelineRoles.Service, "Service", isArchetype: true);
+        await _engine.BindOnceAsync(PipelineRoles.RunsOn, has);
         var range = await _engine.PlayingAsync(RangeRole, "Range", isArchetype: true);
         var judges = await _engine.PlayingAsync(JudgedThingRole, "judges");
         await _engine.PlayingAsync(PipelineRoles.StateWatch, "watches");

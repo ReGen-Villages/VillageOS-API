@@ -4,6 +4,9 @@ import { useEffect, useState } from 'react';
  *  the page keeps the width. */
 export const TABLET_WIDTH = 768;
 
+/** The width above which a section lays its widgets out in tracks, and a bulletin draws its pages over its map. */
+export const DESKTOP_WIDTH = 1024;
+
 /** Whether the window is at least `minWidth` pixels wide, following it as it is resized. Where the
  *  browser cannot be asked, the answer is wide, which is the layout every page was first drawn for. */
 export function useIsWide(minWidth: number): boolean {

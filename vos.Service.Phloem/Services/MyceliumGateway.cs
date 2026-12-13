@@ -20,25 +20,27 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     // Everything this gateway records about a run is text, so one type name serves every property it writes.
     private const string PropertyType = "vos.String";
 
-    private readonly ConcurrentDictionary<string, Guid> _thingIdByName = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<Guid, Guid> _boundByRole = new();
+    private static readonly HashSet<Guid> RoleIds = typeof(PipelineRoles).GetFields()
+        .Where(field => field.FieldType == typeof(Role))
+        .Select(field => ((Role)field.GetValue(null)!).Id)
+        .Concat(PlatformRoles.All.Select(role => role.Id))
+        .ToHashSet();
+
     private readonly ConcurrentDictionary<Guid, byte> _createdNodeRuns = new();
-    private readonly HeldCadences _cadences = new();
     private readonly CancellationTokenSource _stopping = new();
-    private readonly object _followLock = new();
-    private Task? _followingCadences;
     private int _disposed;
 
     public TimeSpan CadenceStreamRetry { get; init; } = TimeSpan.FromSeconds(2);
     public TimeSpan DisposeWait { get; init; } = TimeSpan.FromSeconds(5);
+    public ServedModels Served { get; init; } = new(new ModelTokens());
 
-    private readonly TimeProvider _clock;
+    private readonly TimeProvider _launchClock;
 
     public MyceliumGateway(IHttpClientFactory httpClientFactory, ILogger<MyceliumGateway> logger, string myceliumUrl, TimeProvider clock,
         LaunchToken? launchToken = null, string? apiKey = null)
-        : base(httpClientFactory, logger, myceliumUrl, launchToken, apiKey: apiKey) => _clock = clock;
+        : base(httpClientFactory, logger, myceliumUrl, launchToken, apiKey: apiKey) => _launchClock = clock;
 
-    private string Now() => _clock.GetUtcNow().ToString("o");
+    private string Now() => (Served.OfTheWorkInHand().Clock ?? _launchClock).GetUtcNow().ToString("o");
 
     public Task<bool> RegisterUntilSettledAsync(int port, CancellationToken cancellationToken) =>
         RegisterUntilSettledAsync(port, "Phloem", "endpoint-service", null, null, TimeProvider.System, cancellationToken);
@@ -258,7 +260,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
             await WriteFragmentAsync(NodeRunName(nodeName, index), [(nodeRunId, NodeRunName(nodeName, index), properties)],
             [
                 (nodeRunId, await ResolveByNameAsync(PlatformPredicates.Is, cancellationToken), nodeRunKind),
-                (runId, await ResolveByNameAsync(ModelNames.Has, cancellationToken), nodeRunId),
+                (runId, await BoundAsync(PlatformRoles.Holding, cancellationToken), nodeRunId),
                 .. watched,
             ], retracted, cancellationToken);
             return;
@@ -363,7 +365,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
                 PipelineRoles.Orchestrator.Word, runId);
             return [];
         }
-        return [(orchestrator, await ResolveByNameAsync(ModelNames.Has, cancellationToken), runId)];
+        return [(orchestrator, await BoundAsync(PlatformRoles.Holding, cancellationToken), runId)];
     }
 
     // The broker names the edge, so it has to be found among the orchestrator's relationships before it can be deleted.
@@ -479,7 +481,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         await WriteThingInOneFragmentAsync(attemptId, $"Attempt {attempt.Number} {nodeRunId:N}", properties,
         [
             (attemptId, await ResolveByNameAsync(PlatformPredicates.Is, cancellationToken), attemptKind),
-            (nodeRunId, await ResolveByNameAsync(ModelNames.Has, cancellationToken), attemptId),
+            (nodeRunId, await BoundAsync(PlatformRoles.Holding, cancellationToken), attemptId),
         ], cancellationToken);
         await SetPropertyAsync(nodeRunId, ModelNames.Attempts, attempt.Number.ToString(CultureInfo.InvariantCulture), cancellationToken);
     }
@@ -730,7 +732,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
             new Dictionary<string, string?> { [ModelNames.Payload] = payload.GetRawText() },
         [
             (messageId, await ResolveByNameAsync(PlatformPredicates.Is, cancellationToken), messageKind),
-            (runId, await ResolveByNameAsync(ModelNames.Has, cancellationToken), messageId),
+            (runId, await BoundAsync(PlatformRoles.Holding, cancellationToken), messageId),
         ], cancellationToken);
         await RelateAsync(messageId, telling.PredicateId, telling.SystemId, cancellationToken);
     }
@@ -758,51 +760,70 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
 
     public Task<IReadOnlyList<Cadence>> CadencesAsync(CancellationToken cancellationToken)
     {
-        lock (_followLock) _followingCadences ??= FollowCadencesAsync(_stopping.Token);
-        return _cadences.CurrentAsync(cancellationToken);
+        var model = Served.OfTheWorkInHand();
+        if (model.HasEnded) return Task.FromResult<IReadOnlyList<Cadence>>([]);
+        lock (model.FollowLock) model.FollowingCadences ??= FollowCadencesAsync(model, _stopping.Token);
+        return model.Cadences.CurrentAsync(cancellationToken);
     }
 
     // A derived value is published live-only and never replayed, so a dropped stream is not resumed: the gateway
     // subscribes again and takes the fresh snapshot.
-    private async Task FollowCadencesAsync(CancellationToken stopping)
+    // A renewal replaces the token the follow started with, so each subscription is opened under the token held at that moment.
+    private async Task FollowCadencesAsync(ServedModel followed, CancellationToken serviceStopping)
     {
+        using var followEnds = CancellationTokenSource.CreateLinkedTokenSource(serviceStopping, followed.Ending);
+        var stopping = followEnds.Token;
+        var startedWith = MyceliumModelToken.Current;
         var failuresInARow = 0;
         while (!stopping.IsCancellationRequested)
         {
             Guid? subscriptionId = null;
             try
             {
-                var opened = await SubscribeToCadencesAsync(stopping);
-                subscriptionId = opened.SubscriptionId;
-                _cadences.Replace(opened.Snapshot.Things.Where(thing => !thing.IsArchetype).Select(HeldCadences.CadenceOf));
-                if (failuresInARow > 0) Logger.LogInformation("Following the cadences works again");
-                failuresInARow = 0;
-                await foreach (var change in StreamAsync(opened.SubscriptionId, opened.Watermark, stopping))
-                    _cadences.Apply(change);
-                Logger.LogInformation("The cadence stream ended; subscribing again");
+                await UnderTheHeldTokenAsync(followed, startedWith, async () =>
+                {
+                    var opened = await SubscribeToCadencesAsync(stopping);
+                    subscriptionId = opened.SubscriptionId;
+                    followed.BoundByRole.Clear();
+                    followed.Cadences.Replace(opened.Snapshot.Things.Where(thing => !thing.IsArchetype && !RoleIds.Contains(thing.Id)).Select(HeldCadences.CadenceOf));
+                    if (failuresInARow > 0) Logger.LogInformation("Following the cadences works again");
+                    failuresInARow = 0;
+                    await foreach (var change in StreamAsync(opened.SubscriptionId, opened.Watermark, stopping))
+                    {
+                        if (change.Kind.StartsWith("Relationship", StringComparison.Ordinal)) followed.BoundByRole.Clear();
+                        else followed.Cadences.Apply(change);
+                    }
+                    Logger.LogInformation("The cadence stream ended; subscribing again");
+                });
             }
             catch (OperationCanceledException) when (stopping.IsCancellationRequested) { }
             catch (Exception failure)
             {
-                _cadences.NoteFailure(failure);
+                followed.Cadences.NoteFailure(failure);
                 if (failuresInARow++ == 0) Logger.LogWarning(failure, "Following the cadences failed; subscribing again less often until it works");
             }
-            if (subscriptionId is { } left) await UnsubscribeQuietlyAsync(left);
+            if (subscriptionId is { } left) await UnderTheHeldTokenAsync(followed, startedWith, () => UnsubscribeQuietlyAsync(left));
             if (stopping.IsCancellationRequested) return;
             try { await Task.Delay(failuresInARow == 0 ? CadenceStreamRetry : CadenceKeeper.WaitBeforeLook(failuresInARow), stopping); }
             catch (OperationCanceledException) { return; }
         }
     }
 
-    // A kind of cadence is not one, so the archetype is left out of what is held.
+    private Task UnderTheHeldTokenAsync(ServedModel model, string? startedWith, Func<Task> work) =>
+        (Served.HeldTokenOf(model) ?? startedWith) is { } token ? MyceliumModelToken.ActingForAsync(token, work) : work();
+
+    // A kind of cadence is not one, so the archetype is left out of what is held. The role Things come with their
+    // `binds` relationships alone, so any relationship on this stream is a role bound to another Thing.
     private async Task<SubscribeResult> SubscribeToCadencesAsync(CancellationToken cancellationToken)
     {
         var client = await CreateAuthenticatedClientAsync(TimeSpan.FromSeconds(30));
         var response = await client.PostAsync($"{MyceliumUrl}/api/subscriptions", JsonContent.Create(new
         {
             boundTypes = new[] { PipelineRoles.Cadence.Id },
+            ids = RoleIds,
             includeIsAncestors = false,
-            includeRelationships = false,
+            includeRelationships = true,
+            relationships = new object[] { new { predicate = ModelNames.Binds, direction = "outgoing" } },
             includeLaterMatches = true,
             includeSnapshot = true,
         }), cancellationToken);
@@ -863,11 +884,9 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     {
         if (Interlocked.Exchange(ref _disposed, 1) == 1) return;
         await _stopping.CancelAsync();
-        if (_followingCadences is { } following)
-        {
-            try { await following.WaitAsync(DisposeWait); }
-            catch (Exception) { }
-        }
+        var following = Served.All.Select(model => model.FollowingCadences).OfType<Task>().ToList();
+        try { await Task.WhenAll(following).WaitAsync(DisposeWait); }
+        catch (Exception) { }
         _stopping.Dispose();
     }
 
@@ -878,19 +897,21 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     public async Task SetLastDueAsync(Guid cadenceId, DateTimeOffset due, CancellationToken cancellationToken)
     {
         await SetPropertyAsync(cadenceId, ModelNames.LastDue, due.ToString("o"), cancellationToken, "vos.DateTime");
-        _cadences.MarkDue(cadenceId, due);
+        Served.OfTheWorkInHand().Cadences.MarkDue(cadenceId, due);
     }
 
     // The Thing playing a role, found through the role Thing rather than by a name this orchestrator was told.
     // Asked for on its own: boundTypes would answer with every Thing that already `is` it, which for a run
-    // archetype is every run ever recorded. This runs once per node run, so the answer is kept for the process.
+    // archetype is every run ever recorded. This runs once per node run, so the answer is kept until the cadence
+    // stream carries a role bound to another Thing.
     private async Task<Guid> BoundAsync(Role role, CancellationToken cancellationToken) =>
         await TryBoundAsync(role, cancellationToken)
         ?? throw new InvalidOperationException($"The model binds nothing to the role {role.Word}.");
 
     private async Task<Guid?> TryBoundAsync(Role role, CancellationToken cancellationToken)
     {
-        if (_boundByRole.TryGetValue(role.Id, out var cached)) return cached;
+        var model = Served.OfTheWorkInHand();
+        if (model.BoundByRole.TryGetValue(role.Id, out var cached)) return cached;
 
         var selector = new
         {
@@ -904,7 +925,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         var graph = await LoadSnapshotAsync(selector, TimeSpan.FromSeconds(15), cancellationToken);
 
         if (graph.Bound(role) is not { } bound) return null;
-        _boundByRole[role.Id] = bound.Id;
+        model.BoundByRole[role.Id] = bound.Id;
         return bound.Id;
     }
 
@@ -991,7 +1012,8 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
 
     private async Task<Guid> ResolveByNameAsync(string name, CancellationToken cancellationToken)
     {
-        if (_thingIdByName.TryGetValue(name, out var cached)) return cached;
+        var model = Served.OfTheWorkInHand();
+        if (model.ThingIdByName.TryGetValue(name, out var cached)) return cached;
 
         var answer = await AskForThingNamedAsync(name, TimeSpan.FromSeconds(15), cancellationToken);
         if (!answer.IsDone)
@@ -1000,7 +1022,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
 
         if (IdentifierOf(answer.Json()) is not { } id)
             throw new InvalidOperationException($"Could not resolve a Thing named '{name}'.");
-        _thingIdByName[name] = id;
+        model.ThingIdByName[name] = id;
         return id;
     }
 }

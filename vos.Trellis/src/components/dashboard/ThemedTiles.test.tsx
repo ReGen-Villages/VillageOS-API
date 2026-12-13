@@ -1,13 +1,23 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
-import type { Binding, BindingResult, DashboardSection, DeclaredTheme, Widget } from '@tendril-ui/tendril';
+import { useContext } from 'react';
+import type { Binding, BindingResult, DashboardSection, DeclaredTheme, OverlayMapWidget, Widget } from '@tendril-ui/tendril';
 import { buildModelIndex, type ResolveContext } from '@tendril-ui/tendril';
 import type { ModelReads } from '@tendril-ui/tendril';
+import { BulletinMonth } from './widgets/bulletinMonth';
 
 // The gallery draws the section's widgets through the one renderer every page draws them with, which is
 // proven where it lives. Here a widget only has to be told apart from its neighbours.
 vi.mock('./widgets/WidgetRenderer', () => ({
-  WidgetRenderer: ({ widget }: { widget: Widget }) => <div data-testid="widget">{widget.title}</div>,
+  WidgetRenderer: ({ widget }: { widget: Widget }) => {
+    const shown = useContext(BulletinMonth);
+    return (
+      <>
+        <div data-testid={widget.type === 'overlayMap' ? 'backdrop' : 'widget'} data-month={shown?.month}>{widget.title}</div>
+        {shown && widget.type !== 'overlayMap' && <button type="button" onClick={() => shown.showMonth(7)}>Show July</button>}
+      </>
+    );
+  },
 }));
 
 vi.mock('lucide-react/dynamic', () => ({
@@ -179,6 +189,58 @@ describe('the themed cards', () => {
     );
 
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe('a bulletin section opened as a topic', () => {
+  const page = (title: string): Widget => ({ type: 'kpi', title, value: { kind: 'const', value: 1 } }) as Widget;
+  const climate: DashboardSection = {
+    title: 'Climate',
+    theme: 'Temperature',
+    layout: 'bulletin',
+    widgets: [page('Rain by month'), page('Heat by month'), page('Warnings')],
+  };
+  const drawn = () => screen.getAllByTestId('widget').map((widget) => widget.textContent);
+  const open = (section: DashboardSection) => {
+    render(<ThemedTiles sections={[section]} themes={themes} wording={{}} context={context} translate={asWritten} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Climate' }));
+  };
+
+  it('shows one widget at a time under the topic heading, says which page of how many it is, and turns the pages', () => {
+    open(climate);
+
+    expect(drawn()).toEqual(['Rain by month']);
+    expect(screen.getByText('Page 1 of 3')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^Climate/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Back to the topics' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    expect(drawn()).toEqual(['Heat by month']);
+    expect(screen.getByText('Page 2 of 3')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Previous page' }));
+    expect(drawn()).toEqual(['Rain by month']);
+  });
+
+  it('draws the map the section declares behind its pages, and the month chosen holds when the page turns', () => {
+    const backdrop: OverlayMapWidget = { type: 'overlayMap', title: 'Map' };
+    open({ ...climate, backdrop });
+
+    expect(screen.getByTestId('backdrop')).toHaveTextContent('Map');
+    fireEvent.click(screen.getByRole('button', { name: 'Show July' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+
+    expect(screen.getByTestId('widget')).toHaveTextContent('Heat by month');
+    expect(screen.getByTestId('widget')).toHaveAttribute('data-month', '7');
+    expect(screen.getByTestId('backdrop')).toHaveAttribute('data-month', '7');
+  });
+
+  it('opens a section of any other layout with every widget at once and no page turns', () => {
+    open({ ...climate, layout: 'grid' });
+
+    expect(drawn()).toEqual(['Rain by month', 'Heat by month', 'Warnings']);
+    expect(screen.queryByText(/^Page \d+ of \d+$/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Next page' })).toBeNull();
   });
 });
 

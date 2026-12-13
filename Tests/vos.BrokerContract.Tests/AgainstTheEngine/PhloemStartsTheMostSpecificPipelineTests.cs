@@ -44,6 +44,7 @@ public class PhloemStartsTheMostSpecificPipelineTests : IClassFixture<TheEngine>
     {
         foreach (var predicate in new[] { PlatformPredicates.Is, ModelNames.Has, ModelNames.Binds })
             await _engine.DeclareOnceAsync(predicate);
+        await _engine.BindOnceAsync(PlatformRoles.Holding, await _engine.TheOnlyThingNamedAsync(ModelNames.Has));
         await _engine.BindOnceAsync(PipelineRoles.Pipeline, await _engine.DeclareOnceAsync("Pipeline", isArchetype: true));
         await _engine.BindOnceAsync(PipelineRoles.PipelineInput, await _engine.DeclareOnceAsync("PipelineInput", isArchetype: true));
         await _engine.BindOnceAsync(PipelineRoles.StandsFor, await _engine.DeclareOnceAsync("standsFor"));

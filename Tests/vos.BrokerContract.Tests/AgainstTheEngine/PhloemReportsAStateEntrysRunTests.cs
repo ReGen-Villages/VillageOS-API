@@ -91,6 +91,7 @@ public sealed class PhloemReportsAStateEntrysRunTests : IClassFixture<TheEngine>
         {
             foreach (var predicate in new[] { PlatformPredicates.Is, ModelNames.Has, ModelNames.Of, ModelNames.Binds })
                 await engine.DeclareOnceAsync(predicate);
+            await engine.BindOnceAsync(PlatformRoles.Holding, await engine.TheOnlyThingNamedAsync(ModelNames.Has));
             var vocabulary = new Vocabulary(engine);
             var firstCase = await engine.FindAsync($"{PipelineRoles.PipelineInput.Word} role") is null;
             var isPredicate = await engine.TheOnlyThingNamedAsync(PlatformPredicates.Is);
@@ -98,6 +99,7 @@ public sealed class PhloemReportsAStateEntrysRunTests : IClassFixture<TheEngine>
 
             var connectionKind = await vocabulary.PlayingAsync(PipelineRoles.Connection, "PlatformServiceConnection", isArchetype: true);
             var serviceKind = await vocabulary.PlayingAsync(PipelineRoles.Service, "Service", isArchetype: true);
+            await engine.BindOnceAsync(PipelineRoles.RunsOn, has);
             var range = await vocabulary.PlayingAsync(RangeRole, "Range", isArchetype: true);
             var judges = await vocabulary.PlayingAsync(JudgedThingRole, "judges");
             var watches = await vocabulary.PlayingAsync(PipelineRoles.StateWatch, "watches");

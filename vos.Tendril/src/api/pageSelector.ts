@@ -158,6 +158,11 @@ function widgetBindings(widget: Widget): (Binding | undefined)[] {
       widget.value, widget.low, widget.note?.value, widget.bearing?.rows, widget.monthWords?.rows,
       ...(widget.classes ?? []).flatMap((entry) => [entry.from, entry.to]),
     ];
+    case 'overlayMap': return [
+      widget.outline, widget.classTint?.value, widget.bearingLines?.speed, widget.bearingLines?.bearing.rows,
+      widget.leaningDrops?.value, widget.arcDisc?.value, widget.monthWords?.rows,
+      ...(widget.classTint?.classes ?? []).flatMap((entry) => [entry.from, entry.to]),
+    ];
     case 'heatmap': return [
       widget.value, widget.sun?.latitude, widget.sun?.longitude, widget.sun?.utcOffsetSeconds,
       ...(widget.classes ?? []).flatMap((entry) => [entry.from, entry.to]),
@@ -238,7 +243,8 @@ export function missingPartsOf(widget: Widget): string[] {
 export function slotsOf(widget: Widget): Binding[] {
   if (missingPartsOf(widget).length > 0) return [];
   const worded = (widget.figures ?? []).flatMap((figure) => [figure.value, figure.months?.atOrAbove, figure.months?.below]);
-  return [...(widgetBindings(widget) ?? []), ...worded].filter((binding): binding is Binding => !!binding);
+  const tagged = (widget.overlayTag ?? []).flatMap((sentence) => sentence.figures.map((figure) => figure.value));
+  return [...(widgetBindings(widget) ?? []), ...worded, ...tagged].filter((binding): binding is Binding => !!binding);
 }
 
 /** Every binding one widget holds: the slots it declares, and everything nested inside them. A
@@ -255,7 +261,11 @@ function cardBindings(card: SectionCard | undefined): Binding[] {
 }
 
 export function specificationBindings(specification: DashboardSpecification): Binding[] {
-  return specification.sections.flatMap((section) => [...section.widgets.flatMap(bindingsOf), ...cardBindings(section.card)]);
+  return specification.sections.flatMap((section) => [
+    ...section.widgets.flatMap(bindingsOf),
+    ...(section.backdrop ? bindingsOf(section.backdrop) : []),
+    ...cardBindings(section.card),
+  ]);
 }
 
 /** Each root-to-leaf path through a detail card's nested relations. A card walks them one after the

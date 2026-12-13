@@ -7,6 +7,7 @@ import { intakeApi, type FormOptions } from '../api/intakeApi';
 import { LAND_INTAKE_ROLE } from '../api/landIntakeRoles';
 import { ThemedTiles, type FactsLayout } from '../components/dashboard/ThemedTiles';
 import { formatNumber } from '../components/dashboard/widgets/format';
+import { MapSources } from '../components/dashboard/widgets/mapSources';
 import { useResolveContext } from '../hooks/useDashboard';
 import type { Findings } from '../publicPages/answeredFindings';
 import { SourcesButton } from './BottomSheet';
@@ -14,7 +15,7 @@ import { afterReadingAgain, type DrawnFindings } from './drawnFindings';
 import { readPageFindings } from './pageFindings';
 import type { StudySession } from './SignIn';
 import { SourcesDialog } from './SourcesDialog';
-import { propertiesReadBy, sourcesTheBindingsRead } from './sourcesAndCredits';
+import { basemapsCredited, propertiesReadBy, sourcesTheBindingsRead } from './sourcesAndCredits';
 import { useReadAgain } from './useReadAgain';
 
 interface Loaded {
@@ -128,7 +129,12 @@ function Drawn({
   return (
     <div className="px-6 py-4">
       {sourcesOpen && (
-        <SourcesDialog sources={listedSources} lookups={[]} basemaps={[]} onClose={() => setSourcesOpen(false)} />
+        <SourcesDialog
+          sources={listedSources}
+          lookups={[]}
+          basemaps={basemapsCredited(form.basemapSources)}
+          onClose={() => setSourcesOpen(false)}
+        />
       )}
       <h2 className="text-lg font-bold">{specification.title}</h2>
       {discoveryLine !== null && (
@@ -136,15 +142,17 @@ function Drawn({
           {t(discoveryLine)}
         </p>
       )}
-      <ThemedTiles
-        sections={specification.sections}
-        themes={form.themes}
-        wording={form.wording}
-        context={context}
-        translate={translate}
-        sources={specification.sources}
-        facts={facts === undefined ? undefined : (layout) => <Facts section={facts} context={context} layout={layout} />}
-      />
+      <MapSources.Provider value={form.basemapSources}>
+        <ThemedTiles
+          sections={specification.sections}
+          themes={form.themes}
+          wording={form.wording}
+          context={context}
+          translate={translate}
+          sources={specification.sources}
+          facts={facts === undefined ? undefined : (layout) => <Facts section={facts} context={context} layout={layout} />}
+        />
+      </MapSources.Provider>
       <div className="mt-4 flex justify-end">
         <SourcesButton onOpen={() => setSourcesOpen(true)} />
       </div>

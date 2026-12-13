@@ -168,6 +168,20 @@ export const WIDGET_SCHEMAS: Record<Widget['type'], FieldSpecification[]> = {
     group('monthWords', [binding('rows', 'rows'), text('orderKey', 'rowKey', true), text('wordingKey', 'rowKey', true)]),
     text('icon', undefined, true), format, unit,
   ],
+  overlayMap: [
+    title, hint, binding('outline', 'shape'),
+    group('classTint', [binding('value', 'number'), number('scale'), list('classes', rangeBand)]),
+    group('bearingLines', [
+      binding('speed', 'number'), number('scale'),
+      group('bearing', [
+        binding('rows', 'rows'), text('monthKey', 'rowKey', true), text('bearingKey', 'rowKey', true), text('wordingKey', 'rowKey', true),
+      ]),
+      number('straightAt'),
+    ]),
+    group('leaningDrops', [binding('value', 'number'), number('fullLeanAt')]),
+    group('arcDisc', [binding('value', 'number'), number('scale')]),
+    group('monthWords', [binding('rows', 'rows'), text('orderKey', 'rowKey', true), text('wordingKey', 'rowKey', true)]),
+  ],
   heatmap: [
     title, hint, binding('value', 'number'),
     group('sun', [binding('latitude', 'number'), binding('longitude', 'number'), binding('utcOffsetSeconds', 'number')]),

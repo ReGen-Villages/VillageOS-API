@@ -71,6 +71,26 @@ public class ModelClockFollowerTests
     }
 
     [Fact]
+    public async Task Each_Connection_Opens_Under_The_Token_Held_For_The_Model_At_That_Moment()
+    {
+        var opened = new List<string?>();
+        var held = "the token handed over";
+        var follower = new ModelClockFollower(new ModelClock(),
+            _ =>
+            {
+                opened.Add(MyceliumModelToken.Current);
+                return Announcing([new ModelTimeReading(ModelInstant, 1)]);
+            },
+            new Captured(), "Phloem", TimeSpan.FromSeconds(2), tokenOfEachConnection: () => held);
+
+        await ListenOnceAsync(follower);
+        held = "its renewed token";
+        await ListenOnceAsync(follower);
+
+        opened.Should().Equal("the token handed over", "its renewed token");
+    }
+
+    [Fact]
     public async Task A_Broker_That_Cannot_Be_Reached_Leaves_The_Clock_As_It_Was()
     {
         var clock = new ModelClock();

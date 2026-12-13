@@ -371,7 +371,7 @@ public class MetabolismTests : IAsyncLifetime
         var swapped = TestTokens.For(model, DateTimeOffset.UtcNow.AddHours(24));
         var exchange = new Mock<IServiceTokenExchange>();
         exchange.Setup(e => e.ExchangeAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(ModelScopedBearer.Read(swapped));
+            .ReturnsAsync(ServiceTokenExchangeAnswer.IssuedAs(ModelScopedBearer.Read(swapped)));
         HeldModelToken? held = null;
         await MyceliumModelToken.ActingForAsync(TestTokens.For(model, DateTimeOffset.UtcNow.AddMinutes(5)), async () =>
             held = await HeldModelToken.SwapFromTheCallAsync(exchange.Object, NullLogger.Instance));

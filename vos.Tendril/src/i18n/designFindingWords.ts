@@ -22,6 +22,7 @@ export const DESIGN_FINDING_WORDS: Readonly<Record<'en' | 'de' | 'es' | 'fr' | '
     gridOverTheMostAMapDraws: 'A Thing of this kind holds a grid of {{named}} cells, more than a grid map draws, so the map shows a note instead of its cells.',
     nameOrTitleHeldByAPage: 'The page “{{named}}” already carries this name or title.',
     replacesAPageTheSeedPublished: 'The page “{{named}}” is the seed’s and is not replaced; publish under a new name.',
+    overlayNamesAnUnknownDrawing: 'Lists the drawing “{{named}}”, which an overlay map does not draw.',
   },
   de: {
     namesAnUnknownKind: 'Benennt die Art „{{named}}“, die das Modell nicht erklärt.',
@@ -42,6 +43,7 @@ export const DESIGN_FINDING_WORDS: Readonly<Record<'en' | 'de' | 'es' | 'fr' | '
     gridOverTheMostAMapDraws: 'Ein Ding dieser Art hat ein Raster mit {{named}} Zellen, mehr als eine Rasterkarte zeichnet, daher zeigt die Karte statt der Zellen einen Hinweis.',
     nameOrTitleHeldByAPage: 'Die Seite „{{named}}“ trägt diesen Namen oder Titel bereits.',
     replacesAPageTheSeedPublished: 'Die Seite „{{named}}“ stammt aus dem Seed und wird nicht ersetzt; unter einem neuen Namen veröffentlichen.',
+    overlayNamesAnUnknownDrawing: 'Nennt die Zeichnung „{{named}}“, die eine Überlagerungskarte nicht zeichnet.',
   },
   es: {
     namesAnUnknownKind: 'Nombra el tipo «{{named}}», que el modelo no declara.',
@@ -62,6 +64,7 @@ export const DESIGN_FINDING_WORDS: Readonly<Record<'en' | 'de' | 'es' | 'fr' | '
     gridOverTheMostAMapDraws: 'Una Cosa de este tipo tiene una cuadrícula de {{named}} celdas, más de las que dibuja un mapa de cuadrícula, así que el mapa muestra una nota en lugar de sus celdas.',
     nameOrTitleHeldByAPage: 'La página «{{named}}» ya lleva este nombre o título.',
     replacesAPageTheSeedPublished: 'La página «{{named}}» es de la semilla y no se reemplaza; publique con otro nombre.',
+    overlayNamesAnUnknownDrawing: 'Nombra el dibujo «{{named}}», que un mapa superpuesto no dibuja.',
   },
   fr: {
     namesAnUnknownKind: 'Nomme le type « {{named}} », que le modèle ne déclare pas.',
@@ -82,6 +85,7 @@ export const DESIGN_FINDING_WORDS: Readonly<Record<'en' | 'de' | 'es' | 'fr' | '
     gridOverTheMostAMapDraws: 'Une Chose de ce type tient une grille de {{named}} cellules, plus qu’une carte en grille n’en dessine, donc la carte affiche une note au lieu de ses cellules.',
     nameOrTitleHeldByAPage: 'La page « {{named}} » porte déjà ce nom ou ce titre.',
     replacesAPageTheSeedPublished: 'La page « {{named}} » vient de la graine et n’est pas remplacée ; publiez sous un nouveau nom.',
+    overlayNamesAnUnknownDrawing: 'Nomme le dessin « {{named}} », qu’une carte superposée ne dessine pas.',
   },
   it: {
     namesAnUnknownKind: 'Nomina il tipo “{{named}}”, che il modello non dichiara.',
@@ -102,6 +106,7 @@ export const DESIGN_FINDING_WORDS: Readonly<Record<'en' | 'de' | 'es' | 'fr' | '
     gridOverTheMostAMapDraws: 'Una Cosa di questo tipo ha una griglia di {{named}} celle, più di quante ne disegni una mappa a griglia, quindi la mappa mostra una nota al posto delle celle.',
     nameOrTitleHeldByAPage: 'La pagina “{{named}}” porta già questo nome o titolo.',
     replacesAPageTheSeedPublished: 'La pagina “{{named}}” viene dal seme e non viene sostituita; pubblica con un nuovo nome.',
+    overlayNamesAnUnknownDrawing: 'Nomina il disegno “{{named}}”, che una mappa sovrapposta non disegna.',
   },
   nl: {
     namesAnUnknownKind: 'Noemt de soort “{{named}}”, die het model niet verklaart.',
@@ -122,6 +127,7 @@ export const DESIGN_FINDING_WORDS: Readonly<Record<'en' | 'de' | 'es' | 'fr' | '
     gridOverTheMostAMapDraws: 'Een Ding van deze soort heeft een raster van {{named}} cellen, meer dan een rasterkaart tekent, dus de kaart toont een opmerking in plaats van de cellen.',
     nameOrTitleHeldByAPage: 'De pagina “{{named}}” draagt deze naam of titel al.',
     replacesAPageTheSeedPublished: 'De pagina “{{named}}” komt uit de seed en wordt niet vervangen; publiceer onder een nieuwe naam.',
+    overlayNamesAnUnknownDrawing: 'Noemt de tekening “{{named}}”, die een overlaykaart niet tekent.',
   },
   ar: {
     namesAnUnknownKind: 'يسمّي النوع «{{named}}» الذي لا يعلنه النموذج.',
@@ -142,5 +148,6 @@ export const DESIGN_FINDING_WORDS: Readonly<Record<'en' | 'de' | 'es' | 'fr' | '
     gridOverTheMostAMapDraws: 'شيء من هذا النوع يحمل شبكة من {{named}} خلية، أكثر مما ترسمه الخريطة الشبكية، لذلك تعرض الخريطة ملاحظة بدلًا من خلاياها.',
     nameOrTitleHeldByAPage: 'الصفحة «{{named}}» تحمل هذا الاسم أو العنوان بالفعل.',
     replacesAPageTheSeedPublished: 'الصفحة «{{named}}» من البذرة ولا تُستبدل؛ انشر باسم جديد.',
+    overlayNamesAnUnknownDrawing: 'تذكر الرسم «{{named}}» الذي لا ترسمه خريطة التراكب.',
   },
 };
