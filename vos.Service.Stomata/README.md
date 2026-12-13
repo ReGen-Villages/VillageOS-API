@@ -64,9 +64,13 @@ orchestrator may try again. It writes
 that stamp on every run that reaches the end, a study with no site or no history included, so the study leaves the
 range that started it.
 
-A model it cannot reach, or one that cannot take the readings now, is a failure the orchestrator may try again. A
-subject naming no study, a study the model does not hold, or readings the model refuses fail the call. Neither
-writes the stamp, so the study stays in the range.
+Stomata answers the call once it has read the model's clock and found the study, and works the study out after
+the answer, one piece of work for each study: a call for a study already being worked out starts nothing. A
+subject naming no study or a study the model does not hold fails the call; a model it cannot reach before the
+answer is a failure the orchestrator may try again. After the answer, a model it cannot reach, one that cannot
+take the readings now, or readings the model refuses are logged as an error naming the study, the run and the
+step. None of these writes the stamp, so the study stays in the range, and the run sees the failure only when its
+wait for the stamp passes its limit. Stopping Stomata stops the work under way and writes no stamp.
 
 Mycelium launches it on the port its service Thing names, the first time a pipeline calls the connection that
 reaches it. The deploy's build of the services checkout builds it with the rest of the solution.
