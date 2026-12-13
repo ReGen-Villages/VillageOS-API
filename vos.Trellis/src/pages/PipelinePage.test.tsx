@@ -43,6 +43,8 @@ describe('PipelinePage', () => {
   });
 
   it('offers an editor no relate box, since only an admin may save one', async () => {
+    const { things, relationships } = catalystFixture({ bindsRelate: true });
+    useModelStore.setState({ things, relationships, loaded: true });
     renderPipelinePage();
     await waitFor(() => expect(screen.getByRole('button', { name: /Digest/ })).toHaveAttribute('aria-current', 'true'));
     expect(screen.queryByRole('button', { name: 'Place a relate box' })).toBeNull();
@@ -50,6 +52,8 @@ describe('PipelinePage', () => {
 
   it('offers an admin a relate box when the model binds one', async () => {
     signedIn.role = 'admin';
+    const { things, relationships } = catalystFixture({ bindsRelate: true });
+    useModelStore.setState({ things, relationships, loaded: true });
     renderPipelinePage();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Place a relate box' })).toBeInTheDocument());
   });
