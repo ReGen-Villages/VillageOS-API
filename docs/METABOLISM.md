@@ -207,8 +207,7 @@ and each service holds only what differs between the two:
   "Name": "Metabolism prototype",
   "IsArchetype": true,
   "Properties": {
-    "ServiceAssembly": { "typeInfo": "vos.String", "value": "vos.Service.Metabolism" },
-    "TokenScope":      { "typeInfo": "vos.String", "value": "metabolism:quantity,read" }
+    "ServiceAssembly": { "typeInfo": "vos.String", "value": "vos.Service.Metabolism" }
   }
 }
 
@@ -225,7 +224,10 @@ and each service holds only what differs between the two:
 Relationships wire them: `consumes notifies "consumes connection"`, `"consumes connection" is
 PlatformServiceConnection`, `"consumes connection" triggeredBy graph`, `"consumes connection" has
 "consumes service"`, `"consumes service" is "Metabolism prototype"`, `"Metabolism prototype" is Service`
-— and the same for `produces`. The `Service` archetype carries the
+— and the same for `produces`. The prototype also declares what the program writes: it relates along
+the predicate the `writesPropertiesOf` role binds to each kind whose `quantity` it changes, and along
+the predicate the `writesAlong` role binds to `consumes` and `produces`. Mycelium refuses the
+service's writes to any other kind and along any other predicate. The `Service` archetype carries the
 `ExecutablePathTemplate` that turns `ServiceAssembly` into a path, and relates to the `daemon` run
 mode; the trigger and the run mode are Things the seed declares, never words on a connection. The full shape, and the roles the platform finds the two archetypes through, are in
 [`RELATIONSHIP_SERVICES.md`](RELATIONSHIP_SERVICES.md#platformserviceconnection--service-configuration).

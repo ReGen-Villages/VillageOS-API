@@ -36,7 +36,6 @@ public class PhloemHoldsAWaitTests : IClassFixture<TheEngine>
         foreach (var predicate in new[] { PlatformPredicates.Is, ModelNames.Has, ModelNames.Of, ModelNames.Binds })
             await _engine.DeclareOnceAsync(predicate);
         var isPredicate = await _engine.TheOnlyThingNamedAsync(PlatformPredicates.Is);
-        var has = await _engine.TheOnlyThingNamedAsync(ModelNames.Has);
 
         await _engine.BindOnceAsync(PipelineRoles.PipelineRun, await _engine.DeclareOnceAsync("PipelineRun", isArchetype: true));
         var nodeRun = await _engine.DeclareOnceAsync("NodeRun", isArchetype: true);
@@ -63,7 +62,7 @@ public class PhloemHoldsAWaitTests : IClassFixture<TheEngine>
             var service = await _engine.DeclareAsync("orchestrator service");
             await _engine.RelateAsync(resumes, isPredicate, connectionArchetype);
             await _engine.RelateAsync(service, isPredicate, serviceArchetype);
-            await _engine.RelateAsync(resumes, has, service);
+            await _engine.RelateToItsServiceAsync(resumes, service);
             await _engine.RelateAsync(nodeRun, notifies, resumes);
 
             var decided = await _engine.DeclareAsync("decided", properties: new Dictionary<string, object?> { ["Criteria"] = $"{Moisture} < 20" });

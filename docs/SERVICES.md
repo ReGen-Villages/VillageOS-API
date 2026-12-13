@@ -1022,6 +1022,9 @@ Every service presents what `ServiceCredential` answers, whether it calls
 through the shared client or builds the request itself, so a service written
 either way honours `ApiKey`. Xylem, which reaches the broker directly to clear
 a model and to launch the building-model import tool, asks the same thing.
+Xylem runs with an administrator's credential: clearing a model is an administrator's route, and the
+broker's service write check refuses every building-model write made under a service-role key, since
+no template declares a prototype for Xylem.
 
 Create a key like this:
 
