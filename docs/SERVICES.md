@@ -1471,8 +1471,8 @@ name, which a wire narrows by its from-path. The run relates to that Thing along
 that lasts a day, and the rest of the call acts under it: a start, a start its caller waits for, a
 start again, a run carried on, the answer to a wait, and a stop. When Mycelium will not swap the
 token, Phloem answers `503` and starts, resumes or stops nothing. A queued run keeps the token it was
-queued under and begins under it. A run recovered after a restart presents the service's own
-credential.
+queued under and begins under it. A run recovered after a restart, or when the broker hands Phloem a
+further model, presents the token the service holds for the run's model.
 
 **A run a state entry starts reports how it went.** The Phloem prototype declares
 `whenTheServiceReportsCompletion`, so the state entry's call stays open while the run goes. A state
@@ -1491,9 +1491,10 @@ report is taken, even when the run is refused at its start, and on start, before
 unfinished runs, the orchestrator sends again what each such run owes: `received` for one still going,
 its end for one that has ended.
 
-**Spawn — cadence.** The orchestrator holds every Thing of the archetype the `Cadence` role binds from
-one subscription on that archetype, which carries each change and each cadence made later, and when
-that stream drops it subscribes and reads them again. It looks at what it holds once every second of real time, and starts the pipeline drawn from it (its start node stands for the cadence) for
+**Spawn — cadence.** In each model it serves, the orchestrator holds every Thing of the archetype the
+`Cadence` role binds from one subscription on that archetype, made under that model's token, which
+carries each change and each cadence made later, and when that stream drops it subscribes under that
+model's newest token and reads them again. It looks at what it holds once every second of real time, and starts the pipeline drawn from it (its start node stands for the cadence) for
 each instant due since its `lastDue`, every `intervalMinutes` of model time, with the cadence as the
 run's `subject` and the instant as the parameter `due`; it writes `lastDue` first. Instants a clock
 jumped over, or that fell while the orchestrator was away, run once at the latest.
@@ -1608,8 +1609,8 @@ written `attempts` that is not a whole number, or a written `pauseMinutes`, `pau
 and the value; one left out or blank means no retries, or that setting's default.
 
 **After a restart.** The orchestrator holds each run along `has`, from the Thing the `Orchestrator`
-role binds, from its first write until it finishes, so on start it reads the runs under way rather
-than every run ever recorded. It carries a trying node run on, and each item of a once-per-item node
+role binds, from its first write until it finishes, so on start, and when the broker hands it a
+further model, it reads that model's runs under way rather than every run ever recorded. It carries a trying node run on, and each item of a once-per-item node
 from its own record: an item that answered is not called again, a paused item's next attempt is
 numbered after those recorded, and an item with no record is called. A node or item caught in the
 middle of a call is called again when its service, or a kind above it, says `mayBeCalledAgain`;
@@ -1697,7 +1698,8 @@ carries on towards the Output node.
 *Internals:* `IMyceliumGateway` stands between the run logic and HTTP (so `PipelineExecutor` is
 unit-tested without a network); `PipelineGraph` + `PipelineDagBuilder` build the `PipelineDag`,
 `DagValidator` checks it, `MyceliumGateway` is the HTTP implementation. Which archetype plays which role
-is read from the role Thing that binds it (`PipelineRoles`), so Phloem takes no archetype name at launch
+is read from the role Thing that binds it (`PipelineRoles`) and kept for each model until the cadence
+subscription carries a role bound to another Thing, so Phloem takes no archetype name at launch
 and a model may call its archetypes anything.
 
 ### 16.4 Creating & running a pipeline
