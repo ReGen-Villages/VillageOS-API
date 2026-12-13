@@ -85,6 +85,30 @@ public class ServedModelsTests
         served.All.Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task Background_work_that_fails_for_several_models_reports_each_failure()
+    {
+        var (served, _) = Serving();
+
+        var running = () => served.ForEachAsync(() => throw new InvalidOperationException(MyceliumModelToken.Current ?? "launch"));
+
+        (await running.Should().ThrowAsync<AggregateException>()).Which.InnerExceptions.Select(failure => failure.Message)
+            .Should().Equal("launch", HandedOver.Token);
+    }
+
+    [Fact]
+    public void The_launch_model_is_the_model_its_launch_token_is_scoped_to()
+    {
+        ServedModels.LaunchModelOf(new LaunchToken(Launched.Token)).Should().Be(LaunchModel);
+    }
+
+    [Fact]
+    public void A_service_launched_without_a_token_or_with_one_scoped_to_no_model_serves_no_launch_model()
+    {
+        ServedModels.LaunchModelOf(null).Should().Be(Guid.Empty);
+        ServedModels.LaunchModelOf(new LaunchToken("service-token")).Should().Be(Guid.Empty);
+    }
+
     private static ServedModel WorkInHandUnder(ServedModels served, string token)
     {
         ServedModel? inHand = null;

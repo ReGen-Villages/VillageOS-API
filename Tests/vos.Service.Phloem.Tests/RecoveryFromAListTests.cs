@@ -49,9 +49,10 @@ public class RecoveryFromAListTests
 
         private int _registrations;
 
-        public OrchestratorStartingAgain(FakeGateway gateway, Func<HttpRequestMessage, HttpResponseMessage?>? brokerAnswers = null)
+        public OrchestratorStartingAgain(FakeGateway gateway, Func<HttpRequestMessage, HttpResponseMessage?>? brokerAnswers = null,
+            Guid launchModelId = default)
         {
-            Served = new ServedModels(Tokens, launchBeginnings: Beginnings);
+            Served = new ServedModels(Tokens, launchModelId, Beginnings);
             Executor = new PipelineExecutor(gateway, NullLogger<PipelineExecutor>.Instance, LaunchClock, served: Served);
             var broker = new MyceliumGateway(
                 new PerCallHttpClientFactory(new MockHttpMessageHandler(request =>
@@ -330,6 +331,26 @@ public class RecoveryFromAListTests
         Volatile.Read(ref clockConnections).Should().Be(connectionsAtTheDrop, "a dropped model's clock is not followed");
     }
 
+    [Fact]
+    public async Task The_launching_model_handed_over_has_no_clock_of_its_own_followed()
+    {
+        var (gateway, _) = Demo();
+        var launching = Guid.NewGuid();
+        var clockConnections = 0;
+        var restart = new OrchestratorStartingAgain(gateway, request =>
+        {
+            if (request.RequestUri!.AbsolutePath == "/api/time") Interlocked.Increment(ref clockConnections);
+            return null;
+        }, launchModelId: launching);
+        restart.Sequence.ServeEachModelHandedOver(restart.Tokens, restart.Served, CancellationToken.None);
+
+        restart.Tokens.Hold(ModelScopedBearer.Read(TestTokens.For(launching))!);
+
+        await Settle.ForAsync(gateway.Listed, "the hand-over's recovery reads what the orchestrator holds");
+        await Settle.BeforeAssertingAbsenceAsync(2 * ServiceHost.ModelClockReconnectDelay);
+        Volatile.Read(ref clockConnections).Should().Be(0, "the launching model keeps the launch clock, which is followed apart");
+    }
+
     private static DateTimeOffset NowIn(OrchestratorStartingAgain restart, string token)
     {
         var now = default(DateTimeOffset);
@@ -394,6 +415,22 @@ public class RecoveryFromAListTests
         result.Success.Should().BeFalse();
         result.Error.Should().Contain("stopping");
         gateway.RunStatusOf(run).Should().BeNull("a beginning cancelled at the gate records nothing");
+    }
+
+    [Fact]
+    public async Task An_answer_to_a_wait_taken_once_the_orchestrator_is_stopping_leaves_the_run_waiting_for_the_next_start()
+    {
+        var (gateway, waiting, subject) = Waiting();
+        gateway.OnCallAsync = (_, _) => Task.FromResult(Succeeding);
+        var run = await WaitingRunAsync(Earlier(gateway), gateway, waiting, subject);
+        var stopping = new BeginningGate();
+        stopping.Stop();
+        var executor = new PipelineExecutor(gateway, NullLogger<PipelineExecutor>.Instance, new ModelClock(),
+            served: new ServedModels(new ModelTokens(), launchBeginnings: stopping));
+
+        (await executor.ResumeAsync(run, waiting.Review.Id, CancellationToken.None)).Should().Be(ResumeOutcome.NothingWaiting);
+
+        gateway.RunStatusOf(run).Should().Be(RunStatus.Waiting);
     }
 
     [Fact]

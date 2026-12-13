@@ -166,9 +166,8 @@ public class ObservationIngestService
 
             if (samples.Count > 0)
             {
-                if (await _myceliumClient.SubmitObservationsAsync(entityId.Value, samples, cancellationToken) is { Accepted: false } refused)
-                    return new ObservationIngestResult(false, entitiesTouched, observationsSubmitted,
-                        SubmitRefused(refused), name);
+                if (RefusalOf(await _myceliumClient.SubmitObservationsAsync(entityId.Value, samples, cancellationToken)) is { } refused)
+                    return new ObservationIngestResult(false, entitiesTouched, observationsSubmitted, refused, name);
                 observationsSubmitted += samples.Count;
             }
         }
@@ -191,15 +190,12 @@ public class ObservationIngestService
         if (await provenance.EnsureObservedAsync(subjectId, cancellationToken) is { } failure)
             return failure;
 
-        if (await _myceliumClient.SubmitObservationsAsync(
-                subjectId, [new ObservationSample(property, value, observedAt)], cancellationToken) is { Accepted: false } refused)
-            return SubmitRefused(refused);
-
-        return null;
+        return RefusalOf(await _myceliumClient.SubmitObservationsAsync(
+            subjectId, [new ObservationSample(property, value, observedAt)], cancellationToken));
     }
 
-    private static string SubmitRefused(BrokerAnswer refused) =>
-        $"Failed to submit observations for entity: {refused.Refusal}";
+    private static string? RefusalOf(BrokerAnswer submitted) =>
+        submitted.Accepted ? null : $"Failed to submit observations for entity: {submitted.Refusal}";
 
     private async Task<ObservationIngestResult> ObserveOntoSubjectAsync(
         Guid endpointThingId, Guid subjectId, List<Reading> readings, ProvenanceWriter provenance, bool depositsTimedReadings,
@@ -248,8 +244,8 @@ public class ObservationIngestService
                 CanBeTriedAgain: refused.CanBeTriedAgain);
 
         if (current.Count > 0
-            && await _myceliumClient.SubmitObservationsAsync(subjectId, current, cancellationToken) is { Accepted: false } refusedNow)
-            return new ObservationIngestResult(false, 1, 0, SubmitRefused(refusedNow), null);
+            && RefusalOf(await _myceliumClient.SubmitObservationsAsync(subjectId, current, cancellationToken)) is { } refusedNow)
+            return new ObservationIngestResult(false, 1, 0, refusedNow, null);
 
         IReadOnlyList<string> valuesLeftOut = [];
         if (plan.Writes.Count > 0)

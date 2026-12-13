@@ -70,6 +70,21 @@ public class ModelTokensTests
     }
 
     [Fact]
+    public void A_renewal_of_a_token_a_hand_over_has_already_replaced_keeps_the_model_under_the_hand_overs_token()
+    {
+        var launchToken = new LaunchToken(TestTokens.For(Model, DateTimeOffset.UtcNow.AddHours(1)));
+        var tokens = new ModelTokens(launchToken);
+        var presented = ModelScopedBearer.Read(launchToken.Current)!;
+        var handedOverAgain = Issued(DateTimeOffset.UtcNow.AddHours(24));
+        tokens.Hold(handedOverAgain);
+
+        tokens.Replace(presented, Issued(DateTimeOffset.UtcNow.AddHours(12))).Should().BeFalse();
+
+        tokens.For(Model).Should().Be(handedOverAgain.Token);
+        launchToken.Current.Should().Be(handedOverAgain.Token);
+    }
+
+    [Fact]
     public void A_dropped_model_handed_over_again_is_held_and_no_longer_dropped()
     {
         var tokens = new ModelTokens();

@@ -354,6 +354,18 @@ public class MyceliumClientTests
     }
 
     [Fact]
+    public async Task SubmitObservationsAsync_TransportThrows_AnswersThatTheBrokerCouldNotBeReached()
+    {
+        var handler = new MockHttpMessageHandler(_ => throw new HttpRequestException("connection refused"));
+        var sut = CreateClient(handler);
+
+        var answer = await sut.SubmitObservationsAsync(Guid.NewGuid(), OneReading());
+
+        answer.Accepted.Should().BeFalse();
+        answer.Refusal.Should().Be("The broker could not be reached: connection refused");
+    }
+
+    [Fact]
     public async Task SubmitObservationsAsync_Refused_AnswersWithTheBrokersReason()
     {
         const string reason = "The service Tributary may not write flowLitresPerSecond on Willow Bend spring, of kinds Spring.";

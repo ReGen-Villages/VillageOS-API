@@ -3,6 +3,7 @@ using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using vos.Service.Phloem.Execution;
 using vos.Service.Phloem.Model;
+using vos.Service.Phloem.Services;
 using vos.Service.Shared;
 using vos.Tests.Shared;
 using Xunit;
@@ -775,6 +776,25 @@ public class RetryTests
 
         var refused = $"Run {runId} is not one a restart of the orchestrator stopped part way through a call.";
         (carryOn, startAgain, startedAgain).Should().Be((refused, refused, (Guid?)null));
+        gateway.Called.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_run_a_restart_stopped_is_neither_carried_on_nor_started_again_once_the_orchestrator_is_stopping()
+    {
+        var (_, gateway, _, runId) = await ARunARestartStoppedAsync();
+        var stopping = new BeginningGate();
+        stopping.Stop();
+        var executor = new PipelineExecutor(gateway, NullLogger<PipelineExecutor>.Instance, new ModelClock(),
+            served: new ServedModels(new ModelTokens(), launchBeginnings: stopping));
+
+        var carryOn = await executor.CarryOnAsync(runId, CancellationToken.None);
+        var (startedAgain, startAgain) = await executor.StartAgainAsync(runId, CancellationToken.None);
+
+        carryOn.Should().Contain("stopping");
+        startAgain.Should().Contain("stopping");
+        startedAgain.Should().BeNull();
+        gateway.RunStatusOf(runId).Should().Be(RunStatus.Failed);
         gateway.Called.Should().BeEmpty();
     }
 

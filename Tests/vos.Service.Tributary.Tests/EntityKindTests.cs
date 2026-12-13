@@ -27,12 +27,13 @@ public class EntityKindTests
             new Dictionary<string, SnapshotProperty>(), new Dictionary<string, InheritedPropertySet>(), []);
 
     private static SnapshotDocument Model(
-        bool roleBindsThePredicate = true, bool registrationHasATemplate = true, params (Guid Subject, Guid Kind)[] named) => new(0,
+        bool roleBindsThePredicate = true, bool registrationHasATemplate = true, int thingsNamedIs = 1,
+        params (Guid Subject, Guid Kind)[] named) => new(0,
         [
             Thing(Registration, "Willow Bend gauges"),
             Thing(Template, "GaugeEndpoint"),
             Thing(RootTemplate, "Endpoint"),
-            Thing(IsPredicate, PlatformPredicates.Is),
+            .. Enumerable.Range(0, thingsNamedIs).Select(index => Thing(index == 0 ? IsPredicate : Guid.NewGuid(), PlatformPredicates.Is)),
             Thing(BindsPredicate, RoleBindings.BindsPredicateName),
             Thing(EntityKindPredicate, LandIntakeRoles.EntityKind.Word),
             Thing(LandIntakeRoles.EntityKind.Id, "EntityKind"),
@@ -40,8 +41,9 @@ public class EntityKindTests
             Thing(Well, "Well"),
         ],
         [
-            .. registrationHasATemplate ? [Edge(Registration, IsPredicate, Template)] : Array.Empty<SnapshotRelationship>(),
-            Edge(Template, IsPredicate, RootTemplate),
+            .. registrationHasATemplate
+                ? [Edge(Registration, IsPredicate, Template), Edge(Template, IsPredicate, RootTemplate)]
+                : Array.Empty<SnapshotRelationship>(),
             .. roleBindsThePredicate
                 ? [Edge(LandIntakeRoles.EntityKind.Id, BindsPredicate, EntityKindPredicate)]
                 : Array.Empty<SnapshotRelationship>(),
@@ -66,6 +68,15 @@ public class EntityKindTests
     {
         EntityKind.Of(Model(registrationHasATemplate: false, named: (Registration, Well)), Registration)
             .Should().Be(new EntityKind(Well, IsPredicate));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    public void A_registration_with_no_template_in_a_model_without_exactly_one_thing_named_is_has_no_kind(int thingsNamedIs)
+    {
+        EntityKind.Of(Model(registrationHasATemplate: false, thingsNamedIs: thingsNamedIs, named: (Registration, Well)), Registration)
+            .Should().BeNull();
     }
 
     [Fact]

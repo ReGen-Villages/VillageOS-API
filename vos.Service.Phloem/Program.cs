@@ -48,8 +48,7 @@ try
     builder.Services.AddServiceTokenExchange(myceliumUrl);
     builder.Services.AddModelClock<MyceliumGateway>("Phloem");
     builder.Services.AddSingleton(sp => new ServedModels(
-        sp.GetRequiredService<ModelTokens>(), ModelScopedBearer.Read(launchToken?.Current)?.ModelId ?? Guid.Empty,
-        sp.GetRequiredService<BeginningGate>()));
+        sp.GetRequiredService<ModelTokens>(), ServedModels.LaunchModelOf(launchToken), sp.GetRequiredService<BeginningGate>()));
     builder.Services.AddSingleton<BeginningGate>();
     builder.Services.AddSingleton<PipelineExecutor>();
     builder.Services.AddSingleton<PipelineStarter>();

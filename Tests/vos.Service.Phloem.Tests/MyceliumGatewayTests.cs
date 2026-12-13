@@ -2325,6 +2325,54 @@ public class MyceliumGatewayTests
     }
 
     [Fact]
+    public async Task A_relationship_change_on_the_cadence_stream_makes_the_next_write_read_its_roles_again()
+    {
+        var hourly = Guid.NewGuid();
+        var subscription = Guid.NewGuid();
+        var stream = new OpenStream();
+        var (gateway, handler) = NewGateway(request => request.RequestUri!.AbsolutePath switch
+        {
+            "/api/subscriptions" when request.Method == HttpMethod.Post => Json(HttpStatusCode.OK,
+                SubscriptionAnswer(subscription, ACadenceStatingItsOwnValues(hourly, "Every hour", 60))),
+            var path when path == $"/api/subscriptions/{subscription}/stream" => stream.Response(),
+            _ => RespondLikeAModelThatBindsItsRoles(request),
+        }, cadenceStreamRetry: TimeSpan.FromMilliseconds(10));
+        await using var _ = gateway;
+        await gateway.CadencesAsync(CancellationToken.None);
+        var write = () => gateway.WriteStopRequestAsync(Guid.NewGuid(), Guid.NewGuid(), "the site is retired", CancellationToken.None);
+        await write();
+        var readsOfTheRoles = RequestsTo(handler, "/api/snapshots", HttpMethod.Post).Count;
+        await write();
+        RequestsTo(handler, "/api/snapshots", HttpMethod.Post).Should().HaveCount(readsOfTheRoles, "the roles are kept between writes");
+
+        await stream.SendAsync(ThingMovedFrame("RelationshipCreated", Guid.NewGuid()));
+        await stream.SendAsync(PropertyChangedFrame(hourly, ModelNames.IntervalMinutes, 30));
+        await Settle.UntilAsync(() => Held(gateway).Single().IntervalMinutes == 30, "the stream is read past the relationship change");
+        await write();
+
+        RequestsTo(handler, "/api/snapshots", HttpMethod.Post).Should().HaveCount(2 * readsOfTheRoles);
+    }
+
+    [Fact]
+    public async Task CadencesAsync_OfAModelAlreadyDropped_AnswersNone_AndSubscribesNothing()
+    {
+        var handedOver = TestTokens.For(Guid.NewGuid());
+        var bearer = ModelScopedBearer.Read(handedOver)!;
+        var tokens = new ModelTokens();
+        tokens.Hold(bearer);
+        tokens.Drop(bearer);
+        var (gateway, handler) = NewGateway(served: new ServedModels(tokens));
+        await using var _ = gateway;
+        IReadOnlyList<Cadence>? cadences = null;
+
+        await Settle.ForAsync(MyceliumModelToken.ActingForAsync(handedOver, async () => cadences = await gateway.CadencesAsync(CancellationToken.None)),
+            "a dropped model's cadences are answered at once");
+
+        cadences.Should().BeEmpty();
+        RequestsTo(handler, "/api/subscriptions", HttpMethod.Post).Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task A_cadence_typed_into_the_kind_later_is_held_and_one_typed_out_or_deleted_is_let_go()
     {
         var hourly = Guid.NewGuid();
