@@ -56,6 +56,29 @@ describe('MonthColumn', () => {
     expect(month.querySelectorAll('rect[fill="none"]')).toHaveLength(0);
     expect(column(true).querySelectorAll('rect[fill="none"]')).toHaveLength(1);
   });
+
+  it('is a pressed button when it can be pressed, pressed again by Enter or Space and by no other key', () => {
+    const onPress = vi.fn();
+    const month = render(
+      <svg>
+        <MonthColumn monthKey="7" centre={100} markWidth={20} plotTop={8} plotBottom={228} name="Jul" readOut="Jul: 31 °C"
+                     active={false} onActive={vi.fn()} pressed onPress={onPress}>
+          <rect data-mark="bar" />
+        </MonthColumn>
+      </svg>,
+    ).container.querySelector('[data-month="7"]')!;
+
+    expect(month).toHaveAttribute('role', 'button');
+    expect(month).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.keyDown(month, { key: 'a' });
+    fireEvent.keyDown(month, { key: 'Tab' });
+    expect(onPress).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(month, { key: 'Enter' });
+    fireEvent.keyDown(month, { key: ' ' });
+    expect(onPress).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('AxisUnit', () => {

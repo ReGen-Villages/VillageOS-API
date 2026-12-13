@@ -805,6 +805,22 @@ describe('subscriptionForSpec over a bulletin\'s overlay map and its pages\' tag
       ['Outline', 'Tinted', 'HighFrom', 'Speed', 'BearingRow', 'Dropped', 'Disc', 'MonthWord', 'Columns', 'Tagged'],
     ));
   });
+
+  it('asks for the outline alone of a backdrop that tints no class', () => {
+    const selector = subscriptionForSpecification(
+      {
+        title: 'Analysis',
+        sections: [{
+          layout: 'bulletin',
+          backdrop: { type: 'overlayMap', outline: counted('Outline') },
+          widgets: [],
+        }],
+      },
+      null,
+    );
+
+    expect(selector.types).toEqual(['Outline']);
+  });
 });
 
 describe('subscriptionForSpec over a columns widget', () => {
