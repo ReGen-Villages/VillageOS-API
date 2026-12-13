@@ -62,7 +62,7 @@ export function OverlayMap({ widget, context }: { widget: OverlayMapWidget; cont
     : null;
   const firstFigureOf = sentences.map((_, at) => sentences.slice(0, at).reduce((count, sentence) => count + sentence.figures.length, 0));
   const answersBySentence = sentences.map((sentence, at) =>
-    sentence.figures.map((_, figureAt) => tagAnswers[firstFigureOf[at] + figureAt]?.value ?? null));
+    tagAnswers.slice(firstFigureOf[at], firstFigureOf[at] + sentence.figures.length).map((answer) => answer.value));
   const tagLines = overlayTagLines(sentences, answersBySentence, month, { month: monthName, bearing: bearingName }, language);
 
   const ring = outerRingsOf(outline.value)[0] ?? [];
