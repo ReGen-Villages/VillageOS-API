@@ -525,9 +525,10 @@ Tributary's contract is **fetch-and-shape**:
    formatted instant writes `$fromMillis($millis(), picture)`, which reads the same clock.
 3. **Ingest** — readings are grouped by entity `name`. Each entity is a
    Thing created **once**, in one fragment holding the Thing, its first reading's values as its observable
-   properties (each bounded to the `SampledByTime` PropertyMode with a 60-second slot) and its `is` to the
-   kind its registration names; a registration that names no kind writes nothing and reports the role
-   unbound. The entity is related to the endpoint through an `observed` relationship — **one per
+   properties and its `is` to the kind its registration names along the predicate the `entityKind` role
+   binds; each of those properties is then bounded to the `SampledByTime` PropertyMode with a 60-second
+   slot. A registration that names no kind, or a model that binds no predicate to that role, writes nothing
+   and reports the role unbound. The entity is related to the endpoint through an `observed` relationship — **one per
    entity**,
    written whether this call created it or found it already there;
    every reading's values are then written as **observations** on that entity's property series

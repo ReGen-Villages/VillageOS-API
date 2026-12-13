@@ -1228,7 +1228,8 @@ graph LR
 ```
 
 - A **PipelineNode** binds a **Connection** (`node ‑has→ Connection ‑runsOn→ Service`); the Connection reaches
-  its service along the predicate the `runsOn` role binds, never through another Service it has, and Phloem
+  its service along the predicate the `runsOn` role binds (`has` in every shipped template), never along
+  another predicate, and Phloem
   names that role when the model binds no predicate to it. The Connection's `Subdomain` is the address
   Phloem forwards each node's call to.
 - **Ports** are `Port` Things of their own on the service **prototype**, found by following the bound
