@@ -1193,7 +1193,7 @@ public class StomataNodeTests
         public Task<NodeResponse> AskAsync(CancellationToken requestAborted = default) =>
             _node.HandleNodeAsync(JsonDocument.Parse(
                     $$$"""{"runId":"{{{Run}}}","nodeId":"{{{Node}}}","params":{},"inputs":{"subject":"{{{Model.Study}}}"}}""").RootElement,
-                    PassedOnRequestDeadline.None(requestAborted));
+                    PassedOnRequestDeadline.None(requestAborted), requestAborted);
 
         public DateTime? Stamp()
         {

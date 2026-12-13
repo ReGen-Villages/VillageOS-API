@@ -43,7 +43,7 @@ export function cardFigures(
     detail: answered === null ? null : detailLine(card?.detail, figures, translate, language),
     ticked: held.length > 0,
     tickWords: typeof words === 'string' ? translate(words) : '',
-    waiting: card?.waiting !== undefined && asRows(rest[figureCount] ?? null).length > 0,
+    waiting: card?.waiting !== undefined && asRows(rest[figureCount]).length > 0,
   };
 }
 
