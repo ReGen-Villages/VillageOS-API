@@ -82,6 +82,44 @@ public static class FindingsReader
             && states.ValueKind == JsonValueKind.Array
             && states.EnumerateArray().Any(held => held.GetString() == state));
 
+    public static SubscriptionSelector CallRecordSelector(Guid siteId) => new()
+    {
+        Ids = [siteId, PlatformRoles.CallRecord.Id],
+        Names = [RoleBindings.BindsPredicateName],
+        Traverse = [RoleBindings.FollowBindings],
+        IncludeIsAncestors = false,
+        IncludeRelationships = true,
+        Relationships =
+        [
+            new RelationshipRule { Predicate = RoleBindings.BindsPredicateName, Direction = "outgoing" },
+            new RelationshipRule { PredicateRole = PlatformRoles.CallRecord.Id, Direction = "outgoing" },
+        ],
+    };
+
+    public static List<Guid> CallRecordsOf(JsonElement snapshot, Guid siteId)
+    {
+        var predicates = Bound(snapshot, Things(snapshot).ToList(), PlatformRoles.CallRecord).Select(Identifier).ToHashSet();
+        return
+        [
+            .. Relationships(snapshot)
+                .Where(edge => Field(edge, "SubjectId") == siteId && predicates.Contains(Field(edge, "PredicateId")))
+                .Select(Identifier),
+        ];
+    }
+
+    public static bool IsBlockedCallEnteredFor(JsonElement record, string state) =>
+        MyceliumClientBase.TryGetPropertyCaseInsensitive(record, "Properties", out var properties)
+        && properties.ValueKind == JsonValueKind.Object
+        && CallProperty(properties, "__CallRecordState") == state
+        && CallProperty(properties, "__CallState") == "Blocked";
+
+    private static string? CallProperty(JsonElement properties, string name)
+    {
+        if (!properties.TryGetProperty(name, out var held)) return null;
+        var value = held.ValueKind == JsonValueKind.Object && held.TryGetProperty("value", out var enveloped) ? enveloped : held;
+        return value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+    }
+
     public static SubscriptionSelector ContactSelector(Guid contactId) => new()
     {
         Ids = [contactId],

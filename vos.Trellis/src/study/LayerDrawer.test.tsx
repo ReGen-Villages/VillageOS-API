@@ -32,13 +32,13 @@ const FEATURES: KindFeatures[] = [
 const onKindShown = vi.fn();
 const onKindHovered = vi.fn();
 
-function draw(hiddenKinds: ReadonlySet<string> = new Set()) {
+function draw(hiddenKinds: ReadonlySet<string> = new Set(), features: KindFeatures[] = FEATURES) {
   render(
     <LayerDrawer
       title="Location"
       subtitle="Where the site is, and what each map layer shows there"
       themes={THEMES}
-      features={FEATURES}
+      features={features}
       hiddenKinds={hiddenKinds}
       onKindShown={onKindShown}
       onKindHovered={onKindHovered}
@@ -94,6 +94,13 @@ describe('the drawer beside the map', () => {
     expect(within(north).getByText('12.5 %')).toBeInTheDocument();
     expect(within(north).getByText('Yes')).toBeInTheDocument();
     expect(within(within(kind).getByRole('listitem', { name: 'South reservoir' })).getByText('not yet')).toBeInTheDocument();
+  });
+
+  it('says no data layer has been added yet when there is no feature to show', () => {
+    draw(new Set(), []);
+    fireEvent.click(screen.getByRole('tab', { name: 'Numbers' }));
+
+    expect(screen.getByText('No data layer has been added yet. Add one to see its features here.')).toBeInTheDocument();
   });
 
   it('folds away and opens again', () => {
