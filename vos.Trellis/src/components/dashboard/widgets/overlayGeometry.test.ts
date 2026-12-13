@@ -41,8 +41,11 @@ describe('the lines the overlay map draws', () => {
 
   it('bends a wavy line across its bearing by no more than the most wave, half as far at half the waviness', () => {
     const heading = headingOf(45);
-    const furthest = (waviness: number) =>
-      Math.max(...lineStrokes(lines(waviness), width, height, 0).flatMap((line) => line.map((point) => Math.abs(across(point, line[0], heading)))));
+    const halfWidthOf = (line: Point[]) => {
+      const sideways = line.map((point) => across(point, line[0], heading));
+      return (Math.max(...sideways) - Math.min(...sideways)) / 2;
+    };
+    const furthest = (waviness: number) => Math.max(...lineStrokes(lines(waviness), width, height, 0).map(halfWidthOf));
 
     expect(furthest(1)).toBeGreaterThan(1);
     expect(furthest(1)).toBeLessThanOrEqual(MOST_WAVE + 1e-9);
