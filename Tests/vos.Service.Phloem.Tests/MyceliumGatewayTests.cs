@@ -1528,7 +1528,7 @@ public class MyceliumGatewayTests
     }
 
     [Fact]
-    public async Task IsStopAsync_ReadsTheRunStoppingRoleOfTheModelTheWorkInHandIsFor()
+    public async Task ReadStopDeliveryAsync_ReadsTheRunStoppingRoleOfTheModelTheWorkInHandIsFor()
     {
         var (firstStops, secondStops) = (Guid.NewGuid(), Guid.NewGuid());
         var (alongFirst, alongSecond) = (Guid.NewGuid(), Guid.NewGuid());
@@ -1545,12 +1545,12 @@ public class MyceliumGatewayTests
             return new HttpResponseMessage(HttpStatusCode.NotFound);
         });
 
-        var (stopInFirst, stopInSecond) = (false, false);
-        await MyceliumModelToken.ActingForAsync(firstModel, async () => stopInFirst = await gateway.IsStopAsync(alongFirst, CancellationToken.None));
-        await MyceliumModelToken.ActingForAsync(secondModel, async () => stopInSecond = await gateway.IsStopAsync(alongSecond, CancellationToken.None));
+        var (stopInFirst, stopInSecond) = (StopDelivery.NotAStop, StopDelivery.NotAStop);
+        await MyceliumModelToken.ActingForAsync(firstModel, async () => stopInFirst = await gateway.ReadStopDeliveryAsync(alongFirst, CancellationToken.None));
+        await MyceliumModelToken.ActingForAsync(secondModel, async () => stopInSecond = await gateway.ReadStopDeliveryAsync(alongSecond, CancellationToken.None));
 
-        stopInFirst.Should().BeTrue();
-        stopInSecond.Should().BeTrue("the second model binds the role to its own predicate");
+        stopInFirst.Should().Be(StopDelivery.NotYetAnswered);
+        stopInSecond.Should().Be(StopDelivery.NotYetAnswered, "the second model binds the role to its own predicate");
     }
 
     [Fact]

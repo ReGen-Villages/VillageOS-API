@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
+using vos.Service.Phloem.Execution;
 using vos.Service.Phloem.Model;
 using vos.Service.Phloem.Services;
 using vos.Service.Shared;
@@ -33,7 +34,7 @@ public class PhloemReadsARoleBoundAgainTests : IClassFixture<TheEngine>
 
         await using var gateway = new MyceliumGateway(_engine.ClientFactory, NullLogger<MyceliumGateway>.Instance, TheEngine.Url,
             new ModelClock(), new LaunchToken(_engine.AdminToken));
-        (await gateway.IsStopAsync(alongFirst, CancellationToken.None)).Should().BeTrue();
+        (await gateway.ReadStopDeliveryAsync(alongFirst, CancellationToken.None)).Should().Be(StopDelivery.NotYetAnswered);
         (await gateway.CadencesAsync(CancellationToken.None)).Should().NotContain(cadence => cadence.Id == PipelineRoles.RunStopping.Id);
 
         (await _engine.Admin.DeleteAsync($"/api/relationships/{firstBinding}")).EnsureSuccessStatusCode();
@@ -41,7 +42,7 @@ public class PhloemReadsARoleBoundAgainTests : IClassFixture<TheEngine>
         var alongSecond = await RelateAsync(request, second, target);
 
         await Settle.UntilAsync(
-            () => gateway.IsStopAsync(alongSecond, CancellationToken.None),
+            async () => await gateway.ReadStopDeliveryAsync(alongSecond, CancellationToken.None) == StopDelivery.NotYetAnswered,
             "a relationship along the predicate the role is bound to now is read as a stop");
     }
 
