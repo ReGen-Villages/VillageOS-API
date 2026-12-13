@@ -241,8 +241,9 @@ public class RecoveryFromAListTests
     {
         var (gateway, pipelineId) = Demo();
         var queued = Guid.NewGuid();
-        await gateway.CreateRunAsync(queued, pipelineId, CancellationToken.None, queueNumber: 1);
         var handedOver = TestTokens.For(Guid.NewGuid());
+        await MyceliumModelToken.ActingForAsync(handedOver,
+            () => gateway.CreateRunAsync(queued, pipelineId, CancellationToken.None, queueNumber: 1));
         var restart = new OrchestratorStartingAgain(gateway);
         restart.Sequence.ServeEachModelHandedOver(restart.Tokens, restart.Served, CancellationToken.None);
 
@@ -254,6 +255,37 @@ public class RecoveryFromAListTests
         gateway.WrittenUnder.Where(written => written.RunId == queued).Select(written => written.Token).Distinct()
             .Should().Equal(handedOver);
         restart.Registrations.Should().Be(0, "the service registered once, when it started");
+    }
+
+    [Fact]
+    public async Task A_queued_run_of_a_model_dropped_before_the_run_begins_begins_under_the_token_the_model_was_handed_over_with()
+    {
+        var (drawing, pipelineId) = TestGraphs.DemoPipeline();
+        drawing.State(drawing.Get("Demo"), ModelNames.RunsAtOnce, 1);
+        var gateway = new FakeGateway(drawing.Build()) { FreshGraph = () => drawing.Build() };
+        var first = Guid.NewGuid();
+        var queued = Guid.NewGuid();
+        var handedOver = TestTokens.For(Guid.NewGuid());
+        await MyceliumModelToken.ActingForAsync(handedOver, async () =>
+        {
+            await gateway.CreateRunAsync(first, pipelineId, CancellationToken.None, queueNumber: 1);
+            await gateway.CreateRunAsync(queued, pipelineId, CancellationToken.None, queueNumber: 2);
+        });
+        var firstRunsCall = new TaskCompletionSource<NodeCallResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        gateway.OnCallAsync = (_, _) => firstRunsCall.Task;
+        var restart = new OrchestratorStartingAgain(gateway);
+        restart.Sequence.ServeEachModelHandedOver(restart.Tokens, restart.Served, CancellationToken.None);
+        var bearer = ModelScopedBearer.Read(handedOver)!;
+        restart.Tokens.Hold(bearer);
+        await Settle.UntilAsync(() => gateway.BeginsAsked == 1, "the first queued run begins and holds the one place");
+
+        restart.Tokens.Drop(bearer);
+        firstRunsCall.SetResult(new NodeCallResult(200, "{\"result\":\"success\",\"outputs\":{}}"));
+
+        await Settle.UntilAsync(() => gateway.BeginsAsked == 2 && gateway.RunStatusOf(queued) != RunStatus.Queued,
+            "the queued run begins once the first run leaves its place");
+        gateway.WrittenUnder.Where(written => written.RunId == queued).Select(written => written.Token).Distinct()
+            .Should().Equal(handedOver);
     }
 
     [Fact]
