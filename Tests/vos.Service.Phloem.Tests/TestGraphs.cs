@@ -221,7 +221,8 @@ public sealed class GraphFixture
         {
             var id = queue.Dequeue();
             if (!seen.Add(id)) continue;
-            foreach (var rel in _rels.Where(rel => rel.SubjectId == id && (rel.PredicateId == vocabulary.Has.Id || rel.PredicateId == vocabulary.Is.Id)))
+            foreach (var rel in _rels.Where(rel => rel.SubjectId == id
+                && (rel.PredicateId == vocabulary.Has.Id || rel.PredicateId == RunsOn.Id || rel.PredicateId == vocabulary.Is.Id)))
             {
                 var target = _things[rel.TargetId];
                 if (_rels.Any(isPort => isPort.SubjectId == target.Id && isPort.PredicateId == vocabulary.Is.Id && isPort.TargetId == vocabulary.Port.Id)
@@ -1497,7 +1498,9 @@ public static class TestGraphs
         fx.Rel(service, vocabulary.Is, prototype);
         var connection = fx.Thing($"{name}Conn", ("Subdomain", subdomain));
         fx.Rel(connection, vocabulary.Is, vocabulary.Connection);
-        fx.Rel(connection, vocabulary.Has, service);
+        fx.Rel(connection, fx.RunsOn, service);
+        // Also along has, so a node beside the one a test is about keeps its service whichever predicate is read.
+        if (fx.RunsOn.Id != vocabulary.Has.Id) fx.Rel(connection, vocabulary.Has, service);
         var node = fx.Thing(name, nodeProperties);
         fx.Rel(node, vocabulary.Is, vocabulary.PipelineNode);
         fx.Rel(node, vocabulary.Has, connection);
