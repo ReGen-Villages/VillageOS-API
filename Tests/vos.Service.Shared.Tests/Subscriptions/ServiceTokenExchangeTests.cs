@@ -74,6 +74,7 @@ public class ServiceTokenExchangeTests
     [Theory]
     [InlineData(HttpStatusCode.Unauthorized)]
     [InlineData(HttpStatusCode.Forbidden)]
+    [InlineData(HttpStatusCode.BadRequest)]
     public async Task A_refusal_is_answered_as_refused_rather_than_thrown(HttpStatusCode refusal)
     {
         var (exchange, _) = Build(_ => new HttpResponseMessage(refusal));
