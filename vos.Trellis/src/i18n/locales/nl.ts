@@ -504,6 +504,7 @@ export const nl: PartialResources = {
   },
   tiles: {
     notAssessed: 'Niet beoordeeld',
+    waitingForItsReading: 'Wacht op zijn waarde',
     open: '{{title}} openen',
     allCharts: 'Alle grafieken van {{topic}}',
     backToTopics: 'Terug naar de onderwerpen',
@@ -992,6 +993,8 @@ export const nl: PartialResources = {
       preview: 'Voorbeeld',
       numeric: 'Numeriek',
       render: 'Getekend als',
+      fill: 'Ingevulde woorden',
+      words: 'Woorden',
     },
     bindingField: {
       value: 'Waarde',
@@ -1772,7 +1775,11 @@ export const nl: PartialResources = {
     noAddress: '—',
     version: 'Versie:',
     editions: { lite: 'Lite', pro: 'Pro' },
-    data: { discoveryRunning: 'De ontdekking loopt nog. Waarden verschijnen hier zodra ze binnenkomen.' },
+    data: {
+      discoveryRunning: 'De ontdekking loopt nog. Waarden verschijnen hier zodra ze binnenkomen.',
+      discoveryStopped:
+        'De ontdekking is gestopt omdat sommige bronnen niet antwoordden. Ontbrekende waarden verschijnen zodra iemand de ontdekking opnieuw aanvraagt.',
+    },
     drawer: {
       hide: 'Details verbergen',
       show: 'Details tonen',
@@ -1781,6 +1788,7 @@ export const nl: PartialResources = {
       numbers: 'Cijfers',
       noTheme: 'Overige lagen',
       notYet: 'nog niet',
+      noLayerYet: 'Er is nog geen gegevenslaag toegevoegd. Voeg er een toe om de objecten hier te zien.',
       yes: 'Ja',
       no: 'Nee',
     },
@@ -1836,6 +1844,8 @@ export const nl: PartialResources = {
       choosePlot: 'Perceel kiezen',
       plotsComingSoon: 'Binnenkort: vraagt kadastrale perceelgegevens',
       confirmSite: 'Terrein bevestigen',
+      figuresNotArrived: 'Voor sommige objecten zijn de cijfers nog niet binnen.',
+      lookAgain: 'Opnieuw kijken',
       siteLabel: 'Terrein',
       borderLabel: '{{name}} · {{hectares}} ha',
     },

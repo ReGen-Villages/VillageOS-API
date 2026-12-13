@@ -95,6 +95,7 @@ export function LayerDrawer({
                   </fieldset>
                 );
               })}
+            {tab === 'numbers' && features.length === 0 && <p className="text-zinc-500">{t('study.drawer.noLayerYet')}</p>}
             {tab === 'numbers' &&
               features.map((group) => (
                 <section key={group.kind} aria-label={kindLabel(group.kind)} className="mb-2">

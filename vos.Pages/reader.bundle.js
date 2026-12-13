@@ -3218,14 +3218,17 @@
     if (binding.thing === SCOPE_REFERENCE) {
       if (context.scopeId) {
         const t3 = context.index.byId.get(context.scopeId);
-        return t3 ? number(effectiveProperties(t3, context.index)[binding.property]) : null;
+        return t3 ? textOrNumber(effectiveProperties(t3, context.index)[binding.property]) : null;
       }
       const entities = context.compareArchetype ? thingsOfArchetype(context.compareArchetype, context.index) : [];
       const values = entities.map((t3) => number(effectiveProperties(t3, context.index)[binding.property])).filter((n) => !isNaN(n));
       return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
     }
     const t2 = referencedThing(binding.thing, context);
-    return t2 ? number(effectiveProperties(t2, context.index)[binding.property]) : null;
+    return t2 ? textOrNumber(effectiveProperties(t2, context.index)[binding.property]) : null;
+  }
+  function textOrNumber(value) {
+    return typeof value === "string" ? value : number(value);
   }
   async function resolveRelated(binding, context) {
     const reached = await thingsReached(binding.thing, binding.via, context);
@@ -3451,6 +3454,7 @@
     if (!context.scopeId) return null;
     const entity = context.index.byId.get(context.scopeId);
     const offset = entity ? nullableNumber(effectiveProperties(entity, context.index)[UTC_OFFSET_PROPERTY]) : null;
+    if (binding.calendarYears !== void 0 && offset === null) return null;
     const steps = await resolveSteps(binding.steps, context);
     if (!steps) return null;
     const answer = await context.reads.reduce({
@@ -3690,7 +3694,7 @@
   }
   function cardBindings(card) {
     if (!card) return [];
-    return [card.reading, ...(card.detail?.figures ?? []).map((figure) => figure?.value), card.tick].filter((binding) => !!binding).flatMap(withNested);
+    return [card.reading, ...(card.detail?.figures ?? []).map((figure) => figure?.value), card.tick, card.waiting].filter((binding) => !!binding).flatMap(withNested);
   }
   function specificationBindings(specification) {
     return specification.sections.flatMap((section) => [...section.widgets.flatMap(bindingsOf), ...cardBindings(section.card)]);

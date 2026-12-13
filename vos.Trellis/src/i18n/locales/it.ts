@@ -504,6 +504,7 @@ export const it: PartialResources = {
   },
   tiles: {
     notAssessed: 'Non valutato',
+    waitingForItsReading: 'In attesa del suo valore',
     open: 'Apri {{title}}',
     allCharts: 'Tutti i grafici di {{topic}}',
     backToTopics: 'Torna agli argomenti',
@@ -992,6 +993,8 @@ export const it: PartialResources = {
       preview: 'Anteprima',
       numeric: 'Numerico',
       render: 'Disegnato come',
+      fill: 'Parole compilate',
+      words: 'Parole',
     },
     bindingField: {
       value: 'Valore',
@@ -1772,7 +1775,11 @@ export const it: PartialResources = {
     noAddress: '—',
     version: 'Versione:',
     editions: { lite: 'Lite', pro: 'Pro' },
-    data: { discoveryRunning: 'La scoperta è ancora in corso. I valori compaiono qui man mano che arrivano.' },
+    data: {
+      discoveryRunning: 'La scoperta è ancora in corso. I valori compaiono qui man mano che arrivano.',
+      discoveryStopped:
+        'La scoperta si è fermata perché alcune fonti non hanno risposto. I valori mancanti compariranno quando qualcuno chiederà di nuovo la scoperta.',
+    },
     drawer: {
       hide: 'Nascondi dettagli',
       show: 'Mostra dettagli',
@@ -1781,6 +1788,7 @@ export const it: PartialResources = {
       numbers: 'Cifre',
       noTheme: 'Altri livelli',
       notYet: 'non ancora',
+      noLayerYet: 'Non è ancora stato aggiunto alcun livello di dati. Aggiungine uno per vederne qui gli elementi.',
       yes: 'Sì',
       no: 'No',
     },
@@ -1836,6 +1844,8 @@ export const it: PartialResources = {
       choosePlot: 'Scegli particella',
       plotsComingSoon: 'In arrivo: servono i dati catastali delle particelle',
       confirmSite: 'Conferma terreno',
+      figuresNotArrived: 'I valori di alcuni elementi non sono arrivati.',
+      lookAgain: 'Guarda di nuovo',
       siteLabel: 'Terreno',
       borderLabel: '{{name}} · {{hectares}} ha',
     },
