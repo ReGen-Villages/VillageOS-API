@@ -1,7 +1,7 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import i18n from '../../../i18n';
-import { AxisUnit, HistoryWindow, MonthColumn, SeriesTable, ValueGridlines } from './chartChrome';
+import { AxisUnit, ChartBands, HistoryWindow, MonthColumn, SeriesTable, ValueGridlines } from './chartChrome';
 import { formatNumber } from './format';
 
 describe('ValueGridlines', () => {
@@ -21,6 +21,17 @@ describe('ValueGridlines', () => {
       .toEqual([0, 0.5, 1].map((tick) => formatNumber(tick, 'integer')));
     expect([...drawn('percent').querySelectorAll('text')].map((text) => text.textContent))
       .toEqual([0, 0.5, 1].map((tick) => formatNumber(tick, 'percent')));
+  });
+});
+
+describe('ChartBands', () => {
+  it('runs a band the model leaves without a lower bound down to the foot of the domain', () => {
+    const { container } = render(
+      <svg><ChartBands bands={[{ label: 'Below', colour: '#111111', from: null, to: 5 }]} domain={[0, 10]} y={(value) => 100 - value * 10} left={0} right={50} /></svg>,
+    );
+
+    const band = container.querySelector('rect[data-band="Below"]')!;
+    expect([band.getAttribute('y'), band.getAttribute('height')]).toEqual(['50', '50']);
   });
 });
 

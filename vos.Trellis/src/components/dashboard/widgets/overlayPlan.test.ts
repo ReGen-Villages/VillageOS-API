@@ -32,6 +32,21 @@ describe('the drawing plan of the overlay map for the month shown', () => {
     expect(overlayPlan(['classTint'], year, 7).classTint?.colour).toBe('#333333');
   });
 
+  it('tints a month whose value no class holds in the first series colour', () => {
+    const onlyHigh = { classTint: { ...year.classTint!, classes: [classes[2]] } };
+
+    expect(overlayPlan(['classTint'], onlyHigh, 1).classTint?.colour).toBe('var(--series-1)');
+  });
+
+  it('draws no drops and the smallest disc in a year whose every figure is nought', () => {
+    const nought = Array<number>(12).fill(0);
+    const plan = overlayPlan(['leaningDrops', 'arcDisc'], { leaningDrops: { values: nought, fullLeanAt: 25 }, arcDisc: { values: nought } }, 1);
+    const smallest = overlayPlan(['arcDisc'], { arcDisc: { values: [0, ...Array<number>(11).fill(10)] } }, 1).arcDisc!.radius;
+
+    expect(plan.leaningDrops?.count).toBe(0);
+    expect(plan.arcDisc?.radius).toBe(smallest);
+  });
+
   it('tints least in the month with the lowest value and most in the month with the highest', () => {
     const opacities = months.map((month) => overlayPlan(['classTint'], year, month).classTint!.opacity);
 
@@ -155,5 +170,15 @@ describe('the year an overlay map reads from its answers', () => {
       leaningDrops: { values: [...empty(1), 7], fullLeanAt: 25 },
       arcDisc: undefined,
     });
+  });
+
+  it('reads the disc\'s figures by month at the disc\'s scale', () => {
+    const year = overlayYear(
+      { type: 'overlayMap', arcDisc: { value: byMonth, scale: 3 } },
+      { tint: unanswered, speed: unanswered, bearing: unanswered, drops: unanswered, disc: answered([{ key: '2', value: 5 }]) },
+      [],
+    );
+
+    expect(year.arcDisc).toEqual({ values: [null, 15, ...Array(10).fill(null)] });
   });
 });

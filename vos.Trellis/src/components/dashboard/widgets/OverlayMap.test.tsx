@@ -107,6 +107,12 @@ describe('the ground of the overlay map', () => {
     expect(screen.queryByTestId('map')).toBeNull();
   });
 
+  it('draws a border whose points all stand in one place at the inset corner of the ground', () => {
+    const { container } = draw({ ...plain, outline: outline([[1, 1], [1, 1], [1, 1], [1, 1]]) });
+
+    expect(container.querySelector('polygon')!.getAttribute('points')).toBe('10,10 10,10 10,10 10,10');
+  });
+
   it('draws the map centred on the border\'s points when the model declares a map source', async () => {
     draw({ ...plain, outline: outline([[10, 50], [12, 50], [11, 53], [10, 50]]) }, { sources: [source] });
 
@@ -130,6 +136,18 @@ describe('the tag of the overlay map', () => {
     draw(plain, { sentences: [inMonth] });
 
     expect(screen.getByText('In February')).toBeInTheDocument();
+  });
+
+  it('leaves out a sentence naming the bearing when the model gives no bearing for the month shown', () => {
+    const bearing = bound({ kind: 'thingList', archetype: 'Bearing' }, [{ month: 3, toward: 90, wording: JSON.stringify({ en: 'east' }) }]);
+    const widget: OverlayMapWidget = {
+      ...plain,
+      bearingLines: { speed: byMonth('speed', { '3': 9 }), bearing: { rows: bearing, monthKey: 'month', bearingKey: 'toward', wordingKey: 'wording' }, straightAt: 30 },
+    };
+    draw(widget, { sentences: [inMonth, { wordingKey: 'From the {bearing}', figures: [] }] });
+
+    expect(screen.getByText('In February')).toBeInTheDocument();
+    expect(screen.queryByText(/From the/)).toBeNull();
   });
 
   it('reads each sentence\'s own figures in turn and names the bearing of the month shown', () => {
@@ -176,6 +194,13 @@ describe('the canvas of the overlay map', () => {
     expect(painted).toContain('setTransform(1,0,0,1,0,0)');
   });
 
+  it('draws nothing and asks for no frame on a canvas that gives no pen', () => {
+    Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', { configurable: true, value: () => null });
+    draw(plain);
+
+    expect(frames).toHaveLength(0);
+  });
+
   it('draws a moving page frame after frame', () => {
     draw(plain, { moving: true });
     runFrames();
@@ -202,5 +227,21 @@ describe('the canvas of the overlay map', () => {
 
     draw(plain, { moving: true });
     expect(watched).toHaveLength(1);
+  });
+});
+
+describe('an overlay map outside a bulletin', () => {
+  it('draws its ground and paints a still, empty canvas once, with no tag', () => {
+    const { container } = render(
+      <MapSources.Provider value={[]}>
+        <OverlayMap widget={{ ...plain, outline: outline([[0, 0], [0.002, 0], [0.002, 0.001], [0, 0]]) }} context={{} as ResolveContext} />
+      </MapSources.Provider>,
+    );
+    runFrames();
+
+    expect(container.querySelector('polygon')).not.toBeNull();
+    expect(container.querySelector('p')).toBeNull();
+    expect(clears()).toBe(1);
+    expect(frames).toHaveLength(0);
   });
 });

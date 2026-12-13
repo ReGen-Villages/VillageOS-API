@@ -1119,6 +1119,12 @@ describe('a month strip and the figures a widget words', () => {
     ]));
   });
 
+  it('asks for the figure of a month strip that declares no classes', () => {
+    const unclassed: Widget = { type: 'monthStrip', value: monthly('temperatureCelsius') };
+
+    expect(bindingsOf(unclassed)).toEqual(expect.arrayContaining([monthly('temperatureCelsius')]));
+  });
+
   it('asks for the figures any widget words, beside the figure it draws', () => {
     const drawn: Binding = { kind: 'property', thing: '$scope', property: 'rainfallMillimetresPerYear' };
     const headline: Widget = { type: 'kpi', title: 'Rain', value: drawn, figures: [{ key: 'rain', value: climate }] };
