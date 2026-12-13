@@ -56,7 +56,6 @@ public static class PipelineRoles
     // A waiting node run reaches the Thing it waits for along awaitedThing and the range it waits for along stateWatch,
     // and the platform answers it through the connection its archetype notifies.
     public static readonly Role AwaitedThing = new("awaitedThing", new("6548fbdd-3474-5043-9864-abb665bb2d4b"));
-    public static readonly Role CallRecord = PlatformRoles.CallRecord;
     // A run started by another run's end reaches the run that started it.
     public static readonly Role StartingRun = new("startingRun", new("9dd7221e-f438-5ccc-b89d-25c9cd56f45c"));
     // A run a person started again reaches the run it repeats.
