@@ -46,7 +46,7 @@ public class PhloemHoldsAWaitTests : IClassFixture<TheEngine>
         await _engine.BindOnceAsync(PipelineRoles.AwaitedThing, await _engine.DeclareOnceAsync("awaits"));
         var notifies = await _engine.DeclareOnceAsync("notifies");
         await _engine.BindOnceAsync(PipelineRoles.NotifiedConnection, notifies);
-        await _engine.BindOnceAsync(PipelineRoles.CallRecord, await _engine.DeclareOnceAsync("handledBy"));
+        await _engine.BindOnceAsync(PlatformRoles.CallRecord, await _engine.DeclareOnceAsync("handledBy"));
         await _engine.BindOnceAsync(PipelineRoles.StateWatch, await _engine.DeclareOnceAsync("watches"));
         var judges = await _engine.DeclareOnceAsync("judges");
         await _engine.BindOnceAsync(JudgedThingRole, judges);
@@ -255,7 +255,7 @@ public class PhloemHoldsAWaitTests : IClassFixture<TheEngine>
     {
         var read = await _engine.Admin.PostAsJsonAsync("/api/snapshots", new
         {
-            ids = new[] { thingId, PipelineRoles.CallRecord.Id },
+            ids = new[] { thingId, PlatformRoles.CallRecord.Id },
             names = new[] { ModelNames.Binds },
             traverse = new object[] { new { predicate = ModelNames.Binds, direction = "outgoing", depth = 1 } },
             includeIsAncestors = false,
@@ -263,12 +263,12 @@ public class PhloemHoldsAWaitTests : IClassFixture<TheEngine>
             relationships = new object[]
             {
                 new { predicate = ModelNames.Binds, direction = "outgoing" },
-                new { predicateRole = PipelineRoles.CallRecord.Id, direction = "outgoing" },
+                new { predicateRole = PlatformRoles.CallRecord.Id, direction = "outgoing" },
             },
         });
         read.EnsureSuccessStatusCode();
         var graph = SnapshotParser.Parse(await read.Content.ReadFromJsonAsync<JsonElement>());
-        return graph.RelationshipsAlong(graph.Thing(thingId)!, PipelineRoles.CallRecord).ToList();
+        return graph.RelationshipsAlong(graph.Thing(thingId)!, PlatformRoles.CallRecord).ToList();
     }
 
     private async Task<Guid> NodeRunIdOfAsync(Guid runId)

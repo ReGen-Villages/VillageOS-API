@@ -52,6 +52,19 @@ public sealed class IntakeMyceliumClient(
         return response;
     }
 
+    public async Task<JsonDocument?> ReadRelationshipAsync(Guid relationshipId, CancellationToken cancellation)
+    {
+        var client = await CreateAuthenticatedClientAsync();
+        var response = await client.GetAsync($"{MyceliumUrl}/api/relationships/{relationshipId}", cancellation);
+        if (!response.IsSuccessStatusCode)
+        {
+            Logger.LogWarning(
+                "Intake could not read the relationship {RelationshipId}: {Status}", relationshipId, (int)response.StatusCode);
+            return null;
+        }
+        return JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellation));
+    }
+
     // One Thing's ranges, own and inherited, as the broker answers them. A verdict reads its
     // target off the comparison a range makes, and a study's ranges sit on its archetype, so a reading
     // of the Things alone cannot answer one.

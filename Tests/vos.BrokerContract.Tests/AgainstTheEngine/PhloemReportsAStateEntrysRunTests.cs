@@ -106,7 +106,7 @@ public sealed class PhloemReportsAStateEntrysRunTests : IClassFixture<TheEngine>
             var stateTrigger = await vocabulary.PlayingAsync(StateTriggerRole, "state");
             var completesWhen = await vocabulary.PlayingAsync(CompletesWhenRole, "completesWhen");
             var onTheReport = await vocabulary.PlayingAsync(WhenTheServiceReportsCompletionRole, "whenTheServiceReportsCompletion");
-            await vocabulary.PlayingAsync(PipelineRoles.CallRecord, "handledBy");
+            await vocabulary.PlayingAsync(PlatformRoles.CallRecord, "handledBy");
             await vocabulary.PlayingAsync(PipelineRoles.PipelineRun, "PipelineRun", isArchetype: true);
             await vocabulary.PlayingAsync(PipelineRoles.NodeRun, "NodeRun", isArchetype: true);
             await vocabulary.PlayingAsync(PipelineRoles.Orchestrator, "Phloem prototype", isArchetype: true);

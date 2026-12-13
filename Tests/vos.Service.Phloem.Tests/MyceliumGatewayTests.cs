@@ -852,7 +852,7 @@ public class MyceliumGatewayTests
         {
             selector.TryGetProperty("boundTypes", out _).Should().BeFalse("every node run ever recorded is not what a restart needs");
             selector.GetProperty("ids").EnumerateArray().Select(id => id.GetGuid())
-                .Should().BeEquivalentTo([PipelineRoles.Orchestrator.Id, PipelineRoles.AwaitedThing.Id, PipelineRoles.StateWatch.Id, PipelineRoles.CallRecord.Id]);
+                .Should().BeEquivalentTo([PipelineRoles.Orchestrator.Id, PipelineRoles.AwaitedThing.Id, PipelineRoles.StateWatch.Id, PlatformRoles.CallRecord.Id]);
             selector.GetProperty("traverse").EnumerateArray()
                 .Select(rule => (rule.GetProperty("predicate").GetString(), rule.GetProperty("direction").GetString(), rule.GetProperty("depth").GetInt32()))
                 .Should().Equal((ModelNames.Binds, "outgoing", 1), (ModelNames.Has, "outgoing", 2));
@@ -1749,7 +1749,7 @@ public class MyceliumGatewayTests
             Edge(PipelineRoles.Orchestrator.Id, binds, OrchestratorId),
             Edge(PipelineRoles.AwaitedThing.Id, binds, AwaitsPredicateId),
             Edge(PipelineRoles.StateWatch.Id, binds, WatchesPredicateId),
-            Edge(PipelineRoles.CallRecord.Id, binds, handledBy),
+            Edge(PlatformRoles.CallRecord.Id, binds, handledBy),
             Edge(OrchestratorId, has, run),
             Edge(run, has, nodeRun),
             Edge(nodeRun, AwaitsPredicateId, plot),
@@ -1766,7 +1766,7 @@ public class MyceliumGatewayTests
                     Thing(PipelineRoles.Orchestrator.Id, "orchestrator role", new { }),
                     Thing(PipelineRoles.AwaitedThing.Id, "awaitedThing role", new { }),
                     Thing(PipelineRoles.StateWatch.Id, "stateWatch role", new { }),
-                    Thing(PipelineRoles.CallRecord.Id, "callRecord role", new { }),
+                    Thing(PlatformRoles.CallRecord.Id, "callRecord role", new { }),
                     Thing(binds, ModelNames.Binds, new { }),
                     Thing(has, ModelNames.Has, new { }),
                     Thing(OrchestratorId, "Phloem", new { }),

@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using FluentAssertions;
 using vos.Service.Intake.Services;
+using vos.Service.Shared;
 using vos.Service.Shared.Roles;
 using vos.Service.Shared.Subscriptions;
 using Xunit;
@@ -447,6 +448,189 @@ public class FindingsReaderTests
         selector.All.Should().BeFalse();
     }
 
+    // The platform follows each rule from everything the rules before it reached, so a walk asked for before the
+    // walk leading to it reaches nothing.
+    private const string RowsAssessingAKindMeasuredBySomething = """
+        {"sections": [{"widgets": [
+          {"type": "table",
+           "rows": {"kind": "thingList", "archetype": "HazardAssessment", "scope": {"viaPredicate": "has"},
+                    "computed": [{"key": "measure", "value": {"kind": "related",
+                                  "via": [{"predicate": "assesses"}, {"predicate": "measuredBy"}]}}]}}]}]}
+        """;
+
+    [Fact]
+    public void The_findings_read_follows_each_walk_after_the_walks_leading_to_it()
+    {
+        var selector = FindingsReader.FindingsSelector(ThisSite, RowsAssessingAKindMeasuredBySomething);
+
+        selector.Traverse!.Select(rule => rule.Predicate).Should().Equal("has", "assesses", "measuredBy");
+    }
+
+    [Fact]
+    public void A_walk_taken_again_further_from_the_site_is_followed_again_there()
+    {
+        const string specification = """
+            {"sections": [{"widgets": [{"type": "kpi",
+              "value": {"kind": "related", "via": [{"predicate": "has"}, {"predicate": "assesses"}, {"predicate": "has"}]}}]}]}
+            """;
+
+        var selector = FindingsReader.FindingsSelector(ThisSite, specification);
+
+        selector.Traverse!.Select(rule => rule.Predicate).Should().Equal("has", "assesses", "has");
+        selector.Relationships!.Select(rule => rule.Predicate).Should().Equal("has", "assesses", "is");
+    }
+
+    private const string CellsListedWithNoWalk = """
+        {"sections": [{"widgets": [
+          {"type": "verdict", "value": {"kind": "verdict", "via": [{"predicate": "studies", "direction": "in"}]}},
+          {"type": "table", "rows": {"kind": "thingList", "archetype": "HazardAssessment", "scope": {"viaPredicate": "has"}}},
+          {"type": "table", "rows": {"kind": "thingList", "archetype": "Parcel", "via": [{"predicate": "has"}]}},
+          {"type": "polarShares", "cells": {"kind": "thingList", "archetype": "WindRoseCell",
+            "computed": [{"key": "bearing", "value": {"kind": "related", "via": [{"predicate": "inSector"}], "property": "centreDegrees"}}]}},
+          {"type": "table", "rows": {"kind": "thingList", "archetype": "DesignStrategyGroup"}},
+          {"type": "table", "rows": {"kind": "thingList", "archetype": "WindRoseCell"}}]}]}
+        """;
+
+    [Fact]
+    public void The_kinds_a_page_lists_with_no_walk_are_read_off_its_specification_once_each_in_name_order()
+    {
+        FindingsReader.KindsListedWithNoWalk(CellsListedWithNoWalk).Should().Equal("DesignStrategyGroup", "WindRoseCell");
+    }
+
+    [Fact]
+    public void The_findings_read_does_not_walk_from_the_site_what_a_list_of_no_walk_walks_from_its_members()
+    {
+        var selector = FindingsReader.FindingsSelector(ThisSite, CellsListedWithNoWalk);
+
+        selector.Traverse!.Select(rule => rule.Predicate).Should().NotContain("inSector");
+        selector.Relationships!.Select(rule => rule.Predicate).Should().NotContain("inSector");
+    }
+
+    [Fact]
+    public void The_members_read_asks_for_the_listed_kinds_and_walks_only_what_their_own_lists_walk()
+    {
+        var selector = FindingsReader.MembersSelector(CellsListedWithNoWalk);
+
+        selector.Ids.Should().BeNull();
+        selector.Types.Should().Equal("DesignStrategyGroup", "WindRoseCell");
+        selector.Names.Should().BeEquivalentTo(["inSector", "is"]);
+        selector.Traverse!.Should().BeEquivalentTo(
+            [new { Predicate = "inSector", Direction = "outgoing" }], options => options.ExcludingMissingMembers());
+        selector.Relationships.Should().BeEquivalentTo(
+        [
+            new { Predicate = "inSector", Direction = "outgoing" },
+            new { Predicate = "is", Direction = "outgoing" },
+        ], options => options.ExcludingMissingMembers());
+    }
+
+    [Fact]
+    public void The_kinds_read_asks_for_the_kinds_what_they_are_and_what_the_role_of_sharing_between_groups_binds()
+    {
+        var selector = FindingsReader.KindsSelector(["WindRoseCell"]);
+
+        selector.Ids.Should().Equal(PlatformRoles.SharedBetweenGroups.Id);
+        selector.Names.Should().BeEquivalentTo(["WindRoseCell", "is", RoleBindings.BindsPredicateName]);
+        selector.Types.Should().BeNull();
+        selector.IncludeIsAncestors.Should().BeTrue();
+        selector.Traverse.Should().Equal(RoleBindings.FollowBindings);
+        selector.Relationships.Should().BeEquivalentTo(
+        [
+            new { Predicate = "is", Direction = "outgoing" },
+            new { Predicate = RoleBindings.BindsPredicateName, Direction = "outgoing" },
+        ], options => options.ExcludingMissingMembers());
+    }
+
+    private static readonly Guid SharedKind = Guid.NewGuid();
+    private static readonly Guid WindRoseCell = Guid.NewGuid();
+    private static readonly Guid WindCell = Guid.NewGuid();
+
+    private static BrokerSnapshot KindsModel() => new BrokerSnapshot()
+        .Thing(BrokerSnapshot.IsPredicate, PlatformPredicates.Is)
+        .Thing(SharedKind, "SharedBetweenGroups", isArchetype: true)
+        .Thing(WindCell, "WindCell", isArchetype: true)
+        .Thing(WindRoseCell, "WindRoseCell", isArchetype: true)
+        .Thing(BrokerSnapshot.ParcelArchetype, "Parcel", isArchetype: true)
+        .Relate(WindCell, BrokerSnapshot.IsPredicate, SharedKind)
+        .Relate(WindRoseCell, BrokerSnapshot.IsPredicate, WindCell)
+        .Bound(PlatformRoles.SharedBetweenGroups, SharedKind);
+
+    [Theory]
+    [InlineData("WindCell")]
+    [InlineData("WindRoseCell")]
+    public void A_kind_that_is_or_whose_kind_is_shared_between_groups_is_not_refused(string kind)
+    {
+        using var model = KindsModel().Parsed();
+
+        var refusing = () => FindingsReader.RefuseKindsNotShared(model.RootElement, [kind]);
+
+        refusing.Should().NotThrow();
+    }
+
+    [Fact]
+    public void A_kind_not_shared_between_groups_is_refused_by_name()
+    {
+        using var model = KindsModel().Parsed();
+
+        var refusing = () => FindingsReader.RefuseKindsNotShared(model.RootElement, ["WindRoseCell", "Parcel"]);
+
+        refusing.Should().Throw<ModelNotSeededError>().Which.Message.Should().Contain("Parcel").And.NotContain("WindRoseCell");
+    }
+
+    [Fact]
+    public void A_kind_no_thing_is_named_is_refused()
+    {
+        using var model = KindsModel().Parsed();
+
+        var refusing = () => FindingsReader.RefuseKindsNotShared(model.RootElement, ["MonthOfTheYear"]);
+
+        refusing.Should().Throw<ModelNotSeededError>().Which.Message.Should().Contain("MonthOfTheYear");
+    }
+
+    [Fact]
+    public void A_kind_two_things_are_named_is_refused_though_one_of_them_is_shared()
+    {
+        using var model = KindsModel().Thing(Guid.NewGuid(), "WindRoseCell", isArchetype: true).Parsed();
+
+        var refusing = () => FindingsReader.RefuseKindsNotShared(model.RootElement, ["WindRoseCell"]);
+
+        refusing.Should().Throw<ModelNotSeededError>();
+    }
+
+    [Fact]
+    public void A_kind_is_refused_where_the_role_of_sharing_between_groups_binds_two_things()
+    {
+        var anotherSharedKind = Guid.NewGuid();
+        using var model = KindsModel()
+            .Thing(anotherSharedKind, "SharedWithEveryone", isArchetype: true)
+            .Bound(PlatformRoles.SharedBetweenGroups, anotherSharedKind)
+            .Parsed();
+
+        var refusing = () => FindingsReader.RefuseKindsNotShared(model.RootElement, ["WindCell"]);
+
+        refusing.Should().Throw<ModelNotSeededError>();
+    }
+
+    [Fact]
+    public void The_joined_reading_carries_each_thing_and_relationship_of_both_readings_once()
+    {
+        var cell = Guid.NewGuid();
+        using var findings = BrokerSnapshot.WithTwoSubmissions().Parsed();
+        using var members = new BrokerSnapshot()
+            .Thing(BrokerSnapshot.IsPredicate, PlatformPredicates.Is)
+            .Thing(WindRoseCell, "WindRoseCell", isArchetype: true)
+            .Thing(cell, "Calm north")
+            .Relate(cell, BrokerSnapshot.IsPredicate, WindRoseCell)
+            .Parsed();
+
+        using var joined = FindingsReader.Joined(findings.RootElement, members.RootElement);
+
+        var things = joined.RootElement.GetProperty("things").EnumerateArray().Select(FindingsReader.Identifier).ToList();
+        things.Should().OnlyHaveUniqueItems().And.Contain([ThisSite, cell, WindRoseCell, BrokerSnapshot.IsPredicate]);
+        var relationships = joined.RootElement.GetProperty("relationships").EnumerateArray().Select(FindingsReader.Identifier).ToList();
+        relationships.Should().OnlyHaveUniqueItems()
+            .And.HaveCount(findings.RootElement.GetProperty("relationships").GetArrayLength() + 1);
+    }
+
     [Fact]
     public void It_answers_with_neither_the_archetype_carrying_personal_details_nor_its_members()
     {
@@ -516,6 +700,40 @@ public class FindingsReaderTests
         var answered = FindingsReader.ThingsToAnswerWith(narrowed.RootElement, BrokerSnapshot.ContactArchetype);
 
         Identifiers(answered).Should().NotContain(OtherSite);
+    }
+
+    [Fact]
+    public void A_sites_call_records_are_its_own_relationships_along_a_predicate_the_call_record_role_binds()
+    {
+        var discoveredBy = Guid.NewGuid();
+        var surveys = Guid.NewGuid();
+        var connection = Guid.NewGuid();
+        var thisSitesCall = Guid.NewGuid();
+        using var model = BrokerSnapshot.WithTwoSubmissions()
+            .Thing(discoveredBy, "discoveredBy")
+            .Bound(PlatformRoles.CallRecord, discoveredBy)
+            .Thing(surveys, "surveys")
+            .Thing(connection, "discoversSite")
+            .CallRecord(thisSitesCall, ThisSite, discoveredBy, connection, "FirstReadOutstanding", "Blocked")
+            .CallRecord(Guid.NewGuid(), OtherSite, discoveredBy, connection, "FirstReadOutstanding", "Blocked")
+            .Relate(ThisSite, surveys, connection)
+            .Parsed();
+
+        FindingsReader.CallRecordsOf(model.RootElement, ThisSite).Should().Equal(thisSitesCall);
+    }
+
+    [Theory]
+    [InlineData("""{"Properties":{"__CallRecordState":"FirstReadOutstanding","__CallState":"Blocked"}}""", true)]
+    [InlineData("""{"Properties":{"__CallRecordState":{"value":"FirstReadOutstanding"},"__CallState":{"value":"Blocked"}}}""", true)]
+    [InlineData("""{"Properties":{"__CallRecordState":"FirstReadOutstanding"}}""", false)]
+    [InlineData("""{"Properties":{"__CallRecordState":"FirstReadOutstanding","__CallState":3}}""", false)]
+    [InlineData("""{"Properties":"FirstReadOutstanding"}""", false)]
+    [InlineData("""{}""", false)]
+    public void A_call_records_state_is_read_whether_held_plain_or_in_a_value_envelope(string record, bool blocked)
+    {
+        using var read = JsonDocument.Parse(record);
+
+        FindingsReader.IsBlockedCallEnteredFor(read.RootElement, "FirstReadOutstanding").Should().Be(blocked);
     }
 
     private static IEnumerable<Guid> Identifiers(IEnumerable<JsonElement> things) =>

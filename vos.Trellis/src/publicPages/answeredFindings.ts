@@ -35,6 +35,7 @@ export interface FindingsAnswer {
   relationships: VosRelationship[];
   ranges: Record<string, ThingRangesResponse>;
   awaitsDiscovery: boolean;
+  discoveryStopped: boolean;
 }
 
 export interface Findings {

@@ -155,7 +155,7 @@ public sealed class PhloemRelatesAThingAlongAPredicateTests : IClassFixture<TheE
         var judges = await _engine.PlayingAsync(JudgedThingRole, "judges");
         await _engine.PlayingAsync(PipelineRoles.StateWatch, "watches");
         var notifies = await _engine.PlayingAsync(PipelineRoles.NotifiedConnection, "notifies");
-        await _engine.PlayingAsync(PipelineRoles.CallRecord, "handledBy");
+        await _engine.PlayingAsync(PlatformRoles.CallRecord, "handledBy");
         await _engine.PlayingAsync(PipelineRoles.AwaitedThing, "awaits");
         await _engine.PlayingAsync(PipelineRoles.RunSubject, "about");
         await _engine.PlayingAsync(PipelineRoles.PipelineRun, "PipelineRun", isArchetype: true);

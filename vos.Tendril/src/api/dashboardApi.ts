@@ -936,7 +936,7 @@ function resolveProperty(binding: Extract<Binding, { kind: 'property' }>, contex
   if (binding.thing === SCOPE_REFERENCE) {
     if (context.scopeId) {
       const t = context.index.byId.get(context.scopeId);
-      return t ? number(effectiveProperties(t, context.index)[binding.property]) : null;
+      return t ? textOrNumber(effectiveProperties(t, context.index)[binding.property]) : null;
     }
     // With no Thing chosen, the figure is the average over every compared Thing.
     const entities = context.compareArchetype ? thingsOfArchetype(context.compareArchetype, context.index) : [];
@@ -944,7 +944,11 @@ function resolveProperty(binding: Extract<Binding, { kind: 'property' }>, contex
     return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
   }
   const t = referencedThing(binding.thing, context);
-  return t ? number(effectiveProperties(t, context.index)[binding.property]) : null;
+  return t ? textOrNumber(effectiveProperties(t, context.index)[binding.property]) : null;
+}
+
+function textOrNumber(value: unknown): string | number {
+  return typeof value === 'string' ? value : number(value);
 }
 
 async function resolveRelated(binding: Extract<Binding, { kind: 'related' }>, context: ResolveContext): Promise<BindingResult> {
@@ -1220,7 +1224,8 @@ async function resolveTimeseries(
 }
 
 /** The platform's reduction over one property's history on the scope entity, as rows keyed the way
- *  the platform keyed the groups. The calendar offset is the entity's own where it states one. */
+ *  the platform keyed the groups. A calendar window is read in the entity's own offset, so it is
+ *  not asked until the entity states one. */
 async function resolveHistory(
   binding: Extract<Binding, { kind: 'history' }>,
   context: ResolveContext,
@@ -1228,6 +1233,7 @@ async function resolveHistory(
   if (!context.scopeId) return null;
   const entity = context.index.byId.get(context.scopeId);
   const offset = entity ? nullableNumber(effectiveProperties(entity, context.index)[UTC_OFFSET_PROPERTY]) : null;
+  if (binding.calendarYears !== undefined && offset === null) return null;
   const steps = await resolveSteps(binding.steps, context);
   if (!steps) return null;
   const answer = await context.reads.reduce({

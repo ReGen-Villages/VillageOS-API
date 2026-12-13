@@ -549,7 +549,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
 
     // The platform marks its record of calling the node run's connection Completed once this orchestrator answered the call.
     private static WaitAnswer AnswerOf(PipelineGraph graph, GraphThing nodeRun) =>
-        graph.RelationshipsIntoAlong(nodeRun, PipelineRoles.CallRecord).FirstOrDefault() is not { } record ? WaitAnswer.None
+        graph.RelationshipsIntoAlong(nodeRun, PlatformRoles.CallRecord).FirstOrDefault() is not { } record ? WaitAnswer.None
         : record.Properties.TryGetValue(CallStateProperty, out var state) && state.ValueKind == JsonValueKind.String && state.GetString() == CallCompleted ? WaitAnswer.Done
         : WaitAnswer.Underway;
 
@@ -587,7 +587,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     {
         var selector = new
         {
-            ids = new[] { PipelineRoles.Orchestrator.Id, PipelineRoles.AwaitedThing.Id, PipelineRoles.StateWatch.Id, PipelineRoles.CallRecord.Id },
+            ids = new[] { PipelineRoles.Orchestrator.Id, PipelineRoles.AwaitedThing.Id, PipelineRoles.StateWatch.Id, PlatformRoles.CallRecord.Id },
             names = new[] { ModelNames.Binds, ModelNames.Has },
             traverse = new object[]
             {
@@ -602,7 +602,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
                 new { predicate = ModelNames.Has, direction = "outgoing" },
                 new { predicateRole = PipelineRoles.AwaitedThing.Id, direction = "outgoing" },
                 new { predicateRole = PipelineRoles.StateWatch.Id, direction = "outgoing" },
-                new { predicateRole = PipelineRoles.CallRecord.Id, direction = "incoming" },
+                new { predicateRole = PlatformRoles.CallRecord.Id, direction = "incoming" },
             },
         };
         return await LoadSnapshotAsync(selector, TimeSpan.FromSeconds(60), cancellationToken);
