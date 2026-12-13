@@ -553,7 +553,7 @@ public class MyceliumClientTests
 
         var ok = await sut.SetPropertyModeAsync(thingId, "temp", "SampledByTime", sampleSeconds: 60);
 
-        ok.Accepted.Should().BeTrue();
+        ok.Should().BeTrue();
         path.Should().Be($"/api/things/{thingId}/properties/temp/mode");
         var sent = JsonDocument.Parse(body).RootElement;
         sent.GetProperty("Mode").GetString().Should().Be("SampledByTime");
@@ -583,7 +583,7 @@ public class MyceliumClientTests
 
         var ok = await sut.SetPropertyModeAsync(Guid.NewGuid(), "temp", "SampledByTime");
 
-        ok.Accepted.Should().BeFalse();
+        ok.Should().BeFalse();
     }
 
     [Fact]
