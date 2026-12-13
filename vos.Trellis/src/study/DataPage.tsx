@@ -60,9 +60,10 @@ export function DataPage({
   }, [session, submissionId, ticket]);
 
   const [readingAgainRefused, setReadingAgainRefused] = useState(false);
-  const awaitsDiscovery = loaded?.drawn.awaitsDiscovery === true && !readingAgainRefused;
+  const discoveryStopped = loaded?.drawn.awaitsDiscovery === true && loaded.drawn.discoveryStopped;
+  const readsAgain = loaded?.drawn.awaitsDiscovery === true && !discoveryStopped && !readingAgainRefused;
   useReadAgain(
-    awaitsDiscovery,
+    readsAgain,
     () => readFindings(session, submissionId, ticket),
     (read) => setLoaded((current) => keepingWhatIsDrawn(current, read)),
     () => setReadingAgainRefused(true),
@@ -76,7 +77,13 @@ export function DataPage({
     );
   }
   return loaded === null ? null : (
-    <Drawn findings={loaded.drawn.findings} form={loaded.form} awaitsDiscovery={awaitsDiscovery} />
+    <Drawn
+      findings={loaded.drawn.findings}
+      form={loaded.form}
+      discoveryLine={
+        discoveryStopped ? 'study.data.discoveryStopped' : readsAgain ? 'study.data.discoveryRunning' : null
+      }
+    />
   );
 }
 
@@ -86,7 +93,17 @@ function keepingWhatIsDrawn(current: Loaded | null, read: DrawnFindings): Loaded
   return drawn === current.drawn ? current : { ...current, drawn };
 }
 
-function Drawn({ findings, form, awaitsDiscovery }: { findings: Findings; form: FormOptions; awaitsDiscovery: boolean }) {
+type DiscoveryLine = 'study.data.discoveryRunning' | 'study.data.discoveryStopped';
+
+function Drawn({
+  findings,
+  form,
+  discoveryLine,
+}: {
+  findings: Findings;
+  form: FormOptions;
+  discoveryLine: DiscoveryLine | null;
+}) {
   const { t, i18n } = useTranslation();
   const specification = useMemo(
     () => localizeSpecification(findings.specification, i18n.language),
@@ -114,9 +131,9 @@ function Drawn({ findings, form, awaitsDiscovery }: { findings: Findings; form: 
         <SourcesDialog sources={listedSources} lookups={[]} basemaps={[]} onClose={() => setSourcesOpen(false)} />
       )}
       <h2 className="text-lg font-bold">{specification.title}</h2>
-      {awaitsDiscovery && (
+      {discoveryLine !== null && (
         <p role="status" className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-          {t('study.data.discoveryRunning')}
+          {t(discoveryLine)}
         </p>
       )}
       <ThemedTiles

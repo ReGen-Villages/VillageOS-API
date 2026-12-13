@@ -36,6 +36,7 @@ function Window() {
       wording={WORDING}
       open
       onClose={closed}
+      onLayersChanged={() => {}}
     />
   );
 }

@@ -1775,7 +1775,11 @@ export const es: PartialResources = {
     noAddress: '—',
     version: 'Versión:',
     editions: { lite: 'Lite', pro: 'Pro' },
-    data: { discoveryRunning: 'El descubrimiento sigue en curso. Los valores aparecen aquí a medida que llegan.' },
+    data: {
+      discoveryRunning: 'El descubrimiento sigue en curso. Los valores aparecen aquí a medida que llegan.',
+      discoveryStopped:
+        'El descubrimiento se ha detenido porque algunas fuentes no respondieron. Los valores que faltan aparecerán cuando alguien vuelva a pedir el descubrimiento.',
+    },
     drawer: {
       hide: 'Ocultar detalles',
       show: 'Mostrar detalles',
@@ -1784,6 +1788,7 @@ export const es: PartialResources = {
       numbers: 'Cifras',
       noTheme: 'Otras capas',
       notYet: 'aún no',
+      noLayerYet: 'Aún no se ha añadido ninguna capa de datos. Añada una para ver aquí sus elementos.',
       yes: 'Sí',
       no: 'No',
     },
@@ -1839,6 +1844,8 @@ export const es: PartialResources = {
       choosePlot: 'Elegir parcela',
       plotsComingSoon: 'Próximamente: necesita datos catastrales de parcelas',
       confirmSite: 'Confirmar terreno',
+      figuresNotArrived: 'Las cifras de algunos elementos no han llegado.',
+      lookAgain: 'Volver a mirar',
       siteLabel: 'Terreno',
       borderLabel: '{{name}} · {{hectares}} ha',
     },
