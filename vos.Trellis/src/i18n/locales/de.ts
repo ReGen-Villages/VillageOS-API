@@ -1783,7 +1783,11 @@ export const de: PartialResources = {
     noAddress: '—',
     version: 'Version:',
     editions: { lite: 'Lite', pro: 'Pro' },
-    data: { discoveryRunning: 'Der Abruf läuft noch. Werte erscheinen hier, sobald sie eintreffen.' },
+    data: {
+      discoveryRunning: 'Der Abruf läuft noch. Werte erscheinen hier, sobald sie eintreffen.',
+      discoveryStopped:
+        'Der Abruf wurde angehalten, weil einige Quellen nicht geantwortet haben. Fehlende Werte erscheinen, sobald jemand den Abruf erneut anstößt.',
+    },
     drawer: {
       hide: 'Details ausblenden',
       show: 'Details einblenden',
@@ -1792,6 +1796,7 @@ export const de: PartialResources = {
       numbers: 'Zahlen',
       noTheme: 'Weitere Ebenen',
       notYet: 'noch nicht',
+      noLayerYet: 'Es wurde noch keine Datenebene hinzugefügt. Fügen Sie eine hinzu, um ihre Objekte hier zu sehen.',
       yes: 'Ja',
       no: 'Nein',
     },
@@ -1847,6 +1852,8 @@ export const de: PartialResources = {
       choosePlot: 'Flurstück wählen',
       plotsComingSoon: 'Demnächst: braucht Katasterdaten der Flurstücke',
       confirmSite: 'Standort bestätigen',
+      figuresNotArrived: 'Für einige Objekte sind die Werte noch nicht eingetroffen.',
+      lookAgain: 'Erneut nachsehen',
       siteLabel: 'Standort',
       borderLabel: '{{name}} · {{hectares}} ha',
     },

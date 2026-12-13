@@ -19,6 +19,7 @@ interface ShownMap {
   onViewSettle?: (view: object, zoom: number) => void;
   showMarker?: boolean;
   boundaryLabel?: string;
+  layerFeatures?: readonly unknown[];
 }
 
 const shown = vi.hoisted(() => ({ map: null as ShownMap | null }));
@@ -64,11 +65,27 @@ const FORM = {
   lookups: [],
 } as unknown as FormOptions;
 
+const CONFIRMED_SITE: LocationSite = {
+  address: null,
+  position: BORDER[0],
+  parcelName: null,
+  border: BORDER,
+  borderSource: 'drawn',
+  plotLabel: null,
+  givenHectares: null,
+};
+
 const confirmed = vi.fn();
 const sitesShown: (LocationSite | null)[] = [];
 
-function Page({ confirmedAtStart = null }: { confirmedAtStart?: string | null }) {
-  const [site, setSite] = useState<LocationSite | null>(null);
+function Page({
+  confirmedAtStart = null,
+  siteAtStart = null,
+}: {
+  confirmedAtStart?: string | null;
+  siteAtStart?: LocationSite | null;
+}) {
+  const [site, setSite] = useState<LocationSite | null>(siteAtStart);
   const [submissionId, setSubmissionId] = useState<string | null>(confirmedAtStart);
   const ticket = useRef(SESSION.ticket);
   return (
@@ -579,10 +596,139 @@ const LOCATION_PAGE = {
   ],
 };
 
-function locationFindings(awaitsDiscovery: boolean): FindingsAnswer {
+function locationFindings(awaitsDiscovery: boolean, discoveryStopped = false): FindingsAnswer {
   const site = { Id: 'site-1', Name: 'Al Awir', Properties: {} } as unknown as VosThing;
-  return { specification: JSON.stringify(LOCATION_PAGE), scopeId: 'site-1', things: [site], relationships: [], ranges: {}, awaitsDiscovery };
+  return {
+    specification: JSON.stringify(LOCATION_PAGE),
+    scopeId: 'site-1',
+    things: [site],
+    relationships: [],
+    ranges: {},
+    awaitsDiscovery,
+    discoveryStopped,
+  };
 }
+
+function findingsWithAFeatureNotYetMeasured(): FindingsAnswer {
+  const thing = (Id: string, Name: string, Properties: Record<string, unknown> = {}) =>
+    ({ Id, Name, Properties }) as unknown as VosThing;
+  const edge = (SubjectId: string, PredicateId: string, TargetId: string) => ({
+    Id: `${SubjectId}-${TargetId}`,
+    Name: '',
+    SubjectId,
+    PredicateId,
+    TargetId,
+    Properties: {},
+  });
+  return {
+    ...locationFindings(false),
+    things: [
+      thing('site-1', 'Al Awir'),
+      thing('is-1', 'is'),
+      thing('has-1', 'has'),
+      thing('kind-1', 'SiteLayerFeature'),
+      thing('feature-1', 'Upper catchment', { geometry: { type: 'Point', coordinates: [55.551, 25.15] } }),
+    ],
+    relationships: [edge('feature-1', 'is-1', 'kind-1'), edge('site-1', 'has-1', 'feature-1')],
+  };
+}
+
+const FIGURES_NOT_ARRIVED = 'Figures have not arrived for some features.';
+
+async function waitedForFiguresUntilTheLimit() {
+  vi.mocked(findingsApi.readWithTicket).mockResolvedValue({ findings: findingsWithAFeatureNotYetMeasured(), ticket: 'ticket-findings' });
+  render(<Page confirmedAtStart="submission-1" siteAtStart={CONFIRMED_SITE} />);
+  fireEvent.click(await screen.findByRole('tab', { name: 'Numbers' }));
+  expect(within(await screen.findByRole('listitem', { name: 'Upper catchment' })).getByText('not yet')).toBeInTheDocument();
+  // The page starts its wait only once the drawer has handed it the features, which a busy machine can delay past the list.
+  await waitFor(() => expect(map().layerFeatures).toHaveLength(1));
+
+  await act(() => vi.advanceTimersByTimeAsync(585_000));
+  expect(screen.queryByText(FIGURES_NOT_ARRIVED)).toBeNull();
+  await act(() => vi.advanceTimersByTimeAsync(30_000));
+  expect(screen.getByText(FIGURES_NOT_ARRIVED)).toBeInTheDocument();
+}
+
+describe('waiting for the figures of a layer feature', () => {
+  it('stops reading again 600 seconds after a feature without figures is listed, and says the figures have not arrived', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await waitedForFiguresUntilTheLimit();
+      const reads = vi.mocked(findingsApi.readWithTicket).mock.calls.length;
+
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      expect(findingsApi.readWithTicket).toHaveBeenCalledTimes(reads);
+      expect(screen.getByRole('button', { name: 'Look again' })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reads once on Look again and waits another 600 seconds', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await waitedForFiguresUntilTheLimit();
+      const reads = vi.mocked(findingsApi.readWithTicket).mock.calls.length;
+
+      fireEvent.click(screen.getByRole('button', { name: 'Look again' }));
+      await waitFor(() => expect(findingsApi.readWithTicket).toHaveBeenCalledTimes(reads + 1));
+      expect(screen.queryByText(FIGURES_NOT_ARRIVED)).toBeNull();
+
+      await act(() => vi.advanceTimersByTimeAsync(15_000));
+      expect(findingsApi.readWithTicket).toHaveBeenCalledTimes(reads + 2);
+      await act(() => vi.advanceTimersByTimeAsync(600_000));
+      expect(screen.getByText(FIGURES_NOT_ARRIVED)).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('stops reading again once the read Look again asks for is refused', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await waitedForFiguresUntilTheLimit();
+      const reads = vi.mocked(findingsApi.readWithTicket).mock.calls.length;
+      vi.mocked(findingsApi.readWithTicket).mockRejectedValueOnce(new Error('down'));
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Look again' }));
+      });
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+
+      expect(findingsApi.readWithTicket).toHaveBeenCalledTimes(reads + 1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('waits another 600 seconds once a layer is sent', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.mocked(intakeApi.formOptions).mockResolvedValue({
+        ...FORM,
+        layerKinds: [{ id: 'kind-flood', name: 'FloodExtent', colour: null, themes: [] }],
+        wording: {},
+      });
+      vi.mocked(intakeApi.readFile).mockResolvedValue({ largestArea: null, shapeNames: ['Lower catchment'], ticket: 'ticket-5' });
+      vi.mocked(intakeApi.sendDocument).mockResolvedValue({ documentId: 'document-1', ticket: 'ticket-6' });
+      await waitedForFiguresUntilTheLimit();
+      const reads = vi.mocked(findingsApi.readWithTicket).mock.calls.length;
+
+      fireEvent.click(screen.getByRole('button', { name: 'Add data layer' }));
+      fireEvent.change(screen.getByLabelText('Layer file'), { target: { files: [new File(['{}'], 'layers.geojson')] } });
+      const file = await screen.findByRole('region', { name: 'layers.geojson' });
+      fireEvent.change(within(file).getByRole('combobox', { name: 'Kind of Lower catchment' }), { target: { value: 'kind-flood' } });
+      fireEvent.click(within(file).getByRole('button', { name: 'Send' }));
+      await waitFor(() => expect(findingsApi.readWithTicket).toHaveBeenCalledTimes(reads + 1));
+      expect(screen.queryByText(FIGURES_NOT_ARRIVED)).toBeNull();
+
+      await act(() => vi.advanceTimersByTimeAsync(15_000));
+      expect(findingsApi.readWithTicket).toHaveBeenCalledTimes(reads + 2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
 
 describe('the drawer beside the map', () => {
   beforeEach(() => {
@@ -614,6 +760,25 @@ describe('the drawer beside the map', () => {
       vi.mocked(findingsApi.readWithTicket)
         .mockResolvedValueOnce({ findings: locationFindings(true), ticket: 'ticket-findings' })
         .mockResolvedValue({ findings: locationFindings(false), ticket: 'ticket-findings' });
+      render(<Page confirmedAtStart="submission-1" />);
+      await screen.findByRole('tab', { name: 'Explain' });
+
+      await act(() => vi.advanceTimersByTimeAsync(15_000));
+      expect(findingsApi.readWithTicket).toHaveBeenCalledTimes(2);
+
+      await act(() => vi.advanceTimersByTimeAsync(15_000));
+      expect(findingsApi.readWithTicket).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('stops reading again once an answer says discovery has stopped', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.mocked(findingsApi.readWithTicket)
+        .mockResolvedValueOnce({ findings: locationFindings(true), ticket: 'ticket-findings' })
+        .mockResolvedValue({ findings: locationFindings(true, true), ticket: 'ticket-findings' });
       render(<Page confirmedAtStart="submission-1" />);
       await screen.findByRole('tab', { name: 'Explain' });
 
@@ -731,6 +896,34 @@ describe('adding a data layer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add data layer' }));
 
     expect(screen.getByRole('region', { name: 'layers.geojson' })).toBeInTheDocument();
+  });
+
+  it('reads the Location page again once a layer is sent, and once more when it is removed', async () => {
+    vi.mocked(intakeApi.formOptions).mockResolvedValue({ ...FORM, layerKinds: KINDS, wording: {} });
+    vi.mocked(intakeApi.readFile).mockResolvedValue({ largestArea: null, shapeNames: ['Upper catchment'], ticket: 'ticket-5' });
+    vi.mocked(intakeApi.sendDocument).mockResolvedValue({ documentId: 'document-1', ticket: 'ticket-6' });
+    vi.mocked(intakeApi.removeDocument).mockResolvedValue('ticket-7');
+    vi.mocked(findingsApi.readWithTicket).mockResolvedValue({ findings: locationFindings(false), ticket: 'ticket-findings' });
+    render(<Page confirmedAtStart="submission-1" siteAtStart={CONFIRMED_SITE} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add data layer' }));
+    fireEvent.change(screen.getByLabelText('Layer file'), { target: { files: [new File(['{}'], 'layers.geojson')] } });
+    const file = await screen.findByRole('region', { name: 'layers.geojson' });
+    expect(findingsApi.readWithTicket).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(within(file).getByRole('combobox', { name: 'Kind of Upper catchment' }), { target: { value: 'kind-flood' } });
+    fireEvent.click(within(file).getByRole('button', { name: 'Send' }));
+    await within(file).findByText('Sent');
+    await waitFor(() => expect(findingsApi.readWithTicket).toHaveBeenCalledTimes(2));
+
+    fireEvent.click(within(file).getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'layers.geojson' })).toBeNull());
+    await waitFor(() => expect(findingsApi.readWithTicket).toHaveBeenCalledTimes(3));
+    expect(findingsApi.readWithTicket).toHaveBeenLastCalledWith(
+      'submission-1',
+      SESSION.emailAddress,
+      LAND_INTAKE_ROLE.SubmitterLocationPage,
+      'ticket-7',
+    );
   });
 
   it('offers no window where the model declares no layer kind, since no feature could be given one', async () => {

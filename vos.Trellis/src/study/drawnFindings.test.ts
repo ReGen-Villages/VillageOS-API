@@ -12,6 +12,7 @@ function answered(over: Partial<FindingsAnswer> = {}): FindingsAnswer {
     relationships: [],
     ranges: {},
     awaitsDiscovery: true,
+    discoveryStopped: false,
     ...over,
   };
 }
