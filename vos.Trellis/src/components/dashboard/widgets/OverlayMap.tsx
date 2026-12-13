@@ -92,8 +92,6 @@ export function OverlayMap({ widget, context }: { widget: OverlayMapWidget; cont
   const yearKey = JSON.stringify(year);
   const overlays = shown?.page.overlays;
   const overlaysKey = JSON.stringify(overlays ?? []);
-  // The year is built afresh on every render, so the plan is kept by what the year holds.
-  const plan = useMemo(() => overlayPlan(JSON.parse(overlaysKey), JSON.parse(yearKey), month), [overlaysKey, yearKey, month]);
 
   const language = i18n.language;
   const monthName = (widget.monthWords ? modelMonthNamer(widget.monthWords, monthWords.value, language)(month) : undefined) ?? longMonthName(month, language);
@@ -113,7 +111,7 @@ export function OverlayMap({ widget, context }: { widget: OverlayMapWidget; cont
       {sources.length > 0 && border.length >= 3
         ? <MapOfTheBorder border={border} sources={[...sources]} />
         : <PlainGround border={border} />}
-      <OverlayCanvas plan={plan} moving={moving} page={shown?.page} />
+      <OverlayCanvas overlaysKey={overlaysKey} yearKey={yearKey} month={month} moving={moving} page={shown?.page} />
       {tagLines.length > 0 && (
         <div className="absolute left-3 top-3 max-w-[70%] rounded-md bg-white/85 px-2.5 py-1.5 text-[12px] text-zinc-700 shadow dark:bg-zinc-900/85 dark:text-zinc-200">
           {tagLines.map((line) => <p key={line}>{line}</p>)}
@@ -150,7 +148,9 @@ function PlainGround({ border }: { border: BoundaryPoint[] }) {
   );
 }
 
-function OverlayCanvas({ plan, moving, page }: { plan: ReturnType<typeof overlayPlan>; moving: boolean; page: unknown }) {
+function OverlayCanvas({ overlaysKey, yearKey, month, moving, page }: { overlaysKey: string; yearKey: string; month: number; moving: boolean; page: unknown }) {
+  // The year is built afresh on every render, so the plan is kept by what the year holds.
+  const plan = useMemo(() => overlayPlan(JSON.parse(overlaysKey), JSON.parse(yearKey), month), [overlaysKey, yearKey, month]);
   const canvasReference = useRef<HTMLCanvasElement>(null);
   const [clock] = useState(pageClock);
 
