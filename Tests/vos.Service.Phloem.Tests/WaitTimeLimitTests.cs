@@ -68,9 +68,15 @@ public class WaitTimeLimitTests
         var served = new ServedModels(tokens);
         var setup = Arrange(NinetyMinutes, served: served);
         var runId = Guid.Empty;
-        await MyceliumModelToken.ActingForAsync(handedOver, async () => runId = await AWaitingRunAsync(setup));
+        ModelClock itsClock = null!;
+        await MyceliumModelToken.ActingForAsync(handedOver, async () =>
+        {
+            itsClock = served.ClockOfTheWorkInHand(setup.Clock);
+            itsClock.AnchorTo(Noon, 1);
+            runId = await AWaitingRunAsync(setup);
+        });
         var writtenBefore = setup.Gateway.WrittenUnder.Count;
-        setup.Real.Advance(TimeSpan.FromMinutes(91));
+        itsClock.AnchorTo(Noon.AddMinutes(91), 1);
 
         var ended = await new WaitTimeKeeper(setup.Executor, served, NullLogger<WaitTimeKeeper>.Instance).LookAsync(CancellationToken.None);
 
