@@ -2256,6 +2256,7 @@
   var SCOPE_REFERENCE = "$scope";
   var IS_PREDICATE = "is";
   var UTC_OFFSET_PROPERTY = "utcOffsetSeconds";
+  var OVERLAY_DRAWINGS = ["classTint", "bearingLines", "leaningDrops", "arcDisc"];
 
   // vos.Tendril/src/types/vos.ts
   var DECLARED_WRITE_KINDS = ["FactOnly", "ObservationOnly"];
@@ -2505,7 +2506,8 @@
       mapReadsAcrossARelationship: "A map reads a shape or grid across a relationship; it reads only the page’s own Thing, since a related Thing’s shapes may be in a chart’s units, not on the ground.",
       gridOverTheMostAMapDraws: "A Thing of this kind holds a grid of {{named}} cells, more than a grid map draws, so the map shows a note instead of its cells.",
       nameOrTitleHeldByAPage: "The page “{{named}}” already carries this name or title.",
-      replacesAPageTheSeedPublished: "The page “{{named}}” is the seed’s and is not replaced; publish under a new name."
+      replacesAPageTheSeedPublished: "The page “{{named}}” is the seed’s and is not replaced; publish under a new name.",
+      overlayNamesAnUnknownDrawing: "Lists the drawing “{{named}}”, which an overlay map does not draw."
     },
     de: {
       namesAnUnknownKind: "Benennt die Art „{{named}}“, die das Modell nicht erklärt.",
@@ -2525,7 +2527,8 @@
       mapReadsAcrossARelationship: "Eine Karte liest eine Form oder ein Raster über eine Beziehung; sie liest nur das eigene Ding der Seite, da die Formen eines verbundenen Dings in Diagrammeinheiten statt auf dem Boden liegen können.",
       gridOverTheMostAMapDraws: "Ein Ding dieser Art hat ein Raster mit {{named}} Zellen, mehr als eine Rasterkarte zeichnet, daher zeigt die Karte statt der Zellen einen Hinweis.",
       nameOrTitleHeldByAPage: "Die Seite „{{named}}“ trägt diesen Namen oder Titel bereits.",
-      replacesAPageTheSeedPublished: "Die Seite „{{named}}“ stammt aus dem Seed und wird nicht ersetzt; unter einem neuen Namen veröffentlichen."
+      replacesAPageTheSeedPublished: "Die Seite „{{named}}“ stammt aus dem Seed und wird nicht ersetzt; unter einem neuen Namen veröffentlichen.",
+      overlayNamesAnUnknownDrawing: "Nennt die Zeichnung „{{named}}“, die eine Überlagerungskarte nicht zeichnet."
     },
     es: {
       namesAnUnknownKind: "Nombra el tipo «{{named}}», que el modelo no declara.",
@@ -2545,7 +2548,8 @@
       mapReadsAcrossARelationship: "Un mapa lee una forma o una cuadrícula a través de una relación; solo lee la Cosa propia de la página, porque las formas de una Cosa relacionada pueden estar en unidades del gráfico y no sobre el terreno.",
       gridOverTheMostAMapDraws: "Una Cosa de este tipo tiene una cuadrícula de {{named}} celdas, más de las que dibuja un mapa de cuadrícula, así que el mapa muestra una nota en lugar de sus celdas.",
       nameOrTitleHeldByAPage: "La página «{{named}}» ya lleva este nombre o título.",
-      replacesAPageTheSeedPublished: "La página «{{named}}» es de la semilla y no se reemplaza; publique con otro nombre."
+      replacesAPageTheSeedPublished: "La página «{{named}}» es de la semilla y no se reemplaza; publique con otro nombre.",
+      overlayNamesAnUnknownDrawing: "Nombra el dibujo «{{named}}», que un mapa superpuesto no dibuja."
     },
     fr: {
       namesAnUnknownKind: "Nomme le type « {{named}} », que le modèle ne déclare pas.",
@@ -2565,7 +2569,8 @@
       mapReadsAcrossARelationship: "Une carte lit une forme ou une grille à travers une relation ; elle ne lit que la Chose propre de la page, car les formes d’une Chose liée peuvent être en unités du graphique et non sur le terrain.",
       gridOverTheMostAMapDraws: "Une Chose de ce type tient une grille de {{named}} cellules, plus qu’une carte en grille n’en dessine, donc la carte affiche une note au lieu de ses cellules.",
       nameOrTitleHeldByAPage: "La page « {{named}} » porte déjà ce nom ou ce titre.",
-      replacesAPageTheSeedPublished: "La page « {{named}} » vient de la graine et n’est pas remplacée ; publiez sous un nouveau nom."
+      replacesAPageTheSeedPublished: "La page « {{named}} » vient de la graine et n’est pas remplacée ; publiez sous un nouveau nom.",
+      overlayNamesAnUnknownDrawing: "Nomme le dessin « {{named}} », qu’une carte superposée ne dessine pas."
     },
     it: {
       namesAnUnknownKind: "Nomina il tipo “{{named}}”, che il modello non dichiara.",
@@ -2585,7 +2590,8 @@
       mapReadsAcrossARelationship: "Una mappa legge una forma o una griglia attraverso una relazione; legge solo la Cosa propria della pagina, perché le forme di una Cosa collegata possono essere in unità del grafico e non sul terreno.",
       gridOverTheMostAMapDraws: "Una Cosa di questo tipo ha una griglia di {{named}} celle, più di quante ne disegni una mappa a griglia, quindi la mappa mostra una nota al posto delle celle.",
       nameOrTitleHeldByAPage: "La pagina “{{named}}” porta già questo nome o titolo.",
-      replacesAPageTheSeedPublished: "La pagina “{{named}}” viene dal seme e non viene sostituita; pubblica con un nuovo nome."
+      replacesAPageTheSeedPublished: "La pagina “{{named}}” viene dal seme e non viene sostituita; pubblica con un nuovo nome.",
+      overlayNamesAnUnknownDrawing: "Nomina il disegno “{{named}}”, che una mappa sovrapposta non disegna."
     },
     nl: {
       namesAnUnknownKind: "Noemt de soort “{{named}}”, die het model niet verklaart.",
@@ -2605,7 +2611,8 @@
       mapReadsAcrossARelationship: "Een kaart leest een vorm of raster via een relatie; ze leest alleen het eigen Ding van de pagina, omdat de vormen van een gekoppeld Ding in grafiekeenheden kunnen staan in plaats van op de grond.",
       gridOverTheMostAMapDraws: "Een Ding van deze soort heeft een raster van {{named}} cellen, meer dan een rasterkaart tekent, dus de kaart toont een opmerking in plaats van de cellen.",
       nameOrTitleHeldByAPage: "De pagina “{{named}}” draagt deze naam of titel al.",
-      replacesAPageTheSeedPublished: "De pagina “{{named}}” komt uit de seed en wordt niet vervangen; publiceer onder een nieuwe naam."
+      replacesAPageTheSeedPublished: "De pagina “{{named}}” komt uit de seed en wordt niet vervangen; publiceer onder een nieuwe naam.",
+      overlayNamesAnUnknownDrawing: "Noemt de tekening “{{named}}”, die een overlaykaart niet tekent."
     },
     ar: {
       namesAnUnknownKind: "يسمّي النوع «{{named}}» الذي لا يعلنه النموذج.",
@@ -2625,7 +2632,8 @@
       mapReadsAcrossARelationship: "خريطة تقرأ شكلًا أو شبكة عبر علاقة؛ إنها تقرأ فقط الشيء الخاص بالصفحة، لأن أشكال الشيء المرتبط قد تكون بوحدات المخطط لا على الأرض.",
       gridOverTheMostAMapDraws: "شيء من هذا النوع يحمل شبكة من {{named}} خلية، أكثر مما ترسمه الخريطة الشبكية، لذلك تعرض الخريطة ملاحظة بدلًا من خلاياها.",
       nameOrTitleHeldByAPage: "الصفحة «{{named}}» تحمل هذا الاسم أو العنوان بالفعل.",
-      replacesAPageTheSeedPublished: "الصفحة «{{named}}» من البذرة ولا تُستبدل؛ انشر باسم جديد."
+      replacesAPageTheSeedPublished: "الصفحة «{{named}}» من البذرة ولا تُستبدل؛ انشر باسم جديد.",
+      overlayNamesAnUnknownDrawing: "تذكر الرسم «{{named}}» الذي لا ترسمه خريطة التراكب."
     }
   };
 
@@ -3608,6 +3616,17 @@
           widget.monthWords?.rows,
           ...(widget.classes ?? []).flatMap((entry) => [entry.from, entry.to])
         ];
+      case "overlayMap":
+        return [
+          widget.outline,
+          widget.classTint?.value,
+          widget.bearingLines?.speed,
+          widget.bearingLines?.bearing.rows,
+          widget.leaningDrops?.value,
+          widget.arcDisc?.value,
+          widget.monthWords?.rows,
+          ...(widget.classTint?.classes ?? []).flatMap((entry) => [entry.from, entry.to])
+        ];
       case "heatmap":
         return [
           widget.value,
@@ -3684,17 +3703,22 @@
   function slotsOf(widget) {
     if (missingPartsOf(widget).length > 0) return [];
     const worded = (widget.figures ?? []).flatMap((figure) => [figure.value, figure.months?.atOrAbove, figure.months?.below]);
-    return [...widgetBindings(widget) ?? [], ...worded].filter((binding) => !!binding);
+    const tagged = (widget.overlayTag ?? []).flatMap((sentence) => sentence.figures.map((figure) => figure.value));
+    return [...widgetBindings(widget) ?? [], ...worded, ...tagged].filter((binding) => !!binding);
   }
   function bindingsOf(widget) {
     return slotsOf(widget).flatMap(withNested);
   }
   function cardBindings(card) {
     if (!card) return [];
-    return [card.reading, ...(card.detail?.figures ?? []).map((figure) => figure?.value), card.tick].filter((binding) => !!binding).flatMap(withNested);
+    return [card.reading, ...(card.detail?.figures ?? []).map((figure) => figure?.value), card.tick, card.waiting].filter((binding) => !!binding).flatMap(withNested);
   }
   function specificationBindings(specification) {
-    return specification.sections.flatMap((section) => [...section.widgets.flatMap(bindingsOf), ...cardBindings(section.card)]);
+    return specification.sections.flatMap((section) => [
+      ...section.widgets.flatMap(bindingsOf),
+      ...section.backdrop ? bindingsOf(section.backdrop) : [],
+      ...cardBindings(section.card)
+    ]);
   }
   function detailWalks(relations) {
     if (!relations?.length) return [];
@@ -3904,6 +3928,7 @@
     lineSeries: null,
     columns: null,
     monthStrip: null,
+    overlayMap: "map",
     heatmap: null,
     stackedShares: null,
     divergingBar: null,
@@ -4067,27 +4092,34 @@
     if (specification.compare && !context.isKind(specification.compare.archetype)) refuse("namesAnUnknownKind", {}, specification.compare.archetype);
     const report = { refuse, warn };
     specification.sections.forEach((section, sectionIndex) => {
+      if (section.backdrop) checkTheBindingsOf(section.backdrop, context, { section: sectionIndex }, report);
       section.widgets.forEach((widget, widgetIndex) => {
         const where = { section: sectionIndex, widget: widgetIndex };
         const rows = rowsBindingOf(widget);
         const rowKind = rowKindOf(rows, context.compareKind);
+        for (const drawing of widget.overlays ?? []) {
+          if (!OVERLAY_DRAWINGS.includes(drawing)) refuse("overlayNamesAnUnknownDrawing", where, drawing);
+        }
         if (unboundSlots(widget).length > 0) warn("widgetBoundToNothing", where);
         if (widget.type === "table") checkTable(widget, rows, rowKind ? context.propertiesOf(rowKind) : void 0, where, report);
         if (widget.type === "leaderboard") checkLeaderboard(widget, context, where, report);
         const relatedAlong = widget.type === "action" ? widget.writes.choicesFrom?.predicate : void 0;
         if (relatedAlong !== void 0 && !context.isPredicate(relatedAlong)) refuse("namesAnUnknownPredicate", where, relatedAlong);
-        const bindings = [];
-        bindingsOf2(widget, rowKind, false, bindings);
-        for (const held2 of bindings) {
-          checkTheKindsAndPredicatesNamed(held2.binding, context, where, report);
-          checkTheStatesAndPropertiesNamed(held2, context, where, report);
-        }
-        if (GEOJSON_DRAWN_IN[widget.type] === "map" && bindings.some((held2) => !readsOnlyThePage(held2.binding)))
-          refuse("mapReadsAcrossARelationship", where);
+        checkTheBindingsOf(widget, context, where, report, rowKind);
         if (widget.type === "gridMap") checkTheGridSize(widget.grid, context, where, report);
       });
     });
     return findings;
+  }
+  function checkTheBindingsOf(widget, context, where, report, rowKind) {
+    const bindings = [];
+    bindingsOf2(widget, rowKind, false, bindings);
+    for (const held2 of bindings) {
+      checkTheKindsAndPredicatesNamed(held2.binding, context, where, report);
+      checkTheStatesAndPropertiesNamed(held2, context, where, report);
+    }
+    if (GEOJSON_DRAWN_IN[widget.type] === "map" && bindings.some((held2) => !readsOnlyThePage(held2.binding)))
+      report.refuse("mapReadsAcrossARelationship", where);
   }
   function checkTheGridSize(binding, context, where, { warn }) {
     if (binding.kind !== "value" || !readsOnlyThePage(binding)) return;
@@ -4222,6 +4254,7 @@
     divergingBar: true,
     smallMultiples: true,
     monthStrip: true,
+    overlayMap: true,
     action: true,
     form: true
   };
