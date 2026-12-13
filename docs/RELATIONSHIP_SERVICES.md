@@ -39,19 +39,19 @@ connection role ─binds→ PlatformServiceConnection   ← archetype: a routed 
   consumes connection ─triggeredBy→ graph    ← a ConnectionTrigger Thing: graph, http, or state
   produces connection ─triggeredBy→ graph
 
-service role ─binds→ Service {ExecutablePathTemplate, ServicePort, ServiceArgs, AutoStart}  ← archetype: the process
+service role ─binds→ Service {ExecutablePathTemplate, ServicePort, ServiceArguments, AutoStart}  ← archetype: the process
   Service ─runsAs→ daemon               ← a ServiceRunMode Thing; daemon is the only mode implemented
   ← is ─ Metabolism prototype {ServiceAssembly, TokenScope}         ← shared definition (one program)
-            ← is ─ consumes service {ServicePort, ServiceArgs, AutoStart}   ← per-instance overrides
-            ← is ─ produces service {ServicePort, ServiceArgs, AutoStart}
+            ← is ─ consumes service {ServicePort, ServiceArguments, AutoStart}   ← per-instance overrides
+            ← is ─ produces service {ServicePort, ServiceArguments, AutoStart}
 
 is, binds                                   ← built in; in-process, name no connection
 has, feeds, powers, ...                     ← passive predicates (name no connection)
 ```
 
 - **PlatformServiceConnection** (archetype): a Thing that routes to a service. Its **trigger** is a Thing it relates to along the predicate the `Trigger` role binds (`triggeredBy` above), never a word on the connection — a seed that declares the `Trigger` role and still carries a `trigger` property is refused. The trigger is the Thing one of these roles binds, whatever it is named: `GraphTrigger` (`graph` above: fired when a relationship is created through a predicate that names the connection), `HttpTrigger` (`http`: a subdomain, reached via `POST /api/endpoints/{subdomain}`), or `StateTrigger` (`state`: fired when a Thing enters a state — the connection relates to the range Thing it watches along the predicate the `StateWatch` role binds, the range relates to the archetype it judges, and every Thing that `is` that archetype fires it). A connection with no trigger of its own takes the nearest one up its `is` chain. A predicate that calls a service, like `consumes`, names its connection along `notifies`. A service that needs to be told once about one Thing entering one state, rather than about every Thing of an archetype, writes a **watching Thing** instead — see [Being told once: a watching Thing](SERVICE_CONTRACT.md#being-told-once-a-watching-thing).
-- **Service** (archetype): the microservice process. Carries `ExecutablePathTemplate` (or a stated `ExecutablePath`), `ServicePort`, `ServiceArgs` and `AutoStart`, and reaches its **run mode** along the predicate the `RunMode` role binds (`runsAs` above) — a Thing, not a word, and the one the platform implements is the Thing the `DaemonRunMode` role binds (`daemon` above).
-- **Shared prototype** (such as `Metabolism prototype`): a Service holding one program's shared values — its `ServiceAssembly`, which the archetype's `ExecutablePathTemplate` composes into a path by replacing `{service}`, and its `TokenScope`; concrete services `is` it and override only per-instance values (`ServicePort`, `ServiceArgs`, `AutoStart`). So `consumes connection` and `produces connection` share one program definition but bind two distinct services.
+- **Service** (archetype): the microservice process. Carries `ExecutablePathTemplate` (or a stated `ExecutablePath`), `ServicePort`, `ServiceArguments` and `AutoStart`, and reaches its **run mode** along the predicate the `RunMode` role binds (`runsAs` above) — a Thing, not a word, and the one the platform implements is the Thing the `DaemonRunMode` role binds (`daemon` above).
+- **Shared prototype** (such as `Metabolism prototype`): a Service holding one program's shared values — its `ServiceAssembly`, which the archetype's `ExecutablePathTemplate` composes into a path by replacing `{service}`, and its `TokenScope`; concrete services `is` it and override only per-instance values (`ServicePort`, `ServiceArguments`, `AutoStart`). So `consumes connection` and `produces connection` share one program definition but bind two distinct services.
 - **PlatformServiceConnection `has` Service**: the generic `has` relation; the service is identified as the related Thing that is (transitively) a `Service`, never by predicate name.
 - **Built-in `is` and `binds`**: in-process (Mycelium's `is`-inheritance and the range engine; a role Thing reaching the one Thing playing it along `binds`); neither names a connection.
 - **Passive predicates** (`contains`, `aggregates`, `has`, …): name no connection; no service.
@@ -105,7 +105,7 @@ flowchart TB
 1. **PlatformServiceConnection + Service definition**: A predicate that calls a service names a connection along `notifies`. The connection `is PlatformServiceConnection`, is `triggeredBy` the `graph` trigger, and `has` a Service Thing carrying the handler configuration properties (typically inherited from a shared prototype):
    - `ExecutablePathTemplate` -- on the `Service` archetype, a path with a `{service}` placeholder that each prototype's `ServiceAssembly` fills; a stated `ExecutablePath` wins where both are present. `.dll` files are run via `dotnet`, and `.py` files via `python3`. A relative path resolves from the folder Mycelium runs in, not from the seed file, so a service built in another repository needs a path that climbs out of Mycelium's own; a composed path naming no file refuses the seed at load.
    - `ServicePort` -- port for the daemon to listen on
-   - `ServiceArgs` -- extra command-line arguments (such as `--mode=consumes`) passed verbatim to the daemon.
+   - `ServiceArguments` -- extra command-line arguments (such as `--mode=consumes`) passed verbatim to the daemon.
    - the run mode -- a Thing reached through `runsAs`, declared on the `Service` archetype and inherited; `daemon` is the only one implemented
    - `TokenScope` -- a label describing the reach this handler is *meant* to have, minted into its service JSON Web Token (JWT) as the `vos:scope` claim (defaults to `"{connectionName}:*"`). **It records intent and restricts nothing.** Mycelium authorises by role: a service token reads and writes every Thing in the model it names, whatever its scope says. The one boundary a service token does carry is that model — a handler cannot reach another one.
    - `AutoStart` -- boolean (default `false`). When `true`, Mycelium registers the handler at seed load and invokes it for all existing relationships using this connection. When `false` or absent, the handler is invoked lazily when new relationships are created at runtime
@@ -137,7 +137,7 @@ flowchart TB
 
 ### Handler startup context
 
-`ServiceArgs` carries plain command-line flags (such as `--mode=consumes`) passed verbatim to the daemon.
+`ServiceArguments` carries plain command-line flags (such as `--mode=consumes`) passed verbatim to the daemon.
 A handler obtains the objects it operates on by **subscribing** — a snapshot, then the live change stream
 (see [`SERVICE_CONTRACT.md`](SERVICE_CONTRACT.md) § Subscriptions). No identifiers are passed to
 it at launch.
@@ -217,7 +217,7 @@ A seed stores only **overrides** in each thing's inherited-property set; unset d
 **Location**: `vos.Service.Metabolism/` (one handler for both predicates). Implementation details are in [`METABOLISM.md`](METABOLISM.md).
 **Ports in the shipped village seed**: 7102 (`consumes`), 7103 (`produces`)
 
-Both `consumes` and `produces` are handled by a single `Metabolism` program, differentiated by the `--mode=consumes` or `--mode=produces` command-line argument. The service's `ServiceArgs` property passes this mode to Mycelium, which appends it when launching the daemon.
+Both `consumes` and `produces` are handled by a single `Metabolism` program, differentiated by the `--mode=consumes` or `--mode=produces` command-line argument. The service's `ServiceArguments` property passes this mode to Mycelium, which appends it when launching the daemon.
 
 ### Built-in Behaviors
 
@@ -278,11 +278,11 @@ per-instance overrides:
 ```json
 { "Name": "consumes service", "Properties": {
     "ServicePort": { "typeInfo": "vos.LongInteger", "value": 7102 },
-    "ServiceArgs": { "typeInfo": "vos.String", "value": "--mode=consumes" },
+    "ServiceArguments": { "typeInfo": "vos.String", "value": "--mode=consumes" },
     "AutoStart":   { "typeInfo": "vos.Boolean", "value": true } } }
 { "Name": "produces service", "Properties": {
     "ServicePort": { "typeInfo": "vos.LongInteger", "value": 7103 },
-    "ServiceArgs": { "typeInfo": "vos.String", "value": "--mode=produces" },
+    "ServiceArguments": { "typeInfo": "vos.String", "value": "--mode=produces" },
     "AutoStart":   { "typeInfo": "vos.Boolean", "value": true } } }
 ```
 
@@ -485,7 +485,7 @@ Relationship behaviors are a **platform extension point**, not a fixed set. This
 
 The platform side of adding a relationship service is purely declarative — you register the behavior with the graph, and Mycelium does the rest:
 
-1. **Declare the connection + service, and name the connection.** Create a connection that `is PlatformServiceConnection`, relate it to the `graph` trigger along the predicate the `Trigger` role binds, and give it a Service Thing through `has` carrying the handler configuration (`ServicePort`, optional `ServiceArgs`, `AutoStart`, and through its prototype the `ServiceAssembly` and `TokenScope`) — typically inherited from a shared prototype. Then relate the predicate to the connection along `notifies`. See [How Relationship Services Work](#how-relationship-services-work) for each property's meaning. This is the entire contract the platform needs in order to find and launch the handler.
+1. **Declare the connection + service, and name the connection.** Create a connection that `is PlatformServiceConnection`, relate it to the `graph` trigger along the predicate the `Trigger` role binds, and give it a Service Thing through `has` carrying the handler configuration (`ServicePort`, optional `ServiceArguments`, `AutoStart`, and through its prototype the `ServiceAssembly` and `TokenScope`) — typically inherited from a shared prototype. Then relate the predicate to the connection along `notifies`. See [How Relationship Services Work](#how-relationship-services-work) for each property's meaning. This is the entire contract the platform needs in order to find and launch the handler.
 2. **Discovery.** At seed load, Mycelium discovers connections by walking the `is`-chain and registers them with the service broker; those whose Service has `AutoStart: true` are invoked for existing relationships immediately.
 3. **The call.** When a relationship through the predicate is created, the service broker delegates to the shared daemon lifecycle manager, which lazily launches the daemon (if needed), waits for health, and POSTs the relationship to the handler's `/handle` endpoint.
 

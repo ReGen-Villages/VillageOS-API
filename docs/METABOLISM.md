@@ -12,13 +12,13 @@ When a relationship like `Cottage-01 --[consumes]--> VillageElectricityPool` is 
 
 ### One program, two predicates
 
-`consumes` and `produces` are mirror images — one decrements, the other increments. Rather than maintain two nearly-identical projects, a single `Metabolism` program accepts `--mode=consumes` or `--mode=produces`. The `ServiceArgs` property on the Service each predicate's connection `has` tells Mycelium which mode to pass:
+`consumes` and `produces` are mirror images — one decrements, the other increments. Rather than maintain two nearly-identical projects, a single `Metabolism` program accepts `--mode=consumes` or `--mode=produces`. The `ServiceArguments` property on the Service each predicate's connection `has` tells Mycelium which mode to pass:
 
 ```json
-{ "ServiceArgs": "--mode=consumes" }
+{ "ServiceArguments": "--mode=consumes" }
 ```
 
-> `ServiceArgs` is plain command-line text passed as written to the daemon at launch. A handler that
+> `ServiceArguments` is plain command-line text passed as written to the daemon at launch. A handler that
 > needs startup context subscribes for it — see [`SERVICE_CONTRACT.md`](SERVICE_CONTRACT.md);
 > no identifiers are passed to it at launch.
 
@@ -214,11 +214,11 @@ and each service holds only what differs between the two:
 
 { "Name": "consumes service", "Properties": {
     "ServicePort": { "typeInfo": "vos.LongInteger", "value": 7102 },
-    "ServiceArgs": { "typeInfo": "vos.String", "value": "--mode=consumes" },
+    "ServiceArguments": { "typeInfo": "vos.String", "value": "--mode=consumes" },
     "AutoStart":   { "typeInfo": "vos.Boolean", "value": true } } }
 { "Name": "produces service", "Properties": {
     "ServicePort": { "typeInfo": "vos.LongInteger", "value": 7103 },
-    "ServiceArgs": { "typeInfo": "vos.String", "value": "--mode=produces" },
+    "ServiceArguments": { "typeInfo": "vos.String", "value": "--mode=produces" },
     "AutoStart":   { "typeInfo": "vos.Boolean", "value": true } } }
 ```
 
