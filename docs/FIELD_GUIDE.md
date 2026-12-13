@@ -2747,7 +2747,8 @@ seconds; once they say discovery has stopped, the line says that some sources di
 that missing values appear once someone asks for discovery again, and the step reads no more, as
 the Land Intake guide describes.
 **Sources and credits**, a button on every study page, opens a dialog listing the sources whose
-properties the page's bindings read, each with the licence fields its `sources` part names
+properties the page's bindings read, each source once, however many of the site's Things it was called
+about, each with the licence fields its `sources` part names
 (`termsAddress`, `commercialUseAllowed`, `creditRequired`, each optional); each lookup the page called,
 once, with its credit and licences from `GET /submissions/form`; each basemap's attribution; and the
 libraries the console ships. The study page sets its own tab title, language, reading direction and
@@ -3057,11 +3058,11 @@ name. `$scope` means the Thing selected in the compare switcher, and inside a co
 row's own Thing; a binding naming nothing reads `$scope`. Under *All* nothing is selected: a
 `related`, `stateOf`, `verdict`, `origin`, `working` or `history` binding reading `$scope` has
 nothing to start from, and its widget says to choose one, while a `$scope` property averages across
-the compared Things instead. A reference matching neither resolves to nothing.
+the compared Things instead, leaving out any that holds text. A reference matching neither resolves to nothing.
 
 | Binding | Reads | Costs |
 | --- | --- | --- |
-| `property` | One property of one Thing | Nothing: the loaded model |
+| `property` | One property of one Thing: text as it is held, true and false as 1 and 0, and any other value as a number | Nothing: the loaded model |
 | `const` | A fixed value | Nothing |
 | `aggregate` | A function over a property across the members of an archetype, optionally narrowed by a scope and a comparison | Nothing: the loaded model |
 | `ratio` | Two bindings divided | Nothing |
@@ -3387,14 +3388,19 @@ with any figure unanswered is left out whole, as a card's detail line is. An ope
 covers, in words. Pressing a tile opens the chart full width. A tile whose answers have not arrived
 says it is waiting; one whose question failed says so, and pressing it asks the chart's questions again
 instead of opening it. A widget that is not a chart is drawn in full with its own button to open it.
-A page may write a `sources` part. It names four steps by the identifiers of the roles that bind their
-predicates: `coverage`, from the page's subject inbound to each coverage of it; `source`, from a
-coverage to its source; `variable`, from a source to each variable it provides; and `licence`, from a
-source to its licence. It also names the property read at each stop: `resolvedAt` on a coverage,
-`name` on a source (the source's wording, translated), `propertyName` on a variable and `credit` on a
-licence. The console's page selector and the intake service's findings reading both follow the four
-steps, one step each, after the page's own walks. On such a page a waiting tile names each source that
-provides a property its chart asks the history of and whose coverage has not resolved, by its words in
+A page may write a `sources` part. It names its steps by the identifiers of the roles that bind their
+predicates: `held`, which may be left out, from the page's subject to each Thing it has, such as each
+hazard assessment and each soil horizon, because a source called once for each of those records its
+call on that Thing and not on the subject; `coverage`, from the page's subject and from each of those
+Things inbound to each coverage of it; `source`, from a coverage to its source; `variable`, from a
+source to each variable it provides; and `licence`, from a source to its licence. It also names the
+property read at each stop: `resolvedAt` on a coverage, `name` on a source (the source's wording,
+translated), `propertyName` on a variable and `credit` on a licence. The console's page selector and
+the intake service's findings reading both follow the coverage, source, variable and licence steps, one
+step each, after the page's own walks; a Thing the subject has is looked at only when the page's own
+walks reach it. On such a page a waiting tile names each source that provides a property its chart asks
+the history of and whose coverage has not resolved (a source called once for each Thing the subject has
+counts as resolved only when every one of its coverages has), by its words in
 the page language, or by its name where it has none; and an opened section draws one line under its
 widgets listing the credit line of the licence of each resolved source its charts read, each credit
 line once. A page without the part draws no such line, and its waiting tiles say only that they are waiting.
@@ -3493,16 +3499,16 @@ Things or reading a page. The chat application and Hypha follow the Model Contex
 standard that lets an assistant call other programs.
 
 **What you need.** An account on the platform, the same one you sign in to the console with. From the
-platform's administrator, Hypha's address, which ends `/mcp`, and, if your chat application asks for
-them, the application's identifier and secret. The administrator gets those by registering the
-application. Your chat application must be able to add a server; some call it a connector or an
-integration.
+platform's administrator, Hypha's address, which ends `/mcp`, and the application's identifier and
+secret. The administrator gets those by registering the application. Your chat application must be
+able to add a server; some call it a connector or an integration.
 
 **Connecting.**
 
 1. In your chat application, add a server and give it Hypha's address, such as
-   `https://example.org/mcp`. If the chat application asks for an identifier and a secret, enter the
-   ones your administrator gave you.
+   `https://example.org/mcp`. Enter the identifier and secret your administrator gave you. Some chat
+   applications keep these two fields under advanced settings. Without them the sign-in cannot start,
+   because the platform does not let a chat application register itself.
 2. Your browser opens the platform's sign-in page. Sign in with your own account.
 3. The page **An application asks to connect** names the application. Under **What it may do**,
    choose **Read only**, or **Read and change** if you want the assistant to make changes. **Read and
@@ -3557,6 +3563,8 @@ any tool.
 | "A name holding a comma cannot be asked for by name" | A name with a comma cannot be looked up | Ask for the Thing's identifier first, then use it |
 | The answer says more exist | A list answers a limited number of entries | Ask a narrower question, or ask for more |
 | The chat application asks you to connect again | The connection was ended, or not used for thirty days | Connect again from step 1 |
+| The browser shows "client_id names no registered client in use" instead of the sign-in page | The identifier entered is not one your administrator registered, or the application was withdrawn | Check the identifier with your administrator |
+| The browser shows "redirect_uri is not a return address registered for this client" | The chat application sends people back to an address its registration does not hold | Ask your administrator to register the return address the chat application's own documentation gives |
 
 **Seeing and ending your connections.** In the console, choose **Connected applications**, beside
 **Log out**. Each row names an application, what it is allowed, when you allowed it and when it was last
@@ -3566,6 +3574,12 @@ settings.
 
 **Setting it up.** An administrator registers a chat application on the console's **Chat
 applications** page ([54. The Accounts, Chat applications and API keys pages](#54-the-accounts-chat-applications-and-api-keys-pages)).
+Its return addresses are the ones the chat application's own documentation gives for adding a server
+by hand. A sign-in whose return address differs by one character is refused; only the port of an
+address to `127.0.0.1` or `[::1]` may differ. For example, Anthropic's page
+[Authentication for connectors](https://claude.com/docs/connectors/building/authentication) gives
+`https://claude.ai/api/mcp/auth_callback` for claude.ai and the Claude desktop and mobile apps. Check
+that page before you register.
 How to run Hypha, and every tool Hypha offers, are in [vos.Hypha/README.md](../vos.Hypha/README.md).
 
 ---

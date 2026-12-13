@@ -936,7 +936,7 @@ function resolveProperty(binding: Extract<Binding, { kind: 'property' }>, contex
   if (binding.thing === SCOPE_REFERENCE) {
     if (context.scopeId) {
       const t = context.index.byId.get(context.scopeId);
-      return t ? number(effectiveProperties(t, context.index)[binding.property]) : null;
+      return t ? textOrNumber(effectiveProperties(t, context.index)[binding.property]) : null;
     }
     // With no Thing chosen, the figure is the average over every compared Thing.
     const entities = context.compareArchetype ? thingsOfArchetype(context.compareArchetype, context.index) : [];
@@ -944,7 +944,11 @@ function resolveProperty(binding: Extract<Binding, { kind: 'property' }>, contex
     return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
   }
   const t = referencedThing(binding.thing, context);
-  return t ? number(effectiveProperties(t, context.index)[binding.property]) : null;
+  return t ? textOrNumber(effectiveProperties(t, context.index)[binding.property]) : null;
+}
+
+function textOrNumber(value: unknown): string | number {
+  return typeof value === 'string' ? value : number(value);
 }
 
 async function resolveRelated(binding: Extract<Binding, { kind: 'related' }>, context: ResolveContext): Promise<BindingResult> {
