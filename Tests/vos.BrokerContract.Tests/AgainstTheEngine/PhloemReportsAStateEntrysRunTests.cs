@@ -148,7 +148,7 @@ public sealed class PhloemReportsAStateEntrysRunTests : IClassFixture<TheEngine>
             await engine.RelateAsync(service, isPredicate, serviceKind);
             var estimateRainfall = await engine.DeclareAsync("Estimate-Rainfall");
             await engine.RelateAsync(estimateRainfall, isPredicate, connectionKind);
-            await engine.RelateAsync(estimateRainfall, has, service);
+            await engine.RelateToItsServiceAsync(estimateRainfall, service);
             await engine.RelateAsync(estimateRainfall, triggeredBy, stateTrigger);
             await engine.RelateAsync(estimateRainfall, watches, outOfDate);
             await engine.RelateAsync(estimateRainfall, completesWhen, onTheReport);

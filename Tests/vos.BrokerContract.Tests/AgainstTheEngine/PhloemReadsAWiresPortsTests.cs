@@ -74,7 +74,7 @@ public class PhloemReadsAWiresPortsTests : IClassFixture<TheEngine>
             var connection = await _engine.DeclareAsync($"{name} connection",
                 properties: new Dictionary<string, object?> { ["Subdomain"] = name.ToLowerInvariant() });
             await _engine.RelateAsync(connection, @is, connectionArchetype);
-            await _engine.RelateAsync(connection, has, transform);
+            await _engine.RelateToItsServiceAsync(connection, transform);
             var node = await _engine.DeclareAsync(name);
             await _engine.RelateAsync(node, @is, nodeArchetype);
             await _engine.RelateAsync(node, has, connection);
