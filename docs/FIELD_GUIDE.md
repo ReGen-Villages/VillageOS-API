@@ -1118,7 +1118,7 @@ The **Pipelines** page in the console is the editor.
   draft opens the draft. At the foot of the roster, a **Trace a Thing** field lists by name the Things
   that kept runs are about or produced.
 - **The outputs**, in the rail on the right, offer the answer, the other pipelines, the external
-  systems told through a predicate that names a connection along `notifies`, under *Steps the orchestrator runs* a wait box and a relate box,
+  systems told through a predicate that names a connection along `notifies`, under *Steps the orchestrator runs* a wait box and, to an admin only, a relate box,
   and under *Stopping runs* a stop. The answer places the **Output node**, where every path ends, and
   the value wired into it becomes the run's published result. A pipeline row places a **follow-on
   node**, a system row a **tell node**, the two steps a **wait node** and a **relate node**, each with
@@ -1183,9 +1183,10 @@ The **Pipelines** page in the console is the editor.
   revises, a port by name and direction and a choice by name, and removes the draft; on a pipeline
   never published it marks that pipeline published. **Discard draft** asks once, removes the draft
   and opens the live pipeline. Publish and Try it need the drawing saved, as Run does. Every edit shows
-  at once, before the server answers, and can be undone; a save the server refuses rolls the canvas back to the last saved
-  state. Opening another pipeline, **New** and the browser's Back each ask before unsaved drawing is
-  discarded.
+  at once, before the server answers, and can be undone; when the server refuses a save, a publish
+  or a discard, the drawing stays on the canvas, unsaved, and the page says in its own language that
+  the change was refused. Opening another pipeline, **New** and the browser's Back each ask before
+  unsaved drawing is discarded.
 - **History.** Run is offered only on a published pipeline; **Try it** starts a rehearsal of any
   pipeline, with the same parameters bar. The history lists a pipeline's past runs; picking one
   shows each node's status in that run on the canvas. On a draft it holds the draft's rehearsals and the live

@@ -1423,6 +1423,8 @@ export const es: PartialResources = {
     runFailed: "Error en la ejecución.",
     cancelFailed: "Error al cancelar.",
     publishFailed: "Error al publicar.",
+    mayNotMakePartOfThisChange: "No puede hacer parte de este cambio, así que se ha rechazado. Su dibujo sigue en el lienzo.",
+    changeRefused: "Se ha rechazado el cambio: {{reason}}",
     discardDraftFailed: "Error al descartar el borrador.",
     discardDraftQuestion: "¿Descartar el borrador de {{name}}? Sus cambios no se pueden recuperar.",
     cancelledFromThePage: "Cancelada desde la página de canalizaciones.",

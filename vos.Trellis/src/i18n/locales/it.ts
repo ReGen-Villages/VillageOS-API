@@ -1423,6 +1423,8 @@ export const it: PartialResources = {
     runFailed: "Esecuzione non riuscita.",
     cancelFailed: "Annullamento non riuscito.",
     publishFailed: "Pubblicazione non riuscita.",
+    mayNotMakePartOfThisChange: "Non può apportare parte di questa modifica, quindi è stata rifiutata. Il disegno resta sulla tela.",
+    changeRefused: "La modifica è stata rifiutata: {{reason}}",
     discardDraftFailed: "Non è stato possibile scartare la bozza.",
     discardDraftQuestion: "Scartare la bozza di {{name}}? Le sue modifiche non si potranno recuperare.",
     cancelledFromThePage: "Annullata dalla pagina delle pipeline.",

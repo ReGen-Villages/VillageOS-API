@@ -56,7 +56,8 @@ on arrival. On the right are the **outputs** and, under them, the **services**.
 - **Outputs (right)** — the answer, which places the Output node; the other pipelines, each placing a
   follow-on node; the external systems told through a predicate that names a connection along
   `notifies`, each placing a tell node; under *Steps the orchestrator runs*, a wait box and a relate box;
-  and under *Stopping runs*, a stop node. Each is offered only where the model binds its kind.
+  and under *Stopping runs*, a stop node. Each is offered only where the model binds its kind, and the
+  relate box only to an admin, because the broker lets only an admin save one.
 - **Services (right, beneath)** — each entry is a service that declares at least one port, which you can
   drop as a node. Click one to add it to the canvas.
 - **Wire ports** — drag from a node's output handle (right) to another node's input handle (left). Wires are

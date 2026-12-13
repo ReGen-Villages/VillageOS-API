@@ -1423,6 +1423,8 @@ export const fr: PartialResources = {
     runFailed: "Échec de l'exécution.",
     cancelFailed: "Échec de l'annulation.",
     publishFailed: "Échec de la publication.",
+    mayNotMakePartOfThisChange: "Vous ne pouvez pas effectuer une partie de cette modification, elle a donc été refusée. Votre dessin reste sur le canevas.",
+    changeRefused: "La modification a été refusée : {{reason}}",
     discardDraftFailed: "Échec de l'abandon du brouillon.",
     discardDraftQuestion: "Abandonner le brouillon de {{name}} ? Ses modifications ne pourront pas être récupérées.",
     cancelledFromThePage: "Annulée depuis la page des pipelines.",

@@ -1423,6 +1423,8 @@ export const en = {
     runFailed: "Run failed.",
     cancelFailed: "Cancel failed.",
     publishFailed: "Publish failed.",
+    mayNotMakePartOfThisChange: "You may not make part of this change, so it was refused. Your drawing stays on the canvas.",
+    changeRefused: "The change was refused: {{reason}}",
     discardDraftFailed: "Discarding the draft failed.",
     discardDraftQuestion: "Discard the draft of {{name}}? Its changes cannot be got back.",
     cancelledFromThePage: "Cancelled from the Pipelines page.",

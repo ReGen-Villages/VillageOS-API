@@ -47,7 +47,7 @@ public sealed class PhloemRunsADrawingThePipelinesPageSavedTests : IClassFixture
     public async Task A_drawing_saved_by_the_page_waits_for_its_state_relates_its_subject_and_finishes()
     {
         var model = await TheModelTheDrawingNamesAsync();
-        // Only an administrator may save a relate box until AB#10251 changes what the page asks an editor to save.
+        // Only an administrator may save a relate box, so the page offers one to no one else.
         var saved = await ReplayTheSaveAsync(model, _engine.Admin);
         var study = await AStudyAsync(model);
         var executor = new PipelineExecutor(Gateway(), NullLogger<PipelineExecutor>.Instance, new ModelClock());
