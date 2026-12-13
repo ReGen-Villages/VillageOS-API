@@ -3357,7 +3357,8 @@ A section may name a **theme** the model declares — a Thing under the archetyp
 carrying `colour`, `icon`, `order` and `wording` — and a page that draws themes then draws the section
 as a card in the theme's colour, named by the section's own title where the page gives one, then by the theme's words in the
 page language, then by the theme's name. A click opens every widget of the section, its kpi widgets
-among them; a card over a section with no widgets is not a button. A
+among them, one page at a time where the section's layout is `bulletin` (chapter 89); a card over a
+section with no widgets is not a button. A
 section carrying `facts: true` marks its kpi widgets as facts about the page's subject rather than a
 topic; the site study's Data step draws them as one row under the page title, each with its title and
 its value in its format and unit. A section may also carry a `card`: a `reading` binding with its `format` and `unit`, a
