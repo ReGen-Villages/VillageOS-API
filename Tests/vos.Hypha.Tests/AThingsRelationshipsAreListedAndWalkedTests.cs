@@ -64,9 +64,16 @@ public class AThingsRelationshipsAreListedAndWalkedTests
             if (path == "/api/things" && asked["boundBy"] is { } role)
                 return BoundBy(Guid.Parse(role)) is [var bound] ? Json(AsAnswered(bound, _things[bound]).ToJsonString()) : null;
             if (path == "/api/things" && asked["name"] is { } name)
-                return _things.Where(thing => thing.Value == name).Select(thing => thing.Key).ToList() is [var only]
-                    ? Json(AsAnswered(only, name).ToJsonString())
-                    : null;
+                return _things.Where(thing => thing.Value == name).Select(thing => thing.Key).ToList() switch
+                {
+                    [] => null,
+                    [var only] => Json(AsAnswered(only, name).ToJsonString()),
+                    var several => Json(new JsonObject
+                    {
+                        ["error"] = $"More than one Thing is named '{name}'.",
+                        ["matchingIds"] = new JsonArray([.. several.Select(id => (JsonNode)id.ToString())]),
+                    }.ToJsonString(), HttpStatusCode.Conflict),
+                };
             if (path == "/api/things" && asked["type"] is { } kind && asked["nameContains"] is null)
                 return Json(new JsonArray([.. _things
                     .Where(thing => OfKind(thing.Key, kind) && HoldsTheTextAsked(thing.Key, asked["propertyName"], asked["propertyValue"]))

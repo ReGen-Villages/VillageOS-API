@@ -21,7 +21,7 @@ public class APersonalDetailIsWithheldTests
 
     private sealed record HillFarm(AModelHeld Model, Guid Project, Guid Contact);
 
-    private static HillFarm AHillFarm(bool marksItsPersonalDetails = true)
+    private static HillFarm AHillFarm(bool marksItsPersonalDetails = true, bool aSecondSubmissionFromTheSameAddress = false)
     {
         var model = new AModelHeld();
         var binds = model.Thing("binds");
@@ -39,6 +39,7 @@ public class APersonalDetailIsWithheldTests
         model.Relate(project, has, contact);
         model.Hold(contact, "email", Address);
         model.Hold(contact, "phone", Phone);
+        if (aSecondSubmissionFromTheSameAddress) model.Relate(model.Thing(Address), model.Is, contactKind);
         return new HillFarm(model, project, contact);
     }
 
@@ -163,10 +164,23 @@ public class APersonalDetailIsWithheldTests
     [InlineData("compare")]
     [InlineData("reset_input")]
     [InlineData("find_things")]
-    public async Task A_contact_asked_for_by_its_email_address_is_answered_as_a_name_no_Thing_holds(string tool)
+    public Task A_contact_asked_for_by_its_email_address_is_answered_as_a_name_no_Thing_holds(string tool) =>
+        ShouldBeAnsweredAsANameNoThingHoldsAsync(AHillFarm(), tool);
+
+    [Theory]
+    [InlineData("get_thing")]
+    [InlineData("list_relationships")]
+    [InlineData("explain")]
+    [InlineData("list_inputs")]
+    [InlineData("compare")]
+    [InlineData("reset_input")]
+    [InlineData("find_things")]
+    public Task Two_contacts_sharing_an_email_address_are_answered_as_a_name_no_Thing_holds(string tool) =>
+        ShouldBeAnsweredAsANameNoThingHoldsAsync(AHillFarm(aSecondSubmissionFromTheSameAddress: true), tool);
+
+    private static async Task ShouldBeAnsweredAsANameNoThingHoldsAsync(HillFarm farm, string tool)
     {
         const string NoOnesAddress = "nobody.here@example.org";
-        var farm = AHillFarm();
         await using var server = await ServerOn(farm.Model);
 
         var byTheAddress = await server.Client.CallToolAsync(tool, AskingFor(tool, Address));
