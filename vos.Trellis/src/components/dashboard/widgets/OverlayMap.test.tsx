@@ -31,7 +31,7 @@ beforeEach(() => {
   Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
     configurable: true,
     value: () => new Proxy({}, {
-      get: (_, name) => (...args: unknown[]) => painted.push(`${String(name)}(${args.join(',')})`),
+      get: (_, name) => (...values: unknown[]) => painted.push(`${String(name)}(${values.join(',')})`),
       set: (_, name, value) => {
         painted.push(`${String(name)}=${value}`);
         return true;

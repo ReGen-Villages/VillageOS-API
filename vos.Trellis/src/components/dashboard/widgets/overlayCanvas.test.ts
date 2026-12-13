@@ -11,7 +11,7 @@ const HEIGHT = 100;
 function painted(plan: OverlayPlan, secondsOnPage: number | null): string[] {
   const record: string[] = [];
   const pen = new Proxy({}, {
-    get: (_, name) => (...args: unknown[]) => record.push(`${String(name)}(${args.join(',')})`),
+    get: (_, name) => (...values: unknown[]) => record.push(`${String(name)}(${values.join(',')})`),
     set: (_, name, value) => {
       record.push(`${String(name)}=${value}`);
       return true;
