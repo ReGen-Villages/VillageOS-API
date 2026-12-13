@@ -151,11 +151,11 @@ function PlainGround({ border }: { border: BoundaryPoint[] }) {
 }
 
 function OverlayCanvas({ plan, moving, page }: { plan: ReturnType<typeof overlayPlan>; moving: boolean; page: unknown }) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const canvasReference = useRef<HTMLCanvasElement>(null);
   const [clock] = useState(pageClock);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
+    const canvas = canvasReference.current;
     const pen = canvas?.getContext('2d');
     if (!canvas || !pen) return;
     const colourOf = colourReaderFor(canvas);
@@ -181,5 +181,5 @@ function OverlayCanvas({ plan, moving, page }: { plan: ReturnType<typeof overlay
     };
   }, [plan, moving, page, clock]);
 
-  return <canvas ref={canvasRef} className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true" />;
+  return <canvas ref={canvasReference} className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true" />;
 }
