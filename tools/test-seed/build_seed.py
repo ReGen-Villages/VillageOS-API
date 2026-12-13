@@ -286,6 +286,7 @@ def declare_service_calls(model, ranges):
     }
     connection_kind = kit.archetype("Connection", "PlatformServiceConnection")
     model.configured += [service_kind, connection_kind]
+    kit.bind("runsOn", model.has)
     triggered_by = model.predicate("triggeredBy")
     watches = model.predicate("watches", role="stateWatch")
     completes_when = model.predicate("completesWhen", role="completesWhen")
