@@ -158,18 +158,32 @@ public class APersonalDetailIsWithheldTests
     [Theory]
     [InlineData("get_thing")]
     [InlineData("list_relationships")]
+    [InlineData("explain")]
+    [InlineData("list_inputs")]
+    [InlineData("compare")]
+    [InlineData("reset_input")]
+    [InlineData("find_things")]
     public async Task A_contact_asked_for_by_its_email_address_is_answered_as_a_name_no_Thing_holds(string tool)
     {
         const string NoOnesAddress = "nobody.here@example.org";
         var farm = AHillFarm();
         await using var server = await ServerOn(farm.Model);
 
-        var byTheAddress = await server.Client.CallToolAsync(tool, new Dictionary<string, object?> { ["thing"] = Address });
-        var byNoOnesAddress = await server.Client.CallToolAsync(tool, new Dictionary<string, object?> { ["thing"] = NoOnesAddress });
+        var byTheAddress = await server.Client.CallToolAsync(tool, AskingFor(tool, Address));
+        var byNoOnesAddress = await server.Client.CallToolAsync(tool, AskingFor(tool, NoOnesAddress));
 
         byTheAddress.IsError.Should().BeTrue();
         Whole(byTheAddress).Replace(Address, NoOnesAddress).Should().Be(Whole(byNoOnesAddress));
     }
+
+    private static Dictionary<string, object?> AskingFor(string tool, string thing) => tool switch
+    {
+        "explain" => new() { ["thing"] = thing, ["figure"] = "rainfall" },
+        "compare" => new() { ["things"] = new[] { thing, "Hill farm" } },
+        "reset_input" => new() { ["thing"] = thing, ["input"] = "rainfall", ["reason"] = "the survey was redone" },
+        "find_things" => new() { ["within"] = thing },
+        _ => new() { ["thing"] = thing },
+    };
 
     [Fact]
     public async Task A_page_row_that_walks_from_a_project_to_its_contact_shows_no_personal_detail()
