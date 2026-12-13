@@ -42,6 +42,19 @@ public class ModelTokensTests
     }
 
     [Fact]
+    public void The_launch_model_is_the_model_its_launch_token_is_scoped_to()
+    {
+        ModelTokens.LaunchModelOf(new LaunchToken(TestTokens.For(Model))).Should().Be(Model);
+    }
+
+    [Fact]
+    public void A_service_launched_without_a_token_or_with_one_scoped_to_no_model_serves_no_launch_model()
+    {
+        ModelTokens.LaunchModelOf(null).Should().Be(Guid.Empty);
+        ModelTokens.LaunchModelOf(new LaunchToken("service-token")).Should().Be(Guid.Empty);
+    }
+
+    [Fact]
     public void A_hand_over_for_the_launch_model_replaces_the_launch_token()
     {
         var launchToken = new LaunchToken(TestTokens.For(Model, DateTimeOffset.UtcNow.AddHours(1)));

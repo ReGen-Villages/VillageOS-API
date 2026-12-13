@@ -106,24 +106,11 @@ public class ServedModelsTests
             ["exp"] = DateTimeOffset.UtcNow.AddMinutes(5).ToUnixTimeSeconds(),
         }));
         var tokens = new ModelTokens(launchToken);
-        var served = new ServedModels(tokens, ServedModels.LaunchModelOf(launchToken));
+        var served = new ServedModels(tokens, ModelTokens.LaunchModelOf(launchToken));
 
         tokens.Hold(Launched);
 
         (await TokensTheWorkRanUnder(served)).Should().Equal(null, Launched.Token);
-    }
-
-    [Fact]
-    public void The_launch_model_is_the_model_its_launch_token_is_scoped_to()
-    {
-        ServedModels.LaunchModelOf(new LaunchToken(Launched.Token)).Should().Be(LaunchModel);
-    }
-
-    [Fact]
-    public void A_service_launched_without_a_token_or_with_one_scoped_to_no_model_serves_no_launch_model()
-    {
-        ServedModels.LaunchModelOf(null).Should().Be(Guid.Empty);
-        ServedModels.LaunchModelOf(new LaunchToken("service-token")).Should().Be(Guid.Empty);
     }
 
     private static ServedModel WorkInHandUnder(ServedModels served, string token)

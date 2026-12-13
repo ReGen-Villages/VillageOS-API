@@ -70,6 +70,18 @@ public class EntityKindTests
             .Should().Be(new EntityKind(Well, IsPredicate));
     }
 
+    [Fact]
+    public void A_relationship_whose_predicate_is_not_in_the_model_is_passed_over_when_reading_is()
+    {
+        var model = Model(registrationHasATemplate: false, named: (Registration, Well));
+        var withAnUnknownPredicate = model with
+        {
+            Relationships = [.. model.Relationships, Edge(Registration, Guid.NewGuid(), Spring)],
+        };
+
+        EntityKind.Of(withAnUnknownPredicate, Registration).Should().Be(new EntityKind(Well, IsPredicate));
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(2)]

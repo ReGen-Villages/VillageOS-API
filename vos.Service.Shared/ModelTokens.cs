@@ -13,14 +13,17 @@ public sealed class ModelTokens
 
     public ModelTokens(LaunchToken? launchToken = null)
     {
-        if (launchToken is null || !IsServiceToken(launchToken.Current)
-            || ModelScopedBearer.Read(launchToken.Current) is not { } launched)
-            return;
+        if (LaunchBearerOf(launchToken) is not { } launched) return;
 
         _launchToken = launchToken;
         LaunchModelId = launched.ModelId;
         _byModel[launched.ModelId] = launched;
     }
+
+    public static Guid LaunchModelOf(LaunchToken? launchToken) => LaunchBearerOf(launchToken)?.ModelId ?? Guid.Empty;
+
+    private static ModelScopedBearer? LaunchBearerOf(LaunchToken? launchToken) =>
+        launchToken is not null && IsServiceToken(launchToken.Current) ? ModelScopedBearer.Read(launchToken.Current) : null;
 
     internal Guid? LaunchModelId { get; }
 

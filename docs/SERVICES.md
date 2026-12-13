@@ -154,7 +154,8 @@ every service needs. There is one implementation; no service writes its own.
   refused swap (400, 401 or 403) or a token that runs out drops that model until the broker hands over
   a new token; a swap that is not answered is asked again at the next check. A launch token that is
   not a service token, such as a token issued for a key, is not renewed and the service logs one line
-  saying so
+  saying so; it is not held for the model it names, so that model, once the broker hands it over, is
+  served under the token handed over for it
 
 Every flag can also come from configuration or the environment under its
 Pascal-case name — `Port`, `MyceliumUrl` and so on — so a service can be

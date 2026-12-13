@@ -21,8 +21,6 @@ public sealed class ServedModels
         tokens.ModelDropped += modelId => _ = EndAsync(modelId);
     }
 
-    public static Guid LaunchModelOf(LaunchToken? launchToken) => ModelScopedBearer.Read(launchToken?.Current)?.ModelId ?? Guid.Empty;
-
     public ServedModel OfTheWorkInHand() => Of(ModelScopedBearer.Read(MyceliumModelToken.Current)?.ModelId ?? _launchModelId);
 
     public ModelClock ClockOfTheWorkInHand(ModelClock launchClock) => OfTheWorkInHand().Clock ?? launchClock;
