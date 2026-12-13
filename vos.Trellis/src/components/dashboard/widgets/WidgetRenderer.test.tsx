@@ -9,6 +9,10 @@ vi.mock('@tendril-ui/tendril', async (importOriginal) => ({
   useBindings: (bindings: unknown[]) => bindings.map(() => ({ loading: false, error: false, value: null })),
 }));
 
+vi.mock('./OverlayMap', () => ({
+  OverlayMap: ({ widget }: { widget: { title?: string } }) => <p>{`the overlay map stand-in for ${widget.title}`}</p>,
+}));
+
 const { WidgetRenderer } = await import('./WidgetRenderer');
 
 function draw(widget: unknown) {
@@ -245,5 +249,13 @@ describe('a widget that needs one site while All is chosen (Bug 10209)', () => {
 
     expect(screen.getByRole('heading', { name: 'Rain' })).toBeInTheDocument();
     expect(screen.getByText(/choose one above/)).toBeInTheDocument();
+  });
+});
+
+describe('an overlay map widget', () => {
+  it('is drawn by the overlay map', () => {
+    draw({ type: 'overlayMap', title: 'Map' });
+
+    expect(screen.getByText('the overlay map stand-in for Map')).toBeInTheDocument();
   });
 });

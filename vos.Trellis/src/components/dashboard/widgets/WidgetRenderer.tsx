@@ -39,6 +39,7 @@ import { SmallMultiples } from './SmallMultiples';
 import { SearchBox } from './SearchBox';
 import { WidgetCard } from './WidgetCard';
 import { MonthStrip } from './MonthStrip';
+import { OverlayMap } from './OverlayMap';
 import { answersOf } from '../cardFigures';
 import { widgetWordBindings, widgetWords } from '../widgetWords';
 
@@ -89,6 +90,8 @@ function DrawnWidget({ widget, context, openDetail }: { widget: Widget; context:
   switch (widget.type) {
     case 'monthStrip':
       return <MonthStrip widget={widget} context={context} />;
+    case 'overlayMap':
+      return <OverlayMap widget={widget} context={context} />;
     case 'kpi':
       return <KpiCard widget={widget} context={context} openDetail={openDetail} />;
     case 'funnel':

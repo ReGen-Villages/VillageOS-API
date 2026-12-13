@@ -11,7 +11,9 @@ import type { PageSource, ResolveContext, SourcesSpecification } from '@tendril-
 import { creditsFor, historyPropertiesOf, pageSourcesOf, sourcesWaitedFor, useBindings } from '@tendril-ui/tendril';
 import type { DashboardSection, DeclaredTheme, TermWording, Widget } from '@tendril-ui/tendril';
 import { wordsInLanguage } from '@tendril-ui/tendril';
+import { DESKTOP_WIDTH, useIsWide } from '../../hooks/useIsWide';
 import { inkFor } from '../../utils/colors';
+import { Bulletin } from './Bulletin';
 import { answersOf, cardBindings, cardFigures, type CardFigures } from './cardFigures';
 import { DRAWN_AS_SMALL_PICTURES, SmallPicture, type Answers } from './widgets/smallPicture';
 import { TableInPlace } from './widgets/tableInPlace';
@@ -91,6 +93,7 @@ export function ThemedTiles({
     [sources, context.scopeId, context.index, i18n.language],
   );
   const [view, setView] = useState<View>({ kind: 'grid' });
+  const isWide = useIsWide(DESKTOP_WIDTH);
 
   useEffect(() => {
     if (view.kind === 'grid') return;
@@ -161,32 +164,38 @@ export function ThemedTiles({
       <div className="mb-3">
         <TopicHeading name={heading} section={section} figures={figures[view.tile]} />
       </div>
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-        {gallery.map((widget, at) => DRAWN_AS_SMALL_PICTURES.has(widget.type) && (
-          <ChartTile
-            key={at}
-            widget={widget}
-            context={context}
-            pageSources={pageSources}
-            onOpen={() => setView({ kind: 'widget', tile: view.tile, card: at })}
-          />
-        ))}
-      </div>
-      <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {gallery.map((widget, at) => !DRAWN_AS_SMALL_PICTURES.has(widget.type) && (
-          <div key={at} className="relative">
-            <WidgetRenderer widget={widget} context={context} />
-            <button
-              type="button"
-              onClick={() => setView({ kind: 'widget', tile: view.tile, card: at })}
-              aria-label={t('tiles.open', { title: widget.title ?? '' })}
-              className="absolute top-3 right-3 rounded-md p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-700 dark:hover:text-zinc-200"
-            >
-              <Maximize2 size={14} aria-hidden="true" />
-            </button>
+      {section.layout === 'bulletin' ? (
+        <Bulletin key={view.tile} section={section} context={context} isWide={isWide} />
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+            {gallery.map((widget, at) => DRAWN_AS_SMALL_PICTURES.has(widget.type) && (
+              <ChartTile
+                key={at}
+                widget={widget}
+                context={context}
+                pageSources={pageSources}
+                onOpen={() => setView({ kind: 'widget', tile: view.tile, card: at })}
+              />
+            ))}
           </div>
-        ))}
-      </div>
+          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {gallery.map((widget, at) => !DRAWN_AS_SMALL_PICTURES.has(widget.type) && (
+              <div key={at} className="relative">
+                <WidgetRenderer widget={widget} context={context} />
+                <button
+                  type="button"
+                  onClick={() => setView({ kind: 'widget', tile: view.tile, card: at })}
+                  aria-label={t('tiles.open', { title: widget.title ?? '' })}
+                  className="absolute top-3 right-3 rounded-md p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-700 dark:hover:text-zinc-200"
+                >
+                  <Maximize2 size={14} aria-hidden="true" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
       <Credit credits={creditsFor(pageSources, historyPropertiesOf(gallery))} />
     </div>
   );

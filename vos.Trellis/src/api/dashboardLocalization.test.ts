@@ -24,6 +24,7 @@ import type {
   ActionWidget,
   FormWidget,
   MonthStripWidget,
+  OverlayMapWidget,
   Widget,
 } from '@tendril-ui/tendril';
 
@@ -744,6 +745,57 @@ describe('localizeSpecification over the writing widgets', () => {
     expect(form.submit).toBe('Boek');
     expect(form.preview?.label).toBe('Wat dit dekt');
     expect(form.writes.act).toBe('book');
+  });
+});
+
+describe('localizeSpecification over a bulletin\'s overlay map and its pages\' tags', () => {
+  const byMonth: Binding = { kind: 'history', property: 'reading', steps: [{ fold: 'monthOfYear', function: 'Average' }] };
+  const specification: DashboardSpecification = {
+    title: 'Analysis',
+    sections: [{
+      layout: 'bulletin',
+      backdrop: {
+        type: 'overlayMap',
+        title: 'The year over the map',
+        hint: 'press play',
+        classTint: { value: byMonth, classes: [{ label: 'high', colour: '#ffcc00' }] },
+      } satisfies OverlayMapWidget,
+      widgets: [{
+        type: 'monthStrip',
+        title: 'Reading',
+        value: byMonth,
+        overlays: ['classTint'],
+        overlayTag: [{ wordingKey: '{amount} in {month}', figures: [{ key: 'amount', value: byMonth, format: 'integer', unit: 'units' }] }],
+      } satisfies Widget],
+    }],
+    translations: {
+      es: {
+        'The year over the map': 'El año sobre el mapa',
+        'press play': 'pulse reproducir',
+        'high': 'alta',
+        '{amount} in {month}': '{amount} en {month}',
+        'units': 'unidades',
+      },
+    },
+  };
+  const section = localizeSpecification(specification, 'es').sections[0];
+
+  it('translates the wording the overlay map shows', () => {
+    expect(section.backdrop?.title).toBe('El año sobre el mapa');
+    expect(section.backdrop?.hint).toBe('pulse reproducir');
+    expect(section.backdrop?.classTint?.classes[0].label).toBe('alta');
+  });
+
+  it('translates each tag sentence and its figures\' units, and leaves the figures\' bindings as written', () => {
+    const tag = section.widgets[0].overlayTag?.[0];
+
+    expect(tag?.wordingKey).toBe('{amount} en {month}');
+    expect(tag?.figures[0].unit).toBe('unidades');
+    expect(tag?.figures[0].value).toEqual(byMonth);
+  });
+
+  it('lists the overlay map\'s and the tags\' words among the display strings', () => {
+    expect(displayStringsOf(specification)).toEqual(expect.arrayContaining(['The year over the map', 'press play', 'high', '{amount} in {month}', 'units']));
   });
 });
 

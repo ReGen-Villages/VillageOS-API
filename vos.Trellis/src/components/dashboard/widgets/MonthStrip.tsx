@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DynamicIcon, iconNames, type IconName } from 'lucide-react/dynamic';
 import { asRows, nullableNumber, type MonthStripWidget, type ResolveContext } from '@tendril-ui/tendril';
 import { useElementWidth } from '../../../hooks/useElementWidth';
 import { modelMonthNamer } from '../widgetWords';
 import { WidgetCard } from './WidgetCard';
+import { BulletinMonth } from './bulletinMonth';
 import { AxisLabel, AxisUnit, ChartLegend, ChartTooltip, HistoryWindow, MonthColumn, SeriesTable, ValueGridlines } from './chartChrome';
 import { frameOf } from './chartFrame';
 import { answeredRanges, classHolding } from './chartClasses';
@@ -27,6 +28,7 @@ export function MonthStrip({ widget, context }: { widget: MonthStripWidget; cont
   const { t, i18n } = useTranslation();
   const [measure, measuredWidth] = useElementWidth();
   const [active, setActive] = useState<string | null>(null);
+  const bulletin = useContext(BulletinMonth);
 
   const classBounds = (widget.classes ?? []).flatMap((entry) => [entry.from, entry.to]);
   const [value, low, note, bearing, monthWords, ...bounds] = useChartBindings(
@@ -83,7 +85,7 @@ export function MonthStrip({ widget, context }: { widget: MonthStripWidget; cont
   return (
     <WidgetCard title={widget.title} hint={widget.hint} right={<HistoryWindow window={windowOf(widget.value)} />}>
       <div ref={measure} className="relative mt-2">
-        <svg width={frame.width} height={height} viewBox={`0 0 ${frame.width} ${height}`} role="img" aria-label={widget.title ?? ''} className="block max-w-full">
+        <svg width={frame.width} height={height} viewBox={`0 0 ${frame.width} ${height}`} role={bulletin ? 'group' : 'img'} aria-label={widget.title ?? ''} className="block max-w-full">
           <ValueGridlines ticks={ticks} y={y} left={plotLeft} right={plotRight} format={widget.format} />
           <AxisUnit unit={widget.unit} left={plotLeft} plotBottom={plotBottom} />
           {months.map((month, at) => {
@@ -103,6 +105,8 @@ export function MonthStrip({ widget, context }: { widget: MonthStripWidget; cont
                 readOut={`${month.name}: ${readOut(month)}`}
                 active={active === month.key}
                 onActive={(on) => setActive(on ? month.key : null)}
+                pressed={bulletin ? bulletin.month === at + 1 : undefined}
+                onPress={bulletin ? () => bulletin.showMonth(at + 1) : undefined}
               >
                 {bar && (
                   <rect
