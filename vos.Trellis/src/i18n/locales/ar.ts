@@ -1888,7 +1888,10 @@ export const ar: WithArabicPluralForms<Resources> = {
     noAddress: '—',
     version: 'الإصدار:',
     editions: { lite: 'Lite', pro: 'Pro' },
-    data: { discoveryRunning: 'الاستكشاف ما زال جارياً. تظهر القيم هنا فور وصولها.' },
+    data: {
+      discoveryRunning: 'الاستكشاف ما زال جارياً. تظهر القيم هنا فور وصولها.',
+      discoveryStopped: 'توقف الاستكشاف لأن بعض المصادر لم تُجب. ستظهر القيم الناقصة حين يطلب أحدٌ الاستكشاف من جديد.',
+    },
     drawer: {
       hide: 'إخفاء التفاصيل',
       show: 'إظهار التفاصيل',
@@ -1897,6 +1900,7 @@ export const ar: WithArabicPluralForms<Resources> = {
       numbers: 'الأرقام',
       noTheme: 'طبقات أخرى',
       notYet: 'ليس بعد',
+      noLayerYet: 'لم تُضف أي طبقة بيانات بعد. أضف طبقة لترى عناصرها هنا.',
       yes: 'نعم',
       no: 'لا',
     },
@@ -1952,6 +1956,8 @@ export const ar: WithArabicPluralForms<Resources> = {
       choosePlot: 'اختيار قطعة',
       plotsComingSoon: 'قريبًا: يحتاج إلى بيانات القطع المساحية',
       confirmSite: 'تأكيد الموقع',
+      figuresNotArrived: 'لم تصل الأرقام لبعض العناصر.',
+      lookAgain: 'انظر مجدداً',
       siteLabel: 'الموقع',
       borderLabel: '{{name}} · {{hectares}} هكتار',
     },

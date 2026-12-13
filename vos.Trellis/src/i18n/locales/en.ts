@@ -1773,7 +1773,11 @@ export const en = {
     noAddress: '—',
     version: 'Version:',
     editions: { lite: 'Lite', pro: 'Pro' },
-    data: { discoveryRunning: 'Discovery is still running. Values appear here as they arrive.' },
+    data: {
+      discoveryRunning: 'Discovery is still running. Values appear here as they arrive.',
+      discoveryStopped:
+        'Discovery has stopped because some sources did not answer. Missing values appear once someone asks for discovery again.',
+    },
     drawer: {
       hide: 'Hide details',
       show: 'Show details',
@@ -1782,6 +1786,7 @@ export const en = {
       numbers: 'Numbers',
       noTheme: 'Other layers',
       notYet: 'not yet',
+      noLayerYet: 'No data layer has been added yet. Add one to see its features here.',
       yes: 'Yes',
       no: 'No',
     },
@@ -1837,6 +1842,8 @@ export const en = {
       choosePlot: 'Choose plot',
       plotsComingSoon: 'Coming soon: needs cadastral plot data',
       confirmSite: 'Confirm site',
+      figuresNotArrived: 'Figures have not arrived for some features.',
+      lookAgain: 'Look again',
       siteLabel: 'Site',
       borderLabel: '{{name}} · {{hectares}} ha',
     },
