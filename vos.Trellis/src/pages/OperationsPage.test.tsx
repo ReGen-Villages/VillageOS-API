@@ -136,6 +136,14 @@ function renderAt(path = '/operations') {
   );
 }
 
+// The scorecard lists every site's rate as well, so a figure is read off the KPI itself.
+async function expectTheKpiToRead(figure: string): Promise<void> {
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Self-sufficiency rate — What this figure is made of' })).toHaveTextContent(figure));
+}
+
+beforeEach(() => localStorage.clear());
+
 describe('OperationsPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -257,6 +265,49 @@ describe('OperationsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'V-1' }));
 
     expect(declaredSubscriptions).toContainEqual(subscriptionForSpecification(SPECIFICATION as DashboardSpecification, 'vil1'));
+  });
+});
+
+describe('a page holding a widget that needs one site (Bug 10209)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(stateApi.getThingsInState).mockResolvedValue({ StateName: 'overflowing', Count: 2 });
+    stream.connection = 'live';
+    seedStore();
+  });
+
+  it('opens on the first site, and All stays', async () => {
+    renderAt();
+
+    await expectTheKpiToRead('98.9');
+    expect(screen.getByRole('button', { name: 'All' })).toBeInTheDocument();
+    expect(screen.queryByText(/choose one above/)).toBeNull();
+  });
+
+  it('opens on the site last chosen on that page', async () => {
+    const first = renderAt();
+    fireEvent.click(await screen.findByRole('button', { name: 'V-2' }));
+    await expectTheKpiToRead('94.1');
+    first.unmount();
+
+    renderAt();
+
+    await expectTheKpiToRead('94.1');
+  });
+
+  it('opens on All where no widget needs one site', async () => {
+    const withoutOneSiteWidgets = {
+      ...SPECIFICATION,
+      sections: SPECIFICATION.sections.map((section) => ({ ...section, widgets: section.widgets.filter((widget) => widget.title !== 'Water stored') })),
+    };
+    useModelStore.setState((s) => ({
+      things: s.things.map((thing) =>
+        thing.Id === 'dash1' ? { ...thing, Properties: { specification: JSON.stringify(withoutOneSiteWidgets) } } : thing),
+    }));
+
+    renderAt();
+
+    expect(await screen.findByText('96.5')).toBeInTheDocument();
   });
 });
 

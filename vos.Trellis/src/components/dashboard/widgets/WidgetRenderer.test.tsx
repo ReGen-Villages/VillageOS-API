@@ -206,3 +206,44 @@ describe('a widget written without a part its kind requires', () => {
     expect(screen.getByText(/without "series"/)).toBeInTheDocument();
   });
 });
+
+describe('a widget that needs one site while All is chosen (Bug 10209)', () => {
+  const fromTheSite = (property: string) => ({ kind: 'related', via: [{ predicate: 'has' }], property });
+  const drawWithNoSiteChosen = (widget: unknown) =>
+    render(<WidgetRenderer widget={widget as Widget} context={{} as ResolveContext} entityToChoose="site" />);
+
+  it('shows its hint in place of a title whose figures only a chosen site fills', () => {
+    drawWithNoSiteChosen({
+      type: 'monthStrip',
+      title: '{climate} and {rain}',
+      hint: 'Rain and temperature by month',
+      value: fromTheSite('rainfall'),
+      figures: [{ key: 'climate', value: fromTheSite('climate') }, { key: 'rain', value: fromTheSite('rainfall') }],
+    });
+
+    expect(screen.getByRole('heading', { name: 'Rain and temperature by month' })).toBeInTheDocument();
+    expect(screen.queryByText(/\{climate\}/)).toBeNull();
+    expect(screen.getByText(/choose one above/)).toBeInTheDocument();
+  });
+
+  it('shows no title where its hint also names a figure', () => {
+    drawWithNoSiteChosen({
+      type: 'monthStrip',
+      title: '{rain} by month',
+      hint: 'Rain in {rain}',
+      value: fromTheSite('rainfall'),
+      figures: [{ key: 'rain', value: fromTheSite('rainfall') }],
+    });
+
+    expect(screen.queryByRole('heading')).toBeNull();
+    expect(screen.queryByText(/\{rain\}/)).toBeNull();
+    expect(screen.getByText(/choose one above/)).toBeInTheDocument();
+  });
+
+  it('keeps a title that names no figure', () => {
+    drawWithNoSiteChosen({ type: 'monthStrip', title: 'Rain', hint: 'By month', value: fromTheSite('rainfall') });
+
+    expect(screen.getByRole('heading', { name: 'Rain' })).toBeInTheDocument();
+    expect(screen.getByText(/choose one above/)).toBeInTheDocument();
+  });
+});
