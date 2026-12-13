@@ -280,7 +280,7 @@ public abstract class MyceliumClientBase
             var answerBody = await response.Content.ReadAsStringAsync(cancellationToken);
             var refusal = $"{(int)response.StatusCode}: {PlatformAnswer.ErrorWordsIn(answerBody) ?? answerBody}";
             Logger.LogWarning("The broker refused {Path}: {Refusal}", path, refusal);
-            return new BrokerAnswer(false, refusal, CanBeTriedAgain: (int)response.StatusCode >= 500, response.Headers.RetryAfter?.Delta);
+            return new BrokerAnswer(false, refusal, CanBeTriedAgain: RegistrationAnswer.MaySucceedLater(response.StatusCode), response.Headers.RetryAfter?.Delta);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

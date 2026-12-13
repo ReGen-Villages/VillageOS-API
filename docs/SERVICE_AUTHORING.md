@@ -1,12 +1,12 @@
 # Authoring a VillageOS managed microservice
 
-A **managed microservice** is an external handler that Mycelium (the VillageOS gateway) launches as a daemon and calls when a relationship using the service's predicate is created. The entire contract is **HTTP and a single JWT, a signed JSON Web Token, signed on the P-256 elliptic curve** — so a handler can be written in *any* language with an HTTP server and a mainstream cryptography library.
+A **managed microservice** is an external handler that Mycelium (the VillageOS gateway) launches as a background process and calls when a relationship using the service's predicate is created. The entire contract is **HTTP and a single JWT, a signed JSON Web Token, signed on the P-256 elliptic curve** — so a handler can be written in *any* language with an HTTP server and a mainstream cryptography library.
 
-This document is the language-agnostic contract. Working reference implementations live alongside it:
+This document is the contract, the same for every language. Working reference implementations live alongside it:
 
 | Language | Project | Style | Verified |
 |----------|---------|-------|----------|
-| C# / .NET | [`vos.Service.CSharp.Echo`](../vos.Service.CSharp.Echo) | ASP.NET minimal API (canonical) | ✓ build + tests |
+| C# / .NET | [`vos.Service.CSharp.Echo`](../vos.Service.CSharp.Echo) | ASP.NET minimal API (the one the others follow) | ✓ build + tests |
 | Go | [`vos.Service.Go.Echo`](../vos.Service.Go.Echo) | standard library, no dependencies | ✓ `go test` |
 | Node / TypeScript | [`vos.Service.Node.Echo`](../vos.Service.Node.Echo) | built-ins, no runtime dependencies | ✓ compile + tests |
 | Python | [`vos.Service.Python.Echo`](../vos.Service.Python.Echo) | FastAPI, on [`vos.Service.Python.Shared`](../vos.Service.Python.Shared) | ✓ pytest |
@@ -16,18 +16,18 @@ The last column is what the repository's build runs for each.
 
 Each reference is an **echo handler**: `/handle` acknowledges the relationship and reflects the payload back. Swap that for your predicate logic.
 
-A Python service does not reimplement the contract. [`vos.Service.Python.Shared`](../vos.Service.Python.Shared) (the package `vos_service`) carries the arguments, inbound JWT validation, registration, the standard endpoints and the write and subscribe calls, and, for a service that is a pipeline node, the node envelope and its answer (`NodeService`, as C# nodes get theirs from `DagNodeService`), as the C# services get them from `vos.Service.Auth` and `vos.Service.Shared`; a Python service installs it by path from its own `requirements.txt` and supplies only its handler and any routes of its own. Start from a copy of the Python echo folder.
+A Python service does not reimplement the contract. [`vos.Service.Python.Shared`](../vos.Service.Python.Shared) (the package `vos_service`) carries the arguments, the check of each incoming token, registration, the standard endpoints and the write and subscribe calls, as the C# services get them from `vos.Service.Auth` and `vos.Service.Shared`. For a service that is a pipeline step it also carries the step's request and answer (`NodeService`, as C# steps get theirs from `DagNodeService`). A Python service installs it by path from its own `requirements.txt` and supplies only its handler and any routes of its own. Start from a copy of the Python echo folder.
 
 ## A note on `is`
 
-`is` and `binds` are the two **built-in** predicates. Mycelium applies `is` inheritance in-process, reads `binds` — along which a role Thing reaches the one Thing playing that role — in-process too, and **never sends either to an external handler**. A relationship reaches an external service only when its predicate names a connection along the predicate the `notifiedConnection` role binds (`notifies` in the shared site template), and that connection has the service. So you cannot write an external "is handler"; register your service for a custom predicate (or `consumes`/`produces`) instead.
+`is` and `binds` are the two **built-in** predicates. Mycelium applies `is` inheritance itself, reads `binds` — along which a role Thing reaches the one Thing playing that role — itself too, and **never sends either to an external handler**. A relationship reaches an external service only when its predicate names a connection along the predicate the `NotifiedConnection` role binds (`notifies` in the shared site template), and that connection has the service. So you cannot write an external "is handler"; register your service for a custom predicate (or `consumes`/`produces`) instead.
 
 ## Things and relations, not strings
 
 When something could be a Thing in the model or a string on one, make it a Thing. When a value names
 another Thing, relate to it instead of copying its name into a string.
 
-A string is a dead end. Nothing can walk to it, nothing can hang a property off it, no range can judge
+A string holds only its own text. Nothing can walk to it, nothing can hang a property off it, no range can judge
 it, and no reader can ask what else is true of it. A Thing can be extended by editing the model; a
 string can only be extended by editing a service and deploying it — in a platform whose whole point is
 that the specifics live in the model rather than in code.
@@ -37,8 +37,7 @@ what it means, what it maps to, who may use it — it is a Thing, not a word.
 
 **A value that names another Thing is a relation.** If the model already holds what the value refers
 to, write a relationship to it. A name copied into a property cannot be traversed, cannot be checked,
-and goes
-stale the moment the Thing it names is renamed.
+and goes stale the moment the Thing it names is renamed.
 
 **A string is right for a scalar datum about one Thing** that nothing else needs to reason about: a
 phone number, an email address, free prose a person wrote. The test is whether anything would ever ask
@@ -71,7 +70,7 @@ sequenceDiagram
     Note over M,S: the liveness monitor removes a registration after repeated failed health checks, unless Mycelium supervises the service
 ```
 
-## CLI arguments
+## Command-line arguments
 
 Mycelium launches your binary with `--key=value` flags. `--port` and `--myceliumUrl` are required; the rest are optional.
 
@@ -80,16 +79,16 @@ Mycelium launches your binary with `--key=value` flags. `--port` and `--mycelium
 | `--port` | ✓ | Port to listen on (1–65535) |
 | `--myceliumUrl` | ✓ | Base URL of Mycelium, such as `https://localhost:7243` |
 | `--issuer` | | JWT issuer to check against. **Required when `VerificationKey` is set** (startup fails otherwise); must match what Mycelium signs |
-| `--audience` | | **Your service's own name**, which an inbound token must carry as its recipient. **Required when `VerificationKey` is set** (startup fails otherwise). There is no shared default: a token addressed to another service, or to a signed-in person's browser, must not be accepted here. Mycelium works the name out from the connection that dispatches to you — treat it as opaque and check the value you were given |
+| `--audience` | | **Your service's own name**, which an inbound token must carry as its recipient. **Required when `VerificationKey` is set** (startup fails otherwise). There is no shared default: a token addressed to another service, or to a signed-in person's browser, must not be accepted here. Mycelium works the name out from the connection that calls you — treat it as opaque and check the value you were given |
 | `--logDirectory` | | The folder to write your log file in. Without it, the C# host writes four folders above its build output |
 | `--serviceCallLimitSeconds` | | How long Mycelium waits for your service to answer a service call, a positive whole number of seconds. Absent or unusable, read it as no limit; keep any wait of your own shorter |
-| `--passedOnRequestLimitSeconds` | | The same for a request Mycelium passes on to your service from another. The shared Python package reads both into `Config.service_call_limit_seconds` and `Config.passed_on_request_limit_seconds`, `None` when absent or unusable |
+| `--passedOnRequestLimitSeconds` | | The same for a request Mycelium passes on to your service from another. The shared Python package reads both into `Config.service_call_limit_seconds` and `Config.passed_on_request_limit_seconds`, `None` when absent or unusable, and hands a pipeline step's run the deadline it sets as `context.deadline` |
 | `--registrationCheckSeconds` | | How often a service that registers itself checks that Mycelium still holds its registration, registering again when it does not. 60 when absent; an unusable value is read as 60 with a warning. The shared Python package reads it into `Config.registration_check_seconds` |
 
 ### Credentials
 
 Read these from configuration or the environment, **never** from the command line. Mycelium sets
-`Token` and `VerificationKey` on the environment of the daemon it launches. A command line is readable
+`Token` and `VerificationKey` on the environment of the service process it launches. A command line is readable
 by every process on the host and is recorded by anything that logs the line a service was started with.
 
 Launch a process of your own and the same rule applies to what you hand it: set the credential on the
@@ -97,9 +96,9 @@ child's environment, not in its arguments. Xylem hands the IFC ingest tool its `
 
 | Setting | Meaning |
 |---------|---------|
-| `Token` | Pre-minted service JWT for outbound calls. It lasts 24 hours; a service that runs longer swaps it at `POST /api/auth/service-token` before it expires |
-| `ApiKey` | For a service Mycelium does not launch, in place of `Token`: a key exchanged at `POST /api/auth/token`, in the `X-API-Key` header, for a short-lived JWT, and exchanged again shortly before that expires. Give `Token` or `ApiKey`, not both: a C# or Go service given the two refuses to start, and the Node, Python and Rust examples use the key and leave the token unused. The route refuses a call that carries no key, so a service holding neither setting should make no call for a token and say so |
-| `VerificationKey` | Base64 of Mycelium's **public** signing key (its SubjectPublicKeyInfo encoding), for checking **inbound** requests. When present, `/handle` and `/shutdown` require auth; when absent, auth is disabled |
+| `Token` | A service token issued beforehand, for the calls the service makes. It lasts 24 hours; a service that runs longer swaps it through the token exchange at `POST /oauth/token` before it expires: form fields `grant_type=urn:ietf:params:oauth:grant-type:token-exchange`, `subject_token` the token held and `subject_token_type=urn:ietf:params:oauth:token-type:access_token`, with no `Authorization` header |
+| `ApiKey` | For a service Mycelium does not launch, in place of `Token`: a key exchanged at `POST /oauth/token`, in the `Authorization: Basic` header, for a short-lived JWT, and exchanged again shortly before that expires. Give `Token` or `ApiKey`, not both: a C# or Go service given the two refuses to start, and the Node, Python and Rust examples use the key and leave the token unused. The route refuses a call that carries no key, so a service holding neither setting should make no call for a token and say so |
+| `VerificationKey` | Base64 of Mycelium's **public** signing key (its SubjectPublicKeyInfo encoding), for checking **inbound** requests. When present, `/handle` and `/shutdown` require a signed token; when absent, no token is checked |
 
 `VerificationKey` checks a signature and cannot produce one. Mycelium keeps the private half and
 never releases it, so no handler — yours included — can mint a token Mycelium would accept.
@@ -108,7 +107,7 @@ never releases it, so no handler — yours included — can mint a token Myceliu
 
 On startup, obtain a bearer token then register.
 
-1. **Token** — use the `Token` setting. A service holding an `ApiKey` in its place sends `POST {myceliumUrl}/api/auth/token` with the header `X-API-Key: <key>` and no body → `{ "token": "<jwt>" }`.
+1. **Token** — use the `Token` setting. A service holding an `ApiKey` in its place sends `POST {myceliumUrl}/oauth/token` with the form body `grant_type=client_credentials` and the header `Authorization: Basic <base64 of "<the key's first 17 characters>:<key>">` → `{ "access_token": "<jwt>", "token_type": "Bearer", "expires_in": <seconds> }`.
 2. **Register** — `POST {myceliumUrl}/api/mycelium/register` with `Authorization: Bearer <token>` and body:
 
 ```json
@@ -132,14 +131,14 @@ refuses a folder outside the parent it allows. A 2xx means you're registered.
 
 ## Endpoints to expose
 
-| Method | Path | Auth* | Purpose |
+| Method | Path | Token* | Purpose |
 |--------|------|-------|---------|
 | POST | `/handle` | ✓ | Process a relationship payload |
-| GET | `/health` | — | Liveness probe (Mycelium polls during startup; must answer quickly) |
-| GET | `/stats` | — | Service metadata |
-| POST | `/shutdown` | ✓ | Graceful shutdown trigger |
+| GET | `/health` | — | Says the service is running (Mycelium asks repeatedly during startup; must answer quickly) |
+| GET | `/stats` | — | What the service is and what it has done |
+| POST | `/shutdown` | ✓ | Asks the service to finish and stop |
 
-\* Auth enforced only when a `VerificationKey` was supplied.
+\* A signed token is required only when a `VerificationKey` was supplied.
 
 **Timing guarantee.** When the trigger relationship arrives inside a `POST /api/model/fragment`
 batch, `/handle` is called only after the whole fragment is applied — every Thing, relationship, and
@@ -166,9 +165,9 @@ Return any 2xx once the work is done. A reasonable body:
 { "success": true, "service": "YourService", "relationshipId": "<uuid>", "status": "handled" }
 ```
 
-**What your answer costs.** Mycelium judges the handler's outcome, not the transport: a status
-outside 2xx, or a 2xx whose body says `"success": false`, records the call as **failed**, and
-the reconciler sends it again — so answer that way only when a retry could succeed, and keep the
+**What your answer costs.** Mycelium reads what the handler says happened, not only the HTTP status:
+a status outside 2xx, or a 2xx whose body says `"success": false`, records the call as **failed**,
+and Mycelium sends it again later — so answer that way only when a retry could succeed, and keep the
 work behind a claim per `relationshipId` (below) so the retry does not repeat it. A **`400`** is
 different: it says you read the body and turned it down, the same body would earn the same answer,
 so it is recorded as **refused** with your words and is never sent again. A 2xx with no `success`
@@ -228,7 +227,7 @@ var ran = await deliveries.RunOnceAsync(request.RelationshipId, async () =>
 The helper keeps a note against each `relationshipId` it has started work for — a **claim**, which is
 the word its method names use. The first delivery takes the claim and runs your effect; a later one
 finds it taken and does nothing, which is what makes `ran` false. An effect that throws gives its
-claim back, so a delivery that failed is run again next time rather than being swallowed. (Not the
+claim back, so a delivery that failed is run again next time rather than being lost. (Not the
 claims inside a JWT, further down this page — same word, different thing.)
 
 Claims are kept in memory for one hour by default; pass a different window to the constructor. So
@@ -275,14 +274,14 @@ The header also carries `kid`, the name of the key that signed the token. A hand
 verification key, and it is not a secret. A library that takes a raw key and trusts the token's own
 `alg` header will check an `HS256` token using those same bytes as a shared secret — so
 anyone holding the public key can mint a token that such a handler accepts. Several mainstream
-libraries behave this way unless told otherwise. Pin ES256 explicitly; a token claiming any other
+libraries behave this way unless told otherwise. Name ES256 explicitly; a token claiming any other
 algorithm, `none` included, must be refused.
 
 Mycelium signs each `/handle` call with a short-lived (5-minute) service JWT carrying `iss`/`aud` and the request's `vos:model_id`; the platform validates this same token before the call, so your handler should apply the identical checks. Reject with 401 on any failure.
 
-**Calling back into Mycelium.** If your handler writes back during `/handle` (Facts, Observations, relationships), authenticate those calls with the **inbound** request token, not the startup JWT from `Token` — otherwise a daemon shared by several models writes to whichever model launched it. Handlers built on `MyceliumClientBase` need only one line for this: add `app.UseMyceliumModelToken()` after `UseAuthorization()`, and `GetTokenAsync()` prefers the bearer of the work in hand.
+**Calling back into Mycelium.** If your handler writes back during `/handle` (Facts, Observations, relationships), authenticate those calls with the **inbound** request token, not the startup JWT from `Token` — otherwise a service process shared by several models writes to whichever model launched it. Handlers built on `MyceliumClientBase` need only one line for this: add `app.UseMyceliumModelToken()` after `UseAuthorization()`, and `GetTokenAsync()` prefers the bearer of the work in hand.
 
-**Work that outlives the request.** A request bearer expires in 5 minutes, so anything you keep open past the call — a change subscription, most obviously — cannot use it. Exchange it at `POST /api/auth/service-token` for one naming the same model with a full lifetime, and replace that before it expires; a subscription can sit quiet for longer than a token lives, and once it has lapsed there is no valid token left to ask with. `AddInputChangeRecompute` does all of this for you, including running each recompute under its own model's token so your handler writes back where the subject actually lives. Work a `/handle` call starts and that runs on after the answer — a simulation loop, a discovery run — takes `HeldModelToken.SwapFromTheCallAsync` while the call is still being answered and acts through its `ActAsync`; when Mycelium will not swap the token, answer `503` and start nothing, since the work would be refused partway through. Inside `ActAsync`, `HeldModelToken.Current` is the token the work in hand acts under, so work left to begin later, such as a queued run, can keep it.
+**Work that outlives the request.** A request bearer expires in 5 minutes, so anything you keep open past the call — a change subscription, most obviously — cannot use it. Exchange it through the token exchange at `POST /oauth/token` for one naming the same model with a full lifetime, and replace that before it expires; a subscription can sit quiet for longer than a token lives, and once it has lapsed there is no valid token left to ask with. `AddInputChangeRecompute` does all of this for you, including running each recompute under its own model's token so your handler writes back where the subject actually lives. Work a `/handle` call starts and that runs on after the answer — a simulation loop, a discovery run — takes `HeldModelToken.SwapFromTheCallAsync` while the call is still being answered and acts through its `ActAsync`; when Mycelium will not swap the token, answer `503` and start nothing, since the work would be refused partway through. Inside `ActAsync`, `HeldModelToken.Current` is the token the work in hand acts under, so work left to begin later, such as a queued run, can keep it.
 
 ## Deregistration & health
 
@@ -290,19 +289,19 @@ Mycelium signs each `/handle` call with a short-lived (5-minute) service JWT car
   `DELETE /api/mycelium/services/{handlerId}`, and another service's is refused with `403`; without
   it, the broker's liveness monitor removes a registration after repeated failed health checks, unless
   the broker supervises the service.
-- Keep `/health` fast and dependency-free — Mycelium uses it to decide a daemon started successfully.
+- Keep `/health` fast and dependency-free — Mycelium uses it to decide a service started successfully.
 
 ## Authoring checklist
 
-- [ ] Parse the `--key=value` flags; exit with usage if `--port`/`--myceliumUrl` missing
+- [ ] Parse the `--key=value` flags; exit with a usage message if `--port` or `--myceliumUrl` is missing
 - [ ] Read `Token` (or `ApiKey`) and `VerificationKey` from configuration or the environment, not from the command line
 - [ ] Generate a `handlerId` UUID at startup
-- [ ] Get a token (the `Token` setting, or an `ApiKey` exchanged at `/api/auth/token`) and `POST /api/mycelium/register`
-- [ ] Swap the `Token` at `POST /api/auth/service-token` before it expires (C# services: `builder.Services.AddLaunchToken`)
+- [ ] Get a token (the `Token` setting, or an `ApiKey` exchanged at `/oauth/token`) and `POST /api/mycelium/register`
+- [ ] Swap the `Token` through the token exchange at `POST /oauth/token` before it expires (C# services: `builder.Services.AddLaunchToken`)
 - [ ] Serve `/handle`, `/health`, `/stats`, `/shutdown`
 - [ ] Validate the inbound JWT when a `VerificationKey` is set (ES256 named explicitly, iss/aud/exp, 30 seconds of clock difference)
 - [ ] Refuse a token whose recipient is not your own `--audience`, and one claiming any algorithm other than ES256
 - [ ] Add `app.UseMyceliumModelToken()` so `/handle` callbacks use the request's model token
 - [ ] Recognise a repeat delivery by its `relationshipId` and do the work only once
 - [ ] Read the model once with `ReadSnapshotAsync`; subscribe only to follow changes, and unsubscribe when you stop
-- [ ] Add tests for arg parsing + JWT validation (see any reference example)
+- [ ] Add tests for argument parsing and token checking (see any reference example)

@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Headers;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -40,7 +39,7 @@ public sealed record ServiceTokenExchangeAnswer(ModelScopedBearer? Issued, bool 
 // reach no project the caller could not already.
 public sealed class ServiceTokenExchange : IServiceTokenExchange
 {
-    private const string Route = "/api/auth/service-token";
+    private const string Route = "/oauth/token";
 
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly ILogger _logger;
@@ -59,9 +58,13 @@ public sealed class ServiceTokenExchange : IServiceTokenExchange
         {
             var client = _httpClientFactory.CreateClient();
             client.Timeout = TimeSpan.FromSeconds(10);
-            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
+            using var exchange = new FormUrlEncodedContent([
+                new("grant_type", "urn:ietf:params:oauth:grant-type:token-exchange"),
+                new("subject_token", bearer),
+                new("subject_token_type", "urn:ietf:params:oauth:token-type:access_token"),
+            ]);
 
-            var response = await client.PostAsync($"{_myceliumUrl}{Route}", null, cancellationToken);
+            var response = await client.PostAsync($"{_myceliumUrl}{Route}", exchange, cancellationToken);
             if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
             {
                 _logger.LogWarning("Mycelium refused to extend a service token ({Status})", (int)response.StatusCode);
@@ -77,7 +80,7 @@ public sealed class ServiceTokenExchange : IServiceTokenExchange
             var body = await response.Content.ReadAsStringAsync(cancellationToken);
             var issued = JsonSerializer.Deserialize<JsonElement>(body);
             var extended = ModelScopedBearer.Read(
-                issued.TryGetProperty("token", out var token) ? token.GetString() : null);
+                issued.TryGetProperty("access_token", out var token) ? token.GetString() : null);
 
             if (extended is null)
                 _logger.LogWarning("Mycelium returned a service token this service cannot read");

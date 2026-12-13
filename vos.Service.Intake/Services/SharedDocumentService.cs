@@ -88,7 +88,7 @@ public sealed class SharedDocumentService(
                 [SiteLayerReader.GeometryProperty] = TypedValue.Written(VosTypeNames.GeoJson, chosen.Geometry),
             }));
             relationships.Add(new($"{chosen.Name} is {layer!.Feature.Name}", featureId, declared.Is, layer.Feature.Id));
-            relationships.Add(new($"site {layer.Has.Name} {chosen.Name}", site, layer.Has.Id, featureId));
+            relationships.Add(new($"site {layer.Holding.Name} {chosen.Name}", site, layer.Holding.Id, featureId));
             relationships.Add(new($"{chosen.Name} {layer.Kinds.Predicate.Name} {kind.Name}", featureId, layer.Kinds.Predicate.Id, kind.Id));
             relationships.Add(new($"{chosen.Name} {layer.SourcedFrom.Name} {fileName}", featureId, layer.SourcedFrom.Id, documentId));
         }

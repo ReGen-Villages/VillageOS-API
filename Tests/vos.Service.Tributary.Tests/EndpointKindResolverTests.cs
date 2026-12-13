@@ -198,7 +198,7 @@ public class EndpointKindResolverTests
 
     private static SnapshotDocument WithHistoryKind(Guid registrationIs, bool roleBindsTheKind) => new(0,
         [
-            Thing(Registration, "climate-history"),
+            Thing(Registration, "ClimateHistory"),
             Thing(Template, "EsriEndpoint"),
             Thing(HistoryKind, "HistoryEndpoint"),
             Thing(RootTemplate, "Endpoint"),

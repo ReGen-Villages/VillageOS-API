@@ -31,6 +31,7 @@ public static class LandIntakeRoles
     public static readonly Role Theme = new("theme", new("d81072a6-1f26-5d4c-a8ce-59957f25ca29"));
     public static readonly Role SubmitterProDataPage = new("submitterProDataPage", new("f7976253-aff8-5f8e-b5cf-dd822312c2ee"));
     public static readonly Role SubmitterLiteDataPage = new("submitterLiteDataPage", new("5bf9dc23-f819-5480-9cc4-b57cec64540c"));
+    public static readonly Role SubmitterLocationPage = new("submitterLocationPage", new("953d7334-e109-5e42-ac34-6b6addfbe680"));
     public static readonly Role RootPlace = new("rootPlace", new("18d228a8-2bed-5b05-8026-2526cf939dfd"));
     public static readonly Role PlaceNesting = new("placeNesting", new("c3c9edde-b271-5a52-8f23-cc6bae9ea1d1"));
     public static readonly Role PlaceArchetype = new("placeArchetype", new("8360ea47-ae00-5727-bc79-27a518276327"));
@@ -61,6 +62,10 @@ public static class LandIntakeRoles
     public static readonly Role SiteLayerFeature = new("siteLayerFeature", new("da99b07b-fa78-581c-bb5f-7560773cbee4"));
     public static readonly Role OfLayerKind = new("ofLayerKind", new("f60956a5-cde5-5f08-8176-6e98f7d69d2b"));
     public static readonly Role SourcedFrom = new("sourcedFrom", new("7b89b20c-9f9c-5d60-9481-56c524dd1370"));
+    public static readonly Role AppliesTo = new("appliesTo", new("793e1740-4d2f-5224-8fdb-e966530860bb"));
+    public static readonly Role Covers = new("covers", new("c899aca2-c5e3-5668-9122-62719a431d96"));
+    public static readonly Role ResolvedBy = new("resolvedBy", new("ef723e95-87a4-576e-9ef2-bd060f75e249"));
+    public static readonly Role ResolvesOnto = new("resolvesOnto", new("3ad9e09e-0a78-5e86-9a24-40ff47fccf3f"));
     public static readonly Role ShownUnder = new("shownUnder", new("70b382c6-edfa-5295-9b43-de0471b147a4"));
     public static readonly Role HistorySource = new("historySource", new("db993771-bdc0-513f-a5c2-dab3e999471d"));
     public static readonly Role SoilDepth = new("soilDepth", new("7adcafde-a041-5e55-bb29-c3a03bd35493"));
@@ -94,13 +99,14 @@ public static class LandIntakeRoles
     [
         SiteStudy, Site, AllocationCategory, CategorizedAs, WaterDemandComponent, PropertyName, ProposedSite,
         PersonalDetail, SharedDocument, Shares, BoundarySource, .. BoundarySourceRoles, ObtainedBy, HazardType, Assesses, HazardLevel,
-        ReportedLevel, SubmissionDisposition, ResolvedAs, Theme, SubmitterProDataPage, SubmitterLiteDataPage, RootPlace,
+        ReportedLevel, SubmissionDisposition, ResolvedAs, Theme, SubmitterProDataPage, SubmitterLiteDataPage,
+        SubmitterLocationPage, RootPlace,
         PlaceNesting,
         PlaceArchetype, ProvidedVariable, AreaNameLookup, LocalAreaNameLookup, HazardDivisionLookup, ParcelLookup,
         PlaceSearch, SourceCoverage, AwaitingDiscovery, DiscoveredVocabulary, StudiedSite, ServiceOrder, Parcel,
         Project, ProgrammeAllocation, HazardAssessment, SubmittedSource, Submission, Observed, BasemapSource,
         Predicate, FallsBackTo, PlotsInViewLookup, BorderElevation, SiteLayerKind, SiteLayerFeature, OfLayerKind,
-        SourcedFrom, ShownUnder, HistorySource, SoilDepth, SoilHorizon, LandCoverClass, LandCoverShare, LandCoverRaster,
+        SourcedFrom, AppliesTo, Covers, ResolvedBy, ResolvesOnto, ShownUnder, HistorySource, SoilDepth, SoilHorizon, LandCoverClass, LandCoverShare, LandCoverRaster,
         SlopeClass, SlopeClassShare, AspectDirection, AspectShare,
         MeasuresAreaWith, AreaMeasuredWith, MeanSphereAreaMethod, Wgs84EllipsoidAreaMethod,
         VerifiedRequestBudget, UnverifiedRequestBudget,
@@ -109,5 +115,5 @@ public static class LandIntakeRoles
 
     // A request naming any other role is refused before the model is read, so a stranger's browser reaches only
     // these pages and never whatever else a project binds.
-    public static readonly IReadOnlyList<Role> SubmitterPages = [SubmitterProDataPage, SubmitterLiteDataPage];
+    public static readonly IReadOnlyList<Role> SubmitterPages = [SubmitterProDataPage, SubmitterLiteDataPage, SubmitterLocationPage];
 }

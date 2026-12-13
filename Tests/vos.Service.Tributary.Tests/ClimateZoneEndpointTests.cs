@@ -1,5 +1,6 @@
 using vos.Service.Tributary.Services;
 using FluentAssertions;
+using ISubscriptionClient = vos.Service.Shared.Subscriptions.ISubscriptionClient;
 using JsonataTransform = vos.Service.Shared.JsonataTransform;
 using ModelClock = vos.Service.Shared.ModelClock;
 using NSubstitute;
@@ -11,7 +12,7 @@ namespace vos.Service.Tributary.Tests;
 // observations only, so nobody can type it in and only a fetch can write it; until this registration
 // existed the property had never been written at all.
 //
-// The expression is authored in the platform repository, as the `climate-classification` registration in
+// The expression is authored in the platform repository, as the `ClimateClassification` registration in
 // open-data-sources.template.json. The two agree by this literal and by nothing else,
 // which is why what it has to get right is spelled out here rather than left to the seed.
 public class ClimateZoneEndpointTests
@@ -53,6 +54,7 @@ public class ClimateZoneEndpointTests
 
     private static ObservationIngestService Ingest() => new(
         Substitute.For<IEndpointMyceliumClient>(),
+        Substitute.For<ISubscriptionClient>(),
         new ModelClock());
 
     [Fact]

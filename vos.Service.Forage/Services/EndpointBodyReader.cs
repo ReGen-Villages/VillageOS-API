@@ -5,7 +5,8 @@ namespace vos.Service.Forage.Services;
 public sealed class EndpointBodyReader : MyceliumClientBase, IEndpointBodyReader
 {
     private readonly string _fetcherSubdomain;
-    private readonly TimeSpan _timeout;
+
+    public TimeSpan WaitForAPassedOnRequest { get; }
 
     public EndpointBodyReader(
         IHttpClientFactory httpClientFactory,
@@ -13,12 +14,12 @@ public sealed class EndpointBodyReader : MyceliumClientBase, IEndpointBodyReader
         string myceliumUrl,
         LaunchToken? launchToken,
         string fetcherSubdomain,
-        TimeSpan timeout,
+        TimeSpan waitForAPassedOnRequest,
         string? apiKey = null)
         : base(httpClientFactory, logger, myceliumUrl, launchToken, apiKey: apiKey)
     {
         _fetcherSubdomain = fetcherSubdomain;
-        _timeout = timeout;
+        WaitForAPassedOnRequest = waitForAPassedOnRequest;
     }
 
     // No subject is named because nothing is written: the registration carries no reshape expression, so
@@ -32,12 +33,12 @@ public sealed class EndpointBodyReader : MyceliumClientBase, IEndpointBodyReader
         // Mycelium's limit on the passed-on request ends a call to a provider that goes quiet. This bound is
         // the backstop for a broker that does not answer at all.
         using var bounded = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var within = answerWithin is { } left && left < _timeout ? left : _timeout;
+        var within = answerWithin is { } left && left < WaitForAPassedOnRequest ? left : WaitForAPassedOnRequest;
         bounded.CancelAfter(within);
 
         try
         {
-            var client = await CreateAuthenticatedClientAsync(_timeout);
+            var client = await CreateAuthenticatedClientAsync(WaitForAPassedOnRequest);
             var response = await client.PostAsJsonAsync(
                 $"{MyceliumUrl}/api/endpoints/{Uri.EscapeDataString(_fetcherSubdomain)}",
                 new { endpointName, addressParameters }, bounded.Token);

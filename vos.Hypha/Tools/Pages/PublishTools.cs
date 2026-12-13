@@ -29,14 +29,25 @@ public sealed class PublishTools(ModelClients clients, PageReader reader, ILogge
         + "nothing. With preview false it writes only once the person has agreed: where the chat application cannot ask the "
         + "person, show them the preview and call again with confirm_digest set to the digest. A page the seed published is not "
         + "replaced; publish under a new name. No tool removes a page. "
-        + "The check reads the model's kinds, not the values Things hold, so it cannot see a ranking that orders text, a column "
-        + "holding a very long text, or a map whose grid is too large to draw. After publishing, read the page with read_page and "
-        + "tell the person if a ranking orders text or a column is very wide. "
+        + "The check reads the model's kinds, not the values Things hold, so it cannot see a column holding a very long text, or "
+        + "a map whose grid is too large to draw. After publishing, read the page with read_page and tell the person if a column "
+        + "is very wide. "
         + "Known limit: publishing under the name of a page that was removed makes the new page with the removed page's "
         + "identifier, and a read of a past instant then no longer shows the removed page; say so before publishing under a name "
         + "the person says was used before.")]
     [RequiresPolicy(MyceliumPolicy.ModifyData)]
     [RequiresBoundRole(PageRoles.Page)]
+    [ReachesRoute("GET /api/models")]
+    [ReachesRoute("POST /api/snapshots")]
+    [ReachesRoute(PageReadRoutes.ThingsInAStateRoute)]
+    [ReachesRoute(PageReadRoutes.RangesOfAThingRoute)]
+    [ReachesRoute(PageReadRoutes.AggregateRoute)]
+    [ReachesRoute(PageReadRoutes.ReduceRoute)]
+    [ReachesRoute(PageReadRoutes.ServiceEndpointRoute)]
+    [ReachesRoute("POST /api/model/fragment")]
+    [ReachesRoute("PUT /api/things/{id:guid}/properties")]
+    [ReachesRoute("GET /api/things")]
+    [ReachesRoute("POST /api/operator-activity")]
     public Task<JsonElement> PublishPageAsync(
         RequestContext<CallToolRequestParams> call,
         [Description("The page description as a JSON object: a title, an icon and sections of widgets.")] JsonElement description,

@@ -8,8 +8,8 @@ describe('carryingOwnServerHeaders', () => {
   it('adds the headers to a tile the page’s own server serves, named by a path', () => {
     const transform = carryingOwnServerHeaders(PAGE, SIGNED_IN);
 
-    expect(transform('/basemaps/satellite-tiles/3/4/5')).toEqual({
-      url: '/basemaps/satellite-tiles/3/4/5',
+    expect(transform('/basemaps/SatelliteTiles/3/4/5')).toEqual({
+      url: '/basemaps/SatelliteTiles/3/4/5',
       headers: { Authorization: 'Bearer the-token' },
     });
   });
@@ -17,7 +17,7 @@ describe('carryingOwnServerHeaders', () => {
   it('adds them to a full address on the page’s own server too', () => {
     const transform = carryingOwnServerHeaders(PAGE, SIGNED_IN);
 
-    expect(transform(`${PAGE}/basemaps/satellite-tiles/3/4/5`)?.headers).toEqual({ Authorization: 'Bearer the-token' });
+    expect(transform(`${PAGE}/basemaps/SatelliteTiles/3/4/5`)?.headers).toEqual({ Authorization: 'Bearer the-token' });
   });
 
   it('never sends them to another server, where the token would be handed to a map provider', () => {
@@ -28,7 +28,7 @@ describe('carryingOwnServerHeaders', () => {
   });
 
   it('leaves every request alone on a page nobody signed in to', () => {
-    expect(carryingOwnServerHeaders(PAGE, null)('/basemaps/satellite-tiles/3/4/5')).toBeUndefined();
+    expect(carryingOwnServerHeaders(PAGE, null)('/basemaps/SatelliteTiles/3/4/5')).toBeUndefined();
   });
 
   it('reads the headers at each request, so a token refreshed after the map was built is the one sent', () => {
@@ -36,6 +36,6 @@ describe('carryingOwnServerHeaders', () => {
     const transform = carryingOwnServerHeaders(PAGE, () => ({ Authorization: `Bearer ${token}` }));
     token = 'refreshed';
 
-    expect(transform('/basemaps/satellite-tiles/3/4/5')?.headers).toEqual({ Authorization: 'Bearer refreshed' });
+    expect(transform('/basemaps/SatelliteTiles/3/4/5')?.headers).toEqual({ Authorization: 'Bearer refreshed' });
   });
 });

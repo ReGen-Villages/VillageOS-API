@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
@@ -32,10 +33,18 @@ public partial class MyceliumClient
     private readonly HttpMessageHandler _transport;
     private readonly HttpMessageHandler _transportWithNoTimeLimit;
     private readonly string _programName;
-    private readonly Guid? _modelId;
+    private Guid? _modelId;
+    private readonly Func<string>? _personsAccessToken;
+    private readonly SemaphoreSlim _asking = new(1, 1);
     private HeldToken? _held;
+    private readonly ConcurrentDictionary<Guid, Guid?> _activityKinds = new();
 
     private sealed record HeldToken(string Value, DateTime Expiry);
+
+    private const int KeyPrefixLength = 17;
+    private const string TokenExchangeGrant = "urn:ietf:params:oauth:grant-type:token-exchange";
+    private const string AccessTokenType = "urn:ietf:params:oauth:token-type:access_token";
+    private static readonly TimeSpan ReplacementLeadTime = TimeSpan.FromMinutes(1);
 
     public MyceliumClient(string myceliumUrl) : this(myceliumUrl, null) { }
 
@@ -44,7 +53,6 @@ public partial class MyceliumClient
     {
     }
 
-    public const string ApiKeyHeader = "X-API-Key";
     public const string ProgramHeader = "X-Vos-Client";
     public const string ProgramName = "Taproot";
 
@@ -57,7 +65,7 @@ public partial class MyceliumClient
 
     // The server's certificate is checked unless VOS_INSECURE_TLS is set, which is for a local broker with a
     // self-signed certificate and never for a deployment.
-    internal static HttpClientHandler CreateHandler()
+    public static HttpClientHandler CreateHandler()
     {
         var handler = new HttpClientHandler();
         if (IsInsecureTlsEnabled())
@@ -71,16 +79,17 @@ public partial class MyceliumClient
     public MyceliumClient(
         string myceliumUrl, string? apiKey, HttpMessageHandler transport, Func<DateTime>? clock = null,
         HttpMessageHandler? transportWithNoTimeLimit = null, string programName = ProgramName)
-        : this(myceliumUrl, apiKey, transport, clock, transportWithNoTimeLimit, programName, modelId: null)
+        : this(myceliumUrl, apiKey, transport, clock, transportWithNoTimeLimit, programName, modelId: null, personsAccessToken: null)
     {
     }
 
     private MyceliumClient(
         string myceliumUrl, string? apiKey, HttpMessageHandler transport, Func<DateTime>? clock,
-        HttpMessageHandler? transportWithNoTimeLimit, string programName, Guid? modelId)
+        HttpMessageHandler? transportWithNoTimeLimit, string programName, Guid? modelId, Func<string>? personsAccessToken)
     {
         _myceliumUrl = myceliumUrl.TrimEnd('/');
         _apiKey = apiKey;
+        _personsAccessToken = personsAccessToken;
         _clock = clock ?? (() => DateTime.UtcNow);
         _transport = transport;
         _transportWithNoTimeLimit = transportWithNoTimeLimit ?? transport;
@@ -93,7 +102,13 @@ public partial class MyceliumClient
 
     // Each model's client holds a token of its own, so a call for one model never carries another's.
     public virtual MyceliumClient ForModel(Guid modelId) =>
-        new(_myceliumUrl, _apiKey, _transport, _clock, _transportWithNoTimeLimit, _programName, modelId);
+        new(_myceliumUrl, _apiKey, _transport, _clock, _transportWithNoTimeLimit, _programName, modelId, _personsAccessToken);
+
+    // Asked for at each exchange, so an access token the chat application has since refreshed is the one sent.
+    public static MyceliumClient ForPerson(
+        string myceliumUrl, string exchangeKey, Func<string> personsAccessToken, HttpMessageHandler transport,
+        Func<DateTime>? clock = null, string programName = ProgramName) =>
+        new(myceliumUrl, exchangeKey, transport, clock, transport, programName, modelId: null, personsAccessToken);
 
     private HttpClient Over(HttpMessageHandler transport, TimeSpan timeout)
     {
@@ -106,15 +121,43 @@ public partial class MyceliumClient
         return client;
     }
 
-    // Tells the broker what the person did, so it can tell the people the model names. Kind is
-    // "sign-in", "sign-out" or "action".
-    public virtual async Task ReportActivityAsync(string kind, string? description = null, bool? succeeded = null)
+    // Tells the broker what the person did, so it can tell the people the model names. False where the model binds
+    // no kind to the role, since nobody is told then and nothing is sent.
+    public virtual async Task<bool> ReportActivityAsync(Guid kindRole, string? description = null, bool? succeeded = null)
     {
-        using var response = await _httpClient.PostAsJsonAsync(
-            $"{_myceliumUrl}/api/operator-activity",
-            new { Kind = kind, Description = description, Succeeded = succeeded });
-        await EnsureSuccessCarryingTheReasonAsync(response);
+        if (!_activityKinds.TryGetValue(kindRole, out var held))
+            held = _activityKinds[kindRole] = await ActivityKindBoundByAsync(kindRole);
+        if (held is not { } kind)
+            return false;
+
+        using var response = await PostActivityAsync(kind, description, succeeded);
+        if (response.StatusCode != System.Net.HttpStatusCode.BadRequest)
+        {
+            await EnsureSuccessCarryingTheReasonAsync(response);
+            return true;
+        }
+
+        // The broker refuses a kind the model no longer binds, and refuses a report for other reasons too.
+        var readAgain = _activityKinds[kindRole] = await ActivityKindBoundByAsync(kindRole);
+        if (readAgain == kind)
+            await EnsureSuccessCarryingTheReasonAsync(response);
+        if (readAgain is not { } rebound)
+            return false;
+
+        using var resent = await PostActivityAsync(rebound, description, succeeded);
+        await EnsureSuccessCarryingTheReasonAsync(resent);
+        return true;
     }
+
+    private async Task<Guid?> ActivityKindBoundByAsync(Guid kindRole) =>
+        await GetThingBoundByAsync(kindRole) is { } kind ? kind.GetProperty("Id").GetGuid() : null;
+
+    private Task<HttpResponseMessage> PostActivityAsync(Guid kind, string? description, bool? succeeded) =>
+        _httpClient.PostAsJsonAsync(
+            $"{_myceliumUrl}/api/operator-activity",
+            new { Kind = kind.ToString(), Description = description, Succeeded = succeeded });
+
+    public DateTime? HeldUntil => _held?.Expiry;
 
     public virtual async Task<string> GetTokenAsync()
     {
@@ -123,29 +166,72 @@ public partial class MyceliumClient
             return held.Value;
         }
 
+        await _asking.WaitAsync();
+        try
+        {
+            return _held is { } heldMeanwhile && _clock() < heldMeanwhile.Expiry
+                ? heldMeanwhile.Value
+                : await AskForATokenAsync();
+        }
+        finally
+        {
+            _asking.Release();
+        }
+    }
+
+    private async Task<string> AskForATokenAsync()
+    {
         if (string.IsNullOrWhiteSpace(_apiKey))
         {
             throw new KeyRefusedException(
-                "No API key configured. Set the VOS_API_KEY environment variable before starting this program.");
+                "No API key configured. Set VOS_API_KEY_FILE to a file holding the key before starting this program.");
         }
 
-        var request = new HttpRequestMessage(
-            HttpMethod.Post, $"{_myceliumUrl}/api/auth/token{Query(("modelId", _modelId?.ToString()))}");
-        request.Headers.Add(ApiKeyHeader, _apiKey);
+        List<KeyValuePair<string, string>> fields = _personsAccessToken is { } personsAccessToken
+            ? [new("grant_type", TokenExchangeGrant), new("subject_token", personsAccessToken()),
+                new("subject_token_type", AccessTokenType)]
+            : [new("grant_type", "client_credentials")];
+        if (_modelId is { } model) fields.Add(new("model", model.ToString()));
+        var request = new HttpRequestMessage(HttpMethod.Post, $"{_myceliumUrl}/oauth/token")
+        {
+            Content = new FormUrlEncodedContent(fields),
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(
+            Encoding.UTF8.GetBytes($"{_apiKey[..Math.Min(KeyPrefixLength, _apiKey.Length)]}:{_apiKey}")));
 
         var response = await _httpClient.SendAsync(request);
         if (!response.IsSuccessStatusCode)
         {
             var body = await response.Content.ReadAsStringAsync();
-            var message = $"API key authentication failed ({response.StatusCode}): {body}";
+            var asked = _personsAccessToken is null ? "API key authentication" : "The exchange of a person's token";
+            var message = $"{asked} failed ({response.StatusCode}): {DescriptionIn(body) ?? body}";
             throw ModelsListedIn(response, body) is { } models
                 ? new ModelNotNamedException(message, models)
                 : new KeyRefusedException(message);
         }
 
         var result = await response.Content.ReadFromJsonAsync<JsonElement>();
-        var issued = Hold(result.GetProperty("token").GetString()!);
-        return issued.Value;
+        var token = result.GetProperty("access_token").GetString()!;
+        if (result.TryGetProperty("expires_in", out var lifetime) && lifetime.TryGetInt32(out var seconds))
+            _held = new HeldToken(token, _clock().AddSeconds(seconds) - ReplacementLeadTime);
+        return token;
+    }
+
+    private static string? DescriptionIn(string body)
+    {
+        try
+        {
+            using var answer = JsonDocument.Parse(body);
+            return answer.RootElement.ValueKind == JsonValueKind.Object
+                && answer.RootElement.TryGetProperty("error_description", out var description)
+                && description.ValueKind == JsonValueKind.String
+                    ? description.GetString()
+                    : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     // Never an empty list, because a caller reads the key's role through the first model listed.
@@ -163,8 +249,8 @@ public partial class MyceliumClient
             foreach (var model in listed.EnumerateArray())
             {
                 if (model.ValueKind != JsonValueKind.Object
-                    || !model.TryGetProperty("Id", out var id) || id.ValueKind != JsonValueKind.String || !id.TryGetGuid(out var identifier)
-                    || !model.TryGetProperty("Name", out var name) || name.ValueKind != JsonValueKind.String)
+                    || !model.TryGetProperty("id", out var id) || id.ValueKind != JsonValueKind.String || !id.TryGetGuid(out var identifier)
+                    || !model.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.String)
                     return null;
                 models.Add(new ReachableModel(identifier, name.GetString()!));
             }
@@ -176,9 +262,6 @@ public partial class MyceliumClient
             return null;
         }
     }
-
-    // A token from an API key lasts five minutes, so it is replaced a minute early.
-    private HeldToken Hold(string token) => _held = new HeldToken(token, _clock().AddMinutes(4));
 
     public virtual async Task<JsonElement> GetLogTailAsync(int? lines, string? service)
     {
@@ -765,18 +848,25 @@ public partial class MyceliumClient
         return await response.Content.ReadFromJsonAsync<JsonElement>();
     }
 
-    public virtual async Task<JsonElement> SwitchModelAsync(Guid modelId)
+    public virtual async Task SwitchModelAsync(Guid modelId)
     {
-        var content = new StringContent(
-            JsonSerializer.Serialize(new { ModelId = modelId }),
-            Encoding.UTF8, "application/json");
-        var response = await _httpClient.PostAsync($"{_myceliumUrl}/api/auth/switch-model", content);
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        _held = null;
-        var result = await response.Content.ReadFromJsonAsync<JsonElement>();
-        if (result.TryGetProperty("token", out var tokenElem) && tokenElem.GetString() is { } switched)
-            Hold(switched);
-        return result;
+        await _asking.WaitAsync();
+        var (modelBefore, heldBefore) = (_modelId, _held);
+        try
+        {
+            _modelId = modelId;
+            _held = null;
+            await AskForATokenAsync();
+        }
+        catch
+        {
+            (_modelId, _held) = (modelBefore, heldBefore);
+            throw;
+        }
+        finally
+        {
+            _asking.Release();
+        }
     }
 
     public virtual async Task<JsonElement> ChangePasswordAsync(Guid userId, string currentPassword, string newPassword)

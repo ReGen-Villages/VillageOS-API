@@ -34,7 +34,7 @@ public class HistorySourceIngestTests
     }
 
     private static Task<ObservationIngestResult> IngestAsync(IEndpointMyceliumClient client, bool depositsTimedReadings) =>
-        new ObservationIngestService(client, new ModelClock()).CreateObservationsAsync(
+        new ObservationIngestService(client, Substitute.For<ISubscriptionClient>(), new ModelClock()).CreateObservationsAsync(
             Endpoint, AsAnswered, TimedSliceWithItsOffset, Site,
             new ObservedEdges(Guid.NewGuid(), new HashSet<Guid> { Site }, null),
             depositsTimedReadings: depositsTimedReadings);
@@ -108,7 +108,7 @@ public class HistorySourceIngestTests
         client.SubmitObservationsAsync(entity, Arg.Any<IReadOnlyList<ObservationSample>>(), Arg.Any<CancellationToken>())
             .Returns(true);
 
-        var result = await new ObservationIngestService(client, new ModelClock()).CreateObservationsAsync(
+        var result = await new ObservationIngestService(client, Substitute.For<ISubscriptionClient>(), new ModelClock()).CreateObservationsAsync(
             Endpoint,
             new JsonataTransform("{\"name\":\"Sensor-1\",\"observedAt\":\"2024-01-01T00:00:00Z\",\"properties\":{\"temp\":5.8}}"),
             "{\"x\":1}",

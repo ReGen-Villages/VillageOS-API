@@ -2,24 +2,24 @@
 
 The contract every managed microservice speaks, independent of language. It is plain HTTP, with
 server-sent events (SSE: one long HTTP response the server keeps writing events into) for changes,
-plus a single JSON Web Token (JWT) signed on the P-256 elliptic curve — implementable in any stack. The Go, Node, Python, and Rust services in this
+plus a single JSON Web Token (JWT) signed on the P-256 elliptic curve, so a service can be written in any language. The Go, Node, Python, and Rust services in this
 repo are reference implementations of the handler side; the shared .NET `SubscriptionClient` and
 Trellis are reference consumers of the subscription side.
 
 A service plays one or both roles:
 
 - **Handler** — exposes `POST /handle`, `GET /health`, `POST /shutdown`; registers with Mycelium
-  and is invoked per matching relationship. (Every reference service does this.)
+  and is called for each matching relationship. (Every reference service does this.)
 - **Subscriber** — needs live model data, so it takes a snapshot and follows an SSE stream
   instead of polling. (Metabolism does this; the snippets below show it in each language.)
 
 A handler may additionally act as a **pipeline node** by recognising one extra `/handle` request
 shape (the node envelope) and replying with outputs — see the
-[SERVICES.md §16.2 (node contract)](SERVICES.md). It is purely additive to everything below.
+[SERVICES.md §16.2 (node contract)](SERVICES.md). It adds to everything below and changes none of it.
 
 ## Startup
 
-Mycelium launches a daemon with these flags (a service ignores ones it doesn't need):
+Mycelium starts a service with these flags (a service ignores ones it doesn't need):
 
 | Flag | Meaning |
 |------|---------|
@@ -28,16 +28,16 @@ Mycelium launches a daemon with these flags (a service ignores ones it doesn't n
 | `--issuer` / `--audience` | Expected JWT issuer/audience (validation must match what Mycelium signs) |
 | `--serviceCallLimitSeconds` | How long Mycelium waits for the service to answer a service call, in whole seconds (15 by default), so a service can keep its own waits shorter |
 | `--passedOnRequestLimitSeconds` | The same for a request Mycelium passes on to the service from another (30 by default). A service reads either limit as none when it is absent or unusable, and is free to keep a limit of its own or none |
-| `--scheme=https` | Passed only when Mycelium runs with `Https:Only` on. It then addresses the daemon at `https://localhost:<port>`, so a service given this flag must answer `/handle`, `/health`, `/stats` and `/shutdown` over HTTPS; a self-registration naming an `http://` address is refused with `400`. The shared C# host does not act on the flag |
+| `--scheme=https` | Passed only when Mycelium runs with `Https:Only` on. It then addresses the service at `https://localhost:<port>`, so a service given this flag must answer `/handle`, `/health`, `/stats` and `/shutdown` over HTTPS; a self-registration naming an `http://` address is refused with `400`. The shared C# host does not act on the flag |
 
 Plain service-specific flags (such as `--mode=consumes`) are passed through verbatim.
 
-The two credentials are **not** flags. Mycelium sets them on the daemon's environment, and a service
+The two credentials are **not** flags. Mycelium sets them on the service's environment, and a service
 reads them from configuration:
 
 | Setting | Meaning |
 |---------|---------|
-| `Token` | Pre-minted service JWT. A service holding an `ApiKey` in its place exchanges the key for one (see Authentication) |
+| `Token` | A service token issued beforehand. A service holding an `ApiKey` in its place exchanges the key for one (see Authentication) |
 | `VerificationKey` | Base64 of Mycelium's public signing key, for checking inbound `/handle` JWTs |
 
 A command line is readable by every process on the host and is recorded by anything that logs the
@@ -48,20 +48,21 @@ line a service was started with, which is why neither credential travels there.
 One JWT, signed on the P-256 elliptic curve (ES256). The service token (the `Token` setting) carries `vos:token_type=service` and a scope
 that describes what the handler is for without restricting it — `TokenScope` in
 [`RELATIONSHIP_SERVICES.md`](RELATIONSHIP_SERVICES.md) § How Relationship Services Work.
-Use it for the daemon's own registration. Inbound `/handle` calls are signed by
+Use it for the service's own registration. Inbound `/handle` calls are signed by
 Mycelium with a short-lived service token carrying the request's `vos:model_id`; check them against
 `VerificationKey` with the given issuer and this service's own recipient name, naming ES256 as the
-only algorithm you accept, and reuse the inbound token for any callback so a shared daemon acts on
+only algorithm you accept, and reuse the inbound token for any callback so a service shared by several models acts on
 the request's model. `VerificationKey` is the public half of Mycelium's pair: it checks a signature
 and cannot make one. See [`SERVICE_AUTHORING.md`](SERVICE_AUTHORING.md) § Inbound JWT validation for
 why naming the algorithm matters.
 
 A service the broker launches is handed a `Token` that lasts 24 hours, and outlives it: a .NET service
-swaps it at `POST /api/auth/service-token` once two hours or less are left (`AddLaunchToken`, checked
-every 15 minutes). A service the broker does not launch holds an **API key** (the
-`ApiKey` setting) instead of a `Token`, never both: given the two, a service refuses to start.
-`ServiceCredential` exchanges it at `POST /api/auth/token`
-with the `X-API-Key` header, holds the minted token, and exchanges again shortly before it expires.
+swaps it through the token exchange at `POST /oauth/token` once two hours or less are left
+(`AddLaunchToken`, checked every 15 minutes). A service the broker does not launch holds an **API key** (the
+`ApiKey` setting) instead of a `Token`, not both: a C# or Go service given the two refuses to start, and the Node,
+Python and Rust examples use the key and leave the token unused.
+`ServiceCredential` exchanges it at `POST /oauth/token` with `grant_type=client_credentials` and the
+key in the `Authorization: Basic` header, holds the minted token, and exchanges again shortly before it expires.
 A key can be confined to one model, which is what confines the service. Ask `ServiceCredential` for
 what to present rather than reading the `Token` setting, so a service that builds its own requests
 honours a key as well as one calling through the shared client.
@@ -70,7 +71,7 @@ EventSource and other streaming clients that can't set headers pass `?access_tok
 stream URLs instead. That token is a **stream token** from `POST /api/auth/stream-token`, not the
 sign-in JWT: an address is recorded (access logs, proxies, browser history) where a header is not, so
 the platform mints one with the viewer role and a lifetime of minutes and refuses it on every route
-that is not a stream. A daemon can set a header, so it never needs one.
+that is not a stream. A service can set a header, so it never needs one.
 
 ## Handler endpoints (the service exposes)
 
@@ -78,7 +79,7 @@ that is not a stream. A daemon can set a header, so it never needs one.
 |--------|------|---------------|
 | `POST` | `/handle` | Mycelium posts a relationship (`relationshipId`, `subjectId`, `targetId`, `properties`); reply `{ "success": true }` |
 | `GET` | `/health` | `200` `{ "status": "Healthy", "processId": 4242 }` — `processId` is optional; with it, the platform reads the processor, memory and thread figures of a service it did not start itself, which it otherwise cannot reach |
-| `POST` | `/shutdown` | Begin graceful shutdown (stop work, exit) |
+| `POST` | `/shutdown` | Stop work and exit |
 
 **Timing guarantee.** When the trigger relationship arrives inside a `POST /api/model/fragment`
 batch, `/handle` is called only after the whole fragment is applied — every Thing, relationship, and
@@ -94,7 +95,7 @@ does the work once, and answers 2xx to the repeat. C# handlers have a shared hel
 
 **A failure answer is a service call to be sent again.** Mycelium judges the handler's outcome, not
 the transport: a status outside 2xx, or a 2xx whose body carries `"success": false`, records the
-call as failed and the reconciler calls again. A `400` alone is a refusal — the handler read the
+call as failed and the platform calls again. A `400` alone is a refusal — the handler read the
 body and turned it down, and the same body would earn the same answer — recorded once with the
 handler's own words and never sent again. A 2xx with no `success` field, or with a body that is not
 JSON, counts as done.
@@ -124,14 +125,14 @@ page. It is new on every delivery, so it is not a key for recognising a repeat; 
 
 - `POST /api/mycelium/register` (Bearer) — `{ handlerId, serviceName, endpointUrl, startCommand, stopEndpoint, healthEndpoint }`, and an optional `logFilePrefix`: lowercase letters, digits and hyphens, the prefix of the file the service writes its own log under, so the broker's log routes can find it. A service that writes no log file sends none; any other value is refused with `400`. An optional `logDirectory`, the full path of the folder a service started with `--logDirectory` writes in, is sent by such a service only; a folder outside the parent the broker allows is refused with `400`. It answers `{ Service, ModelTime }`: the registration, and the model clock as `GET /api/time` would answer it
 - While the broker starts it answers the registration `503` with `Retry-After`. A service asks again after that, and after a `408`, a `429`, any other `5xx` or no answer at all, waiting as long as `Retry-After` says, at most five minutes, otherwise one second doubling up to five minutes. It stops on any other `4xx`, which the broker would give again.
-- `DELETE /api/mycelium/services/{handlerId}` (Bearer) removes a registration: a service may remove the one it made itself, and another service's is refused with `403`. The broker's liveness monitor removes a registration after repeated failed health checks, unless the broker supervises the service.
+- `DELETE /api/mycelium/services/{handlerId}` (Bearer) removes a registration: a service may remove the one it made itself, and another service's is refused with `403`. The broker removes a registration after repeated failed health checks, unless the broker supervises the service.
 
-An open SSE subscription also counts as a liveness signal: a service that is actively streaming
+An open SSE stream also counts as a sign of life: a service that is actively streaming
 is treated as healthy even if its `/health` is briefly unreachable.
 
 ## Subscriptions (live model data over SSE)
 
-Replaces GET-storm polling: take one snapshot, then follow changes.
+Take one snapshot, then follow the changes, rather than asking for the same objects again and again.
 
 **Reading once registers nothing.** `POST /api/snapshots` (Bearer) takes the same selector as below and
 answers `{ watermark, snapshot }`, the snapshot a subscription would answer, with the same read access
@@ -181,7 +182,7 @@ so `Last-Event-ID` resume works unchanged.
 **`"includeLaterMatches": true` keeps the subscription matching.** Without it a narrowed membership is
 fixed the moment the subscription opens, so the only way to see a Thing made later is `{"all": true}` —
 the whole model, on every connect. With it, a Thing of a type the selector names reaches you whenever
-it appears. Three things to know before you rely on it:
+it appears. Know these before you rely on it:
 
 - **What follows.** `types`, `typeIds`, marked types and `boundTypes` follow. A depth-one traversal
   follows too: a relationship along its predicate, from a Thing the selector picks outright, brings in
@@ -230,8 +231,8 @@ deliberately not listed, because you cannot resolve one against the Thing you ha
 
 **Own definitions only.** A definition is declared once, on the Thing that owns it, so a member
 computing its own value carries the value and not the formula. Read the formula off the archetype
-the way an inherited value is read — by walking `is` — which a snapshot supports because it closes
-over `is`-ancestors of everything it reached unless a caller turns that off.
+the way an inherited value is read — by walking `is` — which a snapshot supports because it carries
+the `is`-ancestors of everything it reached unless a caller turns that off.
 
 Each Thing also carries `IsArchetype` — whether it is a **type** or a **member** of one.
 Read it before working over the members of a type. Nothing else in the payload answers the
@@ -241,7 +242,7 @@ question: a type and a member are the same shape, and a type whose members do no
 ### Selecting a slice
 
 The selector is how a handler says *which* objects it wants. Mycelium puts no object identifiers
-on a launch command: you ask for the slice **by shape** and get exactly that closure. Recipes:
+on a launch command: you ask for the slice **by shape** and get exactly those objects. Recipes:
 
 | Need | Selector body |
 |---|---|
@@ -307,18 +308,19 @@ subscription keeps its subscribers. A traversal or relationship rule naming a pr
 carries follows and carries nothing, and one naming a predicate two Things carry is refused like a type
 name.
 
-`traverse.direction` is `outgoing` \| `incoming` \| `both`; `depth` walks N hops. Fields combine —
-the closure is the union of all seeds, then the traversal and `is`-ancestor expansion. Every
+`traverse.direction` is `outgoing` \| `incoming` \| `both`; `depth` walks N hops. Fields combine:
+the objects selected are every object any field names, then what the traversal and the
+`is`-ancestors add. Every
 reference handler ships a runnable example at `POST /demo/subscribe { "type": "OpenDataSource",
 "predicate": "provides" }` — the open data sources and what they provide, which the platform's shared
 templates declare, so the example slices on any seeded model — that subscribes for that slice, reports
-the resolved closure (counts + names), and unsubscribes. A slice the platform refuses is answered by
+what it selected (how many of each, and their names), and unsubscribes. A slice the platform refuses is answered by
 the demo with the platform's own status and words.
 
 #### What a slice costs
 
 A snapshot carries every relationship **incident to what it selects** — a relationship arrives if
-either of its ends is in the closure. What resolving a selector costs follows from that:
+either of its ends is selected. What resolving a selector costs follows from that:
 
 | Selector | What it costs |
 |---|---|
@@ -328,7 +330,7 @@ either of its ends is in the closure. What resolving a selector costs follows fr
 | `types` | the members of the type, reached by descending its `is` chain |
 | `all` | the whole model, by definition |
 
-Two consequences are worth designing around:
+What follows from that, when writing a handler:
 
 - **Selecting a Thing selects everything pointing at it.** Naming an archetype in a slice that
   carries relationships brings back an `is` relationship for every instance of that archetype — a cost that
@@ -347,12 +349,12 @@ handler works, and the cost only becomes visible once the model has run for a wh
 var sel = new SubscriptionSelector { Types = new() { "OpenDataSource" },
     Traverse = new() { new() { Predicate = "provides", Direction = "outgoing", Depth = 1 } } };
 SubscribeResult sub = await subscriptions.SubscribeAsync(sel);
-// sub.Snapshot.Things / .Relationships is exactly the requested closure; then follow StreamAsync.
+// sub.Snapshot.Things / .Relationships is exactly what was asked for; then follow StreamAsync.
 ```
 
 ```go
 sub, _ := s.subscribe(sliceByTypeAndTraverse("OpenDataSource", "provides"))
-// sub.Snapshot.Things / sub.Snapshot.Relationships = the requested closure
+// sub.Snapshot.Things / sub.Snapshot.Relationships = what was asked for
 ```
 
 ```ts
@@ -403,17 +405,17 @@ delivered for one change, only the last carries `id:` — the change itself, or 
 change is not delivered — so a resume position names a sequence you received whole.
 **Resume:** on reconnect send the last sequence seen via the `Last-Event-ID` header (EventSource
 does this automatically) or `?lastEventId=`; the server replays committed changes after it, with the
-entries and departures each caused, then goes live — gap-free and exactly-once. Initial connect
+entries and departures each caused, then goes live, with nothing missed and nothing sent twice. Initial connect
 resumes from the snapshot `watermark`.
 
 **Derived changes are live-only.** A derived property's change arrives as an ordinary
-property-changed event, but no Fact exists for it, so a resume — which replays the journal —
+property-changed event, but no Fact exists for it, so a resume — which replays the commit log —
 never re-delivers it. After a reconnect, re-read the current values of the computed properties
 you depend on.
 
 ### Mutable membership (no reconnect)
 
-- `POST /api/subscriptions/{id}/objects` (selector body) — add objects; returns an incremental snapshot of the added closure, or the watermark alone with `"includeSnapshot": false`
+- `POST /api/subscriptions/{id}/objects` (selector body) — add objects; returns a snapshot of the added objects alone, or the watermark alone with `"includeSnapshot": false`
 - `DELETE /api/subscriptions/{id}/objects` (`{ "ids": [...] }`) — drop objects
 - `DELETE /api/subscriptions/{id}` — unsubscribe
 
@@ -423,7 +425,8 @@ A separate stream for non-object events: `ActivityEvent`, `ModelChanged`, `Model
 `ServiceHealthChanged`, `DaemonStatusChanged`, `EndpointServiceRequestCompleted`,
 `ServiceRequestCompleted`, `StatesChanged`, `RelationshipStatesChanged`,
 `EngineConfigurationChanged`, and `ModelClockChanged`, carrying `{ Now, Rate, Simulated }` when the
-model clock is anchored or the anchor dropped. Fire-and-forget (no resume); refetch on reconnect.
+model clock is anchored or the anchor dropped. These events are not kept, so this stream
+cannot resume: read again after a reconnect.
 
 > Field casing: **a Thing or a relationship is PascalCase wherever it appears** — in a snapshot
 > (`Id`, `Name`, `IsArchetype`, `Properties`; `SubjectId`, `PredicateId`, `TargetId`), in an SSE
@@ -545,10 +548,10 @@ POST carrying the bearer token. Pick by intent:
 
 | Kind | When | Route | Body | Success |
 |---|---|---|---|---|
-| **Fact** | structural truth that must survive replay (status, a setting, a corrected value) — synchronous, never lossy | `POST /api/things/{id}/properties/{property}/facts` | `{ "value": <scalar> }` | `201 { sequenceNumber, value }` |
+| **Fact** | a value the model must keep and rebuild on every reload (status, a setting, a corrected value); written before the answer, never dropped | `POST /api/things/{id}/properties/{property}/facts` | `{ "value": <scalar> }` | `201 { sequenceNumber, value }` |
 | **Observation** (single) | one sampled reading — queued and batched | `POST /api/things/{id}/properties/{property}/observations` | `{ "value": <scalar>, "observedAt"?: <iso8601> }` | `202` |
 | **Observation** (batch) | many samples across one entity's properties, one call | `POST /api/things/{id}/observations` | `[{ "property", "value", "observedAt"? }]` | `202 { accepted }` |
-| **Sediment** | bulk historical load written straight to sealed Sapwood; entities must already exist; `observedAt` **required** | `POST /api/sediment` | `[{ "objectId", "property", "value", "observedAt" }]` | `202 { batchId, series, buckets, samples }` |
+| **Sediment** | a large load of past readings, written straight to Sapwood's long-term storage; entities must already exist; `observedAt` **required** | `POST /api/sediment` | `[{ "objectId", "property", "value", "observedAt" }]` | `202 { batchId, series, buckets, samples }` |
 
 **Computed properties refuse every write kind.** A property whose value the platform computes
 — a reduction over related Things or a formula, serialized with a `typeInfo` of `vos.DerivedDecimal`,
@@ -589,9 +592,10 @@ The reply counts what the batch changed and lists the Things it leaves the calle
 `thingsRetired` names, by id with the reason, every Thing the batch leaves retired, so a caller is
 never told it created a Thing the model no longer holds live.
 
-- **Upsert, idempotent.** Existing Things and relationships are left in place (values re-applied);
-  re-posting the same fragment neither duplicates nor errors. `ModifyData` (an editor, an administrator or a **service**).
-- **Additive-only.** A fragment only *creates or updates*. It never deletes or retracts Things,
+- **Creates or updates, and safe to send again.** Existing Things and relationships are left in place
+  (values written again); sending the same fragment again neither duplicates nor fails. It needs the
+  `ModifyData` permission, which an editor, an administrator and a **service** hold.
+- **Only adds.** A fragment only *creates or updates*. It never deletes or retracts Things,
   relationships, or properties, and never renames an existing Thing (identity is by `Id`; the `Name`
   sent for a known `Id` is ignored). Anything in the model but absent from the fragment is left untouched — removing
   structure is a separate, explicit operation.
@@ -599,7 +603,8 @@ never told it created a Thing the model no longer holds live.
   those faults fail `400` with **zero** mutation. Every other refusal is found while the batch is
   written to copies, before the model changes, so a refused fragment leaves the model a caller reads
   afterwards exactly as they posted against it. The model changes only once the commit log holds every
-  record the fragment writes. Re-posting is idempotent either way, so a corrected retry still heals.
+  record the fragment writes. Sending a fragment again is safe either way, so a corrected fragment
+sent again puts the model right.
 - **Every key is one the platform reads.** A key no field reads — on the fragment, a Thing, a
   relationship or an override level — refuses the whole fragment with `400`, naming the key and where
   it sits; a key beginning with `_` is a note and is accepted. Every client in this repository sends
@@ -616,8 +621,8 @@ never told it created a Thing the model no longer holds live.
   value written as an **override** — so you send the natural
   `{Thing-with-own-Properties} + {Thing is Archetype}` shape. Batches order writes so an `is`-target's
   own properties land before the subject that inherits them.
-- **Emits the same Facts and stream events** as the per-write endpoints (it goes through the same fact pipeline), so
-  every created Thing, relationship and value animates and survives replay. Property values carry a
+- **Emits the same Facts and stream events** as the per-write endpoints (it writes through the same path), so
+  every created Thing, relationship and value shows live on open pages and is rebuilt on every reload. Property values carry a
   typed envelope (`{ "typeInfo": "vos.Decimal", "value": 2.5 }`) so decimals and measures are not truncated.
 - **An envelope can configure the property, not only value it.** Alongside `typeInfo` and `value` it
   may carry `writeKind` (the `AllowedWriteKinds` gating above: `Both` / `FactOnly` / `ObservationOnly`)
@@ -637,8 +642,8 @@ never told it created a Thing the model no longer holds live.
   asserts nothing, which is how you set up one that only ever receives observations. The settings
   land on the property the Thing **owns**; for a name it only inherits, the archetype's declaration
   governs.
-- **Batch-scale reactive work.** A fragment is one commit, and that commit recomputes the derived
-  values its writes feed **once**, before it lets go of the commit lock: each value reached is computed
+- **Derived values are worked out once per fragment.** A fragment is one commit, and that commit
+  recomputes the derived values its writes feed **once**, before it releases the commit lock: each value reached is computed
   once however many writes reach it, and a batch that writes nothing a derived value reads computes
   nothing. The judging of each write's ranges is held until the batch closes, so a range is judged on
   what the whole batch leaves. Send big graphs as one fragment rather than many single writes.
@@ -654,7 +659,7 @@ never told it created a Thing the model no longer holds live.
   is not refused.
 
 Contrast `POST /api/model`, which **replaces** the whole model (administrators only, bulk load); the fragment
-endpoint merges incrementally into the live model.
+endpoint adds to the running model.
 
 ### Reference: write the three kinds, per language
 
@@ -720,17 +725,17 @@ A `state` connection's service is called for every Thing of an archetype enterin
 A service whose work is finished later by somebody else — a step that waits on one particular Thing
 reaching one particular state — needs to be told once, about that Thing, without following every
 state change in the model. It writes two relationships on a Thing of its own, in one fragment: the
-Thing **awaits** the subject along the predicate the `awaitedThing` role binds, and **watches** the
-range Thing along the predicate the `stateWatch` role binds. No route places a wait; any Thing holding
+Thing **awaits** the subject along the predicate the `AwaitedThing` role binds, and **watches** the
+range Thing along the predicate the `StateWatch` role binds. No route places a wait; any Thing holding
 both relationships is a watching Thing.
 
 When the subject enters the range, the platform calls **once** the connection the watching Thing names
-along the predicate the `notifiedConnection` role binds (`notifies` in the shipped template), on itself
+along the predicate the `NotifiedConnection` role binds (`notifies` in the shipped template), on itself
 or on an archetype it `is`. The call is the same `POST /handle` a `state` connection's call makes:
 `subjectId` is the subject, `targetId` is the watching Thing, and `properties.__CallRecordState` is the
 state's name. A Thing naming no connection is called itself, so the call fails saying so rather than
 going nowhere. A subject already standing in the range is answered as the write completing the watch
-commits. The call is a record the platform owns, driven by the same reconciler and completing under
+commits. The call is a record the platform owns, sent again like any other service call and completing under
 the connection's own completion rules, so it can arrive more than once exactly as a `state`
 connection's call can: handle a repeat of the same `relationshipId` as done.
 
@@ -742,5 +747,5 @@ through its own connection, which `awaits` the subject and `watches` the range a
 `notifies`, is called itself.
 
 The range is named as a Thing, not as a state's name: a watch reaches a range declared as a Thing of
-its own — one that `is` the archetype the `range` role binds and relates to the archetype it judges —
+its own — one that `is` the archetype the `Range` role binds and relates to the archetype it judges —
 which is the form a range takes whenever something needs a relationship to it.

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -42,6 +43,16 @@ public class ThePublishPageToolTests
         tool.IdempotentHint.Should().BeFalse();
         tool.OpenWorldHint.Should().BeFalse();
         (await viewer.ListedToolNamesAsync()).Should().NotContain("publish_page");
+    }
+
+    [Fact]
+    public async Task The_description_does_not_list_a_ranking_by_a_text_as_something_the_check_misses()
+    {
+        await using var editor = await StartAsync(MyceliumFor(() => "editor", new ModelTakingPages().Answer));
+
+        var described = (await editor.Client.ListToolsAsync()).Single(listed => listed.Name == "publish_page").Description;
+
+        described.Should().NotContain("ranking").And.Contain("a column holding a very long text, or a map whose grid is too large to draw");
     }
 
     [Fact]
@@ -369,6 +380,19 @@ public class ThePublishPageToolTests
         answer.GetProperty("reported").GetBoolean().Should().BeFalse();
     }
 
+    [Fact]
+    public async Task Each_call_an_agreed_publish_makes_reaches_a_route_the_tool_states()
+    {
+        var model = new ModelTakingPages();
+        var called = new ConcurrentQueue<(string Method, string Path)>();
+        await using var server = await StartAsync(Recorded(MyceliumFor(() => "editor", model.Answer), called));
+
+        await PublishedAsync(server, Publishing(NewName, Described(NewTitle)));
+
+        model.Reports.Should().ContainSingle();
+        EveryRouteIsStatedByAToolOrExcludedForAReasonTests.CallsNotStated("publish_page", called).Should().BeEmpty();
+    }
+
     private static string QuotedInAReport(string text) => $"\\u0022{text}\\u0022";
 
     private static object Described(string title, string icon = "droplet", params object[] widgets) => new
@@ -430,6 +454,7 @@ public class ThePublishPageToolTests
 
         public HttpResponseMessage Answer(HttpRequestMessage request)
         {
+            if (TheActionKindWhereAsked(request) is { } actionKind) return actionKind;
             var path = request.RequestUri!.AbsolutePath;
             var body = request.Content?.ReadAsStringAsync().GetAwaiter().GetResult() ?? "";
             if (request.Method == HttpMethod.Get && path == "/api/things" && request.RequestUri.Query.Contains("boundBy=" + PageRoles.Page))

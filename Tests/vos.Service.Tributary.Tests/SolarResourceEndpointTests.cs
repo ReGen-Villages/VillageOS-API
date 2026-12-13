@@ -1,5 +1,6 @@
 using vos.Service.Tributary.Services;
 using FluentAssertions;
+using ISubscriptionClient = vos.Service.Shared.Subscriptions.ISubscriptionClient;
 using JsonataTransform = vos.Service.Shared.JsonataTransform;
 using ModelClock = vos.Service.Shared.ModelClock;
 using NSubstitute;
@@ -22,6 +23,7 @@ public class SolarResourceEndpointTests
     {
         var sut = new ObservationIngestService(
             Substitute.For<IEndpointMyceliumClient>(),
+            Substitute.For<ISubscriptionClient>(),
             new ModelClock());
         var query = new JsonataTransform(SolarResourceReshape);
         var upstream = """

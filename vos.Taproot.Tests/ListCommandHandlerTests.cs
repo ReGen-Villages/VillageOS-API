@@ -91,8 +91,8 @@ public class ListCommandHandlerTests
     private async Task<string> ListThingsOfAKindAnsweredWith(HttpResponseMessage answer)
     {
         var platform = new vos.Tests.Shared.MockHttpMessageHandler(request =>
-            request.RequestUri!.AbsolutePath == "/api/auth/token"
-                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"token\":\"t\"}") }
+            request.RequestUri!.AbsolutePath == vos.Tests.Shared.TokenRoute.Path
+                ? vos.Tests.Shared.TokenRoute.Granted("t")
                 : answer);
         var handler = new ListCommandHandler(
             "things --type=Sprnig", _writer, new MyceliumClient("https://localhost:7243", "test-api-key", platform));

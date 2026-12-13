@@ -20,7 +20,7 @@ public class StopNodeTests
         var stopping = TestGraphs.StoppingPipeline(bindsRequestedBy);
         var gateway = new FakeGateway(stopping.Fixture.Build());
         var executor = new PipelineExecutor(gateway, NullLogger<PipelineExecutor>.Instance, new ModelClock());
-        gateway.OnStopRequestWritten = written => _ = executor.StopAsync(written.RequestId, written.ThingId, CancellationToken.None);
+        gateway.OnStopRequestWritten = written => _ = executor.StopAsync(written.RequestId, written.ThingId, Guid.NewGuid(), CancellationToken.None);
         return (stopping, gateway, executor);
     }
 

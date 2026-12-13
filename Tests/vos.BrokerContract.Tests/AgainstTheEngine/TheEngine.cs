@@ -1,8 +1,10 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using FluentAssertions;
 #if VOS_ENGINE_IS_STAGED
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using vos.Mycelium.Testing;
@@ -52,6 +54,8 @@ public sealed class TheEngine : IAsyncLifetime
     public Task DisposeAsync() => Task.CompletedTask;
 
     private string SeedsDirectory => throw new InvalidOperationException("No engine is staged.");
+
+    public IReadOnlyList<string> Routes => throw new InvalidOperationException("No engine is staged.");
 #else
     private MyceliumTestHost _host = null!;
 
@@ -84,6 +88,15 @@ public sealed class TheEngine : IAsyncLifetime
     }
 
     private string SeedsDirectory => _host.Services.GetRequiredService<IConfiguration>()["Seeds:Directory"]!;
+
+    // Read from the host's endpoint table, because the API listing leaves out each route it has no description for.
+    public IReadOnlyList<string> Routes => _host.Services.GetRequiredService<EndpointDataSource>().Endpoints
+        .OfType<RouteEndpoint>()
+        .SelectMany(endpoint => (endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? [RouteCoverage.AnyMethod])
+            .Select(method => $"{method} /{endpoint.RoutePattern.RawText!.TrimStart('~', '/')}"))
+        .Distinct()
+        .Order(StringComparer.Ordinal)
+        .ToList();
 #endif
 
     public async Task<HttpClient> EditorAsync() => await EditorOfAsync(await TheModelIdAsync());
@@ -213,12 +226,17 @@ public sealed class TheEngine : IAsyncLifetime
     {
         var issued = await Admin.PostAsJsonAsync("/api/auth/keys", key);
         issued.EnsureSuccessStatusCode();
-        using var exchange = new HttpRequestMessage(HttpMethod.Post, "/api/auth/token");
-        exchange.Headers.Add("X-API-Key", Field(await issued.Content.ReadFromJsonAsync<JsonElement>(), "rawKey").GetString());
+        var rawKey = Field(await issued.Content.ReadFromJsonAsync<JsonElement>(), "rawKey").GetString()!;
+        using var exchange = new HttpRequestMessage(HttpMethod.Post, TokenRoute.Path)
+        {
+            Content = new FormUrlEncodedContent([new("grant_type", TokenRoute.ClientCredentialsGrant)]),
+        };
+        exchange.Headers.Authorization = new AuthenticationHeaderValue("Basic",
+            Convert.ToBase64String(Encoding.UTF8.GetBytes($"{rawKey[..TokenRoute.KeyPrefixLength]}:{rawKey}")));
         using var anonymous = new HttpClient(Transport, disposeHandler: false) { BaseAddress = Admin.BaseAddress };
         var exchanged = await anonymous.SendAsync(exchange);
         exchanged.EnsureSuccessStatusCode();
-        return Field(await exchanged.Content.ReadFromJsonAsync<JsonElement>(), "token").GetString()!;
+        return Field(await exchanged.Content.ReadFromJsonAsync<JsonElement>(), "access_token").GetString()!;
     }
 
     private static readonly Role ServiceKind = new("service", RoleIdentity.Of("service"));

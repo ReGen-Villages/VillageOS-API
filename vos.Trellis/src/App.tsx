@@ -30,6 +30,8 @@ import { PIPELINE_TRACE_ROUTE, PIPELINES_ROUTE } from './pipeline/address';
 const PipelinePage = lazy(() => import('./pages/PipelinePage').then(m => ({ default: m.PipelinePage })));
 const LogPage = lazy(() => import('./pages/LogPage').then(m => ({ default: m.LogPage })));
 const RequestsPage = lazy(() => import('./pages/RequestsPage').then(m => ({ default: m.RequestsPage })));
+const ConsentPage = lazy(() => import('./pages/ConsentPage').then(m => ({ default: m.ConsentPage })));
+const ConnectionsPage = lazy(() => import('./pages/ConnectionsPage').then(m => ({ default: m.ConnectionsPage })));
 
 /** Loads the model above the routes, so every page opens on a filled store. */
 function AuthenticatedApp() {
@@ -68,6 +70,8 @@ function AuthenticatedApp() {
             <Route path={PIPELINE_TRACE_ROUTE} element={<PipelinePage />} />
             <Route path="/logs" element={<LogPage />} />
             <Route path="/requests" element={<RequestsPage />} />
+            <Route path="/consent" element={<ConsentPage />} />
+            <Route path="/connections" element={<ConnectionsPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>

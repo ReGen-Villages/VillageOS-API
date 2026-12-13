@@ -77,7 +77,8 @@ public sealed class SharedDocumentEndpointTests : IDisposable
             .Bound(LandIntakeRoles.SiteLayerFeature, FeatureArchetype)
             .Bound(LandIntakeRoles.SiteLayerKind, KindArchetype)
             .Bound(LandIntakeRoles.OfLayerKind, OfKindPredicate)
-            .Bound(LandIntakeRoles.SourcedFrom, SourcedFromPredicate);
+            .Bound(LandIntakeRoles.SourcedFrom, SourcedFromPredicate)
+            .Bound(PlatformRoles.Holding, BrokerSnapshot.HasPredicate);
 
     private const string LayerStoredAs = "0f9e8d7c6b5a49382716051423324150.kml";
     private static readonly Guid ALayerDocument = Guid.Parse("00000000-0000-0000-0000-00000000d0c3");
@@ -441,6 +442,27 @@ public sealed class SharedDocumentEndpointTests : IDisposable
             Relates(edges, feature, OfKindPredicate, kind).Should().BeTrue();
             Relates(edges, feature, SourcedFromPredicate, document).Should().BeTrue();
         }
+    }
+
+    private static readonly Guid HoldsPredicate = Guid.Parse("00000000-0000-0000-0000-00000000fea6");
+
+    [Fact]
+    public async Task A_layer_files_features_are_held_by_the_site_along_the_predicate_the_holding_role_binds_whatever_its_name()
+    {
+        var model = WithLayers(ModelWithDocuments())
+            .Unbound(PlatformRoles.Holding)
+            .Thing(HoldsPredicate, "holds")
+            .Bound(PlatformRoles.Holding, HoldsPredicate);
+
+        var (response, broker) = await ShareLayerAsync(BothChosen, model);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Created);
+        var fragment = JsonDocument.Parse(broker.Fragments.Single()).RootElement;
+        var features = fragment.GetProperty("Things").EnumerateArray().Skip(1)
+            .Select(thing => thing.GetProperty("Id").GetGuid()).ToList();
+        var edges = Edges(fragment);
+        features.Should().HaveCount(2).And.OnlyContain(feature => Relates(edges, ThisSite, HoldsPredicate, feature));
+        features.Should().NotContain(feature => Relates(edges, ThisSite, BrokerSnapshot.HasPredicate, feature));
     }
 
     [Fact]

@@ -142,6 +142,7 @@ public class FindingsReaderTests
     [Theory]
     [InlineData("f7976253-aff8-5f8e-b5cf-dd822312c2ee", "submitterProDataPage")]
     [InlineData("5bf9dc23-f819-5480-9cc4-b57cec64540c", "submitterLiteDataPage")]
+    [InlineData("953d7334-e109-5e42-ac34-6b6addfbe680", "submitterLocationPage")]
     [InlineData("2e154d0e-6477-5e2b-9d61-faf40f7d39d1", null)]
     [InlineData("3a2e1317-ea1d-5f38-be9d-6c2faf0a30a7", null)]
     [InlineData("0f6a3b2c-9d1e-4f8a-b7c6-5e4d3c2b1a09", null)]
@@ -349,6 +350,28 @@ public class FindingsReaderTests
         selector.Ids.Should().Equal(ThisSite);
         selector.Names.Should().NotContain(FindingsReader.NamesPropertyOfPredicate)
             .And.NotContain(RoleBindings.BindsPredicateName);
+    }
+
+    private static readonly Guid ClassNamedByIdentifier = Guid.NewGuid();
+
+    private static readonly string PageBindingNamedThings = $$"""
+        {"title": "Site submission",
+         "sections": [{"title": "Climate", "widgets": [
+           {"type": "heatmap", "title": "Temperature by hour",
+            "value": {"kind": "history", "property": "temperatureCelsius", "steps": [{"fold": "monthOfYear,hourOfDay", "function": "Average"}]},
+            "classes": [
+              {"label": "Under 10", "to": {"kind": "property", "thing": "Under10DegreesCelsius", "property": "belowCelsius"}, "colour": "#9ec5f4"},
+              {"label": "10 and over", "from": {"kind": "property", "thing": "{{ClassNamedByIdentifier}}", "property": "atLeastCelsius"}, "colour": "#3987e5"}]},
+           {"type": "kpi", "title": "Stated area", "value": {"kind": "property", "thing": "$scope", "property": "statedAreaHectares"} }]}]}
+        """;
+
+    [Fact]
+    public void A_thing_a_binding_names_is_read_by_its_name_or_its_identifier()
+    {
+        var selector = FindingsReader.FindingsSelector(ThisSite, PageBindingNamedThings);
+
+        selector.Names.Should().Contain("Under10DegreesCelsius").And.NotContain("$scope");
+        selector.Ids.Should().Equal(ThisSite, ClassNamedByIdentifier);
     }
 
     private static readonly Guid CoverageRole = Guid.NewGuid();

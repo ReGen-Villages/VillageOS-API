@@ -10,4 +10,7 @@ public static class VosClaims
     public const string TokenType = "vos:token_type";
 
     public const string ServiceTokenType = "service";
+
+    // Which of a person's chat applications a token was issued to, as the person allowed it in.
+    public const string Connection = "vos:connection";
 }

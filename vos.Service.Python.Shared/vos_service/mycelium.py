@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import contextlib
 import os
 import ssl
@@ -10,7 +11,6 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
 import httpx
-import jwt
 import truststore
 
 from .config import Config
@@ -21,6 +21,8 @@ from .config import Config
 
 #: A held token is exchanged again this long before it runs out.
 REPLACEMENT_LEAD = timedelta(seconds=30)
+
+KEY_PREFIX_LENGTH = 17
 
 
 def platform_client(timeout: float) -> httpx.AsyncClient:
@@ -121,25 +123,28 @@ class MyceliumClient:
         raise RuntimeError("neither ApiKey nor Token is set, so there is no credential to present to Mycelium")
 
     async def _exchange_the_key(self, client: httpx.AsyncClient | None) -> tuple[str, datetime]:
-        url = f"{self._config.mycelium_url}/api/auth/token"
-        headers = {"X-API-Key": self._config.api_key}
+        url = f"{self._config.mycelium_url}/oauth/token"
+        key = self._config.api_key
+        client_identifier = key[:KEY_PREFIX_LENGTH]
+        credentials = base64.b64encode(f"{client_identifier}:{key}".encode()).decode()
+        headers = {"Authorization": f"Basic {credentials}"}
+        form = {"grant_type": "client_credentials"}
         if client is not None:
-            res = await client.post(url, headers=headers)
+            res = await client.post(url, headers=headers, data=form)
         else:
             async with platform_client(timeout=5) as c:
-                res = await c.post(url, headers=headers)
+                res = await c.post(url, headers=headers, data=form)
         if not res.is_success:
             refusal = f"Mycelium refused to exchange the API key ({res.status_code})"
             if would_be_given_again(res.status_code):
                 raise RuntimeError(refusal)
             raise NotAcceptedYet(refusal, _retry_after(res))
-        token = res.json()["token"]
-        # Read, not checked: only Mycelium can check its own signature, and it does on every call.
-        expires = jwt.decode(token, options={"verify_signature": False}).get("exp")
-        if expires is None:
+        answer = res.json()
+        lifetime = answer.get("expires_in")
+        if not isinstance(lifetime, int):
             # It would be held forever and fail only once something depended on it.
-            raise RuntimeError("Mycelium exchanged the API key for a token that states no expiry")
-        return token, datetime.fromtimestamp(expires, timezone.utc)
+            raise RuntimeError("Mycelium exchanged the API key for a token that states no lifetime")
+        return answer["access_token"], self._now() + timedelta(seconds=lifetime)
 
     async def register_until_settled(
         self, service_name: str, handler_id: str, *, client: httpx.AsyncClient | None = None, sleep=asyncio.sleep

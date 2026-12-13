@@ -32,7 +32,7 @@ public class PublicPageProxyEndpointTests
     // it: a standalone Thing the role binds, its cache life, and the tile address.
     private static BrokerSnapshot ModelWithTiles() =>
         BrokerSnapshot.WithTwoSubmissions().Thing(
-            TileRegistration, "satellite-tiles",
+            TileRegistration, "SatelliteTiles",
             properties: new Dictionary<string, object>
             {
                 [BasemapTileReader.CacheLifeProperty] = new { typeInfo = "vos.LongInteger", value = 86400 },
@@ -270,7 +270,7 @@ public class PublicPageProxyEndpointTests
         await using var _ = factory;
         using var client = factory.CreateClient();
 
-        var response = await client.GetAsync("/basemaps/satellite-tiles/3/4/5");
+        var response = await client.GetAsync("/basemaps/SatelliteTiles/3/4/5");
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         response.Content.Headers.ContentType!.MediaType.Should().Be("image/jpeg");
@@ -278,7 +278,7 @@ public class PublicPageProxyEndpointTests
         response.Headers.CacheControl!.Public.Should().BeTrue();
         response.Headers.CacheControl.MaxAge.Should().Be(TimeSpan.FromSeconds(86400));
         var asked = JsonDocument.Parse(broker.EndpointCalls.Single()).RootElement;
-        asked.GetProperty("endpointName").GetString().Should().Be("satellite-tiles");
+        asked.GetProperty("endpointName").GetString().Should().Be("SatelliteTiles");
         var parameters = asked.GetProperty("addressParameters");
         (parameters.GetProperty("z").GetString(), parameters.GetProperty("x").GetString(), parameters.GetProperty("y").GetString())
             .Should().Be(("3", "4", "5"));
@@ -306,7 +306,7 @@ public class PublicPageProxyEndpointTests
         await using var _ = factory;
         using var client = factory.CreateClient();
 
-        var response = await client.GetAsync("/basemaps/satellite-tiles/3/4/5");
+        var response = await client.GetAsync("/basemaps/SatelliteTiles/3/4/5");
 
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
         broker.EndpointCalls.Should().BeEmpty();
@@ -320,7 +320,7 @@ public class PublicPageProxyEndpointTests
         await using var _ = factory;
         using var client = factory.CreateClient();
 
-        var response = await client.GetAsync("/basemaps/satellite-tiles/3/4/5");
+        var response = await client.GetAsync("/basemaps/SatelliteTiles/3/4/5");
 
         response.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
     }
@@ -333,7 +333,7 @@ public class PublicPageProxyEndpointTests
         using var client = factory.CreateClient();
 
         for (var tile = 0; tile <= RequestBudget.Fallback.RequestCount; tile++)
-            (await client.GetAsync($"/basemaps/satellite-tiles/10/{tile}/5")).StatusCode
+            (await client.GetAsync($"/basemaps/SatelliteTiles/10/{tile}/5")).StatusCode
                 .Should().Be(HttpStatusCode.OK, "one screen of a map is more tiles than a form's whole budget");
 
         (await client.PostAsJsonAsync("/submissions/verification", new { emailAddress = ThisAddress })).StatusCode
@@ -349,7 +349,7 @@ public class PublicPageProxyEndpointTests
 
         HttpResponseMessage? refused = null;
         for (var tile = 0; tile <= TileRate.RequestsAllowed; tile++)
-            refused = await client.GetAsync($"/basemaps/satellite-tiles/10/{tile}/5");
+            refused = await client.GetAsync($"/basemaps/SatelliteTiles/10/{tile}/5");
 
         refused!.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
         refused.Headers.RetryAfter!.Delta.Should().BeLessThanOrEqualTo(TileRate.Window,

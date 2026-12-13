@@ -15,6 +15,7 @@ internal static class MyceliumAnsweringFromTheRecording
 
     public static HttpResponseMessage Answer(HttpRequestMessage request)
     {
+        if (ServerUnderTest.TheActionKindWhereAsked(request) is { } actionKind) return actionKind;
         var path = request.RequestUri!.PathAndQuery;
         var body = request.Content?.ReadAsStringAsync().GetAwaiter().GetResult();
 

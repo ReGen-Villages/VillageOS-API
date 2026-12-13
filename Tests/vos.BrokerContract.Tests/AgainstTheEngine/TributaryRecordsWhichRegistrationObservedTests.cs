@@ -28,7 +28,7 @@ public class TributaryRecordsWhichRegistrationObservedTests : IClassFixture<TheE
         launchToken: new LaunchToken(_engine.AdminToken));
 
     private Task<string?> ObserveAsync(Guid endpoint, Guid site, ObservedEdges edges) =>
-        new ObservationIngestService(Tributary(), new ModelClock())
+        new ObservationIngestService(Tributary(), Subscriptions(), new ModelClock())
             .ObserveValueAsync(endpoint, site, "flowRegime", "steady", observedAt: null, edges);
 
     private async Task<(ObservedEdges Edges, SnapshotDocument Snapshot)> ReadAsync(Guid endpoint)
@@ -44,7 +44,7 @@ public class TributaryRecordsWhichRegistrationObservedTests : IClassFixture<TheE
         var binds = await _engine.DeclareOnceAsync(RoleBindings.BindsPredicateName);
         var predicateRoot = await _engine.DeclareAsync("Predicate", isArchetype: true);
         await _engine.BindAsync(LandIntakeRoles.Predicate, predicateRoot);
-        var endpoint = await _engine.DeclareAsync("climate-history");
+        var endpoint = await _engine.DeclareAsync("ClimateHistory");
         var site = await _engine.DeclareAsync("Willow Bend",
             properties: new Dictionary<string, object?> { ["flowRegime"] = "" });
         (await Tributary().SetPropertyModeAsync(site, "flowRegime", "SampledByTime", sampleSeconds: 60)).Should().BeTrue();
