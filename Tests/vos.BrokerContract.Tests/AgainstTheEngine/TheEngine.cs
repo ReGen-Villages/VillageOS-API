@@ -99,8 +99,6 @@ public sealed class TheEngine : IAsyncLifetime
         .ToList();
 #endif
 
-    public async Task<HttpClient> EditorAsync() => await EditorOfAsync(await TheModelIdAsync());
-
     public async Task<HttpClient> EditorOfAsync(Guid modelId)
     {
         var token = await TokenOfANewKeyAsync(new { Name = $"editor {Guid.NewGuid():N}", Role = EditorRole, ModelId = modelId });
@@ -177,6 +175,14 @@ public sealed class TheEngine : IAsyncLifetime
         return played;
     }
 
+    // Every shipped template binds runsOn to has, and an engine that reads the role finds a connection's service only along it.
+    public async Task RelateToItsServiceAsync(Guid connection, Guid service)
+    {
+        var has = await DeclareOnceAsync(ModelNames.Has);
+        await BindOnceAsync(RunsOn, has);
+        await RelateAsync(connection, has, service);
+    }
+
     private async Task<bool> HoldsAsync(Guid identifier)
     {
         var read = await Admin.GetAsync($"/api/things/{identifier}");
@@ -199,14 +205,15 @@ public sealed class TheEngine : IAsyncLifetime
 
     // A launched service's own token is minted by the broker and no route issues one, so a case that must not hold the
     // administrator's bearer takes a service key's token, which carries the same role and names its service the same way.
-    public async Task<string> ServiceTokenAsync(string serviceName)
+    // A kind passed must already be beneath the kind the service role binds, because the broker issues a service key only for a service.
+    public async Task<string> ServiceTokenAsync(string serviceName, Guid? instanceOf = null)
     {
         var modelId = await TheModelIdAsync();
         var isPredicate = await DeclareOnceAsync("is");
         var serviceKind = await DeclareOnceAsync("Service", isArchetype: true);
         await BindOnceAsync(ServiceKind, serviceKind);
         var service = await DeclareAsync($"{serviceName} service {Guid.NewGuid():N}");
-        await RelateAsync(service, isPredicate, serviceKind);
+        await RelateAsync(service, isPredicate, instanceOf ?? serviceKind);
 
         return await TokenOfANewKeyAsync(new { Name = $"{serviceName} {Guid.NewGuid():N}", Role = "service", ModelId = modelId, ServiceId = service });
     }
@@ -240,6 +247,7 @@ public sealed class TheEngine : IAsyncLifetime
     }
 
     private static readonly Role ServiceKind = new("service", RoleIdentity.Of("service"));
+    private static readonly Role RunsOn = new("runsOn", RoleIdentity.Of("runsOn"));
 
     private static JsonElement Field(JsonElement answer, string name) =>
         answer.EnumerateObject().First(field => string.Equals(field.Name, name, StringComparison.OrdinalIgnoreCase)).Value;

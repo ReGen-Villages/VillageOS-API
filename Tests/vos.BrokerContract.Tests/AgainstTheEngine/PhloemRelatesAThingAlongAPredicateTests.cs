@@ -219,7 +219,7 @@ public sealed class PhloemRelatesAThingAlongAPredicateTests : IClassFixture<TheE
         await _engine.RelateAsync(service, @is, serviceKind);
         var connection = await _engine.DeclareAsync($"worksOut connection {Guid.NewGuid():N}");
         await _engine.RelateAsync(connection, @is, connectionKind);
-        await _engine.RelateAsync(connection, has, service);
+        await _engine.RelateToItsServiceAsync(connection, service);
         await _engine.RelateAsync(connection, provenBy, stateWorkedOut);
         var predicate = await _engine.DeclareAsync($"worksOut {Guid.NewGuid():N}");
         await _engine.RelateAsync(predicate, notifies, connection);
