@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using vos.Service.Phloem.Execution;
 using vos.Service.Phloem.Model;
+using vos.Service.Phloem.Services;
 using vos.Service.Shared;
 using vos.Tests.Shared;
 using Xunit;
@@ -20,7 +21,8 @@ public class WaitTimeLimitTests
 
     private const long NinetyMinutes = 90;
 
-    private static Setup Arrange(object? waitsAtMostMinutes = null, double rate = 1, ILogger<PipelineExecutor>? logger = null)
+    private static Setup Arrange(object? waitsAtMostMinutes = null, double rate = 1, ILogger<PipelineExecutor>? logger = null,
+        ServedModels? served = null)
     {
         var box = TestGraphs.WaitBoxPipeline(reportsAFailure: true, waitsAtMostMinutes: waitsAtMostMinutes);
         var gateway = new FakeGateway(box.Fixture.Build())
@@ -31,7 +33,8 @@ public class WaitTimeLimitTests
         var real = new FakeTimeProvider(new DateTimeOffset(2026, 11, 17, 21, 0, 0, TimeSpan.Zero));
         var clock = new ModelClock(real);
         clock.AnchorTo(Noon, rate);
-        return new Setup(box, gateway, new PipelineExecutor(gateway, logger ?? NullLogger<PipelineExecutor>.Instance, clock), real, clock);
+        return new Setup(box, gateway,
+            new PipelineExecutor(gateway, logger ?? NullLogger<PipelineExecutor>.Instance, clock, served: served), real, clock);
     }
 
     private static async Task<Guid> AWaitingRunAsync(Setup setup) =>
@@ -54,6 +57,48 @@ public class WaitTimeLimitTests
         waited.Error.Should().Be($"'{TestGraphs.WaitBox}' waited 90 model minutes for 'Submission 12' to enter 'decided', and it did not.");
         setup.Gateway.Called.Should().Equal("report");
         setup.Executor.WaitsHeldWithATimeLimit.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task A_wait_due_in_a_model_handed_over_later_ends_under_that_models_token()
+    {
+        var handedOver = TestTokens.For(Guid.NewGuid());
+        var tokens = new ModelTokens();
+        tokens.Hold(ModelScopedBearer.Read(handedOver)!);
+        var served = new ServedModels(tokens);
+        var setup = Arrange(NinetyMinutes, served: served);
+        var runId = Guid.Empty;
+        await MyceliumModelToken.ActingForAsync(handedOver, async () => runId = await AWaitingRunAsync(setup));
+        var writtenBefore = setup.Gateway.WrittenUnder.Count;
+        setup.Real.Advance(TimeSpan.FromMinutes(91));
+
+        var ended = await new WaitTimeKeeper(setup.Executor, served, NullLogger<WaitTimeKeeper>.Instance).LookAsync(CancellationToken.None);
+
+        ended.Should().Be(1);
+        setup.Gateway.Records[(runId, setup.Box.Wait.Id)].Status.Should().Be(RunStatus.Failed);
+        setup.Gateway.WrittenUnder.Skip(writtenBefore).Should().NotBeEmpty()
+            .And.OnlyContain(written => written.Token == handedOver, "the run is the handed-over model's, so its end is written there");
+    }
+
+    [Fact]
+    public async Task A_wait_in_a_model_handed_over_later_is_timed_by_that_models_clock_not_the_launching_models()
+    {
+        var handedOver = TestTokens.For(Guid.NewGuid());
+        var tokens = new ModelTokens();
+        tokens.Hold(ModelScopedBearer.Read(handedOver)!);
+        var served = new ServedModels(tokens);
+        var setup = Arrange(NinetyMinutes, served: served);
+        var itsNoon = Noon.AddYears(1);
+        var runId = Guid.Empty;
+
+        await MyceliumModelToken.ActingForAsync(handedOver, async () =>
+        {
+            served.ClockOfTheWorkInHand(setup.Clock).AnchorTo(itsNoon, 1);
+            runId = await AWaitingRunAsync(setup);
+        });
+
+        setup.Gateway.Watches[(runId, setup.Box.Wait.Id)].Until.Should().BeCloseTo(itsNoon.AddMinutes(90), TimeSpan.FromSeconds(5));
+        setup.Clock.GetUtcNow().Should().BeBefore(itsNoon, "the launching model's clock stays where it was");
     }
 
     [Fact]

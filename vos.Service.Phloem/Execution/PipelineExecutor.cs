@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Channels;
 using vos.Service.Phloem.Model;
+using vos.Service.Phloem.Services;
 using vos.Service.Shared;
 using vos.Service.Shared.DagNode;
 
@@ -22,21 +23,24 @@ public sealed class PipelineExecutor
     private readonly IMyceliumGateway _gateway;
     private readonly ILogger<PipelineExecutor> _logger;
     private readonly int _maxConcurrency;
-    private readonly ModelClock _clock;
+    private readonly ModelClock _launchClock;
     private readonly RunTurns _turns = new();
     private readonly CallReporter _reports;
     // A stop asked for a run whose sweep is under way here, read between its steps and by a pause between attempts.
     // Held only while the sweep or the stop that set it is working, so nothing outlives a run.
     private readonly ConcurrentDictionary<Guid, TaskCompletionSource<StopRequested>> _stops = new();
-    private readonly WaitDeadlines _deadlines = new();
+    private readonly ServedModels _served;
     private readonly RunPlaces _places = new();
     private readonly Func<TimeSpan, Task> _pause;
     private readonly TaskCompletionSource _shuttingDown = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TimeProvider _real;
-    private readonly BeginningGate _beginnings;
 
     private const string Stopping = "The orchestrator is stopping, so the run was not begun.";
     private const string AlreadyStarted = "The relationship that starts this run was sent again, and the run already exists.";
+
+    private WaitDeadlines Deadlines => _served.OfTheWorkInHand().Deadlines;
+    private BeginningGate Beginnings => _served.OfTheWorkInHand().Beginnings;
+    private ModelClock Clock => _served.ClockOfTheWorkInHand(_launchClock);
 
     // A limit of their own, so a caller that went away never cancels them and a broker that does not answer cannot hold the run's turn for long.
     private static readonly TimeSpan EndingWritesLimit = TimeSpan.FromSeconds(30);
@@ -50,14 +54,14 @@ public sealed class PipelineExecutor
         Func<TimeSpan, Task>? pause = null,
         IHostApplicationLifetime? lifetime = null,
         TimeProvider? real = null,
-        BeginningGate? beginnings = null)
+        ServedModels? served = null)
     {
         _gateway = gateway;
         _logger = logger;
         _maxConcurrency = Math.Max(1, maxConcurrency);
-        _clock = clock;
+        _launchClock = clock;
         _real = real ?? TimeProvider.System;
-        _beginnings = beginnings ?? BeginningGate.Open();
+        _served = served ?? new ServedModels(new ModelTokens());
         _pause = pause ?? (length => Task.Delay(length));
         _reports = new CallReporter(gateway, logger, _pause);
         lifetime?.ApplicationStopping.Register(() => _shuttingDown.TrySetResult());
@@ -78,7 +82,7 @@ public sealed class PipelineExecutor
         TaskCompletionSource<string?>? recorded = null, bool startsOnce = false)
     {
         var rid = runId ?? Guid.NewGuid();
-        if (!await _beginnings.UntilSettledAsync(cancellationToken)) return PipelineRunResult.Failed(rid, pipelineId, Stopping);
+        if (!await Beginnings.UntilSettledAsync(cancellationToken)) return PipelineRunResult.Failed(rid, pipelineId, Stopping);
         if (subject is not null) runParams = WithSubject(runParams, subject);
 
         var handedOver = waitsForItsPlace ? new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) : null;
@@ -112,7 +116,7 @@ public sealed class PipelineExecutor
             recorded?.TrySetResult(refusal);
             Report(rid, callRecordId, dag is null ? RunStatus.Refused : RunStatus.Running, refusal);
             if (dag is null) return PipelineRunResult.Failed(rid, pipelineId, refusal!);
-            if (queueNumber is null) return await SweepAsync(rid, dag, runParams, new Progress(_clock), rehearsal, callRecordId, cancellationToken);
+            if (queueNumber is null) return await SweepAsync(rid, dag, runParams, new Progress(Clock), rehearsal, callRecordId, cancellationToken);
             queued = $"The run is queued: '{dag.Name}' holds {dag.RunsAtOnce} run(s) at once.";
         }
         return handedOver is null
@@ -259,7 +263,7 @@ public sealed class PipelineExecutor
                 await EndRunAsync(record, RunStatus.Refused, refusal!, CancellationToken.None);
                 return PipelineRunResult.Failed(runId, pipelineId, refusal!);
             }
-            return await SweepAsync(runId, dag, record.Parameters, new Progress(_clock), record.Rehearsal, record.CallRecordId, cancellationToken);
+            return await SweepAsync(runId, dag, record.Parameters, new Progress(Clock), record.Rehearsal, record.CallRecordId, cancellationToken);
         }
         // The caller leaves the place, once it has logged a failure, so the log reads in the order things happened.
         finally
@@ -366,7 +370,7 @@ public sealed class PipelineExecutor
 
     public async Task<int> ExpireDueWaitsAsync(CancellationToken cancellationToken)
     {
-        var due = _deadlines.TakeDue(_clock.GetUtcNow());
+        var due = Deadlines.TakeDue(Clock.GetUtcNow());
         foreach (var (runId, nodeId) in due)
         {
             try { await EndWaitAsync(runId, nodeId, expired: true, cancellationToken); }
@@ -378,17 +382,17 @@ public sealed class PipelineExecutor
         return due.Count;
     }
 
-    public int WaitsHeldWithATimeLimit => _deadlines.Count;
+    public int WaitsHeldWithATimeLimit => Deadlines.Count;
 
     // A wait left because the orchestrator is stopping stays in the model, where the next start's recovery finds it.
     private async Task<ResumeOutcome> EndWaitAsync(Guid runId, Guid nodeId, bool expired, CancellationToken cancellationToken)
     {
-        if (!await _beginnings.UntilSettledAsync(cancellationToken)) return ResumeOutcome.NothingWaiting;
+        if (!await Beginnings.UntilSettledAsync(cancellationToken)) return ResumeOutcome.NothingWaiting;
         using var turn = await _turns.TakeAsync(runId, cancellationToken);
         var record = await _gateway.ReadRunRecordAsync(runId, cancellationToken);
         if (record is null || !record.Nodes.TryGetValue(nodeId, out var held) || held.Status != RunStatus.Waiting)
             return ResumeOutcome.NothingWaiting;
-        _deadlines.Release(runId, nodeId);
+        Deadlines.Release(runId, nodeId);
 
         var (dag, refusal) = await LoadAsync(record.PipelineId, cancellationToken);
         if (dag is null)
@@ -487,7 +491,7 @@ public sealed class PipelineExecutor
                 if (await ResumeAsync(wait.RunId, wait.NodeId, cancellationToken) == ResumeOutcome.Resumed) resumed++;
                 continue;
             }
-            if (wait.Watching.Until is { } until) _deadlines.Hold(wait.RunId, wait.NodeId, until);
+            if (wait.Watching.Until is { } until) Deadlines.Hold(wait.RunId, wait.NodeId, until);
             if (wait.Answer == WaitAnswer.Underway || wait.Watching.IsWhole) continue;
             if (await WatchAgainAsync(wait, cancellationToken)) watchedAgain++;
         }
@@ -523,7 +527,7 @@ public sealed class PipelineExecutor
                 failure = $"'{name}' cannot wait: {ex.Message}";
             }
         }
-        _deadlines.Release(record.RunId, wait.NodeId);
+        Deadlines.Release(record.RunId, wait.NodeId);
         await BestEffort(() => _gateway.SetNodeRunStatusAsync(record.RunId, wait.NodeId, name, RunStatus.Failed, failure, cancellationToken,
             watch: wait.Watching), "fail the wait");
         await FailRunAsync(record, failure, cancellationToken);
@@ -593,7 +597,7 @@ public sealed class PipelineExecutor
     // why the run cannot be carried on, or nothing once it is carrying on.
     public async Task<string?> CarryOnAsync(Guid runId, CancellationToken cancellationToken)
     {
-        if (!await _beginnings.UntilSettledAsync(cancellationToken)) return Stopping;
+        if (!await Beginnings.UntilSettledAsync(cancellationToken)) return Stopping;
         using var turn = await _turns.TakeAsync(runId, cancellationToken);
         var record = await _gateway.ReadRunRecordAsync(runId, cancellationToken);
         if (record is null || !StoppedByARestart(record)) return NotStoppedByARestart(runId);
@@ -619,7 +623,7 @@ public sealed class PipelineExecutor
     // The fresh run is recorded under the run's turn before the person is answered, so a second ask finds it and is refused.
     public async Task<(Guid? RunId, string? Refusal)> StartAgainAsync(Guid runId, CancellationToken cancellationToken)
     {
-        if (!await _beginnings.UntilSettledAsync(cancellationToken)) return (null, Stopping);
+        if (!await Beginnings.UntilSettledAsync(cancellationToken)) return (null, Stopping);
         using var turn = await _turns.TakeAsync(runId, cancellationToken);
         var record = await _gateway.ReadRunRecordAsync(runId, cancellationToken);
         if (record is null || !StoppedByARestart(record)) return (null, NotStoppedByARestart(runId));
@@ -643,7 +647,7 @@ public sealed class PipelineExecutor
             _ = Task.Run(async () =>
             {
                 using var ownTurn = freshTurn;
-                try { await SweepAsync(fresh, dag, record.Parameters, new Progress(_clock), record.Rehearsal, null, CancellationToken.None); }
+                try { await SweepAsync(fresh, dag, record.Parameters, new Progress(Clock), record.Rehearsal, null, CancellationToken.None); }
                 catch (Exception ex) { _logger.LogError(ex, "Starting run {RunId} again as {FreshRunId} failed", runId, fresh); }
             });
             return (fresh, null);
@@ -730,7 +734,7 @@ public sealed class PipelineExecutor
     private (Progress Progress, string? CannotGoOn) ProgressFrom(PipelineDag dag, RunRecord record, string goingOn,
         bool aPersonSaysCaughtCallsMayBeMadeAgain = false)
     {
-        var progress = new Progress(_clock);
+        var progress = new Progress(Clock);
         foreach (var node in dag.Nodes)
         {
             if (!record.Nodes.TryGetValue(node.NodeId, out var recorded)) continue;
@@ -891,7 +895,7 @@ public sealed class PipelineExecutor
             return item =>
             {
                 foreach (var (wire, writer) in sending)
-                    if (WireDeliveries.ItemAlong(dag, wire, item, _clock) is { } numbered)
+                    if (WireDeliveries.ItemAlong(dag, wire, item, Clock) is { } numbered)
                         writer.TryWrite(numbered);
             };
         }
@@ -902,7 +906,7 @@ public sealed class PipelineExecutor
             {
                 var writer = ItemsAlong(wire).Writer;
                 if (!eachItemWentOn)
-                    foreach (var item in WireDeliveries.ItemsAlong(dag, wire, result, _clock))
+                    foreach (var item in WireDeliveries.ItemsAlong(dag, wire, result, Clock))
                         writer.TryWrite(item);
                 writer.TryComplete();
             }
@@ -917,10 +921,10 @@ public sealed class PipelineExecutor
             if (result.Status == RunStatus.Waiting)
             {
                 var waits = dag.Node(result.NodeId)!.Waits!;
-                var until = waits.Limit is { } limit ? _clock.GetUtcNow() + limit : (DateTimeOffset?)null;
+                var until = waits.Limit is { } limit ? Clock.GetUtcNow() + limit : (DateTimeOffset?)null;
                 progress.Waiting[result.NodeId] = result;
                 progress.Watches[result.NodeId] = new Watch(result.Awaits!.Id, waits.RangeId, until);
-                if (until is { } due) _deadlines.Hold(rid, result.NodeId, due);
+                if (until is { } due) Deadlines.Hold(rid, result.NodeId, due);
             }
             else if (!progress.Settle(dag, result) && AnswerReachingNoWire(dag, result) is { } reason)
             {
@@ -1054,7 +1058,7 @@ public sealed class PipelineExecutor
             .Select(wire => new DeliveredFailure(wire.From.Node.Name, wire.To.Port.PortName, results[wire.From.Node.NodeId].Error))
             .ToList();
         var verdict = OutputVerdict.Judge(
-            outputNode, () => AssembleInputs(dag, outputNode, deliveries, runParams), failuresReachingTheEnd, _clock);
+            outputNode, () => AssembleInputs(dag, outputNode, deliveries, runParams), failuresReachingTheEnd, Clock);
         var runStatus = stopped is not null ? RunStatus.Cancelled
             : unhandled is not null ? RunStatus.Failed
             : results.Values.Any(r => r.Status == RunStatus.CannotRehearse) ? RunStatus.CannotRehearse
@@ -1175,7 +1179,7 @@ public sealed class PipelineExecutor
 
     private Task PersistStatusAsync(Guid runId, NodeRunResult result, CancellationToken cancellationToken, Watch? watch = null)
     {
-        if (result.Status != RunStatus.Waiting) _deadlines.Release(runId, result.NodeId);
+        if (result.Status != RunStatus.Waiting) Deadlines.Release(runId, result.NodeId);
         return BestEffort(() => _gateway.SetNodeRunStatusAsync(runId, result.NodeId, result.Name, result.Status, result.Error, cancellationToken,
             outputs: result.Outputs, decision: result.Decision, watch: watch), "persist node run");
     }
@@ -1542,7 +1546,7 @@ public sealed class PipelineExecutor
             if (extracted is null) continue; // the from-path is not present in the upstream output
             var reshaped = string.IsNullOrEmpty(wire.ListTransform)
                 ? extracted.Value
-                : new JsonataTransform(wire.ListTransform).Eval(extracted.Value, _clock);
+                : new JsonataTransform(wire.ListTransform).Eval(extracted.Value, Clock);
             var inPort = wire.To.Port.PortName;
             if (wire.To.Port.Collection)
             {
@@ -1734,7 +1738,7 @@ public sealed class PipelineExecutor
         if (node.Retries is not { } policy)
             return (await CallOnceAsync(node, runId, inputs, index, rehearsal, cancellationToken)).Result;
 
-        var firstStarted = attemptsMade.Count > 0 ? attemptsMade[0].StartedUtc : _clock.GetUtcNow();
+        var firstStarted = attemptsMade.Count > 0 ? attemptsMade[0].StartedUtc : Clock.GetUtcNow();
         var number = attemptsMade.Count;
         if (attemptsMade.Count > 0)
             await PauseWithoutAPlaceAsync(place, runId, attemptsMade[^1].FinishedUtc + policy.PauseBefore(number + 1, 0), cancellationToken);
@@ -1744,14 +1748,14 @@ public sealed class PipelineExecutor
             if (StopOf(runId) is { } stop)
                 return new NodeRunResult(node.NodeId, node.Name, RunStatus.Cancelled, NoOutputs, stop.Reason);
             number++;
-            var started = _clock.GetUtcNow();
+            var started = Clock.GetUtcNow();
             var outcome = await CallOnceAsync(node, runId, inputs, index, rehearsal, cancellationToken);
-            var attempt = new AttemptRecord(number, started, _clock.GetUtcNow(), outcome.Result.Status, outcome.Result.Error);
+            var attempt = new AttemptRecord(number, started, Clock.GetUtcNow(), outcome.Result.Status, outcome.Result.Error);
             await BestEffort(() => _gateway.RecordAttemptAsync(runId, node.NodeId, index, attempt, cancellationToken), "record attempt");
             if (!outcome.CanBeTriedAgain || number >= policy.Attempts) return outcome.Result;
 
             var timeLeft = firstStarted + policy.TryingTime - attempt.FinishedUtc;
-            if (policy.PauseBefore(number + 1, Random.Shared.NextDouble(), outcome.AskedSeconds, _clock.Rate, timeLeft) is not { } pause)
+            if (policy.PauseBefore(number + 1, Random.Shared.NextDouble(), outcome.AskedSeconds, Clock.Rate, timeLeft) is not { } pause)
                 return outcome.Result;
             await BestEffort(() => _gateway.SetNodeRunStatusAsync(runId, node.NodeId, node.Name, RunStatus.Trying, null, cancellationToken, index, total), "persist node trying");
             await PauseWithoutAPlaceAsync(place, runId, attempt.FinishedUtc + pause, cancellationToken);
@@ -1771,10 +1775,10 @@ public sealed class PipelineExecutor
     private async Task PauseUntilAsync(Guid runId, DateTimeOffset modelEnd, CancellationToken cancellationToken)
     {
         var stop = _stops.GetOrAdd(runId, _ => NewStop()).Task;
-        for (var remaining = modelEnd - _clock.GetUtcNow(); remaining > TimeSpan.Zero; remaining = modelEnd - _clock.GetUtcNow())
+        for (var remaining = modelEnd - Clock.GetUtcNow(); remaining > TimeSpan.Zero; remaining = modelEnd - Clock.GetUtcNow())
         {
-            var ended = await Task.WhenAny(Task.Delay(remaining / (_clock.Rate > 0 ? _clock.Rate : 1.0), cancellationToken), stop);
-            if (ended == stop || ended.IsCanceled || _clock.Rate <= 0) return;
+            var ended = await Task.WhenAny(Task.Delay(remaining / (Clock.Rate > 0 ? Clock.Rate : 1.0), cancellationToken), stop);
+            if (ended == stop || ended.IsCanceled || Clock.Rate <= 0) return;
         }
     }
 
@@ -1802,7 +1806,7 @@ public sealed class PipelineExecutor
             return new CallOutcome(Failure(node, $"Node '{node.Name}' returned HTTP {nodeCall.StatusCode}."), CanBeTriedAgain: nodeCall.StatusCode >= 500);
 
         var (answer, retry) = ParseNodeResponse(node, nodeCall.Body);
-        return new CallOutcome(NodeChoices.Choose(node, inputs, answer, _clock), retry is not null, retry?.AfterSeconds);
+        return new CallOutcome(NodeChoices.Choose(node, inputs, answer, Clock), retry is not null, retry?.AfterSeconds);
     }
 
     private static readonly JsonElement NullJson = JsonSerializer.SerializeToElement<object?>(null);

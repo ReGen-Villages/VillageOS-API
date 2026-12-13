@@ -830,7 +830,8 @@ names the model the call is about; the service checks the signature against the 
 key, so nobody can imitate the server. A service calls the server back with that same pass, so a
 service shared between several projects always writes into the project the call was about. A
 service the server launches is handed a pass for a day and swaps it for a fresh one before it runs
-out. A service the server does not launch holds a key confined to one model instead, never both.
+out. One process can serve several models: the server hands it a pass for each model holding it, and
+it keeps each model's background work under that model's pass. A service the server does not launch holds a key confined to one model instead, never both.
 
 **A relationship may be delivered more than once.** When the server cannot confirm a service finished, it sends the
 relationship again, and a service that reconnects after a break is sent what it missed. Every

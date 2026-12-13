@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -19,8 +20,17 @@ public static class ServiceTokenExchangeRegistration
 // Trades a bearer a daemon already holds for one that outlives the request it arrived on.
 public interface IServiceTokenExchange
 {
-    // The longer-lived bearer for the same model, or null when Mycelium would not issue one.
-    Task<ModelScopedBearer?> ExchangeAsync(string bearer, CancellationToken cancellationToken = default);
+    Task<ServiceTokenExchangeAnswer> ExchangeAsync(string bearer, CancellationToken cancellationToken = default);
+}
+
+// Asking again after a refusal gets the same answer; asking again after no answer may not.
+public sealed record ServiceTokenExchangeAnswer(ModelScopedBearer? Issued, bool Refused)
+{
+    public static readonly ServiceTokenExchangeAnswer RefusedByTheBroker = new(null, true);
+
+    public static readonly ServiceTokenExchangeAnswer NotAnswered = new(null, false);
+
+    public static ServiceTokenExchangeAnswer IssuedAs(ModelScopedBearer? bearer) => bearer is null ? NotAnswered : new(bearer, false);
 }
 
 // The bearer forwarded with a /handle call names the caller's model but expires in minutes, and a change
@@ -42,7 +52,7 @@ public sealed class ServiceTokenExchange : IServiceTokenExchange
         _myceliumUrl = myceliumUrl;
     }
 
-    public async Task<ModelScopedBearer?> ExchangeAsync(string bearer, CancellationToken cancellationToken = default)
+    public async Task<ServiceTokenExchangeAnswer> ExchangeAsync(string bearer, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -55,10 +65,16 @@ public sealed class ServiceTokenExchange : IServiceTokenExchange
             ]);
 
             var response = await client.PostAsync($"{_myceliumUrl}{Route}", exchange, cancellationToken);
-            if (!response.IsSuccessStatusCode)
+            if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
             {
                 _logger.LogWarning("Mycelium refused to extend a service token ({Status})", (int)response.StatusCode);
-                return null;
+                return ServiceTokenExchangeAnswer.RefusedByTheBroker;
+            }
+
+            if (!response.IsSuccessStatusCode)
+            {
+                _logger.LogWarning("Mycelium could not extend a service token ({Status})", (int)response.StatusCode);
+                return ServiceTokenExchangeAnswer.NotAnswered;
             }
 
             var body = await response.Content.ReadAsStringAsync(cancellationToken);
@@ -69,16 +85,16 @@ public sealed class ServiceTokenExchange : IServiceTokenExchange
             if (extended is null)
                 _logger.LogWarning("Mycelium returned a service token this service cannot read");
 
-            return extended;
+            return ServiceTokenExchangeAnswer.IssuedAs(extended);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
         catch (Exception exception)
         {
             _logger.LogWarning(exception, "Could not extend a service token");
-            return null;
+            return ServiceTokenExchangeAnswer.NotAnswered;
         }
     }
 }
