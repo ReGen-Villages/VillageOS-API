@@ -45,9 +45,9 @@ line a service was started with, which is why neither credential travels there.
 
 ## Authentication
 
-One JWT, signed on the P-256 elliptic curve (ES256). The service token (the `Token` setting) carries `vos:token_type=service` and a scope
-that describes what the handler is for without restricting it — `TokenScope` in
-[`RELATIONSHIP_SERVICES.md`](RELATIONSHIP_SERVICES.md) § How Relationship Services Work.
+One JWT, signed on the P-256 elliptic curve (ES256). The service token (the `Token` setting) carries `vos:token_type=service` and no scope:
+Mycelium holds each write to what the service's prototype declares the program writes, as
+[`RELATIONSHIP_SERVICES.md`](RELATIONSHIP_SERVICES.md) § How Relationship Services Work describes.
 Use it for the service's own registration. Inbound `/handle` calls are signed by
 Mycelium with a short-lived service token carrying the request's `vos:model_id`; check them against
 `VerificationKey` with the given issuer and this service's own recipient name, naming ES256 as the
