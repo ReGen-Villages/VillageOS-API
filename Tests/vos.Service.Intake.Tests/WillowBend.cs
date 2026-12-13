@@ -94,7 +94,7 @@ public static class WillowBend
     // serves them. A study holds one of its own under each.
     public static readonly (string Name, long ServingOrder)[] WaterDemandNames =
     [
-        ("domestic-demand", 1), ("irrigation-demand", 2),
+        ("DomesticDemand", 1), ("IrrigationDemand", 2),
     ];
 
     // What a deployment's model says a map may draw on. The address and the credit are the
@@ -123,10 +123,10 @@ public static class WillowBend
     // alongside invented provider bodies, because what this service owns is applying whatever expression
     // the model declares — the shipped expressions are proven against provider-shaped bodies where they
     // ship, in the platform repository's template tests.
-    public const string ParcelRegisterName = "parcel-at-position";
+    public const string ParcelRegisterName = "ParcelAtPosition";
     public const string ParcelRegisterAttribution = "© the land register";
     public const string ParcelRegisterTransform = "{\"boundary\": ring}";
-    public const string PlaceSearchName = "place-search";
+    public const string PlaceSearchName = "PlaceSearchLookup";
     public const string PlaceSearchAttribution = "© the gazetteer";
     public const string PlaceSearchTransform = "{\"places\": found}";
 

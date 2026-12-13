@@ -485,10 +485,15 @@ export interface BulletWidget {
 export interface TableColumn {
   key: string;
   label: string;
+  unit?: string;
   numeric?: boolean;
   format?: NumberFormat;
-  /** 'badge' renders a status pill; 'agebar' renders value + inline severity bar; default text. */
-  render?: 'text' | 'badge' | 'agebar' | 'id';
+  /** 'badge' renders a status pill; 'agebar' renders value + inline severity bar; 'emphasis' draws text
+   *  between `**` in bold and every other character as text; default text. */
+  render?: 'text' | 'badge' | 'agebar' | 'id' | 'emphasis';
+  /** Words in the cell's text that stand for another of the row's values: drawn as the value at `key`,
+   *  and left out where the row holds none. The value stored is unchanged. */
+  fill?: { words: string; key: string };
   /** A column holding the Thing's `wording`; the column shows, sorts by and exports its words in the page
    *  language, and the `key` column's cell where it has none. */
   wordingKey?: string;
@@ -1035,7 +1040,7 @@ export interface SmallMultiplesWidget {
 
 /** A value a person supplies before pressing — typed, or chosen by name from the Things a binding
  *  lists. Sent to the endpoint under `key`: as a number where `kind` is 'number', as the names
- *  chosen where it is 'multichoice', as text otherwise, and not at all where an optional value was
+ *  chosen where it is 'multichoice', as the lines typed where it is 'lines', as text otherwise, and not at all where an optional value was
  *  left empty, because an endpoint reading "" as an answer would be answering a question nobody
  *  asked. */
 export interface AskedValue {
@@ -1043,8 +1048,8 @@ export interface AskedValue {
   label: string;
   /** How it is entered. 'choice' offers the rows `options` resolves to, by wording, and takes the
    *  name of one of them; 'multichoice' offers the same rows and takes as many as are chosen; 'secret' is typed
-   *  masked, for a password. Default 'text'. */
-  kind?: 'text' | 'number' | 'datetime' | 'secret' | 'choice' | 'multichoice';
+   *  masked, for a password; 'lines' takes several typed entries, one on each line. Default 'text'. */
+  kind?: 'text' | 'number' | 'datetime' | 'secret' | 'choice' | 'multichoice' | 'lines';
   options?: Binding;
   /** What is drawn beside each name in the roster. A field chosen from a roster draws no columns,
    *  so this is what says which values its rows carry, the way a table's columns do. */
@@ -1235,6 +1240,9 @@ export interface SectionCard {
   detail?: { wordingKey: string; figures: { key: string; value: Binding; format?: NumberFormat }[] };
   /** A `verdict` binding: the card is ticked when the model judges one of its states to hold. */
   tick?: Binding;
+  /** A `verdict` binding: while the model judges one of its states to hold, a card with no reading says it is
+   *  waiting for one rather than that nothing was assessed. */
+  waiting?: Binding;
 }
 
 /** Declares the entity type compared in the scope switcher + leaderboard. */
@@ -1335,6 +1343,7 @@ export interface DashboardSpecification {
 
 /** Each step is the identifier of the role that binds its predicate, so a model may call the predicate anything. */
 export interface SourcesSpecification {
+  held?: string;
   coverage: string;
   source: string;
   variable: string;
@@ -1343,6 +1352,9 @@ export interface SourcesSpecification {
   name: string;
   propertyName: string;
   credit: string;
+  termsAddress?: string;
+  commercialUseAllowed?: string;
+  creditRequired?: string;
 }
 
 export interface DashboardDescriptor {

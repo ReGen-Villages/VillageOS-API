@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using FluentAssertions;
+using vos.PlatformClient;
 using vos.Tests.Shared;
 using Xunit;
 
@@ -20,6 +21,19 @@ public class AThingsInputsAreListedComparedStatedAndResetOnTheTestSeedTests : IC
 
     private async Task<Guid> TheTestSeedAsAModelAsync() =>
         await _engine.CreateModelFromAsync(TestSeeds.Catchments, $"Catchments {Guid.NewGuid():N}"[..20]);
+
+    // A change is reported only in a model that binds a kind to the ActionActivity role, and the test seed binds none.
+    private async Task BindTheActionActivityRoleAsync(Guid model)
+    {
+        using var editor = await _engine.EditorOfAsync(model);
+        var binds = (await editor.GetFromJsonAsync<JsonElement>("/api/things?name=binds")).GetProperty("Id").GetGuid();
+        var action = Guid.NewGuid();
+        foreach (var (identifier, name) in new[] { (OperatorActivityRoles.ActionActivity, "ActionActivity"), (action, "action") })
+            (await editor.PostAsJsonAsync("/api/things", new { Id = identifier, Name = name, IsArchetype = false, Properties = new { } }))
+                .EnsureSuccessStatusCode();
+        (await editor.PostAsJsonAsync("/api/relationships", new { subjectId = OperatorActivityRoles.ActionActivity, predicateId = binds, targetId = action }))
+            .EnsureSuccessStatusCode();
+    }
 
     [FactAgainstTheEngine]
     public async Task Every_input_a_page_offers_under_a_held_state_is_listed_with_the_direction_the_page_gives()
@@ -136,6 +150,7 @@ public class AThingsInputsAreListedComparedStatedAndResetOnTheTestSeedTests : IC
     public async Task A_preview_writes_nothing_and_a_set_moves_the_figure_that_reads_the_input_until_a_reset_returns_it()
     {
         var seed = await TheTestSeedAsAModelAsync();
+        await BindTheActionActivityRoleAsync(seed);
         await using var server = await HyphaAgainstTheEngine.StartAsync(_engine, "editor");
         Dictionary<string, object?> Setting(bool preview, string? digest = null) => new()
         {

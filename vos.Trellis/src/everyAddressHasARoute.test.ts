@@ -82,3 +82,14 @@ describe('the addresses the console opens', () => {
     expect({ unanswered, unresolved }).toEqual({ unanswered: [], unresolved: [] });
   });
 });
+
+/** The broker's `ConsentPagePath`: written in the broker, so no console source names it. */
+const OPENED_BY_THE_BROKER = ['/consent'];
+
+describe('the addresses the broker sends a browser to', () => {
+  it('are every one of them answered by a route', () => {
+    const patterns = routePatterns();
+
+    expect(OPENED_BY_THE_BROKER.filter((address) => !isAnswered(address, patterns))).toEqual([]);
+  });
+});

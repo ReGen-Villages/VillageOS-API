@@ -828,7 +828,7 @@ public class MyceliumGatewayTests
         {
             selector.TryGetProperty("boundTypes", out _).Should().BeFalse("every node run ever recorded is not what a restart needs");
             selector.GetProperty("ids").EnumerateArray().Select(id => id.GetGuid())
-                .Should().BeEquivalentTo([PipelineRoles.Orchestrator.Id, PipelineRoles.AwaitedThing.Id, PipelineRoles.StateWatch.Id, PipelineRoles.CallRecord.Id]);
+                .Should().BeEquivalentTo([PipelineRoles.Orchestrator.Id, PipelineRoles.AwaitedThing.Id, PipelineRoles.StateWatch.Id, PlatformRoles.CallRecord.Id]);
             selector.GetProperty("traverse").EnumerateArray()
                 .Select(rule => (rule.GetProperty("predicate").GetString(), rule.GetProperty("direction").GetString(), rule.GetProperty("depth").GetInt32()))
                 .Should().Equal((ModelNames.Binds, "outgoing", 1), (ModelNames.Has, "outgoing", 2));
@@ -1447,7 +1447,7 @@ public class MyceliumGatewayTests
     }
 
     [Fact]
-    public async Task IsStopAsync_IsTrueOnlyForARelationshipWrittenAlongTheConnectionTheRunStoppingRoleBinds()
+    public async Task ReadStopDeliveryAsync_IsAStopOnlyForARelationshipWrittenAlongTheConnectionTheRunStoppingRoleBinds()
     {
         var stopsConnection = Guid.NewGuid();
         var alongStops = Guid.NewGuid();
@@ -1464,9 +1464,43 @@ public class MyceliumGatewayTests
             return new HttpResponseMessage(HttpStatusCode.NotFound);
         });
 
-        (await gateway.IsStopAsync(alongStops, CancellationToken.None)).Should().BeTrue();
-        (await gateway.IsStopAsync(alongAnother, CancellationToken.None)).Should().BeFalse();
-        (await gateway.IsStopAsync(Guid.NewGuid(), CancellationToken.None)).Should().BeFalse();
+        (await gateway.ReadStopDeliveryAsync(alongStops, CancellationToken.None)).Should().Be(StopDelivery.NotYetAnswered);
+        (await gateway.ReadStopDeliveryAsync(alongAnother, CancellationToken.None)).Should().Be(StopDelivery.NotAStop);
+        (await gateway.ReadStopDeliveryAsync(Guid.NewGuid(), CancellationToken.None)).Should().Be(StopDelivery.NotAStop);
+    }
+
+    [Fact]
+    public async Task ReadStopDeliveryAsync_IsAnsweredForAStopCarryingTheAnsweredMark()
+    {
+        var stopsConnection = Guid.NewGuid();
+        var answeredStop = Guid.NewGuid();
+        var (gateway, _) = NewGateway(request =>
+        {
+            if (request.RequestUri!.AbsolutePath == $"/api/relationships/{answeredStop}")
+                return Json(HttpStatusCode.OK,
+                    $$$"""{"Id":"{{{answeredStop}}}","PredicateId":"{{{stopsConnection}}}","Properties":{"{{{ModelNames.AnsweredUtc}}}":"2030-01-01T00:00:00Z"}}""");
+            if (request.RequestUri!.AbsolutePath == "/api/snapshots" && request.Method == HttpMethod.Post)
+                return BoundSnapshot(PipelineRoles.RunStopping, stopsConnection);
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        (await gateway.ReadStopDeliveryAsync(answeredStop, CancellationToken.None)).Should().Be(StopDelivery.Answered);
+    }
+
+    [Fact]
+    public async Task MarkStopAnsweredAsync_WritesTheInstantOntoTheStopRelationshipAsADateTime()
+    {
+        var stop = Guid.NewGuid();
+        var answered = new DateTimeOffset(2030, 1, 1, 9, 30, 0, TimeSpan.Zero);
+        var (gateway, handler) = NewGateway(_ => new HttpResponseMessage(HttpStatusCode.OK),
+            clock: new Microsoft.Extensions.Time.Testing.FakeTimeProvider(answered));
+
+        await gateway.MarkStopAnsweredAsync(stop, CancellationToken.None);
+
+        var body = await ReadJson(RequestsTo(handler, $"/api/relationships/{stop}/properties", HttpMethod.Put).Single());
+        body.GetProperty("name").GetString().Should().Be(ModelNames.AnsweredUtc);
+        body.GetProperty("type").GetString().Should().Be("vos.DateTime");
+        DateTimeOffset.Parse(body.GetProperty("value").GetString()!).Should().Be(answered);
     }
 
     [Theory]
@@ -1637,7 +1671,7 @@ public class MyceliumGatewayTests
             Edge(PipelineRoles.Orchestrator.Id, binds, OrchestratorId),
             Edge(PipelineRoles.AwaitedThing.Id, binds, AwaitsPredicateId),
             Edge(PipelineRoles.StateWatch.Id, binds, WatchesPredicateId),
-            Edge(PipelineRoles.CallRecord.Id, binds, handledBy),
+            Edge(PlatformRoles.CallRecord.Id, binds, handledBy),
             Edge(OrchestratorId, has, run),
             Edge(run, has, nodeRun),
             Edge(nodeRun, AwaitsPredicateId, plot),
@@ -1654,7 +1688,7 @@ public class MyceliumGatewayTests
                     Thing(PipelineRoles.Orchestrator.Id, "orchestrator role", new { }),
                     Thing(PipelineRoles.AwaitedThing.Id, "awaitedThing role", new { }),
                     Thing(PipelineRoles.StateWatch.Id, "stateWatch role", new { }),
-                    Thing(PipelineRoles.CallRecord.Id, "callRecord role", new { }),
+                    Thing(PlatformRoles.CallRecord.Id, "callRecord role", new { }),
                     Thing(binds, ModelNames.Binds, new { }),
                     Thing(has, ModelNames.Has, new { }),
                     Thing(OrchestratorId, "Phloem", new { }),

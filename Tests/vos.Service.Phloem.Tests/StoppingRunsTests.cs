@@ -33,7 +33,7 @@ public class StoppingRunsTests
         var run = await executor.RunAsync(waiting.PipelineId, default, CancellationToken.None, subject: Plot);
         var request = Guid.NewGuid();
 
-        await executor.StopAsync(request, run.RunId, CancellationToken.None);
+        await executor.StopAsync(request, run.RunId, Guid.NewGuid(), CancellationToken.None);
 
         gateway.WatchWrites.Should().Contain(("Review", RunStatus.Cancelled, new Watch(Plot.Id, waiting.Decided.Id)));
         gateway.Watches.Should().BeEmpty();
@@ -55,7 +55,7 @@ public class StoppingRunsTests
         Task? stopping = null;
         gateway.OnCall = (_, envelope) =>
         {
-            stopping ??= executor.StopAsync(Guid.NewGuid(), envelope.GetProperty("runId").GetGuid(), CancellationToken.None);
+            stopping ??= executor.StopAsync(Guid.NewGuid(), envelope.GetProperty("runId").GetGuid(), Guid.NewGuid(), CancellationToken.None);
             return Answer("notice", "sent for review");
         };
 
@@ -75,7 +75,7 @@ public class StoppingRunsTests
         var gateway = new FakeGateway(fx.Build());
         gateway.OnCall = (subdomain, envelope) =>
         {
-            if (subdomain == "ech") stopping ??= executor.StopAsync(Guid.NewGuid(), envelope.GetProperty("runId").GetGuid(), CancellationToken.None);
+            if (subdomain == "ech") stopping ??= executor.StopAsync(Guid.NewGuid(), envelope.GetProperty("runId").GetGuid(), Guid.NewGuid(), CancellationToken.None);
             return Answer("echo", "x");
         };
         executor = new PipelineExecutor(gateway, NullLogger<PipelineExecutor>.Instance, new ModelClock());
@@ -92,7 +92,7 @@ public class StoppingRunsTests
     {
         var (waiting, gateway, executor) = ArrangeWaiting();
         var run = await executor.RunAsync(waiting.PipelineId, default, CancellationToken.None, subject: Plot);
-        await executor.StopAsync(Guid.NewGuid(), run.RunId, CancellationToken.None);
+        await executor.StopAsync(Guid.NewGuid(), run.RunId, Guid.NewGuid(), CancellationToken.None);
 
         await executor.ResumeAsync(run.RunId, waiting.Review.Id, CancellationToken.None);
 
@@ -108,7 +108,7 @@ public class StoppingRunsTests
         var second = await executor.RunAsync(waiting.PipelineId, default, CancellationToken.None, subject: Plot);
         var other = await executor.RunAsync(waiting.PipelineId, default, CancellationToken.None, subject: OtherPlot);
 
-        await executor.StopAsync(Guid.NewGuid(), Plot.Id, CancellationToken.None);
+        await executor.StopAsync(Guid.NewGuid(), Plot.Id, Guid.NewGuid(), CancellationToken.None);
 
         gateway.RunStatuses[first.RunId].Should().Be(RunStatus.Cancelled);
         gateway.RunStatuses[second.RunId].Should().Be(RunStatus.Cancelled);
@@ -121,7 +121,7 @@ public class StoppingRunsTests
     {
         var (waiting, gateway, executor) = ArrangeWaiting();
         var run = await executor.RunAsync(waiting.PipelineId, default, CancellationToken.None, subject: Plot);
-        await executor.StopAsync(Guid.NewGuid(), run.RunId, CancellationToken.None);
+        await executor.StopAsync(Guid.NewGuid(), run.RunId, Guid.NewGuid(), CancellationToken.None);
         var (fx, pipelineId) = TestGraphs.DemoPipeline();
         gateway.Graph = fx.Build();
         gateway.OnCall = (_, _) => Answer("echo", "x");
@@ -146,7 +146,7 @@ public class StoppingRunsTests
         await Settle.UntilAsync(() => gateway.RunsCreated.Count == 1 && gateway.Called.Count == 1, "the first run is in the middle of its call");
         var waitingRun = await executor.RunAsync(waiting.PipelineId, default, CancellationToken.None, subject: Plot);
 
-        var stopping = executor.StopAsync(Guid.NewGuid(), Plot.Id, CancellationToken.None);
+        var stopping = executor.StopAsync(Guid.NewGuid(), Plot.Id, Guid.NewGuid(), CancellationToken.None);
         try
         {
             await Settle.UntilAsync(() => gateway.RunStatusOf(waitingRun.RunId) == RunStatus.Cancelled, "the waiting run stops while the other's call goes on");
@@ -171,7 +171,7 @@ public class StoppingRunsTests
         var running = executor.RunAsync(retry.PipelineId, JsonSerializer.SerializeToElement(new { seed = "world" }), CancellationToken.None);
         await Settle.UntilAsync(() => gateway.NodeStatuses.Contains(("Echo", RunStatus.Trying)), "the node pauses before its second attempt");
         var runId = gateway.RunsCreated.Single().RunId;
-        var stopping = executor.StopAsync(Guid.NewGuid(), runId, CancellationToken.None);
+        var stopping = executor.StopAsync(Guid.NewGuid(), runId, Guid.NewGuid(), CancellationToken.None);
 
         await Settle.ForAsync(running, "the pause ends as soon as the stop arrives");
         var result = await running;
@@ -190,7 +190,7 @@ public class StoppingRunsTests
         var executor = new PipelineExecutor(gateway, NullLogger<PipelineExecutor>.Instance, new ModelClock());
         var run = await executor.RunAsync(pipelineId, default, CancellationToken.None);
 
-        await executor.StopAsync(Guid.NewGuid(), run.RunId, CancellationToken.None);
+        await executor.StopAsync(Guid.NewGuid(), run.RunId, Guid.NewGuid(), CancellationToken.None);
 
         gateway.RunStatuses[run.RunId].Should().Be(RunStatus.Succeeded);
         gateway.StoppedBy.Should().BeEmpty();
@@ -205,7 +205,7 @@ public class StoppingRunsTests
         var runId = Guid.NewGuid();
         await gateway.CreateRunAsync(runId, pipelineId, CancellationToken.None);
 
-        await executor.StopAsync(Guid.NewGuid(), runId, CancellationToken.None);
+        await executor.StopAsync(Guid.NewGuid(), runId, Guid.NewGuid(), CancellationToken.None);
 
         gateway.RunStatuses[runId].Should().Be(RunStatus.Cancelled);
         gateway.NodeErrorsWritten.Select(written => written.Name).Should().BeEquivalentTo("Generate", "Echo", "Demo end");

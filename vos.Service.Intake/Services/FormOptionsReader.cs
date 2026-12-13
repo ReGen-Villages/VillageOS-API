@@ -48,11 +48,16 @@ public static class FormOptionsReader
     {
         Ids = RoleBindings.Identifiers(
             [.. TermArchetypeRoles, .. PredicateRoles, .. PositionLookupReader.Roles, LandIntakeRoles.BasemapSource,
-                .. AreaMethodReader.Roles, .. LandIntakeRoles.BoundarySourceRoles]),
+                .. AreaMethodReader.Roles, .. LandIntakeRoles.BoundarySourceRoles, PositionLookupReader.PlotsInViewLookupRole,
+                PlatformRoles.Licence]),
         Names = [PlatformPredicates.Is, RoleBindings.BindsPredicateName],
         BoundTypes = RoleBindings.Identifiers([.. TermArchetypeRoles, LandIntakeRoles.BasemapSource]),
         BoundArchetypes = RoleBindings.Identifiers(PositionLookupReader.Roles),
-        Traverse = [RoleBindings.FollowBindings, PositionLookupReader.FollowFallbacks],
+        Traverse =
+        [
+            RoleBindings.FollowBindings, PositionLookupReader.FollowFallbacks,
+            new TraverseRule { PredicateRole = PlatformRoles.Licence.Id, Direction = "outgoing", Depth = 1 },
+        ],
         IncludeRelationships = true,
     };
 
@@ -84,8 +89,51 @@ public static class FormOptionsReader
                 .. categories, .. hazardTypes, .. hazardLevels, .. layerKinds,
                 .. themes.Select(theme => new DeclaredTerm(theme.Name ?? string.Empty, theme.Id)),
             ]),
-            DeclaredVocabularyReader.AreaMethod(snapshot).RoleWord);
+            DeclaredVocabularyReader.AreaMethod(snapshot).RoleWord,
+            Lookups(snapshot));
     }
+
+    public const string CreditLineProperty = "creditLine";
+    public const string TermsAddressProperty = "termsAddress";
+    public const string CommercialUseAllowedProperty = "commercialUseAllowed";
+    public const string CreditRequiredProperty = "creditRequired";
+
+    private static readonly Role[] LookupRoles =
+    [
+        PositionLookupReader.ParcelLookupRole, PositionLookupReader.PlaceSearchRole, PositionLookupReader.BorderElevationRole,
+        PositionLookupReader.PlotsInViewLookupRole,
+    ];
+
+    private static List<DeclaredLookupLicences> Lookups(SnapshotDocument snapshot)
+    {
+        var needs = snapshot.Bound(PlatformRoles.Licence).FirstOrDefault()?.Id;
+        var thingsById = snapshot.Things.ToDictionary(thing => thing.Id);
+        List<DeclaredLicence> LicencesOf(Guid lookupId) =>
+        [
+            .. snapshot.Relationships
+                .Where(relationship => relationship.SubjectId == lookupId && relationship.PredicateId == needs)
+                .Select(relationship => thingsById.GetValueOrDefault(relationship.TargetId))
+                .OfType<SnapshotThing>()
+                .Select(Licence),
+        ];
+        return
+        [
+            .. LookupRoles.SelectMany(role => snapshot.Bound(role).Select(lookup =>
+                new DeclaredLookupLicences(role.Id, lookup.Id, lookup.Name ?? string.Empty, LicencesOf(lookup.Id)))),
+        ];
+    }
+
+    private static DeclaredLicence Licence(SnapshotThing thing) => new(
+        thing.Id, thing.Name ?? string.Empty, WordsByLanguage(thing.StatedText(WordingProperty)),
+        thing.StatedText(CreditLineProperty), thing.StatedText(TermsAddressProperty),
+        StatedTruth(thing, CommercialUseAllowedProperty), StatedTruth(thing, CreditRequiredProperty));
+
+    private static bool? StatedTruth(SnapshotThing thing, string name) => thing.StatedValue(name)?.Value.ValueKind switch
+    {
+        JsonValueKind.True => true,
+        JsonValueKind.False => false,
+        _ => null,
+    };
 
     private static List<DeclaredLayerKind> LayerKinds(
         SnapshotDocument snapshot, IReadOnlyList<DeclaredTerm> kinds, IReadOnlyList<SnapshotThing> themes)

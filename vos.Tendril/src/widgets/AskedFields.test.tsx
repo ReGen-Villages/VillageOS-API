@@ -45,6 +45,19 @@ describe('AskedFields', () => {
     expect(optionTexts(MULTICHOICE)).toEqual(['enthält · a part', 'isIn']);
   });
 
+  it('draws a field taking lines as a box of several lines and hands on what is typed, line breaks kept', () => {
+    const onChange = vi.fn();
+    const lines: AskedValue = { key: 'returnAddresses', label: 'Return addresses', kind: 'lines' };
+    const { unmount } = render(<AskedFields fields={[lines]} options={[[]]} entered={{}} onChange={onChange} />);
+
+    const box = screen.getByRole('textbox', { name: 'Return addresses' });
+    fireEvent.change(box, { target: { value: 'https://one.test/back\nhttps://two.test/back' } });
+
+    expect(box.tagName).toBe('TEXTAREA');
+    expect(onChange).toHaveBeenCalledWith({ returnAddresses: 'https://one.test/back\nhttps://two.test/back' });
+    unmount();
+  });
+
   it('sends the name of the option chosen, whatever it reads as', async () => {
     await i18next.changeLanguage('de');
     const onChange = vi.fn();

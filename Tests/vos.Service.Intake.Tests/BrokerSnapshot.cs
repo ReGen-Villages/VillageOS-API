@@ -26,7 +26,8 @@ public sealed class BrokerSnapshot
         Guid Id, string Name, bool IsArchetype, Dictionary<string, object> Properties,
         Dictionary<string, object>? InheritedOverrides, string[] States);
 
-    private sealed record Edge(Guid Id, Guid SubjectId, Guid PredicateId, Guid TargetId);
+    private sealed record Edge(
+        Guid Id, Guid SubjectId, Guid PredicateId, Guid TargetId, Dictionary<string, object>? Properties = null);
 
     public BrokerSnapshot Thing(
         Guid id,
@@ -63,6 +64,31 @@ public sealed class BrokerSnapshot
         _edges.Add(new Edge(Guid.NewGuid(), subject, predicate, target));
         return this;
     }
+
+    // The platform writes a call's state onto the relationship alone, so only a read of the relationship carries it.
+    public BrokerSnapshot CallRecord(Guid id, Guid subject, Guid predicate, Guid connection, string enteredState, string callState)
+    {
+        _edges.Add(new Edge(id, subject, predicate, connection, new()
+        {
+            ["__CallRecordState"] = new { value = enteredState },
+            ["__CallState"] = new { value = callState },
+        }));
+        return this;
+    }
+
+    public string? RelationshipRead(Guid id) =>
+        _edges.FirstOrDefault(edge => edge.Id == id) is { } edge
+            ? JsonSerializer.Serialize(
+                new
+                {
+                    edge.Id,
+                    edge.SubjectId,
+                    edge.PredicateId,
+                    edge.TargetId,
+                    Properties = edge.Properties ?? [],
+                },
+                AsTheBrokerWritesIt)
+            : null;
 
     // The role Thing, under the identifier every model declares it by, binding a Thing along `binds`.
     public BrokerSnapshot Bound(Role role, Guid bound)

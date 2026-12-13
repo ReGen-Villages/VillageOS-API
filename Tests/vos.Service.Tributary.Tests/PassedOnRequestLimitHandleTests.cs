@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -27,6 +28,15 @@ public class PassedOnRequestLimitHandleTests
           "Endpoint.url":               {"Value":"https://api.test/point"},
           "Endpoint.httpMethod":        {"Value":"GET"},
           "Endpoint.responseTransform": {"Value":"{\"properties\": {\"flowRegime\": regime}}"}
+        }
+        """;
+
+    private const string ReshapedPropertiesTimingOutAfterOneSecond = """
+        {
+          "Endpoint.url":               {"Value":"https://api.test/point"},
+          "Endpoint.httpMethod":        {"Value":"GET"},
+          "Endpoint.responseTransform": {"Value":"{\"properties\": {\"flowRegime\": regime}}"},
+          "Endpoint.timeout":           {"Value":1}
         }
         """;
 
@@ -292,7 +302,7 @@ public class PassedOnRequestLimitHandleTests
     {
         var thingId = Guid.NewGuid();
         var subjectId = Guid.NewGuid();
-        const string props = ReshapedProperties;
+        const string props = ReshapedPropertiesTimingOutAfterOneSecond;
         var deadline = TimeSpan.FromSeconds(deadlineSeconds);
 
         await using var host = await StalledHost.StartAsync(
@@ -451,17 +461,34 @@ public class PassedOnRequestLimitHandleTests
         log.Lines.Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task Handle_WhenAnEndpointInheritsItsArchetypesTimeout_ThatTimeoutIsTheOneWarnedAbout()
+    {
+        var limit = EndpointArchetypeTimeoutSeconds.ToString(CultureInfo.InvariantCulture);
+
+        var log = await CalledTwiceAsync(timeout: null, limit);
+
+        log.Lines.Should().ContainSingle().Which.Should().Contain($"a timeout of {limit} seconds");
+    }
+
     private static async Task<CapturingLogger<PassedOnRequestLimitWarnings>> CalledTwiceAsync(
-        string timeout, string? passedOnRequestLimitSeconds)
+        string? timeout, string? passedOnRequestLimitSeconds)
     {
         var thingId = Guid.NewGuid();
-        var props = $$"""
-        {
-          "Endpoint.url":        {"Value":"https://api.test/x"},
-          "Endpoint.httpMethod": {"Value":"GET"},
-          "Endpoint.timeout":    {"Value":{{timeout}}}
-        }
-        """;
+        var props = timeout is null
+            ? """
+              {
+                "Endpoint.url":        {"Value":"https://api.test/x"},
+                "Endpoint.httpMethod": {"Value":"GET"}
+              }
+              """
+            : $$"""
+              {
+                "Endpoint.url":        {"Value":"https://api.test/x"},
+                "Endpoint.httpMethod": {"Value":"GET"},
+                "Endpoint.timeout":    {"Value":{{timeout}}}
+              }
+              """;
         var log = new CapturingLogger<PassedOnRequestLimitWarnings>();
         await using var factory = new TributaryWebApplicationFactory();
         await factory.InitializeAsync();

@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using vos.Service.Phloem.Execution;
 using vos.Service.Phloem.Model;
 using vos.Tests.Shared;
 using Xunit;
@@ -148,6 +149,36 @@ public class HandleEndpointTests
     }
 
     [Fact]
+    public async Task Handle_AStopAlreadyAnswered_IsAcknowledgedSayingSo_AndReadsNoRunsToStop()
+    {
+        await using var factory = new PhloemWebApplicationFactory();
+        var client = factory.CreateClient();
+
+        var response = await client.PostAsync("/handle", StateEntry(target: Joined, relationship: AnsweredStop));
+        await Settle.BeforeAssertingAbsenceAsync(TimeSpan.FromMilliseconds(200));
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        body.GetProperty("alreadyAnswered").GetBoolean().Should().BeTrue();
+        body.GetProperty("stops").GetGuid().Should().Be(Joined);
+        factory.SnapshotSelectorsPosted().Should().NotContain(selector => selector.Contains(PipelineRoles.RunSubject.Id.ToString()));
+    }
+
+    [Fact]
+    public async Task Handle_ARelationshipStartingARun_AnswersTheRunsIdentifierDerivedFromIt()
+    {
+        await using var factory = new PhloemWebApplicationFactory();
+        var client = factory.CreateClient();
+        var relationship = Guid.NewGuid();
+
+        var response = await client.PostAsync("/handle", StateEntry(target: Watching, relationship: relationship));
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("runId").GetGuid().Should().Be(PipelineExecutor.RunStartedBy(relationship));
+        await Settle.UntilAsync(() => factory.RunsRecordedFor(Drawn) == 1, "the run record reaches the broker");
+    }
+
+    [Fact]
     public async Task Handle_AStopNamingNoStopRequest_IsRefused()
     {
         await using var factory = new PhloemWebApplicationFactory();
@@ -174,6 +205,7 @@ public class HandleEndpointTests
     private static readonly Guid Joined = Guid.Parse("70000000-0000-0000-0000-000000000001");
     private static readonly Guid WrittenAlongDrains = Guid.Parse("a0000000-0000-0000-0000-000000000007");
     private static readonly Guid WrittenAlongStops = Guid.Parse("a0000000-0000-0000-0000-000000000008");
+    private static readonly Guid AnsweredStop = Guid.Parse("a0000000-0000-0000-0000-000000000009");
     private static readonly Guid StopsConnection = Guid.Parse("c0000000-0000-0000-0000-000000000009");
 
     public enum Start { ByHandAnsweredAtOnce, ByHandAwaited, ByAServiceCall }
@@ -309,7 +341,7 @@ public class HandleEndpointTests
         factory.Log.Lines.Should().ContainSingle(line => line.StartsWith("Answered", StringComparison.Ordinal))
             .Which.Should().MatchRegex(
                 $@"^Answered 200 for {Watching} in \d+ ms: swapping the call's token \d+ ms, checking for a stop \d+ ms, looking up the node run \d+ ms, "
-                + @"finding the pipeline it starts \d+ ms$");
+                + @"checking for the run it already started \d+ ms, finding the pipeline it starts \d+ ms$");
     }
 
     [Fact]
@@ -370,6 +402,11 @@ public class HandleEndpointTests
             .Select(request => request.RequestUri!.AbsolutePath)
             .ToList();
 
+        public IReadOnlyList<string> SnapshotSelectorsPosted() => _broker.Requests
+            .Where(request => request.Method == HttpMethod.Post && request.RequestUri!.AbsolutePath == "/api/snapshots")
+            .Select(request => request.Content!.ReadAsStringAsync().Result)
+            .ToList();
+
         private static bool IsACreation(HttpRequestMessage request) =>
             request.Method == HttpMethod.Post && request.RequestUri!.AbsolutePath is "/api/things" or "/api/model/fragment";
 
@@ -409,7 +446,13 @@ public class HandleEndpointTests
                     ? Json(JsonSerializer.Serialize(new { Id = WrittenAlongDrains, SubjectId = Submission, PredicateId = Drains, TargetId = Joined, Properties = new { } }))
                     : uri.AbsolutePath.EndsWith(WrittenAlongStops.ToString(), StringComparison.Ordinal)
                         ? Json(JsonSerializer.Serialize(new { Id = WrittenAlongStops, SubjectId = Submission, PredicateId = StopsConnection, TargetId = Joined, Properties = new { } }))
-                        : new HttpResponseMessage(HttpStatusCode.NotFound);
+                        : uri.AbsolutePath.EndsWith(AnsweredStop.ToString(), StringComparison.Ordinal)
+                            ? Json(JsonSerializer.Serialize(new
+                            {
+                                Id = AnsweredStop, SubjectId = Submission, PredicateId = StopsConnection, TargetId = Joined,
+                                Properties = new Dictionary<string, object> { [ModelNames.AnsweredUtc] = "2026-12-11T08:00:00Z" },
+                            }))
+                            : new HttpResponseMessage(HttpStatusCode.NotFound);
             return new HttpResponseMessage(HttpStatusCode.OK);
         }
 

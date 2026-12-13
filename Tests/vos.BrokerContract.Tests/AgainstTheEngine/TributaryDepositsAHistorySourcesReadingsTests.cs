@@ -60,7 +60,7 @@ public class TributaryDepositsAHistorySourcesReadingsTests : IClassFixture<TheEn
         await _engine.RelateAsync(historyKind, isPredicate, endpointRoot);
         await _engine.BindOnceAsync(LandIntakeRoles.HistorySource, historyKind);
 
-        var registration = await _engine.DeclareAsync($"climate-history {Guid.NewGuid():N}");
+        var registration = await _engine.DeclareAsync($"ClimateHistory {Guid.NewGuid():N}");
         await _engine.RelateAsync(registration, isPredicate, historyKind);
         return registration;
     }

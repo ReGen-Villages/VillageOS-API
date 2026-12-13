@@ -27,12 +27,12 @@ public class ANameAnAddressWouldLoseIsRefusedTests
     private static (MyceliumClient Client, MockHttpMessageHandler Mycelium) APlatform()
     {
         var mycelium = new MockHttpMessageHandler(request =>
-            request.RequestUri!.AbsolutePath == "/api/auth/token" ? Json("""{"token":"a-token"}""") : Json("{}"));
+            request.RequestUri!.AbsolutePath == TokenRoute.Path ? TokenRoute.Granted("a-token") : Json("{}"));
         return (new MyceliumClient(MyceliumUrl, "an-api-key", mycelium), mycelium);
     }
 
     private static IEnumerable<HttpRequestMessage> AskedOf(MockHttpMessageHandler mycelium) =>
-        mycelium.Requests.Where(request => request.RequestUri!.AbsolutePath != "/api/auth/token");
+        mycelium.Requests.Where(request => request.RequestUri!.AbsolutePath != TokenRoute.Path);
 
     private static bool AnAddressLoses(string step) =>
         new Uri($"http://host/api/a/{step}/b").AbsolutePath != $"/api/a/{step}/b";

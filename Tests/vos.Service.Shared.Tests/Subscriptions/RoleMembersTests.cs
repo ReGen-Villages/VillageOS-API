@@ -1,10 +1,9 @@
 using FluentAssertions;
 using vos.Service.Shared.Roles;
 using vos.Service.Shared.Subscriptions;
-using vos.Service.Stomata.Services;
 using Xunit;
 
-namespace vos.Service.Stomata.Tests;
+namespace vos.Service.Shared.Tests.Subscriptions;
 
 public class RoleMembersTests
 {
@@ -17,7 +16,7 @@ public class RoleMembersTests
 
         public Snapshot()
         {
-            Thing(_is, RoleMembers.IsPredicateName);
+            Thing(_is, PlatformPredicates.Is);
             Thing(_binds, RoleBindings.BindsPredicateName);
         }
 
@@ -58,14 +57,14 @@ public class RoleMembersTests
     public void A_member_beneath_a_narrower_kind_is_a_member_of_the_kind_the_role_binds()
     {
         var snapshot = new Snapshot();
-        var groupKind = snapshot.Bound(StomataRoles.DesignStrategyGroup, "DesignStrategyGroup");
-        var comfortable = snapshot.Kind("ComfortableWithoutASystem", groupKind);
-        var cooledByAirMovement = snapshot.Kind("CooledByAirMovement", comfortable);
-        var direct = snapshot.Member(DesignStrategy.CoolingSystemNeeded, groupKind);
-        var oneKindBelow = snapshot.Member(DesignStrategy.ComfortableAsItIs, comfortable);
-        var twoKindsBelow = snapshot.Member(DesignStrategy.WithAirMovement, comfortable, cooledByAirMovement);
+        var runoffClass = snapshot.Bound(LandIntakeRoles.RunoffClass, "RunoffClass");
+        var flowingClass = snapshot.Kind("FlowingRunoffClass", runoffClass);
+        var channelledClass = snapshot.Kind("ChannelledRunoffClass", flowingClass);
+        var direct = snapshot.Member("no runoff", runoffClass);
+        var oneKindBelow = snapshot.Member("shallow runoff", flowingClass);
+        var twoKindsBelow = snapshot.Member("flow path", channelledClass);
 
-        var members = RoleMembers.Of(snapshot.Document(), StomataRoles.DesignStrategyGroup);
+        var members = RoleMembers.Of(snapshot.Document(), LandIntakeRoles.RunoffClass);
 
         members.Select(member => member.Id).Should().BeEquivalentTo([direct, oneKindBelow, twoKindsBelow]);
     }
@@ -74,11 +73,11 @@ public class RoleMembersTests
     public void The_kinds_in_between_and_a_kind_beside_the_bound_one_are_not_members()
     {
         var snapshot = new Snapshot();
-        var groupKind = snapshot.Bound(StomataRoles.DesignStrategyGroup, "DesignStrategyGroup");
-        snapshot.Kind("NeedsHeating", groupKind);
-        var beside = snapshot.Kind("WindDirectionSector");
-        snapshot.Member("North", beside);
+        var runoffClass = snapshot.Bound(LandIntakeRoles.RunoffClass, "RunoffClass");
+        snapshot.Kind("FlowingRunoffClass", runoffClass);
+        var beside = snapshot.Kind("DesignStorm");
+        snapshot.Member("one in five", beside);
 
-        RoleMembers.Of(snapshot.Document(), StomataRoles.DesignStrategyGroup).Should().BeEmpty();
+        RoleMembers.Of(snapshot.Document(), LandIntakeRoles.RunoffClass).Should().BeEmpty();
     }
 }

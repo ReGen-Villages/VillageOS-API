@@ -2,11 +2,14 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://villageos/contracts/token-response.schema.json",
   "title": "TokenResponse",
-  "description": "Response body of {mycelium}/api/auth/token. Shape derived from MyceliumClientBase.GetTokenAsync.",
+  "description": "Response body of {mycelium}/oauth/token for the client_credentials and token exchange grants, as RFC 6749 section 5.1 and RFC 8693 section 2.2.1 name it.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["token"],
+  "required": ["access_token", "token_type"],
   "properties": {
-    "token": { "type": "string", "minLength": 1, "description": "Bearer JWT for subsequent Mycelium calls." }
+    "access_token": { "type": "string", "minLength": 1, "description": "Bearer JWT for subsequent Mycelium calls." },
+    "token_type": { "enum": ["Bearer"] },
+    "expires_in": { "type": "integer", "minimum": 1, "description": "Seconds the access token lasts." },
+    "issued_token_type": { "enum": ["urn:ietf:params:oauth:token-type:access_token"], "description": "Answered to a token exchange." }
   }
 }

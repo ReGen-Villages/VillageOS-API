@@ -32,4 +32,7 @@ public readonly record struct RegistrationAnswer(RegistrationOutcome Outcome, Ti
     // 408 and 429 say the same request may succeed later; every other 4xx says it will not.
     private static bool WouldBeGivenAgain(HttpStatusCode status) =>
         (int)status is >= 400 and < 500 && status is not (HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests);
+
+    public static bool MaySucceedLater(HttpStatusCode status) =>
+        (int)status >= 500 || status is HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests;
 }

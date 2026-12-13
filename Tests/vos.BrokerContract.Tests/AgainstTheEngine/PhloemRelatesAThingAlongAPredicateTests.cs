@@ -155,7 +155,7 @@ public sealed class PhloemRelatesAThingAlongAPredicateTests : IClassFixture<TheE
         var judges = await _engine.PlayingAsync(JudgedThingRole, "judges");
         await _engine.PlayingAsync(PipelineRoles.StateWatch, "watches");
         var notifies = await _engine.PlayingAsync(PipelineRoles.NotifiedConnection, "notifies");
-        await _engine.PlayingAsync(PipelineRoles.CallRecord, "handledBy");
+        await _engine.PlayingAsync(PlatformRoles.CallRecord, "handledBy");
         await _engine.PlayingAsync(PipelineRoles.AwaitedThing, "awaits");
         await _engine.PlayingAsync(PipelineRoles.RunSubject, "about");
         await _engine.PlayingAsync(PipelineRoles.PipelineRun, "PipelineRun", isArchetype: true);
@@ -206,7 +206,7 @@ public sealed class PhloemRelatesAThingAlongAPredicateTests : IClassFixture<TheE
             await _engine.RelateAsync(orchestrator, @is, serviceKind);
             var resumesRun = await _engine.DeclareAsync("resumesRun");
             await _engine.RelateAsync(resumesRun, @is, connectionKind);
-            await _engine.RelateAsync(resumesRun, has, orchestrator);
+            await _engine.RelateToItsServiceAsync(resumesRun, orchestrator);
             await _engine.RelateAsync(nodeRun, notifies, resumesRun);
         }
         var studyArchetype = await _engine.TheOnlyThingNamedAsync("Study");
@@ -220,7 +220,7 @@ public sealed class PhloemRelatesAThingAlongAPredicateTests : IClassFixture<TheE
         await _engine.RelateAsync(service, @is, serviceKind);
         var connection = await _engine.DeclareAsync($"worksOut connection {Guid.NewGuid():N}");
         await _engine.RelateAsync(connection, @is, connectionKind);
-        await _engine.RelateAsync(connection, has, service);
+        await _engine.RelateToItsServiceAsync(connection, service);
         await _engine.RelateAsync(connection, provenBy, stateWorkedOut);
         var predicate = await _engine.DeclareAsync($"worksOut {Guid.NewGuid():N}");
         await _engine.RelateAsync(predicate, notifies, connection);

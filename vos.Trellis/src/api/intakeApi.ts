@@ -54,6 +54,25 @@ export interface FormOptions {
   /** Null where the service names a method this page does not measure with, so the page shows no area rather than
    *  one the submission would then disagree with. */
   areaMethod: AreaMethod | null;
+  /** Each Thing the model binds to a lookup role, with the licences it needs, so a page credits each lookup it called. */
+  lookups: DeclaredLookup[];
+}
+
+export interface DeclaredLookup {
+  role: string;
+  id: string;
+  name: string;
+  licences: DeclaredLicence[];
+}
+
+export interface DeclaredLicence {
+  id: string;
+  name: string;
+  wordingByLanguage: Record<string, string>;
+  creditLine: string | null;
+  termsAddress: string | null;
+  commercialUseAllowed: boolean | null;
+  creditRequired: boolean | null;
 }
 
 const AREA_METHODS: readonly AreaMethod[] = ['meanSphereAreaMethod', 'wgs84EllipsoidAreaMethod'];
@@ -124,6 +143,20 @@ export const intakeApi = {
       layerKinds?: { id?: string; name?: string; colour?: string | null; themes?: string[] }[];
       wording?: TermWording;
       areaMethod?: string;
+      lookups?: {
+        role?: string;
+        id?: string;
+        name?: string;
+        licences?: {
+          id?: string;
+          name?: string;
+          wording?: Record<string, string>;
+          creditLine?: string | null;
+          termsAddress?: string | null;
+          commercialUseAllowed?: boolean | null;
+          creditRequired?: boolean | null;
+        }[];
+      }[];
     };
     return {
       allocationCategories: answered.allocationCategories ?? [],
@@ -148,6 +181,20 @@ export const intakeApi = {
         themes: kind.themes ?? [],
       })),
       areaMethod: AREA_METHODS.find((method) => method === answered.areaMethod) ?? null,
+      lookups: (answered.lookups ?? []).map((lookup) => ({
+        role: lookup.role ?? '',
+        id: lookup.id ?? '',
+        name: lookup.name ?? '',
+        licences: (lookup.licences ?? []).map((licence) => ({
+          id: licence.id ?? '',
+          name: licence.name ?? '',
+          wordingByLanguage: licence.wording ?? {},
+          creditLine: licence.creditLine ?? null,
+          termsAddress: licence.termsAddress ?? null,
+          commercialUseAllowed: licence.commercialUseAllowed ?? null,
+          creditRequired: licence.creditRequired ?? null,
+        })),
+      })),
     };
   },
 
@@ -186,13 +233,13 @@ export const intakeApi = {
     };
   },
 
-  /** The service reads the file and picks its largest area, measured with the model's method, so the page reads no
-   *  file format itself. The address is sent because a ticket is renewed against one. */
+  /** The service reads the file, names each shape and picks its largest area, measured with the model's method, so
+   *  the page reads no file format itself. The address is sent because a ticket is renewed against one. */
   readFile: async (
     file: File,
     emailAddress: string,
     ticket: string,
-  ): Promise<{ largestArea: LargestArea | null; ticket: string }> => {
+  ): Promise<{ largestArea: LargestArea | null; shapeNames: (string | null)[]; ticket: string }> => {
     const form = new FormData();
     form.append('file', file);
     form.append('emailAddress', emailAddress);
@@ -207,14 +254,32 @@ export const intakeApi = {
         largest === null
           ? null
           : { name: answered.shapes[largest.shape].name, boundary: largest.boundary, hectares: largest.hectares },
+      shapeNames: answered.shapes.map((shape) => shape.name),
       ticket: renewedTicket(response, ticket),
     };
   },
 
-  sendDocument: async (submissionId: string, file: File, ticket: string): Promise<string> => {
+  /** With kinds, the service also keeps each named feature as a layer feature of the kind, by the kind's identifier. */
+  sendDocument: async (
+    submissionId: string,
+    file: File,
+    ticket: string,
+    chosenKinds?: Readonly<Record<string, string>>,
+  ): Promise<{ documentId: string; ticket: string }> => {
     const form = new FormData();
     form.append('file', file);
+    if (chosenKinds !== undefined) form.append('features', JSON.stringify(chosenKinds));
     const response = await intakeRequest(`/submissions/${encodeURIComponent(submissionId)}/documents`, { body: form, ticket });
+    const answered = (await response.json()) as { id: string };
+    return { documentId: answered.id, ticket: renewedTicket(response, ticket) };
+  },
+
+  /** Removing a document also removes the layer features it brought. */
+  removeDocument: async (submissionId: string, documentId: string, ticket: string): Promise<string> => {
+    const response = await intakeRequest(
+      `/submissions/${encodeURIComponent(submissionId)}/documents/${encodeURIComponent(documentId)}`,
+      { method: 'DELETE', ticket },
+    );
     return renewedTicket(response, ticket);
   },
 
@@ -228,11 +293,14 @@ export const intakeApi = {
   },
 
   /** None where the model registers no gazetteer. */
-  searchPlaces: async (query: string, ticket: string): Promise<{ places: FoundPlace[]; ticket: string }> => {
+  searchPlaces: async (
+    query: string,
+    ticket: string,
+  ): Promise<{ places: FoundPlace[]; attribution: string | null; ticket: string }> => {
     const response = await intakeRequest('/submissions/place-search', { body: { query }, ticket, passNotFound: true });
-    if (response.status === 404) return { places: [], ticket };
-    const answered = (await response.json()) as { places?: FoundPlace[] };
-    return { places: answered.places ?? [], ticket: renewedTicket(response, ticket) };
+    if (response.status === 404) return { places: [], attribution: null, ticket };
+    const answered = (await response.json()) as { places?: FoundPlace[]; attribution?: string | null };
+    return { places: answered.places ?? [], attribution: answered.attribution ?? null, ticket: renewedTicket(response, ticket) };
   },
 
   /** The code proves somebody reads what is sent to the address. */
@@ -274,12 +342,17 @@ function servedByTheService(source: BasemapSource): BasemapSource {
 
 export async function intakeRequest(
   path: string,
-  { body, ticket, passNotFound = false }: { body?: unknown; ticket?: string; passNotFound?: boolean } = {},
+  {
+    body,
+    ticket,
+    passNotFound = false,
+    method,
+  }: { body?: unknown; ticket?: string; passNotFound?: boolean; method?: 'DELETE' } = {},
 ): Promise<Response> {
   // A form sets its own content type, with the boundary between its parts.
   const isForm = body instanceof FormData;
   const response = await fetch(`${intakeServiceAddress()}${path}`, {
-    method: body === undefined ? 'GET' : 'POST',
+    method: method ?? (body === undefined ? 'GET' : 'POST'),
     headers: {
       ...(body === undefined || isForm ? {} : { 'Content-Type': 'application/json' }),
       ...(ticket === undefined ? {} : { [TICKET_HEADER]: ticket }),

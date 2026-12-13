@@ -19,6 +19,13 @@ public sealed class PageTools(ModelClients clients, PageReader reader)
         "Lists the pages the model publishes: each page's identifier and name, whether its description could be read, "
         + "and the Things it compares, any of which read_page can be asked to read it for.")]
     [RequiresPolicy(MyceliumPolicy.ReadModel)]
+    [ReachesRoute("GET /api/models")]
+    [ReachesRoute("POST /api/snapshots")]
+    [ReachesRoute(PageReadRoutes.ThingsInAStateRoute)]
+    [ReachesRoute(PageReadRoutes.RangesOfAThingRoute)]
+    [ReachesRoute(PageReadRoutes.AggregateRoute)]
+    [ReachesRoute(PageReadRoutes.ReduceRoute)]
+    [ReachesRoute(PageReadRoutes.ServiceEndpointRoute)]
     public Task<JsonElement> ListPagesAsync(
         [Description("The language names are ordered in, as a language tag such as en or de. English where none is given.")]
         string? language = null,
@@ -51,6 +58,13 @@ public sealed class PageTools(ModelClients clients, PageReader reader)
         + "to change; a worked figure with its formula and inputs. A chart or a table comes back as its rows, with no sentence. "
         + "The sentences are the model's own wording, which only a page holds.")]
     [RequiresPolicy(MyceliumPolicy.ReadModel)]
+    [ReachesRoute("GET /api/models")]
+    [ReachesRoute("POST /api/snapshots")]
+    [ReachesRoute(PageReadRoutes.ThingsInAStateRoute)]
+    [ReachesRoute(PageReadRoutes.RangesOfAThingRoute)]
+    [ReachesRoute(PageReadRoutes.AggregateRoute)]
+    [ReachesRoute(PageReadRoutes.ReduceRoute)]
+    [ReachesRoute(PageReadRoutes.ServiceEndpointRoute)]
     public Task<JsonElement> ReadPageAsync(
         [Description("The page, by its identifier or its name, as list_pages gives them.")]
         string page,
@@ -79,6 +93,14 @@ public sealed class PageTools(ModelClients clients, PageReader reader)
         + "is held and which way the figure moves with it. It gives no sentence: the model's own wording for a figure is "
         + "written in a page, which read_page reads.")]
     [RequiresPolicy(MyceliumPolicy.ReadModel)]
+    [ReachesRoute("GET /api/models")]
+    [ReachesRoute("GET /api/things")]
+    [ReachesRoute("POST /api/snapshots")]
+    [ReachesRoute(PageReadRoutes.ThingsInAStateRoute)]
+    [ReachesRoute(PageReadRoutes.RangesOfAThingRoute)]
+    [ReachesRoute(PageReadRoutes.AggregateRoute)]
+    [ReachesRoute(PageReadRoutes.ReduceRoute)]
+    [ReachesRoute(PageReadRoutes.ServiceEndpointRoute)]
     public Task<JsonElement> ExplainAsync(
         [Description("The Thing, by its identifier or its name.")]
         string thing,

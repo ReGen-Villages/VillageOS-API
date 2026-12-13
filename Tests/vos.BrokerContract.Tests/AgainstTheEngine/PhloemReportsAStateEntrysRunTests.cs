@@ -106,7 +106,7 @@ public sealed class PhloemReportsAStateEntrysRunTests : IClassFixture<TheEngine>
             var stateTrigger = await vocabulary.PlayingAsync(StateTriggerRole, "state");
             var completesWhen = await vocabulary.PlayingAsync(CompletesWhenRole, "completesWhen");
             var onTheReport = await vocabulary.PlayingAsync(WhenTheServiceReportsCompletionRole, "whenTheServiceReportsCompletion");
-            await vocabulary.PlayingAsync(PipelineRoles.CallRecord, "handledBy");
+            await vocabulary.PlayingAsync(PlatformRoles.CallRecord, "handledBy");
             await vocabulary.PlayingAsync(PipelineRoles.PipelineRun, "PipelineRun", isArchetype: true);
             await vocabulary.PlayingAsync(PipelineRoles.NodeRun, "NodeRun", isArchetype: true);
             await vocabulary.PlayingAsync(PipelineRoles.Orchestrator, "Phloem prototype", isArchetype: true);
@@ -149,7 +149,7 @@ public sealed class PhloemReportsAStateEntrysRunTests : IClassFixture<TheEngine>
             await engine.RelateAsync(service, isPredicate, serviceKind);
             var estimateRainfall = await engine.DeclareAsync("Estimate-Rainfall");
             await engine.RelateAsync(estimateRainfall, isPredicate, connectionKind);
-            await engine.RelateAsync(estimateRainfall, has, service);
+            await engine.RelateToItsServiceAsync(estimateRainfall, service);
             await engine.RelateAsync(estimateRainfall, triggeredBy, stateTrigger);
             await engine.RelateAsync(estimateRainfall, watches, outOfDate);
             await engine.RelateAsync(estimateRainfall, completesWhen, onTheReport);

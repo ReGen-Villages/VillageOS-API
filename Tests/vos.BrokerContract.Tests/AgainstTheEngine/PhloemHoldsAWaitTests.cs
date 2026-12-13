@@ -36,7 +36,6 @@ public class PhloemHoldsAWaitTests : IClassFixture<TheEngine>
         foreach (var predicate in new[] { PlatformPredicates.Is, ModelNames.Has, ModelNames.Of, ModelNames.Binds })
             await _engine.DeclareOnceAsync(predicate);
         var isPredicate = await _engine.TheOnlyThingNamedAsync(PlatformPredicates.Is);
-        var has = await _engine.TheOnlyThingNamedAsync(ModelNames.Has);
 
         await _engine.BindOnceAsync(PipelineRoles.PipelineRun, await _engine.DeclareOnceAsync("PipelineRun", isArchetype: true));
         var nodeRun = await _engine.DeclareOnceAsync("NodeRun", isArchetype: true);
@@ -45,7 +44,7 @@ public class PhloemHoldsAWaitTests : IClassFixture<TheEngine>
         await _engine.BindOnceAsync(PipelineRoles.AwaitedThing, await _engine.DeclareOnceAsync("awaits"));
         var notifies = await _engine.DeclareOnceAsync("notifies");
         await _engine.BindOnceAsync(PipelineRoles.NotifiedConnection, notifies);
-        await _engine.BindOnceAsync(PipelineRoles.CallRecord, await _engine.DeclareOnceAsync("handledBy"));
+        await _engine.BindOnceAsync(PlatformRoles.CallRecord, await _engine.DeclareOnceAsync("handledBy"));
         await _engine.BindOnceAsync(PipelineRoles.StateWatch, await _engine.DeclareOnceAsync("watches"));
         var judges = await _engine.DeclareOnceAsync("judges");
         await _engine.BindOnceAsync(JudgedThingRole, judges);
@@ -63,7 +62,7 @@ public class PhloemHoldsAWaitTests : IClassFixture<TheEngine>
             var service = await _engine.DeclareAsync("orchestrator service");
             await _engine.RelateAsync(resumes, isPredicate, connectionArchetype);
             await _engine.RelateAsync(service, isPredicate, serviceArchetype);
-            await _engine.RelateAsync(resumes, has, service);
+            await _engine.RelateToItsServiceAsync(resumes, service);
             await _engine.RelateAsync(nodeRun, notifies, resumes);
 
             var decided = await _engine.DeclareAsync("decided", properties: new Dictionary<string, object?> { ["Criteria"] = $"{Moisture} < 20" });
@@ -254,7 +253,7 @@ public class PhloemHoldsAWaitTests : IClassFixture<TheEngine>
     {
         var read = await _engine.Admin.PostAsJsonAsync("/api/snapshots", new
         {
-            ids = new[] { thingId, PipelineRoles.CallRecord.Id },
+            ids = new[] { thingId, PlatformRoles.CallRecord.Id },
             names = new[] { ModelNames.Binds },
             traverse = new object[] { new { predicate = ModelNames.Binds, direction = "outgoing", depth = 1 } },
             includeIsAncestors = false,
@@ -262,12 +261,12 @@ public class PhloemHoldsAWaitTests : IClassFixture<TheEngine>
             relationships = new object[]
             {
                 new { predicate = ModelNames.Binds, direction = "outgoing" },
-                new { predicateRole = PipelineRoles.CallRecord.Id, direction = "outgoing" },
+                new { predicateRole = PlatformRoles.CallRecord.Id, direction = "outgoing" },
             },
         });
         read.EnsureSuccessStatusCode();
         var graph = SnapshotParser.Parse(await read.Content.ReadFromJsonAsync<JsonElement>());
-        return graph.RelationshipsAlong(graph.Thing(thingId)!, PipelineRoles.CallRecord).ToList();
+        return graph.RelationshipsAlong(graph.Thing(thingId)!, PlatformRoles.CallRecord).ToList();
     }
 
     private async Task<Guid> NodeRunIdOfAsync(Guid runId)

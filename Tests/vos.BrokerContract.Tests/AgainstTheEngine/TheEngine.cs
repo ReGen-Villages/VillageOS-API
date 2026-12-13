@@ -1,12 +1,15 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using FluentAssertions;
 #if VOS_ENGINE_IS_STAGED
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using vos.Mycelium.Testing;
 #endif
+using vos.Service.Phloem.Model;
 using vos.Service.Shared;
 using vos.Service.Shared.Roles;
 using vos.Service.Shared.Subscriptions;
@@ -52,6 +55,8 @@ public sealed class TheEngine : IAsyncLifetime
     public Task DisposeAsync() => Task.CompletedTask;
 
     private string SeedsDirectory => throw new InvalidOperationException("No engine is staged.");
+
+    public IReadOnlyList<string> Routes => throw new InvalidOperationException("No engine is staged.");
 #else
     private MyceliumTestHost _host = null!;
 
@@ -84,9 +89,16 @@ public sealed class TheEngine : IAsyncLifetime
     }
 
     private string SeedsDirectory => _host.Services.GetRequiredService<IConfiguration>()["Seeds:Directory"]!;
-#endif
 
-    public async Task<HttpClient> EditorAsync() => await EditorOfAsync(await TheModelIdAsync());
+    // Read from the host's endpoint table, because the API listing leaves out each route it has no description for.
+    public IReadOnlyList<string> Routes => _host.Services.GetRequiredService<EndpointDataSource>().Endpoints
+        .OfType<RouteEndpoint>()
+        .SelectMany(endpoint => (endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? [RouteCoverage.AnyMethod])
+            .Select(method => $"{method} /{endpoint.RoutePattern.RawText!.TrimStart('~', '/')}"))
+        .Distinct()
+        .Order(StringComparer.Ordinal)
+        .ToList();
+#endif
 
     public async Task<HttpClient> EditorOfAsync(Guid modelId)
     {
@@ -164,6 +176,14 @@ public sealed class TheEngine : IAsyncLifetime
         return played;
     }
 
+    // Every shipped template binds runsOn to has, and an engine that reads the role finds a connection's service only along it.
+    public async Task RelateToItsServiceAsync(Guid connection, Guid service)
+    {
+        var has = await DeclareOnceAsync(ModelNames.Has);
+        await BindOnceAsync(RunsOn, has);
+        await RelateAsync(connection, has, service);
+    }
+
     private async Task<bool> HoldsAsync(Guid identifier)
     {
         var read = await Admin.GetAsync($"/api/things/{identifier}");
@@ -186,14 +206,15 @@ public sealed class TheEngine : IAsyncLifetime
 
     // A launched service's own token is minted by the broker and no route issues one, so a case that must not hold the
     // administrator's bearer takes a service key's token, which carries the same role and names its service the same way.
-    public async Task<string> ServiceTokenAsync(string serviceName)
+    // A kind passed must already be beneath the kind the service role binds, because the broker issues a service key only for a service.
+    public async Task<string> ServiceTokenAsync(string serviceName, Guid? instanceOf = null)
     {
         var modelId = await TheModelIdAsync();
         var isPredicate = await DeclareOnceAsync("is");
         var serviceKind = await DeclareOnceAsync("Service", isArchetype: true);
         await BindOnceAsync(ServiceKind, serviceKind);
         var service = await DeclareAsync($"{serviceName} service {Guid.NewGuid():N}");
-        await RelateAsync(service, isPredicate, serviceKind);
+        await RelateAsync(service, isPredicate, instanceOf ?? serviceKind);
 
         return await TokenOfANewKeyAsync(new { Name = $"{serviceName} {Guid.NewGuid():N}", Role = "service", ModelId = modelId, ServiceId = service });
     }
@@ -213,15 +234,21 @@ public sealed class TheEngine : IAsyncLifetime
     {
         var issued = await Admin.PostAsJsonAsync("/api/auth/keys", key);
         issued.EnsureSuccessStatusCode();
-        using var exchange = new HttpRequestMessage(HttpMethod.Post, "/api/auth/token");
-        exchange.Headers.Add("X-API-Key", Field(await issued.Content.ReadFromJsonAsync<JsonElement>(), "rawKey").GetString());
+        var rawKey = Field(await issued.Content.ReadFromJsonAsync<JsonElement>(), "rawKey").GetString()!;
+        using var exchange = new HttpRequestMessage(HttpMethod.Post, TokenRoute.Path)
+        {
+            Content = new FormUrlEncodedContent([new("grant_type", TokenRoute.ClientCredentialsGrant)]),
+        };
+        exchange.Headers.Authorization = new AuthenticationHeaderValue("Basic",
+            Convert.ToBase64String(Encoding.UTF8.GetBytes($"{rawKey[..TokenRoute.KeyPrefixLength]}:{rawKey}")));
         using var anonymous = new HttpClient(Transport, disposeHandler: false) { BaseAddress = Admin.BaseAddress };
         var exchanged = await anonymous.SendAsync(exchange);
         exchanged.EnsureSuccessStatusCode();
-        return Field(await exchanged.Content.ReadFromJsonAsync<JsonElement>(), "token").GetString()!;
+        return Field(await exchanged.Content.ReadFromJsonAsync<JsonElement>(), "access_token").GetString()!;
     }
 
     private static readonly Role ServiceKind = new("service", RoleIdentity.Of("service"));
+    private static readonly Role RunsOn = new("runsOn", RoleIdentity.Of("runsOn"));
 
     private static JsonElement Field(JsonElement answer, string name) =>
         answer.EnumerateObject().First(field => string.Equals(field.Name, name, StringComparison.OrdinalIgnoreCase)).Value;

@@ -1,6 +1,6 @@
 # Tributary
 
-Tributary is VillageOS's generic outbound HTTP fetcher. Given an endpoint registered
+Tributary is the VillageOS service that fetches data from outside sources over HTTP. Given an endpoint registered
 in Mycelium, it resolves that endpoint's effective properties, performs the HTTP call
 (with optional authentication and paging), optionally reshapes the response with a JSONata
 expression, and writes the readings onto each entity's time series.
@@ -28,10 +28,10 @@ below 500, such as a Thing the broker does not find or may not write, fails it f
 broker's 503 with its `Retry-After`), a broker that cannot be reached, or no answer in time fails it
 so it may be tried again.
 
-It is deliberately **source-agnostic** — there is no per-API code. A specific source
+It is deliberately **the same for every source** — there is no code for any one provider. A specific source
 (ArcGIS/ESRI, an OAuth2 REST API, a plain JSON endpoint, a map-tile server) is expressed
 entirely as an endpoint *template* plus a registration, never as a branch in Tributary.
-This page is the canonical reference for the token-exchange, offset-paging, and
+This page is the reference for the token-exchange, offset-paging, and
 non-text-payload *mechanics* and the `EsriEndpoint` and tile templates,
 alongside the model the service sits on and the boundary it respects. `SERVICES.md`
 section 14 summarizes how Mycelium hosts Tributary as an endpoint service and points
@@ -39,18 +39,18 @@ back here.
 
 ## The endpoint-template graph
 
-Endpoints are not free-form. The seed declares a **single-rooted template hierarchy**, bound
-by the `endpoint` role, and Delta checks every registration against it (see
+Endpoints are not free-form. The seed declares a **tree of templates with one root**, bound
+by the `Endpoint` role, and Delta checks every registration against it (see
 [`DELTA.md`](DELTA.md) and `SERVICES.md`). A registration `is` a template, which `is` the
-root — admissible properties are the union of keys along that chain, and a value
+root — the properties it may state are every key declared along that chain, and a value
 resolves to the closest ancestor that declares it:
 
 ```mermaid
 flowchart TB
     Endpoint["<b>Endpoint</b> (root)<br/>reaches no kind"]
-    Esri["<b>EsriEndpoint</b> (source type)<br/>ArcGIS field names fixed as canonical-defaults"]
+    Esri["<b>EsriEndpoint</b> (source type)<br/>ArcGIS field names fixed by the source type"]
     Tile["<b>TileEndpoint</b> (source type)"]
-    Reg["<b>a registration</b><br/>supplies the required-structural blanks:<br/>url, tokenUrl, tokenRequest"]
+    Reg["<b>a registration</b><br/>fills the required blanks:<br/>url, tokenUrl, tokenRequest"]
     Auth["<b>TokenExchangeAuthentication</b> (kind)<br/>requires tokenUrl, tokenRequest, tokenPath"]
     Page["<b>OffsetPaging</b> (kind)<br/>requires offsetParameter, hasMorePath, itemsPath"]
     Bin["<b>BinaryResponse</b> (kind)<br/>requires nothing"]
@@ -71,18 +71,18 @@ The shape:
   kind written as a property (`authKind`, `pagingKind`, `responseKind`) is refused by the
   platform's seed validation.
 
-- Templates are Things; inheritance is expressed model-natively as `is` relationships
-  (`EsriEndpoint is Endpoint`), never a scalar field.
-- The graph is single-rooted (`Endpoint`), acyclic, and closed. A registration nominates
-  a template via an `is` relationship (or defaults to the root); its admissible
-  properties are the **union of property keys along that template's chain**, and Delta refuses a
+- Templates are Things; inheritance is written in the model as `is` relationships
+  (`EsriEndpoint is Endpoint`), never as a property.
+- The graph has one root (`Endpoint`) and no loops. A registration names
+  a template through an `is` relationship (or defaults to the root); the properties it may state
+  are **every property key declared along that template's chain**, and Delta refuses a
   registration stating any other key.
 - A property's effective value is **closest-ancestor-wins**: the nearest template in the
-  chain that declares a non-blank value for the key. A blank value is *structural* — it
-  makes the key admissible without supplying an inherited default.
+  chain that declares a non-blank value for the key. A key declared blank may be stated by a registration, but
+  gives no value to inherit.
 - Tributary never walks the template graph itself. It reads the **resolved properties** for
   the endpoint Thing (Mycelium merges the `is`-chain) and resolves each property by
-  suffix-aware name match (`EffectivePropertyResolver` in `vos.Service.Shared`, which Delta uses
+  the end of its name (`EffectivePropertyResolver` in `vos.Service.Shared`, which Delta uses
   the same way, so a Mycelium key like
   `Esri.itemsPath` matches a lookup for `itemsPath`).
 - Mycelium's resolved view reports a key **once per declaring template**, qualified by the path
@@ -94,27 +94,27 @@ The shape:
   (`http.url` against `resource.url`), and the call fails with a `conflicts` list rather than
   picking one arbitrarily.
 
-## The field taxonomy
+## Who supplies each property
 
-Every endpoint property falls into one of four roles. The role says who supplies the
-value and whether it is expected to be overridden.
+Every endpoint property is one of the kinds below. The kind says who supplies the
+value and whether a registration is expected to change it.
 
-| Role | Meaning | Examples |
+| Kind | Meaning | Examples |
 |------|---------|----------|
-| **required-structural** | A structural key (declared blank on a template) that a registration MUST fill. Admissible because the template declares it; rejected if missing at use. | `url`; `tokenUrl`, `tokenRequest` (when minting a token); `assetProperty`, `assetSubject` (when keeping retrievals) |
-| **canonical-default** | A value a *child* template fixes to define a source type's identity — not normally overridden per registration. | `tokenPath`, `expiryPath`, `expiryUnit`; `offsetParameter`, `pageSizeParameter`, `hasMorePath`, `itemsPath` |
-| **sensible-default** | Has a built-in fallback (in code or a generic template default); commonly overridden per endpoint. | `enabled` (true; a Boolean on the root `Endpoint` template that a registration inherits, read on every call), `httpMethod` (GET), `requestContentType` (application/json), `timeout` (30s; an endpoint whose `timeout` is not shorter than `--passedOnRequestLimitSeconds` is warned about once, the first time it is used, naming both numbers and the property to change), `tokenParameter` (token), `unavailableAnswer` and `unavailableRetryAfter` (the words and the wait a proxy's 404 is read with — see *404 is the exception* below) |
-| **optional** | May be absent entirely; the feature is then off. | `responseTransform` (absent → the body is returned unchanged, nothing is ingested), `headers`, `queryParams`, `acceptHeader`, `token` (pre-minted), `tokenHeader` / `tokenScheme`, `pageSize`, `observedAtParameter` |
+| **Required; a registration fills it** | Declared blank on a template, so a registration may state it and must. A call that needs it and finds none is refused. | `url`; `tokenUrl`, `tokenRequest` (when asking for a token); `assetProperty`, `assetSubject` (when keeping retrievals) |
+| **Set by the source type** | A value a *child* template fixes because it makes the source type what it is; a registration does not normally change it. | `tokenPath`, `expiryPath`, `expiryUnit`; `offsetParameter`, `pageSizeParameter`, `hasMorePath`, `itemsPath` |
+| **Defaults to the standard value** | Has a fallback, in code or on a general template; an endpoint often changes it. | `enabled` (true; a Boolean on the root `Endpoint` template that a registration inherits, read on every call), `httpMethod` (GET), `requestContentType` (application/json), `timeout` (seconds, a number above zero, own or inherited: the root `Endpoint` template gives 10, and nothing in code does, so an endpoint whose model gives none, or one that is not a number, is refused with `400` naming the endpoint and nothing is fetched; one not shorter than `--passedOnRequestLimitSeconds` is warned about once, the first time it is used, naming both numbers and the property to change), `tokenParameter` (token), `unavailableAnswer` and `unavailableRetryAfter` (the words and the wait a proxy's 404 is read with — see *404 is the exception* below) |
+| **Optional** | May be absent entirely; the feature is then off. | `responseTransform` (absent → the body is returned unchanged, nothing is ingested), `headers`, `queryParams`, `acceptHeader`, `token` (one issued beforehand), `tokenHeader` / `tokenScheme`, `pageSize`, `observedAtParameter` |
 
 Which *mechanisms* apply is not in the table because it is not a property: an endpoint
 reaches `TokenExchangeAuthentication`, `OffsetPaging`, or `BinaryResponse` through its template's
-role relationships, and the kinds themselves name the required-structural keys above.
+role relationships, and the mechanisms themselves name the required keys above.
 
 The `EsriEndpoint` template is the worked example: it restates only the keys it narrows
 (`httpMethod=POST`, form-encoded `requestContentType`), reaches `TokenExchangeAuthentication` and
-`OffsetPaging`, and fixes the ArcGIS field names as canonical-defaults
+`OffsetPaging`, and fixes the ArcGIS field names, which a registration does not change
 (`tokenPath=token`, `expiryUnit=epochMillis`, `hasMorePath=exceededTransferLimit`,
-`itemsPath=features`, …). A registration then supplies only the required-structural
+`itemsPath=features`, …). A registration then supplies only the required
 blanks (`url`, `tokenUrl`, `tokenRequest`). The full template JSON is below.
 
 ## An endpoint switched off
@@ -153,7 +153,7 @@ tiles, zoom levels or coordinates appears in the code. The rules:
   add a query parameter or a path segment of its own.
 - Like the reshape override, parameters belong to **that call alone** — nothing is written back, and
   the catalogue does not grow a registration per address.
-- Paging walks the *filled* address, so placeholders compose with `OffsetPaging`.
+- Paging walks the *filled* address, so placeholders work with `OffsetPaging`.
 
 ## Naming the subject a call is about
 
@@ -174,9 +174,12 @@ timestamps, attributed to the wrong site. `subjectId` on the request closes that
   a name that fits only one of them — `{"properties": {…}}` with no `name` is enough.
 - **An id, not a name.** The caller already holds the Thing it asked about. A name would have to be
   resolved, a name matching two Things is refused as ambiguous and reads back as absent, and this
-  ingest creates what it cannot find — so a name would answer a duplicate by quietly minting a third.
-- **No Thing is created.** The subject exists already, so nothing is minted from the reading's name.
-  The `observed` relationship back to the registration is still written — see *Which registration wrote a
+  write creates what it cannot find — so a name matching two Things would quietly create a third.
+- **The subject is never created.** It exists already, so nothing is created from the reading's name.
+  A reading may carry `related` entries, each `{ role, key, name, properties }`: each is written as a
+  Thing of the kind the subject's kind relates to along the predicate that role binds, found by its
+  `key`, created where missing and updated where held, and the subject is related to it along that
+  predicate. An entry whose role the model does not bind is left out, and the log names it. The `observed` relationship back to the registration is still written — see *Which registration wrote a
   value* below.
 - **Without it, the reading's name decides.** A registration serving one subject names it in the
   expression, and the Thing is resolved by that name. A reading that names no subject, on a call
@@ -200,7 +203,7 @@ look the same once they are in the model.
   leaves every value after it with no source at all.
 - **One relationship per registration per Thing.** Running discovery twice leaves one. The scoped read
   the call already makes for the endpoint's kinds also asks for the endpoint's observed relationships,
-  through the `observed` role, so the check costs no second call. Two calls writing onto one Thing at
+  through the `Observed` role, so the check costs no second call. Two calls writing onto one Thing at
   once can both read it as not yet observed, so both write the relationship. It goes through the
   broker's fragment route, which leaves a relationship already held alone, so both calls succeed and
   the Thing still carries one. A relationship the model really refuses still fails the call before any
@@ -208,12 +211,12 @@ look the same once they are in the model.
 - **An ingest that writes nothing relates nothing.** A source answering for a site it holds no values
   about leaves no relationship claiming otherwise. The relationship is written before the values, so a
   refused relationship leaves nothing behind that cannot be traced back.
-- **The predicate is the one the `observed` role binds**, read from the snapshot the call already
+- **The predicate is the one the `Observed` role binds**, read from the snapshot the call already
   takes, so a model may give it another name. A model whose role binds nothing gets the `observed`
   predicate, the role Thing, its `is Role` relationship and its `binds` relationship in one fragment,
   the first time an ingest needs them. The predicate takes the identifier the platform's open-data
   template declares for it, so a model that imports that template afterwards still holds one
-  predicate, and the role still binds one. Where the model's `predicate` role binds a root, the same
+  predicate, and the role still binds one. Where the model's `Predicate` role binds a root, the same
   fragment relates `observed` to it through `is`, so the created predicate is listed with the model's
   other predicates.
 - **Which registration produced a particular property is a different question.** A Site fed rainfall by
@@ -223,7 +226,7 @@ look the same once they are in the model.
 
 ## Token-exchange authentication and offset paging
 
-Tributary stays source-agnostic: it has **generic** capabilities — a token-exchange
+Tributary stays the same for every source: it has **generic** capabilities — a token-exchange
 authentication provider, an offset paginator, and a binary body reader — each selected by the
 kind an endpoint reaches and driven entirely by the endpoint templates' settings. There is no
 ArcGIS vocabulary in the code; ESRI is one configuration among others (see *The `EsriEndpoint`
@@ -234,7 +237,7 @@ plain REST call (a *static* key needs no authentication kind — configure it di
 `queryParams` entry or header). Reaching **`TokenExchangeAuthentication`** selects the
 token-exchange mechanism:
 
-- a pre-minted `token` is used directly; otherwise a token is minted
+- a `token` issued beforehand is used directly; otherwise a token is asked for
   by POSTing the configured `tokenRequest` form fields to `tokenUrl`, reading the token
   out at the simple dotted `tokenPath` (and optional `expiryPath` + `expiryUnit` of
   `epochMillis`/`epochSeconds`/`seconds`). Tokens live in a per-process
@@ -242,7 +245,7 @@ token-exchange mechanism:
   its lifetime has passed on the service's clock, then refreshed. The credential attaches as a
   query parameter (`tokenParameter`, default `token`) or, if `tokenHeader` is set, a request
   header (`tokenScheme` + value). A missing mint setting is a 400; a token-endpoint failure
-  surfaces as a **generic** 502 (the upstream message may name the credential and is not
+  surfaces as a **generic** 502 (the provider's message may name the credential and is not
   echoed to the caller — it is logged).
 
 **Offset paging.** When the endpoint reaches **`OffsetPaging`** through `pagesBy`,
@@ -254,7 +257,7 @@ JSONata `responseTransform` runs, so the transform sees the complete result, not
 one. Paths are simple dotted keys (such as `data.features`). A page answered outside 2xx ends
 the walk and is what the caller gets, status and body — see below.
 
-**The `EsriEndpoint` template.** The canonical template ships in the platform's shared site
+**The `EsriEndpoint` template.** The template ships in the platform's shared site
 template, with the predicates `authenticatesBy` and `pagesBy` beside it. The kinds are Things whose
 property keys are what a registration must supply. ESRI is expressed purely as settings on a child
 template that extends `Endpoint` and restates only the keys it narrows. In outline:
@@ -265,7 +268,7 @@ template that extends `Endpoint` and restates only the keys it narrows. In outli
     { "name": "Endpoint", "properties": {
         "enabled": true, "url": "", "httpMethod": "GET", "responseTransform": "",
         "headers": "", "queryParams": "", "requestContentType": "",
-        "timeout": "" } },
+        "timeout": 10 } },
     { "name": "EsriEndpoint", "properties": {
         "enabled": false, "httpMethod": "POST", "requestContentType": "application/x-www-form-urlencoded",
         "token": "", "tokenUrl": "", "tokenRequest": "",
@@ -290,8 +293,8 @@ A registration under `EsriEndpoint` supplies the blanks (`url`, `tokenUrl`,
 `tokenRequest` = `{username, password, referer, f, client}`, optional `pageSize`). An
 OAuth2 source reuses the same code with `tokenPath=access_token`,
 `expiryPath=expires_in`, `expiryUnit=seconds`, `tokenHeader=Authorization`,
-`tokenScheme=Bearer`. Blank values are structural keys — admissible for a registration
-but supplying no inherited default. The template's shape is pinned by the platform's own tests of
+`tokenScheme=Bearer`. A key declared blank may be stated by a registration, but
+gives no value to inherit. The template's shape is checked by the platform's own tests of
 its seed templates; behavior by `EsriHandleTests`,
 `TokenExchangeCacheTests`, and `OffsetPaginatorTests` (Tributary).
 
@@ -308,7 +311,7 @@ byte-level read (`ReadAsByteArrayAsync`) wrapped in a base64 JSON envelope:
 { "contentType": "image/jpeg", "dataBase64": "/9j/4AAQSkZJRg…", "byteLength": 14401 }
 ```
 
-- The upstream `Content-Type` is carried through verbatim (absent → `application/octet-stream`),
+- The provider's `Content-Type` is carried through unchanged (absent → `application/octet-stream`),
   and `byteLength` equals the decoded length — the bytes round-trip exactly.
 - The envelope itself stays `application/json`, so it flows through Mycelium's
   pass-through endpoint proxying with **no broker change**. Decoding is the caller's move
@@ -321,11 +324,11 @@ byte-level read (`ReadAsByteArrayAsync`) wrapped in a base64 JSON envelope:
   explicit spelling of the same default.
 
 **Accept negotiation.** The optional `acceptHeader` key sets the outbound `Accept`
-header for upstreams that content-negotiate (an ImageServer answering `image/tiff`, or
+header for providers that answer in the format asked for (an ImageServer answering `image/tiff`, or
 `https://httpbin.org/image` answering with the format the caller asks for). The dedicated
 key wins over any `Accept` in the generic `headers` map — exactly one value goes on the
-wire — and q-value lists (`image/tiff, image/png;q=0.8`) are carried intact. It composes
-with `BinaryResponse`: negotiate the format, carry the bytes home.
+wire — and q-value lists (`image/tiff, image/png;q=0.8`) are carried intact. It works
+with `BinaryResponse`: ask for the format, then keep the bytes as they came.
 
 **The tile templates.** A map tile is a plain unauthenticated GET whose body is bytes, so
 `TileEndpoint` descends from the root directly — none of `EsriEndpoint`'s token exchange or
@@ -360,10 +363,10 @@ request (see *Per-call address parameters*), so one registration serves the whol
 pyramid. Tile **metadata** endpoints (`f=json` service descriptions) are ordinary JSON
 endpoints and need none of this.
 
-**Model placement: transient passthrough — the default.** A tile is a stateless fetch
-response. Reaching no kind through `keepsBy`, it is never persisted as a Thing, an
-observation, or a Fact — binary cannot be a scalar observation, and a base64 Fact would
-bloat the replay log. The model keeps nothing by default; when a deployment wants repeated
+**By default the model keeps nothing of a tile.** A tile is passed through to the caller.
+Reaching no kind through `keepsBy`, it is never stored as a Thing, an
+observation, or a Fact — bytes cannot be a single-value observation, and a base64 Fact would
+make the replay log far larger. The model keeps nothing by default; when a deployment wants repeated
 fetches answered without contacting the source again, that is the `DiskCache` kind below —
 a file on the service's disk, not model state — and when the model itself must remember
 what was retrieved, that is the `ModelAsset` kind below, which persists a reference and
@@ -378,21 +381,21 @@ the Accept header, since the same address can answer with different formats. Ent
 **real files with real extensions** under `cache/{endpointName}/` (`.png`, `.jpg`,
 `.webp`, `.tif`, `.pbf`, `.json` via a generic media-type map; an unknown type falls back
 to `.bin` plus a `.meta.json` sidecar carrying the exact Content-Type), so a cached tile
-opens in any viewer. Expired entries miss and are overwritten by the next fetch —
-no sweeper. Combinations the cache cannot answer honestly are refused up front: offset
+opens in any viewer. An expired entry is not served and is overwritten by the next fetch;
+nothing deletes entries on its own. Combinations the cache cannot answer honestly are refused up front: offset
 paging, a credentialed (`TokenExchangeAuthentication`) call, and a request with an outbound body
 (none of which are part of the key). The cache root is deployment configuration
 (`CacheDirectory`, default `cache/` under the service's working directory), and so is the
 `ProviderUnavailable` section below; the service reads `appsettings.json` beside its executable
 whatever the working directory, because Mycelium starts a service in its own.
 
-**Keeping what was retrieved: `keepsBy` → `ModelAsset`.** The cache above is a speed layer
-the model cannot see; an endpoint that reaches the **`ModelAsset`** kind through `keepsBy`
-gives the model memory of the retrieval itself. On a real upstream fetch answered 2xx,
+**Keeping what was retrieved: `keepsBy` → `ModelAsset`.** The cache above saves time and
+the model cannot see it; an endpoint that reaches the **`ModelAsset`** kind through `keepsBy`
+gives the model memory of the retrieval itself. On a fetch from the provider answered 2xx,
 Tributary posts the response bytes — Content-Type and all — to the broker's asset route
 (`POST /api/assets`), reads the ticket the broker answers with
 (`{ "hash": "sha256:<64-hex>" }`, a name made from the content), then writes that ticket string
-onto the model through the ordinary observation lane. The bytes never enter the model: the
+onto the model through the ordinary observation route. The bytes never enter the model: the
 ticket is an ordinary ~71-character scalar on a property series, so property history and as-of
 reads work unchanged. Content identity, not a location pointer, is what
 [`TEMPORAL_READS.md`](TEMPORAL_READS.md)'s no-stubs rule permits: the key is the address.
@@ -408,9 +411,9 @@ What the broker promises about what it keeps:
 
 A ticket the store does not hold answers `404`, and anything not shaped `sha256:<64 hex digits>`
 answers `400`. The console draws a property whose value is a ticket as the image it names, and lets a
-series of them be scrubbed through on its Temporal page.
+series of them be stepped through on its Temporal page.
 
-The kind requires two keys and may name a third — all of them names the model supplies,
+The kind requires some keys and allows another — all of them names the model supplies,
 none of them meaningful to this service:
 
 - **`assetProperty`** (required) — the property that receives tickets.
@@ -423,19 +426,19 @@ none of them meaningful to this service:
   fetched. When nothing names the time, the sample is submitted without one and the broker
   stamps the model clock — the same discipline every reading follows.
 
-The write path is the ingest's own: the `observed` provenance relationship goes in before the
+The write path is the ingest's own: the `observed` relationship goes in before the
 ticket, so a kept value can be walked back to the registration that produced it like any
 other. A keep the broker refuses — the deposit, the subject resolution, or the ticket
 write — fails the call with a 502 rather than answering as though something was kept.
 
-It composes with the kinds above. `readsBodyAs → BinaryResponse` supplies the bytes
-verbatim (the ordinary pairing for imagery); a plain text body deposits its UTF-8 bytes.
+It works with the kinds above. `readsBodyAs → BinaryResponse` supplies the bytes
+unchanged (the ordinary pairing for imagery); a plain text body deposits its UTF-8 bytes.
 `cachesBy → DiskCache` serves repeats locally, and **a cache hit deposits nothing** — no
 new retrieval happened. `OffsetPaging` is refused: the aggregate is assembled by this
 service, so keeping it would deposit bytes the provider never served. Reaching no kind
 through `keepsBy` is the transient default above.
 
-The templates' shape is pinned by the platform's own tests of its seed templates; behavior by
+The templates' shape is checked by the platform's own tests of its seed templates; behavior by
 `BinaryResponseKindTests`,
 `AcceptHeaderTests`, `DiskCacheHandleTests`, and `ModelAssetHandleTests` (Tributary).
 
@@ -477,14 +480,15 @@ A provider that limits how often it may be called says so in the model: its lice
 brings two closer than the provider allows; a budget that states no margin cannot be read and the call
 is refused naming it. Open Topo Data's licence
 holds two: one call a second, and 1,000 calls a day, each with a margin of 0.8 seconds. Tributary finds them in the read it already makes for
-each call: from the registration and its templates through the `licence` role to the licences they need,
-then through the `holding` role to what each licence holds. It names neither predicate.
+each call: from the registration and its templates through the `Licence` role to the licences they need,
+then through the `Holding` role to what each licence holds. It names neither predicate.
 
 **One count for the platform.** Tributary keeps one count per budget, keyed by the budget's identifier,
 for its one process. Every registration and every model that reaches a budget spends the same count, so
-the intake's border read and Watershed's height calls share one line to the provider. Slots are handed out
-in the order they are asked for. Calls under one budget start at least its window and 0.2 s apart, so a
-provider that times their arrival does not see them closer than it allows after delays on the way.
+the intake's border read and Watershed's height calls share one count of calls to the provider. Slots are handed out
+in the order they are asked for. Calls under one budget start at least its window and its margin apart,
+so a provider that times their arrival does not see them closer than it allows after delays on the way,
+and Watershed's height line estimates its calls from the same budgets with the same margin.
 
 **Wait or try again.** Every request that leaves for the provider takes a slot first: each page of a paged
 walk, and the second ask to a provider that answered as unavailable. A cached answer takes none. When the
@@ -502,7 +506,7 @@ after the count is taken, never while other calls wait to take theirs.
 above nothing — refuses the call with 502, rather than calling out past the provider's limits. A held Thing
 stating neither is not a budget.
 
-Behaviour is pinned by `ProviderBudgetLedgerTests`, `ProviderBudgetsTests` and `RequestBudgetHandleTests`.
+Behaviour is checked by `ProviderBudgetLedgerTests`, `ProviderBudgetsTests` and `RequestBudgetHandleTests`.
 
 ## Fetch-and-shape, not derive — the Metabolism boundary
 
@@ -532,7 +536,7 @@ Tributary's contract is **fetch-and-shape**:
    subject's history is judged (the discovery drawing's Judge history box, through the
    `historyChanged` step above). A reading without a time, and every reading from any other source,
    keeps the observations route. A history source is an endpoint beneath the Thing the
-   `historySource` role binds.
+   `HistorySource` role binds.
    A broker whose readings queue is full refuses the batch whole with 503 and `Retry-After`; Tributary
    waits the seconds given and sends the same batch again, a bounded number of times, and only then
    drops it and reports the ingest as failed. A refusal that names no wait, or a wait too long for the
@@ -569,11 +573,11 @@ there is no catalogue shared between projects — see
 
 Tributary keeps **no state about the data** and computes **no derived values**. Anything
 time-evolving or calculated — simulations, rates, accumulations, consumes/produces
-dynamics — is **Metabolism's** job: a stateful daemon running persistent loops over
+dynamics — is **Metabolism's** job: a long-running service that keeps state and runs loops over
 relationships (see `METABOLISM.md`). The dividing line: if it can be expressed as "fetch
 this URL and rename its fields," it is Tributary; if it requires remembering prior values
-or computing over time, it is Metabolism. That is why Tributary is stateless and
-idempotent per call, and why the JSONata step is constrained to reshaping — derived
+or computing over time, it is Metabolism. That is why Tributary keeps nothing from
+one call to the next, and why the JSONata step is constrained to reshaping — derived
 calculation deliberately lives on the other side of the boundary.
 
 ## Example: precipitation onto a Site
@@ -618,7 +622,7 @@ observations only, so nobody can type it in and a fetch is the only thing that c
   } }
 ```
 
-Three things about it are worth reading off:
+What to read off it:
 
 - **The placeholders are the Site's own property names.** `{latitude}` and `{longitude}` are filled per
   call from the site's values, so one registration serves every site. Forage passes a site's whole
@@ -691,7 +695,7 @@ climate-change recommendation beside the level, as `recommendation` and
 ## Pointers
 
 - `SERVICES.md` section 14 — how Mycelium hosts Tributary as an endpoint service
-  (auto-discovery, daemon lifecycle, pass-through proxying).
+  (how it is found, started and stopped, and how calls are passed on to it).
 - [`DELTA.md`](DELTA.md) — how a registration is checked against the template tree the
   model holds.
 - `METABOLISM.md` — the derived-calculation engine on the other side of the

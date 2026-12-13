@@ -119,6 +119,8 @@ With neither ApiKey nor Token the service answers its own routes and makes no ca
 // expires on the way.
 const replacementLead = 30 * time.Second
 
+const keyPrefixLength = 17
+
 var errNoCredential = errors.New("neither ApiKey nor Token is set")
 
 type service struct {
@@ -158,8 +160,10 @@ func (s *service) tokenFromTheKey() (string, error) {
 		return s.heldToken, nil
 	}
 
-	req, _ := http.NewRequest(http.MethodPost, s.cfg.MyceliumURL+"/api/auth/token", nil)
-	req.Header.Set("X-API-Key", s.cfg.APIKey)
+	form := url.Values{"grant_type": {"client_credentials"}}
+	req, _ := http.NewRequest(http.MethodPost, s.cfg.MyceliumURL+"/oauth/token", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.SetBasicAuth(s.cfg.APIKey[:min(keyPrefixLength, len(s.cfg.APIKey))], s.cfg.APIKey)
 	resp, err := s.client.Do(req)
 	if err != nil {
 		return "", err
@@ -169,37 +173,20 @@ func (s *service) tokenFromTheKey() (string, error) {
 		return "", fmt.Errorf("mycelium refused to exchange the API key (%d)", resp.StatusCode)
 	}
 	var body struct {
-		Token string `json:"token"`
+		AccessToken string `json:"access_token"`
+		ExpiresIn   int64  `json:"expires_in"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
 		return "", err
 	}
-	expiry, err := expiryOf(body.Token)
-	if err != nil {
-		return "", err
+	if body.AccessToken == "" {
+		return "", errors.New("mycelium answered the API key with no token")
 	}
-	s.heldToken, s.heldTokenExpiry = body.Token, expiry
-	return body.Token, nil
-}
-
-// The token is Mycelium's own answer over the connection the key was sent on, so its expiry is read
-// without checking the signature.
-func expiryOf(token string) (time.Time, error) {
-	parts := strings.Split(token, ".")
-	if len(parts) != 3 {
-		return time.Time{}, errors.New("mycelium answered the API key with something that is not a token")
+	if body.ExpiresIn <= 0 {
+		return "", errors.New("mycelium answered the API key with a token that states no lifetime, so it cannot be held")
 	}
-	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
-	if err != nil {
-		return time.Time{}, errors.New("mycelium answered the API key with something that is not a token")
-	}
-	var claims struct {
-		Exp int64 `json:"exp"`
-	}
-	if json.Unmarshal(payload, &claims) != nil || claims.Exp == 0 {
-		return time.Time{}, errors.New("the token mycelium exchanged the API key for states no expiry, so it cannot be held")
-	}
-	return time.Unix(claims.Exp, 0), nil
+	s.heldToken, s.heldTokenExpiry = body.AccessToken, s.clock().Add(time.Duration(body.ExpiresIn)*time.Second)
+	return body.AccessToken, nil
 }
 
 // registration registers with Mycelium and says what happened. A call carrying no credential is
