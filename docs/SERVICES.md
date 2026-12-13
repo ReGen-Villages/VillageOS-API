@@ -1478,7 +1478,9 @@ that lasts a day, and the rest of the call acts under it: a start, a start its c
 start again, a run carried on, the answer to a wait, and a stop. When Mycelium will not swap the
 token, Phloem answers `503` and starts, resumes or stops nothing. A queued run keeps the token it was
 queued under and begins under it. A run recovered after a restart, or when the broker hands Phloem a
-further model, presents the token the service holds for the run's model.
+further model, presents the token the service holds for the run's model, read when the run begins. A
+queued run of a model dropped before the run begins presents the token that model was handed over with,
+which Mycelium refuses once it expires; it never presents the service's own credential.
 
 **A run a state entry starts reports how it went.** The Phloem prototype declares
 `whenTheServiceReportsCompletion`, so the state entry's call stays open while the run goes. A state
