@@ -992,6 +992,8 @@ export const en = {
       preview: 'Preview',
       numeric: 'Numeric',
       render: 'Drawn as',
+      fill: 'Words filled in',
+      words: 'Words',
     },
     bindingField: {
       value: 'Value',

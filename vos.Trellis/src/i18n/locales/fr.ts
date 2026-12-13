@@ -993,6 +993,8 @@ export const fr: PartialResources = {
       preview: 'Aperçu',
       numeric: 'Numérique',
       render: 'Dessiné comme',
+      fill: 'Mots remplacés',
+      words: 'Mots',
     },
     bindingField: {
       value: 'Valeur',

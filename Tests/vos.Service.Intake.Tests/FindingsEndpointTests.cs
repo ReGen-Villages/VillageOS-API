@@ -237,6 +237,56 @@ public class FindingsEndpointTests
     }
 
     [Fact]
+    public async Task A_page_listing_with_no_walk_a_kind_not_shared_between_groups_answers_that_it_cannot_and_says_no_more()
+    {
+        const string listingEveryParcel = """
+            {"title": "Site submission",
+             "sections": [{"title": "The land", "widgets": [
+               {"type": "table", "title": "Parcels", "rows": {"kind": "thingList", "archetype": "Parcel"}}]}]}
+            """;
+        await using var factory = Holding(BrokerSnapshot.WithTwoSubmissions().HoldingOwn(
+            BrokerSnapshot.ProPage, FindingsReader.SpecificationProperty, new { typeInfo = "vos.String", value = listingEveryParcel }));
+        using var client = factory.CreateClient();
+
+        var response = await AskAsync(factory, client, WillowBend.SubmissionId, ThisAddress);
+
+        response.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+        var body = await response.Content.ReadAsStringAsync();
+        body.Should().NotContain("Parcel").And.NotContain("shared");
+    }
+
+    [Fact]
+    public async Task A_page_listing_with_no_walk_a_kind_shared_between_groups_answers_with_each_of_its_members()
+    {
+        const string listingEveryLandCoverClass = """
+            {"title": "Site submission",
+             "sections": [{"title": "The land", "widgets": [
+               {"type": "table", "title": "Land cover", "rows": {"kind": "thingList", "archetype": "LandCoverClass"}},
+               {"type": "verdict", "title": "What the analysis says",
+                "value": {"kind": "verdict", "via": [{"predicate": "studies", "direction": "in"}],
+                          "states": [{"state": "EnergyNetPositive", "reads": "the site makes what it uses"}]}}]}]}
+            """;
+        var sharedKinds = Guid.NewGuid();
+        var landCoverClass = Guid.NewGuid();
+        var woodland = Guid.NewGuid();
+        await using var factory = Holding(BrokerSnapshot.WithTwoSubmissions()
+            .Thing(sharedKinds, "Classification", isArchetype: true)
+            .Thing(landCoverClass, "LandCoverClass", isArchetype: true)
+            .Thing(woodland, "Woodland")
+            .Relate(landCoverClass, BrokerSnapshot.IsPredicate, sharedKinds)
+            .Relate(woodland, BrokerSnapshot.IsPredicate, landCoverClass)
+            .Bound(PlatformRoles.SharedBetweenGroups, sharedKinds)
+            .HoldingOwn(BrokerSnapshot.ProPage, FindingsReader.SpecificationProperty, new { typeInfo = "vos.String", value = listingEveryLandCoverClass }));
+        using var client = factory.CreateClient();
+
+        var response = await AskAsync(factory, client, WillowBend.SubmissionId, ThisAddress);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var answered = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Identifiers(answered, "things").Should().Contain(woodland.ToString()).And.Contain(ThisSite.ToString());
+    }
+
+    [Fact]
     public async Task Each_page_is_drawn_from_the_page_its_role_binds()
     {
         await using var factory = Holding();
