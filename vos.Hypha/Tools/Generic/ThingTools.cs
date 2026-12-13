@@ -85,15 +85,8 @@ public sealed class ThingTools(ModelClients clients)
         }
     }
 
-    private static async Task<Guid> ThingNotWithheldAsync(MyceliumClient mycelium, string thing)
-    {
-        var personal = await PersonalDetails.OfAsync(mycelium);
-        var found = await new NameResolver(mycelium).FindThingAsync(await personal.ThingToAskAsync(mycelium, thing));
-        if (!found.IsSuccess) throw new McpException(found.ErrorMessage!);
-
-        personal.RefuseIfHeld(found.Id, thing, NameResolver.NoThingFoundWithName);
-        return found.Id;
-    }
+    private static async Task<Guid> ThingNotWithheldAsync(MyceliumClient mycelium, string thing) =>
+        await (await PersonalDetails.OfAsync(mycelium)).ThingNotWithheldAsync(mycelium, thing);
 
     private static async Task<Guid> RelationshipNotWithheldAsync(MyceliumClient mycelium, string relationship)
     {

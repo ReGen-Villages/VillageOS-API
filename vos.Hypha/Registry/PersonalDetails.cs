@@ -17,7 +17,7 @@ public sealed record PersonalDetails(string? KindName, IReadOnlySet<Guid> Things
 
     public const string RelationshipRefusal = "This relationship touches a personal detail, which is withheld from chat applications.";
 
-    internal static readonly PersonalDetails None =new(null, new HashSet<Guid>());
+    internal static readonly PersonalDetails None = new(null, new HashSet<Guid>());
 
     public static async Task<PersonalDetails> OfAsync(MyceliumClient mycelium)
     {
@@ -56,6 +56,15 @@ public sealed record PersonalDetails(string? KindName, IReadOnlySet<Guid> Things
     public void RefuseIfHeld(Guid thing, string asked, Func<string, string> noThingNamed)
     {
         if (Holds(thing)) throw new McpException(Guid.TryParse(asked, out _) ? Refusal : noThingNamed(asked));
+    }
+
+    public async Task<Guid> ThingNotWithheldAsync(MyceliumClient mycelium, string asked)
+    {
+        var found = await new NameResolver(mycelium).FindThingAsync(await ThingToAskAsync(mycelium, asked));
+        if (!found.IsSuccess) throw new McpException(found.ErrorMessage!);
+
+        RefuseIfHeld(found.Id, asked, NameResolver.NoThingFoundWithName);
+        return found.Id;
     }
 
     // A name only withheld Things hold is asked by one of their identifiers, so the caller's RefuseIfHeld answers it as a name no Thing holds.

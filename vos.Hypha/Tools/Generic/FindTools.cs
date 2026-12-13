@@ -42,7 +42,7 @@ public sealed class FindTools(ModelClients clients)
         var most = ListingLimits.For(limit);
         var narrowing = new ThingListNarrowing(
             Type: kind,
-            Within: await ContainerAsync(mycelium, personal, within),
+            Within: within is null ? null : await personal.ThingNotWithheldAsync(mycelium, within),
             Properties: Joined(properties, "property"),
             PropertyName: property,
             PropertyValue: property_value);
@@ -71,15 +71,6 @@ public sealed class FindTools(ModelClients clients)
     private static ThingsFound Answer(IEnumerable<ThingFound> things, bool moreExist) =>
         new(things.ToList(), moreExist, moreExist ? ListingLimits.ToNarrow : null);
 
-    private static async Task<Guid?> ContainerAsync(MyceliumClient mycelium, PersonalDetails personal, string? within)
-    {
-        if (within is null) return null;
-
-        var found = await new NameResolver(mycelium).FindThingAsync(await personal.ThingToAskAsync(mycelium, within));
-        if (!found.IsSuccess) throw new McpException(found.ErrorMessage!);
-        personal.RefuseIfHeld(found.Id, within, NameResolver.NoThingFoundWithName);
-        return found.Id;
-    }
 
     // The platform reads a comma as separating the entries of these lists.
     private static string? Joined(string[]? entries, string what)

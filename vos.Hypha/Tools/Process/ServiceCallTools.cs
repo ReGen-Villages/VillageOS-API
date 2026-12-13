@@ -55,8 +55,7 @@ public sealed class ServiceCallTools(ModelClients clients, TimeProvider? clock =
 
         var mycelium = await clients.ForAsync(model);
         var personal = await PersonalDetails.OfAsync(mycelium);
-        var found = await ThingLookup.FindAsync(mycelium, await personal.ThingToAskAsync(mycelium, thing));
-        personal.RefuseIfHeld(found.Id, thing, ThingLookup.NoThingNamed);
+        var found = await ThingLookup.FindNotWithheldAsync(mycelium, personal, thing);
 
         var started = _clock.GetTimestamp();
         var selection = await SelectAsync(mycelium, found.Id);

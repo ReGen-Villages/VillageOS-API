@@ -48,8 +48,7 @@ public sealed class RelationshipTools(ModelClients clients)
     {
         var mycelium = await clients.ForAsync(model);
         var personal = await PersonalDetails.OfAsync(mycelium);
-        var found = await ThingLookup.FindAsync(mycelium, await personal.ThingToAskAsync(mycelium, thing));
-        personal.RefuseIfHeld(found.Id, thing, ThingLookup.NoThingNamed);
+        var found = await ThingLookup.FindNotWithheldAsync(mycelium, personal, thing);
         var read = await Reading(() => ThingRelationships.OfAsync(
             mycelium, found.Id, predicate, DirectionAsked(direction, RelationshipDirection.Both), ListingLimits.For(limit)));
 
@@ -102,8 +101,7 @@ public sealed class RelationshipTools(ModelClients clients)
             throw new McpException($"This walk takes {asked.Count} steps, and the model lets a walk take at most {most}.");
 
         var personal = await PersonalDetails.OfAsync(mycelium);
-        var from = await ThingLookup.FindAsync(mycelium, await personal.ThingToAskAsync(mycelium, thing));
-        personal.RefuseIfHeld(from.Id, thing, ThingLookup.NoThingNamed);
+        var from = await ThingLookup.FindNotWithheldAsync(mycelium, personal, thing);
         var walked = await Reading(() => ThingRelationships.WalkAsync(
             mycelium, from.Id, asked, ListingLimits.Ceiling, ListingLimits.For(limit)));
 

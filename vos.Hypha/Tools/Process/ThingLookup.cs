@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using ModelContextProtocol;
+using vos.Hypha.Registry;
 using vos.PlatformClient;
 
 namespace vos.Hypha.Tools.Process;
@@ -9,7 +10,14 @@ public static class ThingLookup
 {
     public static string NoThingNamed(string name) => $"No Thing is named '{name}'.";
 
-    public static async Task<NamedThing> FindAsync(MyceliumClient mycelium, string nameOrIdentifier)
+    public static async Task<NamedThing> FindNotWithheldAsync(MyceliumClient mycelium, PersonalDetails personal, string nameOrIdentifier)
+    {
+        var found = await FindAsync(mycelium, await personal.ThingToAskAsync(mycelium, nameOrIdentifier));
+        personal.RefuseIfHeld(found.Id, nameOrIdentifier, NoThingNamed);
+        return found;
+    }
+
+    private static async Task<NamedThing> FindAsync(MyceliumClient mycelium, string nameOrIdentifier)
     {
         if (Guid.TryParse(nameOrIdentifier, out var identifier))
             return await mycelium.GetThingAsync(identifier) is { } byIdentifier
