@@ -1220,7 +1220,8 @@ async function resolveTimeseries(
 }
 
 /** The platform's reduction over one property's history on the scope entity, as rows keyed the way
- *  the platform keyed the groups. The calendar offset is the entity's own where it states one. */
+ *  the platform keyed the groups. A calendar window is read in the entity's own offset, so it is
+ *  not asked until the entity states one. */
 async function resolveHistory(
   binding: Extract<Binding, { kind: 'history' }>,
   context: ResolveContext,
@@ -1228,6 +1229,7 @@ async function resolveHistory(
   if (!context.scopeId) return null;
   const entity = context.index.byId.get(context.scopeId);
   const offset = entity ? nullableNumber(effectiveProperties(entity, context.index)[UTC_OFFSET_PROPERTY]) : null;
+  if (binding.calendarYears !== undefined && offset === null) return null;
   const steps = await resolveSteps(binding.steps, context);
   if (!steps) return null;
   const answer = await context.reads.reduce({

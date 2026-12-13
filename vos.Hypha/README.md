@@ -46,7 +46,8 @@ can do nothing but this swap.
 | Run for many people | `--transport=http` on the command line | Hypha runs on one person's machine, through its standard input and output |
 | Hypha's public address | `--hypha-url=<address>`, or the `VOS_HYPHA_URL` environment variable: the HTTPS address people give their chat application, ending `/mcp`, such as `https://example.org/mcp` | Hypha refuses to start, naming both |
 | Where Hypha listens on its own machine | `--urls=<address>`, such as `--urls=http://localhost:7320`, or the `ASPNETCORE_URLS` environment variable | `http://localhost:5000` |
-| The Mycelium's address | `--mycelium-url=<address>`, or `VOS_MYCELIUM_URL` | `https://localhost:7243` |
+| Where Hypha calls the Mycelium, on its own machine | `--mycelium-url=<address>`, or `VOS_MYCELIUM_URL` | `https://localhost:7243` |
+| Where people sign in | `--sign-in-server-url=<address>`, or `VOS_SIGN_IN_SERVER_URL`: the Mycelium's public HTTPS address, the same as its `Jwt:Issuer`, such as `https://example.org` | Hypha refuses to start, naming both |
 | The exchange key | The file `VOS_API_KEY_FILE` names | Hypha cannot swap anyone's pass, so every tool call fails |
 | How many people's connections Hypha keeps ready at once | `VOS_HYPHA_HELD_CALLERS`, a whole number above zero | 1,000. A connection let go only costs one more swap on its next call |
 
@@ -62,7 +63,7 @@ header only from its own machine.
 | Setting | Value |
 | --- | --- |
 | `OAuth:HyphaAddress` (environment variable `OAuth__HyphaAddress`) | Hypha's public address, exactly as given to `--hypha-url`. Unset, every sign-in for a chat application is refused |
-| `Jwt:Issuer` (environment variable `Jwt__Issuer`) | The Mycelium's own HTTPS address, such as `https://example.org`. Hypha reads the Mycelium's sign-in details from `<Mycelium address>/.well-known/oauth-authorization-server`, which answers only when this is an HTTPS address |
+| `Jwt:Issuer` (environment variable `Jwt__Issuer`) | The Mycelium's own HTTPS address, such as `https://example.org`. Hypha reads the Mycelium's sign-in details from `<Mycelium address>/.well-known/oauth-authorization-server`, which answers only when this is an HTTPS address. Give Hypha the same address as `--sign-in-server-url` |
 
 Restart the Mycelium after changing either.
 
@@ -79,15 +80,20 @@ Restart the Mycelium after changing either.
    export VOS_API_KEY_FILE=/path/to/the/exchange-key
    dotnet vos.Hypha/bin/Release/net10.0/vos.Hypha.dll --transport=http \
      --hypha-url=https://example.org/mcp --urls=http://localhost:7320 \
-     --mycelium-url=https://localhost:7243
+     --sign-in-server-url=https://example.org --mycelium-url=https://localhost:7243
    ```
 
 5. Check that it answers: `curl -H 'Host: example.org' -H 'X-Forwarded-Proto: https' http://localhost:7320/.well-known/oauth-protected-resource/mcp`
-   answers a short description naming Hypha's address and the Mycelium's.
+   answers a short description naming Hypha's address and where people sign in. From another machine,
+   once the web server or tunnel is in place, ask for
+   `https://example.org/.well-known/oauth-protected-resource/mcp`: `resource` is Hypha's public address,
+   `https://example.org/mcp`. Under `authorization_servers` it names `https://example.org`, where people
+   sign in: the value of `--sign-in-server-url`. Ask for `https://example.org/mcp` with no pass: the
+   answer is `401`, and its `WWW-Authenticate` header names the first address as `resource_metadata`.
 6. Register each chat application. An administrator opens the **Chat applications** page in the
    console, gives the application's name and the addresses it asks people to be sent back to, one a
    line, and presses **Register**. The reply shows the application's identifier and secret once; put
-   both into the chat application's settings. A return address is HTTPS, or HTTP to `127.0.0.1`.
+   both into the chat application's settings. A return address is HTTPS, or HTTP to `127.0.0.1` or `[::1]`.
 7. Each person adds Hypha's public address to their chat application. The application opens the
    console's page **An application asks to connect**: they sign in if they have not, then choose
    **Read only** or **Read and change**, and press **Allow** or **Refuse**. Only an administrator or

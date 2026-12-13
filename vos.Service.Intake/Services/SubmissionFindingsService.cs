@@ -35,8 +35,7 @@ public sealed class SubmissionFindingsService(
         if (declarations is null) return null;
 
         var siteId = StableIdentity.Derive(submissionId, SiteRole);
-        using var reading = await mycelium.ReadAsync(
-            FindingsReader.FindingsSelector(siteId, declarations.Specification), cancellation);
+        using var reading = await ReadSiteAsync(siteId, declarations.Specification, cancellation);
 
         var things = FindingsReader.ThingsToAnswerWith(
             reading.RootElement, declarations.PersonalDetailArchetype);
@@ -75,6 +74,21 @@ public sealed class SubmissionFindingsService(
             using (document) blocked |= FindingsReader.IsBlockedCallEnteredFor(document.RootElement, awaitingState);
         }
         return blocked;
+    }
+
+    // The kinds are checked before anything of the site is read, and their members are read on their own so that
+    // none of the walks from the site is taken from them.
+    public async Task<JsonDocument> ReadSiteAsync(Guid siteId, string specification, CancellationToken cancellation)
+    {
+        var kinds = FindingsReader.KindsListedWithNoWalk(specification);
+        if (kinds.Count == 0)
+            return await mycelium.ReadAsync(FindingsReader.FindingsSelector(siteId, specification), cancellation);
+
+        using (var kindsRead = await mycelium.ReadAsync(FindingsReader.KindsSelector(kinds), cancellation))
+            FindingsReader.RefuseKindsNotShared(kindsRead.RootElement, kinds);
+        using var members = await mycelium.ReadAsync(FindingsReader.MembersSelector(specification), cancellation);
+        using var findings = await mycelium.ReadAsync(FindingsReader.FindingsSelector(siteId, specification), cancellation);
+        return FindingsReader.Joined(findings.RootElement, members.RootElement);
     }
 
     // A reduction over one of the submission's own site's series, or null where the ticket was
