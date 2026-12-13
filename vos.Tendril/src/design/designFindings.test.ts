@@ -198,7 +198,7 @@ describe('a widget', () => {
 });
 
 describe('a bulletin\'s overlay map and the drawings its pages list', () => {
-  const byMonth = (property: string): Binding => ({ kind: 'history', property, windowSeconds: 31_536_000, steps: [{ fold: 'monthOfYear', function: 'Mean' }] });
+  const byMonth = (property: string): Binding => ({ kind: 'history', property, windowSeconds: 31_536_000, steps: [{ fold: 'monthOfYear', function: 'Average' }] });
   const backdrop = (value: Binding = byMonth('capacity')): OverlayMapWidget => ({
     type: 'overlayMap',
     outline: { kind: 'value', property: 'capacity' },

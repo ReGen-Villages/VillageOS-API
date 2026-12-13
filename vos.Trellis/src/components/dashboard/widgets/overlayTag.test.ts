@@ -3,7 +3,7 @@ import type { Binding, BindingResult, OverlaySentence } from '@tendril-ui/tendri
 
 import { bearingWordsByMonth, overlayTagLines } from './overlayTag';
 
-const byMonth: Binding = { kind: 'history', property: 'reading', steps: [{ fold: 'monthOfYear', function: 'Mean' }] };
+const byMonth: Binding = { kind: 'history', property: 'reading', steps: [{ fold: 'monthOfYear', function: 'Average' }] };
 const groups = (byKey: Record<string, number>): BindingResult => Object.entries(byKey).map(([key, value]) => ({ key, value }));
 
 const amountAndDays: OverlaySentence = {

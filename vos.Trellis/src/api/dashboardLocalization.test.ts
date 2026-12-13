@@ -749,7 +749,7 @@ describe('localizeSpecification over the writing widgets', () => {
 });
 
 describe('localizeSpecification over a bulletin\'s overlay map and its pages\' tags', () => {
-  const byMonth: Binding = { kind: 'history', property: 'reading', steps: [{ fold: 'monthOfYear', function: 'Mean' }] };
+  const byMonth: Binding = { kind: 'history', property: 'reading', steps: [{ fold: 'monthOfYear', function: 'Average' }] };
   const specification: DashboardSpecification = {
     title: 'Analysis',
     sections: [{
