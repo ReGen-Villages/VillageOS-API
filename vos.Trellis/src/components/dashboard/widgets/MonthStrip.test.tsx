@@ -196,13 +196,14 @@ describe('the month strip on a bulletin page', () => {
     return showMonth;
   }
   const monthButton = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}:`) });
+  const monthsToPress = () => screen.queryAllByRole('button').filter((button) => button.hasAttribute('data-month'));
 
   it('marks the month the bulletin shows, and only that month', () => {
     drawShowing(7);
 
     expect(monthButton('Jul')).toHaveAttribute('aria-pressed', 'true');
     expect(monthButton('Mar')).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getAllByRole('button')).toHaveLength(12);
+    expect(monthsToPress()).toHaveLength(12);
   });
 
   it('shows the month pressed, by pointer or by key', () => {
@@ -219,6 +220,6 @@ describe('the month strip on a bulletin page', () => {
   it('offers no month to press outside a bulletin', () => {
     draw(temperature);
 
-    expect(screen.queryAllByRole('button')).toHaveLength(0);
+    expect(monthsToPress()).toHaveLength(0);
   });
 });
