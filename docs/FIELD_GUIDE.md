@@ -2979,12 +2979,14 @@ subject (chapter 94). A section's `layout` sets how its widgets sit: `kpi-strip`
 `split` in two weighted columns, `single` at full width, `grid` each where its own placement says, and
 `bulletin` one at a time, in order, as pages. In a bulletin each widget's title is the page's title
 and its `hint` the line under it, with forward and back controls and which page of how many.
-A bulletin holds the month shown for every page and keeps it when the page turns. It may declare an
-`overlayMap` as its `backdrop` (chapter 91): the pages lie over the map on a wide screen and under it on
-a narrow one, each page lists in `overlays` the drawings the map shows while it is open and in
-`overlayTag` the sentences of the map's tag, and a Play button steps through the year. Play shows each
-month for 1.5 seconds on a page that lists a drawing, rests 6 seconds on a page that lists none, and stops after the
-last page; the map moves only while play runs, and never for a reader who asks for reduced motion.
+A bulletin holds the month shown for every page and keeps it when the reader turns the page. It may
+declare an `overlayMap` as its `backdrop` (chapter 91): the pages lie over the map on a wide screen and
+under it on a narrow one, each page lists in `overlays` the drawings the map shows while it is open and
+in `overlayTag` the sentences of the map's tag, and a Play button steps through the year. On a page
+that lists a drawing, Play shows each month for 1.5 seconds, from the month shown to the last; it
+rests 6 seconds on a page that lists none. Each page Play turns to opens at the first month, and Play
+stops after the last page. The map moves only while play runs, and never for a reader who asks for reduced
+motion.
 
 **When a description is wrong**, the reader gets something to act on rather than a blank page: a
 `specification` that is not readable is still listed under the Thing's name and says so when opened; a
