@@ -65,7 +65,7 @@ public sealed class ServiceTokenExchange : IServiceTokenExchange
             ]);
 
             var response = await client.PostAsync($"{_myceliumUrl}{Route}", exchange, cancellationToken);
-            if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
             {
                 _logger.LogWarning("Mycelium refused to extend a service token ({Status})", (int)response.StatusCode);
                 return ServiceTokenExchangeAnswer.RefusedByTheBroker;
