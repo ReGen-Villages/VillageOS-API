@@ -766,7 +766,7 @@ describe('localizeSpecification over a bulletin\'s overlay map and its pages\' t
         value: byMonth,
         overlays: ['classTint'],
         overlayTag: [{ wordingKey: '{amount} in {month}', figures: [{ key: 'amount', value: byMonth, format: 'integer', unit: 'units' }] }],
-      } satisfies MonthStripWidget],
+      } satisfies Widget],
     }],
     translations: {
       es: {
