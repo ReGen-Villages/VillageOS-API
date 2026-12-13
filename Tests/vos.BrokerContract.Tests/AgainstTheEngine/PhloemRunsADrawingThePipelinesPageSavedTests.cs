@@ -215,7 +215,7 @@ public sealed class PhloemRunsADrawingThePipelinesPageSavedTests : IClassFixture
         await _engine.RelateAsync(orchestrator, @is, serviceKind);
         var resumesRun = await _engine.DeclareAsync("resumesRun");
         await _engine.RelateAsync(resumesRun, @is, connectionKind);
-        await _engine.RelateAsync(resumesRun, has, orchestrator);
+        await _engine.RelateToItsServiceAsync(resumesRun, orchestrator);
         await _engine.RelateAsync(nodeRun, notifies, resumesRun);
 
         var service = model["works-out-service"] = await _engine.DeclareAsync("works out service", properties: new Dictionary<string, object?>
