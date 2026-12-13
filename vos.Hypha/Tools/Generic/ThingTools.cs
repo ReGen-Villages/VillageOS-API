@@ -37,9 +37,10 @@ public sealed class ThingTools(ModelClients clients)
         [Description(ModelClients.ParameterDescription)] string? model = null)
     {
         var mycelium = await clients.ForAsync(model);
-        var read = await ThingReads.OneAsync(mycelium, thing);
+        var personal = await PersonalDetails.OfAsync(mycelium);
+        var read = await ThingReads.OneAsync(mycelium, await personal.ThingToAskAsync(mycelium, thing));
         if (read.Refusal is { } refusal) throw new McpException(refusal);
-        (await PersonalDetails.OfAsync(mycelium)).RefuseIfHeld(read.Id, thing, NameResolver.NoThingFoundWithName);
+        personal.RefuseIfHeld(read.Id, thing, NameResolver.NoThingFoundWithName);
 
         return read.Thing is { } held && await ThingReads.WholeAsync(mycelium, read.Id, held) is { } whole
             ? whole
@@ -86,10 +87,11 @@ public sealed class ThingTools(ModelClients clients)
 
     private static async Task<Guid> ThingNotWithheldAsync(MyceliumClient mycelium, string thing)
     {
-        var found = await new NameResolver(mycelium).FindThingAsync(thing);
+        var personal = await PersonalDetails.OfAsync(mycelium);
+        var found = await new NameResolver(mycelium).FindThingAsync(await personal.ThingToAskAsync(mycelium, thing));
         if (!found.IsSuccess) throw new McpException(found.ErrorMessage!);
 
-        (await PersonalDetails.OfAsync(mycelium)).RefuseIfHeld(found.Id, thing, NameResolver.NoThingFoundWithName);
+        personal.RefuseIfHeld(found.Id, thing, NameResolver.NoThingFoundWithName);
         return found.Id;
     }
 

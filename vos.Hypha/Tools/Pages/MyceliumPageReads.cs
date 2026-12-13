@@ -17,7 +17,7 @@ public sealed class MyceliumPageReads(MyceliumClient mycelium, PersonalDetails p
 
     public async Task<string> ThingAskedAsync(string thing)
     {
-        var resolved = await new NameResolver(mycelium).FindThingAsync(thing);
+        var resolved = await new NameResolver(mycelium).FindThingAsync(await personal.ThingToAskAsync(mycelium, thing));
         if (!resolved.IsSuccess) throw new McpException(resolved.ErrorMessage ?? $"No Thing is named \"{thing}\".");
         personal.RefuseIfHeld(resolved.Id, thing, NameResolver.NoThingFoundWithName);
         return resolved.Id.ToString();

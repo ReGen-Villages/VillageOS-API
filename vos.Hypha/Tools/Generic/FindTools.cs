@@ -75,7 +75,7 @@ public sealed class FindTools(ModelClients clients)
     {
         if (within is null) return null;
 
-        var found = await new NameResolver(mycelium).FindThingAsync(within);
+        var found = await new NameResolver(mycelium).FindThingAsync(await personal.ThingToAskAsync(mycelium, within));
         if (!found.IsSuccess) throw new McpException(found.ErrorMessage!);
         personal.RefuseIfHeld(found.Id, within, NameResolver.NoThingFoundWithName);
         return found.Id;

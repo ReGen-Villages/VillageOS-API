@@ -58,6 +58,23 @@ public sealed record PersonalDetails(string? KindName, IReadOnlySet<Guid> Things
         if (Holds(thing)) throw new McpException(Guid.TryParse(asked, out _) ? Refusal : noThingNamed(asked));
     }
 
+    // A name only withheld Things hold is asked by one of their identifiers, so the caller's RefuseIfHeld answers it as a name no Thing holds.
+    public async Task<string> ThingToAskAsync(MyceliumClient mycelium, string nameOrIdentifier)
+    {
+        if (!MarksAny || Guid.TryParse(nameOrIdentifier, out _) || nameOrIdentifier.Contains(',')) return nameOrIdentifier;
+
+        var matching = (await mycelium.GetThingByNameAsync(nameOrIdentifier)).Matching;
+        if (!matching.Any(thing => Holds(thing))) return nameOrIdentifier;
+
+        return matching.Where(thing => !Holds(thing)).ToList() switch
+        {
+            [] => matching[0].ToString(),
+            [var only] => only.ToString(),
+            var shown => throw new McpException(
+                $"More than one Thing is named '{nameOrIdentifier}'. Give the identifier of the one meant:\n" + string.Join('\n', shown)),
+        };
+    }
+
     public void RefuseIfTheKind(string? kind)
     {
         if (kind is not null && kind == KindName) throw new McpException(KindRefusal);

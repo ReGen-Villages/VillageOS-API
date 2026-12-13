@@ -54,8 +54,8 @@ public sealed class ServiceCallTools(ModelClients clients, TimeProvider? clock =
             throw new McpException($"wait_seconds is from 0 to {LongestWaitSeconds}; {wait_seconds} was given.");
 
         var mycelium = await clients.ForAsync(model);
-        var found = await ThingLookup.FindAsync(mycelium, thing);
         var personal = await PersonalDetails.OfAsync(mycelium);
+        var found = await ThingLookup.FindAsync(mycelium, await personal.ThingToAskAsync(mycelium, thing));
         personal.RefuseIfHeld(found.Id, thing, ThingLookup.NoThingNamed);
 
         var started = _clock.GetTimestamp();
