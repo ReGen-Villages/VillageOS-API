@@ -137,7 +137,7 @@ refuses a folder outside the parent it allows. A 2xx means you're registered.
 | GET | `/health` | — | Says the service is running (Mycelium asks repeatedly during startup; must answer quickly) |
 | GET | `/stats` | — | What the service is and what it has done |
 | POST | `/shutdown` | ✓ | Asks the service to finish and stop |
-| POST | `/models` | ✓ | Optional. Hands the service a service token, as the request's own bearer token, for one more model that holds it, so it can do background work in that model; answer `204`. Mycelium sends it for each further model holding a running shared service; when a service does not answer it, Mycelium logs a warning and does not mark the service started in that model (C# services: `app.MapModelHandOver`) |
+| POST | `/models` | ✓ | Optional. Hands the service a service token, as the request's own bearer token, for one more model that holds it, so it can do background work in that model; answer `204`, and `403` to a token that is not a service token. Mycelium sends it for each further model holding a running shared service; when a service does not answer it, Mycelium logs a warning and does not mark the service started in that model (C# services: `app.MapModelHandOver`) |
 
 \* A signed token is required only when a `VerificationKey` was supplied.
 
