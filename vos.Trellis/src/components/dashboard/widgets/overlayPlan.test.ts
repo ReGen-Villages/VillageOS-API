@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 
-import type { OverlayDrawing } from '@tendril-ui/tendril';
+import type { Binding, BindingResult, BindingState, OverlayDrawing, OverlayMapWidget } from '@tendril-ui/tendril';
 import type { DrawnClass } from './chartClasses';
-import { overlayPlan, type OverlayYear } from './overlayPlan';
+import { overlayPlan, overlayYear, type OverlayYear } from './overlayPlan';
 
 const classes: DrawnClass[] = [
   { label: 'Low', colour: '#111111', from: null, to: 25 },
@@ -120,5 +120,40 @@ describe('the drawing plan of the overlay map for the month shown', () => {
 
   it('draws nothing for a listed drawing the overlay map declares no figures for', () => {
     expect(overlayPlan(everyDrawing, { arcDisc: year.arcDisc }, 1)).toEqual({ arcDisc: expect.any(Object) });
+  });
+});
+
+describe('the year an overlay map reads from its answers', () => {
+  const byMonth: Binding = { kind: 'history', property: 'reading', steps: [{ fold: 'monthOfYear', function: 'Average' }] };
+  const answered = (value: BindingResult): BindingState => ({ loading: false, error: false, value });
+  const unanswered = answered(null);
+  const lowBand = { label: 'Low', colour: '#111111', to: byMonth };
+  const widget: OverlayMapWidget = {
+    type: 'overlayMap',
+    classTint: { value: byMonth, scale: 2, classes: [lowBand] },
+    bearingLines: { speed: byMonth, bearing: { rows: byMonth, monthKey: 'month', bearingKey: 'toward', wordingKey: 'wording' }, straightAt: 30 },
+    leaningDrops: { value: byMonth, fullLeanAt: 25 },
+  };
+
+  it('reads each figure by month, January first, scaled where the drawing says, with a month that has no figure left empty', () => {
+    const year = overlayYear(
+      widget,
+      {
+        tint: answered([{ key: '1', value: 10 }, { key: '3', value: 20 }]),
+        speed: answered([{ key: '2', value: 14 }]),
+        bearing: answered([{ month: 1, toward: 315 }, { month: 2, toward: null }]),
+        drops: answered([{ key: '12', value: 7 }]),
+        disc: unanswered,
+      },
+      [unanswered, answered(25)],
+    );
+
+    const empty = (from: number) => Array(12 - from).fill(null);
+    expect(year).toEqual({
+      classTint: { values: [20, null, 40, ...empty(3)], classes: [{ label: 'Low', colour: '#111111', from: null, to: 25 }] },
+      bearingLines: { speeds: [null, 14, ...empty(2)], bearings: [315, ...empty(1)], straightAt: 30 },
+      leaningDrops: { values: [...empty(1), 7], fullLeanAt: 25 },
+      arcDisc: undefined,
+    });
   });
 });
