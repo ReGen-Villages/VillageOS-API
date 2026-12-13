@@ -116,17 +116,10 @@ public sealed class PageTools(ModelClients clients, PageReader reader)
         InWordsAsync(async () =>
         {
             var mycelium = await clients.ForAsync(model);
-            var thingId = await ThingAskedAsync(mycelium, thing);
             var reads = await MyceliumPageReads.WithholdingPersonalDetailsAsync(mycelium);
-            var explained = await reader.ExplainAsync(thingId, figure, language ?? DefaultLanguage, reads, cancellation);
+            var explained = await reader.ExplainAsync(await reads.ThingAskedAsync(thing), figure, language ?? DefaultLanguage, reads, cancellation);
             return Answered(JsonNode.Parse(explained)!.AsObject(), reads);
         });
-
-    internal static async Task<string> ThingAskedAsync(MyceliumClient mycelium, string thing)
-    {
-        var resolved = await new NameResolver(mycelium).FindThingAsync(thing);
-        return resolved.IsSuccess ? resolved.Id.ToString() : throw new McpException(resolved.ErrorMessage ?? $"No Thing is named \"{thing}\".");
-    }
 
     internal static async Task<JsonElement> InWordsAsync(Func<Task<JsonElement>> read)
     {

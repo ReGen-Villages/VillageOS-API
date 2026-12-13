@@ -191,8 +191,9 @@ fields and never inside a sentence of its own.
 
 No tool answers what the model marks as personal details: the Things of the kind bound to the
 `personalDetail` role. A tool reads them once per call with `PersonalDetails.OfAsync`, refuses a read of
-one, names one only as "a personal detail, withheld", and leaves each out of a page. A new tool that
-answers Things does the same.
+one, names one only as "a personal detail, withheld", and leaves each out of a page. Asked for one by
+name, a tool answers as it does for a name no Thing holds, so the answer never confirms that a contact's
+email address is in the model. A new tool that answers Things does the same.
 
 A figure a page gets from a service is asked for under `/api/endpoints/`, which the Mycelium refuses
 to anyone who may not change data. `show_calls` can wait up to 120 seconds for the calls to finish,

@@ -41,8 +41,8 @@ public sealed class InputTools(ModelClients clients, PageReader reader)
         PageTools.InWordsAsync(async () =>
         {
             var mycelium = await clients.ForAsync(model);
-            var thingId = await PageTools.ThingAskedAsync(mycelium, thing);
             var reads = await MyceliumPageReads.WithholdingPersonalDetailsAsync(mycelium);
+            var thingId = await reads.ThingAskedAsync(thing);
             var listed = JsonNode.Parse(await reader.ListInputsAsync(thingId, figure, language ?? DefaultLanguage, reads, cancellation))!.AsObject();
             if (listed["derivedFigures"]!.AsArray().Count == 0)
                 listed["none"] = $"{listed["thing"]!["name"]} has no derived figure, so it has no inputs.";
@@ -87,7 +87,7 @@ public sealed class InputTools(ModelClients clients, PageReader reader)
 
             var each = new JsonArray();
             foreach (var thing in things)
-                each.Add(JsonNode.Parse(await reader.FiguresOfAsync(await PageTools.ThingAskedAsync(mycelium, thing), asked, reads, cancellation)));
+                each.Add(JsonNode.Parse(await reader.FiguresOfAsync(await reads.ThingAskedAsync(thing), asked, reads, cancellation)));
             return PageTools.Answered(new JsonObject { ["things"] = each }, reads);
         });
 }

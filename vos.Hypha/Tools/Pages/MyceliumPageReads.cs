@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using ModelContextProtocol;
 using vos.Hypha.Registry;
 using vos.Pages;
 using vos.PlatformClient;
@@ -13,6 +14,14 @@ public sealed class MyceliumPageReads(MyceliumClient mycelium, PersonalDetails p
 {
     public static async Task<MyceliumPageReads> WithholdingPersonalDetailsAsync(MyceliumClient mycelium) =>
         new(mycelium, await PersonalDetails.OfAsync(mycelium));
+
+    public async Task<string> ThingAskedAsync(string thing)
+    {
+        var resolved = await new NameResolver(mycelium).FindThingAsync(thing);
+        if (!resolved.IsSuccess) throw new McpException(resolved.ErrorMessage ?? $"No Thing is named \"{thing}\".");
+        personal.RefuseIfHeld(resolved.Id, thing, NameResolver.NoThingFoundWithName);
+        return resolved.Id.ToString();
+    }
 
     private readonly ConcurrentDictionary<string, Lazy<Task<SelectedThings>>> _selections = new();
     private readonly ConcurrentDictionary<(HttpMethod Method, string Path, string? BodyJson), Lazy<Task<string>>> _answers = new();

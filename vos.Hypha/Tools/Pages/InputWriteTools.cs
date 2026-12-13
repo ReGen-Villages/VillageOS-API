@@ -189,8 +189,8 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
     {
         var because = PressTools.ReasonGiven(reason, "A change to an input");
         var mycelium = await clients.ForAsync(model);
-        var thingId = await PageTools.ThingAskedAsync(mycelium, thing);
         var reads = await MyceliumPageReads.WithholdingPersonalDetailsAsync(mycelium);
+        var thingId = await reads.ThingAskedAsync(thing);
         var held = JsonNode.Parse(await reader.InputOfAsync(thingId, input, reads, cancellation))!.AsObject();
         var asked = new Asked(
             call, mycelium, reads, Guid.Parse(thingId), input, held, because, preview, digestGiven, outsideBoundsAgreed,
