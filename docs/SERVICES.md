@@ -147,10 +147,14 @@ every service needs. There is one implementation; no service writes its own.
   tokens, for a service Mycelium does not launch — §12) and
   `VerificationKey` (base64 of Mycelium's public signing key, for checking
   **inbound** Mycelium requests). A service holds `Token` or `ApiKey`, never both, and refuses to
-  start given the two. A launch `Token` lasts 24 hours; one that is a service token is swapped through
-  the token exchange at `POST /oauth/token` once two hours or less are left (`AddLaunchToken`, checked every 15
-  minutes), and one that is not, such as a token issued for a key, is not renewed and the service logs
-  one line saying so
+  start given the two. A launch `Token` lasts 24 hours. The broker hands a running service a service
+  token for each further model holding it through `POST /models`, and the service holds one token for
+  each model, the launch token first. Each held service token is swapped through the token exchange at
+  `POST /oauth/token` once two hours or less are left (`AddLaunchToken`, checked every 15 minutes). A
+  refused swap (400, 401 or 403) or a token that runs out drops that model until the broker hands over
+  a new token; a swap that is not answered is asked again at the next check. A launch token that is
+  not a service token, such as a token issued for a key, is not renewed and the service logs one line
+  saying so
 
 Every flag can also come from configuration or the environment under its
 Pascal-case name — `Port`, `MyceliumUrl` and so on — so a service can be
