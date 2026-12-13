@@ -1240,6 +1240,9 @@ export interface SectionCard {
   detail?: { wordingKey: string; figures: { key: string; value: Binding; format?: NumberFormat }[] };
   /** A `verdict` binding: the card is ticked when the model judges one of its states to hold. */
   tick?: Binding;
+  /** A `verdict` binding: while the model judges one of its states to hold, a card with no reading says it is
+   *  waiting for one rather than that nothing was assessed. */
+  waiting?: Binding;
 }
 
 /** Declares the entity type compared in the scope switcher + leaderboard. */
