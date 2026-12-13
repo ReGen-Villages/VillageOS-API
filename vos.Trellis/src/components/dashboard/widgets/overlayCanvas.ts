@@ -4,8 +4,17 @@ import type { OverlayPlan } from './overlayPlan';
 const LINE_COLOUR = 'var(--chart-ink-muted)';
 const DROP_COLOUR = 'var(--series-2)';
 const DISC_COLOUR = 'var(--series-3)';
+const UNANSWERED_COLOUR = '#888888';
 
 export type ColourOf = (stated: string) => string;
+
+export function colourReader(readProperty: (name: string) => string): ColourOf {
+  return (stated) => {
+    const named = /^var\((--[\w-]+)\)$/.exec(stated)?.[1];
+    if (!named) return stated;
+    return readProperty(named).trim() || UNANSWERED_COLOUR;
+  };
+}
 
 /** `secondsOnPage` counts from when the page opened while the drawing moves, or is null for a still picture. */
 export function paintOverlay(pen: CanvasRenderingContext2D, plan: OverlayPlan, colourOf: ColourOf, width: number, height: number, secondsOnPage: number | null) {

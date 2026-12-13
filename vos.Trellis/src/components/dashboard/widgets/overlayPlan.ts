@@ -1,5 +1,6 @@
-import type { OverlayDrawing } from '@tendril-ui/tendril';
-import { classHolding, type DrawnClass } from './chartClasses';
+import { asRows, nullableNumber, type BindingResult, type BindingState, type OverlayDrawing, type OverlayMapWidget } from '@tendril-ui/tendril';
+import { answeredRanges, classHolding, type DrawnClass } from './chartClasses';
+import { groupsByKey } from './historySeries';
 
 /** Each drawing's figures for the twelve months, January first, as the overlay map declares them. */
 export type OverlayYear = {
@@ -22,6 +23,35 @@ const MOST_DROPS = 380;
 const SMALLEST_DISC = 22;
 const DISC_GROWTH = 26;
 const UNCLASSED_TINT = 'var(--series-1)';
+
+export type OverlayAnswers = Record<'tint' | 'speed' | 'bearing' | 'drops' | 'disc', BindingState>;
+
+export function overlayYear(widget: OverlayMapWidget, answers: OverlayAnswers, bounds: BindingState[]): OverlayYear {
+  const { classTint, bearingLines, leaningDrops, arcDisc } = widget;
+  return {
+    classTint: classTint && { values: byMonth(answers.tint.value, classTint.scale), classes: answeredRanges(classTint.classes, bounds) },
+    bearingLines: bearingLines && {
+      speeds: byMonth(answers.speed.value, bearingLines.scale),
+      bearings: bearingsByMonth(answers.bearing.value, bearingLines.bearing.monthKey, bearingLines.bearing.bearingKey),
+      straightAt: bearingLines.straightAt,
+    },
+    leaningDrops: leaningDrops && { values: byMonth(answers.drops.value), fullLeanAt: leaningDrops.fullLeanAt },
+    arcDisc: arcDisc && { values: byMonth(answers.disc.value, arcDisc.scale) },
+  };
+}
+
+function byMonth(result: BindingResult, scale = 1): (number | null)[] {
+  const figures = groupsByKey(result);
+  return Array.from({ length: 12 }, (_, at) => {
+    const figure = figures.get(String(at + 1));
+    return figure === undefined ? null : figure * scale;
+  });
+}
+
+function bearingsByMonth(rows: BindingResult, monthKey: string, bearingKey: string): (number | null)[] {
+  const bearings = new Map(asRows(rows).map((row) => [nullableNumber(row[monthKey]), nullableNumber(row[bearingKey])]));
+  return Array.from({ length: 12 }, (_, at) => bearings.get(at + 1) ?? null);
+}
 
 export function overlayPlan(draws: readonly OverlayDrawing[], year: OverlayYear, month: number): OverlayPlan {
   const at = month - 1;

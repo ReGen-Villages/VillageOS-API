@@ -1,16 +1,14 @@
 import { lazy, Suspense, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { asRows, nullableNumber, type BindingResult, type BindingState, type OverlayMapWidget, type ResolveContext } from '@tendril-ui/tendril';
+import type { OverlayMapWidget, ResolveContext } from '@tendril-ui/tendril';
 import type { BasemapSource } from '../../../types/basemap';
 import { modelMonthNamer } from '../widgetWords';
 import { BulletinMonth } from './bulletinMonth';
-import { answeredRanges } from './chartClasses';
 import { extentOf, mercator, outerRingsOf } from './gridGeometry';
-import { groupsByKey } from './historySeries';
 import { MapSources } from './mapSources';
-import { paintOverlay, type ColourOf } from './overlayCanvas';
+import { colourReader, paintOverlay } from './overlayCanvas';
 import { pageClock } from './overlayGeometry';
-import { overlayPlan, type OverlayYear } from './overlayPlan';
+import { overlayPlan, overlayYear } from './overlayPlan';
 import { bearingWordsByMonth, overlayTagLines } from './overlayTag';
 import { useChartBindings } from './useChartBindings';
 
@@ -18,47 +16,11 @@ const MapView = lazy(() => import('../../map/MapView').then((module) => ({ defau
 
 const MAP_ZOOM = 14;
 const GROUND_MARGIN = 0.1;
-const UNANSWERED_COLOUR = '#888888';
 
 type BoundaryPoint = { latitude: number; longitude: number };
 
-function byMonth(result: BindingResult, scale = 1): (number | null)[] {
-  const figures = groupsByKey(result);
-  return Array.from({ length: 12 }, (_, at) => {
-    const figure = figures.get(String(at + 1));
-    return figure === undefined ? null : figure * scale;
-  });
-}
-
-function bearingsByMonth(rows: BindingResult, monthKey: string, bearingKey: string): (number | null)[] {
-  const bearings = new Map(asRows(rows).map((row) => [nullableNumber(row[monthKey]), nullableNumber(row[bearingKey])]));
-  return Array.from({ length: 12 }, (_, at) => bearings.get(at + 1) ?? null);
-}
-
-function yearOf(widget: OverlayMapWidget, states: Record<'tint' | 'speed' | 'bearing' | 'drops' | 'disc', BindingState>, bounds: BindingState[]): OverlayYear {
-  const { classTint, bearingLines, leaningDrops, arcDisc } = widget;
-  return {
-    classTint: classTint && { values: byMonth(states.tint.value, classTint.scale), classes: answeredRanges(classTint.classes, bounds) },
-    bearingLines: bearingLines && {
-      speeds: byMonth(states.speed.value, bearingLines.scale),
-      bearings: bearingsByMonth(states.bearing.value, bearingLines.bearing.monthKey, bearingLines.bearing.bearingKey),
-      straightAt: bearingLines.straightAt,
-    },
-    leaningDrops: leaningDrops && { values: byMonth(states.drops.value), fullLeanAt: leaningDrops.fullLeanAt },
-    arcDisc: arcDisc && { values: byMonth(states.disc.value, arcDisc.scale) },
-  };
-}
-
 function longMonthName(month: number, language: string): string {
   return new Intl.DateTimeFormat(language, { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2001, month - 1, 1)));
-}
-
-function colourReaderFor(element: HTMLElement): ColourOf {
-  return (stated) => {
-    const named = /^var\((--[\w-]+)\)$/.exec(stated)?.[1];
-    if (!named) return stated;
-    return getComputedStyle(element).getPropertyValue(named).trim() || UNANSWERED_COLOUR;
-  };
 }
 
 export function OverlayMap({ widget, context }: { widget: OverlayMapWidget; context: ResolveContext }) {
@@ -88,7 +50,7 @@ export function OverlayMap({ widget, context }: { widget: OverlayMapWidget; cont
   const bounds = rest.slice(0, classBounds.length);
   const tagAnswers = rest.slice(classBounds.length);
 
-  const year = yearOf(widget, { tint, speed, bearing, drops, disc }, bounds);
+  const year = overlayYear(widget, { tint, speed, bearing, drops, disc }, bounds);
   const yearKey = JSON.stringify(year);
   const overlays = shown?.page.overlays;
   const overlaysKey = JSON.stringify(overlays ?? []);
@@ -158,7 +120,7 @@ function OverlayCanvas({ overlaysKey, yearKey, month, moving, page }: { overlays
     const canvas = canvasReference.current;
     const pen = canvas?.getContext('2d');
     if (!canvas || !pen) return;
-    const colourOf = colourReaderFor(canvas);
+    const colourOf = colourReader((name) => getComputedStyle(canvas).getPropertyValue(name));
     let frame = 0;
     const draw = (now: number) => {
       const ratio = window.devicePixelRatio || 1;
