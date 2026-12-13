@@ -1680,8 +1680,11 @@ can show. As a reader:
 
 - A **switcher** at the top of a page that compares entities narrows every widget to one site, or
   shows every site side by side under *All*. A page comparing a single entity opens on it and offers
-  no *All*; under *All*, a widget whose figure needs one entity says to choose one, named by the
-  page's compare label.
+  no *All*. A page holding a widget whose figure needs one entity opens on the entity last chosen on
+  that page in this browser, or else the first, and still offers *All*; a page without one opens on
+  *All*. Under *All*, a widget whose figure needs one entity says to choose one, named by the page's
+  compare label, and where its title names a figure only one entity fills, its hint stands in for
+  the title.
 - A **dotted rule** under a figure means the model derived it, and it opens to show what it is
   made of: the Things counted, the members summed and what each contributed, the slices of time a
   trailing-window figure was added up from. A row in the evidence opens that Thing's detail window.
