@@ -141,7 +141,7 @@ export function LocationPage({
     const timer = setTimeout(() => setFiguresWait((wait) => ({ ...wait, over: true })), FIGURES_WAIT_MILLISECONDS);
     return () => clearTimeout(timer);
   }, [waitsForFigures, figuresWait.round]);
-  const figuresNotArrived = waitsForFigures && figuresWait.over;
+  const submissionWithoutFigures = waitsForFigures && figuresWait.over ? submissionId : null;
   const takeReadAgain = (read: DrawnFindings) =>
     setLocationFindings((current) => (current === null ? read : afterReadingAgain(current, read)));
   useReadAgain(
@@ -152,10 +152,9 @@ export function LocationPage({
     takeReadAgain,
     () => setReadingAgainRefused(true),
   );
-  const readAgainNow = () => {
-    if (submissionId === null) return;
+  const readAgainNow = (confirmedSubmissionId: string) => {
     setFiguresWait((wait) => ({ round: wait.round + 1, over: false }));
-    readPageFindings(LAND_INTAKE_ROLE.SubmitterLocationPage, session, submissionId, ticket).then(takeReadAgain, () =>
+    readPageFindings(LAND_INTAKE_ROLE.SubmitterLocationPage, session, confirmedSubmissionId, ticket).then(takeReadAgain, () =>
       setReadingAgainRefused(true),
     );
   };
@@ -496,10 +495,10 @@ export function LocationPage({
             {refusal}
           </p>
         )}
-        {figuresNotArrived && (
+        {submissionWithoutFigures !== null && (
           <p role="status" className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
             <span>{t('study.location.figuresNotArrived')}</span>{' '}
-            <button type="button" className="underline" onClick={readAgainNow}>
+            <button type="button" className="underline" onClick={() => readAgainNow(submissionWithoutFigures)}>
               {t('study.location.lookAgain')}
             </button>
           </p>
@@ -538,7 +537,7 @@ export function LocationPage({
           wording={layerWindow.wording}
           open={layersOpen}
           onClose={() => setLayersOpen(false)}
-          onLayersChanged={readAgainNow}
+          onLayersChanged={() => readAgainNow(layerWindow.submissionId)}
         />
       )}
     </div>
