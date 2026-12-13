@@ -1227,8 +1227,10 @@ graph LR
   PROTO -->|has| PORT["Port<br/>(direction/type/required)"]
 ```
 
-- A **PipelineNode** binds a **Connection** (`node ‑has→ Connection ‑has→ Service`); the Connection's
-  `Subdomain` is the address Phloem forwards each node's call to.
+- A **PipelineNode** binds a **Connection** (`node ‑has→ Connection ‑runsOn→ Service`); the Connection reaches
+  its service along the predicate the `runsOn` role binds, never through another Service it has, and Phloem
+  names that role when the model binds no predicate to it. The Connection's `Subdomain` is the address
+  Phloem forwards each node's call to.
 - **Ports** are `Port` Things of their own on the service **prototype**, found by following the bound
   service's `is` chain (relationships are **not** inherited through `is`, so ports are found when read).
 - A **wire** is a Thing of the wire archetype that its node `has`. It reaches the node it feeds along

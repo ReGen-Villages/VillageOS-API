@@ -3268,7 +3268,8 @@ translated. No request: the definition travels with the Thing.
 **Who the platform ran on a Thing.** The detail window's *Handled by* section lists every service
 called on a Thing — the connection, when the platform last tried, the call's state, and what the
 service said — read from the handled relationships and call records the platform leaves in the
-model. A call is in one of these states, some still going (Pending, Sent, Received), then Completed,
+model. A connection's service is the Thing it reaches along the predicate the `runsOn` role binds,
+never another Service it has. A call is in one of these states, some still going (Pending, Sent, Received), then Completed,
 Failed, Refused or Blocked; a Failed or Blocked one also shows the reason the platform recorded.
 Anyone who may change the model (an editor or an administrator) sees **Retry** beside a Failed or
 Blocked call: press it, type why if you want to, and press **Send the retry**. The reason is kept in
