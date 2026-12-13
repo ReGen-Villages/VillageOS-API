@@ -386,7 +386,6 @@ public class HandleEndpointTests
     public async Task Handle_OverrideTransform_IngestsAndLeavesTheRegistrationUnchanged()
     {
         var thingId = Guid.NewGuid();
-        var createdId = Guid.NewGuid();
         var props = """
         {
           "Endpoint.url":        {"Value":"https://api.test/obs"},
@@ -403,9 +402,7 @@ public class HandleEndpointTests
                 registrationWrites++;
                 return new HttpResponseMessage(HttpStatusCode.OK);
             }
-            if (req.RequestUri!.AbsolutePath == "/api/things" && req.Method == HttpMethod.Post)
-                return Json($$"""{"Id":"{{createdId}}","Name":"Obs"}""");
-            if (req.RequestUri.AbsolutePath.Contains("/mode") && req.Method == HttpMethod.Put)
+            if (req.RequestUri!.AbsolutePath.Contains("/mode") && req.Method == HttpMethod.Put)
                 return new HttpResponseMessage(HttpStatusCode.OK);
             if (req.RequestUri.AbsolutePath.EndsWith("/observations") && req.Method == HttpMethod.Post)
                 return Json("""{"accepted":1}""");

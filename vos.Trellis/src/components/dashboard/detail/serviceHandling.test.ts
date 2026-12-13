@@ -37,6 +37,7 @@ function site() {
       thing(ROLE.Connection, 'connection role'),
       thing(ROLE.Service, 'service role'),
       thing('runs', 'runs'),
+      thing(ROLE.RunsOn, 'runs on role'),
       thing(NOTIFIED_CONNECTION_ROLE_ID, 'notified connection role'),
       thing(CALL_RECORD_ROLE_ID, 'call record role'),
       thing('tells', 'tells'),
@@ -61,6 +62,7 @@ function site() {
     [
       relationship('b1', ROLE.Connection, 'binds', 'wiring'),
       relationship('b2', ROLE.Service, 'binds', 'daemon'),
+      relationship('b3', ROLE.RunsOn, 'binds', 'runs'),
       relationship('b4', NOTIFIED_CONNECTION_ROLE_ID, 'binds', 'tells'),
       relationship('b5', CALL_RECORD_ROLE_ID, 'binds', 'record'),
       relationship('w0', 'measures', 'tells', 'measuresConnection'),
@@ -105,6 +107,17 @@ describe('serviceEdgesOn', () => {
     expect(edge.serviceId).toBe('meteringService');
     expect(edge.connectionName).toBe('measures connection');
     expect(edge.relationshipId).toBe('e1');
+  });
+
+  it('names the service the connection runs on, not another Service the connection reaches first', () => {
+    const base = site();
+    const index = buildModelIndex(
+      [...base.byId.values(), thing('has', 'has'), thing('displayService', 'display service')],
+      [relationship('w16', 'displayService', 'is', 'daemon'), relationship('w17', 'measuresConnection', 'has', 'displayService'),
+        ...base.relationships],
+    );
+
+    expect(serviceEdgesOn('catchment', index).map((edge) => edge.serviceId)).toEqual(['meteringService']);
   });
 
   it('follows a handled predicate to the connection its archetype names', () => {

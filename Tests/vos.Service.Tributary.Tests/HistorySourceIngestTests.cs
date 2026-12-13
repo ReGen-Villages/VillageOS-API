@@ -29,7 +29,7 @@ public class HistorySourceIngestTests
         client.DepositReadingsAsync(Site, Arg.Any<IReadOnlyList<ObservationSample>>(), Arg.Any<CancellationToken>())
             .Returns(deposited);
         client.SubmitObservationsAsync(Site, Arg.Any<IReadOnlyList<ObservationSample>>(), Arg.Any<CancellationToken>())
-            .Returns(true);
+            .Returns(BrokerAnswer.Done);
         return client;
     }
 
@@ -106,14 +106,14 @@ public class HistorySourceIngestTests
         client.FindThingByNameAsync("Sensor-1", Arg.Any<CancellationToken>())
             .Returns(new MyceliumClient.MyceliumThing(entity, "Sensor-1"));
         client.SubmitObservationsAsync(entity, Arg.Any<IReadOnlyList<ObservationSample>>(), Arg.Any<CancellationToken>())
-            .Returns(true);
+            .Returns(BrokerAnswer.Done);
 
         var result = await new ObservationIngestService(client, Substitute.For<ISubscriptionClient>(), new ModelClock()).CreateObservationsAsync(
             Endpoint,
             new JsonataTransform("{\"name\":\"Sensor-1\",\"observedAt\":\"2024-01-01T00:00:00Z\",\"properties\":{\"temp\":5.8}}"),
             "{\"x\":1}",
             alreadyObserved: new ObservedEdges(Guid.NewGuid(), new HashSet<Guid> { entity }, null),
-            depositsTimedReadings: true);
+            depositsTimedReadings: true, entityKind: new EntityKind(Guid.NewGuid(), Guid.NewGuid()));
 
         result.Success.Should().BeTrue($"{result.Error} {result.Detail}");
         await client.DidNotReceive().DepositReadingsAsync(

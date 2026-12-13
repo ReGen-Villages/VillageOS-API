@@ -46,7 +46,7 @@ function graphWithVocabulary() {
   const R = (s: string, p: string, t: string, props: Record<string, unknown> = {}) =>
     relationships.push({ Id: `r${++n}`, Name: '', SubjectId: s, PredicateId: p, TargetId: t, Properties: props });
 
-  T('is', 'is'); T('has', 'has'); T('carries', 'carries', playing(ROLE.WirePredicate));
+  T('is', 'is'); T('has', 'has', playing(ROLE.RunsOn)); T('carries', 'carries', playing(ROLE.WirePredicate));
   T('arch-pipeline', 'Workflow', playing(ROLE.Pipeline));
   T('arch-node', 'Step', playing(ROLE.PipelineNode));
   T('arch-connection', 'Endpoint', playing(ROLE.Connection));

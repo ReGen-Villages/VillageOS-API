@@ -28,6 +28,8 @@ public static class PipelineRoles
     public static readonly Role NodeRun = new("nodeRun", new("ca731d14-5acb-5236-b0da-fe8b0836d0d7"));
     public static readonly Role Connection = new("connection", new("d5a3c29f-67c1-55a5-b0e4-9241378bd08d"));
     public static readonly Role Service = new("service", new("768bb2e8-e738-5345-9126-c23ad1513197"));
+    // A connection reaches the one service it runs on, whatever other Services it has.
+    public static readonly Role RunsOn = new("runsOn", new("8d474436-c6b3-565d-901f-5ef043ee6fb5"));
     // An end node standing for an external system sends that system what reached it, as a sent message.
     public static readonly Role ExternalSystem = new("externalSystem", new("03164f47-30c0-5984-9215-a81317000ec5"));
     public static readonly Role MessageKind = new("messageKind", new("0b2082d2-eec5-5eec-85dd-66431d776731"));
@@ -87,7 +89,7 @@ public static class PipelineRoles
     // The roles a DAG is resolved from. The run roles are not among them: a run Thing is written before the
     // pipeline is loaded, so its archetype is looked up at the point of writing.
     public static readonly IReadOnlyList<Role> DagRoles =
-        [Connection, Service, Pipeline, PipelineNode, PipelineInput, PipelineOutput, Port, PipelineWire, InputConnector, OutputConnector,
+        [Connection, Service, RunsOn, Pipeline, PipelineNode, PipelineInput, PipelineOutput, Port, PipelineWire, InputConnector, OutputConnector,
             TakenOn, Success, Fail, ErrorPort, DecisionPath, ComparesWith];
 
     // Left unbound, every question this orchestrator asks of the drawing answers "no", and a pipeline fully

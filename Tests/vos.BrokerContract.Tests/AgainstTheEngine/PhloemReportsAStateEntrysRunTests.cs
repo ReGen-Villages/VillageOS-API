@@ -98,6 +98,7 @@ public sealed class PhloemReportsAStateEntrysRunTests : IClassFixture<TheEngine>
 
             var connectionKind = await vocabulary.PlayingAsync(PipelineRoles.Connection, "PlatformServiceConnection", isArchetype: true);
             var serviceKind = await vocabulary.PlayingAsync(PipelineRoles.Service, "Service", isArchetype: true);
+            await engine.BindOnceAsync(PipelineRoles.RunsOn, has);
             var range = await vocabulary.PlayingAsync(RangeRole, "Range", isArchetype: true);
             var judges = await vocabulary.PlayingAsync(JudgedThingRole, "judges");
             var watches = await vocabulary.PlayingAsync(PipelineRoles.StateWatch, "watches");

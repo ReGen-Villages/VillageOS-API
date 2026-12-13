@@ -76,6 +76,7 @@ function indexWithAService() {
       thing('binds', 'binds'),
       thing(ROLE.Connection, 'connection role'),
       thing(ROLE.Service, 'service role'),
+      thing(ROLE.RunsOn, 'runs on role'),
       thing('connectionArchetype', 'Connection', {}, true),
       thing('serviceArchetype', 'Service', {}, true),
       thing('measures', 'measures'),
@@ -86,6 +87,7 @@ function indexWithAService() {
     [
       relationship('b1', ROLE.Connection, 'binds', 'connectionArchetype'),
       relationship('b2', ROLE.Service, 'binds', 'serviceArchetype'),
+      relationship('b3', ROLE.RunsOn, 'binds', 'runs'),
       relationship('w1', 'measures', 'is', 'connectionArchetype'),
       relationship('w2', 'measures', 'runs', 'meteringService'),
       relationship('w3', 'meteringService', 'is', 'serviceArchetype'),
@@ -383,7 +385,7 @@ function catchmentWithACallRecord() {
   return buildModelIndex(...withRoles(
     [
       thing('is', 'is'),
-      thing('has', 'has'),
+      thing('has', 'has', playing(ROLE.RunsOn)),
       thing('connectionArchetype', 'a connection', playing(ROLE.Connection), true),
       thing('serviceArchetype', 'a service', playing(ROLE.Service), true),
       thing('handledBy', 'handledBy', playing(CALL_RECORD_ROLE_ID)),
