@@ -17,7 +17,7 @@ public sealed record PersonalDetails(string? KindName, IReadOnlySet<Guid> Things
 
     public const string RelationshipRefusal = "This relationship touches a personal detail, which is withheld from chat applications.";
 
-    private static readonly PersonalDetails None = new(null, new HashSet<Guid>());
+    internal static readonly PersonalDetails None =new(null, new HashSet<Guid>());
 
     public static async Task<PersonalDetails> OfAsync(MyceliumClient mycelium)
     {

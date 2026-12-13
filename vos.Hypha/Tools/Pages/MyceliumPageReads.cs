@@ -9,7 +9,7 @@ namespace vos.Hypha.Tools.Pages;
 
 // Every path comes out of a page description, which is the model's data, so each is checked against PageReadRoutes before it is sent.
 // An answer is kept for as long as the object lives and is never asked again, so one object serves one tool call, and a tool that reads after it writes makes a new one.
-public sealed class MyceliumPageReads(MyceliumClient mycelium, PersonalDetails? personal = null) : IPageReads
+public sealed class MyceliumPageReads(MyceliumClient mycelium, PersonalDetails personal) : IPageReads
 {
     public static async Task<MyceliumPageReads> WithholdingPersonalDetailsAsync(MyceliumClient mycelium) =>
         new(mycelium, await PersonalDetails.OfAsync(mycelium));
@@ -36,23 +36,23 @@ public sealed class MyceliumPageReads(MyceliumClient mycelium, PersonalDetails? 
     }
 
     private string WithoutPersonalDetails(JsonElement listed, params string[] fieldsNamingAThing) =>
-        personal is not { MarksAny: true } withheld
+        !personal.MarksAny
             ? listed.GetRawText()
             : JsonSerializer.Serialize(listed.EnumerateArray()
-                .Where(each => !fieldsNamingAThing.Any(field => withheld.Holds(each.GetProperty(field).GetString() ?? ""))));
+                .Where(each => !fieldsNamingAThing.Any(field => personal.Holds(each.GetProperty(field).GetString() ?? ""))));
 
     public Task<string> GetAsync(string path, CancellationToken cancellation) =>
-        Refusing(PageReadRoutes.RefusalToGet(path) ?? personal?.RefusalToAsk(path, bodyJson: null))
+        Refusing(PageReadRoutes.RefusalToGet(path) ?? personal.RefusalToAsk(path, bodyJson: null))
         ?? AnswerWithoutPersonalDetailsAsync(AskedOnceAsync(HttpMethod.Get, path, bodyJson: null));
 
     public Task<string> PostAsync(string path, string bodyJson, CancellationToken cancellation) =>
-        Refusing(PageReadRoutes.RefusalToPost(path) ?? personal?.RefusalToAsk(path, bodyJson))
+        Refusing(PageReadRoutes.RefusalToPost(path) ?? personal.RefusalToAsk(path, bodyJson))
         ?? AnswerWithoutPersonalDetailsAsync(AskedOnceAsync(HttpMethod.Post, path, bodyJson));
 
     private async Task<string> AnswerWithoutPersonalDetailsAsync(Task<string> asked)
     {
         var answer = await asked;
-        return personal is { MarksAny: true } withheld ? withheld.LeftOutOf(answer) : answer;
+        return personal.MarksAny ? personal.LeftOutOf(answer) : answer;
     }
 
     private Task<string> AskedOnceAsync(HttpMethod method, string path, string? bodyJson) =>
