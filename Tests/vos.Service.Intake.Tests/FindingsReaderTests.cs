@@ -702,6 +702,40 @@ public class FindingsReaderTests
         Identifiers(answered).Should().NotContain(OtherSite);
     }
 
+    [Fact]
+    public void A_sites_call_records_are_its_own_relationships_along_a_predicate_the_call_record_role_binds()
+    {
+        var discoveredBy = Guid.NewGuid();
+        var surveys = Guid.NewGuid();
+        var connection = Guid.NewGuid();
+        var thisSitesCall = Guid.NewGuid();
+        using var model = BrokerSnapshot.WithTwoSubmissions()
+            .Thing(discoveredBy, "discoveredBy")
+            .Bound(PlatformRoles.CallRecord, discoveredBy)
+            .Thing(surveys, "surveys")
+            .Thing(connection, "discoversSite")
+            .CallRecord(thisSitesCall, ThisSite, discoveredBy, connection, "FirstReadOutstanding", "Blocked")
+            .CallRecord(Guid.NewGuid(), OtherSite, discoveredBy, connection, "FirstReadOutstanding", "Blocked")
+            .Relate(ThisSite, surveys, connection)
+            .Parsed();
+
+        FindingsReader.CallRecordsOf(model.RootElement, ThisSite).Should().Equal(thisSitesCall);
+    }
+
+    [Theory]
+    [InlineData("""{"Properties":{"__CallRecordState":"FirstReadOutstanding","__CallState":"Blocked"}}""", true)]
+    [InlineData("""{"Properties":{"__CallRecordState":{"value":"FirstReadOutstanding"},"__CallState":{"value":"Blocked"}}}""", true)]
+    [InlineData("""{"Properties":{"__CallRecordState":"FirstReadOutstanding"}}""", false)]
+    [InlineData("""{"Properties":{"__CallRecordState":"FirstReadOutstanding","__CallState":3}}""", false)]
+    [InlineData("""{"Properties":"FirstReadOutstanding"}""", false)]
+    [InlineData("""{}""", false)]
+    public void A_call_records_state_is_read_whether_held_plain_or_in_a_value_envelope(string record, bool blocked)
+    {
+        using var read = JsonDocument.Parse(record);
+
+        FindingsReader.IsBlockedCallEnteredFor(read.RootElement, "FirstReadOutstanding").Should().Be(blocked);
+    }
+
     private static IEnumerable<Guid> Identifiers(IEnumerable<JsonElement> things) =>
         things.Select(FindingsReader.Identifier);
 

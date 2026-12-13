@@ -402,15 +402,20 @@ public class FindingsEndpointTests
             .Thing(DiscoveringConnection, "discoversSite")
             .CallRecord(DiscoveryCall, ThisSite, DiscoveredBy, DiscoveringConnection, enteredState, callState);
 
-    private static async Task<(bool Stopped, int RelationshipReads)> DiscoveryStoppedAsync(BrokerSnapshot model)
+    private static async Task<(bool Stopped, int RelationshipReads)> DiscoveryStoppedAsync(
+        BrokerSnapshot model,
+        Guid? unreadableRecord = null)
     {
         var relationshipReads = 0;
         await using var factory = new IntakeWebApplicationFactory
         {
             HandlerCallback = request =>
             {
-                if (IsRelationshipRead(request)) Interlocked.Increment(ref relationshipReads);
-                return Answer(request, model);
+                if (!IsRelationshipRead(request)) return Answer(request, model);
+                Interlocked.Increment(ref relationshipReads);
+                return Guid.Parse(request.RequestUri!.Segments[^1]) == unreadableRecord
+                    ? new HttpResponseMessage(HttpStatusCode.InternalServerError)
+                    : Answer(request, model);
             },
         };
         using var client = factory.CreateClient();
@@ -429,6 +434,24 @@ public class FindingsEndpointTests
     [Fact]
     public async Task A_discovery_call_still_being_made_is_answered_as_discovery_not_stopped() =>
         (await DiscoveryStoppedAsync(AwaitingDiscoveryWithACall("FirstReadOutstanding", "Sent"))).Stopped
+            .Should().BeFalse();
+
+    [Fact]
+    public async Task A_call_record_the_intake_cannot_read_is_passed_over_and_a_blocked_one_beside_it_still_stops_discovery()
+    {
+        var unreadable = Guid.NewGuid();
+        var model = AwaitingDiscoveryWithACall("FirstReadOutstanding", "Blocked")
+            .CallRecord(unreadable, ThisSite, DiscoveredBy, DiscoveringConnection, "FirstReadOutstanding", "Sent");
+
+        var (stopped, relationshipReads) = await DiscoveryStoppedAsync(model, unreadable);
+
+        stopped.Should().BeTrue();
+        relationshipReads.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task A_blocked_call_record_the_intake_cannot_read_does_not_stop_discovery() =>
+        (await DiscoveryStoppedAsync(AwaitingDiscoveryWithACall("FirstReadOutstanding", "Blocked"), DiscoveryCall)).Stopped
             .Should().BeFalse();
 
     [Fact]

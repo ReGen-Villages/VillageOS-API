@@ -683,6 +683,24 @@ describe('waiting for the figures of a layer feature', () => {
     }
   });
 
+  it('stops reading again once the read Look again asks for is refused', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await waitedForFiguresUntilTheLimit();
+      const reads = vi.mocked(findingsApi.readWithTicket).mock.calls.length;
+      vi.mocked(findingsApi.readWithTicket).mockRejectedValueOnce(new Error('down'));
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Look again' }));
+      });
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+
+      expect(findingsApi.readWithTicket).toHaveBeenCalledTimes(reads + 1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('waits another 600 seconds once a layer is sent', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
