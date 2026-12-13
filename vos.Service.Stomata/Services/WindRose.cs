@@ -1,4 +1,3 @@
-using System.Text.Json;
 using vos.Service.Shared.Subscriptions;
 
 namespace vos.Service.Stomata.Services;
@@ -37,11 +36,11 @@ public sealed class WindRose(
     public static WindRose From(SnapshotDocument snapshot)
     {
         var sectors = RoleMembers.Of(snapshot, StomataRoles.WindDirectionSector)
-            .Where(sector => Number(sector, CentreDegreesProperty) is not null)
-            .Select(sector => new WindSector(sector.Id, Number(sector, CentreDegreesProperty)!.Value))
+            .Where(sector => sector.StatedNumber(CentreDegreesProperty) is not null)
+            .Select(sector => new WindSector(sector.Id, sector.StatedNumber(CentreDegreesProperty)!.Value))
             .ToList();
         var bands = RoleMembers.Of(snapshot, StomataRoles.WindSpeedClass)
-            .Select(band => new WindSpeedBand(band.Id, Number(band, AtLeastProperty), Number(band, BelowProperty)))
+            .Select(band => new WindSpeedBand(band.Id, band.StatedNumber(AtLeastProperty), band.StatedNumber(BelowProperty)))
             .ToList();
 
         var sectorIds = sectors.Select(sector => sector.Id).ToHashSet();
@@ -55,9 +54,6 @@ public sealed class WindRose(
         }
         return new WindRose(sectors, bands, cells);
     }
-
-    private static double? Number(SnapshotThing thing, string property) =>
-        thing.Properties.TryGetValue(property, out var held) && held.Value.ValueKind == JsonValueKind.Number ? held.Value.GetDouble() : null;
 
     private static double Modulo(double value, double divisor) => (value % divisor + divisor) % divisor;
 }

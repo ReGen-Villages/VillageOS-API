@@ -47,6 +47,7 @@ public class StomataNodeTests
 
         private readonly List<SnapshotThing> _things = [];
         private readonly List<SnapshotRelationship> _edges = [];
+        private readonly Dictionary<Guid, string> _kindNames = [];
 
         public static readonly Guid Has = Guid.NewGuid();
         public static readonly Guid ForMonth = Guid.NewGuid();
@@ -61,7 +62,7 @@ public class StomataNodeTests
         public Model(
             bool studiesASite = true, string? withoutGroup = null, string? groupWithoutOrder = null, string namedAs = "",
             (Guid Id, string Name)? sharingTheHeatingOrder = null, bool holdsMonthlyWind = false, string holdingPredicateName = "has",
-            bool holdsTwoThingsNamedIs = false)
+            bool holdsTwoThingsNamedIs = false, bool monthsStateNoOrder = false)
         {
             if (holdsMonthlyWind)
             {
@@ -77,8 +78,8 @@ public class StomataNodeTests
                 foreach (var month in Enumerable.Range(1, 12))
                 {
                     Months[month] = Guid.NewGuid();
-                    Thing(Months[month], new DateTime(2024, month, 1).ToString("MMMM", System.Globalization.CultureInfo.InvariantCulture),
-                        properties: new() { ["order"] = new SnapshotProperty(JsonSerializer.SerializeToElement((long)month), "vos.LongInteger", null) });
+                    Stated(Months[month], new DateTime(2024, month, 1).ToString("MMMM", System.Globalization.CultureInfo.InvariantCulture), monthKind,
+                        monthsStateNoOrder ? [] : new() { ["order"] = new SnapshotProperty(JsonSerializer.SerializeToElement((long)month), "vos.LongInteger", null) });
                     Relate(Months[month], Is, monthKind);
                 }
             }
@@ -123,7 +124,7 @@ public class StomataNodeTests
                 test => test.Key, test => new SnapshotProperty(JsonSerializer.SerializeToElement(test.Value), "vos.Boolean", null));
             if (order is { } placed)
                 properties[DesignStrategyGroups.OrderProperty] = new SnapshotProperty(JsonSerializer.SerializeToElement(placed), "vos.LongInteger", null);
-            Thing(member, name, properties: properties);
+            Stated(member, name, kind, properties);
             Relate(member, Is, kind);
             return member;
         }
@@ -148,6 +149,7 @@ public class StomataNodeTests
         private Guid Kind(Role role, string name)
         {
             var kind = Guid.NewGuid();
+            _kindNames[kind] = name;
             Thing(kind, name, isArchetype: true);
             Bind(role, kind);
             return kind;
@@ -156,11 +158,16 @@ public class StomataNodeTests
         private Guid Member(Guid kind, string name, params (string Name, double Value)[] properties)
         {
             var member = Guid.NewGuid();
-            Thing(member, name, properties: properties.ToDictionary(
+            Stated(member, name, kind, properties.ToDictionary(
                 property => property.Name, property => new SnapshotProperty(JsonSerializer.SerializeToElement(property.Value), "vos.Double", null)));
             Relate(member, Is, kind);
             return member;
         }
+
+        // The broker sends a value a member states over its kind's declaration among the overrides under that kind, not among its own properties.
+        private void Stated(Guid member, string name, Guid kind, Dictionary<string, SnapshotProperty> values) =>
+            _things.Add(new SnapshotThing(member, name, false, [],
+                new Dictionary<string, InheritedPropertySet> { [kind.ToString()] = new(_kindNames[kind], values, null) }, [], null));
 
         private void Bind(Role role, Guid bound)
         {
@@ -168,8 +175,8 @@ public class StomataNodeTests
             Relate(role.Id, Binds, bound);
         }
 
-        private void Thing(Guid id, string name, bool isArchetype = false, Dictionary<string, SnapshotProperty>? properties = null) =>
-            _things.Add(new SnapshotThing(id, name, isArchetype, properties ?? [], null, [], null));
+        private void Thing(Guid id, string name, bool isArchetype = false) =>
+            _things.Add(new SnapshotThing(id, name, isArchetype, [], null, [], null));
 
         private void Relate(Guid subject, Guid predicate, Guid target) =>
             _edges.Add(new SnapshotRelationship(Guid.NewGuid(), null, subject, predicate, target, [], null, []));
@@ -450,6 +457,44 @@ public class StomataNodeTests
         await WorkOutAsync(broker);
 
         broker.DepositedAs(StomataNode.DesignStrategyGroupReading).Single().GetProperty("value").GetGuid().Should().Be(model.Groups[group]);
+    }
+
+    [Fact]
+    public async Task A_group_whose_order_and_tests_are_stated_over_its_kind_takes_its_hours()
+    {
+        var model = new Model();
+        var broker = new Broker(model);
+        AnHourOf(broker, 25.0, 40.0);
+
+        await WorkOutAsync(broker);
+
+        broker.DepositedAs(StomataNode.DesignStrategyGroupReading).Should().ContainSingle().Which.GetProperty("value").GetGuid()
+            .Should().Be(model.Groups["ComfortableAsItIs"]);
+    }
+
+    [Fact]
+    public async Task A_sector_and_a_speed_class_whose_bounds_are_stated_over_their_kinds_place_an_hour_in_its_wind_rose_cell()
+    {
+        var model = new Model();
+        var broker = new Broker(model);
+
+        await WorkOutAsync(broker);
+
+        broker.DepositedAs(StomataNode.WindRoseCellReading).Should().ContainSingle().Which.GetProperty("value").GetGuid()
+            .Should().Be(model.Cells["East From3To5MetresPerSecond"]);
+    }
+
+    [Fact]
+    public async Task A_month_whose_order_is_stated_over_its_kind_is_related_to_its_prevailing_sector()
+    {
+        var model = new Model(holdsMonthlyWind: true);
+        var broker = new Broker(model);
+        Winds(broker, (InJanuary, 10.0, 90.0));
+
+        await WorkOutAsync(broker);
+
+        MonthlyWrite(broker).Should().NotBeNull("the study holds no month's thing yet");
+        Edges(MonthlyWrite(broker)!.Value, "Relationships").Should().Contain((Row(model, 1), Model.PrevailsFrom, model.Sectors["East"]));
     }
 
     [Fact]
@@ -1033,6 +1078,19 @@ public class StomataNodeTests
         logger.Logged.Where(logged => logged.Level == LogLevel.Warning && logged.Message.Contains(StomataRoles.MonthOfTheYear.Word))
             .Should().ContainSingle();
         Stamp(broker).Should().Be(ModelNow.UtcDateTime);
+    }
+
+    [Fact]
+    public async Task A_model_whose_months_state_no_order_writes_no_month_and_warns_that_no_month_states_its_order()
+    {
+        var broker = new Broker(new Model(holdsMonthlyWind: true, monthsStateNoOrder: true));
+        var logger = new RecordingLogger();
+
+        (await WorkOutAsync(broker, logger: logger)).Result.Should().Be(NodeResponse.Succeeded);
+
+        MonthlyWrite(broker).Should().BeNull();
+        logger.Logged.Where(logged => logged.Level == LogLevel.Warning && logged.Message.Contains("prevailing wind")).Should().ContainSingle()
+            .Which.Message.Should().EndWith($"the model lacks {MonthlyPrevailingWinds.MonthsStatingEachOrder}.");
     }
 
     [Fact]

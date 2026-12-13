@@ -1732,14 +1732,14 @@ value. A map reading a shape or a grid across a relationship, or
 from a Thing it names, is refused, and a grid map bound to a grid larger than a map draws is warned
 about where a Thing of the page's kind already holds one.
 
-### 54. The Accounts and API keys pages
-**Accounts** and **API keys** are neither pages the console ships nor pages a model publishes: the
+### 54. The Accounts, Chat applications and API keys pages
+**Accounts**, **Chat applications** and **API keys** are neither pages the console ships nor pages a model publishes: the
 platform declares them, as page descriptions, to an administrator, and the console draws them exactly
 as it draws a model's own pages. Anyone who is not an administrator sees no such entry.
 
 ![The Accounts page: every account, a form that adds one, and the acts that grant, revoke, change a role, reset a password and delete](assets/trellis-accounts.png)
 
-Every read and write on either page goes to the platform's administration route. The Accounts page
+Every read and write on these pages goes to the platform's administration route. The Accounts page
 opens with an **Active now** figure: how many accounts have a request open now or made one in the last
 five minutes with their own credentials, and which, each with when it was last seen and whether it is
 still connected. The record is kept in memory only, so a restart clears it, and services and keys are
@@ -1758,6 +1758,19 @@ the reply. A service key is issued **For service**: it names the service's Thing
 model, and its token carries that service's grants; a caller key names its model. **Revoke a key** names a key in use, so a name belongs to one key in use at a time: a name a
 key in use already has is refused, and a revoked or expired key frees its name. The first
 administrator key the server wrote at its first start can be revoked here once nothing uses it.
+
+The **Chat applications** page registers the chat applications people may connect to Hypha
+(chapter 97). **Register a chat application** takes the application's name and its return addresses,
+one a line: the addresses a person's browser may be sent back to after signing in. Each is HTTPS, or
+HTTP to `127.0.0.1` or `[::1]`. The reply shows the application's identifier and its secret once; only
+a fingerprint of the secret is kept, so copy it then and give both to the people who connect that
+application. **Issue a new secret** shows a new one once and refuses the old one from then on.
+**Withdraw** stops anyone signing in through the application; only a withdrawn application can be
+removed, and **Remove** removes it with every connection made through it. Under **Connections** the
+page lists every connection anyone has made, with the account, the application, what it was allowed,
+when, when it was last used and whether it is in use; **End** ends one, and the application cannot
+renew it. Each person sees and ends their own on the **Connected applications** page (chapter 97).
+These acts are refused with an API key: only an administrator who has signed in may make them.
 
 ### 55. Time and the log
 **Temporal** reads the model's past: property changes across the model or for one Thing, the model
@@ -3278,7 +3291,7 @@ names chosen, an optional field left empty not at all, no field naming an actor.
 shown in the endpoint's own words. A press the route accepted makes the page ask the platform again,
 so a table on the same page shows what the press changed — a write the platform records outside the
 model, an account, announces nothing on the stream. The platform's own administration route,
-`POST /api/auth/administration`, takes these bodies for its Accounts and API keys pages; no shipped
+`POST /api/auth/administration`, takes these bodies for its Accounts, Chat applications and API keys pages; no shipped
 service endpoint takes them, and one a model registers has to accept
 `{ view | reason, record, …asked }` or `{ view, …fields }` and answer `{ said }` or `{ error }`.
 A route on the platform is also sent the row's id as `recordId`.
@@ -3461,22 +3474,29 @@ integration.
 **Connecting.**
 
 1. In your chat application, add a server and give it Hypha's address, such as
-   `https://example.org/mcp`.
+   `https://example.org/mcp`. If the chat application asks for an identifier and a secret, enter the
+   ones your administrator gave you.
 2. Your browser opens the platform's sign-in page. Sign in with your own account.
 3. The page **An application asks to connect** names the application. Under **What it may do**,
    choose **Read only**, or **Read and change** if you want the assistant to make changes. **Read and
    change** is offered only to an administrator or an editor
-   ([54. The Accounts and API keys pages](#54-the-accounts-and-api-keys-pages)). Press **Allow**, or
+   ([54. The Accounts, Chat applications and API keys pages](#54-the-accounts-chat-applications-and-api-keys-pages)). Press **Allow**, or
    **Refuse** to send the application away with nothing.
 4. Your browser goes back to the chat application, which now lists Hypha's tools. Start a new
    conversation: one begun before you connected does not see them. Some chat applications also need
    the server switched on in each conversation, in the menu of tools beside the message box.
+5. Ask your question. The chat application may ask you before the assistant uses a tool; Hypha marks
+   which of its tools only read and which change something, and many chat applications ask only before
+   a change.
 
 The application holds a pass that lasts fifteen minutes and renews it without asking you.
 
 **What the assistant sees.** Only what your account may see: the models you may enter, and in them the
 Things, their relationships, the pages the model publishes and their figures. Every change it makes is
-recorded under your account, as a change you make in the console is.
+recorded under your account, as a change you make in the console is. What the assistant reads, it sends
+to your chat application, and so to whoever runs that application, including the email addresses and
+phone numbers a model holds for the people who sent its submissions. Ask only about what you may share
+with them.
 
 **What to ask.** Ask in your own words. Questions like these work well:
 
@@ -3517,9 +3537,9 @@ used. Press **End** to disconnect it: its calls are refused from then on, and co
 at step 1. To remove the server from the chat application too, remove it in the chat application's own
 settings.
 
-**Setting it up.** How to run Hypha, how an administrator registers a chat application on the
-console's **Chat applications** page, and every tool Hypha offers, are in
-[vos.Hypha/README.md](../vos.Hypha/README.md).
+**Setting it up.** An administrator registers a chat application on the console's **Chat
+applications** page ([54. The Accounts, Chat applications and API keys pages](#54-the-accounts-chat-applications-and-api-keys-pages)).
+How to run Hypha, and every tool Hypha offers, are in [vos.Hypha/README.md](../vos.Hypha/README.md).
 
 ---
 
@@ -3810,8 +3830,9 @@ under `prevailingWindLeastSteadiness` holds no sector. One write per run makes t
 MonthlyPrevailingWind Things that are missing, relates each changed sector along `prevailsFrom`, and
 retracts the sector it replaces; a run that changes nothing writes nothing. A read of the model at an
 earlier instant holds the replaced sector only with `retracted=true`. With the limit or the site's
-`utcOffsetSeconds` unknown, no month is written; with the vocabulary missing, a warning names what is
-missing. Either way, the rest of the run goes on.
+`utcOffsetSeconds` unknown, no month is written; with the vocabulary missing, or the months not each
+stating a different `order` from 1 to 12, a warning names what is missing. Either way, the rest of
+the run goes on.
 
 Stomata writes `climateWorkedOutAt` as the model time it read before it read the study's inputs,
 so a correction made during a run is later than that time and calls the step again. A model clock
