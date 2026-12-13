@@ -150,7 +150,8 @@ public sealed class PipelineExecutor
         var held = HeldModelToken.Current;
         var joining = _places.Join(pipelineId, runId, dag.RunsAtOnce, () =>
         {
-            if (handedOver is null || !handedOver.TrySetResult()) BeginInBackground(runId, pipelineId, callRecordId, held);
+            if (handedOver is null || !handedOver.TrySetResult())
+                BeginInBackground(runId, pipelineId, callRecordId, work => held.ActAsync(work));
         });
         foreach (var begin in joining.HandedOver) begin();
         return joining.QueueNumber;
@@ -189,13 +190,13 @@ public sealed class PipelineExecutor
         }
     }
 
-    private void BeginInBackground(Guid runId, Guid pipelineId, Guid? callRecordId, HeldModelToken held)
+    private void BeginInBackground(Guid runId, Guid pipelineId, Guid? callRecordId, Func<Func<Task>, Task> actUnderItsToken)
     {
         // Its place is handed over in the context of another run, whose token it must not act under.
         using var detached = ExecutionContext.SuppressFlow();
         _ = Task.Run(async () =>
         {
-            try { await held.ActAsync(() => BeginQueuedAsync(runId, pipelineId, callRecordId, CancellationToken.None)); }
+            try { await actUnderItsToken(() => BeginQueuedAsync(runId, pipelineId, callRecordId, CancellationToken.None)); }
             catch (Exception ex) { _logger.LogError(ex, "Queued run {RunId} of pipeline {PipelineId} failed to run", runId, pipelineId); }
             finally { LeavePlace(pipelineId, runId); }
         });
@@ -272,13 +273,15 @@ public sealed class PipelineExecutor
         }
     }
 
-    // On start, once the runs that had begun are carried on, so those hold their places first.
-    public async Task<int> RecoverQueuedAsync(HeldRunsListing listing)
+    // On start, once the runs that had begun are carried on, so those hold their places first. The model's token is
+    // read when each run begins, because a token renewed while the run waited is the one the model accepts.
+    public async Task<int> RecoverQueuedAsync(HeldRunsListing listing, Func<string?>? tokenOfItsModel = null)
     {
         var queued = listing.Queued;
         foreach (var run in queued)
             _places.JoinAgain(run.PipelineId, run.RunId, run.QueueNumber,
-                () => BeginInBackground(run.RunId, run.PipelineId, run.CallRecordId, HeldModelToken.None));
+                () => BeginInBackground(run.RunId, run.PipelineId, run.CallRecordId,
+                    work => tokenOfItsModel?.Invoke() is { } token ? MyceliumModelToken.ActingForAsync(token, work) : work()));
         foreach (var pipelineId in queued.Select(run => run.PipelineId).Distinct())
             await HandOverAsync(pipelineId);
         return queued.Count;

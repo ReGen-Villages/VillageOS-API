@@ -12,7 +12,7 @@ public sealed class StartUpSequence(
     private readonly Func<TimeSpan, CancellationToken, Task> _pause = pause ?? Task.Delay;
 
 
-    public Task RunAsync(CancellationToken stopping) => RecoverAsync(beginnings, registers: true, stopping);
+    public Task RunAsync(CancellationToken stopping) => RecoverAsync(beginnings, registers: true, tokenOfItsModel: null, stopping);
 
     public void ServeEachModelHandedOver(ModelTokens tokens, ServedModels served, CancellationToken stopping) =>
         tokens.ModelHeld += handedOver =>
@@ -20,8 +20,10 @@ public sealed class StartUpSequence(
             var model = served.HandedOver(handedOver.ModelId);
             var itsBeginnings = model.Beginnings;
             FollowTheClockOf(model, served, stopping);
+            // A dropped model holds no token, and the service's own credential would write its run to another model.
             _ = Task.Run(() => MyceliumModelToken.ActingForAsync(handedOver.Token,
-                () => RecoverAsync(itsBeginnings, registers: false, stopping)));
+                () => RecoverAsync(itsBeginnings, registers: false,
+                    () => tokens.For(handedOver.ModelId) ?? handedOver.Token, stopping)));
         };
 
     private void FollowTheClockOf(ServedModel model, ServedModels served, CancellationToken stopping)
@@ -37,7 +39,7 @@ public sealed class StartUpSequence(
 
     // The listing comes before the registration, so no run this orchestrator begins is in it; the recovery still waits
     // for the registration so it writes to a broker that is ready, and a refusal for good is logged by the gateway.
-    private async Task RecoverAsync(BeginningGate gate, bool registers, CancellationToken stopping)
+    private async Task RecoverAsync(BeginningGate gate, bool registers, Func<string?>? tokenOfItsModel, CancellationToken stopping)
     {
         using var stoppingShutsTheGate = stopping.Register(gate.Stop);
         try
@@ -63,7 +65,7 @@ public sealed class StartUpSequence(
             if (waits.WatchedAgain > 0) logger.LogInformation("Watched again for {Count} waiting node run(s) whose watch was missing a relationship", waits.WatchedAgain);
             var carriedOn = await executor.RecoverUnfinishedAsync(listing, CancellationToken.None);
             if (carriedOn > 0) logger.LogInformation("Carried {Count} run(s) on from a node that was trying or in the middle of a call", carriedOn);
-            var queued = await executor.RecoverQueuedAsync(listing);
+            var queued = await executor.RecoverQueuedAsync(listing, tokenOfItsModel);
             if (queued > 0) logger.LogInformation("Queued {Count} run(s) again that had not begun", queued);
         }
         catch (OperationCanceledException) when (stopping.IsCancellationRequested)
