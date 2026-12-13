@@ -331,3 +331,29 @@ describe('DataTable column naming a wordingKey (Test Case 9635)', () => {
     expect(shownHazards(container)).toEqual(['drought', 'extreme-heat', 'flood', 'landslide', 'wildfire']);
   });
 });
+
+describe('DataTable sorted by a value it does not show (Bug 10199)', () => {
+  const nameColumn: TableColumn[] = [{ key: 'name', label: 'Class' }];
+
+  function shownNames(container: HTMLElement): (string | null)[] {
+    return Array.from(container.querySelectorAll('tbody tr:not([aria-hidden="true"])')).map((row) => row.querySelector('td')?.textContent ?? null);
+  }
+
+  it('compares numbers as numbers, so 9 comes before 10', () => {
+    const rows: Row[] = [{ name: 'Tenth', order: 10 }, { name: 'Ninth', order: 9 }, { name: 'First', order: 1 }];
+    const { container } = render(
+      <DataTable columns={nameColumn} rows={rows} context={{} as ResolveContext} sortKey="order" sortDirection="ascending" />,
+    );
+
+    expect(shownNames(container)).toEqual(['First', 'Ninth', 'Tenth']);
+  });
+
+  it('compares words as words', () => {
+    const rows: Row[] = [{ name: 'Second', code: 'b10' }, { name: 'Third', code: 'b9' }, { name: 'First', code: 'a' }];
+    const { container } = render(
+      <DataTable columns={nameColumn} rows={rows} context={{} as ResolveContext} sortKey="code" sortDirection="ascending" />,
+    );
+
+    expect(shownNames(container)).toEqual(['First', 'Second', 'Third']);
+  });
+});

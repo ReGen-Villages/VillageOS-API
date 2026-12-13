@@ -53,7 +53,8 @@ After the readings, it relates each month of the study to the WindDirectionSecto
   replaces. A run that changes nothing writes nothing. A read of the model at an instant between two runs holds the
   earlier sector only when it asks for retracted items.
 - **When it is left out.** With the limit or the site's offset unknown, nothing is written. With the vocabulary
-  missing, nothing is written and a warning names what is missing. The rest of the run goes on.
+  missing, or with the months not each stating a different `order` from 1 to 12, nothing is written
+  and a warning names what is missing. The rest of the run goes on.
 
 The readings go through the bulk route, which sets off no recompute for each reading. Stomata then asks the
 platform once to judge the site's history again, and last writes `climateWorkedOutAt` onto the study: the

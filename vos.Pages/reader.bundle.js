@@ -3451,6 +3451,7 @@
     if (!context.scopeId) return null;
     const entity = context.index.byId.get(context.scopeId);
     const offset = entity ? nullableNumber(effectiveProperties(entity, context.index)[UTC_OFFSET_PROPERTY]) : null;
+    if (binding.calendarYears !== void 0 && offset === null) return null;
     const steps = await resolveSteps(binding.steps, context);
     if (!steps) return null;
     const answer = await context.reads.reduce({

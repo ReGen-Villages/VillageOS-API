@@ -877,7 +877,9 @@ A service that needs live model data does not poll. It opens a **subscription** 
 identifier or name; every Thing of a kind, found by name, by mark or by the role that binds the
 kind; the one Thing a role binds, which is how the console asks for its pages and its display
 settings; the neighbours of those along a predicate; and which relationships should travel with
-them. The answer is a **snapshot** of that
+them. Walks along predicates are followed in the order the selector gives them, each from every Thing
+reached so far; a walk listed before the one that reaches its starting Thing finds nothing from it.
+The answer is a **snapshot** of that
 slice, stamped with the sequence number it was taken at, and from then on a **stream** carries
 every change to those Things and no others: created, deleted, a property changed, a relationship
 added, a Thing entering the slice because it was later typed into a watched kind. A subscriber that
@@ -1678,8 +1680,11 @@ can show. As a reader:
 
 - A **switcher** at the top of a page that compares entities narrows every widget to one site, or
   shows every site side by side under *All*. A page comparing a single entity opens on it and offers
-  no *All*; under *All*, a widget whose figure needs one entity says to choose one, named by the
-  page's compare label.
+  no *All*. A page holding a widget whose figure needs one entity opens on the entity last chosen on
+  that page in this browser, or else the first, and still offers *All*; a page without one opens on
+  *All*. Under *All*, a widget whose figure needs one entity says to choose one, named by the page's
+  compare label, and where its title names a figure only one entity fills, its hint stands in for
+  the title.
 - A **dotted rule** under a figure means the model derived it, and it opens to show what it is
   made of: the Things counted, the members summed and what each contributed, the slices of time a
   trailing-window figure was added up from. A row in the evidence opens that Thing's detail window.
@@ -1727,14 +1732,14 @@ value. A map reading a shape or a grid across a relationship, or
 from a Thing it names, is refused, and a grid map bound to a grid larger than a map draws is warned
 about where a Thing of the page's kind already holds one.
 
-### 54. The Accounts and API keys pages
-**Accounts** and **API keys** are neither pages the console ships nor pages a model publishes: the
+### 54. The Accounts, Chat applications and API keys pages
+**Accounts**, **Chat applications** and **API keys** are neither pages the console ships nor pages a model publishes: the
 platform declares them, as page descriptions, to an administrator, and the console draws them exactly
 as it draws a model's own pages. Anyone who is not an administrator sees no such entry.
 
 ![The Accounts page: every account, a form that adds one, and the acts that grant, revoke, change a role, reset a password and delete](assets/trellis-accounts.png)
 
-Every read and write on either page goes to the platform's administration route. The Accounts page
+Every read and write on these pages goes to the platform's administration route. The Accounts page
 opens with an **Active now** figure: how many accounts have a request open now or made one in the last
 five minutes with their own credentials, and which, each with when it was last seen and whether it is
 still connected. The record is kept in memory only, so a restart clears it, and services and keys are
@@ -1753,6 +1758,19 @@ the reply. A service key is issued **For service**: it names the service's Thing
 model, and its token carries that service's grants; a caller key names its model. **Revoke a key** names a key in use, so a name belongs to one key in use at a time: a name a
 key in use already has is refused, and a revoked or expired key frees its name. The first
 administrator key the server wrote at its first start can be revoked here once nothing uses it.
+
+The **Chat applications** page registers the chat applications people may connect to Hypha
+(chapter 97). **Register a chat application** takes the application's name and its return addresses,
+one a line: the addresses a person's browser may be sent back to after signing in. Each is HTTPS, or
+HTTP to `127.0.0.1` or `[::1]`. The reply shows the application's identifier and its secret once; only
+a fingerprint of the secret is kept, so copy it then and give both to the people who connect that
+application. **Issue a new secret** shows a new one once and refuses the old one from then on.
+**Withdraw** stops anyone signing in through the application; only a withdrawn application can be
+removed, and **Remove** removes it with every connection made through it. Under **Connections** the
+page lists every connection anyone has made, with the account, the application, what it was allowed,
+when, when it was last used and whether it is in use; **End** ends one, and the application cannot
+renew it. Each person sees and ends their own on the **Connected applications** page (chapter 97).
+These acts are refused with an API key: only an administrator who has signed in may make them.
 
 ### 55. Time and the log
 **Temporal** reads the model's past: property changes across the model or for one Thing, the model
@@ -2986,6 +3004,16 @@ labels first, numbers as numbers, in the current sort and under the current sear
 named after the table. Every section column and every card declares a minimum width of zero, so a
 wide table scrolls inside its card rather than pushing the page off the screen.
 
+**How a cell is drawn.** A column, and a list's detail field, may name a `render`: `text`, the
+default, draws the value as it is; `badge` draws it in a coloured pill; `agebar` draws the number
+with a short bar whose length and colour follow its share of the column's largest value; `id`
+draws it in a fixed-width font; and `emphasis` draws text a source writes with light markup, words
+between a pair of `**` bold and every other character as plain text, so nothing in the source's
+text can add to the page. Either may also name a `fill`: its `words` are the source's unfilled
+words in the text, such as the words "name of location", and each is drawn as the row's value at
+`key`, or left out where the row holds none. The stored text stays as the source sent it; only its
+drawing changes.
+
 **A list with detail.** A `listDetail` draws the rows of its `rows` binding as a list of buttons, each
 worded by the words in the page language from the cell `label.wordingKey` names, where it names one,
 then the base language's words, then the cell `label.key` names, and carrying the cell its `badge` names in the colours of a table's
@@ -3020,7 +3048,7 @@ the compared Things instead, leaving out any that holds text. A reference matchi
 | `aggregate` | A function over a property across the members of an archetype, optionally narrowed by a scope and a comparison | Nothing: the loaded model |
 | `ratio` | Two bindings divided | Nothing |
 | `stateCount`, `stateList` | How many Things hold a state, and which; narrowed by archetype, scope, an excluded state and a cap, all sent on the request so the server answers the question asked | One request per distinct question per refresh, shared across every widget asking it |
-| `thingList` | Every Thing of an archetype whatever state it is in or, with `via`, only those the walk reaches from the page's scope Thing, not narrowed while no scope Thing is chosen; ordered by name as the page language orders names; a `limit` keeps the first rows in that order | Nothing: the loaded model |
+| `thingList` | Every Thing of an archetype whatever state it is in or, with `via`, only those the walk reaches from the page's scope Thing, not narrowed while no scope Thing is chosen; on a submitter's page, a list with no `via` is answered only for a kind every site shares (see [What a submitter gets back](LAND_INTAKE.md#what-a-submitter-gets-back)); ordered by name as the page language orders names; a `limit` keeps the first rows in that order | Nothing: the loaded model |
 | `related`, `stateOf` | What a relationship says; which of several states a Thing holds | Nothing |
 | `value` | One Thing's property as it is held, reached through `thing` and `via` as `related` reaches it: a GeoJson value as its parsed geometry, an object as it is, a number or text as it is; nothing unless exactly one Thing is reached | Nothing, unless a walk step names a state |
 | `timeseries`, `latest`, `history` | The two temporal reductions (chapter 91) | One request per distinct question per refresh |
@@ -3072,6 +3100,13 @@ A column may name a `wordingKey`, a cell holding the Thing's `wording` (a `relat
 `"property": "wording"`). The column then shows, sorts by and exports its words in the page language,
 then the base language's words, then its own cell.
 
+A table sorts by the cell its `sortKey` names, which need not be a shown column — a computed cell
+reading a class's `order`, for example — or by its first column when it names none, largest first
+unless `sortDirection` is `ascending`. Two cells holding numbers compare as numbers and any other pair
+as text, capitals ignored, so 9 and 10 are ordered as numbers, not as text, even in a cell the table
+does not show. A column marked `numeric` sorts every cell as a number, and a cell that is not a number
+counts as 0. A reader can sort by another column by pressing its header.
+
 ### 91. Series and charts
 **`timeseries`** reduces the members of an archetype over equal time periods across a window
 ending now, with `happenedAt` naming the property each member carries its instant on and
@@ -3109,7 +3144,9 @@ two bins' lower bounds, such as `21,14`. A binding with `answer: 'coverage'` res
 question to one row, `{ samples, unpairedSamples, unusableSamples }`, asked once. A parameter may itself be a binding — a study's setpoint read
 across `studies`, a class Thing's bound — so a chart's thresholds are the model's; a bound parameter
 the model answers nothing for leaves the binding unanswered rather than asking with zero. The
-calendar is taken in the offset the scope Thing states as `utcOffsetSeconds`.
+calendar is taken in the offset the scope Thing states as `utcOffsetSeconds`. While the scope Thing
+states none, a `calendarYears` binding is left unanswered in the same way and nothing is asked, so
+the tile draws the chart with nothing in it rather than the platform's refusal.
 
 A `history` binding reads over one window: `windowSeconds` back from now, or `calendarYears`, the
 last whole years in the scope Thing's offset, leaving out a year holding fewer than
@@ -3255,7 +3292,7 @@ names chosen, an optional field left empty not at all, no field naming an actor.
 shown in the endpoint's own words. A press the route accepted makes the page ask the platform again,
 so a table on the same page shows what the press changed — a write the platform records outside the
 model, an account, announces nothing on the stream. The platform's own administration route,
-`POST /api/auth/administration`, takes these bodies for its Accounts and API keys pages; no shipped
+`POST /api/auth/administration`, takes these bodies for its Accounts, Chat applications and API keys pages; no shipped
 service endpoint takes them, and one a model registers has to accept
 `{ view | reason, record, …asked }` or `{ view, …fields }` and answer `{ said }` or `{ error }`.
 A route on the platform is also sent the row's id as `recordId`.
@@ -3443,22 +3480,29 @@ integration.
 **Connecting.**
 
 1. In your chat application, add a server and give it Hypha's address, such as
-   `https://example.org/mcp`.
+   `https://example.org/mcp`. If the chat application asks for an identifier and a secret, enter the
+   ones your administrator gave you.
 2. Your browser opens the platform's sign-in page. Sign in with your own account.
 3. The page **An application asks to connect** names the application. Under **What it may do**,
    choose **Read only**, or **Read and change** if you want the assistant to make changes. **Read and
    change** is offered only to an administrator or an editor
-   ([54. The Accounts and API keys pages](#54-the-accounts-and-api-keys-pages)). Press **Allow**, or
+   ([54. The Accounts, Chat applications and API keys pages](#54-the-accounts-chat-applications-and-api-keys-pages)). Press **Allow**, or
    **Refuse** to send the application away with nothing.
 4. Your browser goes back to the chat application, which now lists Hypha's tools. Start a new
    conversation: one begun before you connected does not see them. Some chat applications also need
    the server switched on in each conversation, in the menu of tools beside the message box.
+5. Ask your question. The chat application may ask you before the assistant uses a tool; Hypha marks
+   which of its tools only read and which change something, and many chat applications ask only before
+   a change.
 
 The application holds a pass that lasts fifteen minutes and renews it without asking you.
 
 **What the assistant sees.** Only what your account may see: the models you may enter, and in them the
 Things, their relationships, the pages the model publishes and their figures. Every change it makes is
-recorded under your account, as a change you make in the console is.
+recorded under your account, as a change you make in the console is. What the assistant reads, it sends
+to your chat application, and so to whoever runs that application, including the email addresses and
+phone numbers a model holds for the people who sent its submissions. Ask only about what you may share
+with them.
 
 **What to ask.** Ask in your own words. Questions like these work well:
 
@@ -3499,9 +3543,9 @@ used. Press **End** to disconnect it: its calls are refused from then on, and co
 at step 1. To remove the server from the chat application too, remove it in the chat application's own
 settings.
 
-**Setting it up.** How to run Hypha, how an administrator registers a chat application on the
-console's **Chat applications** page, and every tool Hypha offers, are in
-[vos.Hypha/README.md](../vos.Hypha/README.md).
+**Setting it up.** An administrator registers a chat application on the console's **Chat
+applications** page ([54. The Accounts, Chat applications and API keys pages](#54-the-accounts-chat-applications-and-api-keys-pages)).
+How to run Hypha, and every tool Hypha offers, are in [vos.Hypha/README.md](../vos.Hypha/README.md).
 
 ---
 
@@ -3792,8 +3836,9 @@ under `prevailingWindLeastSteadiness` holds no sector. One write per run makes t
 MonthlyPrevailingWind Things that are missing, relates each changed sector along `prevailsFrom`, and
 retracts the sector it replaces; a run that changes nothing writes nothing. A read of the model at an
 earlier instant holds the replaced sector only with `retracted=true`. With the limit or the site's
-`utcOffsetSeconds` unknown, no month is written; with the vocabulary missing, a warning names what is
-missing. Either way, the rest of the run goes on.
+`utcOffsetSeconds` unknown, no month is written; with the vocabulary missing, or the months not each
+stating a different `order` from 1 to 12, a warning names what is missing. Either way, the rest of
+the run goes on.
 
 Stomata writes `climateWorkedOutAt` as the model time it read before it read the study's inputs,
 so a correction made during a run is later than that time and calls the step again. A model clock

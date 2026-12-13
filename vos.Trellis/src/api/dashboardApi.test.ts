@@ -2675,7 +2675,7 @@ describe('history reads the platform reduction over a property series', () => {
   });
 
   it('asks one calendar question once, and the same question over another count of years again', async () => {
-    const context = siteContext('site1');
+    const context = siteContext('site1', { [UTC_OFFSET_PROPERTY]: 0 });
 
     await Promise.all([
       resolveBinding(overCalendarYears(10), context),
