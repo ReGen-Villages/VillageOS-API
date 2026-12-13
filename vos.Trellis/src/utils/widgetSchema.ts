@@ -15,7 +15,7 @@ const EVERY_NUMBER_FORMAT: Record<NumberFormat, true> = {
 const NUMBER_FORMATS = Object.keys(EVERY_NUMBER_FORMAT) as NumberFormat[];
 const DIRECTIONS = ['up-good', 'down-good', 'neither-good'] as const;
 const BOUND_DIRECTIONS = ['up-good', 'down-good'] as const;
-const RENDERS = ['text', 'badge', 'agebar', 'id'] as const;
+const RENDERS = ['text', 'badge', 'agebar', 'id', 'emphasis'] as const;
 const SEVERITIES = ['good', 'warning', 'critical'] as const;
 const SORT_DIRECTIONS = ['ascending', 'descending'] as const;
 const REDUCTIONS = ['count', 'sum', 'average', 'min', 'max'] as const;
@@ -264,6 +264,7 @@ export function kindsForShape(shape: BindingShape): Binding['kind'][] {
 /** The column fields a table's columns and a funnel's drill columns are edited with. */
 export const COLUMN_FIELDS: FieldSpecification[] = [
   text('key', 'rowKey', true), text('label'), boolean('numeric'), format, choice('render', RENDERS), text('wordingKey', 'rowKey', true),
+  group('fill', [text('words'), text('key', 'rowKey', true)]),
 ];
 
 /** Every key a schema names, at every depth, so the words for each can be held to exist. */

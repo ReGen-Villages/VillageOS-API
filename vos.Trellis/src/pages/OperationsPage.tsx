@@ -13,6 +13,7 @@ import { brokerModelReads } from '../api/brokerModelReads';
 import { NAVIGATION_AND_SETTINGS, subscriptionForSpecification } from '../api/dashboardSubscription';
 import { localizeSpecification } from '../api/dashboardLocalization';
 import { discoverBasemapSources } from '../api/basemapApi';
+import { openingEntity, rememberEntity, rememberedEntity, widgetNeedsOneEntity } from '../api/selectedEntity';
 import { DashboardSections } from '../components/dashboard/DashboardSections';
 import { MapSources } from '../components/dashboard/widgets/mapSources';
 import { useDetailWindows } from '../components/dashboard/detail/DetailWindowManager';
@@ -47,9 +48,21 @@ export function OperationsPage() {
 
   const entities = useMemo(() => (specification ? computeScopeEntities(specification, index, i18n.language) : []), [specification, index, i18n.language]);
 
-  const [chosenScopeId, setScopeId] = useState<string | null>(null);
-  // With only one entity, All means that entity, and selecting it is what lets a figure that follows a relationship from it be drawn.
-  const scopeId = chosenScopeId ?? (entities.length === 1 ? entities[0].id : null);
+  const pageKey = dashboard?.routeKey ?? '';
+  const holdsWidgetNeedingOne = useMemo(
+    () => specification?.sections.some((section) => section.widgets.some(widgetNeedsOneEntity)) ?? false,
+    [specification],
+  );
+  const remembered = useMemo(() => rememberedEntity(pageKey), [pageKey]);
+  // A choice is held with the page it was made on, so another page opens on its own entity.
+  const [chosen, setChosen] = useState<{ pageKey: string; entityId: string | null } | null>(null);
+  const scopeId = chosen?.pageKey === pageKey
+    ? chosen.entityId
+    : openingEntity(entities.map((entity) => entity.id), holdsWidgetNeedingOne, remembered);
+  const setScopeId = (entityId: string | null) => {
+    setChosen({ pageKey, entityId });
+    if (entityId !== null) rememberEntity(pageKey, entityId);
+  };
   const entityToChoose = specification?.compare && scopeId === null && entities.length > 1 ? specification.compare.label : undefined;
   const [nonce, setNonce] = useState(0);
   const [serverRefresh, setServerRefresh] = useState(0);

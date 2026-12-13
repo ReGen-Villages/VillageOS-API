@@ -1001,6 +1001,8 @@ export const de: PartialResources = {
       preview: 'Vorschau',
       numeric: 'Numerisch',
       render: 'Gezeichnet als',
+      fill: 'Ausgefüllte Wörter',
+      words: 'Wörter',
     },
     bindingField: {
       value: 'Wert',

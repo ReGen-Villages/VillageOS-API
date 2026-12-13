@@ -488,8 +488,12 @@ export interface TableColumn {
   unit?: string;
   numeric?: boolean;
   format?: NumberFormat;
-  /** 'badge' renders a status pill; 'agebar' renders value + inline severity bar; default text. */
-  render?: 'text' | 'badge' | 'agebar' | 'id';
+  /** 'badge' renders a status pill; 'agebar' renders value + inline severity bar; 'emphasis' draws text
+   *  between `**` in bold and every other character as text; default text. */
+  render?: 'text' | 'badge' | 'agebar' | 'id' | 'emphasis';
+  /** Words in the cell's text that stand for another of the row's values: drawn as the value at `key`,
+   *  and left out where the row holds none. The value stored is unchanged. */
+  fill?: { words: string; key: string };
   /** A column holding the Thing's `wording`; the column shows, sorts by and exports its words in the page
    *  language, and the `key` column's cell where it has none. */
   wordingKey?: string;

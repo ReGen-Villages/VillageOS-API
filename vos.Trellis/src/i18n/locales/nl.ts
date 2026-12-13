@@ -1001,6 +1001,8 @@ export const nl: PartialResources = {
       preview: 'Voorbeeld',
       numeric: 'Numeriek',
       render: 'Getekend als',
+      fill: 'Ingevulde woorden',
+      words: 'Woorden',
     },
     bindingField: {
       value: 'Waarde',

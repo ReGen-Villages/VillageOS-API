@@ -11,7 +11,7 @@ import {
   type Widget,
 } from '@tendril-ui/tendril';
 import { unimplementedWordsIn } from '../../../api/bindingVocabulary';
-import { widgetNeedsOneEntity } from '../../../api/selectedEntity';
+import { titleWhileNoEntityIsChosen, widgetNeedsOneEntity } from '../../../api/selectedEntity';
 import { KpiCard } from './KpiCard';
 import { Funnel } from './Funnel';
 import { BulletChart } from './BulletChart';
@@ -63,7 +63,7 @@ export function WidgetRenderer({
   const unanswered = unimplementedWordsIn(widget);
   if (unanswered.length > 0) return <UnknownWidget reason={{ unanswered }} />;
   // An empty figure here would read as no value, when the value is only waiting for an entity.
-  if (entityToChoose && widgetNeedsOneEntity(widget)) return <ChooseOneEntity title={widget.title} label={entityToChoose} />;
+  if (entityToChoose && widgetNeedsOneEntity(widget)) return <ChooseOneEntity title={titleWhileNoEntityIsChosen(widget)} label={entityToChoose} />;
   if (widget.figures !== undefined || widget.says !== undefined) return <WordedWidget widget={widget} context={context} openDetail={openDetail} />;
 
   return <DrawnWidget widget={widget} context={context} openDetail={openDetail} />;
