@@ -744,6 +744,7 @@ Using a synthetic example throughout — **Willow Bend**, a fictional 24-hectare
 | | `householdSize` | 2.4 | Fact |
 | | `solarResourceKwhPerM2PerYear` | 1750 | **Observation** — discovered |
 | | `rainfallMillimetresPerYear` | 700 | **Observation** — discovered |
+| | `boundary` | Parcel-01's polygon | Derived — passed through from the one parcel the site `has` |
 | Willow Bend Site Study *(SiteStudy)* | `percentOfConsumption` | 86.4 | Derived — the model computes it, and `EnergyShortOfTarget` judges it |
 | Parcel-01 *(Parcel)* | `boundary` | GeoJSON polygon | Fact |
 | | `measuredAreaHectares` | 23.4 | Fact |
