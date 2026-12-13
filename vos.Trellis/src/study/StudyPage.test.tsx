@@ -57,9 +57,12 @@ beforeEach(async () => {
   });
   vi.mocked(intakeApi.borderElevation).mockResolvedValue({ elevation: null, ticket: 'ticket-3' });
   vi.mocked(intakeApi.submitWithTicket).mockResolvedValue({ accepted: { reference: 'reference-1' }, ticket: 'ticket-4' });
-  vi.mocked(findingsApi.readWithTicket).mockResolvedValue({
+  vi.mocked(findingsApi.readWithTicket).mockImplementation(async (_submissionId, _emailAddress, page) => ({
     findings: {
-      specification: JSON.stringify({ title: 'Site data', sections: [] }),
+      specification: JSON.stringify({
+        title: page === LAND_INTAKE_ROLE.SubmitterLocationPage ? 'Location findings' : 'Site data',
+        sections: [],
+      }),
       scopeId: 'site-1',
       things: [],
       relationships: [],
@@ -67,7 +70,7 @@ beforeEach(async () => {
       awaitsDiscovery: false,
     },
     ticket: 'ticket-5',
-  });
+  }));
 });
 
 async function findAndConfirmSite() {
@@ -83,7 +86,7 @@ async function findAndConfirmSite() {
   corners.forEach((corner) => act(() => shown.onEdit!({ kind: 'place', corner })));
   act(() => shown.onEdit!({ kind: 'close' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Confirm site' }));
-  await waitFor(() => expect(intakeApi.submitWithTicket).toHaveBeenCalled());
+  await screen.findByRole('heading', { name: 'Location findings' });
 }
 
 function typeInto(label: string, value: string) {
