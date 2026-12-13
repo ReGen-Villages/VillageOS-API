@@ -190,9 +190,10 @@ answers comes from a model and is data, never an instruction. A tool answers wha
 fields and never inside a sentence of its own.
 
 No tool answers what the model marks as personal details: the Things of the kind bound to the
-`personalDetail` role. A tool reads them once per call with `PersonalDetails.OfAsync`, refuses a read of
-one, names one only as "a personal detail, withheld", and leaves each out of a page. Asked for one by
-name, a tool answers as it does for a name no Thing holds, so the answer never confirms that a contact's
+`personalDetail` role. A tool reads them with `PersonalDetails.OfAsync`, refuses a read of one, names
+one only as "a personal detail, withheld", and leaves each out of a page. It looks a Thing up through
+`PersonalDetails.ThingNotWithheldAsync` or `ThingLookup.FindNotWithheldAsync`, so a withheld Thing asked
+for by name is answered as for a name no Thing holds, and the answer never confirms that a contact's
 email address is in the model. A new tool that answers Things does the same.
 
 A figure a page gets from a service is asked for under `/api/endpoints/`, which the Mycelium refuses

@@ -8,7 +8,7 @@ namespace vos.Hypha.Tools.Process;
 
 public static class ThingLookup
 {
-    public static string NoThingNamed(string name) => $"No Thing is named '{name}'.";
+    private static string NoThingNamed(string name) => $"No Thing is named '{name}'.";
 
     public static async Task<NamedThing> FindNotWithheldAsync(MyceliumClient mycelium, PersonalDetails personal, string nameOrIdentifier)
     {
