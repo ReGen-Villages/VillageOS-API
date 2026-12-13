@@ -427,6 +427,37 @@ describe('a card the section declares', () => {
     expect(card.queryByText(/Longest day/)).toBeNull();
   });
 
+  function drawSunWaiting(holds: boolean) {
+    const sections = carded().map((section) =>
+      section.theme === 'Sun' ? { ...section, card: { ...section.card, waiting: verdict('SunBeingWorkedOut', holds) } } : section);
+    render(
+      <ThemedTiles
+        sections={sections}
+        themes={themes}
+        wording={{}}
+        context={context}
+        translate={asWritten}
+        facts={(layout) => <p data-testid="facts">{layout}</p>}
+      />,
+    );
+  }
+
+  it('reads "waiting for its reading" while the state it waits on holds and the reading has no answer', () => {
+    drawSunWaiting(true);
+    const card = within(screen.getByRole('button', { name: 'Sun' }));
+
+    expect(card.getByText('Waiting for its reading')).toBeInTheDocument();
+    expect(card.queryByText('Not assessed')).toBeNull();
+  });
+
+  it('reads "not assessed" once the state it waits on no longer holds and the reading still has no answer', () => {
+    drawSunWaiting(false);
+    const card = within(screen.getByRole('button', { name: 'Sun' }));
+
+    expect(card.getByText('Not assessed')).toBeInTheDocument();
+    expect(card.queryByText('Waiting for its reading')).toBeNull();
+  });
+
   it('leaves the detail line out whole where one of its figures has no answer', () => {
     drawCards();
     const card = within(screen.getByRole('group', { name: 'Water' }));

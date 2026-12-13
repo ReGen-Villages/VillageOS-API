@@ -977,6 +977,16 @@ describe('a topic section carrying a card', () => {
     expect(predicatesOf(selector)).toContain('judgedAbout');
   });
 
+  it('asks for the verdict the card waits on', () => {
+    const waiting: Binding = { kind: 'verdict', states: [{ state: 'RainBeingWorkedOut' }], via: [{ predicate: 'workedOutFor', direction: 'in' }] };
+    const selector = subscriptionForSpecification(
+      specificationWith({ sections: [{ theme: 'Rain', widgets: [widget], card: { reading, waiting } }] }),
+      SCOPE_ID,
+    );
+
+    expect(predicatesOf(selector)).toContain('workedOutFor');
+  });
+
   it('asks for the bindings nested inside a card\'s reading', () => {
     const share: Binding = {
       kind: 'ratio',

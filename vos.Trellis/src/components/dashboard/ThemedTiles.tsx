@@ -295,6 +295,13 @@ function isNotAssessed(section: DashboardSection, figures: CardFigures): boolean
   return figures.reading === null && (section.card?.reading !== undefined || section.widgets.length === 0);
 }
 
+type AbsentReading = 'tiles.waitingForItsReading' | 'tiles.notAssessed';
+
+function absentReading(section: DashboardSection, figures: CardFigures): AbsentReading | null {
+  if (!isNotAssessed(section, figures)) return null;
+  return figures.waiting ? 'tiles.waitingForItsReading' : 'tiles.notAssessed';
+}
+
 function ThemeCard({
   tile,
   name,
@@ -309,6 +316,7 @@ function ThemeCard({
   const { t } = useTranslation();
   const { section, theme } = tile;
   const figuresId = useId();
+  const absent = figures === null ? null : absentReading(section, figures);
   const face = theme?.colour ?? NEUTRAL_FACE;
   const ink = inkFor(face) === 'dark' ? 'text-zinc-800' : 'text-white';
   const shape = `flex min-h-32 flex-col gap-2 rounded-2xl p-4 text-left ${ink}`;
@@ -332,7 +340,7 @@ function ThemeCard({
               {figures.unit !== undefined && <span className="text-xs">{figures.unit}</span>}
             </span>
           )}
-          {isNotAssessed(section, figures) && <span className="text-xs font-semibold">{t('tiles.notAssessed')}</span>}
+          {absent !== null && <span className="text-xs font-semibold">{t(absent)}</span>}
           {figures.detail !== null && <span className="text-xs">{figures.detail}</span>}
         </span>
       )}
@@ -361,8 +369,9 @@ function ThemeCard({
   );
 }
 
-function readingWords(section: DashboardSection, figures: CardFigures, notAssessed: string): string {
-  if (isNotAssessed(section, figures)) return notAssessed;
+function readingWords(section: DashboardSection, figures: CardFigures, words: (absent: AbsentReading) => string): string {
+  const absent = absentReading(section, figures);
+  if (absent !== null) return words(absent);
   return [figures.reading, figures.unit].filter((part) => part !== null && part !== undefined).join(' ');
 }
 
@@ -373,7 +382,7 @@ function TopicHeading({ name, section, figures }: { name: string; section: Dashb
       <span>{name}</span>
       {figures !== null && (
         <span className="text-sm font-normal tabular-nums text-zinc-600 dark:text-zinc-400">
-          {readingWords(section, figures, t('tiles.notAssessed'))}
+          {readingWords(section, figures, (absent) => t(absent))}
         </span>
       )}
     </h3>
@@ -393,7 +402,7 @@ function StripEntry({ tile, name, figures }: { tile: Tile; name: string; figures
       <span className="text-zinc-600 dark:text-zinc-400">{name}</span>
       {figures !== null && (
         <span className="ml-auto font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
-          {readingWords(tile.section, figures, t('tiles.notAssessed'))}
+          {readingWords(tile.section, figures, (absent) => t(absent))}
         </span>
       )}
     </li>

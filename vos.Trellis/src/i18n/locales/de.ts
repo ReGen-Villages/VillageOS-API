@@ -504,6 +504,7 @@ export const de: PartialResources = {
   },
   tiles: {
     notAssessed: 'Nicht bewertet',
+    waitingForItsReading: 'Wartet auf seinen Wert',
     open: '{{title}} öffnen',
     allCharts: 'Alle Diagramme zu {{topic}}',
     backToTopics: 'Zurück zu den Themen',
