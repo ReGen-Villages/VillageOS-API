@@ -1252,7 +1252,10 @@ the connection's service unless it is related already, so the platform calls the
 until the state that connection is proven by holds. It then gives the Thing on, and says whether this
 run wrote the relationship. A wait or relate node may carry `waitsAtMostMinutes`, a whole number of
 model minutes above zero; once that passes without the Thing entering the state, the node fails with a
-reason naming the Thing, the state and the minutes. With none, it waits without limit.
+reason naming the Thing, the state and the minutes. A node waiting for work done outside the model, such
+as a service that fetches readings, carries `waitsAtMostRealMinutes` instead: the same whole number,
+counted in real minutes, so the limit holds however fast the model clock runs. A node naming both is
+refused. With neither, it waits without limit.
 
 A node may carry a **retry policy**: while a call never reaches its service — a failed connection, a
 timeout, an error from the server — it is called again after a pause in model minutes. It is

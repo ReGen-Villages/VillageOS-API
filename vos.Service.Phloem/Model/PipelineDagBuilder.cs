@@ -273,7 +273,8 @@ public static class PipelineDagBuilder
             throw new PipelineModelException($"Node '{nodeThing.Name}' waits through its port '{portName}' but names no state for it to enter.");
         if (port is not { IsInput: true })
             throw new PipelineModelException($"Node '{nodeThing.Name}' waits through '{portName}', which is not an in port of it.");
-        return new DagWait(states[0].Id, states[0].Name, port.PortName, LimitOf(nodeThing));
+        var (limit, realLimit) = LimitsOf(nodeThing);
+        return new DagWait(states[0].Id, states[0].Name, port.PortName, limit, realLimit);
     }
 
     // A boundary node: ports are declared on the node itself (its own has → Port chain),
@@ -386,20 +387,31 @@ public static class PipelineDagBuilder
             throw new PipelineModelException($"{whose} names no state its work is proven by, so the run could not tell when the work is done.");
         if (states.Count > 1)
             throw new PipelineModelException($"{whose} names two states its work is proven by.");
+        var (limit, realLimit) = LimitsOf(nodeThing);
         return (new Relating(predicate.Id, predicate.Name, service.Id),
-            new DagWait(states[0].Id, states[0].Name, ModelNames.Thing, LimitOf(nodeThing)));
+            new DagWait(states[0].Id, states[0].Name, ModelNames.Thing, limit, realLimit));
     }
 
     private static GraphThing? ServiceOf(PipelineGraph graph, GraphThing connection) =>
         graph.OutgoingAlong(connection, PipelineRoles.RunsOn).FirstOrDefault(target => graph.IsOf(target, PipelineRoles.Service));
 
-    private static TimeSpan? LimitOf(GraphThing nodeThing)
+    private static (TimeSpan? Limit, TimeSpan? RealLimit) LimitsOf(GraphThing nodeThing)
     {
-        if (Written(nodeThing, ModelNames.WaitsAtMostMinutes) is not { } written) return null;
+        var limit = MinutesOf(nodeThing, ModelNames.WaitsAtMostMinutes, "minutes");
+        var realLimit = MinutesOf(nodeThing, ModelNames.WaitsAtMostRealMinutes, "real minutes");
+        if (limit is not null && realLimit is not null)
+            throw new PipelineModelException(
+                $"Node '{nodeThing.Name}' waits at most both model minutes and real minutes; a wait counts on one clock.");
+        return (limit, realLimit);
+    }
+
+    private static TimeSpan? MinutesOf(GraphThing nodeThing, string name, string unit)
+    {
+        if (Written(nodeThing, name) is not { } written) return null;
         return long.TryParse(written, NumberStyles.None, CultureInfo.InvariantCulture, out var minutes) && minutes > 0
             ? TimeSpan.FromMinutes(minutes)
             : throw new PipelineModelException(
-                $"Node '{nodeThing.Name}' waits at most '{written}' minutes, which is not a whole number of minutes above zero.");
+                $"Node '{nodeThing.Name}' waits at most '{written}' {unit}, which is not a whole number of minutes above zero.");
     }
 
     // A node reaching its own pipeline is refused, since a run would start another of itself without end.

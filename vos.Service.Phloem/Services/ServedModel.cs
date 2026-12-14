@@ -33,6 +33,7 @@ public sealed class ServedModel(Guid modelId, BeginningGate beginnings, ModelClo
     internal (DateTimeOffset Model, DateTimeOffset Real)? LastCadenceLook { get; set; }
 
     internal WaitDeadlines Deadlines { get; } = new();
+    internal WaitDeadlines RealTimeDeadlines { get; } = new();
 
     internal async Task EndAsync()
     {

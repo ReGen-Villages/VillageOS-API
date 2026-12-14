@@ -250,7 +250,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
                 [ModelNames.Attempts] = null,
                 [ModelNames.Decision] = decision?.ToString(),
             };
-            if (WaitsUntilOf(status, watch) is { } waitsUntil) properties[ModelNames.WaitsUntil] = waitsUntil;
+            foreach (var (name, instant) in DeadlinesOf(status, watch)) properties[name] = instant;
             if (index is int idx)
             {
                 properties[ModelNames.Index] = idx.ToString();
@@ -267,13 +267,17 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         }
 
         var changed = ChangedOnANodeRun(status, error, outputs, decision);
-        if (WaitsUntilOf(status, watch) is { } until) changed[ModelNames.WaitsUntil] = until;
+        foreach (var (name, instant) in DeadlinesOf(status, watch)) changed[name] = instant;
         await WriteFragmentAsync(NodeRunName(nodeName, index), [(nodeRunId, NodeRunName(nodeName, index), changed)],
             watched, retracted, cancellationToken);
     }
 
-    private static string? WaitsUntilOf(string status, Watch? watch) =>
-        status == RunStatus.Waiting && watch?.Until is { } until ? until.ToString("o", CultureInfo.InvariantCulture) : null;
+    private static IEnumerable<(string Name, string Instant)> DeadlinesOf(string status, Watch? watch)
+    {
+        if (status != RunStatus.Waiting || watch is null) yield break;
+        if (watch.Until is { } until) yield return (ModelNames.WaitsUntil, until.ToString("o", CultureInfo.InvariantCulture));
+        if (watch.RealUntil is { } realUntil) yield return (ModelNames.WaitsUntilRealTime, realUntil.ToString("o", CultureInfo.InvariantCulture));
+    }
 
     // Changed on the same Thing, so the view watching it sees each property change rather than a new node.
     private Dictionary<string, string?> ChangedOnANodeRun(string status, string? error, IReadOnlyDictionary<string, JsonElement>? outputs, Guid? decision)
@@ -544,8 +548,11 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     private static Watch WatchOf(PipelineGraph graph, GraphThing nodeRun) =>
         new(graph.RelationshipsAlong(nodeRun, PipelineRoles.AwaitedThing).Select(rel => (Guid?)rel.TargetId).FirstOrDefault(),
             graph.RelationshipsAlong(nodeRun, PipelineRoles.StateWatch).Select(rel => (Guid?)rel.TargetId).FirstOrDefault(),
-            DateTimeOffset.TryParse(nodeRun.PropertyString(ModelNames.WaitsUntil), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var until)
-                ? until : null);
+            InstantOf(nodeRun, ModelNames.WaitsUntil), InstantOf(nodeRun, ModelNames.WaitsUntilRealTime));
+
+    private static DateTimeOffset? InstantOf(GraphThing nodeRun, string name) =>
+        DateTimeOffset.TryParse(nodeRun.PropertyString(name), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var instant)
+            ? instant : null;
 
     // The platform marks its record of calling the node run's connection Completed once this orchestrator answered the call.
     private static WaitAnswer AnswerOf(PipelineGraph graph, GraphThing nodeRun) =>
