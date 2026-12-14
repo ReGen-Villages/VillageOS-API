@@ -789,7 +789,7 @@ public class InputChangeRecomputeServiceTests
 
         public void RefuseFor(Guid modelId) { lock (_lock) _refused.Add(modelId); }
 
-        public Task<ModelScopedBearer?> ExchangeAsync(string bearer, CancellationToken cancellationToken = default)
+        public Task<ServiceTokenExchangeAnswer> ExchangeAsync(string bearer, CancellationToken cancellationToken = default)
         {
             var model = ModelScopedBearer.Read(bearer)!.ModelId;
 
@@ -803,11 +803,11 @@ public class InputChangeRecomputeServiceTests
             lock (_lock)
             {
                 _calls.Add(bearer);
-                if (_refused.Contains(model)) return Task.FromResult<ModelScopedBearer?>(null);
+                if (_refused.Contains(model)) return Task.FromResult(ServiceTokenExchangeAnswer.RefusedByTheBroker);
                 _issued.Add(extended);
             }
 
-            return Task.FromResult(ModelScopedBearer.Read(extended));
+            return Task.FromResult(ServiceTokenExchangeAnswer.IssuedAs(ModelScopedBearer.Read(extended)));
         }
 
         public Task WaitForCallsAsync(int atLeast) =>

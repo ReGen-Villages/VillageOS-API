@@ -7,6 +7,7 @@ import { intakeApi, type FormOptions } from '../api/intakeApi';
 import { LAND_INTAKE_ROLE } from '../api/landIntakeRoles';
 import { ThemedTiles, type FactsLayout } from '../components/dashboard/ThemedTiles';
 import { formatNumber } from '../components/dashboard/widgets/format';
+import { MapSources } from '../components/dashboard/widgets/mapSources';
 import { useResolveContext } from '../hooks/useDashboard';
 import type { Findings } from '../publicPages/answeredFindings';
 import { SourcesButton } from './BottomSheet';
@@ -14,7 +15,7 @@ import { afterReadingAgain, type DrawnFindings } from './drawnFindings';
 import { readPageFindings } from './pageFindings';
 import type { StudySession } from './SignIn';
 import { SourcesDialog } from './SourcesDialog';
-import { propertiesReadBy, sourcesTheBindingsRead } from './sourcesAndCredits';
+import { basemapsCredited, propertiesReadBy, sourcesTheBindingsRead } from './sourcesAndCredits';
 import { useReadAgain } from './useReadAgain';
 
 interface Loaded {
@@ -60,9 +61,10 @@ export function DataPage({
   }, [session, submissionId, ticket]);
 
   const [readingAgainRefused, setReadingAgainRefused] = useState(false);
-  const awaitsDiscovery = loaded?.drawn.awaitsDiscovery === true && !readingAgainRefused;
+  const discoveryStopped = loaded?.drawn.awaitsDiscovery === true && loaded.drawn.discoveryStopped;
+  const readsAgain = loaded?.drawn.awaitsDiscovery === true && !discoveryStopped && !readingAgainRefused;
   useReadAgain(
-    awaitsDiscovery,
+    readsAgain,
     () => readFindings(session, submissionId, ticket),
     (read) => setLoaded((current) => keepingWhatIsDrawn(current, read)),
     () => setReadingAgainRefused(true),
@@ -76,7 +78,13 @@ export function DataPage({
     );
   }
   return loaded === null ? null : (
-    <Drawn findings={loaded.drawn.findings} form={loaded.form} awaitsDiscovery={awaitsDiscovery} />
+    <Drawn
+      findings={loaded.drawn.findings}
+      form={loaded.form}
+      discoveryLine={
+        discoveryStopped ? 'study.data.discoveryStopped' : readsAgain ? 'study.data.discoveryRunning' : null
+      }
+    />
   );
 }
 
@@ -86,7 +94,17 @@ function keepingWhatIsDrawn(current: Loaded | null, read: DrawnFindings): Loaded
   return drawn === current.drawn ? current : { ...current, drawn };
 }
 
-function Drawn({ findings, form, awaitsDiscovery }: { findings: Findings; form: FormOptions; awaitsDiscovery: boolean }) {
+type DiscoveryLine = 'study.data.discoveryRunning' | 'study.data.discoveryStopped';
+
+function Drawn({
+  findings,
+  form,
+  discoveryLine,
+}: {
+  findings: Findings;
+  form: FormOptions;
+  discoveryLine: DiscoveryLine | null;
+}) {
   const { t, i18n } = useTranslation();
   const specification = useMemo(
     () => localizeSpecification(findings.specification, i18n.language),
@@ -111,23 +129,30 @@ function Drawn({ findings, form, awaitsDiscovery }: { findings: Findings; form: 
   return (
     <div className="px-6 py-4">
       {sourcesOpen && (
-        <SourcesDialog sources={listedSources} lookups={[]} basemaps={[]} onClose={() => setSourcesOpen(false)} />
+        <SourcesDialog
+          sources={listedSources}
+          lookups={[]}
+          basemaps={basemapsCredited(form.basemapSources)}
+          onClose={() => setSourcesOpen(false)}
+        />
       )}
       <h2 className="text-lg font-bold">{specification.title}</h2>
-      {awaitsDiscovery && (
+      {discoveryLine !== null && (
         <p role="status" className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-          {t('study.data.discoveryRunning')}
+          {t(discoveryLine)}
         </p>
       )}
-      <ThemedTiles
-        sections={specification.sections}
-        themes={form.themes}
-        wording={form.wording}
-        context={context}
-        translate={translate}
-        sources={specification.sources}
-        facts={facts === undefined ? undefined : (layout) => <Facts section={facts} context={context} layout={layout} />}
-      />
+      <MapSources.Provider value={form.basemapSources}>
+        <ThemedTiles
+          sections={specification.sections}
+          themes={form.themes}
+          wording={form.wording}
+          context={context}
+          translate={translate}
+          sources={specification.sources}
+          facts={facts === undefined ? undefined : (layout) => <Facts section={facts} context={context} layout={layout} />}
+        />
+      </MapSources.Provider>
       <div className="mt-4 flex justify-end">
         <SourcesButton onOpen={() => setSourcesOpen(true)} />
       </div>

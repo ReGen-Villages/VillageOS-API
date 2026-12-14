@@ -47,7 +47,8 @@ public sealed class PhloemRunsADrawingThePipelinesPageSavedTests : IClassFixture
     public async Task A_drawing_saved_by_the_page_waits_for_its_state_relates_its_subject_and_finishes()
     {
         var model = await TheModelTheDrawingNamesAsync();
-        var saved = await ReplayTheSaveAsync(model, await _engine.EditorAsync());
+        // Only an administrator may save a relate box, so the page offers one to no one else.
+        var saved = await ReplayTheSaveAsync(model, _engine.Admin);
         var study = await AStudyAsync(model);
         var executor = new PipelineExecutor(Gateway(), NullLogger<PipelineExecutor>.Instance, new ModelClock());
         var started = DateTimeOffset.UtcNow;
@@ -91,7 +92,7 @@ public sealed class PhloemRunsADrawingThePipelinesPageSavedTests : IClassFixture
     private static readonly string FixtureFile = Path.Combine(AppContext.BaseDirectory, "AgainstTheEngine", "Fixtures",
         "the-pipelines-page-saves-a-wait-and-a-relate-box.json");
 
-    private async Task<SavedDrawing> ReplayTheSaveAsync(IReadOnlyDictionary<string, Guid> model, HttpClient editor)
+    private async Task<SavedDrawing> ReplayTheSaveAsync(IReadOnlyDictionary<string, Guid> model, HttpClient saver)
     {
         var fixture = JsonNode.Parse(await File.ReadAllTextAsync(FixtureFile))!;
         fixture["references"]!.AsArray().Select(reference => reference!.GetValue<string>())
@@ -126,8 +127,8 @@ public sealed class PhloemRunsADrawingThePipelinesPageSavedTests : IClassFixture
             var body = request["body"] is { } written ? Resolved(written)!.ToJsonString() : null;
             using var message = new HttpRequestMessage(new HttpMethod(request["method"]!.GetValue<string>()), path);
             if (body is not null) message.Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
-            var answered = await editor.SendAsync(message);
-            answered.StatusCode.Should().Be(HttpStatusCode.OK, "an editor's {0} {1} was answered: {2}",
+            var answered = await saver.SendAsync(message);
+            answered.StatusCode.Should().Be(HttpStatusCode.OK, "the page's {0} {1} was answered: {2}",
                 message.Method, path, await answered.Content.ReadAsStringAsync());
             if (message.Method == HttpMethod.Post && path == "/api/things")
                 created[(created.Count + 1).ToString()] = (await answered.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("Id").GetGuid();
@@ -139,22 +140,24 @@ public sealed class PhloemRunsADrawingThePipelinesPageSavedTests : IClassFixture
         return new SavedDrawing(TheOneThatIs("arch-pipeline"), TheOneThatIs("arch-wait"), TheOneThatIs("arch-relate"), TheOneThatIs("arch-output"));
     }
 
-    // Declared by the administrator, as the platform's seed would be; only the page's own save is an editor's.
+    // Declared by the administrator, as the platform's seed would be.
     private async Task<IReadOnlyDictionary<string, Guid>> TheModelTheDrawingNamesAsync()
     {
         foreach (var builtIn in new[] { PlatformPredicates.Is, ModelNames.Has, ModelNames.Of, ModelNames.Binds })
             await _engine.DeclareOnceAsync(builtIn);
+        await _engine.BindOnceAsync(PlatformRoles.Holding, await _engine.TheOnlyThingNamedAsync(ModelNames.Has));
         var @is = await _engine.TheOnlyThingNamedAsync(PlatformPredicates.Is);
         var has = await _engine.TheOnlyThingNamedAsync(ModelNames.Has);
         var model = new Dictionary<string, Guid> { ["is"] = @is, ["has"] = has };
 
         var connectionKind = model["arch-connection"] = await _engine.PlayingAsync(PipelineRoles.Connection, "PlatformServiceConnection", isArchetype: true);
         var serviceKind = model["arch-service"] = await _engine.PlayingAsync(PipelineRoles.Service, "Service", isArchetype: true);
+        await _engine.BindOnceAsync(PipelineRoles.RunsOn, has);
         var range = await _engine.PlayingAsync(RangeRole, "Range", isArchetype: true);
         var judges = await _engine.PlayingAsync(JudgedThingRole, "judges");
         await _engine.PlayingAsync(PipelineRoles.StateWatch, "watches");
         var notifies = model["notifies"] = await _engine.PlayingAsync(PipelineRoles.NotifiedConnection, "notifies");
-        await _engine.PlayingAsync(PipelineRoles.CallRecord, "handledBy");
+        await _engine.PlayingAsync(PlatformRoles.CallRecord, "handledBy");
         await _engine.PlayingAsync(PipelineRoles.AwaitedThing, "awaits");
         await _engine.PlayingAsync(PipelineRoles.RunSubject, "about");
         await _engine.PlayingAsync(PipelineRoles.PipelineRun, "PipelineRun", isArchetype: true);
@@ -214,7 +217,7 @@ public sealed class PhloemRunsADrawingThePipelinesPageSavedTests : IClassFixture
         await _engine.RelateAsync(orchestrator, @is, serviceKind);
         var resumesRun = await _engine.DeclareAsync("resumesRun");
         await _engine.RelateAsync(resumesRun, @is, connectionKind);
-        await _engine.RelateAsync(resumesRun, has, orchestrator);
+        await _engine.RelateToItsServiceAsync(resumesRun, orchestrator);
         await _engine.RelateAsync(nodeRun, notifies, resumesRun);
 
         var service = model["works-out-service"] = await _engine.DeclareAsync("works out service", properties: new Dictionary<string, object?>
@@ -225,7 +228,7 @@ public sealed class PhloemRunsADrawingThePipelinesPageSavedTests : IClassFixture
         await _engine.RelateAsync(service, @is, serviceKind);
         var connection = model["works-out-connection"] = await _engine.DeclareAsync("worksOut connection");
         await _engine.RelateAsync(connection, @is, connectionKind);
-        await _engine.RelateAsync(connection, has, service);
+        await _engine.RelateToItsServiceAsync(connection, service);
         await _engine.RelateAsync(connection, provenBy, model["worked-out"]);
         var predicate = model["works-out"] = await _engine.DeclareAsync("worksOut");
         await _engine.RelateAsync(predicate, notifies, connection);

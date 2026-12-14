@@ -34,6 +34,7 @@ public class PhloemReadsAWiresPortsTests : IClassFixture<TheEngine>
         var outputArchetype = await _engine.PlayingAsync(PipelineRoles.PipelineOutput, "PipelineOutput", isArchetype: true);
         var connectionArchetype = await _engine.PlayingAsync(PipelineRoles.Connection, "PlatformServiceConnection", isArchetype: true);
         var serviceArchetype = await _engine.PlayingAsync(PipelineRoles.Service, "Service", isArchetype: true);
+        await _engine.BindOnceAsync(PipelineRoles.RunsOn, has);
         var portArchetype = await _engine.PlayingAsync(PipelineRoles.Port, "Port", isArchetype: true);
         var wireArchetype = await _engine.PlayingAsync(PipelineRoles.PipelineWire, "PipelineWire", isArchetype: true);
         var inputConnector = await _engine.PlayingAsync(PipelineRoles.InputConnector, "inputConnector", isArchetype: false);
@@ -74,7 +75,7 @@ public class PhloemReadsAWiresPortsTests : IClassFixture<TheEngine>
             var connection = await _engine.DeclareAsync($"{name} connection",
                 properties: new Dictionary<string, object?> { ["Subdomain"] = name.ToLowerInvariant() });
             await _engine.RelateAsync(connection, @is, connectionArchetype);
-            await _engine.RelateAsync(connection, has, transform);
+            await _engine.RelateToItsServiceAsync(connection, transform);
             var node = await _engine.DeclareAsync(name);
             await _engine.RelateAsync(node, @is, nodeArchetype);
             await _engine.RelateAsync(node, has, connection);

@@ -22,6 +22,9 @@ tools.
 ## Running it
 
 There are two ways to run Hypha. A platform that people reach over the internet runs it on a server.
+Either way, Hypha is built from a copy of this repository with the .NET 10 SDK
+([Prerequisites](../README.md#prerequisites)), and every command below runs from the repository's top
+folder.
 
 | | On a server, for many people | On one person's machine |
 | --- | --- | --- |
@@ -71,8 +74,10 @@ Restart the Mycelium after changing either.
 
 1. Set the Mycelium's two settings above and restart it.
 2. Issue the exchange key. In the console, open the **API keys** page and issue a key with the role
-   **exchange**. Copy it: it is shown once. Save it in a file only the account that runs Hypha can
-   read, as step 2 of [On one person's machine](#on-one-persons-machine) shows.
+   **exchange**. Copy it: it is shown once. Leave its model empty: each person still reaches only the
+   models their own account may enter. Set an expiry, note the date, and issue a new key before it
+   passes: an expired key fails every tool call. Save it in a file only the account that runs Hypha
+   can read, as step 2 of [On one person's machine](#on-one-persons-machine) shows.
 3. Build Hypha: `dotnet build vos.Hypha --configuration Release`.
 4. Start it:
 
@@ -94,6 +99,12 @@ Restart the Mycelium after changing either.
    console, gives the application's name and the addresses it asks people to be sent back to, one a
    line, and presses **Register**. The reply shows the application's identifier and secret once; put
    both into the chat application's settings. A return address is HTTPS, or HTTP to `127.0.0.1` or `[::1]`.
+   The return address is the one the chat application's own documentation gives for adding a server
+   by hand. A sign-in whose return address differs by one character is refused; only the port of an
+   address to `127.0.0.1` or `[::1]` may differ. For example, Anthropic's page
+   [Authentication for connectors](https://claude.com/docs/connectors/building/authentication) gives
+   `https://claude.ai/api/mcp/auth_callback` for claude.ai and the Claude desktop and mobile apps.
+   Check that page before you register.
 7. Each person adds Hypha's public address to their chat application. The application opens the
    console's page **An application asks to connect**: they sign in if they have not, then choose
    **Read only** or **Read and change**, and press **Allow** or **Refuse**. Only an administrator or
@@ -131,14 +142,19 @@ one person trying Hypha against a Mycelium on their own machine.
    ```
 
 3. Build Hypha once, from the repository's top folder: `dotnet build vos.Hypha`.
-4. Add Hypha to the chat application's list of servers. The entry looks like this, with full paths
-   for your machine:
+4. Add Hypha to the chat application's list of servers, in the settings file its own documentation
+   names. Many chat applications keep that list under `mcpServers`, each entry under a name you
+   choose. With full paths for your machine:
 
    ```json
    {
-     "command": "dotnet",
-     "args": ["run", "--no-build", "--project", "/full/path/to/vos.Hypha", "--", "--mycelium-url=https://localhost:7243"],
-     "env": { "VOS_API_KEY_FILE": "/Users/you/.config/villageos/hypha-key" }
+     "mcpServers": {
+       "villageos": {
+         "command": "dotnet",
+         "args": ["run", "--no-build", "--project", "/full/path/to/vos.Hypha", "--", "--mycelium-url=https://localhost:7243"],
+         "env": { "VOS_API_KEY_FILE": "/Users/you/.config/villageos/hypha-key" }
+       }
+     }
    }
    ```
 

@@ -744,6 +744,7 @@ Using a synthetic example throughout — **Willow Bend**, a fictional 24-hectare
 | | `householdSize` | 2.4 | Fact |
 | | `solarResourceKwhPerM2PerYear` | 1750 | **Observation** — discovered |
 | | `rainfallMillimetresPerYear` | 700 | **Observation** — discovered |
+| | `boundary` | Parcel-01's polygon | Derived — passed through from the one parcel the site `has` |
 | Willow Bend Site Study *(SiteStudy)* | `percentOfConsumption` | 86.4 | Derived — the model computes it, and `EnergyShortOfTarget` judges it |
 | Parcel-01 *(Parcel)* | `boundary` | GeoJSON polygon | Fact |
 | | `measuredAreaHectares` | 23.4 | Fact |
@@ -1241,6 +1242,10 @@ sequenceDiagram
   LI-->>S: a ticket, signed against that address
   S->>LI: POST /submissions/findings { submissionId, emailAddress, page }<br/>X-Submission-Ticket: …
   LI->>M: the address this reference names
+  opt the page lists a kind with no walk
+    LI->>M: which of those kinds every site shares
+    LI->>M: the members of those kinds, and what their own list's columns walk
+  end
   LI->>M: the site this reference names, and what the page's own specification walks
   LI-->>S: the page to draw, and the reading to draw it from
 ```
@@ -1255,14 +1260,23 @@ is the Thing bound to the page role the request names in `page`, `SubmitterLiteD
 read. The findings reduction and the shared-document routes read the contact's address alone and
 need no page bound. What never leaves the model is whatever `is`
 the archetype the `PersonalDetail` role binds, dropped whatever walk reached it rather than by trusting
-that no walk does; and the relationships the reading follows are the ones that page's own specification walks. A model
+that no walk does; and the relationships the reading follows are the ones that page's own specification walks,
+asked for in order of their distance from the site: each list's own walk first, then the first step of what a
+row shows, then the second. The platform follows the rules in the order they are given, each from every Thing
+reached so far, so a step asked for before the step that reaches its starting Thing would find nothing. A model
 whose roles bind neither is a deployment that was never seeded for this, answered `503` as an unseeded model
 is — not `200` with a page drawn from a reading nothing was filtered out of.
 
 **The walk is rooted at one site.** A selector naming the archetypes instead would answer with every
-Thing of that kind, which in a staging model is every other submitter's land. Beside the site, the reading
-asks for each Thing a binding names by its name or identifier, such as the class Things a chart's bounds
-are read from, and drops personal details from those as from everything else.
+Thing of that kind, which in a staging model is every other submitter's land. A list the page draws with
+no walk, such as a wind rose's cells, is the one exception, and only for a kind every site shares. The
+service first reads which of the kinds the page lists that way are, or are a kind of, the Thing the
+`sharedBetweenGroups` role binds. It then reads the members of those kinds in a request of their own, which
+follows only the walks that list's own columns use, so none of the site's walks starts from a shared Thing.
+A page that lists any other kind with no walk is answered `503`, as an unseeded model is, because each
+member of such a kind belongs to one submitter. Beside the site and those members, the reading asks for
+each Thing a binding names by its name or identifier, such as the class Things a chart's bounds are read
+from. The readings are joined, and personal details are dropped from all of them.
 
 **The page is the model's own dashboard, not a second telling of it.** It renders the same specification, through
 the same resolver and the same widgets the signed-in page uses, so a figure added to that dashboard
@@ -1270,12 +1284,20 @@ appears for the submitter with no code change, and a balance nobody assessed rea
 the same words on both. That works because the resolver opens no connection of its own: see
 [the Field Guide](FIELD_GUIDE.md#85-the-pages-and-their-addresses).
 
-The answer says whether the site awaits discovery. `awaitsDiscovery` is true while the site holds the
-state of the range the `AwaitingDiscovery` role binds, and false once it has left it or where a model
-binds no such role. The service names no range: it reads the one the role binds. The site study's Data
-step reads the findings again every 15 seconds while the answer says true and says that discovery is
-still running. It makes no read while its tab is hidden, reads at once when the tab is shown again,
-and stops on a refusal with what it has drawn left in place.
+The answer says whether the site awaits discovery, and whether discovery has stopped. `awaitsDiscovery`
+is true while the site holds the state of the range the `AwaitingDiscovery` role binds, and false once
+it has left it or where a model binds no such role. The service names no range: it reads the one the
+role binds. While the site holds that state, the service also reads the platform's record of the call
+that state started: each of the site's relationships along the predicate the `callRecord` role binds,
+read by its own route, because the platform writes a call's state onto the record without announcing
+it. `discoveryStopped` is true when the record entered for that range says the call is blocked: the
+platform has stopped asking, and a site whose sources keep refusing stays in the range until a person
+asks again. The site study's Data step reads the findings again every 15 seconds while
+`awaitsDiscovery` is true and discovery has not stopped, and says that discovery is still running.
+Once discovery has stopped it reads no more and says "Discovery has stopped because some sources did
+not answer. Missing values appear once someone asks for discovery again." It makes no read while its
+tab is hidden, reads at once when the tab is shown again, and stops on a refusal with what it has
+drawn left in place.
 
 **The page lives as long as the submission does.** Nothing expires it and nothing stores a link. Once a
 rejected submission's retention period has run and `submissions dispose` has taken it out of the live

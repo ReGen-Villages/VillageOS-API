@@ -62,6 +62,7 @@ export function emptyWidget(kind: Widget['type'], title: string): Widget {
     case 'lineSeries': return { type: 'lineSeries', title, series: [] };
     case 'columns': return { type: 'columns', title, value: UNBOUND };
     case 'monthStrip': return { type: 'monthStrip', title, value: UNBOUND };
+    case 'overlayMap': return { type: 'overlayMap', title };
     case 'heatmap': return { type: 'heatmap', title, value: UNBOUND };
     case 'stackedShares': return { type: 'stackedShares', title, classes: [] };
     case 'divergingBar': return { type: 'divergingBar', title, up: UNBOUND, down: UNBOUND };

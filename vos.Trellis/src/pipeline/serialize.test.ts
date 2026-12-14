@@ -46,7 +46,7 @@ function graphWithVocabulary() {
   const R = (s: string, p: string, t: string, props: Record<string, unknown> = {}) =>
     relationships.push({ Id: `r${++n}`, Name: '', SubjectId: s, PredicateId: p, TargetId: t, Properties: props });
 
-  T('is', 'is'); T('has', 'has'); T('carries', 'carries', playing(ROLE.WirePredicate));
+  T('is', 'is'); T('has', 'has', playing(ROLE.RunsOn)); T('carries', 'carries', playing(ROLE.WirePredicate));
   T('arch-pipeline', 'Workflow', playing(ROLE.Pipeline));
   T('arch-node', 'Step', playing(ROLE.PipelineNode));
   T('arch-connection', 'Endpoint', playing(ROLE.Connection));
@@ -305,7 +305,7 @@ describe('savePipeline — boundary nodes', () => {
 
 // Drawn as land intake draws "Wait until the site is discovered": the box's ports are its kind's, and it names its
 // state along the completion-range predicate and its in port along the awaits-through predicate.
-function buildModelWithAWaitBox(waitsAtMostMinutes?: number): PipelineModel {
+function buildModelWithAWaitBox(limits: Record<string, number> = {}): PipelineModel {
   const { T, R, port, heldWire, things, relationships } = graphWithVocabulary();
   T('arch-wait', 'Pause', playing(ROLE.PipelineWait)); R('arch-wait', 'is', 'arch-node');
   port('wait.thing.in', 'thing', 'in', 'arch-wait');
@@ -321,7 +321,7 @@ function buildModelWithAWaitBox(waitsAtMostMinutes?: number): PipelineModel {
   T('SP', 'A submission'); R('SP', 'is', 'arch-pipeline');
   T('IN', 'A submission arrives'); R('IN', 'is', 'arch-input'); R('SP', 'has', 'IN');
   port('IN.subject', 'subject', 'out', 'IN');
-  T('WAIT', 'Wait until the site is discovered', waitsAtMostMinutes === undefined ? {} : { waitsAtMostMinutes });
+  T('WAIT', 'Wait until the site is discovered', limits);
   R('WAIT', 'is', 'arch-wait'); R('SP', 'has', 'WAIT');
   R('WAIT', 'proven-by', 'discovered'); R('WAIT', 'awaits-through', 'wait.thing.in');
   T('OUT', 'Discovered'); R('OUT', 'is', 'arch-output'); R('SP', 'has', 'OUT');
@@ -364,7 +364,7 @@ describe('a box the orchestrator runs itself, opened and saved unchanged', () =>
   });
 
   it('keeps the most minutes a loaded wait box waits through a load and a save', async () => {
-    const model = buildModelWithAWaitBox(90);
+    const model = buildModelWithAWaitBox({ waitsAtMostMinutes: 90 });
     const loaded = loadPipeline('SP', model)!;
 
     await savePipeline(loaded.name, loaded.nodes, loaded.edges, model, 'SP');
@@ -375,7 +375,7 @@ describe('a box the orchestrator runs itself, opened and saved unchanged', () =>
   });
 
   it('writes the limit of a loaded wait box empty once the field is cleared, so the box waits with no limit', async () => {
-    const model = buildModelWithAWaitBox(90);
+    const model = buildModelWithAWaitBox({ waitsAtMostMinutes: 90 });
     const loaded = loadPipeline('SP', model)!;
     const cleared = loaded.nodes.map((n) => (n.id === 'WAIT' ? { ...n, waitsAtMostMinutes: undefined } : n));
 
@@ -393,6 +393,19 @@ describe('a box the orchestrator runs itself, opened and saved unchanged', () =>
 
     const frag: Frag = JSON.parse(applyFragment.mock.calls[0][0]);
     expect(frag.Things.find((t) => t.Id === 'WAIT')!.Properties).not.toHaveProperty('waitsAtMostMinutes');
+  });
+
+  it('reads the real minutes a loaded wait box waits, and a save leaves them as they are', async () => {
+    const model = buildModelWithAWaitBox({ waitsAtMostRealMinutes: 10 });
+    const loaded = loadPipeline('SP', model)!;
+
+    await savePipeline(loaded.name, loaded.nodes, loaded.edges, model, 'SP');
+
+    expect(loaded.nodes.find((n) => n.id === 'WAIT')!.waitsAtMostRealMinutes).toBe(10);
+    const frag: Frag = JSON.parse(applyFragment.mock.calls[0][0]);
+    const written = frag.Things.find((t) => t.Id === 'WAIT')!.Properties;
+    expect(written).not.toHaveProperty('waitsAtMostRealMinutes');
+    expect(written).not.toHaveProperty('waitsAtMostMinutes');
   });
 
   it('saves the most minutes a new wait box waits as a whole number', async () => {

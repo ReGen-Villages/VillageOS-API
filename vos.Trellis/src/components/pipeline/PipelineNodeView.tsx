@@ -26,6 +26,7 @@ export interface PipelineNodeData {
   waitsFor?: string;
   follows?: string;
   waitsAtMostMinutes?: number;
+  waitsAtMostRealMinutes?: number;
   waitsForName?: string;
   relating?: string;
   retry?: RetrySettings;

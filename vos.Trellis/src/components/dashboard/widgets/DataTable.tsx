@@ -1,4 +1,4 @@
-import { useMemo, useState, type UIEvent } from 'react';
+import { Fragment, useMemo, useState, type UIEvent } from 'react';
 import { Download } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { Binding, TableColumn } from '@tendril-ui/tendril';
@@ -87,6 +87,7 @@ export function DataTable({
         y = Number(y) || 0;
         return ((x as number) - (y as number)) * sort.direction;
       }
+      if (typeof x === 'number' && typeof y === 'number') return (x - y) * sort.direction;
       const sx = String(x ?? '').toLowerCase();
       const sy = String(y ?? '').toLowerCase();
       return (sx < sy ? -1 : sx > sy ? 1 : 0) * sort.direction;
@@ -234,5 +235,24 @@ export function TableCell({ row, column, max }: { row: Row; column: Omit<TableCo
     );
   }
   if (column.numeric) return formatNumber(Number(raw), column.format);
-  return String(raw ?? '');
+  const text = filled(String(raw ?? ''), row, column.fill);
+  if (column.render === 'emphasis') return <Emphasised text={text} />;
+  return text;
+}
+
+function filled(text: string, row: Row, fill: TableColumn['fill']): string {
+  if (!fill) return text;
+  const value = row[fill.key];
+  if (value !== null && value !== undefined && String(value) !== '') return text.split(fill.words).join(String(value));
+  return text.split(` ${fill.words}`).join('').split(fill.words).join('');
+}
+
+function Emphasised({ text }: { text: string }) {
+  const parts = text.split('**');
+  const lastMarkUnclosed = parts.length % 2 === 0;
+  return parts.map((part, at) => {
+    if (at % 2 === 0) return <Fragment key={at}>{part}</Fragment>;
+    if (lastMarkUnclosed && at === parts.length - 1) return <Fragment key={at}>**{part}</Fragment>;
+    return <strong key={at}>{part}</strong>;
+  });
 }

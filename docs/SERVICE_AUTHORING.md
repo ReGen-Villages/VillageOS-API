@@ -137,6 +137,7 @@ refuses a folder outside the parent it allows. A 2xx means you're registered.
 | GET | `/health` | — | Says the service is running (Mycelium asks repeatedly during startup; must answer quickly) |
 | GET | `/stats` | — | What the service is and what it has done |
 | POST | `/shutdown` | ✓ | Asks the service to finish and stop |
+| POST | `/models` | ✓ | Optional. Hands the service a service token, as the request's own bearer token, for one more model that holds it, so it can do background work in that model; answer `204`, and `403` to a token that is not a service token. Mycelium sends it for each further model holding a running shared service; when a service does not answer it, Mycelium logs a warning and does not mark the service started in that model (C# services: `app.MapModelHandOver`) |
 
 \* A signed token is required only when a `VerificationKey` was supplied.
 
@@ -299,6 +300,7 @@ Mycelium signs each `/handle` call with a short-lived (5-minute) service JWT car
 - [ ] Get a token (the `Token` setting, or an `ApiKey` exchanged at `/oauth/token`) and `POST /api/mycelium/register`
 - [ ] Swap the `Token` through the token exchange at `POST /oauth/token` before it expires (C# services: `builder.Services.AddLaunchToken`)
 - [ ] Serve `/handle`, `/health`, `/stats`, `/shutdown`
+- [ ] Serve `POST /models` if the service does background work in each model that holds it, and hold one token for each model
 - [ ] Validate the inbound JWT when a `VerificationKey` is set (ES256 named explicitly, iss/aud/exp, 30 seconds of clock difference)
 - [ ] Refuse a token whose recipient is not your own `--audience`, and one claiming any algorithm other than ES256
 - [ ] Add `app.UseMyceliumModelToken()` so `/handle` callbacks use the request's model token

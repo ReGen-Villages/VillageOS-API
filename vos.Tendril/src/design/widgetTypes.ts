@@ -26,6 +26,7 @@ const EVERY_WIDGET_TYPE: Record<Widget['type'], true> = {
   divergingBar: true,
   smallMultiples: true,
   monthStrip: true,
+  overlayMap: true,
   action: true,
   form: true,
 };

@@ -204,7 +204,7 @@ internal sealed class ModelFollower
     {
         try
         {
-            var extended = await _tokenExchange.ExchangeAsync(Volatile.Read(ref _bearer).Token, cancellationToken);
+            var extended = (await _tokenExchange.ExchangeAsync(Volatile.Read(ref _bearer).Token, cancellationToken)).Issued;
             if (extended is null)
             {
                 _logger.LogWarning(

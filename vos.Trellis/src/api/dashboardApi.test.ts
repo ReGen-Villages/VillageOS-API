@@ -1025,6 +1025,28 @@ describe('a text property is not a number', () => {
     expect(asNumber(v)).toBeNull();
   });
 
+  it('a property binding hands over a text property as the text it holds', async () => {
+    const chosen = await resolveBinding({ kind: 'property', thing: '$scope', property: 'door_number' }, { ...gateContext(), scopeId: 'gate3' });
+    const named = await resolveBinding({ kind: 'property', thing: 'gate7', property: 'door_number' }, gateContext());
+
+    expect([chosen, named]).toEqual(['4711', '0815']);
+  });
+
+  it('a property binding still reads true and false as 1 and 0', async () => {
+    const powered = await resolveBinding({ kind: 'property', thing: 'gate3', property: 'powered' }, gateContext());
+    const unpowered = await resolveBinding({ kind: 'property', thing: '$scope', property: 'powered' }, { ...gateContext(), scopeId: 'gate7' });
+
+    expect([powered, unpowered]).toEqual([1, 0]);
+  });
+
+  it('a property binding over every compared Thing averages the numbers and leaves out the Things holding text', async () => {
+    const ratio = await resolveBinding({ kind: 'property', thing: '$scope', property: 'open_ratio' }, gateContext());
+    const doorNumber = await resolveBinding({ kind: 'property', thing: '$scope', property: 'door_number' }, gateContext());
+
+    expect(ratio).toBeCloseTo(0.5);
+    expect(doorNumber).toBeNull();
+  });
+
   it('an aggregate over a text property averages nothing, not the parsed codes', async () => {
     const v = await resolveBinding(
       { kind: 'aggregate', archetype: 'Gate', reduction: 'average', property: 'door_number' },
@@ -2653,7 +2675,7 @@ describe('history reads the platform reduction over a property series', () => {
   });
 
   it('asks one calendar question once, and the same question over another count of years again', async () => {
-    const context = siteContext('site1');
+    const context = siteContext('site1', { [UTC_OFFSET_PROPERTY]: 0 });
 
     await Promise.all([
       resolveBinding(overCalendarYears(10), context),

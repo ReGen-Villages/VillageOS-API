@@ -82,6 +82,44 @@ public static class FindingsReader
             && states.ValueKind == JsonValueKind.Array
             && states.EnumerateArray().Any(held => held.GetString() == state));
 
+    public static SubscriptionSelector CallRecordSelector(Guid siteId) => new()
+    {
+        Ids = [siteId, PlatformRoles.CallRecord.Id],
+        Names = [RoleBindings.BindsPredicateName],
+        Traverse = [RoleBindings.FollowBindings],
+        IncludeIsAncestors = false,
+        IncludeRelationships = true,
+        Relationships =
+        [
+            new RelationshipRule { Predicate = RoleBindings.BindsPredicateName, Direction = "outgoing" },
+            new RelationshipRule { PredicateRole = PlatformRoles.CallRecord.Id, Direction = "outgoing" },
+        ],
+    };
+
+    public static List<Guid> CallRecordsOf(JsonElement snapshot, Guid siteId)
+    {
+        var predicates = Bound(snapshot, Things(snapshot).ToList(), PlatformRoles.CallRecord).Select(Identifier).ToHashSet();
+        return
+        [
+            .. Relationships(snapshot)
+                .Where(edge => Field(edge, "SubjectId") == siteId && predicates.Contains(Field(edge, "PredicateId")))
+                .Select(Identifier),
+        ];
+    }
+
+    public static bool IsBlockedCallEnteredFor(JsonElement record, string state) =>
+        MyceliumClientBase.TryGetPropertyCaseInsensitive(record, "Properties", out var properties)
+        && properties.ValueKind == JsonValueKind.Object
+        && CallProperty(properties, "__CallRecordState") == state
+        && CallProperty(properties, "__CallState") == "Blocked";
+
+    private static string? CallProperty(JsonElement properties, string name)
+    {
+        if (!properties.TryGetProperty(name, out var held)) return null;
+        var value = held.ValueKind == JsonValueKind.Object && held.TryGetProperty("value", out var enveloped) ? enveloped : held;
+        return value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+    }
+
     public static SubscriptionSelector ContactSelector(Guid contactId) => new()
     {
         Ids = [contactId],
@@ -103,7 +141,7 @@ public static class FindingsReader
     public static SubscriptionSelector FindingsSelector(Guid siteId, string specification)
     {
         using var parsed = JsonDocument.Parse(specification);
-        var walked = WalksIn(parsed.RootElement);
+        var walked = InStepOrder(WalksIn(parsed.RootElement).FromTheSite);
         var offersLevers = OffersLevers(parsed.RootElement);
         var sourceSteps = SourceStepsIn(parsed.RootElement);
         var readsBindings = offersLevers || sourceSteps.Count > 0;
@@ -121,7 +159,7 @@ public static class FindingsReader
             // and no Thing can be told what it is.
             Names =
             [
-                .. walked.Select(walk => walk.Predicate)
+                .. walked.Select(step => step.Walk.Predicate)
                     .Append(PlatformPredicates.Is)
                     .Concat(offersLevers ? [NamesPropertyOfPredicate] : [])
                     .Concat(readsBindings ? [RoleBindings.BindsPredicateName] : [])
@@ -132,12 +170,7 @@ public static class FindingsReader
             // that, so none of the page's walks is applied to those archetypes.
             Traverse =
             [
-                .. walked.Select(walk => new TraverseRule
-                {
-                    Predicate = walk.Predicate,
-                    Direction = walk.Inbound ? "incoming" : "outgoing",
-                    Depth = int.MaxValue,
-                }),
+                .. walked.Select(TraverseRuleFor),
                 .. sourceSteps.Select(step => new TraverseRule { PredicateRole = step.Role, Direction = step.Direction, Depth = 1 }),
                 .. offersLevers
                     ? [new TraverseRule { Predicate = NamesPropertyOfPredicate, Direction = "outgoing", Depth = 1 }]
@@ -150,11 +183,7 @@ public static class FindingsReader
             // archetype would arrive with them, to be dropped by the reader at the cost of carrying them.
             Relationships =
             [
-                .. walked.Select(walk => new RelationshipRule
-                {
-                    Predicate = walk.Predicate,
-                    Direction = walk.Inbound ? "incoming" : "outgoing",
-                }),
+                .. walked.Select(step => step.Walk).Distinct().Select(RelationshipRuleFor),
                 new RelationshipRule { Predicate = PlatformPredicates.Is, Direction = "outgoing" },
                 .. sourceSteps.Select(step => new RelationshipRule { PredicateRole = step.Role, Direction = step.Direction }),
                 .. offersLevers
@@ -165,6 +194,104 @@ public static class FindingsReader
                     : Array.Empty<RelationshipRule>(),
             ],
         };
+    }
+
+    public static List<string> KindsListedWithNoWalk(string specification)
+    {
+        using var parsed = JsonDocument.Parse(specification);
+        return [.. WalksIn(parsed.RootElement).KindsListedWithNoWalk];
+    }
+
+    public static SubscriptionSelector KindsSelector(IReadOnlyCollection<string> kinds) => new()
+    {
+        Ids = [PlatformRoles.SharedBetweenGroups.Id],
+        Names = [.. kinds, PlatformPredicates.Is, RoleBindings.BindsPredicateName],
+        Traverse = [RoleBindings.FollowBindings],
+        IncludeIsAncestors = true,
+        Relationships =
+        [
+            new RelationshipRule { Predicate = PlatformPredicates.Is, Direction = "outgoing" },
+            new RelationshipRule { Predicate = RoleBindings.BindsPredicateName, Direction = "outgoing" },
+        ],
+    };
+
+    // Each member of a kind not shared between groups belongs to some submitter, so a page listing it with no walk
+    // from the site would send every one of them. A name two Things carry is refused because which was meant is not
+    // this service's to guess.
+    public static void RefuseKindsNotShared(JsonElement snapshot, IReadOnlyCollection<string> kinds)
+    {
+        var things = Things(snapshot).ToList();
+        var sharedBetweenGroups = Bound(snapshot, things, PlatformRoles.SharedBetweenGroups) is [var only]
+            ? Identifier(only)
+            : (Guid?)null;
+        var isPredicate = things
+            .Where(thing => FieldText(thing, "Name") == PlatformPredicates.Is)
+            .Select(Identifier)
+            .ToHashSet();
+        var kindsAbove = Relationships(snapshot)
+            .Where(edge => isPredicate.Contains(Field(edge, "PredicateId")))
+            .ToLookup(edge => Field(edge, "SubjectId"), edge => Field(edge, "TargetId"));
+
+        var notShared = kinds
+            .Where(kind => sharedBetweenGroups is not { } shared
+                           || things.Where(thing => FieldText(thing, "Name") == kind).ToArray() is not [var named]
+                           || !IsAbove(shared, Identifier(named), kindsAbove))
+            .ToArray();
+
+        if (notShared.Length > 0)
+            throw new ModelNotSeededError(
+                $"the page lists {string.Join(", ", notShared)} with no walk from the site, and only a kind shared "
+                + "between groups may be listed that way. Seed the model from the analysis templates.");
+    }
+
+    private static bool IsAbove(Guid above, Guid kind, ILookup<Guid, Guid> kindsAbove)
+    {
+        var seen = new HashSet<Guid>();
+        var waiting = new Queue<Guid>(kindsAbove[kind]);
+        while (waiting.TryDequeue(out var next))
+        {
+            if (next == above) return true;
+            if (seen.Add(next))
+                foreach (var further in kindsAbove[next]) waiting.Enqueue(further);
+        }
+        return false;
+    }
+
+    public static SubscriptionSelector MembersSelector(string specification)
+    {
+        using var parsed = JsonDocument.Parse(specification);
+        var page = WalksIn(parsed.RootElement);
+        var walked = InStepOrder(page.FromListedMembers);
+        return new SubscriptionSelector
+        {
+            Types = [.. page.KindsListedWithNoWalk],
+            Names = [.. walked.Select(step => step.Walk.Predicate).Append(PlatformPredicates.Is).Distinct()],
+            Traverse = [.. walked.Select(TraverseRuleFor)],
+            Relationships =
+            [
+                .. walked.Select(step => step.Walk).Distinct().Select(RelationshipRuleFor),
+                new RelationshipRule { Predicate = PlatformPredicates.Is, Direction = "outgoing" },
+            ],
+        };
+    }
+
+    public static JsonDocument Joined(JsonElement findings, JsonElement members)
+    {
+        using var buffer = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartObject();
+            foreach (var section in (string[])["things", "relationships"])
+            {
+                writer.WriteStartArray(section);
+                var written = new HashSet<Guid>();
+                foreach (var entity in Section(findings, section).Concat(Section(members, section)))
+                    if (written.Add(Identifier(entity))) entity.WriteTo(writer);
+                writer.WriteEndArray();
+            }
+            writer.WriteEndObject();
+        }
+        return JsonDocument.Parse(buffer.ToArray());
     }
 
     private sealed record SourceStep(Guid Role, string Direction);
@@ -269,40 +396,97 @@ public static class FindingsReader
         }
     }
 
-    private static List<Walk> WalksIn(JsonElement specification)
+    private readonly record struct Step(int FromRoot, Walk Walk);
+
+    private sealed class PageWalks
     {
-        var found = new HashSet<Walk>();
-        Collect(specification, found);
-        // In a settled order, so one page always asks the platform the same question — a set's own order
-        // is not one, and a selector that varied between reads would be one nobody could reproduce.
-        return [.. found.OrderBy(walk => walk.Predicate, StringComparer.Ordinal).ThenBy(walk => walk.Inbound)];
+        public HashSet<Step> FromTheSite { get; } = [];
+        public HashSet<Step> FromListedMembers { get; } = [];
+        public SortedSet<string> KindsListedWithNoWalk { get; } = new(StringComparer.Ordinal);
+    }
+
+    // The platform follows each rule from everything the rules before it reached, so a walk comes after the walks
+    // leading to it. Name order within one step keeps one page's question to the platform the same on every read.
+    private static List<Step> InStepOrder(IEnumerable<Step> steps) =>
+    [
+        .. steps.OrderBy(step => step.FromRoot)
+            .ThenBy(step => step.Walk.Predicate, StringComparer.Ordinal)
+            .ThenBy(step => step.Walk.Inbound),
+    ];
+
+    private static TraverseRule TraverseRuleFor(Step step) => new()
+    {
+        Predicate = step.Walk.Predicate,
+        Direction = step.Walk.Inbound ? "incoming" : "outgoing",
+        Depth = int.MaxValue,
+    };
+
+    private static RelationshipRule RelationshipRuleFor(Walk walk) => new()
+    {
+        Predicate = walk.Predicate,
+        Direction = walk.Inbound ? "incoming" : "outgoing",
+    };
+
+    private static PageWalks WalksIn(JsonElement specification)
+    {
+        var page = new PageWalks();
+        Collect(specification, 0, page.FromTheSite, page);
+        return page;
     }
 
     private static readonly string[] PredicateFields = ["predicate", "viaPredicate"];
 
-    private static void Collect(JsonElement element, HashSet<Walk> found)
+    private const string ThingListKind = "thingList";
+
+    // A binding with a via is rooted where its last step ends for what it holds, a thing list's rows are one step
+    // in when it is scoped, and a thing list with neither lists members of its kind, rooted at each member.
+    private static void Collect(JsonElement element, int depth, HashSet<Step> found, PageWalks page)
     {
         switch (element.ValueKind)
         {
             case JsonValueKind.Object:
-                foreach (var field in PredicateFields)
+                foreach (var walk in WalksNamedBy(element)) found.Add(new Step(depth + 1, walk));
+
+                var isList = FieldText(element, "kind") == ThingListKind;
+                var (heldDepth, heldFound, consumed) = (depth, found, (string?)null);
+                if (element.TryGetProperty("via", out var via) && via.ValueKind == JsonValueKind.Array)
                 {
-                    if (element.TryGetProperty(field, out var predicate)
-                        && predicate.ValueKind == JsonValueKind.String
-                        && predicate.GetString() is { Length: > 0 } named)
-                    {
-                        found.Add(new Walk(named, Inbound: FieldText(element, "direction") == "in"));
-                    }
+                    var steps = via.EnumerateArray().ToArray();
+                    for (var index = 0; index < steps.Length; index++)
+                        foreach (var walk in WalksNamedBy(steps[index])) found.Add(new Step(depth + index + 1, walk));
+                    (heldDepth, consumed) = (depth + steps.Length, "via");
+                }
+                else if (isList && element.TryGetProperty("scope", out var scope) && scope.ValueKind == JsonValueKind.Object)
+                {
+                    foreach (var walk in WalksNamedBy(scope)) found.Add(new Step(depth + 1, walk));
+                    (heldDepth, consumed) = (depth + 1, "scope");
+                }
+                else if (isList && FieldText(element, "archetype") is { Length: > 0 } kind)
+                {
+                    page.KindsListedWithNoWalk.Add(kind);
+                    (heldDepth, heldFound) = (0, page.FromListedMembers);
                 }
 
-                foreach (var property in element.EnumerateObject()) Collect(property.Value, found);
+                foreach (var property in element.EnumerateObject())
+                    if (property.Name != consumed)
+                        Collect(property.Value, heldDepth, heldFound, page);
                 break;
 
             case JsonValueKind.Array:
-                foreach (var item in element.EnumerateArray()) Collect(item, found);
+                foreach (var item in element.EnumerateArray()) Collect(item, depth, found, page);
                 break;
         }
     }
+
+    private static IEnumerable<Walk> WalksNamedBy(JsonElement element) =>
+        PredicateFields
+            .Select(field => element.ValueKind == JsonValueKind.Object
+                             && element.TryGetProperty(field, out var predicate)
+                             && predicate.ValueKind == JsonValueKind.String
+                             && predicate.GetString() is { Length: > 0 } named
+                ? new Walk(named, Inbound: FieldText(element, "direction") == "in")
+                : (Walk?)null)
+            .OfType<Walk>();
 
     private static HashSet<Guid> ArchetypeAndItsMembers(Guid archetype, List<JsonElement> things, JsonElement snapshot)
     {

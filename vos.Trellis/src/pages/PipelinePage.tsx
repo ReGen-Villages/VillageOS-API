@@ -49,7 +49,9 @@ export function PipelinePage() {
   const model = useMemo(() => new PipelineModel(things, relationships), [things, relationships]);
   const connections = useMemo(() => model.connections(), [model]);
   const offersWait = useMemo(() => model.boundTo(ROLE.PipelineWait) !== undefined, [model]);
-  const offersRelate = useMemo(() => model.boundTo(ROLE.PipelineRelate) !== undefined, [model]);
+  const { role } = useAuthentication();
+  // The broker lets only an admin make a relate box, because Phloem writes along the predicate it stands for.
+  const offersRelate = useMemo(() => role === 'admin' && model.boundTo(ROLE.PipelineRelate) !== undefined, [model, role]);
   const { t, i18n } = useTranslation();
   const relateChoices = useMemo(() => relateChoicesOf(model, i18n.language), [model, i18n.language]);
   const waitChoices = useMemo(
@@ -63,7 +65,6 @@ export function PipelinePage() {
   const [error, setError] = useState<string | null>(null);
   const [settingsOfConnectionId, setSettingsOfConnectionId] = useState<string | null>(null);
   const settingsOfConnection = settingsOfConnectionId ? model.thing(settingsOfConnectionId) : undefined;
-  const { role } = useAuthentication();
   const drawing = usePipelineDrawing({ model, connections, setError });
   const {
     nodes, edges, setNodes, savedId, editingPipelineId, livePipelineId, published, thingIdByCanvasId, currentNodes, load, save, startNew,
