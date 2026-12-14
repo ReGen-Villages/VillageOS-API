@@ -65,7 +65,7 @@ function bound(binding: Binding, result: unknown): Binding {
 const byMonth = (property: string, figures: Record<string, number>) =>
   bound({ kind: 'history', property, steps: [{ fold: 'monthOfYear', function: 'Average' }] }, Object.entries(figures).map(([key, value]) => ({ key, value })));
 
-const outline = (ring: [number, number][]) => bound({ kind: 'property', thing: '$scope', property: 'boundary' }, { type: 'Polygon', coordinates: [ring] });
+const outline = (ring: [number, number][]) => bound({ kind: 'value', property: 'boundary' }, { type: 'Polygon', coordinates: [ring] });
 
 const plain: OverlayMapWidget = { type: 'overlayMap' };
 const source = { id: 'streets', name: 'Streets', attribution: '' } as unknown as BasemapSource;

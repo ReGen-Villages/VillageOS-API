@@ -966,17 +966,29 @@ async function resolveRelated(binding: Extract<Binding, { kind: 'related' }>, co
 async function resolveValue(binding: Extract<Binding, { kind: 'value' }>, context: ResolveContext): Promise<BindingResult> {
   const reached = await thingsReached(binding.thing, binding.via, context);
   if (reached.length !== 1) return null;
-  return heldAsIs(effectiveProperties(reached[0], context.index)[binding.property]);
+  const held = reached[0];
+  return heldAsIs(effectiveProperties(held, context.index)[binding.property], declaredTypeOf(held, binding.property, context.index));
 }
 
-// The platform writes a GeoJson value as its text under `Json`.
-function heldAsIs(value: unknown): BindingResult {
+const GEOJSON_TYPE = 'vos.GeoJson';
+const DERIVED_VALUE_TYPE = 'vos.DerivedValue';
+
+function declaredTypeOf(held: VosThing, property: string, index: ModelIndex): string | undefined {
+  const declared = held.PropertyTypes?.[property];
+  return declared === DERIVED_VALUE_TYPE ? effectiveDerivedDefinitions(held, index)[property]?.PassedType : declared;
+}
+
+// The platform sends a GeoJson value as its text.
+function heldAsIs(value: unknown, declaredType: string | undefined): BindingResult {
+  if (declaredType === GEOJSON_TYPE && typeof value === 'string') return geometryIn(value);
   if (typeof value === 'number' || typeof value === 'string') return value;
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
-  const { Json } = value as { Json?: unknown };
-  if (typeof Json !== 'string') return value as HeldObject;
+  return value as HeldObject;
+}
+
+function geometryIn(text: string): HeldObject | null {
   try {
-    const geometry: unknown = JSON.parse(Json);
+    const geometry: unknown = JSON.parse(text);
     return geometry !== null && typeof geometry === 'object' && !Array.isArray(geometry) ? (geometry as HeldObject) : null;
   } catch {
     return null;

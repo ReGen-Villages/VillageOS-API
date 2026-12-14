@@ -2767,7 +2767,7 @@ describe('value reads one Thing\'s property as it is held', () => {
       { Id: 'is', Name: 'is', Properties: {} },
       { Id: 'studies', Name: 'studies', Properties: {} },
       { Id: 'site1', Name: 'Submitted site', Properties: { heights, elevation: 100 } },
-      { Id: 'study1', Name: 'Study', Properties: { summerZone: { Json: JSON.stringify(polygon) } } },
+      unwrapThing({ Id: 'study1', Name: 'Study', Properties: { summerZone: { typeInfo: 'vos.GeoJson', value: JSON.stringify(polygon) } } }),
     ];
     const relationships: VosRelationship[] = [
       { Id: 'r1', Name: 'study1 studies site1', SubjectId: 'study1', PredicateId: 'studies', TargetId: 'site1', Properties: {} },
@@ -2785,15 +2785,15 @@ describe('value reads one Thing\'s property as it is held', () => {
     expect(await resolveBinding({ kind: 'value', property: 'heights' }, siteAndStudy())).toEqual(heights);
   });
 
-  const boundaryTakenFromTheParcel = {
-    Function: 'Single', Path: 'has', RelatedType: 'Parcel', PropertyPath: 'boundary', PassedType: 'vos.GeoJson', Scope: 'PerInstance',
-  };
+  const boundaryTakenFromTheParcel = (PassedType: string) => ({
+    Function: 'Single', Path: 'has', RelatedType: 'Parcel', PropertyPath: 'boundary', PassedType, Scope: 'PerInstance',
+  });
 
-  function siteWithItsBoundaryAsTheBrokerWritesIt(typeInfo: string): ResolveContext {
+  function siteWithItsBoundaryAsTheBrokerWritesIt(typeInfo: string, held = JSON.stringify(polygon), passedType = 'vos.GeoJson'): ResolveContext {
     const things: VosThing[] = [
       { Id: 'is', Name: 'is', Properties: {} },
-      { Id: 'Site', Name: 'Site', IsArchetype: true, Properties: {}, DerivedProperties: { boundary: boundaryTakenFromTheParcel } },
-      { Id: 'site1', Name: 'Submitted site', Properties: { boundary: { typeInfo, value: JSON.stringify(polygon) } } },
+      { Id: 'Site', Name: 'Site', IsArchetype: true, Properties: {}, DerivedProperties: { boundary: boundaryTakenFromTheParcel(passedType) } },
+      { Id: 'site1', Name: 'Submitted site', Properties: { boundary: { typeInfo, value: held } } },
     ];
     const relationships: VosRelationship[] = [
       { Id: 'r1', Name: 'site1 is Site', SubjectId: 'site1', PredicateId: 'is', TargetId: 'Site', Properties: {} },
@@ -2811,6 +2811,26 @@ describe('value reads one Thing\'s property as it is held', () => {
     const context = siteWithItsBoundaryAsTheBrokerWritesIt('vos.DerivedValue');
 
     expect(await resolveBinding({ kind: 'value', property: 'boundary' }, context)).toEqual(polygon);
+  });
+
+  it('reads nothing for a GeoJson value whose text is not a shape', async () => {
+    for (const held of ['not a shape', '[1, 2]', 'null']) {
+      const context = siteWithItsBoundaryAsTheBrokerWritesIt('vos.GeoJson', held);
+
+      expect(await resolveBinding({ kind: 'value', property: 'boundary' }, context)).toBeNull();
+    }
+  });
+
+  it('hands over a derived value that passes on text as its text', async () => {
+    const context = siteWithItsBoundaryAsTheBrokerWritesIt('vos.DerivedValue', JSON.stringify(polygon), 'vos.String');
+
+    expect(await resolveBinding({ kind: 'value', property: 'boundary' }, context)).toBe(JSON.stringify(polygon));
+  });
+
+  it('hands over text that only looks like a shape as its text', async () => {
+    const context = siteWithItsBoundaryAsTheBrokerWritesIt('vos.String');
+
+    expect(await resolveBinding({ kind: 'value', property: 'boundary' }, context)).toBe(JSON.stringify(polygon));
   });
 
   it('hands over a number as a number, and nothing for a property the Thing does not hold', async () => {

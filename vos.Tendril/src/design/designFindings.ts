@@ -27,6 +27,7 @@ export const DESIGN_FINDING_CODES = [
   'stateBindingWithoutScope',
   'widgetBoundToNothing',
   'mapReadsAcrossARelationship',
+  'mapOutlineIsNotAValue',
   'gridOverTheMostAMapDraws',
   'nameOrTitleHeldByAPage',
   'replacesAPageTheSeedPublished',
@@ -215,6 +216,8 @@ function checkTheBindingsOf(widget: Widget, context: DesignCheckContext, where: 
   }
   if (GEOJSON_DRAWN_IN[widget.type] === 'map' && bindings.some((held) => !readsOnlyThePage(held.binding)))
     report.refuse('mapReadsAcrossARelationship', where);
+  if ((widget.type === 'gridMap' || widget.type === 'overlayMap') && widget.outline && widget.outline.kind !== 'value')
+    report.refuse('mapOutlineIsNotAValue', where);
 }
 
 // The page is designed against a kind, not a Thing, so a grid's size is known only where a Thing of the kind already holds one.
