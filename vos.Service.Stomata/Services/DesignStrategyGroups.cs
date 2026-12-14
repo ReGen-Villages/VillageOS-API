@@ -41,9 +41,9 @@ public sealed class DesignStrategyGroups(
     }
 
     private static Dictionary<string, bool> TestsOf(SnapshotThing member) => HourTests.Names
-        .Where(test => member.Properties.TryGetValue(test, out var held) && held.Value.ValueKind is JsonValueKind.True or JsonValueKind.False)
-        .ToDictionary(test => test, test => member.Properties[test].Value.GetBoolean());
+        .Select(test => (Test: test, Stated: member.StatedValue(test)))
+        .Where(test => test.Stated is { Value.ValueKind: JsonValueKind.True or JsonValueKind.False })
+        .ToDictionary(test => test.Test, test => test.Stated!.Value.GetBoolean());
 
-    private static long? OrderOf(SnapshotThing member) =>
-        member.Properties.TryGetValue(OrderProperty, out var held) && held.Value.ValueKind == JsonValueKind.Number ? held.Value.GetInt64() : null;
+    private static long? OrderOf(SnapshotThing member) => member.StatedWholeNumber(OrderProperty);
 }

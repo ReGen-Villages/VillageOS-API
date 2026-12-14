@@ -1,4 +1,4 @@
-import { useContext, useState, type ReactNode, type SVGAttributes } from 'react';
+import { useContext, useState, type KeyboardEvent, type ReactNode, type SVGAttributes } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { SmallPicture } from './smallPicture';
@@ -164,6 +164,8 @@ export function MonthColumn({
   readOut,
   active,
   onActive,
+  pressed,
+  onPress,
   children,
 }: {
   monthKey: string;
@@ -175,23 +177,34 @@ export function MonthColumn({
   readOut: string;
   active: boolean;
   onActive: (active: boolean) => void;
+  pressed?: boolean;
+  onPress?: () => void;
   children: ReactNode;
 }) {
   const left = centre - markWidth / 2;
   const plotHeight = plotBottom - plotTop;
+  const pressOnKey = (event: KeyboardEvent<SVGGElement>) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    onPress?.();
+  };
   return (
     <g
       data-month={monthKey}
-      role="img"
+      role={onPress ? 'button' : 'img'}
+      aria-pressed={onPress ? pressed === true : undefined}
       tabIndex={0}
       aria-label={readOut}
       onFocus={() => onActive(true)}
       onBlur={() => onActive(false)}
       onMouseEnter={() => onActive(true)}
       onMouseLeave={() => onActive(false)}
-      className="outline-none"
+      onClick={onPress}
+      onKeyDown={onPress ? pressOnKey : undefined}
+      className={onPress ? 'cursor-pointer outline-none' : 'outline-none'}
     >
       <rect x={left - 6} y={plotTop} width={markWidth + 12} height={plotHeight} fill="transparent" />
+      {pressed && <rect x={left - 3} y={plotTop} width={markWidth + 6} height={plotHeight} fill="var(--chart-ink-muted)" fillOpacity={0.14} rx={3} />}
       {children}
       <AxisLabel x={centre} y={plotBottom + 15} fontSize={10} textAnchor="middle" fill="var(--chart-ink-muted)">
         {name}

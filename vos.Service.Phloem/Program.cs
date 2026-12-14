@@ -43,10 +43,12 @@ try
             sp.GetRequiredService<ILogger<MyceliumGateway>>(),
             myceliumUrl,
             sp.GetRequiredService<ModelClock>(),
-            launchToken, apiKey: apiKey));
+            launchToken, apiKey: apiKey) { Served = sp.GetRequiredService<ServedModels>() });
     builder.Services.AddSingleton<IMyceliumGateway>(sp => sp.GetRequiredService<MyceliumGateway>());
     builder.Services.AddServiceTokenExchange(myceliumUrl);
     builder.Services.AddModelClock<MyceliumGateway>("Phloem");
+    builder.Services.AddSingleton(sp => new ServedModels(
+        sp.GetRequiredService<ModelTokens>(), ModelTokens.LaunchModelOf(launchToken), sp.GetRequiredService<BeginningGate>()));
     builder.Services.AddSingleton<BeginningGate>();
     builder.Services.AddSingleton<PipelineExecutor>();
     builder.Services.AddSingleton<PipelineStarter>();
@@ -60,14 +62,18 @@ try
         app.UseAuthentication();
         app.UseAuthorization();
         app.UseMyceliumModelToken();
+        app.MapModelHandOver(app.Services.GetRequiredService<ModelTokens>());
     }
 
-    app.Lifetime.ApplicationStarted.Register(() => _ = Task.Run(() => new StartUpSequence(
+    var startUp = new StartUpSequence(
         app.Services.GetRequiredService<MyceliumGateway>(),
         app.Services.GetRequiredService<PipelineExecutor>(),
         app.Services.GetRequiredService<BeginningGate>(),
         app.Services.GetRequiredService<ILogger<StartUpSequence>>(),
-        servicePort).RunAsync(app.Lifetime.ApplicationStopping)));
+        servicePort);
+    startUp.ServeEachModelHandedOver(
+        app.Services.GetRequiredService<ModelTokens>(), app.Services.GetRequiredService<ServedModels>(), app.Lifetime.ApplicationStopping);
+    app.Lifetime.ApplicationStarted.Register(() => _ = Task.Run(() => startUp.RunAsync(app.Lifetime.ApplicationStopping)));
 
     // Takes { pipelineId, params? }, runs the pipeline to its end, and answers with the result.
     var handleEndpoint = app.MapPost("/handle", async (

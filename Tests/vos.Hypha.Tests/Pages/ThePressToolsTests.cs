@@ -563,6 +563,20 @@ public class ThePressToolsTests
         PageRoles.Page.Should().Be("a18768bc-b4e7-513c-864f-842d674c1858");
 
     // A report's description is itself sent as JSON, which writes the quotes around the reason as ".
+    [Fact]
+    public async Task Each_call_an_agreed_press_makes_reaches_a_route_the_tool_states()
+    {
+        var model = ModelTakingPresses();
+        var called = new ConcurrentQueue<(string Method, string Path)>();
+        await using var server = await StartAsync(Recorded(MyceliumFor(() => "editor", model.Answer), called));
+        var digest = Parsed(await server.Client.CallToolAsync("press", PressingTheForm(MossSpring()))).GetProperty("digest").GetString();
+
+        await server.Client.CallToolAsync("press", PressingTheForm(MossSpring(), preview: false, digest: digest));
+
+        model.Reports.Should().ContainSingle();
+        EveryRouteIsStatedByAToolOrExcludedForAReasonTests.CallsNotStated("press", called).Should().BeEmpty();
+    }
+
     private static string QuotedInAReport(string text) => $"\\u0022{text}\\u0022";
 
     private static Dictionary<string, object?> Pressing(

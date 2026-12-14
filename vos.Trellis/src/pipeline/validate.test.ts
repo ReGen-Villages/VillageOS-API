@@ -159,6 +159,16 @@ describe('a wait box before a run', () => {
   it('accepts a wait box that waits at most a whole number of minutes', () => {
     expect(validatePipeline([start, { ...wait('discovered'), waitsAtMostMinutes: 1 }], [intoTheWait])).toEqual([]);
   });
+
+  it('refuses a limit in model minutes on a wait box that holds one in real minutes, as the orchestrator does', () => {
+    const both = { ...wait('discovered'), waitsAtMostMinutes: 5, waitsAtMostRealMinutes: 10 };
+
+    expect(validatePipeline([start, both], [intoTheWait]).map((issue) => [issue.kind, issue.message])).toEqual([[
+      'wait-limit-on-both-clocks',
+      '“Wait until discovered” waits at most both model minutes and real minutes; a wait counts on one clock.',
+    ]]);
+    expect(validatePipeline([start, { ...wait('discovered'), waitsAtMostRealMinutes: 10 }], [intoTheWait])).toEqual([]);
+  });
 });
 
 describe('a relate box before a run', () => {

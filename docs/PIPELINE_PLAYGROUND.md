@@ -56,7 +56,8 @@ on arrival. On the right are the **outputs** and, under them, the **services**.
 - **Outputs (right)** — the answer, which places the Output node; the other pipelines, each placing a
   follow-on node; the external systems told through a predicate that names a connection along
   `notifies`, each placing a tell node; under *Steps the orchestrator runs*, a wait box and a relate box;
-  and under *Stopping runs*, a stop node. Each is offered only where the model binds its kind.
+  and under *Stopping runs*, a stop node. Each is offered only where the model binds its kind, and the
+  relate box only to an admin, because the broker lets only an admin save one.
 - **Services (right, beneath)** — each entry is a service that declares at least one port, which you can
   drop as a node. Click one to add it to the canvas.
 - **Wire ports** — drag from a node's output handle (right) to another node's input handle (left). Wires are
@@ -74,7 +75,9 @@ on arrival. On the right are the **outputs** and, under them, the **services**.
   - A wait box chooses the state it waits for (every declared state, grouped by the kind it judges), the
     predicate it then follows (those that relationships from Things of that kind run along, or every
     predicate where there are none), and **Waits at most (minutes)**, a whole number of minutes, empty for
-    no limit.
+    no limit. A box holding a limit in real minutes shows it read-only as **Waits at most (real minutes)**;
+    the page does not edit it, keeps it on a save, and refuses a limit in minutes set beside it, as the
+    orchestrator does.
   - A relate box chooses the predicate it stands for. The list holds only the predicates the orchestrator
     accepts, sorted by their names in the page language, and says so when none qualifies. A predicate is
     accepted when it names a connection along `notifies`, that connection binds a service, and the

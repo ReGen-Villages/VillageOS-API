@@ -19,6 +19,7 @@ Find yourself in the left column and read the parts on the right. Every part sta
 | An engineer extending it | Parts V, VI and IX | Services in any programming language, pipelines of services drawn on a canvas, and the inside of the console with the page-authoring contract |
 | A person who will use it day to day | Part VII | The web console page by page, the command line command by command, land intake, dashboards, and what to do when something looks wrong |
 | The person installing and running it | Part VIII | What you need, the first start, giving it a model, serving it to people, and keeping it safe |
+| Someone who wants an assistant in a chat application to use it | Part X | How to connect with your own account, what to ask, what a refusal means, and how to disconnect |
 
 ## Contents
 
@@ -31,6 +32,7 @@ Find yourself in the left column and read the parts on the right. Every part sta
 - Part VII — Using it day to day
 - Part VIII — Installing and running it
 - Part IX — Inside the console
+- Part X — Using it from a chat application
 - Appendix A — Where each word is explained
 - Appendix B — The criteria language on one page
 - Appendix C — The guides beside this one
@@ -158,6 +160,7 @@ better than a technical label would.
 | **Mycelium** | The server. It holds the models, answers every request, identifies every caller, and starts and supervises the services | The underground network that connects everything |
 | **Trellis** | The web console | The lattice that gives growth a shape you can see and climb |
 | **Taproot** | The command line | Direct, deep access straight to the ground |
+| **Hypha** | The server an assistant in a chat application connects to, to read and change a model | One thread of a mycelium |
 | **Hyphae** | The reactive engine inside the server, which carries a change through every range that depends on it | The threads along which signals travel through a mycelium |
 | **Rings** | The store of every value over time, in layers: the last minutes in memory, recent months on disk, and the long past in an archive | Growth rings: one layer per period, the oldest at the centre |
 | **Metabolism** | The service that simulates consumption and production | What a living thing does with what it takes in |
@@ -827,7 +830,8 @@ names the model the call is about; the service checks the signature against the 
 key, so nobody can imitate the server. A service calls the server back with that same pass, so a
 service shared between several projects always writes into the project the call was about. A
 service the server launches is handed a pass for a day and swaps it for a fresh one before it runs
-out. A service the server does not launch holds a key confined to one model instead, never both.
+out. One process can serve several models: the server hands it a pass for each model holding it, and
+it keeps each model's background work under that model's pass. A service the server does not launch holds a key confined to one model instead, never both.
 
 **A relationship may be delivered more than once.** When the server cannot confirm a service finished, it sends the
 relationship again, and a service that reconnects after a break is sent what it missed. Every
@@ -874,7 +878,9 @@ A service that needs live model data does not poll. It opens a **subscription** 
 identifier or name; every Thing of a kind, found by name, by mark or by the role that binds the
 kind; the one Thing a role binds, which is how the console asks for its pages and its display
 settings; the neighbours of those along a predicate; and which relationships should travel with
-them. The answer is a **snapshot** of that
+them. Walks along predicates are followed in the order the selector gives them, each from every Thing
+reached so far; a walk listed before the one that reaches its starting Thing finds nothing from it.
+The answer is a **snapshot** of that
 slice, stamped with the sequence number it was taken at, and from then on a **stream** carries
 every change to those Things and no others: created, deleted, a property changed, a relationship
 added, a Thing entering the slice because it was later typed into a watched kind. A subscriber that
@@ -1087,7 +1093,7 @@ value read from the model, transformed and written back.
 ### 41. Building one on the canvas
 The **Pipelines** page in the console is the editor.
 
-![The Pipelines page with a saved pipeline loaded: the catalysts and the roster on the left, the nodes wired on the canvas, the outputs and the services on the right, the parameters along the top](assets/trellis-pipelines.png)
+![The Pipelines page with a saved pipeline loaded: the catalysts and the roster on the left, the nodes wired on the canvas, the outputs and the services on the right, the name and the Save, Run and Try it buttons along the top](assets/trellis-pipelines.png)
 
 - **The catalysts**, in the rail on the left, are everything in the model that sets a run off, in
   four groups that are always shown: *Messages from outside*, *States the model enters*, *The clock*
@@ -1113,7 +1119,7 @@ The **Pipelines** page in the console is the editor.
   draft opens the draft. At the foot of the roster, a **Trace a Thing** field lists by name the Things
   that kept runs are about or produced.
 - **The outputs**, in the rail on the right, offer the answer, the other pipelines, the external
-  systems told through a predicate that names a connection along `notifies`, under *Steps the orchestrator runs* a wait box and a relate box,
+  systems told through a predicate that names a connection along `notifies`, under *Steps the orchestrator runs* a wait box and, to an admin only, a relate box,
   and under *Stopping runs* a stop. The answer places the **Output node**, where every path ends, and
   the value wired into it becomes the run's published result. A pipeline row places a **follow-on
   node**, a system row a **tell node**, the two steps a **wait node** and a **relate node**, each with
@@ -1149,7 +1155,9 @@ The **Pipelines** page in the console is the editor.
 - **A wait node** chooses the state it waits for (every declared state, grouped by the kind it
   judges), the predicate it then follows (those that relationships from Things of that kind run along,
   or every predicate where there are none), and *Waits at most (minutes)*, a whole number of minutes,
-  empty for no limit.
+  empty for no limit. A node holding a limit in real minutes shows it read-only as *Waits at most (real
+  minutes)*; the page does not edit it, keeps it on a save, and refuses a limit in minutes set beside
+  it, as the orchestrator does.
 - **A relate node** chooses the predicate it stands for, from only the predicates the orchestrator
   accepts, sorted by their names in the page language; the list says so when none qualifies. A
   predicate is accepted when it names a connection along `notifies`, that connection binds a service,
@@ -1178,9 +1186,10 @@ The **Pipelines** page in the console is the editor.
   revises, a port by name and direction and a choice by name, and removes the draft; on a pipeline
   never published it marks that pipeline published. **Discard draft** asks once, removes the draft
   and opens the live pipeline. Publish and Try it need the drawing saved, as Run does. Every edit shows
-  at once, before the server answers, and can be undone; a save the server refuses rolls the canvas back to the last saved
-  state. Opening another pipeline, **New** and the browser's Back each ask before unsaved drawing is
-  discarded.
+  at once, before the server answers, and can be undone; when the server refuses a save, a publish
+  or a discard, the drawing stays on the canvas, unsaved, and the page says in its own language that
+  the change was refused. Opening another pipeline, **New** and the browser's Back each ask before
+  unsaved drawing is discarded.
 - **History.** Run is offered only on a published pipeline; **Try it** starts a rehearsal of any
   pipeline, with the same parameters bar. The history lists a pipeline's past runs; picking one
   shows each node's status in that run on the canvas. On a draft it holds the draft's rehearsals and the live
@@ -1245,7 +1254,10 @@ the connection's service unless it is related already, so the platform calls the
 until the state that connection is proven by holds. It then gives the Thing on, and says whether this
 run wrote the relationship. A wait or relate node may carry `waitsAtMostMinutes`, a whole number of
 model minutes above zero; once that passes without the Thing entering the state, the node fails with a
-reason naming the Thing, the state and the minutes. With none, it waits without limit.
+reason naming the Thing, the state and the minutes. A node waiting for work done outside the model, such
+as a service that fetches readings, carries `waitsAtMostRealMinutes` instead: the same whole number,
+counted in real minutes, so the limit holds however fast the model clock runs. A node naming both is
+refused. With neither, it waits without limit.
 
 A node may carry a **retry policy**: while a call never reaches its service — a failed connection, a
 timeout, an error from the server — it is called again after a pause in model minutes. It is
@@ -1675,13 +1687,18 @@ can show. As a reader:
 
 - A **switcher** at the top of a page that compares entities narrows every widget to one site, or
   shows every site side by side under *All*. A page comparing a single entity opens on it and offers
-  no *All*; under *All*, a widget whose figure needs one entity says to choose one, named by the
-  page's compare label.
+  no *All*. A page holding a widget whose figure needs one entity opens on the entity last chosen on
+  that page in this browser, or else the first, and still offers *All*; a page without one opens on
+  *All*. Under *All*, a widget whose figure needs one entity says to choose one, named by the page's
+  compare label, and where its title names a figure only one entity fills, its hint stands in for
+  the title.
 - A **dotted rule** under a figure means the model derived it, and it opens to show what it is
   made of: the Things counted, the members summed and what each contributed, the slices of time a
   trailing-window figure was added up from. A row in the evidence opens that Thing's detail window.
 - A figure that reads ***not assessed*** has an input nobody has supplied yet. That is a real
   answer, not a fault, and the page names what is missing.
+- A card that reads ***waiting for its reading*** has its reading still being worked out, such as a
+  study's climate; the reading follows when that work ends.
 - A **footnote** under a figure says where it came from — stated by a submitter, fetched from a
   source on a date, assumed by the platform — read from how the property is declared.
 - A **Thing detail window** opens from any row: the states it holds, a timeline of its state
@@ -1721,17 +1738,18 @@ compares is declared as anything but a number or a yes or no, which it compares 
 date, an identifier, a building shape, a map shape, a grid or a computed set. The declared type is read
 from the kind, so no Thing needs a value yet; a property whose kind declares no type is judged by its
 value. A map reading a shape or a grid across a relationship, or
-from a Thing it names, is refused, and a grid map bound to a grid larger than a map draws is warned
+from a Thing it names, is refused, as is a map outline read through anything but a `value` binding,
+which would hand the map text and draw no border. A grid map bound to a grid larger than a map draws is warned
 about where a Thing of the page's kind already holds one.
 
-### 54. The Accounts and API keys pages
-**Accounts** and **API keys** are neither pages the console ships nor pages a model publishes: the
+### 54. The Accounts, Chat applications and API keys pages
+**Accounts**, **Chat applications** and **API keys** are neither pages the console ships nor pages a model publishes: the
 platform declares them, as page descriptions, to an administrator, and the console draws them exactly
 as it draws a model's own pages. Anyone who is not an administrator sees no such entry.
 
 ![The Accounts page: every account, a form that adds one, and the acts that grant, revoke, change a role, reset a password and delete](assets/trellis-accounts.png)
 
-Every read and write on either page goes to the platform's administration route. The Accounts page
+Every read and write on these pages goes to the platform's administration route. The Accounts page
 opens with an **Active now** figure: how many accounts have a request open now or made one in the last
 five minutes with their own credentials, and which, each with when it was last seen and whether it is
 still connected. The record is kept in memory only, so a restart clears it, and services and keys are
@@ -1750,6 +1768,19 @@ the reply. A service key is issued **For service**: it names the service's Thing
 model, and its token carries that service's grants; a caller key names its model. **Revoke a key** names a key in use, so a name belongs to one key in use at a time: a name a
 key in use already has is refused, and a revoked or expired key frees its name. The first
 administrator key the server wrote at its first start can be revoked here once nothing uses it.
+
+The **Chat applications** page registers the chat applications people may connect to Hypha
+(chapter 97). **Register a chat application** takes the application's name and its return addresses,
+one a line: the addresses a person's browser may be sent back to after signing in. Each is HTTPS, or
+HTTP to `127.0.0.1` or `[::1]`. The reply shows the application's identifier and its secret once; only
+a fingerprint of the secret is kept, so copy it then and give both to the people who connect that
+application. **Issue a new secret** shows a new one once and refuses the old one from then on.
+**Withdraw** stops anyone signing in through the application; only a withdrawn application can be
+removed, and **Remove** removes it with every connection made through it. Under **Connections** the
+page lists every connection anyone has made, with the account, the application, what it was allowed,
+when, when it was last used and whether it is in use; **End** ends one, and the application cannot
+renew it. Each person sees and ends their own on the **Connected applications** page (chapter 97).
+These acts are refused with an API key: only an administrator who has signed in may make them.
 
 ### 55. Time and the log
 **Temporal** reads the model's past: property changes across the model or for one Thing, the model
@@ -1838,6 +1869,8 @@ The land-intake template declares a **Submissions** page, listed in the rail wit
 pages. It lists what has arrived in this model: when, what it proposes, and what has been decided
 about it — **Waiting** for no decision. Decided rows leave the queue; **Show decided** brings them
 back.
+
+![The Submissions page with Show decided ticked: one submission waiting with a Promote and a Reject button, and one already rejected](assets/trellis-submissions.png)
 
 - **A button for each decision the model holds.** The buttons are the Things under the
   `SubmissionDisposition` kind, each labelled by its wording, so a disposition added to the model is
@@ -2699,10 +2732,17 @@ elevation is looked up for each finished border. **Confirm site** posts the subm
 email as the contact's name, since the sign-in asks for none, and the site named after the parcel,
 else the plot pressed, else the address, else the project, and keeps an imported file as a document of the submission.
 Once the site is confirmed, Location reads the page bound to the Location page role, and reads it
-again every 15 seconds while a layer feature has no figure yet. A drawer at the top right of the map
+again every 15 seconds while a layer feature has no figure yet, or the site awaits discovery and
+discovery has not stopped. The wait for figures lasts at most ten minutes; after that the bottom sheet
+says "Figures have not arrived for some features." with a **Look again** button, which reads the page
+once and waits another ten minutes. Sending a data layer or removing a sent one reads the page once and
+starts the ten minutes again: a sent file's features are in the model as soon as the send is answered,
+without figures, so the wait for figures takes them up. A drawer at the top right of the map
 has three tabs: the page's title and subtitle; the layer kinds grouped by theme, each with a box that
 hides its shapes when unticked and highlights them on hover; and each feature's figures under its kind,
-nothing added up, with "not yet" where Watershed has written none. The map draws each feature's shape.
+nothing added up, with "not yet" where Watershed has written none. Until a data layer is added, that
+tab says "No data layer has been added yet. Add one to see its features here." The map draws each
+feature's shape.
 The step's own content sits in a bottom sheet whose height the browser keeps; a double-click restores
 the default.
 **Data** opens in Pro once the site is confirmed and is not built in Lite. It reads the page bound to
@@ -2711,9 +2751,12 @@ answer and hands to the next. It draws the page's title, the section marked `fac
 figures, then the themed sections as cards with a strip under them (chapter 94). A refusal is shown
 in the service's words in place of the page. While the findings say the site awaits discovery, a line
 under the title says discovery is still running and the step reads the findings again every 15
-seconds, as the Land Intake guide describes.
+seconds; once they say discovery has stopped, the line says that some sources did not answer and
+that missing values appear once someone asks for discovery again, and the step reads no more, as
+the Land Intake guide describes.
 **Sources and credits**, a button on every study page, opens a dialog listing the sources whose
-properties the page's bindings read, each with the licence fields its `sources` part names
+properties the page's bindings read, each source once, however many of the site's Things it was called
+about, each with the licence fields its `sources` part names
 (`termsAddress`, `commercialUseAllowed`, `creditRequired`, each optional); each lookup the page called,
 once, with its credit and licences from `GET /submissions/form`; each basemap's attribution; and the
 libraries the console ships. The study page sets its own tab title, language, reading direction and
@@ -2944,6 +2987,14 @@ subject (chapter 94). A section's `layout` sets how its widgets sit: `kpi-strip`
 `split` in two weighted columns, `single` at full width, `grid` each where its own placement says, and
 `bulletin` one at a time, in order, as pages. In a bulletin each widget's title is the page's title
 and its `hint` the line under it, with forward and back controls and which page of how many.
+A bulletin holds the month shown for every page and keeps it when the reader turns the page. It may
+declare an `overlayMap` as its `backdrop` (chapter 91): the pages lie over the map on a wide screen and
+below it on a narrow one, each page lists in `overlays` the drawings the map shows while it is open and
+in `overlayTag` the sentences of the map's tag, and a Play button steps through the year. On a page
+that lists a drawing, Play shows each month for 1.5 seconds, from the month shown to the last; it
+rests 6 seconds on a page that lists none. Each page Play turns to opens at the first month, and Play
+stops after the last page. The map moves only while play runs, and never for a reader who asks for reduced
+motion.
 
 **When a description is wrong**, the reader gets something to act on rather than a blank page: a
 `specification` that is not readable is still listed under the Thing's name and says so when opened; a
@@ -2955,7 +3006,9 @@ platform and draws a card naming the kind and the part; a binding that
 resolves to nothing draws a dash, never a zero. The seed validator resolves the model names a
 description holds; the set of widget and binding kinds is declared in Tendril (`vos.Tendril`), the
 package the console reads pages with, and the page check that holds a description to them is part of
-Tendril too; the console runs it in the designer.
+Tendril too; the console runs it in the designer. It refuses a bulletin page that lists in `overlays` a
+drawing an overlay map does not draw, naming the page and the word, and checks a `backdrop`'s bindings
+and each `overlayTag` figure as it checks a widget's.
 The console holds no domain word of its own — every noun a reader sees is the description's — and a
 test over the source fails on a widget named for what one model measures.
 
@@ -2979,6 +3032,16 @@ CSV** control beside its footnote, writing the rows as shown — the drawn colum
 labels first, numbers as numbers, in the current sort and under the current search — to a file
 named after the table. Every section column and every card declares a minimum width of zero, so a
 wide table scrolls inside its card rather than pushing the page off the screen.
+
+**How a cell is drawn.** A column, and a list's detail field, may name a `render`: `text`, the
+default, draws the value as it is; `badge` draws it in a coloured pill; `agebar` draws the number
+with a short bar whose length and colour follow its share of the column's largest value; `id`
+draws it in a fixed-width font; and `emphasis` draws text a source writes with light markup, words
+between a pair of `**` bold and every other character as plain text, so nothing in the source's
+text can add to the page. Either may also name a `fill`: its `words` are the source's unfilled
+words in the text, such as the words "name of location", and each is drawn as the row's value at
+`key`, or left out where the row holds none. The stored text stays as the source sent it; only its
+drawing changes.
 
 **A list with detail.** A `listDetail` draws the rows of its `rows` binding as a list of buttons, each
 worded by the words in the page language from the cell `label.wordingKey` names, where it names one,
@@ -3005,18 +3068,18 @@ name. `$scope` means the Thing selected in the compare switcher, and inside a co
 row's own Thing; a binding naming nothing reads `$scope`. Under *All* nothing is selected: a
 `related`, `stateOf`, `verdict`, `origin`, `working` or `history` binding reading `$scope` has
 nothing to start from, and its widget says to choose one, while a `$scope` property averages across
-the compared Things instead. A reference matching neither resolves to nothing.
+the compared Things instead, leaving out any that holds text. A reference matching neither resolves to nothing.
 
 | Binding | Reads | Costs |
 | --- | --- | --- |
-| `property` | One property of one Thing | Nothing: the loaded model |
+| `property` | One property of one Thing: text as it is held, true and false as 1 and 0, and any other value as a number | Nothing: the loaded model |
 | `const` | A fixed value | Nothing |
 | `aggregate` | A function over a property across the members of an archetype, optionally narrowed by a scope and a comparison | Nothing: the loaded model |
 | `ratio` | Two bindings divided | Nothing |
 | `stateCount`, `stateList` | How many Things hold a state, and which; narrowed by archetype, scope, an excluded state and a cap, all sent on the request so the server answers the question asked | One request per distinct question per refresh, shared across every widget asking it |
-| `thingList` | Every Thing of an archetype whatever state it is in or, with `via`, only those the walk reaches from the page's scope Thing, not narrowed while no scope Thing is chosen; ordered by name as the page language orders names; a `limit` keeps the first rows in that order | Nothing: the loaded model |
+| `thingList` | Every Thing of an archetype whatever state it is in or, with `via`, only those the walk reaches from the page's scope Thing, not narrowed while no scope Thing is chosen; on a submitter's page, a list with no `via` is answered only for a kind every site shares (see [What a submitter gets back](LAND_INTAKE.md#what-a-submitter-gets-back)); ordered by name as the page language orders names; a `limit` keeps the first rows in that order | Nothing: the loaded model |
 | `related`, `stateOf` | What a relationship says; which of several states a Thing holds | Nothing |
-| `value` | One Thing's property as it is held, reached through `thing` and `via` as `related` reaches it: a GeoJson value as its parsed geometry, an object as it is, a number or text as it is; nothing unless exactly one Thing is reached | Nothing, unless a walk step names a state |
+| `value` | One Thing's property as it is held, reached through `thing` and `via` as `related` reaches it: a value declared `vos.GeoJson`, or a derived value that passes one on, as its parsed geometry (nothing when its text is not a shape), an object as it is, a number or text as it is; nothing unless exactly one Thing is reached | Nothing, unless a walk step names a state |
 | `timeseries`, `latest`, `history` | The two temporal reductions (chapter 91) | One request per distinct question per refresh |
 | `verdict`, `working`, `origin` | A judged value as a sentence; a figure's formula and inputs; where a figure came from | One range read per judged Thing; nothing; nothing |
 | `service` | A model-side service's answer | One request per distinct question per refresh, shared while it waits for its answer and never answered again from an earlier reply, because the writing widgets post through the same request path and a press answered from an earlier reply would record nothing and say it had |
@@ -3066,6 +3129,13 @@ A column may name a `wordingKey`, a cell holding the Thing's `wording` (a `relat
 `"property": "wording"`). The column then shows, sorts by and exports its words in the page language,
 then the base language's words, then its own cell.
 
+A table sorts by the cell its `sortKey` names, which need not be a shown column — a computed cell
+reading a class's `order`, for example — or by its first column when it names none, largest first
+unless `sortDirection` is `ascending`. Two cells holding numbers compare as numbers and any other pair
+as text, capitals ignored, so 9 and 10 are ordered as numbers, not as text, even in a cell the table
+does not show. A column marked `numeric` sorts every cell as a number, and a cell that is not a number
+counts as 0. A reader can sort by another column by pressing its header.
+
 ### 91. Series and charts
 **`timeseries`** reduces the members of an archetype over equal time periods across a window
 ending now, with `happenedAt` naming the property each member carries its instant on and
@@ -3103,7 +3173,9 @@ two bins' lower bounds, such as `21,14`. A binding with `answer: 'coverage'` res
 question to one row, `{ samples, unpairedSamples, unusableSamples }`, asked once. A parameter may itself be a binding — a study's setpoint read
 across `studies`, a class Thing's bound — so a chart's thresholds are the model's; a bound parameter
 the model answers nothing for leaves the binding unanswered rather than asking with zero. The
-calendar is taken in the offset the scope Thing states as `utcOffsetSeconds`.
+calendar is taken in the offset the scope Thing states as `utcOffsetSeconds`. While the scope Thing
+states none, a `calendarYears` binding is left unanswered in the same way and nothing is asked, so
+the tile draws the chart with nothing in it rather than the platform's refusal.
 
 A `history` binding reads over one window: `windowSeconds` back from now, or `calendarYears`, the
 last whole years in the scope Thing's offset, leaving out a year holding fewer than
@@ -3130,7 +3202,8 @@ every value it draws, opened from its **Table** button, so nothing a chart shows
 | `columns` | One bar per group of one `history` binding in `value`, in the order the platform answers, each rising from zero and a value under zero dropping below the line; a fold by `monthOfYear` names its bars by month, any other by its key |
 | `boxPlot` | Twelve boxes, one a month, each from `boxLow` to `boxHigh` with the `median` across it and a line from `whiskerLow` to `whiskerHigh` (usually percentiles 5, 25, 50, 75 and 95), with an optional `annual` box beside them and `bands` behind; a band whose stated bound the model does not answer is left out |
 | `heatmap` | Every hour of every day as one cell — the `hourOfDay,dayOfYear` fold — or a column a month — the `monthOfYear,hourOfDay` fold — painted on a canvas because thousands of drawn rectangles would outweigh the page, with sunrise and sunset curves where `sun` binds the latitude, longitude and offset. Optional `classes` (a label, bounds from and to, a colour) paint each cell by the first class holding its value, the legend giving each class's share of the cells. A class whose stated bound the model does not answer is left out, and a chart none of whose classes is answered paints no cell. Its table, on the day fold, is built only when asked for |
-| `monthStrip` | Twelve bars, one a month, each from `low` (or zero) to `value`, both `history` bindings grouped last by `monthOfYear`, each times `scale` where given. A bar takes the colour of the first of `classes` holding its value, a class's bounds bound to lines on the study. `note` writes a second monthly figure under each month; `bearing` draws an arrow under each month its rows name, pointing the way its `bearingKey` gives in degrees, zero north, clockwise; `icon` sits on each bar; `monthWords` names the months by the model's own words, and left out the page language names them |
+| `monthStrip` | Twelve bars, one a month, each from `low` (or zero) to `value`, both `history` bindings grouped last by `monthOfYear`, each times `scale` where given. A bar takes the colour of the first of `classes` holding its value, a class's bounds bound to lines on the study. `note` writes a second monthly figure under each month; `bearing` draws an arrow under each month its rows name, pointing the way its `bearingKey` gives in degrees, zero north, clockwise; `icon` sits on each bar; `monthWords` names the months by the model's own words, and left out the page language names them. Inside a bulletin each month is a button that shows that month on every page, by pointer, Enter or Space, and the month shown is marked |
+| `overlayMap` | Declared only as a bulletin's `backdrop` (chapter 89). The page Thing's border, read through `outline`, a `value` binding on the page's own Thing as a grid map's is, on the page's basemap, or on a plain ground where the page gives no sources. Over it, for the month shown, the drawings the open page lists in `overlays`, each from `history` bindings folded last by `monthOfYear`: `classTint` takes the colour of the first of `classes` holding the month's value, stronger the higher the month stands in the year; `bearingLines` run along the month's bearing at its `speed`, straight from `straightAt`; `leaningDrops` fall more thickly the higher the month's value, leaning along the lines' bearing fully from `fullLeanAt`; `arcDisc` crosses a fixed arc once in 4 seconds, then rests at the top, larger the higher the month's value. `straightAt` and `fullLeanAt` are in the speed's unit after its `scale`. A month with no figure for a drawing draws nothing for it. The page's `overlayTag` sentences are written on the map in the page language |
 | `stackedShares` | Twelve bars stacked from the `share` of each of the `classes` listed, each a `ShareWithin` per month, colours and bounds bound to the class Things; a class may bind an `annual` share, the same question grouped by `all`, drawn as a column after December. Nothing is scaled to a hundred, so classes that do not sum to one draw a bar that stops short. Alternatively `counted` takes the classes from the model: `groups` is a row binding, one row per group Thing, with its order, label and colour under `orderKey`, `labelKey` and `colourKey`, and `wordingKey` optionally naming a column whose words in the page language label the group; `counts` is grouped by `monthOfYear,value` and counted, `annual` by `value`; each share is a group's hours over the hours counted under a declared group, so these bars reach the top. With `counted`, `classes` is not read |
 | `polarShares` | A rose of the hours counted under each cell Thing: `counts` is a `history` binding grouped by `value` (one rose) or `monthOfYear,value` (a rose a month, all on one scale) and counted; `cells` is a row binding, one row per cell Thing, whose `id` the counts are keyed by. Each cell sits in the sector its row's `bearingKey` names (degrees, zero north, clockwise) and stacks outward by `classOrderKey`, labelled and coloured by `classLabelKey` and `classColourKey`; `classWordingKey` optionally names a column holding the class Thing's wording, whose words in the page language label the class. A wedge's reach is its share of the hours counted under a declared cell |
 | `densityGrid` | The hours two readings of one Thing spent in each cell of their bins, shaded by each cell's share of the hours counted. `cells` is a `history` binding whose first step is `cell`, counted; `across` and `up` name the two properties and their units. `outlines` draw a GeoJSON Polygon (filled faintly) or LineString (unfilled) that a `value` binding reads in the chart's own units. `coverage` is the same binding with `answer: 'coverage'`, and a note says how many readings had no partner at their instant |
@@ -3201,7 +3274,8 @@ translated. No request: the definition travels with the Thing.
 **Who the platform ran on a Thing.** The detail window's *Handled by* section lists every service
 called on a Thing — the connection, when the platform last tried, the call's state, and what the
 service said — read from the handled relationships and call records the platform leaves in the
-model. A call is in one of these states, some still going (Pending, Sent, Received), then Completed,
+model. A connection's service is the Thing it reaches along the predicate the `runsOn` role binds
+(`has` in every shipped template), never a Service it reaches along another predicate. A call is in one of these states, some still going (Pending, Sent, Received), then Completed,
 Failed, Refused or Blocked; a Failed or Blocked one also shows the reason the platform recorded.
 Anyone who may change the model (an editor or an administrator) sees **Retry** beside a Failed or
 Blocked call: press it, type why if you want to, and press **Send the retry**. The reason is kept in
@@ -3249,7 +3323,7 @@ names chosen, an optional field left empty not at all, no field naming an actor.
 shown in the endpoint's own words. A press the route accepted makes the page ask the platform again,
 so a table on the same page shows what the press changed — a write the platform records outside the
 model, an account, announces nothing on the stream. The platform's own administration route,
-`POST /api/auth/administration`, takes these bodies for its Accounts and API keys pages; no shipped
+`POST /api/auth/administration`, takes these bodies for its Accounts, Chat applications and API keys pages; no shipped
 service endpoint takes them, and one a model registers has to accept
 `{ view | reason, record, …asked }` or `{ view, …fields }` and answer `{ said }` or `{ error }`.
 A route on the platform is also sent the row's id as `recordId`.
@@ -3275,7 +3349,9 @@ map from language code to base string to translated string, keyed by language ra
 else the base text — never blank, never a raw key. Every human-facing label is looked up: titles,
 subtitles, hints, the compare label, units, target labels, footnotes, column and row labels, stage
 labels, a verdict's `reads` and `levers` wordings, an origin's wordings, a form's fields and
-submit label, and the detail block's labels. Model vocabulary is never looked up — binding values,
+submit label, the detail block's labels, an overlay map's class labels, and each `overlayTag` sentence
+and its figures' units; the tag's `{month}` and `{bearing}` are the model's month words and the words of
+the bearing row's Thing, read as model content. Model vocabulary is never looked up — binding values,
 state names, archetypes, property names, predicate names, row keys, colours, formats, the page
 Thing's own name — so a translation can never corrupt what a binding resolves; and resolved row data
 is model content, shown in the model's own language. A row's label is shown in the page language where
@@ -3290,20 +3366,23 @@ A section may name a **theme** the model declares — a Thing under the archetyp
 carrying `colour`, `icon`, `order` and `wording` — and a page that draws themes then draws the section
 as a card in the theme's colour, named by the section's own title where the page gives one, then by the theme's words in the
 page language, then by the theme's name. A click opens every widget of the section, its kpi widgets
-among them; a card over a section with no widgets is not a button. A
+among them, one page at a time where the section's layout is `bulletin` (chapter 89); a card over a
+section with no widgets is not a button. A
 section carrying `facts: true` marks its kpi widgets as facts about the page's subject rather than a
 topic; the site study's Data step draws them as one row under the page title, each with its title and
 its value in its format and unit. A section may also carry a `card`: a `reading` binding with its `format` and `unit`, a
 `detail` (a `wordingKey` naming a sentence in the description's `translations`, and the `figures` the
-sentence names, each a `key`, a `value` binding and a `format`), and a `tick`, a `verdict` binding.
+sentence names, each a `key`, a `value` binding and a `format`), a `tick`, a `verdict` binding, and a
+`waiting`, a `verdict` binding.
 The page asks the platform for every binding a card holds. The card shows the theme's icon beside its
 name, the reading with its unit, and the detail sentence with each figure in place of its `{key}`, the
 unit and the sentence worded through the description's `translations`. A reading with no answer reads
-*not assessed*, with no detail line, as does a section with no card and no widgets; a detail line with
+*waiting for its reading* while the `waiting` verdict holds a state, and *not assessed* otherwise, with
+no detail line, as does a section with no card and no widgets; a detail line with
 any figure unanswered is left out whole. The card is ticked, in the verdict's own words, when the
 `tick` verdict holds a state, whether or not the reading has an answer. Under the cards a strip holds
 one entry per theme in the themes' order (a dot in the theme's colour, the name and the reading, or
-*not assessed*), and is not drawn while a section or one of its widgets is open. An opened section is
+the words the card shows for a reading with no answer), and is not drawn while a section or one of its widgets is open. An opened section is
 headed by its name and the card's reading as the card showed it. A widget opened full width keeps that
 heading, offers the way back to the section by its name and the way back to the cards, and lists the
 page's facts beside the heading; the row of facts is drawn over the cards and over an opened section. Escape steps back from
@@ -3321,14 +3400,19 @@ with any figure unanswered is left out whole, as a card's detail line is. An ope
 covers, in words. Pressing a tile opens the chart full width. A tile whose answers have not arrived
 says it is waiting; one whose question failed says so, and pressing it asks the chart's questions again
 instead of opening it. A widget that is not a chart is drawn in full with its own button to open it.
-A page may write a `sources` part. It names four steps by the identifiers of the roles that bind their
-predicates: `coverage`, from the page's subject inbound to each coverage of it; `source`, from a
-coverage to its source; `variable`, from a source to each variable it provides; and `licence`, from a
-source to its licence. It also names the property read at each stop: `resolvedAt` on a coverage,
-`name` on a source (the source's wording, translated), `propertyName` on a variable and `credit` on a
-licence. The console's page selector and the intake service's findings reading both follow the four
-steps, one step each, after the page's own walks. On such a page a waiting tile names each source that
-provides a property its chart asks the history of and whose coverage has not resolved, by its words in
+A page may write a `sources` part. It names its steps by the identifiers of the roles that bind their
+predicates: `held`, which may be left out, from the page's subject to each Thing it has, such as each
+hazard assessment and each soil horizon, because a source called once for each of those records its
+call on that Thing and not on the subject; `coverage`, from the page's subject and from each of those
+Things inbound to each coverage of it; `source`, from a coverage to its source; `variable`, from a
+source to each variable it provides; and `licence`, from a source to its licence. It also names the
+property read at each stop: `resolvedAt` on a coverage, `name` on a source (the source's wording,
+translated), `propertyName` on a variable and `credit` on a licence. The console's page selector and
+the intake service's findings reading both follow the coverage, source, variable and licence steps, one
+step each, after the page's own walks; a Thing the subject has is looked at only when the page's own
+walks reach it. On such a page a waiting tile names each source that provides a property its chart asks
+the history of and whose coverage has not resolved (a source called once for each Thing the subject has
+counts as resolved only when every one of its coverages has), by its words in
 the page language, or by its name where it has none; and an opened section draws one line under its
 widgets listing the credit line of the licence of each resolved source its charts read, each credit
 line once. A page without the part draws no such line, and its waiting tiles say only that they are waiting.
@@ -3348,7 +3432,10 @@ reach nothing.
 
 ### 95. The map and its basemap sources
 The console ships the map; the model supplies what it draws. No provider address, tile-server name
-or attribution text appears in the console, so changing a deployment's imagery is a model edit.
+or attribution text appears in the console, so changing a deployment's imagery is a model edit. The
+Data and Operations pages hand their basemap sources to an overlay map (chapter 91), which offers them
+as every map does; with no source, or a border of fewer than three corners, it draws a plain ground. It
+paints its drawings on a canvas over the map, not onto the map's style.
 
 A model declares an archetype that the `BasemapSource` role binds, and Things of that archetype; the
 role binding and the property names are the whole contract, and the archetype may carry any name.
@@ -3407,6 +3494,105 @@ for every Thing the stream already delivered — is settled by counting, and onl
 the page, watches, and writes how many requests the tab made per route (identifiers taken out, so a
 hundred Things read one by one count as one route a hundred times) and how many stream events it
 handled per kind. Point it at a broker that serves the built console, or at `npm run dev`.
+
+---
+
+## Part X — Using it from a chat application
+
+*For anyone who wants an assistant in a chat application to read a model, or change it, with their
+own account.*
+
+### 97. Asking an assistant about a model
+
+An assistant in a chat application can read the platform's models for you and, if you allow it, change
+them. It does this through **Hypha**, the platform's server for chat applications. Hypha offers the
+assistant tools: each tool is one thing the assistant can ask the platform to do, such as finding
+Things or reading a page. The chat application and Hypha follow the Model Context Protocol, a published
+standard that lets an assistant call other programs.
+
+**What you need.** An account on the platform, the same one you sign in to the console with. From the
+platform's administrator, Hypha's address, which ends `/mcp`, and the application's identifier and
+secret. The administrator gets those by registering the application. Your chat application must be
+able to add a server; some call it a connector or an integration.
+
+**Connecting.**
+
+1. In your chat application, add a server and give it Hypha's address, such as
+   `https://example.org/mcp`. Enter the identifier and secret your administrator gave you. Some chat
+   applications keep these two fields under advanced settings. Without them the sign-in cannot start,
+   because the platform does not let a chat application register itself.
+2. Your browser opens the platform's sign-in page. Sign in with your own account.
+3. The page **An application asks to connect** names the application. Under **What it may do**,
+   choose **Read only**, or **Read and change** if you want the assistant to make changes. **Read and
+   change** is offered only to an administrator or an editor
+   ([54. The Accounts, Chat applications and API keys pages](#54-the-accounts-chat-applications-and-api-keys-pages)). Press **Allow**, or
+   **Refuse** to send the application away with nothing.
+4. Your browser goes back to the chat application, which now lists Hypha's tools. Start a new
+   conversation: one begun before you connected does not see them. Some chat applications also need
+   the server switched on in each conversation, in the menu of tools beside the message box.
+5. Ask your question. The chat application may ask you before the assistant uses a tool; Hypha marks
+   which of its tools only read and which change something, and many chat applications ask only before
+   a change.
+
+The application holds a pass that lasts fifteen minutes and renews it without asking you.
+
+**What the assistant sees.** Only what your account may see: the models you may enter, and in them the
+Things, their relationships, the pages the model publishes and their figures. Every change it makes is
+recorded under your account, as a change you make in the console is. What the assistant reads, it sends
+to your chat application, and so to whoever runs that application, including the email addresses and
+phone numbers a model holds for the people who sent its submissions. Ask only about what you may share
+with them.
+
+**What to ask.** Ask in your own words. Questions like these work well:
+
+| Ask | What the assistant does |
+| --- | --- |
+| Which models can you reach? | Lists the models your account may enter |
+| Find the sites in this model and give me each one's name. | Finds Things by their kind |
+| What pages does this model publish? Read me the first one for this site. | Lists the pages, then reads one in the words the console shows: each figure with its value, its unit and where it came from |
+| Explain where this figure came from and what judges it. | Gives the figure's value, what it was worked out from, its inputs and the ranges that judge it |
+| Which inputs behind this figure could I correct, and what are they now? | Lists each input, its value, whether a person can set it, and its limits |
+| Compare these two buildings. | Sets the Things side by side in one table |
+| Which services did the platform call for this site, and did each finish? | Lists each service call with its state, where the model connects services |
+
+Ask about one kind or one Thing at a time. A question about everything in a large model at once can
+need an answer too large for the chat application to hold.
+
+On a **Read and change** connection you can also ask the assistant to set an input, to press a choice
+on a page, to send a page's form, or to publish a page. Before each change it shows you what will be
+written and asks you, where your chat application can ask. A choice pressed on a page is not undone by
+any tool.
+
+**When something is refused.**
+
+| What you see | Why | What to do |
+| --- | --- | --- |
+| A tool that changes something is refused | The connection is **Read only** | End the connection and connect again, choosing **Read and change** |
+| **Read and change** is not offered | Your account may only read | Ask an administrator for the editor role |
+| A tool you expect is not listed | Your account may not use it, or the model has nothing it works on, such as no published pages or no connections to services | Ask the administrator |
+| "The platform refused the write, and nothing was written", with a reason | The platform's own checks refused the change | Read the reason and ask again differently |
+| "This model cannot be described yet" | The platform is still preparing the model after a start | Ask again shortly |
+| "A name holding a comma cannot be asked for by name" | A name with a comma cannot be looked up | Ask for the Thing's identifier first, then use it |
+| The answer says more exist | A list answers a limited number of entries | Ask a narrower question, or ask for more |
+| The chat application asks you to connect again | The connection was ended, or not used for thirty days | Connect again from step 1 |
+| The browser shows "client_id names no registered client in use" instead of the sign-in page | The identifier entered is not one your administrator registered, or the application was withdrawn | Check the identifier with your administrator |
+| The browser shows "redirect_uri is not a return address registered for this client" | The chat application sends people back to an address its registration does not hold | Ask your administrator to register the return address the chat application's own documentation gives |
+
+**Seeing and ending your connections.** In the console, choose **Connected applications**, beside
+**Log out**. Each row names an application, what it is allowed, when you allowed it and when it was last
+used. Press **End** to disconnect it: its calls are refused from then on, and connecting again starts
+at step 1. To remove the server from the chat application too, remove it in the chat application's own
+settings.
+
+**Setting it up.** An administrator registers a chat application on the console's **Chat
+applications** page ([54. The Accounts, Chat applications and API keys pages](#54-the-accounts-chat-applications-and-api-keys-pages)).
+Its return addresses are the ones the chat application's own documentation gives for adding a server
+by hand. A sign-in whose return address differs by one character is refused; only the port of an
+address to `127.0.0.1` or `[::1]` may differ. For example, Anthropic's page
+[Authentication for connectors](https://claude.com/docs/connectors/building/authentication) gives
+`https://claude.ai/api/mcp/auth_callback` for claude.ai and the Claude desktop and mobile apps. Check
+that page before you register.
+How to run Hypha, and every tool Hypha offers, are in [vos.Hypha/README.md](../vos.Hypha/README.md).
 
 ---
 
@@ -3479,6 +3665,7 @@ whether anything produced a value at all.
 | Temporal Reads | How now and then are served, retention, the model clock, the two reductions |
 | Land Intake | Taking in a piece of land and analysing it: the model, the intake, discovery, the calculations worked through, the public pages |
 | Deployment, and the tunnel | The reverse proxy, what every service must bind, and reaching a machine with no public address |
+| Hypha | Running the server chat applications connect to, registering a chat application, and every tool it offers |
 
 ## Appendix D — How every site figure is worked out
 
@@ -3696,13 +3883,17 @@ under `prevailingWindLeastSteadiness` holds no sector. One write per run makes t
 MonthlyPrevailingWind Things that are missing, relates each changed sector along `prevailsFrom`, and
 retracts the sector it replaces; a run that changes nothing writes nothing. A read of the model at an
 earlier instant holds the replaced sector only with `retracted=true`. With the limit or the site's
-`utcOffsetSeconds` unknown, no month is written; with the vocabulary missing, a warning names what is
-missing. Either way, the rest of the run goes on.
+`utcOffsetSeconds` unknown, no month is written; with the vocabulary missing, or the months not each
+stating a different `order` from 1 to 12, a warning names what is missing. Either way, the rest of
+the run goes on.
 
 Stomata writes `climateWorkedOutAt` as the model time it read before it read the study's inputs,
 so a correction made during a run is later than that time and calls the step again. A model clock
 Stomata cannot read fails the call before anything is read or written, as one the orchestrator may
-try again.
+try again. Stomata answers the call once it has found the study, and works the study out after the
+answer, one piece of work for each study, since ten years of hourly readings take longer than the
+call may wait. A failure after the answer is logged with the study, the run and the step and writes
+no stamp, so the run sees it only when its wait for the stamp passes its limit.
 
 Every threshold these read is an assumption on the study, so nothing that reads one holds a number of
 its own. A study that moves its frost threshold recomputes its frost days.

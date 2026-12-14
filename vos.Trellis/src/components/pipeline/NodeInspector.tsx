@@ -415,7 +415,7 @@ function WaitSettings({ nodeId, data, choices, nameOf, onSetWait }: WaitSettings
           {predicates.map((predicate) => <option key={predicate.Id} value={predicate.Id}>{predicate.Name}</option>)}
         </select>
       </label>
-      <WaitLimitField nodeId={nodeId} minutes={data.waitsAtMostMinutes} onSetWait={onSetWait} />
+      <WaitLimitField nodeId={nodeId} data={data} onSetWait={onSetWait} />
     </div>
   );
 }
@@ -465,27 +465,35 @@ function RelateSettings({ nodeId, data, choices, onSetStandsFor, onSetWait }: Re
           <span>{reading.service}</span>
         </div>
       )}
-      <WaitLimitField nodeId={nodeId} minutes={data.waitsAtMostMinutes} onSetWait={onSetWait} />
+      <WaitLimitField nodeId={nodeId} data={data} onSetWait={onSetWait} />
     </div>
   );
 }
 
-function WaitLimitField({ nodeId, minutes, onSetWait }: { nodeId: string; minutes: number | undefined; onSetWait: (nodeId: string, wait: WaitSetting) => void }) {
+function WaitLimitField({ nodeId, data, onSetWait }: { nodeId: string; data: PipelineNodeData; onSetWait: (nodeId: string, wait: WaitSetting) => void }) {
   const { t } = useTranslation();
   return (
-    <label className="flex items-center gap-1">
-      <span className="w-16 text-zinc-400">{t('pipeline.waitsAtMostMinutes')}</span>
-      <input
-        type="number"
-        min={1}
-        step={1}
-        aria-label={t('pipeline.waitsAtMostMinutes')}
-        placeholder={t('pipeline.noTimeLimit')}
-        value={minutes ?? ''}
-        onChange={(e) => onSetWait(nodeId, { waitsAtMostMinutes: e.target.value === '' ? undefined : Number(e.target.value) })}
-        className={FIELD}
-      />
-    </label>
+    <>
+      {data.waitsAtMostRealMinutes !== undefined && (
+        <div className="flex items-center gap-1">
+          <span className="w-16 text-zinc-400">{t('pipeline.waitsAtMostRealMinutes')}</span>
+          <span>{data.waitsAtMostRealMinutes}</span>
+        </div>
+      )}
+      <label className="flex items-center gap-1">
+        <span className="w-16 text-zinc-400">{t('pipeline.waitsAtMostMinutes')}</span>
+        <input
+          type="number"
+          min={1}
+          step={1}
+          aria-label={t('pipeline.waitsAtMostMinutes')}
+          placeholder={t('pipeline.noTimeLimit')}
+          value={data.waitsAtMostMinutes ?? ''}
+          onChange={(e) => onSetWait(nodeId, { waitsAtMostMinutes: e.target.value === '' ? undefined : Number(e.target.value) })}
+          className={FIELD}
+        />
+      </label>
+    </>
   );
 }
 

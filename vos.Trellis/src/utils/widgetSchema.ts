@@ -15,7 +15,7 @@ const EVERY_NUMBER_FORMAT: Record<NumberFormat, true> = {
 const NUMBER_FORMATS = Object.keys(EVERY_NUMBER_FORMAT) as NumberFormat[];
 const DIRECTIONS = ['up-good', 'down-good', 'neither-good'] as const;
 const BOUND_DIRECTIONS = ['up-good', 'down-good'] as const;
-const RENDERS = ['text', 'badge', 'agebar', 'id'] as const;
+const RENDERS = ['text', 'badge', 'agebar', 'id', 'emphasis'] as const;
 const SEVERITIES = ['good', 'warning', 'critical'] as const;
 const SORT_DIRECTIONS = ['ascending', 'descending'] as const;
 const REDUCTIONS = ['count', 'sum', 'average', 'min', 'max'] as const;
@@ -168,6 +168,20 @@ export const WIDGET_SCHEMAS: Record<Widget['type'], FieldSpecification[]> = {
     group('monthWords', [binding('rows', 'rows'), text('orderKey', 'rowKey', true), text('wordingKey', 'rowKey', true)]),
     text('icon', undefined, true), format, unit,
   ],
+  overlayMap: [
+    title, hint, binding('outline', 'shape'),
+    group('classTint', [binding('value', 'number'), number('scale'), list('classes', rangeBand)]),
+    group('bearingLines', [
+      binding('speed', 'number'), number('scale'),
+      group('bearing', [
+        binding('rows', 'rows'), text('monthKey', 'rowKey', true), text('bearingKey', 'rowKey', true), text('wordingKey', 'rowKey', true),
+      ]),
+      number('straightAt'),
+    ]),
+    group('leaningDrops', [binding('value', 'number'), number('fullLeanAt')]),
+    group('arcDisc', [binding('value', 'number'), number('scale')]),
+    group('monthWords', [binding('rows', 'rows'), text('orderKey', 'rowKey', true), text('wordingKey', 'rowKey', true)]),
+  ],
   heatmap: [
     title, hint, binding('value', 'number'),
     group('sun', [binding('latitude', 'number'), binding('longitude', 'number'), binding('utcOffsetSeconds', 'number')]),
@@ -250,6 +264,7 @@ export function kindsForShape(shape: BindingShape): Binding['kind'][] {
 /** The column fields a table's columns and a funnel's drill columns are edited with. */
 export const COLUMN_FIELDS: FieldSpecification[] = [
   text('key', 'rowKey', true), text('label'), boolean('numeric'), format, choice('render', RENDERS), text('wordingKey', 'rowKey', true),
+  group('fill', [text('words'), text('key', 'rowKey', true)]),
 ];
 
 /** Every key a schema names, at every depth, so the words for each can be held to exist. */

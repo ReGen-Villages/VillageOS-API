@@ -308,6 +308,13 @@ describe('a wait box in the inspector', () => {
     fireEvent.change(limit, { target: { value: '' } });
     expect(onSetWait).toHaveBeenLastCalledWith('wait', { waitsAtMostMinutes: undefined });
   });
+
+  it('shows the real minutes a box waits at most, which the page does not edit', () => {
+    inspect('wait', { ...waitBox('decided'), waitsAtMostRealMinutes: 10 }, { waitChoices: { states, predicatesFrom } });
+
+    expect(screen.queryByText('Waits at most (real minutes)')?.parentElement?.textContent).toBe('Waits at most (real minutes)10');
+    expect(screen.queryByRole('spinbutton', { name: 'Waits at most (real minutes)' })).toBeNull();
+  });
 });
 
 describe('a relate box in the inspector', () => {

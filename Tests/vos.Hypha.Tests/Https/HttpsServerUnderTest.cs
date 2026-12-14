@@ -22,6 +22,7 @@ public sealed class HttpsServerUnderTest : IAsyncDisposable
 {
     public const string HyphaUrl = "https://hypha.test";
     public const string MyceliumUrl = ServerUnderTest.MyceliumUrl;
+    public const string SignInServerUrl = "https://sign-in.test";
     public const string ApiKey = "vos_sk_hyphaexchangekey_a-key-that-must-never-be-shown";
     public const string ResourceMetadataUrl = HyphaUrl + "/.well-known/oauth-protected-resource";
     public const string ConnectionClaimAsMyceliumSpellsIt = "vos:connection";
@@ -82,7 +83,8 @@ public sealed class HttpsServerUnderTest : IAsyncDisposable
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders().SetMinimumLevel(LogLevel.Trace).AddProvider(logged);
         configure?.Invoke(builder.Services);
-        builder.AddHttpsServer(new HttpsSettings(hyphaUrl, MyceliumUrl, ApiKey, HyphaSettings.DefaultHeldCallers), mycelium)
+        builder.AddHttpsServer(
+                new HttpsSettings(hyphaUrl, MyceliumUrl, SignInServerUrl, ApiKey, HyphaSettings.DefaultHeldCallers), mycelium)
             .WithTools(toolTypes.AsEnumerable());
 
         var app = builder.Build();
@@ -156,6 +158,12 @@ public sealed class HttpsServerUnderTest : IAsyncDisposable
         TestTokens.Jwt(new Dictionary<string, object> { [ClaimTypes.Role] = role, ["exchanged_for"] = connection });
 
     private static HttpResponseMessage Answer(HttpRequestMessage request, MyceliumSigner signer, Func<string, string> roleOf) =>
+        request.RequestUri!.GetLeftPart(UriPartial.Authority) == MyceliumUrl
+            ? AnsweredAtTheMyceliumAddress(request, signer, roleOf)
+            : new HttpResponseMessage(HttpStatusCode.NotFound);
+
+    private static HttpResponseMessage AnsweredAtTheMyceliumAddress(
+        HttpRequestMessage request, MyceliumSigner signer, Func<string, string> roleOf) =>
         request.RequestUri!.AbsolutePath switch
         {
             "/.well-known/oauth-authorization-server" => ServerUnderTest.Json(JsonSerializer.Serialize(new Dictionary<string, object>

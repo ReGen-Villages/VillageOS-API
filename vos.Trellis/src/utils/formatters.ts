@@ -124,10 +124,9 @@ function isPositive(value: unknown): value is number {
 /** The shape's own type word — data rather than prose, and the one thing a reader wants from a
  *  body of coordinates they cannot read at this size. */
 function summariseGeoJson(value: unknown): string {
-  const wrapper = value as { Json?: unknown };
-  if (typeof wrapper?.Json !== 'string') return 'GeoJson';
+  if (typeof value !== 'string') return 'GeoJson';
   try {
-    const shape = JSON.parse(wrapper.Json) as { type?: unknown };
+    const shape = JSON.parse(value) as { type?: unknown };
     return typeof shape?.type === 'string' ? shape.type : 'GeoJson';
   } catch {
     return 'GeoJson';

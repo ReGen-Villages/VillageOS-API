@@ -34,6 +34,7 @@ export function AddDataLayerWindow({
   wording,
   open,
   onClose,
+  onLayersChanged,
 }: {
   session: StudySession;
   ticket: Ticket;
@@ -42,6 +43,7 @@ export function AddDataLayerWindow({
   wording: TermWording;
   open: boolean;
   onClose: () => void;
+  onLayersChanged: () => void;
 }) {
   const { t } = useTranslation();
   const words = useTermWords(wording);
@@ -66,6 +68,7 @@ export function AddDataLayerWindow({
     try {
       const documentId = await layerSent(submissionId, layer, ticket);
       setFiles((current) => fileSent(current, layer.key, documentId));
+      onLayersChanged();
     } catch (error) {
       setRefusal(messageOf(error));
     } finally {
@@ -77,7 +80,10 @@ export function AddDataLayerWindow({
     setBusy(layer.key);
     setRefusal(null);
     try {
-      if (layer.documentId !== null) await documentRemoved(submissionId, layer.documentId, ticket);
+      if (layer.documentId !== null) {
+        await documentRemoved(submissionId, layer.documentId, ticket);
+        onLayersChanged();
+      }
       setFiles((current) => fileRemoved(current, layer.key));
     } catch (error) {
       setRefusal(messageOf(error));

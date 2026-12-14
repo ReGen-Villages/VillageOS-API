@@ -53,6 +53,7 @@ const MapView = lazy(() => import('../components/map/MapView').then((module) => 
 
 const STUDY_BORDER_COLOURS = { outline: '#a9413d', fill: '#f08a24', fillOpacity: 0.45 };
 const OPENING_VIEW: BoundaryPoint = { latitude: 24, longitude: 47 };
+const FIGURES_WAIT_MILLISECONDS = 600_000;
 const OPENING_ZOOM = 5;
 const SITE_ZOOM = 15;
 /** Register plots are small enough that farther out they would cover the map. */
@@ -133,12 +134,30 @@ export function LocationPage({
     };
   }, [session, submissionId, ticket]);
   const shownFindings = submissionId === null ? null : locationFindings;
+  const waitsForFigures = awaitsFigures(layerFeatures);
+  const [figuresWait, setFiguresWait] = useState({ round: 0, over: false });
+  useEffect(() => {
+    if (!waitsForFigures) return;
+    const timer = setTimeout(() => setFiguresWait((wait) => ({ ...wait, over: true })), FIGURES_WAIT_MILLISECONDS);
+    return () => clearTimeout(timer);
+  }, [waitsForFigures, figuresWait.round]);
+  const submissionWithoutFigures = waitsForFigures && figuresWait.over ? submissionId : null;
+  const takeReadAgain = (read: DrawnFindings) =>
+    setLocationFindings((current) => (current === null ? read : afterReadingAgain(current, read)));
   useReadAgain(
-    shownFindings !== null && !readingAgainRefused && (shownFindings.awaitsDiscovery || awaitsFigures(layerFeatures)),
+    shownFindings !== null &&
+      !readingAgainRefused &&
+      ((shownFindings.awaitsDiscovery && !shownFindings.discoveryStopped) || (waitsForFigures && !figuresWait.over)),
     () => readPageFindings(LAND_INTAKE_ROLE.SubmitterLocationPage, session, submissionId ?? '', ticket),
-    (read) => setLocationFindings((current) => (current === null ? read : afterReadingAgain(current, read))),
+    takeReadAgain,
     () => setReadingAgainRefused(true),
   );
+  const readAgainNow = (confirmedSubmissionId: string) => {
+    setFiguresWait((wait) => ({ round: wait.round + 1, over: false }));
+    readPageFindings(LAND_INTAKE_ROLE.SubmitterLocationPage, session, confirmedSubmissionId, ticket).then(takeReadAgain, () =>
+      setReadingAgainRefused(true),
+    );
+  };
   const layerKinds = form?.layerKinds;
   const drawnLayerFeatures = useMemo(
     () => (shownFindings === null ? undefined : featuresShown(layerFeatures, layerKinds ?? [], hiddenKinds, hoveredKind)),
@@ -476,6 +495,14 @@ export function LocationPage({
             {refusal}
           </p>
         )}
+        {submissionWithoutFigures !== null && (
+          <p role="status" className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
+            <span>{t('study.location.figuresNotArrived')}</span>{' '}
+            <button type="button" className="underline" onClick={() => readAgainNow(submissionWithoutFigures)}>
+              {t('study.location.lookAgain')}
+            </button>
+          </p>
+        )}
       </BottomSheet>
 
       {form !== null && shownFindings !== null && (
@@ -510,6 +537,7 @@ export function LocationPage({
           wording={layerWindow.wording}
           open={layersOpen}
           onClose={() => setLayersOpen(false)}
+          onLayersChanged={() => readAgainNow(layerWindow.submissionId)}
         />
       )}
     </div>

@@ -15,6 +15,7 @@ export interface ValidationNode {
   standsFor?: { name: string; kind: EndKind; mayStart: boolean; mayEnd: boolean; published?: boolean };
   waitsFor?: string;
   waitsAtMostMinutes?: number;
+  waitsAtMostRealMinutes?: number;
   retry?: RetrySettings;
   /** Absent until a relate box stands for something. */
   relates?: { refusal?: string };
@@ -30,7 +31,7 @@ export interface ValidationEdge {
 type ValidationIssue =
   | { kind: 'unbound-required-input'; nodeId: string; port: string; message: string }
   | {
-      kind: 'wait-without-state' | 'wait-without-thing' | 'wait-limit-not-whole-minutes'
+      kind: 'wait-without-state' | 'wait-without-thing' | 'wait-limit-not-whole-minutes' | 'wait-limit-on-both-clocks'
         | 'relate-without-predicate' | 'relate-refused' | 'relate-without-thing' | 'retry-out-of-range';
       nodeId: string;
       message: string;
@@ -152,6 +153,8 @@ export function validatePipeline(nodes: ValidationNode[], edges: ValidationEdge[
         kind: 'wait-limit-not-whole-minutes', nodeId: n.id,
         message: i18n.t('pipeline.waitLimitNotWholeMinutes', { node: n.label, minutes: limit }),
       });
+    if (limit !== undefined && n.waitsAtMostRealMinutes !== undefined)
+      issues.push({ kind: 'wait-limit-on-both-clocks', nodeId: n.id, message: i18n.t('pipeline.waitLimitOnBothClocks', { node: n.label }) });
   }
 
   for (const n of nodes)

@@ -40,7 +40,7 @@ public static class MyceliumModelTokenExtensions
             await next();
         });
 
-    private static string? Bearer(string header) =>
+    internal static string? Bearer(string header) =>
         header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
             ? header["Bearer ".Length..].Trim()
             : null;

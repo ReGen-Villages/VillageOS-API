@@ -53,7 +53,7 @@ const VISIBLE_ATTRIBUTES = new Set([
 ]);
 
 /** Attributes whose value is read by the browser, not by a person. */
-const MACHINE_ATTRIBUTES = new Set(['className', 'key', 'i18nKey', 'data-testid', 'style', 'rel', 'target', 'href', 'media', 'type', 'name', 'id', 'role', 'autoComplete', 'inputMode']);
+const MACHINE_ATTRIBUTES = new Set(['className', 'key', 'i18nKey', 'data-testid', 'style', 'rel', 'target', 'href', 'media', 'type', 'name', 'id', 'role', 'autoComplete', 'inputMode', 'preserveAspectRatio']);
 
 /** Calls whose string arguments are keys, class names or log lines rather than words on a page. An
  *  action's description is one of those: it is reported to the broker as the record of what a person

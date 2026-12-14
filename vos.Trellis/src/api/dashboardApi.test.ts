@@ -43,6 +43,7 @@ import {
   filterRows,
   asNumber,
   scaledRows,
+  unwrapThing,
   type ResolveContext,
   type Row,
 } from '@tendril-ui/tendril';
@@ -1023,6 +1024,28 @@ describe('a text property is not a number', () => {
     const context = { ...gateContext(), scopeId: 'gate3' };
     const v = await resolveBinding({ kind: 'property', thing: '$scope', property: 'door_number' }, context);
     expect(asNumber(v)).toBeNull();
+  });
+
+  it('a property binding hands over a text property as the text it holds', async () => {
+    const chosen = await resolveBinding({ kind: 'property', thing: '$scope', property: 'door_number' }, { ...gateContext(), scopeId: 'gate3' });
+    const named = await resolveBinding({ kind: 'property', thing: 'gate7', property: 'door_number' }, gateContext());
+
+    expect([chosen, named]).toEqual(['4711', '0815']);
+  });
+
+  it('a property binding still reads true and false as 1 and 0', async () => {
+    const powered = await resolveBinding({ kind: 'property', thing: 'gate3', property: 'powered' }, gateContext());
+    const unpowered = await resolveBinding({ kind: 'property', thing: '$scope', property: 'powered' }, { ...gateContext(), scopeId: 'gate7' });
+
+    expect([powered, unpowered]).toEqual([1, 0]);
+  });
+
+  it('a property binding over every compared Thing averages the numbers and leaves out the Things holding text', async () => {
+    const ratio = await resolveBinding({ kind: 'property', thing: '$scope', property: 'open_ratio' }, gateContext());
+    const doorNumber = await resolveBinding({ kind: 'property', thing: '$scope', property: 'door_number' }, gateContext());
+
+    expect(ratio).toBeCloseTo(0.5);
+    expect(doorNumber).toBeNull();
   });
 
   it('an aggregate over a text property averages nothing, not the parsed codes', async () => {
@@ -2653,7 +2676,7 @@ describe('history reads the platform reduction over a property series', () => {
   });
 
   it('asks one calendar question once, and the same question over another count of years again', async () => {
-    const context = siteContext('site1');
+    const context = siteContext('site1', { [UTC_OFFSET_PROPERTY]: 0 });
 
     await Promise.all([
       resolveBinding(overCalendarYears(10), context),
@@ -2744,7 +2767,7 @@ describe('value reads one Thing\'s property as it is held', () => {
       { Id: 'is', Name: 'is', Properties: {} },
       { Id: 'studies', Name: 'studies', Properties: {} },
       { Id: 'site1', Name: 'Submitted site', Properties: { heights, elevation: 100 } },
-      { Id: 'study1', Name: 'Study', Properties: { summerZone: { Json: JSON.stringify(polygon) } } },
+      unwrapThing({ Id: 'study1', Name: 'Study', Properties: { summerZone: { typeInfo: 'vos.GeoJson', value: JSON.stringify(polygon) } } }),
     ];
     const relationships: VosRelationship[] = [
       { Id: 'r1', Name: 'study1 studies site1', SubjectId: 'study1', PredicateId: 'studies', TargetId: 'site1', Properties: {} },
@@ -2760,6 +2783,54 @@ describe('value reads one Thing\'s property as it is held', () => {
 
   it('hands over a grid on the scope Thing as it is held', async () => {
     expect(await resolveBinding({ kind: 'value', property: 'heights' }, siteAndStudy())).toEqual(heights);
+  });
+
+  const boundaryTakenFromTheParcel = (PassedType: string) => ({
+    Function: 'Single', Path: 'has', RelatedType: 'Parcel', PropertyPath: 'boundary', PassedType, Scope: 'PerInstance',
+  });
+
+  function siteWithItsBoundaryAsTheBrokerWritesIt(typeInfo: string, held = JSON.stringify(polygon), passedType = 'vos.GeoJson'): ResolveContext {
+    const things: VosThing[] = [
+      { Id: 'is', Name: 'is', Properties: {} },
+      { Id: 'Site', Name: 'Site', IsArchetype: true, Properties: {}, DerivedProperties: { boundary: boundaryTakenFromTheParcel(passedType) } },
+      { Id: 'site1', Name: 'Submitted site', Properties: { boundary: { typeInfo, value: held } } },
+    ];
+    const relationships: VosRelationship[] = [
+      { Id: 'r1', Name: 'site1 is Site', SubjectId: 'site1', PredicateId: 'is', TargetId: 'Site', Properties: {} },
+    ];
+    return { index: buildModelIndex(things.map(unwrapThing), relationships), scopeId: 'site1', reads: brokerModelReads() };
+  }
+
+  it('reads a GeoJson value the broker sends as its text as its geometry', async () => {
+    const context = siteWithItsBoundaryAsTheBrokerWritesIt('vos.GeoJson');
+
+    expect(await resolveBinding({ kind: 'value', property: 'boundary' }, context)).toEqual(polygon);
+  });
+
+  it('reads a derived value that passes on a GeoJson boundary, sent as its text, as its geometry', async () => {
+    const context = siteWithItsBoundaryAsTheBrokerWritesIt('vos.DerivedValue');
+
+    expect(await resolveBinding({ kind: 'value', property: 'boundary' }, context)).toEqual(polygon);
+  });
+
+  it('reads nothing for a GeoJson value whose text is not a shape', async () => {
+    for (const held of ['not a shape', '[1, 2]', 'null']) {
+      const context = siteWithItsBoundaryAsTheBrokerWritesIt('vos.GeoJson', held);
+
+      expect(await resolveBinding({ kind: 'value', property: 'boundary' }, context)).toBeNull();
+    }
+  });
+
+  it('hands over a derived value that passes on text as its text', async () => {
+    const context = siteWithItsBoundaryAsTheBrokerWritesIt('vos.DerivedValue', JSON.stringify(polygon), 'vos.String');
+
+    expect(await resolveBinding({ kind: 'value', property: 'boundary' }, context)).toBe(JSON.stringify(polygon));
+  });
+
+  it('hands over text that only looks like a shape as its text', async () => {
+    const context = siteWithItsBoundaryAsTheBrokerWritesIt('vos.String');
+
+    expect(await resolveBinding({ kind: 'value', property: 'boundary' }, context)).toBe(JSON.stringify(polygon));
   });
 
   it('hands over a number as a number, and nothing for a property the Thing does not hold', async () => {

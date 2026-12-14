@@ -1,0 +1,67 @@
+import { discArc, discPlace, dropStrokes, lineStrokes } from './overlayGeometry';
+import type { OverlayPlan } from './overlayPlan';
+
+const LINE_COLOUR = 'var(--chart-ink-muted)';
+const DROP_COLOUR = 'var(--series-2)';
+const DISC_COLOUR = 'var(--series-3)';
+const UNANSWERED_COLOUR = '#888888';
+
+export type ColourOf = (stated: string) => string;
+
+export function colourReader(readProperty: (name: string) => string): ColourOf {
+  return (stated) => {
+    const named = /^var\((--[\w-]+)\)$/.exec(stated)?.[1];
+    if (!named) return stated;
+    return readProperty(named).trim() || UNANSWERED_COLOUR;
+  };
+}
+
+/** `secondsOnPage` counts from when the page opened while the drawing moves, or is null for a still picture. */
+export function paintOverlay(pen: CanvasRenderingContext2D, plan: OverlayPlan, colourOf: ColourOf, width: number, height: number, secondsOnPage: number | null) {
+  pen.clearRect(0, 0, width, height);
+  if (plan.classTint) {
+    pen.globalAlpha = plan.classTint.opacity;
+    pen.fillStyle = colourOf(plan.classTint.colour);
+    pen.fillRect(0, 0, width, height);
+  }
+  if (plan.bearingLines) {
+    pen.strokeStyle = colourOf(LINE_COLOUR);
+    pen.lineWidth = 1.2;
+    pen.globalAlpha = 0.7;
+    for (const line of lineStrokes(plan.bearingLines, width, height, secondsOnPage ?? 0)) {
+      pen.beginPath();
+      line.forEach((point, at) => (at === 0 ? pen.moveTo(point.x, point.y) : pen.lineTo(point.x, point.y)));
+      pen.stroke();
+    }
+  }
+  if (plan.leaningDrops) {
+    pen.strokeStyle = colourOf(DROP_COLOUR);
+    pen.lineWidth = 1.4;
+    pen.globalAlpha = 0.8;
+    pen.beginPath();
+    for (const { from, to } of dropStrokes(plan.leaningDrops, width, height, secondsOnPage ?? 0)) {
+      pen.moveTo(from.x, from.y);
+      pen.lineTo(to.x, to.y);
+    }
+    pen.stroke();
+  }
+  if (plan.arcDisc) paintDisc(pen, plan.arcDisc.radius, colourOf(DISC_COLOUR), width, height, secondsOnPage);
+  pen.globalAlpha = 1;
+}
+
+function paintDisc(pen: CanvasRenderingContext2D, radius: number, colour: string, width: number, height: number, secondsOnPage: number | null) {
+  const { centreX, endsY, across, rise } = discArc(width, height);
+  const place = discPlace(width, height, secondsOnPage);
+  pen.strokeStyle = colour;
+  pen.globalAlpha = 0.35;
+  pen.setLineDash([4, 4]);
+  pen.beginPath();
+  pen.ellipse(centreX, endsY, across, rise, 0, Math.PI, 2 * Math.PI);
+  pen.stroke();
+  pen.setLineDash([]);
+  pen.globalAlpha = 0.9;
+  pen.fillStyle = colour;
+  pen.beginPath();
+  pen.arc(place.x, place.y, radius, 0, 2 * Math.PI);
+  pen.fill();
+}

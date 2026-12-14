@@ -53,7 +53,8 @@ After the readings, it relates each month of the study to the WindDirectionSecto
   replaces. A run that changes nothing writes nothing. A read of the model at an instant between two runs holds the
   earlier sector only when it asks for retracted items.
 - **When it is left out.** With the limit or the site's offset unknown, nothing is written. With the vocabulary
-  missing, nothing is written and a warning names what is missing. The rest of the run goes on.
+  missing, or with the months not each stating a different `order` from 1 to 12, nothing is written
+  and a warning names what is missing. The rest of the run goes on.
 
 The readings go through the bulk route, which sets off no recompute for each reading. Stomata then asks the
 platform once to judge the site's history again, and last writes `climateWorkedOutAt` onto the study: the
@@ -63,9 +64,13 @@ orchestrator may try again. It writes
 that stamp on every run that reaches the end, a study with no site or no history included, so the study leaves the
 range that started it.
 
-A model it cannot reach, or one that cannot take the readings now, is a failure the orchestrator may try again. A
-subject naming no study, a study the model does not hold, or readings the model refuses fail the call. Neither
-writes the stamp, so the study stays in the range.
+Stomata answers the call once it has read the model's clock and found the study, and works the study out after
+the answer, one piece of work for each study: a call for a study already being worked out starts nothing. A
+subject naming no study or a study the model does not hold fails the call; a model it cannot reach before the
+answer is a failure the orchestrator may try again. After the answer, a model it cannot reach, one that cannot
+take the readings now, or readings the model refuses are logged as an error naming the study, the run and the
+step. None of these writes the stamp, so the study stays in the range, and the run sees the failure only when its
+wait for the stamp passes its limit. Stopping Stomata stops the work under way and writes no stamp.
 
 Mycelium launches it on the port its service Thing names, the first time a pipeline calls the connection that
 reaches it. The deploy's build of the services checkout builds it with the rest of the solution.

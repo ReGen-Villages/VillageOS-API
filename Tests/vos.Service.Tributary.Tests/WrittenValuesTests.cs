@@ -32,7 +32,7 @@ public class WrittenValuesTests
         var observedId = ObservedEdges.CreatedPredicateId;
         client.ApplyFragmentAsync(Arg.Any<object>()).Returns(true);
         client.RelateUnlessHeldAsync(Arg.Any<Guid>(), observedId, subjectId).Returns(true);
-        client.SubmitObservationsAsync(subjectId, Arg.Any<IReadOnlyList<ObservationSample>>()).Returns(true);
+        client.SubmitObservationsAsync(subjectId, Arg.Any<IReadOnlyList<ObservationSample>>()).Returns(BrokerAnswer.Done);
     }
 
     [Fact]
@@ -82,12 +82,12 @@ public class WrittenValuesTests
         var observedId = ObservedEdges.CreatedPredicateId;
         client.ApplyFragmentAsync(Arg.Any<object>()).Returns(true);
         client.RelateUnlessHeldAsync(Arg.Any<Guid>(), observedId, entityId).Returns(true);
-        client.SubmitObservationsAsync(entityId, Arg.Any<IReadOnlyList<ObservationSample>>()).Returns(true);
+        client.SubmitObservationsAsync(entityId, Arg.Any<IReadOnlyList<ObservationSample>>()).Returns(BrokerAnswer.Done);
 
         var result = await sut.CreateObservationsAsync(
             Guid.NewGuid(),
             new JsonataTransform("{\"name\":\"Willow Bend spring\",\"properties\":{\"flowRegime\":\"steady\"}}"),
-            "{}");
+            "{}", entityKind: new EntityKind(Guid.NewGuid(), Guid.NewGuid()));
 
         result.Success.Should().BeTrue(result.Error);
         result.Written.Should().BeNull();

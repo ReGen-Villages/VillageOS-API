@@ -21,7 +21,7 @@ public class TheConsoleReadsAndChoosesAConnectionsCallSettingsTests : IClassFixt
     public TheConsoleReadsAndChoosesAConnectionsCallSettingsTests(TheEngine engine) => _engine = engine;
 
     private sealed record Vocabulary(
-        Guid Has, Guid CompletesWhen, Guid ConnectionArchetype, Guid ServiceArchetype,
+        Guid CompletesWhen, Guid ConnectionArchetype, Guid ServiceArchetype,
         Guid WhenTheServiceAnswers, Guid WhenTheThingReachesTheDoneState, Guid WhenTheServiceReportsCompletion);
 
     private async Task<Guid> BindOnceAsync(Role role, Func<Task<Guid>> declare)
@@ -44,7 +44,6 @@ public class TheConsoleReadsAndChoosesAConnectionsCallSettingsTests : IClassFixt
     private async Task<Vocabulary> TheCallCompletionVocabularyAsync()
     {
         var isPredicate = await _engine.DeclareOnceAsync("is");
-        var has = await _engine.DeclareOnceAsync("has");
         var completesWhen = await BoundThingAsync("completesWhen");
         var callCompletion = await BoundArchetypeAsync("callCompletion");
         var members = new List<Guid>();
@@ -60,7 +59,7 @@ public class TheConsoleReadsAndChoosesAConnectionsCallSettingsTests : IClassFixt
         var connectionArchetype = await BoundArchetypeAsync("connection");
         if (!connectionsDeclared) await _engine.RelateAsync(connectionArchetype, completesWhen, callCompletion);
         var serviceArchetype = await BoundArchetypeAsync("service");
-        return new Vocabulary(has, completesWhen, connectionArchetype, serviceArchetype, members[0], members[1], members[2]);
+        return new Vocabulary(completesWhen, connectionArchetype, serviceArchetype, members[0], members[1], members[2]);
     }
 
     // Estimate-Rainfall chooses nothing; rainfall-estimator's own archetype finishes its calls on a report and allows
@@ -76,7 +75,7 @@ public class TheConsoleReadsAndChoosesAConnectionsCallSettingsTests : IClassFixt
         await _engine.RelateAsync(service, isPredicate, prototype);
         var connection = await _engine.DeclareAsync($"Estimate-Rainfall {Guid.NewGuid():N}");
         await _engine.RelateAsync(connection, isPredicate, vocabulary.ConnectionArchetype);
-        await _engine.RelateAsync(connection, vocabulary.Has, service);
+        await _engine.RelateToItsServiceAsync(connection, service);
         return (connection, prototype);
     }
 

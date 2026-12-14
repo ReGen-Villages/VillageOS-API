@@ -3,6 +3,7 @@ import { buildModelIndex, type ResolveContext } from '../api/dashboardApi';
 import type { ModelReads } from '../api/modelReads';
 import type { Widget } from '../types/dashboard';
 import type { VosRelationship, VosThing } from '../types/vos';
+import { unwrapThing } from '../utils/propertyMapper';
 import { readWidget } from './readWidget';
 
 const thing = (Id: string, Name: string, extra: Partial<VosThing> = {}): VosThing =>
@@ -195,7 +196,7 @@ describe('a widget read out for a reader with no screen', () => {
     const boundary = { type: 'Polygon', coordinates: [[[55, 25], [55.001, 25], [55.001, 25.001], [55, 25]]] };
     const holding = (values: Record<string, unknown>, language: string): ResolveContext => ({
       ...context(language),
-      index: buildModelIndex([thing('r1', 'Spring reservoir', { Properties: values })], []),
+      index: buildModelIndex([unwrapThing(thing('r1', 'Spring reservoir', { Properties: values }))], []),
     });
     const tooManyCells = gridOfValues(1, 10_001, Array.from({ length: 10_001 }, (_, at) => at));
 
@@ -206,7 +207,7 @@ describe('a widget read out for a reader with no screen', () => {
         format: 'decimal1', unit: 'm',
       };
 
-      expect(await readWidget(widget, holding({ depths, boundary: { Json: JSON.stringify(boundary) } }, 'de'))).toEqual({
+      expect(await readWidget(widget, holding({ depths, boundary: { typeInfo: 'vos.GeoJson', value: JSON.stringify(boundary) } }, 'de'))).toEqual({
         type: 'gridMap', title: 'Depth', slots: [{ kind: 'value', result: depths }, { kind: 'value', result: boundary }],
         cells: 3, drawn: true, legend: { floor: 1.5, ceiling: 3.5 },
         worded: { cells: '3', most: '10.000', legend: { floor: '1,5 m', ceiling: '3,5 m' } },
@@ -288,7 +289,7 @@ describe('a widget written without a part its kind requires, read out for a read
 describe('a widget holding a value binding, read out for a reader with no screen', () => {
   const shoreline = { type: 'Polygon', coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] };
   const holdingAShape: ResolveContext = {
-    index: buildModelIndex([thing('r1', 'Spring reservoir', { Properties: { shoreline: { Json: JSON.stringify(shoreline) } } })], []),
+    index: buildModelIndex([unwrapThing(thing('r1', 'Spring reservoir', { Properties: { shoreline: { typeInfo: 'vos.GeoJson', value: JSON.stringify(shoreline) } } }))], []),
     scopeId: 'r1',
     reads: {} as ModelReads,
     language: 'en',

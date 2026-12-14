@@ -66,7 +66,7 @@ public class EveryToolAKeyIsListedIsOneMyceliumLetsItCallTests : IClassFixture<T
     }
 
     // The arguments only have to reach the engine, which may answer that it holds no such Thing.
-    private static Dictionary<string, object?> ArgumentsFor(Tool tool)
+    internal static Dictionary<string, object?> ArgumentsFor(Tool tool)
     {
         var arguments = new Dictionary<string, object?>();
         if (!tool.InputSchema.TryGetProperty("required", out var required)) return arguments;

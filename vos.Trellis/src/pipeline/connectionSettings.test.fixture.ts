@@ -20,7 +20,7 @@ interface ConnectionSettingsFixture {
 
 const wording = (words: Record<string, string>) => JSON.stringify(words);
 
-export function connectionSettingsFixture(): ConnectionSettingsFixture {
+export function connectionSettingsFixture({ anotherService = false } = {}): ConnectionSettingsFixture {
   const things: VosThing[] = [];
   const relationships: VosRelationship[] = [];
   const thing = (id: string, name: string, properties: Record<string, unknown> = {}, isArchetype = false) => {
@@ -31,7 +31,8 @@ export function connectionSettingsFixture(): ConnectionSettingsFixture {
     relationships.push({ Id: `${subject} ${predicate} ${target}`, Name: '', SubjectId: subject, PredicateId: predicate, TargetId: target, Properties: {} });
 
   const is = thing('is', 'is');
-  const has = thing('has', 'has');
+  const has = thing('has', 'has', anotherService ? {} : playing(ROLE.RunsOn));
+  const runsOn = anotherService ? thing('runsOn', 'runsOn', playing(ROLE.RunsOn)) : has;
   const triggeredBy = thing('triggeredBy', 'triggeredBy', playing(ROLE.Trigger));
   const watches = thing('watches', 'watches', playing(ROLE.StateWatch));
   const judges = thing('judges', 'judges', playing(ROLE.JudgedThing));
@@ -74,7 +75,12 @@ export function connectionSettingsFixture(): ConnectionSettingsFixture {
   relate(connection, is, connectionArchetype);
   relate(connection, triggeredBy, state);
   relate(connection, watches, outOfDate);
-  relate(connection, has, service);
+  if (anotherService) {
+    const display = thing('rainfall-display', 'rainfall-display');
+    relate(display, is, capability);
+    relate(connection, has, display);
+  }
+  relate(connection, runsOn, service);
 
   const declared = (name: string, Type: string): [string, EffectiveProperty] =>
     [`ServiceBinding.${name}`, { Value: null, Type, IsInherited: true, InheritedFrom: connectionArchetype }];

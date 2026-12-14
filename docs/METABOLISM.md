@@ -12,13 +12,13 @@ When a relationship like `Cottage-01 --[consumes]--> VillageElectricityPool` is 
 
 ### One program, two predicates
 
-`consumes` and `produces` are mirror images — one decrements, the other increments. Rather than maintain two nearly-identical projects, a single `Metabolism` program accepts `--mode=consumes` or `--mode=produces`. The `ServiceArgs` property on the Service each predicate's connection `has` tells Mycelium which mode to pass:
+`consumes` and `produces` are mirror images — one decrements, the other increments. Rather than maintain two nearly-identical projects, a single `Metabolism` program accepts `--mode=consumes` or `--mode=produces`. The `ServiceArguments` property on the Service each predicate's connection `has` tells Mycelium which mode to pass:
 
 ```json
-{ "ServiceArgs": "--mode=consumes" }
+{ "ServiceArguments": "--mode=consumes" }
 ```
 
-> `ServiceArgs` is plain command-line text passed as written to the daemon at launch. A handler that
+> `ServiceArguments` is plain command-line text passed as written to the daemon at launch. A handler that
 > needs startup context subscribes for it — see [`SERVICE_CONTRACT.md`](SERVICE_CONTRACT.md);
 > no identifiers are passed to it at launch.
 
@@ -207,25 +207,27 @@ and each service holds only what differs between the two:
   "Name": "Metabolism prototype",
   "IsArchetype": true,
   "Properties": {
-    "ServiceAssembly": { "typeInfo": "vos.String", "value": "vos.Service.Metabolism" },
-    "TokenScope":      { "typeInfo": "vos.String", "value": "metabolism:quantity,read" }
+    "ServiceAssembly": { "typeInfo": "vos.String", "value": "vos.Service.Metabolism" }
   }
 }
 
 { "Name": "consumes service", "Properties": {
     "ServicePort": { "typeInfo": "vos.LongInteger", "value": 7102 },
-    "ServiceArgs": { "typeInfo": "vos.String", "value": "--mode=consumes" },
+    "ServiceArguments": { "typeInfo": "vos.String", "value": "--mode=consumes" },
     "AutoStart":   { "typeInfo": "vos.Boolean", "value": true } } }
 { "Name": "produces service", "Properties": {
     "ServicePort": { "typeInfo": "vos.LongInteger", "value": 7103 },
-    "ServiceArgs": { "typeInfo": "vos.String", "value": "--mode=produces" },
+    "ServiceArguments": { "typeInfo": "vos.String", "value": "--mode=produces" },
     "AutoStart":   { "typeInfo": "vos.Boolean", "value": true } } }
 ```
 
 Relationships wire them: `consumes notifies "consumes connection"`, `"consumes connection" is
 PlatformServiceConnection`, `"consumes connection" triggeredBy graph`, `"consumes connection" has
 "consumes service"`, `"consumes service" is "Metabolism prototype"`, `"Metabolism prototype" is Service`
-— and the same for `produces`. The `Service` archetype carries the
+— and the same for `produces`. The prototype also declares what the program writes: it relates along
+the predicate the `writesPropertiesOf` role binds to each kind whose `quantity` it changes, and along
+the predicate the `writesAlong` role binds to `consumes` and `produces`. Mycelium refuses the
+service's writes to any other kind and along any other predicate. The `Service` archetype carries the
 `ExecutablePathTemplate` that turns `ServiceAssembly` into a path, and relates to the `daemon` run
 mode; the trigger and the run mode are Things the seed declares, never words on a connection. The full shape, and the roles the platform finds the two archetypes through, are in
 [`RELATIONSHIP_SERVICES.md`](RELATIONSHIP_SERVICES.md#platformserviceconnection--service-configuration).

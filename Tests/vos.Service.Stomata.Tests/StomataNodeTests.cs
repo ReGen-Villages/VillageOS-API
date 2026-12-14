@@ -47,6 +47,7 @@ public class StomataNodeTests
 
         private readonly List<SnapshotThing> _things = [];
         private readonly List<SnapshotRelationship> _edges = [];
+        private readonly Dictionary<Guid, string> _kindNames = [];
 
         public static readonly Guid Has = Guid.NewGuid();
         public static readonly Guid ForMonth = Guid.NewGuid();
@@ -61,7 +62,7 @@ public class StomataNodeTests
         public Model(
             bool studiesASite = true, string? withoutGroup = null, string? groupWithoutOrder = null, string namedAs = "",
             (Guid Id, string Name)? sharingTheHeatingOrder = null, bool holdsMonthlyWind = false, string holdingPredicateName = "has",
-            bool holdsTwoThingsNamedIs = false)
+            bool holdsTwoThingsNamedIs = false, bool monthsStateNoOrder = false)
         {
             if (holdsMonthlyWind)
             {
@@ -77,8 +78,8 @@ public class StomataNodeTests
                 foreach (var month in Enumerable.Range(1, 12))
                 {
                     Months[month] = Guid.NewGuid();
-                    Thing(Months[month], new DateTime(2024, month, 1).ToString("MMMM", System.Globalization.CultureInfo.InvariantCulture),
-                        properties: new() { ["order"] = new SnapshotProperty(JsonSerializer.SerializeToElement((long)month), "vos.LongInteger", null) });
+                    Stated(Months[month], new DateTime(2024, month, 1).ToString("MMMM", System.Globalization.CultureInfo.InvariantCulture), monthKind,
+                        monthsStateNoOrder ? [] : new() { ["order"] = new SnapshotProperty(JsonSerializer.SerializeToElement((long)month), "vos.LongInteger", null) });
                     Relate(Months[month], Is, monthKind);
                 }
             }
@@ -123,7 +124,7 @@ public class StomataNodeTests
                 test => test.Key, test => new SnapshotProperty(JsonSerializer.SerializeToElement(test.Value), "vos.Boolean", null));
             if (order is { } placed)
                 properties[DesignStrategyGroups.OrderProperty] = new SnapshotProperty(JsonSerializer.SerializeToElement(placed), "vos.LongInteger", null);
-            Thing(member, name, properties: properties);
+            Stated(member, name, kind, properties);
             Relate(member, Is, kind);
             return member;
         }
@@ -148,6 +149,7 @@ public class StomataNodeTests
         private Guid Kind(Role role, string name)
         {
             var kind = Guid.NewGuid();
+            _kindNames[kind] = name;
             Thing(kind, name, isArchetype: true);
             Bind(role, kind);
             return kind;
@@ -156,11 +158,16 @@ public class StomataNodeTests
         private Guid Member(Guid kind, string name, params (string Name, double Value)[] properties)
         {
             var member = Guid.NewGuid();
-            Thing(member, name, properties: properties.ToDictionary(
+            Stated(member, name, kind, properties.ToDictionary(
                 property => property.Name, property => new SnapshotProperty(JsonSerializer.SerializeToElement(property.Value), "vos.Double", null)));
             Relate(member, Is, kind);
             return member;
         }
+
+        // The broker sends a value a member states over its kind's declaration among the overrides under that kind, not among its own properties.
+        private void Stated(Guid member, string name, Guid kind, Dictionary<string, SnapshotProperty> values) =>
+            _things.Add(new SnapshotThing(member, name, false, [],
+                new Dictionary<string, InheritedPropertySet> { [kind.ToString()] = new(_kindNames[kind], values, null) }, [], null));
 
         private void Bind(Role role, Guid bound)
         {
@@ -168,8 +175,8 @@ public class StomataNodeTests
             Relate(role.Id, Binds, bound);
         }
 
-        private void Thing(Guid id, string name, bool isArchetype = false, Dictionary<string, SnapshotProperty>? properties = null) =>
-            _things.Add(new SnapshotThing(id, name, isArchetype, properties ?? [], null, [], null));
+        private void Thing(Guid id, string name, bool isArchetype = false) =>
+            _things.Add(new SnapshotThing(id, name, isArchetype, [], null, [], null));
 
         private void Relate(Guid subject, Guid predicate, Guid target) =>
             _edges.Add(new SnapshotRelationship(Guid.NewGuid(), null, subject, predicate, target, [], null, []));
@@ -295,13 +302,17 @@ public class StomataNodeTests
     }
 
     private static async Task<NodeResponse> WorkOutAsync(
-        Broker broker, string? subject = null, ILogger<StomataNode>? logger = null, IThermalComfort? comfort = null) =>
-        await new StomataNode(
-                new PerCallHttpClientFactory(new MockHttpMessageHandler(broker.Answer)), logger ?? NullLogger<StomataNode>.Instance, MyceliumUrl,
-                comfort ?? new StatedComfort(), new LaunchToken("svc-jwt"))
-            .HandleNodeAsync(JsonDocument.Parse(
+        Broker broker, string? subject = null, ILogger<StomataNode>? logger = null, IThermalComfort? comfort = null)
+    {
+        var node = new StomataNode(
+            new PerCallHttpClientFactory(new MockHttpMessageHandler(broker.Answer)), logger ?? NullLogger<StomataNode>.Instance, MyceliumUrl,
+            comfort ?? new StatedComfort(), new LaunchToken("svc-jwt"));
+        var response = await node.HandleNodeAsync(JsonDocument.Parse(
                 $$$"""{"runId":"{{{Run}}}","nodeId":"{{{Node}}}","params":{},"inputs":{"subject":{{{subject ?? $"\"{Model.Study}\""}}}}}""").RootElement,
-                PassedOnRequestDeadline.None(CancellationToken.None));
+            PassedOnRequestDeadline.None(CancellationToken.None));
+        await Settle.ForAsync(node.WorkFor(Model.Study), "the study's climate work ends");
+        return response;
+    }
 
     private static IEnumerable<JsonElement> ThingsWritten(Broker broker) =>
         broker.Fragments.SelectMany(fragment => fragment.GetProperty("Things").EnumerateArray());
@@ -450,6 +461,44 @@ public class StomataNodeTests
         await WorkOutAsync(broker);
 
         broker.DepositedAs(StomataNode.DesignStrategyGroupReading).Single().GetProperty("value").GetGuid().Should().Be(model.Groups[group]);
+    }
+
+    [Fact]
+    public async Task A_group_whose_order_and_tests_are_stated_over_its_kind_takes_its_hours()
+    {
+        var model = new Model();
+        var broker = new Broker(model);
+        AnHourOf(broker, 25.0, 40.0);
+
+        await WorkOutAsync(broker);
+
+        broker.DepositedAs(StomataNode.DesignStrategyGroupReading).Should().ContainSingle().Which.GetProperty("value").GetGuid()
+            .Should().Be(model.Groups["ComfortableAsItIs"]);
+    }
+
+    [Fact]
+    public async Task A_sector_and_a_speed_class_whose_bounds_are_stated_over_their_kinds_place_an_hour_in_its_wind_rose_cell()
+    {
+        var model = new Model();
+        var broker = new Broker(model);
+
+        await WorkOutAsync(broker);
+
+        broker.DepositedAs(StomataNode.WindRoseCellReading).Should().ContainSingle().Which.GetProperty("value").GetGuid()
+            .Should().Be(model.Cells["East From3To5MetresPerSecond"]);
+    }
+
+    [Fact]
+    public async Task A_month_whose_order_is_stated_over_its_kind_is_related_to_its_prevailing_sector()
+    {
+        var model = new Model(holdsMonthlyWind: true);
+        var broker = new Broker(model);
+        Winds(broker, (InJanuary, 10.0, 90.0));
+
+        await WorkOutAsync(broker);
+
+        MonthlyWrite(broker).Should().NotBeNull("the study holds no month's thing yet");
+        Edges(MonthlyWrite(broker)!.Value, "Relationships").Should().Contain((Row(model, 1), Model.PrevailsFrom, model.Sectors["East"]));
     }
 
     [Fact]
@@ -814,27 +863,23 @@ public class StomataNodeTests
         Stamp(broker).Should().Be(ModelNow.UtcDateTime);
     }
 
-    [Fact]
-    public async Task A_deposit_the_broker_cannot_take_now_fails_as_one_to_try_again_and_writes_no_stamp()
+    private static void LoggedWithTheStudyAndTheStep(RecordingLogger logger, string words) =>
+        logger.Logged.Should().ContainSingle(entry => entry.Level == LogLevel.Error).Which.Message
+            .Should().Contain(Model.Study.ToString()).And.Contain(Run.ToString()).And.Contain(Node.ToString()).And.Contain(words);
+
+    [Theory]
+    [InlineData(HttpStatusCode.ServiceUnavailable, "could not take the hourly readings now")]
+    [InlineData(HttpStatusCode.NotFound, "refused the hourly readings")]
+    public async Task A_deposit_the_model_cannot_take_or_refuses_is_logged_with_the_study_and_the_step_and_writes_no_stamp(
+        HttpStatusCode answer, string words)
     {
-        var broker = new Broker(new Model()) { DepositStatus = HttpStatusCode.ServiceUnavailable };
+        var broker = new Broker(new Model()) { DepositStatus = answer };
+        var logger = new RecordingLogger();
 
-        var response = await WorkOutAsync(broker);
+        var response = await WorkOutAsync(broker, logger: logger);
 
-        response.Result.Should().Be(NodeResponse.Failed);
-        response.Retry.Should().NotBeNull();
-        broker.Fragments.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task A_refused_deposit_fails_the_node_and_writes_no_stamp()
-    {
-        var broker = new Broker(new Model()) { DepositStatus = HttpStatusCode.NotFound };
-
-        var response = await WorkOutAsync(broker);
-
-        response.Result.Should().Be(NodeResponse.Failed);
-        response.Retry.Should().BeNull();
+        response.Result.Should().Be(NodeResponse.Succeeded);
+        LoggedWithTheStudyAndTheStep(logger, words);
         broker.Fragments.Should().BeEmpty();
     }
 
@@ -865,10 +910,6 @@ public class StomataNodeTests
     [Theory]
     [InlineData("the snapshot", HttpStatusCode.ServiceUnavailable, true, "The model could not be read")]
     [InlineData("the snapshot", HttpStatusCode.Forbidden, false, "The model refused the read")]
-    [InlineData("the study's inputs", HttpStatusCode.ServiceUnavailable, true, "could not answer")]
-    [InlineData("the study's inputs", HttpStatusCode.Forbidden, false, "The model refused /api/things/")]
-    [InlineData("the stamp", HttpStatusCode.InternalServerError, true, "could not take the stamp")]
-    [InlineData("the stamp", HttpStatusCode.BadRequest, false, "refused the stamp")]
     public async Task A_model_that_cannot_answer_now_fails_as_one_to_try_again_and_one_that_refuses_fails_the_node(
         string asked, HttpStatusCode answer, bool triedAgain, string words)
     {
@@ -883,18 +924,49 @@ public class StomataNodeTests
     }
 
     [Theory]
-    [InlineData("the snapshot", "The model could not be read")]
-    [InlineData("the study's inputs", "could not be reached for")]
-    public async Task A_model_that_cannot_be_reached_fails_as_one_to_try_again_and_writes_no_stamp(string asked, string words)
+    [InlineData("the study's inputs", HttpStatusCode.ServiceUnavailable, "could not answer")]
+    [InlineData("the study's inputs", HttpStatusCode.Forbidden, "The model refused /api/things/")]
+    [InlineData("the stamp", HttpStatusCode.InternalServerError, "could not take the stamp")]
+    [InlineData("the stamp", HttpStatusCode.BadRequest, "refused the stamp")]
+    public async Task A_model_that_cannot_answer_or_refuses_after_the_answer_is_logged_with_the_study_and_the_step_and_writes_no_stamp(
+        string asked, HttpStatusCode answer, string words)
     {
         var broker = new Broker(new Model());
-        broker.Instead[PathOf(asked)] = () => throw new HttpRequestException("connection refused");
+        broker.Instead[PathOf(asked)] = () => new HttpResponseMessage(answer) { Content = new StringContent("{\"error\":\"no\"}") };
+        var logger = new RecordingLogger();
+
+        var response = await WorkOutAsync(broker, logger: logger);
+
+        response.Result.Should().Be(NodeResponse.Succeeded);
+        LoggedWithTheStudyAndTheStep(logger, words);
+        Stamp(broker).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_model_that_cannot_be_reached_for_the_snapshot_fails_as_one_to_try_again_and_writes_no_stamp()
+    {
+        var broker = new Broker(new Model());
+        broker.Instead[PathOf("the snapshot")] = () => throw new HttpRequestException("connection refused");
 
         var response = await WorkOutAsync(broker);
 
         response.Result.Should().Be(NodeResponse.Failed);
         response.Retry.Should().NotBeNull();
-        response.Error.Should().Contain(words);
+        response.Error.Should().Contain("The model could not be read");
+        broker.Fragments.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_model_that_cannot_be_reached_for_the_study_inputs_is_logged_with_the_study_and_the_step_and_writes_no_stamp()
+    {
+        var broker = new Broker(new Model());
+        broker.Instead[PathOf("the study's inputs")] = () => throw new HttpRequestException("connection refused");
+        var logger = new RecordingLogger();
+
+        var response = await WorkOutAsync(broker, logger: logger);
+
+        response.Result.Should().Be(NodeResponse.Succeeded);
+        LoggedWithTheStudyAndTheStep(logger, "could not be reached for");
         broker.Fragments.Should().BeEmpty();
     }
 
@@ -1036,6 +1108,19 @@ public class StomataNodeTests
     }
 
     [Fact]
+    public async Task A_model_whose_months_state_no_order_writes_no_month_and_warns_that_no_month_states_its_order()
+    {
+        var broker = new Broker(new Model(holdsMonthlyWind: true, monthsStateNoOrder: true));
+        var logger = new RecordingLogger();
+
+        (await WorkOutAsync(broker, logger: logger)).Result.Should().Be(NodeResponse.Succeeded);
+
+        MonthlyWrite(broker).Should().BeNull();
+        logger.Logged.Where(logged => logged.Level == LogLevel.Warning && logged.Message.Contains("prevailing wind")).Should().ContainSingle()
+            .Which.Message.Should().EndWith($"the model lacks {MonthlyPrevailingWinds.MonthsStatingEachOrder}.");
+    }
+
+    [Fact]
     public async Task A_model_holding_two_things_named_is_writes_no_month_and_warns_naming_is()
     {
         var broker = new Broker(new Model(holdsMonthlyWind: true, holdsTwoThingsNamedIs: true));
@@ -1065,18 +1150,158 @@ public class StomataNodeTests
     }
 
     [Fact]
-    public async Task A_months_write_the_model_cannot_take_now_fails_as_one_to_try_again_and_writes_no_stamp()
+    public async Task A_months_write_the_model_cannot_take_now_is_logged_with_the_study_and_the_step_and_writes_no_stamp()
     {
         var broker = new Broker(new Model(holdsMonthlyWind: true));
         Winds(broker, (InJanuary, 10.0, 90.0));
         broker.Instead["/api/model/fragment"] = () => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { Content = new StringContent("{}") };
+        var logger = new RecordingLogger();
 
-        var response = await WorkOutAsync(broker);
+        var response = await WorkOutAsync(broker, logger: logger);
 
-        response.Result.Should().Be(NodeResponse.Failed);
-        response.Retry.Should().NotBeNull();
-        response.Error.Should().Contain("the months' prevailing wind");
+        response.Result.Should().Be(NodeResponse.Succeeded);
+        LoggedWithTheStudyAndTheStep(logger, "the months' prevailing wind");
         Stamp(broker).Should().BeNull();
+    }
+
+    // The broker's lists are not safe to write from two asks at once, so it answers one request at a time.
+    private sealed class HeldSeriesRead
+    {
+        private static readonly string TemperaturePath =
+            $"/api/things/{Model.Site}/properties/{StomataNode.TemperatureSeries}/observations";
+
+        private readonly Broker _broker;
+        private readonly StomataNode _node;
+        private readonly TaskCompletionSource _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly Lock _oneAtATime = new();
+        private int _temperatureReads;
+
+        public HeldSeriesRead(Broker broker)
+        {
+            _broker = broker;
+            _node = new StomataNode(
+                new PerCallHttpClientFactory(MockHttpMessageHandler.ObservingCancellation(AnswerAsync)), NullLogger<StomataNode>.Instance,
+                MyceliumUrl, new StatedComfort(), new LaunchToken("svc-jwt"));
+        }
+
+        public int TemperatureReads => Volatile.Read(ref _temperatureReads);
+
+        public void Release() => _released.TrySetResult();
+
+        public Task DisposeNodeAsync() => _node.DisposeAsync().AsTask();
+
+        public Task<NodeResponse> AskAsync(CancellationToken requestAborted = default) =>
+            _node.HandleNodeAsync(JsonDocument.Parse(
+                    $$$"""{"runId":"{{{Run}}}","nodeId":"{{{Node}}}","params":{},"inputs":{"subject":"{{{Model.Study}}}"}}""").RootElement,
+                    PassedOnRequestDeadline.None(requestAborted), requestAborted);
+
+        public DateTime? Stamp()
+        {
+            lock (_oneAtATime)
+                return StomataNodeTests.Stamp(_broker);
+        }
+
+        private async Task<HttpResponseMessage> AnswerAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (request.RequestUri!.AbsolutePath == TemperaturePath)
+            {
+                Interlocked.Increment(ref _temperatureReads);
+                var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                await using (cancellationToken.Register(() => cancelled.TrySetResult()))
+                    await Task.WhenAny(_released.Task, cancelled.Task);
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+            lock (_oneAtATime)
+                return _broker.Answer(request);
+        }
+    }
+
+    [Fact]
+    public async Task The_node_answers_while_the_site_series_read_is_held_open_and_stamps_only_after_it_is_released()
+    {
+        var held = new HeldSeriesRead(new Broker(new Model()));
+        try
+        {
+            var answer = held.AskAsync();
+
+            await Settle.ForAsync(answer, "the node answers while the site's series read is still held open");
+            answer.Result.Result.Should().Be(NodeResponse.Succeeded);
+            held.Stamp().Should().BeNull("the climate is not worked out until the series is read");
+
+            held.Release();
+            await Settle.UntilAsync(() => held.Stamp() is not null, "the stamp is written once the series read is released");
+        }
+        finally
+        {
+            held.Release();
+        }
+    }
+
+    [Fact]
+    public async Task A_second_ask_for_the_same_study_while_the_first_is_under_way_reads_the_series_once()
+    {
+        var held = new HeldSeriesRead(new Broker(new Model()));
+        try
+        {
+            var first = held.AskAsync();
+            await Settle.UntilAsync(() => held.TemperatureReads == 1, "the first ask reads the site's series");
+
+            var second = held.AskAsync();
+            await Settle.UntilAsync(
+                () => second.IsCompleted || held.TemperatureReads > 1, "the second ask answers, or reads the series a second time");
+
+            held.Release();
+            await Settle.ForAsync(Task.WhenAll(first, second), "both asks answer once the series read is released");
+            await Settle.UntilAsync(() => held.Stamp() is not null, "the stamp is written once the series read is released");
+            held.TemperatureReads.Should().Be(1, "the second ask joins the work already under way");
+        }
+        finally
+        {
+            held.Release();
+        }
+    }
+
+    [Fact]
+    public async Task The_stamp_is_written_when_the_request_is_aborted_after_the_node_answers()
+    {
+        var held = new HeldSeriesRead(new Broker(new Model()));
+        using var requestAborted = new CancellationTokenSource();
+        try
+        {
+            var answer = held.AskAsync(requestAborted.Token);
+            await Settle.UntilAsync(() => answer.IsCompleted || held.TemperatureReads == 1, "the node answers, or reads the site's series");
+
+            await requestAborted.CancelAsync();
+            held.Release();
+
+            await Settle.ForAsync(answer, "the node answers");
+            await Settle.UntilAsync(() => held.Stamp() is not null, "the stamp is written though the request was aborted after the answer");
+        }
+        finally
+        {
+            held.Release();
+        }
+    }
+
+    [Fact]
+    public async Task Disposing_the_node_while_a_study_is_worked_out_stops_the_work_and_writes_no_stamp()
+    {
+        var held = new HeldSeriesRead(new Broker(new Model()));
+        try
+        {
+            var answer = held.AskAsync();
+            await Settle.UntilAsync(() => held.TemperatureReads == 1, "the node reads the site's series");
+
+            await Settle.ForAsync(held.DisposeNodeAsync(), "disposing the node returns once the work under way has stopped");
+            held.Release();
+
+            await Settle.ForAsync(answer, "the node answers");
+            held.Stamp().Should().BeNull("the work stopped before the series was read");
+        }
+        finally
+        {
+            held.Release();
+        }
     }
 
     private static string PathOf(string asked) => asked switch
