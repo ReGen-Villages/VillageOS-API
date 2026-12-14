@@ -207,7 +207,8 @@ fields and never inside a sentence of its own.
 
 No tool answers what the model marks as personal details: the Things of the kind bound to the
 `personalDetail` role. A tool reads them with `PersonalDetails.OfAsync`, refuses a read of one, names
-one only as "a personal detail, withheld", and leaves each out of a page. It looks a Thing up through
+one only as "a personal detail, withheld", and leaves each out of a page. A tool that searches by kind
+refuses that kind with `RefuseIfTheKind`. Every tool looks a Thing up through
 `PersonalDetails.ThingNotWithheldAsync` or `ThingLookup.FindNotWithheldAsync`, so a withheld Thing asked
 for by name is answered as for a name no Thing holds, and the answer never confirms that a contact's
 email address is in the model. A new tool that answers Things does the same.

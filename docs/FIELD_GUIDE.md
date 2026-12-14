@@ -3543,7 +3543,8 @@ to your chat application, and so to whoever runs that application. The assistant
 model marks as personal details: the Things of the kind the model binds to the role `personalDetail`,
 such as the contacts who sent its submissions, with their names, email addresses and phone numbers. A
 relationship, a walk or a service call that reaches one says "a personal detail, withheld" in place of its
-name. A search leaves it out, and one asked for by name is answered as a name no Thing holds. A page
+name. A search leaves it out, and a search for that kind itself is refused. One asked for by name is
+answered as a name no Thing holds; one asked for by its identifier is refused as withheld. A page
 leaves it out, with every figure about it. A figure a service works out for a page reaches the assistant as the
 service sends it, less any entry that names a withheld Thing by its identifier. A model that binds
 no kind to that role marks nothing, and then nothing is withheld. Ask only about what you may share
