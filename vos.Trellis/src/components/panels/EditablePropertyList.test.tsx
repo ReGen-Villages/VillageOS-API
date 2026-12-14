@@ -129,7 +129,7 @@ describe('the control offered for editing', () => {
 
   // Saying so beats a disabled box, which reads as broken rather than deliberate.
   it('is absent for the types written by ingest, which say so instead', () => {
-    expect(rowFor('vos.GeoJson', { Json: '{}' })).toBeNull();
+    expect(rowFor('vos.GeoJson', '{}')).toBeNull();
     expect(screen.getByText('written by ingest')).toBeInTheDocument();
   });
 });
