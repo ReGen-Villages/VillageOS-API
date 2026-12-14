@@ -1324,8 +1324,10 @@ export const fr: PartialResources = {
     followsAlong: "Puis suit",
     judgesNoKind: "Ne juge aucun type",
     waitsAtMostMinutes: "Attend au plus (minutes)",
+    waitsAtMostRealMinutes: "Attend au plus (minutes réelles)",
     noTimeLimit: "sans limite",
     waitLimitNotWholeMinutes: "« {{node}} » attend au plus {{minutes}} minutes, ce qui n’est pas un nombre entier de minutes supérieur à zéro.",
+    waitLimitOnBothClocks: "« {{node}} » attend au plus à la fois des minutes du modèle et des minutes réelles ; une attente se compte sur une seule horloge.",
     retryOutOfRange: "« {{node}} » a un nombre de nouvelle tentative hors limites : au moins une tentative entière, une pause et une part aléatoire d’au moins 0, une croissance d’au moins 1 et une durée d’essai supérieure à 0.",
     retry: {
       heading: "Nouvelles tentatives",

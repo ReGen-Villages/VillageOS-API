@@ -1324,8 +1324,10 @@ export const nl: PartialResources = {
     followsAlong: "Volgt dan",
     judgesNoKind: "Beoordeelt geen soort",
     waitsAtMostMinutes: "Wacht hoogstens (minuten)",
+    waitsAtMostRealMinutes: "Wacht hoogstens (echte minuten)",
     noTimeLimit: "geen grens",
     waitLimitNotWholeMinutes: "“{{node}}” wacht hoogstens {{minutes}} minuten, en dat is geen geheel aantal minuten boven nul.",
+    waitLimitOnBothClocks: "“{{node}}” wacht hoogstens zowel modelminuten als echte minuten; een wachttijd telt op één klok.",
     retryOutOfRange: "“{{node}}” heeft een herhalingsgetal buiten bereik: minstens één hele poging, een pauze en een willekeurig deel van minstens 0, een groei van minstens 1 en een probeertijd boven 0.",
     retry: {
       heading: "Herhalingen",

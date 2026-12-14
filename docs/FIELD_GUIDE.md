@@ -1155,7 +1155,9 @@ The **Pipelines** page in the console is the editor.
 - **A wait node** chooses the state it waits for (every declared state, grouped by the kind it
   judges), the predicate it then follows (those that relationships from Things of that kind run along,
   or every predicate where there are none), and *Waits at most (minutes)*, a whole number of minutes,
-  empty for no limit.
+  empty for no limit. A node holding a limit in real minutes shows it read-only as *Waits at most (real
+  minutes)*; the page does not edit it, keeps it on a save, and refuses a limit in minutes set beside
+  it, as the orchestrator does.
 - **A relate node** chooses the predicate it stands for, from only the predicates the orchestrator
   accepts, sorted by their names in the page language; the list says so when none qualifies. A
   predicate is accepted when it names a connection along `notifies`, that connection binds a service,

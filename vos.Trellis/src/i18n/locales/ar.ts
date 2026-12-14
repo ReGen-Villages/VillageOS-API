@@ -1422,8 +1422,10 @@ export const ar: WithArabicPluralForms<Resources> = {
     followsAlong: "ثم تتبع",
     judgesNoKind: "لا تحكم على أي نوع",
     waitsAtMostMinutes: "تنتظر على الأكثر (بالدقائق)",
+    waitsAtMostRealMinutes: "تنتظر على الأكثر (بالدقائق الفعلية)",
     noTimeLimit: "بلا حد",
     waitLimitNotWholeMinutes: "تنتظر «{{node}}» {{minutes}} دقيقة على الأكثر، وهذا ليس عددًا صحيحًا من الدقائق أكبر من الصفر.",
+    waitLimitOnBothClocks: "تنتظر «{{node}}» على الأكثر دقائقَ من النموذج ودقائقَ فعلية معًا، والانتظار يُحسب على ساعة واحدة.",
     retryOutOfRange: "لدى «{{node}}» رقم إعادة محاولة خارج النطاق: محاولة واحدة كاملة على الأقل، واستراحة وحصة عشوائية لا تقل عن 0، ونمو لا يقل عن 1، ووقت محاولة أكبر من 0.",
     retry: {
       heading: "إعادة المحاولة",
