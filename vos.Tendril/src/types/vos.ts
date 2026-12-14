@@ -62,6 +62,8 @@ export interface DerivedDefinition {
   Path?: string;
   RelatedType?: string;
   PropertyPath?: string;
+  /** The platform type of the value a `Single` reduction passes on from the Thing it reaches. */
+  PassedType?: string;
   Scope?: string;
   Reads?: string[];
   /** Which way the result moves as each input rises, where the definition's structure settles it —
