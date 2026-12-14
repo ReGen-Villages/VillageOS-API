@@ -2079,6 +2079,22 @@ public class MyceliumGatewayTests
         handler.Requests.Where(request => request.Method == HttpMethod.Put).Should().BeEmpty();
     }
 
+    // A restarted orchestrator's first write of a held wait creates the node run already waiting.
+    [Fact]
+    public async Task SetNodeRunStatusAsync_CreatedAlreadyWaiting_CarriesItsRealTimeDeadlineFromTheStart()
+    {
+        var until = new DateTimeOffset(2026, 12, 14, 9, 30, 0, TimeSpan.Zero);
+        var (gateway, handler) = NewGateway(RespondLikeAModelThatBindsItsRoles);
+
+        await gateway.SetNodeRunStatusAsync(Guid.NewGuid(), Guid.NewGuid(), "Review", RunStatus.Waiting, null, CancellationToken.None,
+            watch: new Watch(Guid.NewGuid(), Guid.NewGuid(), RealUntil: until));
+
+        var properties = (await CreatedThings(handler)).Single().GetProperty("properties");
+        properties.TryGetProperty(ModelNames.WaitsUntilRealTime, out var written).Should().BeTrue("the first write of a held wait carries its deadline");
+        written.GetProperty("value").GetString().Should().Be(until.ToString("o"));
+        properties.TryGetProperty(ModelNames.WaitsUntil, out _).Should().BeFalse();
+    }
+
     [Fact]
     public async Task RelateProducedAsync_RelatesTheNodeRunToEachThingAlongTheMarkedPredicate()
     {
