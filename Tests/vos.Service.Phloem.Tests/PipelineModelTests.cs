@@ -462,6 +462,7 @@ public class PipelineModelTests
     [InlineData("Decide", "pauseMinutes")]
     [InlineData("Decide", "itemsAtOnce")]
     [InlineData("Decide", "waitsAtMostMinutes")]
+    [InlineData("Decide", "waitsAtMostRealMinutes")]
     [InlineData("accept", "when")]
     [InlineData("refuse", "when")]
     public void Build_ReadsANameTheModelHoldsAsNullAsIfTheThingDidNotHoldIt(string holder, string name)

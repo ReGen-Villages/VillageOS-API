@@ -1662,9 +1662,12 @@ when the `awaits` relationship is gone; a wait whose Thing or range is gone fail
 `waitsAtMostMinutes`, a whole number of model minutes above zero. Its node run records `waitsUntil`,
 the model instant the wait fails at, in the write that places its watch; once that instant passes
 without the Thing entering the state, the node fails with a reason naming the Thing, the state and the
-minutes, and takes its fail wires or fails the run. With none, or an empty one, the node waits without
+minutes, and takes its fail wires or fails the run. A node waiting for work done outside the model holds
+`waitsAtMostRealMinutes` instead, counted on the real clock; its node run records `waitsUntilRealTime`,
+the real instant the wait fails at, and the reason says real minutes. A node holding both limits is
+refused, since a wait counts on one clock. With none, or an empty one, the node waits without
 limit; a limit is cleared by writing it empty, since a model fragment keeps a value it leaves out. A
-restarted orchestrator reads `waitsUntil` back.
+restarted orchestrator reads `waitsUntil` or `waitsUntilRealTime` back and holds it on its own clock.
 
 A node that waits runs once, so a collection port on it is refused, and so is a wait through a port
 nothing fills.

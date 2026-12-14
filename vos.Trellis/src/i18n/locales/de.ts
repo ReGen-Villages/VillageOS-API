@@ -1324,8 +1324,10 @@ export const de: PartialResources = {
     followsAlong: "Folgt dann",
     judgesNoKind: "Beurteilt keine Art",
     waitsAtMostMinutes: "Wartet höchstens (Minuten)",
+    waitsAtMostRealMinutes: "Wartet höchstens (echte Minuten)",
     noTimeLimit: "keine Grenze",
     waitLimitNotWholeMinutes: "„{{node}}“ wartet höchstens {{minutes}} Minuten, und das ist keine ganze Zahl von Minuten über null.",
+    waitLimitOnBothClocks: "„{{node}}“ wartet höchstens sowohl Modellminuten als auch echte Minuten; eine Wartezeit zählt auf einer einzigen Uhr.",
     retryOutOfRange: "„{{node}}“ hat eine Wiederholungszahl außerhalb des Bereichs: mindestens ein ganzer Versuch, eine Pause und ein Zufallsanteil von mindestens 0, ein Wachstum von mindestens 1 und eine Versuchsdauer über 0.",
     retry: {
       heading: "Wiederholungen",

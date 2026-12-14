@@ -22,9 +22,10 @@ public class WaitTimeLimitTests
     private const long NinetyMinutes = 90;
 
     private static Setup Arrange(object? waitsAtMostMinutes = null, double rate = 1, ILogger<PipelineExecutor>? logger = null,
-        ServedModels? served = null)
+        ServedModels? served = null, object? waitsAtMostRealMinutes = null)
     {
-        var box = TestGraphs.WaitBoxPipeline(reportsAFailure: true, waitsAtMostMinutes: waitsAtMostMinutes);
+        var box = TestGraphs.WaitBoxPipeline(reportsAFailure: true, waitsAtMostMinutes: waitsAtMostMinutes,
+            waitsAtMostRealMinutes: waitsAtMostRealMinutes);
         var gateway = new FakeGateway(box.Fixture.Build())
         {
             OnCall = (_, envelope) => new NodeCallResult(200, JsonSerializer.Serialize(
@@ -34,7 +35,7 @@ public class WaitTimeLimitTests
         var clock = new ModelClock(real);
         clock.AnchorTo(Noon, rate);
         return new Setup(box, gateway,
-            new PipelineExecutor(gateway, logger ?? NullLogger<PipelineExecutor>.Instance, clock, served: served), real, clock);
+            new PipelineExecutor(gateway, logger ?? NullLogger<PipelineExecutor>.Instance, clock, served: served, real: real), real, clock);
     }
 
     private static async Task<Guid> AWaitingRunAsync(Setup setup) =>
@@ -251,6 +252,98 @@ public class WaitTimeLimitTests
 
         result.Success.Should().BeFalse();
         result.Error.Should().Contain($"waits at most '{written}' minutes, which is not a whole number of minutes above zero");
+        setup.Executor.WaitsHeldWithATimeLimit.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Bug10353_A_wait_on_outside_work_fails_after_its_real_minutes_however_fast_the_model_clock_runs()
+    {
+        var setup = Arrange(rate: 60, waitsAtMostRealMinutes: 2L);
+        var runId = await AWaitingRunAsync(setup);
+
+        setup.Real.Advance(TimeSpan.FromSeconds(61));
+        (await setup.Executor.ExpireDueWaitsAsync(CancellationToken.None)).Should().Be(0);
+        setup.Real.Advance(TimeSpan.FromSeconds(60));
+        (await setup.Executor.ExpireDueWaitsAsync(CancellationToken.None)).Should().Be(1);
+
+        var waited = setup.Gateway.Records[(runId, setup.Box.Wait.Id)];
+        waited.Status.Should().Be(RunStatus.Failed);
+        waited.Error.Should().Be($"'{TestGraphs.WaitBox}' waited 2 real minutes for 'Submission 12' to enter 'decided', and it did not.");
+        setup.Gateway.Called.Should().Equal("report");
+    }
+
+    [Fact]
+    public async Task Bug10353_A_wait_on_outside_work_answered_before_its_time_lets_go_of_its_real_minute_deadline()
+    {
+        var setup = Arrange(waitsAtMostRealMinutes: 2L);
+        var runId = await AWaitingRunAsync(setup);
+        setup.Executor.WaitsHeldWithATimeLimit.Should().Be(1);
+
+        await setup.Executor.ResumeAsync(runId, setup.Box.Wait.Id, CancellationToken.None);
+
+        setup.Executor.WaitsHeldWithATimeLimit.Should().Be(0);
+        setup.Real.Advance(TimeSpan.FromMinutes(3));
+        (await setup.Executor.ExpireDueWaitsAsync(CancellationToken.None)).Should().Be(0);
+        setup.Gateway.Records[(runId, setup.Box.Wait.Id)].Status.Should().Be(RunStatus.Succeeded);
+    }
+
+    [Fact]
+    public async Task Bug10353_A_wait_on_outside_work_keeps_its_real_minutes_when_the_model_clock_speeds_up_during_it()
+    {
+        var setup = Arrange(waitsAtMostRealMinutes: 2L);
+        var runId = await AWaitingRunAsync(setup);
+        setup.Real.Advance(TimeSpan.FromSeconds(30));
+        setup.Clock.AnchorTo(setup.Clock.GetUtcNow(), 60);
+
+        setup.Real.Advance(TimeSpan.FromSeconds(89));
+        (await setup.Executor.ExpireDueWaitsAsync(CancellationToken.None)).Should().Be(0);
+        setup.Real.Advance(TimeSpan.FromSeconds(2));
+        (await setup.Executor.ExpireDueWaitsAsync(CancellationToken.None)).Should().Be(1);
+        setup.Gateway.Records[(runId, setup.Box.Wait.Id)].Status.Should().Be(RunStatus.Failed);
+    }
+
+    [Fact]
+    public async Task Bug10353_A_restarted_orchestrator_reads_a_real_minute_deadline_back_on_the_real_clock()
+    {
+        var setup = Arrange(rate: 60, waitsAtMostRealMinutes: 2L);
+        var runId = await AWaitingRunAsync(setup);
+        var restarted = new PipelineExecutor(setup.Gateway, NullLogger<PipelineExecutor>.Instance, setup.Clock, real: setup.Real);
+
+        await restarted.RecoverWaitsAsync();
+        restarted.WaitsHeldWithATimeLimit.Should().Be(1);
+        setup.Real.Advance(TimeSpan.FromSeconds(61));
+        (await restarted.ExpireDueWaitsAsync(CancellationToken.None)).Should().Be(0);
+        setup.Real.Advance(TimeSpan.FromSeconds(60));
+
+        (await restarted.ExpireDueWaitsAsync(CancellationToken.None)).Should().Be(1);
+        setup.Gateway.Records[(runId, setup.Box.Wait.Id)].Status.Should().Be(RunStatus.Failed);
+    }
+
+    [Fact]
+    public async Task Bug10353_A_box_naming_both_a_model_minute_and_a_real_minute_limit_refuses_the_run()
+    {
+        var setup = Arrange(waitsAtMostMinutes: NinetyMinutes, waitsAtMostRealMinutes: 2L);
+
+        var result = await setup.Executor.RunAsync(setup.Box.PipelineId, default, CancellationToken.None, subject: Submission);
+
+        result.Success.Should().BeFalse();
+        result.Error.Should().Contain(
+            $"Node '{TestGraphs.WaitBox}' waits at most both model minutes and real minutes; a wait counts on one clock.");
+        setup.Executor.WaitsHeldWithATimeLimit.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("soon")]
+    [InlineData(0L)]
+    [InlineData(-5L)]
+    public async Task Bug10353_A_box_waiting_at_most_real_minutes_that_are_not_a_whole_number_above_zero_refuses_the_run(object written)
+    {
+        var setup = Arrange(waitsAtMostRealMinutes: written);
+
+        var result = await setup.Executor.RunAsync(setup.Box.PipelineId, default, CancellationToken.None, subject: Submission);
+
+        result.Success.Should().BeFalse();
+        result.Error.Should().Contain($"waits at most '{written}' real minutes, which is not a whole number of minutes above zero");
         setup.Executor.WaitsHeldWithATimeLimit.Should().Be(0);
     }
 
