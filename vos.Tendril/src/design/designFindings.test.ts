@@ -131,6 +131,13 @@ describe('a widget', () => {
     expect(codes(page(map({ kind: 'value', thing: 'Spring A', property: 'heights' })))).toContain('refusal:mapReadsAcrossARelationship');
   });
 
+  it('refuses a map whose outline is read as a property, since a map draws a shape only from a value binding', () => {
+    const map = (outline: Binding): Widget => ({ type: 'gridMap', title: 'm', grid: { kind: 'value', property: 'heights' }, outline });
+
+    expect(codes(page(map({ kind: 'value', thing: '$scope', property: 'boundary' })))).not.toContain('refusal:mapOutlineIsNotAValue');
+    expect(codes(page(map({ kind: 'property', thing: '$scope', property: 'boundary' })))).toContain('refusal:mapOutlineIsNotAValue');
+  });
+
   it('warns about a map bound to a grid larger than a map draws, when a Thing of the kind holds one', () => {
     const gridOf = (rows: number, columns: number) => ({
       originLatitude: 25, originLongitude: 55, cellSizeMetres: 30, latitudeStepDegrees: 0.001, longitudeStepDegrees: 0.001,
@@ -242,6 +249,13 @@ describe('a bulletin\'s overlay map and the drawings its pages list', () => {
     const across: Binding = { kind: 'value', via: [{ predicate: 'feeds', direction: 'in' }], property: 'zone' };
 
     expect(codes(bulletin({ backdrop: { ...backdrop(), outline: across }, widgets: [] }))).toContain('refusal:mapReadsAcrossARelationship');
+  });
+
+  it('refuses a backdrop whose outline is read as a property, as a map widget\'s is', () => {
+    const asAProperty: Binding = { kind: 'property', thing: '$scope', property: 'capacity' };
+
+    expect(codes(bulletin({ backdrop: backdrop(), widgets: [] }))).not.toContain('refusal:mapOutlineIsNotAValue');
+    expect(codes(bulletin({ backdrop: { ...backdrop(), outline: asAProperty }, widgets: [] }))).toContain('refusal:mapOutlineIsNotAValue');
   });
 
   it('checks a tag\'s figures as it checks the page\'s other bindings', () => {
