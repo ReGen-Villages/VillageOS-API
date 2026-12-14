@@ -273,6 +273,21 @@ public class WaitTimeLimitTests
     }
 
     [Fact]
+    public async Task Bug10353_A_wait_on_outside_work_answered_before_its_time_lets_go_of_its_real_minute_deadline()
+    {
+        var setup = Arrange(waitsAtMostRealMinutes: 2L);
+        var runId = await AWaitingRunAsync(setup);
+        setup.Executor.WaitsHeldWithATimeLimit.Should().Be(1);
+
+        await setup.Executor.ResumeAsync(runId, setup.Box.Wait.Id, CancellationToken.None);
+
+        setup.Executor.WaitsHeldWithATimeLimit.Should().Be(0);
+        setup.Real.Advance(TimeSpan.FromMinutes(3));
+        (await setup.Executor.ExpireDueWaitsAsync(CancellationToken.None)).Should().Be(0);
+        setup.Gateway.Records[(runId, setup.Box.Wait.Id)].Status.Should().Be(RunStatus.Succeeded);
+    }
+
+    [Fact]
     public async Task Bug10353_A_wait_on_outside_work_keeps_its_real_minutes_when_the_model_clock_speeds_up_during_it()
     {
         var setup = Arrange(waitsAtMostRealMinutes: 2L);
