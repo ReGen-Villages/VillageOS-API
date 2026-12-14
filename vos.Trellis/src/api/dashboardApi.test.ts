@@ -43,6 +43,7 @@ import {
   filterRows,
   asNumber,
   scaledRows,
+  unwrapThing,
   type ResolveContext,
   type Row,
 } from '@tendril-ui/tendril';
@@ -2782,6 +2783,34 @@ describe('value reads one Thing\'s property as it is held', () => {
 
   it('hands over a grid on the scope Thing as it is held', async () => {
     expect(await resolveBinding({ kind: 'value', property: 'heights' }, siteAndStudy())).toEqual(heights);
+  });
+
+  const boundaryTakenFromTheParcel = {
+    Function: 'Single', Path: 'has', RelatedType: 'Parcel', PropertyPath: 'boundary', PassedType: 'vos.GeoJson', Scope: 'PerInstance',
+  };
+
+  function siteWithItsBoundaryAsTheBrokerWritesIt(typeInfo: string): ResolveContext {
+    const things: VosThing[] = [
+      { Id: 'is', Name: 'is', Properties: {} },
+      { Id: 'Site', Name: 'Site', IsArchetype: true, Properties: {}, DerivedProperties: { boundary: boundaryTakenFromTheParcel } },
+      { Id: 'site1', Name: 'Submitted site', Properties: { boundary: { typeInfo, value: JSON.stringify(polygon) } } },
+    ];
+    const relationships: VosRelationship[] = [
+      { Id: 'r1', Name: 'site1 is Site', SubjectId: 'site1', PredicateId: 'is', TargetId: 'Site', Properties: {} },
+    ];
+    return { index: buildModelIndex(things.map(unwrapThing), relationships), scopeId: 'site1', reads: brokerModelReads() };
+  }
+
+  it('reads a GeoJson value the broker sends as its text as its geometry', async () => {
+    const context = siteWithItsBoundaryAsTheBrokerWritesIt('vos.GeoJson');
+
+    expect(await resolveBinding({ kind: 'value', property: 'boundary' }, context)).toEqual(polygon);
+  });
+
+  it('reads a derived value that passes on a GeoJson boundary, sent as its text, as its geometry', async () => {
+    const context = siteWithItsBoundaryAsTheBrokerWritesIt('vos.DerivedValue');
+
+    expect(await resolveBinding({ kind: 'value', property: 'boundary' }, context)).toEqual(polygon);
   });
 
   it('hands over a number as a number, and nothing for a property the Thing does not hold', async () => {
