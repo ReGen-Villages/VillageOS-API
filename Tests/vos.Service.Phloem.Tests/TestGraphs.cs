@@ -1187,7 +1187,7 @@ public static class TestGraphs
     // The box's ports are declared once on its kind, as the shared site template declares them. reportsAFailure adds
     // Report, reached along the box's fail wire.
     public static WaitBoxFixture WaitBoxPipeline(bool follows = false, bool namesAState = true, bool wired = true, bool reportsAFailure = false,
-        object? waitsAtMostMinutes = null)
+        object? waitsAtMostMinutes = null, object? waitsAtMostRealMinutes = null)
     {
         var fx = new GraphFixture();
         var vocabulary = fx.DeclareVocabulary();
@@ -1209,7 +1209,10 @@ public static class TestGraphs
         var awaited = Port(waitKind, WaitBoxPort, "in");
         Port(waitKind, WaitBoxPort, "out");
         Port(waitKind, ModelNames.Reached, "out");
-        var wait = waitsAtMostMinutes is null ? fx.Thing(WaitBox) : fx.Thing(WaitBox, (ModelNames.WaitsAtMostMinutes, waitsAtMostMinutes));
+        var limits = new List<(string Name, object Value)>();
+        if (waitsAtMostMinutes is not null) limits.Add((ModelNames.WaitsAtMostMinutes, waitsAtMostMinutes));
+        if (waitsAtMostRealMinutes is not null) limits.Add((ModelNames.WaitsAtMostRealMinutes, waitsAtMostRealMinutes));
+        var wait = fx.Thing(WaitBox, limits.ToArray());
         fx.Rel(wait, vocabulary.Is, waitKind);
         var decided = fx.Thing("decided");
         if (namesAState) fx.Rel(wait, provenBy, decided);

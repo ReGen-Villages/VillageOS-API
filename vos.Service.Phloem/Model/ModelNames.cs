@@ -52,6 +52,8 @@ public static class ModelNames
     public const string AnsweredUtc = "answeredUtc";
     // On a node that waits, the most model minutes it waits; on its node run, the model instant the wait fails at.
     public const string WaitsAtMostMinutes = "waitsAtMostMinutes";
+    // On a node that waits for work done outside the model, the most real minutes it waits, whatever the model clock's speed.
+    public const string WaitsAtMostRealMinutes = "waitsAtMostRealMinutes";
     public const string WaitsUntil = "waitsUntil";
     public const string Outputs = "outputs";
     public const string StartedRun = "startedRun";
