@@ -55,6 +55,7 @@ public static class ModelNames
     // On a node that waits for work done outside the model, the most real minutes it waits, whatever the model clock's speed.
     public const string WaitsAtMostRealMinutes = "waitsAtMostRealMinutes";
     public const string WaitsUntil = "waitsUntil";
+    public const string WaitsUntilRealTime = "waitsUntilRealTime";
     public const string Outputs = "outputs";
     public const string StartedRun = "startedRun";
     // On a node, how many attempts its policy allows; on a node run, how many were made. An attempt carries its number.

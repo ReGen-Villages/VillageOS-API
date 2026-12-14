@@ -1708,6 +1708,25 @@ public class MyceliumGatewayTests
     }
 
     [Fact]
+    public async Task Bug10353_SetNodeRunStatusAsync_Waiting_WritesARealTimeDeadlineUnderItsOwnName()
+    {
+        var runId = Guid.NewGuid();
+        var nodeId = Guid.NewGuid();
+        var until = new DateTimeOffset(2026, 12, 14, 9, 30, 0, TimeSpan.Zero);
+        var (gateway, handler) = NewGateway(RespondLikeAModelThatBindsItsRoles);
+        await gateway.SetNodeRunStatusAsync(runId, nodeId, "Review", RunStatus.Running, null, CancellationToken.None);
+
+        await gateway.SetNodeRunStatusAsync(runId, nodeId, "Review", RunStatus.Waiting, null, CancellationToken.None,
+            watch: new Watch(Guid.NewGuid(), Guid.NewGuid(), RealUntil: until));
+
+        var waiting = (await Fragments(handler)).Last();
+        var properties = waiting.GetProperty("things").EnumerateArray().Single().GetProperty("properties");
+        properties.TryGetProperty(ModelNames.WaitsUntilRealTime, out var written).Should().BeTrue("a real instant is not a model instant");
+        written.GetProperty("value").GetString().Should().Be(until.ToString("o"));
+        properties.TryGetProperty(ModelNames.WaitsUntil, out _).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task SetNodeRunStatusAsync_AnyOtherStatus_RetractsTheWatchInTheSameFragment()
     {
         var runId = Guid.NewGuid();
@@ -1730,7 +1749,9 @@ public class MyceliumGatewayTests
     [InlineData("Pending", WaitAnswer.Underway)]
     [InlineData("Failed", WaitAnswer.Underway)]
     [InlineData(null, WaitAnswer.None)]
-    public async Task ListHeldRunsAsync_ListsEachWaitingNodeRunsWatchAndHowFarThePlatformsAnswerGot(string? callState, WaitAnswer answer)
+    [InlineData(null, WaitAnswer.None, true)]
+    public async Task ListHeldRunsAsync_ListsEachWaitingNodeRunsWatchAndHowFarThePlatformsAnswerGot(string? callState, WaitAnswer answer,
+        bool realTime = false)
     {
         var until = new DateTimeOffset(2030, 6, 1, 13, 30, 0, TimeSpan.Zero);
         var run = Guid.NewGuid();
@@ -1774,11 +1795,11 @@ public class MyceliumGatewayTests
                     Thing(WatchesPredicateId, "watches", new { }),
                     Thing(handledBy, "handledBy", new { }),
                     Thing(run, "PipelineRun", new { status = new { value = RunStatus.Waiting, typeInfo = "vos.String" } }),
-                    Thing(nodeRun, "NodeRun Review", new
+                    Thing(nodeRun, "NodeRun Review", new Dictionary<string, object>
                     {
-                        status = new { value = RunStatus.Waiting, typeInfo = "vos.String" },
-                        nodeId = new { value = node.ToString(), typeInfo = "vos.String" },
-                        waitsUntil = new { value = until.ToString("o"), typeInfo = "vos.String" },
+                        ["status"] = new { value = RunStatus.Waiting, typeInfo = "vos.String" },
+                        ["nodeId"] = new { value = node.ToString(), typeInfo = "vos.String" },
+                        [realTime ? ModelNames.WaitsUntilRealTime : ModelNames.WaitsUntil] = new { value = until.ToString("o"), typeInfo = "vos.String" },
                     }),
                 },
                 relationships = edges,
@@ -1788,7 +1809,8 @@ public class MyceliumGatewayTests
 
         var waits = (await gateway.ListHeldRunsAsync(CancellationToken.None)).Waits;
 
-        waits.Should().Equal(new HeldWait(run, node, new Watch(plot, decided, until), answer));
+        var watch = realTime ? new Watch(plot, decided, RealUntil: until) : new Watch(plot, decided, until);
+        waits.Should().Equal(new HeldWait(run, node, watch, answer));
     }
 
     [Fact]
