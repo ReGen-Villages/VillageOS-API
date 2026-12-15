@@ -4,6 +4,7 @@ import type { LineSeriesWidget } from '@tendril-ui/tendril';
 import type { ResolveContext } from '@tendril-ui/tendril';
 import { scaledRows } from '@tendril-ui/tendril';
 import { useChartBindings } from './useChartBindings';
+import { useReportDrawsNothing } from './smallPicture';
 import { useElementWidth } from '../../../hooks/useElementWidth';
 import { WidgetCard } from './WidgetCard';
 import { AxisLabel, AxisUnit, ChartBands, ChartLegend, ChartTooltip, HistoryWindow, SeriesTable, ValueGridlines } from './chartChrome';
@@ -47,6 +48,7 @@ export function LineSeries({ widget, context }: { widget: LineSeriesWidget; cont
       groups: groupsByKey(scaledRows(resolved[at]?.value ?? null, entry.scale)),
     }))
     .filter((entry) => entry.groups.size > 0 && entry.slot <= PALETTE_SLOTS);
+  useReportDrawsNothing(series.length === 0);
   const keys = inPlatformOrder(new Set(series.flatMap((entry) => [...entry.groups.keys()])));
   const byMonthOfYear = foldsByMonthOfYear(widget.series[0]?.value);
   const nameOf = groupNamesOf(widget.series[0]?.value, i18n.language);
