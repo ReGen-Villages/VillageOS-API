@@ -2330,11 +2330,14 @@
   }
   var effectivePropertiesCache = /* @__PURE__ */ new WeakMap();
   function collectOverrides(sets, merged) {
+    eachOverrideSet(sets, (set) => Object.assign(merged, set.Properties));
+  }
+  function eachOverrideSet(sets, visit) {
     if (!sets) return;
     const ordered = Object.values(sets).sort((a, b) => inPrecedenceOrder(a.SourceName, b.SourceName));
     for (const set of ordered) {
-      collectOverrides(set.Inherited, merged);
-      Object.assign(merged, set.Properties);
+      eachOverrideSet(set.Inherited, visit);
+      visit(set);
     }
   }
   function statedProperties(thing) {
@@ -2366,6 +2369,20 @@
     const frozen = Object.freeze(merged);
     perModel.set(thing, frozen);
     return frozen;
+  }
+  function effectivePropertyTypes(thing, lookup) {
+    const types = resolveTypes(thing, lookup, /* @__PURE__ */ new Set());
+    return Object.fromEntries(Object.entries(types).filter((entry) => entry[1] !== null));
+  }
+  function resolveTypes(thing, lookup, visiting) {
+    const merged = {};
+    foldInAncestors(thing, lookup, visiting, (parent) => Object.assign(merged, resolveTypes(parent, lookup, visiting)));
+    eachOverrideSet(thing.InheritedOverrides, (set) => takeTypesOf(set, merged));
+    takeTypesOf(thing, merged);
+    return merged;
+  }
+  function takeTypesOf(layer, merged) {
+    for (const name of Object.keys(layer.Properties)) merged[name] = layer.PropertyTypes?.[name] ?? null;
   }
   function foldInAncestors(thing, lookup, visiting, fold) {
     const parents = (thing.Id ? lookup.isParents.get(thing.Id) ?? [] : []).map((id) => lookup.byId.get(id)).filter((p) => !!p && !visiting.has(p.Id)).sort((a, b) => inPrecedenceOrder(a.Name, b.Name));
@@ -3262,7 +3279,7 @@
   var GEOJSON_TYPE = "vos.GeoJson";
   var DERIVED_VALUE_TYPE = "vos.DerivedValue";
   function declaredTypeOf(held2, property, index) {
-    const declared = held2.PropertyTypes?.[property];
+    const declared = effectivePropertyTypes(held2, index)[property];
     return declared === DERIVED_VALUE_TYPE ? effectiveDerivedDefinitions(held2, index)[property]?.PassedType : declared;
   }
   function heldAsIs(value, declaredType) {

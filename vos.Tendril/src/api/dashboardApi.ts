@@ -38,7 +38,7 @@ import {
 } from '../types/dashboard';
 import type { ModelReads } from './modelReads';
 import type { StateNarrowing } from './stateQuery';
-import { effectiveProperties, effectiveDerivedDefinitions } from '../utils/propertyMapper';
+import { effectiveProperties, effectiveDerivedDefinitions, effectivePropertyTypes } from '../utils/propertyMapper';
 import { valueOrigin } from '../utils/propertyOrigin';
 import { findRange } from '../utils/rangeHelpers';
 import { tendrilWord } from '../i18n/words';
@@ -974,7 +974,7 @@ const GEOJSON_TYPE = 'vos.GeoJson';
 const DERIVED_VALUE_TYPE = 'vos.DerivedValue';
 
 function declaredTypeOf(held: VosThing, property: string, index: ModelIndex): string | undefined {
-  const declared = held.PropertyTypes?.[property];
+  const declared = effectivePropertyTypes(held, index)[property];
   return declared === DERIVED_VALUE_TYPE ? effectiveDerivedDefinitions(held, index)[property]?.PassedType : declared;
 }
 

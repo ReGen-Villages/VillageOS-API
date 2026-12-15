@@ -2833,6 +2833,68 @@ describe('value reads one Thing\'s property as it is held', () => {
     expect(await resolveBinding({ kind: 'value', property: 'boundary' }, context)).toBe(JSON.stringify(polygon));
   });
 
+  const siteKindDeriving: VosThing = {
+    Id: 'Site', Name: 'Site', IsArchetype: true,
+    Properties: { boundary: { typeInfo: 'vos.DerivedValue', value: null } },
+    DerivedProperties: { boundary: boundaryTakenFromTheParcel('vos.GeoJson') },
+  };
+
+  const siteKindHolding = (boundary: unknown): VosThing => ({ Id: 'Site', Name: 'Site', IsArchetype: true, Properties: { boundary } });
+
+  // The platform keeps a value a member computes from its kind's definition among the member's overrides, under the kind.
+  const heldForTheKind = (boundary: unknown) => ({ Site: { SourceId: 'Site', SourceName: 'Site', Properties: { boundary } } });
+
+  function siteOfTheKind(site: Pick<VosThing, 'Properties' | 'InheritedOverrides'>, kind = siteKindDeriving): ResolveContext {
+    const things: VosThing[] = [
+      { Id: 'is', Name: 'is', Properties: {} },
+      kind,
+      { Id: 'site1', Name: 'Submitted site', ...site },
+    ];
+    const relationships: VosRelationship[] = [
+      { Id: 'r1', Name: 'site1 is Site', SubjectId: 'site1', PredicateId: 'is', TargetId: 'Site', Properties: {} },
+    ];
+    return { index: buildModelIndex(things.map(unwrapThing), relationships), scopeId: 'site1', reads: brokerModelReads() };
+  }
+
+  it('reads a boundary the site computes from its kind\'s definition, held among its overrides, as its geometry', async () => {
+    const context = siteOfTheKind({
+      Properties: {},
+      InheritedOverrides: heldForTheKind({ typeInfo: 'vos.DerivedValue', value: JSON.stringify(polygon) }),
+    });
+
+    expect(await resolveBinding({ kind: 'value', property: 'boundary' }, context)).toEqual(polygon);
+  });
+
+  it('reads a GeoJson value held among the site\'s overrides as its geometry', async () => {
+    const context = siteOfTheKind({ Properties: {}, InheritedOverrides: heldForTheKind({ typeInfo: 'vos.GeoJson', value: JSON.stringify(polygon) }) });
+
+    expect(await resolveBinding({ kind: 'value', property: 'boundary' }, context)).toEqual(polygon);
+  });
+
+  it('reads a GeoJson value the site takes from its kind as its geometry', async () => {
+    const context = siteOfTheKind({ Properties: {} }, siteKindHolding({ typeInfo: 'vos.GeoJson', value: JSON.stringify(polygon) }));
+
+    expect(await resolveBinding({ kind: 'value', property: 'boundary' }, context)).toEqual(polygon);
+  });
+
+  it('hands over the site\'s own text as its text, over a shape held among its overrides', async () => {
+    const context = siteOfTheKind({
+      Properties: { boundary: { typeInfo: 'vos.String', value: JSON.stringify(polygon) } },
+      InheritedOverrides: heldForTheKind({ typeInfo: 'vos.GeoJson', value: JSON.stringify(polygon) }),
+    });
+
+    expect(await resolveBinding({ kind: 'value', property: 'boundary' }, context)).toBe(JSON.stringify(polygon));
+  });
+
+  it('hands over an own value that arrives with no type as it is, over a shape held among its overrides', async () => {
+    const context = siteOfTheKind({
+      Properties: { boundary: JSON.stringify(polygon) },
+      InheritedOverrides: heldForTheKind({ typeInfo: 'vos.GeoJson', value: JSON.stringify(polygon) }),
+    });
+
+    expect(await resolveBinding({ kind: 'value', property: 'boundary' }, context)).toBe(JSON.stringify(polygon));
+  });
+
   it('hands over a number as a number, and nothing for a property the Thing does not hold', async () => {
     const context = siteAndStudy();
 
