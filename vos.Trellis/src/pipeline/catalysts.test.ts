@@ -5,7 +5,7 @@ import { PipelineModel, ROLE } from './model';
 
 describe('the rail of catalysts', () => {
   const { model, id } = catalystFixture();
-  const groups = catalystRail(model);
+  const groups = catalystRail(model, 'en');
   const group = (name: CatalystGroupName) => groups.find((each) => each.name === name)!.rows;
   const every = groups.flatMap((each) => each.rows);
   const rowFor = (thingId: string) => every.find((each) => each.standsForId === thingId);
@@ -74,7 +74,7 @@ describe('the rail of catalysts', () => {
     const fixture = catalystFixture();
     const notifiesId = fixture.model.boundTo(ROLE.NotifiedConnection)!;
     const renamed = fixture.things.map((thing) => (thing.Id === notifiesId ? { ...thing, Name: 'calls on' } : thing));
-    const row = catalystRail(new PipelineModel(renamed, fixture.relationships))
+    const row = catalystRail(new PipelineModel(renamed, fixture.relationships), 'en')
       .flatMap((each) => each.rows).find((each) => each.standsForId === fixture.id.feeds);
     expect(row?.handledBy).toEqual({ by: 'nothing', namesNoConnectionAlong: 'calls on' });
   });
@@ -126,7 +126,7 @@ describe('the rail of catalysts', () => {
   it('says a cadence with a drawing is handled by the drawing, and one with none by nothing', () => {
     expect(rowFor(id.everyHour)?.handledBy).toEqual({ by: 'drawing', name: 'Tally' });
     const { model: undrawn, id: undrawnId } = catalystFixture({ drawsTheCadence: false });
-    expect(catalystRail(undrawn).flatMap((each) => each.rows).find((each) => each.standsForId === undrawnId.everyHour)?.handledBy)
+    expect(catalystRail(undrawn, 'en').flatMap((each) => each.rows).find((each) => each.standsForId === undrawnId.everyHour)?.handledBy)
       .toEqual({ by: 'nothing' });
   });
 
@@ -158,13 +158,13 @@ describe('the rail of catalysts', () => {
 
   it('offers the orchestrator nowhere on a model holding no orchestrator, or several', () => {
     for (const orchestrators of [0, 2]) {
-      const rows = catalystRail(catalystFixture({ orchestrators }).model).flatMap((each) => each.rows);
+      const rows = catalystRail(catalystFixture({ orchestrators }).model, 'en').flatMap((each) => each.rows);
       expect(rows.some((each) => each.offersOrchestrator)).toBe(false);
     }
   });
 
   it('lists nothing on a model that declares no connection and no cadence, and still holds every group', () => {
-    const empty = catalystRail(new (model.constructor as typeof import('./model').PipelineModel)([], []));
+    const empty = catalystRail(new (model.constructor as typeof import('./model').PipelineModel)([], []), 'en');
     expect(empty.map((each) => [each.name, each.rows])).toEqual([['messages', []], ['states', []], ['clock', []], ['relationships', []]]);
   });
 });
@@ -173,7 +173,7 @@ describe('the rail of outputs', () => {
   const { model, id } = catalystFixture();
 
   it('offers the answer, every other pipeline to start, every system told through a predicate naming a connection, and stopping runs', () => {
-    const rows = outputRail(model, id.readingsArrive);
+    const rows = outputRail(model, id.readingsArrive, 'en');
     expect(rows.map((row) => [row.kind, row.name])).toEqual([
       ['answer', ''],
       ['pipeline', 'Digest'],
@@ -194,23 +194,23 @@ describe('the rail of outputs', () => {
       ? { ...edge, SubjectId: kind.Id } : edge);
     const placed = { Id: 'office line is line kind', Name: '', SubjectId: id.officeLine, PredicateId: id.is, TargetId: kind.Id, Properties: {} };
 
-    const rows = outputRail(new PipelineModel([...things, kind], [...moved, placed]), null);
+    const rows = outputRail(new PipelineModel([...things, kind], [...moved, placed]), null, 'en');
 
     expect(rows.map((row) => row.name)).not.toContain('Reporting office');
   });
 
   it('offers every pipeline while none is open', () => {
-    expect(outputRail(model, null).filter((row) => row.kind === 'pipeline').map((row) => row.name))
+    expect(outputRail(model, null, 'en').filter((row) => row.kind === 'pipeline').map((row) => row.name))
       .toEqual(['Digest', 'Readings arrive', 'Refill', 'Store surplus', 'Tally']);
   });
 
   it('offers only the answer on a model that binds none of the tell, follow-on and stop kinds', () => {
-    const rows = outputRail(catalystFixture({ bindsTellFollowOnAndStop: false }).model, null);
+    const rows = outputRail(catalystFixture({ bindsTellFollowOnAndStop: false }).model, null, 'en');
     expect(rows.map((row) => row.kind)).toEqual(['answer']);
   });
 
   it('offers no stop node on a model that binds nothing for a stop request to name the run that wrote it, which Phloem refuses', () => {
-    const rows = outputRail(catalystFixture({ bindsRequestedBy: false }).model, null);
+    const rows = outputRail(catalystFixture({ bindsRequestedBy: false }).model, null, 'en');
     expect(rows.map((row) => row.kind)).not.toContain('stop');
   });
 });

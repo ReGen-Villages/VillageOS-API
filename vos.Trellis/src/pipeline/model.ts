@@ -190,7 +190,7 @@ export interface CatalystConnection {
   bindingId?: string;
   serviceId?: string;
   /** The range a state connection watches: the state itself, the kind it judges, and how often the clock re-checks it. */
-  watches?: { rangeId: string; name: string; kindJudged: string; everySeconds: number };
+  watches?: { rangeId: string; kindJudged: string; everySeconds: number };
   startsPipeline?: PipelineNamed;
 }
 
@@ -512,7 +512,6 @@ export class PipelineModel implements OutsideEditors {
         ...(watched ? {
           watches: {
             rangeId: watched.Id,
-            name: watched.Name,
             kindJudged: this.reachedAlong(watched.Id, ROLE.JudgedThing)[0]?.Name ?? '',
             everySeconds: Number.isFinite(interval) && interval > 0 ? interval : 0,
           },

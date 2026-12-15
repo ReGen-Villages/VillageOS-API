@@ -76,8 +76,8 @@ export function PipelinePage() {
 
   // Everything that sets a run off and everything one may leave behind, read again on every model flush,
   // because each group is a walk of the model.
-  const catalysts = useMemo(() => catalystRail(model), [model]);
-  const outputs = useMemo(() => outputRail(model, editingPipelineId), [model, editingPipelineId]);
+  const catalysts = useMemo(() => catalystRail(model, i18n.language), [model, i18n.language]);
+  const outputs = useMemo(() => outputRail(model, editingPipelineId, i18n.language), [model, editingPipelineId, i18n.language]);
   const selection = usePipelineSelection({ model, nodes, edges, outputs, currentNodes });
   const { selectedNode, selectedEdge, clearSelection } = selection;
 

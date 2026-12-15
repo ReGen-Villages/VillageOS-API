@@ -62,7 +62,7 @@ describe('usePipelineDrawing', () => {
   it('places a start node standing for a cadence whose one out port is the instant the run was due', () => {
     const { model, id } = catalystFixture();
     const { result } = renderHook(() => usePipelineDrawing({ model, connections: model.connections(), setError: vi.fn() }));
-    const cadence = catalystRail(model).flatMap((group) => group.rows).find((row) => row.standsForId === id.everyHour)!;
+    const cadence = catalystRail(model, 'en').flatMap((group) => group.rows).find((row) => row.standsForId === id.everyHour)!;
 
     act(() => result.current.placeStart(cadence));
 
