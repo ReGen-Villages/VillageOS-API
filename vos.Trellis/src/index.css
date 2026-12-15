@@ -45,9 +45,9 @@
 :root {
   --series-1: #2a78d6;
   --series-2: #eb6834;
-  --series-3: #1baf7a;
-  --series-4: #eda100;
-  --series-5: #e87ba4;
+  --series-3: #1aa875;
+  --series-4: #c78700;
+  --series-5: #da749a;
   --series-6: #008300;
   --series-7: #4a3aa7;
   --series-8: #e34948;
@@ -56,7 +56,7 @@
   --chart-warm-near: #ee9695;
   --chart-warm-far: #e34948;
   --chart-ink: #0b0b0b;
-  --chart-ink-muted: #898781;
+  --chart-ink-muted: #73716c;
   --chart-grid: #e1e0d9;
   --chart-axis: #c3c2b7;
 }
@@ -74,7 +74,7 @@
   --chart-warm-near: #f1a4a3;
   --chart-warm-far: #e66767;
   --chart-ink: #ffffff;
-  --chart-ink-muted: #898781;
+  --chart-ink-muted: #9a9893;
   --chart-grid: #2c2c2a;
   --chart-axis: #383835;
 }
