@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 /** WCAG 2.2: a mark needed to read a chart meets 3 to 1 against what is behind it (1.4.11), and label text 4.5 to 1 (1.4.3). */
 const MARK_CONTRAST = 3;
 const TEXT_CONTRAST = 4.5;
+/** The smallest gap between a diverging arm's two steps in either theme before the pale steps were darkened. */
+const STEPS_APART = 1.6;
 
 const stylesheet = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'index.css'), 'utf8');
 
@@ -32,12 +34,21 @@ function contrast(one: string, other: string): number {
 }
 
 const SERIES = Array.from({ length: 8 }, (_, at) => `--series-${at + 1}`);
+const DIVERGING_STEPS = ['--chart-cool-far', '--chart-cool-near', '--chart-warm-near', '--chart-warm-far'];
 
 describe.each(Object.entries(themes))('the chart palette in the %s theme', (_, theme) => {
   const tile = theme.get('--card-bg')!;
 
   it.each(SERIES)('draws %s at least 3 to 1 against the tile', (name) => {
     expect(contrast(theme.get(name)!, tile)).toBeGreaterThanOrEqual(MARK_CONTRAST);
+  });
+
+  it.each(DIVERGING_STEPS)('fills %s at least 3 to 1 against the tile', (name) => {
+    expect(contrast(theme.get(name)!, tile)).toBeGreaterThanOrEqual(MARK_CONTRAST);
+  });
+
+  it.each(['cool', 'warm'])('keeps the near and far %s steps apart', (arm) => {
+    expect(contrast(theme.get(`--chart-${arm}-near`)!, theme.get(`--chart-${arm}-far`)!)).toBeGreaterThanOrEqual(STEPS_APART);
   });
 
   it('writes axis, band and tick labels in muted ink at least 4.5 to 1 against the tile', () => {
