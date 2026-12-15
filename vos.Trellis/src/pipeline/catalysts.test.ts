@@ -214,3 +214,42 @@ describe('the rail of outputs', () => {
     expect(rows.map((row) => row.kind)).not.toContain('stop');
   });
 });
+
+describe('the rails in the reader\'s language', () => {
+  const fixture = catalystFixture();
+  const readerId = fixture.things.find((thing) => thing.Name === 'Reader')!.Id;
+  const wordings: Record<string, Record<string, string>> = {
+    [fixture.id.weatherStation]: { en: 'Weather station', de: 'Wetterstation' },
+    [fixture.id.hourlyReading]: { en: 'hourly reading', de: 'Stundenwert' },
+    [fixture.id.readingsArrive]: { en: 'Readings arrive', de: 'Messwerte kommen an' },
+    [readerId]: { en: 'Reader', de: 'Leser' },
+    [fixture.id.runningLow]: { en: 'running low', de: 'wird knapp' },
+    [fixture.id.everyHour]: { en: 'every hour', de: 'stündlich' },
+    [fixture.id.reportingOffice]: { en: 'Reporting office', de: 'Meldestelle' },
+    [fixture.id.dailyDigest]: { en: 'daily digest', de: 'Tagesübersicht' },
+    [fixture.id.digest]: { en: 'Digest', de: 'Übersicht' },
+  };
+  const model = new PipelineModel(fixture.things.map((thing) => (thing.Id in wordings
+    ? { ...thing, Properties: { ...thing.Properties, wording: JSON.stringify(wordings[thing.Id]) } } : thing)), fixture.relationships);
+  const rowFor = (thingId: string) => catalystRail(model, 'de').flatMap((each) => each.rows).find((each) => each.standsForId === thingId);
+
+  it('names each system, message kind, pipeline and service on the rail of catalysts by its wording in that language', () => {
+    expect(rowFor(fixture.id.hourlyReading)).toMatchObject({
+      who: 'Wetterstation', what: 'Stundenwert', today: 'Leser',
+      starts: { id: fixture.id.readingsArrive, name: 'Messwerte kommen an' },
+      handledBy: { by: 'drawing', name: 'Messwerte kommen an' },
+    });
+    expect(rowFor(fixture.id.runningLow)?.what).toBe('wird knapp');
+    expect(rowFor(fixture.id.everyHour)?.what).toBe('stündlich');
+  });
+
+  it('names a Thing that has no wording by its name', () => {
+    expect(rowFor(fixture.id.feeds)?.what).toBe('feeds');
+  });
+
+  it('names each pipeline and system on the rail of outputs, and the kinds it is told, by their wording in that language', () => {
+    const rows = outputRail(model, null, 'de');
+    expect(rows.find((row) => row.id === fixture.id.digest)?.name).toBe('Übersicht');
+    expect(rows.find((row) => row.id === fixture.id.reportingOffice)).toMatchObject({ name: 'Meldestelle', told: ['Tagesübersicht'] });
+  });
+});
