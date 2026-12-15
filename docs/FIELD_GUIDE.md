@@ -3399,7 +3399,11 @@ with any figure unanswered is left out whole, as a card's detail line is. An ope
 (its marks, with no legend, axis labels, tooltip or table), its title and the window its question
 covers, in words. Pressing a tile opens the chart full width. A tile whose answers have not arrived
 says it is waiting; one whose question failed says so, and pressing it asks the chart's questions again
-instead of opening it. A widget that is not a chart is drawn in full with its own button to open it.
+instead of opening it; one whose answers arrived with nothing to draw, such as a soil chart whose
+source gave up on every depth, reads *not assessed* in place of its picture. A widget that is not a
+chart is drawn in full with its own button to open it. The chart colours meet WCAG 2.2 against the
+tile in both themes: every series and both steps of each diverging arm 3 to 1, and the muted axis and
+label text 4.5 to 1.
 A page may write a `sources` part. It names its steps by the identifiers of the roles that bind their
 predicates: `held`, which may be left out, from the page's subject to each Thing it has, such as each
 hazard assessment and each soil horizon, because a source called once for each of those records its
