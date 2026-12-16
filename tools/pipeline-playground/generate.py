@@ -318,7 +318,8 @@ def declare_port(k, v, port_ids, owner_id, owner_key, name, direction, type, req
 
 def graph_connection_notified_by(k, v, predicate, graph, service, connection_id):
     """The connection a relationship along `predicate` calls, which the predicate names along `notifies`."""
-    connection = k.thing(connection_id, f"{k.things[predicate]['Name']} connection")
+    name = k.things[predicate]['Name']
+    connection = k.thing(connection_id, f"{name[0].upper()}{name[1:]}Connection")
     k.rel(connection, v.is_, v.Connection)
     k.rel(connection, v.triggered_by, graph)
     k.rel(connection, v.has, service)
@@ -337,7 +338,7 @@ def declare_orchestrator(k, v):
     daemon = k.bind(DAEMON_RUN_MODE_ROLE, k.thing(stable_id(_TAG, "runMode", "daemon"), "daemon", shared=True))
     k.rel(daemon, v.is_, run_mode)
     prototype = k.bind(ORCHESTRATOR_ROLE, k.thing(
-        stable_id(_TAG, "archetype", "Phloem prototype"), "Phloem prototype",
+        stable_id(_TAG, "archetype", "PhloemPrototype"), "PhloemPrototype",
         {"ExecutablePath": typed(ORCHESTRATOR_PROGRAM, "vos.String")}, shared=True, archetype=True))
     k.rel(prototype, v.is_, v.Service)
     service = k.thing(stable_id(_TAG, "service", "orchestrator"), "Orchestrator service", {
@@ -462,7 +463,7 @@ def build():
     stops = k.bind(STOPPING_CONNECTION_ROLE, k.thing(stable_id(_TAG, "connection", "stops"), "stops", shared=True))
     k.predicates.add(stops)
     orchestrator, run_mode = declare_orchestrator(k, v)
-    stops_connection = graph_connection_notified_by(k, v, stops, graph, orchestrator, stable_id(_TAG, "connection", "stops connection"))
+    stops_connection = graph_connection_notified_by(k, v, stops, graph, orchestrator, stable_id(_TAG, "connection", "StopsConnection"))
     k.held_by_shared[stops_connection] = stops
 
     # Each service → a Service (declaring its ports) wrapped in a PlatformServiceConnection (the palette
