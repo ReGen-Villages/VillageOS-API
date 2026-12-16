@@ -129,9 +129,14 @@ public class ObservationIngestService
             var name = group.Key;
             var entityReadings = group.ToList();
 
-            var entityId = (await _myceliumClient.FindThingByNameAsync(name, cancellationToken))?.Id;
+            var entityId = entityKind.IdentifierOf(name);
+            var held = await _myceliumClient.ReadThingAsync(entityId, cancellationToken);
+            if (held.Failure is { } unread)
+                return new ObservationIngestResult(false, entitiesTouched, observationsSubmitted,
+                    $"Failed to read the entity: {unread}", name, CanBeTriedAgain: held.CanBeTriedAgain);
+
             var created = false;
-            if (entityId == null)
+            if (held.Thing is null)
             {
                 // First sighting: declare the entity and its observable properties (the first
                 // reading seeds the shape) and bound their retention.
@@ -139,12 +144,11 @@ public class ObservationIngestService
                         entityKind.Fragment(name, entityReadings[0].Properties), cancellationToken))
                     return new ObservationIngestResult(false, entitiesTouched, observationsSubmitted,
                         "Failed to create entity thing.", name);
-                entityId = entityKind.IdentifierOf(name);
                 created = true;
 
                 foreach (var prop in entityReadings[0].Properties.Keys)
                     await _myceliumClient.SetPropertyModeAsync(
-                        entityId.Value, prop, DefaultObservationMode, DefaultObservationSampleSeconds, cancellationToken);
+                        entityId, prop, DefaultObservationMode, DefaultObservationSampleSeconds, cancellationToken);
             }
 
             entitiesTouched++;
@@ -159,14 +163,14 @@ public class ObservationIngestService
             // sample relates nothing: a relationship there would claim a reading that was never taken.
             if (created || samples.Count > 0)
             {
-                if (await provenance.EnsureObservedAsync(entityId.Value, cancellationToken) is { } failure)
+                if (await provenance.EnsureObservedAsync(entityId, cancellationToken) is { } failure)
                     return new ObservationIngestResult(false, entitiesTouched, observationsSubmitted,
                         failure, name);
             }
 
             if (samples.Count > 0)
             {
-                if (RefusalOf(await _myceliumClient.SubmitObservationsAsync(entityId.Value, samples, cancellationToken)) is { } refused)
+                if (RefusalOf(await _myceliumClient.SubmitObservationsAsync(entityId, samples, cancellationToken)) is { } refused)
                     return new ObservationIngestResult(false, entitiesTouched, observationsSubmitted, refused, name);
                 observationsSubmitted += samples.Count;
             }
@@ -327,9 +331,11 @@ public class ObservationIngestService
             if (_predicateId == null)
             {
                 var isPredicate = await _myceliumClient.FindThingByNameAsync(PlatformPredicates.Is, cancellationToken);
+                if (isPredicate.Failure is not null) return null;
                 var binds = await _myceliumClient.FindThingByNameAsync(RoleBindings.BindsPredicateName, cancellationToken);
+                if (binds.Failure is not null) return null;
                 if (!await _myceliumClient.ApplyFragmentAsync(
-                        ObservedEdges.CreationFragment(isPredicate?.Id, binds?.Id, _predicateRootId), cancellationToken))
+                        ObservedEdges.CreationFragment(isPredicate.Thing?.Id, binds.Thing?.Id, _predicateRootId), cancellationToken))
                     return null;
                 _predicateId = ObservedEdges.CreatedPredicateId;
             }

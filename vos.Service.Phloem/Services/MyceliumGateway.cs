@@ -391,7 +391,8 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         foreach (var held in graph.RelationshipsFrom(holder, ModelNames.Has).Where(held => held.TargetId == runId).ToList())
         {
             var response = await client.DeleteAsync($"{MyceliumUrl}/api/relationships/{held.Id}", cancellationToken);
-            if (response.StatusCode != HttpStatusCode.NotFound) response.EnsureSuccessStatusCode();
+            if (response.StatusCode != HttpStatusCode.NotFound)
+                await EnsureAcceptedAsync(response, "the removal of a held relationship", cancellationToken);
         }
     }
 
@@ -705,7 +706,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         var client = await CreateAuthenticatedClientAsync(TimeSpan.FromSeconds(10));
         var response = await client.GetAsync($"{MyceliumUrl}/api/things/{thingId}", cancellationToken);
         if (response.StatusCode == HttpStatusCode.NotFound) return null;
-        response.EnsureSuccessStatusCode();
+        await EnsureAcceptedAsync(response, $"the read of the Thing {thingId}", cancellationToken);
 
         var thing = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
         return new RunSubject(thingId,
@@ -719,7 +720,8 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     {
         var client = await CreateAuthenticatedClientAsync(TimeSpan.FromSeconds(10));
         var response = await client.GetAsync($"{MyceliumUrl}/api/relationships/{relationshipId}", cancellationToken);
-        if (!response.IsSuccessStatusCode) return null;
+        if (response.StatusCode == HttpStatusCode.NotFound) return null;
+        await EnsureAcceptedAsync(response, $"the read of the relationship {relationshipId}", cancellationToken);
         return await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
     }
 
@@ -761,7 +763,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         var client = await CreateAuthenticatedClientAsync(timeout);
         var response = await client.PostAsync($"{MyceliumUrl}/api/snapshots",
             new StringContent(JsonSerializer.Serialize(selector), Encoding.UTF8, "application/json"), cancellationToken);
-        response.EnsureSuccessStatusCode();
+        await EnsureAcceptedAsync(response, "a snapshot", cancellationToken);
         return await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
     }
 
@@ -834,7 +836,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
             includeLaterMatches = true,
             includeSnapshot = true,
         }), cancellationToken);
-        response.EnsureSuccessStatusCode();
+        await EnsureAcceptedAsync(response, "the subscription to the cadences", cancellationToken);
         return await response.Content.ReadFromJsonAsync<SubscribeResult>(SnapshotJson, cancellationToken)
             ?? throw new InvalidOperationException("The platform opened a subscription and answered nothing.");
     }
@@ -845,7 +847,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         using var request = new HttpRequestMessage(HttpMethod.Get, $"{MyceliumUrl}/api/subscriptions/{subscriptionId}/stream?lastEventId={watermark}");
         request.Headers.TryAddWithoutValidation("Accept", "text/event-stream");
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-        response.EnsureSuccessStatusCode();
+        await EnsureAcceptedAsync(response, "the cadence stream", cancellationToken);
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
         await foreach (var frame in SseEventReader.ReadAsync(stream, cancellationToken))
             if (ChangeOf(frame) is { } change) yield return change;
@@ -980,7 +982,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         var client = await CreateAuthenticatedClientAsync(TimeSpan.FromSeconds(15));
         var response = await client.PutAsync($"{MyceliumUrl}/api/{holder}/properties",
             JsonContent.Create(new { name, type, value }), cancellationToken);
-        response.EnsureSuccessStatusCode();
+        await EnsureAcceptedAsync(response, $"the write of {name}", cancellationToken);
     }
 
     // A stable id per (run, node) so a node's NodeRun is one Thing across its running→terminal
@@ -1011,10 +1013,14 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         var client = await CreateAuthenticatedClientAsync(TimeSpan.FromSeconds(15));
         var response = await client.PostAsync($"{MyceliumUrl}/api/relationships",
             JsonContent.Create(new { subjectId, predicateId, targetId }), cancellationToken);
+        await EnsureAcceptedAsync(response, "a relationship", cancellationToken);
+    }
+
+    private static async Task EnsureAcceptedAsync(HttpResponseMessage response, string what, CancellationToken cancellationToken)
+    {
         if (!response.IsSuccessStatusCode)
             throw new HttpRequestException(
-                $"The platform refused a relationship: {await ErrorOfAsync(response, cancellationToken)}",
-                null, response.StatusCode);
+                $"The platform refused {what}: {await ErrorOfAsync(response, cancellationToken)}", null, response.StatusCode);
     }
 
     private async Task<Guid> ResolveByNameAsync(string name, CancellationToken cancellationToken)
@@ -1025,7 +1031,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         var answer = await AskForThingNamedAsync(name, TimeSpan.FromSeconds(15), cancellationToken);
         if (!answer.IsDone)
             throw new HttpRequestException(
-                $"Looking up '{name}' failed ({(int)answer.Status} {answer.Status}).", null, answer.Status);
+                $"The platform refused the lookup of '{name}': {ReasonFor(answer.Status, answer.Body)}", null, answer.Status);
 
         if (IdentifierOf(answer.Json()) is not { } id)
             throw new InvalidOperationException($"Could not resolve a Thing named '{name}'.");

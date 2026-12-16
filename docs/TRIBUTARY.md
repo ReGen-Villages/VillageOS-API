@@ -173,8 +173,7 @@ timestamps, attributed to the wrong site. `subjectId` on the request closes that
   used to find or create anything. A registration serving many subjects can therefore stop carrying
   a name that fits only one of them — `{"properties": {…}}` with no `name` is enough.
 - **An id, not a name.** The caller already holds the Thing it asked about. A name would have to be
-  resolved, a name matching two Things is refused as ambiguous and reads back as absent, and this
-  write creates what it cannot find — so a name matching two Things would quietly create a third.
+  resolved, and names are not unique: a name matching two Things is refused as ambiguous.
 - **The subject is never created.** It exists already, so nothing is created from the reading's name.
   A reading may carry `related` entries, each `{ role, key, name, properties }`: each is written as a
   Thing of the kind the subject's kind relates to along the predicate that role binds, found by its
@@ -182,8 +181,9 @@ timestamps, attributed to the wrong site. `subjectId` on the request closes that
   predicate. An entry whose role the model does not bind is left out, and the log names it. The `observed` relationship back to the registration is still written — see *Which registration wrote a
   value* below.
 - **Without it, the reading's name decides.** A registration serving one subject names it in the
-  expression, and the Thing is resolved by that name. A reading that names no subject, on a call
-  that names none either, is refused rather than written onto a guess.
+  expression, and the Thing is the one whose identifier is derived from the registration's entity kind
+  and that name (see *Ingest* below). A reading that names no subject, on a call that names none
+  either, is refused rather than written onto a guess.
 
 ## Which registration wrote a value
 
@@ -418,7 +418,8 @@ none of them meaningful to this service:
 
 - **`assetProperty`** (required) — the property that receives tickets.
 - **`assetSubject`** (required) — the name of the Thing that carries them, resolved when
-  the ticket is written.
+  the ticket is written. A lookup the broker refuses, two Things sharing the name included, fails
+  the call with the broker's words.
 - **`observedAtParameter`** (optional) — the name of an `addressParameters` key whose value
   is the time the content is *about* (valid time, not save time): the value that selected a
   historical image also timestamps it, so depositing a 1998 archive today lands a point at
@@ -523,7 +524,11 @@ Tributary's contract is **fetch-and-shape**:
    — `$now()` or `$millis()` — is answered from the model clock too, because the expression is the
    model's rather than service code. `$now()` takes no arguments here; a transform wanting a
    formatted instant writes `$fromMillis($millis(), picture)`, which reads the same clock.
-3. **Ingest** — readings are grouped by entity `name`. Each entity is a
+3. **Ingest** — readings are grouped by entity `name`. Each entity's identifier is derived from the
+   registration's entity kind and its name, so a second run lands on the same Thing and a Thing of the
+   same name made by anything else is never written onto. Tributary reads that identifier, never the
+   name; a read the broker refuses stops that entity and reports it failed, so it is never taken for
+   an entity that does not exist yet. Each entity is a
    Thing created **once**, in one fragment holding the Thing, its first reading's values as its observable
    properties and its `is` to the kind its registration names along the predicate the `entityKind` role
    binds; each of those properties is then bounded to the `SampledByTime` PropertyMode with a 60-second

@@ -64,6 +64,16 @@ internal static class MyceliumStub
         return null;
     }
 
+    internal static Guid EntityNamed(string name) => RelatedThings.IdentifierOf(KindOfEveryEntity, name);
+
+    internal static HttpResponseMessage? RouteHeldEntity(HttpRequestMessage request, string name)
+    {
+        var id = EntityNamed(name);
+        if (request.Method == HttpMethod.Get && request.RequestUri!.AbsolutePath == $"/api/things/{id}")
+            return Json($$"""{"Id":"{{id}}","Name":"{{name}}"}""");
+        return null;
+    }
+
     // The broker's effective properties include what an endpoint inherits, such as the Endpoint archetype's timeout.
     internal static HttpResponseMessage? RouteEffectiveProperties(HttpRequestMessage request, Guid id, string jsonObject) =>
         RouteEffectivePropertiesAsGiven(request, id, WithTheEndpointArchetypesTimeout(jsonObject));
