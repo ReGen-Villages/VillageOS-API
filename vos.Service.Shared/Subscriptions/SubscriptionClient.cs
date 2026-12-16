@@ -30,6 +30,10 @@ public sealed class SubscriptionClient : MyceliumClientBase, ISubscriptionClient
 
     public TimeSpan ReconnectDelay { get; set; } = TimeSpan.FromSeconds(2);
 
+    public TimeSpan LongestReconnectDelay { get; set; } = TimeSpan.FromMinutes(1);
+
+    public TimeProvider Time { get; set; } = TimeProvider.System;
+
     public event Action? Reconnected;
 
     private bool _streamWasLost;
