@@ -57,8 +57,8 @@ public class TransectNodeTests
             Thing(ParcelArchetype, "Parcel", isArchetype: true);
             Thing(MeasuresAreaWith, "measuresAreaWith");
             Thing(AreaMeasuredWith, "areaMeasuredWith");
-            Thing(MeanSphere, "Mean sphere");
-            Thing(Wgs84Ellipsoid, "WGS84 ellipsoid");
+            Thing(MeanSphere, "MeanSphere");
+            Thing(Wgs84Ellipsoid, "WGS84Ellipsoid");
             Thing(FlatPlane, "Flat plane");
             Bind(LandIntakeRoles.Parcel, ParcelArchetype);
             Bind(LandIntakeRoles.MeasuresAreaWith, MeasuresAreaWith);

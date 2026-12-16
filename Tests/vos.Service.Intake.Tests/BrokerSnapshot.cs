@@ -285,7 +285,7 @@ public sealed class BrokerSnapshot
             .Thing(ParcelArchetype, "Parcel", isArchetype: true)
             .Thing(ContactArchetype, "Contact", isArchetype: true)
             .Thing(DashboardArchetype, "Dashboard", isArchetype: true)
-            .Thing(ProPage, "Pro Data page", properties: new Dictionary<string, object>
+            .Thing(ProPage, "ProDataPage", properties: new Dictionary<string, object>
             {
                 [FindingsReader.SpecificationProperty] = new { typeInfo = "vos.String", value = PageSpecification },
             })

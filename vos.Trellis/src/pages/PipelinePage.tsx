@@ -47,12 +47,12 @@ export function PipelinePage() {
   // The canvas paints its own controls and background and has to be told which lighting it is in.
   const theme = useThemeStore((s) => s.theme);
   const model = useMemo(() => new PipelineModel(things, relationships), [things, relationships]);
-  const connections = useMemo(() => model.connections(), [model]);
   const offersWait = useMemo(() => model.boundTo(ROLE.PipelineWait) !== undefined, [model]);
   const { role } = useAuthentication();
   // The broker lets only an admin make a relate box, because Phloem writes along the predicate it stands for.
   const offersRelate = useMemo(() => role === 'admin' && model.boundTo(ROLE.PipelineRelate) !== undefined, [model, role]);
   const { t, i18n } = useTranslation();
+  const connections = useMemo(() => model.paletteIn(i18n.language), [model, i18n.language]);
   const relateChoices = useMemo(() => relateChoicesOf(model, i18n.language), [model, i18n.language]);
   const waitChoices = useMemo(
     () => ({ states: model.declaredStates(), predicatesFrom: (kindId: string | undefined) => model.predicatesFollowedFrom(kindId) }),
@@ -76,8 +76,8 @@ export function PipelinePage() {
 
   // Everything that sets a run off and everything one may leave behind, read again on every model flush,
   // because each group is a walk of the model.
-  const catalysts = useMemo(() => catalystRail(model), [model]);
-  const outputs = useMemo(() => outputRail(model, editingPipelineId), [model, editingPipelineId]);
+  const catalysts = useMemo(() => catalystRail(model, i18n.language), [model, i18n.language]);
+  const outputs = useMemo(() => outputRail(model, editingPipelineId, i18n.language), [model, editingPipelineId, i18n.language]);
   const selection = usePipelineSelection({ model, nodes, edges, outputs, currentNodes });
   const { selectedNode, selectedEdge, clearSelection } = selection;
 

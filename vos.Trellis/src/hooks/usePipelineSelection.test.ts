@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import type { Edge, Node } from '@xyflow/react';
 import { catalystFixture } from '../pipeline/catalysts.test.fixture';
+import { PipelineModel } from '../pipeline/model';
+import { withRoles } from '../pipeline/roles.test.fixture';
 import { usePipelineSelection } from './usePipelineSelection';
 
 const node = (id: string, ports: { portId: string; portName: string }[], choices: { id: string; name: string }[] = []): Node =>
@@ -45,5 +47,16 @@ describe('usePipelineSelection', () => {
 
     act(() => result.current.selectEdge('wire'));
     expect(result.current.selectedNode).toBeUndefined();
+  });
+
+  it('names a Thing by the words the page gives it, or by its name when it has none', () => {
+    const model = new PipelineModel(...withRoles([
+      { Id: 'nearest', Name: 'NearestFirst', Properties: { wording: JSON.stringify({ en: 'Nearest first' }) } },
+      { Id: 'unworded', Name: 'Unworded', Properties: {} },
+    ], []));
+    const { result } = renderHook(() => usePipelineSelection({ model, nodes: [], edges: [], outputs: [], currentNodes: () => [] }));
+
+    expect(result.current.nameOf('nearest')).toBe('Nearest first');
+    expect(result.current.nameOf('unworded')).toBe('Unworded');
   });
 });
