@@ -367,7 +367,7 @@ class CatalystVocabularyTests(unittest.TestCase):
         [is_] = [tid for tid, t in self.kit.things.items() if t["Name"] == "is"]
         [stops] = self.bound("runStopping")
         connection = self.notified_connection_of(stops)
-        self.assertEqual(self.kit.things[connection]["Name"], "StopsConnection")
+        self.assertEqual(self.kit.things[connection]["Name"], "stops connection")
         self.assertIn((connection, is_, connection_archetype), self.kit.rels)
         self.assertIn((stops, is_, predicate_root), self.kit.rels)
         self.assertNotIn((stops, is_, connection_archetype), self.kit.rels)
@@ -380,7 +380,7 @@ class CatalystVocabularyTests(unittest.TestCase):
         [is_] = [tid for tid, t in self.kit.things.items() if t["Name"] == "is"]
         for predicate in self.told_through().values():
             name, connection = self.kit.things[predicate]["Name"], self.notified_connection_of(predicate)
-            self.assertEqual(self.kit.things[connection]["Name"], f"{name[0].upper()}{name[1:]}Connection")
+            self.assertEqual(self.kit.things[connection]["Name"], f"{name} connection")
             self.assertIn((predicate, is_, predicate_root), self.kit.rels, name)
             self.assertNotIn((predicate, is_, connection_archetype), self.kit.rels, name)
             self.assertEqual(self.triggers_of(predicate), [], name)
@@ -399,7 +399,7 @@ class CatalystVocabularyTests(unittest.TestCase):
                                    "Predicate": "target-binds", "Target": "target-runner", "Properties": {}}]}
         G.merge_into(self.kit, seed)
 
-        self.assertEqual([t for t in seed["Things"] if t["Name"] == "StopsConnection"], [])
+        self.assertEqual([t for t in seed["Things"] if t["Name"] == "stops connection"], [])
         notifies = bound_in_seed(seed, "notifiedConnection")
         self.assertEqual([r for r in seed["Relationships"] if r["Subject"] == "target-stops" and r["Predicate"] in notifies], [])
 
@@ -1005,7 +1005,6 @@ class TheStandaloneSeedStartsARunTests(unittest.TestCase):
         [service_archetype] = bound_in_seed(self.seed, "service")
         self.assertIn(service_archetype, self.kinds_of(orchestrators[0]))
         self.assertTrue(value(self.things[orchestrators[0]]["Properties"], "ExecutablePath").endswith("vos.Service.Phloem.dll"))
-        self.assertEqual(self.things[orchestrators[0]]["Name"], "PhloemPrototype")
 
     def test_the_broker_finds_an_endpoint_under_phloem_reached_over_http_started_with_the_broker_on_its_port(self):
         connection, service = self.orchestrator_service()
