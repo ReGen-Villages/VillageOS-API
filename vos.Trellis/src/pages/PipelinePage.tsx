@@ -47,12 +47,12 @@ export function PipelinePage() {
   // The canvas paints its own controls and background and has to be told which lighting it is in.
   const theme = useThemeStore((s) => s.theme);
   const model = useMemo(() => new PipelineModel(things, relationships), [things, relationships]);
-  const connections = useMemo(() => model.connections(), [model]);
   const offersWait = useMemo(() => model.boundTo(ROLE.PipelineWait) !== undefined, [model]);
   const { role } = useAuthentication();
   // The broker lets only an admin make a relate box, because Phloem writes along the predicate it stands for.
   const offersRelate = useMemo(() => role === 'admin' && model.boundTo(ROLE.PipelineRelate) !== undefined, [model, role]);
   const { t, i18n } = useTranslation();
+  const connections = useMemo(() => model.paletteIn(i18n.language), [model, i18n.language]);
   const relateChoices = useMemo(() => relateChoicesOf(model, i18n.language), [model, i18n.language]);
   const waitChoices = useMemo(
     () => ({ states: model.declaredStates(), predicatesFrom: (kindId: string | undefined) => model.predicatesFollowedFrom(kindId) }),

@@ -12,7 +12,7 @@ Plain Python 3.10 or later, with no packages to install. For *using* the generat
 
 | File | What it is |
 | --- | --- |
-| `catalog.py` | The content: the service catalog (`SERVICES`) and the example pipelines (`PIPELINES`). Edit this to add or change services and pipelines. |
+| `catalog.py` | The content: the service catalog (`SERVICES`) and the example pipelines (`PIPELINES`). Edit this to add or change services and pipelines. Each entry carries a `name`, formed as the site template forms its own names, and a `label`: the words a page shows for it in every page language, written as its `wording`. |
 | `generate.py` | Turns the catalog into Things + Relationships and writes a standalone seed or merges into an existing one. |
 | `declare_service.py` | Declares one service in a seed from its `GET /manifest`, with a published pipeline that runs it. |
 | `validate_fragment.py` | Reads the generated pipelines the way Trellis and Phloem do, and checks that every one resolves and passes the checks before a run. |
@@ -196,8 +196,8 @@ The contract read by `vos.Trellis/src/pipeline/model.ts` and `vos.Service.Phloem
   carries `reason`, names the run that wrote it along `requestedBy`, and is related along `stops` to
   what it stops — a run, or a Thing whose runs stop. `stops` is a predicate, bound by the `RunStopping`
   role, and names `stops connection` along `notifies`: the `graph` trigger fires that connection and it
-  `has` the orchestrator service, so the request reaches the orchestrator. Each `tells <system>` names its
-  own `tells <system> connection` the same way, and is still a connection itself with that trigger and
+  `has` the orchestrator service, so the request reaches the orchestrator. Each `tells<System>` names its
+  own `tells<System> connection` the same way, and is still a connection itself with that trigger and
   service, because the orchestrator and the Pipelines page find it as one. A stopped run relates along
   `stoppedBy` to the request.
 - A seeded **run** `is PipelineRun`, points `of` its pipeline, and `has` `NodeRun` children (a per-item
