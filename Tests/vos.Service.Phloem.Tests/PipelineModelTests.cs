@@ -258,6 +258,32 @@ public class PipelineModelTests
             .And.Message.Should().NotContain(PipelineRoles.Port.Word + ",");
     }
 
+    [Fact]
+    public void Build_WhenRunsOnIsUnbound_NamesThatRole()
+    {
+        var fx = new GraphFixture();
+        var isPredicate = fx.Thing("is");
+        foreach (var role in PipelineRoles.DagRoles.Where(role => role != PipelineRoles.RunsOn))
+            fx.Playing(role.Word, role);
+        var pipe = fx.Thing("P");
+        fx.Rel(pipe, isPredicate, fx.Get(PipelineRoles.Pipeline.Word));
+
+        var act = () => PipelineDagBuilder.Build(fx.Build(), pipe.Id);
+
+        act.Should().Throw<PipelineModelException>().WithMessage($"*role {PipelineRoles.RunsOn.Word}.*");
+    }
+
+    [Fact]
+    public void A_service_node_takes_its_ports_from_the_service_its_connection_runs_on_not_another_it_has()
+    {
+        var (fx, pipelineId) = TestGraphs.DemoPipeline(anotherService: true);
+
+        var dag = PipelineDagBuilder.Build(fx.Build(), pipelineId);
+
+        dag.Node(fx.Get("Echo").Id)!.Ports.Select(port => port.PortName).Should().Contain("message").And.NotContain("shown");
+        DagValidator.Validate(dag).Should().BeEmpty();
+    }
+
     // A role answers which one Thing does a job, so a second binding is a mistake to report, never a list to read.
     [Fact]
     public void Build_WhenARoleBindsTwoThings_RefusesNamingBoth()
@@ -436,6 +462,7 @@ public class PipelineModelTests
     [InlineData("Decide", "pauseMinutes")]
     [InlineData("Decide", "itemsAtOnce")]
     [InlineData("Decide", "waitsAtMostMinutes")]
+    [InlineData("Decide", "waitsAtMostRealMinutes")]
     [InlineData("accept", "when")]
     [InlineData("refuse", "when")]
     public void Build_ReadsANameTheModelHoldsAsNullAsIfTheThingDidNotHoldIt(string holder, string name)

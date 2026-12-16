@@ -843,6 +843,44 @@ describe('plots from a register', () => {
   });
 });
 
+describe("the site's layer features", () => {
+  const AREA = { type: 'Polygon' as const, coordinates: [[[-70.64, 41.38], [-70.639, 41.38], [-70.639, 41.381], [-70.64, 41.38]]] };
+  const LINE = { type: 'LineString' as const, coordinates: [[-70.64, 41.38], [-70.639, 41.381]] };
+  type Drawn = { features: { geometry: unknown; properties: { colour: string; highlighted: boolean } }[] };
+  const drawnFeatures = () => maps[0].sources.get('layer-features')!.data as Drawn;
+
+  it("draws each feature in its kind's colour, marking those of the hovered kind", () => {
+    render(
+      <MapView
+        {...POSITION}
+        sources={[STREETS]}
+        layerFeatures={[
+          { geometry: AREA, colour: '#2F80ED', highlighted: true },
+          { geometry: LINE, colour: null, highlighted: false },
+        ]}
+      />,
+    );
+    theStyleArrives();
+
+    expect(drawnFeatures().features.map((feature) => feature.geometry)).toEqual([AREA, LINE]);
+    expect(drawnFeatures().features.map((feature) => feature.properties.highlighted)).toEqual([true, false]);
+    expect(drawnFeatures().features[0].properties.colour).toBe('#2F80ED');
+    expect(drawnFeatures().features[1].properties.colour).toMatch(/^#[0-9a-f]{6}$/i);
+  });
+
+  it('takes the features off when the page shows none', () => {
+    const { rerender } = render(
+      <MapView {...POSITION} sources={[STREETS]} layerFeatures={[{ geometry: LINE, colour: null, highlighted: false }]} />,
+    );
+    theStyleArrives();
+    expect(maps[0].sources.has('layer-features')).toBe(true);
+
+    rerender(<MapView {...POSITION} sources={[STREETS]} layerFeatures={[]} />);
+
+    expect(maps[0].sources.has('layer-features')).toBe(false);
+  });
+});
+
 describe('where the map has come to rest', () => {
   it('reports the area in view and the zoom each time the map stops moving', () => {
     const onViewSettle = vi.fn();

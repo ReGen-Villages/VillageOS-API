@@ -35,8 +35,7 @@ public sealed class SubmissionFindingsService(
         if (declarations is null) return null;
 
         var siteId = StableIdentity.Derive(submissionId, SiteRole);
-        using var reading = await mycelium.ReadAsync(
-            FindingsReader.FindingsSelector(siteId, declarations.Specification), cancellation);
+        using var reading = await ReadSiteAsync(siteId, declarations.Specification, cancellation);
 
         var things = FindingsReader.ThingsToAnswerWith(
             reading.RootElement, declarations.PersonalDetailArchetype);
@@ -48,13 +47,48 @@ public sealed class SubmissionFindingsService(
         var relationships = FindingsReader.RelationshipsToAnswerWith(reading.RootElement, things);
         logger.LogInformation("Findings for submission {Reference} were read", submissionId);
 
+        var awaitsDiscovery = FindingsReader.HoldsState(things, siteId, declarations.AwaitingDiscoveryState);
         return new Findings(
             declarations.Specification,
             siteId,
             [.. things.Select(thing => thing.Clone())],
             [.. relationships.Select(edge => edge.Clone())],
             await RangesAsync(FindingsReader.JudgedThings(things), cancellation),
-            FindingsReader.HoldsState(things, siteId, declarations.AwaitingDiscoveryState));
+            awaitsDiscovery,
+            awaitsDiscovery && await DiscoveryCallBlockedAsync(siteId, declarations.AwaitingDiscoveryState!, cancellation));
+    }
+
+    private async Task<bool> DiscoveryCallBlockedAsync(Guid siteId, string awaitingState, CancellationToken cancellation)
+    {
+        using var reading = await mycelium.ReadAsync(FindingsReader.CallRecordSelector(siteId), cancellation);
+
+        // Each record is read by its own route because the platform writes a call's state onto it without
+        // announcing it, so a selection may carry an older reading.
+        var reads = FindingsReader.CallRecordsOf(reading.RootElement, siteId)
+            .Select(record => mycelium.ReadRelationshipAsync(record, cancellation))
+            .ToArray();
+        var blocked = false;
+        foreach (var document in await Task.WhenAll(reads))
+        {
+            if (document is null) continue;
+            using (document) blocked |= FindingsReader.IsBlockedCallEnteredFor(document.RootElement, awaitingState);
+        }
+        return blocked;
+    }
+
+    // The kinds are checked before anything of the site is read, and their members are read on their own so that
+    // none of the walks from the site is taken from them.
+    public async Task<JsonDocument> ReadSiteAsync(Guid siteId, string specification, CancellationToken cancellation)
+    {
+        var kinds = FindingsReader.KindsListedWithNoWalk(specification);
+        if (kinds.Count == 0)
+            return await mycelium.ReadAsync(FindingsReader.FindingsSelector(siteId, specification), cancellation);
+
+        using (var kindsRead = await mycelium.ReadAsync(FindingsReader.KindsSelector(kinds), cancellation))
+            FindingsReader.RefuseKindsNotShared(kindsRead.RootElement, kinds);
+        using var members = await mycelium.ReadAsync(FindingsReader.MembersSelector(specification), cancellation);
+        using var findings = await mycelium.ReadAsync(FindingsReader.FindingsSelector(siteId, specification), cancellation);
+        return FindingsReader.Joined(findings.RootElement, members.RootElement);
     }
 
     // A reduction over one of the submission's own site's series, or null where the ticket was

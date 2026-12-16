@@ -109,6 +109,6 @@ public class TributaryKeepsAnAssetTests : IClassFixture<TheEngine>
         var landed = await client.SubmitObservationsAsync(
             subject, new[] { new ObservationSample("surfaceMap", ticket) });
 
-        landed.Should().BeTrue();
+        landed.Accepted.Should().BeTrue();
     }
 }

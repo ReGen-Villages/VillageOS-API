@@ -8,15 +8,15 @@ property into the pipeline, in the other it **writes** a pipeline value back ont
 It is deliberately generic — there is no per-domain code. The Thing and property it touches
 are supplied as node params when the seed is built, so the same program serves any read or write the
 pipeline needs. `SERVICES.md` §1 and §16 introduce ModelBridge as one of the .NET
-services and a pipeline node; this page is the canonical reference for how it behaves.
+services and a pipeline node; this page describes how it behaves in full.
 
-## The gap it fills
+## Why it exists
 
 Phloem (the pipeline orchestrator, see [`SERVICES.md`](SERVICES.md) §16) assembles
 each node's inputs from just two sources: **wires** from upstream nodes and the run's
 **params**. There is no built-in path for a node to reach into the model — to read a property
-off a Thing, or to write a computed result back. ModelBridge is that path, packaged as an
-ordinary node so it composes over the same node→node wires every pipeline already uses. No
+off a Thing, or to write a computed result back. ModelBridge is that path, built as an
+ordinary node so it connects through the same node-to-node wires every pipeline already uses. No
 orchestrator change is required.
 
 A common shape:
@@ -46,7 +46,7 @@ Every invocation is configured by three params carried in the node envelope's `p
 | Param | Required | Meaning |
 |---|---|---|
 | `mode` | yes | `"read"` or `"write"` — chooses the direction. Any other value fails the node. |
-| `thingId` | yes | Identifier of the Thing to read from / write to. Written into the node's params when the seed is built (the same under `--name`), so nothing is looked up at run time. |
+| `thingId` | yes | Identifier of the Thing to read from / write to. Written into the node's params when the seed is built, so nothing is looked up at run time. |
 | `property` | yes | Name of the property to read or write. |
 
 A missing or malformed param fails the node cleanly (the throw becomes
@@ -57,7 +57,7 @@ follows the node's fail wires.
 
 1. `GET {myceliumUrl}/api/things/{thingId}/properties` — the Thing's resolved properties, own plus inherited.
 2. Find `property` on the returned object (case-insensitive).
-3. Unwrap its `Value` envelope to a native value (number → `long`/`double`, string, bool, null;
+3. Turn its `Value` into a plain value (number → `long`/`double`, string, bool, null;
    anything else passes through as JSON).
 4. Emit it on the `value` **output**.
 
@@ -78,12 +78,12 @@ fails with `KeyNotFoundException`.
 
 1. Read the value from the `value` **input** (required — missing input fails the node).
 2. `POST {myceliumUrl}/api/things/{thingId}/properties/{property}/facts` with body `{ "value": … }`.
-3. Echo the written value back on the `value` **output**, so a downstream node can chain off it.
+3. Echo the written value back on the `value` **output**, so a later node can read it.
 
-The write is a **Fact** — structural, synchronous truth that survives replay — which is the
-right kind for a computed result being committed to the model (see
-[`SERVICES.md`](SERVICES.md) §15 for Facts vs Observations vs Sediment). The
-target property's `AllowedWriteKinds` gating still applies: a property that only accepts
+The write is a **Fact**, a value the model holds as worked out rather than read from an
+instrument, which is the right kind for a computed result (see
+[`SERVICES.md`](SERVICES.md) §15 for Facts, Observations and Sediment). The
+target property's `AllowedWriteKinds` still applies: a property that only accepts
 Observations returns 405, and an unknown thing/property returns 404 — both surface as an
 `HttpRequestException` whose message names the status code.
 
@@ -127,7 +127,7 @@ It registers with Mycelium as service name `ModelBridge`, start command `endpoin
 
 - Node logic: `vos.Service.ModelBridge/Services/ModelBridgeNode.cs`
   (a `DagNodeService` subclass — see [`SERVICES.md`](SERVICES.md) §16.2 for the
-  node envelope and SDK base).
+  node envelope and the base class).
 - Launch settings: `vos.Service.Shared/Configuration/ServiceLaunchSettings.cs` (shared).
 - Mycelium client: `vos.Service.Shared/EndpointServiceMyceliumClient.cs` (shared).
 - Tests: `Tests/vos.Service.ModelBridge.Tests/ModelBridgeNodeTests.cs`.

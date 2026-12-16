@@ -1,8 +1,10 @@
+using System.Net;
 using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 using ModelContextProtocol.AspNetCore.Authentication;
@@ -14,7 +16,8 @@ using vos.Service.Auth;
 
 namespace vos.Hypha.Https;
 
-public sealed record HttpsSettings(string HyphaUrl, string MyceliumUrl, string? ApiKey, int HeldCallers);
+public sealed record HttpsSettings(
+    string HyphaUrl, string MyceliumUrl, string SignInServerUrl, string? ApiKey, int HeldCallers);
 
 public sealed record ConnectionScope(bool MayWrite);
 
@@ -63,10 +66,19 @@ public static class HttpsServer
                 options.ResourceMetadata = new ProtectedResourceMetadata
                 {
                     Resource = hyphaUrl,
-                    AuthorizationServers = [myceliumUrl],
+                    AuthorizationServers = [settings.SignInServerUrl],
                     ScopesSupported = [Read, Write],
                 };
             });
+
+        // The tunnel connector on this machine forwards plain http, and the SDK answers the metadata only at its https address.
+        builder.Services.Configure<ForwardedHeadersOptions>(options =>
+        {
+            options.ForwardedHeaders = ForwardedHeaders.XForwardedProto;
+            options.KnownProxies.Clear();
+            options.KnownProxies.Add(IPAddress.Loopback);
+            options.KnownProxies.Add(IPAddress.IPv6Loopback);
+        });
 
         return builder.Services
             .AddAuthorization()
@@ -84,6 +96,7 @@ public static class HttpsServer
 
     public static WebApplication MapHttpsServer(this WebApplication app)
     {
+        app.UseForwardedHeaders();
         app.UseAuthentication();
         app.UseAuthorization();
         app.Use(RefuseAWritingToolToAReadOnlyConnectionAsync);

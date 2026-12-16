@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { VosThing } from '@tendril-ui/tendril';
 import i18n from '../i18n';
 import type { FormOptions } from '../api/intakeApi';
@@ -45,7 +45,11 @@ const SPECIFICATION = {
 
 function answered(
   specification: string = JSON.stringify(SPECIFICATION),
-  { awaitsDiscovery = false, distanceKilometres }: { awaitsDiscovery?: boolean; distanceKilometres?: number } = {},
+  {
+    awaitsDiscovery = false,
+    discoveryStopped = false,
+    distanceKilometres,
+  }: { awaitsDiscovery?: boolean; discoveryStopped?: boolean; distanceKilometres?: number } = {},
 ): FindingsAnswer {
   const site: VosThing = {
     Id: SITE,
@@ -57,7 +61,7 @@ function answered(
       ...(distanceKilometres === undefined ? {} : { dataDistanceKilometres: held(distanceKilometres) }),
     },
   } as unknown as VosThing;
-  return { specification, scopeId: SITE, things: [site], relationships: [], ranges: {}, awaitsDiscovery };
+  return { specification, scopeId: SITE, things: [site], relationships: [], ranges: {}, awaitsDiscovery, discoveryStopped };
 }
 
 const reads = (...answers: FindingsAnswer[]) => {
@@ -70,7 +74,11 @@ const reads = (...answers: FindingsAnswer[]) => {
 };
 const awaiting = (distanceKilometres?: number) => answered(undefined, { awaitsDiscovery: true, distanceKilometres });
 const discovered = (distanceKilometres?: number) => answered(undefined, { awaitsDiscovery: false, distanceKilometres });
+const stopped = (distanceKilometres?: number) =>
+  answered(undefined, { awaitsDiscovery: true, discoveryStopped: true, distanceKilometres });
 const DISCOVERY_RUNNING = 'Discovery is still running. Values appear here as they arrive.';
+const DISCOVERY_STOPPED =
+  'Discovery has stopped because some sources did not answer. Missing values appear once someone asks for discovery again.';
 const distance = () => screen.getByText('Distance from the site').nextElementSibling;
 const fifteenSeconds = () => act(() => vi.advanceTimersByTimeAsync(15_000));
 function showTheTab(hidden: boolean) {
@@ -79,6 +87,12 @@ function showTheTab(hidden: boolean) {
     document.dispatchEvent(new Event('visibilitychange'));
   });
 }
+
+const FORM = {
+  themes: [{ name: 'Temperature', colour: '#F0A840', icon: 'thermometer', order: 1 }],
+  wording: { Temperature: { en: 'Temperature and comfort', de: 'Temperatur und Behaglichkeit' } },
+  basemapSources: [],
+} as unknown as FormOptions;
 
 function draw(ticket = { current: 'ticket-4' }) {
   render(
@@ -92,10 +106,7 @@ function draw(ticket = { current: 'ticket-4' }) {
 beforeEach(async () => {
   vi.clearAllMocks();
   await i18n.changeLanguage('en');
-  vi.mocked(intakeApi.formOptions).mockResolvedValue({
-    themes: [{ name: 'Temperature', colour: '#F0A840', icon: 'thermometer', order: 1 }],
-    wording: { Temperature: { en: 'Temperature and comfort', de: 'Temperatur und Behaglichkeit' } },
-  } as unknown as FormOptions);
+  vi.mocked(intakeApi.formOptions).mockResolvedValue(FORM);
   vi.mocked(findingsApi.readWithTicket).mockResolvedValue({ findings: answered(), ticket: 'ticket-5' });
 });
 
@@ -109,6 +120,32 @@ describe('the Data step', () => {
       'submission-1', 'ana.ferreira@example.pt', LAND_INTAKE_ROLE.SubmitterProDataPage, 'ticket-4',
     );
     expect(ticket.current).toBe('ticket-5');
+  });
+
+  it('opens Sources and credits from the bottom right of the page, and closes it again', async () => {
+    draw();
+    await screen.findByRole('heading', { name: 'Site data' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sources and credits' }));
+    const dialog = screen.getByRole('dialog', { name: 'Sources and credits' });
+    expect(within(dialog).getByRole('region', { name: 'Software' })).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('credits under Map tiles each map tile source the form declares', async () => {
+    vi.mocked(intakeApi.formOptions).mockResolvedValue({
+      ...FORM,
+      basemapSources: [{ id: 'streets', name: 'Streets', attribution: '© Street map', kind: 'raster', tileUrl: 'x', maximumZoom: 19 }],
+    } as unknown as FormOptions);
+    draw();
+    await screen.findByRole('heading', { name: 'Site data' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sources and credits' }));
+    const tiles = within(screen.getByRole('dialog', { name: 'Sources and credits' })).getByRole('region', { name: 'Map tiles' });
+
+    expect(within(tiles).getByRole('listitem', { name: 'Streets' })).toHaveTextContent('© Street map');
   });
 
   it('says a refusal in the service\'s words and draws no card', async () => {
@@ -224,6 +261,42 @@ describe('the Data step while the site awaits discovery', () => {
     await fifteenSeconds();
     await fifteenSeconds();
     expect(findingsApi.readWithTicket).toHaveBeenCalledTimes(2);
+  });
+
+  it('says nothing of discovery running and reads once when the first answer says discovery has stopped', async () => {
+    reads(stopped());
+    draw();
+    await screen.findByRole('heading', { name: 'Site data' });
+
+    await fifteenSeconds();
+    await fifteenSeconds();
+
+    expect(screen.queryByText(DISCOVERY_RUNNING)).toBeNull();
+    expect(findingsApi.readWithTicket).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops the running line and reads no more once an answer says discovery has stopped', async () => {
+    reads(awaiting(), stopped(4.26));
+    draw();
+    await screen.findByText(DISCOVERY_RUNNING);
+
+    await fifteenSeconds();
+    expect(screen.queryByText(DISCOVERY_RUNNING)).toBeNull();
+    expect(distance()).toHaveTextContent('4.3 km');
+
+    await fifteenSeconds();
+    await fifteenSeconds();
+    expect(findingsApi.readWithTicket).toHaveBeenCalledTimes(2);
+  });
+
+  it('says discovery has stopped and that someone must ask for it again once an answer says so', async () => {
+    reads(awaiting(), stopped());
+    draw();
+    await screen.findByText(DISCOVERY_RUNNING);
+
+    await fifteenSeconds();
+
+    expect(screen.getByRole('status')).toHaveTextContent(DISCOVERY_STOPPED);
   });
 
   it('makes no read while the tab is hidden, and one at once when it is shown again', async () => {

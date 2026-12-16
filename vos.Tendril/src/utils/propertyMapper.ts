@@ -118,11 +118,15 @@ type ResolvableThing = { Id?: string; Properties: Record<string, unknown>; Inher
 
 /** Flatten an override tree onto `merged`, farther override-sources first, the SourceName last in precedence order winning. */
 function collectOverrides(sets: Record<string, InheritedPropertySet> | undefined, merged: Record<string, unknown>): void {
+  eachOverrideSet(sets, (set) => Object.assign(merged, set.Properties));
+}
+
+function eachOverrideSet(sets: Record<string, InheritedPropertySet> | undefined, visit: (set: InheritedPropertySet) => void): void {
   if (!sets) return;
   const ordered = Object.values(sets).sort((a, b) => inPrecedenceOrder(a.SourceName, b.SourceName));
   for (const set of ordered) {
-    collectOverrides(set.Inherited as unknown as Record<string, InheritedPropertySet>, merged);
-    Object.assign(merged, set.Properties);
+    eachOverrideSet(set.Inherited as unknown as Record<string, InheritedPropertySet>, visit);
+    visit(set);
   }
 }
 
@@ -182,6 +186,33 @@ function resolveEffective(
   const frozen = Object.freeze(merged);
   perModel.set(thing, frozen);
   return frozen;
+}
+
+type TypedLayer = { Properties: Record<string, unknown>; PropertyTypes?: Record<string, string> };
+
+/**
+ * The platform type each of a Thing's effective properties arrives with: the type of the layer
+ * {@link effectiveProperties} takes the value from, in the same order. A value that arrives with no
+ * type has none here, whatever a layer beneath it declared. Call unwrapThing first.
+ */
+export function effectivePropertyTypes(
+  thing: ResolvableThing & TypedLayer,
+  lookup: IsChainLookup,
+): Readonly<Record<string, string>> {
+  const types = resolveTypes(thing, lookup, new Set());
+  return Object.fromEntries(Object.entries(types).filter((entry): entry is [string, string] => entry[1] !== null));
+}
+
+function resolveTypes(thing: ResolvableThing & TypedLayer, lookup: IsChainLookup, visiting: Set<string>): Record<string, string | null> {
+  const merged: Record<string, string | null> = {};
+  foldInAncestors(thing, lookup, visiting, (parent) => Object.assign(merged, resolveTypes(parent, lookup, visiting)));
+  eachOverrideSet(thing.InheritedOverrides, (set) => takeTypesOf(set, merged));
+  takeTypesOf(thing, merged);
+  return merged;
+}
+
+function takeTypesOf(layer: TypedLayer, merged: Record<string, string | null>): void {
+  for (const name of Object.keys(layer.Properties)) merged[name] = layer.PropertyTypes?.[name] ?? null;
 }
 
 /**

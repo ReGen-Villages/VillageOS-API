@@ -7,10 +7,16 @@ export interface CardFigures {
   detail: string | null;
   ticked: boolean;
   tickWords: string;
+  waiting: boolean;
 }
 
 export function cardBindings(card: SectionCard | undefined): (Binding | undefined)[] {
-  return [card?.reading, card?.tick, ...(card?.detail?.figures ?? []).map((figure) => figure.value)];
+  return [
+    card?.reading,
+    card?.tick,
+    ...(card?.detail?.figures ?? []).map((figure) => figure.value),
+    ...(card?.waiting === undefined ? [] : [card.waiting]),
+  ];
 }
 
 /** Nothing while any answer is awaited, so a card does not read "not assessed" before the model has answered. */
@@ -25,7 +31,9 @@ export function cardFigures(
   translate: (text: string) => string,
   language: string,
 ): CardFigures {
-  const [reading, tick, ...figures] = results;
+  const [reading, tick, ...rest] = results;
+  const figureCount = card?.detail?.figures?.length ?? 0;
+  const figures = rest.slice(0, figureCount);
   const answered = asNumber(reading ?? null);
   const held = asRows(tick ?? null);
   const words = held[0]?.reads;
@@ -35,6 +43,7 @@ export function cardFigures(
     detail: answered === null ? null : detailLine(card?.detail, figures, translate, language),
     ticked: held.length > 0,
     tickWords: typeof words === 'string' ? translate(words) : '',
+    waiting: card?.waiting !== undefined && asRows(rest[figureCount]).length > 0,
   };
 }
 

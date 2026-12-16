@@ -9,8 +9,8 @@ namespace vos.Service.Intake.Tests;
 
 public class RequestBudgetReaderTests
 {
-    private const string PerVerifiedTicket = "Request budget per verified ticket";
-    private const string WithoutATicket = "Request budget without a ticket";
+    private const string PerVerifiedTicket = "RequestBudgetPerVerifiedTicket";
+    private const string WithoutATicket = "RequestBudgetWithoutATicket";
 
     private static DeclaredModel Budgets(long verifiedCount = 200, long verifiedSeconds = 600, long unverifiedCount = 20, long unverifiedSeconds = 600) =>
         new DeclaredModel()

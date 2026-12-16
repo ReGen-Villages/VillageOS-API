@@ -7,12 +7,15 @@ import { useTranslation, Trans } from 'react-i18next';
 import { useModelStore } from '../stores/modelStore';
 import { useSse, useSubscription } from '../hooks/useSse';
 import { useDashboards, useModelIndex, useResolveContext } from '../hooks/useDashboard';
-import { useIsWide } from '../hooks/useIsWide';
+import { DESKTOP_WIDTH, useIsWide } from '../hooks/useIsWide';
 import { scopeEntities as computeScopeEntities } from '@tendril-ui/tendril';
 import { brokerModelReads } from '../api/brokerModelReads';
 import { NAVIGATION_AND_SETTINGS, subscriptionForSpecification } from '../api/dashboardSubscription';
 import { localizeSpecification } from '../api/dashboardLocalization';
+import { discoverBasemapSources } from '../api/basemapApi';
+import { openingEntity, rememberEntity, rememberedEntity, widgetNeedsOneEntity } from '../api/selectedEntity';
 import { DashboardSections } from '../components/dashboard/DashboardSections';
+import { MapSources } from '../components/dashboard/widgets/mapSources';
 import { useDetailWindows } from '../components/dashboard/detail/DetailWindowManager';
 import { ComposedPageControls } from '../components/dashboard/ComposedPageControls';
 import { ConnectionMark } from '../components/common/ConnectionMark';
@@ -28,9 +31,6 @@ const REFRESH_EVENTS = [
 /** A burst of live events makes one refresh, so widgets share one read per question and a reader is not shown
  *  a page put together from two moments. */
 const REFRESH_DEBOUNCE_MILLISECONDS = 400;
-
-/** The width above which a section lays its widgets out in tracks. */
-const WIDE = 1024;
 
 export function OperationsPage() {
   const loaded = useModelStore((s) => s.loaded);
@@ -48,9 +48,21 @@ export function OperationsPage() {
 
   const entities = useMemo(() => (specification ? computeScopeEntities(specification, index, i18n.language) : []), [specification, index, i18n.language]);
 
-  const [chosenScopeId, setScopeId] = useState<string | null>(null);
-  // With only one entity, All means that entity, and selecting it is what lets a figure that follows a relationship from it be drawn.
-  const scopeId = chosenScopeId ?? (entities.length === 1 ? entities[0].id : null);
+  const pageKey = dashboard?.routeKey ?? '';
+  const holdsWidgetNeedingOne = useMemo(
+    () => specification?.sections.some((section) => section.widgets.some(widgetNeedsOneEntity)) ?? false,
+    [specification],
+  );
+  const remembered = useMemo(() => rememberedEntity(pageKey), [pageKey]);
+  // A choice is held with the page it was made on, so another page opens on its own entity.
+  const [chosen, setChosen] = useState<{ pageKey: string; entityId: string | null } | null>(null);
+  const scopeId = chosen?.pageKey === pageKey
+    ? chosen.entityId
+    : openingEntity(entities.map((entity) => entity.id), holdsWidgetNeedingOne, remembered);
+  const setScopeId = (entityId: string | null) => {
+    setChosen({ pageKey, entityId });
+    if (entityId !== null) rememberEntity(pageKey, entityId);
+  };
   const entityToChoose = specification?.compare && scopeId === null && entities.length > 1 ? specification.compare.label : undefined;
   const [nonce, setNonce] = useState(0);
   const [serverRefresh, setServerRefresh] = useState(0);
@@ -97,8 +109,9 @@ export function OperationsPage() {
   // A reloaded model re-asks every broker-answered figure at once.
   useEffect(() => on('ModelChanged', () => setServerRefresh((n) => n + 1)), [on]);
 
-  const isWide = useIsWide(WIDE);
+  const isWide = useIsWide(DESKTOP_WIDTH);
   const { openDetail, windows } = useDetailWindows(index, specification?.detail, nonce);
+  const basemapSources = useMemo(() => discoverBasemapSources(index), [index]);
 
   if (!loaded) {
     return <Centered>{t('modelPage.loading')}</Centered>;
@@ -169,14 +182,16 @@ export function OperationsPage() {
       </header>
 
       <div className="flex-1 overflow-auto px-6 pb-10">
-        <DashboardSections
-          sections={specification.sections}
-          context={context}
-          isWide={isWide}
-          openDetail={openDetail}
-          entityToChoose={entityToChoose}
-          whenEmpty={<Centered>{t('operationsPage.emptyView')}</Centered>}
-        />
+        <MapSources.Provider value={basemapSources}>
+          <DashboardSections
+            sections={specification.sections}
+            context={context}
+            isWide={isWide}
+            openDetail={openDetail}
+            entityToChoose={entityToChoose}
+            whenEmpty={<Centered>{t('operationsPage.emptyView')}</Centered>}
+          />
+        </MapSources.Provider>
       </div>
       {windows}
     </div>

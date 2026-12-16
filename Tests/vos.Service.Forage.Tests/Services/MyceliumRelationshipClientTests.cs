@@ -14,7 +14,7 @@ namespace vos.Service.Forage.Tests.Services;
 // the seed files — rather than the camelCase most of the platform's JSON reads in.
 public class MyceliumRelationshipClientTests
 {
-    private const string CoverageName = "Willow Bend × NASA POWER climate averages";
+    private const string CoverageName = "Willow Bend × NASAPOWERClimateAverages";
 
     private static MyceliumRelationshipClient Client(
         HttpMessageHandler handler, ILogger<MyceliumRelationshipClient>? logger = null) =>

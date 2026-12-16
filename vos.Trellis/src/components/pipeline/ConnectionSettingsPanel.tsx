@@ -27,7 +27,7 @@ export function ConnectionSettingsPanel({ model, connection, mayChange, onClose 
   const connectionId = connection.Id;
   const reading = useConnectionSettings(model, connectionId);
   const choices = useMemo(() => completionChoices(model, i18n.language), [model, i18n.language]);
-  const title = t('pipeline.connectionSettings.title', { connection: connection.Name });
+  const title = t('pipeline.connectionSettings.title', { connection: model.labelOf(connectionId, i18n.language) });
 
   const removeOwnValue = async (name: string) => {
     try {

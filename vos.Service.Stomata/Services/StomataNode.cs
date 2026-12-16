@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
@@ -9,7 +10,7 @@ using vos.Service.Shared.Subscriptions;
 
 namespace vos.Service.Stomata.Services;
 
-public sealed class StomataNode : DagNodeService
+public sealed class StomataNode : DagNodeService, IAsyncDisposable
 {
     public const string SubjectPort = "subject";
     public const string StampProperty = "climateWorkedOutAt";
@@ -75,6 +76,8 @@ public sealed class StomataNode : DagNodeService
 
     private readonly SubscriptionClient _snapshots;
     private readonly IThermalComfort _comfort;
+    private readonly ConcurrentDictionary<Guid, Task> _underWay = new();
+    private readonly CancellationTokenSource _stopping = new();
 
     public StomataNode(
         IHttpClientFactory httpClientFactory, ILogger<StomataNode> logger, string myceliumUrl, IThermalComfort comfort,
@@ -102,6 +105,50 @@ public sealed class StomataNode : DagNodeService
         var study = snapshot.Things.FirstOrDefault(thing => thing.Id == studyId)
             ?? throw new NodeFailedException($"The model holds no study {studyId}, so there is no climate to work out.");
 
+        StartUnlessUnderWay(context, study, snapshot, modelNow);
+        return NodeResult.Ok(new Dictionary<string, object?> { [SubjectPort] = subject });
+    }
+
+    // The broker gives up on a passed-on call long before ten years of hourly readings are worked out, so the work outlives the request.
+    private void StartUnlessUnderWay(NodeContext context, SnapshotThing study, SnapshotDocument snapshot, ModelTimeReading modelNow)
+    {
+        var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (!_underWay.TryAdd(study.Id, ended.Task)) return;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await WorkOutAndStampAsync(study, snapshot, modelNow, _stopping.Token);
+            }
+            catch (OperationCanceledException) when (_stopping.IsCancellationRequested)
+            {
+            }
+            catch (Exception failure)
+            {
+                Logger.LogError(failure, "Stomata could not work out the climate of study {Study} in run {Run}, step {Step}: {Failure}",
+                    study.Id, context.RunId, context.NodeId, failure.Message);
+            }
+            finally
+            {
+                _underWay.TryRemove(study.Id, out _);
+                ended.SetResult();
+            }
+        });
+    }
+
+    internal Task WorkFor(Guid studyId) => _underWay.TryGetValue(studyId, out var work) ? work : Task.CompletedTask;
+
+    public async ValueTask DisposeAsync()
+    {
+        await _stopping.CancelAsync();
+        await Task.WhenAll(_underWay.Values);
+    }
+
+    private async Task WorkOutAndStampAsync(
+        SnapshotThing study, SnapshotDocument snapshot, ModelTimeReading modelNow, CancellationToken cancellationToken)
+    {
+        var studyId = study.Id;
         var figures = ComfortFigures.None;
         if (SiteOf(snapshot, studyId) is { } siteId)
         {
@@ -117,7 +164,6 @@ public sealed class StomataNode : DagNodeService
         }
 
         await StampAsync(study, modelNow, figures, cancellationToken);
-        return NodeResult.Ok(new Dictionary<string, object?> { [SubjectPort] = subject });
     }
 
     private async Task WriteMonthsAsync(
@@ -304,7 +350,7 @@ public sealed class StomataNode : DagNodeService
     public static SubscriptionSelector Selector(Guid studyId) => new()
     {
         Ids = [studyId, LandIntakeRoles.StudiedSite.Id, .. RoleBindings.Identifiers(RolesRead)],
-        Names = [RoleBindings.BindsPredicateName, RoleMembers.IsPredicateName],
+        Names = [RoleBindings.BindsPredicateName, PlatformPredicates.Is],
         BoundTypes = RoleBindings.Identifiers(RolesRead),
         Traverse = [RoleBindings.FollowBindings, new TraverseRule { PredicateRole = PlatformRoles.Holding.Id }],
         IncludeRelationships = true,

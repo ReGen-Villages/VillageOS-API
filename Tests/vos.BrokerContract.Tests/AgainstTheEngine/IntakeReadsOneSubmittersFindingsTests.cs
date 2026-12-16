@@ -1,6 +1,9 @@
+using System.Text.Json;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
+using vos.Service.Intake;
 using vos.Service.Intake.Services;
+using vos.Service.Shared.Roles;
 using Xunit;
 using vos.Service.Shared;
 
@@ -74,6 +77,207 @@ public class IntakeReadsOneSubmittersFindingsTests : IClassFixture<TheEngine>
         relationships.Should().NotContain(edge =>
             edge.Subject == alderRise.Study || edge.Subject == alderRise.Site || edge.Subject == alderRise.Parcel
             || edge.Target == alderRise.Study || edge.Target == alderRise.Site || edge.Target == alderRise.Parcel);
+    }
+
+    [FactAgainstTheEngine]
+    public async Task A_thing_a_binding_names_arrives_and_a_personal_one_is_withheld()
+    {
+        var isPredicate = await _engine.DeclareOnceAsync("is");
+        var contactArchetype = await _engine.DeclareAsync($"Contact {Guid.NewGuid():N}", isArchetype: true);
+        var site = await _engine.DeclareAsync($"Willow Bend {Guid.NewGuid():N}");
+        var className = $"Under10DegreesCelsius{Guid.NewGuid():N}";
+        var temperatureClass = await _engine.DeclareAsync(className,
+            properties: new Dictionary<string, object?> { ["belowCelsius"] = 10.0 });
+        var contactName = $"Willow Bend Contact {Guid.NewGuid():N}";
+        var contact = await _engine.DeclareAsync(contactName);
+        await _engine.RelateAsync(contact, isPredicate, contactArchetype);
+
+        var page = $$"""
+            {"title": "Site submission",
+             "sections": [{"title": "Climate", "widgets": [
+               {"type": "kpi", "title": "Coldest class", "value": {"kind": "property", "thing": "{{className}}", "property": "belowCelsius"} },
+               {"type": "kpi", "title": "Contact", "value": {"kind": "property", "thing": "{{contactName}}", "property": "emailAddress"} }]}]}
+            """;
+        var mycelium = new IntakeMyceliumClient(
+            _engine.ClientFactory, NullLogger<IntakeMyceliumClient>.Instance, TheEngine.Url, new LaunchToken(_engine.AdminToken),
+            TimeSpan.FromSeconds(35));
+        using var reading = await mycelium.ReadAsync(FindingsReader.FindingsSelector(site, page), CancellationToken.None);
+
+        var answered = FindingsReader.ThingsToAnswerWith(reading.RootElement, contactArchetype)
+            .Select(thing => thing.GetProperty("Id").GetGuid()).ToList();
+
+        answered.Should().Contain([site, temperatureClass]);
+        answered.Should().NotContain(contact);
+    }
+
+    // No binding and no `thing` names the kinds the rows assess, so only the walks can bring them in.
+    private const string SiteStudySpecification = """
+        {"title": "Site study",
+         "sections": [
+           {"title": "Hazard", "widgets": [
+             {"type": "listDetail", "title": "Hazards assessed",
+              "rows": {"kind": "thingList", "archetype": "HazardAssessment", "scope": {"viaPredicate": "has"},
+                       "computed": [{"key": "hazard", "value": {"kind": "related", "via": [{"predicate": "assesses"}]}},
+                                    {"key": "hazardWording", "value": {"kind": "related", "via": [{"predicate": "assesses"}], "property": "wording"}}]},
+              "label": {"key": "hazard", "wordingKey": "hazardWording"}}]},
+           {"title": "Terrain", "widgets": [
+             {"type": "table", "title": "Which way the land faces",
+              "rows": {"kind": "thingList", "archetype": "AspectShare", "scope": {"viaPredicate": "has"},
+                       "computed": [{"key": "aspectWording", "value": {"kind": "related", "via": [{"predicate": "assesses"}], "property": "wording"}}]},
+              "columns": [{"key": "aspectWording", "label": "Facing", "wordingKey": "aspectWording"},
+                          {"key": "sharePercent", "label": "Share (%)", "numeric": true}]}]},
+           {"title": "Vegetation", "widgets": [
+             {"type": "table", "title": "Land cover",
+              "rows": {"kind": "thingList", "archetype": "LandCoverShare", "scope": {"viaPredicate": "has"},
+                       "computed": [{"key": "landCoverWording", "value": {"kind": "related", "via": [{"predicate": "assesses"}], "property": "wording"}}]},
+              "columns": [{"key": "landCoverWording", "label": "Land cover", "wordingKey": "landCoverWording"},
+                          {"key": "sharePercent", "label": "Share (%)", "numeric": true}]}]}]}
+        """;
+
+    private sealed record AssessedKind(Guid Row, Guid Kind, string Name, string Wording);
+
+    private async Task<AssessedKind> AssessedAsync(Guid site, string rowArchetypeName, string kindName, string wording)
+    {
+        var isPredicate = await _engine.DeclareOnceAsync("is");
+        var hasPredicate = await _engine.DeclareOnceAsync("has");
+        var assessesPredicate = await _engine.DeclareOnceAsync("assesses");
+        var rowArchetype = await _engine.DeclareOnceAsync(rowArchetypeName, isArchetype: true);
+        var kind = await _engine.DeclareAsync(kindName, properties: new Dictionary<string, object?> { ["wording"] = wording });
+        var row = await _engine.DeclareAsync($"{kindName} {rowArchetypeName}");
+        await _engine.RelateAsync(row, isPredicate, rowArchetype);
+        await _engine.RelateAsync(site, hasPredicate, row);
+        await _engine.RelateAsync(row, assessesPredicate, kind);
+        return new AssessedKind(row, kind, kindName, wording);
+    }
+
+    private Task<JsonDocument> SiteStudyReadAsync(Guid site) => ReadAsync(site, SiteStudySpecification);
+
+    private static void ShouldCarry(JsonDocument reading, AssessedKind assessed)
+    {
+        var kind = reading.RootElement.GetProperty("things").EnumerateArray()
+            .SingleOrDefault(thing => thing.GetProperty("Id").GetGuid() == assessed.Kind);
+        kind.ValueKind.Should().Be(JsonValueKind.Object, "the page names each row by the Thing the row assesses");
+        kind.GetProperty("Name").GetString().Should().Be(assessed.Name);
+        var wording = MyceliumClientBase.TryGetPropertyCaseInsensitive(kind, "Properties", out var properties)
+            && MyceliumClientBase.TryGetPropertyCaseInsensitive(properties, "wording", out var held)
+            && MyceliumClientBase.TryGetPropertyCaseInsensitive(held, "value", out var value)
+                ? value.GetString()
+                : null;
+        wording.Should().Be(assessed.Wording);
+        reading.RootElement.GetProperty("relationships").EnumerateArray()
+            .Select(edge => (Subject: edge.GetProperty("SubjectId").GetGuid(), Target: edge.GetProperty("TargetId").GetGuid()))
+            .Should().Contain((assessed.Row, assessed.Kind));
+    }
+
+    [FactAgainstTheEngine]
+    public async Task The_site_study_read_carries_each_hazard_assessments_hazard_type_and_its_wording()
+    {
+        var site = await _engine.DeclareAsync($"Willow Bend {Guid.NewGuid():N}");
+        var hazard = await AssessedAsync(site, "HazardAssessment", $"RiverFlood{Guid.NewGuid():N}", """{"en":"River flood"}""");
+
+        using var reading = await SiteStudyReadAsync(site);
+
+        ShouldCarry(reading, hazard);
+    }
+
+    [FactAgainstTheEngine]
+    public async Task The_site_study_read_carries_each_aspect_shares_direction_and_its_wording()
+    {
+        var site = await _engine.DeclareAsync($"Willow Bend {Guid.NewGuid():N}");
+        var direction = await AssessedAsync(site, "AspectShare", $"NorthWestFacing{Guid.NewGuid():N}", """{"en":"North-west"}""");
+
+        using var reading = await SiteStudyReadAsync(site);
+
+        ShouldCarry(reading, direction);
+    }
+
+    [FactAgainstTheEngine]
+    public async Task The_site_study_read_carries_each_land_cover_shares_class_and_its_wording()
+    {
+        var site = await _engine.DeclareAsync($"Willow Bend {Guid.NewGuid():N}");
+        var landCover = await AssessedAsync(site, "LandCoverShare", $"Grassland{Guid.NewGuid():N}", """{"en":"Grassland"}""");
+
+        using var reading = await SiteStudyReadAsync(site);
+
+        ShouldCarry(reading, landCover);
+    }
+
+    private static string ListedWithNoScope(string archetype) => $$$"""
+        {"title": "Site study",
+         "sections": [{"title": "Wind", "widgets": [
+           {"type": "polarShares", "title": "Wind rose",
+            "cells": {"kind": "thingList", "archetype": "{{{archetype}}}",
+                      "computed": [{"key": "bearing", "value": {"kind": "related", "via": [{"predicate": "inSector"}], "property": "centreDegrees"}}]}}]}]}
+        """;
+
+    private async Task<Guid> KindAsync(string name, bool shared)
+    {
+        var isPredicate = await _engine.DeclareOnceAsync("is");
+        var kind = await _engine.DeclareAsync(name, isArchetype: true);
+        if (!shared) return kind;
+        var sharedKind = await _engine.FindAsync("SharedBetweenGroups");
+        if (sharedKind is null)
+        {
+            sharedKind = await _engine.DeclareAsync("SharedBetweenGroups", isArchetype: true);
+            await _engine.BindAsync(PlatformRoles.SharedBetweenGroups, sharedKind.Value);
+        }
+        await _engine.RelateAsync(kind, isPredicate, sharedKind.Value);
+        return kind;
+    }
+
+    private async Task<Guid> MemberAsync(string name, Guid kind)
+    {
+        var member = await _engine.DeclareAsync(name);
+        await _engine.RelateAsync(member, await _engine.DeclareOnceAsync("is"), kind);
+        return member;
+    }
+
+    private async Task<JsonDocument> ReadAsync(Guid site, string specification)
+    {
+        var mycelium = new IntakeMyceliumClient(
+            _engine.ClientFactory, NullLogger<IntakeMyceliumClient>.Instance, TheEngine.Url, new LaunchToken(_engine.AdminToken),
+            TimeSpan.FromSeconds(35));
+        return await new SubmissionFindingsService(mycelium, NullLogger<SubmissionFindingsService>.Instance)
+            .ReadSiteAsync(site, specification, CancellationToken.None);
+    }
+
+    private static List<Guid> ThingsIn(JsonDocument reading) =>
+        reading.RootElement.GetProperty("things").EnumerateArray().Select(thing => thing.GetProperty("Id").GetGuid()).ToList();
+
+    [FactAgainstTheEngine]
+    public async Task The_read_carries_every_member_of_a_kind_shared_between_sites_that_the_page_lists_with_no_scope()
+    {
+        var cellKindName = $"WindRoseCell{Guid.NewGuid():N}";
+        var cellKind = await KindAsync(cellKindName, shared: true);
+        var sectorKind = await KindAsync($"WindSector{Guid.NewGuid():N}", shared: true);
+        var inSector = await _engine.DeclareOnceAsync("inSector");
+        var north = await MemberAsync($"North{Guid.NewGuid():N}", sectorKind);
+        var calmNorth = await MemberAsync($"CalmNorth{Guid.NewGuid():N}", cellKind);
+        var breezyNorth = await MemberAsync($"BreezyNorth{Guid.NewGuid():N}", cellKind);
+        await _engine.RelateAsync(calmNorth, inSector, north);
+        await _engine.RelateAsync(breezyNorth, inSector, north);
+        var site = await _engine.DeclareAsync($"Willow Bend {Guid.NewGuid():N}");
+
+        using var reading = await ReadAsync(site, ListedWithNoScope(cellKindName));
+
+        ThingsIn(reading).Should().Contain([calmNorth, breezyNorth, north], "the chart draws every cell of the shared kind it lists");
+        reading.RootElement.GetProperty("relationships").EnumerateArray()
+            .Select(edge => (Subject: edge.GetProperty("SubjectId").GetGuid(), Target: edge.GetProperty("TargetId").GetGuid()))
+            .Should().Contain([(calmNorth, north), (breezyNorth, north)]);
+    }
+
+    [FactAgainstTheEngine]
+    public async Task A_page_listing_with_no_scope_a_kind_not_shared_between_sites_is_refused()
+    {
+        var kindName = $"Parcel{Guid.NewGuid():N}";
+        var kind = await KindAsync(kindName, shared: false);
+        await MemberAsync($"Alder Rise Parcel-01 {Guid.NewGuid():N}", kind);
+        var site = await _engine.DeclareAsync($"Willow Bend {Guid.NewGuid():N}");
+
+        var reading = () => ReadAsync(site, ListedWithNoScope(kindName));
+
+        (await reading.Should().ThrowAsync<ModelNotSeededError>("a kind not shared between sites holds other submitters' Things"))
+            .Which.Message.Should().Contain(kindName);
     }
 
     // The address read names one identifier and walks nothing, so only the engine can say it is answered with that

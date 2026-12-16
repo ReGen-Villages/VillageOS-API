@@ -144,22 +144,24 @@ public sealed class PhloemRelatesAThingAlongAPredicateTests : IClassFixture<TheE
     {
         foreach (var builtIn in new[] { PlatformPredicates.Is, ModelNames.Has, ModelNames.Of, ModelNames.Binds })
             await _engine.DeclareOnceAsync(builtIn);
+        await _engine.BindOnceAsync(PlatformRoles.Holding, await _engine.TheOnlyThingNamedAsync(ModelNames.Has));
         var @is = await _engine.TheOnlyThingNamedAsync(PlatformPredicates.Is);
         var has = await _engine.TheOnlyThingNamedAsync(ModelNames.Has);
         var firstCase = await _engine.FindAsync("PipelineRelate") is null;
 
         var connectionKind = await _engine.PlayingAsync(PipelineRoles.Connection, "PlatformServiceConnection", isArchetype: true);
         var serviceKind = await _engine.PlayingAsync(PipelineRoles.Service, "Service", isArchetype: true);
+        await _engine.BindOnceAsync(PipelineRoles.RunsOn, has);
         var range = await _engine.PlayingAsync(RangeRole, "Range", isArchetype: true);
         var judges = await _engine.PlayingAsync(JudgedThingRole, "judges");
         await _engine.PlayingAsync(PipelineRoles.StateWatch, "watches");
         var notifies = await _engine.PlayingAsync(PipelineRoles.NotifiedConnection, "notifies");
-        await _engine.PlayingAsync(PipelineRoles.CallRecord, "handledBy");
+        await _engine.PlayingAsync(PlatformRoles.CallRecord, "handledBy");
         await _engine.PlayingAsync(PipelineRoles.AwaitedThing, "awaits");
         await _engine.PlayingAsync(PipelineRoles.RunSubject, "about");
         await _engine.PlayingAsync(PipelineRoles.PipelineRun, "PipelineRun", isArchetype: true);
         var nodeRun = await _engine.PlayingAsync(PipelineRoles.NodeRun, "NodeRun", isArchetype: true);
-        await _engine.PlayingAsync(PipelineRoles.Orchestrator, "Phloem prototype", isArchetype: true);
+        await _engine.PlayingAsync(PipelineRoles.Orchestrator, "PhloemPrototype", isArchetype: true);
         var pipelineKind = await _engine.PlayingAsync(PipelineRoles.Pipeline, "Pipeline", isArchetype: true);
         var nodeKind = await _engine.PlayingAsync(PipelineRoles.PipelineNode, "PipelineNode", isArchetype: true);
         var inputKind = await _engine.PlayingAsync(PipelineRoles.PipelineInput, "PipelineInput", isArchetype: true);
@@ -203,9 +205,9 @@ public sealed class PhloemRelatesAThingAlongAPredicateTests : IClassFixture<TheE
 
             var orchestrator = await _engine.DeclareAsync("orchestrator service");
             await _engine.RelateAsync(orchestrator, @is, serviceKind);
-            var resumesRun = await _engine.DeclareAsync("resumesRun");
+            var resumesRun = await _engine.DeclareAsync("ResumesRunConnection");
             await _engine.RelateAsync(resumesRun, @is, connectionKind);
-            await _engine.RelateAsync(resumesRun, has, orchestrator);
+            await _engine.RelateToItsServiceAsync(resumesRun, orchestrator);
             await _engine.RelateAsync(nodeRun, notifies, resumesRun);
         }
         var studyArchetype = await _engine.TheOnlyThingNamedAsync("Study");
@@ -219,7 +221,7 @@ public sealed class PhloemRelatesAThingAlongAPredicateTests : IClassFixture<TheE
         await _engine.RelateAsync(service, @is, serviceKind);
         var connection = await _engine.DeclareAsync($"worksOut connection {Guid.NewGuid():N}");
         await _engine.RelateAsync(connection, @is, connectionKind);
-        await _engine.RelateAsync(connection, has, service);
+        await _engine.RelateToItsServiceAsync(connection, service);
         await _engine.RelateAsync(connection, provenBy, stateWorkedOut);
         var predicate = await _engine.DeclareAsync($"worksOut {Guid.NewGuid():N}");
         await _engine.RelateAsync(predicate, notifies, connection);

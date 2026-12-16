@@ -4,6 +4,7 @@ import type { DivergingBarSide, DivergingBarWidget } from '@tendril-ui/tendril';
 import type { ResolveContext } from '@tendril-ui/tendril';
 import { asNumber } from '@tendril-ui/tendril';
 import { useChartBindings } from './useChartBindings';
+import { useReportDrawsNothing } from './smallPicture';
 import { useElementWidth } from '../../../hooks/useElementWidth';
 import { WidgetCard } from './WidgetCard';
 import { ChartLegend, ChartTooltip, HistoryWindow, MonthColumn, SeriesTable, ValueGridlines } from './chartChrome';
@@ -41,6 +42,7 @@ export function DivergingBar({ widget, context }: { widget: DivergingBarWidget; 
   const months = names
     .map((name, at) => ({ name, at, up: groups.up.get(String(at + 1)), down: groups.down.get(String(at + 1)) }))
     .filter((month) => month.up !== undefined || month.down !== undefined);
+  useReportDrawsNothing(months.length === 0);
 
   // One scale for both directions, so the taller figure is the taller bar whichever side it is on.
   const reach = Math.max(1, ...months.flatMap((month) => [month.up ?? 0, month.down ?? 0]));

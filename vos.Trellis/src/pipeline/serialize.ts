@@ -43,6 +43,8 @@ export interface EditorNode {
   waitsFor?: string;
   follows?: string;
   waitsAtMostMinutes?: number;
+  /** Shown but never written, so a save leaves the stated value as it is. */
+  waitsAtMostRealMinutes?: number;
   /** Only a node that calls a service is retried. */
   retry?: RetrySettings;
   /** On a draft, the live node this node was copied from. */
@@ -485,11 +487,13 @@ export function loadPipeline(pipelineId: string, model: PipelineModel): LoadedPi
       const ports = portsAreTheKinds(kind) ? model.resolvePorts(t.Id) : model.ownPortRelationships(t.Id).map((r) => r.port);
       const wait = kind === 'wait' ? model.waitOf(t.Id) : undefined;
       const limit = kind === 'wait' || kind === 'relate' ? minutesOf(stated.waitsAtMostMinutes) : undefined;
+      const realLimit = kind === 'wait' || kind === 'relate' ? minutesOf(stated.waitsAtMostRealMinutes) : undefined;
       return {
         ...base, kind, connectionId: '', ports,
         ...(stood ? { standsForId: stood.thingId } : {}), ...(rule !== undefined ? { rule } : {}),
         ...(wait?.state ? { waitsFor: wait.state.thingId } : {}), ...(wait?.follows ? { follows: wait.follows.thingId } : {}),
         ...(limit !== undefined ? { waitsAtMostMinutes: limit } : {}),
+        ...(realLimit !== undefined ? { waitsAtMostRealMinutes: realLimit } : {}),
       };
     }
 

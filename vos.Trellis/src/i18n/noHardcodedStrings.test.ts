@@ -27,6 +27,8 @@ const ALLOWED = new Map<string, string>([
   ['e.g. user.id', 'A field path, the same in every language.'],
   ['e.g. {"name": firstName & " " & lastName}', 'A JSONata expression, the same in every language.'],
   ['e.g. {"count": $count($)}', 'A JSONata expression, the same in every language.'],
+  ['MapLibre GL JS', "A shipped library's name, credited as its authors write it in every language."],
+  ['Tailwind CSS', "A shipped library's name, credited as its authors write it in every language."],
   ['ReGen Villages', "The company's name. It is the mark's accessible name, and a proper noun is the same in every language."],
   ['Aa', 'The match-case switch, drawn as the two letters it compares rather than written as a word.'],
   ['العربية (السعودية)', 'A language is offered under its own name, so a reader finds it whatever language the page is in.'],
@@ -51,7 +53,7 @@ const VISIBLE_ATTRIBUTES = new Set([
 ]);
 
 /** Attributes whose value is read by the browser, not by a person. */
-const MACHINE_ATTRIBUTES = new Set(['className', 'key', 'i18nKey', 'data-testid', 'style', 'rel', 'target', 'href', 'media', 'type', 'name', 'id', 'role', 'autoComplete', 'inputMode']);
+const MACHINE_ATTRIBUTES = new Set(['className', 'key', 'i18nKey', 'data-testid', 'style', 'rel', 'target', 'href', 'media', 'type', 'name', 'id', 'role', 'autoComplete', 'inputMode', 'preserveAspectRatio']);
 
 /** Calls whose string arguments are keys, class names or log lines rather than words on a page. An
  *  action's description is one of those: it is reported to the broker as the record of what a person

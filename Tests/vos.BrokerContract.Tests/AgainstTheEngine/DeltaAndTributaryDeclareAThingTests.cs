@@ -4,6 +4,7 @@ using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using vos.Service.Delta.Models;
 using vos.Service.Shared;
+using vos.Service.Tributary.Helpers;
 using Xunit;
 using DeltaClient = vos.Service.Delta.Services.MyceliumClient;
 using TributaryClient = vos.Service.Tributary.Services.MyceliumClient;
@@ -67,23 +68,34 @@ public class DeltaAndTributaryDeclareAThingTests : IClassFixture<TheEngine>
     // Tributary forwards what a caller sent, so the values are whatever arrived as JSON —
     // the case the type has to be worked out for rather than known.
     [FactAgainstTheEngine]
-    public async Task Tributary_declares_an_entity_from_the_reading_that_first_sighted_it()
+    public async Task Tributary_declares_an_entity_of_its_kind_from_the_reading_that_first_sighted_it()
     {
-        var created = await Tributary().CreateThingAsync($"Reservoir_{Guid.NewGuid():N}",
-            new Dictionary<string, object?>
-            {
-                ["storedM3"] = Json("214.5"),
-                ["condition"] = Json("\"filling\""),
-                ["isOverflowing"] = Json("false"),
-            });
+        var kind = await ReservoirKindAsync();
+        var name = $"Reservoir_{Guid.NewGuid():N}";
 
-        created.Should().NotBeNull();
-        var read = (await _engine.ReadAsync(created!.Value.Id)).GetProperty("Properties");
+        (await Tributary().ApplyFragmentAsync(kind.Fragment(name, new Dictionary<string, object?>
+        {
+            ["storedM3"] = Json("214.5"),
+            ["condition"] = Json("\"filling\""),
+            ["isOverflowing"] = Json("false"),
+        }))).Should().BeTrue();
+
+        var created = await _engine.ReadAsync(kind.IdentifierOf(name));
+        created.GetProperty("Name").GetString().Should().Be(name);
+        var read = created.GetProperty("Properties");
         read.GetProperty("storedM3").GetProperty("typeInfo").GetString().Should().Be("vos.Double");
         read.GetProperty("storedM3").GetProperty("value").GetDouble().Should().Be(214.5);
         read.GetProperty("condition").GetProperty("value").GetString().Should().Be("filling");
         read.GetProperty("isOverflowing").GetProperty("typeInfo").GetString().Should().Be("vos.Boolean");
+        var relationships = await _engine.Admin.GetFromJsonAsync<List<RelationshipRead>>("/api/relationships",
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+        relationships.Should().Contain(new RelationshipRead(kind.IdentifierOf(name), kind.IsPredicateId, kind.KindId));
     }
+
+    private sealed record RelationshipRead(Guid SubjectId, Guid PredicateId, Guid TargetId);
+
+    private async Task<EntityKind> ReservoirKindAsync() => new(
+        await _engine.DeclareOnceAsync("Reservoir", isArchetype: true), await _engine.DeclareOnceAsync(PlatformPredicates.Is));
 
     // A reading that arrives whole is still a measurement, and the next one may not be. The
     // property's type is decided by the first write, so recording 3 as an integer is a property that
@@ -91,18 +103,17 @@ public class DeltaAndTributaryDeclareAThingTests : IClassFixture<TheEngine>
     [FactAgainstTheEngine]
     public async Task Tributary_holds_a_whole_reading_as_a_measurement_so_the_next_one_fits()
     {
-        var client = Tributary();
+        var kind = await ReservoirKindAsync();
         var name = $"Reservoir_{Guid.NewGuid():N}";
-        var created = await client.CreateThingAsync(
-            name, new Dictionary<string, object?> { ["storedM3"] = Json("3") });
+        (await Tributary().ApplyFragmentAsync(
+            kind.Fragment(name, new Dictionary<string, object?> { ["storedM3"] = Json("3") }))).Should().BeTrue();
 
-        created.Should().NotBeNull();
         var written = await _engine.Admin.PutAsJsonAsync(
-            $"/api/things/{created!.Value.Id}/properties",
+            $"/api/things/{kind.IdentifierOf(name)}/properties",
             new { Name = "storedM3", Type = "vos.Double", Value = 3.5 });
 
         written.EnsureSuccessStatusCode();
-        (await _engine.ValueOfAsync(created.Value.Id, "storedM3")).Should().Be("3.5");
+        (await _engine.ValueOfAsync(kind.IdentifierOf(name), "storedM3")).Should().Be("3.5");
     }
 
     // Every name the writer can send is one the engine takes. The engine serves the names it

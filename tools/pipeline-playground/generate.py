@@ -32,7 +32,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from catalog import SERVICES, PIPELINES, MESSAGE_KINDS, EXTERNAL_SYSTEMS, CADENCES
+from catalog import SERVICES, PIPELINES, MESSAGE_KINDS, EXTERNAL_SYSTEMS, CADENCES, _words
 
 # Shared with tools/simulator, so both derive the same ids. With no --namespace this root is used
 # directly, keeping the standalone fragment's ids stable. --namespace NAME derives a per-model root
@@ -134,6 +134,8 @@ DAEMON_RUN_MODE_ROLE = "daemonRunMode"
 ORCHESTRATOR_PROGRAM = "../../VillageOS-API/vos.Service.Phloem/bin/Debug/net10.0/vos.Service.Phloem.dll"
 ORCHESTRATOR_SUBDOMAIN = "phloem"
 ORCHESTRATOR_PORT = 7410
+ORCHESTRATOR_LABEL = _words("Orchestrator", "Orchestrator", "Orquestador", "Orchestrateur", "Orchestratore",
+                            "Orchestrator", "المنسّق")
 
 # The three roots every archetype sits under: what a model sets up, what then happens there, and what a
 # relationship runs along.
@@ -173,6 +175,10 @@ def canvas_position(col, row=0):
 
 def typed(value, type_info):
     return {"typeInfo": type_info, "value": value}
+
+
+def wording(words):
+    return typed(json.dumps(words, ensure_ascii=False), "vos.String")
 
 
 class Kit:
@@ -341,6 +347,7 @@ def declare_orchestrator(k, v):
         {"ExecutablePath": typed(ORCHESTRATOR_PROGRAM, "vos.String")}, shared=True, archetype=True))
     k.rel(prototype, v.is_, v.Service)
     service = k.thing(stable_id(_TAG, "service", "orchestrator"), "Orchestrator service", {
+        "wording": wording(ORCHESTRATOR_LABEL),
         "ServicePort": typed(ORCHESTRATOR_PORT, "vos.LongInteger"),
         "AutoStart": typed(True, "vos.Boolean"),
         "SentItsRelationshipsAtLoad": typed(False, "vos.Boolean"),
@@ -349,7 +356,8 @@ def declare_orchestrator(k, v):
     k.rel(service, runs_as, daemon)
     k.instance_of_shared[service] = prototype
     connection = k.thing(stable_id(_TAG, "connection", ORCHESTRATOR_SUBDOMAIN), "Phloem",
-                         {"Subdomain": typed(ORCHESTRATOR_SUBDOMAIN, "vos.String")})
+                         {"wording": wording(_words(*["Phloem"] * 7)),
+                          "Subdomain": typed(ORCHESTRATOR_SUBDOMAIN, "vos.String")})
     k.held_by_shared[connection] = prototype
     k.rel(connection, v.is_, v.Connection)
     k.rel(connection, v.triggered_by, v.http)
@@ -472,23 +480,24 @@ def build():
     offered_by_key = {}
     strategy_kind = k.thing(stable_id(_TAG, "kind", "Strategy"), "Strategy", archetype=True)
     for svc in SERVICES:
-        svc_id = k.thing(stable_id(_TAG, "service", svc["key"]), f"{svc['label']} service",
-                         {"rehearses": typed(svc.get("rehearses", True), "vos.Boolean")})
+        svc_id = k.thing(stable_id(_TAG, "service", svc["key"]), f"{svc['name']} service",
+                         {"wording": wording(svc["label"]), "rehearses": typed(svc.get("rehearses", True), "vos.Boolean")})
         service_by_key[svc["key"]] = svc_id
         k.rel(svc_id, is_, Service)
         for (name, direction, type, required, collection) in svc["ports"]:
             make_port(svc_id, svc["key"], name, direction, type, required, collection)
         # What an in port offers is related to the port itself, so every node bound to the service may choose
         # among the same Things.
-        for port_name, names in svc.get("offers", {}).items():
-            for name in names:
-                offered_id = k.thing(stable_id(_TAG, "offered", svc["key"], port_name, name), name)
+        for port_name, offered in svc.get("offers", {}).items():
+            for choice in offered:
+                offered_id = k.thing(stable_id(_TAG, "offered", svc["key"], port_name, choice["name"]), choice["name"],
+                                     {"wording": wording(choice["label"])})
                 k.rel(offered_id, is_, strategy_kind)
                 k.rel(port_ids[(svc_id, port_name, "in")], offers, offered_id)
-                offered_by_key[(svc["key"], port_name, name)] = offered_id
+                offered_by_key[(svc["key"], port_name, choice["name"])] = offered_id
 
-        conn_id = k.thing(stable_id(_TAG, "connection", svc["key"]), svc["label"],
-                          {"Subdomain": typed(svc["subdomain"], "vos.String")})
+        conn_id = k.thing(stable_id(_TAG, "connection", svc["key"]), svc["name"],
+                          {"wording": wording(svc["label"]), "Subdomain": typed(svc["subdomain"], "vos.String")})
         k.rel(conn_id, is_, Connection)
         k.rel(conn_id, has, svc_id)
         k.rel(conn_id, triggered_by, http)
@@ -497,22 +506,24 @@ def build():
     # Each kind of message becomes a MessageKind arriving at the HTTP connection that reads it, and each external
     # system an ExternalSystem that sends and is told its kinds.
     kind_by_key = {}
-    for (key, label, arrives_at_service) in MESSAGE_KINDS:
-        kind_id = k.thing(stable_id(_TAG, "message-kind", key), label)
+    for (key, name, label, arrives_at_service) in MESSAGE_KINDS:
+        kind_id = k.thing(stable_id(_TAG, "message-kind", key), name, {"wording": wording(label)})
         k.rel(kind_id, is_, MessageKind)
         if arrives_at_service:
             k.rel(kind_id, arrives_at, connection_by_key[arrives_at_service])
         kind_by_key[key] = kind_id
     system_by_key = {}
     for system in EXTERNAL_SYSTEMS:
-        system_id = k.thing(stable_id(_TAG, "external-system", system["key"]), system["label"])
+        system_id = k.thing(stable_id(_TAG, "external-system", system["key"]), system["name"],
+                            {"wording": wording(system["label"])})
         k.rel(system_id, is_, ExternalSystem)
         for key in system["sends"]:
             k.rel(system_id, sends, kind_by_key[key])
         for key in system["told"]:
             k.rel(system_id, told, kind_by_key[key])
         if system.get("toldThrough"):
-            through_id = k.thing(stable_id(_TAG, "told-through", system["key"]), f"tells {system['label']}")
+            through_id = k.thing(stable_id(_TAG, "told-through", system["key"]), f"tells{system['name']}",
+                                 {"wording": wording(system["toldThroughLabel"])})
             k.predicates.add(through_id)
             graph_connection_notified_by(k, v, through_id, graph, service_by_key[system["toldThrough"]],
                                          stable_id(_TAG, "told-through", system["key"], "connection"))
@@ -522,7 +533,8 @@ def build():
     # lastDue is declared empty because the orchestrator's write updates a property and never creates one.
     cadence_by_key = {}
     for cadence in CADENCES:
-        cadence_id = k.thing(stable_id(_TAG, "cadence", cadence["key"]), cadence["label"], {
+        cadence_id = k.thing(stable_id(_TAG, "cadence", cadence["key"]), cadence["name"], {
+            "wording": wording(cadence["label"]),
             "intervalMinutes": typed(float(cadence["intervalMinutes"]), "vos.Double"),
             "lastDue": typed(None, "vos.DateTime"),
         })
@@ -553,7 +565,7 @@ def build():
                 props["onItemError"] = typed(node["onItemError"], "vos.String")
 
             if "service" in node:
-                label = node.get("label", next(s["label"] for s in SERVICES if s["key"] == node["service"]))
+                label = node.get("label", next(s["label"]["en"] for s in SERVICES if s["key"] == node["service"]))
                 k.thing(nid, label, props)
                 k.rel(nid, is_, PipelineNode)
                 k.rel(nid, has, connection_by_key[node["service"]])

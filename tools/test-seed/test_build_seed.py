@@ -164,7 +164,7 @@ class WhatTheSeedHoldsTests(unittest.TestCase):
             "ExecutablePath": "",
             "ExecutablePathTemplate": "",
             "ServicePort": 0,
-            "ServiceArgs": "",
+            "ServiceArguments": "",
             "AutoStart": False,
         }, declared)
 

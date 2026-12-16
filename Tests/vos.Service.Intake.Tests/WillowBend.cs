@@ -152,14 +152,14 @@ public static class WillowBend
     public static readonly Guid AreaMeasuredWithPredicateId = StableIdentity.Derive("areaMeasuredWith", "predicate");
 
     public static AreaMethodChoice MeasuredOnTheMeanSphere => new(
-        new AreaMethodThing("Mean sphere", TermId("Mean sphere")), AreaMethod.MeanSphere, "meanSphereAreaMethod",
+        new AreaMethodThing("MeanSphere", TermId("MeanSphere")), AreaMethod.MeanSphere, "meanSphereAreaMethod",
         new AreaMethodThing("areaMeasuredWith", AreaMeasuredWithPredicateId),
-        [new AreaMethodThing("WGS84 ellipsoid", TermId("WGS84 ellipsoid"))]);
+        [new AreaMethodThing("WGS84Ellipsoid", TermId("WGS84Ellipsoid"))]);
 
     public static AreaMethodChoice MeasuredOnTheEllipsoid => new(
-        new AreaMethodThing("WGS84 ellipsoid", TermId("WGS84 ellipsoid")), AreaMethod.Wgs84Ellipsoid, "wgs84EllipsoidAreaMethod",
+        new AreaMethodThing("WGS84Ellipsoid", TermId("WGS84Ellipsoid")), AreaMethod.Wgs84Ellipsoid, "wgs84EllipsoidAreaMethod",
         new AreaMethodThing("areaMeasuredWith", AreaMeasuredWithPredicateId),
-        [new AreaMethodThing("Mean sphere", TermId("Mean sphere"))]);
+        [new AreaMethodThing("MeanSphere", TermId("MeanSphere"))]);
 
     public static Guid TermId(string name) => StableIdentity.Derive(name, "term");
 

@@ -10,7 +10,7 @@ function rail(offersWait = false, offersRelate = false) {
   const onAddService = vi.fn();
   const onPlaceWait = vi.fn();
   const onPlaceRelate = vi.fn();
-  render(<OutputRail outputs={outputRail(model, id.readingsArrive)} connections={model.connections()} onPlaceOutput={onPlaceOutput} onAddService={onAddService}
+  render(<OutputRail outputs={outputRail(model, id.readingsArrive, 'en')} connections={model.connections()} onPlaceOutput={onPlaceOutput} onAddService={onAddService}
     offersWait={offersWait} onPlaceWait={onPlaceWait} offersRelate={offersRelate} onPlaceRelate={onPlaceRelate} />);
   return { id, onPlaceOutput, onAddService, onPlaceWait, onPlaceRelate };
 }
@@ -40,7 +40,7 @@ describe('OutputRail', () => {
   it('says a system told through a predicate naming a connection is told nothing yet, and offers no stopping where the model binds no stop kind', () => {
     const { model } = catalystFixture({ bindsTellFollowOnAndStop: false });
     const silent = { id: 'office', kind: 'externalSystem' as const, name: 'Quiet office', told: [] };
-    render(<OutputRail outputs={[...outputRail(model, null), silent]} connections={[]} onPlaceOutput={vi.fn()} onAddService={vi.fn()}
+    render(<OutputRail outputs={[...outputRail(model, null, 'en'), silent]} connections={[]} onPlaceOutput={vi.fn()} onAddService={vi.fn()}
       offersWait={false} onPlaceWait={vi.fn()} offersRelate={false} onPlaceRelate={vi.fn()} />);
 
     expect(screen.getByText('told nothing yet')).toBeInTheDocument();
