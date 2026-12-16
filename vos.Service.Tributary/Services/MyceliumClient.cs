@@ -35,15 +35,24 @@ public class MyceliumClient : MyceliumClientBase, IEndpointMyceliumClient
         try
         {
             var answer = await ask();
-            if (!answer.IsDone)
+            if (answer.Outcome == PlatformOutcome.NotFound)
                 return ThingLookup.Absent;
 
-            return ThingIn(answer) is { } thing ? ThingLookup.Found(thing) : ThingLookup.Absent;
+            if (!answer.IsDone)
+            {
+                Logger.LogWarning("The broker refused the lookup of the Thing {Sought} with {Status}: {Answer}",
+                    sought, (int)answer.Status, answer.Body);
+                return ThingLookup.Failed(PlatformAnswer.RefusalOf(answer.Status, answer.Body), RegistrationAnswer.MaySucceedLater(answer.Status));
+            }
+
+            return ThingIn(answer) is { } thing
+                ? ThingLookup.Found(thing)
+                : ThingLookup.Failed($"The broker's answer for the Thing {sought} names no Thing.", canBeTriedAgain: false);
         }
         catch (Exception ex)
         {
             LogFailure(ex, cancellationToken, "Error looking up the Thing {Sought}", sought);
-            return ThingLookup.Absent;
+            return ThingLookup.Failed($"The broker could not be reached: {ex.Message}", canBeTriedAgain: true);
         }
     }
 
@@ -101,7 +110,7 @@ public class MyceliumClient : MyceliumClientBase, IEndpointMyceliumClient
                     return BrokerAnswer.Done;
 
                 var error = await response.Content.ReadAsStringAsync(cancellationToken);
-                var refusal = $"{(int)response.StatusCode}: {PlatformAnswer.ErrorWordsIn(error) ?? error}";
+                var refusal = PlatformAnswer.RefusalOf(response.StatusCode, error);
                 if (response.StatusCode != HttpStatusCode.ServiceUnavailable
                     || response.Headers.RetryAfter?.Delta is not { } wait
                     || wait > LongestWaitForARefusedBatch)

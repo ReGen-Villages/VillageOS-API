@@ -122,6 +122,8 @@ public sealed class EndpointCallService
             return Refusal.BadRequest("Request must include a non-empty endpointName.").ToResult();
 
         var lookup = await _mycelium.FindThingByNameAsync(request.EndpointName, cancellationToken);
+        if (lookup.Failure is { } unfound)
+            return Problem(502, "Endpoint resolution failed", $"The broker could not look up the endpoint {request.EndpointName}: {unfound}");
         if (lookup.Thing is not { } thing)
             return new Refusal(404, $"Endpoint thing not found: {request.EndpointName}").ToResult();
 
@@ -493,6 +495,8 @@ public sealed class EndpointCallService
             return Problem(502, "Asset keeping failed", "The asset store did not accept the response bytes.");
 
         var lookup = await _mycelium.FindThingByNameAsync(keep.AssetSubject, deadline.Token);
+        if (lookup.Failure is { } unfound)
+            return Problem(502, "Asset keeping failed", $"The broker could not look up the asset subject {keep.AssetSubject}: {unfound}");
         if (lookup.Thing is not { } subject)
             return Problem(502, "Asset keeping failed", $"Asset subject thing not found: {keep.AssetSubject}");
 

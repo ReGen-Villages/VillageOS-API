@@ -129,8 +129,11 @@ public class ObservationIngestService
             var name = group.Key;
             var entityReadings = group.ToList();
 
-            var held = await _myceliumClient.FindThingByNameAsync(name, cancellationToken);
-            var entityId = held.Thing?.Id ?? entityKind.IdentifierOf(name);
+            var entityId = entityKind.IdentifierOf(name);
+            var held = await _myceliumClient.ReadThingAsync(entityId, cancellationToken);
+            if (held.Failure is { } unread)
+                return new ObservationIngestResult(false, entitiesTouched, observationsSubmitted,
+                    $"Failed to read the entity: {unread}", name, CanBeTriedAgain: held.CanBeTriedAgain);
 
             var created = false;
             if (held.Thing is null)
@@ -328,7 +331,9 @@ public class ObservationIngestService
             if (_predicateId == null)
             {
                 var isPredicate = await _myceliumClient.FindThingByNameAsync(PlatformPredicates.Is, cancellationToken);
+                if (isPredicate.Failure is not null) return null;
                 var binds = await _myceliumClient.FindThingByNameAsync(RoleBindings.BindsPredicateName, cancellationToken);
+                if (binds.Failure is not null) return null;
                 if (!await _myceliumClient.ApplyFragmentAsync(
                         ObservedEdges.CreationFragment(isPredicate.Thing?.Id, binds.Thing?.Id, _predicateRootId), cancellationToken))
                     return null;
