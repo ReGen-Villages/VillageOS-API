@@ -195,7 +195,7 @@ export function NodeInspector({
                       className={FIELD}
                     >
                       <option value="">{t('pipeline.nothingChosen')}</option>
-                      {offeredByPort[p.portId].map((thing) => <option key={thing.Id} value={thing.Id}>{thing.Name}</option>)}
+                      {offeredByPort[p.portId].map((thing) => <option key={thing.Id} value={thing.Id}>{nameOf(thing.Id)}</option>)}
                     </select>
                   </label>
                   {chosen[p.portId] && <OutsideEditorLinks links={outsideEditorLinksOf(chosen[p.portId])} />}
@@ -412,7 +412,7 @@ function WaitSettings({ nodeId, data, choices, nameOf, onSetWait }: WaitSettings
           className={FIELD}
         >
           <option value="">{t('pipeline.nothingChosen')}</option>
-          {predicates.map((predicate) => <option key={predicate.Id} value={predicate.Id}>{predicate.Name}</option>)}
+          {predicates.map((predicate) => <option key={predicate.Id} value={predicate.Id}>{nameOf(predicate.Id)}</option>)}
         </select>
       </label>
       <WaitLimitField nodeId={nodeId} data={data} onSetWait={onSetWait} />

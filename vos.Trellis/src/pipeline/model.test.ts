@@ -52,7 +52,8 @@ function demoModel({ anotherService = false } = {}): {
   const generatorService = T('genSvc'), echoService = T('echSvc');
   R(generatorService.Id, is.Id, proto.Id);
   R(echoService.Id, is.Id, proto.Id);
-  const genConn = T('genConn', { Subdomain: 'generate' }), echConn = T('echConn', { Subdomain: 'echo' });
+  const genConn = T('genConn', { Subdomain: 'generate' });
+  const echConn = T('echConn', { Subdomain: 'echo', wording: JSON.stringify({ en: 'Echo back', de: 'Zurückgeben' }) });
   R(genConn.Id, is.Id, connA.Id);
   R(echConn.Id, is.Id, connA.Id);
   R(genConn.Id, runsOn.Id, generatorService.Id);
@@ -140,6 +141,13 @@ describe('PipelineModel', () => {
     const gen = conns.find((c) => c.subdomain === 'generate')!;
     expect(gen.ports.find((p) => p.portName === 'message')?.direction).toBe('in');
     expect(gen.ports.find((p) => p.portName === 'echo')?.direction).toBe('out');
+  });
+
+  it('shows each callable connection in the palette by its words in the reader\'s language, or by its name when it has none', () => {
+    const { model } = demoModel();
+    const shown = (language: string) => Object.fromEntries(model.paletteIn(language).map((c) => [c.subdomain, c.name]));
+    expect(shown('de')).toEqual({ echo: 'Zurückgeben', generate: 'genConn' });
+    expect(shown('fr')).toEqual({ echo: 'Echo back', generate: 'genConn' });
   });
 
   it('lists a connection with the service it runs on and that service\'s ports, not another Service it has', () => {
