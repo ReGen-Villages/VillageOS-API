@@ -366,7 +366,8 @@ A reading is the standard shape Tributary takes in:
 }
 ```
 
-Tributary finds the Thing named `Willow Bend` and writes the value onto it as an **observation** at
+Tributary finds the Thing of the registration's entity kind named `Willow Bend`, by the identifier
+derived from the two, and writes the value onto it as an **observation** at
 that time: a sampled reading, written in batches, of which the model keeps only so many. A property
 declares whether it takes facts, observations or both, and the wrong one is refused. The site now carries a solar figure that came from somewhere, with a date attached.
 

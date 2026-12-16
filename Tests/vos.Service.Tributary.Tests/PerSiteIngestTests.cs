@@ -249,9 +249,9 @@ public class PerSiteIngestTests
         // The name path is what every existing registration uses, and a subject is only supplied by a
         // caller serving many. Nothing about this changes for a registration that serves one.
         var recorder = new Recorder();
-        var willowBend = Guid.NewGuid();
+        var willowBend = EntityNamed("WillowBend");
         await using var factory = FactoryOver(recorder, Guid.NewGuid(), SiteEndpointProperties,
-            req => RouteFindThing(req, willowBend, "WillowBend"));
+            req => RouteHeldEntity(req, "WillowBend"));
         await factory.InitializeAsync();
         using var client = factory.CreateClient();
 

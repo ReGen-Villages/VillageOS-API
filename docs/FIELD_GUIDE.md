@@ -996,7 +996,10 @@ registration, checks the registration against it, and refuses one that does not 
 map tile's `{z}/{x}/{y}` — filled per call from the values of the Thing the call is about, so one
 registration serves every site. The reply is reshaped by the registration's rule (written in a
 small expression language for reshaping structured data) into readings: which property, what value,
-observed when. Each reading is written as an Observation onto the subject, and the registration is
+observed when. A reading that names its Thing instead of being sent with a subject lands on the Thing
+whose identifier is derived from its kind and that name, so a second run finds the same Thing; when the
+server cannot answer whether that Thing exists, the step stops rather than create a second one. Each
+reading is written as an Observation onto the subject, and the registration is
 related to that Thing through `observed`, so every fetched value leads back to what produced it. A
 history source, an endpoint under the kind the `HistorySource` role binds, is the exception: its
 readings that carry a time go to bulk history without recomputing anything, until the subject's history

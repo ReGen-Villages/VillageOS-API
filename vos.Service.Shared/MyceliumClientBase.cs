@@ -216,6 +216,9 @@ public abstract class MyceliumClientBase
     protected Task<PlatformAnswer> AskForThingNamedAsync(string name, TimeSpan? timeout, CancellationToken cancellationToken) =>
         AskAsync(HttpMethod.Get, $"/api/things?name={Uri.EscapeDataString(name)}", null, timeout, cancellationToken);
 
+    protected Task<PlatformAnswer> AskForThingAsync(Guid thingId, TimeSpan? timeout, CancellationToken cancellationToken) =>
+        AskAsync(HttpMethod.Get, $"/api/things/{thingId}", null, timeout, cancellationToken);
+
     protected Task<PlatformAnswer> AskToCreateThingAsync(HttpContent thing, TimeSpan? timeout, CancellationToken cancellationToken) =>
         AskAsync(HttpMethod.Post, "/api/things", thing, timeout, cancellationToken);
 
@@ -278,8 +281,8 @@ public abstract class MyceliumClientBase
             if (response.IsSuccessStatusCode) return BrokerAnswer.Done;
 
             var answerBody = await response.Content.ReadAsStringAsync(cancellationToken);
-            var refusal = $"{(int)response.StatusCode}: {PlatformAnswer.ErrorWordsIn(answerBody) ?? answerBody}";
-            Logger.LogWarning("The broker refused {Path}: {Refusal}", path, refusal);
+            var refusal = PlatformAnswer.RefusalOf(response.StatusCode, answerBody);
+            Logger.LogWarning("The broker refused {Path} with {Status}: {Answer}", path, (int)response.StatusCode, answerBody);
             return new BrokerAnswer(false, refusal, CanBeTriedAgain: RegistrationAnswer.MaySucceedLater(response.StatusCode), response.Headers.RetryAfter?.Delta);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
