@@ -278,6 +278,10 @@ field and never by quoting what was in it. The cap and the bounds sit under the 
 ticket a public endpoint needs, not in place of them
 ([§9](#9-public-submissions-and-the-trust-boundary)).
 
+The routes whose bodies are small (a position, a place search, a map's view, an address, an address and its
+code, and a findings request) are held to 1 KB. The server stops reading at that size whether or not the
+caller states the body's length, and answers as it does for a body with no usable field.
+
 **The answer carries a reference and nothing else.** A submitter is told what to quote to whoever
 reviews the submission — the identifier the form generated — and not what the model called the Things it
 composed. A stranger has no business knowing the shape of the model they submitted into, and the planner

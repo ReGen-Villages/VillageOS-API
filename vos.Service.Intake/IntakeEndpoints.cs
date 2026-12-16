@@ -110,7 +110,7 @@ internal static class IntakeEndpoints
                 logger.LogError(error, "A parcel lookup could not be answered: {Reason}", error.Message);
                 return Unavailable(RefusalCode.ServiceUnavailable, "This service cannot answer at the moment.");
             }
-        }).RequireRateLimiting(SubmissionRate.PolicyName);
+        }).RequireRateLimiting(SubmissionRate.PolicyName).HeldToASmallBody();
     }
 
     private static void MapPlaceSearch(WebApplication app)
@@ -149,7 +149,7 @@ internal static class IntakeEndpoints
                 logger.LogError(error, "A place search could not be answered: {Reason}", error.Message);
                 return Unavailable(RefusalCode.ServiceUnavailable, "This service cannot answer at the moment.");
             }
-        }).RequireRateLimiting(SubmissionRate.PolicyName);
+        }).RequireRateLimiting(SubmissionRate.PolicyName).HeldToASmallBody();
     }
 
     private static void MapPlotsInView(WebApplication app)
@@ -190,7 +190,7 @@ internal static class IntakeEndpoints
                 logger.LogError(error, "The plots in view could not be answered: {Reason}", error.Message);
                 return Unavailable(RefusalCode.ServiceUnavailable, "This service cannot answer at the moment.");
             }
-        }).RequireRateLimiting(SubmissionRate.PolicyName);
+        }).RequireRateLimiting(SubmissionRate.PolicyName).HeldToASmallBody();
     }
 
     private static void MapBorderElevation(WebApplication app)
@@ -299,7 +299,7 @@ internal static class IntakeEndpoints
             }
 
             return Results.Accepted();
-        }).RequireRateLimiting(SubmissionRate.PolicyName);
+        }).RequireRateLimiting(SubmissionRate.PolicyName).HeldToASmallBody();
     }
 
     private static void MapTicket(WebApplication app)
@@ -321,7 +321,7 @@ internal static class IntakeEndpoints
                 ticket = tickets.Issue(emailAddress),
                 validForSeconds = (int)SubmissionTicket.ValidFor.TotalSeconds,
             });
-        }).RequireRateLimiting(SubmissionRate.PolicyName);
+        }).RequireRateLimiting(SubmissionRate.PolicyName).HeldToASmallBody();
     }
 
     private static void MapSubmission(WebApplication app)
@@ -447,7 +447,7 @@ internal static class IntakeEndpoints
                 logger.LogError(error, "Findings could not be answered: {Reason}", error.Message);
                 return Unavailable(RefusalCode.ServiceUnavailable, "This service cannot answer at the moment.");
             }
-        }).RequireRateLimiting(SubmissionRate.PolicyName);
+        }).RequireRateLimiting(SubmissionRate.PolicyName).HeldToASmallBody();
     }
 
     private static void MapFindingsReduction(WebApplication app)
@@ -766,6 +766,10 @@ internal static class IntakeEndpoints
             }
         return largest;
     }
+
+    // A stated length is checked before the body is read, but a body sent in chunks states none, so the server must stop reading it.
+    private static RouteHandlerBuilder HeldToASmallBody(this RouteHandlerBuilder route) =>
+        route.WithMetadata(new RequestSizeLimitAttribute(SubmissionLimits.MaximumVerificationBytes));
 
     private static IResult Unavailable(string code, string error) =>
         Results.Json(new Refusal(code, error), statusCode: StatusCodes.Status503ServiceUnavailable);
