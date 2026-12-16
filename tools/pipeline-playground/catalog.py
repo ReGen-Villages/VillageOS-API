@@ -14,6 +14,8 @@ A port's `type` says which wires it accepts: an empty type or "any" accepts ever
 # run against a live platform; the rest are stand-ins that only answer calls, so the editor can still be
 # tried end to end.
 # Every service rehearses except the real ones nobody has yet checked to write nothing, marked "rehearses": False.
+# A `name` is what the model calls the Thing, formed as the site template forms its own names; a `label` is what a
+# page shows for it, in every language a page is read in.
 #
 # port tuple = (portName, direction, type, required, collection)
 def _in(name, type="any", required=False, collection=False):
@@ -24,38 +26,65 @@ def _out(name, type="any"):
     return (name, "out", type, False, False)
 
 
+def _words(en, de, es, fr, it, nl, ar):
+    return {"en": en, "de": de, "es": es, "fr": fr, "it": it, "nl": nl, "ar": ar}
+
+
 SERVICES = [
-    {"key": "generate", "label": "Generate Text", "subdomain": "generate",
+    {"key": "generate", "name": "generateText", "subdomain": "generate",
+     "label": _words("Generate Text", "Text erzeugen", "Generar texto", "Générer du texte", "Genera testo",
+                     "Tekst genereren", "توليد نص"),
      "ports": [_out("echo", "string")]},
-    {"key": "timer", "label": "Timer Tick", "subdomain": "timer",
+    {"key": "timer", "name": "timerTick", "subdomain": "timer",
+     "label": _words("Timer Tick", "Zeitgeber-Takt", "Pulso del temporizador", "Top du minuteur", "Battito del timer",
+                     "Timertik", "نبضة المؤقت"),
      "ports": [_out("tick", "number")]},
-    {"key": "random", "label": "Random Number", "subdomain": "random",
+    {"key": "random", "name": "randomNumber", "subdomain": "random",
+     "label": _words("Random Number", "Zufallszahl", "Número aleatorio", "Nombre aléatoire", "Numero casuale",
+                     "Willekeurig getal", "رقم عشوائي"),
      "ports": [_out("value", "number")]},
-    {"key": "site-params", "label": "Site Parameters", "subdomain": "site-params",
+    {"key": "site-params", "name": "siteParameters", "subdomain": "site-params",
+     "label": _words("Site Parameters", "Standortparameter", "Parámetros del sitio", "Paramètres du site",
+                     "Parametri del sito", "Locatieparameters", "معلمات الموقع"),
      "ports": [_out("population", "number"), _out("area", "number"), _out("households", "number")]},
 
-    {"key": "echo", "label": "Echo", "subdomain": "echo",
+    {"key": "echo", "name": "echo", "subdomain": "echo",
+     "label": _words("Echo", "Echo", "Eco", "Écho", "Eco", "Echo", "صدى"),
      "ports": [_in("message", "string", required=True), _out("echo", "string")]},
-    {"key": "uppercase", "label": "Uppercase", "subdomain": "uppercase",
+    {"key": "uppercase", "name": "uppercase", "subdomain": "uppercase",
+     "label": _words("Uppercase", "Großbuchstaben", "Mayúsculas", "Majuscules", "Maiuscole", "Hoofdletters",
+                     "أحرف كبيرة"),
      "ports": [_in("text", "string", required=True), _out("text", "string")]},
-    {"key": "reverse", "label": "Reverse", "subdomain": "reverse",
+    {"key": "reverse", "name": "reverse", "subdomain": "reverse",
+     "label": _words("Reverse", "Umkehren", "Invertir", "Inverser", "Inverti", "Omkeren", "عكس"),
      "ports": [_in("text", "string", required=True), _out("text", "string")]},
-    {"key": "merge", "label": "JSON Merge", "subdomain": "merge",
+    {"key": "merge", "name": "jsonMerge", "subdomain": "merge",
+     "label": _words("JSON Merge", "JSON zusammenführen", "Combinar JSON", "Fusion JSON", "Unione JSON",
+                     "JSON samenvoegen", "دمج JSON"),
      "ports": [_in("in", "any", required=True), _out("out", "any")]},
-    {"key": "format-report", "label": "Format Report", "subdomain": "format-report",
+    {"key": "format-report", "name": "formatReport", "subdomain": "format-report",
+     "label": _words("Format Report", "Bericht formatieren", "Formatear informe", "Mettre en forme le rapport",
+                     "Formatta rapporto", "Rapport opmaken", "تنسيق التقرير"),
      "ports": [_in("data", "any", required=True), _out("text", "string")]},
 
-    {"key": "multiply", "label": "Multiply", "subdomain": "multiply",
+    {"key": "multiply", "name": "multiply", "subdomain": "multiply",
+     "label": _words("Multiply", "Multiplizieren", "Multiplicar", "Multiplier", "Moltiplica", "Vermenigvuldigen",
+                     "ضرب"),
      "ports": [_in("value", "number", required=True), _in("factor", "number"), _out("result", "number")]},
-    {"key": "sum", "label": "Sum", "subdomain": "sum",
+    {"key": "sum", "name": "sum", "subdomain": "sum",
+     "label": _words("Sum", "Summe", "Suma", "Somme", "Somma", "Som", "مجموع"),
      "ports": [_in("a", "number", required=True), _in("b", "number", required=True), _out("total", "number")]},
 
-    {"key": "water-reserve", "label": "Water Reserve", "subdomain": "water-reserve", "rehearses": False,
+    {"key": "water-reserve", "name": "waterReserve", "subdomain": "water-reserve", "rehearses": False,
+     "label": _words("Water Reserve", "Wasserreserve", "Reserva de agua", "Réserve d'eau", "Riserva d'acqua",
+                     "Waterreserve", "احتياطي المياه"),
      "ports": [_in("population", "number", required=True),
                _in("domesticWaterLitresPerResidentPerDay", "number", required=True),
                _in("storageCapacityM3", "number", required=True),
                _out("daysOfSupply", "number")]},
-    {"key": "energy-balance", "label": "Energy Balance", "subdomain": "energy-balance", "rehearses": False,
+    {"key": "energy-balance", "name": "energyBalance", "subdomain": "energy-balance", "rehearses": False,
+     "label": _words("Energy Balance", "Energiebilanz", "Balance energético", "Bilan énergétique",
+                     "Bilancio energetico", "Energiebalans", "ميزان الطاقة"),
      "ports": [_in("solarPvAreaM2", "number", required=True),
                _in("solarResourceKwhPerM2PerYear", "number", required=True),
                _in("moduleEfficiency", "number", required=True),
@@ -64,26 +93,45 @@ SERVICES = [
                _in("otherGenerationMwhPerYear", "number", required=True),
                _in("annualConsumptionMwhPerYear", "number", required=True),
                _out("percentOfConsumption", "number")]},
-    {"key": "metabolism", "label": "Metabolism", "subdomain": "metabolism", "rehearses": False,
+    {"key": "metabolism", "name": "metabolism", "subdomain": "metabolism", "rehearses": False,
+     "label": _words("Metabolism", "Stoffwechsel", "Metabolismo", "Métabolisme", "Metabolismo", "Metabolisme",
+                     "الأيض"),
      "ports": [_in("intakeKcal", "number", required=True),
                _in("populationCount", "number", required=True),
                _out("balanceKcal", "number")]},
-    {"key": "model-bridge", "label": "Model Bridge", "subdomain": "model-bridge", "rehearses": False,
+    {"key": "model-bridge", "name": "modelBridge", "subdomain": "model-bridge", "rehearses": False,
+     "label": _words("Model Bridge", "Modellbrücke", "Puente del modelo", "Pont du modèle", "Ponte del modello",
+                     "Modelbrug", "جسر النموذج"),
      "ports": [_in("query", "string", required=True), _out("result", "any")]},
 
-    {"key": "score", "label": "Scorer", "subdomain": "score",
+    {"key": "score", "name": "scorer", "subdomain": "score",
+     "label": _words("Scorer", "Bewerter", "Puntuador", "Évaluateur", "Valutatore", "Beoordelaar", "المقيّم"),
      "ports": [_in("item", "string", required=True, collection=True),
                _in("weight", "number"), _out("score", "string")]},
-    {"key": "enrich", "label": "Batch Enrich", "subdomain": "enrich",
+    {"key": "enrich", "name": "batchEnrich", "subdomain": "enrich",
+     "label": _words("Batch Enrich", "Stapel anreichern", "Enriquecer lote", "Enrichir le lot", "Arricchisci lotto",
+                     "Batch verrijken", "إثراء الدفعة"),
      "ports": [_in("record", "any", required=True, collection=True), _out("enriched", "any")]},
 
-    {"key": "publish", "label": "Publish", "subdomain": "publish",
+    {"key": "publish", "name": "publish", "subdomain": "publish",
+     "label": _words("Publish", "Veröffentlichen", "Publicar", "Publier", "Pubblica", "Publiceren", "نشر"),
      "ports": [_in("payload", "any", required=True), _out("published", "any")]},
 
     # Its `strategy` port offers the Things a node may choose between.
-    {"key": "decide", "label": "Decide", "subdomain": "decide",
+    {"key": "decide", "name": "decide", "subdomain": "decide",
+     "label": _words("Decide", "Entscheiden", "Decidir", "Décider", "Decidi", "Beslissen", "اتخاذ القرار"),
      "ports": [_in("in", "any", required=True), _in("strategy", "any"), _out("out", "any")],
-     "offers": {"strategy": ["Nearest first", "Cheapest first", "Soonest first"]}},
+     "offers": {"strategy": [
+         {"name": "NearestFirst",
+          "label": _words("Nearest first", "Nächste zuerst", "Primero el más cercano", "Le plus proche d'abord",
+                          "Prima il più vicino", "Dichtstbijzijnde eerst", "الأقرب أولاً")},
+         {"name": "CheapestFirst",
+          "label": _words("Cheapest first", "Günstigste zuerst", "Primero el más barato", "Le moins cher d'abord",
+                          "Prima il più economico", "Goedkoopste eerst", "الأرخص أولاً")},
+         {"name": "SoonestFirst",
+          "label": _words("Soonest first", "Früheste zuerst", "Primero el más próximo", "Le plus tôt d'abord",
+                          "Prima il più vicino nel tempo", "Eerstvolgende eerst", "الأقرب موعدًا أولاً")},
+     ]}},
 ]
 
 
@@ -93,20 +141,38 @@ SERVICES = [
 # Both stand on the Pipeline page's rails: the senders on the left among the catalysts, the told on the
 # right among the outputs.
 #
-# message kind = (key, label, the service key it arrives at or None)
+# message kind = (key, name, label, the service key it arrives at or None)
 MESSAGE_KINDS = [
-    ("reading-batch", "reading batch", "enrich"),
-    ("daily-report", "daily report", None),
+    ("reading-batch", "ReadingBatch",
+     _words("reading batch", "Messwertstapel", "lote de lecturas", "lot de relevés", "lotto di letture", "meetbatch",
+            "دفعة قراءات"),
+     "enrich"),
+    ("daily-report", "DailyReport",
+     _words("daily report", "Tagesbericht", "informe diario", "rapport quotidien", "rapporto giornaliero",
+            "dagrapport", "تقرير يومي"),
+     None),
 ]
 
+# A system told through a predicate is told along `tells<name>`, which a page shows as `toldThroughLabel`.
 EXTERNAL_SYSTEMS = [
-    {"key": "sensor-gateway", "label": "Sensor gateway", "sends": ["reading-batch"], "told": []},
-    {"key": "reporting-office", "label": "Reporting office", "sends": [], "told": ["daily-report"], "toldThrough": "publish"},
+    {"key": "sensor-gateway", "name": "SensorGateway",
+     "label": _words("Sensor gateway", "Sensor-Gateway", "Pasarela de sensores", "Passerelle de capteurs",
+                     "Gateway dei sensori", "Sensorgateway", "بوابة المستشعرات"),
+     "sends": ["reading-batch"], "told": []},
+    {"key": "reporting-office", "name": "ReportingOffice",
+     "label": _words("Reporting office", "Meldestelle", "Oficina de informes", "Bureau des rapports",
+                     "Ufficio rapporti", "Rapportagebureau", "مكتب التقارير"),
+     "sends": [], "told": ["daily-report"], "toldThrough": "publish",
+     "toldThroughLabel": _words("tells Reporting office", "teilt der Meldestelle mit", "informa a la Oficina de informes",
+                                "informe le Bureau des rapports", "informa l'Ufficio rapporti",
+                                "meldt aan het Rapportagebureau", "يُبلغ مكتب التقارير")},
 ]
 
 # A cadence starts the pipeline drawn from it every intervalMinutes of model time.
 CADENCES = [
-    {"key": "every-hour", "label": "Every hour", "intervalMinutes": 60},
+    {"key": "every-hour", "name": "EveryHour",
+     "label": _words("Every hour", "Stündlich", "Cada hora", "Toutes les heures", "Ogni ora", "Elk uur", "كل ساعة"),
+     "intervalMinutes": 60},
 ]
 
 
@@ -388,10 +454,10 @@ PIPELINES = [
         "nodes": [
             {"key": "in", "input": [("subject", "any")], "at": col(0, 1)},
             {"key": "decide", "service": "decide", "at": col(1, 1),
-             "chooses": ("strategy", "Cheapest first"),
+             "chooses": ("strategy", "CheapestFirst"),
              "choices": [
                  {"name": "accept", "when": "inputs.strategy.id in $things.id",
-                  "comparesWith": [("strategy", "Nearest first"), ("strategy", "Cheapest first")]},
+                  "comparesWith": [("strategy", "NearestFirst"), ("strategy", "CheapestFirst")]},
                  {"name": "refuse"},
              ]},
             {"key": "accepted", "service": "echo", "label": "Accepted", "at": col(2, 0)},
