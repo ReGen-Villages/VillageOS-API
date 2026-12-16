@@ -562,7 +562,7 @@ public class MyceliumGatewayTests
                     {
                         things = new object[]
                         {
-                            new { id = OrchestratorId, name = "Phloem prototype" },
+                            new { id = OrchestratorId, name = "PhloemPrototype" },
                             new { id = HasPredicateId, name = ModelNames.Has },
                         },
                         relationships = new object[]

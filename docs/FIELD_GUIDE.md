@@ -3079,7 +3079,7 @@ the compared Things instead, leaving out any that holds text. A reference matchi
 | `stateCount`, `stateList` | How many Things hold a state, and which; narrowed by archetype, scope, an excluded state and a cap, all sent on the request so the server answers the question asked | One request per distinct question per refresh, shared across every widget asking it |
 | `thingList` | Every Thing of an archetype whatever state it is in or, with `via`, only those the walk reaches from the page's scope Thing, not narrowed while no scope Thing is chosen; on a submitter's page, a list with no `via` is answered only for a kind every site shares (see [What a submitter gets back](LAND_INTAKE.md#what-a-submitter-gets-back)); ordered by name as the page language orders names; a `limit` keeps the first rows in that order | Nothing: the loaded model |
 | `related`, `stateOf` | What a relationship says; which of several states a Thing holds | Nothing |
-| `value` | One Thing's property as it is held, reached through `thing` and `via` as `related` reaches it: a value declared `vos.GeoJson`, or a derived value that passes one on, as its parsed geometry (nothing when its text is not a shape), an object as it is, a number or text as it is; nothing unless exactly one Thing is reached | Nothing, unless a walk step names a state |
+| `value` | One Thing's property as it is held, reached through `thing` and `via` as `related` reaches it: a value declared `vos.GeoJson`, or a derived value that passes one on, as its parsed geometry (nothing when its text is not a shape), whether the Thing holds the value itself, among its overrides or through its kind, the type being the one the value arrives with, an object as it is, a number or text as it is; nothing unless exactly one Thing is reached | Nothing, unless a walk step names a state |
 | `timeseries`, `latest`, `history` | The two temporal reductions (chapter 91) | One request per distinct question per refresh |
 | `verdict`, `working`, `origin` | A judged value as a sentence; a figure's formula and inputs; where a figure came from | One range read per judged Thing; nothing; nothing |
 | `service` | A model-side service's answer | One request per distinct question per refresh, shared while it waits for its answer and never answered again from an earlier reply, because the writing widgets post through the same request path and a press answered from an earlier reply would record nothing and say it had |
@@ -3399,7 +3399,11 @@ with any figure unanswered is left out whole, as a card's detail line is. An ope
 (its marks, with no legend, axis labels, tooltip or table), its title and the window its question
 covers, in words. Pressing a tile opens the chart full width. A tile whose answers have not arrived
 says it is waiting; one whose question failed says so, and pressing it asks the chart's questions again
-instead of opening it. A widget that is not a chart is drawn in full with its own button to open it.
+instead of opening it; one whose answers arrived with nothing to draw, such as a soil chart whose
+source gave up on every depth, reads *not assessed* in place of its picture. A widget that is not a
+chart is drawn in full with its own button to open it. The chart colours meet WCAG 2.2 against the
+tile in both themes: every series and both steps of each diverging arm 3 to 1, and the muted axis and
+label text 4.5 to 1.
 A page may write a `sources` part. It names its steps by the identifiers of the roles that bind their
 predicates: `held`, which may be left out, from the page's subject to each Thing it has, such as each
 hazard assessment and each soil horizon, because a source called once for each of those records its

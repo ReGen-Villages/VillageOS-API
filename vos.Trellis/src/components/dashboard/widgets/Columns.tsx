@@ -9,6 +9,7 @@ import { frameOf } from './chartFrame';
 import { groupNamesOf, groupsByKey, windowOf } from './historySeries';
 import { formatNumber } from './format';
 import { useChartBindings } from './useChartBindings';
+import { useReportDrawsNothing } from './smallPicture';
 
 const WIDEST_BAR = 24;
 const BAR_FILL = 'var(--series-1)';
@@ -21,6 +22,7 @@ export function Columns({ widget, context }: { widget: ColumnsWidget; context: R
   const [resolved] = useChartBindings([widget.value], context);
   const nameOf = groupNamesOf(widget.value, i18n.language);
   const columns = [...groupsByKey(resolved?.value ?? null)].map(([key, value]) => ({ key, value, name: nameOf(key) }));
+  useReportDrawsNothing(columns.length === 0);
 
   const values = columns.map((column) => column.value);
   const lowest = Math.min(0, ...values);

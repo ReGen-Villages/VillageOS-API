@@ -4,6 +4,7 @@ import type { Binding, BindingResult, DensityGridAxis, DensityGridWidget } from 
 import type { ResolveContext } from '@tendril-ui/tendril';
 import { asRows, nullableNumber } from '@tendril-ui/tendril';
 import { useChartBindings } from './useChartBindings';
+import { useReportDrawsNothing } from './smallPicture';
 import { useElementWidth } from '../../../hooks/useElementWidth';
 import { WidgetCard } from './WidgetCard';
 import { AxisLabel, ChartLegend, ChartTooltip, HistoryWindow, SeriesTable } from './chartChrome';
@@ -89,6 +90,7 @@ export function DensityGrid({ widget, context }: { widget: DensityGridWidget; co
     const shape = shapeOf(outlineValues[at]?.value ?? null);
     return shape ? [{ label: outline.label, colour: outline.colour, ...shape }] : [];
   });
+  useReportDrawsNothing(!byMonth && cells.length === 0 && shapes.length === 0);
 
   const [acrossFloor, acrossCeiling] = extentOf([
     ...cells.flatMap((cell) => [cell.across, cell.across + acrossWidth]),

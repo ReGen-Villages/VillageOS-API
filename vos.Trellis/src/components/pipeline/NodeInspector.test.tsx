@@ -194,6 +194,14 @@ describe('NodeInspector', () => {
     expect(onSetChosen.mock.calls).toEqual([['decide', { 'decide.strategy': 's1' }], ['decide', {}]]);
   });
 
+  it('shows each Thing an in port offers by the words the page gives it, not by its name', () => {
+    const worded = new Map([['s1', 'Le plus proche d’abord'], ['s2', 'Le moins cher d’abord']]);
+    inspect('decide', decide(), { ...offering, nameOf: (id) => worded.get(id) ?? id });
+
+    expect(within(screen.getByLabelText('Chosen for strategy')).getAllByRole('option').map((option) => option.textContent))
+      .toEqual(expect.arrayContaining(['Le plus proche d’abord', 'Le moins cher d’abord']));
+  });
+
   it('lists only the offered Things for a choice to compare with until every Thing is searched', () => {
     inspect('decide', decide({ choices: [{ id: 'c1', name: 'Accept', when: '', comparesWith: [] }] }), offering);
     fireEvent.focus(screen.getByPlaceholderText('Add a Thing for choice 1 to compare with'));

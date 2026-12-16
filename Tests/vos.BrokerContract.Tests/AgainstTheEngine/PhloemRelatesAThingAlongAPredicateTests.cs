@@ -161,7 +161,7 @@ public sealed class PhloemRelatesAThingAlongAPredicateTests : IClassFixture<TheE
         await _engine.PlayingAsync(PipelineRoles.RunSubject, "about");
         await _engine.PlayingAsync(PipelineRoles.PipelineRun, "PipelineRun", isArchetype: true);
         var nodeRun = await _engine.PlayingAsync(PipelineRoles.NodeRun, "NodeRun", isArchetype: true);
-        await _engine.PlayingAsync(PipelineRoles.Orchestrator, "Phloem prototype", isArchetype: true);
+        await _engine.PlayingAsync(PipelineRoles.Orchestrator, "PhloemPrototype", isArchetype: true);
         var pipelineKind = await _engine.PlayingAsync(PipelineRoles.Pipeline, "Pipeline", isArchetype: true);
         var nodeKind = await _engine.PlayingAsync(PipelineRoles.PipelineNode, "PipelineNode", isArchetype: true);
         var inputKind = await _engine.PlayingAsync(PipelineRoles.PipelineInput, "PipelineInput", isArchetype: true);
@@ -205,7 +205,7 @@ public sealed class PhloemRelatesAThingAlongAPredicateTests : IClassFixture<TheE
 
             var orchestrator = await _engine.DeclareAsync("orchestrator service");
             await _engine.RelateAsync(orchestrator, @is, serviceKind);
-            var resumesRun = await _engine.DeclareAsync("resumesRun");
+            var resumesRun = await _engine.DeclareAsync("ResumesRunConnection");
             await _engine.RelateAsync(resumesRun, @is, connectionKind);
             await _engine.RelateToItsServiceAsync(resumesRun, orchestrator);
             await _engine.RelateAsync(nodeRun, notifies, resumesRun);

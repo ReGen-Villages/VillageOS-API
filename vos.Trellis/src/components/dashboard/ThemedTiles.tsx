@@ -238,15 +238,20 @@ function ChartTile({
   const waitedFor = useMemo(() => sourcesWaitedFor(pageSources, historyPropertiesOf([widget])), [pageSources, widget]);
   const [answers, setAnswers] = useState<Answers>('waiting');
   const [failure, setFailure] = useState<string>();
+  const [drawsNothing, setDrawsNothing] = useState(false);
   const [timesAsked, setTimesAsked] = useState(1);
   const report = useCallback((reported: Answers, words?: string) => {
     setAnswers(reported);
     setFailure(words);
   }, []);
-  const picture = useMemo(() => ({ answers, report }), [answers, report]);
+  const picture = useMemo(
+    () => ({ answers, report, drawsNothing, reportDrawsNothing: setDrawsNothing }),
+    [answers, report, drawsNothing],
+  );
   const press = () => {
     if (answers !== 'failed') return onOpen();
     setAnswers('waiting');
+    setDrawsNothing(false);
     setTimesAsked((times) => times + 1);
   };
 
@@ -270,6 +275,9 @@ function ChartTile({
         <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
           {waitedFor.length > 0 ? t('tiles.waitingFor', { sources: listed(waitedFor, i18n.language) }) : t('tiles.waiting')}
         </p>
+      )}
+      {answers === 'arrived' && drawsNothing && (
+        <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{t('tiles.notAssessed')}</p>
       )}
       {answers === 'failed' && failure && <p className="mt-1 text-xs text-red-700 dark:text-red-400">{failure}</p>}
       {answers === 'failed' && <p className="mt-1 text-xs text-red-700 dark:text-red-400">{failure ? t('tiles.askAgain') : t('tiles.failed')}</p>}
