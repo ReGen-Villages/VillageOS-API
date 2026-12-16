@@ -71,6 +71,7 @@ public class MyceliumClientTests
     [InlineData("""{"Name":"NoIdHere"}""")]
     [InlineData("""{"Id":"not-a-guid","Name":"X"}""")]
     [InlineData("""{"Id":"6f9619ff-8b86-d011-b42d-00c04fc964ff"}""")]
+    [InlineData("<html>not a thing</html>")]
     public async Task Bug9948_a_found_answer_that_names_no_thing_is_a_failure(string answer)
     {
         var handler = new MockHttpMessageHandler(_ => JsonResponse(answer));
