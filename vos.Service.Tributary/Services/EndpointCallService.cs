@@ -121,15 +121,15 @@ public sealed class EndpointCallService
         if (string.IsNullOrWhiteSpace(request.EndpointName))
             return Refusal.BadRequest("Request must include a non-empty endpointName.").ToResult();
 
-        var thing = await _mycelium.FindThingByNameAsync(request.EndpointName, cancellationToken);
-        if (thing == null)
+        var lookup = await _mycelium.FindThingByNameAsync(request.EndpointName, cancellationToken);
+        if (lookup.Thing is not { } thing)
             return new Refusal(404, $"Endpoint thing not found: {request.EndpointName}").ToResult();
 
-        var effective = await _mycelium.GetEffectivePropertiesAsync(thing.Value.Id, cancellationToken);
+        var effective = await _mycelium.GetEffectivePropertiesAsync(thing.Id, cancellationToken);
         if (effective == null)
             return Problem(500, "Endpoint resolution failed", "Failed to resolve effective properties for endpoint thing.");
 
-        if (await ReadEndpointAsync(thing.Value.Id, cancellationToken) is not { } endpoint)
+        if (await ReadEndpointAsync(thing.Id, cancellationToken) is not { } endpoint)
             return Problem(502, "Endpoint resolution failed",
                 "Failed to read which kinds the endpoint reaches. Refusing rather than calling out as though it reaches none.");
 
@@ -138,7 +138,7 @@ public sealed class EndpointCallService
                 $"The request budget {unreadable} does not state a whole number of requests and of seconds above nothing. " +
                 "Refusing rather than calling out past the provider's limits.");
 
-        if (!TryPlanCall(request, thing.Value.Id, effective, EndpointKinds.Reached(endpoint.Kinds), endpoint.IsHistorySource,
+        if (!TryPlanCall(request, thing.Id, effective, EndpointKinds.Reached(endpoint.Kinds), endpoint.IsHistorySource,
                 endpoint.Budgets.Budgets, endpoint.EntityKind, out var plan, out var refusal))
             return refusal.ToResult();
 
@@ -151,13 +151,13 @@ public sealed class EndpointCallService
                 return tokenFailure!;
 
             if (plan.BinaryResponse)
-                return await CallBinaryAsync(request, plan, outbound, thing.Value.Id, endpoint.Observed, deadline);
+                return await CallBinaryAsync(request, plan, outbound, thing.Id, endpoint.Observed, deadline);
             if (outbound.Cached is { } cachedText)
-                return await AnswerTextAsync(request, plan, thing.Value.Id, endpoint.Observed,
+                return await AnswerTextAsync(request, plan, thing.Id, endpoint.Observed,
                     new ProviderAnswer<string>(200, Encoding.UTF8.GetString(cachedText.Bytes), cachedText.ContentType, null), deadline);
             if (plan.Paging != null)
-                return await CallPagedAsync(request, plan, outbound, thing.Value.Id, endpoint.Observed, deadline);
-            return await CallOnceAsync(request, plan, outbound, thing.Value.Id, endpoint.Observed, deadline);
+                return await CallPagedAsync(request, plan, outbound, thing.Id, endpoint.Observed, deadline);
+            return await CallOnceAsync(request, plan, outbound, thing.Id, endpoint.Observed, deadline);
         }
         catch (Exception exception) when (!deadline.HasPassed)
         {
@@ -492,12 +492,12 @@ public sealed class EndpointCallService
         if (ticket == null)
             return Problem(502, "Asset keeping failed", "The asset store did not accept the response bytes.");
 
-        var subject = await _mycelium.FindThingByNameAsync(keep.AssetSubject, deadline.Token);
-        if (subject == null)
+        var lookup = await _mycelium.FindThingByNameAsync(keep.AssetSubject, deadline.Token);
+        if (lookup.Thing is not { } subject)
             return Problem(502, "Asset keeping failed", $"Asset subject thing not found: {keep.AssetSubject}");
 
         if (await _observationService.ObserveValueAsync(
-                endpointThingId, subject.Value.Id, keep.AssetProperty, ticket, keep.ObservedAt, observed,
+                endpointThingId, subject.Id, keep.AssetProperty, ticket, keep.ObservedAt, observed,
                 deadline.Token) is { } failure)
             return Problem(502, "Asset keeping failed", failure);
 

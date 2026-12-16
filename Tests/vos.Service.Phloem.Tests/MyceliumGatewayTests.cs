@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using FluentAssertions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using vos.Service.Phloem.Execution;
 using vos.Service.Phloem.Model;
@@ -35,12 +36,12 @@ public class MyceliumGatewayTests
 
     private static (MyceliumGateway Gateway, MockHttpMessageHandler Handler) NewGateway(
         Func<HttpRequestMessage, HttpResponseMessage>? respond = null, TimeSpan? cadenceStreamRetry = null, TimeSpan? disposeWait = null,
-        TimeProvider? clock = null, ServedModels? served = null)
+        TimeProvider? clock = null, ServedModels? served = null, ILogger<MyceliumGateway>? logger = null)
     {
         var handler = new MockHttpMessageHandler(respond ?? new BrokerApplyingItsWriteRules().Respond);
         var gateway = new MyceliumGateway(
             new PerCallHttpClientFactory(handler),
-            NullLogger<MyceliumGateway>.Instance,
+            logger ?? NullLogger<MyceliumGateway>.Instance,
             MyceliumUrl,
             clock ?? new ModelClock(),
             new LaunchToken("svc-token"))
@@ -1217,7 +1218,7 @@ public class MyceliumGatewayTests
     }
 
     [Fact]
-    public async Task CreateRunAsync_WhenThePlatformRefusesTheNameLookup_FailsWithTheRefusalsStatus()
+    public async Task Bug10354_a_refused_lookup_by_name_fails_the_run_with_the_brokers_refusal_words_and_status()
     {
         var (gateway, _) = NewGateway(request =>
             request.RequestUri!.AbsolutePath == "/api/things" && request.RequestUri.Query.Contains("name=")
@@ -1227,7 +1228,7 @@ public class MyceliumGatewayTests
         var creating = () => gateway.CreateRunAsync(Guid.NewGuid(), Guid.NewGuid(), CancellationToken.None);
 
         (await creating.Should().ThrowAsync<HttpRequestException>()
-                .WithMessage("Looking up 'is' failed (503 ServiceUnavailable)."))
+                .WithMessage("The platform refused the lookup of 'is': the platform is starting"))
             .Which.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
     }
 
@@ -2754,6 +2755,113 @@ public class MyceliumGatewayTests
 
         (await creating.Should().ThrowAsync<InvalidOperationException>())
             .WithMessage($"*role {PipelineRoles.PipelineRun.Word}*");
+    }
+
+    private const string WriteRuleRefusal = "The service Phloem may not write lastDue on Every hour, of kinds Cadence.";
+
+    private static HttpResponseMessage Refusing(HttpStatusCode status, string body, string mediaType = "application/json") =>
+        new(status) { Content = new StringContent(body, System.Text.Encoding.UTF8, mediaType) };
+
+    [Fact]
+    public async Task Bug10354_a_refused_property_write_carries_the_brokers_refusal_words()
+    {
+        var cadence = Guid.NewGuid();
+        var (gateway, _) = NewGateway(_ => Refusing(HttpStatusCode.Forbidden, $$"""{"error":"{{WriteRuleRefusal}}"}"""));
+
+        var marking = () => gateway.SetLastDueAsync(cadence, DateTimeOffset.UnixEpoch, CancellationToken.None);
+
+        var refused = (await marking.Should().ThrowAsync<HttpRequestException>()).Which;
+        refused.Message.Should().Contain(WriteRuleRefusal).And.Contain(ModelNames.LastDue);
+        refused.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task Bug10354_a_refused_property_write_whose_answer_holds_no_error_words_gives_its_status()
+    {
+        var (gateway, _) = NewGateway(_ => Refusing(HttpStatusCode.Forbidden, "<html><body><h1>403 Forbidden</h1></body></html>", "text/html"));
+
+        var marking = () => gateway.SetLastDueAsync(Guid.NewGuid(), DateTimeOffset.UnixEpoch, CancellationToken.None);
+
+        var refused = (await marking.Should().ThrowAsync<HttpRequestException>()).Which;
+        refused.Message.Should().EndWith("HTTP 403").And.NotContain("<html>");
+    }
+
+    [Fact]
+    public async Task Bug10354_a_refused_read_of_a_subject_carries_the_brokers_refusal_words()
+    {
+        var (gateway, _) = NewGateway(_ => Refusing(HttpStatusCode.Forbidden, """{"error":"This model's token does not reach that Thing."}"""));
+
+        var reading = () => gateway.SubjectAsync(Guid.NewGuid(), CancellationToken.None);
+
+        (await reading.Should().ThrowAsync<HttpRequestException>()).Which.Message
+            .Should().Contain("This model's token does not reach that Thing.");
+    }
+
+    [Fact]
+    public async Task Bug10354_a_refused_snapshot_carries_the_brokers_refusal_words()
+    {
+        var (gateway, _) = NewGateway(request => request.RequestUri!.AbsolutePath == "/api/snapshots"
+            ? Refusing(HttpStatusCode.BadRequest, """{"error":"The selector names no Thing."}""")
+            : RespondLikeAModelThatBindsItsRoles(request));
+
+        var reading = () => gateway.ReadRunRecordAsync(Guid.NewGuid(), CancellationToken.None);
+
+        (await reading.Should().ThrowAsync<HttpRequestException>()).Which.Message
+            .Should().Contain("The selector names no Thing.");
+    }
+
+    [Fact]
+    public async Task Bug10354_a_refused_subscription_to_the_cadences_carries_the_brokers_refusal_words()
+    {
+        var (gateway, _) = NewGateway(request => request.RequestUri!.AbsolutePath == "/api/subscriptions"
+            ? Refusing(HttpStatusCode.Forbidden, """{"error":"This model's token may not subscribe."}""")
+            : new HttpResponseMessage(HttpStatusCode.NotFound), cadenceStreamRetry: TimeSpan.FromMilliseconds(10));
+        await using var _ = gateway;
+
+        var looking = () => gateway.CadencesAsync(CancellationToken.None);
+
+        (await looking.Should().ThrowAsync<HttpRequestException>()).Which.Message
+            .Should().Contain("This model's token may not subscribe.");
+    }
+
+    [Fact]
+    public async Task Bug10354_a_refused_cadence_stream_is_logged_with_the_brokers_refusal_words()
+    {
+        var subscriptionId = Guid.NewGuid();
+        var logged = new CapturingLogger<MyceliumGateway>();
+        var (gateway, _) = NewGateway(request => request.RequestUri!.AbsolutePath switch
+        {
+            "/api/subscriptions" when request.Method == HttpMethod.Post => Json(HttpStatusCode.OK, SubscriptionAnswer(subscriptionId)),
+            var path when path == $"/api/subscriptions/{subscriptionId}/stream" =>
+                Refusing(HttpStatusCode.Forbidden, """{"error":"The subscription belongs to another model."}"""),
+            _ => new HttpResponseMessage(HttpStatusCode.NotFound),
+        }, cadenceStreamRetry: TimeSpan.FromMilliseconds(10), logger: logged);
+        await using var _ = gateway;
+
+        await gateway.CadencesAsync(CancellationToken.None);
+
+        await Settle.UntilAsync(() => logged.Lines.Any(line => line.Contains("The subscription belongs to another model.")),
+            "the stream's refusal is logged with the broker's words");
+    }
+
+    [Fact]
+    public async Task Bug10415_a_refused_read_of_a_relationship_fails_and_never_reads_as_no_relationship()
+    {
+        var (gateway, _) = NewGateway(_ => Refusing(HttpStatusCode.InternalServerError, """{"error":"The commit log is not readable."}"""));
+
+        var reading = () => gateway.PredicateOfAsync(Guid.NewGuid(), CancellationToken.None);
+
+        var refused = (await reading.Should().ThrowAsync<HttpRequestException>()).Which;
+        refused.Message.Should().Contain("The commit log is not readable.");
+        refused.StatusCode.Should().Be(HttpStatusCode.InternalServerError);
+    }
+
+    [Fact]
+    public async Task A_relationship_the_broker_does_not_hold_names_no_predicate()
+    {
+        var (gateway, _) = NewGateway(_ => new HttpResponseMessage(HttpStatusCode.NotFound));
+
+        (await gateway.PredicateOfAsync(Guid.NewGuid(), CancellationToken.None)).Should().BeNull();
     }
 
     private static async Task<JsonElement> ReadJson(HttpRequestMessage request) =>

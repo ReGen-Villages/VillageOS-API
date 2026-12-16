@@ -32,64 +32,66 @@ public class MyceliumClientTests
         var sut = CreateClient(handler);
         var result = await sut.FindThingByNameAsync("OpenMeteoEndpoint");
 
-        result.Should().NotBeNull();
-        result!.Value.Id.Should().Be(thingId);
-        result.Value.Name.Should().Be("OpenMeteoEndpoint");
+        result.Failure.Should().BeNull();
+        result.Thing.Should().Be(new MyceliumClient.MyceliumThing(thingId, "OpenMeteoEndpoint"));
     }
 
     [Fact]
-    public async Task FindThingByNameAsync_NonSuccessStatus_ReturnsNull()
+    public async Task FindThingByNameAsync_NotFound_AnswersThatNoThingHasTheName()
     {
         var handler = new MockHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound));
         var sut = CreateClient(handler);
 
-        (await sut.FindThingByNameAsync("Missing")).Should().BeNull();
+        (await sut.FindThingByNameAsync("Missing")).Should().Be(ThingLookup.Absent);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Conflict, """{"error":"Two Things are named Spring."}""", "409: Two Things are named Spring.", false)]
+    [InlineData(HttpStatusCode.Forbidden, "", "HTTP 403", false)]
+    [InlineData(HttpStatusCode.InternalServerError, "", "HTTP 500", true)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, "<html>busy</html>", "HTTP 503", true)]
+    public async Task Bug9948_a_refused_lookup_by_name_is_a_failure_and_never_reads_as_absent(
+        HttpStatusCode status, string answer, string reason, bool canBeTriedAgain)
+    {
+        var handler = new MockHttpMessageHandler(_ => new HttpResponseMessage(status)
+        {
+            Content = new StringContent(answer, Encoding.UTF8, "application/json")
+        });
+        var sut = CreateClient(handler);
+
+        var result = await sut.FindThingByNameAsync("Spring");
+
+        result.Thing.Should().BeNull();
+        result.Failure.Should().Be(reason);
+        result.CanBeTriedAgain.Should().Be(canBeTriedAgain);
+    }
+
+    [Theory]
+    [InlineData("[1,2,3]")]
+    [InlineData("""{"Name":"NoIdHere"}""")]
+    [InlineData("""{"Id":"not-a-guid","Name":"X"}""")]
+    [InlineData("""{"Id":"6f9619ff-8b86-d011-b42d-00c04fc964ff"}""")]
+    public async Task Bug9948_a_found_answer_that_names_no_thing_is_a_failure(string answer)
+    {
+        var handler = new MockHttpMessageHandler(_ => JsonResponse(answer));
+        var sut = CreateClient(handler);
+
+        var result = await sut.FindThingByNameAsync("Anything");
+
+        result.Thing.Should().BeNull();
+        result.Failure.Should().NotBeNull();
     }
 
     [Fact]
-    public async Task FindThingByNameAsync_NonObjectBody_ReturnsNull()
+    public async Task Bug9948_a_lookup_the_broker_never_answered_is_a_failure_that_can_be_tried_again()
     {
-        var handler = new MockHttpMessageHandler(_ => JsonResponse("[1,2,3]"));
+        var handler = new MockHttpMessageHandler(_ => throw new HttpRequestException("connection refused"));
         var sut = CreateClient(handler);
 
-        (await sut.FindThingByNameAsync("Anything")).Should().BeNull();
-    }
+        var result = await sut.FindThingByNameAsync("X");
 
-    [Fact]
-    public async Task FindThingByNameAsync_ObjectMissingId_ReturnsNull()
-    {
-        var handler = new MockHttpMessageHandler(_ => JsonResponse("""{"Name":"NoIdHere"}"""));
-        var sut = CreateClient(handler);
-
-        (await sut.FindThingByNameAsync("Anything")).Should().BeNull();
-    }
-
-    [Fact]
-    public async Task FindThingByNameAsync_ObjectIdNotAGuid_ReturnsNull()
-    {
-        var handler = new MockHttpMessageHandler(_ => JsonResponse("""{"Id":"not-a-guid","Name":"X"}"""));
-        var sut = CreateClient(handler);
-
-        (await sut.FindThingByNameAsync("Anything")).Should().BeNull();
-    }
-
-    [Fact]
-    public async Task FindThingByNameAsync_ObjectMissingName_ReturnsNull()
-    {
-        var handler = new MockHttpMessageHandler(_ =>
-            JsonResponse($$"""{"Id":"{{Guid.NewGuid()}}"}"""));
-        var sut = CreateClient(handler);
-
-        (await sut.FindThingByNameAsync("Anything")).Should().BeNull();
-    }
-
-    [Fact]
-    public async Task FindThingByNameAsync_TransportThrows_ReturnsNull()
-    {
-        var handler = new MockHttpMessageHandler(_ => throw new HttpRequestException("boom"));
-        var sut = CreateClient(handler);
-
-        (await sut.FindThingByNameAsync("X")).Should().BeNull();
+        result.Failure.Should().Be("The broker could not be reached: connection refused");
+        result.CanBeTriedAgain.Should().BeTrue();
     }
 
     [Fact]
@@ -102,8 +104,41 @@ public class MyceliumClientTests
 
         var result = await sut.FindThingByNameAsync("lowercase");
 
-        result.Should().NotBeNull();
-        result!.Value.Name.Should().Be("lowercase");
+        result.Thing!.Value.Name.Should().Be("lowercase");
+    }
+
+    [Fact]
+    public async Task ReadThingAsync_ReadsTheThingByItsIdentifier()
+    {
+        var thingId = Guid.NewGuid();
+        var handler = new MockHttpMessageHandler(request =>
+            request.Method == HttpMethod.Get && request.RequestUri!.AbsolutePath == $"/api/things/{thingId}"
+                ? JsonResponse($$"""{"Id":"{{thingId}}","Name":"Sensor-1"}""")
+                : new HttpResponseMessage(HttpStatusCode.BadRequest));
+        var sut = CreateClient(handler);
+
+        (await sut.ReadThingAsync(thingId)).Thing.Should().Be(new MyceliumClient.MyceliumThing(thingId, "Sensor-1"));
+    }
+
+    [Fact]
+    public async Task ReadThingAsync_NotFound_AnswersThatNoThingHasTheIdentifier()
+    {
+        var handler = new MockHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound));
+        var sut = CreateClient(handler);
+
+        (await sut.ReadThingAsync(Guid.NewGuid())).Should().Be(ThingLookup.Absent);
+    }
+
+    [Fact]
+    public async Task Bug9948_a_refused_read_by_identifier_is_a_failure_and_never_reads_as_absent()
+    {
+        var handler = new MockHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+        var sut = CreateClient(handler);
+
+        var result = await sut.ReadThingAsync(Guid.NewGuid());
+
+        result.Failure.Should().Be("HTTP 503");
+        result.CanBeTriedAgain.Should().BeTrue();
     }
 
     [Fact]
@@ -379,6 +414,20 @@ public class MyceliumClientTests
 
         answer.Accepted.Should().BeFalse();
         answer.Refusal.Should().Be($"403: {reason}");
+    }
+
+    [Fact]
+    public async Task Bug9815_a_refused_readings_write_whose_answer_holds_no_error_words_gives_its_status_alone()
+    {
+        var handler = new MockHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.Forbidden)
+        {
+            Content = new StringContent("<html><body><h1>403 Forbidden</h1></body></html>", Encoding.UTF8, "text/html")
+        });
+        var sut = CreateClient(handler);
+
+        var answer = await sut.SubmitObservationsAsync(Guid.NewGuid(), OneReading());
+
+        answer.Refusal.Should().Be("HTTP 403");
     }
 
     [Fact]

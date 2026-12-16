@@ -216,6 +216,9 @@ public abstract class MyceliumClientBase
     protected Task<PlatformAnswer> AskForThingNamedAsync(string name, TimeSpan? timeout, CancellationToken cancellationToken) =>
         AskAsync(HttpMethod.Get, $"/api/things?name={Uri.EscapeDataString(name)}", null, timeout, cancellationToken);
 
+    protected Task<PlatformAnswer> AskForThingAsync(Guid thingId, TimeSpan? timeout, CancellationToken cancellationToken) =>
+        AskAsync(HttpMethod.Get, $"/api/things/{thingId}", null, timeout, cancellationToken);
+
     protected Task<PlatformAnswer> AskToCreateThingAsync(HttpContent thing, TimeSpan? timeout, CancellationToken cancellationToken) =>
         AskAsync(HttpMethod.Post, "/api/things", thing, timeout, cancellationToken);
 

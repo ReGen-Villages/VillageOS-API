@@ -24,23 +24,26 @@ public class MyceliumClient : MyceliumClientBase, IEndpointMyceliumClient
 
     public readonly record struct MyceliumThing(Guid Id, string Name);
 
-    public async Task<MyceliumThing?> FindThingByNameAsync(string name, CancellationToken cancellationToken = default)
+    public Task<ThingLookup> FindThingByNameAsync(string name, CancellationToken cancellationToken = default) =>
+        LookUpAsync(() => AskForThingNamedAsync(name, BrokerPatience, cancellationToken), $"named {name}", cancellationToken);
+
+    public Task<ThingLookup> ReadThingAsync(Guid thingId, CancellationToken cancellationToken = default) =>
+        LookUpAsync(() => AskForThingAsync(thingId, BrokerPatience, cancellationToken), thingId.ToString(), cancellationToken);
+
+    private async Task<ThingLookup> LookUpAsync(Func<Task<PlatformAnswer>> ask, string sought, CancellationToken cancellationToken)
     {
         try
         {
-            var answer = await AskForThingNamedAsync(name, BrokerPatience, cancellationToken);
+            var answer = await ask();
             if (!answer.IsDone)
-            {
-                Logger.LogWarning("Failed to find thing by name {Name}. Status: {StatusCode}", name, answer.Status);
-                return null;
-            }
+                return ThingLookup.Absent;
 
-            return ThingIn(answer);
+            return ThingIn(answer) is { } thing ? ThingLookup.Found(thing) : ThingLookup.Absent;
         }
         catch (Exception ex)
         {
-            LogFailure(ex, cancellationToken, "Error finding thing by name {Name}", name);
-            return null;
+            LogFailure(ex, cancellationToken, "Error looking up the Thing {Sought}", sought);
+            return ThingLookup.Absent;
         }
     }
 
@@ -251,6 +254,15 @@ public class MyceliumClient : MyceliumClientBase, IEndpointMyceliumClient
         Logger.LogError(exception, message, arguments);
     }
 
-    private static MyceliumThing? ThingIn(PlatformAnswer answer) =>
-        TryReadThing(answer.Json(), out var id, out var name) ? new MyceliumThing(id, name) : null;
+    private static MyceliumThing? ThingIn(PlatformAnswer answer)
+    {
+        try
+        {
+            return TryReadThing(answer.Json(), out var id, out var name) ? new MyceliumThing(id, name) : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
 }
