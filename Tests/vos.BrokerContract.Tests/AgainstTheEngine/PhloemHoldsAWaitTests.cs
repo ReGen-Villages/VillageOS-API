@@ -41,7 +41,7 @@ public class PhloemHoldsAWaitTests : IClassFixture<TheEngine>
         await _engine.BindOnceAsync(PipelineRoles.PipelineRun, await _engine.DeclareOnceAsync("PipelineRun", isArchetype: true));
         var nodeRun = await _engine.DeclareOnceAsync("NodeRun", isArchetype: true);
         await _engine.BindOnceAsync(PipelineRoles.NodeRun, nodeRun);
-        await _engine.BindOnceAsync(PipelineRoles.Orchestrator, await _engine.DeclareOnceAsync("Phloem prototype", isArchetype: true));
+        await _engine.BindOnceAsync(PipelineRoles.Orchestrator, await _engine.DeclareOnceAsync("PhloemPrototype", isArchetype: true));
         await _engine.BindOnceAsync(PipelineRoles.AwaitedThing, await _engine.DeclareOnceAsync("awaits"));
         var notifies = await _engine.DeclareOnceAsync("notifies");
         await _engine.BindOnceAsync(PipelineRoles.NotifiedConnection, notifies);
@@ -53,13 +53,13 @@ public class PhloemHoldsAWaitTests : IClassFixture<TheEngine>
         await _engine.BindOnceAsync(RangeRole, range);
         var plotArchetype = await _engine.DeclareOnceAsync("Plot", isArchetype: true);
 
-        if (await _engine.FindAsync("resumesRun") is null)
+        if (await _engine.FindAsync("ResumesRunConnection") is null)
         {
             var connectionArchetype = await _engine.DeclareAsync("PlatformServiceConnection", isArchetype: true);
             var serviceArchetype = await _engine.DeclareAsync("Service", isArchetype: true);
             await _engine.BindOnceAsync(PipelineRoles.Connection, connectionArchetype);
             await _engine.BindOnceAsync(PipelineRoles.Service, serviceArchetype);
-            var resumes = await _engine.DeclareAsync("resumesRun");
+            var resumes = await _engine.DeclareAsync("ResumesRunConnection");
             var service = await _engine.DeclareAsync("orchestrator service");
             await _engine.RelateAsync(resumes, isPredicate, connectionArchetype);
             await _engine.RelateAsync(service, isPredicate, serviceArchetype);

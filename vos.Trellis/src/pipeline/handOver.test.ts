@@ -14,7 +14,7 @@ function recordingWrites(): BindingWrites & { calls: string[] } {
 }
 
 const rowFor = (model: PipelineModel, thingId: string): CatalystRow =>
-  catalystRail(model).flatMap((group) => group.rows).find((each) => each.standsForId === thingId)!;
+  catalystRail(model, 'en').flatMap((group) => group.rows).find((each) => each.standsForId === thingId)!;
 
 describe('handing a state to the orchestrator', () => {
   it('binds the connection to the orchestrator, then retracts the binding it had', async () => {

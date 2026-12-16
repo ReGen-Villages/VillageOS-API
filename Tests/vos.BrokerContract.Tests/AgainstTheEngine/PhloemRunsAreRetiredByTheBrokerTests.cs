@@ -21,7 +21,7 @@ public class PhloemRunsAreRetiredByTheBrokerTests : IClassFixture<TheEngineRetir
 
     private async Task<MyceliumGateway> AGatewayAsync()
     {
-        var token = await _engine.ServiceTokenAsync("pipeline engine", instanceOf: await _engine.TheOnlyThingNamedAsync("Phloem prototype"));
+        var token = await _engine.ServiceTokenAsync("pipeline engine", instanceOf: await _engine.TheOnlyThingNamedAsync("PhloemPrototype"));
         return new MyceliumGateway(_engine.ClientFactory, NullLogger<MyceliumGateway>.Instance, TheEngine.Url, new ModelClock(), new LaunchToken(token));
     }
 
