@@ -75,10 +75,11 @@ public class WrittenValuesTests
     [Fact]
     public async Task The_bulk_reading_path_keeps_its_counts_only_summary()
     {
-        var entityId = Guid.NewGuid();
+        var kind = new EntityKind(Guid.NewGuid(), Guid.NewGuid());
+        var entityId = kind.IdentifierOf("Willow Bend spring");
         var sut = Ingest(out var client);
-        client.FindThingByNameAsync("Willow Bend spring")
-            .Returns(new MyceliumClient.MyceliumThing(entityId, "Willow Bend spring"));
+        client.ReadThingAsync(entityId)
+            .Returns(ThingLookup.Found(new MyceliumClient.MyceliumThing(entityId, "Willow Bend spring")));
         var observedId = ObservedEdges.CreatedPredicateId;
         client.ApplyFragmentAsync(Arg.Any<object>()).Returns(true);
         client.RelateUnlessHeldAsync(Arg.Any<Guid>(), observedId, entityId).Returns(true);
@@ -87,7 +88,7 @@ public class WrittenValuesTests
         var result = await sut.CreateObservationsAsync(
             Guid.NewGuid(),
             new JsonataTransform("{\"name\":\"Willow Bend spring\",\"properties\":{\"flowRegime\":\"steady\"}}"),
-            "{}", entityKind: new EntityKind(Guid.NewGuid(), Guid.NewGuid()));
+            "{}", entityKind: kind);
 
         result.Success.Should().BeTrue(result.Error);
         result.Written.Should().BeNull();

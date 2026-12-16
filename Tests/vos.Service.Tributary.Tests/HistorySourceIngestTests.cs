@@ -101,10 +101,11 @@ public class HistorySourceIngestTests
     [Fact]
     public async Task Readings_resolved_by_name_keep_the_readings_route_even_from_a_history_source()
     {
-        var entity = Guid.NewGuid();
+        var kind = new EntityKind(Guid.NewGuid(), Guid.NewGuid());
+        var entity = kind.IdentifierOf("Sensor-1");
         var client = Substitute.For<IEndpointMyceliumClient>();
-        client.FindThingByNameAsync("Sensor-1", Arg.Any<CancellationToken>())
-            .Returns(new MyceliumClient.MyceliumThing(entity, "Sensor-1"));
+        client.ReadThingAsync(entity, Arg.Any<CancellationToken>())
+            .Returns(ThingLookup.Found(new MyceliumClient.MyceliumThing(entity, "Sensor-1")));
         client.SubmitObservationsAsync(entity, Arg.Any<IReadOnlyList<ObservationSample>>(), Arg.Any<CancellationToken>())
             .Returns(BrokerAnswer.Done);
 
@@ -113,7 +114,7 @@ public class HistorySourceIngestTests
             new JsonataTransform("{\"name\":\"Sensor-1\",\"observedAt\":\"2024-01-01T00:00:00Z\",\"properties\":{\"temp\":5.8}}"),
             "{\"x\":1}",
             alreadyObserved: new ObservedEdges(Guid.NewGuid(), new HashSet<Guid> { entity }, null),
-            depositsTimedReadings: true, entityKind: new EntityKind(Guid.NewGuid(), Guid.NewGuid()));
+            depositsTimedReadings: true, entityKind: kind);
 
         result.Success.Should().BeTrue($"{result.Error} {result.Detail}");
         await client.DidNotReceive().DepositReadingsAsync(
