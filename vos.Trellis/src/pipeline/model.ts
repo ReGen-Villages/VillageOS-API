@@ -768,6 +768,10 @@ export class PipelineModel implements OutsideEditors {
     return result;
   }
 
+  paletteIn(language: string): ConnectionInformation[] {
+    return this.connections().map((connection) => ({ ...connection, name: this.labelOf(connection.connectionId, language) }));
+  }
+
   /** A wire missing its target node or either port is skipped: the save writes a wire a piece at a time. */
   outgoingWires(subjectId: string): WireRead[] {
     const out: WireRead[] = [];
