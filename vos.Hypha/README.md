@@ -184,7 +184,7 @@ publishes, or connections to services. The model marks those Things with a role
 | `list_pages` | Lists the pages the model publishes, each with its identifier and name, whether its description could be read, and the Things it compares | Every account | — | No |
 | `read_page` | Reads one page in the words the console shows: a figure with its value, its unit and where it came from; a verdict as the model's own sentences and the inputs it offers; a worked figure with its formula and inputs; a chart or a table as its rows | Every account | — | No |
 | `explain` | Explains one figure of one Thing from the model alone: its value, the ranges that judge it, what it was worked out from, and its inputs | Every account | — | No |
-| `list_inputs` | Lists the inputs behind a Thing's worked-out figures: for each, how the Thing holds it, whether a person can set it, its limits, and which way to move it to leave each state the Thing is in | Every account | — | No |
+| `list_inputs` | Lists the inputs behind a Thing's worked-out figures: for each, how the Thing holds it, whether a person can set it, its limits, and which way to move it to leave each state the Thing is in. A figure that is unknown names each value it misses, with the path it is read along or the kind of member that holds it | Every account | — | No |
 | `compare` | Sets two to ten Things side by side, as one table on a page or from the model alone | Every account | — | No |
 | `set_input` | Sets one input on one Thing | An editor or an administrator | — | Yes, once the person agrees |
 | `set_shared_input` | Sets one input on a kind, for every Thing of that kind that has no value of its own | An editor or an administrator | — | Yes, once the person agrees |
