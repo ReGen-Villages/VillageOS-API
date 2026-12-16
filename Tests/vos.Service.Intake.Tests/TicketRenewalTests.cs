@@ -133,7 +133,7 @@ public class TicketRenewalTests
         var address = BrokerSnapshot.AddressOn("Willow Bend");
         var ticket = await TicketFor(factory, client, address);
 
-        factory.Clock.Advance(TimeSpan.FromMinutes(9));
+        factory.Clock.Advance(SubmissionTicket.ValidFor - TimeSpan.FromMinutes(1));
         var read = await AskForFindingsAsync(client, address, ticket);
         read.StatusCode.Should().Be(HttpStatusCode.OK);
         var renewed = read.Headers.GetValues(TicketHeader).Single();
