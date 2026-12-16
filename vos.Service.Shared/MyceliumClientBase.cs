@@ -78,10 +78,14 @@ public abstract class MyceliumClientBase
 
     protected async Task<HttpClient> CreateAuthenticatedClientAsync(TimeSpan? timeout = null)
     {
+        if (!HoldsACredential)
+            throw new InvalidOperationException($"{NoCredential}, so there is no credential to present to Mycelium");
+
+        // A credential held but not yet exchanged is the broker not ready for it, which every caller
+        // already answers as a broker it cannot reach.
         var token = await GetTokenAsync()
-            ?? throw new InvalidOperationException(HoldsACredential
-                ? "Failed to get authentication token"
-                : $"{NoCredential}, so there is no credential to present to Mycelium");
+            ?? throw new HttpRequestException(
+                "Mycelium gave no token for the credential this service holds", null, HttpStatusCode.ServiceUnavailable);
 
         var client = HttpClientFactory.CreateClient();
         client.Timeout = timeout ?? TimeSpan.FromSeconds(5);
@@ -148,10 +152,6 @@ public abstract class MyceliumClientBase
             else if (answer.Outcome == RegistrationOutcome.Refused)
                 Logger.LogError("Mycelium refused the registration and would refuse it again: {StatusCode}", response.StatusCode);
             return answer;
-        }
-        catch (InvalidOperationException)
-        {
-            return RegistrationAnswer.AskAgainBecause("no token could be had");
         }
         catch (Exception exception)
         {

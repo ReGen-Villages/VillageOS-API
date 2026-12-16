@@ -771,8 +771,20 @@ internal static class IntakeEndpoints
     private static RouteHandlerBuilder HeldToASmallBody(this RouteHandlerBuilder route) =>
         route.WithMetadata(new RequestSizeLimitAttribute(SubmissionLimits.MaximumVerificationBytes));
 
+    // Longer than the service waits before asking the broker for a token again after a refused exchange.
+    private const string AskAgainAfterSeconds = "10";
+
     private static IResult Unavailable(string code, string error) =>
-        Results.Json(new Refusal(code, error), statusCode: StatusCodes.Status503ServiceUnavailable);
+        new AskedAgainShortly(Results.Json(new Refusal(code, error), statusCode: StatusCodes.Status503ServiceUnavailable));
+
+    private sealed class AskedAgainShortly(IResult answer) : IResult
+    {
+        public Task ExecuteAsync(HttpContext context)
+        {
+            context.Response.Headers.RetryAfter = AskAgainAfterSeconds;
+            return answer.ExecuteAsync(context);
+        }
+    }
 
     private static IResult Refused(HttpContext context, string reason, IResult answer)
     {

@@ -1100,7 +1100,9 @@ logged once. A model that cannot be read leaves the last budgets read in place.
 
 Every refusal the service answers carries a `code`, such as `serviceUnavailable` or `fieldTooLong`, and
 the `values` its wording needs, so a page words it in the reader's language; a `503` carries the code
-too, and nothing else.
+too, and nothing else, with `Retry-After: 10`. The service answers a `503` both when the broker cannot be
+reached and when the broker has not yet exchanged the service's key for a token, as while it loads the
+model; ten seconds is longer than the service waits before asking for a token again.
 
 The verification and the rate limit work as a pair: answering a code costs a submitter a mailbox and a
 wait, and the rate limit is what bounds how fast they can spend either. Neither is a challenge from a

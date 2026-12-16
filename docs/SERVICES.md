@@ -202,7 +202,10 @@ shares:
   it makes no call for one, its registration logs that neither `ApiKey` nor
   `Token` is set, and a call that needs a token fails with that reason
 - `CreateAuthenticatedClientAsync(timeout?)` — returns an `HttpClient` that
-  presents the bearer token
+  presents the bearer token. A service that holds a key the broker has not
+  exchanged, as while the broker loads the model, gets an
+  `HttpRequestException` with status `503`, so each caller answers it as it
+  answers a broker it cannot reach
 - `RegisterAsync(port, serviceName, startCommand)` — sends the registration
   once and answers a `RegistrationAnswer`: `Accepted`; `AskAgain`,
   with the `Retry-After` the broker named, after a `408`, a `429`, a `5xx`, no
