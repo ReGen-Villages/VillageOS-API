@@ -1878,6 +1878,7 @@ export const ar: WithArabicPluralForms<Resources> = {
       continue: 'متابعة',
       sending: 'جارٍ إرسال رمز…',
       codeSent: 'رمز في طريقه إلى {{emailAddress}}. أدخله للمتابعة.',
+      ranOut: 'انتهت صلاحية تسجيل دخولك. أكّد عنوانك مرة أخرى لتتابع من حيث كنت.',
       code: 'الرمز',
       confirm: 'تأكيد',
       confirming: 'جارٍ التحقق من الرمز…',

@@ -1764,6 +1764,7 @@ export const de: PartialResources = {
       continue: 'Weiter',
       sending: 'Code wird gesendet…',
       codeSent: 'Ein Code ist unterwegs an {{emailAddress}}. Geben Sie ihn ein, um fortzufahren.',
+      ranOut: 'Ihre Anmeldung ist abgelaufen. Bestätigen Sie Ihre Adresse erneut, um dort weiterzumachen, wo Sie waren.',
       code: 'Code',
       confirm: 'Bestätigen',
       confirming: 'Code wird geprüft…',

@@ -1763,6 +1763,7 @@ export const en = {
       continue: 'Continue',
       sending: 'Sending a code…',
       codeSent: 'A code is on its way to {{emailAddress}}. Enter it to continue.',
+      ranOut: 'Your sign-in has run out. Confirm your address again to go on where you were.',
       code: 'Code',
       confirm: 'Confirm',
       confirming: 'Checking the code…',

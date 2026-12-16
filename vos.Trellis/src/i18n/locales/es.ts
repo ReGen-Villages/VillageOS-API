@@ -1764,6 +1764,7 @@ export const es: PartialResources = {
       continue: 'Continuar',
       sending: 'Enviando un código…',
       codeSent: 'Hay un código en camino a {{emailAddress}}. Introdúzcalo para continuar.',
+      ranOut: 'Su sesión ha caducado. Confirme de nuevo su dirección para seguir donde estaba.',
       code: 'Código',
       confirm: 'Confirmar',
       confirming: 'Comprobando el código…',

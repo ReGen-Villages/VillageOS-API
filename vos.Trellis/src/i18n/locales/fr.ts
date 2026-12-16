@@ -1764,6 +1764,7 @@ export const fr: PartialResources = {
       continue: 'Continuer',
       sending: 'Envoi d’un code…',
       codeSent: 'Un code est en route vers {{emailAddress}}. Saisissez-le pour continuer.',
+      ranOut: 'Votre connexion a expiré. Confirmez de nouveau votre adresse pour reprendre là où vous en étiez.',
       code: 'Code',
       confirm: 'Confirmer',
       confirming: 'Vérification du code…',

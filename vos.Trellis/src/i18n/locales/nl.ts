@@ -1764,6 +1764,7 @@ export const nl: PartialResources = {
       continue: 'Doorgaan',
       sending: 'Code wordt verstuurd…',
       codeSent: 'Er is een code onderweg naar {{emailAddress}}. Voer die in om door te gaan.',
+      ranOut: 'Je aanmelding is verlopen. Bevestig je adres opnieuw om verder te gaan waar je was.',
       code: 'Code',
       confirm: 'Bevestigen',
       confirming: 'Code wordt gecontroleerd…',
