@@ -183,7 +183,9 @@ public class APersonalDetailIsWithheldTests
     private static async Task ShouldBeAnsweredAsANameNoThingHoldsAsync(HillFarm farm, string tool)
     {
         const string NoOnesAddress = "nobody.here@example.org";
-        await using var server = await ServerOn(farm.Model);
+        // An editor's key, because a viewer's is refused reset_input before the Thing asked for is looked at.
+        await using var server = await ServerUnderTest.StartAsync(ServerUnderTest.MyceliumFor(
+            () => "editor", request => farm.Model.Answer(request) ?? new HttpResponseMessage(HttpStatusCode.NotFound)));
 
         var byTheAddress = await server.Client.CallToolAsync(tool, AskingFor(tool, Address));
         var byNoOnesAddress = await server.Client.CallToolAsync(tool, AskingFor(tool, NoOnesAddress));
