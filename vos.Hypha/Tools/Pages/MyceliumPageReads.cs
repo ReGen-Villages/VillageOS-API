@@ -41,7 +41,7 @@ public sealed class MyceliumPageReads(MyceliumClient mycelium, PersonalDetails p
         !personal.MarksAny
             ? listed.GetRawText()
             : JsonSerializer.Serialize(listed.EnumerateArray()
-                .Where(each => !fieldsNamingAThing.Any(field => personal.Holds(each.GetProperty(field).GetString() ?? ""))));
+                .Where(each => !fieldsNamingAThing.Any(field => personal.Holds(each.GetProperty(field).GetString()!))));
 
     public Task<string> GetAsync(string path, CancellationToken cancellation) =>
         Refusing(PageReadRoutes.RefusalToGet(path) ?? personal.RefusalToAsk(path, bodyJson: null))

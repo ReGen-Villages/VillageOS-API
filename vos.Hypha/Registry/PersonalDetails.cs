@@ -49,8 +49,7 @@ public sealed record PersonalDetails(string? KindName, IReadOnlySet<Guid> Things
 
     public bool Touches(JsonElement relationship) => EndHeld(relationship, "SubjectId") || EndHeld(relationship, "TargetId");
 
-    private bool EndHeld(JsonElement relationship, string end) =>
-        relationship.TryGetProperty(end, out var id) && id.ValueKind == JsonValueKind.String && id.TryGetGuid(out var thing) && Holds(thing);
+    private bool EndHeld(JsonElement relationship, string end) => Holds(relationship.GetProperty(end).GetGuid());
 
     // A Thing asked for by name is refused as a name no Thing holds, so the answer never confirms whose details the model keeps.
     public void RefuseIfHeld(Guid thing, string asked, Func<string, string> noThingNamed)
@@ -97,7 +96,7 @@ public sealed record PersonalDetails(string? KindName, IReadOnlySet<Guid> Things
 
         var texts = TextsIn(bodyJson).ToList();
         if (path.Split('/', '?', '&', '=').Any(Holds) || texts.Any(Holds)) return Refusal;
-        return texts.Contains(KindName) ? KindRefusal : null;
+        return texts.Contains(KindName!) ? KindRefusal : null;
     }
 
     // Matched by identifier only, so a service's answer that carries a personal detail under no Thing's identifier passes.
