@@ -74,6 +74,7 @@ public sealed class ThingTools(ModelClients clients)
         var mycelium = await clients.ForAsync(model);
         try
         {
+            PlatformRoute.RefuseACatchAllOutOfPlace(path);
             var read = thing is not null
                 ? mycelium.GetThingPropertyByPathAsync(await ThingNotWithheldAsync(mycelium, thing), path)
                 : mycelium.GetRelationshipPropertyByPathAsync(await RelationshipNotWithheldAsync(mycelium, relationship!), path);
