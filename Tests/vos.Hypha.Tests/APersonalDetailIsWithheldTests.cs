@@ -5,6 +5,7 @@ using FluentAssertions;
 using ModelContextProtocol.Protocol;
 using vos.Hypha.Registry;
 using vos.Hypha.Tests.Pages;
+using vos.Hypha.Tools.Generic;
 using vos.Hypha.Tools.Pages;
 using vos.Hypha.Tools.Process;
 using vos.Tests.Shared;
@@ -367,6 +368,44 @@ public class APersonalDetailIsWithheldTests
         Whole(answer).Should().Contain(SiteHeldSince);
     }
 
+    [Fact]
+    public async Task A_property_of_a_relationship_the_model_does_not_hold_is_answered_as_nothing_at_the_path()
+    {
+        await using var server = await AProjectRelatedToItsSiteAndItsContact();
+
+        var answer = await ReadHeldOnAsync(server, "00000000-0000-4000-9000-000000000439");
+
+        answer.IsError.Should().BeTrue(Whole(answer));
+        Whole(answer).Should().Contain(ThingTools.NothingAtThePath);
+    }
+
+    [Fact]
+    public async Task A_name_a_contact_shares_with_one_other_Thing_is_answered_as_that_Thing()
+    {
+        var farm = AHillFarm();
+        var other = farm.Model.Thing(Address);
+        await using var server = await ServerOn(farm.Model);
+
+        var answer = await server.Client.CallToolAsync("get_thing", new Dictionary<string, object?> { ["thing"] = Address });
+
+        answer.IsError.Should().NotBe(true, Whole(answer));
+        Whole(answer).Should().Contain(other.ToString()).And.NotContain(farm.Contact.ToString()).And.NotContain(Phone);
+    }
+
+    [Fact]
+    public async Task A_name_a_contact_shares_with_several_other_Things_lists_only_them()
+    {
+        var farm = AHillFarm();
+        var first = farm.Model.Thing(Address);
+        var second = farm.Model.Thing(Address);
+        await using var server = await ServerOn(farm.Model);
+
+        var answer = await server.Client.CallToolAsync("get_thing", new Dictionary<string, object?> { ["thing"] = Address });
+
+        answer.IsError.Should().BeTrue(Whole(answer));
+        Whole(answer).Should().Contain(first.ToString()).And.Contain(second.ToString()).And.NotContain(farm.Contact.ToString());
+    }
+
     private static readonly Guid ContactOnAPage = Guid.Parse("00000000-0000-4000-8000-000000000501");
     private static readonly Guid ProjectOnAPage = Guid.Parse("00000000-0000-4000-8000-000000000502");
 
@@ -385,6 +424,8 @@ public class APersonalDetailIsWithheldTests
         { "POST", "/api/temporal/reduce", $$"""{"thingId":"{{ContactOnAPage}}","property":"phone","windowSeconds":86400}""" },
         { "POST", "/api/temporal/aggregate", """{"function":"Count","memberType":"Contact","timestampProperty":"receivedAt","windowSeconds":86400,"bucketSeconds":3600}""" },
         { "POST", "/api/endpoints/replies", $$"""{"to":"{{ContactOnAPage}}"}""" },
+        { "POST", "/api/endpoints/replies", $$"""{"to":["{{ProjectOnAPage}}","{{ContactOnAPage}}"]}""" },
+        { "POST", "/api/endpoints/replies", ContactOnAPage.ToString() },
     };
 
     [Theory]
@@ -410,6 +451,34 @@ public class APersonalDetailIsWithheldTests
         var answer = await reads.PostAsync("/api/endpoints/replies", $$"""{"project":"{{ProjectOnAPage}}"}""", CancellationToken.None);
 
         answer.Should().Contain("Hill farm project").And.NotContain(Address);
+    }
+
+    [Fact]
+    public async Task A_service_answer_that_is_not_JSON_is_passed_on_as_it_came()
+    {
+        var (reads, _) = PageReadsWithholdingTheContact("accepted");
+
+        var answer = await reads.PostAsync("/api/endpoints/replies", $$"""{"project":"{{ProjectOnAPage}}"}""", CancellationToken.None);
+
+        answer.Should().Be("accepted");
+    }
+
+    [Fact]
+    public void A_service_call_whose_connection_service_or_watcher_is_a_contact_names_it_only_as_withheld()
+    {
+        var contact = new NamedThing(ContactOnAPage, Address);
+        var project = new NamedThing(ProjectOnAPage, "Hill farm project");
+        var call = new ServiceCall(
+            Guid.Parse("00000000-0000-4000-8000-000000000503"), contact, contact, "a person", false, null, "Done", false, false, 1,
+            null, null, null, null, [contact, project]);
+
+        var shown = ServiceCalls.Withholding(
+            new ServiceCallsOnAThing(project, [call], []), new PersonalDetails("Contact", new HashSet<Guid> { ContactOnAPage }));
+
+        var shownCall = shown.Calls.Should().ContainSingle().Subject;
+        shownCall.Connection.Should().Be(contact with { Name = PersonalDetails.Withheld });
+        shownCall.Service.Should().Be(contact with { Name = PersonalDetails.Withheld });
+        shownCall.AlsoWatching.Should().Equal(contact with { Name = PersonalDetails.Withheld }, project);
     }
 
     [Fact]
