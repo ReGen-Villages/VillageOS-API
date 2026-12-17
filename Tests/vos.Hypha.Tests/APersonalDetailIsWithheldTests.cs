@@ -17,7 +17,8 @@ public class APersonalDetailIsWithheldTests
 {
     private static readonly Guid PersonalDetailRole = Guid.Parse("2e154d0e-6477-5e2b-9d61-faf40f7d39d1");
     private const string Address = "rowan.ashdown@example.org";
-    private const string Phone = "+44 20 7946 0123";
+    // No plus sign: an answer's JSON writes it as \u002B, so a search for the number would never find it.
+    private const string Phone = "020 7946 0123";
 
     private sealed record HillFarm(AModelHeld Model, Guid Project, Guid Contact);
 
@@ -114,6 +115,7 @@ public class APersonalDetailIsWithheldTests
         var answer = await server.Client.CallToolAsync(
             "find_things", new Dictionary<string, object?> { ["name_contains"] = "example.org" });
 
+        answer.IsError.Should().NotBe(true, Whole(answer));
         Whole(answer).Should().NotContain(Address).And.NotContain(farm.Contact.ToString());
     }
 
@@ -320,7 +322,7 @@ public class APersonalDetailIsWithheldTests
             [HandMadePages.Thing(Contact, Address), HandMadePages.Thing(ContactKind, "Contact", isKind: true)],
             [(Contact, HandMadePages.IsId, ContactKind)]);
         HttpResponseMessage Relationship(string id, string target) => ServerUnderTest.Json(
-            $$"""{"Id":"{{id}}","SubjectId":"{{Project}}","PredicateId":"{{Has}}","TargetId":"{{target}}","Properties":{}}""");
+            $$$"""{"Id":"{{{id}}}","SubjectId":"{{{Project}}}","PredicateId":"{{{Has}}}","TargetId":"{{{target}}}","Properties":{}}""");
         HttpResponseMessage Held(string value) =>
             ServerUnderTest.Json($$"""{"Path":"held","Value":"{{value}}","Type":"vos.String","IsInherited":false}""");
 

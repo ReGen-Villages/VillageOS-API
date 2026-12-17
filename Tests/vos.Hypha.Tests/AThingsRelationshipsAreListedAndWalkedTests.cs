@@ -79,9 +79,12 @@ public class AThingsRelationshipsAreListedAndWalkedTests
                     .Where(thing => OfKind(thing.Key, kind) && HoldsTheTextAsked(thing.Key, asked["propertyName"], asked["propertyValue"]))
                     .Select(thing => AsAnswered(thing.Key, thing.Value))]).ToJsonString());
             if (path == "/api/things" && asked["nameContains"] is { } part)
-                return Json(new JsonArray([.. _things
-                    .Where(thing => thing.Value.Contains(part, StringComparison.OrdinalIgnoreCase))
-                    .Select(thing => AsAnswered(thing.Key, thing.Value))]).ToJsonString());
+            {
+                var matched = _things.Where(thing => thing.Value.Contains(part, StringComparison.OrdinalIgnoreCase)).ToList();
+                var listed = Json(new JsonArray([.. matched.Select(thing => AsAnswered(thing.Key, thing.Value))]).ToJsonString());
+                listed.Headers.Add("X-Total-Count", matched.Count.ToString());
+                return listed;
+            }
             if (!path.StartsWith("/api/things/")) return null;
 
             var segments = path["/api/things/".Length..].Split('/', 2);
