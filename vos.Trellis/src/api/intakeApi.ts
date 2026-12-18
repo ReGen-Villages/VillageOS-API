@@ -106,8 +106,10 @@ export interface BorderElevation {
   attribution: string | null;
 }
 
-export interface LargestArea {
+/** `part` is null unless the polygon's shape holds several. */
+export interface ImportedArea {
   name: string | null;
+  part: number | null;
   boundary: BoundaryPoint[];
   hectares: number;
 }
@@ -233,27 +235,28 @@ export const intakeApi = {
     };
   },
 
-  /** The service reads the file, names each shape and picks its largest area, measured with the model's method, so
-   *  the page reads no file format itself. The address is sent because a ticket is renewed against one. */
+  /** The service reads the file, names each shape and measures each polygon with the model's method, largest first,
+   *  so the page reads no file format itself. The address is sent because a ticket is renewed against one. */
   readFile: async (
     file: File,
     emailAddress: string,
     ticket: string,
-  ): Promise<{ largestArea: LargestArea | null; shapeNames: (string | null)[]; ticket: string }> => {
+  ): Promise<{ areas: ImportedArea[]; shapeNames: (string | null)[]; ticket: string }> => {
     const form = new FormData();
     form.append('file', file);
     form.append('emailAddress', emailAddress);
     const response = await intakeRequest('/submissions/read-file', { body: form, ticket });
     const answered = (await response.json()) as {
       shapes: { name: string | null }[];
-      largestArea: { shape: number; boundary: BoundaryPoint[]; hectares: number } | null;
+      areas: { shape: number; part: number | null; boundary: BoundaryPoint[]; hectares: number }[];
     };
-    const largest = answered.largestArea;
     return {
-      largestArea:
-        largest === null
-          ? null
-          : { name: answered.shapes[largest.shape].name, boundary: largest.boundary, hectares: largest.hectares },
+      areas: answered.areas.map(({ shape, part, boundary, hectares }) => ({
+        name: answered.shapes[shape].name,
+        part,
+        boundary,
+        hectares,
+      })),
       shapeNames: answered.shapes.map((shape) => shape.name),
       ticket: renewedTicket(response, ticket),
     };

@@ -115,10 +115,13 @@ public sealed class ReadFileEndpointTests : IDisposable
 
     private static string GeometryType(JsonElement shape) => shape.GetProperty("geometry").GetProperty("type").GetString()!;
 
-    private static IReadOnlyList<BoundaryPoint> Boundary(JsonElement largest) =>
-        largest.GetProperty("boundary").EnumerateArray()
+    private static IReadOnlyList<BoundaryPoint> Boundary(JsonElement area) =>
+        area.GetProperty("boundary").EnumerateArray()
             .Select(corner => Corner(corner.GetProperty("latitude").GetDouble(), corner.GetProperty("longitude").GetDouble()))
             .ToList();
+
+    private static int? Part(JsonElement area) =>
+        area.GetProperty("part").ValueKind == JsonValueKind.Null ? null : area.GetProperty("part").GetInt32();
 
     private static BoundaryPoint Corner(double latitude, double longitude) => new() { Latitude = latitude, Longitude = longitude };
 
@@ -135,7 +138,7 @@ public sealed class ReadFileEndpointTests : IDisposable
     }
 
     [Fact]
-    public async Task The_reference_border_file_names_its_outline_as_the_largest_area_with_the_hectares_a_submission_measures()
+    public async Task The_reference_border_file_answers_its_outline_as_its_one_area_with_the_hectares_a_submission_measures()
     {
         var answer = await AnswerFor(ReferenceBorderFile, "border.kml");
 
@@ -144,23 +147,24 @@ public sealed class ReadFileEndpointTests : IDisposable
         Text(shapes[0], "name").Should().Be("dubai");
         GeometryType(shapes[0]).Should().Be("Polygon");
 
-        var largest = answer.GetProperty("largestArea");
-        largest.GetProperty("shape").GetInt32().Should().Be(0);
-        var boundary = Boundary(largest);
+        var area = answer.GetProperty("areas").EnumerateArray().Should().ContainSingle().Subject;
+        area.GetProperty("shape").GetInt32().Should().Be(0);
+        area.GetProperty("part").ValueKind.Should().Be(JsonValueKind.Null, "a shape of one outline has no parts to tell apart");
+        var boundary = Boundary(area);
         boundary.Should().HaveCount(15, "the corners are answered without the ring's closing position");
         boundary[0].Should().Be(Corner(25.1548913568011, 55.55616063595723));
-        largest.GetProperty("hectares").GetDouble().Should().Be(Measured(boundary, AreaMethod.MeanSphere))
+        area.GetProperty("hectares").GetDouble().Should().Be(Measured(boundary, AreaMethod.MeanSphere))
             .And.BeApproximately(62.485, 0.001);
     }
 
     [Fact]
-    public async Task The_largest_area_is_measured_with_the_method_the_model_configures()
+    public async Task An_area_is_measured_with_the_method_the_model_configures()
     {
         var model = DeclaredModel.Seeded()
             .Unrelate("Parcel", "measuresAreaWith")
             .Relate("Parcel", "measuresAreaWith", DeclaredModel.Wgs84Ellipsoid);
 
-        var largest = (await AnswerFor(Encoding.UTF8.GetBytes(ReferenceBorderFile), "border.kml", model)).GetProperty("largestArea");
+        var largest = (await AnswerFor(Encoding.UTF8.GetBytes(ReferenceBorderFile), "border.kml", model)).GetProperty("areas")[0];
 
         largest.GetProperty("hectares").GetDouble().Should().Be(Measured(Boundary(largest), AreaMethod.Wgs84Ellipsoid))
             .And.BeApproximately(62.348, 0.001);
@@ -216,7 +220,7 @@ public sealed class ReadFileEndpointTests : IDisposable
     }
 
     [Fact]
-    public async Task The_largest_area_is_the_largest_polygon_wherever_it_lies_among_the_shapes()
+    public async Task Every_polygon_is_answered_largest_first_with_its_shape_and_its_part_of_a_shape_of_several()
     {
         const string geojson = """
             {"type":"FeatureCollection","features":[
@@ -226,13 +230,15 @@ public sealed class ReadFileEndpointTests : IDisposable
                 [[[8.20,47.20],[8.24,47.20],[8.24,47.24],[8.20,47.24],[8.20,47.20]]]]}}]}
             """;
 
-        var largest = (await AnswerFor(geojson, "parcels.geojson")).GetProperty("largestArea");
+        var areas = (await AnswerFor(geojson, "parcels.geojson")).GetProperty("areas").EnumerateArray().ToList();
 
-        largest.GetProperty("shape").GetInt32().Should().Be(1);
-        var boundary = Boundary(largest);
+        areas.Select(area => (area.GetProperty("shape").GetInt32(), Part(area)))
+            .Should().Equal((1, 2), (0, null), (1, 1));
+        var boundary = Boundary(areas[0]);
         boundary.Should().HaveCount(4);
         boundary[0].Should().Be(Corner(47.20, 8.20));
-        largest.GetProperty("hectares").GetDouble().Should().Be(Measured(boundary, AreaMethod.MeanSphere));
+        areas.Select(area => area.GetProperty("hectares").GetDouble()).Should().BeInDescendingOrder()
+            .And.Equal(areas.Select(area => Measured(Boundary(area), AreaMethod.MeanSphere)));
     }
 
     [Fact]
@@ -245,18 +251,18 @@ public sealed class ReadFileEndpointTests : IDisposable
             </Polygon></Placemark></kml>
             """;
 
-        var largest = (await AnswerFor(kml, "zone.kml")).GetProperty("largestArea");
+        var area = (await AnswerFor(kml, "zone.kml")).GetProperty("areas").EnumerateArray().Should().ContainSingle().Subject;
 
-        Boundary(largest).Should().HaveCount(4).And.StartWith(Corner(47.20, 8.20));
+        Boundary(area).Should().HaveCount(4).And.StartWith(Corner(47.20, 8.20));
     }
 
     [Fact]
-    public async Task A_file_holding_no_polygon_answers_its_shapes_and_names_no_largest_area()
+    public async Task A_file_holding_no_polygon_answers_its_shapes_and_no_area()
     {
         var answer = await AnswerFor("""<gpx><rte><name>Track</name><rtept lat="47.2" lon="8.1"/><rtept lat="47.3" lon="8.2"/></rte></gpx>""", "walk.gpx");
 
         answer.GetProperty("shapes").GetArrayLength().Should().Be(1);
-        answer.GetProperty("largestArea").ValueKind.Should().Be(JsonValueKind.Null);
+        answer.GetProperty("areas").GetArrayLength().Should().Be(0);
     }
 
     [Fact]
