@@ -508,6 +508,27 @@ public class LayerFileReaderTests
     }
 
     [Fact]
+    public void A_field_its_schema_declares_with_no_type_names_the_placemark()
+    {
+        ReadEvery("sites.kml", SchemaKml(
+            """<Schema id="loose"><SimpleField name="Plot"/><SimpleField name="Note" type="string"/></Schema>""",
+            """<SchemaData schemaUrl="#loose"><SimpleData name="Plot">Upper Plot</SimpleData><SimpleData name="Note">Fenced</SimpleData></SchemaData>"""))
+            .Should().ContainSingle().Which.Name.Should().Be("Upper Plot");
+    }
+
+    [Theory]
+    [InlineData("""<Schema id="loose"><SimpleField name="Plot"/><SimpleField name="Note" type="string"/></Schema>""", """<SchemaData schemaUrl="#loose"><SimpleData name="Plot">12</SimpleData><SimpleData name="Note">Fenced</SimpleData></SchemaData>""", "Fenced")]
+    [InlineData("""<Schema><SimpleField name="Plot" type="int"/></Schema>""", """<SchemaData schemaUrl="#"><SimpleData name="Plot">Upper Plot</SimpleData></SchemaData>""", "Upper Plot")]
+    [InlineData("""<Schema id="loose"><SimpleField type="int"/></Schema>""", """<SchemaData><SimpleData name="Plot">7</SimpleData><SimpleData name="Note">Fenced</SimpleData></SchemaData>""", "Fenced")]
+    public void A_field_no_schema_types_names_the_placemark_unless_it_reads_as_a_number(string schema, string schemaData, string expected)
+    {
+        ReadEvery("sites.kml", SchemaKml(schema, schemaData)).Should().ContainSingle().Which.Name.Should().Be(expected);
+    }
+
+    private static string SchemaKml(string schema, string schemaData) =>
+        $"<kml><Document>{schema}<Placemark><ExtendedData>{schemaData}</ExtendedData>{Square}</Placemark></Document></kml>";
+
+    [Fact]
     public void A_placemark_s_name_comes_before_its_fields()
     {
         var kml = FieldsKml("""<SchemaData schemaUrl="#fields"><SimpleData name="Label">North Field</SimpleData></SchemaData>""", "<name>Given</name>");
