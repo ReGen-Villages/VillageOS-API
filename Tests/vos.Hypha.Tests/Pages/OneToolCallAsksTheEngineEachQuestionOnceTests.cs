@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using FluentAssertions;
+using vos.Hypha.Registry;
 using vos.Hypha.Tools.Pages;
 using vos.PlatformClient;
 using vos.Tests.Shared;
@@ -53,7 +54,7 @@ public class OneToolCallAsksTheEngineEachQuestionOnceTests
     public async Task A_selection_asked_again_is_answered_with_the_first_answer_and_the_sequence_number_it_was_read_at()
     {
         var engine = new EngineNumberingItsAnswers();
-        var reads = new MyceliumPageReads(engine.Client);
+        var reads = new MyceliumPageReads(engine.Client, PersonalDetails.None);
 
         var first = await reads.SelectAsync(NavigationSelector, CancellationToken.None);
         var again = await reads.SelectAsync(NavigationSelector, CancellationToken.None);
@@ -67,7 +68,7 @@ public class OneToolCallAsksTheEngineEachQuestionOnceTests
     public async Task A_different_selection_is_asked_of_the_engine()
     {
         var engine = new EngineNumberingItsAnswers();
-        var reads = new MyceliumPageReads(engine.Client);
+        var reads = new MyceliumPageReads(engine.Client, PersonalDetails.None);
 
         var navigation = await reads.SelectAsync(NavigationSelector, CancellationToken.None);
         var page = await reads.SelectAsync(AnotherSelector, CancellationToken.None);
@@ -83,7 +84,7 @@ public class OneToolCallAsksTheEngineEachQuestionOnceTests
     public async Task A_path_fetched_again_is_answered_with_the_first_answer(string path)
     {
         var engine = new EngineNumberingItsAnswers();
-        var reads = new MyceliumPageReads(engine.Client);
+        var reads = new MyceliumPageReads(engine.Client, PersonalDetails.None);
 
         var first = await reads.GetAsync(path, CancellationToken.None);
         var again = await reads.GetAsync(path, CancellationToken.None);
@@ -96,7 +97,7 @@ public class OneToolCallAsksTheEngineEachQuestionOnceTests
     public async Task A_state_asked_with_a_different_narrowing_is_asked_of_the_engine()
     {
         var engine = new EngineNumberingItsAnswers();
-        var reads = new MyceliumPageReads(engine.Client);
+        var reads = new MyceliumPageReads(engine.Client, PersonalDetails.None);
 
         var everyThing = await reads.GetAsync(ThingsInAState, CancellationToken.None);
         var narrowed = await reads.GetAsync(ThingsInAState + "?type=Reservoir", CancellationToken.None);
@@ -109,7 +110,7 @@ public class OneToolCallAsksTheEngineEachQuestionOnceTests
     public async Task A_question_posted_again_with_the_same_body_is_answered_with_the_first_answer_and_another_body_is_asked()
     {
         var engine = new EngineNumberingItsAnswers();
-        var reads = new MyceliumPageReads(engine.Client);
+        var reads = new MyceliumPageReads(engine.Client, PersonalDetails.None);
 
         var first = await reads.PostAsync(TemporalRead, """{"reduction":"sum"}""", CancellationToken.None);
         var again = await reads.PostAsync(TemporalRead, """{"reduction":"sum"}""", CancellationToken.None);
@@ -124,7 +125,7 @@ public class OneToolCallAsksTheEngineEachQuestionOnceTests
     public async Task A_question_asked_again_while_the_first_asking_is_unanswered_waits_for_that_answer()
     {
         var engine = new EngineNumberingItsAnswers(answersWhenReleased: true);
-        var reads = new MyceliumPageReads(engine.Client);
+        var reads = new MyceliumPageReads(engine.Client, PersonalDetails.None);
 
         var first = reads.GetAsync(RangesOfAThing, CancellationToken.None);
         var again = reads.GetAsync(RangesOfAThing, CancellationToken.None);
@@ -139,8 +140,8 @@ public class OneToolCallAsksTheEngineEachQuestionOnceTests
     {
         var engine = new EngineNumberingItsAnswers();
 
-        var before = await new MyceliumPageReads(engine.Client).SelectAsync(NavigationSelector, CancellationToken.None);
-        var after = await new MyceliumPageReads(engine.Client).SelectAsync(NavigationSelector, CancellationToken.None);
+        var before = await new MyceliumPageReads(engine.Client, PersonalDetails.None).SelectAsync(NavigationSelector, CancellationToken.None);
+        var after = await new MyceliumPageReads(engine.Client, PersonalDetails.None).SelectAsync(NavigationSelector, CancellationToken.None);
 
         after.Should().NotBe(before);
         engine.Asked.Should().HaveCount(2);

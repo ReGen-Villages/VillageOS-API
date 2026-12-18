@@ -106,7 +106,9 @@ public class AThingsInputsAreListedComparedStatedAndResetOnTheTestSeedTests : IC
         meadow.IsError.Should().BeFalse(meadow.Text);
         var harvest = meadow.TextAsJson.GetProperty("unknownFigures").EnumerateArray()
             .Single(figure => figure.GetProperty("figure").GetString() == "harvestM3PerYear");
-        harvest.GetProperty("absent").EnumerateArray().Select(term => term.GetString()).Should().Equal("rainfallMillimetresPerYear");
+        harvest.GetProperty("absent").EnumerateArray()
+            .Select(absent => string.Join(" ", absent.EnumerateObject().Select(part => $"{part.Name}={part.Value.GetString()}")))
+            .Should().Equal("term=rainfallMillimetresPerYear");
         pond.IsError.Should().BeFalse(pond.Text);
         pond.TextAsJson.GetProperty("none").GetString().Should().Contain("Meadow pond");
     }

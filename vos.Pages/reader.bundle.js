@@ -3115,6 +3115,52 @@
     }
     return { inputs, leftOut };
   }
+  function absentInputsOf(thing, index, figure) {
+    const definitions = effectiveDerivedDefinitions(thing, index);
+    const values = effectiveProperties(thing, index);
+    const absent = /* @__PURE__ */ new Map();
+    const visiting = /* @__PURE__ */ new Set();
+    const missesBelow = (property) => {
+      const definition = definitions[property];
+      let found = false;
+      const miss = (input) => {
+        found = true;
+        const key = JSON.stringify(input);
+        if (!absent.has(key)) absent.set(key, input);
+      };
+      visiting.add(property);
+      if (definition.Expression === void 0) {
+        for (const term of definition.Reads ?? []) miss(definition.RelatedType !== void 0 ? { term, heldByEachMemberOfKind: definition.RelatedType } : { term });
+      } else {
+        for (const term of definition.Reads ?? []) {
+          if (values[term] != null) continue;
+          const followed = definitions[term] !== void 0 && !visiting.has(term) && missesBelow(term);
+          if (!followed) miss({ term });
+        }
+        for (const { Path, Term } of definition.ReadsAlong ?? []) {
+          if (!heldAlong(thing, Path, Term, index)) miss({ term: Term, along: Path });
+        }
+      }
+      visiting.delete(property);
+      return found;
+    };
+    if (values[figure] == null && definitions[figure] !== void 0) missesBelow(figure);
+    return [...absent.values()];
+  }
+  function heldAlong(thing, path, term, index) {
+    let reached = [thing.Id];
+    for (const step of path) {
+      const predicateId = index.predicateNameToId.get(step.Predicate);
+      if (!predicateId) return false;
+      const edges = adjacency(predicateId, step.Direction === "Incoming", index);
+      const ofKind = step.Kind === void 0 ? void 0 : thingIdsOfArchetype(step.Kind, index);
+      reached = [...new Set(reached.flatMap((id) => edges.get(id) ?? []))].filter((id) => ofKind === void 0 || ofKind.has(id));
+    }
+    return reached.some((id) => {
+      const holder = index.byId.get(id);
+      return holder !== void 0 && effectiveProperties(holder, index)[term] != null;
+    });
+  }
   function leversFor(property, operator, judged, index) {
     const figureMustRise = operator === "<" || operator === "<=" ? true : operator === ">" || operator === ">=" ? false : null;
     if (figureMustRise === null) return [];
@@ -5054,7 +5100,7 @@
       leftOut: read.leftOut,
       unknownFigures: (figure === null ? derivedFigures : [figure]).filter((one) => values[one] == null).map((one) => ({
         figure: one,
-        absent: inputs.filter((input) => input.figure === one && input.value === null).map((input) => input.term)
+        absent: absentInputsOf(thing, index, one)
       }))
     };
   }

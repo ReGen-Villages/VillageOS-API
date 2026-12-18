@@ -12,6 +12,7 @@ import {
   TENDRIL_NAMESPACE,
   TENDRIL_WORDS,
   WIDGET_TYPES,
+  absentInputsOf,
   asRows,
   asksOf,
   buildModelIndex,
@@ -521,7 +522,7 @@ async function inputsListed(index: ModelIndex, thing: VosThing, figure: string |
       .filter((one) => values[one] == null)
       .map((one) => ({
         figure: one,
-        absent: inputs.filter((input) => input.figure === one && (input as { value?: unknown }).value === null).map((input) => input.term),
+        absent: absentInputsOf(thing, index, one),
       })),
   };
 }

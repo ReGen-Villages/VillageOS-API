@@ -60,7 +60,18 @@ public class AThingsInputsAndAComparisonTests
         var read = Parsed(await reader.ListInputsAsync(HandBuiltModel.AsenReservoirId, figure: null, English, WithDeclaredInputs(), s_none));
 
         var unknown = read.GetProperty("unknownFigures").EnumerateArray().Single(figure => figure.GetProperty("figure").GetString() == HandBuiltModel.Headroom);
-        Assert.Equal([HandBuiltModel.Depth, HandBuiltModel.Level], unknown.GetProperty("absent").EnumerateArray().Select(term => term.GetString()).Order());
+        Assert.Equal([$"term={HandBuiltModel.Depth}", $"term={HandBuiltModel.Level}"], Described(unknown.GetProperty("absent")).Order());
+    }
+
+    [Fact]
+    public async Task A_total_that_is_unknown_names_the_value_each_member_holds_with_the_members_kind()
+    {
+        using var reader = new PageReader();
+
+        var read = Parsed(await reader.ListInputsAsync(HandBuiltModel.AsenReservoirId, HandBuiltModel.Inflow, English, WithDeclaredInputs(), s_none));
+
+        var unknown = read.GetProperty("unknownFigures").EnumerateArray().Single();
+        Assert.Equal(["term=flowLitresPerDay heldByEachMemberOfKind=Spring"], Described(unknown.GetProperty("absent")));
     }
 
     [Fact]
@@ -151,4 +162,7 @@ public class AThingsInputsAndAComparisonTests
     private static ReadsAnsweredFromMemory WithDeclaredInputs() => new(HandBuiltModel.SelectedWithDeclaredInputs());
 
     private static JsonElement Parsed(string json) => JsonDocument.Parse(json).RootElement;
+
+    private static IEnumerable<string> Described(JsonElement absent) =>
+        absent.EnumerateArray().Select(entry => string.Join(" ", entry.EnumerateObject().Select(part => $"{part.Name}={part.Value.GetString()}")));
 }

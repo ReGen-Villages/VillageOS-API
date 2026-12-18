@@ -712,7 +712,7 @@ public class ThePressToolsTests
         public HttpResponseMessage Answer(HttpRequestMessage request)
         {
             var path = request.RequestUri!.AbsolutePath;
-            if (request.Method == HttpMethod.Get && path == "/api/things" && request.RequestUri.Query.Contains("boundBy="))
+            if (request.Method == HttpMethod.Get && path == "/api/things" && request.RequestUri.Query.Contains("boundBy=" + PageRoles.Page))
                 return Json($$"""{"Id":"{{PageRoles.Page}}","Name":"Page"}""");
             if (path == "/api/snapshots") return Json($$"""{"watermark":1,"snapshot":{{Selection()}}}""");
             if (path == $"/api/states/{Waiting}/things")

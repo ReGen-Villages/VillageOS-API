@@ -63,7 +63,7 @@ public sealed class PublishTools(ModelClients clients, PageReader reader, ILogge
         {
             var because = PressTools.ReasonGiven(reason, "A publish");
             var mycelium = await clients.ForAsync(model);
-            var reads = new MyceliumPageReads(mycelium);
+            var reads = await MyceliumPageReads.WithholdingPersonalDetailsAsync(mycelium);
             var check = JsonNode.Parse(await reader.CheckDescriptionAsync(
                 name, description.GetRawText(), replaces, language ?? DefaultLanguage, reads, cancellation))!.AsObject();
 

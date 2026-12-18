@@ -47,7 +47,8 @@ public sealed class RelationshipTools(ModelClients clients)
         [Description(ModelClients.ParameterDescription)] string? model = null)
     {
         var mycelium = await clients.ForAsync(model);
-        var found = await ThingLookup.FindAsync(mycelium, thing);
+        var personal = await PersonalDetails.OfAsync(mycelium);
+        var found = await ThingLookup.FindNotWithheldAsync(mycelium, personal, thing);
         var read = await Reading(() => ThingRelationships.OfAsync(
             mycelium, found.Id, predicate, DirectionAsked(direction, RelationshipDirection.Both), ListingLimits.For(limit)));
 
@@ -62,7 +63,8 @@ public sealed class RelationshipTools(ModelClients clients)
                     return new RelationshipListed(
                         each.Id.ToString(), each.PredicateId.ToString(), Named(each.PredicateId),
                         outgoing ? RelationshipDirection.Outgoing : RelationshipDirection.Incoming,
-                        farEnd.ToString(), farEnd == found.Id ? found.Name : Named(farEnd));
+                        farEnd.ToString(),
+                        farEnd == found.Id ? found.Name : personal.Holds(farEnd) ? PersonalDetails.Withheld : Named(farEnd));
                 }),
             ],
             read.MoreExist, read.MoreExist ? ListingLimits.ToNarrow : null);
@@ -98,14 +100,16 @@ public sealed class RelationshipTools(ModelClients clients)
         if (asked.Count > most)
             throw new McpException($"This walk takes {asked.Count} steps, and the model lets a walk take at most {most}.");
 
-        var from = await ThingLookup.FindAsync(mycelium, thing);
+        var personal = await PersonalDetails.OfAsync(mycelium);
+        var from = await ThingLookup.FindNotWithheldAsync(mycelium, personal, thing);
         var walked = await Reading(() => ThingRelationships.WalkAsync(
             mycelium, from.Id, asked, ListingLimits.Ceiling, ListingLimits.For(limit)));
 
         return new ThingsWalkedTo(
             [.. walked.ReachedAtEachStep.Select((reached, step) => new StepWalked(
                 asked[step].Predicate, asked[step].Direction, asked[step].Kind, reached))],
-            [.. walked.Things.Select(reached => new ThingFound(reached.Id, reached.Name, null))],
+            [.. walked.Things.Select(reached => new ThingFound(
+                reached.Id, personal.Holds(reached.Id) ? PersonalDetails.Withheld : reached.Name, null))],
             walked.MoreExist,
             walked.MoreExist ? ListingLimits.ToNarrow : null,
             walked.StoppedAtStep is { } step
