@@ -62,6 +62,7 @@ public static class LayerFileReader
     {
         var shapes = new List<ShapeBeingRead>();
         var folders = new Stack<(int Depth, string? Name)>();
+        var fieldTypes = new Dictionary<(string Schema, string Field), string>();
         using var reader = XmlReader.Create(bytes, WithoutExternalReferences);
         while (reader.Read())
         {
@@ -76,13 +77,61 @@ public static class LayerFileReader
                     folders.Pop();
                     folders.Push((folder.Depth, Trimmed(string.Concat(TextPieces(reader)))));
                     break;
+                case "Schema":
+                    ReadFieldTypes(reader, fieldTypes);
+                    break;
                 case "Placemark":
                     var inFolder = folders.FirstOrDefault(open => open.Name is not null).Name;
-                    Keep(shapes, PlacemarkShape(reader, isChosen, inFolder, (child, shape) => KmlGeometry(reader, child, shape)));
+                    Keep(shapes, PlacemarkShape(reader, isChosen, inFolder, (child, shape) => KmlGeometry(reader, child, shape), fieldTypes));
                     break;
             }
         }
         return shapes;
+    }
+
+    private static void ReadFieldTypes(XmlReader reader, Dictionary<(string Schema, string Field), string> fieldTypes)
+    {
+        var schema = reader.GetAttribute("id");
+        EachChild(reader, child =>
+        {
+            if (child == "SimpleField" && schema is not null && reader.GetAttribute("name") is { } field)
+                fieldTypes[(schema, field)] = reader.GetAttribute("type") ?? "";
+        });
+    }
+
+    // A number in a field with no declared type is taken for a count or a measure, not a name.
+    private static string? FirstTextField(XmlReader reader, IReadOnlyDictionary<(string Schema, string Field), string> fieldTypes)
+    {
+        string? first = null;
+        void Consider(string? schema, string? field, string text)
+        {
+            if (first is not null || Trimmed(text) is not { } value) return;
+            var isText = schema is not null && field is not null && fieldTypes.TryGetValue((schema, field), out var type)
+                ? type.Equals("string", StringComparison.OrdinalIgnoreCase)
+                : !double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out _);
+            if (isText) first = value;
+        }
+
+        EachChild(reader, child =>
+        {
+            switch (child)
+            {
+                case "Data":
+                    EachChild(reader, inner =>
+                    {
+                        if (inner == "value") Consider(null, null, string.Concat(TextPieces(reader)));
+                    });
+                    break;
+                case "SchemaData":
+                    var schema = reader.GetAttribute("schemaUrl")?.Split('#')[^1];
+                    EachChild(reader, inner =>
+                    {
+                        if (inner == "SimpleData") Consider(schema, reader.GetAttribute("name"), string.Concat(TextPieces(reader)));
+                    });
+                    break;
+            }
+        });
+        return first;
     }
 
     private static List<ShapeBeingRead> KmlInside(Stream bytes, Func<string, bool>? isChosen)
@@ -187,18 +236,27 @@ public static class LayerFileReader
     // KML and GPX give a shape's name before its geometry, so when only chosen names are read, geometry met before
     // any name is read past.
     private static ShapeBeingRead? PlacemarkShape(
-        XmlReader reader, Func<string, bool>? isChosen, string? folder, Action<string, ShapeBeingRead> readGeometry)
+        XmlReader reader, Func<string, bool>? isChosen, string? folder, Action<string, ShapeBeingRead> readGeometry,
+        IReadOnlyDictionary<(string Schema, string Field), string>? fieldTypes = null)
     {
         var shape = isChosen is null ? new ShapeBeingRead(null, folder) : null;
+        string? givenName = null;
+        void Named(string? name)
+        {
+            if (isChosen is null) shape!.Name = Trimmed(name);
+            else shape = NameIfChosen(name, isChosen) is { } chosen ? new ShapeBeingRead(chosen, folder) : null;
+        }
+
         EachChild(reader, child =>
         {
             switch (child)
             {
-                case "name" when isChosen is null:
-                    shape!.Name = Trimmed(string.Concat(TextPieces(reader)));
-                    break;
                 case "name":
-                    shape = NameIfChosen(string.Concat(TextPieces(reader)), isChosen) is { } name ? new ShapeBeingRead(name, folder) : null;
+                    givenName = Trimmed(string.Concat(TextPieces(reader)));
+                    Named(givenName);
+                    break;
+                case "ExtendedData" when fieldTypes is not null && givenName is null:
+                    Named(FirstTextField(reader, fieldTypes));
                     break;
                 case "description" or "desc" when shape is not null:
                     shape.Description = Trimmed(string.Concat(TextPieces(reader)));
@@ -314,13 +372,15 @@ public static class LayerFileReader
     {
         if (properties.TokenType != JsonTokenType.StartObject) return (null, null);
         (string? Name, string? Description) named = (null, null);
+        string? firstText = null;
         while (Next(ref properties) == JsonTokenType.PropertyName)
         {
             if (properties.ValueTextEquals("name"u8)) named.Name = StringValue(ref properties);
             else if (properties.ValueTextEquals("description"u8)) named.Description = StringValue(ref properties);
+            else if (firstText is null) firstText = Trimmed(StringValue(ref properties));
             else ValueStart(ref properties);
         }
-        return named;
+        return (Trimmed(named.Name) ?? firstText, named.Description);
     }
 
     private static void GeoJsonParts(Utf8JsonReader geometry, ShapeBeingRead shape)

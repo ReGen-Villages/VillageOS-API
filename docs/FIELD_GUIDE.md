@@ -2726,7 +2726,9 @@ footer and kept per browser, Lite until Pro is chosen, and a step whose page is 
 shown greyed. The steps, their order and the page each shows come from the land-intake template's
 step chain. **Location**, the same in both editions, finds the site from one box that takes an
 address or coordinates, then gives it a border in one of three ways: drawn on the map (a border that
-crosses itself is refused), imported from a parcel file the intake reads (its largest area; a border
+crosses itself is refused), imported from a parcel file the intake reads (its largest polygon first;
+a file of several lists each polygon by name and area, draws them all on the map, and makes the one
+pressed in the list or on the map the border, named by it; a border
 whose centre is more than 300 m from the site moves the site there, and the box then shows the site's
 address, or its coordinates where it has none), or a plot pressed among the
 register's plots in view from zoom 15. A drawn border is measured with the area method the form

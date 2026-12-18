@@ -746,26 +746,23 @@ internal static class IntakeEndpoints
                     description = shape.Description,
                     geometry = JsonSerializer.Deserialize<JsonElement>(shape.Geometry),
                 }),
-                largestArea = LargestArea(shapes, method),
+                areas = Areas(shapes, method),
             });
         }).RequireRateLimiting(SubmissionRate.PolicyName)
           .WithMetadata(new RequestSizeLimitAttribute(SharedDocumentService.MaximumRequestBytes));
     }
 
-    private static object? LargestArea(IReadOnlyList<FileShape> shapes, AreaMethod method)
-    {
-        object? largest = null;
-        var largestHectares = double.NegativeInfinity;
-        for (var index = 0; index < shapes.Count; index++)
-            foreach (var outline in shapes[index].Outlines)
+    private static IEnumerable<object> Areas(IReadOnlyList<FileShape> shapes, AreaMethod method) =>
+        shapes
+            .SelectMany((shape, index) => shape.Outlines.Select((outline, part) => new
             {
-                var hectares = BorderArea.Hectares(BoundaryGeometry.Corners(outline), method);
-                if (hectares <= largestHectares) continue;
-                largestHectares = hectares;
-                largest = new { shape = index, boundary = outline, hectares };
-            }
-        return largest;
-    }
+                shape = index,
+                part = shape.Outlines.Count > 1 ? part + 1 : (int?)null,
+                boundary = outline,
+                hectares = BorderArea.Hectares(BoundaryGeometry.Corners(outline), method),
+            }))
+            .OrderByDescending(area => area.hectares)
+            .ToList();
 
     // A stated length is checked before the body is read, but a body sent in chunks states none, so the server must stop reading it.
     private static RouteHandlerBuilder HeldToASmallBody(this RouteHandlerBuilder route) =>
