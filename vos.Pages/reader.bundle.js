@@ -3615,9 +3615,10 @@
     max: (buckets) => Math.max(...buckets)
   };
   async function seriesPoints(binding, context) {
+    const kindName = context.index.byId.get(binding.archetype)?.Name ?? binding.archetype;
     if (binding.scope?.direction === "in") {
       context.warn?.(
-        `timeseries over ${binding.archetype}: the platform narrows to what a container reaches, so a scope reaching the other way cannot be asked for.`
+        `timeseries over ${kindName}: the platform narrows to what a container reaches, so a scope reaching the other way cannot be asked for.`
       );
       return null;
     }
@@ -3625,7 +3626,7 @@
     const fold = bucketsPerPoint === 1 ? (buckets) => buckets[0] : FOLDS[binding.reduction];
     if (!fold) {
       context.warn?.(
-        `timeseries over ${binding.archetype}: an ${binding.reduction} of several buckets is not the ${binding.reduction} of their values, so a point cannot be folded up from them.`
+        `timeseries over ${kindName}: an ${binding.reduction} of several buckets is not the ${binding.reduction} of their values, so a point cannot be folded up from them.`
       );
       return null;
     }
@@ -3996,10 +3997,7 @@
       const thing = "thing" in binding ? binding.thing : void 0;
       if (thing && thing !== SCOPE_REFERENCE) referenced.add(thing);
     }
-    return {
-      ids: [...referenced].filter(hasTheShapeOfAnIdentifier),
-      names: [...referenced].filter((reference) => !hasTheShapeOfAnIdentifier(reference))
-    };
+    return [...referenced].filter(hasTheShapeOfAnIdentifier);
   }
   function subscriptionForSpecification(specification, scopeId, alsoRead = []) {
     const named = namedThings(specification);
@@ -4012,23 +4010,26 @@
       ...levers ? [ruleFor(NAMES_PROPERTY_OF_PREDICATE, "out", 1)] : [],
       ruleFor(BINDS_PREDICATE_NAME, "out", 1)
     ];
+    const predicates = [
+      ...traverse.flatMap((rule) => rule.predicate ? [rule.predicate] : []),
+      ...predicatesAPressRelatesAlong(specification)
+    ];
     return {
       ids: [.../* @__PURE__ */ new Set([
         ...NAVIGATION_AND_SETTINGS.ids,
         ...scopeId ? [scopeId] : [],
-        ...named.ids,
+        ...named,
+        ...predicates.filter(hasTheShapeOfAnIdentifier),
         ...levers ? [PROPERTY_NAME_ROLE] : [],
         ...sources ? [sources.coverage, sources.source, sources.variable, sources.licence] : [],
         ...alsoRead
       ])],
       boundTypes: [...NAVIGATION_AND_SETTINGS.boundTypes, ...levers ? [PROPERTY_NAME_ROLE] : []],
       boundArchetypes: NAVIGATION_AND_SETTINGS.boundArchetypes,
-      types: drawnTypes(specification, scopeId),
+      typeIds: drawnTypes(specification, scopeId).filter(hasTheShapeOfAnIdentifier),
       names: [.../* @__PURE__ */ new Set([
         ...NAVIGATION_AND_SETTINGS.names,
-        ...traverse.flatMap((rule) => rule.predicate ? [rule.predicate] : []),
-        ...named.names,
-        ...predicatesAPressRelatesAlong(specification)
+        ...predicates.filter((predicate) => !hasTheShapeOfAnIdentifier(predicate))
       ])],
       includeLaterMatches: true,
       includeObservations: true,
@@ -5337,10 +5338,10 @@
       throw new Error(`${NOT_A_PAGE}: ${unreadable2 instanceof Error ? unreadable2.message : String(unreadable2)}`);
     }
   }
-  function namesAskedOf(specification, name) {
+  function identifiersAskedOf(specification, name) {
     const asked = /* @__PURE__ */ new Set();
-    const noted = (named) => {
-      asked.add(named);
+    const noted = (referenced) => {
+      asked.add(referenced);
       return true;
     };
     findingsOf(specification, name, {
@@ -5348,11 +5349,15 @@
       isPredicate: noted,
       statesOf: () => void 0,
       propertiesOf: () => void 0,
-      holdsProperty: () => void 0,
+      holdsProperty: (kind, property) => {
+        asked.add(kind);
+        asked.add(propertyReference(property).source);
+        return void 0;
+      },
       iconsTaken: /* @__PURE__ */ new Set(),
       compareKind: specification.compare?.archetype
     });
-    return [...asked].filter((named) => typeof named === "string");
+    return [...asked].filter((referenced) => typeof referenced === "string" && hasTheShapeOfAnIdentifier(referenced));
   }
   async function statesRead(kind, host) {
     try {
@@ -5498,7 +5503,7 @@
     selectorForDescription(name, descriptionJson) {
       const selector = {
         ...NAVIGATION_AND_SETTINGS,
-        names: [.../* @__PURE__ */ new Set([...NAVIGATION_AND_SETTINGS.names, ...namesAskedOf(descriptionRead(descriptionJson), name ?? "")])],
+        ids: [.../* @__PURE__ */ new Set([...NAVIGATION_AND_SETTINGS.ids, ...identifiersAskedOf(descriptionRead(descriptionJson), name ?? "")])],
         includeLaterMatches: false
       };
       return JSON.stringify(selector);

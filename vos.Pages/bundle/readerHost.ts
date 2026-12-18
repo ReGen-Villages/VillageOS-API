@@ -40,6 +40,7 @@ import {
   parseSpecification,
   pressOf,
   propertiesOf,
+  propertyReference,
   readWidget,
   resolveBinding,
   resolveStateList,
@@ -636,10 +637,11 @@ function findingsOf(specification: DashboardSpecification, name: string, answers
   }
 }
 
-function namesAskedOf(specification: DashboardSpecification, name: string): string[] {
+/** The kind a full path names is asked for too, since only a kind that is read can be found to declare the property. */
+function identifiersAskedOf(specification: DashboardSpecification, name: string): string[] {
   const asked = new Set<unknown>();
-  const noted = (named: unknown) => {
-    asked.add(named);
+  const noted = (referenced: unknown) => {
+    asked.add(referenced);
     return true;
   };
   findingsOf(specification, name, {
@@ -647,11 +649,15 @@ function namesAskedOf(specification: DashboardSpecification, name: string): stri
     isPredicate: noted,
     statesOf: () => undefined,
     propertiesOf: () => undefined,
-    holdsProperty: () => undefined,
+    holdsProperty: (kind, property) => {
+      asked.add(kind);
+      asked.add(propertyReference(property).source);
+      return undefined;
+    },
     iconsTaken: new Set(),
     compareKind: specification.compare?.archetype,
   });
-  return [...asked].filter((named): named is string => typeof named === 'string');
+  return [...asked].filter((referenced): referenced is string => typeof referenced === 'string' && hasTheShapeOfAnIdentifier(referenced));
 }
 
 async function statesRead(kind: VosThing, host: Host): Promise<string[]> {
@@ -817,7 +823,7 @@ const pageReader = {
   selectorForDescription(name: string | null, descriptionJson: string): string {
     const selector: SubscriptionSelector = {
       ...NAVIGATION_AND_SETTINGS,
-      names: [...new Set([...NAVIGATION_AND_SETTINGS.names!, ...namesAskedOf(descriptionRead(descriptionJson), name ?? '')])],
+      ids: [...new Set([...NAVIGATION_AND_SETTINGS.ids!, ...identifiersAskedOf(descriptionRead(descriptionJson), name ?? '')])],
       includeLaterMatches: false,
     };
     return JSON.stringify(selector);

@@ -1246,9 +1246,10 @@ async function seriesPoints(
   // The refusals worth saying out loud: every other binding resolving to nothing is a value the
   // model has not got, while these are questions the specification cannot ask, and an author has no other
   // sign of them.
+  const kindName = context.index.byId.get(binding.archetype)?.Name ?? binding.archetype;
   if (binding.scope?.direction === 'in') {
     context.warn?.(
-      `timeseries over ${binding.archetype}: the platform narrows to what a container reaches, so a ` +
+      `timeseries over ${kindName}: the platform narrows to what a container reaches, so a ` +
         'scope reaching the other way cannot be asked for.',
     );
     return null;
@@ -1258,7 +1259,7 @@ async function seriesPoints(
   const fold = bucketsPerPoint === 1 ? (buckets: number[]) => buckets[0] : FOLDS[binding.reduction];
   if (!fold) {
     context.warn?.(
-      `timeseries over ${binding.archetype}: an ${binding.reduction} of several buckets is not the ` +
+      `timeseries over ${kindName}: an ${binding.reduction} of several buckets is not the ` +
         `${binding.reduction} of their values, so a point cannot be folded up from them.`,
     );
     return null;

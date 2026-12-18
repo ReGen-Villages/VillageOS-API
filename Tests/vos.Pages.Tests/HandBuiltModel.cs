@@ -30,7 +30,7 @@ internal static class HandBuiltModel
 
     private const string IsId = "00000000-0000-4000-8000-000000000001";
     private const string BindsId = "00000000-0000-4000-8000-000000000002";
-    private const string RoleKindId = "00000000-0000-4000-8000-000000000011";
+    public const string RoleKindId = "00000000-0000-4000-8000-000000000011";
     private const string PredicateKindId = "00000000-0000-4000-8000-000000000012";
     private const string PageKindId = "00000000-0000-4000-8000-000000000013";
     public const string ReservoirKindId = "00000000-0000-4000-8000-000000000014";
@@ -39,7 +39,7 @@ internal static class HandBuiltModel
     private static readonly object s_reservoirLevels = new
     {
         title = "Reservoir levels",
-        compare = new { label = "Reservoir", archetype = "Reservoir" },
+        compare = new { label = "Reservoir", archetype = ReservoirKindId },
         sections = new object[]
         {
             new
@@ -49,12 +49,12 @@ internal static class HandBuiltModel
                 {
                     new { type = "kpi", title = "Capacity", value = new { kind = "property", thing = "$scope", property = Capacity } },
                     new { type = "kpi", title = "Reservoirs running low", value = new { kind = "stateCount", state = RunningLow } },
-                    new { type = "table", title = "Reservoirs", rows = new { kind = "thingList", archetype = "Reservoir" } },
+                    new { type = "table", title = "Reservoirs", rows = new { kind = "thingList", archetype = ReservoirKindId } },
                     new
                     {
                         type = "action",
                         title = "Reservoirs to inspect",
-                        rows = new { kind = "thingList", archetype = "Reservoir" },
+                        rows = new { kind = "thingList", archetype = ReservoirKindId },
                         asks = new object[] { new { key = "depthMetres", label = "Depth", kind = "number" } },
                         writes = new { via = "inspections", archetype = "Inspection", predicate = "about", choices = new object[] { new { label = "Cleared" } } },
                     },
@@ -62,7 +62,7 @@ internal static class HandBuiltModel
                     {
                         type = "action",
                         title = GateWidget,
-                        rows = new { kind = "thingList", archetype = "Reservoir" },
+                        rows = new { kind = "thingList", archetype = ReservoirKindId },
                         writes = new
                         {
                             via = "gates",
@@ -81,7 +81,7 @@ internal static class HandBuiltModel
                                 value = new
                                 {
                                     kind = "timeseries",
-                                    archetype = "Reservoir",
+                                    archetype = ReservoirKindId,
                                     happenedAt = "measuredAt",
                                     reduction = "count",
                                     bucketSeconds = 3600,
@@ -110,10 +110,10 @@ internal static class HandBuiltModel
                     {
                         type = "action",
                         title = DrainWidget,
-                        rows = new { kind = "thingList", archetype = "Reservoir" },
+                        rows = new { kind = "thingList", archetype = ReservoirKindId },
                         asks = new object[]
                         {
-                            new { key = "into", label = "Into", kind = "choice", options = new { kind = "stateList", state = RunningLow, archetype = "Reservoir" } },
+                            new { key = "into", label = "Into", kind = "choice", options = new { kind = "stateList", state = RunningLow, archetype = ReservoirKindId } },
                         },
                         writes = new
                         {
@@ -127,7 +127,7 @@ internal static class HandBuiltModel
                         title = GateCodeForm,
                         submit = "Change the code",
                         fields = new object[] { new { key = "gateCode", label = "Code", kind = "secret" } },
-                        writes = new { via = "gates", act = "changeCode", archetype = "Reservoir" },
+                        writes = new { via = "gates", act = "changeCode", archetype = ReservoirKindId },
                     },
                 },
             },
@@ -142,7 +142,7 @@ internal static class HandBuiltModel
             new
             {
                 title = "Capacities",
-                widgets = new object[] { new { type = "table", title = "Reservoirs", rows = new { kind = "thingList", archetype = "Reservoir" } } },
+                widgets = new object[] { new { type = "table", title = "Reservoirs", rows = new { kind = "thingList", archetype = ReservoirKindId } } },
             },
         },
     };
