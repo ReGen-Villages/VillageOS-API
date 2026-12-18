@@ -460,12 +460,12 @@ public class FindingsReaderTests
 
     // The platform follows each rule from everything the rules before it reached, so a walk asked for before the
     // walk leading to it reaches nothing.
-    private static readonly string RowsAssessingAKindMeasuredBySomething = $$"""
+    private static readonly string RowsAssessingAKindMeasuredBySomething = $$$"""
         {"sections": [{"widgets": [
           {"type": "table",
-           "rows": {"kind": "thingList", "archetype": "{{HazardAssessment}}", "scope": {"viaPredicate": "{{Has}}"},
+           "rows": {"kind": "thingList", "archetype": "{{{HazardAssessment}}}", "scope": {"viaPredicate": "{{{Has}}}"},
                     "computed": [{"key": "measure", "value": {"kind": "related",
-                                  "via": [{"predicate": "{{Assesses}}"}, {"predicate": "{{MeasuredBy}}"}]}}]}}]}]}
+                                  "via": [{"predicate": "{{{Assesses}}}"}, {"predicate": "{{{MeasuredBy}}}"}]}}]}}]}]}
         """;
 
     [Fact]
@@ -479,9 +479,9 @@ public class FindingsReaderTests
     [Fact]
     public void A_walk_taken_again_further_from_the_site_is_followed_again_there()
     {
-        var specification = $$"""
+        var specification = $$$"""
             {"sections": [{"widgets": [{"type": "kpi",
-              "value": {"kind": "related", "via": [{"predicate": "{{Has}}"}, {"predicate": "{{Assesses}}"}, {"predicate": "{{Has}}"}]}}]}]}
+              "value": {"kind": "related", "via": [{"predicate": "{{{Has}}}"}, {"predicate": "{{{Assesses}}}"}, {"predicate": "{{{Has}}}"}]}}]}]}
             """;
 
         var selector = FindingsReader.FindingsSelector(ThisSite, specification);
@@ -504,15 +504,15 @@ public class FindingsReaderTests
         selector.Names.Should().Equal("is");
     }
 
-    private static readonly string CellsListedWithNoWalk = $$"""
+    private static readonly string CellsListedWithNoWalk = $$$"""
         {"sections": [{"widgets": [
-          {"type": "verdict", "value": {"kind": "verdict", "via": [{"predicate": "{{Studies}}", "direction": "in"}]}},
-          {"type": "table", "rows": {"kind": "thingList", "archetype": "{{HazardAssessment}}", "scope": {"viaPredicate": "{{Has}}"}}},
-          {"type": "table", "rows": {"kind": "thingList", "archetype": "{{BrokerSnapshot.ParcelArchetype}}", "via": [{"predicate": "{{Has}}"}]}},
-          {"type": "polarShares", "cells": {"kind": "thingList", "archetype": "{{WindRoseCell}}",
-            "computed": [{"key": "bearing", "value": {"kind": "related", "via": [{"predicate": "{{InSector}}"}], "property": "centreDegrees"}}]}},
-          {"type": "table", "rows": {"kind": "thingList", "archetype": "{{DesignStrategyGroup}}"}},
-          {"type": "table", "rows": {"kind": "thingList", "archetype": "{{WindRoseCell}}"}}]}]}
+          {"type": "verdict", "value": {"kind": "verdict", "via": [{"predicate": "{{{Studies}}}", "direction": "in"}]}},
+          {"type": "table", "rows": {"kind": "thingList", "archetype": "{{{HazardAssessment}}}", "scope": {"viaPredicate": "{{{Has}}}"} }},
+          {"type": "table", "rows": {"kind": "thingList", "archetype": "{{{BrokerSnapshot.ParcelArchetype}}}", "via": [{"predicate": "{{{Has}}}"}]}},
+          {"type": "polarShares", "cells": {"kind": "thingList", "archetype": "{{{WindRoseCell}}}",
+            "computed": [{"key": "bearing", "value": {"kind": "related", "via": [{"predicate": "{{{InSector}}}"}], "property": "centreDegrees"}}]}},
+          {"type": "table", "rows": {"kind": "thingList", "archetype": "{{{DesignStrategyGroup}}}"}},
+          {"type": "table", "rows": {"kind": "thingList", "archetype": "{{{WindRoseCell}}}"}}]}]}
         """;
 
     [Fact]

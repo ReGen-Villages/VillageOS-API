@@ -18,14 +18,14 @@ public class IntakeReadsOneSubmittersFindingsTests : IClassFixture<TheEngine>
 
     public IntakeReadsOneSubmittersFindingsTests(TheEngine engine) => _engine = engine;
 
-    private static string PageSpecification(Guid has, Guid parcel, Guid studies) => $$"""
+    private static string PageSpecification(Guid has, Guid parcel, Guid studies) => $$$"""
         {"title": "Site submission",
          "sections": [{"title": "The land", "widgets": [
            {"type": "kpi", "title": "Stated area",
             "value": {"kind": "property", "thing": "$scope", "property": "statedAreaHectares"},
-            "origin": {"kind": "origin", "property": "statedAreaHectares", "via": [{"predicate": "{{has}}", "archetype": "{{parcel}}"}]}},
+            "origin": {"kind": "origin", "property": "statedAreaHectares", "via": [{"predicate": "{{{has}}}", "archetype": "{{{parcel}}}"}]}},
            {"type": "verdict", "title": "What the analysis says",
-            "value": {"kind": "verdict", "via": [{"predicate": "{{studies}}", "direction": "in"}],
+            "value": {"kind": "verdict", "via": [{"predicate": "{{{studies}}}", "direction": "in"}],
                       "states": [{"state": "EnergyNetPositive", "reads": "the site makes what it uses"}]}}]}]}
         """;
 
@@ -117,25 +117,25 @@ public class IntakeReadsOneSubmittersFindingsTests : IClassFixture<TheEngine>
         var hazardAssessment = await _engine.DeclareOnceAsync("HazardAssessment", isArchetype: true);
         var aspectShare = await _engine.DeclareOnceAsync("AspectShare", isArchetype: true);
         var landCoverShare = await _engine.DeclareOnceAsync("LandCoverShare", isArchetype: true);
-        return $$"""
+        return $$$"""
             {"title": "Site study",
              "sections": [
                {"title": "Hazard", "widgets": [
                  {"type": "listDetail", "title": "Hazards assessed",
-                  "rows": {"kind": "thingList", "archetype": "{{hazardAssessment}}", "scope": {"viaPredicate": "{{has}}"},
-                           "computed": [{"key": "hazard", "value": {"kind": "related", "via": [{"predicate": "{{assesses}}"}]}},
-                                        {"key": "hazardWording", "value": {"kind": "related", "via": [{"predicate": "{{assesses}}"}], "property": "wording"}}]},
+                  "rows": {"kind": "thingList", "archetype": "{{{hazardAssessment}}}", "scope": {"viaPredicate": "{{{has}}}"},
+                           "computed": [{"key": "hazard", "value": {"kind": "related", "via": [{"predicate": "{{{assesses}}}"}]}},
+                                        {"key": "hazardWording", "value": {"kind": "related", "via": [{"predicate": "{{{assesses}}}"}], "property": "wording"}}]},
                   "label": {"key": "hazard", "wordingKey": "hazardWording"}}]},
                {"title": "Terrain", "widgets": [
                  {"type": "table", "title": "Which way the land faces",
-                  "rows": {"kind": "thingList", "archetype": "{{aspectShare}}", "scope": {"viaPredicate": "{{has}}"},
-                           "computed": [{"key": "aspectWording", "value": {"kind": "related", "via": [{"predicate": "{{assesses}}"}], "property": "wording"}}]},
+                  "rows": {"kind": "thingList", "archetype": "{{{aspectShare}}}", "scope": {"viaPredicate": "{{{has}}}"},
+                           "computed": [{"key": "aspectWording", "value": {"kind": "related", "via": [{"predicate": "{{{assesses}}}"}], "property": "wording"}}]},
                   "columns": [{"key": "aspectWording", "label": "Facing", "wordingKey": "aspectWording"},
                               {"key": "sharePercent", "label": "Share (%)", "numeric": true}]}]},
                {"title": "Vegetation", "widgets": [
                  {"type": "table", "title": "Land cover",
-                  "rows": {"kind": "thingList", "archetype": "{{landCoverShare}}", "scope": {"viaPredicate": "{{has}}"},
-                           "computed": [{"key": "landCoverWording", "value": {"kind": "related", "via": [{"predicate": "{{assesses}}"}], "property": "wording"}}]},
+                  "rows": {"kind": "thingList", "archetype": "{{{landCoverShare}}}", "scope": {"viaPredicate": "{{{has}}}"},
+                           "computed": [{"key": "landCoverWording", "value": {"kind": "related", "via": [{"predicate": "{{{assesses}}}"}], "property": "wording"}}]},
                   "columns": [{"key": "landCoverWording", "label": "Land cover", "wordingKey": "landCoverWording"},
                               {"key": "sharePercent", "label": "Share (%)", "numeric": true}]}]}]}
             """;
@@ -209,12 +209,12 @@ public class IntakeReadsOneSubmittersFindingsTests : IClassFixture<TheEngine>
         ShouldCarry(reading, landCover);
     }
 
-    private static string ListedWithNoScope(Guid kind, Guid inSector) => $$"""
+    private static string ListedWithNoScope(Guid kind, Guid inSector) => $$$"""
         {"title": "Site study",
          "sections": [{"title": "Wind", "widgets": [
            {"type": "polarShares", "title": "Wind rose",
-            "cells": {"kind": "thingList", "archetype": "{{kind}}",
-                      "computed": [{"key": "bearing", "value": {"kind": "related", "via": [{"predicate": "{{inSector}}"}], "property": "centreDegrees"}}]}}]}]}
+            "cells": {"kind": "thingList", "archetype": "{{{kind}}}",
+                      "computed": [{"key": "bearing", "value": {"kind": "related", "via": [{"predicate": "{{{inSector}}}"}], "property": "centreDegrees"}}]}}]}]}
         """;
 
     private async Task<Guid> KindAsync(string name, bool shared)

@@ -245,19 +245,20 @@ public sealed class BrokerSnapshot
     // The specification the page carries: one figure read off the site, one read through the parcel, one
     // verdict reached by walking `studies` backwards, and a provenance line walking the parcel's
     // `obtainedBy`. Between them they exercise every shape a walk is written in.
-    public static readonly string PageSpecification = $$"""
+    public static readonly string PageSpecification = $$$"""
         {"title": "Site submission",
-         "compare": {"label": "site", "archetype": "{{SiteArchetype}}"},
+         "compare": {"label": "site", "archetype": "{{{SiteArchetype}}}"},
          "sections": [
            {"title": "The land", "widgets": [
              {"type": "kpi", "title": "Stated area",
-              "value": {"kind": "property", "thing": "$scope", "property": "{{{SiteArchetype}}}.statedAreaHectares"},
-              "origin": {"kind": "origin", "property": "{{{ParcelArchetype}}}.statedAreaHectares",
+              "value": {"kind": "property", "thing": "$scope", "property": "{{{{SiteArchetype}}}}.statedAreaHectares"},
+              "origin": {"kind": "origin", "property": "{{{{ParcelArchetype}}}}.statedAreaHectares",
                          "reads": {"stated": "as submitted", "unknown": "no origin recorded"},
-                         "via": [{"predicate": "{{HasPredicate}}", "archetype": "{{ParcelArchetype}}"}],
-                         "source": {"via": [{"predicate": "{{ObtainedByPredicate}}"}]}}},
+                         "via": [{"predicate": "{{{HasPredicate}}}", "archetype": "{{{ParcelArchetype}}}"}],
+                         "source": {"via": [{"predicate": "{{{ObtainedByPredicate}}}"}]}}
+             },
              {"type": "verdict", "title": "What the analysis says",
-              "value": {"kind": "verdict", "via": [{"predicate": "{{StudiesPredicate}}", "direction": "in"}],
+              "value": {"kind": "verdict", "via": [{"predicate": "{{{StudiesPredicate}}}", "direction": "in"}],
                         "states": [{"state": "EnergyNetPositive", "reads": "the site makes what it uses"}]}}]}]}
         """;
 
