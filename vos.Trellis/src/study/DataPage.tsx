@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { asNumber, pageSourcesOf, useBindings } from '@tendril-ui/tendril';
 import type { DashboardSection, KpiWidget, ResolveContext } from '@tendril-ui/tendril';
 import { localizeSpecification, makeSpecificationTranslator } from '../api/dashboardLocalization';
+import type { HeldTicket } from '../api/heldTicket';
 import { intakeApi, type FormOptions } from '../api/intakeApi';
 import { LAND_INTAKE_ROLE } from '../api/landIntakeRoles';
 import { ThemedTiles, type FactsLayout } from '../components/dashboard/ThemedTiles';
@@ -23,11 +24,11 @@ interface Loaded {
   form: FormOptions;
 }
 
-function readFindings(session: StudySession, submissionId: string, ticket: { current: string }): Promise<DrawnFindings> {
+function readFindings(session: StudySession, submissionId: string, ticket: HeldTicket): Promise<DrawnFindings> {
   return readPageFindings(LAND_INTAKE_ROLE.SubmitterProDataPage, session, submissionId, ticket);
 }
 
-async function load(session: StudySession, submissionId: string, ticket: { current: string }): Promise<Loaded> {
+async function load(session: StudySession, submissionId: string, ticket: HeldTicket): Promise<Loaded> {
   const [form, drawn] = await Promise.all([intakeApi.formOptions(), readFindings(session, submissionId, ticket)]);
   return { drawn, form };
 }
@@ -39,7 +40,7 @@ export function DataPage({
 }: {
   session: StudySession;
   submissionId: string;
-  ticket: { current: string };
+  ticket: HeldTicket;
 }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);

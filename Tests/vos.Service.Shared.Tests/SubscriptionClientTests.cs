@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using FluentAssertions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using vos.Service.Shared.Subscriptions;
 using vos.Tests.Shared;
@@ -26,10 +27,10 @@ public class SubscriptionClientTests
     }
 
     private static (SubscriptionClient client, MockHttpMessageHandler handler) Build(
-        Func<HttpRequestMessage, HttpResponseMessage> respond)
+        Func<HttpRequestMessage, HttpResponseMessage> respond, ILogger? logger = null)
     {
         var handler = new MockHttpMessageHandler(respond);
-        var client = new SubscriptionClient(new FreshClientFactory(handler), NullLogger.Instance, Url, new LaunchToken(Token))
+        var client = new SubscriptionClient(new FreshClientFactory(handler), logger ?? NullLogger.Instance, Url, new LaunchToken(Token))
         {
             ReconnectDelay = TimeSpan.FromMilliseconds(5),
         };
@@ -603,6 +604,128 @@ public class SubscriptionClientTests
 
         (Environment.TickCount64 - began).Should().BeGreaterThanOrEqualTo(250,
             "a broker that holds no subscription it opens would otherwise be asked in a tight loop");
+    }
+
+    private const string DamageReason = "commit-log segment 00000003.log is damaged at byte 4096";
+
+    private static HttpResponseMessage RefusedForDamage() =>
+        new(HttpStatusCode.Conflict)
+        {
+            Content = new StringContent(JsonSerializer.Serialize(new { error = DamageReason }), Encoding.UTF8, "application/json"),
+        };
+
+    private static string CommitLogDamaged() =>
+        $"event: CommitLogDamaged\ndata: {JsonSerializer.Serialize(new { segment = "00000003.log", offset = 4096, reason = DamageReason })}\n\n";
+
+    private static async Task<List<long>> FirstSequencesAsync(SubscriptionClient client, int count)
+    {
+        using var cts = new CancellationTokenSource(Settle.Ceiling);
+        var sequences = new List<long>();
+        await foreach (var change in client.StreamAsync(Guid.NewGuid(), fromSequence: 0, cts.Token))
+        {
+            sequences.Add(change.Sequence);
+            if (sequences.Count == count) break;
+        }
+        return sequences;
+    }
+
+    private sealed class RecordingLogger : ILogger
+    {
+        public List<(LogLevel Level, string Message)> Lines { get; } = new();
+
+        public IEnumerable<(LogLevel Level, string Message)> WarningsAndWorse
+        {
+            get { lock (Lines) return Lines.Where(line => line.Level >= LogLevel.Warning).ToList(); }
+        }
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            lock (Lines) Lines.Add((logLevel, formatter(state, exception)));
+        }
+    }
+
+    private sealed class RecordedWaits : TimeProvider
+    {
+        public List<TimeSpan> Waits { get; } = new();
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            lock (Waits) Waits.Add(dueTime);
+            return TimeProvider.System.CreateTimer(callback, state, TimeSpan.Zero, period);
+        }
+    }
+
+    [Fact]
+    public async Task Bug10419_A_stream_refused_for_a_damaged_commit_log_logs_the_brokers_reason_as_an_error_once_per_outage()
+    {
+        var logger = new RecordingLogger();
+        var connects = 0;
+        var (client, _) = Build(_ => ++connects switch
+        {
+            4 => Sse(AChange(1)),
+            7 => Sse(AChange(2)),
+            _ => RefusedForDamage(),
+        }, logger);
+
+        (await FirstSequencesAsync(client, 2)).Should().Equal(1, 2);
+
+        logger.WarningsAndWorse.Should().HaveCount(2)
+            .And.OnlyContain(line => line.Level == LogLevel.Error && line.Message.Contains(DamageReason));
+    }
+
+    [Fact]
+    public async Task Bug10419_A_stream_ended_for_a_damaged_commit_log_logs_the_brokers_reason_once_and_yields_nothing_for_it()
+    {
+        var logger = new RecordingLogger();
+        var connects = 0;
+        var (client, _) = Build(_ => ++connects <= 3 ? Sse(CommitLogDamaged()) : Sse(AChange(1)), logger);
+
+        (await FirstSequencesAsync(client, 1)).Should().Equal(1);
+
+        logger.WarningsAndWorse.Should().ContainSingle()
+            .Which.Should().Match<(LogLevel Level, string Message)>(line => line.Level == LogLevel.Error && line.Message.Contains(DamageReason));
+    }
+
+    [Theory]
+    [InlineData(DamageReason)]
+    [InlineData("{\"detail\":\"" + DamageReason + "\"}")]
+    [InlineData("[\"" + DamageReason + "\"]")]
+    public async Task Bug10419_A_refusal_whose_body_names_no_reason_logs_the_body_as_it_came(string body)
+    {
+        var logger = new RecordingLogger();
+        var connects = 0;
+        var (client, _) = Build(_ => ++connects == 1
+            ? new HttpResponseMessage(HttpStatusCode.Conflict) { Content = new StringContent(body) }
+            : Sse(AChange(1)), logger);
+
+        (await FirstSequencesAsync(client, 1)).Should().Equal(1);
+
+        logger.WarningsAndWorse.Should().ContainSingle()
+            .Which.Should().Match<(LogLevel Level, string Message)>(line => line.Level == LogLevel.Error && line.Message.Contains(body));
+    }
+
+    [Fact]
+    public async Task Bug10419_The_wait_after_each_refusal_doubles_up_to_the_longest_and_returns_to_the_first_once_a_stream_opens()
+    {
+        var connects = 0;
+        var (client, _) = Build(_ => ++connects switch
+        {
+            5 => Sse(AChange(1)),
+            7 => Sse(AChange(2)),
+            _ => RefusedForDamage(),
+        });
+        var time = new RecordedWaits();
+        client.Time = time;
+        client.ReconnectDelay = TimeSpan.FromSeconds(2);
+        client.LongestReconnectDelay = TimeSpan.FromSeconds(5);
+
+        (await FirstSequencesAsync(client, 2)).Should().Equal(1, 2);
+
+        time.Waits.Select(wait => wait.TotalSeconds).Should().Equal(2, 4, 5, 5, 2, 2);
     }
 
     [Fact]

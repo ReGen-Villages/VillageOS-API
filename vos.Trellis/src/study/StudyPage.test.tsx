@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { VosThing } from '@tendril-ui/tendril';
 import i18n from '../i18n';
 import type { FormOptions } from '../api/intakeApi';
+import { refusalIn } from '../api/refusals';
 
 vi.mock('../api/intakeApi', () => ({
   intakeApi: {
@@ -351,6 +353,96 @@ describe('the Data step', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Location' }));
 
     await waitFor(() => expect(vi.mocked(intakeApi.borderElevation).mock.lastCall?.[1]).toBe('ticket-5'));
+  });
+});
+
+describe('a ticket that has lapsed', () => {
+  const RAN_OUT = 'Your sign-in has run out. Confirm your address again to go on where you were.';
+  const precipitation = {
+    theme: 'Water',
+    widgets: [
+      {
+        type: 'columns',
+        title: 'Monthly precipitation',
+        unit: 'mm',
+        format: 'integer',
+        value: {
+          kind: 'history',
+          property: 'precipitationMillimetres',
+          calendarYears: 1,
+          minimumDaysPerYear: 365,
+          steps: [{ fold: 'monthOfYear', function: 'Sum' }],
+        },
+      },
+    ],
+  };
+
+  beforeEach(() => {
+    vi.mocked(intakeApi.formOptions).mockResolvedValue({
+      basemapSources: [],
+      parcelLookup: false,
+      placeSearch: true,
+      areaMethod: 'meanSphereAreaMethod',
+      boundarySources: { drawn: 'source-drawn' },
+      themes: [{ name: 'Water', colour: '#3B7DE0', icon: 'droplet', order: 1 }],
+      layerKinds: [],
+      wording: {},
+      lookups: [],
+    } as unknown as FormOptions);
+    vi.mocked(findingsApi.readWithTicket).mockImplementation(async (_submissionId, _emailAddress, page) => ({
+      findings: {
+        specification: JSON.stringify(
+          page === LAND_INTAKE_ROLE.SubmitterLocationPage
+            ? { title: 'Location findings', sections: [] }
+            : { title: 'Site data', sections: [precipitation] },
+        ),
+        scopeId: 'site-1',
+        things: [{ Id: 'site-1', Name: 'Willow Bend', Properties: { utcOffsetSeconds: 0 } }] as unknown as VosThing[],
+        relationships: [],
+        ranges: {},
+        awaitsDiscovery: false,
+        discoveryStopped: false,
+      },
+      ticket: 'ticket-5',
+    }));
+    vi.mocked(findingsApi.reduceWithTicket)
+      .mockRejectedValueOnce(refusalIn({ code: 'ticketExpired', error: 'The ticket has expired.' }, 403))
+      .mockResolvedValue({ answer: { Groups: [], Samples: 0, UnusableSamples: 0 }, ticket: 'ticket-7' });
+  });
+
+  async function openTheWaterTopic() {
+    render(<StudyPage />);
+    await signIn();
+    fireEvent.click(screen.getByRole('button', { name: 'Pro' }));
+    await findAndConfirmSite();
+    fireEvent.click(screen.getByRole('button', { name: 'Data' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Water' }));
+  }
+
+  it('brings back the sign-in when a tile read is refused for its ticket, not "Press to ask again"', async () => {
+    await openTheWaterTopic();
+
+    expect(await screen.findByText(RAN_OUT)).toBeVisible();
+    expect(screen.getByLabelText('Email')).toHaveValue('ana.ferreira@example.pt');
+    expect(screen.getByLabelText('Project name')).toHaveValue('Willow Bend');
+    expect(screen.queryByText('Press to ask again.')).toBeNull();
+  });
+
+  it('keeps the step and the topic, and asks the tile again under the new ticket once signed in', async () => {
+    await openTheWaterTopic();
+    await screen.findByText(RAN_OUT);
+    vi.mocked(intakeApi.exchangeTicket).mockResolvedValue('ticket-6');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    fireEvent.change(await screen.findByLabelText('Code'), { target: { value: '271828' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+
+    const tile = await screen.findByRole('button', { name: 'Monthly precipitation' });
+    expect(tile).toBeVisible();
+    expect(screen.queryByText(RAN_OUT)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Data' })).toHaveAttribute('aria-current', 'step');
+    await waitFor(() => expect(vi.mocked(findingsApi.reduceWithTicket).mock.lastCall?.[1]).toBe('ticket-6'));
+    expect(within(tile).queryByText('Press to ask again.')).toBeNull();
   });
 });
 

@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type React
 import { useTranslation } from 'react-i18next';
 import { asRows, useBinding, useTermWords, type TableWidget } from '@tendril-ui/tendril';
 import { localizeSpecification } from '../api/dashboardLocalization';
+import { askedUnderTicket, type HeldTicket } from '../api/heldTicket';
 import { intakeApi, type FormOptions, type RegisteredPlot, type ViewBox } from '../api/intakeApi';
 import { LAND_INTAKE_ROLE } from '../api/landIntakeRoles';
 import { useResolveContext } from '../hooks/useDashboard';
@@ -73,7 +74,7 @@ export function LocationPage({
 }: {
   session: StudySession;
   /** Renewed from every answer the intake gives, so each request carries the newest, on this step and the next. */
-  ticket: { current: string };
+  ticket: HeldTicket;
   /** Null until the site is confirmed, since the findings are read from, and a data layer is sent to, the submission the confirmation posted. */
   submissionId: string | null;
   site: LocationSite | null;
@@ -196,7 +197,9 @@ export function LocationPage({
     await new Promise((resolve) => setTimeout(resolve, decision.afterMilliseconds));
     lastSearchAt.current = Date.now();
     try {
-      const { places, attribution, ticket: renewed } = await intakeApi.searchPlaces(decision.query, ticket.current);
+      const { places, attribution, ticket: renewed } = await askedUnderTicket(ticket, (current) =>
+        intakeApi.searchPlaces(decision.query, current),
+      );
       ticket.current = renewed;
       setCalledLookups((earlier) => withCall(earlier, LAND_INTAKE_ROLE.PlaceSearch, [attribution]));
       const first = places[0];
@@ -251,7 +254,9 @@ export function LocationPage({
   async function importFile(file: File) {
     setFileNotice(null);
     try {
-      const { largestArea, ticket: renewed } = await intakeApi.readFile(file, session.emailAddress, ticket.current);
+      const { largestArea, ticket: renewed } = await askedUnderTicket(ticket, (current) =>
+        intakeApi.readFile(file, session.emailAddress, current),
+      );
       ticket.current = renewed;
       if (largestArea === null) return setFileNotice(t('study.location.noPolygon'));
       setImportedFile(file);
@@ -268,7 +273,7 @@ export function LocationPage({
     if (zoom < PLOTS_FROM_ZOOM) return setPlots([]);
     plotsTimer.current = setTimeout(async () => {
       try {
-        const answered = await intakeApi.plotsInView(view, zoom, ticket.current);
+        const answered = await askedUnderTicket(ticket, (current) => intakeApi.plotsInView(view, zoom, current));
         ticket.current = answered.ticket;
         if (answered.plots === null) {
           setNoPlotRegister(true);
@@ -298,7 +303,7 @@ export function LocationPage({
   useEffect(() => {
     if (border === undefined || !enclosesLand(border)) return;
     let live = true;
-    intakeApi.borderElevation(border, ticket.current).then(
+    askedUnderTicket(ticket, (current) => intakeApi.borderElevation(border, current)).then(
       ({ elevation: found, ticket: renewed }) => {
         ticket.current = renewed;
         if (found !== null) {
@@ -325,12 +330,13 @@ export function LocationPage({
     setRefusal(null);
     try {
       const submissionId = crypto.randomUUID();
-      const posted = await intakeApi.submitWithTicket(
-        siteDocument(site, session, submissionId, { boundarySources: form?.boundarySources ?? {} }),
-        ticket.current,
-      );
+      const submission = siteDocument(site, session, submissionId, { boundarySources: form?.boundarySources ?? {} });
+      const posted = await askedUnderTicket(ticket, (current) => intakeApi.submitWithTicket(submission, current));
       ticket.current = posted.ticket;
-      if (importedFile !== null) ticket.current = (await intakeApi.sendDocument(submissionId, importedFile, ticket.current)).ticket;
+      if (importedFile !== null) {
+        const sent = await askedUnderTicket(ticket, (current) => intakeApi.sendDocument(submissionId, importedFile, current));
+        ticket.current = sent.ticket;
+      }
       onConfirmed(submissionId);
     } catch (error) {
       setRefusal(messageOf(error));

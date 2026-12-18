@@ -202,7 +202,10 @@ shares:
   it makes no call for one, its registration logs that neither `ApiKey` nor
   `Token` is set, and a call that needs a token fails with that reason
 - `CreateAuthenticatedClientAsync(timeout?)` — returns an `HttpClient` that
-  presents the bearer token
+  presents the bearer token. A service that holds a key the broker has not
+  exchanged, as while the broker loads the model, gets an
+  `HttpRequestException` with status `503`, so each caller answers it as it
+  answers a broker it cannot reach
 - `RegisterAsync(port, serviceName, startCommand)` — sends the registration
   once and answers a `RegistrationAnswer`: `Accepted`; `AskAgain`,
   with the `Retry-After` the broker named, after a `408`, a `429`, a `5xx`, no
@@ -247,7 +250,11 @@ The stream tracks the last delivered `Sequence` and re-sends it as `Last-Event-I
 on every reconnect, so delivery has no gap and no repeat across a dropped connection. The stream
 ends when the broker no longer holds the subscription, as after a broker restart, or no longer keeps
 the changes after its position, when the client closes the subscription first; a caller then
-subscribes again after the loop, and takes what changed from the new snapshot. Call
+subscribes again after the loop, and takes what changed from the new snapshot. A stream refused
+with 409, or ended with a `CommitLogDamaged` event, because the broker's commit log is damaged does not
+end: the client logs the broker's reason as an error once until a stream opens again, and waits twice
+as long after each attempt that opens no stream, from `ReconnectDelay` up to `LongestReconnectDelay`
+(a minute), so a repaired commit log is picked up without a restart. Call
 `UnsubscribeAsync(subscriptionId)` on shutdown. The stream's format and how it
 resumes are described in [`SERVICE_CONTRACT.md`](SERVICE_CONTRACT.md) § Subscriptions.
 

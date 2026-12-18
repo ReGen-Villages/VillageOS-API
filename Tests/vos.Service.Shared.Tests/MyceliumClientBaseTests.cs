@@ -164,16 +164,17 @@ public class MyceliumClientBaseTests
         handler.Requests.Should().BeEmpty();
     }
 
-    // A key whose exchange failed is a credential the service holds, so the reason is the failure.
     [Fact]
-    public async Task CreateAuthenticatedClient_WhenTheKeyExchangeFails_SaysTheTokenCouldNotBeHad()
+    public async Task CreateAuthenticatedClient_WhenTheKeyExchangeFails_FailsAsTheBrokerUnavailable()
     {
         var (client, _) = BuildClient(_ => new HttpResponseMessage(HttpStatusCode.Unauthorized), serviceToken: null,
             apiKey: "vos_ak_refused");
 
         var act = async () => await client.CreateAuthenticatedClientPublicAsync();
 
-        (await act.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should().NotContain("neither");
+        var thrown = (await act.Should().ThrowAsync<HttpRequestException>()).Which;
+        thrown.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+        thrown.Message.Should().NotContain("neither");
     }
 
     [Fact]
@@ -285,14 +286,16 @@ public class MyceliumClientBaseTests
     }
 
     [Fact]
-    public async Task CreateAuthenticatedClient_WhenOnlyATokenProviderAnswersNothing_SaysTheTokenCouldNotBeHad()
+    public async Task CreateAuthenticatedClient_WhenOnlyATokenProviderAnswersNothing_FailsAsTheBrokerUnavailable()
     {
         var (client, _) = BuildClient(_ => new HttpResponseMessage(HttpStatusCode.OK), serviceToken: null,
             tokenProvider: () => Task.FromResult<string?>(null));
 
         var act = async () => await client.CreateAuthenticatedClientPublicAsync();
 
-        (await act.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should().NotContain("neither");
+        var thrown = (await act.Should().ThrowAsync<HttpRequestException>()).Which;
+        thrown.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+        thrown.Message.Should().NotContain("neither");
     }
 
     // The key exchange answers no token whatever the broker said, so a refused key cannot be told apart from a broker still starting.

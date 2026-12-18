@@ -30,6 +30,10 @@ public sealed class SubscriptionClient : MyceliumClientBase, ISubscriptionClient
 
     public TimeSpan ReconnectDelay { get; set; } = TimeSpan.FromSeconds(2);
 
+    public TimeSpan LongestReconnectDelay { get; set; } = TimeSpan.FromMinutes(1);
+
+    public TimeProvider Time { get; set; } = TimeProvider.System;
+
     public event Action? Reconnected;
 
     private bool _streamWasLost;
@@ -87,66 +91,88 @@ public sealed class SubscriptionClient : MyceliumClientBase, ISubscriptionClient
     // (typically the snapshot watermark). Yields each change in commit order exactly once,
     // reconnecting transparently on drops until ct is cancelled, the broker no longer holds the subscription,
     // or the broker no longer keeps the changes after its position, when the subscription is closed first.
+    // A refusal can last until a damaged commit log is repaired, so its reason is logged once until a stream opens,
+    // and each attempt that opens none waits twice as long as the one before, up to LongestReconnectDelay.
     public async IAsyncEnumerable<ModelChangeEvent> StreamAsync(
         Guid subscriptionId, long fromSequence, [EnumeratorCancellation] CancellationToken ct = default)
     {
         var lastSequence = fromSequence;
+        var wait = ReconnectDelay;
+        var refusalLogged = false;
 
         while (!ct.IsCancellationRequested)
         {
-            var (connection, gone) = await ConnectAsync(subscriptionId, lastSequence, ct);
+            var (connection, gone, refusal) = await ConnectAsync(subscriptionId, lastSequence, ct);
             if (gone)
             {
                 _streamWasLost = true;
                 // Waited before ending, so a broker that holds none of the subscriptions it opens is not asked in a tight loop.
-                await DelayReconnectAsync(ct);
+                await DelayReconnectAsync(ReconnectDelay, ct);
                 yield break;
             }
-            if (connection is null)
+
+            var positionNoLongerKept = false;
+            if (connection is not null)
             {
-                if (!await DelayReconnectAsync(ct)) yield break;
+                if (_streamWasLost) Reconnected?.Invoke();
+
+                using (connection.Response)
+                {
+                    await foreach (var frame in SseEventReader.ReadAsync(connection.Stream, ct))
+                    {
+                        if (frame.EventType == SnapshotRequired)
+                        {
+                            positionNoLongerKept = true;
+                            break;
+                        }
+                        if (frame.EventType == CommitLogDamaged)
+                        {
+                            refusal = ReasonIn(frame.Data, "reason");
+                            break;
+                        }
+                        var change = ParseChange(frame);
+                        if (change is null) continue;
+                        if (change.Sequence > 0)
+                        {
+                            if (change.Sequence <= lastSequence) continue; // a resumed stream can repeat what was already seen
+                            lastSequence = change.Sequence;
+                        }
+                        yield return change; // an entry or departure carries no id and moves nothing; the change after it does
+                    }
+                }
+                _streamWasLost = true;
+            }
+
+            if (connection is null || refusal is not null)
+            {
+                if (refusal is not null && !refusalLogged)
+                {
+                    Logger.LogError("The broker refuses the stream of subscription {SubscriptionId}: {Reason}", subscriptionId, refusal);
+                    refusalLogged = true;
+                }
+                if (!await DelayReconnectAsync(wait, ct)) yield break;
+                wait = TimeSpan.FromTicks(Math.Min(wait.Ticks * 2, LongestReconnectDelay.Ticks));
                 continue;
             }
 
-            if (_streamWasLost) Reconnected?.Invoke();
-
-            var positionNoLongerKept = false;
-            using (connection.Response)
-            {
-                await foreach (var frame in SseEventReader.ReadAsync(connection.Stream, ct))
-                {
-                    if (frame.EventType == SnapshotRequired)
-                    {
-                        positionNoLongerKept = true;
-                        break;
-                    }
-                    var change = ParseChange(frame);
-                    if (change is null) continue;
-                    if (change.Sequence > 0)
-                    {
-                        if (change.Sequence <= lastSequence) continue; // a resumed stream can repeat what was already seen
-                        lastSequence = change.Sequence;
-                    }
-                    yield return change; // an entry or departure carries no id and moves nothing; the change after it does
-                }
-            }
-
-            _streamWasLost = true;
+            wait = ReconnectDelay;
+            refusalLogged = false;
             if (positionNoLongerKept)
             {
                 Logger.LogWarning(
                     "The platform no longer keeps the changes after position {Position} for subscription {SubscriptionId}, so it is closed and its stream ends",
                     lastSequence, subscriptionId);
                 await CloseAsync(subscriptionId, ct);
-                await DelayReconnectAsync(ct);
+                await DelayReconnectAsync(ReconnectDelay, ct);
                 yield break;
             }
             // Stream ended (server closed or network drop). Reconnect with Last-Event-ID.
-            if (!await DelayReconnectAsync(ct)) yield break;
+            if (!await DelayReconnectAsync(ReconnectDelay, ct)) yield break;
         }
     }
 
     private const string SnapshotRequired = "SnapshotRequired";
+    private const string CommitLogDamaged = "CommitLogDamaged";
 
     private async Task CloseAsync(Guid subscriptionId, CancellationToken ct)
     {
@@ -159,7 +185,7 @@ public sealed class SubscriptionClient : MyceliumClientBase, ISubscriptionClient
 
     private sealed record Connection(HttpResponseMessage Response, Stream Stream);
 
-    private async Task<(Connection? Connection, bool Gone)> ConnectAsync(Guid subscriptionId, long lastSequence, CancellationToken ct)
+    private async Task<(Connection? Connection, bool Gone, string? Refusal)> ConnectAsync(Guid subscriptionId, long lastSequence, CancellationToken ct)
     {
         try
         {
@@ -174,21 +200,40 @@ public sealed class SubscriptionClient : MyceliumClientBase, ISubscriptionClient
             {
                 response.Dispose();
                 Logger.LogWarning("The broker no longer holds subscription {SubscriptionId}, so its stream ends", subscriptionId);
-                return (null, true);
+                return (null, true, null);
+            }
+            if (response.StatusCode == HttpStatusCode.Conflict)
+            {
+                using (response) return (null, false, ReasonIn(await response.Content.ReadAsStringAsync(ct), "error"));
             }
             response.EnsureSuccessStatusCode();
             var stream = await response.Content.ReadAsStreamAsync(ct);
-            return (new Connection(response, stream), false);
+            return (new Connection(response, stream), false, null);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            return (null, false);
+            return (null, false, null);
         }
         catch (Exception ex)
         {
             Logger.LogWarning(ex, "SSE connect to subscription {SubscriptionId} failed; will retry", subscriptionId);
-            return (null, false);
+            return (null, false, null);
         }
+    }
+
+    private static string ReasonIn(string? body, string field)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(body ?? "");
+            if (document.RootElement.ValueKind == JsonValueKind.Object
+                && document.RootElement.TryGetProperty(field, out var reason) && reason.ValueKind == JsonValueKind.String)
+                return reason.GetString()!;
+        }
+        catch (JsonException)
+        {
+        }
+        return body ?? "";
     }
 
     private static ModelChangeEvent? ParseChange(SseFrame frame)
@@ -206,9 +251,9 @@ public sealed class SubscriptionClient : MyceliumClientBase, ISubscriptionClient
     }
 
     // Delay before a reconnect; returns false if cancelled (caller should stop).
-    private async Task<bool> DelayReconnectAsync(CancellationToken ct)
+    private async Task<bool> DelayReconnectAsync(TimeSpan delay, CancellationToken ct)
     {
-        try { await Task.Delay(ReconnectDelay, ct); return !ct.IsCancellationRequested; }
+        try { await Task.Delay(delay, Time, ct); return !ct.IsCancellationRequested; }
         catch (OperationCanceledException) { return false; }
     }
 }

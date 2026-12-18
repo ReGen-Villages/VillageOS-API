@@ -278,6 +278,10 @@ field and never by quoting what was in it. The cap and the bounds sit under the 
 ticket a public endpoint needs, not in place of them
 ([§9](#9-public-submissions-and-the-trust-boundary)).
 
+The routes whose bodies are small (a position, a place search, a map's view, an address, an address and its
+code, and a findings request) are held to 1 KB. The server stops reading at that size whether or not the
+caller states the body's length, and answers as it does for a body with no usable field.
+
 **The answer carries a reference and nothing else.** A submitter is told what to quote to whoever
 reviews the submission — the identifier the form generated — and not what the model called the Things it
 composed. A stranger has no business knowing the shape of the model they submitted into, and the planner
@@ -1084,7 +1088,7 @@ different way the route can be abused, and each owned by this service rather tha
 |---|---|---|
 | **Body cap** | A body larger than a form's worth of answers is refused on its declared length, before anything reads it | Say anything about a body that fits |
 | **Field bounds** | Text has a length, a coordinate a range, an area and a population a plausible span, and an email address the shape of one. A refusal names the field | Judge whether the answer is true |
-| **Verified address** | `POST /submissions/verification` sends a code to an address; `POST /submissions/ticket` exchanges that code for a short-lived ticket signed against it; `POST /submissions` reads the ticket back in `X-Submission-Ticket` and refuses a submission naming any other address | Say who the person is. It establishes that somebody reads that mailbox, and a person may hold as many mailboxes as they like |
+| **Verified address** | `POST /submissions/verification` sends a code to an address; `POST /submissions/ticket` exchanges that code for a ticket signed against it, renewed with each accepted request and refused after 30 minutes without one; `POST /submissions` reads the ticket back in `X-Submission-Ticket` and refuses a submission naming any other address | Say who the person is. It establishes that somebody reads that mailbox, and a person may hold as many mailboxes as they like |
 | **Rate limit** | Every public route except the map tiles counts requests under one of two budgets, each a request count in a window of seconds. A request carrying a live ticket is counted against the address it was issued for, under the verified budget, so renewing a ticket keeps the count and moving to another network does not reset it. Every other request, an expired or forged ticket included, is counted against its source, under the unverified budget; verification and ticket requests are among them. `GET /basemaps/{registration}/{z}/{x}/{y}` has a separate budget per address, 600 tiles a minute, so drawing a map never spends the budget a submission needs. Over any budget, `429` with a `Retry-After` telling the caller when to come back | Tell two submitters behind one address apart before they verify |
 
 **Where the two budgets come from.** The land-intake template binds each to a role, `VerifiedRequestBudget` and
@@ -1097,7 +1101,9 @@ logged once. A model that cannot be read leaves the last budgets read in place.
 
 Every refusal the service answers carries a `code`, such as `serviceUnavailable` or `fieldTooLong`, and
 the `values` its wording needs, so a page words it in the reader's language; a `503` carries the code
-too, and nothing else.
+too, and nothing else, with `Retry-After: 10`. The service answers a `503` both when the broker cannot be
+reached and when the broker has not yet exchanged the service's key for a token, as while it loads the
+model; ten seconds is longer than the service waits before asking for a token again.
 
 The verification and the rate limit work as a pair: answering a code costs a submitter a mailbox and a
 wait, and the rate limit is what bounds how fast they can spend either. Neither is a challenge from a

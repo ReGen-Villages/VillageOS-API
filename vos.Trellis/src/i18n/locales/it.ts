@@ -1764,6 +1764,7 @@ export const it: PartialResources = {
       continue: 'Continua',
       sending: 'Invio di un codice…',
       codeSent: 'Un codice è in arrivo a {{emailAddress}}. Inseriscilo per continuare.',
+      ranOut: 'Il tuo accesso è scaduto. Conferma di nuovo il tuo indirizzo per riprendere da dove eri.',
       code: 'Codice',
       confirm: 'Conferma',
       confirming: 'Verifica del codice…',
