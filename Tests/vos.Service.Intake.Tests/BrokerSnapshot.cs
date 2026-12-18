@@ -245,19 +245,19 @@ public sealed class BrokerSnapshot
     // The specification the page carries: one figure read off the site, one read through the parcel, one
     // verdict reached by walking `studies` backwards, and a provenance line walking the parcel's
     // `obtainedBy`. Between them they exercise every shape a walk is written in.
-    public const string PageSpecification = """
+    public static readonly string PageSpecification = $$"""
         {"title": "Site submission",
-         "compare": {"label": "site", "archetype": "Site"},
+         "compare": {"label": "site", "archetype": "{{SiteArchetype}}"},
          "sections": [
            {"title": "The land", "widgets": [
              {"type": "kpi", "title": "Stated area",
-              "value": {"kind": "property", "thing": "$scope", "property": "statedAreaHectares"},
-              "origin": {"kind": "origin", "property": "statedAreaHectares",
+              "value": {"kind": "property", "thing": "$scope", "property": "{{{SiteArchetype}}}.statedAreaHectares"},
+              "origin": {"kind": "origin", "property": "{{{ParcelArchetype}}}.statedAreaHectares",
                          "reads": {"stated": "as submitted", "unknown": "no origin recorded"},
-                         "via": [{"predicate": "has", "archetype": "Parcel"}],
-                         "source": {"via": [{"predicate": "obtainedBy"}]}}},
+                         "via": [{"predicate": "{{HasPredicate}}", "archetype": "{{ParcelArchetype}}"}],
+                         "source": {"via": [{"predicate": "{{ObtainedByPredicate}}"}]}}},
              {"type": "verdict", "title": "What the analysis says",
-              "value": {"kind": "verdict", "via": [{"predicate": "studies", "direction": "in"}],
+              "value": {"kind": "verdict", "via": [{"predicate": "{{StudiesPredicate}}", "direction": "in"}],
                         "states": [{"state": "EnergyNetPositive", "reads": "the site makes what it uses"}]}}]}]}
         """;
 
