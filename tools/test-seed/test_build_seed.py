@@ -79,6 +79,20 @@ def widgets_in(description):
     return [widget for section in description["sections"] for widget in section["widgets"]]
 
 
+def references_in(node):
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key in ("archetype", "predicate", "viaPredicate", "property", "happenedAt") and isinstance(value, str):
+                yield key, value
+            elif key == "properties" and isinstance(value, list):
+                yield from (("property", each) for each in value)
+            elif key != "translations":
+                yield from references_in(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from references_in(value)
+
+
 class CommittedFilesTests(unittest.TestCase):
     def test_each_committed_seed_is_what_the_generator_writes(self):
         for path, seed in B.committed_seeds().items():
@@ -195,6 +209,17 @@ class WhatTheSeedHoldsTests(unittest.TestCase):
         members = self.seed.members_of(self.description["compare"]["archetype"])
         self.assertGreaterEqual(len(members), 3)
         self.assertGreaterEqual(len([each for each in members if not each["Name"].isascii()]), 2)
+
+    def test_the_page_names_kinds_and_relationship_types_by_identifier_and_each_property_by_the_full_path_of_the_kind_that_declares_it(self):
+        for key, value in references_in(self.description):
+            with self.subTest(f"{key} {value}"):
+                if key in ("archetype", "predicate", "viaPredicate"):
+                    self.assertIn(value, self.seed.by_id)
+                    continue
+                path = re.fullmatch(r"\{([0-9a-f-]{36})\}\.(\w+)", value)
+                self.assertIsNotNone(path)
+                kind = self.seed.by_id[path.group(1)]
+                self.assertIn(path.group(2), {**kind.get("Properties", {}), **kind.get("DerivedProperties", {})})
 
     def test_the_page_holds_a_binding_of_every_kind_the_reader_resolves(self):
         held = {binding["kind"] for binding in bindings_in(self.description)}
