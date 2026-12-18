@@ -1359,16 +1359,20 @@ Only shapes bearing a chosen name are parsed. KML, KMZ and GPX are read one elem
 shape nobody chose costs nothing to step past, and a chosen one is refused as soon as it passes the corner
 limit. Those formats give a shape's name before its geometry, so a shape whose name comes after it is left
 out. A GeoJSON file is held as its bytes while it is read, since a feature may give its name after its
-geometry.
+geometry. A KML placemark with no name element is named by its first text field: the first field its
+schema declares a `string`, or, for a field given no type, the first whose value does not read as a
+number. A GeoJSON feature with no `name` is named by its first string property other than its
+`description`.
 
 **A page reads a border or layer file before anything is kept.** `POST /submissions/read-file`, under
 the ticket, is a form carrying `file` and the `emailAddress` the ticket was issued against. It reads the
 same formats with the same limits and refusals, and keeps nothing: no Thing, no document and no
 bytes, and it writes nothing to the model, reading only the area method the model chooses. It answers every shape the file holds, named or not, each with
 its `name`, the KML `folder` it sits in, its `description` and its GeoJSON `geometry`; points are left
-out. `largestArea` names the largest polygon in the file: the `shape` it belongs to, its outer
-`boundary` as corners without the closing position, and its `hectares`, measured as a submission measures
-a border. A file holding no polygon answers `largestArea` as null. Because there is no submission to read
+out. `areas` lists every polygon in the file, largest first: the `shape` it belongs to, its `part`
+among that shape's polygons when the shape holds several (null otherwise), its outer `boundary` as
+corners without the closing position, and its `hectares`, measured as a submission measures a border.
+A file holding no polygon answers `areas` empty. Because there is no submission to read
 an address from, the address comes with the file, and the answer carries a fresh ticket issued against
 it.
 
@@ -1441,7 +1445,7 @@ Most of land intake is the platform's general machinery, pointed at land by data
 | The parcel boundary at a clicked position, a place search, the plots in a map view and a border's elevation, answered to a page with no credential | `POST /submissions/parcel-at-position`, `POST /submissions/place-search`, `POST /submissions/plots-in-view` and `POST /submissions/border-elevation`, from the registrations the `ParcelLookup`, `PlaceSearch`, `PlotsInViewLookup` and `BorderElevation` roles bind |
 | A site's centre, lowest and highest point, kept when its border arrives | `vos.Service.Intake`, from the registration the `BorderElevation` role binds |
 | The features of a shared layer file, kept under the site and removed with the file | `POST` and `DELETE` on `/submissions/{submissionId}/documents`, under the ticket |
-| Every shape in a border or layer file, and its largest polygon, read before anything is kept | `POST /submissions/read-file`, under the ticket |
+| Every shape in a border or layer file, and each polygon measured, read before anything is kept | `POST /submissions/read-file`, under the ticket |
 | Land-intake archetypes, registrations, the discovery drawings, dashboard specification | Data in the platform's templates, not code |
 
 The one message the intake service sends is the verification code. A reviewer's decision is recorded
