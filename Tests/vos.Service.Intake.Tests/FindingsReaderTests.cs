@@ -457,6 +457,7 @@ public class FindingsReaderTests
     private static readonly Guid Assesses = new("a5000000-0000-4000-8000-000000000000");
     private static readonly Guid MeasuredBy = new("b0000000-0000-4000-8000-000000000000");
     private static readonly Guid InSector = Guid.NewGuid();
+    private static readonly Guid WindRoseCell = new("0e000000-0000-4000-8000-000000000000");
 
     // The platform follows each rule from everything the rules before it reached, so a walk asked for before the
     // walk leading to it reaches nothing.
@@ -577,7 +578,6 @@ public class FindingsReaderTests
     }
 
     private static readonly Guid SharedKind = Guid.NewGuid();
-    private static readonly Guid WindRoseCell = new("0e000000-0000-4000-8000-000000000000");
     private static readonly Guid WindCell = Guid.NewGuid();
 
     private static BrokerSnapshot KindsModel() => new BrokerSnapshot()
