@@ -119,7 +119,13 @@ export interface SourcedValue {
   holder: ResolvableThing;
 }
 
-type Sources = ReadonlyMap<string, SourcedValue>;
+interface Sources extends Iterable<[string, SourcedValue]> {
+  readonly size: number;
+  get(source: string): SourcedValue | undefined;
+  has(source: string): boolean;
+  keys(): IterableIterator<string>;
+  values(): IterableIterator<SourcedValue>;
+}
 
 /** Keyed by name, then by the identifier of the kind that first declared it. */
 type SourcedByName = ReadonlyMap<string, Sources>;
@@ -141,11 +147,9 @@ class OneSource implements Sources, SourcedValue {
   get size() { return 1; }
   get(source: string): SourcedValue | undefined { return source === this.source ? this : undefined; }
   has(source: string) { return source === this.source; }
-  forEach(callback: (entry: SourcedValue, source: string, sources: Sources) => void) { callback(this, this.source, this); }
-  entries() { return [[this.source, this as SourcedValue] as [string, SourcedValue]].values() as unknown as MapIterator<[string, SourcedValue]>; }
-  keys() { return [this.source].values() as unknown as MapIterator<string>; }
-  values() { return [this as SourcedValue].values() as unknown as MapIterator<SourcedValue>; }
-  [Symbol.iterator]() { return this.entries(); }
+  keys() { return [this.source].values(); }
+  values() { return [this as SourcedValue].values(); }
+  [Symbol.iterator]() { return [[this.source, this as SourcedValue] as [string, SourcedValue]].values(); }
 }
 
 function oneSource(source: string, entry: SourcedValue): OneSource {

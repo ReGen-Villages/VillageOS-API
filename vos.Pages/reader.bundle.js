@@ -2347,12 +2347,6 @@
     has(source) {
       return source === this.source;
     }
-    forEach(callback) {
-      callback(this, this.source, this);
-    }
-    entries() {
-      return [[this.source, this]].values();
-    }
     keys() {
       return [this.source].values();
     }
@@ -2360,7 +2354,7 @@
       return [this].values();
     }
     [Symbol.iterator]() {
-      return this.entries();
+      return [[this.source, this]].values();
     }
   };
   function oneSource(source, entry) {
