@@ -2,22 +2,7 @@ import { useId } from 'react';
 import clsx from 'clsx';
 import { useWrittenWhenLeft } from '../../hooks/useWrittenWhenLeft';
 import { Field } from './DesignFields';
-
-export interface Offered {
-  /** What the specification holds, such as a kind's identifier. */
-  value: string;
-  /** What the field shows in its place, such as the kind's name; the value itself where there is none. */
-  shown?: string;
-  caption?: string;
-}
-
-export function shownFor(value: string, offered: Offered[]): string {
-  return offered.find((option) => option.value === value)?.shown ?? value;
-}
-
-function valueFor(text: string, offered: Offered[]): string {
-  return offered.find((option) => (option.shown ?? option.value) === text)?.value ?? text;
-}
+import { shownFor, valueFor, type Offered } from './fieldSupport';
 
 /**
  * A text field that offers the model's own words under it and still takes a name it could not

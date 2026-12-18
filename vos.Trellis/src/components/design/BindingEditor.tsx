@@ -9,8 +9,7 @@ import { ChoiceField, Field, TextField } from './DesignFields';
 import { OfferedField } from './OfferedField';
 import { FieldControl } from './FieldControls';
 import { dropAt, replaceAt } from '../../utils/listEdits';
-import { kindNameOf, kindOffers, labelFor, nestedClass, offeredFor, predicateNameOf, smallButtonClass, valueAt, withKey } from './fieldSupport';
-import { shownFor } from './OfferedField';
+import { kindNameOf, kindOffers, labelFor, nestedClass, offeredFor, predicateNameOf, shownFor, smallButtonClass, valueAt, withKey } from './fieldSupport';
 import { Removable } from './Removable';
 
 /** The kind a Thing reference names: the row inside a column, the compared Thing at the top of a

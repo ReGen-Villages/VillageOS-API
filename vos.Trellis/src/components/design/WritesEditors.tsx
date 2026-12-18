@@ -2,12 +2,12 @@ import { useTranslation } from 'react-i18next';
 import { Plus } from 'lucide-react';
 import { rowKindOf, type ActionChoice, type ActionRecords, type AskedValue, type CarriedValue, type FormWidget } from '@tendril-ui/tendril';
 import { ChoiceField, Field, SwitchField, TextField } from './DesignFields';
-import { OfferedField, shownFor } from './OfferedField';
+import { OfferedField } from './OfferedField';
 import { BindingEditor } from './BindingEditor';
 import type { BindingContext } from './bindingContext';
 import { StringsField } from './FieldControls';
 import { dropAt, replaceAt } from '../../utils/listEdits';
-import { kindOffers, nestedClass, offeredFor, predicateOffers, smallButtonClass, withKey } from './fieldSupport';
+import { kindOffers, nestedClass, offeredFor, predicateOffers, shownFor, smallButtonClass, withKey } from './fieldSupport';
 import { Removable } from './Removable';
 
 /**

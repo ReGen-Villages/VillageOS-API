@@ -1,5 +1,5 @@
 import type { Offers } from './designOffers';
-import type { Offered } from './OfferedField';
+import type { Offered } from './fieldSupport';
 
 /** What the builder offers a binding's fields from, and where the binding stands. */
 export interface BindingContext {

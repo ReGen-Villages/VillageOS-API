@@ -7,9 +7,9 @@ import { WIDGET_SCHEMAS } from '../../utils/widgetSchema';
 import type { BindingContext } from './bindingContext';
 import { FieldControl } from './FieldControls';
 import { DetailEditor } from './DetailEditor';
-import { OfferedField, type Offered } from './OfferedField';
+import { OfferedField } from './OfferedField';
 import { ChoiceField, NumberField, TextField } from './DesignFields';
-import { kindOffers, offeredFor, valueAt, withKey } from './fieldSupport';
+import { kindOffers, offeredFor, valueAt, withKey, type Offered } from './fieldSupport';
 import {
   type DesignSelection,
   withPageWritten,

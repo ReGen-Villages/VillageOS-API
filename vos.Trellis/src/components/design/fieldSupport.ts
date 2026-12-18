@@ -1,8 +1,23 @@
 import type { TFunction } from 'i18next';
 import { formatPropertyValue } from '../../utils/formatters';
 import type { BindingFieldKey, Offering, WidgetFieldKey } from '../../utils/widgetSchema';
-import type { Offered } from './OfferedField';
 import type { BindingContext } from './bindingContext';
+
+export interface Offered {
+  /** What the specification holds, such as a kind's identifier. */
+  value: string;
+  /** What the field shows in its place, such as the kind's name; the value itself where there is none. */
+  shown?: string;
+  caption?: string;
+}
+
+export function shownFor(value: string, offered: Offered[]): string {
+  return offered.find((option) => option.value === value)?.shown ?? value;
+}
+
+export function valueFor(text: string, offered: Offered[]): string {
+  return offered.find((option) => (option.shown ?? option.value) === text)?.value ?? text;
+}
 
 interface Named {
   value: string;
