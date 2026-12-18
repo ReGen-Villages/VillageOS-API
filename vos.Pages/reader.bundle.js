@@ -2328,6 +2328,44 @@
       InheritedOverrides: unwrapInheritedPropertySet(thing.InheritedOverrides)
     };
   }
+  var NO_SOURCES = /* @__PURE__ */ new Map();
+  var OneSource = class {
+    source;
+    value;
+    holder;
+    constructor(source, value, holder) {
+      this.source = source;
+      this.value = value;
+      this.holder = holder;
+    }
+    get size() {
+      return 1;
+    }
+    get(source) {
+      return source === this.source ? this : void 0;
+    }
+    has(source) {
+      return source === this.source;
+    }
+    forEach(callback) {
+      callback(this, this.source, this);
+    }
+    entries() {
+      return [[this.source, this]].values();
+    }
+    keys() {
+      return [this.source].values();
+    }
+    values() {
+      return [this].values();
+    }
+    [Symbol.iterator]() {
+      return this.entries();
+    }
+  };
+  function oneSource(source, entry) {
+    return entry instanceof OneSource && entry.source === source ? entry : new OneSource(source, entry.value, entry.holder);
+  }
   function perModelCache() {
     const cache = /* @__PURE__ */ new WeakMap();
     return (lookup, thing, compute) => {
@@ -2408,13 +2446,19 @@
   function sourcedValues(thing, lookup, visiting) {
     return sourcedCache(lookup, thing, () => {
       let merged;
-      let shared = /* @__PURE__ */ new Map();
+      let shared = NO_SOURCES;
       const owned = /* @__PURE__ */ new Set();
       const writable = () => merged ??= new Map(shared);
       const set = (name, source, entry) => {
         const all = writable();
-        if (!owned.has(name)) {
-          all.set(name, new Map(all.get(name)));
+        const held2 = all.get(name);
+        if (!held2 || held2.size === 1 && held2.has(source)) {
+          all.set(name, oneSource(source, entry));
+          owned.add(name);
+          return;
+        }
+        if (!owned.has(name) || held2 instanceof OneSource) {
+          all.set(name, new Map(held2));
           owned.add(name);
         }
         all.get(name).set(source, entry);
@@ -2435,12 +2479,14 @@
       for (const [name, value] of Object.entries(thing.Properties ?? {})) {
         const inherited = (merged ?? shared).get(name);
         if (!inherited) {
-          writable().set(name, /* @__PURE__ */ new Map([[thing.Id ?? "", { value, holder: thing }]]));
+          writable().set(name, new OneSource(thing.Id ?? "", value, thing));
           owned.add(name);
         } else if (inherited.size === 1) set(name, inherited.keys().next().value, { value, holder: thing });
       }
-      for (const [name, sources] of storedValues(thing.InheritedOverrides)) {
-        for (const [source, value] of sources) set(name, source, { value, holder: thing });
+      if (thing.InheritedOverrides) {
+        for (const [name, sources] of storedValues(thing.InheritedOverrides)) {
+          for (const [source, value] of sources) set(name, source, { value, holder: thing });
+        }
       }
       return merged ?? shared;
     });
