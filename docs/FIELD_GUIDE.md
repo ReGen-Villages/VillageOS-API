@@ -2974,9 +2974,13 @@ an unknown one.
 
 ```jsonc
 { "title": "Catchments", "icon": "droplet",
-  "compare": { "label": "site", "archetype": "Site" },
+  "compare": { "label": "site", "archetype": "<Site>" },
   "sections": [ { "title": "Reserves", "layout": "kpi-strip", "widgets": [ … ] } ] }
 ```
+
+In this example and those that follow, a word in angle brackets such as `<Site>` stands for the
+identifier of the Thing of that name: a page names a Thing, a kind and a relationship type by
+identifier (chapter 90).
 
 Pages the platform itself declares for the signed-in account — an administrator's Accounts and API
 keys pages — are read on sign-in and listed before the model's own, each at an address of its own,
@@ -3008,8 +3012,8 @@ build does not know draws a card naming the kind, and every other widget draws; 
 without a part its kind requires, such as a `lineSeries` with no `series`, or with a required list
 that holds an empty entry, asks nothing of the
 platform and draws a card naming the kind and the part; a binding that
-resolves to nothing draws a dash, never a zero. The seed validator resolves the model names a
-description holds; the set of widget and binding kinds is declared in Tendril (`vos.Tendril`), the
+resolves to nothing draws a dash, never a zero. The seed validator resolves each identifier and full
+property path a description holds against the model; the set of widget and binding kinds is declared in Tendril (`vos.Tendril`), the
 package the console reads pages with, and the page check that holds a description to them is part of
 Tendril too; the console runs it in the designer. It refuses a bulletin page that lists in `overlays` a
 drawing an overlay map does not draw, naming the page and the word, and checks a `backdrop`'s bindings
@@ -3067,9 +3071,18 @@ kind. A binding that wants a number takes one only from a value that *is* a numb
 counted as one or nothing; text is never parsed, however numeric it looks, so a comparison in a
 description writes its number as a number.
 
-**The Thing a binding names.** `property`, `related`, `stateOf`, `verdict`, `origin` and `working`
-take a `thing`, read as an identifier first and a name second, because two Things may share a
-name. `$scope` means the Thing selected in the compare switcher, and inside a computed column the
+**What a binding names.** A page names a Thing (`thing`), a kind (`archetype`, the compare block's
+included) and a relationship type (`predicate`, `viaPredicate`) by its identifier, never by its name,
+because two Things may share a name. It names a property by the full path of the kind that declares
+it, `{identifier}.name`, so a Thing that is two kinds both declaring the name is read as the page
+means; the Design page writes the path from the kind it offers the property under. A bare name stays
+only where no kind declares the property, as on a class Thing holding its own bounds, or where one
+binding reads across rows of different kinds. A bare name that two of the Thing's kinds declare reads
+as absent: the widget draws a dash, `read_page` names the full path under each kind to write in the
+page instead, and the Design page's checks flag the binding.
+
+**The Thing a binding reads.** `property`, `related`, `stateOf`, `verdict`, `origin` and `working`
+take a `thing`. `$scope` means the Thing selected in the compare switcher, and inside a computed column the
 row's own Thing; a binding naming nothing reads `$scope`. Under *All* nothing is selected: a
 `related`, `stateOf`, `verdict`, `origin`, `working` or `history` binding reading `$scope` has
 nothing to start from, and its widget says to choose one, while a `$scope` property averages across
@@ -3102,8 +3115,9 @@ batch changing them does not count. A page stating no `refreshSeconds` is asked 
 only — a kind declared as a kind never appears as a row, even before it has members. A `stateCount`
 sends `countOnly` and gets a number with no member list, so a figure of four hundred costs what a
 figure of four costs. A `stateList` names the columns its table draws and the server sends them
-beside each identifier, reading each name own-first and then up the `is` chain; a name the Thing
-does not hold is absent from the row, and a name held by two inheritance paths fails the read
+beside each identifier, reading a full path through the kind it names and a bare name own-first and
+then up the `is` chain, each keyed as the page asked; a name the Thing does not hold is absent from
+the row, and a name held by two inheritance paths fails the read
 naming the Thing and the name. A press that names its row by identifier, on a `stateList` with no
 `limit`, asks the platform for that one row, and then for the decided row the same way; an identifier
 matching neither is refused, not tried as a name. A row named by name, or on a capped list, is found
@@ -3123,9 +3137,9 @@ and a status cell has to be single-valued.
 { "type": "table",
   "columns": [ { "key": "name", "label": "Pump" }, { "key": "feeds", "label": "Feeds" },
                { "key": "condition", "label": "Condition", "render": "badge" } ],
-  "rows": { "kind": "thingList", "archetype": "Pump",
+  "rows": { "kind": "thingList", "archetype": "<Pump>",
     "computed": [
-      { "key": "feeds", "value": { "kind": "related", "via": [ { "predicate": "feeds" } ] } },
+      { "key": "feeds", "value": { "kind": "related", "via": [ { "predicate": "<feeds>" } ] } },
       { "key": "condition",
         "value": { "kind": "stateOf", "states": ["failed", "running", "idle"] } } ] } }
 ```
@@ -3158,8 +3172,8 @@ gets nothing for it, a page read as words among them.
 
 ```json
 { "type": "kpi", "title": "Water pumped", "format": "integer",
-  "value": { "kind": "latest", "series": { "kind": "timeseries", "archetype": "PumpRun",
-             "happenedAt": "finishedAt", "property": "litres", "reduction": "sum",
+  "value": { "kind": "latest", "series": { "kind": "timeseries", "archetype": "<PumpRun>",
+             "happenedAt": "{<PumpRun>}.finishedAt", "property": "{<PumpRun>}.litres", "reduction": "sum",
              "bucketSeconds": 900, "buckets": 32, "bucketsPerPoint": 4 } } }
 ```
 
@@ -3189,8 +3203,12 @@ without `calendarYears`, is not asked and its widget names the fields; one stati
 `history`. A calendar window cannot be read by a fold keyed by the reading (`value`, `cell`), which
 reads over `windowSeconds`. A chart over calendar years says so in its hint.
 
+A `history` binding names its property by full path, as every binding does. Readings are kept under
+the property's name alone, so the platform checks that the kind the path names declares that name,
+refusing the read and naming the path when it does not, then reduces the series kept under the name.
+
 ```json
-{ "kind": "history", "property": "temperature", "windowSeconds": 31536000,
+{ "kind": "history", "property": "{<Site>}.temperature", "windowSeconds": 31536000,
   "steps": [ { "fold": "day", "function": "Max" },
              { "fold": "monthOfYear", "function": "Average" } ] }
 ```
@@ -3236,7 +3254,7 @@ no line.
 { "type": "verdict", "title": "Balances", "rows": [
   { "label": "Water", "format": "decimal1", "unit": "days",
     "verdicts": { "kind": "verdict",
-      "via": [ { "predicate": "studies", "direction": "in" } ],
+      "via": [ { "predicate": "<studies>", "direction": "in" } ],
       "states": [
         { "state": "WaterResilient",
           "reads": "{value} of supply — clears the {target} target" },
