@@ -125,7 +125,7 @@ public class ServiceLoggingTests
     }
 
     private static bool TheWaitEndedWhenItExited(TimeSpan startedToExited, TimeSpan startedToWaitEnded) =>
-        startedToWaitEnded < Settle.Ceiling / 2;
+        startedToWaitEnded - startedToExited < Settle.Ceiling / 2;
 
     private static Task UntilTheLogIsWritten(RunningDelta delta, DirectoryInfo folder) =>
         UntilOrItExits(delta,
