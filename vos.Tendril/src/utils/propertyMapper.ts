@@ -214,10 +214,15 @@ export function sourcedValue(thing: ResolvableThing, source: string, name: strin
   return sourcedValues(thing, lookup, new Set()).get(name)?.get(source);
 }
 
+/** The identifiers of the kinds a name reaches the Thing from, the Thing itself where it declares the name first. */
+export function sourcesOf(thing: ResolvableThing, name: string, lookup: IsChainLookup): string[] {
+  return [...(sourcedValues(thing, lookup, new Set()).get(name)?.keys() ?? [])].sort();
+}
+
 /** None where the Thing holds the name itself, since its own value answers then. */
 export function pathsOfName(thing: ResolvableThing, name: string, lookup: IsChainLookup): string[] {
   if (Object.hasOwn(thing.Properties ?? {}, name)) return [];
-  return [...(sourcedValues(thing, lookup, new Set()).get(name)?.keys() ?? [])].sort().map((source) => fullPath(source, name));
+  return sourcesOf(thing, name, lookup).map((source) => fullPath(source, name));
 }
 
 export function readsAsAmbiguous(thing: ResolvableThing, name: string, lookup: IsChainLookup): boolean {

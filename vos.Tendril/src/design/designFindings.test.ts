@@ -12,9 +12,9 @@ const context: DesignCheckContext = {
   statesOf: (kind) => (kind === 'Spring' ? ['dry', 'flowing'] : kind === 'Reservoir' ? ['full'] : undefined),
   propertiesOf: (kind) =>
     kind === 'Spring'
-      ? [{ name: 'flow', declaredBy: 'Spring', example: 12.5, numeric: true }, { name: 'note', declaredBy: 'Spring', example: 'x'.repeat(120), numeric: false }, { name: 'region', declaredBy: 'Spring', example: 'North', numeric: false }]
+      ? [{ name: 'flow', reference: '{Spring}.flow', declaredBy: 'Spring', example: 12.5, numeric: true }, { name: 'note', reference: '{Spring}.note', declaredBy: 'Spring', example: 'x'.repeat(120), numeric: false }, { name: 'region', reference: '{Spring}.region', declaredBy: 'Spring', example: 'North', numeric: false }]
       : kind === 'Reservoir'
-        ? [{ name: 'capacity', declaredBy: 'Reservoir', example: 900, numeric: true }]
+        ? [{ name: 'capacity', reference: '{Reservoir}.capacity', declaredBy: 'Reservoir', example: 900, numeric: true }]
         : undefined,
   holdsProperty: (kind, property) =>
     kind === 'Spring' ? ['flow', 'note', 'region'].includes(property) : kind === 'Reservoir' ? property === 'capacity' : undefined,
@@ -121,6 +121,46 @@ describe('a widget', () => {
     expect(found).not.toContain('refusal:namesAnUnknownProperty:capacity');
   });
 
+  describe('a property two kinds above the kind each declare', () => {
+    const plots: DesignCheckContext = {
+      ...context,
+      isKind: (kind) => kind === 'Plot',
+      compareKind: 'Plot',
+      propertiesOf: (kind) => (kind === 'Plot'
+        ? [
+          { name: 'depth', reference: '{Field}.depth', declaredBy: 'Field', example: 'x'.repeat(120), numeric: false },
+          { name: 'depth', reference: '{Zone}.depth', declaredBy: 'Zone', example: 2, numeric: true },
+        ]
+        : undefined),
+      holdsProperty: (kind, property) => (kind === 'Plot' ? ['depth', '{Field}.depth', '{Zone}.depth'].includes(property) : undefined),
+    };
+    const plotCodes = (widget: Widget) => codes(page(widget), 'Plots', plots);
+
+    it('warns where a binding reads it by its name alone, and names the property', () => {
+      expect(plotCodes(figure('a', { kind: 'property', thing: '$scope', property: 'depth' }))).toEqual(['warning:propertyTwoKindsDeclare:depth']);
+    });
+
+    it('warns of nothing where a binding reads it through one kind\'s full path', () => {
+      expect(plotCodes(figure('a', { kind: 'property', thing: '$scope', property: '{Zone}.depth' }))).toEqual([]);
+    });
+
+    it('judges a column on the kind its full path names', () => {
+      const table = (key: string): Widget => ({ type: 'table', title: 't', columns: [{ key, label: 'Depth' }], rows: { kind: 'thingList', archetype: 'Plot' }, visibleRows: 5 });
+      expect(plotCodes(table('{Field}.depth'))).toEqual(['warning:columnOnAnUnboundedValue:depth']);
+      expect(plotCodes(table('{Zone}.depth'))).toEqual([]);
+    });
+
+    it('takes a search key either kind carries under the name', () => {
+      const table: Widget = { type: 'table', title: 't', columns: [], rows: { kind: 'thingList', archetype: 'Plot' }, visibleRows: 5, searchKeys: ['depth'] };
+      expect(plotCodes(table)).toEqual([]);
+    });
+  });
+
+  it('names the property alone where a full path names a kind that does not hold it', () => {
+    expect(codes(page(figure('a', { kind: 'property', thing: '$scope', property: '{Spring}.depth' })), 'Springs', { ...context, compareKind: 'Spring' }))
+      .toEqual(['refusal:namesAnUnknownProperty:depth']);
+  });
+
   it('refuses a map that reads its grid or outline from anything but the page\'s own Thing', () => {
     const map = (grid: Binding, outline?: Binding): Widget => ({ type: 'gridMap', title: 'm', grid, outline });
     const onTheScope: Binding = { kind: 'value', property: 'heights' };
@@ -145,7 +185,7 @@ describe('a widget', () => {
     });
     const holding = (example: unknown): DesignCheckContext => ({
       ...context,
-      propertiesOf: (kind) => (kind === 'Reservoir' ? [{ name: 'heights', declaredBy: 'Reservoir', example, numeric: false }] : undefined),
+      propertiesOf: (kind) => (kind === 'Reservoir' ? [{ name: 'heights', reference: '{Reservoir}.heights', declaredBy: 'Reservoir', example, numeric: false }] : undefined),
     });
     const map = page({ type: 'gridMap', title: 'm', grid: { kind: 'value', property: 'heights' } });
     const found = (example: unknown) => checkDesign(map, 'Springs', holding(example)).map((finding) => `${finding.code}:${finding.named ?? ''}`);
@@ -168,7 +208,7 @@ describe('a widget', () => {
   });
 
   it('refuses a compared property a Thing holds as text, on a kind that declares no type for it, but only on a page that compares', () => {
-    const text: DesignCheckContext = { ...context, propertiesOf: () => [{ name: 'name', declaredBy: 'Reservoir', example: 'RES-1', numeric: false }] };
+    const text: DesignCheckContext = { ...context, propertiesOf: () => [{ name: 'name', reference: '{Reservoir}.name', declaredBy: 'Reservoir', example: 'RES-1', numeric: false }] };
     const board: Widget = { type: 'leaderboard', title: 'l', entities: { kind: 'compareEntities', properties: ['name'] }, metrics: [] };
     expect(checkDesign(page(board), 'Springs', text).map((finding) => finding.code)).toContain('comparedPropertyIsNotANumber');
     expect(checkDesign(page(board), 'Springs', { ...text, compareKind: undefined }).map((finding) => finding.code)).not.toContain('comparedPropertyIsNotANumber');
@@ -177,7 +217,7 @@ describe('a widget', () => {
   const rankedByOperator = page({ type: 'leaderboard', title: 'l', entities: { kind: 'compareEntities', properties: ['operator'] }, metrics: [] });
   const declaring = (declaredType: string, example: unknown = null, numeric = false): DesignCheckContext => ({
     ...context,
-    propertiesOf: () => [{ name: 'operator', declaredBy: 'Reservoir', example, numeric, declaredType }],
+    propertiesOf: () => [{ name: 'operator', reference: '{Reservoir}.operator', declaredBy: 'Reservoir', example, numeric, declaredType }],
   });
   const comparedFindings = (checkedAgainst: DesignCheckContext) =>
     codes(rankedByOperator, 'Springs', checkedAgainst).filter((code) => code.includes('comparedProperty'));

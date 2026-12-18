@@ -162,7 +162,7 @@ describe('a widget read out for a reader with no screen', () => {
 
   it('reads a table as the rows its binding resolved to and the columns it declares, with no sentence', async () => {
     const columns = [{ key: 'name', label: 'Reservoir' }, { key: 'storedLitres', label: 'Stored', numeric: true, format: 'integer' as const }];
-    const widget: Widget = { type: 'table', title: 'Reservoirs', columns, rows: { kind: 'thingList', archetype: 'Reservoir' } };
+    const widget: Widget = { type: 'table', title: 'Reservoirs', columns, rows: { kind: 'thingList', archetype: 'reservoir-kind' } };
 
     const read = await readWidget(widget, context('en'));
 
