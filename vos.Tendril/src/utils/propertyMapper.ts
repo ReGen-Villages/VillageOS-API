@@ -119,8 +119,38 @@ export interface SourcedValue {
   holder: ResolvableThing;
 }
 
+type Sources = ReadonlyMap<string, SourcedValue>;
+
 /** Keyed by name, then by the identifier of the kind that first declared it. */
-type SourcedByName = ReadonlyMap<string, ReadonlyMap<string, SourcedValue>>;
+type SourcedByName = ReadonlyMap<string, Sources>;
+
+const NO_SOURCES: SourcedByName = new Map();
+
+/** Almost every value has one source, and a table for each would cost most of the walk's memory. */
+class OneSource implements Sources, SourcedValue {
+  readonly source: string;
+  readonly value: unknown;
+  readonly holder: ResolvableThing;
+
+  constructor(source: string, value: unknown, holder: ResolvableThing) {
+    this.source = source;
+    this.value = value;
+    this.holder = holder;
+  }
+
+  get size() { return 1; }
+  get(source: string): SourcedValue | undefined { return source === this.source ? this : undefined; }
+  has(source: string) { return source === this.source; }
+  forEach(callback: (entry: SourcedValue, source: string, sources: Sources) => void) { callback(this, this.source, this); }
+  entries() { return [[this.source, this as SourcedValue] as [string, SourcedValue]].values() as unknown as MapIterator<[string, SourcedValue]>; }
+  keys() { return [this.source].values() as unknown as MapIterator<string>; }
+  values() { return [this as SourcedValue].values() as unknown as MapIterator<SourcedValue>; }
+  [Symbol.iterator]() { return this.entries(); }
+}
+
+function oneSource(source: string, entry: SourcedValue): OneSource {
+  return entry instanceof OneSource && entry.source === source ? entry : new OneSource(source, entry.value, entry.holder);
+}
 
 function perModelCache<T>(): (lookup: IsChainLookup, thing: object, compute: () => T) => T {
   const cache = new WeakMap<object, WeakMap<object, T>>();
@@ -232,14 +262,16 @@ export function readsAsAmbiguous(thing: ResolvableThing, name: string, lookup: I
 /** Siblings merge in precedence order, so two routes to one source resolve the same way whatever order they arrive in. */
 function sourcedValues(thing: ResolvableThing, lookup: IsChainLookup, visiting: Set<string>): SourcedByName {
   return sourcedCache(lookup, thing, () => {
-    let merged: Map<string, Map<string, SourcedValue>> | undefined;
-    let shared: SourcedByName = new Map();
+    let merged: Map<string, Sources> | undefined;
+    let shared = NO_SOURCES;
     const owned = new Set<string>();
-    const writable = (): Map<string, Map<string, SourcedValue>> => (merged ??= new Map(shared as Map<string, Map<string, SourcedValue>>));
+    const writable = (): Map<string, Sources> => (merged ??= new Map(shared));
     const set = (name: string, source: string, entry: SourcedValue) => {
       const all = writable();
-      if (!owned.has(name)) { all.set(name, new Map(all.get(name))); owned.add(name); }
-      all.get(name)!.set(source, entry);
+      const held = all.get(name);
+      if (!held || (held.size === 1 && held.has(source))) { all.set(name, oneSource(source, entry)); owned.add(name); return; }
+      if (!owned.has(name) || held instanceof OneSource) { all.set(name, new Map(held)); owned.add(name); }
+      (all.get(name) as Map<string, SourcedValue>).set(source, entry);
     };
 
     let parents = 0;
@@ -248,18 +280,20 @@ function sourcedValues(thing: ResolvableThing, lookup: IsChainLookup, visiting: 
       if (parents++ === 0) { shared = inherited; return; }
       for (const [name, sources] of inherited) {
         const held = (merged ?? shared).get(name);
-        if (!held) writable().set(name, sources as Map<string, SourcedValue>);
+        if (!held) writable().set(name, sources);
         else for (const [source, entry] of sources) if (held.get(source) !== entry) set(name, source, entry);
       }
     });
 
     for (const [name, value] of Object.entries(thing.Properties ?? {})) {
       const inherited = (merged ?? shared).get(name);
-      if (!inherited) { writable().set(name, new Map([[thing.Id ?? '', { value, holder: thing }]])); owned.add(name); }
+      if (!inherited) { writable().set(name, new OneSource(thing.Id ?? '', value, thing)); owned.add(name); }
       else if (inherited.size === 1) set(name, inherited.keys().next().value!, { value, holder: thing });
     }
-    for (const [name, sources] of storedValues(thing.InheritedOverrides)) {
-      for (const [source, value] of sources) set(name, source, { value, holder: thing });
+    if (thing.InheritedOverrides) {
+      for (const [name, sources] of storedValues(thing.InheritedOverrides)) {
+        for (const [source, value] of sources) set(name, source, { value, holder: thing });
+      }
     }
     return merged ?? shared;
   });
