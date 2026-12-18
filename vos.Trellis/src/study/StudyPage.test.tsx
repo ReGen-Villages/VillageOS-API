@@ -13,6 +13,8 @@ vi.mock('../api/intakeApi', () => ({
     searchPlaces: vi.fn(),
     borderElevation: vi.fn(),
     submitWithTicket: vi.fn(),
+    readFile: vi.fn(),
+    sendDocument: vi.fn(),
   },
 }));
 
@@ -51,6 +53,7 @@ beforeEach(async () => {
     layerKinds: [],
     wording: {},
     lookups: [],
+    mostSitesStudiedTogether: 10,
   } as unknown as FormOptions);
   vi.mocked(intakeApi.searchPlaces).mockResolvedValue({
     places: [{ name: 'Willow Bend Farm, Alentejo', latitude: 38.5, longitude: -7.9 }],
@@ -353,6 +356,55 @@ describe('the Data step', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Location' }));
 
     await waitFor(() => expect(vi.mocked(intakeApi.borderElevation).mock.lastCall?.[1]).toBe('ticket-5'));
+  });
+
+  it('names each site of a file confirmed together, shows the first, and shows the one pressed', async () => {
+    const border = (longitude: number) => [
+      { latitude: 38.5, longitude },
+      { latitude: 38.5, longitude: longitude + 0.01 },
+      { latitude: 38.51, longitude: longitude + 0.01 },
+    ];
+    vi.mocked(intakeApi.readFile).mockResolvedValue({
+      areas: [
+        { name: 'Upper meadow', part: null, boundary: border(-7.9), hectares: 48.2 },
+        { name: 'Lower terrace', part: null, boundary: border(-7.8), hectares: 33.04 },
+      ],
+      shapeNames: [],
+      ticket: 'ticket-2',
+    });
+    let posts = 0;
+    vi.mocked(intakeApi.submitWithTicket).mockImplementation(async () => ({
+      accepted: { reference: `reference-${++posts}` },
+      ticket: 'ticket-4',
+    }));
+    vi.mocked(intakeApi.sendDocument).mockResolvedValue({ documentId: 'document-1', ticket: 'ticket-4' });
+    const proDataReadFor = () =>
+      vi
+        .mocked(findingsApi.readWithTicket)
+        .mock.calls.filter(([, , page]) => page === LAND_INTAKE_ROLE.SubmitterProDataPage)
+        .at(-1)?.[0];
+    render(<StudyPage />);
+    await signIn();
+    fireEvent.click(screen.getByRole('button', { name: 'Pro' }));
+    fireEvent.change(await screen.findByLabelText('Parcel file'), { target: { files: [new File(['<kml/>'], 'sites.kml')] } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose all' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm 2 sites' }));
+    await screen.findByRole('heading', { name: 'Location findings' });
+    const [first, second] = vi.mocked(intakeApi.submitWithTicket).mock.calls.map(([posted]) => posted.submissionId);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Data' }));
+    await screen.findByRole('heading', { name: 'Site data' });
+
+    const sites = screen.getByRole('list', { name: 'Sites studied' });
+    expect(within(sites).getByRole('button', { pressed: true })).toHaveTextContent('Upper meadow');
+    expect(screen.getByRole('banner')).toHaveTextContent('Upper meadow');
+    expect(proDataReadFor()).toBe(first);
+
+    fireEvent.click(within(sites).getByRole('button', { name: 'Lower terrace' }));
+
+    await waitFor(() => expect(proDataReadFor()).toBe(second));
+    expect(within(sites).getByRole('button', { pressed: true })).toHaveTextContent('Lower terrace');
+    expect(screen.getByRole('banner')).toHaveTextContent('Lower terrace');
   });
 });
 

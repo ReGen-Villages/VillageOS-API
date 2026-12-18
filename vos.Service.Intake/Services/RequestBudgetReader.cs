@@ -35,7 +35,7 @@ public static class RequestBudgetReader
             verified = RequestBudget.Fallback;
         }
 
-        return new DeclaredRequestBudgets(verified, unverified, fallbackReasons);
+        return new DeclaredRequestBudgets(verified, unverified, RequestBudget.Fallback, fallbackReasons);
     }
 
     private static RequestBudget Declared(SnapshotDocument snapshot, Role role, List<string> fallbackReasons)

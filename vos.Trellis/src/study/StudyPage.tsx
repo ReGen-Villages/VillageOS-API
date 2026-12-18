@@ -100,7 +100,7 @@ function StudyFrame({ session, ticket, hidden }: { session: StudySession; ticket
             submissionId={confirmedSubmission}
             site={site}
             onSiteChange={siteChanged}
-            onConfirmed={setConfirmedSubmission}
+            onConfirmed={(sites) => setConfirmedSubmission(sites[0].submissionId)}
           />
         )}
       </main>

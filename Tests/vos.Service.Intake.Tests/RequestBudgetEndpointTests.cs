@@ -46,6 +46,8 @@ public class RequestBudgetEndpointTests
             .Bound(LandIntakeRoles.VerifiedRequestBudget, PerVerifiedTicket)
             .Stating(WithoutATicket, (RequestBudgetReader.RequestCountProperty, unverified), (RequestBudgetReader.WindowSecondsProperty, seconds))
             .Bound(LandIntakeRoles.UnverifiedRequestBudget, WithoutATicket)
+            .Stating("SubmissionsPerVerifiedAddress", (RequestBudgetReader.RequestCountProperty, 40L), (RequestBudgetReader.WindowSecondsProperty, 3600L))
+            .Bound(LandIntakeRoles.SubmissionBudget, "SubmissionsPerVerifiedAddress")
             .Build();
 
     private static IntakeWebApplicationFactory Reading(Broker broker) => new()

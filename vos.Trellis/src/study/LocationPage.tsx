@@ -26,6 +26,7 @@ import {
   borderImported,
   fileAreaChosen,
   plotChosen,
+  type ConfirmedSite,
   siteArea,
   siteConfirmable,
   siteDocument,
@@ -80,7 +81,7 @@ export function LocationPage({
   submissionId: string | null;
   site: LocationSite | null;
   onSiteChange: (site: LocationSite) => void;
-  onConfirmed: (submissionId: string) => void;
+  onConfirmed: (sites: readonly ConfirmedSite[]) => void;
 }) {
   const { t, i18n } = useTranslation();
   const [form, setForm] = useState<FormOptions | null>(null);
@@ -341,7 +342,7 @@ export function LocationPage({
         const sent = await askedUnderTicket(ticket, (current) => intakeApi.sendDocument(submissionId, importedFile, current));
         ticket.current = sent.ticket;
       }
-      onConfirmed(submissionId);
+      onConfirmed([{ submissionId, name: site.parcelName ?? '' }]);
     } catch (error) {
       setRefusal(messageOf(error));
     } finally {

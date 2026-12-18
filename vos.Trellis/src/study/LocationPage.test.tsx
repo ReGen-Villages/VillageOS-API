@@ -63,6 +63,7 @@ const FORM = {
   layerKinds: [],
   wording: {},
   lookups: [],
+  mostSitesStudiedTogether: 10,
 } as unknown as FormOptions;
 
 const CONFIRMED_SITE: LocationSite = {
@@ -99,9 +100,9 @@ function Page({
         setSite(changed);
         setSubmissionId(null);
       }}
-      onConfirmed={(confirmedId) => {
-        confirmed(confirmedId);
-        setSubmissionId(confirmedId);
+      onConfirmed={(confirmedSites) => {
+        confirmed(confirmedSites);
+        setSubmissionId(confirmedSites[0].submissionId);
       }}
     />
   );
@@ -406,22 +407,91 @@ describe('importing a parcel file', () => {
     expect(map().plots).toEqual(SEVERAL.map((area) => area.boundary));
   });
 
-  it('makes the polygon pressed in the list or on the map the border, named by it', async () => {
+  const pressedSites = () =>
+    within(fileSites())
+      .getAllByRole('button', { pressed: true })
+      .map((button) => button.textContent);
+
+  async function severalRead(mostSitesStudiedTogether = 10) {
+    vi.mocked(intakeApi.formOptions).mockResolvedValue({ ...FORM, mostSitesStudiedTogether });
     vi.mocked(intakeApi.readFile).mockResolvedValue({ areas: SEVERAL, shapeNames: [], ticket: 'ticket-2' });
     await opened();
     choose();
     await screen.findByRole('definition', { name: 'Site area' });
+  }
+
+  it('chooses each polygon pressed in the list or on the map beside those chosen and shows it, and leaves out one pressed again', async () => {
+    await severalRead();
 
     fireEvent.click(within(fileSites()).getByRole('button', { name: 'Lower terrace · 33.0 ha' }));
 
+    expect(pressedSites()).toEqual(['Upper meadow · 48.2 ha', 'Lower terrace · 33.0 ha']);
     expect(fact('Site area')).toHaveTextContent('33.0 ha (from file)');
     expect(sitesShown.at(-1)).toMatchObject({ parcelName: 'Lower terrace', border: SEVERAL[1].boundary });
-    expect(within(fileSites()).getByRole('button', { pressed: true })).toHaveTextContent('Lower terrace');
+    expect(map().chosenPlots).toEqual([0, 1]);
+
+    fireEvent.click(within(fileSites()).getByRole('button', { name: 'Upper meadow · 48.2 ha' }));
+    expect(pressedSites()).toEqual(['Lower terrace · 33.0 ha']);
+
+    fireEvent.click(within(fileSites()).getByRole('button', { name: 'Lower terrace · 33.0 ha' }));
+    expect(pressedSites()).toEqual(['Lower terrace · 33.0 ha']);
 
     act(() => map().onPlotPress!(2));
 
+    expect(pressedSites()).toEqual(['Lower terrace · 33.0 ha', 'Hillside, part 2 · 22.3 ha']);
     expect(fact('Site area')).toHaveTextContent('22.3 ha (from file)');
     expect(sitesShown.at(-1)).toMatchObject({ parcelName: 'Hillside', border: SEVERAL[2].boundary });
+  });
+
+  it('confirms every polygon Choose all chose as its own submission with the file, one after another', async () => {
+    const file = new File(['<kml/>'], 'sites.kml');
+    let posts = 0;
+    vi.mocked(intakeApi.submitWithTicket).mockImplementation(async () => ({
+      accepted: { reference: `reference-${++posts}` },
+      ticket: `ticket-posted-${posts}`,
+    }));
+    vi.mocked(intakeApi.sendDocument).mockImplementation(async (submissionId) => ({
+      documentId: `document-${submissionId}`,
+      ticket: `ticket-sent-${submissionId}`,
+    }));
+    vi.mocked(intakeApi.readFile).mockResolvedValue({ areas: SEVERAL, shapeNames: [], ticket: 'ticket-2' });
+    await opened();
+    fireEvent.change(screen.getByLabelText('Parcel file'), { target: { files: [file] } });
+    await screen.findByRole('definition', { name: 'Site area' });
+
+    press('Choose all');
+    press('Confirm 4 sites');
+
+    await waitFor(() => expect(confirmed).toHaveBeenCalled());
+    const calls = vi.mocked(intakeApi.submitWithTicket).mock.calls;
+    const submissionIds = calls.map(([posted]) => posted.submissionId);
+    expect(calls.map(([posted]) => posted.parcel?.boundary)).toEqual(SEVERAL.map((area) => area.boundary));
+    expect(calls.slice(0, 3).map(([posted]) => posted.site?.name)).toEqual(['Upper meadow', 'Lower terrace', 'Hillside']);
+    expect(new Set(submissionIds).size).toBe(4);
+    expect(calls[1][1]).toBe(`ticket-sent-${submissionIds[0]}`);
+    expect(vi.mocked(intakeApi.sendDocument).mock.calls.map(([submissionId, sent]) => [submissionId, sent])).toEqual(
+      submissionIds.map((submissionId) => [submissionId, file]),
+    );
+    expect(confirmed).toHaveBeenCalledWith([
+      { submissionId: submissionIds[0], name: 'Upper meadow' },
+      { submissionId: submissionIds[1], name: 'Lower terrace' },
+      { submissionId: submissionIds[2], name: 'Hillside, part 2' },
+      { submissionId: submissionIds[3], name: 'Unnamed area' },
+    ]);
+  });
+
+  it('says how many polygons a file holds past the most studied together, offers no Choose all, and holds a choice of more', async () => {
+    await severalRead(2);
+
+    expect(screen.getByText('This file holds 4 sites. At most 2 can be studied together.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Choose all' })).not.toBeInTheDocument();
+
+    fireEvent.click(within(fileSites()).getByRole('button', { name: 'Lower terrace · 33.0 ha' }));
+    fireEvent.click(within(fileSites()).getByRole('button', { name: 'Hillside, part 2 · 22.3 ha' }));
+    expect(screen.getByRole('button', { name: 'Confirm 3 sites' })).toBeDisabled();
+
+    fireEvent.click(within(fileSites()).getByRole('button', { name: 'Hillside, part 2 · 22.3 ha' }));
+    expect(screen.getByRole('button', { name: 'Confirm 2 sites' })).toBeEnabled();
   });
 
   const searchBox = () => screen.getByRole<HTMLInputElement>('searchbox', { name: 'Address or coordinates' });

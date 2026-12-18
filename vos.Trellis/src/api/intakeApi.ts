@@ -56,6 +56,8 @@ export interface FormOptions {
   areaMethod: AreaMethod | null;
   /** Each Thing the model binds to a lookup role, with the licences it needs, so a page credits each lookup it called. */
   lookups: DeclaredLookup[];
+  /** The most sites of one imported file a person may study together. One where the service names none. */
+  mostSitesStudiedTogether: number;
 }
 
 export interface DeclaredLookup {
@@ -197,6 +199,7 @@ export const intakeApi = {
           creditRequired: licence.creditRequired ?? null,
         })),
       })),
+      mostSitesStudiedTogether: 1,
     };
   },
 

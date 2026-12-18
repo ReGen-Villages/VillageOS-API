@@ -14,7 +14,7 @@ public sealed record FormOptions(
     IReadOnlyList<DeclaredTheme> Themes, IReadOnlyList<DeclaredLayerKind> LayerKinds,
     IReadOnlyList<DeclaredBoundarySource> BoundarySources,
     IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Wording, string AreaMethod,
-    IReadOnlyList<DeclaredLookupLicences> Lookups);
+    IReadOnlyList<DeclaredLookupLicences> Lookups, long MostSitesStudiedTogether);
 
 // A lookup a page may call, with the role that binds it, so the page finds the ones it called without reading a name.
 public sealed record DeclaredLookupLicences(Guid Role, Guid Id, string Name, IReadOnlyList<DeclaredLicence> Licences);

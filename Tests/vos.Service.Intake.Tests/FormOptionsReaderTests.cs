@@ -436,4 +436,29 @@ public class FormOptionsReaderTests
 
         FormOptionsReader.Read(model.Build()).Lookups.Should().AllSatisfy(lookup => lookup.Licences.Should().BeEmpty());
     }
+
+    private static DeclaredModel WithStudiedSitesLimit(object mostSites) => DeclaredModel.Seeded()
+        .Stating("SitesOfOneFileStudiedTogether", (FormOptionsReader.MostSitesProperty, mostSites))
+        .Bound(LandIntakeRoles.SitesStudiedTogether, "SitesOfOneFileStudiedTogether");
+
+    [Fact]
+    public void The_form_answers_the_most_sites_of_one_file_the_model_lets_a_person_study_together()
+    {
+        FormOptionsReader.Read(WithStudiedSitesLimit(10L).Build()).MostSitesStudiedTogether.Should().Be(10);
+        FormOptionsReader.Selector().Ids.Should().Contain(LandIntakeRoles.SitesStudiedTogether.Id);
+    }
+
+    [Theory]
+    [InlineData(0L)]
+    [InlineData(-3L)]
+    public void A_limit_under_one_site_answers_one_site(long mostSites)
+    {
+        FormOptionsReader.Read(WithStudiedSitesLimit(mostSites).Build()).MostSitesStudiedTogether.Should().Be(1);
+    }
+
+    [Fact]
+    public void A_model_stating_no_limit_answers_one_site()
+    {
+        FormOptionsReader.Read(DeclaredModel.Seeded().Build()).MostSitesStudiedTogether.Should().Be(1);
+    }
 }
