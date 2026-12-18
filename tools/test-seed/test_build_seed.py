@@ -57,7 +57,10 @@ class Seed:
         return self.reached(role_id(word), "binds")
 
     def members_of(self, kind_name):
-        return self.reaching(self.one(kind_name)["Id"], "is")
+        return self.members_of_kind(self.one(kind_name)["Id"])
+
+    def members_of_kind(self, kind_id):
+        return self.reaching(kind_id, "is")
 
     def pages(self):
         (page_kind,) = self.bound_by("page")
@@ -206,7 +209,7 @@ class WhatTheSeedHoldsTests(unittest.TestCase):
         self.assertIn(service_kind, self.seed.reached(prototype["Id"], "is"))
 
     def test_the_compared_kind_has_three_members_and_two_are_named_outside_ascii(self):
-        members = self.seed.members_of(self.description["compare"]["archetype"])
+        members = self.seed.members_of_kind(self.description["compare"]["archetype"])
         self.assertGreaterEqual(len(members), 3)
         self.assertGreaterEqual(len([each for each in members if not each["Name"].isascii()]), 2)
 
@@ -228,8 +231,8 @@ class WhatTheSeedHoldsTests(unittest.TestCase):
     def test_the_action_list_draws_its_choices_from_the_model_stamps_and_offers_a_value_an_endpoint_and_a_platform_route_a_press_tool_refuses(self):
         (action,) = [widget for widget in widgets_in(self.description) if widget["type"] == "action"]
         writes = action["writes"]
-        drawn = {each["Name"] for each in self.seed.members_of(writes["choicesFrom"]["from"]["archetype"])}
-        self.assertTrue(self.seed.named[writes["choicesFrom"]["predicate"]])
+        drawn = {each["Name"] for each in self.seed.members_of_kind(writes["choicesFrom"]["from"]["archetype"])}
+        self.assertIn(writes["choicesFrom"]["predicate"], self.seed.by_id)
         self.assertTrue(writes["stamps"])
         replacing = [choice for choice in writes["choices"] if choice.get("target") in drawn]
         to_an_endpoint = [choice for choice in writes["choices"] if choice.get("via") == B.ECHO_SUBDOMAIN]
