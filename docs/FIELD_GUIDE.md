@@ -2727,8 +2727,11 @@ shown greyed. The steps, their order and the page each shows come from the land-
 step chain. **Location**, the same in both editions, finds the site from one box that takes an
 address or coordinates, then gives it a border in one of three ways: drawn on the map (a border that
 crosses itself is refused), imported from a parcel file the intake reads (its largest polygon first;
-a file of several lists each polygon by name and area, draws them all on the map, and makes the one
-pressed in the list or on the map the border, named by it; a border
+a file of several lists each polygon by name and area, draws them all on the map, and adds the one
+pressed in the list or on the map to those chosen and makes it the border shown, named by it, while
+pressing a chosen one again leaves it out, the last one always staying; **Choose all** chooses every
+polygon when the file holds no more than the form's most sites studied together, and a file holding
+more says how many it holds and the most; a border
 whose centre is more than 300 m from the site moves the site there, and the box then shows the site's
 address, or its coordinates where it has none), or a plot pressed among the
 register's plots in view from zoom 15. A drawn border is measured with the area method the form
@@ -2736,6 +2739,9 @@ names, an imported one reads the intake's own measure, and a plot reads the regi
 elevation is looked up for each finished border. **Confirm site** posts the submission, with the
 email as the contact's name, since the sign-in asks for none, and the site named after the parcel,
 else the plot pressed, else the address, else the project, and keeps an imported file as a document of the submission.
+With several polygons of a file chosen the button reads **Confirm 3 sites**, say, is greyed while more
+are chosen than the most, and posts each chosen polygon in turn as its own submission, each keeping the
+file.
 Once the site is confirmed, Location reads the page bound to the Location page role, and reads it
 again every 15 seconds while a layer feature has no figure yet, or the site awaits discovery and
 discovery has not stopped. The wait for figures lasts at most ten minutes; after that the bottom sheet
@@ -2753,7 +2759,9 @@ the default.
 **Data** opens in Pro once the site is confirmed and is not built in Lite. It reads the page bound to
 the Pro Data page role once, under the ticket the study holds, which every step renews from each
 answer and hands to the next. It draws the page's title, the section marked `facts` as one row of
-figures, then the themed sections as cards with a strip under them (chapter 94). A refusal is shown
+figures, then the themed sections as cards with a strip under them (chapter 94). With several sites of
+a file confirmed together, a row labelled "Sites studied" above the page names each, the first shown;
+pressing another reads that site's page in its place, and the header names the site shown. A refusal is shown
 in the service's words in place of the page. While the findings say the site awaits discovery, a line
 under the title says discovery is still running and the step reads the findings again every 15
 seconds; once they say discovery has stopped, the line says that some sources did not answer and

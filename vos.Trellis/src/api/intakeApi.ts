@@ -161,6 +161,7 @@ export const intakeApi = {
           creditRequired?: boolean | null;
         }[];
       }[];
+      mostSitesStudiedTogether?: number;
     };
     return {
       allocationCategories: answered.allocationCategories ?? [],
@@ -199,7 +200,7 @@ export const intakeApi = {
           creditRequired: licence.creditRequired ?? null,
         })),
       })),
-      mostSitesStudiedTogether: 1,
+      mostSitesStudiedTogether: answered.mostSitesStudiedTogether ?? 1,
     };
   },
 

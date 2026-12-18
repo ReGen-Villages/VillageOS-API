@@ -5,7 +5,8 @@ namespace vos.Service.Intake.Models;
 // the split a page offers before anybody has stated a programme, whether the position lookups —
 // the parcel boundary at a point, and place names for a typed search — are registered, so a page draws
 // only what the model can honour, the kinds a layer file's shapes may be given, the ways a boundary can be
-// obtained, and what each offered term is called in each language the model states. A submission sends each
+// obtained, what each offered term is called in each language the model states, and how many sites of one
+// imported file a person may study together. A submission sends each
 // word as the identifier served beside its name.
 public sealed record FormOptions(
     IReadOnlyList<DeclaredTerm> AllocationCategories, IReadOnlyList<DeclaredBasemapSource> BasemapSources,

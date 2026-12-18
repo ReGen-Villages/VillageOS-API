@@ -1099,6 +1099,13 @@ requests in 600 seconds. The same applies to a budget the model gives with no re
 under 60 seconds, or, for the verified budget, with fewer requests than the unverified one; each such budget is
 logged once. A model that cannot be read leaves the last budgets read in place.
 
+**Submissions are counted on their own.** Each submission starts a discovery run that calls the outside
+sources, so `POST /submissions` also counts the submissions each verified address makes, under the budget the
+`SubmissionBudget` role binds: 40 in 3600 seconds in the template, read and falling back as above. The window
+opens at an address's first submission. A submission past the count is refused with `429`, code
+`tooManyRequests`, the seconds until the window closes as `seconds` and in `Retry-After`, and nothing is
+written; a refused submission is not counted.
+
 Every refusal the service answers carries a `code`, such as `serviceUnavailable` or `fieldTooLong`, and
 the `values` its wording needs, so a page words it in the reader's language; a `503` carries the code
 too, and nothing else, with `Retry-After: 10`. The service answers a `503` both when the broker cannot be
@@ -1199,7 +1206,9 @@ Its `lookups` name each Thing bound to the parcel lookup, place search, border e
 plots-in-view roles, with the role that binds it, and the licences it needs along the predicate the
 `licence` role binds: each licence's wording in every page language, its credit line, its terms
 address, whether commercial use is allowed and whether credit is required, each absent where the model
-states none. A page credits a lookup it called from these, since it holds no credential to read the
+states none. Its `mostSitesStudiedTogether` is the `mostSites` the Thing bound to the `SitesStudiedTogether`
+role states, the most polygons of one imported file a page lets a person study together, and 1 where the model
+states none or fewer. A page credits a lookup it called from these, since it holds no credential to read the
 model itself.
 The form's `wording` holds the words of each category,
 hazard type, hazard level, theme and layer kind in every language the model states them in, keyed by
