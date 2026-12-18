@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
@@ -29,7 +30,7 @@ public class ASmallBodySentInChunksTests
     public async Task Bug9391_A_body_over_the_cap_sent_in_chunks_is_refused_as_one_with_its_length_stated(string route, string refusal)
     {
         await using var factory = ServedByKestrel();
-        using var client = factory.CreateClient();
+        using var client = SendingInChunks(factory);
         var ticket = route == "/submissions/findings" ? await TicketForAsync(factory, client) : null;
         var body = AnswerableBodyFor(route, padding: new string('x', (int)SubmissionLimits.MaximumVerificationBytes));
 
@@ -46,7 +47,7 @@ public class ASmallBodySentInChunksTests
     public async Task Bug9391_A_body_under_the_cap_sent_in_chunks_is_read()
     {
         await using var factory = ServedByKestrel();
-        using var client = factory.CreateClient();
+        using var client = SendingInChunks(factory);
 
         var response = await PostAsync(client, "/submissions/verification",
             new InChunks(AnswerableBodyFor("/submissions/verification", padding: "")), ticket: null);
@@ -67,6 +68,13 @@ public class ASmallBodySentInChunksTests
         return factory;
     }
 
+    // The factory's own client states a body's length even when the content cannot, so its body never arrives in chunks.
+    private static HttpClient SendingInChunks(IntakeWebApplicationFactory factory)
+    {
+        using var started = factory.CreateClient();
+        return new HttpClient { BaseAddress = started.BaseAddress };
+    }
+
     private static string AnswerableBodyFor(string route, string padding) => JsonSerializer.Serialize<object>(route switch
     {
         "/submissions/parcel-at-position" => new { latitude = 25.2, longitude = 55.4, padding },
@@ -80,7 +88,8 @@ public class ASmallBodySentInChunksTests
 
     private static async Task<HttpResponseMessage> PostAsync(HttpClient client, string route, HttpContent content, string? ticket)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, route) { Content = content };
+        // A server that refuses a body over the cap unread closes the connection, so no later request may reuse it.
+        using var request = new HttpRequestMessage(HttpMethod.Post, route) { Content = content, Headers = { ConnectionClose = true } };
         if (ticket is not null) request.Headers.Add(SubmissionTicket.HeaderName, ticket);
         return await client.SendAsync(request);
     }
@@ -94,9 +103,15 @@ public class ASmallBodySentInChunksTests
         return (await exchanged.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("ticket").GetString()!;
     }
 
-    private sealed class InChunks(string body) : HttpContent
+    private sealed class InChunks : HttpContent
     {
-        private readonly byte[] _bytes = Encoding.UTF8.GetBytes(body);
+        private readonly byte[] _bytes;
+
+        public InChunks(string body)
+        {
+            _bytes = Encoding.UTF8.GetBytes(body);
+            Headers.ContentType = new MediaTypeHeaderValue("application/json");
+        }
 
         protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) =>
             stream.WriteAsync(_bytes).AsTask();
