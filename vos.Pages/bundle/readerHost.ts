@@ -287,9 +287,10 @@ function standsFor(inHand: ActionListInHand, offered: OfferedChoice) {
 
 function writesOfChoice(inHand: ActionListInHand, offered: OfferedChoice) {
   const route = routeFor(inHand.widget, offered);
+  const predicate = inHand.widget.writes.choicesFrom?.predicate ?? '';
   const first = route
     ? { write: 'post', via: route }
-    : { write: 'relate', predicate: inHand.widget.writes.choicesFrom?.predicate ?? '', to: thingStoodFor(inHand, offered) };
+    : { write: 'relate', predicate: relationshipTypeOf(predicate, inHand.context.index)?.name ?? predicate, to: thingStoodFor(inHand, offered) };
   return [first, ...(inHand.widget.writes.stamps ? [{ write: 'stamp', property: inHand.widget.writes.stamps }] : [])];
 }
 

@@ -5049,7 +5049,8 @@
   }
   function writesOfChoice(inHand, offered) {
     const route = routeFor(inHand.widget, offered);
-    const first = route ? { write: "post", via: route } : { write: "relate", predicate: inHand.widget.writes.choicesFrom?.predicate ?? "", to: thingStoodFor(inHand, offered) };
+    const predicate = inHand.widget.writes.choicesFrom?.predicate ?? "";
+    const first = route ? { write: "post", via: route } : { write: "relate", predicate: relationshipTypeOf(predicate, inHand.context.index)?.name ?? predicate, to: thingStoodFor(inHand, offered) };
     return [first, ...inHand.widget.writes.stamps ? [{ write: "stamp", property: inHand.widget.writes.stamps }] : []];
   }
   function asksListed(fields, rosters) {
