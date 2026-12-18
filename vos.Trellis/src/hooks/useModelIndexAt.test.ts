@@ -70,7 +70,7 @@ describe('useModelIndexAt', () => {
     const index = result.current.index!;
     expect(index.byId.get('s1')?.Properties).toEqual({ flow: 4 });
     expect(index.byId.get('s1')?.InheritedOverrides?.spring?.Properties).toEqual({ capacity: 9 });
-    expect([...thingIdsOfArchetype('Spring', index)]).toEqual(['s1']);
+    expect([...thingIdsOfArchetype('spring', index)]).toEqual(['s1']);
   });
 
   it('says a moment was refused, and only that moment', async () => {

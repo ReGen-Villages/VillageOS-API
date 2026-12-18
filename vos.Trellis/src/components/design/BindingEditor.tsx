@@ -9,11 +9,12 @@ import { ChoiceField, Field, TextField } from './DesignFields';
 import { OfferedField } from './OfferedField';
 import { FieldControl } from './FieldControls';
 import { dropAt, replaceAt } from '../../utils/listEdits';
-import { labelFor, nestedClass, offeredFor, smallButtonClass, valueAt, withKey } from './fieldSupport';
+import { kindNameOf, kindOffers, labelFor, nestedClass, offeredFor, predicateNameOf, smallButtonClass, valueAt, withKey } from './fieldSupport';
+import { shownFor } from './OfferedField';
 import { Removable } from './Removable';
 
 /** The kind a Thing reference names: the row inside a column, the compared Thing at the top of a
- *  page, or a Thing by name. */
+ *  page, or a Thing by identifier. */
 function thingKind(thing: string | undefined, context: BindingContext): string | undefined {
   if (!thing || thing === '$scope') return context.rowKind ?? context.offers.compareKind;
   return context.offers.kindOfThing(thing);
@@ -127,10 +128,14 @@ function BindingPart({
 
 /** What an offered link says in a list: which way it runs from the kind, what it reaches, and how
  *  many such links the model holds. */
+function linkOffers(carried: Map<string, EdgeCandidate[]>) {
+  return [...carried].map(([predicate, edges]) => ({ value: predicate, shown: edges[0].predicateName, caption: captionOf(edges) }));
+}
+
 function captionOf(edges: EdgeCandidate[]): string {
   const ends = new Set(edges.map((edge) => edge.direction));
   const arrow = ends.size !== 1 ? '↔' : ends.has('in') ? '←' : '→';
-  const reaches = [...new Set(edges.map((edge) => edge.reaches))].join(', ');
+  const reaches = [...new Set(edges.map((edge) => edge.reachesName))].join(', ');
   return `${arrow} ${reaches} · ${edges.reduce((held, edge) => held + edge.count, 0)}`;
 }
 
@@ -159,7 +164,7 @@ function ScopeEditor({ label, value, context, onChange }: { label: string; value
             label={t('design.scope.viaPredicate')}
             value={value?.viaPredicate ?? ''}
             mono
-            offered={[...carried].map(([predicate, edges]) => ({ value: predicate, caption: captionOf(edges) }))}
+            offered={linkOffers(carried)}
             onCommit={(typed) => {
               const predicate = typed.trim();
               const picked = carried.get(predicate) ?? [];
@@ -170,8 +175,12 @@ function ScopeEditor({ label, value, context, onChange }: { label: string; value
           {value && (
             <p className="text-[11px] text-zinc-600 dark:text-zinc-300">
               {running.length === 0
-                ? t('design.scope.readsUnknown', { predicate: value.viaPredicate })
-                : t('design.scope.reads', { kind: compared, predicate: value.viaPredicate, reaches: [...new Set(running.map((edge) => edge.reaches))].join(', ') })}
+                ? t('design.scope.readsUnknown', { predicate: predicateNameOf(value.viaPredicate, context) })
+                : t('design.scope.reads', {
+                  kind: compared ? kindNameOf(compared, context) : compared,
+                  predicate: running[0].predicateName,
+                  reaches: [...new Set(running.map((edge) => edge.reachesName))].join(', '),
+                })}
             </p>
           )}
           {value && !settled && (
@@ -201,12 +210,12 @@ function StepsEditor({
             const carried = edgesByPredicate(before ? context.offers.edgesFrom(before) : []);
             const set = (key: keyof RelationStep, next: unknown) => writeStep(index, withKey(step, key, next));
             return (
-              <Removable key={index} name={step.predicate || t('design.list.item', { position: index + 1 })} onRemove={() => onChange(dropAt(value, index))}>
+              <Removable key={index} name={step.predicate ? predicateNameOf(step.predicate, context) : t('design.list.item', { position: index + 1 })} onRemove={() => onChange(dropAt(value, index))}>
                 <OfferedField
                   label={t('design.steps.predicate')}
                   value={step.predicate}
                   mono
-                  offered={[...carried].map(([predicate, edges]) => ({ value: predicate, caption: captionOf(edges) }))}
+                  offered={linkOffers(carried)}
                   onCommit={(predicate) => {
                     const matching = carried.get(predicate) ?? [];
                     const one = matching.length === 1 ? matching[0] : undefined;
@@ -218,14 +227,14 @@ function StepsEditor({
                   }}
                 />
                 <ChoiceField label={t('design.steps.direction')} value={step.direction ?? ''} options={STEP_DIRECTIONS} emptyLabel="out" onCommit={(direction) => set('direction', direction || undefined)} />
-                <OfferedField label={t('design.steps.archetype')} value={step.archetype ?? ''} mono offered={context.offers.kinds.map((kind) => ({ value: kind }))} onCommit={(archetype) => set('archetype', archetype || undefined)} />
+                <OfferedField label={t('design.steps.archetype')} value={step.archetype ?? ''} mono offered={kindOffers(context)} onCommit={(archetype) => set('archetype', archetype || undefined)} />
                 <OfferedField label={t('design.steps.inState')} value={step.inState ?? ''} mono offered={offeredFor('state', context, after, t)} onCommit={(state) => set('inState', state || undefined)} />
                 <OfferedField label={t('design.steps.notInState')} value={step.notInState ?? ''} mono offered={offeredFor('state', context, after, t)} onCommit={(state) => set('notInState', state || undefined)} />
               </Removable>
             );
           })}
           <p className="flex flex-wrap gap-x-2 text-[11px] text-zinc-500 dark:text-zinc-400">
-            {value.length > 0 && <span>{reached ? t('design.steps.reaches', { kind: reached }) : t('design.steps.reachesNothingKnown')}</span>}
+            {value.length > 0 && <span>{reached ? t('design.steps.reaches', { kind: kindNameOf(reached, context) }) : t('design.steps.reachesNothingKnown')}</span>}
             <span>{t('design.steps.hops', { count: value.length })}</span>
           </p>
           <button type="button" onClick={() => onChange([...value, { predicate: '' }])} className={smallButtonClass}>
@@ -245,9 +254,10 @@ function FiltersEditor({
 }: { label: string; value: PropertyFilter[]; kind?: string; context: BindingContext; onChange: (value: PropertyFilter[] | undefined) => void }) {
   const { t } = useTranslation();
   const properties = kind ? context.offers.propertiesOf(kind) : [];
+  const offered = offeredFor('property', context, kind, t);
   const write = (filters: PropertyFilter[]) => onChange(filters.length ? filters : undefined);
   const typed = (property: string, text: string): unknown => {
-    const numeric = properties.find((candidate) => candidate.name === property)?.numeric;
+    const numeric = properties.find((candidate) => candidate.reference === property || candidate.name === property)?.numeric;
     const parse = (word: string) => (numeric && word.trim() !== '' && !Number.isNaN(Number(word)) ? Number(word) : word.trim());
     return text.includes(',') ? text.split(',').map(parse) : parse(text);
   };
@@ -258,8 +268,8 @@ function FiltersEditor({
           {value.map((filter, index) => {
             const set = (next: Partial<PropertyFilter>) => write(replaceAt(value, index, { ...filter, ...next }));
             return (
-              <Removable key={index} name={filter.property || t('design.list.item', { position: index + 1 })} onRemove={() => write(dropAt(value, index))}>
-                <OfferedField label={t('design.filters.property')} value={filter.property} mono offered={offeredFor('property', context, kind, t)} onCommit={(property) => set({ property })} />
+              <Removable key={index} name={filter.property ? shownFor(filter.property, offered) : t('design.list.item', { position: index + 1 })} onRemove={() => write(dropAt(value, index))}>
+                <OfferedField label={t('design.filters.property')} value={filter.property} mono offered={offered} onCommit={(property) => set({ property })} />
                 <ChoiceField label={t('design.filters.operator')} value={filter.operator} options={FILTER_OPERATORS} emptyLabel="=" onCommit={(operator) => set({ operator: (operator || '=') as PropertyFilter['operator'] })} />
                 <TextField label={t('design.filters.value')} value={Array.isArray(filter.value) ? filter.value.join(',') : String(filter.value ?? '')} mono onCommit={(text) => set({ value: typed(filter.property, text) })} />
               </Removable>

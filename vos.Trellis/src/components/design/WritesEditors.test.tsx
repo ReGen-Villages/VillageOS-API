@@ -58,7 +58,7 @@ describe('ActionWritesEditor', () => {
     expect(held.via).toBe('/api/endpoints/intake');
     rerender(draw());
     commit('Mints a Thing of kind', 'Reservoir');
-    expect(held.archetype).toBe('Reservoir');
+    expect(held.archetype).toBe('reservoir-kind');
     rerender(draw());
     fireEvent.click(screen.getByLabelText('A row may be pressed again'));
     expect(held.repeatable).toBe(true);
@@ -79,9 +79,9 @@ describe('ActionWritesEditor carries', () => {
     [...screen.getByLabelText(label).parentElement!.querySelectorAll('datalist option')].map((option) => option.getAttribute('value'));
 
   it('carries a row value onto the minted Thing, offering the minted kind\'s properties and the row\'s keys', () => {
-    let held: ActionRecords = { via: '/api/endpoints/intake', archetype: 'Reservoir', choices: [] };
+    let held: ActionRecords = { via: '/api/endpoints/intake', archetype: 'reservoir-kind', choices: [] };
     const onChange = vi.fn((next: ActionRecords) => { held = next; });
-    const context = { ...catchmentContext(), rowKeys: ['name', 'volume'] };
+    const context = { ...catchmentContext(), rowKeys: [{ value: 'name' }, { value: 'volume' }] };
     const draw = () => <ActionWritesEditor label="Writes" value={held} context={context} onChange={onChange} />;
     const { rerender } = render(draw());
 
@@ -93,7 +93,7 @@ describe('ActionWritesEditor carries', () => {
     commit('Onto the minted Thing as', 'capacity');
     rerender(draw());
     commit('Read from the row', 'volume');
-    expect(held.carries).toEqual([{ property: 'capacity', reads: 'volume' }]);
+    expect(held.carries).toEqual([{ property: '{reservoir-kind}.capacity', reads: 'volume' }]);
     rerender(draw());
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove capacity' }));
@@ -110,7 +110,7 @@ describe('FormWritesEditor and PreviewEditor', () => {
     expect(writes).toEqual({ via: '', act: 'submit' });
     rerender(<FormWritesEditor label="Writes" value={writes} context={catchmentContext()} onChange={onWrites} />);
     commit('Mints a Thing of kind', 'Village');
-    expect(writes).toEqual({ via: '', act: 'submit', archetype: 'Village' });
+    expect(writes).toEqual({ via: '', act: 'submit', archetype: 'village-kind' });
 
     let preview: FormWidget['preview'];
     const onPreview = vi.fn((next: FormWidget['preview']) => { preview = next; });

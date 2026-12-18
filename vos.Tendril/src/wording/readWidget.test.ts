@@ -332,8 +332,8 @@ describe('a widget holding a value binding, read out for a reader with no screen
   });
 });
 
-// The platform reads a name two kinds each declare as ambiguous and gives it no value, so a card that
-// showed one kind's value, and said it came from that kind, would state what the platform will not.
+// The platform gives a name two kinds each declare no value, so a card that showed one kind's value,
+// and said it came from that kind, would state what the platform will not.
 describe('a figure two kinds of its Thing each declare, read out for a reader with no screen', () => {
   const twoKinds: ResolveContext = {
     index: buildModelIndex(
@@ -352,7 +352,7 @@ describe('a figure two kinds of its Thing each declare, read out for a reader wi
     language: 'en',
   };
 
-  it('shows no value, and says so in the model\'s words without naming either kind or a source', async () => {
+  it('shows no value, with the words the page gives any value nothing records, naming neither kind', async () => {
     const widget: Widget = {
       type: 'kpi',
       title: 'Household size',
@@ -361,8 +361,7 @@ describe('a figure two kinds of its Thing each declare, read out for a reader wi
         kind: 'origin',
         thing: '$scope',
         property: 'householdSize',
-        reads: { assumed: 'assumed from {source}', stated: 'stated by {source}', ambiguous: 'two of its kinds each give a value {source}' },
-        source: { via: [{ predicate: 'has' }] },
+        reads: { assumed: 'assumed from {source}', stated: 'stated by {source}', unknown: 'not recorded' },
       },
     };
 
@@ -371,7 +370,7 @@ describe('a figure two kinds of its Thing each declare, read out for a reader wi
       title: 'Household size',
       value: null,
       worded: '—',
-      origin: [{ origin: 'ambiguous', sentence: 'two of its kinds each give a value' }],
+      origin: [{ origin: 'unknown', sentence: 'not recorded' }],
     });
   });
 });

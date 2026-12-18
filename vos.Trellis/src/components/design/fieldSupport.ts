@@ -4,21 +4,64 @@ import type { BindingFieldKey, Offering, WidgetFieldKey } from '../../utils/widg
 import type { Offered } from './OfferedField';
 import type { BindingContext } from './bindingContext';
 
+interface Named {
+  value: string;
+  name: string;
+  /** What tells this one from another offer of the same name. */
+  apart: string;
+  caption?: string;
+}
+
+/** Each shown by its name, and by its name and what tells it apart where two share the name, so the field
+ *  writes the one whose words were chosen. */
+function shownApart(named: Named[]): Offered[] {
+  const timesNamed = new Map<string, number>();
+  for (const each of named) timesNamed.set(each.name, (timesNamed.get(each.name) ?? 0) + 1);
+  const firstShown = named.map((each) => ((timesNamed.get(each.name) ?? 0) > 1 ? `${each.name} (${each.apart})` : each.name));
+  const timesShown = new Map<string, number>();
+  for (const shown of firstShown) timesShown.set(shown, (timesShown.get(shown) ?? 0) + 1);
+  return named.map((each, at) => ({
+    value: each.value,
+    shown: (timesShown.get(firstShown[at]) ?? 0) > 1 ? each.value : firstShown[at],
+    ...(each.caption ? { caption: each.caption } : {}),
+  }));
+}
+
+export function kindNameOf(kind: string, context: BindingContext): string {
+  return context.offers.kinds.find((each) => each.id === kind)?.name ?? kind;
+}
+
+export function predicateNameOf(predicate: string, context: BindingContext): string {
+  return context.offers.predicates.find((each) => each.id === predicate)?.name ?? predicate;
+}
+
+export function kindOffers(context: BindingContext): Offered[] {
+  return shownApart(context.offers.kinds.map((kind) => ({ value: kind.id, name: kind.name, apart: kind.id })));
+}
+
+export function predicateOffers(context: BindingContext): Offered[] {
+  return shownApart(context.offers.predicates.map((predicate) => ({ value: predicate.id, name: predicate.name, apart: predicate.id })));
+}
+
 /** The words a text field offers, by what the schema says fills it. */
 export function offeredFor(offers: Offering | undefined, context: BindingContext, kind: string | undefined, t: TFunction): Offered[] {
   switch (offers) {
     case 'kinds':
-      return context.offers.kinds.map((value) => ({ value }));
-    case 'property':
+      return kindOffers(context);
+    case 'property': {
+      const kindName = context.offers.kinds.find((each) => each.id === kind)?.name;
       return kind
-        ? context.offers.propertiesOf(kind).map((property) => ({
-            value: property.name,
+        ? shownApart(context.offers.propertiesOf(kind).map((property) => ({
+            value: property.reference,
+            name: property.name,
+            apart: property.declaredBy,
             caption: [
-              property.declaredBy !== kind ? t('design.offers.declaredBy', { kind: property.declaredBy }) : '',
+              property.declaredBy !== kindName ? t('design.offers.declaredBy', { kind: property.declaredBy }) : '',
               property.example !== undefined && property.example !== '' ? t('design.offers.example', { value: formatPropertyValue(property.example) }) : '',
             ].filter(Boolean).join(' · '),
-          }))
+          })))
         : [];
+    }
     case 'state':
       return kind ? context.statesOf(kind).map((value) => ({ value })) : [];
     case 'thing':
@@ -26,9 +69,9 @@ export function offeredFor(offers: Offering | undefined, context: BindingContext
     case 'endpoint':
       return context.endpoints.map((subdomain) => ({ value: `/api/endpoints/${subdomain}` }));
     case 'predicate':
-      return context.offers.predicates.map((value) => ({ value }));
+      return predicateOffers(context);
     case 'rowKey':
-      return (context.rowKeys ?? []).map((value) => ({ value }));
+      return context.rowKeys ?? [];
     default:
       return [];
   }

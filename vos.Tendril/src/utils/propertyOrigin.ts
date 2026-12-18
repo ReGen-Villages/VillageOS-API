@@ -16,7 +16,7 @@ const UNKNOWN: ValueOrigin = { origin: 'unknown', assumedFrom: null };
 export function valueOrigin(thing: VosThing, property: string, lookup: IsChainLookup): ValueOrigin {
   const { source, name } = propertyReference(property);
   if (source !== undefined) return originThrough(thing, source, name, lookup);
-  if (readsAsAmbiguous(thing, name, lookup)) return { origin: 'ambiguous', assumedFrom: null };
+  if (readsAsAmbiguous(thing, name, lookup)) return UNKNOWN;
   const holder = statedBy(thing, name, lookup, new Set());
   if (!holder) return UNKNOWN;
   if (holder !== thing) return { origin: 'assumed', assumedFrom: holder.Name };

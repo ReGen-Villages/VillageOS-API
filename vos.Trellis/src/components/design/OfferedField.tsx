@@ -4,8 +4,19 @@ import { useWrittenWhenLeft } from '../../hooks/useWrittenWhenLeft';
 import { Field } from './DesignFields';
 
 export interface Offered {
+  /** What the specification holds, such as a kind's identifier. */
   value: string;
+  /** What the field shows in its place, such as the kind's name; the value itself where there is none. */
+  shown?: string;
   caption?: string;
+}
+
+export function shownFor(value: string, offered: Offered[]): string {
+  return offered.find((option) => option.value === value)?.shown ?? value;
+}
+
+function valueFor(text: string, offered: Offered[]): string {
+  return offered.find((option) => (option.shown ?? option.value) === text)?.value ?? text;
 }
 
 /**
@@ -18,7 +29,7 @@ export function OfferedField({
   label, value, offered = [], mono, onCommit,
 }: { label: string; value: string; offered?: Offered[]; mono?: boolean; onCommit: (value: string) => void }) {
   const listId = useId();
-  const written = useWrittenWhenLeft(value, onCommit);
+  const written = useWrittenWhenLeft(shownFor(value, offered), (text) => onCommit(valueFor(text, offered)));
   return (
     <Field title={label}>
       {({ id }) => (
@@ -35,7 +46,7 @@ export function OfferedField({
           />
           <datalist id={listId}>
             {offered.map((option) => (
-              <option key={option.value} value={option.value} label={option.caption} />
+              <option key={option.value} value={option.shown ?? option.value} label={option.caption} />
             ))}
           </datalist>
         </>

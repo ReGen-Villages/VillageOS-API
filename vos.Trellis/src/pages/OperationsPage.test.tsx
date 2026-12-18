@@ -43,7 +43,7 @@ import { act } from '@testing-library/react';
 const SPECIFICATION = {
   title: 'Ops',
   subtitle: 'test',
-  compare: { label: 'site', archetype: 'Village' },
+  compare: { label: 'site', archetype: 'arch-vil' },
   sections: [
     {
       title: 'Headline',

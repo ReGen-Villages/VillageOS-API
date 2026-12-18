@@ -252,6 +252,11 @@ export function predicateIdOf(reference: string, index: ModelIndex): string | un
   return index.predicateIdToName.has(reference) ? reference : undefined;
 }
 
+export function relationshipTypeOf(reference: string, index: ModelIndex): { id: string; name: string } | undefined {
+  const name = index.predicateIdToName.get(reference);
+  return name === undefined ? undefined : { id: reference, name };
+}
+
 function typeIdsNamed(name: string, index: ModelIndex): string[] {
   const first = index.byName.get(name);
   return first ? [first.Id, ...(index.otherTypesByName.get(name) ?? [])] : [];
@@ -1099,12 +1104,10 @@ async function resolveOrigin(binding: Extract<Binding, { kind: 'origin' }>, cont
   const carrying = await thingsReached(binding.thing, binding.via, context);
   return Promise.all(carrying.map(async (thing) => {
     const { origin, assumedFrom } = valueOrigin(thing, binding.property, context.index);
-    // An assumed value already names the archetype it was inherited from, and an ambiguous one has no value for a source to vouch for.
+    // An assumed value already names the archetype it was inherited from, so only other origins ask the model for a source.
     const recorded = assumedFrom !== null
       ? { source: assumedFrom, resolvedAt: null }
-      : origin === 'ambiguous'
-        ? { source: null, resolvedAt: null }
-        : await recordedSourceOf(thing, binding.source, context);
+      : await recordedSourceOf(thing, binding.source, context);
     return { origin, reads: binding.reads[origin] ?? null, ...recorded } as Row;
   }));
 }

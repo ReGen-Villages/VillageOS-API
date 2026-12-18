@@ -3,7 +3,7 @@
  * than through a second binding, so the list and the figure above it cannot disagree. The words in
  * {@link FigureTerms} are the model's own and reach the reader untranslated, as state names do everywhere.
  */
-import { SCOPE_REFERENCE, type Binding, type PropertyFilter } from '@tendril-ui/tendril';
+import { SCOPE_REFERENCE, propertyReference, type Binding, type PropertyFilter } from '@tendril-ui/tendril';
 import {
   type ResolveContext,
   type Row,
@@ -73,6 +73,18 @@ export function hasBreakdown(binding: Binding | undefined): boolean {
   }
 }
 
+function kindName(kind: string | undefined, context: ResolveContext): string | undefined {
+  return kind === undefined ? undefined : (context.index.byId.get(kind)?.Name ?? kind);
+}
+
+function propertyName(reference: string | undefined): string | undefined {
+  return reference === undefined ? undefined : propertyReference(reference).name;
+}
+
+function filtersNamed(where: PropertyFilter[] | undefined): PropertyFilter[] | undefined {
+  return where?.map((filter) => ({ ...filter, property: propertyReference(filter.property).name }));
+}
+
 export async function breakdownOf(binding: Binding, context: ResolveContext): Promise<FigureBreakdown | null> {
   const selected = context.scopeId ? context.index.byId.get(context.scopeId)?.Name : undefined;
 
@@ -87,7 +99,7 @@ export async function breakdownOf(binding: Binding, context: ResolveContext): Pr
       );
       return {
         value: counted.length,
-        terms: { archetype: binding.archetype, state: binding.state, within: binding.scope ? selected : undefined },
+        terms: { archetype: kindName(binding.archetype, context), state: binding.state, within: binding.scope ? selected : undefined },
         behind: {
           kind: 'things',
           reduction: 'count',
@@ -103,10 +115,10 @@ export async function breakdownOf(binding: Binding, context: ResolveContext): Pr
       return {
         value: aggregateValue(binding, members, context),
         terms: {
-          archetype: binding.archetype,
-          property: measure ?? undefined,
+          archetype: kindName(binding.archetype, context),
+          property: propertyName(measure ?? undefined),
           within: binding.scope ? selected : undefined,
-          where: binding.where,
+          where: filtersNamed(binding.where),
         },
         behind: {
           kind: 'things',
@@ -128,7 +140,7 @@ export async function breakdownOf(binding: Binding, context: ResolveContext): Pr
       if (!holders.length) return null;
       return {
         value: asNumber(await resolveBinding(binding, context)),
-        terms: { property: binding.property, archetype: averaged.length ? context.compareArchetype : undefined },
+        terms: { property: propertyName(binding.property), archetype: averaged.length ? kindName(context.compareArchetype, context) : undefined },
         behind: {
           kind: 'things',
           reduction: averaged.length ? 'average' : 'read',
@@ -161,7 +173,7 @@ export async function breakdownOf(binding: Binding, context: ResolveContext): Pr
       const values = asSeries(parts);
       return {
         value: asNumber(figure),
-        terms: { archetype: series.archetype, property: series.property, happenedAt: series.happenedAt },
+        terms: { archetype: kindName(series.archetype, context), property: propertyName(series.property), happenedAt: propertyName(series.happenedAt) },
         behind: values.length
           ? {
               kind: 'buckets',

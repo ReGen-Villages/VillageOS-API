@@ -6,18 +6,22 @@ describe('kindReachedBy', () => {
   const offers = catchmentOffers();
 
   it('follows each hop through the links the model holds from the kind reached so far', () => {
-    expect(kindReachedBy('Spring', [{ predicate: 'feeds' }], offers)).toBe('Reservoir');
-    expect(kindReachedBy('Spring', [{ predicate: 'feeds' }, { predicate: 'supplies' }], offers)).toBe('Village');
+    expect(kindReachedBy('spring-kind', [{ predicate: 'feeds-type' }], offers)).toBe('reservoir-kind');
+    expect(kindReachedBy('spring-kind', [{ predicate: 'feeds-type' }, { predicate: 'supplies-type' }], offers)).toBe('village-kind');
   });
 
   it('takes the kind a step states over what the links say, and reaches nothing where a hop is unknown', () => {
-    expect(kindReachedBy('Spring', [{ predicate: 'anything', archetype: 'Village' }], offers)).toBe('Village');
-    expect(kindReachedBy('Spring', [{ predicate: 'drains' }], offers)).toBeUndefined();
-    expect(kindReachedBy(undefined, [{ predicate: 'feeds' }], offers)).toBeUndefined();
+    expect(kindReachedBy('spring-kind', [{ predicate: 'anything', archetype: 'village-kind' }], offers)).toBe('village-kind');
+    expect(kindReachedBy('spring-kind', [{ predicate: 'drains-type' }], offers)).toBeUndefined();
+    expect(kindReachedBy(undefined, [{ predicate: 'feeds-type' }], offers)).toBeUndefined();
   });
 
   it('walks a link backwards when the step says so', () => {
-    expect(kindReachedBy('Reservoir', [{ predicate: 'feeds', direction: 'in' }], offers)).toBe('Spring');
-    expect(kindReachedBy('Reservoir', [{ predicate: 'feeds' }], offers)).toBeUndefined();
+    expect(kindReachedBy('reservoir-kind', [{ predicate: 'feeds-type', direction: 'in' }], offers)).toBe('spring-kind');
+    expect(kindReachedBy('reservoir-kind', [{ predicate: 'feeds-type' }], offers)).toBeUndefined();
+  });
+
+  it('reaches nothing by a link named rather than identified', () => {
+    expect(kindReachedBy('spring-kind', [{ predicate: 'feeds' }], offers)).toBeUndefined();
   });
 });

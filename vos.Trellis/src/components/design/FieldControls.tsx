@@ -4,7 +4,7 @@ import { Plus, X } from 'lucide-react';
 import type { Binding, TableColumn } from '@tendril-ui/tendril';
 import { COLUMN_FIELDS, type FieldSpecification } from '../../utils/widgetSchema';
 import { ChoiceField, Field, NumberField, SwitchField, TextField } from './DesignFields';
-import { OfferedField, type Offered } from './OfferedField';
+import { OfferedField, shownFor, type Offered } from './OfferedField';
 import { dropAt, replaceAt } from '../../utils/listEdits';
 import { labelFor, nestedClass, offeredFor, smallButtonClass, valueAt, withKey, type FieldFamily } from './fieldSupport';
 import { Removable } from './Removable';
@@ -134,8 +134,8 @@ export function StringsField({ label, value, offered, onChange }: { label: strin
         <ul className="mt-1 flex flex-wrap gap-1">
           {value.map((word) => (
             <li key={word} className="inline-flex items-center gap-1 rounded border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 font-mono text-[11px] text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800/60 dark:text-zinc-300">
-              {word}
-              <button type="button" aria-label={`${t('design.list.remove')} ${word}`} onClick={() => onChange(value.filter((held) => held !== word))} className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200">
+              {shownFor(word, offered)}
+              <button type="button" aria-label={`${t('design.list.remove')} ${shownFor(word, offered)}`} onClick={() => onChange(value.filter((held) => held !== word))} className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200">
                 <X size={11} />
               </button>
             </li>

@@ -2,12 +2,12 @@ import { useTranslation } from 'react-i18next';
 import { Plus } from 'lucide-react';
 import { rowKindOf, type ActionChoice, type ActionRecords, type AskedValue, type CarriedValue, type FormWidget } from '@tendril-ui/tendril';
 import { ChoiceField, Field, SwitchField, TextField } from './DesignFields';
-import { OfferedField } from './OfferedField';
+import { OfferedField, shownFor } from './OfferedField';
 import { BindingEditor } from './BindingEditor';
 import type { BindingContext } from './bindingContext';
 import { StringsField } from './FieldControls';
 import { dropAt, replaceAt } from '../../utils/listEdits';
-import { nestedClass, offeredFor, smallButtonClass, withKey } from './fieldSupport';
+import { kindOffers, nestedClass, offeredFor, predicateOffers, smallButtonClass, withKey } from './fieldSupport';
 import { Removable } from './Removable';
 
 /**
@@ -68,8 +68,10 @@ export function ActionWritesEditor({
   const writeChoices = (next: ActionChoice[]) => set('choices', next);
   const carries = held.carries ?? [];
   const writeCarries = (next: CarriedValue[]) => set('carries', next.length ? next : undefined);
-  const kinds = context.offers.kinds.map((each) => ({ value: each }));
-  const predicates = context.offers.predicates.map((each) => ({ value: each }));
+  const kinds = kindOffers(context);
+  const predicates = predicateOffers(context);
+  const targetWords = context.offers.kinds.map((each) => ({ value: each.name }));
+  const mintedProperties = offeredFor('property', context, held.archetype, t);
 
   return (
     <Field title={label}>
@@ -84,8 +86,8 @@ export function ActionWritesEditor({
                 {carries.map((carried, index) => {
                   const setCarried = (key: keyof CarriedValue, next: string) => writeCarries(replaceAt(carries, index, { ...carried, [key]: next.trim() }));
                   return (
-                    <Removable key={index} name={carried.property || t('design.list.item', { position: index + 1 })} onRemove={() => writeCarries(dropAt(carries, index))}>
-                      <OfferedField label={t('design.writes.carriesProperty')} value={carried.property} mono offered={offeredFor('property', context, held.archetype, t)} onCommit={(property) => setCarried('property', property)} />
+                    <Removable key={index} name={carried.property ? shownFor(carried.property, mintedProperties) : t('design.list.item', { position: index + 1 })} onRemove={() => writeCarries(dropAt(carries, index))}>
+                      <OfferedField label={t('design.writes.carriesProperty')} value={carried.property} mono offered={mintedProperties} onCommit={(property) => setCarried('property', property)} />
                       <OfferedField label={t('design.writes.carriesReads')} value={carried.reads} mono offered={offeredFor('rowKey', context, undefined, t)} onCommit={(reads) => setCarried('reads', reads)} />
                     </Removable>
                   );
@@ -107,7 +109,7 @@ export function ActionWritesEditor({
                     <Removable key={index} name={choice.label || t('design.list.item', { position: index + 1 })} onRemove={() => writeChoices(dropAt(held.choices, index))}>
                       <TextField label={t('design.writes.choiceLabel')} value={choice.label} onCommit={(text) => setChoice('label', text)} />
                       <TextField label={t('design.writes.choiceAct')} value={choice.act ?? ''} mono onCommit={(act) => setChoice('act', act.trim() || undefined)} />
-                      <OfferedField label={t('design.writes.choiceTarget')} value={choice.target ?? ''} mono offered={kinds} onCommit={(target) => setChoice('target', target.trim() || undefined)} />
+                      <OfferedField label={t('design.writes.choiceTarget')} value={choice.target ?? ''} mono offered={targetWords} onCommit={(target) => setChoice('target', target.trim() || undefined)} />
                       <OfferedField label={t('design.writes.choiceViaPredicate')} value={choice.viaPredicate ?? ''} mono offered={predicates} onCommit={(predicate) => setChoice('viaPredicate', predicate.trim() || undefined)} />
                     </Removable>
                   );
@@ -136,7 +138,7 @@ export function FormWritesEditor({
         <div className={nestedClass}>
           <OfferedField label={t('design.writes.via')} value={held.via} mono offered={offeredFor('endpoint', context, undefined, t)} onCommit={(via) => onChange({ ...held, via: via.trim() })} />
           <TextField label={t('design.writes.act')} value={held.act} mono onCommit={(act) => onChange({ ...held, act: act.trim() })} />
-          <OfferedField label={t('design.writes.archetype')} value={held.archetype ?? ''} mono offered={context.offers.kinds.map((each) => ({ value: each }))} onCommit={(archetype) => onChange(withKey(held, 'archetype', archetype.trim() || undefined))} />
+          <OfferedField label={t('design.writes.archetype')} value={held.archetype ?? ''} mono offered={kindOffers(context)} onCommit={(archetype) => onChange(withKey(held, 'archetype', archetype.trim() || undefined))} />
         </div>
       )}
     </Field>

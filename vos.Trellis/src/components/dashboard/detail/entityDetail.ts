@@ -1,11 +1,8 @@
-/** Names no predicate, archetype or property key; each arrives in the {@link DetailSpec}. */
+/** Names no predicate, archetype or property key; each arrives in the {@link DetailSpec}, by identifier or full path. */
 import type { ModelIndex } from '@tendril-ui/tendril';
-import { effectiveProperties } from '@tendril-ui/tendril';
+import { effectiveProperties, predicateIdOf, propertiesByReference, propertyReference } from '@tendril-ui/tendril';
 import type { RelationSpecification } from '@tendril-ui/tendril';
 import type { StateTransition, VosThing } from '@tendril-ui/tendril';
-
-/** The one canonical predicate whose name is fixed by the platform (an archetype relationship). */
-const IS_PREDICATE = 'is';
 
 interface ResolvedEdge {
   thingId: string;
@@ -25,23 +22,11 @@ export interface ResolvedRelation {
   edges: ResolvedEdge[];
 }
 
-/** Archetype name for each Thing, from its direct `is`-relationship. First writer wins. */
-function archetypeNames(index: ModelIndex): Map<string, string> {
-  const isId = index.predicateNameToId.get(IS_PREDICATE);
-  const names = new Map<string, string>();
-  if (!isId) return names;
-  for (const relationship of index.relationships) {
-    if (relationship.PredicateId !== isId || names.has(relationship.SubjectId)) continue;
-    names.set(relationship.SubjectId, index.byId.get(relationship.TargetId)?.Name ?? relationship.TargetId);
-  }
-  return names;
-}
-
 function selectProperties(thing: VosThing, which: RelationSpecification['properties'], index: ModelIndex): [string, unknown][] {
   if (!which) return [];
-  const props = effectiveProperties(thing, index);
-  if (which === '*') return Object.entries(props);
-  return which.filter((key) => key in props).map((key) => [key, props[key]] as const);
+  if (which === '*') return Object.entries(effectiveProperties(thing, index));
+  const held = propertiesByReference(thing, index);
+  return which.filter((reference) => reference in held).map((reference) => [propertyReference(reference).name, held[reference]] as const);
 }
 
 /** The configured order is the display order; within a group, by the related Thing's name, so it stays put. Each
@@ -52,14 +37,13 @@ export function resolveRelations(
   specifications: RelationSpecification[] | undefined,
 ): ResolvedRelation[] {
   if (!specifications?.length) return [];
-  const archetypeOf = archetypeNames(index);
 
   const walk = (anchorId: string, relationSpecifications: RelationSpecification[], visited: Set<string>): ResolvedRelation[] => {
     const anchorName = index.byId.get(anchorId)?.Name ?? anchorId;
 
     return relationSpecifications.map((specification) => {
       const direction = specification.direction ?? 'out';
-      const predicateId = index.predicateNameToId.get(specification.predicate);
+      const predicateId = predicateIdOf(specification.predicate, index);
       const inlineSpecifications = specification.relations?.filter((child) => child.inline) ?? [];
       const nestedSpecifications = specification.relations?.filter((child) => !child.inline) ?? [];
       const edges: ResolvedEdge[] = [];
@@ -76,7 +60,7 @@ export function resolveRelations(
                 ? relationship.SubjectId
                 : null;
           if (!relatedId || visited.has(relatedId)) continue;
-          if (specification.archetype && archetypeOf.get(relatedId) !== specification.archetype) continue;
+          if (specification.archetype && !index.isParents.get(relatedId)?.includes(specification.archetype)) continue;
 
           const related = index.byId.get(relatedId);
           const relatedName = related?.Name ?? relatedId;
@@ -98,7 +82,8 @@ export function resolveRelations(
       }
 
       edges.sort((a, b) => a.relatedName.localeCompare(b.relatedName));
-      return { label: specification.label ?? specification.predicate, predicate: specification.predicate, direction, edges };
+      const predicateName = (predicateId && index.predicateIdToName.get(predicateId)) || specification.predicate;
+      return { label: specification.label ?? predicateName, predicate: predicateName, direction, edges };
     });
   };
 

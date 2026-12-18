@@ -92,26 +92,26 @@ describe('valueOrigin', () => {
       .toBe('Place');
   });
 
-  // The platform reads a name two kinds each declare as ambiguous, so naming either kind as where the
+  // The platform gives a name two kinds each declare no value, so naming either kind as where the
   // value came from would name a value nothing computes with.
-  it('reads a name two unrelated archetypes each declare as ambiguous, and names neither', () => {
+  it('reads a name two unrelated archetypes each declare as unrecorded, and names neither', () => {
     const zone = thing('z', 'Zone', { Properties: { householdSize: 2 } });
     const field = thing('f', 'Åker', { Properties: { householdSize: 3 } });
     const site = thing('s', 'Lot 4');
     expect(valueOrigin(site, 'householdSize', chain([zone, field], { s: ['z', 'f'] })))
-      .toEqual({ origin: 'ambiguous', assumedFrom: null });
+      .toEqual({ origin: 'unknown', assumedFrom: null });
     expect(valueOrigin(site, 'householdSize', chain([zone, field], { s: ['f', 'z'] })))
-      .toEqual({ origin: 'ambiguous', assumedFrom: null });
+      .toEqual({ origin: 'unknown', assumedFrom: null });
   });
 
-  it('reads a value the Thing stored against one of two archetypes that each declare the name as ambiguous', () => {
+  it('reads as unrecorded a value the Thing stored against one of two archetypes that each declare the name', () => {
     const zone = thing('z', 'Zone', { Properties: { householdSize: 2 }, PropertyWriteKinds: { householdSize: 'FactOnly' } });
     const field = thing('f', 'Åker', { Properties: { householdSize: 3 } });
     const site = thing('s', 'Lot 4', {
       InheritedOverrides: { z: { SourceId: 'z', SourceName: 'Zone', Properties: { householdSize: 4 } } },
     });
     expect(valueOrigin(site, 'householdSize', chain([zone, field], { s: ['z', 'f'] })))
-      .toEqual({ origin: 'ambiguous', assumedFrom: null });
+      .toEqual({ origin: 'unknown', assumedFrom: null });
   });
 
   it('reads where each of two kinds\' values came from by the kind\'s full path', () => {

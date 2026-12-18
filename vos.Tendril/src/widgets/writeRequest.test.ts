@@ -168,14 +168,14 @@ describe('a listed choice that takes the place of a Thing the model offers', () 
     title: 'Springs waiting for a decision',
     rows: { kind: 'stateList', state: 'SpringAwaitingDecision' },
     writes: {
-      choicesFrom: { from: { kind: 'thingList', archetype: 'SpringDecision' }, predicate: 'decidedAs' },
+      choicesFrom: { from: { kind: 'thingList', archetype: 'SpringDecision' }, predicate: 'p-decided' },
       stamps: 'decidedAt',
       choices: [{ label: 'Tap for the reservoir', target: 'tapped' }],
     },
   };
   const drawn = [{ id: 'd-tapped', name: 'tapped' }, { id: 'd-capped', name: 'capped' }];
   const coldSpring = { id: 's1', name: 'Cold spring' };
-  const predicates = (predicate: string) => (predicate === 'decidedAs' ? 'p-decided' : undefined);
+  const predicates = (predicate: string) => (predicate === 'p-decided' ? { id: 'p-decided', name: 'decidedAs' } : undefined);
   const listedInItsPlace = (widget: ActionWidget) =>
     offeredChoices(widget, drawn, (row) => String(row.name)).find((choice) => choice.key === 'listed:0')!;
   const withNoListedChoice = (widget: ActionWidget): ActionWidget => ({ ...widget, writes: { ...widget.writes, choices: [] } });
@@ -243,7 +243,7 @@ describe('the label of a choice the model offers', () => {
 
 describe('the writes a press makes, composed and not sent', () => {
   const row = { id: 's1', name: 'SPRING-1' };
-  const predicates = (predicate: string) => (predicate === 'found' ? 'p-found' : undefined);
+  const predicates = (predicate: string) => (predicate === 'p-found' ? { id: 'p-found', name: 'found' } : undefined);
   const listed = (position: number): OfferedChoice => ({ key: `listed:${position}`, choice: DECIDE.writes.choices[position] });
 
   it('posts to the route the widget names, with the body the row and the choice make', () => {
@@ -260,8 +260,8 @@ describe('the writes a press makes, composed and not sent', () => {
     });
   });
 
-  it('relates the row to the Thing a choice the model offered stands for', () => {
-    const drawing: ActionWidget = { ...DECIDE, writes: { ...DECIDE.writes, choicesFrom: { from: { kind: 'thingList', archetype: 'Finding' }, predicate: 'found' } } };
+  it('relates the row to the Thing a choice the model offered stands for, keeping the relationship type\'s name to word the write by', () => {
+    const drawing: ActionWidget = { ...DECIDE, writes: { ...DECIDE.writes, choicesFrom: { from: { kind: 'thingList', archetype: 'Finding' }, predicate: 'p-found' } } };
 
     expect(pressOf(drawing, row, { key: 'c2', choice: { label: 'Fenced' }, drawnId: 'c2' }, {}, predicates)).toEqual({
       writes: [{ write: 'relate', predicate: 'found', subjectId: 's1', predicateId: 'p-found', targetId: 'c2' }],
@@ -294,6 +294,9 @@ describe('the writes a press makes, composed and not sent', () => {
 
   it('refuses to relate along a predicate the model does not hold, and composes nothing', () => {
     const drawing: ActionWidget = { ...DECIDE, writes: { ...DECIDE.writes, choicesFrom: { from: { kind: 'thingList', archetype: 'Finding' }, predicate: 'judgedAs' } } };
+
+    expect(pressOf({ ...drawing, writes: { ...drawing.writes, choicesFrom: { ...drawing.writes.choicesFrom!, predicate: 'found' } } }, row, { key: 'c2', choice: { label: 'Fenced' }, drawnId: 'c2' }, {}, predicates))
+      .toEqual({ refusal: 'This page cannot relate a row along “found”.' });
 
     expect(pressOf(drawing, row, { key: 'c2', choice: { label: 'Fenced' }, drawnId: 'c2' }, {}, predicates))
       .toEqual({ refusal: 'This page cannot relate a row along “judgedAs”.' });

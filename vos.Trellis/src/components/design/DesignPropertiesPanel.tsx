@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { ArrowDown, ArrowUp, Trash2, X } from 'lucide-react';
 import { rowKindOf, rowsBindingOf, type Binding, type CompareConfiguration, type DashboardSpecification } from '@tendril-ui/tendril';
 import { nextPlacement } from '../../utils/designSpec';
@@ -6,9 +7,9 @@ import { WIDGET_SCHEMAS } from '../../utils/widgetSchema';
 import type { BindingContext } from './bindingContext';
 import { FieldControl } from './FieldControls';
 import { DetailEditor } from './DetailEditor';
-import { OfferedField } from './OfferedField';
+import { OfferedField, type Offered } from './OfferedField';
 import { ChoiceField, NumberField, TextField } from './DesignFields';
-import { valueAt, withKey } from './fieldSupport';
+import { kindOffers, offeredFor, valueAt, withKey } from './fieldSupport';
 import {
   type DesignSelection,
   withPageWritten,
@@ -72,7 +73,7 @@ function PageFields({ specification, context, onEdit }: { specification: Dashboa
       <NumberField label={t('design.properties.refreshSeconds')} value={specification.refreshSeconds} onCommit={(seconds) => onEdit((held) => withPageWritten(held, { refreshSeconds: seconds ?? 0 }))} />
       <TextField label={t('design.properties.icon')} value={specification.icon ?? ''} mono onCommit={(icon) => onEdit((held) => withPageWritten(held, { icon }))} />
       <TextField label={t('design.properties.compareLabel')} value={specification.compare?.label ?? ''} onCommit={(label) => compare({ label: label.trim() })} />
-      <OfferedField label={t('design.properties.compareArchetype')} value={specification.compare?.archetype ?? ''} mono offered={context.offers.kinds.map((value) => ({ value }))} onCommit={(archetype) => compare({ archetype: archetype.trim() })} />
+      <OfferedField label={t('design.properties.compareArchetype')} value={specification.compare?.archetype ?? ''} mono offered={kindOffers(context)} onCommit={(archetype) => compare({ archetype: archetype.trim() })} />
       <DetailEditor label={t('design.properties.detail')} value={specification.detail} context={context} kind={specification.compare?.archetype} onChange={(detail) => onEdit((held) => withKey(held, 'detail', detail))} />
     </>
   );
@@ -114,12 +115,11 @@ function SectionFields({ specification, section, onEdit, onSelect }: { specifica
   );
 }
 
-/** The keys a row carries: the properties of its kind, and the columns worked out per row. */
-function rowKeysOf(rows: Binding | undefined, rowKind: string | undefined, context: BindingContext): string[] {
-  const keys = new Set<string>();
-  if (rowKind) for (const property of context.offers.propertiesOf(rowKind)) keys.add(property.name);
-  if (rows && 'computed' in rows) for (const column of rows.computed ?? []) keys.add(column.key);
-  return [...keys].sort((a, b) => a.localeCompare(b));
+/** The keys a row carries: the properties of its kind by their full paths, and the columns worked out per row. */
+function rowKeysOf(rows: Binding | undefined, rowKind: string | undefined, context: BindingContext, t: TFunction): Offered[] {
+  const properties = rowKind ? offeredFor('property', context, rowKind, t) : [];
+  const computed: Offered[] = rows && 'computed' in rows ? (rows.computed ?? []).map((column) => ({ value: column.key })) : [];
+  return [...properties, ...computed].sort((a, b) => (a.shown ?? a.value).localeCompare(b.shown ?? b.value));
 }
 
 function WidgetFields({
@@ -141,7 +141,7 @@ function WidgetFields({
   const held = specification.sections[section].widgets[widget];
   const rows = rowsBindingOf(held);
   const rowKind = rowKindOf(rows, context.offers.compareKind);
-  const widgetContext: BindingContext = { ...context, rowKind, rowKeys: rowKeysOf(rows, rowKind, context) };
+  const widgetContext: BindingContext = { ...context, rowKind, rowKeys: rowKeysOf(rows, rowKind, context, t) };
   const write = (key: string, value: unknown) =>
     onEdit((current) => withWidgetReplaced(current, section, widget, withKey(current.sections[section].widgets[widget], key, value)));
   const moveTo = (target: number) => {

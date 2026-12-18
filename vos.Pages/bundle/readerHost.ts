@@ -32,6 +32,8 @@ import {
   inputsOf,
   kindHoldsProperty,
   kindNamed,
+  kindWithId,
+  relationshipTypeOf,
   nameOf,
   nullableNumber,
   offeredChoices,
@@ -837,10 +839,10 @@ const pageReader = {
 
     const iconsTaken = new Set(published.filter((page) => page.id !== replaced?.id).map((page) => page.specification?.icon).filter((icon): icon is string => !!icon));
     const answersWith = (statesOfKind: DesignCheckContext['statesOf']): DesignCheckContext => ({
-      isKind: (kind) => !!kindNamed(kind, index),
-      isPredicate: (predicate) => index.predicateNameToId.has(predicate),
+      isKind: (kind) => !!kindWithId(kind, index),
+      isPredicate: (predicate) => index.predicateIdToName.has(predicate),
       statesOf: statesOfKind,
-      propertiesOf: (kind) => (kindNamed(kind, index) ? propertiesOf(kind, index) : undefined),
+      propertiesOf: (kind) => (kindWithId(kind, index) ? propertiesOf(kind, index) : undefined),
       holdsProperty: (kind, property) => kindHoldsProperty(kind, property, index),
       iconsTaken,
       compareKind: specification.compare?.archetype,
@@ -853,7 +855,7 @@ const pageReader = {
     }));
     const states = new Map<string, string[]>();
     for (const kind of kindsWithAStateNamed) {
-      const held = kindNamed(kind, index);
+      const held = kindWithId(kind, index);
       if (held) states.set(kind, await statesRead(held, host));
     }
 
@@ -927,7 +929,7 @@ const pageReader = {
     const fields = asksOf(inHand.widget, offered.choice);
     if (asksASecret(fields)) throw new Error(`${SECRET_REFUSED} The choice: ${quoted(offered.choice.label)}`);
     const entered = enteredFrom(answersJson, fields, await rostersOf(inHand, offered), 'choice');
-    const composed = pressOf(inHand.widget, inHand.row, offered, entered, (predicate) => inHand.context.index.predicateNameToId.get(predicate));
+    const composed = pressOf(inHand.widget, inHand.row, offered, entered, (predicate) => relationshipTypeOf(predicate, inHand.context.index));
     if ('refusal' in composed) throw new Error(composed.refusal);
     return JSON.stringify({
       widget: widgetTitle,
