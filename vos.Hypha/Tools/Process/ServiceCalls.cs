@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using vos.Hypha.Registry;
 
 namespace vos.Hypha.Tools.Process;
 
@@ -156,6 +157,29 @@ public static class ServiceCalls
             [.. calls.OrderBy(call => call.LastAttemptAt is null).ThenBy(call => call.LastAttemptAt, StringComparer.Ordinal)
                 .ThenBy(call => call.Connection.Name, StringComparer.Ordinal)],
             waiting);
+    }
+
+    public static ServiceCallsOnAThing Withholding(ServiceCallsOnAThing answer, PersonalDetails personal)
+    {
+        if (!personal.MarksAny) return answer;
+
+        NamedThing Shown(NamedThing named) => personal.Holds(named.Id) ? named with { Name = PersonalDetails.Withheld } : named;
+        return new ServiceCallsOnAThing(
+            Shown(answer.Thing),
+            [.. answer.Calls.Select(call => call with
+            {
+                Connection = Shown(call.Connection),
+                Service = call.Service is { } service ? Shown(service) : null,
+                AlsoWatching = [.. call.AlsoWatching.Select(Shown)],
+            })],
+            // Sorted again on the shown names, so the order does not hint at a withheld name.
+            [.. answer.WaitingForThisThing
+                .Select(waiting => waiting with
+                {
+                    Name = personal.Holds(waiting.Id) ? PersonalDetails.Withheld : waiting.Name,
+                    AnsweredThrough = waiting.AnsweredThrough is { } through ? Shown(through) : null,
+                })
+                .OrderBy(each => each.Name, StringComparer.Ordinal)]);
     }
 
     public static JsonObject FirstSelector(Guid thing) => new()

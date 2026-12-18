@@ -20,6 +20,12 @@ public static class PlatformRoute
     // For a route that takes the rest of the path as one value, so a slash in the text reaches the platform as a slash.
     public static string CatchAll(string text) => string.Join('/', text.Split('/').Select(Uri.EscapeDataString));
 
+    // Lets a caller refuse the text before it sends any other request, with the words AddressOf would refuse it with.
+    public static void RefuseACatchAllOutOfPlace(string text)
+    {
+        if (text.Split('/').Any(StepsOutOfItsPlace)) throw NotARoute(text);
+    }
+
     // The steps .NET's Uri removes from an http address, as the address standard removes its dot segments.
     internal static bool IsRemovedFromAnAddress(string step) => step is "." or "..";
 
