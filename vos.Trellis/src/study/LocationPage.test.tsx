@@ -363,9 +363,9 @@ describe('importing a parcel file', () => {
     fireEvent.change(screen.getByLabelText('Parcel file'), { target: { files: [file] } });
   }
 
-  it('sends the file with the address and ticket, and takes the largest area as the border', async () => {
+  it('sends the file with the address and ticket, and takes its one polygon as the border with no list', async () => {
     vi.mocked(intakeApi.readFile).mockResolvedValue({
-      largestArea: { name: 'North field', boundary: BORDER, hectares: 10.14 },
+      areas: [{ name: 'North field', part: null, boundary: BORDER, hectares: 10.14 }],
       shapeNames: ['North field'],
       ticket: 'ticket-2',
     });
@@ -376,12 +376,58 @@ describe('importing a parcel file', () => {
     expect(await screen.findByRole('definition', { name: 'Site area' })).toHaveTextContent('10.1 ha (from file)');
     expect(intakeApi.readFile).toHaveBeenCalledWith(FILE, 'planner@example.org', 'ticket-1');
     expect(sitesShown.at(-1)).toMatchObject({ parcelName: 'North field', borderSource: 'imported' });
+    expect(screen.queryByRole('list', { name: 'Choose the site to study from this file.' })).not.toBeInTheDocument();
+    expect(map().plots).toBeUndefined();
+  });
+
+  const shifted = (by: number) => BORDER.map((corner) => at(corner.latitude, corner.longitude + by));
+  const SEVERAL = [
+    { name: 'Upper meadow', part: null, boundary: BORDER, hectares: 48.2 },
+    { name: 'Lower terrace', part: null, boundary: shifted(0.01), hectares: 33.04 },
+    { name: 'Hillside', part: 2, boundary: shifted(0.02), hectares: 22.26 },
+    { name: null, part: null, boundary: shifted(0.03), hectares: 10.68 },
+  ];
+  const fileSites = () => screen.getByRole('list', { name: 'Choose the site to study from this file.' });
+
+  it('lists every polygon of a file of several by name and area, chooses the largest first, and draws each on the map', async () => {
+    vi.mocked(intakeApi.readFile).mockResolvedValue({ areas: SEVERAL, shapeNames: [], ticket: 'ticket-2' });
+    await opened();
+
+    choose();
+
+    expect(await screen.findByRole('definition', { name: 'Site area' })).toHaveTextContent('48.2 ha (from file)');
+    expect(within(fileSites()).getAllByRole('button').map((button) => button.textContent)).toEqual([
+      'Upper meadow · 48.2 ha',
+      'Lower terrace · 33.0 ha',
+      'Hillside, part 2 · 22.3 ha',
+      'Unnamed area · 10.7 ha',
+    ]);
+    expect(within(fileSites()).getByRole('button', { pressed: true })).toHaveTextContent('Upper meadow');
+    expect(map().plots).toEqual(SEVERAL.map((area) => area.boundary));
+  });
+
+  it('makes the polygon pressed in the list or on the map the border, named by it', async () => {
+    vi.mocked(intakeApi.readFile).mockResolvedValue({ areas: SEVERAL, shapeNames: [], ticket: 'ticket-2' });
+    await opened();
+    choose();
+    await screen.findByRole('definition', { name: 'Site area' });
+
+    fireEvent.click(within(fileSites()).getByRole('button', { name: 'Lower terrace · 33.0 ha' }));
+
+    expect(fact('Site area')).toHaveTextContent('33.0 ha (from file)');
+    expect(sitesShown.at(-1)).toMatchObject({ parcelName: 'Lower terrace', border: SEVERAL[1].boundary });
+    expect(within(fileSites()).getByRole('button', { pressed: true })).toHaveTextContent('Lower terrace');
+
+    act(() => map().onPlotPress!(2));
+
+    expect(fact('Site area')).toHaveTextContent('22.3 ha (from file)');
+    expect(sitesShown.at(-1)).toMatchObject({ parcelName: 'Hillside', border: SEVERAL[2].boundary });
   });
 
   const searchBox = () => screen.getByRole<HTMLInputElement>('searchbox', { name: 'Address or coordinates' });
   const fileRead = () =>
     vi.mocked(intakeApi.readFile).mockResolvedValue({
-      largestArea: { name: 'North field', boundary: BORDER, hectares: 10.14 },
+      areas: [{ name: 'North field', part: null, boundary: BORDER, hectares: 10.14 }],
       shapeNames: ['North field'],
       ticket: 'ticket-2',
     });
@@ -434,7 +480,7 @@ describe('importing a parcel file', () => {
 
   it('says so when the file holds no polygon, and when the intake refuses it', async () => {
     vi.mocked(intakeApi.readFile)
-      .mockResolvedValueOnce({ largestArea: null, shapeNames: ['A track'], ticket: 'ticket-2' })
+      .mockResolvedValueOnce({ areas: [], shapeNames: ['A track'], ticket: 'ticket-2' })
       .mockRejectedValueOnce(new Error('the file is not a parcel file'));
     await opened();
 
@@ -506,7 +552,7 @@ describe('choosing a plot', () => {
 describe('the label on the border', () => {
   it('names the parcel and its area', async () => {
     vi.mocked(intakeApi.readFile).mockResolvedValue({
-      largestArea: { name: 'North field', boundary: BORDER, hectares: 10.14 },
+      areas: [{ name: 'North field', part: null, boundary: BORDER, hectares: 10.14 }],
       shapeNames: ['North field'],
       ticket: 'ticket-2',
     });
@@ -541,7 +587,7 @@ describe('confirming the site', () => {
   it('posts the submission with the ticket each answer renewed, keeps the imported file, and says it is confirmed', async () => {
     const file = new File(['<kml/>'], 'site.kml');
     vi.mocked(intakeApi.readFile).mockResolvedValue({
-      largestArea: { name: 'North field', boundary: BORDER, hectares: 10.14 },
+      areas: [{ name: 'North field', part: null, boundary: BORDER, hectares: 10.14 }],
       shapeNames: ['North field'],
       ticket: 'ticket-2',
     });
@@ -709,7 +755,7 @@ describe('waiting for the figures of a layer feature', () => {
         layerKinds: [{ id: 'kind-flood', name: 'FloodExtent', colour: null, themes: [] }],
         wording: {},
       });
-      vi.mocked(intakeApi.readFile).mockResolvedValue({ largestArea: null, shapeNames: ['Lower catchment'], ticket: 'ticket-5' });
+      vi.mocked(intakeApi.readFile).mockResolvedValue({ areas: [], shapeNames: ['Lower catchment'], ticket: 'ticket-5' });
       vi.mocked(intakeApi.sendDocument).mockResolvedValue({ documentId: 'document-1', ticket: 'ticket-6' });
       await waitedForFiguresUntilTheLimit();
       const reads = vi.mocked(findingsApi.readWithTicket).mock.calls.length;
@@ -884,7 +930,7 @@ describe('adding a data layer', () => {
 
   it('keeps the files read when the window is closed and opened again', async () => {
     vi.mocked(intakeApi.formOptions).mockResolvedValue({ ...FORM, layerKinds: KINDS, wording: {} });
-    vi.mocked(intakeApi.readFile).mockResolvedValue({ largestArea: null, shapeNames: ['Upper catchment'], ticket: 'ticket-5' });
+    vi.mocked(intakeApi.readFile).mockResolvedValue({ areas: [], shapeNames: ['Upper catchment'], ticket: 'ticket-5' });
     await confirmedSite();
     press('Confirm site');
     fireEvent.click(await screen.findByRole('button', { name: 'Add data layer' }));
@@ -900,7 +946,7 @@ describe('adding a data layer', () => {
 
   it('reads the Location page again once a layer is sent, and once more when it is removed', async () => {
     vi.mocked(intakeApi.formOptions).mockResolvedValue({ ...FORM, layerKinds: KINDS, wording: {} });
-    vi.mocked(intakeApi.readFile).mockResolvedValue({ largestArea: null, shapeNames: ['Upper catchment'], ticket: 'ticket-5' });
+    vi.mocked(intakeApi.readFile).mockResolvedValue({ areas: [], shapeNames: ['Upper catchment'], ticket: 'ticket-5' });
     vi.mocked(intakeApi.sendDocument).mockResolvedValue({ documentId: 'document-1', ticket: 'ticket-6' });
     vi.mocked(intakeApi.removeDocument).mockResolvedValue('ticket-7');
     vi.mocked(findingsApi.readWithTicket).mockResolvedValue({ findings: locationFindings(false), ticket: 'ticket-findings' });
