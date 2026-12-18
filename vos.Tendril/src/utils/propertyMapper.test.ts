@@ -347,6 +347,41 @@ describe('propertyValue', () => {
   });
 });
 
+describe('what knowing where each value came from costs', () => {
+  function tablesBuiltWhile(read: () => void): number {
+    const Real = globalThis.Map;
+    let built = 0;
+    globalThis.Map = class extends Real<unknown, unknown> {
+      constructor(entries?: Iterable<readonly [unknown, unknown]> | null) {
+        super(entries);
+        built++;
+      }
+    } as MapConstructor;
+    try {
+      read();
+    } finally {
+      globalThis.Map = Real;
+    }
+    return built;
+  }
+
+  it('builds at most one table for each Thing whose values only its kind also declares', () => {
+    const kind: VosThing = { Id: 'spring', Name: 'Spring', Properties: { flow: 0, depth: 0, label: '' } } as VosThing;
+    const members = Array.from({ length: 50 }, (_, at) =>
+      ({ Id: `spring-${at}`, Name: `Spring ${at}`, Properties: { flow: at, depth: at, label: `${at}` } }) as VosThing);
+    const lookup: IsChainLookup = {
+      byId: new Map([kind, ...members].map((thing) => [thing.Id, thing])),
+      isParents: new Map(members.map((member) => [member.Id, [kind.Id]])),
+    };
+
+    const built = tablesBuiltWhile(() => members.forEach((member) => effectiveProperties(member, lookup)));
+
+    expect(built).toBeLessThanOrEqual(members.length + 1);
+    expect(effectiveProperties(members[7], lookup)).toEqual({ flow: 7, depth: 7, label: '7' });
+    expect(propertyValue(members[7], '{spring}.flow', lookup)).toBe(7);
+  });
+});
+
 describe('propertiesByReference', () => {
   it('holds each inherited value under its full path beside the bare names one source declares', () => {
     const lookup: IsChainLookup = {
