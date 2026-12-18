@@ -690,6 +690,24 @@ public class SubscriptionClientTests
             .Which.Should().Match<(LogLevel Level, string Message)>(line => line.Level == LogLevel.Error && line.Message.Contains(DamageReason));
     }
 
+    [Theory]
+    [InlineData(DamageReason)]
+    [InlineData("{\"detail\":\"" + DamageReason + "\"}")]
+    [InlineData("[\"" + DamageReason + "\"]")]
+    public async Task Bug10419_A_refusal_whose_body_names_no_reason_logs_the_body_as_it_came(string body)
+    {
+        var logger = new RecordingLogger();
+        var connects = 0;
+        var (client, _) = Build(_ => ++connects == 1
+            ? new HttpResponseMessage(HttpStatusCode.Conflict) { Content = new StringContent(body) }
+            : Sse(AChange(1)), logger);
+
+        (await FirstSequencesAsync(client, 1)).Should().Equal(1);
+
+        logger.WarningsAndWorse.Should().ContainSingle()
+            .Which.Should().Match<(LogLevel Level, string Message)>(line => line.Level == LogLevel.Error && line.Message.Contains(body));
+    }
+
     [Fact]
     public async Task Bug10419_The_wait_after_each_refusal_doubles_up_to_the_longest_and_returns_to_the_first_once_a_stream_opens()
     {
