@@ -114,6 +114,24 @@ describe('valueOrigin', () => {
       .toEqual({ origin: 'ambiguous', assumedFrom: null });
   });
 
+  it('reads where each of two kinds\' values came from by the kind\'s full path', () => {
+    const zone = thing('z', 'Zone', { Properties: { householdSize: 2 }, PropertyWriteKinds: { householdSize: 'FactOnly' } });
+    const field = thing('f', 'Åker', { Properties: { householdSize: 3 } });
+    const site = thing('s', 'Lot 4', {
+      InheritedOverrides: { z: { SourceId: 'z', SourceName: 'Zone', Properties: { householdSize: 4 } } },
+    });
+    const lookup = chain([zone, field], { s: ['z', 'f'] });
+    expect(valueOrigin(site, '{z}.householdSize', lookup)).toEqual({ origin: 'stated', assumedFrom: null });
+    expect(valueOrigin(site, '{f}.householdSize', lookup)).toEqual({ origin: 'assumed', assumedFrom: 'Åker' });
+  });
+
+  it('reads a full path through a kind the Thing is not as unrecorded', () => {
+    const zone = thing('z', 'Zone', { Properties: { householdSize: 2 } });
+    const site = thing('s', 'Lot 4');
+    expect(valueOrigin(site, '{elsewhere}.householdSize', chain([zone], { s: ['z'] })))
+      .toEqual({ origin: 'unknown', assumedFrom: null });
+  });
+
   it('reads the Thing\'s own value over two archetypes that each declare the name as its own', () => {
     const zone = thing('z', 'Zone', { Properties: { householdSize: 2 } });
     const field = thing('f', 'Åker', { Properties: { householdSize: 3 } });
