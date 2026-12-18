@@ -5247,6 +5247,38 @@
       }))
     };
   }
+  function propertiesTwoKindsDeclare(widget, read, index, scopeId) {
+    const found = /* @__PURE__ */ new Map();
+    const check = (thingId, property) => {
+      const thing = thingId ? index.byId.get(thingId) : void 0;
+      if (!thing || propertyReference(property).source !== void 0) return;
+      const paths = pathsOfName(thing, property, index);
+      if (paths.length < 2) return;
+      found.set(`${thing.Id} ${property}`, {
+        property,
+        thing: { id: thing.Id, name: thing.Name },
+        paths: paths.map((path) => {
+          const declaringKind = propertyReference(path).source;
+          return { path, declaredBy: index.byId.get(declaringKind)?.Name ?? declaringKind };
+        })
+      });
+    };
+    const thingReached = (reference) => reference === void 0 || reference === SCOPE_REFERENCE ? scopeId : reference;
+    for (const binding of bindingsOf(widget)) {
+      if (binding.kind === "property") check(thingReached(binding.thing), binding.property);
+      else if ((binding.kind === "value" || binding.kind === "origin") && !binding.via) check(thingReached(binding.thing), binding.property);
+    }
+    if (widget.type === "table") {
+      const computed = new Set(widget.rows && "computed" in widget.rows ? (widget.rows.computed ?? []).map((column) => column.key) : []);
+      const columns = (widget.columns ?? []).map((column) => column.key).filter((key) => !computed.has(key));
+      for (const slot of read.slots ?? []) {
+        for (const row of asRows(slot.result)) {
+          for (const column of columns) check(typeof row.id === "string" ? row.id : void 0, column);
+        }
+      }
+    }
+    return [...found.values()];
+  }
   async function sectionsRead(index, page, scopeId, language, host) {
     if (!page.specification) throw new Error(`The description of the page "${page.name}" could not be read.`);
     const context = contextFor(index, scopeId, language, host, page.specification.compare?.archetype);
@@ -5255,7 +5287,9 @@
       const widgets = [];
       for (const widget of section.widgets) {
         try {
-          widgets.push(await readWidget(widget, context));
+          const read = await readWidget(widget, context);
+          const twoKindsDeclare = propertiesTwoKindsDeclare(widget, read, index, scopeId);
+          widgets.push(twoKindsDeclare.length > 0 ? { ...read, propertiesTwoKindsDeclare: twoKindsDeclare } : read);
         } catch (refused) {
           widgets.push({ type: widget.type, ...widget.title !== void 0 ? { title: widget.title } : {}, unreadable: refused instanceof Error ? refused.message : String(refused) });
         }
