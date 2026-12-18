@@ -13,8 +13,14 @@ export function StudyPage() {
   const [session, setSession] = useState<StudySession | null>(null);
   const [lapsed, setLapsed] = useState(false);
   const waitingForSignIn = useRef<(() => void)[]>([]);
+  const held = useRef('');
   const [ticket] = useState<HeldTicket>(() => ({
-    current: '',
+    get current() {
+      return held.current;
+    },
+    set current(renewed: string) {
+      held.current = renewed;
+    },
     lapsed: () =>
       new Promise<void>((resume) => {
         waitingForSignIn.current.push(resume);
@@ -23,12 +29,12 @@ export function StudyPage() {
   }));
 
   function signedIn(signed: StudySession) {
-    ticket.current = signed.ticket;
+    held.current = signed.ticket;
     setSession(signed);
   }
 
   function signedInAgain(again: StudySession) {
-    ticket.current = again.ticket;
+    held.current = again.ticket;
     setLapsed(false);
     waitingForSignIn.current.splice(0).forEach((resume) => resume());
   }
