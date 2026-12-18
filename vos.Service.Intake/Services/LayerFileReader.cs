@@ -94,8 +94,8 @@ public static class LayerFileReader
         var schema = reader.GetAttribute("id");
         EachChild(reader, child =>
         {
-            if (child == "SimpleField" && schema is not null && reader.GetAttribute("name") is { } field)
-                fieldTypes[(schema, field)] = reader.GetAttribute("type") ?? "";
+            if (child == "SimpleField" && schema is not null && reader.GetAttribute("name") is { } field && reader.GetAttribute("type") is { } type)
+                fieldTypes[(schema, field)] = type;
         });
     }
 
