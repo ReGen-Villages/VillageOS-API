@@ -280,4 +280,22 @@ describe('the properties a chart asks the history of', () => {
 
     expect(historyPropertiesOf(widgets)).toEqual(['precipitationMillimetres', 'windSpeedMetresPerSecond']);
   });
+
+  it('reads a history asked by the full path of the kind that declares it as the name a source provides', () => {
+    const widgets = [
+      {
+        type: 'heatmap',
+        title: 'Wind by temperature',
+        value: {
+          kind: 'history',
+          property: '{station-kind}.windSpeedMetresPerSecond',
+          steps: [{ fold: 'cell', function: 'Count' }],
+          bins: { width: 1 },
+          pairedWith: { property: '{station-kind}.temperatureCelsius', bins: { width: 1 } },
+        },
+      },
+    ] as Widget[];
+
+    expect(historyPropertiesOf(widgets)).toEqual(['windSpeedMetresPerSecond', 'temperatureCelsius']);
+  });
 });
