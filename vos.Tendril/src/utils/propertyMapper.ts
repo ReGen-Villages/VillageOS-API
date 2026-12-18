@@ -112,9 +112,40 @@ export interface IsChainLookup {
 // invalidates every entry — including instances whose inherited defaults changed because an
 // *archetype* changed, which a Thing-only key cannot see. Within a stable
 // model the index identity holds, preserving the per-Thing memoization.
-const effectivePropertiesCache = new WeakMap<object, WeakMap<object, Readonly<Record<string, unknown>>>>();
-
 type ResolvableThing = { Id?: string; Properties: Record<string, unknown>; InheritedOverrides?: Record<string, InheritedPropertySet> };
+
+export interface SourcedValue {
+  value: unknown;
+  holder: ResolvableThing;
+}
+
+/** Keyed by name, then by the identifier of the kind that first declared it. */
+type SourcedByName = ReadonlyMap<string, ReadonlyMap<string, SourcedValue>>;
+
+function perModelCache<T>(): (lookup: IsChainLookup, thing: object, compute: () => T) => T {
+  const cache = new WeakMap<object, WeakMap<object, T>>();
+  return (lookup, thing, compute) => {
+    let perModel = cache.get(lookup);
+    if (!perModel) { perModel = new WeakMap(); cache.set(lookup, perModel); }
+    if (perModel.has(thing)) return perModel.get(thing)!;
+    const answer = compute();
+    perModel.set(thing, answer);
+    return answer;
+  };
+}
+
+const sourcedCache = perModelCache<SourcedByName>();
+const effectiveCache = perModelCache<Readonly<Record<string, unknown>>>();
+const byReferenceCache = perModelCache<Readonly<Record<string, unknown>>>();
+
+export function propertyReference(reference: string): { source?: string; name: string } {
+  const path = /^\{([^}]+)\}\.(.+)$/.exec(reference);
+  return path ? { source: path[1], name: path[2] } : { name: reference };
+}
+
+export function fullPath(source: string, name: string): string {
+  return `{${source}}.${name}`;
+}
 
 /** Flatten an override tree onto `merged`, farther override-sources first, the SourceName last in precedence order winning. */
 function collectOverrides(sets: Record<string, InheritedPropertySet> | undefined, merged: Record<string, unknown>): void {
@@ -144,48 +175,109 @@ export function statedProperties(thing: ResolvableThing): Record<string, unknown
   return stated;
 }
 
-/**
- * A Thing's effective properties: inherited defaults + stored overrides + own, own winning, flattened
- * and unwrapped. Resolution walks the `is`-chain via `lookup`: each ancestor archetype contributes its
- * OWN effective properties (its defaults and overrides already resolved), so inherited values the
- * instance never overrode are included — mirroring the server's resolve-on-read. Call unwrapThing first.
- *
- * Precedence is deterministic: own > override > nearer archetype > farther archetype; among same-distance
- * siblings the one whose `Name`/`SourceName` is last in precedence order wins, so a value defined by two sibling archetypes
- * always resolves the same way regardless of key order. The result is frozen (a shared cache entry);
- * callers read or spread it but must not mutate it.
- */
+/** A name two kinds each declare is left out, as the platform reads it as ambiguous. Call unwrapThing
+ *  first. The result is a shared cache entry, frozen. */
 export function effectiveProperties(
   thing: ResolvableThing,
   lookup: IsChainLookup,
 ): Readonly<Record<string, unknown>> {
-  return resolveEffective(thing, lookup, new Set());
+  return effectiveCache(lookup, thing, () => {
+    const view: Record<string, unknown> = {};
+    for (const [name, sources] of sourcedValues(thing, lookup, new Set())) {
+      if (sources.size === 1) view[name] = sources.values().next().value!.value;
+    }
+    return Object.freeze(Object.assign(view, thing.Properties));
+  });
 }
 
-function resolveEffective(
+/** Each inherited value also under its full path, so a row indexed by a binding's reference finds it. */
+export function propertiesByReference(
   thing: ResolvableThing,
   lookup: IsChainLookup,
-  visiting: Set<string>,
 ): Readonly<Record<string, unknown>> {
-  let perModel = effectivePropertiesCache.get(lookup);
-  if (!perModel) { perModel = new WeakMap(); effectivePropertiesCache.set(lookup, perModel); }
-  const cached = perModel.get(thing);
-  if (cached) return cached;
+  return byReferenceCache(lookup, thing, () => {
+    const view: Record<string, unknown> = { ...effectiveProperties(thing, lookup) };
+    for (const [name, sources] of sourcedValues(thing, lookup, new Set())) {
+      for (const [source, { value }] of sources) if (source !== thing.Id) view[fullPath(source, name)] = value;
+    }
+    return Object.freeze(view);
+  });
+}
 
-  const merged: Record<string, unknown> = {};
+export function propertyValue(thing: ResolvableThing, reference: string, lookup: IsChainLookup): unknown {
+  const { source, name } = propertyReference(reference);
+  if (source === undefined) return effectiveProperties(thing, lookup)[name];
+  return sourcedValues(thing, lookup, new Set()).get(name)?.get(source)?.value;
+}
 
-  // Ancestors fold in farthest first so a nearer archetype overwrites a farther one, each through its
-  // own effective view so its overrides and deeper defaults are already resolved; then this instance's
-  // stored overrides, then its own properties, each layer winning over the one before.
-  foldInAncestors(thing, lookup, visiting, (parent) =>
-    Object.assign(merged, resolveEffective(parent, lookup, visiting)),
-  );
-  collectOverrides(thing.InheritedOverrides, merged);
-  Object.assign(merged, thing.Properties);
+export function sourcedValue(thing: ResolvableThing, source: string, name: string, lookup: IsChainLookup): SourcedValue | undefined {
+  return sourcedValues(thing, lookup, new Set()).get(name)?.get(source);
+}
 
-  const frozen = Object.freeze(merged);
-  perModel.set(thing, frozen);
-  return frozen;
+/** None where the Thing holds the name itself, since its own value answers then. */
+export function pathsOfName(thing: ResolvableThing, name: string, lookup: IsChainLookup): string[] {
+  if (Object.hasOwn(thing.Properties ?? {}, name)) return [];
+  return [...(sourcedValues(thing, lookup, new Set()).get(name)?.keys() ?? [])].sort().map((source) => fullPath(source, name));
+}
+
+export function readsAsAmbiguous(thing: ResolvableThing, name: string, lookup: IsChainLookup): boolean {
+  return pathsOfName(thing, name, lookup).length > 1;
+}
+
+/** Siblings merge in precedence order, so two routes to one source resolve the same way whatever order they arrive in. */
+function sourcedValues(thing: ResolvableThing, lookup: IsChainLookup, visiting: Set<string>): SourcedByName {
+  return sourcedCache(lookup, thing, () => {
+    let merged: Map<string, Map<string, SourcedValue>> | undefined;
+    let shared: SourcedByName = new Map();
+    const owned = new Set<string>();
+    const writable = (): Map<string, Map<string, SourcedValue>> => (merged ??= new Map(shared as Map<string, Map<string, SourcedValue>>));
+    const set = (name: string, source: string, entry: SourcedValue) => {
+      const all = writable();
+      if (!owned.has(name)) { all.set(name, new Map(all.get(name))); owned.add(name); }
+      all.get(name)!.set(source, entry);
+    };
+
+    let parents = 0;
+    foldInAncestors(thing, lookup, visiting, (parent) => {
+      const inherited = sourcedValues(parent, lookup, visiting);
+      if (parents++ === 0) { shared = inherited; return; }
+      for (const [name, sources] of inherited) {
+        const held = (merged ?? shared).get(name);
+        if (!held) writable().set(name, sources as Map<string, SourcedValue>);
+        else for (const [source, entry] of sources) if (held.get(source) !== entry) set(name, source, entry);
+      }
+    });
+
+    for (const [name, value] of Object.entries(thing.Properties ?? {})) {
+      const inherited = (merged ?? shared).get(name);
+      if (!inherited) { writable().set(name, new Map([[thing.Id ?? '', { value, holder: thing }]])); owned.add(name); }
+      else if (inherited.size === 1) set(name, inherited.keys().next().value!, { value, holder: thing });
+    }
+    for (const [name, sources] of storedValues(thing.InheritedOverrides)) {
+      for (const [source, value] of sources) set(name, source, { value, holder: thing });
+    }
+    return merged ?? shared;
+  });
+}
+
+/** A nested set is a farther source on the same route, so a name both hold belongs to the farther source and takes the nearer value. */
+function storedValues(sets: Record<string, InheritedPropertySet> | undefined): Map<string, Map<string, unknown>> {
+  const stored = new Map<string, Map<string, unknown>>();
+  if (!sets) return stored;
+  for (const set of Object.values(sets).sort((a, b) => inPrecedenceOrder(a.SourceName, b.SourceName))) {
+    const farther = storedValues(set.Inherited);
+    for (const [name, value] of Object.entries(set.Properties ?? {})) {
+      const reached = farther.get(name);
+      if (reached) for (const source of reached.keys()) reached.set(source, value);
+      else farther.set(name, new Map([[set.SourceId, value]]));
+    }
+    for (const [name, sources] of farther) {
+      const held = stored.get(name);
+      if (held) for (const [source, value] of sources) held.set(source, value);
+      else stored.set(name, sources);
+    }
+  }
+  return stored;
 }
 
 type TypedLayer = { Properties: Record<string, unknown>; PropertyTypes?: Record<string, string> };

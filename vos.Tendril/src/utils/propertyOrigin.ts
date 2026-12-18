@@ -8,17 +8,34 @@
  * unrecorded, never as a measurement.
  */
 import type { DeclaredWriteKind, InheritedPropertySet, ValueOrigin, VosThing } from '../types/vos';
-import type { IsChainLookup } from './propertyMapper';
+import { propertyReference, readsAsAmbiguous, sourcedValue, type IsChainLookup } from './propertyMapper';
 import { inPrecedenceOrder } from './precedenceOrder';
 
+const UNKNOWN: ValueOrigin = { origin: 'unknown', assumedFrom: null };
+
 export function valueOrigin(thing: VosThing, property: string, lookup: IsChainLookup): ValueOrigin {
-  const source = statedBy(thing, property, lookup, new Set());
-  if (!source) return { origin: 'unknown', assumedFrom: null };
-  if (source !== thing) return { origin: 'assumed', assumedFrom: source.Name };
-  switch (declaredWriteKind(thing, property, lookup, new Set())) {
+  const { source, name } = propertyReference(property);
+  if (source !== undefined) return originThrough(thing, source, name, lookup);
+  if (readsAsAmbiguous(thing, name, lookup)) return { origin: 'ambiguous', assumedFrom: null };
+  const holder = statedBy(thing, name, lookup, new Set());
+  if (!holder) return UNKNOWN;
+  if (holder !== thing) return { origin: 'assumed', assumedFrom: holder.Name };
+  return heldItself(declaredWriteKind(thing, name, lookup, new Set()));
+}
+
+function originThrough(thing: VosThing, source: string, name: string, lookup: IsChainLookup): ValueOrigin {
+  const sourced = sourcedValue(thing, source, name, lookup);
+  if (sourced?.value == null) return UNKNOWN;
+  if (sourced.holder !== thing) return { origin: 'assumed', assumedFrom: (sourced.holder as VosThing).Name };
+  const kind = lookup.byId.get(source);
+  return heldItself(storedWriteKind(thing, name) ?? (kind ? declaredWriteKind(kind, name, lookup, new Set()) : undefined));
+}
+
+function heldItself(writeKind: DeclaredWriteKind | undefined): ValueOrigin {
+  switch (writeKind) {
     case 'FactOnly': return { origin: 'stated', assumedFrom: null };
     case 'ObservationOnly': return { origin: 'measured', assumedFrom: null };
-    default: return { origin: 'unknown', assumedFrom: null };
+    default: return UNKNOWN;
   }
 }
 
