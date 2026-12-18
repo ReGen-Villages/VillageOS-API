@@ -94,8 +94,8 @@ public class ServiceLoggingTests
         try
         {
             var failure = await Assert.ThrowsAnyAsync<Exception>(() => UntilTheLogIsWritten(delta, folder));
-            var startedToWaitEnded = DateTime.Now - delta.Service.StartTime;
-            var startedToExited = delta.Service.ExitTime - delta.Service.StartTime;
+            var startedToWaitEnded = DateTime.Now - delta.StartedAt;
+            var startedToExited = delta.Service.ExitTime - delta.StartedAt;
 
             Assert.True(TheWaitEndedWhenItExited(startedToExited, startedToWaitEnded),
                 $"the wait ended {(startedToWaitEnded - startedToExited).TotalSeconds:0.#} seconds after Delta exited, not when it exited");
@@ -205,6 +205,9 @@ public class ServiceLoggingTests
         private volatile bool _printedItsStartLine;
 
         public Process Service { get; } = service;
+
+        // Process.StartTime throws on macOS once the process has exited.
+        public DateTime StartedAt { get; } = DateTime.Now;
 
         public bool PrintedItsStartLine => _printedItsStartLine;
 
