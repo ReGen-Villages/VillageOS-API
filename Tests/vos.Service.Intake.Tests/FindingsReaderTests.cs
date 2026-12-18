@@ -590,7 +590,7 @@ public class FindingsReaderTests
         .Relate(WindRoseCell, BrokerSnapshot.IsPredicate, WindCell)
         .Bound(PlatformRoles.SharedBetweenGroups, SharedKind);
 
-    public static TheoryData<Guid> KindsSharedBetweenGroups() => [WindCell, WindRoseCell];
+    public static TheoryData<Guid> KindsSharedBetweenGroups() => new() { WindCell, WindRoseCell };
 
     [Theory]
     [MemberData(nameof(KindsSharedBetweenGroups))]
