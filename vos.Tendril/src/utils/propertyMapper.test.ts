@@ -345,6 +345,20 @@ describe('propertyValue', () => {
     expect(propertyValue({ Id: 'i', Properties: { own: 3 }, InheritedOverrides: undefined }, 'own', lookup)).toBe(3);
     expect(propertyValue(member(), 'x', lookup)).toBe('zone');
   });
+
+  it('reads each name only one of two kinds declares through that kind, whichever kind comes first', () => {
+    const lookup: IsChainLookup = {
+      byId: new Map([['a', { Id: 'a', Name: 'Aquifer', Properties: { depth: 40 } }], ['b', { Id: 'b', Name: 'Basin', Properties: { area: 12 } }]]),
+      isParents: new Map([['i', ['a', 'b']], ['j', ['b', 'a']]]),
+    };
+
+    for (const Id of ['i', 'j']) {
+      const thing = { Id, Properties: {}, InheritedOverrides: undefined };
+      expect(effectiveProperties(thing, lookup)).toEqual({ depth: 40, area: 12 });
+      expect(propertyValue(thing, '{b}.area', lookup)).toBe(12);
+      expect(propertyValue(thing, '{a}.depth', lookup)).toBe(40);
+    }
+  });
 });
 
 describe('what knowing where each value came from costs', () => {
