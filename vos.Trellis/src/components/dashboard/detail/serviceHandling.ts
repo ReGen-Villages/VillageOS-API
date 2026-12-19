@@ -74,8 +74,8 @@ function serviceWiring(modelIndex: ModelIndex): ServiceWiring {
     return id === undefined ? undefined : modelIndex.byId.get(id);
   };
   const membersOf = (roleId: string) => {
-    const archetype = bound(roleId);
-    return archetype ? thingIdsOfArchetype(archetype.Name, modelIndex) : new Set<string>();
+    const archetypeId = thingIdBoundBy(roleId, modelIndex);
+    return archetypeId === undefined ? new Set<string>() : thingIdsOfArchetype(archetypeId, modelIndex);
   };
   const connectionIds = membersOf(ROLE.Connection);
   const serviceIds = membersOf(ROLE.Service);

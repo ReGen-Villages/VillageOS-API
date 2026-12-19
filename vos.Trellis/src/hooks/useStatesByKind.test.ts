@@ -20,19 +20,20 @@ describe('useStatesByKind', () => {
     mockGetAll.mockResolvedValue({ OwnRanges: [{ Name: 'flowing' }], InheritedRanges: [] });
   });
 
-  it('reads the states of the kind, not of a role of the same name that comes first', async () => {
+  it('reads the states of the kind its identifier names', async () => {
     const modelIndex = buildModelIndex([thing('binds', 'binds'), thing('spring-role', 'Spring'), thing('spring', 'Spring', true)], [binds]);
     const { result } = renderHook(() => useStatesByKind(modelIndex));
 
-    expect(result.current('Spring')).toBeUndefined();
-    await waitFor(() => expect(result.current('Spring')).toEqual(['flowing']));
+    expect(result.current('spring')).toBeUndefined();
+    await waitFor(() => expect(result.current('spring')).toEqual(['flowing']));
     expect(mockGetAll.mock.calls).toEqual([['spring']]);
   });
 
-  it('asks for no states for a name only a role carries', () => {
-    const modelIndex = buildModelIndex([thing('spring-role', 'Spring')], []);
+  it('asks for no states for an identifier that names no kind', () => {
+    const modelIndex = buildModelIndex([thing('binds', 'binds'), thing('spring-role', 'Spring'), thing('spring', 'Spring', true)], [binds]);
     const { result } = renderHook(() => useStatesByKind(modelIndex));
 
+    expect(result.current('spring-role')).toBeUndefined();
     expect(result.current('Spring')).toBeUndefined();
     expect(mockGetAll).not.toHaveBeenCalled();
   });

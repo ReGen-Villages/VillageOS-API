@@ -39,7 +39,9 @@ import {
 } from '../types/dashboard';
 import type { ModelReads } from './modelReads';
 import type { StateNarrowing } from './stateQuery';
-import { effectiveProperties, effectiveDerivedDefinitions, effectivePropertyTypes } from '../utils/propertyMapper';
+import {
+  effectiveProperties, effectiveDerivedDefinitions, effectivePropertyTypes, propertiesByReference, propertyReference, propertyValue,
+} from '../utils/propertyMapper';
 import { valueOrigin } from '../utils/propertyOrigin';
 import { findRange } from '../utils/rangeHelpers';
 import { tendrilWord } from '../i18n/words';
@@ -238,12 +240,21 @@ function adjacency(predicateId: string, inbound: boolean, index: ModelIndex): Ma
  * The answer is remembered on the index and handed out by reference, so callers read it and
  * never write to it.
  */
-export function thingIdsOfArchetype(archetype: string, index: ModelIndex): Set<string> {
-  const answered = index.archetypeMembers.get(archetype);
+export function thingIdsOfArchetype(kindId: string, index: ModelIndex): Set<string> {
+  const answered = index.archetypeMembers.get(kindId);
   if (answered) return answered;
-  const out = instancesBelow(typeIdsNamed(archetype, index), index);
-  index.archetypeMembers.set(archetype, out);
+  const out = instancesBelow(index.byId.has(kindId) ? [kindId] : [], index);
+  index.archetypeMembers.set(kindId, out);
   return out;
+}
+
+export function predicateIdOf(reference: string, index: ModelIndex): string | undefined {
+  return index.predicateIdToName.has(reference) ? reference : undefined;
+}
+
+export function relationshipTypeOf(reference: string, index: ModelIndex): { id: string; name: string } | undefined {
+  const name = index.predicateIdToName.get(reference);
+  return name === undefined ? undefined : { id: reference, name };
 }
 
 function typeIdsNamed(name: string, index: ModelIndex): string[] {
@@ -274,8 +285,8 @@ function instancesBelow(typeIds: string[], index: ModelIndex): Set<string> {
   return out;
 }
 
-export function thingsOfArchetype(archetype: string, index: ModelIndex): VosThing[] {
-  return thingsWithIds(thingIdsOfArchetype(archetype, index), index);
+export function thingsOfArchetype(kindId: string, index: ModelIndex): VosThing[] {
+  return thingsWithIds(thingIdsOfArchetype(kindId, index), index);
 }
 
 export function thingsOfArchetypeBoundBy(roleId: string, index: ModelIndex): VosThing[] {
@@ -458,7 +469,7 @@ export function nullableNumber(value: unknown): number | null {
  *  would stop at the intermediates. The scope entity is never a member of its own scope. */
 function scopeMemberIds(scope: ScopeReference | undefined, context: ResolveContext): Set<string> | null {
   if (!scope || !context.scopeId) return null;
-  const predicateId = context.index.predicateNameToId.get(scope.viaPredicate);
+  const predicateId = predicateIdOf(scope.viaPredicate, context.index);
   if (!predicateId) return new Set();
   const edges = adjacency(predicateId, scope.direction === 'in', context.index);
   const members = new Set<string>();
@@ -492,9 +503,8 @@ function number(v: unknown): number {
 
 function passesFilters(thing: VosThing, filters: PropertyFilter[] | undefined, index: ModelIndex): boolean {
   if (!filters) return true;
-  const properties = effectiveProperties(thing, index);
   for (const f of filters) {
-    const v = properties[f.property];
+    const v = propertyValue(thing, f.property, index);
     switch (f.operator) {
       case '=': if (v !== f.value) return false; break;
       case '!=': if (v === f.value) return false; break;
@@ -508,22 +518,17 @@ function passesFilters(thing: VosThing, filters: PropertyFilter[] | undefined, i
   return true;
 }
 
-/** The Thing a binding starts from: the one it names by id or name, or — absent a name, or for the
- *  `$scope` reference — the selected compare entity, which inside a computed column is the row's
- *  own Thing.
- *
- *  Every binding that names a Thing asks here, so one reference means one Thing wherever a specification
- *  spends it. The id is tried first because it is exact: Thing names are not unique in this model
- *  and the index keeps whichever Thing of a name it saw first, so a name is the weaker answer and
- *  belongs in the fallback. */
+/** The Thing a binding names by identifier, or — absent one, or for the `$scope` reference — the
+ *  selected compare entity, which inside a computed column is the row's own Thing. A name is never
+ *  looked up, since two Things can share one. */
 export function referencedThing(reference: string | undefined, context: ResolveContext): VosThing | null {
   if (!reference || reference === SCOPE_REFERENCE) return context.scopeId ? (context.index.byId.get(context.scopeId) ?? null) : null;
-  return context.index.byId.get(reference) ?? context.index.byName.get(reference) ?? null;
+  return context.index.byId.get(reference) ?? null;
 }
 
 /** The Things one step of a binding's path reaches from the Things reached so far. */
 async function followStep(fromIds: string[], step: RelationStep, context: ResolveContext): Promise<string[]> {
-  const predicateId = context.index.predicateNameToId.get(step.predicate);
+  const predicateId = predicateIdOf(step.predicate, context.index);
   if (!predicateId) return [];
   const edges = adjacency(predicateId, step.direction === 'in', context.index);
   const reached = new Set<string>();
@@ -743,7 +748,7 @@ function heldAlong(thing: VosThing, path: PathStep[], term: string, index: Model
     const predicateId = index.predicateNameToId.get(step.Predicate);
     if (!predicateId) return false;
     const edges = adjacency(predicateId, step.Direction === 'Incoming', index);
-    const ofKind = step.Kind === undefined ? undefined : thingIdsOfArchetype(step.Kind, index);
+    const ofKind = step.Kind === undefined ? undefined : instancesBelow(typeIdsNamed(step.Kind, index), index);
     reached = [...new Set(reached.flatMap((id) => edges.get(id) ?? []))].filter((id) => ofKind === undefined || ofKind.has(id));
   }
   return reached.some((id) => {
@@ -819,7 +824,7 @@ async function recordedSourceOf(
   if (!reached.length) return { source: null, resolvedAt: null };
   const named = reached.map((t) => t.Name).join(', ');
   if (reached.length > 1 || !source.resolvedAt) return { source: named, resolvedAt: null };
-  const resolved = effectiveProperties(reached[0], context.index)[source.resolvedAt];
+  const resolved = propertyValue(reached[0], source.resolvedAt, context.index);
   return { source: named, resolvedAt: resolved == null ? null : String(resolved) };
 }
 
@@ -894,7 +899,7 @@ export function aggregateValue(
 ): number {
   if (binding.reduction === 'count') return members.length;
   const values = members
-    .map((t) => number(effectiveProperties(t, context.index)[binding.property ?? '']))
+    .map((t) => number(propertyValue(t, binding.property ?? '', context.index)))
     .filter((n) => !isNaN(n));
   if (!values.length) return 0;
   switch (binding.reduction) {
@@ -917,7 +922,7 @@ export function divide(top: number | null, bottom: number | null): number | null
  *  the page holds the Thing. A state read answers with an id and a name and nothing else. */
 export function rowOfThing(id: string, name: string, context: ResolveContext): Row {
   const held = context.index.byId.get(id);
-  return { id, name, ...(held ? effectiveProperties(held, context.index) : {}) };
+  return { id, name, ...(held ? propertiesByReference(held, context.index) : {}) };
 }
 
 export function resolveBindingOrRefusal(binding: Binding, context: ResolveContext): Promise<BindingResult> {
@@ -994,18 +999,19 @@ function resolveProperty(binding: Extract<Binding, { kind: 'property' }>, contex
   if (binding.thing === SCOPE_REFERENCE) {
     if (context.scopeId) {
       const t = context.index.byId.get(context.scopeId);
-      return t ? textOrNumber(effectiveProperties(t, context.index)[binding.property]) : null;
+      return t ? textOrNumber(propertyValue(t, binding.property, context.index)) : null;
     }
     // With no Thing chosen, the figure is the average over every compared Thing.
     const entities = context.compareArchetype ? thingsOfArchetype(context.compareArchetype, context.index) : [];
-    const values = entities.map((t) => number(effectiveProperties(t, context.index)[binding.property])).filter((n) => !isNaN(n));
+    const values = entities.map((t) => number(propertyValue(t, binding.property, context.index))).filter((n) => !isNaN(n));
     return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
   }
   const t = referencedThing(binding.thing, context);
-  return t ? textOrNumber(effectiveProperties(t, context.index)[binding.property]) : null;
+  return t ? textOrNumber(propertyValue(t, binding.property, context.index)) : null;
 }
 
-function textOrNumber(value: unknown): string | number {
+function textOrNumber(value: unknown): string | number | null {
+  if (value === undefined || value === null) return null;
   return typeof value === 'string' ? value : number(value);
 }
 
@@ -1013,7 +1019,7 @@ async function resolveRelated(binding: Extract<Binding, { kind: 'related' }>, co
   const reached = await thingsReached(binding.thing, binding.via, context);
   if (!reached.length) return null;
   const values = reached
-    .map((t) => (binding.property ? effectiveProperties(t, context.index)[binding.property] : t.Name))
+    .map((t) => (binding.property ? propertyValue(t, binding.property, context.index) : t.Name))
     .filter((v) => v != null && v !== '');
   if (!values.length) return null;
   if (values.length === 1 && typeof values[0] === 'number') return values[0];
@@ -1025,15 +1031,15 @@ async function resolveValue(binding: Extract<Binding, { kind: 'value' }>, contex
   const reached = await thingsReached(binding.thing, binding.via, context);
   if (reached.length !== 1) return null;
   const held = reached[0];
-  return heldAsIs(effectiveProperties(held, context.index)[binding.property], declaredTypeOf(held, binding.property, context.index));
+  return heldAsIs(propertyValue(held, binding.property, context.index), declaredTypeOf(held, propertyReference(binding.property).name, context.index));
 }
 
 const GEOJSON_TYPE = 'vos.GeoJson';
 const DERIVED_VALUE_TYPE = 'vos.DerivedValue';
 
-function declaredTypeOf(held: VosThing, property: string, index: ModelIndex): string | undefined {
-  const declared = effectivePropertyTypes(held, index)[property];
-  return declared === DERIVED_VALUE_TYPE ? effectiveDerivedDefinitions(held, index)[property]?.PassedType : declared;
+function declaredTypeOf(held: VosThing, name: string, index: ModelIndex): string | undefined {
+  const declared = effectivePropertyTypes(held, index)[name];
+  return declared === DERIVED_VALUE_TYPE ? effectiveDerivedDefinitions(held, index)[name]?.PassedType : declared;
 }
 
 // The platform sends a GeoJson value as its text.
@@ -1135,7 +1141,7 @@ function resolveCompareEntities(binding: Extract<Binding, { kind: 'compareEntiti
   entities.sort((a, b) => namesInOrder(context)(a.Name, b.Name));
   const rows = entities.map((t) => {
     const row: Row = { id: t.Id, name: t.Name };
-    for (const p of binding.properties) row[p] = number(effectiveProperties(t, context.index)[p]);
+    for (const p of binding.properties) row[p] = number(propertyValue(t, p, context.index));
     return row;
   });
   return withComputedColumns(rows, binding.computed, context);
@@ -1198,7 +1204,7 @@ async function resolveThingList(binding: Extract<Binding, { kind: 'thingList' }>
   }
   list.sort((a, b) => namesInOrder(context)(a.Name, b.Name));
   if (binding.limit) list = list.slice(0, binding.limit);
-  const rows = list.map((t) => ({ id: t.Id, name: t.Name, ...effectiveProperties(t, context.index) }) as Row);
+  const rows = list.map((t) => ({ id: t.Id, name: t.Name, ...propertiesByReference(t, context.index) }) as Row);
   return withComputedColumns(rows, binding.computed, context);
 }
 
@@ -1240,9 +1246,10 @@ async function seriesPoints(
   // The refusals worth saying out loud: every other binding resolving to nothing is a value the
   // model has not got, while these are questions the specification cannot ask, and an author has no other
   // sign of them.
+  const kindName = context.index.byId.get(binding.archetype)?.Name ?? binding.archetype;
   if (binding.scope?.direction === 'in') {
     context.warn?.(
-      `timeseries over ${binding.archetype}: the platform narrows to what a container reaches, so a ` +
+      `timeseries over ${kindName}: the platform narrows to what a container reaches, so a ` +
         'scope reaching the other way cannot be asked for.',
     );
     return null;
@@ -1252,7 +1259,7 @@ async function seriesPoints(
   const fold = bucketsPerPoint === 1 ? (buckets: number[]) => buckets[0] : FOLDS[binding.reduction];
   if (!fold) {
     context.warn?.(
-      `timeseries over ${binding.archetype}: an ${binding.reduction} of several buckets is not the ` +
+      `timeseries over ${kindName}: an ${binding.reduction} of several buckets is not the ` +
         `${binding.reduction} of their values, so a point cannot be folded up from them.`,
     );
     return null;

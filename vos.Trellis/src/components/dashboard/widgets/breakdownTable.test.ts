@@ -12,6 +12,13 @@ describe('the columns behind a figure', () => {
     expect(keys(rows, 'stored')).toEqual(['name', 'stored', 'area']);
   });
 
+  it('reads the measure by the full path the figure named, labels it by its name, and draws each other property once', () => {
+    const rows: Row[] = [{ id: '1', name: 'CATCH-1', stored: 40, '{catchment-kind}.stored': 40, area: 100, '{catchment-kind}.area': 100 }];
+    const table = breakdownTable(rows, '{catchment-kind}.stored', 'Name');
+    expect(table.columns.map((c) => [c.key, c.label])).toEqual([['name', 'Name'], ['{catchment-kind}.stored', 'stored'], ['area', 'area']]);
+    expect(table.omitted).toEqual([]);
+  });
+
   it('never draws the id a row is keyed by', () => {
     expect(keys([{ id: 'abc', name: 'CATCH-1' }])).toEqual(['name']);
   });

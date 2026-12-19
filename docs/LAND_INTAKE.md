@@ -1282,8 +1282,9 @@ service first reads which of the kinds the page lists that way are, or are a kin
 follows only the walks that list's own columns use, so none of the site's walks starts from a shared Thing.
 A page that lists any other kind with no walk is answered `503`, as an unseeded model is, because each
 member of such a kind belongs to one submitter. Beside the site and those members, the reading asks for
-each Thing a binding names by its name or identifier, such as the class Things a chart's bounds are read
-from. The readings are joined, and personal details are dropped from all of them.
+each Thing a binding names, such as the class Things a chart's bounds are read from. The page names each of
+these, each kind and each relationship type by its identifier, and the service asks for them by it; a name in
+their place is followed to nothing. The readings are joined, and personal details are dropped from all of them.
 
 **The page is the model's own dashboard, not a second telling of it.** It renders the same specification, through
 the same resolver and the same widgets the signed-in page uses, so a figure added to that dashboard

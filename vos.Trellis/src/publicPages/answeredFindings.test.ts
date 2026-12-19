@@ -88,7 +88,7 @@ describe('the findings a submitter is answered with', () => {
     const rows = (await resolveBinding(
       {
         kind: 'verdict',
-        via: [{ predicate: 'studies', direction: 'in' }],
+        via: [{ predicate: STUDIES, direction: 'in' }],
         states: [{ state: 'EnergyNetPositive', reads: 'the site makes what it uses' }],
       },
       contextFor(answered()),
@@ -117,7 +117,7 @@ describe('the findings a submitter is answered with', () => {
     const rows = (await resolveBinding(
       {
         kind: 'verdict',
-        via: [{ predicate: 'studies', direction: 'in' }],
+        via: [{ predicate: STUDIES, direction: 'in' }],
         states: [{ state: 'EnergyShortOfTarget', reads: 'the site falls short' }],
       },
       contextFor(answered()),

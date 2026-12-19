@@ -125,7 +125,7 @@ export function pressOf(
   row: Row,
   offered: OfferedChoice,
   entered: Entered,
-  predicateIdOf: (predicate: string) => string | undefined,
+  relationshipTypeOf: (predicate: string) => { id: string; name: string } | undefined,
 ): { writes: PressWrite[] } | { refusal: string } {
   const rowId = String(row.id ?? '');
   const writes: PressWrite[] = [];
@@ -134,9 +134,9 @@ export function pressOf(
     writes.push({ write: 'post', via: route, body: actionRequest(widget, row, offered.choice, entered, route) });
   } else {
     const predicate = widget.writes.choicesFrom?.predicate ?? '';
-    const predicateId = predicateIdOf(predicate);
-    if (!predicateId) return { refusal: tendrilWord('cannotRelate', { predicate }) };
-    writes.push({ write: 'relate', predicate, subjectId: rowId, predicateId, targetId: offered.drawnId! });
+    const relationshipType = relationshipTypeOf(predicate);
+    if (!relationshipType) return { refusal: tendrilWord('cannotRelate', { predicate }) };
+    writes.push({ write: 'relate', predicate: relationshipType.name, subjectId: rowId, predicateId: relationshipType.id, targetId: offered.drawnId! });
   }
   if (widget.writes.stamps) writes.push({ write: 'stamp', thingId: rowId, property: widget.writes.stamps });
   return { writes };

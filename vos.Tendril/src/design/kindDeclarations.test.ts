@@ -42,29 +42,38 @@ function aRoleBeforeItsKind() {
 }
 
 describe('the properties a kind declares', () => {
-  it('offers a property declared two kinds up with the kind that declares it', () => {
-    const offered = propertiesOf('Spring', site());
-    expect(offered.find((p) => p.name === 'capacity')).toMatchObject({ declaredBy: 'Feature' });
-    expect(offered.find((p) => p.name === 'flow')).toMatchObject({ declaredBy: 'Spring', numeric: true });
+  it('offers a property declared two kinds up with the kind that declares it and its full path', () => {
+    const offered = propertiesOf('spring', site());
+    expect(offered.find((p) => p.name === 'capacity')).toMatchObject({ declaredBy: 'Feature', reference: '{feature}.capacity' });
+    expect(offered.find((p) => p.name === 'flow')).toMatchObject({ declaredBy: 'Spring', reference: '{spring}.flow', numeric: true });
   });
 
   it('reads an example off an instance rather than the declaration', () => {
-    expect(propertiesOf('Spring', site()).find((p) => p.name === 'flow')?.example).toBe(12.5);
+    expect(propertiesOf('spring', site()).find((p) => p.name === 'flow')?.example).toBe(12.5);
   });
 
   it('leaves the platform’s own marks and the geometry out', () => {
-    const names = propertiesOf('Spring', site()).map((p) => p.name);
+    const names = propertiesOf('spring', site()).map((p) => p.name);
     expect(names).not.toContain('__hidden');
     expect(names).not.toContain('geometry');
   });
 
-  it('offers nothing for a word that is not a kind', () => {
-    expect(propertiesOf('SPRING-1', site())).toEqual([]);
-    expect(propertiesOf('Nowhere', site())).toEqual([]);
+  it('offers nothing for an identifier that is not a kind', () => {
+    expect(propertiesOf('s1', site())).toEqual([]);
+    expect(propertiesOf('nowhere', site())).toEqual([]);
   });
 
-  it('offers the properties of a kind whose role of the same name comes first', () => {
-    expect(propertiesOf('Spring', aRoleBeforeItsKind()).map((p) => p.name)).toEqual(['flow']);
+  it('offers the properties of a kind named by its identifier, never by its name', () => {
+    expect(propertiesOf('spring', aRoleBeforeItsKind()).map((p) => p.name)).toEqual(['flow']);
+    expect(propertiesOf('Spring', aRoleBeforeItsKind())).toEqual([]);
+  });
+
+  it('offers a name two kinds above each declare once through each, with each kind\'s full path', () => {
+    const index = buildModelIndex(
+      [thing('is', 'is'), thing('zone', 'Zone', { depth: 2 }, true), thing('field', 'Åker', { depth: 3 }, true), thing('plot', 'Plot', {}, true)],
+      [relationship('i1', 'plot', 'is', 'zone'), relationship('i2', 'plot', 'is', 'field')],
+    );
+    expect(propertiesOf('plot', index).map((p) => [p.reference, p.declaredBy, p.example])).toEqual([['{field}.depth', 'Åker', 3], ['{zone}.depth', 'Zone', 2]]);
   });
 });
 
@@ -86,8 +95,8 @@ describe('the type a kind declares', () => {
   it.each(['vos.Integer', 'vos.LongInteger', 'vos.Double', 'vos.Float', 'vos.Decimal', 'vos.DerivedDecimal', 'vos.DerivedInteger', 'vos.DecimalExpression'])(
     'answers a property declared %s with no value and no Thing held as a number',
     (type) => {
-      expect(propertiesOf('Reservoir', reservoirDeclaring('capacity', type))).toEqual([
-        { name: 'capacity', declaredBy: 'Reservoir', example: null, numeric: true, declaredType: type },
+      expect(propertiesOf('reservoir', reservoirDeclaring('capacity', type))).toEqual([
+        { name: 'capacity', reference: '{reservoir}.capacity', declaredBy: 'Reservoir', example: null, numeric: true, declaredType: type },
       ]);
     },
   );
@@ -95,14 +104,14 @@ describe('the type a kind declares', () => {
   it.each(['vos.String', 'vos.DateTime', 'vos.Boolean', 'vos.Guid', 'vos.IfcGeometry', 'vos.GeoJson', 'vos.Grid', 'vos.DerivedSet'])(
     'answers a property declared %s with the type, and not as a number',
     (type) => {
-      expect(propertiesOf('Reservoir', reservoirDeclaring('operator', type))).toEqual([
-        { name: 'operator', declaredBy: 'Reservoir', example: null, numeric: false, declaredType: type },
+      expect(propertiesOf('reservoir', reservoirDeclaring('operator', type))).toEqual([
+        { name: 'operator', reference: '{reservoir}.operator', declaredBy: 'Reservoir', example: null, numeric: false, declaredType: type },
       ]);
     },
   );
 
   it('answers no type for a property the kind declares without one', () => {
-    expect(propertiesOf('Spring', site()).find((p) => p.name === 'flow')?.declaredType).toBeUndefined();
+    expect(propertiesOf('spring', site()).find((p) => p.name === 'flow')?.declaredType).toBeUndefined();
   });
 });
 

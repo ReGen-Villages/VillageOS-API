@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ActionWidget, AskedValue } from '../types/dashboard';
-import { asRows, type ResolveContext, type Row } from '../api/dashboardApi';
+import { asRows, relationshipTypeOf, type ResolveContext, type Row } from '../api/dashboardApi';
 import { useBindings } from '../hooks/useBinding';
 import { rostersForRow } from '../api/askedOptions';
 import { useAskedOptions } from '../hooks/useAskedOptions';
@@ -63,7 +63,7 @@ export function ActionList({ widget, context }: { widget: ActionWidget; context:
     setWriting(id);
     setRefusal('');
     try {
-      const composed = pressOf(widget, row, choice, entered[id] ?? {}, (predicate) => context.index.predicateNameToId.get(predicate));
+      const composed = pressOf(widget, row, choice, entered[id] ?? {}, (predicate) => relationshipTypeOf(predicate, context.index));
       const answer = 'refusal' in composed
         ? { error: composed.refusal }
         : await sendPress(composed.writes, context.reads, context.wordRefusal);

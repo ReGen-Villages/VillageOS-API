@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { X } from 'lucide-react';
-import { propertiesOf, type ComposedColumn, type Composition, type PropertyCandidate, type PropertyFilter } from '@tendril-ui/tendril';
+import { propertiesOf, propertyReference, type ComposedColumn, type Composition, type PropertyCandidate, type PropertyFilter } from '@tendril-ui/tendril';
 import { WHOLE_MODEL } from '../types/subscription';
 import { brokerModelReads } from '../api/brokerModelReads';
 import { dashboardPages, dashboardWriteContext } from '../api/dashboardPages';
@@ -15,7 +15,7 @@ import { useDetailWindows } from '../components/dashboard/detail/DetailWindowMan
 import { DataTable } from '../components/dashboard/widgets/DataTable';
 import { WidgetCard } from '../components/dashboard/widgets/WidgetCard';
 import { formatPropertyValue } from '../utils/formatters';
-import { columnKey, hopsOf, pageOf, tableOf, unresolvedNames } from '../utils/composer';
+import { columnKey, hopsOf, pageOf, tableOf, unresolvedReferences } from '../utils/composer';
 
 /**
  * Everything offered is read off the model the console holds, so a person chooses from the model's own words
@@ -36,6 +36,11 @@ const offerClass =
 const captionClass = 'ml-2 text-xs text-zinc-500 dark:text-zinc-400';
 const headingClass = 'text-xs font-medium uppercase tracking-wide text-zinc-500';
 const NO_STATES: string[] = [];
+
+/** A property's name, with the kind that declares it where two kinds above give the name. */
+function wordFor(property: PropertyCandidate, among: PropertyCandidate[]): string {
+  return among.filter((other) => other.name === property.name).length > 1 ? `${property.name} (${property.declaredBy})` : property.name;
+}
 
 /** The instant a moment names, or nothing while the field is empty or half-typed. */
 function instantOf(moment: string): string | undefined {
@@ -69,6 +74,7 @@ export function ComposerPage() {
   const { openDetail, windows } = useDetailWindows(modelIndex, ROW_CARD);
 
   const kinds = useMemo(() => kindsOffered(modelIndex), [modelIndex]);
+  const kindName = kinds.find((k) => k.id === kind)?.name ?? kind;
   const properties = useMemo(() => (kind ? propertiesOf(kind, modelIndex) : []), [kind, modelIndex]);
   const edges = useMemo(() => (kind ? edgesFrom(kind, modelIndex) : []), [kind, modelIndex]);
   const statesOf = useStatesByKind(modelIndex);
@@ -102,7 +108,7 @@ export function ComposerPage() {
 
   const where: PropertyFilter | null = useMemo(() => {
     if (!whereProperty || whereValue === '') return null;
-    const numeric = properties.find((p) => p.name === whereProperty)?.numeric;
+    const numeric = properties.find((p) => p.reference === whereProperty)?.numeric;
     const parsed = numeric ? Number(whereValue) : whereValue;
     return { property: whereProperty, operator: whereOperator, value: parsed };
   }, [whereProperty, whereOperator, whereValue, properties]);
@@ -121,8 +127,8 @@ export function ComposerPage() {
   }, [kind, columns, inState, where, sortKey, sortDirection, instant]);
 
   const table = useMemo(
-    () => (composition ? tableOf(composition, t('composer.tableTitle', { kind: composition.kind })) : null),
-    [composition, t],
+    () => (composition ? tableOf(composition, t('composer.tableTitle', { kind: kindName }), kindName) : null),
+    [composition, kindName, t],
   );
 
   const name = pageName.trim();
@@ -130,14 +136,14 @@ export function ComposerPage() {
 
   const keep = async () => {
     if (!composition || !writeContext || !name || nameTaken) return;
-    const unresolved = unresolvedNames(composition, modelIndex, new Set(states));
+    const unresolved = unresolvedReferences(composition, modelIndex, new Set(states));
     if (unresolved.length) {
       toast.error(t('composer.unresolved', { names: unresolved.join(', ') }));
       return;
     }
     setKeeping(true);
     try {
-      await dashboardPages.keep(name, pageOf(composition, name), writeContext);
+      await dashboardPages.keep(name, pageOf(composition, name, kindName), writeContext);
       toast.success(t('composer.kept', { name }));
       setPageName('');
     } catch (error) {
@@ -153,13 +159,13 @@ export function ComposerPage() {
   const reachedVocabulary = useMemo(() => {
     const reached = new Set(columns.flatMap((c) => (c.source === 'path' ? [c.steps[c.steps.length - 1]?.archetype ?? ''] : [])));
     reached.delete('');
-    return new Map([...reached].map((k) => [k, { properties: propertiesOf(k, modelIndex), edges: edgesFrom(k, modelIndex) }]));
+    return new Map([...reached].map((k) => [k, { kindName: modelIndex.byId.get(k)?.Name ?? k, properties: propertiesOf(k, modelIndex), edges: edgesFrom(k, modelIndex) }]));
   }, [columns, modelIndex]);
 
   const edgeWord = (edge: EdgeCandidate) =>
     edge.direction === 'in'
-      ? t('composer.reachesIn', { predicate: edge.predicate, kind: edge.reaches })
-      : t('composer.reachesOut', { predicate: edge.predicate, kind: edge.reaches });
+      ? t('composer.reachesIn', { predicate: edge.predicateName, kind: edge.reachesName })
+      : t('composer.reachesOut', { predicate: edge.predicateName, kind: edge.reachesName });
 
   return (
     <div className="flex h-full min-h-0">
@@ -173,7 +179,7 @@ export function ComposerPage() {
           <span className={`block ${headingClass}`}>{t('composer.kind')}</span>
           <select className={`${selectClass} mt-1 w-full`} value={kind} onChange={(e) => chooseKind(e.target.value)}>
             <option value="">{t('composer.kindPlaceholder')}</option>
-            {kinds.map((k) => <option key={k} value={k}>{k}</option>)}
+            {kinds.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}
           </select>
         </label>
 
@@ -183,11 +189,11 @@ export function ComposerPage() {
               <h2 className={headingClass}>{t('composer.properties')}</h2>
               <ul className="mt-1">
                 {properties.map((p) => (
-                  <li key={p.name}>
-                    <button type="button" className={offerClass} onClick={() => add({ source: 'property', name: p.name, numeric: p.numeric })}>
-                      {p.name}
+                  <li key={p.reference}>
+                    <button type="button" className={offerClass} onClick={() => add({ source: 'property', name: p.reference, numeric: p.numeric })}>
+                      {wordFor(p, properties)}
                       <span className={captionClass}>
-                        {p.declaredBy !== kind ? t('composer.declaredBy', { kind: p.declaredBy }) : ''}
+                        {p.declaredBy !== kindName ? t('composer.declaredBy', { kind: p.declaredBy }) : ''}
                         {p.example !== undefined && p.example !== '' ? ` ${t('composer.example', { value: formatPropertyValue(p.example) })}` : ''}
                       </span>
                     </button>
@@ -255,7 +261,7 @@ export function ComposerPage() {
                   <span className="text-xs text-zinc-500">{t('composer.where')}</span>
                   <select className={selectClass} value={whereProperty} onChange={(e) => setWhereProperty(e.target.value)}>
                     <option value="">—</option>
-                    {properties.map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}
+                    {properties.map((p) => <option key={p.reference} value={p.reference}>{wordFor(p, properties)}</option>)}
                   </select>
                 </label>
                 <label className="flex items-center gap-1">
@@ -402,6 +408,7 @@ export function ComposerPage() {
 /** What a path column can go on to from the kind it reached: the properties to read off it, and
  *  the links to follow further. */
 interface Onward {
+  kindName: string;
   properties: PropertyCandidate[];
   edges: EdgeCandidate[];
 }
@@ -424,7 +431,7 @@ function ColumnChip({
   const { t } = useTranslation();
   const hops = hopsOf(column);
   const reached = column.source === 'path' ? column.steps[column.steps.length - 1]?.archetype : undefined;
-  const shown = column.source === 'state' ? column.states.join(', ') : column.source === 'property' ? column.name : column.label;
+  const shown = column.source === 'state' ? column.states.join(', ') : column.source === 'property' ? propertyReference(column.name).name : column.label;
   return (
     <li className="flex flex-wrap items-center gap-1 rounded border border-zinc-300 px-2 py-1 text-sm dark:border-zinc-600">
       <span>{shown}</span>
@@ -434,15 +441,15 @@ function ColumnChip({
           <select
             className={selectClass}
             value={column.property ?? ''}
-            aria-label={t('composer.thenProperty', { kind: reached })}
+            aria-label={t('composer.thenProperty', { kind: onward.kindName })}
             onChange={(e) => onReplace({
               ...column,
               property: e.target.value || undefined,
-              label: e.target.value ? `${column.label} · ${e.target.value}` : column.label,
+              label: e.target.value ? `${column.label} · ${propertyReference(e.target.value).name}` : column.label,
             })}
           >
             <option value="">{t('composer.itsName')}</option>
-            {onward.properties.map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}
+            {onward.properties.map((p) => <option key={p.reference} value={p.reference}>{wordFor(p, onward.properties)}</option>)}
           </select>
           <select
             className={selectClass}

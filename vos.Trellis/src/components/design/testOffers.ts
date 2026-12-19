@@ -1,32 +1,42 @@
 import type { BindingContext } from './bindingContext';
 import type { Offers } from './designOffers';
 
-/** A catchment model's words for the design tests: springs feed a reservoir, a reservoir supplies a village. */
+/** A catchment model's words for the design tests: springs feed a reservoir, a reservoir supplies a village. Each
+ *  kind and relationship type is held by an identifier unlike its name, so a test tells which one was written. */
 export function catchmentOffers(compareKind?: string): Offers {
   return {
-    kinds: ['Reservoir', 'Spring', 'Village'],
+    kinds: [{ id: 'reservoir-kind', name: 'Reservoir' }, { id: 'spring-kind', name: 'Spring' }, { id: 'village-kind', name: 'Village' }],
     compareKind,
     propertiesOf: (kind) =>
-      kind === 'Spring'
-        ? [{ name: 'flow', declaredBy: 'Spring', example: 12.5, numeric: true }, { name: 'name', declaredBy: 'Spring', example: 'SPRING-1', numeric: false }]
-        : kind === 'Reservoir'
-          ? [{ name: 'capacity', declaredBy: 'Reservoir', example: 900, numeric: true }, { name: 'level', declaredBy: 'Store', example: 0.4, numeric: true }]
+      kind === 'spring-kind'
+        ? [
+          { name: 'flow', reference: '{spring-kind}.flow', declaredBy: 'Spring', example: 12.5, numeric: true },
+          { name: 'name', reference: '{spring-kind}.name', declaredBy: 'Spring', example: 'SPRING-1', numeric: false },
+        ]
+        : kind === 'reservoir-kind'
+          ? [
+            { name: 'capacity', reference: '{reservoir-kind}.capacity', declaredBy: 'Reservoir', example: 900, numeric: true },
+            { name: 'level', reference: '{store-kind}.level', declaredBy: 'Store', example: 0.4, numeric: true },
+          ]
           : [],
     edgesFrom: (kind) =>
-      kind === 'Spring'
-        ? [{ predicate: 'feeds', direction: 'out', reaches: 'Reservoir', count: 2 }]
-        : kind === 'Reservoir'
-          ? [{ predicate: 'feeds', direction: 'in', reaches: 'Spring', count: 2 }, { predicate: 'supplies', direction: 'out', reaches: 'Village', count: 1 }]
+      kind === 'spring-kind'
+        ? [{ predicate: 'feeds-type', predicateName: 'feeds', direction: 'out', reaches: 'reservoir-kind', reachesName: 'Reservoir', count: 2 }]
+        : kind === 'reservoir-kind'
+          ? [
+            { predicate: 'feeds-type', predicateName: 'feeds', direction: 'in', reaches: 'spring-kind', reachesName: 'Spring', count: 2 },
+            { predicate: 'supplies-type', predicateName: 'supplies', direction: 'out', reaches: 'village-kind', reachesName: 'Village', count: 1 },
+          ]
           : [],
-    predicates: ['feeds', 'supplies'],
-    kindOfThing: (name) => (name === 'SPRING-1' ? 'Spring' : undefined),
+    predicates: [{ id: 'feeds-type', name: 'feeds' }, { id: 'supplies-type', name: 'supplies' }],
+    kindOfThing: (thing) => (thing === 'spring-1' ? 'spring-kind' : undefined),
   };
 }
 
 export function catchmentContext(compareKind?: string): BindingContext {
   return {
     offers: catchmentOffers(compareKind),
-    statesOf: (kind) => (kind === 'Spring' ? ['dry', 'flowing'] : kind === 'Reservoir' ? ['full'] : []),
+    statesOf: (kind) => (kind === 'spring-kind' ? ['dry', 'flowing'] : kind === 'reservoir-kind' ? ['full'] : []),
     endpoints: ['intake'],
   };
 }
