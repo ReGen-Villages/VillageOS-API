@@ -38,17 +38,17 @@ interface Tile {
 
 /** A section's own title is the page author's choice and wins; otherwise the theme's words in the page
  *  language, otherwise the theme's name. */
-function nameOf(section: DashboardSection, wording: TermWording, language: string): string {
-  return section.title ?? wordsInLanguage(wording[section.theme!], language) ?? section.theme!;
+function nameOf({ section, theme }: Tile, wording: TermWording, language: string): string {
+  return section.title ?? (theme && (wordsInLanguage(wording[theme.name], language) ?? theme.name)) ?? section.theme!;
 }
 
 /** The themed sections in the order the themes declare; a section whose theme the model does not
  *  order, or does not declare, comes after every ordered one in the order the specification lists them. */
 function tilesOf(sections: DashboardSection[], themes: DeclaredTheme[]): Tile[] {
-  const byName = new Map(themes.map((theme) => [theme.name, theme]));
+  const byId = new Map(themes.map((theme) => [theme.id, theme]));
   return sections
     .filter((section) => section.theme !== undefined)
-    .map((section) => ({ section, theme: byName.get(section.theme!) }))
+    .map((section) => ({ section, theme: byId.get(section.theme!) }))
     .sort((left, right) => (left.theme?.order ?? Infinity) - (right.theme?.order ?? Infinity));
 }
 
@@ -116,7 +116,7 @@ export function ThemedTiles({
             <ThemeCard
               key={at}
               tile={tile}
-              name={nameOf(tile.section, wording, i18n.language)}
+              name={nameOf(tile, wording, i18n.language)}
               figures={figures[at]}
               onOpen={() => setView({ kind: 'gallery', tile: at })}
             />
@@ -127,7 +127,7 @@ export function ThemedTiles({
             <StripEntry
               key={at}
               tile={tile}
-              name={nameOf(tile.section, wording, i18n.language)}
+              name={nameOf(tile, wording, i18n.language)}
               figures={figures[at]}
             />
           ))}
@@ -138,7 +138,7 @@ export function ThemedTiles({
 
   const { section } = tiles[view.tile];
   const gallery = section.widgets;
-  const heading = nameOf(section, wording, i18n.language);
+  const heading = nameOf(tiles[view.tile], wording, i18n.language);
 
   if (view.kind === 'widget') {
     return (

@@ -1102,8 +1102,9 @@ export interface AskedValue {
 }
 
 /** One button on an action widget. A choice names either the Thing the act is about besides the
- *  row — a reason, a verdict, a disposition the model declares, sent as `reason` and linked from
- *  what was minted — or the act itself, by the name the endpoint accepts it under, sent as `view`. */
+ *  row — a reason, a verdict, a disposition the model declares — as `target`, by its identifier, sent
+ *  as `reason` and linked from what was minted, or the act itself, by the name the endpoint accepts
+ *  it under, sent as `view`. */
 export interface ActionChoice {
   label: string;
   target?: string;
@@ -1270,7 +1271,7 @@ export interface DashboardSection {
   widgets: Widget[];
   /** In a 'bulletin', drawn behind its pages, which lie over its lower part. */
   backdrop?: OverlayMapWidget;
-  /** The name of a {@link DeclaredTheme} the model holds. A page that draws themes draws this section as
+  /** The identifier of a {@link DeclaredTheme} the model holds. A page that draws themes draws this section as
    *  that theme's card, which opens the section's widgets. A section naming no theme, and every section
    *  on a page that draws no themes, renders as a list. */
   theme?: string;
@@ -1421,12 +1422,13 @@ export interface ScopeEntity {
   name: string;
 }
 
-/** A theme the model declares for a dashboard section to name, read by the mark its archetype carries
+/** A theme the model declares for a dashboard section to name by `id`, read by the mark its archetype carries
  *  and handed to a page as the model states it. `colour` is a CSS colour for the tile's face, `icon` a
  *  name from the icon set Trellis renders with, `order` the tile's place in the grid. Each is null
  *  where the model states none: a tile then takes a neutral face, no icon, and a place after every
  *  ordered tile. */
 export interface DeclaredTheme {
+  id: string;
   name: string;
   colour: string | null;
   icon: string | null;

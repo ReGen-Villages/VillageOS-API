@@ -47,8 +47,8 @@ function withValues(body: Record<string, unknown>, fields: AskedValue[] | undefi
   return body;
 }
 
-/** The request a press on a row makes: the row by name, the choice as the reason it names or the
- *  act it is, and what was asked for the row. No actor of any kind: the session the request travels
+/** The request a press on a row makes: the row by name, the choice as the identifier of the Thing it
+ *  names, sent as the reason, or the act it is, and what was asked for the row. No actor of any kind: the session the request travels
  *  under is the only answer to who is asking, and the platform is what holds it.
  *
  *  A route on the platform is also sent the row's id, because names are not unique; an endpoint
@@ -84,15 +84,15 @@ export interface OfferedChoice {
  *  naming it, then the listed choices naming none of them. */
 export function offeredChoices(widget: ActionWidget, drawn: Row[], wordsOf: (row: Row) => string): OfferedChoice[] {
   const listed = widget.writes.choices;
-  const drawnNames = new Set(drawn.map((row) => String(row.name ?? '')));
+  const drawnIds = new Set(drawn.map((row) => String(row.id ?? '')));
   const asListed = (choice: ActionChoice): OfferedChoice => ({ key: `listed:${listed.indexOf(choice)}`, choice });
   const fromTheModel = drawn.map((row): OfferedChoice => {
-    const replacing = listed.find((choice) => choice.target !== undefined && choice.target === row.name);
     const drawnId = String(row.id ?? '');
+    const replacing = listed.find((choice) => choice.target !== undefined && choice.target === drawnId);
     return replacing ? { ...asListed(replacing), drawnId } : { key: drawnId, choice: { label: wordsOf(row) }, drawnId };
   });
   const listedOnly = listed
-    .filter((choice) => choice.target === undefined || !drawnNames.has(choice.target))
+    .filter((choice) => choice.target === undefined || !drawnIds.has(choice.target))
     .map(asListed);
   return [...fromTheModel, ...listedOnly];
 }

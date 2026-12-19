@@ -18,6 +18,8 @@ export interface Offers {
   predicates: { id: string; name: string }[];
   /** The identifier of the kind a Thing is one of, for a binding that reads a Thing by its identifier. */
   kindOfThing: (thing: string) => string | undefined;
+  /** The Things directly of a kind, which a choice standing for one of them names by identifier. */
+  membersOf: (kind: string) => { id: string; name: string }[];
 }
 
 export function offersFor(modelIndex: ModelIndex, compareKind?: string): Offers {
@@ -40,6 +42,9 @@ export function offersFor(modelIndex: ModelIndex, compareKind?: string): Offers 
       .map(([id, name]) => ({ id, name }))
       .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)),
     kindOfThing: (thing) => (modelIndex.byId.has(thing) ? modelIndex.isParents.get(thing)?.[0] : undefined),
+    membersOf: (kind) => (modelIndex.isChildren.get(kind) ?? [])
+      .map((id) => ({ id, name: modelIndex.byId.get(id)?.Name ?? id }))
+      .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)),
   };
 }
 

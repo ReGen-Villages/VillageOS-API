@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { kindReachedBy } from './designOffers';
+import { buildModelIndex, type VosRelationship, type VosThing } from '@tendril-ui/tendril';
+import { kindReachedBy, offersFor } from './designOffers';
 import { catchmentOffers } from './testOffers';
 
 describe('kindReachedBy', () => {
@@ -23,5 +24,20 @@ describe('kindReachedBy', () => {
 
   it('reaches nothing by a link named rather than identified', () => {
     expect(kindReachedBy('spring-kind', [{ predicate: 'feeds' }], offers)).toBeUndefined();
+  });
+});
+
+describe('the members of a kind', () => {
+  const thing = (Id: string, Name: string): VosThing => ({ Id, Name, Properties: {} });
+  const is = (SubjectId: string, TargetId: string): VosRelationship =>
+    ({ Id: `${SubjectId}-is`, Name: '', SubjectId, PredicateId: 'is', TargetId, Properties: {} });
+  const index = buildModelIndex(
+    [thing('is', 'is'), { ...thing('decision-kind', 'Decision'), IsArchetype: true }, thing('d-tapped', 'tapped'), thing('d-capped', 'capped'), thing('d-other', 'tapped')],
+    [is('d-tapped', 'decision-kind'), is('d-capped', 'decision-kind')],
+  );
+
+  it('are the Things directly of it by identifier and name, in the order of their names', () => {
+    expect(offersFor(index).membersOf('decision-kind')).toEqual([{ id: 'd-capped', name: 'capped' }, { id: 'd-tapped', name: 'tapped' }]);
+    expect(offersFor(index).membersOf('d-tapped')).toEqual([]);
   });
 });

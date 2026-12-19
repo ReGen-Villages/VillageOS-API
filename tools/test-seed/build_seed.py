@@ -474,7 +474,7 @@ def catchments_page():
                                      "predicate": DECIDED_AS},
                      "stamps": "decidedAt",
                      "choices": [
-                         {"label": "Tap for the reservoir", "target": "tapped"},
+                         {"label": "Tap for the reservoir", "target": identifier("SpringDecision", "tapped")},
                          {"label": "Ask for a flow test", "act": "flowTest", "via": ECHO_SUBDOMAIN,
                           "asks": [{"key": "days", "label": "Days to measure", "kind": "number"},
                                    {"key": "reservoir", "label": "Reservoir to compare with", "kind": "choice",

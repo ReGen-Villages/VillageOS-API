@@ -2402,22 +2402,79 @@
     return stated;
   }
   function effectiveProperties(thing, lookup) {
+    return effectiveWith(thing, lookup, /* @__PURE__ */ new Set());
+  }
+  function effectiveWith(thing, lookup, visiting) {
     return effectiveCache(lookup, thing, () => {
+      if (standsAlone(thing, lookup)) return Object.freeze({ ...thing.Properties });
+      const kind = theOneKindItAgreesWith(thing, lookup, visiting);
+      if (kind) {
+        visiting.add(thing.Id);
+        const view2 = { ...effectiveWith(kind, lookup, visiting) };
+        visiting.delete(thing.Id);
+        return Object.freeze(Object.assign(view2, storedOnTop(thing), thing.Properties));
+      }
       const view = {};
-      for (const [name, sources] of sourcedValues(thing, lookup, /* @__PURE__ */ new Set())) {
+      for (const [name, sources] of sourcedValues(thing, lookup, visiting)) {
         if (sources.size === 1) view[name] = sources.values().next().value.value;
       }
       return Object.freeze(Object.assign(view, thing.Properties));
     });
   }
+  var givesEachNameOneSourceCache = perModelCache();
+  var pathsOfKindCache = perModelCache();
+  function theOneKindItAgreesWith(thing, lookup, visiting) {
+    if (!thing.Id) return void 0;
+    const parents = lookup.isParents.get(thing.Id) ?? [];
+    if (parents.length !== 1) return void 0;
+    const kind = lookup.byId.get(parents[0]);
+    if (!kind || visiting.has(kind.Id)) return void 0;
+    const sources = sourcedValues(kind, lookup, visiting);
+    const oneSourceEach = givesEachNameOneSourceCache(lookup, kind, () => {
+      for (const held2 of sources.values()) if (held2.size !== 1) return false;
+      return true;
+    });
+    if (!oneSourceEach) return void 0;
+    for (const set of Object.values(thing.InheritedOverrides ?? {})) {
+      if (set.Inherited && Object.keys(set.Inherited).length > 0) return void 0;
+      for (const name of Object.keys(set.Properties ?? {})) if (!sources.get(name)?.has(set.SourceId)) return void 0;
+    }
+    return kind;
+  }
+  function standsAlone(thing, lookup) {
+    return !thing.InheritedOverrides && !(thing.Id && lookup.isParents.get(thing.Id)?.length);
+  }
+  function storedOnTop(thing) {
+    const stored = {};
+    const sets = Object.values(thing.InheritedOverrides ?? {});
+    if (sets.length > 1) sets.sort((a, b) => inPrecedenceOrder(a.SourceName, b.SourceName));
+    for (const set of sets) Object.assign(stored, set.Properties);
+    return stored;
+  }
   function propertiesByReference(thing, lookup) {
     return byReferenceCache(lookup, thing, () => {
       const view = { ...effectiveProperties(thing, lookup) };
+      if (standsAlone(thing, lookup)) return Object.freeze(view);
+      const kind = theOneKindItAgreesWith(thing, lookup, /* @__PURE__ */ new Set());
+      if (kind) {
+        const stored = storedOnTop(thing);
+        const own = thing.Properties ?? {};
+        for (const [path, name, value] of pathsOfKind(kind, lookup)) {
+          view[path] = Object.hasOwn(stored, name) ? stored[name] : Object.hasOwn(own, name) ? own[name] : value;
+        }
+        return Object.freeze(view);
+      }
       for (const [name, sources] of sourcedValues(thing, lookup, /* @__PURE__ */ new Set())) {
         for (const [source, { value }] of sources) if (source !== thing.Id) view[fullPath(source, name)] = value;
       }
       return Object.freeze(view);
     });
+  }
+  function pathsOfKind(kind, lookup) {
+    return pathsOfKindCache(lookup, kind, () => [...sourcedValues(kind, lookup, /* @__PURE__ */ new Set())].map(([name, sources]) => {
+      const [source, { value }] = sources[Symbol.iterator]().next().value;
+      return [fullPath(source, name), name, value];
+    }));
   }
   function propertyValue(thing, reference, lookup) {
     const { source, name } = propertyReference(reference);
@@ -4597,14 +4654,14 @@
   }
   function offeredChoices(widget, drawn, wordsOf) {
     const listed = widget.writes.choices;
-    const drawnNames = new Set(drawn.map((row) => String(row.name ?? "")));
+    const drawnIds = new Set(drawn.map((row) => String(row.id ?? "")));
     const asListed = (choice) => ({ key: `listed:${listed.indexOf(choice)}`, choice });
     const fromTheModel = drawn.map((row) => {
-      const replacing = listed.find((choice) => choice.target !== void 0 && choice.target === row.name);
       const drawnId = String(row.id ?? "");
+      const replacing = listed.find((choice) => choice.target !== void 0 && choice.target === drawnId);
       return replacing ? { ...asListed(replacing), drawnId } : { key: drawnId, choice: { label: wordsOf(row) }, drawnId };
     });
-    const listedOnly = listed.filter((choice) => choice.target === void 0 || !drawnNames.has(choice.target)).map(asListed);
+    const listedOnly = listed.filter((choice) => choice.target === void 0 || !drawnIds.has(choice.target)).map(asListed);
     return [...fromTheModel, ...listedOnly];
   }
   function choiceLabelOf(drawn, language) {
