@@ -176,6 +176,20 @@ describe('subscriptionForSpec', () => {
     expect(selector.ids).toContain(identifierOf('judgedAs'));
   });
 
+  it('asks for the Thing each listed choice names, so a press can send it by name', () => {
+    const selector = subscriptionForSpecification(
+      specificationDrawing({
+        type: 'action',
+        rows: { kind: 'thingList', archetype: identifierOf('Spring') },
+        writes: { via: 'verdicts', choices: [{ label: 'Potable', target: identifierOf('Potable') }, { label: 'Close', act: 'close' }] },
+      }),
+      null,
+    );
+
+    expect(selector.ids).toContain(identifierOf('Potable'));
+    expect(selector.ids).not.toContain(undefined);
+  });
+
   // A binding narrowed to the selected entity reaches its rows along that entity's relationships, so asking
   // for its type as well would pull in every other entity's rows for a page showing one.
   it('leaves out a scoped binding\'s type once an entity is selected, and follows its edge instead', () => {

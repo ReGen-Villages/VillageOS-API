@@ -69,6 +69,7 @@ const ADMINISTER: ActionWidget = {
 const mockPost = vi.fn();
 const mockWrote = vi.fn();
 const context = {
+  index: { byId: new Map([['verdict-potable', { Name: 'Potable' }], ['verdict-unfit', { Name: 'Unfit' }]]) },
   reads: { press: (endpoint: string, body: unknown) => mockPost(endpoint, body) },
   wrote: () => mockWrote(),
 } as unknown as ResolveContext;
@@ -236,7 +237,7 @@ describe('ActionList', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Potable' }));
 
     await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(1));
-    expect(mockPost).toHaveBeenCalledWith('/api/endpoints/verdicts', { record: 'SPRING-1', reason: 'verdict-potable' });
+    expect(mockPost).toHaveBeenCalledWith('/api/endpoints/verdicts', { record: 'SPRING-1', reason: 'Potable' });
   });
 
   it('shows a refusal in the words the endpoint used, whether it refused with a status or with an answer', async () => {
@@ -304,7 +305,7 @@ describe('ActionList', () => {
     const mockStamp = vi.fn();
     const writing = {
       ...context,
-      index: { predicateIdToName: new Map([['predicate-judgedAs', 'judgedAs']]) },
+      index: { ...context.index, predicateIdToName: new Map([['predicate-judgedAs', 'judgedAs']]) },
       reads: { ...context.reads, relate: mockRelate, stampTime: mockStamp },
     } as unknown as ResolveContext;
 
