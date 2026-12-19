@@ -36,8 +36,8 @@ const JUDGE: ActionWidget = {
     archetype: 'Verdict',
     predicate: 'about',
     choices: [
-      { label: 'Potable', target: 'Potable', viaPredicate: 'found' },
-      { label: 'Unfit', target: 'Unfit', viaPredicate: 'found' },
+      { label: 'Potable', target: 'verdict-potable', viaPredicate: 'found' },
+      { label: 'Unfit', target: 'verdict-unfit', viaPredicate: 'found' },
     ],
   },
 };
@@ -236,7 +236,7 @@ describe('ActionList', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Potable' }));
 
     await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(1));
-    expect(mockPost).toHaveBeenCalledWith('/api/endpoints/verdicts', { record: 'SPRING-1', reason: 'Potable' });
+    expect(mockPost).toHaveBeenCalledWith('/api/endpoints/verdicts', { record: 'SPRING-1', reason: 'verdict-potable' });
   });
 
   it('shows a refusal in the words the endpoint used, whether it refused with a status or with an answer', async () => {
@@ -291,7 +291,7 @@ describe('ActionList', () => {
         choices: [
           {
             label: 'Close the spring',
-            target: 'closed',
+            target: 'v3',
             via: '/api/springs/close',
             asks: [{ key: 'until', label: 'Closed until' }],
           },
@@ -372,7 +372,7 @@ describe('ActionList', () => {
       fireEvent.change(screen.getByLabelText('Closed until'), { target: { value: 'spring thaw' } });
       fireEvent.click(confirm);
 
-      await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/api/springs/close', { record: 'SPRING-1', recordId: 's1', reason: 'closed', until: 'spring thaw' }));
+      await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/api/springs/close', { record: 'SPRING-1', recordId: 's1', reason: 'v3', until: 'spring thaw' }));
       expect(mockRelate).not.toHaveBeenCalled();
       await waitFor(() => expect(mockStamp).toHaveBeenCalledWith('s1', 'judgedAt', expect.any(Date)));
     });

@@ -359,7 +359,7 @@ describe('the Data step', () => {
 describe('a ticket that has lapsed', () => {
   const RAN_OUT = 'Your sign-in has run out. Confirm your address again to go on where you were.';
   const precipitation = {
-    theme: 'Water',
+    theme: 'theme-water',
     widgets: [
       {
         type: 'columns',
@@ -384,7 +384,7 @@ describe('a ticket that has lapsed', () => {
       placeSearch: true,
       areaMethod: 'meanSphereAreaMethod',
       boundarySources: { drawn: 'source-drawn' },
-      themes: [{ name: 'Water', colour: '#3B7DE0', icon: 'droplet', order: 1 }],
+      themes: [{ id: 'theme-water', name: 'Water', colour: '#3B7DE0', icon: 'droplet', order: 1 }],
       layerKinds: [],
       wording: {},
       lookups: [],

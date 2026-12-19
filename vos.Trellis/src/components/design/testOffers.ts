@@ -30,7 +30,7 @@ export function catchmentOffers(compareKind?: string): Offers {
           : [],
     predicates: [{ id: 'feeds-type', name: 'feeds' }, { id: 'supplies-type', name: 'supplies' }],
     kindOfThing: (thing) => (thing === 'spring-1' ? 'spring-kind' : undefined),
-    membersOf: (kind) => (kind === 'reservoir-kind' ? [{ id: 'reservoir-north', name: 'North reservoir' }, { id: 'reservoir-south', name: 'South reservoir' }] : []),
+    membersOf: (kind) => (kind === 'reservoir-kind' ? [{ id: 'reservoir-north', name: 'RESERVOIR-N' }, { id: 'reservoir-south', name: 'RESERVOIR-S' }] : []),
   };
 }
 

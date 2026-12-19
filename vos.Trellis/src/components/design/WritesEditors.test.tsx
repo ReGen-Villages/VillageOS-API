@@ -82,8 +82,8 @@ describe('ActionWritesEditor', () => {
     render(<ActionWritesEditor label="Writes" value={held} context={catchmentContext()} onChange={onChange} />);
 
     const offered = [...screen.getByLabelText('Names the Thing').parentElement!.querySelectorAll('datalist option')].map((option) => option.getAttribute('value'));
-    expect(offered).toEqual(['North reservoir', 'South reservoir']);
-    commit('Names the Thing', 'South reservoir');
+    expect(offered).toEqual(['RESERVOIR-N', 'RESERVOIR-S']);
+    commit('Names the Thing', 'RESERVOIR-S');
     expect(held.choices[0]).toEqual({ label: 'Promote', target: 'reservoir-south' });
   });
 });
