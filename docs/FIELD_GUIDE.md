@@ -3357,7 +3357,8 @@ An `action` widget can say more than its listed choices:
 
 - **`writes.choicesFrom`** gives one button per Thing a binding returns, each related to the row
   along a predicate the description names, so the choices come from the model — the Submissions
-  page's dispositions are offered this way.
+  page's dispositions are offered this way. A listed choice whose `target` holds the identifier of one
+  of those Things takes that Thing's button, and a press sends the identifier as `reason`.
 - **A choice's own `via` and `asks`** let one button post to its own route and ask its own questions;
   a choice with its own asks reads each roster when it is opened on a row, with that row as `$scope`,
   and says when a roster could not be read.
@@ -3387,7 +3388,7 @@ category, a hazard, a predicate offered to travel with the site — states its w
 is submitted by its identifier, the `id` the form's options serve beside its name.
 
 ### 94. Tiles, and what a page is sent
-A section may name a **theme** the model declares — a Thing under the archetype the `Theme` role binds,
+A section may name a **theme** the model declares by its identifier — a Thing under the archetype the `Theme` role binds,
 carrying `colour`, `icon`, `order` and `wording` — and a page that draws themes then draws the section
 as a card in the theme's colour, named by the section's own title where the page gives one, then by the theme's words in the
 page language, then by the theme's name. A click opens every widget of the section, its kpi widgets
