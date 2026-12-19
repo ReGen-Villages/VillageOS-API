@@ -52,7 +52,7 @@ public sealed class PhloemRelatesAThingAlongAPredicateTests : IClassFixture<TheE
         var drawing = await DrawAsync();
         var study = await AStudyAsync(drawing);
         await RunAsync(drawing, study);
-        var transport = new RecordingWritesAlong(drawing.Predicate, _engine.Transport);
+        var transport = new CountingRelationshipWrites(drawing.Predicate, _engine.Transport);
 
         var second = await RunAsync(drawing, study, transport);
 
@@ -261,7 +261,7 @@ public sealed class PhloemRelatesAThingAlongAPredicateTests : IClassFixture<TheE
     }
 
     // The run writes its own records as relationships too, so only a write along the box's predicate is counted.
-    private sealed class RecordingWritesAlong(Guid predicate, HttpMessageHandler inner) : DelegatingHandler(inner)
+    private sealed class CountingRelationshipWrites(Guid predicate, HttpMessageHandler inner) : DelegatingHandler(inner)
     {
         private int _writes;
 

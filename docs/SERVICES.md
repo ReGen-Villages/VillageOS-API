@@ -1490,15 +1490,15 @@ further model, presents the token the service holds for the run's model, read wh
 queued run of a model dropped before the run begins presents the token that model was handed over with,
 which Mycelium refuses once it expires; it never presents the service's own credential.
 
-**A run a state entry starts reports how it went.** The Phloem prototype declares
+**A run a state entry starts reports how it went.** `PhloemPrototype` declares
 `whenTheServiceReportsCompletion`, so the state entry's call stays open while the run goes. A state
 entry is the call whose target is a connection; the request's `relationshipId` is then the call record,
 and the run keeps it as its `callRecordId` property. The orchestrator reports `received` once the run is
 recorded, then `completed` when the run succeeds, or `failed` with the run's reason when it fails, is
 refused at its start, or is stopped (the reason reads `Run stopped: <the stop's reason>`); a failed run
 also records its reason in its `error` property. A run started by hand, by a `runs` relationship, by a
-cadence or by another pipeline reports nothing, which is why `runsPipeline`, `stops connection` and
-`resumesRun` each declare `whenTheServiceAnswers`. Reports for one call record go in order. A report that does not
+cadence or by another pipeline reports nothing, which is why `RunsPipelineConnection`, `StopsConnection` and
+`ResumesRunConnection` each declare `whenTheServiceAnswers`. Reports for one call record go in order. A report that does not
 reach the broker, or that the broker fails on with a `5xx`, is sent again after a pause that starts at
 one second, doubles each time and stops growing at five minutes, until the broker takes it; a `409` or
 `404` stops the sending, and any other `4xx` stops it with a warning, since the same report would be
@@ -1594,7 +1594,7 @@ request-log entry that started it, read from the `Vos-Request-Id` header on `/ha
 
 **Stopping a run.** A run is stopped by a stop request — a Thing of the kind the `StopRequest` role
 binds, carrying `reason` — related to it along the predicate the `RunStopping` role binds (`stops` in
-the shared template, which names the orchestrator's `stops connection` along `notifies`). Related to any other Thing, a stop request stops every run about that Thing
+the shared template, which names the orchestrator's `StopsConnection` along `notifies`). Related to any other Thing, a stop request stops every run about that Thing
 still queued, running, waiting or trying. A queued run is recorded `cancelled` at once and never
 begins. A run under way stops at its next node, a pause between attempts
 ends at once, and a waiting node run's two relationships are retracted in the write that records it
@@ -1657,7 +1657,7 @@ called and its answer recorded with status `waiting`, carrying its outputs befor
 write the node run relates to the Thing it waits for along the predicate the `AwaitedThing` role binds
 and to the range along the one the `StateWatch` role binds. The platform answers the node run itself,
 through the connection its archetype names along `notifies` (the template declares
-`NodeRun notifies resumesRun`); a call whose target is a node run resumes its run, and an answer that
+`NodeRun notifies ResumesRunConnection`); a call whose target is a node run resumes its run, and an answer that
 arrives while the placing sweep still holds the run resumes it once that sweep ends. Resuming is one
 write: the node run succeeds, both relationships are retracted and the run is running again. Any other
 status that ends the wait retracts both relationships in its own write. On start the orchestrator
