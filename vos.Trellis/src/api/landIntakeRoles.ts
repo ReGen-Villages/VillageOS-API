@@ -1,5 +1,5 @@
 /**
- * Declared by the land-intake, open-data and site-analysis templates. Each role is a Thing under a fixed
+ * Declared by the platform, land-intake, open-data and site-analysis templates. Each role is a Thing under a fixed
  * identifier that binds, along `binds`, the archetype, predicate or Thing playing it, so a page follows the
  * role and never names what the model calls that Thing. Each identifier is the version 5 identifier of the
  * role's word, which the intake service and the command line read too.

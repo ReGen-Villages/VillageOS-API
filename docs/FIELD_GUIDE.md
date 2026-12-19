@@ -2477,6 +2477,7 @@ aside first.
 ```bash
 # A seed from a building model, with the site analysis merged in
 dotnet run --project vos.Tools.ModelIngest -- --ifc AlderHollow.ifc --name "Alder Hollow" --profile analysis \
+  --template vos.Tools.ModelIngest/platform.template.json \
   --template vos.Tools.ModelIngest/site-analysis.template.json --template vos.Tools.ModelIngest/alder-hollow.analysis.template.json \
   --seed vos.Mycelium/seeds/AlderHollow.seed.json
 dotnet run --project vos.SeedValidate -- --fix vos.Mycelium/seeds/AlderHollow.seed.json
