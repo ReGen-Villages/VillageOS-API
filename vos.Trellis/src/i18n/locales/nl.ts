@@ -795,7 +795,7 @@ export const nl: PartialResources = {
       choices: 'Keuzes',
       choiceLabel: 'Label',
       choiceAct: 'Handeling',
-      choiceTarget: 'Noemt een Ding van soort',
+      choiceTarget: 'Noemt het Ding',
       choiceViaPredicate: 'Via',
       addChoice: 'Keuze toevoegen',
       carries: 'Neemt over uit de rij',

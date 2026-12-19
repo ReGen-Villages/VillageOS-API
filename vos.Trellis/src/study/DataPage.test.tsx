@@ -33,7 +33,7 @@ const SPECIFICATION = {
       ],
     },
     {
-      theme: 'Temperature',
+      theme: 'theme-temperature',
       widgets: [],
       card: { reading: ofTheSite('meanTemperatureCelsius'), format: 'decimal1', unit: '°C' },
     },
@@ -89,7 +89,7 @@ function showTheTab(hidden: boolean) {
 }
 
 const FORM = {
-  themes: [{ name: 'Temperature', colour: '#F0A840', icon: 'thermometer', order: 1 }],
+  themes: [{ id: 'theme-temperature', name: 'Temperature', colour: '#F0A840', icon: 'thermometer', order: 1 }],
   wording: { Temperature: { en: 'Temperature and comfort', de: 'Temperatur und Behaglichkeit' } },
   basemapSources: [],
 } as unknown as FormOptions;

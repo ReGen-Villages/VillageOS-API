@@ -7,7 +7,7 @@ import { BindingEditor } from './BindingEditor';
 import type { BindingContext } from './bindingContext';
 import { StringsField } from './FieldControls';
 import { dropAt, replaceAt } from '../../utils/listEdits';
-import { kindOffers, nestedClass, offeredFor, predicateOffers, shownFor, smallButtonClass, withKey } from './fieldSupport';
+import { kindOffers, memberOffers, nestedClass, offeredFor, predicateOffers, shownFor, smallButtonClass, withKey } from './fieldSupport';
 import { Removable } from './Removable';
 
 /**
@@ -70,7 +70,8 @@ export function ActionWritesEditor({
   const writeCarries = (next: CarriedValue[]) => set('carries', next.length ? next : undefined);
   const kinds = kindOffers(context);
   const predicates = predicateOffers(context);
-  const targetWords = context.offers.kinds.map((each) => ({ value: each.name }));
+  const drawnFrom = held.choicesFrom?.from;
+  const targets = drawnFrom?.kind === 'thingList' && drawnFrom.archetype ? memberOffers(context, drawnFrom.archetype) : [];
   const mintedProperties = offeredFor('property', context, held.archetype, t);
 
   return (
@@ -109,7 +110,7 @@ export function ActionWritesEditor({
                     <Removable key={index} name={choice.label || t('design.list.item', { position: index + 1 })} onRemove={() => writeChoices(dropAt(held.choices, index))}>
                       <TextField label={t('design.writes.choiceLabel')} value={choice.label} onCommit={(text) => setChoice('label', text)} />
                       <TextField label={t('design.writes.choiceAct')} value={choice.act ?? ''} mono onCommit={(act) => setChoice('act', act.trim() || undefined)} />
-                      <OfferedField label={t('design.writes.choiceTarget')} value={choice.target ?? ''} mono offered={targetWords} onCommit={(target) => setChoice('target', target.trim() || undefined)} />
+                      <OfferedField label={t('design.writes.choiceTarget')} value={choice.target ?? ''} mono offered={targets} onCommit={(target) => setChoice('target', target.trim() || undefined)} />
                       <OfferedField label={t('design.writes.choiceViaPredicate')} value={choice.viaPredicate ?? ''} mono offered={predicates} onCommit={(predicate) => setChoice('viaPredicate', predicate.trim() || undefined)} />
                     </Removable>
                   );

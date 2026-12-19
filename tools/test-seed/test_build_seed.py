@@ -231,7 +231,7 @@ class WhatTheSeedHoldsTests(unittest.TestCase):
     def test_the_action_list_draws_its_choices_from_the_model_stamps_and_offers_a_value_an_endpoint_and_a_platform_route_a_press_tool_refuses(self):
         (action,) = [widget for widget in widgets_in(self.description) if widget["type"] == "action"]
         writes = action["writes"]
-        drawn = {each["Name"] for each in self.seed.members_of_kind(writes["choicesFrom"]["from"]["archetype"])}
+        drawn = {each["Id"] for each in self.seed.members_of_kind(writes["choicesFrom"]["from"]["archetype"])}
         self.assertIn(writes["choicesFrom"]["predicate"], self.seed.by_id)
         self.assertTrue(writes["stamps"])
         replacing = [choice for choice in writes["choices"] if choice.get("target") in drawn]
