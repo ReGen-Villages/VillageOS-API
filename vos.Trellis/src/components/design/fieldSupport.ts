@@ -54,6 +54,10 @@ export function kindOffers(context: BindingContext): Offered[] {
   return shownApart(context.offers.kinds.map((kind) => ({ value: kind.id, name: kind.name, apart: kind.id })));
 }
 
+export function memberOffers(context: BindingContext, kind: string): Offered[] {
+  return shownApart(context.offers.membersOf(kind).map((member) => ({ value: member.id, name: member.name, apart: member.id })));
+}
+
 export function predicateOffers(context: BindingContext): Offered[] {
   return shownApart(context.offers.predicates.map((predicate) => ({ value: predicate.id, name: predicate.name, apart: predicate.id })));
 }

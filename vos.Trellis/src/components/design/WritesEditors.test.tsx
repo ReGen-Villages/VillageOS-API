@@ -72,6 +72,20 @@ describe('ActionWritesEditor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove item 1' }));
     expect(held.choices).toEqual([]);
   });
+
+  it('offers a choice the Things the widget draws its choices from, and writes the one picked by its identifier', () => {
+    let held: ActionRecords = {
+      choicesFrom: { from: { kind: 'thingList', archetype: 'reservoir-kind' }, predicate: 'supplies-type' },
+      choices: [{ label: 'Promote' }],
+    };
+    const onChange = vi.fn((next: ActionRecords) => { held = next; });
+    render(<ActionWritesEditor label="Writes" value={held} context={catchmentContext()} onChange={onChange} />);
+
+    const offered = [...screen.getByLabelText('Names the Thing').parentElement!.querySelectorAll('datalist option')].map((option) => option.getAttribute('value'));
+    expect(offered).toEqual(['RESERVOIR-N', 'RESERVOIR-S']);
+    commit('Names the Thing', 'RESERVOIR-S');
+    expect(held.choices[0]).toEqual({ label: 'Promote', target: 'reservoir-south' });
+  });
 });
 
 describe('ActionWritesEditor carries', () => {

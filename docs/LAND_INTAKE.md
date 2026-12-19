@@ -1186,8 +1186,8 @@ The categories are found through the role that binds their archetype; the basema
 Things of the archetype the `BasemapSource` role binds, whatever that archetype is called, each
 carrying its `order` (see
 [the Field Guide's map chapter](FIELD_GUIDE.md#95-the-map-and-its-basemap-sources));
-the themes a report's tiles are faced with are the members of the archetype the `Theme` role binds, each with its colour, icon
-and order as the model states them, and none where the model declares no themes. The kinds a layer
+the themes a report's tiles are faced with are the members of the archetype the `Theme` role binds, each with its identifier,
+which a section names it by, and its colour, icon and order as the model states them, and none where the model declares no themes. The kinds a layer
 file's shapes may be given are the members of the archetype the `SiteLayerKind` role binds, each with its
 colour, and none where the model declares no site layer. Each kind also carries `themes`, the names of
 the form's themes it is related to along the predicate the `ShownUnder` role binds, in the order the

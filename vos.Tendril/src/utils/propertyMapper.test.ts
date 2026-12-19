@@ -379,19 +379,38 @@ describe('what knowing where each value came from costs', () => {
     return built;
   }
 
-  it('builds at most one table for each Thing whose values only its kind also declares', () => {
+  function springs() {
     const kind: VosThing = { Id: 'spring', Name: 'Spring', Properties: { flow: 0, depth: 0, label: '' } } as VosThing;
-    const members = Array.from({ length: 50 }, (_, at) =>
-      ({ Id: `spring-${at}`, Name: `Spring ${at}`, Properties: { flow: at, depth: at, label: `${at}` } }) as VosThing);
+    const members = Array.from({ length: 50 }, (_, at) => ({
+      Id: `spring-${at}`, Name: `Spring ${at}`, Properties: { flow: at, label: `${at}` },
+      ...(at % 2 === 0 ? { InheritedOverrides: { Spring: inheritedSet('Spring', { depth: at * 10 }) } } : {}),
+    }) as VosThing);
     const lookup: IsChainLookup = {
       byId: new Map([kind, ...members].map((thing) => [thing.Id, thing])),
       isParents: new Map(members.map((member) => [member.Id, [kind.Id]])),
     };
+    return { members, lookup };
+  }
+
+  it('reads the values of each Thing of one kind that gives each name one source with no table of its own', () => {
+    const { members, lookup } = springs();
 
     const built = tablesBuiltWhile(() => members.forEach((member) => effectiveProperties(member, lookup)));
 
-    expect(built).toBeLessThanOrEqual(members.length + 1);
-    expect(effectiveProperties(members[7], lookup)).toEqual({ flow: 7, depth: 7, label: '7' });
+    expect(built).toBeLessThan(members.length / 2);
+    expect(effectiveProperties(members[7], lookup)).toEqual({ flow: 7, depth: 0, label: '7' });
+    expect(effectiveProperties(members[8], lookup)).toEqual({ flow: 8, depth: 80, label: '8' });
+  });
+
+  it('lists the full paths of each such Thing with no table of its own', () => {
+    const { members, lookup } = springs();
+
+    const built = tablesBuiltWhile(() => members.forEach((member) => propertiesByReference(member, lookup)));
+
+    expect(built).toBeLessThan(members.length / 2);
+    expect(propertiesByReference(members[8], lookup)).toEqual({
+      flow: 8, depth: 80, label: '8', '{spring}.flow': 8, '{spring}.depth': 80, '{spring}.label': '8',
+    });
     expect(propertyValue(members[7], '{spring}.flow', lookup)).toBe(7);
   });
 });

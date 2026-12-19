@@ -224,15 +224,15 @@ describe('what the form draws itself with', () => {
       json: () =>
         Promise.resolve({
           allocationCategories: [],
-          themes: [{ name: 'Water', colour: '#3B7DE0', icon: 'droplet', order: 2 }, { name: 'Bare' }],
+          themes: [{ id: 'theme-water', name: 'Water', colour: '#3B7DE0', icon: 'droplet', order: 2 }, { id: 'theme-bare', name: 'Bare' }],
         }),
     });
 
     const options = await intakeApi.formOptions();
 
     expect(options.themes).toEqual([
-      { name: 'Water', colour: '#3B7DE0', icon: 'droplet', order: 2 },
-      { name: 'Bare', colour: null, icon: null, order: null },
+      { id: 'theme-water', name: 'Water', colour: '#3B7DE0', icon: 'droplet', order: 2 },
+      { id: 'theme-bare', name: 'Bare', colour: null, icon: null, order: null },
     ]);
 
     fetchMock.mockResolvedValue({ ok: true, json: () => Promise.resolve({ allocationCategories: [] }) });

@@ -161,7 +161,8 @@ function perModelCache<T>(): (lookup: IsChainLookup, thing: object, compute: () 
   return (lookup, thing, compute) => {
     let perModel = cache.get(lookup);
     if (!perModel) { perModel = new WeakMap(); cache.set(lookup, perModel); }
-    if (perModel.has(thing)) return perModel.get(thing)!;
+    const found = perModel.get(thing);
+    if (found !== undefined || perModel.has(thing)) return found as T;
     const answer = compute();
     perModel.set(thing, answer);
     return answer;
@@ -215,13 +216,80 @@ export function effectiveProperties(
   thing: ResolvableThing,
   lookup: IsChainLookup,
 ): Readonly<Record<string, unknown>> {
+  return effectiveWith(thing, lookup, new Set());
+}
+
+function effectiveWith(thing: ResolvableThing, lookup: IsChainLookup, visiting: Set<string>): Readonly<Record<string, unknown>> {
   return effectiveCache(lookup, thing, () => {
+    const parents = parentsOf(thing, lookup);
+    if (!parents && !thing.InheritedOverrides) return Object.freeze({ ...thing.Properties });
+    const kind = theOneKindItAgreesWith(thing, parents, lookup, visiting);
+    if (kind) {
+      const view: Record<string, unknown> = { ...kind.view };
+      putStored(view, thing);
+      return Object.freeze(Object.assign(view, thing.Properties));
+    }
     const view: Record<string, unknown> = {};
-    for (const [name, sources] of sourcedValues(thing, lookup, new Set())) {
+    for (const [name, sources] of sourcedValues(thing, lookup, visiting)) {
       if (sources.size === 1) view[name] = sources.values().next().value!.value;
     }
     return Object.freeze(Object.assign(view, thing.Properties));
   });
+}
+
+interface WhatTheKindGives {
+  view: Readonly<Record<string, unknown>>;
+  sources: SourcedByName;
+  paths: readonly (readonly [path: string, name: string, value: unknown])[];
+}
+
+const whatTheKindGivesCache = perModelCache<WhatTheKindGives | null>();
+
+function parentsOf(thing: ResolvableThing, lookup: IsChainLookup): string[] | undefined {
+  const parents = thing.Id ? lookup.isParents.get(thing.Id) : undefined;
+  return parents?.length ? parents : undefined;
+}
+
+/**
+ * Almost every Thing is of one kind that gives each name one source, so such a Thing reads as its kind's values
+ * with its own on top and builds no table of where each value came from. It qualifies only where each value it
+ * stores against a kind goes to the one source the kind gives that name, which is what keeps the answers equal.
+ */
+function theOneKindItAgreesWith(
+  thing: ResolvableThing, parents: string[] | undefined, lookup: IsChainLookup, visiting: Set<string>,
+): WhatTheKindGives | undefined {
+  if (parents?.length !== 1) return undefined;
+  const kind = lookup.byId.get(parents[0]);
+  if (!kind || visiting.has(kind.Id)) return undefined;
+  const given = whatTheKindGivesCache(lookup, kind, () => whatTheKindGives(kind, thing.Id!, lookup, visiting));
+  if (!given) return undefined;
+  if (thing.InheritedOverrides) {
+    for (const set of Object.values(thing.InheritedOverrides)) {
+      if (set.Inherited && Object.keys(set.Inherited).length > 0) return undefined;
+      for (const name in set.Properties) if (!given.sources.get(name)?.has(set.SourceId)) return undefined;
+    }
+  }
+  return given;
+}
+
+function whatTheKindGives(kind: VosThing, member: string, lookup: IsChainLookup, visiting: Set<string>): WhatTheKindGives | null {
+  const sources = sourcedValues(kind, lookup, visiting);
+  for (const held of sources.values()) if (held.size !== 1) return null;
+  visiting.add(member);
+  const view = effectiveWith(kind, lookup, visiting);
+  visiting.delete(member);
+  const paths = [...sources].map(([name, held]) => {
+    const [source, { value }] = held[Symbol.iterator]().next().value!;
+    return [fullPath(source, name), name, value] as const;
+  });
+  return { view, sources, paths };
+}
+
+function putStored(view: Record<string, unknown>, thing: ResolvableThing): void {
+  if (!thing.InheritedOverrides) return;
+  const sets = Object.values(thing.InheritedOverrides);
+  if (sets.length > 1) sets.sort((a, b) => inPrecedenceOrder(a.SourceName, b.SourceName));
+  for (const set of sets) Object.assign(view, set.Properties);
 }
 
 /** Each inherited value also under its full path, so a row indexed by a binding's reference finds it. */
@@ -231,6 +299,18 @@ export function propertiesByReference(
 ): Readonly<Record<string, unknown>> {
   return byReferenceCache(lookup, thing, () => {
     const view: Record<string, unknown> = { ...effectiveProperties(thing, lookup) };
+    const parents = parentsOf(thing, lookup);
+    if (!parents && !thing.InheritedOverrides) return Object.freeze(view);
+    const kind = theOneKindItAgreesWith(thing, parents, lookup, new Set());
+    if (kind) {
+      const stored: Record<string, unknown> = {};
+      putStored(stored, thing);
+      const own = thing.Properties ?? {};
+      for (const [path, name, value] of kind.paths) {
+        view[path] = Object.hasOwn(stored, name) ? stored[name] : Object.hasOwn(own, name) ? own[name] : value;
+      }
+      return Object.freeze(view);
+    }
     for (const [name, sources] of sourcedValues(thing, lookup, new Set())) {
       for (const [source, { value }] of sources) if (source !== thing.Id) view[fullPath(source, name)] = value;
     }

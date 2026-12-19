@@ -3340,8 +3340,9 @@ both sides of a ratio, the periods a window covered. Nothing is resolved until a
 Two widgets write, both to the route the description names under the console's session — a service
 endpoint by its name through the server's forwarding route, or, written as a path beginning with
 `/`, a route on the platform itself: **`action`** decides about a row it lists — a choice names either the
-Thing the act is about (a reason, a verdict, a disposition), sent as `reason`, or the act itself,
-sent as `view`; a row may ask for a value first, typed (a `secret` is typed masked, for a password) or chosen by
+Thing the act is about (a reason, a verdict, a disposition) by its identifier in `target`, or the act itself,
+sent as `view`; that Thing is sent as `reason`, by its identifier to a route on the platform and by its name to a
+service endpoint; a row may ask for a value first, typed (a `secret` is typed masked, for a password) or chosen by
 name from a roster, and a row marked `repeatable` can be pressed again, with the answer to the last
 press shown beside it — and **`form`** records something nothing on the page lists yet, with typed
 or chosen fields and an optional preview act. What is sent is plain data: a number as a number, a multiple choice as the
@@ -3358,7 +3359,9 @@ An `action` widget can say more than its listed choices:
 
 - **`writes.choicesFrom`** gives one button per Thing a binding returns, each related to the row
   along a predicate the description names, so the choices come from the model — the Submissions
-  page's dispositions are offered this way.
+  page's dispositions are offered this way. A listed choice whose `target` holds the identifier of one
+  of those Things takes that Thing's button, and a press on a platform
+  route sends that identifier as `reason`.
 - **A choice's own `via` and `asks`** let one button post to its own route and ask its own questions;
   a choice with its own asks reads each roster when it is opened on a row, with that row as `$scope`,
   and says when a roster could not be read.
@@ -3388,7 +3391,7 @@ category, a hazard, a predicate offered to travel with the site — states its w
 is submitted by its identifier, the `id` the form's options serve beside its name.
 
 ### 94. Tiles, and what a page is sent
-A section may name a **theme** the model declares — a Thing under the archetype the `Theme` role binds,
+A section may name a **theme** the model declares by its identifier — a Thing under the archetype the `Theme` role binds,
 carrying `colour`, `icon`, `order` and `wording` — and a page that draws themes then draws the section
 as a card in the theme's colour, named by the section's own title where the page gives one, then by the theme's words in the
 page language, then by the theme's name. A click opens every widget of the section, its kpi widgets

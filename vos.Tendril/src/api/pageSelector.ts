@@ -19,6 +19,7 @@ import {
   type SourcesSpecification,
   type Widget,
 } from '../types/dashboard';
+import { isPlatformRoute } from './dashboardWrites';
 import { BINDS_PREDICATE_NAME, DISPLAY_SETTINGS_ROLE_ID, PAGE_ROLE_ID, PREDICATE_ROLE_ID } from './platformRoles';
 import { NAMES_PROPERTY_OF_PREDICATE, PROPERTY_NAME_ROLE } from './propertyNames';
 
@@ -430,6 +431,7 @@ export function subscriptionForSpecification(
       ...(scopeId ? [scopeId] : []),
       ...named,
       ...predicates.filter(hasTheShapeOfAnIdentifier),
+      ...thingsAPressSendsByName(specification).filter(hasTheShapeOfAnIdentifier),
       ...(levers ? [PROPERTY_NAME_ROLE] : []),
       ...(sources ? [sources.coverage, sources.source, sources.variable, sources.licence] : []),
       ...alsoRead,
@@ -452,6 +454,18 @@ function predicatesAPressRelatesAlong(specification: DashboardSpecification): st
     .flatMap((section) => section.widgets)
     .filter((widget) => missingPartsOf(widget).length === 0)
     .flatMap((widget) => (widget.type === 'action' && widget.writes.choicesFrom ? [widget.writes.choicesFrom.predicate] : []));
+}
+
+function thingsAPressSendsByName(specification: DashboardSpecification): string[] {
+  return specification.sections
+    .flatMap((section) => section.widgets)
+    .filter((widget) => missingPartsOf(widget).length === 0)
+    .flatMap((widget) => (widget.type === 'action'
+      ? widget.writes.choices.flatMap((choice) => {
+        const route = choice.via ?? widget.writes.via;
+        return choice.target && route && !isPlatformRoute(route) ? [choice.target] : [];
+      })
+      : []));
 }
 
 /** Whether any verdict marks a state as offering levers, each of which names its input by a Thing the

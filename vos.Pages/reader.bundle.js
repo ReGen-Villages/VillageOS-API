@@ -2368,7 +2368,8 @@
         perModel = /* @__PURE__ */ new WeakMap();
         cache.set(lookup, perModel);
       }
-      if (perModel.has(thing)) return perModel.get(thing);
+      const found = perModel.get(thing);
+      if (found !== void 0 || perModel.has(thing)) return found;
       const answer = compute();
       perModel.set(thing, answer);
       return answer;
@@ -2402,17 +2403,77 @@
     return stated;
   }
   function effectiveProperties(thing, lookup) {
+    return effectiveWith(thing, lookup, /* @__PURE__ */ new Set());
+  }
+  function effectiveWith(thing, lookup, visiting) {
     return effectiveCache(lookup, thing, () => {
+      const parents = parentsOf(thing, lookup);
+      if (!parents && !thing.InheritedOverrides) return Object.freeze({ ...thing.Properties });
+      const kind = theOneKindItAgreesWith(thing, parents, lookup, visiting);
+      if (kind) {
+        const view2 = { ...kind.view };
+        putStored(view2, thing);
+        return Object.freeze(Object.assign(view2, thing.Properties));
+      }
       const view = {};
-      for (const [name, sources] of sourcedValues(thing, lookup, /* @__PURE__ */ new Set())) {
+      for (const [name, sources] of sourcedValues(thing, lookup, visiting)) {
         if (sources.size === 1) view[name] = sources.values().next().value.value;
       }
       return Object.freeze(Object.assign(view, thing.Properties));
     });
   }
+  var whatTheKindGivesCache = perModelCache();
+  function parentsOf(thing, lookup) {
+    const parents = thing.Id ? lookup.isParents.get(thing.Id) : void 0;
+    return parents?.length ? parents : void 0;
+  }
+  function theOneKindItAgreesWith(thing, parents, lookup, visiting) {
+    if (parents?.length !== 1) return void 0;
+    const kind = lookup.byId.get(parents[0]);
+    if (!kind || visiting.has(kind.Id)) return void 0;
+    const given = whatTheKindGivesCache(lookup, kind, () => whatTheKindGives(kind, thing.Id, lookup, visiting));
+    if (!given) return void 0;
+    if (thing.InheritedOverrides) {
+      for (const set of Object.values(thing.InheritedOverrides)) {
+        if (set.Inherited && Object.keys(set.Inherited).length > 0) return void 0;
+        for (const name in set.Properties) if (!given.sources.get(name)?.has(set.SourceId)) return void 0;
+      }
+    }
+    return given;
+  }
+  function whatTheKindGives(kind, member, lookup, visiting) {
+    const sources = sourcedValues(kind, lookup, visiting);
+    for (const held2 of sources.values()) if (held2.size !== 1) return null;
+    visiting.add(member);
+    const view = effectiveWith(kind, lookup, visiting);
+    visiting.delete(member);
+    const paths = [...sources].map(([name, held2]) => {
+      const [source, { value }] = held2[Symbol.iterator]().next().value;
+      return [fullPath(source, name), name, value];
+    });
+    return { view, sources, paths };
+  }
+  function putStored(view, thing) {
+    if (!thing.InheritedOverrides) return;
+    const sets = Object.values(thing.InheritedOverrides);
+    if (sets.length > 1) sets.sort((a, b) => inPrecedenceOrder(a.SourceName, b.SourceName));
+    for (const set of sets) Object.assign(view, set.Properties);
+  }
   function propertiesByReference(thing, lookup) {
     return byReferenceCache(lookup, thing, () => {
       const view = { ...effectiveProperties(thing, lookup) };
+      const parents = parentsOf(thing, lookup);
+      if (!parents && !thing.InheritedOverrides) return Object.freeze(view);
+      const kind = theOneKindItAgreesWith(thing, parents, lookup, /* @__PURE__ */ new Set());
+      if (kind) {
+        const stored = {};
+        putStored(stored, thing);
+        const own = thing.Properties ?? {};
+        for (const [path, name, value] of kind.paths) {
+          view[path] = Object.hasOwn(stored, name) ? stored[name] : Object.hasOwn(own, name) ? own[name] : value;
+        }
+        return Object.freeze(view);
+      }
       for (const [name, sources] of sourcedValues(thing, lookup, /* @__PURE__ */ new Set())) {
         for (const [source, { value }] of sources) if (source !== thing.Id) view[fullPath(source, name)] = value;
       }
@@ -2830,16 +2891,17 @@
     cannotRelate: "This page cannot relate a row along “{{predicate}}”.",
     rosterUnreadable: "The list to choose from could not be read.",
     cannotPress: "This page cannot send changes.",
+    choiceNamesNothing: "This page holds no Thing “{{thing}}”, which this choice names.",
     designFinding: DESIGN_FINDING_WORDS.en
   };
   var TENDRIL_WORDS = {
     en,
-    de: { stateCountMissing: "Die Anzahl der Dinge in „{{state}}“ konnte nicht gelesen werden.", showDecided: "Entschiedene zeigen", cancel: "Abbrechen", cannotRelate: "Diese Seite kann eine Zeile nicht über „{{predicate}}“ verknüpfen.", rosterUnreadable: "Die Liste zur Auswahl konnte nicht gelesen werden.", cannotPress: "Diese Seite kann keine Änderungen senden.", designFinding: DESIGN_FINDING_WORDS.de },
-    es: { stateCountMissing: "No se ha podido leer el número de cosas en «{{state}}».", showDecided: "Mostrar decididos", cancel: "Cancelar", cannotRelate: "Esta página no puede relacionar una fila mediante «{{predicate}}».", rosterUnreadable: "No se ha podido leer la lista para elegir.", cannotPress: "Esta página no puede enviar cambios.", designFinding: DESIGN_FINDING_WORDS.es },
-    fr: { stateCountMissing: "Le nombre de choses dans « {{state}} » n’a pas pu être lu.", showDecided: "Afficher les décidés", cancel: "Annuler", cannotRelate: "Cette page ne peut pas relier une ligne par « {{predicate}} ».", rosterUnreadable: "La liste où choisir n’a pas pu être lue.", cannotPress: "Cette page ne peut pas envoyer de modifications.", designFinding: DESIGN_FINDING_WORDS.fr },
-    it: { stateCountMissing: "Impossibile leggere il numero di cose in «{{state}}».", showDecided: "Mostra decisi", cancel: "Annulla", cannotRelate: "Questa pagina non può collegare una riga tramite «{{predicate}}».", rosterUnreadable: "Impossibile leggere l’elenco da cui scegliere.", cannotPress: "Questa pagina non può inviare modifiche.", designFinding: DESIGN_FINDING_WORDS.it },
-    nl: { stateCountMissing: "Het aantal dingen in ‘{{state}}’ kon niet worden gelezen.", showDecided: "Besliste tonen", cancel: "Annuleren", cannotRelate: "Deze pagina kan een rij niet verbinden via ‘{{predicate}}’.", rosterUnreadable: "De lijst om uit te kiezen kon niet worden gelezen.", cannotPress: "Deze pagina kan geen wijzigingen verzenden.", designFinding: DESIGN_FINDING_WORDS.nl },
-    ar: { stateCountMissing: "تعذّرت قراءة عدد الأشياء في «{{state}}».", showDecided: "إظهار ما تقرّر", cancel: "إلغاء", cannotRelate: "لا تستطيع هذه الصفحة ربط صف عبر «{{predicate}}».", rosterUnreadable: "تعذّرت قراءة القائمة للاختيار منها.", cannotPress: "لا تستطيع هذه الصفحة إرسال تغييرات.", designFinding: DESIGN_FINDING_WORDS.ar }
+    de: { stateCountMissing: "Die Anzahl der Dinge in „{{state}}“ konnte nicht gelesen werden.", showDecided: "Entschiedene zeigen", cancel: "Abbrechen", cannotRelate: "Diese Seite kann eine Zeile nicht über „{{predicate}}“ verknüpfen.", rosterUnreadable: "Die Liste zur Auswahl konnte nicht gelesen werden.", cannotPress: "Diese Seite kann keine Änderungen senden.", choiceNamesNothing: "Diese Seite enthält kein Ding „{{thing}}“, das diese Auswahl nennt.", designFinding: DESIGN_FINDING_WORDS.de },
+    es: { stateCountMissing: "No se ha podido leer el número de cosas en «{{state}}».", showDecided: "Mostrar decididos", cancel: "Cancelar", cannotRelate: "Esta página no puede relacionar una fila mediante «{{predicate}}».", rosterUnreadable: "No se ha podido leer la lista para elegir.", cannotPress: "Esta página no puede enviar cambios.", choiceNamesNothing: "Esta página no contiene ninguna cosa «{{thing}}», que esta opción nombra.", designFinding: DESIGN_FINDING_WORDS.es },
+    fr: { stateCountMissing: "Le nombre de choses dans « {{state}} » n’a pas pu être lu.", showDecided: "Afficher les décidés", cancel: "Annuler", cannotRelate: "Cette page ne peut pas relier une ligne par « {{predicate}} ».", rosterUnreadable: "La liste où choisir n’a pas pu être lue.", cannotPress: "Cette page ne peut pas envoyer de modifications.", choiceNamesNothing: "Cette page ne contient aucune chose « {{thing}} », que ce choix nomme.", designFinding: DESIGN_FINDING_WORDS.fr },
+    it: { stateCountMissing: "Impossibile leggere il numero di cose in «{{state}}».", showDecided: "Mostra decisi", cancel: "Annulla", cannotRelate: "Questa pagina non può collegare una riga tramite «{{predicate}}».", rosterUnreadable: "Impossibile leggere l’elenco da cui scegliere.", cannotPress: "Questa pagina non può inviare modifiche.", choiceNamesNothing: "Questa pagina non contiene alcuna cosa «{{thing}}», che questa scelta nomina.", designFinding: DESIGN_FINDING_WORDS.it },
+    nl: { stateCountMissing: "Het aantal dingen in ‘{{state}}’ kon niet worden gelezen.", showDecided: "Besliste tonen", cancel: "Annuleren", cannotRelate: "Deze pagina kan een rij niet verbinden via ‘{{predicate}}’.", rosterUnreadable: "De lijst om uit te kiezen kon niet worden gelezen.", cannotPress: "Deze pagina kan geen wijzigingen verzenden.", choiceNamesNothing: "Deze pagina bevat geen ding ‘{{thing}}’, dat deze keuze noemt.", designFinding: DESIGN_FINDING_WORDS.nl },
+    ar: { stateCountMissing: "تعذّرت قراءة عدد الأشياء في «{{state}}».", showDecided: "إظهار ما تقرّر", cancel: "إلغاء", cannotRelate: "لا تستطيع هذه الصفحة ربط صف عبر «{{predicate}}».", rosterUnreadable: "تعذّرت قراءة القائمة للاختيار منها.", cannotPress: "لا تستطيع هذه الصفحة إرسال تغييرات.", choiceNamesNothing: "لا تحتوي هذه الصفحة على الشيء «{{thing}}» الذي يسمّيه هذا الخيار.", designFinding: DESIGN_FINDING_WORDS.ar }
   };
   var TENDRIL_SENTENCE_OPTIONS = { fallbackLng: BASE_LANGUAGE, interpolation: { escapeValue: false } };
   function tendrilWord(key, values) {
@@ -4060,6 +4122,7 @@
         ...scopeId ? [scopeId] : [],
         ...named,
         ...predicates.filter(hasTheShapeOfAnIdentifier),
+        ...thingsAPressSendsByName(specification).filter(hasTheShapeOfAnIdentifier),
         ...levers ? [PROPERTY_NAME_ROLE] : [],
         ...sources ? [sources.coverage, sources.source, sources.variable, sources.licence] : [],
         ...alsoRead
@@ -4078,6 +4141,12 @@
   }
   function predicatesAPressRelatesAlong(specification) {
     return specification.sections.flatMap((section) => section.widgets).filter((widget) => missingPartsOf(widget).length === 0).flatMap((widget) => widget.type === "action" && widget.writes.choicesFrom ? [widget.writes.choicesFrom.predicate] : []);
+  }
+  function thingsAPressSendsByName(specification) {
+    return specification.sections.flatMap((section) => section.widgets).filter((widget) => missingPartsOf(widget).length === 0).flatMap((widget) => widget.type === "action" ? widget.writes.choices.flatMap((choice) => {
+      const route = choice.via ?? widget.writes.via;
+      return choice.target && route && !isPlatformRoute(route) ? [choice.target] : [];
+    }) : []);
   }
   function offersLevers(specification) {
     return specificationBindings(specification).some((binding) => binding.kind === "verdict" && binding.states.some((state) => !!state.levers));
@@ -4584,12 +4653,12 @@
     }
     return body;
   }
-  function actionRequest(widget, row, choice, entered, route) {
+  function actionRequest(widget, row, choice, entered, route, reason) {
     const body = {};
     if (choice.act) body.view = choice.act;
     body.record = nameOf(widget, row);
     if (isPlatformRoute(route) && row.id !== void 0) body.recordId = String(row.id);
-    if (choice.target) body.reason = choice.target;
+    if (reason) body.reason = reason;
     return withValues(body, asksOf(widget, choice), entered);
   }
   function asksOf(widget, choice) {
@@ -4597,14 +4666,14 @@
   }
   function offeredChoices(widget, drawn, wordsOf) {
     const listed = widget.writes.choices;
-    const drawnNames = new Set(drawn.map((row) => String(row.name ?? "")));
+    const drawnIds = new Set(drawn.map((row) => String(row.id ?? "")));
     const asListed = (choice) => ({ key: `listed:${listed.indexOf(choice)}`, choice });
     const fromTheModel = drawn.map((row) => {
-      const replacing = listed.find((choice) => choice.target !== void 0 && choice.target === row.name);
       const drawnId = String(row.id ?? "");
+      const replacing = listed.find((choice) => choice.target !== void 0 && choice.target === drawnId);
       return replacing ? { ...asListed(replacing), drawnId } : { key: drawnId, choice: { label: wordsOf(row) }, drawnId };
     });
-    const listedOnly = listed.filter((choice) => choice.target === void 0 || !drawnNames.has(choice.target)).map(asListed);
+    const listedOnly = listed.filter((choice) => choice.target === void 0 || !drawnIds.has(choice.target)).map(asListed);
     return [...fromTheModel, ...listedOnly];
   }
   function choiceLabelOf(drawn, language) {
@@ -4614,12 +4683,15 @@
     if (offered.choice.via) return offered.choice.via;
     return offered.drawnId === void 0 ? widget.writes.via : void 0;
   }
-  function pressOf(widget, row, offered, entered, relationshipTypeOf2) {
+  function pressOf(widget, row, offered, entered, relationshipTypeOf2, thingNameOf) {
     const rowId = String(row.id ?? "");
     const writes = [];
     const route = routeFor(widget, offered);
     if (route) {
-      writes.push({ write: "post", via: route, body: actionRequest(widget, row, offered.choice, entered, route) });
+      const { target } = offered.choice;
+      const reason = target && !isPlatformRoute(route) ? thingNameOf(target) : target;
+      if (target && !reason) return { refusal: tendrilWord("choiceNamesNothing", { thing: target }) };
+      writes.push({ write: "post", via: route, body: actionRequest(widget, row, offered.choice, entered, route, reason) });
     } else {
       const predicate = widget.writes.choicesFrom?.predicate ?? "";
       const relationshipType = relationshipTypeOf2(predicate);
@@ -5682,7 +5754,7 @@
       const fields = asksOf(inHand.widget, offered.choice);
       if (asksASecret(fields)) throw new Error(`${SECRET_REFUSED} The choice: ${quoted(offered.choice.label)}`);
       const entered = enteredFrom(answersJson, fields, await rostersOf(inHand, offered), "choice");
-      const composed = pressOf(inHand.widget, inHand.row, offered, entered, (predicate) => relationshipTypeOf(predicate, inHand.context.index));
+      const composed = pressOf(inHand.widget, inHand.row, offered, entered, (predicate) => relationshipTypeOf(predicate, inHand.context.index), (id) => inHand.context.index.byId.get(id)?.Name);
       if ("refusal" in composed) throw new Error(composed.refusal);
       return JSON.stringify({
         widget: widgetTitle,

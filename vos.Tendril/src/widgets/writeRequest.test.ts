@@ -18,7 +18,7 @@ const DECIDE: ActionWidget = {
     archetype: 'Inspection',
     predicate: 'about',
     choices: [
-      { label: 'Cleared', target: 'Cleared', viaPredicate: 'found' },
+      { label: 'Cleared', target: 'c1', viaPredicate: 'found' },
       { label: 'Close it', act: 'close' },
     ],
   },
@@ -38,23 +38,36 @@ const BOOK: FormWidget = {
   writes: { via: 'readings', act: 'book', archetype: 'Reading' },
 };
 
+const thingNames = (id: string) => ({ c1: 'Cleared', 'd-tapped': 'tapped' })[id];
+
 describe('what a press on a row sends', () => {
   const row = { id: 's1', name: 'SPRING-1', flow: 12 };
   const ON_THE_PLATFORM: ActionWidget = { ...DECIDE, writes: { ...DECIDE.writes, via: '/api/springs/inspect' } };
 
   function posted(widget: ActionWidget, choice: ActionChoice, entered: Entered): Record<string, unknown> {
-    const pressed = pressOf(widget, row, { key: 'pressed', choice }, entered, () => undefined);
+    const pressed = pressOf(widget, row, { key: 'pressed', choice }, entered, () => undefined, thingNames);
     const post = 'writes' in pressed ? pressed.writes[0] : undefined;
     if (post?.write !== 'post') throw new Error('the press posted nothing');
     return post.body;
   }
 
-  it('sends the row by name and a choice naming a Thing as the reason', () => {
+  it('sends a forwarded endpoint the row and the Thing a choice names, each by name', () => {
     expect(posted(DECIDE, DECIDE.writes.choices[0], { inspector: 'Ada' })).toEqual({
       record: 'SPRING-1',
       reason: 'Cleared',
       inspector: 'Ada',
     });
+  });
+
+  it('sends a route on the platform the Thing a choice names by its identifier', () => {
+    expect(posted(ON_THE_PLATFORM, DECIDE.writes.choices[0], {}).reason).toBe('c1');
+  });
+
+  it('refuses a press on a forwarded endpoint whose choice names a Thing the page does not hold', () => {
+    const choice: ActionChoice = { label: 'Fenced', target: 'c9' };
+
+    expect(pressOf(DECIDE, row, { key: 'pressed', choice }, {}, () => undefined, thingNames))
+      .toEqual({ refusal: 'This page holds no Thing “c9”, which this choice names.' });
   });
 
   it('sends a route on the platform the row\'s id as well, and a forwarded endpoint names only', () => {
@@ -170,7 +183,7 @@ describe('a listed choice that takes the place of a Thing the model offers', () 
     writes: {
       choicesFrom: { from: { kind: 'thingList', archetype: 'SpringDecision' }, predicate: 'p-decided' },
       stamps: 'decidedAt',
-      choices: [{ label: 'Tap for the reservoir', target: 'tapped' }],
+      choices: [{ label: 'Tap for the reservoir', target: 'd-tapped' }],
     },
   };
   const drawn = [{ id: 'd-tapped', name: 'tapped' }, { id: 'd-capped', name: 'capped' }];
@@ -181,7 +194,7 @@ describe('a listed choice that takes the place of a Thing the model offers', () 
   const withNoListedChoice = (widget: ActionWidget): ActionWidget => ({ ...widget, writes: { ...widget.writes, choices: [] } });
   const theThingsOwnChoice = (widget: ActionWidget) =>
     offeredChoices(withNoListedChoice(widget), drawn, (row) => String(row.name)).find((choice) => choice.drawnId === 'd-tapped')!;
-  const pressed = (widget: ActionWidget, offered: OfferedChoice) => pressOf(widget, coldSpring, offered, {}, predicates);
+  const pressed = (widget: ActionWidget, offered: OfferedChoice) => pressOf(widget, coldSpring, offered, {}, predicates, thingNames);
 
   it('stands for that Thing, and keeps the key of its place in the page description', () => {
     expect(listedInItsPlace(tapping)).toEqual({ key: 'listed:0', choice: tapping.writes.choices[0], drawnId: 'd-tapped' });
@@ -207,12 +220,12 @@ describe('a listed choice that takes the place of a Thing the model offers', () 
   it('posts to its own route where the choice names one, unlike the Thing’s own choice', () => {
     const promoting: ActionWidget = {
       ...tapping,
-      writes: { ...tapping.writes, choices: [{ label: 'Promote', target: 'tapped', via: '/api/model/promote' }] },
+      writes: { ...tapping.writes, choices: [{ label: 'Promote', target: 'd-tapped', via: '/api/model/promote' }] },
     };
 
     expect(pressed(promoting, listedInItsPlace(promoting))).toEqual({
       writes: [
-        { write: 'post', via: '/api/model/promote', body: { record: 'Cold spring', recordId: 's1', reason: 'tapped' } },
+        { write: 'post', via: '/api/model/promote', body: { record: 'Cold spring', recordId: 's1', reason: 'd-tapped' } },
         { write: 'stamp', thingId: 's1', property: 'decidedAt' },
       ],
     });
@@ -247,7 +260,7 @@ describe('the writes a press makes, composed and not sent', () => {
   const listed = (position: number): OfferedChoice => ({ key: `listed:${position}`, choice: DECIDE.writes.choices[position] });
 
   it('posts to the route the widget names, with the body the row and the choice make', () => {
-    expect(pressOf(DECIDE, row, listed(0), { inspector: 'Ada' }, predicates)).toEqual({
+    expect(pressOf(DECIDE, row, listed(0), { inspector: 'Ada' }, predicates, thingNames)).toEqual({
       writes: [{ write: 'post', via: 'inspections', body: { record: 'SPRING-1', reason: 'Cleared', inspector: 'Ada' } }],
     });
   });
@@ -255,7 +268,7 @@ describe('the writes a press makes, composed and not sent', () => {
   it('posts to the route a choice names for itself', () => {
     const toAPlatformRoute: OfferedChoice = { key: 'listed:1', choice: { ...DECIDE.writes.choices[1], via: '/api/things/close' } };
 
-    expect(pressOf(DECIDE, row, toAPlatformRoute, { inspector: 'Ada' }, predicates)).toEqual({
+    expect(pressOf(DECIDE, row, toAPlatformRoute, { inspector: 'Ada' }, predicates, thingNames)).toEqual({
       writes: [{ write: 'post', via: '/api/things/close', body: { view: 'close', record: 'SPRING-1', recordId: 's1', inspector: 'Ada' } }],
     });
   });
@@ -263,7 +276,7 @@ describe('the writes a press makes, composed and not sent', () => {
   it('relates the row to the Thing a choice the model offered stands for, keeping the relationship type\'s name to word the write by', () => {
     const drawing: ActionWidget = { ...DECIDE, writes: { ...DECIDE.writes, choicesFrom: { from: { kind: 'thingList', archetype: 'Finding' }, predicate: 'p-found' } } };
 
-    expect(pressOf(drawing, row, { key: 'c2', choice: { label: 'Fenced' }, drawnId: 'c2' }, {}, predicates)).toEqual({
+    expect(pressOf(drawing, row, { key: 'c2', choice: { label: 'Fenced' }, drawnId: 'c2' }, {}, predicates, thingNames)).toEqual({
       writes: [{ write: 'relate', predicate: 'found', subjectId: 's1', predicateId: 'p-found', targetId: 'c2' }],
     });
   });
@@ -271,7 +284,7 @@ describe('the writes a press makes, composed and not sent', () => {
   it('stamps the row after the write where the widget stamps', () => {
     const stamping: ActionWidget = { ...DECIDE, writes: { ...DECIDE.writes, stamps: 'inspectedAt' } };
 
-    expect(pressOf(stamping, row, listed(0), { inspector: 'Ada' }, predicates)).toEqual({
+    expect(pressOf(stamping, row, listed(0), { inspector: 'Ada' }, predicates, thingNames)).toEqual({
       writes: [
         { write: 'post', via: 'inspections', body: { record: 'SPRING-1', reason: 'Cleared', inspector: 'Ada' } },
         { write: 'stamp', thingId: 's1', property: 'inspectedAt' },
@@ -282,23 +295,23 @@ describe('the writes a press makes, composed and not sent', () => {
   it('composes a press on a row the binding gave no identifier, naming the row by its name alone', () => {
     const toAPlatformRoute: OfferedChoice = { key: 'listed:1', choice: { ...DECIDE.writes.choices[1], via: '/api/things/close' } };
 
-    expect(pressOf(DECIDE, { name: 'SPRING-1' }, toAPlatformRoute, {}, predicates)).toEqual({
+    expect(pressOf(DECIDE, { name: 'SPRING-1' }, toAPlatformRoute, {}, predicates, thingNames)).toEqual({
       writes: [{ write: 'post', via: '/api/things/close', body: { view: 'close', record: 'SPRING-1' } }],
     });
   });
 
   it('refuses to relate where the widget draws no choices from the model', () => {
-    expect(pressOf({ ...DECIDE, writes: { ...DECIDE.writes, via: undefined as unknown as string } }, row, { key: 'c2', choice: { label: 'Fenced' }, drawnId: 'c2' }, {}, predicates))
+    expect(pressOf({ ...DECIDE, writes: { ...DECIDE.writes, via: undefined as unknown as string } }, row, { key: 'c2', choice: { label: 'Fenced' }, drawnId: 'c2' }, {}, predicates, thingNames))
       .toEqual({ refusal: 'This page cannot relate a row along “”.' });
   });
 
   it('refuses to relate along a predicate the model does not hold, and composes nothing', () => {
     const drawing: ActionWidget = { ...DECIDE, writes: { ...DECIDE.writes, choicesFrom: { from: { kind: 'thingList', archetype: 'Finding' }, predicate: 'judgedAs' } } };
 
-    expect(pressOf({ ...drawing, writes: { ...drawing.writes, choicesFrom: { ...drawing.writes.choicesFrom!, predicate: 'found' } } }, row, { key: 'c2', choice: { label: 'Fenced' }, drawnId: 'c2' }, {}, predicates))
+    expect(pressOf({ ...drawing, writes: { ...drawing.writes, choicesFrom: { ...drawing.writes.choicesFrom!, predicate: 'found' } } }, row, { key: 'c2', choice: { label: 'Fenced' }, drawnId: 'c2' }, {}, predicates, thingNames))
       .toEqual({ refusal: 'This page cannot relate a row along “found”.' });
 
-    expect(pressOf(drawing, row, { key: 'c2', choice: { label: 'Fenced' }, drawnId: 'c2' }, {}, predicates))
+    expect(pressOf(drawing, row, { key: 'c2', choice: { label: 'Fenced' }, drawnId: 'c2' }, {}, predicates, thingNames))
       .toEqual({ refusal: 'This page cannot relate a row along “judgedAs”.' });
   });
 });

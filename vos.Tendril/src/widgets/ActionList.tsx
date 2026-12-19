@@ -63,7 +63,7 @@ export function ActionList({ widget, context }: { widget: ActionWidget; context:
     setWriting(id);
     setRefusal('');
     try {
-      const composed = pressOf(widget, row, choice, entered[id] ?? {}, (predicate) => relationshipTypeOf(predicate, context.index));
+      const composed = pressOf(widget, row, choice, entered[id] ?? {}, (predicate) => relationshipTypeOf(predicate, context.index), (id) => context.index.byId.get(id)?.Name);
       const answer = 'refusal' in composed
         ? { error: composed.refusal }
         : await sendPress(composed.writes, context.reads, context.wordRefusal);
