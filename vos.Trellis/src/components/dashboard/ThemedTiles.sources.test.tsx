@@ -18,7 +18,7 @@ const wind = historyOf('windSpeedMetresPerSecond');
 
 const sections: DashboardSection[] = [
   {
-    theme: 'Water',
+    theme: 'theme-water',
     widgets: [
       { type: 'columns', title: 'Monthly precipitation', value: rain },
       { type: 'columns', title: 'Monthly temperature', value: temperature },
@@ -26,7 +26,7 @@ const sections: DashboardSection[] = [
     ],
   },
   {
-    theme: 'Wind',
+    theme: 'theme-wind',
     widgets: [{ type: 'columns', title: 'Wind by month', value: wind }],
   },
 ];
@@ -107,7 +107,7 @@ function page(context: ResolveContext, written: SourcesSpecification | undefined
   return (
     <ThemedTiles
       sections={sections}
-      themes={[{ name: 'Water', colour: '#3B7DE0', icon: 'droplet', order: 1 }, { name: 'Wind', colour: '#9AA5B1', icon: 'wind', order: 2 }]}
+      themes={[{ id: 'theme-water', name: 'Water', colour: '#3B7DE0', icon: 'droplet', order: 1 }, { id: 'theme-wind', name: 'Wind', colour: '#9AA5B1', icon: 'wind', order: 2 }]}
       wording={{}}
       context={context}
       translate={(text) => text}

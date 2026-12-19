@@ -18,7 +18,7 @@ const DECIDE: ActionWidget = {
     archetype: 'Inspection',
     predicate: 'about',
     choices: [
-      { label: 'Cleared', target: 'Cleared', viaPredicate: 'found' },
+      { label: 'Cleared', target: 'c1', viaPredicate: 'found' },
       { label: 'Close it', act: 'close' },
     ],
   },
@@ -49,10 +49,10 @@ describe('what a press on a row sends', () => {
     return post.body;
   }
 
-  it('sends the row by name and a choice naming a Thing as the reason', () => {
+  it('sends the row by name and the identifier of the Thing a choice names as the reason', () => {
     expect(posted(DECIDE, DECIDE.writes.choices[0], { inspector: 'Ada' })).toEqual({
       record: 'SPRING-1',
-      reason: 'Cleared',
+      reason: 'c1',
       inspector: 'Ada',
     });
   });
@@ -170,7 +170,7 @@ describe('a listed choice that takes the place of a Thing the model offers', () 
     writes: {
       choicesFrom: { from: { kind: 'thingList', archetype: 'SpringDecision' }, predicate: 'p-decided' },
       stamps: 'decidedAt',
-      choices: [{ label: 'Tap for the reservoir', target: 'tapped' }],
+      choices: [{ label: 'Tap for the reservoir', target: 'd-tapped' }],
     },
   };
   const drawn = [{ id: 'd-tapped', name: 'tapped' }, { id: 'd-capped', name: 'capped' }];
@@ -207,12 +207,12 @@ describe('a listed choice that takes the place of a Thing the model offers', () 
   it('posts to its own route where the choice names one, unlike the Thing’s own choice', () => {
     const promoting: ActionWidget = {
       ...tapping,
-      writes: { ...tapping.writes, choices: [{ label: 'Promote', target: 'tapped', via: '/api/model/promote' }] },
+      writes: { ...tapping.writes, choices: [{ label: 'Promote', target: 'd-tapped', via: '/api/model/promote' }] },
     };
 
     expect(pressed(promoting, listedInItsPlace(promoting))).toEqual({
       writes: [
-        { write: 'post', via: '/api/model/promote', body: { record: 'Cold spring', recordId: 's1', reason: 'tapped' } },
+        { write: 'post', via: '/api/model/promote', body: { record: 'Cold spring', recordId: 's1', reason: 'd-tapped' } },
         { write: 'stamp', thingId: 's1', property: 'decidedAt' },
       ],
     });
@@ -248,7 +248,7 @@ describe('the writes a press makes, composed and not sent', () => {
 
   it('posts to the route the widget names, with the body the row and the choice make', () => {
     expect(pressOf(DECIDE, row, listed(0), { inspector: 'Ada' }, predicates)).toEqual({
-      writes: [{ write: 'post', via: 'inspections', body: { record: 'SPRING-1', reason: 'Cleared', inspector: 'Ada' } }],
+      writes: [{ write: 'post', via: 'inspections', body: { record: 'SPRING-1', reason: 'c1', inspector: 'Ada' } }],
     });
   });
 
@@ -273,7 +273,7 @@ describe('the writes a press makes, composed and not sent', () => {
 
     expect(pressOf(stamping, row, listed(0), { inspector: 'Ada' }, predicates)).toEqual({
       writes: [
-        { write: 'post', via: 'inspections', body: { record: 'SPRING-1', reason: 'Cleared', inspector: 'Ada' } },
+        { write: 'post', via: 'inspections', body: { record: 'SPRING-1', reason: 'c1', inspector: 'Ada' } },
         { write: 'stamp', thingId: 's1', property: 'inspectedAt' },
       ],
     });
