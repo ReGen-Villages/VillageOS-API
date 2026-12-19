@@ -7,7 +7,7 @@ expression, and writes the readings onto each entity's time series.
 
 It also answers the orchestrator's step request, so a fetch, or a request to have a Thing's history
 judged, can be a box on a pipeline canvas. The service's `callParameters` choose which: the
-`fetchesSource service` holds `{"step":"fetch"}` and the `historyChanged service` holds
+`FetchesSourceService` holds `{"step":"fetch"}` and the `HistoryChangedService` holds
 `{"step":"historyChanged"}`, and `GET /manifest/{step}` declares each one's ports. `GET /manifest` still answers
 the fetch step's ports. A box naming no step is fetched.
 
@@ -621,8 +621,8 @@ that seed can resolve a site against it without registering anything. A site's `
 observations only, so nobody can type it in and a fetch is the only thing that can write it.
 
 ```jsonc
-// registration: climate-classification
-{ "name": "climate-classification",
+// registration: ClimateClassification
+{ "name": "ClimateClassification",
   "properties": {
     "url": "https://climate.mapresso.com/api/koeppen/?lat={latitude}&lon={longitude}",
     "httpMethod": "GET",
@@ -671,12 +671,12 @@ so a grading never overwrites somebody's own account of their land, and the two 
 readable rather than being settled by whichever was written last.
 
 ```jsonc
-// registration: hazard-grading
-{ "name": "hazard-grading",
+// registration: HazardGrading
+{ "name": "HazardGrading",
   "properties": {
     "url": "https://www.thinkhazard.org/en/report/{hazardPortalDivision}/{hazardPortalCode}.json",
     "httpMethod": "GET",
-    "responseTransform": "($level := hazard_category[hazard_level and $lowercase(hazard_level) != 'no data'].hazard_level; $level ? {\"properties\": {\"hazardLevel\": $replace($lowercase($level), \" \", \"-\"), \"assessedOn\": $now()}} : {\"properties\": {}})"
+    "responseTransform": "($level := hazard_category[hazard_level and $lowercase(hazard_level) != 'no data'].hazard_level; $level ? {\"properties\": {\"hazardLevel\": $join($map($split($level, \" \"), function($word) { $uppercase($substring($word, 0, 1)) & $lowercase($substring($word, 1)) })), \"assessedOn\": $now()}} : {\"properties\": {}})"
   } }
 ```
 
@@ -689,8 +689,8 @@ climate-change recommendation beside the level, as `recommendation` and
   the run layers a call's address from its subject outward, so both arrive with no per-source code. A
   site whose model carries no division code has one worked out from its position before the fetches, and
   written onto it — see [`FORAGE.md`](FORAGE.md#resolving-the-hazard-division).
-- **The grade is written as the vocabulary term.** `High` becomes `high`, `Very low` becomes
-  `very-low` — the names of the `HazardLevel` Things the model declares, so the word resolves against
+- **The grade is written as the vocabulary term.** `High` stays `High` and `Very low` becomes
+  `VeryLow` — the names of the `HazardLevel` Things the model declares, so the word resolves against
   the vocabulary when a later step relates it instead.
 - **"No data" writes nothing.** The portal answers 404 for a division it holds nothing about, which
   never reaches the expression; a body carrying the grade anyway is refused by the filter. Either way

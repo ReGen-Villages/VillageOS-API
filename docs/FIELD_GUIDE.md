@@ -3488,11 +3488,11 @@ none draws flat. The globe and the sky need no declaration. A source is dropped 
 when it carries no attribution, no address, or both a style and a tile address. Discovery reads
 effective properties, because a loaded seed keeps a source's address as an override of what the
 archetype declares, not as the source's own value. The platform repository ships a basemap template declaring a keyless street-map source and a
-**Satellite** source, offered first, whose tiles come from the `eox-satellite-tiles` registration
+**Satellite** source, offered first, whose tiles come from the `EoxSatelliteTiles` registration
 through the platform's own tile route rather than the provider's address. The map shows each
 source's credit in full at every width and never shortens it, because a source's terms can require it
 whenever its imagery is shown. A relative `tileUrl` — a path such as
-`/basemaps/eox-satellite-tiles/{z}/{x}/{y}` — is asked of
+`/basemaps/EoxSatelliteTiles/{z}/{x}/{y}` — is asked of
 the server that served the page: the intake service for the public pages, the server itself for the
 signed-in console. A signed-in map sends its sign-in with tile requests to its own server and to no
 other, so no map provider is ever handed a pass. Anything put onto the
