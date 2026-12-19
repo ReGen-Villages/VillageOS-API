@@ -162,7 +162,7 @@ describe('a widget read out for a reader with no screen', () => {
 
   it('reads a table as the rows its binding resolved to and the columns it declares, with no sentence', async () => {
     const columns = [{ key: 'name', label: 'Reservoir' }, { key: 'storedLitres', label: 'Stored', numeric: true, format: 'integer' as const }];
-    const widget: Widget = { type: 'table', title: 'Reservoirs', columns, rows: { kind: 'thingList', archetype: 'Reservoir' } };
+    const widget: Widget = { type: 'table', title: 'Reservoirs', columns, rows: { kind: 'thingList', archetype: 'reservoir-kind' } };
 
     const read = await readWidget(widget, context('en'));
 
@@ -329,5 +329,48 @@ describe('a widget holding a value binding, read out for a reader with no screen
     };
 
     expect(await readWidget(widget, refused)).toMatchObject({ type: 'kpi', title: 'Daily high', value: null });
+  });
+});
+
+// The platform gives a name two kinds each declare no value, so a card that showed one kind's value,
+// and said it came from that kind, would state what the platform will not.
+describe('a figure two kinds of its Thing each declare, read out for a reader with no screen', () => {
+  const twoKinds: ResolveContext = {
+    index: buildModelIndex(
+      [
+        thing('is', 'is'),
+        thing('has', 'has'),
+        thing('zone', 'Zone', { IsArchetype: true, Properties: { householdSize: 2 } }),
+        thing('field', 'Åker', { IsArchetype: true, Properties: { householdSize: 3 } }),
+        thing('census', 'Census 2021'),
+        thing('lot', 'Lot 4'),
+      ],
+      [edge('lot', 'is', 'zone'), edge('lot', 'is', 'field'), edge('lot', 'has', 'census')],
+    ),
+    scopeId: 'lot',
+    reads: {} as ModelReads,
+    language: 'en',
+  };
+
+  it('shows no value, with the words the page gives any value nothing records, naming neither kind', async () => {
+    const widget: Widget = {
+      type: 'kpi',
+      title: 'Household size',
+      value: { kind: 'property', thing: '$scope', property: 'householdSize' },
+      origin: {
+        kind: 'origin',
+        thing: '$scope',
+        property: 'householdSize',
+        reads: { assumed: 'assumed from {source}', stated: 'stated by {source}', unknown: 'not recorded' },
+      },
+    };
+
+    expect(await readWidget(widget, twoKinds)).toEqual({
+      type: 'kpi',
+      title: 'Household size',
+      value: null,
+      worded: '—',
+      origin: [{ origin: 'unknown', sentence: 'not recorded' }],
+    });
   });
 });

@@ -6,6 +6,12 @@ import { BINDS_PREDICATE_NAME, DISPLAY_SETTINGS_ROLE_ID, PAGE_ROLE_ID, PREDICATE
 
 const SCOPE_ID = '11111111-2222-3333-4444-555555555555';
 
+/** An identifier spelled from a word, so a test still shows which kind or relationship type it names. */
+function identifierOf(word: string): string {
+  const hex = [...word].map((letter) => letter.charCodeAt(0).toString(16).padStart(2, '0')).join('').padEnd(32, '0').slice(0, 32);
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 function specificationWith(over: Partial<DashboardSpecification>): DashboardSpecification {
   return { title: 'Ops', sections: [], ...over };
 }
@@ -35,11 +41,11 @@ describe('subscriptionForSpec', () => {
     expect(NAVIGATION_AND_SETTINGS.boundArchetypes).toEqual([DISPLAY_SETTINGS_ROLE_ID]);
     expect(NAVIGATION_AND_SETTINGS.ids).toEqual([PAGE_ROLE_ID, DISPLAY_SETTINGS_ROLE_ID, PREDICATE_ROLE_ID]);
     expect(NAVIGATION_AND_SETTINGS.names).toEqual(['is', 'binds']);
-    expect(NAVIGATION_AND_SETTINGS.types).toBeUndefined();
+    expect(NAVIGATION_AND_SETTINGS.typeIds).toBeUndefined();
 
     const selector = subscriptionForSpecification(specificationWith({}), null);
-    expect(selector.types).not.toEqual(expect.arrayContaining(['Dashboard']));
-    expect(selector.types).not.toEqual(expect.arrayContaining(['GUI_Settings']));
+    expect(selector.typeIds).not.toEqual(expect.arrayContaining(['Dashboard']));
+    expect(selector.typeIds).not.toEqual(expect.arrayContaining(['GUI_Settings']));
   });
 
   it('asks to keep following the types it names, as the navigation does', () => {
@@ -55,13 +61,13 @@ describe('subscriptionForSpec', () => {
   });
 
   it('asks for the entities the scope switcher offers', () => {
-    const selector = subscriptionForSpecification(specificationWith({ compare: { label: 'site', archetype: 'Site' } }), null);
+    const selector = subscriptionForSpecification(specificationWith({ compare: { label: 'site', archetype: identifierOf('Site') } }), null);
 
-    expect(selector.types).toContain('Site');
+    expect(selector.typeIds).toContain(identifierOf('Site'));
   });
 
   it('names the selected entity as an identifier', () => {
-    const selector = subscriptionForSpecification(specificationWith({ compare: { label: 'site', archetype: 'Site' } }), SCOPE_ID);
+    const selector = subscriptionForSpecification(specificationWith({ compare: { label: 'site', archetype: identifierOf('Site') } }), SCOPE_ID);
 
     expect(selector.ids!.slice(0, NAVIGATION_AND_SETTINGS.ids!.length + 1)).toEqual([...NAVIGATION_AND_SETTINGS.ids!, SCOPE_ID]);
   });
@@ -74,13 +80,13 @@ describe('subscriptionForSpec', () => {
       specificationWith({
         sections: [{
           widgets: [
-            { type: 'kpi', title: 'open', value: { kind: 'stateCount', state: 'open', archetype: 'Delivery' } },
+            { type: 'kpi', title: 'open', value: { kind: 'stateCount', state: 'open', archetype: identifierOf('Delivery') } },
             {
               type: 'kpi',
               title: 'flow',
               value: {
                 kind: 'timeseries',
-                archetype: 'Reading',
+                archetype: identifierOf('Reading'),
                 happenedAt: 'happenedAt',
                 reduction: 'count',
                 bucketSeconds: 3600,
@@ -93,8 +99,8 @@ describe('subscriptionForSpec', () => {
       null,
     );
 
-    expect(selector.types).not.toContain('Delivery');
-    expect(selector.types).not.toContain('Reading');
+    expect(selector.typeIds).not.toContain(identifierOf('Delivery'));
+    expect(selector.typeIds).not.toContain(identifierOf('Reading'));
   });
 
   // Its rows arrive complete, which makes the type look droppable. It is not: dropping it
@@ -108,66 +114,66 @@ describe('subscriptionForSpec', () => {
         rows: {
           kind: 'stateList',
           state: 'open',
-          archetype: 'Delivery',
+          archetype: identifierOf('Delivery'),
           properties: ['reference'],
-          computed: [{ key: 'via', value: { kind: 'related', via: [{ predicate: 'references' }] } }],
+          computed: [{ key: 'via', value: { kind: 'related', via: [{ predicate: identifierOf('references') }] } }],
         },
       }),
       null,
     );
 
-    expect(selector.types).toContain('Delivery');
+    expect(selector.typeIds).toContain(identifierOf('Delivery'));
   });
 
   it('asks for the type a roster draws', () => {
     const selector = subscriptionForSpecification(
-      specificationDrawing({ type: 'table', columns: [], rows: { kind: 'thingList', archetype: 'Parcel' } }),
+      specificationDrawing({ type: 'table', columns: [], rows: { kind: 'thingList', archetype: identifierOf('Parcel') } }),
       null,
     );
 
-    expect(selector.types).toContain('Parcel');
+    expect(selector.typeIds).toContain(identifierOf('Parcel'));
   });
 
   it('asks for the rows a writing widget lists and the rosters its fields are chosen from', () => {
     const selector = subscriptionForSpecification(
       specificationDrawing({
         type: 'action',
-        rows: { kind: 'thingList', archetype: 'Spring' },
-        asks: [{ key: 'reader', label: 'Reader', kind: 'choice', options: { kind: 'thingList', archetype: 'Person' } }],
+        rows: { kind: 'thingList', archetype: identifierOf('Spring') },
+        asks: [{ key: 'reader', label: 'Reader', kind: 'choice', options: { kind: 'thingList', archetype: identifierOf('Person') } }],
         writes: { via: 'readings', choices: [{ label: 'Assign', act: 'assign' }] },
       }),
       null,
     );
-    expect(selector.types).toEqual(expect.arrayContaining(['Spring', 'Person']));
+    expect(selector.typeIds).toEqual(expect.arrayContaining([identifierOf('Spring'), identifierOf('Person')]));
 
     const form = subscriptionForSpecification(
       specificationDrawing({
         type: 'form',
-        fields: [{ key: 'catchment', label: 'Catchment', kind: 'multichoice', options: { kind: 'thingList', archetype: 'Catchment' } }],
+        fields: [{ key: 'catchment', label: 'Catchment', kind: 'multichoice', options: { kind: 'thingList', archetype: identifierOf('Catchment') } }],
         submit: 'Book',
-        writes: { via: 'readings', act: 'book', archetype: 'Reading' },
+        writes: { via: 'readings', act: 'book', archetype: identifierOf('Reading') },
       }),
       null,
     );
-    expect(form.types).toContain('Catchment');
+    expect(form.typeIds).toContain(identifierOf('Catchment'));
   });
 
   it('asks for the choices the model offers, the rows already decided, a choice\'s own roster and the predicate a press relates along', () => {
     const selector = subscriptionForSpecification(
       specificationDrawing({
         type: 'action',
-        rows: { kind: 'stateList', state: 'sampled', archetype: 'Spring' },
+        rows: { kind: 'stateList', state: 'sampled', archetype: identifierOf('Spring') },
         writes: {
-          choicesFrom: { from: { kind: 'thingList', archetype: 'Verdict' }, predicate: 'judgedAs' },
-          choices: [{ label: 'Close', via: '/api/springs/close', asks: [{ key: 'by', label: 'By', kind: 'choice', options: { kind: 'thingList', archetype: 'Person' } }] }],
+          choicesFrom: { from: { kind: 'thingList', archetype: identifierOf('Verdict') }, predicate: identifierOf('judgedAs') },
+          choices: [{ label: 'Close', via: '/api/springs/close', asks: [{ key: 'by', label: 'By', kind: 'choice', options: { kind: 'thingList', archetype: identifierOf('Person') } }] }],
         },
-        decided: { rows: { kind: 'thingList', archetype: 'Catchment' }, decision: 'verdict' },
+        decided: { rows: { kind: 'thingList', archetype: identifierOf('Catchment') }, decision: 'verdict' },
       }),
       null,
     );
 
-    expect(selector.types).toEqual(expect.arrayContaining(['Verdict', 'Person', 'Catchment']));
-    expect(selector.names).toContain('judgedAs');
+    expect(selector.typeIds).toEqual(expect.arrayContaining([identifierOf('Verdict'), identifierOf('Person'), identifierOf('Catchment')]));
+    expect(selector.ids).toContain(identifierOf('judgedAs'));
   });
 
   // A binding narrowed to the selected entity reaches its rows along that entity's relationships, so asking
@@ -176,28 +182,28 @@ describe('subscriptionForSpec', () => {
     const scoped = specificationDrawing({
       type: 'table',
       columns: [],
-      rows: { kind: 'thingList', archetype: 'Parcel', scope: { viaPredicate: 'has' } },
+      rows: { kind: 'thingList', archetype: identifierOf('Parcel'), scope: { viaPredicate: identifierOf('has') } },
     });
 
-    expect(subscriptionForSpecification(scoped, SCOPE_ID).types).not.toContain('Parcel');
+    expect(subscriptionForSpecification(scoped, SCOPE_ID).typeIds).not.toContain(identifierOf('Parcel'));
     expect(subscriptionForSpecification(scoped, SCOPE_ID).traverse)
-      .toContainEqual({ predicate: 'has', direction: 'outgoing', depth: expect.any(Number) });
+      .toContainEqual({ predicate: identifierOf('has'), direction: 'outgoing', depth: expect.any(Number) });
   });
 
   it('leaves out a walked list\'s type once an entity is selected, and follows each step of its walk one hop', () => {
     const walked = specificationDrawing({
       type: 'table',
       columns: [],
-      rows: { kind: 'thingList', archetype: 'Parcel', via: [{ predicate: 'studies', direction: 'in' }, { predicate: 'has' }] },
+      rows: { kind: 'thingList', archetype: identifierOf('Parcel'), via: [{ predicate: identifierOf('studies'), direction: 'in' }, { predicate: identifierOf('has') }] },
     });
 
     const selector = subscriptionForSpecification(walked, SCOPE_ID);
-    expect(selector.types).not.toContain('Parcel');
+    expect(selector.typeIds).not.toContain(identifierOf('Parcel'));
     expect(selector.traverse).toEqual(expect.arrayContaining([
-      { predicate: 'studies', direction: 'incoming', depth: 1 },
-      { predicate: 'has', direction: 'outgoing', depth: 1 },
+      { predicate: identifierOf('studies'), direction: 'incoming', depth: 1 },
+      { predicate: identifierOf('has'), direction: 'outgoing', depth: 1 },
     ]));
-    expect(subscriptionForSpecification(walked, null).types).toContain('Parcel');
+    expect(subscriptionForSpecification(walked, null).typeIds).toContain(identifierOf('Parcel'));
   });
 
   // With no entity selected the binding does run over every member of the type, so the page holds
@@ -207,12 +213,12 @@ describe('subscriptionForSpec', () => {
       specificationDrawing({
         type: 'table',
         columns: [],
-        rows: { kind: 'thingList', archetype: 'Parcel', scope: { viaPredicate: 'has' } },
+        rows: { kind: 'thingList', archetype: identifierOf('Parcel'), scope: { viaPredicate: identifierOf('has') } },
       }),
       null,
     );
 
-    expect(selector.types).toContain('Parcel');
+    expect(selector.typeIds).toContain(identifierOf('Parcel'));
   });
 
   // A scope walk is transitive: the entity relates to Things that in turn relate to the rows.
@@ -221,18 +227,18 @@ describe('subscriptionForSpec', () => {
       specificationWith({
         sections: [{
           widgets: [
-            { type: 'kpi', title: 'a', value: { kind: 'aggregate', archetype: 'Parcel', reduction: 'count', scope: { viaPredicate: 'contains' } } },
-            { type: 'kpi', title: 'b', value: { kind: 'related', via: [{ predicate: 'studies', direction: 'in' }] } },
+            { type: 'kpi', title: 'a', value: { kind: 'aggregate', archetype: identifierOf('Parcel'), reduction: 'count', scope: { viaPredicate: identifierOf('contains') } } },
+            { type: 'kpi', title: 'b', value: { kind: 'related', via: [{ predicate: identifierOf('studies'), direction: 'in' }] } },
           ],
         }],
       }),
       SCOPE_ID,
     );
 
-    const contains = selector.traverse!.find((rule: TraverseRule) => rule.predicate === 'contains')!;
-    const studies = selector.traverse!.find((rule: TraverseRule) => rule.predicate === 'studies')!;
+    const contains = selector.traverse!.find((rule: TraverseRule) => rule.predicate === identifierOf('contains'))!;
+    const studies = selector.traverse!.find((rule: TraverseRule) => rule.predicate === identifierOf('studies'))!;
     expect(contains.depth).toBeGreaterThan(1);
-    expect(studies).toEqual({ predicate: 'studies', direction: 'incoming', depth: 1 });
+    expect(studies).toEqual({ predicate: identifierOf('studies'), direction: 'incoming', depth: 1 });
   });
 
   // The platform applies each rule to everything selected before it, and applies it once. A walk of
@@ -243,14 +249,14 @@ describe('subscriptionForSpec', () => {
         type: 'verdict',
         rows: [{
           label: 'Water',
-          verdicts: { kind: 'verdict', states: [], via: [{ predicate: 'studies', direction: 'in' }, { predicate: 'has' }] },
+          verdicts: { kind: 'verdict', states: [], via: [{ predicate: identifierOf('studies'), direction: 'in' }, { predicate: identifierOf('has') }] },
         }],
       }),
       SCOPE_ID,
     );
 
     const followed = selector.traverse!.map((rule: TraverseRule) => rule.predicate);
-    expect(followed.indexOf('studies')).toBeLessThan(followed.indexOf('has'));
+    expect(followed.indexOf(identifierOf('studies'))).toBeLessThan(followed.indexOf(identifierOf('has')));
   });
 
   // A tile saying where its figure came from is useless if the Thing that says so was
@@ -261,19 +267,19 @@ describe('subscriptionForSpec', () => {
       specificationDrawing({
         type: 'kpi',
         title: 'Drawn area',
-        value: { kind: 'related', via: [{ predicate: 'has', archetype: 'Parcel' }], property: 'measuredAreaHectares' },
+        value: { kind: 'related', via: [{ predicate: identifierOf('has'), archetype: identifierOf('Parcel') }], property: 'measuredAreaHectares' },
         origin: {
           kind: 'origin',
           property: 'measuredAreaHectares',
           reads: { stated: 'from a boundary {source}' },
-          via: [{ predicate: 'has', archetype: 'Parcel' }],
-          source: { via: [{ predicate: 'obtainedBy' }] },
+          via: [{ predicate: identifierOf('has'), archetype: identifierOf('Parcel') }],
+          source: { via: [{ predicate: identifierOf('obtainedBy') }] },
         },
       }),
       SCOPE_ID,
     );
 
-    expect(selector.traverse!.map((rule: TraverseRule) => rule.predicate)).toContain('obtainedBy');
+    expect(selector.traverse!.map((rule: TraverseRule) => rule.predicate)).toContain(identifierOf('obtainedBy'));
   });
 
   // The source walk starts from what `via` reached, not from the scope. Asked for first it would be
@@ -288,15 +294,15 @@ describe('subscriptionForSpec', () => {
           kind: 'origin',
           property: 'rainfallMillimetresPerYear',
           reads: { measured: 'resolved {resolvedAt} from {source}' },
-          via: [{ predicate: 'studies', direction: 'in' }],
-          source: { via: [{ predicate: 'has' }], resolvedAt: 'lastResolvedAt' },
+          via: [{ predicate: identifierOf('studies'), direction: 'in' }],
+          source: { via: [{ predicate: identifierOf('has') }], resolvedAt: 'lastResolvedAt' },
         },
       }),
       SCOPE_ID,
     );
 
     const followed = selector.traverse!.map((rule: TraverseRule) => rule.predicate);
-    expect(followed.indexOf('studies')).toBeLessThan(followed.indexOf('has'));
+    expect(followed.indexOf(identifierOf('studies'))).toBeLessThan(followed.indexOf(identifierOf('has')));
   });
 
   it('follows a source walk taken straight from the scope entity', () => {
@@ -309,7 +315,7 @@ describe('subscriptionForSpec', () => {
           kind: 'origin',
           property: 'rainfallMillimetresPerYear',
           reads: { measured: 'resolved {resolvedAt} from {source}' },
-          source: { via: [{ predicate: 'has', archetype: 'DataSource' }], resolvedAt: 'lastResolvedAt' },
+          source: { via: [{ predicate: identifierOf('has'), archetype: identifierOf('DataSource') }], resolvedAt: 'lastResolvedAt' },
         },
       }),
       SCOPE_ID,
@@ -317,7 +323,7 @@ describe('subscriptionForSpec', () => {
 
     // The relationship is what brings the sources in; the step's archetype narrows what it reached, the way
     // it does for every other walking binding, so it is not asked for as a type of its own.
-    expect(selector.traverse!.map((rule: TraverseRule) => rule.predicate)).toContain('has');
+    expect(selector.traverse!.map((rule: TraverseRule) => rule.predicate)).toContain(identifierOf('has'));
   });
 
   // A detail window walks the same way a binding does, and it opens on a row of a page that has
@@ -325,13 +331,13 @@ describe('subscriptionForSpec', () => {
   it('follows the edges a detail card walks, root first', () => {
     const selector = subscriptionForSpecification(
       specificationWith({
-        detail: { relations: [{ predicate: 'has', relations: [{ predicate: 'categorizedAs' }] }] },
+        detail: { relations: [{ predicate: identifierOf('has'), relations: [{ predicate: identifierOf('categorizedAs') }] }] },
       }),
       SCOPE_ID,
     );
 
     const followed = selector.traverse!.map((rule: TraverseRule) => rule.predicate);
-    expect(followed).toEqual(['has', 'categorizedAs', BINDS_PREDICATE_NAME]);
+    expect(followed).toEqual([identifierOf('has'), identifierOf('categorizedAs'), BINDS_PREDICATE_NAME]);
   });
 
   it('finds the bindings nested inside a ratio and a computed column', () => {
@@ -344,8 +350,8 @@ describe('subscriptionForSpec', () => {
               title: 'rate',
               value: {
                 kind: 'ratio',
-                numerator: { kind: 'aggregate', archetype: 'Harvest', reduction: 'sum', property: 'volume' },
-                denominator: { kind: 'aggregate', archetype: 'Parcel', reduction: 'count' },
+                numerator: { kind: 'aggregate', archetype: identifierOf('Harvest'), reduction: 'sum', property: 'volume' },
+                denominator: { kind: 'aggregate', archetype: identifierOf('Parcel'), reduction: 'count' },
               },
             },
             {
@@ -353,8 +359,8 @@ describe('subscriptionForSpec', () => {
               columns: [],
               rows: {
                 kind: 'thingList',
-                archetype: 'Site',
-                computed: [{ key: 'reach', value: { kind: 'related', via: [{ predicate: 'supplies' }] } }],
+                archetype: identifierOf('Site'),
+                computed: [{ key: 'reach', value: { kind: 'related', via: [{ predicate: identifierOf('supplies') }] } }],
               },
             },
           ],
@@ -363,29 +369,27 @@ describe('subscriptionForSpec', () => {
       null,
     );
 
-    expect(selector.types).toEqual(expect.arrayContaining(['Harvest', 'Parcel', 'Site']));
-    expect(selector.traverse!.map((rule: TraverseRule) => rule.predicate)).toContain('supplies');
+    expect(selector.typeIds).toEqual(expect.arrayContaining([identifierOf('Harvest'), identifierOf('Parcel'), identifierOf('Site')]));
+    expect(selector.traverse!.map((rule: TraverseRule) => rule.predicate)).toContain(identifierOf('supplies'));
   });
 
-  // A specification's Thing reference is an id or a name, and the platform reads the two as different
-  // questions: a name sent as an id is refused rather than looked up.
-  it('tells a named Thing apart from one referred to by identifier', () => {
+  it('asks for a Thing a page refers to by identifier, and for nothing a page refers to by name', () => {
     const selector = subscriptionForSpecification(
       specificationWith({
         sections: [{
           widgets: [
-            { type: 'kpi', title: 'a', value: { kind: 'property', thing: 'Reservoir', property: 'volume' } },
+            { type: 'kpi', title: 'a', value: { kind: 'property', thing: identifierOf('Reservoir'), property: 'volume' } },
             { type: 'kpi', title: 'b', value: { kind: 'property', thing: SCOPE_ID, property: 'volume' } },
             { type: 'kpi', title: 'c', value: { kind: 'property', thing: '$scope', property: 'volume' } },
+            { type: 'kpi', title: 'd', value: { kind: 'property', thing: 'Basin', property: 'volume' } },
           ],
         }],
       }),
       null,
     );
 
-    expect(selector.names).toContain('Reservoir');
-    expect(selector.ids!.slice(0, NAVIGATION_AND_SETTINGS.ids!.length + 1)).toEqual([...NAVIGATION_AND_SETTINGS.ids!, SCOPE_ID]);
-    expect(selector.names).not.toContain('$scope');
+    expect(selector.ids).toEqual([...NAVIGATION_AND_SETTINGS.ids!, identifierOf('Reservoir'), SCOPE_ID]);
+    expect(selector.names).toEqual(NAVIGATION_AND_SETTINGS.names);
   });
 });
 
@@ -394,14 +398,14 @@ describe('subscriptionForSpec', () => {
 describe('a tile reading the newest point of a series', () => {
   const series = {
     kind: 'timeseries',
-    archetype: 'Reading',
+    archetype: identifierOf('Reading'),
     happenedAt: 'happenedAt',
     reduction: 'sum',
     property: 'volume',
     bucketSeconds: 900,
     buckets: 32,
     bucketsPerPoint: 4,
-    scope: { viaPredicate: 'contains', direction: 'out' as const },
+    scope: { viaPredicate: identifierOf('contains'), direction: 'out' as const },
   } as const;
 
   it('follows the edge its nested series narrows by', () => {
@@ -410,7 +414,7 @@ describe('a tile reading the newest point of a series', () => {
       SCOPE_ID,
     );
 
-    expect(selector.traverse!.map((rule: TraverseRule) => rule.predicate)).toContain('contains');
+    expect(selector.traverse!.map((rule: TraverseRule) => rule.predicate)).toContain(identifierOf('contains'));
   });
 
   // The platform answers the reduction, so the members would arrive only to be reduced again and
@@ -421,7 +425,7 @@ describe('a tile reading the newest point of a series', () => {
       null,
     );
 
-    expect(selector.types).not.toContain('Reading');
+    expect(selector.typeIds).not.toContain(identifierOf('Reading'));
   });
 });
 
@@ -437,14 +441,14 @@ describe('a history binding whose step parameter is bound', () => {
           kind: 'history', property: 'temperatureCelsius', windowSeconds: 31536000,
           steps: [{ fold: 'day', function: 'Average' }, {
             fold: 'month', function: 'SumAbove',
-            threshold: { kind: 'related', via: [{ predicate: 'studies', direction: 'in' }], property: 'coolingSetpointCelsius' },
+            threshold: { kind: 'related', via: [{ predicate: identifierOf('studies'), direction: 'in' }], property: 'coolingSetpointCelsius' },
           }],
         },
       }),
       SCOPE_ID,
     );
 
-    expect(selector.traverse!.map((rule: TraverseRule) => rule.predicate)).toContain('studies');
+    expect(selector.traverse!.map((rule: TraverseRule) => rule.predicate)).toContain(identifierOf('studies'));
   });
 
   it('names the class Thing a stacked share colours by', () => {
@@ -453,14 +457,14 @@ describe('a history binding whose step parameter is bound', () => {
         type: 'stackedShares', title: 'stress',
         classes: [{
           label: 'no stress',
-          colour: { kind: 'property', thing: 'No thermal stress', property: 'colour' },
+          colour: { kind: 'property', thing: identifierOf('No thermal stress'), property: 'colour' },
           share: { kind: 'history', property: 'apparentTemperatureCelsius', windowSeconds: 31536000, steps: [{ fold: 'monthOfYear', function: 'ShareWithin', from: 9, to: 26 }] },
         }],
       }),
       SCOPE_ID,
     );
 
-    expect(selector.names).toContain('No thermal stress');
+    expect(selector.ids).toContain(identifierOf('No thermal stress'));
   });
 });
 
@@ -475,23 +479,23 @@ describe('subscriptionForSpec over a rangeBar widget', () => {
               hint: 'by month',
               unit: 'degrees',
               months: {
-                recordedHigh: { kind: 'aggregate', archetype: 'RecordedHigh', reduction: 'count' }, designHigh: { kind: 'aggregate', archetype: 'DesignHigh', reduction: 'count' },
-                averageHigh: { kind: 'aggregate', archetype: 'AverageHigh', reduction: 'count' }, mean: { kind: 'aggregate', archetype: 'Mean', reduction: 'count' },
-                averageLow: { kind: 'aggregate', archetype: 'AverageLow', reduction: 'count' }, designLow: { kind: 'aggregate', archetype: 'DesignLow', reduction: 'count' },
-                recordedLow: { kind: 'aggregate', archetype: 'RecordedLow', reduction: 'count' },
+                recordedHigh: { kind: 'aggregate', archetype: identifierOf('RecordedHigh'), reduction: 'count' }, designHigh: { kind: 'aggregate', archetype: identifierOf('DesignHigh'), reduction: 'count' },
+                averageHigh: { kind: 'aggregate', archetype: identifierOf('AverageHigh'), reduction: 'count' }, mean: { kind: 'aggregate', archetype: identifierOf('Mean'), reduction: 'count' },
+                averageLow: { kind: 'aggregate', archetype: identifierOf('AverageLow'), reduction: 'count' }, designLow: { kind: 'aggregate', archetype: identifierOf('DesignLow'), reduction: 'count' },
+                recordedLow: { kind: 'aggregate', archetype: identifierOf('RecordedLow'), reduction: 'count' },
               },
-              bands: [{ label: 'Comfort', from: { kind: 'aggregate', archetype: 'BandFrom', reduction: 'count' }, to: { kind: 'aggregate', archetype: 'BandTo', reduction: 'count' }, colour: '#0f0' }],
+              bands: [{ label: 'Comfort', from: { kind: 'aggregate', archetype: identifierOf('BandFrom'), reduction: 'count' }, to: { kind: 'aggregate', archetype: identifierOf('BandTo'), reduction: 'count' }, colour: '#0f0' }],
             }),
       null,
     );
 
-    expect(selector.types).toEqual(expect.arrayContaining(['RecordedHigh', 'DesignHigh', 'AverageHigh', 'Mean', 'AverageLow', 'DesignLow', 'RecordedLow', 'BandFrom', 'BandTo']));
+    expect(selector.typeIds).toEqual(expect.arrayContaining([identifierOf('RecordedHigh'), identifierOf('DesignHigh'), identifierOf('AverageHigh'), identifierOf('Mean'), identifierOf('AverageLow'), identifierOf('DesignLow'), identifierOf('RecordedLow'), identifierOf('BandFrom'), identifierOf('BandTo')]));
   });
 });
 
 describe('subscriptionForSpec over a boxPlot widget', () => {
   it('asks for every binding the widget holds', () => {
-    const part = (archetype: string) => ({ kind: 'aggregate', archetype, reduction: 'count' }) as const;
+    const part = (kind: string) => ({ kind: 'aggregate', archetype: identifierOf(kind), reduction: 'count' }) as const;
     const selector = subscriptionForSpecification(
       specificationDrawing({
               type: 'boxPlot',
@@ -503,9 +507,9 @@ describe('subscriptionForSpec over a boxPlot widget', () => {
       null,
     );
 
-    expect(selector.types).toEqual(expect.arrayContaining([
+    expect(selector.typeIds).toEqual(expect.arrayContaining([
       'Low', 'BoxLow', 'Median', 'BoxHigh', 'High', 'YearLow', 'YearBoxLow', 'YearMedian', 'YearBoxHigh', 'YearHigh', 'DangerFrom', 'DangerTo',
-    ]));
+    ].map(identifierOf)));
   });
 });
 
@@ -515,14 +519,14 @@ describe('subscriptionForSpec over a polarShares widget', () => {
       specificationDrawing({
               type: 'polarShares',
               title: 'Rose',
-              counts: { kind: 'aggregate', archetype: 'Counted', reduction: 'count' },
-              cells: { kind: 'aggregate', archetype: 'Cells', reduction: 'count' },
+              counts: { kind: 'aggregate', archetype: identifierOf('Counted'), reduction: 'count' },
+              cells: { kind: 'aggregate', archetype: identifierOf('Cells'), reduction: 'count' },
               bearingKey: 'centreDegrees', classOrderKey: 'order', classLabelKey: 'name', classColourKey: 'colour',
             }),
       null,
     );
 
-    expect(selector.types).toEqual(expect.arrayContaining(['Counted', 'Cells']));
+    expect(selector.typeIds).toEqual(expect.arrayContaining([identifierOf('Counted'), identifierOf('Cells')]));
   });
 });
 
@@ -532,14 +536,14 @@ describe('subscriptionForSpec over a depthProfile widget', () => {
       specificationDrawing({
               type: 'depthProfile',
               title: 'Soil',
-              rows: { kind: 'aggregate', archetype: 'Layers', reduction: 'count' },
+              rows: { kind: 'aggregate', archetype: identifierOf('Layers'), reduction: 'count' },
               labelKey: 'name',
               parts: [{ label: 'Sand', key: 'sand', colour: '#e0b973' }],
             }),
       null,
     );
 
-    expect(selector.types).toEqual(expect.arrayContaining(['Layers']));
+    expect(selector.typeIds).toEqual(expect.arrayContaining([identifierOf('Layers')]));
   });
 });
 
@@ -549,12 +553,12 @@ describe('subscriptionForSpec over a lineSeries widget', () => {
       specificationDrawing({
               type: 'lineSeries',
               title: 'Rain',
-              series: [{ label: 'This year', value: { kind: 'aggregate', archetype: 'ThisYear', reduction: 'count' } }, { label: 'Last year', value: { kind: 'aggregate', archetype: 'LastYear', reduction: 'count' } }],
+              series: [{ label: 'This year', value: { kind: 'aggregate', archetype: identifierOf('ThisYear'), reduction: 'count' } }, { label: 'Last year', value: { kind: 'aggregate', archetype: identifierOf('LastYear'), reduction: 'count' } }],
             }),
       null,
     );
 
-    expect(selector.types).toEqual(expect.arrayContaining(['ThisYear', 'LastYear']));
+    expect(selector.typeIds).toEqual(expect.arrayContaining([identifierOf('ThisYear'), identifierOf('LastYear')]));
   });
 });
 
@@ -564,14 +568,14 @@ describe('subscriptionForSpec over a heatmap widget', () => {
       specificationDrawing({
               type: 'heatmap',
               title: 'Sun',
-              value: { kind: 'aggregate', archetype: 'Reading', reduction: 'count' },
-              sun: { latitude: { kind: 'aggregate', archetype: 'Latitude', reduction: 'count' }, longitude: { kind: 'aggregate', archetype: 'Longitude', reduction: 'count' }, utcOffsetSeconds: { kind: 'aggregate', archetype: 'Offset', reduction: 'count' } },
-              classes: [{ label: 'warm', colour: '#f00', from: { kind: 'aggregate', archetype: 'WarmFrom', reduction: 'count' }, to: { kind: 'aggregate', archetype: 'WarmTo', reduction: 'count' } }],
+              value: { kind: 'aggregate', archetype: identifierOf('Reading'), reduction: 'count' },
+              sun: { latitude: { kind: 'aggregate', archetype: identifierOf('Latitude'), reduction: 'count' }, longitude: { kind: 'aggregate', archetype: identifierOf('Longitude'), reduction: 'count' }, utcOffsetSeconds: { kind: 'aggregate', archetype: identifierOf('Offset'), reduction: 'count' } },
+              classes: [{ label: 'warm', colour: '#f00', from: { kind: 'aggregate', archetype: identifierOf('WarmFrom'), reduction: 'count' }, to: { kind: 'aggregate', archetype: identifierOf('WarmTo'), reduction: 'count' } }],
             }),
       null,
     );
 
-    expect(selector.types).toEqual(expect.arrayContaining(['Reading', 'Latitude', 'Longitude', 'Offset', 'WarmFrom', 'WarmTo']));
+    expect(selector.typeIds).toEqual(expect.arrayContaining([identifierOf('Reading'), identifierOf('Latitude'), identifierOf('Longitude'), identifierOf('Offset'), identifierOf('WarmFrom'), identifierOf('WarmTo')]));
   });
 });
 
@@ -581,14 +585,14 @@ describe('subscriptionForSpec over a gridMap widget', () => {
       specificationDrawing({
               type: 'gridMap',
               title: 'Elevation',
-              grid: { kind: 'aggregate', archetype: 'Heights', reduction: 'count' },
-              outline: { kind: 'aggregate', archetype: 'Boundary', reduction: 'count' },
-              classes: [{ label: 'steep', colour: '#f00', from: { kind: 'aggregate', archetype: 'SteepFrom', reduction: 'count' }, to: { kind: 'aggregate', archetype: 'SteepTo', reduction: 'count' } }],
+              grid: { kind: 'aggregate', archetype: identifierOf('Heights'), reduction: 'count' },
+              outline: { kind: 'aggregate', archetype: identifierOf('Boundary'), reduction: 'count' },
+              classes: [{ label: 'steep', colour: '#f00', from: { kind: 'aggregate', archetype: identifierOf('SteepFrom'), reduction: 'count' }, to: { kind: 'aggregate', archetype: identifierOf('SteepTo'), reduction: 'count' } }],
             }),
       null,
     );
 
-    expect(selector.types).toEqual(expect.arrayContaining(['Heights', 'Boundary', 'SteepFrom', 'SteepTo']));
+    expect(selector.typeIds).toEqual(expect.arrayContaining([identifierOf('Heights'), identifierOf('Boundary'), identifierOf('SteepFrom'), identifierOf('SteepTo')]));
   });
 });
 
@@ -598,13 +602,13 @@ describe('subscriptionForSpec over a profileLine widget', () => {
       specificationDrawing({
               type: 'profileLine',
               title: 'West to east',
-              profile: { kind: 'aggregate', archetype: 'Levels', reduction: 'count' },
-              span: { from: { kind: 'aggregate', archetype: 'SpanFrom', reduction: 'count' }, to: { kind: 'aggregate', archetype: 'SpanTo', reduction: 'count' } },
+              profile: { kind: 'aggregate', archetype: identifierOf('Levels'), reduction: 'count' },
+              span: { from: { kind: 'aggregate', archetype: identifierOf('SpanFrom'), reduction: 'count' }, to: { kind: 'aggregate', archetype: identifierOf('SpanTo'), reduction: 'count' } },
             }),
       null,
     );
 
-    expect(selector.types).toEqual(expect.arrayContaining(['Levels', 'SpanFrom', 'SpanTo']));
+    expect(selector.typeIds).toEqual(expect.arrayContaining([identifierOf('Levels'), identifierOf('SpanFrom'), identifierOf('SpanTo')]));
   });
 });
 
@@ -614,12 +618,12 @@ describe('subscriptionForSpec over a raisedSurface widget', () => {
       specificationDrawing({
               type: 'raisedSurface',
               title: 'Levels in 3D',
-              surface: { kind: 'aggregate', archetype: 'Levels', reduction: 'count' },
+              surface: { kind: 'aggregate', archetype: identifierOf('Levels'), reduction: 'count' },
             }),
       null,
     );
 
-    expect(selector.types).toEqual(expect.arrayContaining(['Levels']));
+    expect(selector.typeIds).toEqual(expect.arrayContaining([identifierOf('Levels')]));
   });
 });
 
@@ -630,14 +634,14 @@ describe('subscriptionForSpec over a stackedShares widget', () => {
               type: 'stackedShares',
               title: 'Cover',
               classes: [
-                { label: 'Trees', colour: '#080', share: { kind: 'aggregate', archetype: 'Trees', reduction: 'count' } },
-                { label: 'Grass', colour: { kind: 'aggregate', archetype: 'GrassColour', reduction: 'count' }, share: { kind: 'aggregate', archetype: 'Grass', reduction: 'count' }, annual: { kind: 'aggregate', archetype: 'GrassAllYear', reduction: 'count' } },
+                { label: 'Trees', colour: '#080', share: { kind: 'aggregate', archetype: identifierOf('Trees'), reduction: 'count' } },
+                { label: 'Grass', colour: { kind: 'aggregate', archetype: identifierOf('GrassColour'), reduction: 'count' }, share: { kind: 'aggregate', archetype: identifierOf('Grass'), reduction: 'count' }, annual: { kind: 'aggregate', archetype: identifierOf('GrassAllYear'), reduction: 'count' } },
               ],
             }),
       null,
     );
 
-    expect(selector.types).toEqual(expect.arrayContaining(['Trees', 'GrassColour', 'Grass', 'GrassAllYear']));
+    expect(selector.typeIds).toEqual(expect.arrayContaining([identifierOf('Trees'), identifierOf('GrassColour'), identifierOf('Grass'), identifierOf('GrassAllYear')]));
   });
 
   it('asks for the counts and the group Things of a chart counted from the model', () => {
@@ -647,16 +651,16 @@ describe('subscriptionForSpec over a stackedShares widget', () => {
               title: 'Strategies',
               classes: [],
               counted: {
-                counts: { kind: 'aggregate', archetype: 'ByMonth', reduction: 'count' },
-                annual: { kind: 'aggregate', archetype: 'WholeWindow', reduction: 'count' },
-                groups: { kind: 'aggregate', archetype: 'Groups', reduction: 'count' },
+                counts: { kind: 'aggregate', archetype: identifierOf('ByMonth'), reduction: 'count' },
+                annual: { kind: 'aggregate', archetype: identifierOf('WholeWindow'), reduction: 'count' },
+                groups: { kind: 'aggregate', archetype: identifierOf('Groups'), reduction: 'count' },
                 orderKey: 'order', labelKey: 'wording', colourKey: 'colour',
               },
             }),
       null,
     );
 
-    expect(selector.types).toEqual(expect.arrayContaining(['ByMonth', 'WholeWindow', 'Groups']));
+    expect(selector.typeIds).toEqual(expect.arrayContaining([identifierOf('ByMonth'), identifierOf('WholeWindow'), identifierOf('Groups')]));
   });
 });
 
@@ -666,13 +670,13 @@ describe('subscriptionForSpec over a divergingBar widget', () => {
       specificationDrawing({
               type: 'divergingBar',
               title: 'Balance',
-              up: { label: 'Gain', value: { kind: 'aggregate', archetype: 'Gain', reduction: 'count' }, threshold: { kind: 'aggregate', archetype: 'GainLine', reduction: 'count' } },
-              down: { label: 'Loss', value: { kind: 'aggregate', archetype: 'Loss', reduction: 'count' }, threshold: { kind: 'aggregate', archetype: 'LossLine', reduction: 'count' } },
+              up: { label: 'Gain', value: { kind: 'aggregate', archetype: identifierOf('Gain'), reduction: 'count' }, threshold: { kind: 'aggregate', archetype: identifierOf('GainLine'), reduction: 'count' } },
+              down: { label: 'Loss', value: { kind: 'aggregate', archetype: identifierOf('Loss'), reduction: 'count' }, threshold: { kind: 'aggregate', archetype: identifierOf('LossLine'), reduction: 'count' } },
             }),
       null,
     );
 
-    expect(selector.types).toEqual(expect.arrayContaining(['Gain', 'GainLine', 'Loss', 'LossLine']));
+    expect(selector.typeIds).toEqual(expect.arrayContaining([identifierOf('Gain'), identifierOf('GainLine'), identifierOf('Loss'), identifierOf('LossLine')]));
   });
 });
 
@@ -682,14 +686,14 @@ describe('subscriptionForSpec over a smallMultiples widget', () => {
       specificationDrawing({
               type: 'smallMultiples',
               title: 'Months',
-              bars: { label: 'Rain', value: { kind: 'aggregate', archetype: 'Rain', reduction: 'count' } },
-              line: { label: 'Heat', value: { kind: 'aggregate', archetype: 'Heat', reduction: 'count' } },
-              band: { label: 'Comfort', from: { kind: 'aggregate', archetype: 'BandFrom', reduction: 'count' }, to: { kind: 'aggregate', archetype: 'BandTo', reduction: 'count' }, colour: '#0f0' },
+              bars: { label: 'Rain', value: { kind: 'aggregate', archetype: identifierOf('Rain'), reduction: 'count' } },
+              line: { label: 'Heat', value: { kind: 'aggregate', archetype: identifierOf('Heat'), reduction: 'count' } },
+              band: { label: 'Comfort', from: { kind: 'aggregate', archetype: identifierOf('BandFrom'), reduction: 'count' }, to: { kind: 'aggregate', archetype: identifierOf('BandTo'), reduction: 'count' }, colour: '#0f0' },
             }),
       null,
     );
 
-    expect(selector.types).toEqual(expect.arrayContaining(['Rain', 'Heat', 'BandFrom', 'BandTo']));
+    expect(selector.typeIds).toEqual(expect.arrayContaining([identifierOf('Rain'), identifierOf('Heat'), identifierOf('BandFrom'), identifierOf('BandTo')]));
   });
 });
 
@@ -702,7 +706,7 @@ describe('a verdict that offers levers', () => {
         label: 'Balance',
         verdicts: {
           kind: 'verdict',
-          thing: 'Study',
+          thing: identifierOf('Study'),
           states: [{ state: 'Short', reads: 'short', ...(levers ? { levers: { raise: 'More {term}', lower: 'Less {term}' } } : {}) }],
         },
       }],
@@ -756,21 +760,21 @@ describe('subscriptionForSpec over a lineSeries widget with bands', () => {
       specificationDrawing({
               type: 'lineSeries',
               title: 'Temperature',
-              series: [{ label: 'Daily high', value: { kind: 'aggregate', archetype: 'DailyHigh', reduction: 'count' } }],
+              series: [{ label: 'Daily high', value: { kind: 'aggregate', archetype: identifierOf('DailyHigh'), reduction: 'count' } }],
               bands: [
-                { label: 'Comfortable', from: { kind: 'aggregate', archetype: 'BandFrom', reduction: 'count' }, to: { kind: 'aggregate', archetype: 'BandTo', reduction: 'count' }, colour: '#0f0' },
-                { label: 'Above the limit', from: { kind: 'aggregate', archetype: 'LimitFrom', reduction: 'count' }, colour: '#f00' },
+                { label: 'Comfortable', from: { kind: 'aggregate', archetype: identifierOf('BandFrom'), reduction: 'count' }, to: { kind: 'aggregate', archetype: identifierOf('BandTo'), reduction: 'count' }, colour: '#0f0' },
+                { label: 'Above the limit', from: { kind: 'aggregate', archetype: identifierOf('LimitFrom'), reduction: 'count' }, colour: '#f00' },
               ],
             }),
       null,
     );
 
-    expect(selector.types).toEqual(expect.arrayContaining(['DailyHigh', 'BandFrom', 'BandTo', 'LimitFrom']));
+    expect(selector.typeIds).toEqual(expect.arrayContaining([identifierOf('DailyHigh'), identifierOf('BandFrom'), identifierOf('BandTo'), identifierOf('LimitFrom')]));
   });
 });
 
 describe('subscriptionForSpec over a bulletin\'s overlay map and its pages\' tags', () => {
-  const counted = (archetype: string): Binding => ({ kind: 'aggregate', archetype, reduction: 'count' });
+  const counted = (kind: string): Binding => ({ kind: 'aggregate', archetype: identifierOf(kind), reduction: 'count' });
 
   it('asks for every binding the backdrop holds and every figure a page\'s tag reads', () => {
     const selector = subscriptionForSpecification(
@@ -784,12 +788,12 @@ describe('subscriptionForSpec over a bulletin\'s overlay map and its pages\' tag
             classTint: { value: counted('Tinted'), classes: [{ label: 'high', colour: '#f00', from: counted('HighFrom') }] },
             bearingLines: {
               speed: counted('Speed'),
-              bearing: { rows: { kind: 'thingList', archetype: 'BearingRow' }, monthKey: 'month', bearingKey: 'degrees', wordingKey: 'wording' },
+              bearing: { rows: { kind: 'thingList', archetype: identifierOf('BearingRow') }, monthKey: 'month', bearingKey: 'degrees', wordingKey: 'wording' },
               straightAt: 30,
             },
             leaningDrops: { value: counted('Dropped'), fullLeanAt: 25 },
             arcDisc: { value: counted('Disc') },
-            monthWords: { rows: { kind: 'thingList', archetype: 'MonthWord' }, orderKey: 'order', wordingKey: 'wording' },
+            monthWords: { rows: { kind: 'thingList', archetype: identifierOf('MonthWord') }, orderKey: 'order', wordingKey: 'wording' },
           },
           widgets: [{
             type: 'columns',
@@ -801,8 +805,8 @@ describe('subscriptionForSpec over a bulletin\'s overlay map and its pages\' tag
       null,
     );
 
-    expect(selector.types).toEqual(expect.arrayContaining(
-      ['Outline', 'Tinted', 'HighFrom', 'Speed', 'BearingRow', 'Dropped', 'Disc', 'MonthWord', 'Columns', 'Tagged'],
+    expect(selector.typeIds).toEqual(expect.arrayContaining(
+      ['Outline', 'Tinted', 'HighFrom', 'Speed', 'BearingRow', 'Dropped', 'Disc', 'MonthWord', 'Columns', 'Tagged'].map(identifierOf),
     ));
   });
 
@@ -819,7 +823,7 @@ describe('subscriptionForSpec over a bulletin\'s overlay map and its pages\' tag
       null,
     );
 
-    expect(selector.types).toEqual(['Outline']);
+    expect(selector.typeIds).toEqual([identifierOf('Outline')]);
   });
 });
 
@@ -833,14 +837,14 @@ describe('subscriptionForSpec over a columns widget', () => {
                 kind: 'history', property: 'temperature', calendarYears: 10, minimumDaysPerYear: 365,
                 steps: [
                   { fold: 'day', function: 'Max' },
-                  { fold: 'year', function: 'CountAbove', threshold: { kind: 'aggregate', archetype: 'Limit', reduction: 'count' } },
+                  { fold: 'year', function: 'CountAbove', threshold: { kind: 'aggregate', archetype: identifierOf('Limit'), reduction: 'count' } },
                 ],
               },
             }),
       null,
     );
 
-    expect(selector.types).toEqual(expect.arrayContaining(['Limit']));
+    expect(selector.typeIds).toEqual(expect.arrayContaining([identifierOf('Limit')]));
   });
 });
 
@@ -848,7 +852,7 @@ describe('a widget written without a part its kind requires', () => {
   const beside: Widget = {
     type: 'table',
     columns: [{ key: 'reference', label: 'Reference' }],
-    rows: { kind: 'stateList', state: 'open', archetype: 'Delivery', properties: ['reference'] },
+    rows: { kind: 'stateList', state: 'open', archetype: identifierOf('Delivery'), properties: ['reference'] },
   };
   const asked: Binding = { kind: 'property', thing: '$scope', property: 'asked' };
   const written = (widget: object) => widget as Widget;
@@ -871,7 +875,7 @@ describe('a widget written without a part its kind requires', () => {
 
     expect(() => { selector = subscriptionForSpecification(specificationWith({ sections: [{ widgets: [beside, wrong] }] }), null); }).not.toThrow();
 
-    expect(selector!.types).toContain('Delivery');
+    expect(selector!.typeIds).toContain(identifierOf('Delivery'));
     expect(missingPartsOf(wrong)).toEqual(parts);
     expect(bindingsOf(wrong)).toEqual([]);
   });
@@ -954,23 +958,23 @@ describe('a widget written without a part its kind requires', () => {
 
     expect(() => { selector = subscriptionForSpecification(specificationWith({ sections: [{ widgets: [beside, wrong] }] }), null); }).not.toThrow();
 
-    expect(selector?.types).toContain('Delivery');
+    expect(selector?.typeIds).toContain(identifierOf('Delivery'));
     expect(missingPartsOf(wrong)).toEqual([part]);
     expect(bindingsOf(wrong)).toEqual([]);
   });
 });
 
 describe('a topic section carrying a card', () => {
-  const widget: Widget = { type: 'kpi', title: 'Rain', value: { kind: 'aggregate', archetype: 'RainGauge', reduction: 'count' } };
-  const reading: Binding = { kind: 'related', via: [{ predicate: 'studiedBy', direction: 'in' }], property: 'annualRainfallMillimetres' };
+  const widget: Widget = { type: 'kpi', title: 'Rain', value: { kind: 'aggregate', archetype: identifierOf('RainGauge'), reduction: 'count' } };
+  const reading: Binding = { kind: 'related', via: [{ predicate: identifierOf('studiedBy'), direction: 'in' }], property: 'annualRainfallMillimetres' };
   const detail = {
     wordingKey: 'card.rain.detail',
     figures: [
-      { key: 'wettest', value: { kind: 'aggregate', archetype: 'WettestMonth', reduction: 'count' } as Binding },
-      { key: 'driest', value: { kind: 'property', thing: 'RainfallAssumptions', property: 'driestMonth' } as Binding, format: 'integer' as const },
+      { key: 'wettest', value: { kind: 'aggregate', archetype: identifierOf('WettestMonth'), reduction: 'count' } as Binding },
+      { key: 'driest', value: { kind: 'property', thing: identifierOf('RainfallAssumptions'), property: 'driestMonth' } as Binding, format: 'integer' as const },
     ],
   };
-  const tick: Binding = { kind: 'verdict', states: [{ state: 'RainDataFound', reads: 'found' }], via: [{ predicate: 'judgedAbout', direction: 'in' }] };
+  const tick: Binding = { kind: 'verdict', states: [{ state: 'RainDataFound', reads: 'found' }], via: [{ predicate: identifierOf('judgedAbout'), direction: 'in' }] };
   const predicatesOf = (selector: ReturnType<typeof subscriptionForSpecification>) => (selector.traverse ?? []).map((rule: TraverseRule) => rule.predicate);
 
   it('asks for the reading and each detail figure the card binds, beside the section\'s widgets', () => {
@@ -979,9 +983,9 @@ describe('a topic section carrying a card', () => {
       SCOPE_ID,
     );
 
-    expect(predicatesOf(selector)).toContain('studiedBy');
-    expect(selector.types).toEqual(expect.arrayContaining(['RainGauge', 'WettestMonth']));
-    expect(selector.names).toContain('RainfallAssumptions');
+    expect(predicatesOf(selector)).toContain(identifierOf('studiedBy'));
+    expect(selector.typeIds).toEqual(expect.arrayContaining([identifierOf('RainGauge'), identifierOf('WettestMonth')]));
+    expect(selector.ids).toContain(identifierOf('RainfallAssumptions'));
   });
 
   it('asks for the verdict the card ticks on', () => {
@@ -990,24 +994,24 @@ describe('a topic section carrying a card', () => {
       SCOPE_ID,
     );
 
-    expect(predicatesOf(selector)).toContain('judgedAbout');
+    expect(predicatesOf(selector)).toContain(identifierOf('judgedAbout'));
   });
 
   it('asks for the verdict the card waits on', () => {
-    const waiting: Binding = { kind: 'verdict', states: [{ state: 'RainBeingWorkedOut' }], via: [{ predicate: 'workedOutFor', direction: 'in' }] };
+    const waiting: Binding = { kind: 'verdict', states: [{ state: 'RainBeingWorkedOut' }], via: [{ predicate: identifierOf('workedOutFor'), direction: 'in' }] };
     const selector = subscriptionForSpecification(
       specificationWith({ sections: [{ theme: 'Rain', widgets: [widget], card: { reading, waiting } }] }),
       SCOPE_ID,
     );
 
-    expect(predicatesOf(selector)).toContain('workedOutFor');
+    expect(predicatesOf(selector)).toContain(identifierOf('workedOutFor'));
   });
 
   it('asks for the bindings nested inside a card\'s reading', () => {
     const share: Binding = {
       kind: 'ratio',
-      numerator: { kind: 'aggregate', archetype: 'WetDay', reduction: 'count' },
-      denominator: { kind: 'aggregate', archetype: 'RecordedDay', reduction: 'count' },
+      numerator: { kind: 'aggregate', archetype: identifierOf('WetDay'), reduction: 'count' },
+      denominator: { kind: 'aggregate', archetype: identifierOf('RecordedDay'), reduction: 'count' },
     };
 
     const selector = subscriptionForSpecification(
@@ -1015,22 +1019,22 @@ describe('a topic section carrying a card', () => {
       SCOPE_ID,
     );
 
-    expect(selector.types).toEqual(expect.arrayContaining(['WetDay', 'RecordedDay']));
+    expect(selector.typeIds).toEqual(expect.arrayContaining([identifierOf('WetDay'), identifierOf('RecordedDay')]));
   });
 
   it('asks nothing more than the widgets of a section with no card', () => {
     const selector = subscriptionForSpecification(specificationWith({ sections: [{ theme: 'Rain', widgets: [widget] }] }), SCOPE_ID);
 
-    expect(selector.types).toEqual(['RainGauge']);
-    expect(predicatesOf(selector)).not.toContain('studiedBy');
-    expect(predicatesOf(selector)).not.toContain('judgedAbout');
+    expect(selector.typeIds).toEqual([identifierOf('RainGauge')]);
+    expect(predicatesOf(selector)).not.toContain(identifierOf('studiedBy'));
+    expect(predicatesOf(selector)).not.toContain(identifierOf('judgedAbout'));
   });
 
   it.each([
-    ['a reading and no detail or tick', { reading }, 'studiedBy'],
-    ['a tick and no reading', { tick, detail }, 'judgedAbout'],
-    ['a detail whose figures were not written', { reading, detail: { wordingKey: 'card.rain.detail' } }, 'studiedBy'],
-    ['a detail holding an empty figure', { reading, detail: { wordingKey: 'card.rain.detail', figures: [null] } }, 'studiedBy'],
+    ['a reading and no detail or tick', { reading }, identifierOf('studiedBy')],
+    ['a tick and no reading', { tick, detail }, identifierOf('judgedAbout')],
+    ['a detail whose figures were not written', { reading, detail: { wordingKey: 'card.rain.detail' } }, identifierOf('studiedBy')],
+    ['a detail holding an empty figure', { reading, detail: { wordingKey: 'card.rain.detail', figures: [null] } }, identifierOf('studiedBy')],
   ])('reads a card with %s without an error', (_what, card, predicate) => {
     let selector: ReturnType<typeof subscriptionForSpecification> | undefined;
     const specification = specificationWith({ sections: [{ theme: 'Rain', widgets: [widget], card: card as never }] });
@@ -1059,7 +1063,7 @@ describe('a page naming where its figures come from', () => {
   const walking = specificationDrawing({
     type: 'kpi',
     title: 'Springs',
-    value: { kind: 'related', via: [{ predicate: 'feeds', direction: 'in' }] },
+    value: { kind: 'related', via: [{ predicate: identifierOf('feeds'), direction: 'in' }] },
   });
 
   it("asks for the subject's coverages, their sources, what those provide and their licences, each step by its role, after the walks and before the bindings", () => {
@@ -1067,32 +1071,33 @@ describe('a page naming where its figures come from', () => {
 
     expect(selector.ids).toEqual(expect.arrayContaining([COVERAGE_ROLE, SOURCE_ROLE, VARIABLE_ROLE, LICENCE_ROLE]));
     expect(selector.traverse).toEqual([
-      { predicate: 'feeds', direction: 'incoming', depth: 1 },
+      { predicate: identifierOf('feeds'), direction: 'incoming', depth: 1 },
       { predicateRole: COVERAGE_ROLE, direction: 'incoming', depth: 1 },
       { predicateRole: SOURCE_ROLE, direction: 'outgoing', depth: 1 },
       { predicateRole: VARIABLE_ROLE, direction: 'outgoing', depth: 1 },
       { predicateRole: LICENCE_ROLE, direction: 'outgoing', depth: 1 },
       { predicate: BINDS_PREDICATE_NAME, direction: 'outgoing', depth: 1 },
     ]);
-    expect(selector.names).toEqual(['is', 'binds', 'feeds']);
+    expect(selector.names).toEqual(['is', 'binds']);
+    expect(selector.ids).toContain(identifierOf('feeds'));
   });
 
   it('asks for nothing more where the page writes no sources part', () => {
     const selector = subscriptionForSpecification(walking, SCOPE_ID);
 
-    expect(selector.ids).toEqual([...NAVIGATION_AND_SETTINGS.ids!, SCOPE_ID]);
+    expect(selector.ids).toEqual([...NAVIGATION_AND_SETTINGS.ids!, SCOPE_ID, identifierOf('feeds')]);
     expect(selector.traverse?.some((rule) => rule.predicateRole !== undefined)).toBe(false);
   });
 });
 
 describe('a month strip and the figures a widget words', () => {
-  const line = (property: string): Binding => ({ kind: 'related', via: [{ predicate: 'studies', direction: 'in' }], property });
+  const line = (property: string): Binding => ({ kind: 'related', via: [{ predicate: identifierOf('studies'), direction: 'in' }], property });
   const monthly = (property: string): Binding => ({
     kind: 'history', property, calendarYears: 10,
     steps: [{ fold: 'day', function: 'Max' }, { fold: 'monthOfYear', function: 'Average' }],
   });
-  const prevailing: Binding = { kind: 'thingList', archetype: 'MonthlyPrevailingWind' };
-  const months: Binding = { kind: 'thingList', archetype: 'MonthOfTheYear' };
+  const prevailing: Binding = { kind: 'thingList', archetype: identifierOf('MonthlyPrevailingWind') };
+  const months: Binding = { kind: 'thingList', archetype: identifierOf('MonthOfTheYear') };
   const climate: Binding = { kind: 'verdict', states: [{ state: 'HotClimate' }] };
 
   const strip: Widget = {
@@ -1141,10 +1146,10 @@ describe('a month strip and the figures a widget words', () => {
 
   it('asks for each widget of a bulletin section as for any section', () => {
     const selector = subscriptionForSpecification(specificationWith({
-      sections: [{ layout: 'bulletin', widgets: [{ type: 'columns', value: { kind: 'thingList', archetype: 'Delivery' } }] }],
+      sections: [{ layout: 'bulletin', widgets: [{ type: 'columns', value: { kind: 'thingList', archetype: identifierOf('Delivery') } }] }],
     }), null);
 
-    expect(selector.types).toContain('Delivery');
+    expect(selector.typeIds).toContain(identifierOf('Delivery'));
   });
 });
 
@@ -1187,16 +1192,16 @@ describe('the bindings each kind of widget holds', () => {
 
   it('asks nothing for a kind of widget this build does not know, and still asks for the widget beside it', () => {
     const unknown = written({ type: 'somethingNew', value: first });
-    const beside = written({ type: 'table', rows: { kind: 'thingList', archetype: 'Reservoir' } });
+    const beside = written({ type: 'table', rows: { kind: 'thingList', archetype: identifierOf('Reservoir') } });
 
     expect(bindingsOf(unknown)).toEqual([]);
-    expect(subscriptionForSpecification(specificationWith({ sections: [{ widgets: [unknown, beside] }] }), null).types)
-      .toEqual(['Reservoir']);
+    expect(subscriptionForSpecification(specificationWith({ sections: [{ widgets: [unknown, beside] }] }), null).typeIds)
+      .toEqual([identifierOf('Reservoir')]);
   });
 
   it('reads a computed column written without its value, or no columns at all, as asking nothing more', () => {
-    const unwritten = { kind: 'thingList', archetype: 'Site', computed: [null] };
-    const none = { kind: 'thingList', archetype: 'Site', computed: undefined };
+    const unwritten = { kind: 'thingList', archetype: identifierOf('Site'), computed: [null] };
+    const none = { kind: 'thingList', archetype: identifierOf('Site'), computed: undefined };
 
     expect(bindingsOf(written({ type: 'table', rows: unwritten }))).toEqual([unwritten]);
     expect(bindingsOf(written({ type: 'table', rows: none }))).toEqual([none]);
@@ -1209,31 +1214,31 @@ describe('what a page selection walks and reads', () => {
       specificationDrawing({
         type: 'kpi',
         title: 'Rainfall',
-        value: { kind: 'property', thing: 'Weather station', property: 'rainfallMillimetres' },
-        origin: { kind: 'origin', property: 'rainfallMillimetres', thing: 'Weather station', reads: { stated: 'from {source}' } },
+        value: { kind: 'property', thing: identifierOf('Weather station'), property: 'rainfallMillimetres' },
+        origin: { kind: 'origin', property: 'rainfallMillimetres', thing: identifierOf('Weather station'), reads: { stated: 'from {source}' } },
       }),
       null,
     );
 
     expect(selector.traverse).toEqual([{ predicate: BINDS_PREDICATE_NAME, direction: 'outgoing', depth: 1 }]);
-    expect(selector.names).toContain('Weather station');
+    expect(selector.ids).toContain(identifierOf('Weather station'));
   });
 
   it('follows a scope predicate once however many bindings narrow by it', () => {
-    const scope = { viaPredicate: 'contains' };
+    const scope = { viaPredicate: identifierOf('contains') };
     const selector = subscriptionForSpecification(
       specificationWith({
         sections: [{
           widgets: [
-            { type: 'kpi', title: 'Reservoirs', value: { kind: 'aggregate', archetype: 'Reservoir', reduction: 'count', scope } },
-            { type: 'kpi', title: 'Springs', value: { kind: 'aggregate', archetype: 'Spring', reduction: 'count', scope } },
+            { type: 'kpi', title: 'Reservoirs', value: { kind: 'aggregate', archetype: identifierOf('Reservoir'), reduction: 'count', scope } },
+            { type: 'kpi', title: 'Springs', value: { kind: 'aggregate', archetype: identifierOf('Spring'), reduction: 'count', scope } },
           ],
         }],
       }),
       SCOPE_ID,
     );
 
-    expect(selector.traverse!.filter((rule: TraverseRule) => rule.predicate === 'contains')).toHaveLength(1);
+    expect(selector.traverse!.filter((rule: TraverseRule) => rule.predicate === identifierOf('contains'))).toHaveLength(1);
   });
 
   it('asks for no type for a state list that names none', () => {
@@ -1242,6 +1247,6 @@ describe('what a page selection walks and reads', () => {
       null,
     );
 
-    expect(selector.types).toEqual([]);
+    expect(selector.typeIds).toEqual([]);
   });
 });

@@ -3,8 +3,8 @@
  *
  * A specification already says what the page is about — the entity it compares, the types its lists draw, the
  * relationships its bindings walk. This turns that statement into the one the platform reads, so the page is
- * sent what it draws instead of the whole model. Nothing here names a domain: every type, predicate
- * and Thing name comes out of the specification.
+ * sent what it draws instead of the whole model. Nothing here names a domain: every kind, relationship
+ * type and Thing it asks for comes out of the specification, by identifier.
  */
 import {
   IS_PREDICATE,
@@ -26,7 +26,8 @@ import { NAMES_PROPERTY_OF_PREDICATE, PROPERTY_NAME_ROLE } from './propertyNames
 export type TraverseDirection = 'outgoing' | 'incoming' | 'both';
 
 /** One relationship to follow out from everything the selector has reached by the time the rule runs.
- *  The predicate is named by its word, or by the role Thing that binds it, so a model may call it anything. */
+ *  The predicate is named by its identifier, by a word the platform declares, or by the role Thing that binds
+ *  it, so a model may call it anything. */
 export interface TraverseRule {
   predicate?: string;
   predicateRole?: string;
@@ -383,18 +384,15 @@ function drawnTypes(specification: DashboardSpecification, scopeId: string | nul
   return [...types];
 }
 
-/** The Things the specification names outright, split into the identifiers and the names the platform reads
- *  as two different questions. */
-function namedThings(specification: DashboardSpecification): { ids: string[]; names: string[] } {
+/** A reference without the shape of an identifier names nothing a page can read, and sent as one it would
+ *  have the whole selection refused. */
+function namedThings(specification: DashboardSpecification): string[] {
   const referenced = new Set<string>();
   for (const binding of specificationBindings(specification)) {
     const thing = 'thing' in binding ? binding.thing : undefined;
     if (thing && thing !== SCOPE_REFERENCE) referenced.add(thing);
   }
-  return {
-    ids: [...referenced].filter(hasTheShapeOfAnIdentifier),
-    names: [...referenced].filter((reference) => !hasTheShapeOfAnIdentifier(reference)),
-  };
+  return [...referenced].filter(hasTheShapeOfAnIdentifier);
 }
 
 /**
@@ -420,25 +418,28 @@ export function subscriptionForSpecification(
     ...(levers ? [ruleFor(NAMES_PROPERTY_OF_PREDICATE, 'out', 1)] : []),
     ruleFor(BINDS_PREDICATE_NAME, 'out', 1),
   ];
+  const predicates = [
+    ...traverse.flatMap((rule) => (rule.predicate ? [rule.predicate] : [])),
+    ...predicatesAPressRelatesAlong(specification),
+  ];
   // A Thing is created before it is typed, so only a subscription that keeps following its types is
   // sent the Thing when its `is` relationship admits it — which is what lets a roster grow on a page left open.
   return {
     ids: [...new Set([
       ...NAVIGATION_AND_SETTINGS.ids!,
       ...(scopeId ? [scopeId] : []),
-      ...named.ids,
+      ...named,
+      ...predicates.filter(hasTheShapeOfAnIdentifier),
       ...(levers ? [PROPERTY_NAME_ROLE] : []),
       ...(sources ? [sources.coverage, sources.source, sources.variable, sources.licence] : []),
       ...alsoRead,
     ])],
     boundTypes: [...NAVIGATION_AND_SETTINGS.boundTypes!, ...(levers ? [PROPERTY_NAME_ROLE] : [])],
     boundArchetypes: NAVIGATION_AND_SETTINGS.boundArchetypes,
-    types: drawnTypes(specification, scopeId),
+    typeIds: drawnTypes(specification, scopeId).filter(hasTheShapeOfAnIdentifier),
     names: [...new Set([
       ...NAVIGATION_AND_SETTINGS.names!,
-      ...traverse.flatMap((rule) => (rule.predicate ? [rule.predicate] : [])),
-      ...named.names,
-      ...predicatesAPressRelatesAlong(specification),
+      ...predicates.filter((predicate) => !hasTheShapeOfAnIdentifier(predicate)),
     ])],
     includeLaterMatches: true,
     includeObservations: true,

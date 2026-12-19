@@ -3,6 +3,7 @@ import { TENDRIL_NAMESPACE, TENDRIL_SENTENCE_OPTIONS } from '../i18n/words';
 import type { Binding, DashboardSpecification, Widget } from '../types/dashboard';
 import { OVERLAY_DRAWINGS } from '../types/dashboard';
 import { MOST_CELLS_A_MAP_DRAWS, cellsIn, gridOf } from '../utils/gridValue';
+import { propertyReference } from '../utils/propertyMapper';
 import { BINDING_KINDS } from './bindingKinds';
 import { GEOJSON_DRAWN_IN, readsOnlyThePage } from './geoJsonDrawing';
 import { rowKindOf, rowsBindingOf } from './rowKind';
@@ -16,6 +17,7 @@ export const DESIGN_FINDING_CODES = [
   'namesAnUnknownPredicate',
   'namesAnUnknownState',
   'namesAnUnknownProperty',
+  'propertyTwoKindsDeclare',
   'sortKeyNoColumnCarries',
   'searchKeyNoRowCarries',
   'tableWithoutARowCap',
@@ -56,7 +58,9 @@ export function designFindingSentence(finding: Pick<DesignFinding, 'code' | 'nam
 
 export interface PropertyCandidate {
   name: string;
-  /** The kind that declares it — the kind asked about, or one above it. */
+  /** The full path a binding holds: the identifier of the kind that first declared the name, and the name. */
+  reference: string;
+  /** The name of the kind that declares it — the kind asked about, or one above it. */
   declaredBy: string;
   /** A value read off one instance, so a reader can tell `capacity` on one kind from another. */
   example: unknown;
@@ -70,6 +74,17 @@ export const NUMBER_TYPES: ReadonlySet<string> = new Set([
 
 /** A ranking turns a yes into 1 and a no into 0, so it compares a yes or no as it compares a number. */
 const RANKED_AS_A_NUMBER: ReadonlySet<string> = new Set([...NUMBER_TYPES, 'vos.Boolean']);
+
+function candidatesFor(reference: string, candidates: PropertyCandidate[]): PropertyCandidate[] {
+  const { source, name } = propertyReference(reference);
+  return candidates.filter((candidate) => (source === undefined ? candidate.name === name : candidate.reference === reference));
+}
+
+/** Nothing where a bare name has two sources, since the page reads no value for it then. */
+function candidateFor(reference: string, candidates: PropertyCandidate[] | undefined): PropertyCandidate | undefined {
+  const matching = candidatesFor(reference, candidates ?? []);
+  return matching.length === 1 ? matching[0] : undefined;
+}
 
 function comparesAsANumber(property: PropertyCandidate): boolean {
   return property.declaredType !== undefined
@@ -224,7 +239,7 @@ function checkTheBindingsOf(widget: Widget, context: DesignCheckContext, where: 
 function checkTheGridSize(binding: Binding, context: DesignCheckContext, where: Where, { warn }: Report) {
   if (binding.kind !== 'value' || !readsOnlyThePage(binding)) return;
   const kind = kindOf(binding, context, undefined);
-  const held = kind ? context.propertiesOf(kind)?.find((candidate) => candidate.name === binding.property) : undefined;
+  const held = kind ? candidateFor(binding.property, context.propertiesOf(kind)) : undefined;
   const grid = gridOf(held?.example);
   if (grid && cellsIn(grid) > MOST_CELLS_A_MAP_DRAWS) warn('gridOverTheMostAMapDraws', where, String(cellsIn(grid)));
 }
@@ -246,10 +261,10 @@ function checkTable(
   if (widget.sortKey && !carried.has(widget.sortKey)) refuse('sortKeyNoColumnCarries', where, widget.sortKey);
   if (!rowProperties) return;
   for (const key of widget.searchKeys ?? [])
-    if (!carried.has(key) && !rowProperties.some((property) => property.name === key)) refuse('searchKeyNoRowCarries', where, key);
+    if (!carried.has(key) && candidatesFor(key, rowProperties).length === 0) refuse('searchKeyNoRowCarries', where, key);
   for (const column of widget.columns) {
-    const property = rowProperties.find((candidate) => candidate.name === column.key);
-    if (typeof property?.example === 'string' && property.example.length > UNBOUNDED_TEXT) warn('columnOnAnUnboundedValue', where, column.key);
+    const property = candidateFor(column.key, rowProperties);
+    if (typeof property?.example === 'string' && property.example.length > UNBOUNDED_TEXT) warn('columnOnAnUnboundedValue', where, property.name);
   }
 }
 
@@ -257,8 +272,8 @@ function checkLeaderboard(widget: Extract<Widget, { type: 'leaderboard' }>, cont
   if (widget.entities?.kind !== 'compareEntities' || !context.compareKind) return;
   const compared = context.propertiesOf(context.compareKind);
   for (const key of widget.entities.properties) {
-    const property = compared?.find((candidate) => candidate.name === key);
-    if (property && !comparesAsANumber(property)) refuse('comparedPropertyIsNotANumber', where, key);
+    const property = candidateFor(key, compared);
+    if (property && !comparesAsANumber(property)) refuse('comparedPropertyIsNotANumber', where, property.name);
   }
 }
 
@@ -280,6 +295,12 @@ function checkTheStatesAndPropertiesNamed(
   const namedStates = namedStatesOf(binding);
   const states = holdingStates && namedStates.length > 0 ? context.statesOf(holdingStates) : undefined;
   if (states) for (const state of namedStates) if (!states.includes(state)) refuse('namesAnUnknownState', where, state);
-  if (kind) for (const property of namedPropertiesOf(binding)) if (context.holdsProperty(kind, property) === false) refuse('namesAnUnknownProperty', where, property);
+  if (kind) for (const property of namedPropertiesOf(binding)) checkTheProperty(property, kind, context, where, { refuse, warn });
   if (context.compareKind && !underOptions && (binding.kind === 'stateCount' || binding.kind === 'stateList') && !binding.scope) warn('stateBindingWithoutScope', where);
+}
+
+function checkTheProperty(property: string, kind: string, context: DesignCheckContext, where: Where, { refuse, warn }: Report) {
+  const { source, name } = propertyReference(property);
+  if (context.holdsProperty(kind, property) === false) refuse('namesAnUnknownProperty', where, name);
+  else if (source === undefined && candidatesFor(name, context.propertiesOf(kind) ?? []).length > 1) warn('propertyTwoKindsDeclare', where, name);
 }

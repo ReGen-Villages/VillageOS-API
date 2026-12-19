@@ -18,14 +18,14 @@ public class IntakeReadsOneSubmittersFindingsTests : IClassFixture<TheEngine>
 
     public IntakeReadsOneSubmittersFindingsTests(TheEngine engine) => _engine = engine;
 
-    private const string PageSpecification = """
+    private static string PageSpecification(Guid has, Guid parcel, Guid studies) => $$$"""
         {"title": "Site submission",
          "sections": [{"title": "The land", "widgets": [
            {"type": "kpi", "title": "Stated area",
             "value": {"kind": "property", "thing": "$scope", "property": "statedAreaHectares"},
-            "origin": {"kind": "origin", "property": "statedAreaHectares", "via": [{"predicate": "has", "archetype": "Parcel"}]}},
+            "origin": {"kind": "origin", "property": "statedAreaHectares", "via": [{"predicate": "{{{has}}}", "archetype": "{{{parcel}}}"}]}},
            {"type": "verdict", "title": "What the analysis says",
-            "value": {"kind": "verdict", "via": [{"predicate": "studies", "direction": "in"}],
+            "value": {"kind": "verdict", "via": [{"predicate": "{{{studies}}}", "direction": "in"}],
                       "states": [{"state": "EnergyNetPositive", "reads": "the site makes what it uses"}]}}]}]}
         """;
 
@@ -61,7 +61,8 @@ public class IntakeReadsOneSubmittersFindingsTests : IClassFixture<TheEngine>
             _engine.ClientFactory, NullLogger<IntakeMyceliumClient>.Instance, TheEngine.Url, new LaunchToken(_engine.AdminToken),
             TimeSpan.FromSeconds(35));
         using var reading = await mycelium.ReadAsync(
-            FindingsReader.FindingsSelector(willowBend.Site, PageSpecification), CancellationToken.None);
+            FindingsReader.FindingsSelector(willowBend.Site, PageSpecification(hasPredicate, parcelArchetype, studiesPredicate)),
+            CancellationToken.None);
 
         var relationships = reading.RootElement.GetProperty("relationships").EnumerateArray()
             .Select(edge => (Subject: edge.GetProperty("SubjectId").GetGuid(), Target: edge.GetProperty("TargetId").GetGuid()))
@@ -85,18 +86,16 @@ public class IntakeReadsOneSubmittersFindingsTests : IClassFixture<TheEngine>
         var isPredicate = await _engine.DeclareOnceAsync("is");
         var contactArchetype = await _engine.DeclareAsync($"Contact {Guid.NewGuid():N}", isArchetype: true);
         var site = await _engine.DeclareAsync($"Willow Bend {Guid.NewGuid():N}");
-        var className = $"Under10DegreesCelsius{Guid.NewGuid():N}";
-        var temperatureClass = await _engine.DeclareAsync(className,
+        var temperatureClass = await _engine.DeclareAsync($"Under10DegreesCelsius{Guid.NewGuid():N}",
             properties: new Dictionary<string, object?> { ["belowCelsius"] = 10.0 });
-        var contactName = $"Willow Bend Contact {Guid.NewGuid():N}";
-        var contact = await _engine.DeclareAsync(contactName);
+        var contact = await _engine.DeclareAsync($"Willow Bend Contact {Guid.NewGuid():N}");
         await _engine.RelateAsync(contact, isPredicate, contactArchetype);
 
         var page = $$"""
             {"title": "Site submission",
              "sections": [{"title": "Climate", "widgets": [
-               {"type": "kpi", "title": "Coldest class", "value": {"kind": "property", "thing": "{{className}}", "property": "belowCelsius"} },
-               {"type": "kpi", "title": "Contact", "value": {"kind": "property", "thing": "{{contactName}}", "property": "emailAddress"} }]}]}
+               {"type": "kpi", "title": "Coldest class", "value": {"kind": "property", "thing": "{{temperatureClass}}", "property": "belowCelsius"} },
+               {"type": "kpi", "title": "Contact", "value": {"kind": "property", "thing": "{{contact}}", "property": "emailAddress"} }]}]}
             """;
         var mycelium = new IntakeMyceliumClient(
             _engine.ClientFactory, NullLogger<IntakeMyceliumClient>.Instance, TheEngine.Url, new LaunchToken(_engine.AdminToken),
@@ -111,28 +110,36 @@ public class IntakeReadsOneSubmittersFindingsTests : IClassFixture<TheEngine>
     }
 
     // No binding and no `thing` names the kinds the rows assess, so only the walks can bring them in.
-    private const string SiteStudySpecification = """
-        {"title": "Site study",
-         "sections": [
-           {"title": "Hazard", "widgets": [
-             {"type": "listDetail", "title": "Hazards assessed",
-              "rows": {"kind": "thingList", "archetype": "HazardAssessment", "scope": {"viaPredicate": "has"},
-                       "computed": [{"key": "hazard", "value": {"kind": "related", "via": [{"predicate": "assesses"}]}},
-                                    {"key": "hazardWording", "value": {"kind": "related", "via": [{"predicate": "assesses"}], "property": "wording"}}]},
-              "label": {"key": "hazard", "wordingKey": "hazardWording"}}]},
-           {"title": "Terrain", "widgets": [
-             {"type": "table", "title": "Which way the land faces",
-              "rows": {"kind": "thingList", "archetype": "AspectShare", "scope": {"viaPredicate": "has"},
-                       "computed": [{"key": "aspectWording", "value": {"kind": "related", "via": [{"predicate": "assesses"}], "property": "wording"}}]},
-              "columns": [{"key": "aspectWording", "label": "Facing", "wordingKey": "aspectWording"},
-                          {"key": "sharePercent", "label": "Share (%)", "numeric": true}]}]},
-           {"title": "Vegetation", "widgets": [
-             {"type": "table", "title": "Land cover",
-              "rows": {"kind": "thingList", "archetype": "LandCoverShare", "scope": {"viaPredicate": "has"},
-                       "computed": [{"key": "landCoverWording", "value": {"kind": "related", "via": [{"predicate": "assesses"}], "property": "wording"}}]},
-              "columns": [{"key": "landCoverWording", "label": "Land cover", "wordingKey": "landCoverWording"},
-                          {"key": "sharePercent", "label": "Share (%)", "numeric": true}]}]}]}
-        """;
+    private async Task<string> SiteStudySpecificationAsync()
+    {
+        var has = await _engine.DeclareOnceAsync("has");
+        var assesses = await _engine.DeclareOnceAsync("assesses");
+        var hazardAssessment = await _engine.DeclareOnceAsync("HazardAssessment", isArchetype: true);
+        var aspectShare = await _engine.DeclareOnceAsync("AspectShare", isArchetype: true);
+        var landCoverShare = await _engine.DeclareOnceAsync("LandCoverShare", isArchetype: true);
+        return $$$"""
+            {"title": "Site study",
+             "sections": [
+               {"title": "Hazard", "widgets": [
+                 {"type": "listDetail", "title": "Hazards assessed",
+                  "rows": {"kind": "thingList", "archetype": "{{{hazardAssessment}}}", "scope": {"viaPredicate": "{{{has}}}"},
+                           "computed": [{"key": "hazard", "value": {"kind": "related", "via": [{"predicate": "{{{assesses}}}"}]}},
+                                        {"key": "hazardWording", "value": {"kind": "related", "via": [{"predicate": "{{{assesses}}}"}], "property": "wording"}}]},
+                  "label": {"key": "hazard", "wordingKey": "hazardWording"}}]},
+               {"title": "Terrain", "widgets": [
+                 {"type": "table", "title": "Which way the land faces",
+                  "rows": {"kind": "thingList", "archetype": "{{{aspectShare}}}", "scope": {"viaPredicate": "{{{has}}}"},
+                           "computed": [{"key": "aspectWording", "value": {"kind": "related", "via": [{"predicate": "{{{assesses}}}"}], "property": "wording"}}]},
+                  "columns": [{"key": "aspectWording", "label": "Facing", "wordingKey": "aspectWording"},
+                              {"key": "sharePercent", "label": "Share (%)", "numeric": true}]}]},
+               {"title": "Vegetation", "widgets": [
+                 {"type": "table", "title": "Land cover",
+                  "rows": {"kind": "thingList", "archetype": "{{{landCoverShare}}}", "scope": {"viaPredicate": "{{{has}}}"},
+                           "computed": [{"key": "landCoverWording", "value": {"kind": "related", "via": [{"predicate": "{{{assesses}}}"}], "property": "wording"}}]},
+                  "columns": [{"key": "landCoverWording", "label": "Land cover", "wordingKey": "landCoverWording"},
+                              {"key": "sharePercent", "label": "Share (%)", "numeric": true}]}]}]}
+            """;
+    }
 
     private sealed record AssessedKind(Guid Row, Guid Kind, string Name, string Wording);
 
@@ -150,7 +157,7 @@ public class IntakeReadsOneSubmittersFindingsTests : IClassFixture<TheEngine>
         return new AssessedKind(row, kind, kindName, wording);
     }
 
-    private Task<JsonDocument> SiteStudyReadAsync(Guid site) => ReadAsync(site, SiteStudySpecification);
+    private async Task<JsonDocument> SiteStudyReadAsync(Guid site) => await ReadAsync(site, await SiteStudySpecificationAsync());
 
     private static void ShouldCarry(JsonDocument reading, AssessedKind assessed)
     {
@@ -202,12 +209,12 @@ public class IntakeReadsOneSubmittersFindingsTests : IClassFixture<TheEngine>
         ShouldCarry(reading, landCover);
     }
 
-    private static string ListedWithNoScope(string archetype) => $$$"""
+    private static string ListedWithNoScope(Guid kind, Guid inSector) => $$$"""
         {"title": "Site study",
          "sections": [{"title": "Wind", "widgets": [
            {"type": "polarShares", "title": "Wind rose",
-            "cells": {"kind": "thingList", "archetype": "{{{archetype}}}",
-                      "computed": [{"key": "bearing", "value": {"kind": "related", "via": [{"predicate": "inSector"}], "property": "centreDegrees"}}]}}]}]}
+            "cells": {"kind": "thingList", "archetype": "{{{kind}}}",
+                      "computed": [{"key": "bearing", "value": {"kind": "related", "via": [{"predicate": "{{{inSector}}}"}], "property": "centreDegrees"}}]}}]}]}
         """;
 
     private async Task<Guid> KindAsync(string name, bool shared)
@@ -247,8 +254,7 @@ public class IntakeReadsOneSubmittersFindingsTests : IClassFixture<TheEngine>
     [FactAgainstTheEngine]
     public async Task The_read_carries_every_member_of_a_kind_shared_between_sites_that_the_page_lists_with_no_scope()
     {
-        var cellKindName = $"WindRoseCell{Guid.NewGuid():N}";
-        var cellKind = await KindAsync(cellKindName, shared: true);
+        var cellKind = await KindAsync($"WindRoseCell{Guid.NewGuid():N}", shared: true);
         var sectorKind = await KindAsync($"WindSector{Guid.NewGuid():N}", shared: true);
         var inSector = await _engine.DeclareOnceAsync("inSector");
         var north = await MemberAsync($"North{Guid.NewGuid():N}", sectorKind);
@@ -258,7 +264,7 @@ public class IntakeReadsOneSubmittersFindingsTests : IClassFixture<TheEngine>
         await _engine.RelateAsync(breezyNorth, inSector, north);
         var site = await _engine.DeclareAsync($"Willow Bend {Guid.NewGuid():N}");
 
-        using var reading = await ReadAsync(site, ListedWithNoScope(cellKindName));
+        using var reading = await ReadAsync(site, ListedWithNoScope(cellKind, inSector));
 
         ThingsIn(reading).Should().Contain([calmNorth, breezyNorth, north], "the chart draws every cell of the shared kind it lists");
         reading.RootElement.GetProperty("relationships").EnumerateArray()
@@ -274,7 +280,9 @@ public class IntakeReadsOneSubmittersFindingsTests : IClassFixture<TheEngine>
         await MemberAsync($"Alder Rise Parcel-01 {Guid.NewGuid():N}", kind);
         var site = await _engine.DeclareAsync($"Willow Bend {Guid.NewGuid():N}");
 
-        var reading = () => ReadAsync(site, ListedWithNoScope(kindName));
+        var inSector = await _engine.DeclareOnceAsync("inSector");
+
+        var reading = () => ReadAsync(site, ListedWithNoScope(kind, inSector));
 
         (await reading.Should().ThrowAsync<ModelNotSeededError>("a kind not shared between sites holds other submitters' Things"))
             .Which.Message.Should().Contain(kindName);

@@ -243,10 +243,10 @@ public class FindingsEndpointTests
     [Fact]
     public async Task A_page_listing_with_no_walk_a_kind_not_shared_between_groups_answers_that_it_cannot_and_says_no_more()
     {
-        const string listingEveryParcel = """
+        var listingEveryParcel = $$$"""
             {"title": "Site submission",
              "sections": [{"title": "The land", "widgets": [
-               {"type": "table", "title": "Parcels", "rows": {"kind": "thingList", "archetype": "Parcel"}}]}]}
+               {"type": "table", "title": "Parcels", "rows": {"kind": "thingList", "archetype": "{{{BrokerSnapshot.ParcelArchetype}}}"}}]}]}
             """;
         await using var factory = Holding(BrokerSnapshot.WithTwoSubmissions().HoldingOwn(
             BrokerSnapshot.ProPage, FindingsReader.SpecificationProperty, new { typeInfo = "vos.String", value = listingEveryParcel }));
@@ -262,17 +262,17 @@ public class FindingsEndpointTests
     [Fact]
     public async Task A_page_listing_with_no_walk_a_kind_shared_between_groups_answers_with_each_of_its_members()
     {
-        const string listingEveryLandCoverClass = """
-            {"title": "Site submission",
-             "sections": [{"title": "The land", "widgets": [
-               {"type": "table", "title": "Land cover", "rows": {"kind": "thingList", "archetype": "LandCoverClass"}},
-               {"type": "verdict", "title": "What the analysis says",
-                "value": {"kind": "verdict", "via": [{"predicate": "studies", "direction": "in"}],
-                          "states": [{"state": "EnergyNetPositive", "reads": "the site makes what it uses"}]}}]}]}
-            """;
         var sharedKinds = Guid.NewGuid();
         var landCoverClass = Guid.NewGuid();
         var woodland = Guid.NewGuid();
+        var listingEveryLandCoverClass = $$$"""
+            {"title": "Site submission",
+             "sections": [{"title": "The land", "widgets": [
+               {"type": "table", "title": "Land cover", "rows": {"kind": "thingList", "archetype": "{{{landCoverClass}}}"}},
+               {"type": "verdict", "title": "What the analysis says",
+                "value": {"kind": "verdict", "via": [{"predicate": "{{{BrokerSnapshot.StudiesPredicate}}}", "direction": "in"}],
+                          "states": [{"state": "EnergyNetPositive", "reads": "the site makes what it uses"}]}}]}]}
+            """;
         await using var factory = Holding(BrokerSnapshot.WithTwoSubmissions()
             .Thing(sharedKinds, "Classification", isArchetype: true)
             .Thing(landCoverClass, "LandCoverClass", isArchetype: true)

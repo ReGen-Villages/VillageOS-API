@@ -4,8 +4,8 @@ import aPageChecked from './aPageChecked.case.json';
 import { checkDesign, type DesignCheckContext } from './designFindings';
 
 const context: DesignCheckContext = {
-  isKind: (name) => aPageChecked.model.kinds.includes(name),
-  isPredicate: (name) => aPageChecked.model.predicates.includes(name),
+  isKind: (kind) => aPageChecked.model.kinds.includes(kind),
+  isPredicate: (predicate) => aPageChecked.model.predicates.includes(predicate),
   statesOf: () => undefined,
   propertiesOf: () => undefined,
   holdsProperty: () => undefined,

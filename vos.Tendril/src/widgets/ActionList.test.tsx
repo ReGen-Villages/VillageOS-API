@@ -286,7 +286,7 @@ describe('ActionList', () => {
       type: 'action',
       rows: { kind: 'stateList', state: 'sampled', archetype: 'Spring' },
       writes: {
-        choicesFrom: { from: verdicts, predicate: 'judgedAs' },
+        choicesFrom: { from: verdicts, predicate: 'predicate-judgedAs' },
         stamps: 'judgedAt',
         choices: [
           {
@@ -304,7 +304,7 @@ describe('ActionList', () => {
     const mockStamp = vi.fn();
     const writing = {
       ...context,
-      index: { predicateNameToId: new Map([['judgedAs', 'predicate-judgedAs']]) },
+      index: { predicateIdToName: new Map([['predicate-judgedAs', 'judgedAs']]) },
       reads: { ...context.reads, relate: mockRelate, stampTime: mockStamp },
     } as unknown as ResolveContext;
 

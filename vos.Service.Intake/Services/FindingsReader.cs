@@ -145,26 +145,21 @@ public static class FindingsReader
         var offersLevers = OffersLevers(parsed.RootElement);
         var sourceSteps = SourceStepsIn(parsed.RootElement);
         var readsBindings = offersLevers || sourceSteps.Count > 0;
-        var named = ThingsNamedIn(parsed.RootElement);
-        var namedByIdentifier = named.Select(reference => Guid.TryParse(reference, out var id) ? id : (Guid?)null).OfType<Guid>().ToList();
+        // A predicate is a Thing, and what draws the reading reads a relationship's predicate by looking that
+        // Thing up. Asked for alongside the relationships they join, or an `is` relationship is one nothing can read
+        // and no Thing can be told what it is.
         return new SubscriptionSelector
         {
             Ids =
             [
                 siteId, .. offersLevers ? [PropertyNameRole.Id] : Array.Empty<Guid>(), .. sourceSteps.Select(step => step.Role),
-                .. namedByIdentifier,
+                .. ThingsNamedIn(parsed.RootElement), .. walked.Select(step => step.Walk.Predicate).Distinct(),
             ],
-            // A predicate is a Thing, and what draws the reading reads a relationship's predicate by looking that
-            // Thing up. Asked for alongside the relationships they join, or an `is` relationship is one nothing can read
-            // and no Thing can be told what it is.
             Names =
             [
-                .. walked.Select(step => step.Walk.Predicate)
-                    .Append(PlatformPredicates.Is)
-                    .Concat(offersLevers ? [NamesPropertyOfPredicate] : [])
-                    .Concat(readsBindings ? [RoleBindings.BindsPredicateName] : [])
-                    .Concat(named.Where(reference => !Guid.TryParse(reference, out _)))
-                    .Distinct(),
+                PlatformPredicates.Is,
+                .. offersLevers ? [NamesPropertyOfPredicate] : Array.Empty<string>(),
+                .. readsBindings ? [RoleBindings.BindsPredicateName] : Array.Empty<string>(),
             ],
             // The names are followed to their archetypes last, and the role to the archetype it binds after
             // that, so none of the page's walks is applied to those archetypes.
@@ -196,16 +191,16 @@ public static class FindingsReader
         };
     }
 
-    public static List<string> KindsListedWithNoWalk(string specification)
+    public static List<Guid> KindsListedWithNoWalk(string specification)
     {
         using var parsed = JsonDocument.Parse(specification);
         return [.. WalksIn(parsed.RootElement).KindsListedWithNoWalk];
     }
 
-    public static SubscriptionSelector KindsSelector(IReadOnlyCollection<string> kinds) => new()
+    public static SubscriptionSelector KindsSelector(IReadOnlyCollection<Guid> kinds) => new()
     {
-        Ids = [PlatformRoles.SharedBetweenGroups.Id],
-        Names = [.. kinds, PlatformPredicates.Is, RoleBindings.BindsPredicateName],
+        Ids = [PlatformRoles.SharedBetweenGroups.Id, .. kinds],
+        Names = [PlatformPredicates.Is, RoleBindings.BindsPredicateName],
         Traverse = [RoleBindings.FollowBindings],
         IncludeIsAncestors = true,
         Relationships =
@@ -216,9 +211,8 @@ public static class FindingsReader
     };
 
     // Each member of a kind not shared between groups belongs to some submitter, so a page listing it with no walk
-    // from the site would send every one of them. A name two Things carry is refused because which was meant is not
-    // this service's to guess.
-    public static void RefuseKindsNotShared(JsonElement snapshot, IReadOnlyCollection<string> kinds)
+    // from the site would send every one of them.
+    public static void RefuseKindsNotShared(JsonElement snapshot, IReadOnlyCollection<Guid> kinds)
     {
         var things = Things(snapshot).ToList();
         var sharedBetweenGroups = Bound(snapshot, things, PlatformRoles.SharedBetweenGroups) is [var only]
@@ -232,10 +226,10 @@ public static class FindingsReader
             .Where(edge => isPredicate.Contains(Field(edge, "PredicateId")))
             .ToLookup(edge => Field(edge, "SubjectId"), edge => Field(edge, "TargetId"));
 
+        var heldKinds = things.Where(thing => kinds.Contains(Identifier(thing))).ToDictionary(Identifier);
         var notShared = kinds
-            .Where(kind => sharedBetweenGroups is not { } shared
-                           || things.Where(thing => FieldText(thing, "Name") == kind).ToArray() is not [var named]
-                           || !IsAbove(shared, Identifier(named), kindsAbove))
+            .Where(kind => sharedBetweenGroups is not { } shared || !heldKinds.ContainsKey(kind) || !IsAbove(shared, kind, kindsAbove))
+            .Select(kind => heldKinds.TryGetValue(kind, out var held) ? FieldText(held, "Name") ?? kind.ToString() : kind.ToString())
             .ToArray();
 
         if (notShared.Length > 0)
@@ -264,8 +258,9 @@ public static class FindingsReader
         var walked = InStepOrder(page.FromListedMembers);
         return new SubscriptionSelector
         {
-            Types = [.. page.KindsListedWithNoWalk],
-            Names = [.. walked.Select(step => step.Walk.Predicate).Append(PlatformPredicates.Is).Distinct()],
+            Ids = [.. walked.Select(step => step.Walk.Predicate).Distinct()],
+            TypeIds = [.. page.KindsListedWithNoWalk],
+            Names = [PlatformPredicates.Is],
             Traverse = [.. walked.Select(TraverseRuleFor)],
             Relationships =
             [
@@ -370,23 +365,22 @@ public static class FindingsReader
 
     // One relationship a specification follows. Both shapes a specification writes a walk in — a step in
     // a binding's via, and the predicate a scope narrows through — are the same question of the model.
-    private readonly record struct Walk(string Predicate, bool Inbound);
+    private readonly record struct Walk(Guid Predicate, bool Inbound);
 
     // A chart's class bounds are read off class Things that no walk from the site reaches.
-    private static List<string> ThingsNamedIn(JsonElement specification)
+    private static List<Guid> ThingsNamedIn(JsonElement specification)
     {
-        var found = new HashSet<string>(StringComparer.Ordinal);
+        var found = new HashSet<Guid>();
         CollectNamedThings(specification, found);
-        found.Remove("$scope");
-        return [.. found.Order(StringComparer.Ordinal)];
+        return [.. found.Order()];
     }
 
-    private static void CollectNamedThings(JsonElement element, HashSet<string> found)
+    private static void CollectNamedThings(JsonElement element, HashSet<Guid> found)
     {
         switch (element.ValueKind)
         {
             case JsonValueKind.Object:
-                if (FieldText(element, "thing") is { Length: > 0 } named) found.Add(named);
+                if (FieldIdentifier(element, "thing") is { } named) found.Add(named);
                 foreach (var property in element.EnumerateObject()) CollectNamedThings(property.Value, found);
                 break;
 
@@ -402,28 +396,28 @@ public static class FindingsReader
     {
         public HashSet<Step> FromTheSite { get; } = [];
         public HashSet<Step> FromListedMembers { get; } = [];
-        public SortedSet<string> KindsListedWithNoWalk { get; } = new(StringComparer.Ordinal);
+        public SortedSet<Guid> KindsListedWithNoWalk { get; } = [];
     }
 
     // The platform follows each rule from everything the rules before it reached, so a walk comes after the walks
-    // leading to it. Name order within one step keeps one page's question to the platform the same on every read.
+    // leading to it. Identifier order within one step keeps one page's question to the platform the same on every read.
     private static List<Step> InStepOrder(IEnumerable<Step> steps) =>
     [
         .. steps.OrderBy(step => step.FromRoot)
-            .ThenBy(step => step.Walk.Predicate, StringComparer.Ordinal)
+            .ThenBy(step => step.Walk.Predicate)
             .ThenBy(step => step.Walk.Inbound),
     ];
 
     private static TraverseRule TraverseRuleFor(Step step) => new()
     {
-        Predicate = step.Walk.Predicate,
+        Predicate = step.Walk.Predicate.ToString(),
         Direction = step.Walk.Inbound ? "incoming" : "outgoing",
         Depth = int.MaxValue,
     };
 
     private static RelationshipRule RelationshipRuleFor(Walk walk) => new()
     {
-        Predicate = walk.Predicate,
+        Predicate = walk.Predicate.ToString(),
         Direction = walk.Inbound ? "incoming" : "outgoing",
     };
 
@@ -461,9 +455,9 @@ public static class FindingsReader
                     foreach (var walk in WalksNamedBy(scope)) found.Add(new Step(depth + 1, walk));
                     (heldDepth, consumed) = (depth + 1, "scope");
                 }
-                else if (isList && FieldText(element, "archetype") is { Length: > 0 } kind)
+                else if (isList && FieldText(element, "archetype") is { Length: > 0 })
                 {
-                    page.KindsListedWithNoWalk.Add(kind);
+                    if (FieldIdentifier(element, "archetype") is { } kind) page.KindsListedWithNoWalk.Add(kind);
                     (heldDepth, heldFound) = (0, page.FromListedMembers);
                 }
 
@@ -480,11 +474,8 @@ public static class FindingsReader
 
     private static IEnumerable<Walk> WalksNamedBy(JsonElement element) =>
         PredicateFields
-            .Select(field => element.ValueKind == JsonValueKind.Object
-                             && element.TryGetProperty(field, out var predicate)
-                             && predicate.ValueKind == JsonValueKind.String
-                             && predicate.GetString() is { Length: > 0 } named
-                ? new Walk(named, Inbound: FieldText(element, "direction") == "in")
+            .Select(field => element.ValueKind == JsonValueKind.Object && FieldIdentifier(element, field) is { } predicate
+                ? new Walk(predicate, Inbound: FieldText(element, "direction") == "in")
                 : (Walk?)null)
             .OfType<Walk>();
 
@@ -540,6 +531,9 @@ public static class FindingsReader
         && value.ValueKind == JsonValueKind.String
             ? value.GetString()
             : null;
+
+    private static Guid? FieldIdentifier(JsonElement entity, string name) =>
+        Guid.TryParse(FieldText(entity, name), out var identifier) ? identifier : null;
 
     // What the Thing itself states for a name: its own properties first, then the override
     // sets. A value written for a name the Thing's archetype declares is never an own property — the
