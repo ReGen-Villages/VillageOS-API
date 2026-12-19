@@ -2368,7 +2368,8 @@
         perModel = /* @__PURE__ */ new WeakMap();
         cache.set(lookup, perModel);
       }
-      if (perModel.has(thing)) return perModel.get(thing);
+      const found = perModel.get(thing);
+      if (found !== void 0 || perModel.has(thing)) return found;
       const answer = compute();
       perModel.set(thing, answer);
       return answer;
@@ -2406,13 +2407,13 @@
   }
   function effectiveWith(thing, lookup, visiting) {
     return effectiveCache(lookup, thing, () => {
-      if (standsAlone(thing, lookup)) return Object.freeze({ ...thing.Properties });
-      const kind = theOneKindItAgreesWith(thing, lookup, visiting);
+      const parents = parentsOf(thing, lookup);
+      if (!parents && !thing.InheritedOverrides) return Object.freeze({ ...thing.Properties });
+      const kind = theOneKindItAgreesWith(thing, parents, lookup, visiting);
       if (kind) {
-        visiting.add(thing.Id);
-        const view2 = { ...effectiveWith(kind, lookup, visiting) };
-        visiting.delete(thing.Id);
-        return Object.freeze(Object.assign(view2, storedOnTop(thing), thing.Properties));
+        const view2 = { ...kind.view };
+        putStored(view2, thing);
+        return Object.freeze(Object.assign(view2, thing.Properties));
       }
       const view = {};
       for (const [name, sources] of sourcedValues(thing, lookup, visiting)) {
@@ -2421,45 +2422,54 @@
       return Object.freeze(Object.assign(view, thing.Properties));
     });
   }
-  var givesEachNameOneSourceCache = perModelCache();
-  var pathsOfKindCache = perModelCache();
-  function theOneKindItAgreesWith(thing, lookup, visiting) {
-    if (!thing.Id) return void 0;
-    const parents = lookup.isParents.get(thing.Id) ?? [];
-    if (parents.length !== 1) return void 0;
+  var whatTheKindGivesCache = perModelCache();
+  function parentsOf(thing, lookup) {
+    const parents = thing.Id ? lookup.isParents.get(thing.Id) : void 0;
+    return parents?.length ? parents : void 0;
+  }
+  function theOneKindItAgreesWith(thing, parents, lookup, visiting) {
+    if (parents?.length !== 1) return void 0;
     const kind = lookup.byId.get(parents[0]);
     if (!kind || visiting.has(kind.Id)) return void 0;
-    const sources = sourcedValues(kind, lookup, visiting);
-    const oneSourceEach = givesEachNameOneSourceCache(lookup, kind, () => {
-      for (const held2 of sources.values()) if (held2.size !== 1) return false;
-      return true;
-    });
-    if (!oneSourceEach) return void 0;
-    for (const set of Object.values(thing.InheritedOverrides ?? {})) {
-      if (set.Inherited && Object.keys(set.Inherited).length > 0) return void 0;
-      for (const name of Object.keys(set.Properties ?? {})) if (!sources.get(name)?.has(set.SourceId)) return void 0;
+    const given = whatTheKindGivesCache(lookup, kind, () => whatTheKindGives(kind, thing.Id, lookup, visiting));
+    if (!given) return void 0;
+    if (thing.InheritedOverrides) {
+      for (const set of Object.values(thing.InheritedOverrides)) {
+        if (set.Inherited && Object.keys(set.Inherited).length > 0) return void 0;
+        for (const name in set.Properties) if (!given.sources.get(name)?.has(set.SourceId)) return void 0;
+      }
     }
-    return kind;
+    return given;
   }
-  function standsAlone(thing, lookup) {
-    return !thing.InheritedOverrides && !(thing.Id && lookup.isParents.get(thing.Id)?.length);
+  function whatTheKindGives(kind, member, lookup, visiting) {
+    const sources = sourcedValues(kind, lookup, visiting);
+    for (const held2 of sources.values()) if (held2.size !== 1) return null;
+    visiting.add(member);
+    const view = effectiveWith(kind, lookup, visiting);
+    visiting.delete(member);
+    const paths = [...sources].map(([name, held2]) => {
+      const [source, { value }] = held2[Symbol.iterator]().next().value;
+      return [fullPath(source, name), name, value];
+    });
+    return { view, sources, paths };
   }
-  function storedOnTop(thing) {
-    const stored = {};
-    const sets = Object.values(thing.InheritedOverrides ?? {});
+  function putStored(view, thing) {
+    if (!thing.InheritedOverrides) return;
+    const sets = Object.values(thing.InheritedOverrides);
     if (sets.length > 1) sets.sort((a, b) => inPrecedenceOrder(a.SourceName, b.SourceName));
-    for (const set of sets) Object.assign(stored, set.Properties);
-    return stored;
+    for (const set of sets) Object.assign(view, set.Properties);
   }
   function propertiesByReference(thing, lookup) {
     return byReferenceCache(lookup, thing, () => {
       const view = { ...effectiveProperties(thing, lookup) };
-      if (standsAlone(thing, lookup)) return Object.freeze(view);
-      const kind = theOneKindItAgreesWith(thing, lookup, /* @__PURE__ */ new Set());
+      const parents = parentsOf(thing, lookup);
+      if (!parents && !thing.InheritedOverrides) return Object.freeze(view);
+      const kind = theOneKindItAgreesWith(thing, parents, lookup, /* @__PURE__ */ new Set());
       if (kind) {
-        const stored = storedOnTop(thing);
+        const stored = {};
+        putStored(stored, thing);
         const own = thing.Properties ?? {};
-        for (const [path, name, value] of pathsOfKind(kind, lookup)) {
+        for (const [path, name, value] of kind.paths) {
           view[path] = Object.hasOwn(stored, name) ? stored[name] : Object.hasOwn(own, name) ? own[name] : value;
         }
         return Object.freeze(view);
@@ -2469,12 +2479,6 @@
       }
       return Object.freeze(view);
     });
-  }
-  function pathsOfKind(kind, lookup) {
-    return pathsOfKindCache(lookup, kind, () => [...sourcedValues(kind, lookup, /* @__PURE__ */ new Set())].map(([name, sources]) => {
-      const [source, { value }] = sources[Symbol.iterator]().next().value;
-      return [fullPath(source, name), name, value];
-    }));
   }
   function propertyValue(thing, reference, lookup) {
     const { source, name } = propertyReference(reference);
