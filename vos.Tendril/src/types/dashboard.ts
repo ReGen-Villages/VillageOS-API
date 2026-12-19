@@ -1104,7 +1104,8 @@ export interface AskedValue {
 /** One button on an action widget. A choice names either the Thing the act is about besides the
  *  row — a reason, a verdict, a disposition the model declares — as `target`, by its identifier, sent
  *  as `reason` and linked from what was minted, or the act itself, by the name the endpoint accepts
- *  it under, sent as `view`. */
+ *  it under, sent as `view`. A route on the platform is sent the identifier, and a project's own
+ *  endpoint the Thing's name. */
 export interface ActionChoice {
   label: string;
   target?: string;

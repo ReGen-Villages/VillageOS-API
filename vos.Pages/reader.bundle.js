@@ -2891,16 +2891,17 @@
     cannotRelate: "This page cannot relate a row along “{{predicate}}”.",
     rosterUnreadable: "The list to choose from could not be read.",
     cannotPress: "This page cannot send changes.",
+    choiceNamesNothing: "This page holds no Thing “{{thing}}”, which this choice names.",
     designFinding: DESIGN_FINDING_WORDS.en
   };
   var TENDRIL_WORDS = {
     en,
-    de: { stateCountMissing: "Die Anzahl der Dinge in „{{state}}“ konnte nicht gelesen werden.", showDecided: "Entschiedene zeigen", cancel: "Abbrechen", cannotRelate: "Diese Seite kann eine Zeile nicht über „{{predicate}}“ verknüpfen.", rosterUnreadable: "Die Liste zur Auswahl konnte nicht gelesen werden.", cannotPress: "Diese Seite kann keine Änderungen senden.", designFinding: DESIGN_FINDING_WORDS.de },
-    es: { stateCountMissing: "No se ha podido leer el número de cosas en «{{state}}».", showDecided: "Mostrar decididos", cancel: "Cancelar", cannotRelate: "Esta página no puede relacionar una fila mediante «{{predicate}}».", rosterUnreadable: "No se ha podido leer la lista para elegir.", cannotPress: "Esta página no puede enviar cambios.", designFinding: DESIGN_FINDING_WORDS.es },
-    fr: { stateCountMissing: "Le nombre de choses dans « {{state}} » n’a pas pu être lu.", showDecided: "Afficher les décidés", cancel: "Annuler", cannotRelate: "Cette page ne peut pas relier une ligne par « {{predicate}} ».", rosterUnreadable: "La liste où choisir n’a pas pu être lue.", cannotPress: "Cette page ne peut pas envoyer de modifications.", designFinding: DESIGN_FINDING_WORDS.fr },
-    it: { stateCountMissing: "Impossibile leggere il numero di cose in «{{state}}».", showDecided: "Mostra decisi", cancel: "Annulla", cannotRelate: "Questa pagina non può collegare una riga tramite «{{predicate}}».", rosterUnreadable: "Impossibile leggere l’elenco da cui scegliere.", cannotPress: "Questa pagina non può inviare modifiche.", designFinding: DESIGN_FINDING_WORDS.it },
-    nl: { stateCountMissing: "Het aantal dingen in ‘{{state}}’ kon niet worden gelezen.", showDecided: "Besliste tonen", cancel: "Annuleren", cannotRelate: "Deze pagina kan een rij niet verbinden via ‘{{predicate}}’.", rosterUnreadable: "De lijst om uit te kiezen kon niet worden gelezen.", cannotPress: "Deze pagina kan geen wijzigingen verzenden.", designFinding: DESIGN_FINDING_WORDS.nl },
-    ar: { stateCountMissing: "تعذّرت قراءة عدد الأشياء في «{{state}}».", showDecided: "إظهار ما تقرّر", cancel: "إلغاء", cannotRelate: "لا تستطيع هذه الصفحة ربط صف عبر «{{predicate}}».", rosterUnreadable: "تعذّرت قراءة القائمة للاختيار منها.", cannotPress: "لا تستطيع هذه الصفحة إرسال تغييرات.", designFinding: DESIGN_FINDING_WORDS.ar }
+    de: { stateCountMissing: "Die Anzahl der Dinge in „{{state}}“ konnte nicht gelesen werden.", showDecided: "Entschiedene zeigen", cancel: "Abbrechen", cannotRelate: "Diese Seite kann eine Zeile nicht über „{{predicate}}“ verknüpfen.", rosterUnreadable: "Die Liste zur Auswahl konnte nicht gelesen werden.", cannotPress: "Diese Seite kann keine Änderungen senden.", choiceNamesNothing: "Diese Seite enthält kein Ding „{{thing}}“, das diese Auswahl nennt.", designFinding: DESIGN_FINDING_WORDS.de },
+    es: { stateCountMissing: "No se ha podido leer el número de cosas en «{{state}}».", showDecided: "Mostrar decididos", cancel: "Cancelar", cannotRelate: "Esta página no puede relacionar una fila mediante «{{predicate}}».", rosterUnreadable: "No se ha podido leer la lista para elegir.", cannotPress: "Esta página no puede enviar cambios.", choiceNamesNothing: "Esta página no contiene ninguna cosa «{{thing}}», que esta opción nombra.", designFinding: DESIGN_FINDING_WORDS.es },
+    fr: { stateCountMissing: "Le nombre de choses dans « {{state}} » n’a pas pu être lu.", showDecided: "Afficher les décidés", cancel: "Annuler", cannotRelate: "Cette page ne peut pas relier une ligne par « {{predicate}} ».", rosterUnreadable: "La liste où choisir n’a pas pu être lue.", cannotPress: "Cette page ne peut pas envoyer de modifications.", choiceNamesNothing: "Cette page ne contient aucune chose « {{thing}} », que ce choix nomme.", designFinding: DESIGN_FINDING_WORDS.fr },
+    it: { stateCountMissing: "Impossibile leggere il numero di cose in «{{state}}».", showDecided: "Mostra decisi", cancel: "Annulla", cannotRelate: "Questa pagina non può collegare una riga tramite «{{predicate}}».", rosterUnreadable: "Impossibile leggere l’elenco da cui scegliere.", cannotPress: "Questa pagina non può inviare modifiche.", choiceNamesNothing: "Questa pagina non contiene alcuna cosa «{{thing}}», che questa scelta nomina.", designFinding: DESIGN_FINDING_WORDS.it },
+    nl: { stateCountMissing: "Het aantal dingen in ‘{{state}}’ kon niet worden gelezen.", showDecided: "Besliste tonen", cancel: "Annuleren", cannotRelate: "Deze pagina kan een rij niet verbinden via ‘{{predicate}}’.", rosterUnreadable: "De lijst om uit te kiezen kon niet worden gelezen.", cannotPress: "Deze pagina kan geen wijzigingen verzenden.", choiceNamesNothing: "Deze pagina bevat geen ding ‘{{thing}}’, dat deze keuze noemt.", designFinding: DESIGN_FINDING_WORDS.nl },
+    ar: { stateCountMissing: "تعذّرت قراءة عدد الأشياء في «{{state}}».", showDecided: "إظهار ما تقرّر", cancel: "إلغاء", cannotRelate: "لا تستطيع هذه الصفحة ربط صف عبر «{{predicate}}».", rosterUnreadable: "تعذّرت قراءة القائمة للاختيار منها.", cannotPress: "لا تستطيع هذه الصفحة إرسال تغييرات.", choiceNamesNothing: "لا تحتوي هذه الصفحة على الشيء «{{thing}}» الذي يسمّيه هذا الخيار.", designFinding: DESIGN_FINDING_WORDS.ar }
   };
   var TENDRIL_SENTENCE_OPTIONS = { fallbackLng: BASE_LANGUAGE, interpolation: { escapeValue: false } };
   function tendrilWord(key, values) {
@@ -4121,6 +4122,7 @@
         ...scopeId ? [scopeId] : [],
         ...named,
         ...predicates.filter(hasTheShapeOfAnIdentifier),
+        ...thingsAPressSendsByName(specification).filter(hasTheShapeOfAnIdentifier),
         ...levers ? [PROPERTY_NAME_ROLE] : [],
         ...sources ? [sources.coverage, sources.source, sources.variable, sources.licence] : [],
         ...alsoRead
@@ -4139,6 +4141,12 @@
   }
   function predicatesAPressRelatesAlong(specification) {
     return specification.sections.flatMap((section) => section.widgets).filter((widget) => missingPartsOf(widget).length === 0).flatMap((widget) => widget.type === "action" && widget.writes.choicesFrom ? [widget.writes.choicesFrom.predicate] : []);
+  }
+  function thingsAPressSendsByName(specification) {
+    return specification.sections.flatMap((section) => section.widgets).filter((widget) => missingPartsOf(widget).length === 0).flatMap((widget) => widget.type === "action" ? widget.writes.choices.flatMap((choice) => {
+      const route = choice.via ?? widget.writes.via;
+      return choice.target && route && !isPlatformRoute(route) ? [choice.target] : [];
+    }) : []);
   }
   function offersLevers(specification) {
     return specificationBindings(specification).some((binding) => binding.kind === "verdict" && binding.states.some((state) => !!state.levers));
@@ -4645,12 +4653,12 @@
     }
     return body;
   }
-  function actionRequest(widget, row, choice, entered, route) {
+  function actionRequest(widget, row, choice, entered, route, reason) {
     const body = {};
     if (choice.act) body.view = choice.act;
     body.record = nameOf(widget, row);
     if (isPlatformRoute(route) && row.id !== void 0) body.recordId = String(row.id);
-    if (choice.target) body.reason = choice.target;
+    if (reason) body.reason = reason;
     return withValues(body, asksOf(widget, choice), entered);
   }
   function asksOf(widget, choice) {
@@ -4675,12 +4683,15 @@
     if (offered.choice.via) return offered.choice.via;
     return offered.drawnId === void 0 ? widget.writes.via : void 0;
   }
-  function pressOf(widget, row, offered, entered, relationshipTypeOf2) {
+  function pressOf(widget, row, offered, entered, relationshipTypeOf2, thingNameOf) {
     const rowId = String(row.id ?? "");
     const writes = [];
     const route = routeFor(widget, offered);
     if (route) {
-      writes.push({ write: "post", via: route, body: actionRequest(widget, row, offered.choice, entered, route) });
+      const { target } = offered.choice;
+      const reason = target && !isPlatformRoute(route) ? thingNameOf(target) : target;
+      if (target && !reason) return { refusal: tendrilWord("choiceNamesNothing", { thing: target }) };
+      writes.push({ write: "post", via: route, body: actionRequest(widget, row, offered.choice, entered, route, reason) });
     } else {
       const predicate = widget.writes.choicesFrom?.predicate ?? "";
       const relationshipType = relationshipTypeOf2(predicate);
@@ -5743,7 +5754,7 @@
       const fields = asksOf(inHand.widget, offered.choice);
       if (asksASecret(fields)) throw new Error(`${SECRET_REFUSED} The choice: ${quoted(offered.choice.label)}`);
       const entered = enteredFrom(answersJson, fields, await rostersOf(inHand, offered), "choice");
-      const composed = pressOf(inHand.widget, inHand.row, offered, entered, (predicate) => relationshipTypeOf(predicate, inHand.context.index));
+      const composed = pressOf(inHand.widget, inHand.row, offered, entered, (predicate) => relationshipTypeOf(predicate, inHand.context.index), (id) => inHand.context.index.byId.get(id)?.Name);
       if ("refusal" in composed) throw new Error(composed.refusal);
       return JSON.stringify({
         widget: widgetTitle,

@@ -176,18 +176,18 @@ describe('subscriptionForSpec', () => {
     expect(selector.ids).toContain(identifierOf('judgedAs'));
   });
 
-  it('asks for the Thing each listed choice names, so a press can send it by name', () => {
+  it('asks for the Thing a listed choice names only where a press sends it by name', () => {
     const selector = subscriptionForSpecification(
       specificationDrawing({
         type: 'action',
         rows: { kind: 'thingList', archetype: identifierOf('Spring') },
-        writes: { via: 'verdicts', choices: [{ label: 'Potable', target: identifierOf('Potable') }, { label: 'Close', act: 'close' }] },
+        writes: { via: 'verdicts', choices: [{ label: 'Potable', target: identifierOf('Potable') }, { label: 'Close', act: 'close' }, { label: 'Promote', target: identifierOf('Promoted'), via: '/api/model/promote' }] },
       }),
       null,
     );
 
     expect(selector.ids).toContain(identifierOf('Potable'));
-    expect(selector.ids).not.toContain(undefined);
+    expect(selector.ids).not.toContain(identifierOf('Promoted'));
   });
 
   // A binding narrowed to the selected entity reaches its rows along that entity's relationships, so asking
