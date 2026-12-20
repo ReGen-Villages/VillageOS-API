@@ -120,7 +120,7 @@ export function DensityGrid({ widget, context }: { widget: DensityGridWidget; co
   const width = measuredWidth || FALLBACK_WIDTH;
   const plotRight = width - RIGHT_GUTTER - Math.max(0, ...lineEnds.map((end) => end.width));
   const x = linearScale([acrossFloor, acrossCeiling], [LEFT_GUTTER, plotRight]);
-  const rows = rowsWithoutOverlap(namedAbove.map((end) => ({ middle: x(end.across), width: end.width })));
+  const rows = rowsWithoutOverlap(namedAbove.map((end) => ({ middle: x(end.across), width: end.width + PERCENTAGE_GAP })));
   const plotTop = TOP_GUTTER + Math.max(0, ...rows.map((row) => row + 1)) * PERCENTAGE_ROW;
   const plotBottom = plotTop + PLOT_HEIGHT;
   const y = linearScale([upFloor, upCeiling], [plotBottom, plotTop]);
