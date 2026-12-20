@@ -107,7 +107,7 @@ export function AddDataLayerWindow({
           <h2 className="text-lg font-bold">{t('study.layers.title')}</h2>
           <WindowButton onClick={onClose}>{t('study.layers.close')}</WindowButton>
         </header>
-        <p className="mt-1 text-zinc-600">{t('study.layers.formats')}</p>
+        <p className="mt-1 text-zinc-600 dark:text-zinc-300">{t('study.layers.formats')}</p>
 
         <input
           ref={fileInput}
@@ -125,7 +125,7 @@ export function AddDataLayerWindow({
           <WindowButton onClick={() => fileInput.current?.click()}>{t('study.layers.chooseFile')}</WindowButton>
         </p>
         {refusal !== null && (
-          <p role="alert" className="mt-2 text-red-700">
+          <p role="alert" className="mt-2 text-red-700 dark:text-red-400">
             {refusal}
           </p>
         )}
@@ -133,8 +133,8 @@ export function AddDataLayerWindow({
         {files.map((layer) => (
           <section key={layer.key} aria-label={layer.file.name} className="mt-4 border-t border-zinc-200 pt-3 dark:border-zinc-700">
             <h3 className="font-semibold">{layer.file.name}</h3>
-            {layer.features.length === 0 && <p className="mt-1 text-zinc-600">{t('study.layers.noFeatures')}</p>}
-            {layer.unnamedShapes && <p className="mt-1 text-zinc-600">{t('study.layers.unnamedLeftOut')}</p>}
+            {layer.features.length === 0 && <p className="mt-1 text-zinc-600 dark:text-zinc-300">{t('study.layers.noFeatures')}</p>}
+            {layer.unnamedShapes && <p className="mt-1 text-zinc-600 dark:text-zinc-300">{t('study.layers.unnamedLeftOut')}</p>}
             <ul className="mt-2 space-y-1">
               {layer.features.map((feature) => (
                 <li key={feature.name} className="flex items-center justify-between gap-3">
@@ -164,7 +164,7 @@ export function AddDataLayerWindow({
                   {t('study.layers.send')}
                 </WindowButton>
               ) : (
-                <span role="status" className="text-zinc-600">
+                <span role="status" className="text-zinc-600 dark:text-zinc-300">
                   {t('study.layers.sent')}
                 </span>
               )}

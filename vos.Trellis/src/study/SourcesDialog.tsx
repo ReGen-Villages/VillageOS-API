@@ -44,7 +44,7 @@ export function SourcesDialog({
           <ul>
             {SHIPPED_CREDITS.map((credit) => (
               <li key={credit.name}>
-                <span>{credit.name}</span> <span className="text-zinc-500">{credit.licence}</span>
+                <span>{credit.name}</span> <span className="text-zinc-500 dark:text-zinc-400">{credit.licence}</span>
               </li>
             ))}
           </ul>
@@ -60,7 +60,7 @@ function Listed({ heading, listed }: { heading: string; listed: readonly ListedS
     <section aria-label={heading} className="mt-3">
       <h3 className="font-semibold">{heading}</h3>
       {listed.length === 0 ? (
-        <p className="text-zinc-500">{t('study.sources.none')}</p>
+        <p className="text-zinc-500 dark:text-zinc-400">{t('study.sources.none')}</p>
       ) : (
         <ul>
           {listed.map((source) => (

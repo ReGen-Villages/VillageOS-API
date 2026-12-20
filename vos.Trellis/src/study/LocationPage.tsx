@@ -493,7 +493,7 @@ export function LocationPage({
           </button>
         </form>
         {searchNotice !== null && (
-          <p role="status" className="mt-1 text-zinc-600">
+          <p role="status" className="mt-1 text-zinc-600 dark:text-zinc-300">
             {searchNotice}
           </p>
         )}
@@ -517,13 +517,13 @@ export function LocationPage({
           </p>
         )}
         {fileNotice !== null && (
-          <p role="status" className="mt-1 text-red-700">
+          <p role="status" className="mt-1 text-red-700 dark:text-red-400">
             {fileNotice}
           </p>
         )}
         {fileAreasOffered && (
           <>
-            <p id={fileSitesId} className="mt-3 text-zinc-600">
+            <p id={fileSitesId} className="mt-3 text-zinc-600 dark:text-zinc-300">
               {t('study.location.fileSites')}
             </p>
             <ul aria-labelledby={fileSitesId} className="mt-1 flex flex-wrap gap-2">
@@ -536,7 +536,7 @@ export function LocationPage({
               ))}
             </ul>
             {fileAreas.length > mostSites ? (
-              <p className="mt-1 text-zinc-600">{t('study.location.mostSites', { count: fileAreas.length, most: mostSites })}</p>
+              <p className="mt-1 text-zinc-600 dark:text-zinc-300">{t('study.location.mostSites', { count: fileAreas.length, most: mostSites })}</p>
             ) : (
               <div className="mt-2">
                 <ActionButton onClick={() => setChosenFileAreas(fileAreas.map((_, index) => index))}>
@@ -558,7 +558,7 @@ export function LocationPage({
 
         {drawing !== null && (
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <span className="text-zinc-600">
+            <span className="text-zinc-600 dark:text-zinc-300">
               {drawing.mode === 'drawing' ? t('study.location.drawingHint') : t('study.location.editingHint')}
             </span>
             {drawing.mode === 'drawing' && <ActionButton onClick={undo}>{t('study.location.undoCorner')}</ActionButton>}
@@ -568,7 +568,7 @@ export function LocationPage({
           </div>
         )}
         {crossingRefused && (
-          <p role="alert" className="mt-1 text-red-700">
+          <p role="alert" className="mt-1 text-red-700 dark:text-red-400">
             {t('study.location.bordersCannotCross')}
           </p>
         )}
@@ -601,7 +601,7 @@ export function LocationPage({
           </div>
         )}
         {refusal !== null && (
-          <p role="alert" className="mt-2 text-red-700">
+          <p role="alert" className="mt-2 text-red-700 dark:text-red-400">
             {refusal}
           </p>
         )}
@@ -681,7 +681,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   const id = useId();
   return (
     <div>
-      <dt id={id} className="text-xs text-zinc-500">
+      <dt id={id} className="text-xs text-zinc-600 dark:text-zinc-300">
         {label}
       </dt>
       <dd aria-labelledby={id}>{children}</dd>

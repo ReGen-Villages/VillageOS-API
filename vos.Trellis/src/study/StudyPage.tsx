@@ -96,7 +96,7 @@ function StudyFrame({ session, ticket, hidden }: { session: StudySession; ticket
     <div hidden={hidden} className="flex h-full min-h-screen flex-col">
       <header className="flex items-center justify-between gap-4 border-b border-zinc-200 px-6 py-3 dark:border-zinc-800">
         <span className="font-semibold">{session.projectName}</span>
-        <span className="truncate text-sm text-zinc-500">
+        <span className="truncate text-sm text-zinc-500 dark:text-zinc-400">
           {severalStudied ? confirmedSites[shownSite].name : (site?.address ?? t('study.noAddress'))}
         </span>
         <span />
@@ -104,7 +104,7 @@ function StudyFrame({ session, ticket, hidden }: { session: StudySession; ticket
 
       <main className="flex flex-1 flex-col">
         {locationNeeded && (
-          <p role="status" className="px-6 py-2 text-sm text-red-700">
+          <p role="status" className="px-6 py-2 text-sm text-red-700 dark:text-red-400">
             {t('study.locationNeeded')}
           </p>
         )}
@@ -112,7 +112,7 @@ function StudyFrame({ session, ticket, hidden }: { session: StudySession; ticket
           <>
             {severalStudied && (
               <div className="flex flex-wrap items-center gap-2 px-6 pt-3 text-sm">
-                <span id={sitesStudiedId} className="text-zinc-600">
+                <span id={sitesStudiedId} className="text-zinc-600 dark:text-zinc-300">
                   {t('study.sitesStudied')}
                 </span>
                 <ul aria-labelledby={sitesStudiedId} className="flex flex-wrap gap-2">
@@ -150,7 +150,7 @@ function StudyFrame({ session, ticket, hidden }: { session: StudySession; ticket
                   onClick={() => open(step)}
                   aria-current={step === current ? 'step' : undefined}
                   title={canOpen(step, true, edition) === 'notBuilt' ? t('study.comingSoon') : undefined}
-                  className={`rounded-md px-3 py-1 text-sm ${step === current ? 'bg-zinc-800 text-white' : 'text-zinc-400'}`}
+                  className={`rounded-md px-3 py-1 text-sm ${step === current ? 'bg-zinc-800 text-white' : 'text-zinc-500 dark:text-zinc-400'}`}
                 >
                   {t(`study.steps.${step}`)}
                 </button>
