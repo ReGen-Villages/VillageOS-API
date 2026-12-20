@@ -276,6 +276,18 @@ public class DiskResponseCacheTests : IDisposable
         Cache().TryRead("EP", new string('0', 64), TimeSpan.FromMinutes(5)).Should().BeNull();
     }
 
+    // A link to a missing file is found but cannot be read, like an answer that a write removes in between.
+    [Fact]
+    public void TryRead_AnAnswerRemovedAfterItWasFound_Misses()
+    {
+        var found = Path.Combine(_root, "EP", KeyOf(0) + ".json");
+        Directory.CreateDirectory(Path.GetDirectoryName(found)!);
+        File.CreateSymbolicLink(found, Path.Combine(_root, "removed.json"));
+        File.Exists(found).Should().BeTrue("the read must find the answer before it misses it");
+
+        Cache().TryRead("EP", KeyOf(0), OneDay).Should().BeNull();
+    }
+
     [Fact]
     public void EndpointName_WithPathHostileCharacters_IsSanitizedIntoOneDirectory()
     {
