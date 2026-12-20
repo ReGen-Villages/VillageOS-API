@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using vos.Service.Shared.Subscriptions;
 
 namespace vos.Service.Tributary.Services;
@@ -10,66 +11,147 @@ public sealed class ProviderBudgetLedger(string directory, TimeProvider clock)
 
     private sealed class Window
     {
-        public List<DateTimeOffset> Times { get; } = [];
-        public long Version { get; set; }
+        private long _copies;
+
+        public List<Call> Calls { get; } = [];
+
+        public KeptWindow CopyFor(Guid budgetId) => new(budgetId, ++_copies, [.. Calls.Select(call => call.End)]);
     }
 
-    private sealed record Reservation(BudgetTurn Turn, DateTimeOffset At, IReadOnlyList<KeptWindow> Copies);
+    // An end still to come belongs to a call under way: it is when that call must have timed out.
+    private sealed class Call(DateTimeOffset end)
+    {
+        public DateTimeOffset End { get; set; } = end;
+
+        public DateTimeOffset EndIfAnsweredBy(DateTimeOffset now) => End < now ? End : now;
+    }
+
+    private sealed class Waiter(IReadOnlyList<ProviderBudget> budgets)
+    {
+        public IReadOnlyList<ProviderBudget> Budgets => budgets;
+    }
 
     private readonly Lock _lock = new();
     private readonly Dictionary<Guid, Window> _windows = [];
+    private readonly List<Waiter> _waiters = [];
     private readonly KeptWindowFiles _files = new(directory);
+    private TaskCompletionSource _changed = NewChange();
 
     public async Task<BudgetTurn> TakeAsync(
         IReadOnlyList<ProviderBudget> budgets, TimeSpan callTimeout, TimeSpan mostWait, CancellationToken cancellationToken)
     {
-        if (budgets.Count == 0) return new BudgetTurn(true, TimeSpan.Zero);
+        if (budgets.Count == 0) return BudgetTurn.WithoutABudget();
 
-        var reservation = Reserve(budgets, mostWait);
-        if (!reservation.Turn.Taken) return reservation.Turn;
-        Keep(reservation.Copies);
-
-        var wait = reservation.At - clock.GetUtcNow();
-        if (wait <= TimeSpan.Zero) return reservation.Turn;
+        var waiter = new Waiter(budgets);
+        Join(waiter);
         try
         {
-            await Task.Delay(wait, clock, cancellationToken);
+            var latestStart = clock.GetUtcNow() + mostWait;
+            while (true)
+            {
+                Call? call = null;
+                IReadOnlyList<KeptWindow> copies = [];
+                TimeSpan wait;
+                Task changed;
+                lock (_lock)
+                {
+                    var now = clock.GetUtcNow();
+                    var earliest = StartOf(waiter, now, counted => counted.EndIfAnsweredBy(now));
+                    if (earliest <= now)
+                        (call, copies) = Begin(waiter, now, callTimeout);
+                    else if (earliest > latestStart)
+                        return BudgetTurn.Refused(WholeSeconds(StartOf(waiter, now, counted => counted.End) - now));
+                    wait = earliest - now;
+                    changed = _changed.Task;
+                }
+                if (call is not null)
+                {
+                    Keep(copies);
+                    return BudgetTurn.TakenUntil(() => End(budgets, call));
+                }
+                await WaitForAsync(changed, wait, cancellationToken);
+            }
         }
-        catch (OperationCanceledException)
+        finally
         {
-            Keep(GiveBack(budgets, reservation.At));
-            throw;
+            Leave(waiter);
         }
-        return reservation.Turn;
     }
 
-    private Reservation Reserve(IReadOnlyList<ProviderBudget> budgets, TimeSpan mostWait)
+    private void Join(Waiter waiter)
     {
-        var readBack = budgets.Where(IsKept).Where(budget => !IsHeld(budget.Id)).DistinctBy(budget => budget.Id)
+        var readBack = waiter.Budgets.Where(IsKept).Where(budget => !IsHeld(budget.Id))
             .ToDictionary(budget => budget.Id, budget => _files.Read(budget.Id));
-
         lock (_lock)
         {
-            var now = clock.GetUtcNow();
-            var at = now;
-            foreach (var budget in budgets)
+            foreach (var budget in waiter.Budgets)
             {
-                var window = WindowOf(budget.Id, readBack);
-                window.Times.RemoveAll(time => time <= now - budget.WindowWithMargin);
-                if (EarliestSlot(window, budget) is var slot && slot > at) at = slot;
+                if (_windows.ContainsKey(budget.Id)) continue;
+                var window = _windows[budget.Id] = new Window();
+                if (readBack.TryGetValue(budget.Id, out var ends)) window.Calls.AddRange(ends.Select(end => new Call(end)));
             }
-
-            if (at - now > mostWait)
-                return new Reservation(new BudgetTurn(false, WholeSeconds(at - now)), at, []);
-
-            foreach (var budget in budgets)
-            {
-                var window = _windows[budget.Id];
-                window.Times.Add(at);
-                window.Version++;
-            }
-            return new Reservation(new BudgetTurn(true, TimeSpan.Zero), at, CopiesOf(budgets));
+            _waiters.Add(waiter);
         }
+    }
+
+    private void Leave(Waiter waiter)
+    {
+        lock (_lock)
+        {
+            if (_waiters.Remove(waiter)) TellTheWaiters();
+        }
+    }
+
+    // Replays the line in the order its calls asked, so none goes before one on the same budget that asked earlier.
+    private DateTimeOffset StartOf(Waiter waiter, DateTimeOffset now, Func<Call, DateTimeOffset> endOf)
+    {
+        var ends = new Dictionary<Guid, List<DateTimeOffset>>();
+        var lastStarts = new Dictionary<Guid, DateTimeOffset>();
+        foreach (var next in _waiters)
+        {
+            var start = now;
+            foreach (var budget in next.Budgets)
+            {
+                if (!ends.TryGetValue(budget.Id, out var counted))
+                    ends[budget.Id] = counted = [.. _windows[budget.Id].Calls.Select(endOf)];
+                start = Later(start, lastStarts.GetValueOrDefault(budget.Id));
+                if (counted.Count >= budget.RequestCount)
+                    start = Later(start, counted.OrderDescending().ElementAt(budget.RequestCount - 1) + budget.Window);
+            }
+            if (ReferenceEquals(next, waiter)) return start;
+
+            foreach (var budget in next.Budgets)
+            {
+                ends[budget.Id].Add(start);
+                lastStarts[budget.Id] = start;
+            }
+        }
+        throw new UnreachableException("A call asks for its start only while it is in the line.");
+    }
+
+    private (Call Call, IReadOnlyList<KeptWindow> Copies) Begin(Waiter waiter, DateTimeOffset now, TimeSpan callTimeout)
+    {
+        var call = new Call(now + callTimeout);
+        foreach (var budget in waiter.Budgets)
+        {
+            var calls = _windows[budget.Id].Calls;
+            calls.RemoveAll(earlier => earlier.End <= now - budget.Window);
+            calls.Add(call);
+        }
+        _waiters.Remove(waiter);
+        return (call, CopiesOf(waiter.Budgets));
+    }
+
+    private void End(IReadOnlyList<ProviderBudget> budgets, Call call)
+    {
+        IReadOnlyList<KeptWindow> copies;
+        lock (_lock)
+        {
+            call.End = clock.GetUtcNow();
+            copies = CopiesOf(budgets);
+            TellTheWaiters();
+        }
+        Keep(copies);
     }
 
     private void Keep(IReadOnlyList<KeptWindow> copies)
@@ -77,30 +159,24 @@ public sealed class ProviderBudgetLedger(string directory, TimeProvider clock)
         foreach (var copy in copies) _files.Write(copy);
     }
 
-    private IReadOnlyList<KeptWindow> GiveBack(IReadOnlyList<ProviderBudget> budgets, DateTimeOffset at)
+    private List<KeptWindow> CopiesOf(IReadOnlyList<ProviderBudget> budgets) =>
+        [.. budgets.Where(IsKept).Select(budget => _windows[budget.Id].CopyFor(budget.Id))];
+
+    private void TellTheWaiters()
     {
-        lock (_lock)
-        {
-            foreach (var budget in budgets)
-            {
-                var window = _windows[budget.Id];
-                window.Times.Remove(at);
-                window.Version++;
-            }
-            return CopiesOf(budgets);
-        }
+        if (_waiters.Count == 0) return;
+        _changed.SetResult();
+        _changed = NewChange();
     }
 
-    private List<KeptWindow> CopiesOf(IReadOnlyList<ProviderBudget> budgets) =>
-        [.. budgets.Where(IsKept).Select(budget => new KeptWindow(budget.Id, _windows[budget.Id].Version, [.. _windows[budget.Id].Times]))];
+    private static TaskCompletionSource NewChange() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    // Never before a slot already handed out, so a window's times stay in order and its count-th newest is the one to leave.
-    private static DateTimeOffset EarliestSlot(Window window, ProviderBudget budget)
+    private async Task WaitForAsync(Task changed, TimeSpan wait, CancellationToken cancellationToken)
     {
-        var times = window.Times;
-        if (times.Count == 0) return DateTimeOffset.MinValue;
-        var afterTheLast = times[^1];
-        return times.Count < budget.RequestCount ? afterTheLast : Later(afterTheLast, times[^budget.RequestCount] + budget.WindowWithMargin);
+        using var stopTheTimer = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        await Task.WhenAny(changed, Task.Delay(wait, clock, stopTheTimer.Token));
+        await stopTheTimer.CancelAsync();
+        cancellationToken.ThrowIfCancellationRequested();
     }
 
     private static DateTimeOffset Later(DateTimeOffset first, DateTimeOffset second) => first > second ? first : second;
@@ -112,14 +188,5 @@ public sealed class ProviderBudgetLedger(string directory, TimeProvider clock)
     private bool IsHeld(Guid budgetId)
     {
         lock (_lock) return _windows.ContainsKey(budgetId);
-    }
-
-    private Window WindowOf(Guid budgetId, IReadOnlyDictionary<Guid, IReadOnlyList<DateTimeOffset>> readBack)
-    {
-        if (_windows.TryGetValue(budgetId, out var window)) return window;
-        window = new Window();
-        if (readBack.TryGetValue(budgetId, out var times)) window.Times.AddRange(times);
-        _windows[budgetId] = window;
-        return window;
     }
 }

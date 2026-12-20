@@ -26,7 +26,7 @@ public sealed class ProviderBudgetLedgerTests : IDisposable
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 
     private static ProviderBudget Budget(int count, TimeSpan window) =>
-        new(Guid.NewGuid(), $"{count} in {window}", count, window, TimeSpan.FromSeconds(0.8));
+        new(Guid.NewGuid(), $"{count} in {window}", count, window);
 
     private sealed class ClockThatTellsEachWait(DateTimeOffset start) : FakeTimeProvider(start)
     {

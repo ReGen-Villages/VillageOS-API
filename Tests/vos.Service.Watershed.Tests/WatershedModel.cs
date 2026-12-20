@@ -193,7 +193,6 @@ public sealed class WatershedModel
             var stated = new Dictionary<string, SnapshotProperty>();
             if (requestCount is { } count) stated["requestCount"] = new(JsonSerializer.SerializeToElement(count), "vos.LongInteger", "Fact");
             if (windowSeconds is { } seconds) stated["windowSeconds"] = new(JsonSerializer.SerializeToElement(seconds), "vos.LongInteger", "Fact");
-            stated["arrivalMarginSeconds"] = new(JsonSerializer.SerializeToElement(0.8), "vos.Double", "Fact");
             Thing(id, name, properties: stated);
             Relate(HeightsLicence, Has, id);
         }

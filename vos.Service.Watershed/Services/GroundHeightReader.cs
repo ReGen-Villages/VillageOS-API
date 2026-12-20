@@ -52,7 +52,7 @@ public sealed class GroundHeightReader : MyceliumClientBase
         }
     }
 
-    // The fetcher spaces the calls' starts by the budgets and this reader sends one call at a time, so a run takes the longer of the two.
+    // A call is timed with its wait for its turn at the fetcher; until one is timed, the budgets give the least a run can take.
     private TimeSpan TimeFor(int calls, IReadOnlyList<ProviderBudget> budgets) =>
         Longer(calls * _lastCallTook, StartAfter(calls - 1, budgets) + _lastCallTook);
 
@@ -60,7 +60,7 @@ public sealed class GroundHeightReader : MyceliumClientBase
         Longer(calls * _lastCallTook, StartAfter(calls, budgets));
 
     private static TimeSpan StartAfter(int callsBefore, IReadOnlyList<ProviderBudget> budgets) =>
-        budgets.Select(budget => callsBefore / budget.RequestCount * budget.WindowWithMargin).DefaultIfEmpty(TimeSpan.Zero).Max();
+        budgets.Select(budget => callsBefore / budget.RequestCount * budget.Window).DefaultIfEmpty(TimeSpan.Zero).Max();
 
     private static TimeSpan Longer(TimeSpan first, TimeSpan second) => first > second ? first : second;
 

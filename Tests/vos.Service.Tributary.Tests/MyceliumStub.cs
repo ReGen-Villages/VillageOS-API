@@ -167,7 +167,7 @@ internal static class MyceliumStub
     ];
 
     // The identifier is the test's own, not made per read, so one test's calls spend one count.
-    internal readonly record struct Budget(Guid Id, string Name, string RequestCount, string WindowSeconds, string? ArrivalMarginSeconds = "0.8");
+    internal readonly record struct Budget(Guid Id, string Name, string RequestCount, string WindowSeconds);
 
     internal static HttpResponseMessage? RouteKindsFromProperties(
         HttpRequestMessage request, Guid endpointId, string effectiveProperties,
@@ -251,12 +251,7 @@ internal static class MyceliumStub
                 Edge(endpointId, needs, licence)]);
             foreach (var budget in budgets)
             {
-                (string Name, string Json)[] stated =
-                [
-                    ("requestCount", budget.RequestCount), ("windowSeconds", budget.WindowSeconds),
-                    .. budget.ArrivalMarginSeconds is { } margin ? [("arrivalMarginSeconds", margin)] : Array.Empty<(string, string)>(),
-                ];
-                things.Add(ThingStating(budget.Id, budget.Name, stated));
+                things.Add(ThingStating(budget.Id, budget.Name, [("requestCount", budget.RequestCount), ("windowSeconds", budget.WindowSeconds)]));
                 edges.Add(Edge(licence, has, budget.Id));
             }
         }
