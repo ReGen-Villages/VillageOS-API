@@ -480,6 +480,65 @@ describe('importing a parcel file', () => {
     ]);
   });
 
+  it('says how many sites were sent when a later one is refused, and confirming again sends only the rest', async () => {
+    await severalRead();
+    vi.mocked(intakeApi.submitWithTicket)
+      .mockReset()
+      .mockResolvedValue({ accepted: { reference: 'reference-1' }, ticket: 'ticket-posted' })
+      .mockResolvedValueOnce({ accepted: { reference: 'reference-1' }, ticket: 'ticket-posted' })
+      .mockRejectedValueOnce(new Error('the service is busy'));
+    vi.mocked(intakeApi.sendDocument)
+      .mockReset()
+      .mockResolvedValue({ documentId: 'document-1', ticket: 'ticket-sent' });
+    press('Choose all');
+    press('Confirm 4 sites');
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('the service is busy');
+    expect(alert).toHaveTextContent('1 of 4 sites were sent. Confirm again to send the rest.');
+    expect(confirmed).not.toHaveBeenCalled();
+
+    press('Confirm 4 sites');
+
+    await waitFor(() => expect(confirmed).toHaveBeenCalled());
+    const posted = vi.mocked(intakeApi.submitWithTicket).mock.calls.map(([submission]) => submission);
+    expect(posted.map((submission) => submission.parcel?.boundary)).toEqual(
+      [0, 1, 1, 2, 3].map((index) => SEVERAL[index].boundary),
+    );
+    expect(posted[2].submissionId).toBe(posted[1].submissionId);
+    const sentOnce = [0, 1, 3, 4].map((index) => posted[index].submissionId);
+    expect(vi.mocked(intakeApi.sendDocument).mock.calls.map(([submissionId]) => submissionId)).toEqual(sentOnce);
+    expect(confirmed.mock.calls[0][0].map((site: { submissionId: string }) => site.submissionId)).toEqual(sentOnce);
+  });
+
+  it('sends only the file again when the site was sent and its file was refused', async () => {
+    vi.mocked(intakeApi.readFile).mockResolvedValue({ areas: [SEVERAL[0]], shapeNames: [], ticket: 'ticket-2' });
+    vi.mocked(intakeApi.submitWithTicket)
+      .mockReset()
+      .mockResolvedValue({ accepted: { reference: 'reference-1' }, ticket: 'ticket-posted' });
+    vi.mocked(intakeApi.sendDocument)
+      .mockReset()
+      .mockResolvedValue({ documentId: 'document-1', ticket: 'ticket-sent' })
+      .mockRejectedValueOnce(new Error('the file was not kept'));
+    await opened();
+    fireEvent.change(screen.getByLabelText('Parcel file'), { target: { files: [new File(['<kml/>'], 'site.kml')] } });
+    await screen.findByRole('definition', { name: 'Site area' });
+
+    press('Confirm site');
+    expect(await screen.findByRole('alert')).toHaveTextContent('the file was not kept');
+    expect(screen.getByRole('alert')).not.toHaveTextContent('Confirm again');
+
+    press('Confirm site');
+
+    await waitFor(() => expect(confirmed).toHaveBeenCalled());
+    expect(intakeApi.submitWithTicket).toHaveBeenCalledTimes(1);
+    const [[submission]] = vi.mocked(intakeApi.submitWithTicket).mock.calls;
+    expect(vi.mocked(intakeApi.sendDocument).mock.calls.map(([submissionId]) => submissionId)).toEqual([
+      submission.submissionId,
+      submission.submissionId,
+    ]);
+  });
+
   it('says how many polygons a file holds past the most studied together, offers no Choose all, and holds a choice of more', async () => {
     await severalRead(2);
 
