@@ -31,7 +31,12 @@ public sealed class DiskResponseCache
     private static readonly Dictionary<string, string> MediaTypeByExtension =
         ExtensionByMediaType.ToDictionary(entry => entry.Value, entry => entry.Key, StringComparer.OrdinalIgnoreCase);
 
-    public DiskResponseCache(string rootDirectory, TimeProvider time)
+    public const string LimitSetting = "CacheLimitInBytes";
+    public const long DefaultLimitInBytes = 2_000_000_000;
+
+    public static long LimitFrom(IConfiguration configuration) => DefaultLimitInBytes;
+
+    public DiskResponseCache(string rootDirectory, long limitInBytes, TimeProvider time)
     {
         _rootDirectory = rootDirectory;
         _time = time;
@@ -62,7 +67,7 @@ public sealed class DiskResponseCache
         return null;
     }
 
-    public void Write(string endpointName, string key, byte[] bytes, string contentType)
+    public void Write(string endpointName, string key, byte[] bytes, string contentType, TimeSpan timeToLive)
     {
         var directory = DirectoryFor(endpointName);
         Directory.CreateDirectory(directory);

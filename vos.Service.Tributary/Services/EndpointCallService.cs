@@ -333,8 +333,8 @@ public sealed class EndpointCallService
             deadline.Token);
 
         var servedContentType = string.IsNullOrWhiteSpace(upstreamContentType) ? "application/octet-stream" : upstreamContentType;
-        if (outbound.CacheKey != null && status is >= 200 and < 300)
-            _diskCache.Write(request.EndpointName!, outbound.CacheKey, bytes, servedContentType);
+        if (outbound.CacheKey != null && plan.CacheFor is { } timeToLive && status is >= 200 and < 300)
+            _diskCache.Write(request.EndpointName!, outbound.CacheKey, bytes, servedContentType, timeToLive);
 
         string Words() => Encoding.UTF8.GetString(bytes);
         var providerAway = plan.Unavailability.IsAnswered(status, Words);
@@ -417,8 +417,8 @@ public sealed class EndpointCallService
             deadline.Token);
         var (status, body, contentType, _, _) = answered;
 
-        if (outbound.CacheKey != null && status is >= 200 and < 300)
-            _diskCache.Write(request.EndpointName!, outbound.CacheKey, Encoding.UTF8.GetBytes(body), contentType ?? "application/json");
+        if (outbound.CacheKey != null && plan.CacheFor is { } timeToLive && status is >= 200 and < 300)
+            _diskCache.Write(request.EndpointName!, outbound.CacheKey, Encoding.UTF8.GetBytes(body), contentType ?? "application/json", timeToLive);
 
         if (plan.Keep != null && status is >= 200 and < 300
             && await KeepAsync(plan.Keep, Encoding.UTF8.GetBytes(body), contentType ?? "application/json",
