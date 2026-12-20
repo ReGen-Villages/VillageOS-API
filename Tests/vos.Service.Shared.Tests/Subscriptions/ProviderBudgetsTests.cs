@@ -120,49 +120,18 @@ public class ProviderBudgetsTests
         read.UnreadableBudgetName.Should().Be("OpenTopoDataBudgetPerSecond");
     }
 
-    private static SnapshotThing OneASecondWithMargin(Guid id, string name, string? margin) =>
-        margin is null
-            ? Thing(id, name, ("requestCount", "1"), ("windowSeconds", "1"))
-            : Thing(id, name, ("requestCount", "1"), ("windowSeconds", "1"), ("arrivalMarginSeconds", margin));
-
-    [Theory]
-    [InlineData("0.8", 1.8)]
-    [InlineData("0.25", 1.25)]
-    [InlineData("2", 3.0)]
-    [InlineData("0", 1.0)]
-    public void A_budget_spaces_calls_by_its_window_and_the_arrival_margin_its_Thing_states(string margin, double secondsApart)
-    {
-        var read = ProviderBudgets.Resolve(Snapshot([OneASecondWithMargin(PerSecond, "OpenTopoDataBudgetPerSecond", margin)]), Registration);
-
-        read.UnreadableBudgetName.Should().BeNull();
-        read.Budgets.Should().ContainSingle().Which.WindowWithMargin.Should().Be(TimeSpan.FromSeconds(secondsApart));
-    }
-
-    [Fact]
-    public void Two_budgets_of_one_licence_each_keep_their_own_margin()
-    {
-        var read = ProviderBudgets.Resolve(
-            Snapshot([
-                OneASecondWithMargin(PerSecond, "OpenTopoDataBudgetPerSecond", "0.8"),
-                OneASecondWithMargin(PerDay, "OpenTopoDataBudgetPerDay", "0.25"),
-            ]),
-            Registration);
-
-        read.Budgets.Should().HaveCount(2);
-        read.Budgets.Single(budget => budget.Id == PerSecond).WindowWithMargin.Should().Be(TimeSpan.FromSeconds(1.8));
-        read.Budgets.Single(budget => budget.Id == PerDay).WindowWithMargin.Should().Be(TimeSpan.FromSeconds(1.25));
-    }
-
     [Theory]
     [InlineData(null)]
-    [InlineData("-0.1")]
+    [InlineData("0.8")]
     [InlineData("\"wide\"")]
-    [InlineData("null")]
-    public void A_budget_stating_no_arrival_margin_or_one_below_nothing_cannot_be_read(string? margin)
+    public void A_budget_is_read_whatever_an_older_model_still_states_as_its_arrival_margin(string? margin)
     {
-        var read = ProviderBudgets.Resolve(Snapshot([OneASecondWithMargin(PerSecond, "OpenTopoDataBudgetPerSecond", margin)]), Registration);
+        (string, string)[] stated = [("requestCount", "1"), ("windowSeconds", "1")];
+        var budget = Thing(PerSecond, "OpenTopoDataBudgetPerSecond", margin is null ? stated : [.. stated, ("arrivalMarginSeconds", margin)]);
 
-        read.Budgets.Should().BeEmpty();
-        read.UnreadableBudgetName.Should().Be("OpenTopoDataBudgetPerSecond");
+        var read = ProviderBudgets.Resolve(Snapshot([budget]), Registration);
+
+        read.UnreadableBudgetName.Should().BeNull();
+        read.Budgets.Should().ContainSingle().Which.Window.Should().Be(TimeSpan.FromSeconds(1));
     }
 }

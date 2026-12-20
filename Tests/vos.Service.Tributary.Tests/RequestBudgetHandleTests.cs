@@ -81,7 +81,7 @@ public sealed class RequestBudgetHandleTests : IDisposable
 
     private async Task<Handled> HandleAsync(
         int calls, Budget[] budgets, string endpoint = ElevationEndpoint, string? limitSeconds = "30",
-        Kind[]? kinds = null, Func<HttpRequestMessage, HttpResponseMessage>? provider = null)
+        Kind[]? kinds = null, Func<HttpRequestMessage, HttpResponseMessage>? provider = null, int answerTakesSeconds = 0)
     {
         var endpointId = Guid.NewGuid();
         var asked = 0;
@@ -93,6 +93,7 @@ public sealed class RequestBudgetHandleTests : IDisposable
             if (request.RequestUri!.Host == "elevation.test")
             {
                 Interlocked.Increment(ref asked);
+                clock.Advance(TimeSpan.FromSeconds(answerTakesSeconds));
                 return provider?.Invoke(request) ?? Json("""{"results":[{"elevation":84.2}]}""");
             }
             return RouteFindThing(request, endpointId, "EP")
@@ -127,7 +128,26 @@ public sealed class RequestBudgetHandleTests : IDisposable
 
         handled.Answers.Select(answer => answer.Status).Should().Equal(HttpStatusCode.OK, HttpStatusCode.OK);
         handled.Asked.Should().Be(2);
-        handled.Waits.Should().Equal(TimeSpan.FromSeconds(1.8));
+        handled.Waits.Should().Equal(TimeSpan.FromSeconds(1));
+    }
+
+    [Fact]
+    public async Task A_second_call_waits_the_whole_window_after_an_answer_that_took_longer_than_the_window()
+    {
+        var handled = await HandleAsync(calls: 2, [OneIn("1")], answerTakesSeconds: 3);
+
+        handled.Answers.Select(answer => answer.Status).Should().Equal(HttpStatusCode.OK, HttpStatusCode.OK);
+        handled.Waits.Should().Equal(TimeSpan.FromSeconds(1));
+    }
+
+    [Fact]
+    public async Task A_second_call_waits_the_whole_window_after_one_the_provider_never_answered()
+    {
+        var handled = await HandleAsync(calls: 2, [OneIn("1")], answerTakesSeconds: 3,
+            provider: _ => throw new HttpRequestException("The connection was closed."));
+
+        handled.Asked.Should().Be(2);
+        handled.Waits.Should().Equal(TimeSpan.FromSeconds(1));
     }
 
     [Fact]
@@ -136,7 +156,7 @@ public sealed class RequestBudgetHandleTests : IDisposable
         var handled = await HandleAsync(calls: 2, [OneIn("86400")]);
 
         handled.Answers[1].Status.Should().Be(HttpStatusCode.TooManyRequests);
-        handled.Answers[1].RetryAfter.Should().Be("86401");
+        handled.Answers[1].RetryAfter.Should().Be("86400");
         handled.Answers[1].Body.Should().Contain("OpenTopoDataBudget");
         handled.Asked.Should().Be(1);
     }
@@ -147,7 +167,7 @@ public sealed class RequestBudgetHandleTests : IDisposable
         var handled = await HandleAsync(calls: 2, [OneIn("20")], ElevationEndpointTimingOutAfterThirtySeconds, limitSeconds: null);
 
         handled.Answers.Select(answer => answer.Status).Should().Equal(HttpStatusCode.OK, HttpStatusCode.OK);
-        handled.Waits.Should().Equal(TimeSpan.FromSeconds(20.8));
+        handled.Waits.Should().Equal(TimeSpan.FromSeconds(20));
     }
 
     [Fact]
@@ -156,7 +176,7 @@ public sealed class RequestBudgetHandleTests : IDisposable
         var handled = await HandleAsync(calls: 2, [OneIn("40")], ElevationEndpointTimingOutAfterThirtySeconds, limitSeconds: null);
 
         handled.Answers[1].Status.Should().Be(HttpStatusCode.TooManyRequests);
-        handled.Answers[1].RetryAfter.Should().Be("41");
+        handled.Answers[1].RetryAfter.Should().Be("40");
         handled.Asked.Should().Be(1);
     }
 
@@ -179,7 +199,7 @@ public sealed class RequestBudgetHandleTests : IDisposable
                 : Json("""{"features":[{"id":1},{"id":2}],"exceededTransferLimit":true}"""));
 
         handled.Answers[0].Status.Should().Be(HttpStatusCode.TooManyRequests);
-        handled.Answers[0].RetryAfter.Should().Be("86401");
+        handled.Answers[0].RetryAfter.Should().Be("86400");
         handled.Asked.Should().Be(1);
     }
 
@@ -194,12 +214,11 @@ public sealed class RequestBudgetHandleTests : IDisposable
     }
 
     [Fact]
-    public async Task A_budget_stating_no_arrival_margin_refuses_the_call_with_502_and_asks_nothing()
+    public async Task A_budget_stating_no_arrival_margin_lets_the_call_go()
     {
         var handled = await HandleAsync(calls: 1, [new Budget(Guid.NewGuid(), "OpenTopoDataBudget", "1", "1", ArrivalMarginSeconds: null)]);
 
-        handled.Answers[0].Status.Should().Be(HttpStatusCode.BadGateway);
-        handled.Answers[0].Body.Should().Contain("OpenTopoDataBudget");
-        handled.Asked.Should().Be(0);
+        handled.Answers[0].Status.Should().Be(HttpStatusCode.OK);
+        handled.Asked.Should().Be(1);
     }
 }
