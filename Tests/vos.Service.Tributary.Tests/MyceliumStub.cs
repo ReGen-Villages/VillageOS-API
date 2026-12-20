@@ -164,6 +164,7 @@ internal static class MyceliumStub
         ("responseKind", "json", EndpointKindRoles.ResponseBody, "JsonResponse"),
         ("authKind", "tokenexchange", EndpointKindRoles.Authentication, "TokenExchangeAuthentication"),
         ("pagingKind", "offset", EndpointKindRoles.Paging, "OffsetPaging"),
+        ("cachingKind", "disk", EndpointKindRoles.Caching, "DiskCache"),
     ];
 
     // The identifier is the test's own, not made per read, so one test's calls spend one count.
