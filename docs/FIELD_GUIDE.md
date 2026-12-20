@@ -3192,7 +3192,9 @@ whole number as written, or a Thing's identifier in lower-case form), and `cell`
 `monthOfYear,cell` key an instant by the bins its reading and a second property's reading fall in. A
 `cell` step carries `bins: { width, upTo? }` and `pairedWith: { property, bins }`, and its keys are the
 two bins' lower bounds, such as `21,14`. A binding with `answer: 'coverage'` resolves the same
-question to one row, `{ samples, unpairedSamples, unusableSamples }`, asked once. A parameter may itself be a binding — a study's setpoint read
+question to one row, `{ samples, unpairedSamples, unusableSamples }`, asked once. A binding with
+`answer: 'countedYears'` resolves the same question to the calendar years the platform counted, in
+order, and to nothing over `windowSeconds`. A parameter may itself be a binding — a study's setpoint read
 across `studies`, a class Thing's bound — so a chart's thresholds are the model's; a bound parameter
 the model answers nothing for leaves the binding unanswered rather than asking with zero. The
 calendar is taken in the offset the scope Thing states as `utcOffsetSeconds`. While the scope Thing
@@ -3203,8 +3205,10 @@ A `history` binding reads over one window: `windowSeconds` back from now, or `ca
 last whole years in the scope Thing's offset, leaving out a year holding fewer than
 `minimumDaysPerYear` days of readings. A binding stating both windows, or `minimumDaysPerYear`
 without `calendarYears`, is not asked and its widget names the fields; one stating no window names
-`history`. A calendar window cannot be read by a fold keyed by the reading (`value`, `cell`), which
-reads over `windowSeconds`. A chart over calendar years says so in its hint.
+`history`. A calendar window cannot be read by a `cell` fold, which reads over `windowSeconds`. Each
+chart over a history words its window beside its title. Over calendar years it also names the first
+and the last year its own question counted, "last 10 calendar years · 2016–2025", and it names none
+where no year was complete or the platform states none.
 
 A `history` binding names its property by full path, as every binding does. Readings are kept under
 the property's name alone, so the platform checks that the kind the path names declares that name,
