@@ -45,7 +45,7 @@ public sealed class GroundHeightReader : MyceliumClientBase
                 throw new FailureCanBeTriedAgainException(string.Create(CultureInfo.InvariantCulture,
                     $"The height line is full: {ahead} calls are ahead of this step's {calls}, about {needed.TotalSeconds:0.#} s " +
                     $"under the heights source's request budgets, past the {left.TotalSeconds:0.#} s left of the time the broker allows, " +
-                    $"so the ground is worked out after {wait.TotalSeconds:0} s."), wait);
+                    $"so the ground is worked out after {wait.TotalSeconds:0} s."), wait, nothingSent: true);
             }
             _callsInLine += calls;
             return new HeightLinePlace(this, calls);

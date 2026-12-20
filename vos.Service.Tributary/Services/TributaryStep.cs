@@ -85,7 +85,7 @@ public sealed class TributaryStep : DagNodeService
 
         var outputs = new Dictionary<string, object?> { [OutcomePort] = answer.Outcome };
         throw answer.CanBeTriedAgain
-            ? new FailureCanBeTriedAgainException(answer.Reason!, answer.Wait, outputs)
+            ? new FailureCanBeTriedAgainException(answer.Reason!, answer.Wait, outputs, answer.NothingSent)
             : new NodeFailedException(answer.Reason!, outputs);
     }
 
