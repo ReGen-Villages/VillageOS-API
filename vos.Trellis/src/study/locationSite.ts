@@ -18,6 +18,11 @@ export interface LocationSite {
   readonly givenHectares: number | null;
 }
 
+export interface ConfirmedSite {
+  readonly submissionId: string;
+  readonly name: string;
+}
+
 export type SiteArea =
   | { readonly kind: 'register'; readonly hectares: number; readonly label: string | null }
   | { readonly kind: 'drawn' | 'imported'; readonly hectares: number }
