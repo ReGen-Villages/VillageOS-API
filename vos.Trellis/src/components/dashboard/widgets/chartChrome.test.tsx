@@ -1,8 +1,14 @@
-import { afterEach, describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
+import type { Binding, ResolveContext } from '@tendril-ui/tendril';
 import i18n from '../../../i18n';
-import { AxisUnit, ChartBands, HistoryWindow, MonthColumn, SeriesTable, ValueGridlines } from './chartChrome';
+import { asked, values } from '../../../testBindingValues';
 import { formatNumber } from './format';
+
+vi.mock('@tendril-ui/tendril', async (importOriginal) =>
+  (await import('../../../testBindingValues')).withAnsweredBindings(importOriginal));
+
+const { AxisUnit, ChartBands, HistoryWindow, MonthColumn, SeriesTable, ValueGridlines } = await import('./chartChrome');
 
 describe('ValueGridlines', () => {
   const drawn = (format?: 'percent') => render(
@@ -153,34 +159,63 @@ describe('HistoryWindow', () => {
     await i18n.changeLanguage('en');
   });
 
-  it('words a trailing window as its years or days', () => {
-    render(<><HistoryWindow window={{ unit: 'years', count: 11 }} /><HistoryWindow window={{ unit: 'days', count: 90 }} /></>);
+  const A_DAY = 86_400;
+  const context = {} as ResolveContext;
+  const over = (window: { windowSeconds: number } | { calendarYears: number }): Binding =>
+    ({ kind: 'history', property: 'temperature', ...window, steps: [{ fold: 'all', function: 'Max' }] });
+  const overYearsThatCounted = (calendarYears: number, countedYears: number[]): Binding => {
+    const binding = over({ calendarYears });
+    values.set(JSON.stringify({ ...binding, answer: 'countedYears' }), countedYears);
+    return binding;
+  };
+  const line = (binding: Binding | undefined) =>
+    render(<HistoryWindow binding={binding} context={context} />).container.textContent;
 
-    expect(screen.getByText('last 11 years')).toBeInTheDocument();
-    expect(screen.getByText('last 90 days')).toBeInTheDocument();
+  beforeEach(() => values.clear());
+
+  it('words a trailing window as its years or days', () => {
+    expect(line(over({ windowSeconds: 11 * 365 * A_DAY }))).toBe('last 11 years');
+    expect(line(over({ windowSeconds: 90 * A_DAY }))).toBe('last 90 days');
   });
 
   it('words a calendar window as calendar years, one or several', () => {
-    render(<><HistoryWindow window={{ unit: 'calendarYears', count: 10 }} /><HistoryWindow window={{ unit: 'calendarYears', count: 1 }} /></>);
-
-    expect(screen.getByText('last 10 calendar years')).toBeInTheDocument();
-    expect(screen.getByText('last calendar year')).toBeInTheDocument();
+    expect(line(over({ calendarYears: 10 }))).toBe('last 10 calendar years');
+    expect(line(over({ calendarYears: 1 }))).toBe('last calendar year');
   });
 
-  it.each(['de', 'es', 'fr', 'it', 'nl', 'ar'])('words a calendar window in %s apart from a trailing one', async (language) => {
-    await i18n.changeLanguage(language);
-    const { container } = render(
-      <><HistoryWindow window={{ unit: 'calendarYears', count: 10 }} /><HistoryWindow window={{ unit: 'years', count: 10 }} /></>);
+  it('names the first and the last of the years the read counted', () => {
+    expect(line(overYearsThatCounted(10, [2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025])))
+      .toBe('last 10 calendar years · 2016–2025');
+  });
 
-    const [calendar, trailing] = [...container.querySelectorAll('span')].map((span) => span.textContent);
+  it('names the one year a read counted', () => {
+    expect(line(overYearsThatCounted(1, [2025]))).toBe('last calendar year · 2025');
+  });
+
+  it('words the window alone where the read counted no complete year', () => {
+    expect(line(overYearsThatCounted(10, []))).toBe('last 10 calendar years');
+  });
+
+  it('asks no years of a trailing window, which counts none', () => {
+    asked.length = 0;
+
+    line(over({ windowSeconds: 90 * A_DAY }));
+
+    expect(asked.join()).not.toContain('countedYears');
+  });
+
+  it.each(['de', 'es', 'fr', 'it', 'nl', 'ar'])('words a calendar window in %s apart from a trailing one, and names its years', async (language) => {
+    await i18n.changeLanguage(language);
+
+    const calendar = line(overYearsThatCounted(10, [2016, 2025]));
     expect(calendar).toContain('10');
-    expect(calendar).not.toBe(trailing);
+    expect(calendar).toContain('2016–2025');
+    expect(calendar).not.toContain(line(over({ windowSeconds: 10 * 365 * A_DAY })));
     expect(calendar).not.toContain('lastCalendarYears');
   });
 
   it('draws nothing for a chart that reads no window', () => {
-    const { container } = render(<HistoryWindow window={null} />);
-
-    expect(container).toBeEmptyDOMElement();
+    expect(line(undefined)).toBe('');
+    expect(line({ kind: 'const', value: 1 })).toBe('');
   });
 });

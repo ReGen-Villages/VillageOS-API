@@ -2745,6 +2745,26 @@ describe('history reads the platform reduction over a property series', () => {
 
     expect(temporalApi.reduce).toHaveBeenCalledTimes(1);
   });
+
+  it('answers the calendar years the question counted when the binding asks for them, in one question with its groups', async () => {
+    vi.mocked(temporalApi.reduce).mockResolvedValue({
+      Groups: [{ Key: '1', Value: 27.4 }], Samples: 17520, UnusableSamples: 0, CountedYears: [2024, 2025],
+    });
+    const context = siteContext('site1', { [UTC_OFFSET_PROPERTY]: 0 });
+
+    const [groups, years] = await Promise.all([
+      resolveBinding(overCalendarYears(10), context),
+      resolveBinding({ ...overCalendarYears(10), answer: 'countedYears' } as Binding, context),
+    ]);
+
+    expect(groups).toEqual([{ key: '1', value: 27.4 }]);
+    expect(years).toEqual([2024, 2025]);
+    expect(temporalApi.reduce).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers no counted years where the platform states none', async () => {
+    expect(await resolveBinding({ ...monthlyHigh, answer: 'countedYears' } as Binding, siteContext('site1'))).toBeNull();
+  });
 });
 
 describe('value reads one Thing\'s property as it is held', () => {
