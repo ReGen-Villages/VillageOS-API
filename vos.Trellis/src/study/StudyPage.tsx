@@ -40,12 +40,17 @@ export function StudyPage() {
     waitingForSignIn.current.splice(0).forEach((resume) => resume());
   }
 
-  if (session === null) return <SignIn onSignedIn={signedIn} />;
   return (
-    <>
-      {lapsed && <SignIn onSignedIn={signedInAgain} lapsed={session} />}
-      <StudyFrame session={session} ticket={ticket} hidden={lapsed} />
-    </>
+    <div className="min-h-screen bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+      {session === null ? (
+        <SignIn onSignedIn={signedIn} />
+      ) : (
+        <>
+          {lapsed && <SignIn onSignedIn={signedInAgain} lapsed={session} />}
+          <StudyFrame session={session} ticket={ticket} hidden={lapsed} />
+        </>
+      )}
+    </div>
   );
 }
 
@@ -88,7 +93,7 @@ function StudyFrame({ session, ticket, hidden }: { session: StudySession; ticket
   }
 
   return (
-    <div hidden={hidden} className="flex h-full min-h-screen flex-col bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+    <div hidden={hidden} className="flex h-full min-h-screen flex-col">
       <header className="flex items-center justify-between gap-4 border-b border-zinc-200 px-6 py-3 dark:border-zinc-800">
         <span className="font-semibold">{session.projectName}</span>
         <span className="truncate text-sm text-zinc-500">
