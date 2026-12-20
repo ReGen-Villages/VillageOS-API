@@ -1,11 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, within } from '@testing-library/react';
 import type { Binding, DensityGridWidget } from '@tendril-ui/tendril';
 import type { BindingResult, ResolveContext } from '@tendril-ui/tendril';
 import { rampColour } from './chartRamp';
 
 import { values } from '../../../testBindingValues';
 import { expectASmallPictureOf } from '../../../testSmallPicture';
+import { installResizeObserverDouble } from '../../../testResizeObserver';
 
 vi.mock('@tendril-ui/tendril', async (importOriginal) =>
   (await import('../../../testBindingValues')).withAnsweredBindings(importOriginal));
@@ -181,6 +182,35 @@ describe('the density grid', () => {
       const heights = ['100%', '90%', '80%'].map((words) => at(drawnText(container, words)).y);
       expect(new Set(heights).size).toBe(3);
       expect(Math.min(...heights)).toBeGreaterThan(8);
+    });
+
+    it('lifts a percentage whose words would meet its neighbour\'s with less than a gap between them', () => {
+      const { container } = draw({ ...widget, outlines: [line(90, [20, 55], [22, 100]), line(100, [20, 60], [22.225, 100])] });
+
+      expect(at(drawnText(container, '90%')).y).not.toBe(at(drawnText(container, '100%')).y);
+    });
+
+    it('draws at the width measured for its card on a phone, so its words keep their size and stay inside', () => {
+      const observer = installResizeObserverDouble();
+      try {
+        const { container } = draw({
+          ...widget,
+          outlines: [line(100, [20, 60], [22, 100]), line(90, [20, 55], [22.5, 100]), line(80, [20, 50], [23, 100]), line(70, [20, 45], [23.5, 100])],
+        });
+        act(() => observer.report({ width: 310 }));
+
+        const svg = container.querySelector('svg')!;
+        expect(svg.getAttribute('width')).toBe('310');
+        expect(svg.getAttribute('viewBox')).toBe(`0 0 310 ${svg.getAttribute('height')}`);
+        for (const words of ['100%', '90%', '80%', '70%']) {
+          const label = drawnText(container, words);
+          expect(label.getAttribute('font-size')).toBe('9');
+          expect(at(label).x + (words.length * 6) / 2).toBeLessThanOrEqual(310);
+          expect(at(label).y).toBeGreaterThan(8);
+        }
+      } finally {
+        observer.restore();
+      }
     });
 
     it('leaves room at the right for a percentage beside a line that ends at the edge', () => {
