@@ -48,7 +48,7 @@ beforeEach(async () => {
     parcelLookup: false,
     placeSearch: true,
     areaMethod: 'meanSphereAreaMethod',
-    boundarySources: { drawn: 'source-drawn' },
+    boundarySources: { drawn: 'source-drawn', imported: 'source-imported' },
     themes: [],
     layerKinds: [],
     wording: {},

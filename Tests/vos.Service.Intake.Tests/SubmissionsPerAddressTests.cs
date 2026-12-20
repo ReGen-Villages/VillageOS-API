@@ -60,10 +60,11 @@ public class SubmissionsPerAddressTests
     {
         var (submissions, _, clock) = Allowing(1, TimeSpan.FromHours(1));
         submissions.WaitBeforeAnother(Ana);
-        submissions.WaitBeforeAnother(Ana);
 
-        clock.Advance(TimeSpan.FromHours(1));
+        clock.Advance(TimeSpan.FromMinutes(30));
+        submissions.WaitBeforeAnother(Ana).Should().Be(TimeSpan.FromMinutes(30));
 
+        clock.Advance(TimeSpan.FromMinutes(30));
         submissions.WaitBeforeAnother(Ana).Should().BeNull();
     }
 
