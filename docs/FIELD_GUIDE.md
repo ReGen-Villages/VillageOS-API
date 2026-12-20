@@ -1007,9 +1007,14 @@ is judged (the discovery drawing's *Judge history* box), which moves its current
 readings and works out again the derived values that read them.
 When the server's readings queue is full it refuses the readings and says when to send them again;
 Tributary waits that long and sends them again, a few times at most, and stops if the call it is part
-of has been given up. Tributary fetches and reshapes; it computes nothing and remembers nothing. A
+of has been given up. Tributary fetches and reshapes; it computes nothing. A
 reply the provider refused is carried back with the provider's own status and words, and with the
 wait the provider asked for where it gave one.
+
+A provider's licence states how often it may be called, as request budgets, and Tributary keeps one
+count per budget for every model. The window is counted from the moment the call before was answered. A
+call whose turn comes too late to leave the provider its whole timeout is not sent: the step is told when
+to come back, and that uses none of the box's attempts.
 
 Some sources return bytes rather than text — map tiles, imagery — and a registration says so by
 reaching the kind that reads its body as bytes; it may also cache the bytes on disk for the life the
