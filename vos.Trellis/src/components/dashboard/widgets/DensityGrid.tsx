@@ -11,7 +11,7 @@ import { AxisLabel, ChartLegend, ChartTooltip, HistoryWindow, SeriesTable } from
 import { FALLBACK_WIDTH } from './chartFrame';
 import { rampColour } from './chartRamp';
 import { linearScale, niceTicks } from './chartScale';
-import { groupsByKey, windowOf } from './historySeries';
+import { groupsByKey } from './historySeries';
 import { formatNumber } from './format';
 import { useChartSurface } from './useChartSurface';
 
@@ -121,7 +121,7 @@ export function DensityGrid({ widget, context }: { widget: DensityGridWidget; co
   ].filter((part) => part !== '').join('. ');
 
   return (
-    <WidgetCard title={widget.title} hint={widget.hint} right={<HistoryWindow window={windowOf(widget.cells)} />}>
+    <WidgetCard title={widget.title} hint={widget.hint} right={<HistoryWindow binding={widget.cells} context={context} />}>
       {byMonth ? (
         <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">{t('widgets.densityGrid.byMonthNotDrawn')}</p>
       ) : (

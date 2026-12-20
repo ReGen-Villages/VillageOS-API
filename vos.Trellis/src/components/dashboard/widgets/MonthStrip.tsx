@@ -10,7 +10,7 @@ import { AxisLabel, AxisUnit, ChartLegend, ChartTooltip, HistoryWindow, MonthCol
 import { frameOf } from './chartFrame';
 import { answeredRanges, classHolding } from './chartClasses';
 import { monthSlots, paddedDomain } from './chartScale';
-import { groupsByKey, monthNames, windowOf } from './historySeries';
+import { groupsByKey, monthNames } from './historySeries';
 import { formatNumber } from './format';
 import { useChartBindings } from './useChartBindings';
 
@@ -83,7 +83,7 @@ export function MonthStrip({ widget, context }: { widget: MonthStripWidget; cont
   const shown = months.find((month) => month.key === active);
 
   return (
-    <WidgetCard title={widget.title} hint={widget.hint} right={<HistoryWindow window={windowOf(widget.value)} />}>
+    <WidgetCard title={widget.title} hint={widget.hint} right={<HistoryWindow binding={widget.value} context={context} />}>
       <div ref={measure} className="relative mt-2">
         <svg width={frame.width} height={height} viewBox={`0 0 ${frame.width} ${height}`} role={bulletin ? 'group' : 'img'} aria-label={widget.title ?? ''} className="block max-w-full">
           <ValueGridlines ticks={ticks} y={y} left={plotLeft} right={plotRight} format={widget.format} />

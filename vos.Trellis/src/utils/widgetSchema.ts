@@ -205,7 +205,7 @@ export const WIDGET_SCHEMAS: Record<Widget['type'], FieldSpecification[]> = {
 
 const historyStep = [choice('fold', FOLDS), choice('function', FUNCTIONS), bound('percentile'), bound('from'), bound('to'), bound('threshold')];
 const historyBins = [number('width'), number('upTo')];
-const HISTORY_ANSWERS = ['groups', 'coverage'] as const;
+const HISTORY_ANSWERS = ['groups', 'coverage', 'countedYears'] as const;
 
 export const BINDING_SCHEMAS: Record<Binding['kind'], FieldSpecification[]> = {
   const: [number('value')],

@@ -271,7 +271,8 @@ export type Binding =
    *  A `cell` first step pairs `property` with `pairedWith.property` at the same instants and keys each
    *  pair by the lower bounds of its two bins, `"21,14"`. With `answer: 'coverage'` the same question
    *  resolves to one row of how many readings it read, `{ samples, unpairedSamples, unusableSamples }`,
-   *  instead of its groups; it is still asked once. */
+   *  instead of its groups; it is still asked once. With `answer: 'countedYears'` it resolves to the
+   *  calendar years the platform counted, in order, and to nothing over `windowSeconds`. */
   | {
     kind: 'history';
     property: string;
@@ -281,7 +282,7 @@ export type Binding =
     steps: HistoryStepBinding[];
     bins?: HistoryBins;
     pairedWith?: HistoryPairing;
-    answer?: 'groups' | 'coverage';
+    answer?: 'groups' | 'coverage' | 'countedYears';
   };
 
 /**

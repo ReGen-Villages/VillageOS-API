@@ -2754,7 +2754,7 @@ describe('history reads the platform reduction over a property series', () => {
 
     const [groups, years] = await Promise.all([
       resolveBinding(overCalendarYears(10), context),
-      resolveBinding({ ...overCalendarYears(10), answer: 'countedYears' } as Binding, context),
+      resolveBinding({ ...overCalendarYears(10), answer: 'countedYears' }, context),
     ]);
 
     expect(groups).toEqual([{ key: '1', value: 27.4 }]);
@@ -2763,7 +2763,7 @@ describe('history reads the platform reduction over a property series', () => {
   });
 
   it('answers no counted years where the platform states none', async () => {
-    expect(await resolveBinding({ ...monthlyHigh, answer: 'countedYears' } as Binding, siteContext('site1'))).toBeNull();
+    expect(await resolveBinding({ ...monthlyHigh, answer: 'countedYears' }, siteContext('site1'))).toBeNull();
   });
 });
 

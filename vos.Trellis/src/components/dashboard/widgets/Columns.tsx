@@ -6,7 +6,7 @@ import { useElementWidth } from '../../../hooks/useElementWidth';
 import { WidgetCard } from './WidgetCard';
 import { AxisUnit, ChartTooltip, HistoryWindow, MonthColumn, SeriesTable, ValueGridlines } from './chartChrome';
 import { frameOf } from './chartFrame';
-import { groupNamesOf, groupsByKey, windowOf } from './historySeries';
+import { groupNamesOf, groupsByKey } from './historySeries';
 import { formatNumber } from './format';
 import { useChartBindings } from './useChartBindings';
 import { useReportDrawsNothing } from './smallPicture';
@@ -36,7 +36,7 @@ export function Columns({ widget, context }: { widget: ColumnsWidget; context: R
   const shownAt = columns.findIndex((column) => column.key === active);
 
   return (
-    <WidgetCard title={widget.title} hint={widget.hint} right={<HistoryWindow window={windowOf(widget.value)} />}>
+    <WidgetCard title={widget.title} hint={widget.hint} right={<HistoryWindow binding={widget.value} context={context} />}>
       <div ref={measure} className="relative mt-2">
         <svg
           width={width}

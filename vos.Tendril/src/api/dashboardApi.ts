@@ -1326,6 +1326,7 @@ async function resolveHistory(
   });
   if (binding.answer === 'coverage')
     return [{ samples: answer.Samples, unpairedSamples: answer.UnpairedSamples ?? 0, unusableSamples: answer.UnusableSamples }];
+  if (binding.answer === 'countedYears') return answer.CountedYears ?? null;
   return answer.Groups.map((group) => ({ key: group.Key, value: group.Value }));
 }
 

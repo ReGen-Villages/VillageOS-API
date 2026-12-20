@@ -7,7 +7,7 @@ import { useElementWidth } from '../../../hooks/useElementWidth';
 import { WidgetCard } from './WidgetCard';
 import { ChartTooltip, HistoryWindow, SeriesTable } from './chartChrome';
 import { FALLBACK_WIDTH } from './chartFrame';
-import { groupsByKey, monthNames, windowOf } from './historySeries';
+import { groupsByKey, monthNames } from './historySeries';
 import { rowLabel } from './rowLabel';
 import { formatNumber } from './format';
 
@@ -96,7 +96,7 @@ export function PolarShares({ widget, context }: { widget: PolarSharesWidget; co
   const shown = active && roses.find((rose) => rose.key === active.rose);
 
   return (
-    <WidgetCard title={widget.title} hint={widget.hint} right={<HistoryWindow window={windowOf(widget.counts)} />}>
+    <WidgetCard title={widget.title} hint={widget.hint} right={<HistoryWindow binding={widget.counts} context={context} />}>
       <div ref={measure} className="relative mt-2 flex flex-wrap gap-3">
         {roses.map((rose) => (
           <figure key={rose.key} data-month={byMonth ? rose.key : undefined} className="m-0">
