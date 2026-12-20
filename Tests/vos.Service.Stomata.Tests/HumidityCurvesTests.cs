@@ -77,6 +77,6 @@ public class HumidityCurvesTests
     public void Every_point_is_rounded_to_a_hundredth()
     {
         HumidityCurves.Percentages.SelectMany(percentage => Points(percentage))
-            .Should().OnlyContain(point => point.All(value => Math.Round(value, 2) == value));
+            .Should().NotBeEmpty().And.OnlyContain(point => point.All(value => Math.Round(value, 2) == value));
     }
 }
