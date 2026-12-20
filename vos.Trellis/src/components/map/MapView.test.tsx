@@ -811,12 +811,21 @@ describe('plots from a register', () => {
   type Drawn = { features: { properties: { index: number; chosen: boolean } }[] };
   const drawnPlots = () => maps[0].sources.get('plots')!.data as Drawn;
 
-  it('draws each plot, marking the one chosen', () => {
-    render(<MapView {...POSITION} sources={[STREETS]} plots={PLOTS} chosenPlot={1} onPlotPress={vi.fn()} />);
+  it('draws each plot, marking each one chosen', () => {
+    const { rerender } = render(
+      <MapView {...POSITION} sources={[STREETS]} plots={PLOTS} chosenPlots={[1]} onPlotPress={vi.fn()} />,
+    );
     theStyleArrives();
 
     expect(drawnPlots().features.map((feature) => feature.properties)).toEqual([
       { index: 0, chosen: false },
+      { index: 1, chosen: true },
+    ]);
+
+    rerender(<MapView {...POSITION} sources={[STREETS]} plots={PLOTS} chosenPlots={[0, 1]} onPlotPress={vi.fn()} />);
+
+    expect(drawnPlots().features.map((feature) => feature.properties)).toEqual([
+      { index: 0, chosen: true },
       { index: 1, chosen: true },
     ]);
   });

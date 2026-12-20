@@ -56,7 +56,7 @@ export function LayerDrawer({
                 aria-selected={tab === each}
                 aria-controls={panelId}
                 onClick={() => setTab(each)}
-                className={`px-2 py-1 ${tab === each ? 'border-b-2 border-zinc-800 font-semibold dark:border-zinc-100' : 'text-zinc-500'}`}
+                className={`px-2 py-1 ${tab === each ? 'border-b-2 border-zinc-800 font-semibold dark:border-zinc-100' : 'text-zinc-600 dark:text-zinc-300'}`}
               >
                 {t(TAB_LABELS[each])}
               </button>
@@ -95,7 +95,7 @@ export function LayerDrawer({
                   </fieldset>
                 );
               })}
-            {tab === 'numbers' && features.length === 0 && <p className="text-zinc-500">{t('study.drawer.noLayerYet')}</p>}
+            {tab === 'numbers' && features.length === 0 && <p className="text-zinc-600 dark:text-zinc-300">{t('study.drawer.noLayerYet')}</p>}
             {tab === 'numbers' &&
               features.map((group) => (
                 <section key={group.kind} aria-label={kindLabel(group.kind)} className="mb-2">
@@ -105,7 +105,7 @@ export function LayerDrawer({
                       <li key={feature.id} aria-label={feature.name} className="mt-1">
                         <span>{feature.name}</span>
                         {feature.figures.length === 0 ? (
-                          <span className="ml-2 text-zinc-500">{t('study.drawer.notYet')}</span>
+                          <span className="ml-2 text-zinc-600 dark:text-zinc-300">{t('study.drawer.notYet')}</span>
                         ) : (
                           <dl className="ml-2 grid grid-cols-[auto_auto] gap-x-2 text-xs">
                             {feature.figures.map((figure) => (

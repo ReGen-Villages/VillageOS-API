@@ -49,7 +49,7 @@ public static class FormOptionsReader
         Ids = RoleBindings.Identifiers(
             [.. TermArchetypeRoles, .. PredicateRoles, .. PositionLookupReader.Roles, LandIntakeRoles.BasemapSource,
                 .. AreaMethodReader.Roles, .. LandIntakeRoles.BoundarySourceRoles, PositionLookupReader.PlotsInViewLookupRole,
-                PlatformRoles.Licence]),
+                PlatformRoles.Licence, LandIntakeRoles.SitesStudiedTogether]),
         Names = [PlatformPredicates.Is, RoleBindings.BindsPredicateName],
         BoundTypes = RoleBindings.Identifiers([.. TermArchetypeRoles, LandIntakeRoles.BasemapSource]),
         BoundArchetypes = RoleBindings.Identifiers(PositionLookupReader.Roles),
@@ -90,8 +90,16 @@ public static class FormOptionsReader
                 .. themes.Select(theme => new DeclaredTerm(theme.Name ?? string.Empty, theme.Id)),
             ]),
             DeclaredVocabularyReader.AreaMethod(snapshot).RoleWord,
-            Lookups(snapshot));
+            Lookups(snapshot),
+            MostSitesStudiedTogether(snapshot));
     }
+
+    public const string MostSitesProperty = "mostSites";
+
+    private static long MostSitesStudiedTogether(SnapshotDocument snapshot) =>
+        snapshot.Bound(LandIntakeRoles.SitesStudiedTogether) is [var limit] && limit.StatedWholeNumber(MostSitesProperty) is > 1 and var most
+            ? most
+            : 1;
 
     public const string CreditLineProperty = "creditLine";
     public const string TermsAddressProperty = "termsAddress";

@@ -9,6 +9,7 @@ import { useResolveContext } from '../hooks/useDashboard';
 import type { Findings } from '../publicPages/answeredFindings';
 import type { BorderEdit } from '../components/map/borderEdit';
 import { enclosesLand, type BoundaryPoint } from '../utils/parcelGeometry';
+import { ActionButton } from './ActionButton';
 import { AddDataLayerWindow } from './AddDataLayerWindow';
 import {
   applyBorderEdit,
@@ -26,6 +27,7 @@ import {
   borderImported,
   fileAreaChosen,
   plotChosen,
+  type ConfirmedSite,
   siteArea,
   siteConfirmable,
   siteDocument,
@@ -63,6 +65,13 @@ const PLOTS_FROM_ZOOM = 15;
 const PLOTS_AFTER_REST_MILLISECONDS = 250;
 const PARCEL_FILE_TYPES = '.kml,.kmz,.geojson,.json,.gpx';
 
+interface SiteSending {
+  /** Kept between attempts, so a post whose answer was lost writes the same submission again. */
+  readonly submissionId: string;
+  posted: boolean;
+  complete: boolean;
+}
+
 type ElevationLookup = { readonly kind: 'loading' } | { readonly kind: 'found'; readonly elevation: Elevation } | { readonly kind: 'none' };
 
 export function LocationPage({
@@ -80,7 +89,7 @@ export function LocationPage({
   submissionId: string | null;
   site: LocationSite | null;
   onSiteChange: (site: LocationSite) => void;
-  onConfirmed: (submissionId: string) => void;
+  onConfirmed: (sites: readonly ConfirmedSite[]) => void;
 }) {
   const { t, i18n } = useTranslation();
   const [form, setForm] = useState<FormOptions | null>(null);
@@ -105,6 +114,8 @@ export function LocationPage({
   const [fileNotice, setFileNotice] = useState<string | null>(null);
   const [importedFile, setImportedFile] = useState<File | null>(null);
   const [fileAreas, setFileAreas] = useState<readonly ImportedArea[]>([]);
+  const [chosenFileAreas, setChosenFileAreas] = useState<readonly number[]>([]);
+  const sendings = useRef(new Map<LocationSite | ImportedArea, SiteSending>());
   const fileSitesId = useId();
   const fileInput = useRef<HTMLInputElement | null>(null);
   const [choosingPlot, setChoosingPlot] = useState(false);
@@ -264,6 +275,7 @@ export function LocationPage({
       if (areas.length === 0) return setFileNotice(t('study.location.noPolygon'));
       setImportedFile(file);
       setFileAreas(areas);
+      setChosenFileAreas([0]);
       const imported = borderImported(site, areas[0]);
       choose(imported);
       setQuery(searchBoxText(imported));
@@ -328,22 +340,47 @@ export function LocationPage({
         ? elevation.lookup
         : { kind: 'loading' };
 
+  function sendingOf(chosen: LocationSite | ImportedArea): SiteSending {
+    const begun = sendings.current.get(chosen);
+    if (begun !== undefined) return begun;
+    const sending = { submissionId: crypto.randomUUID(), posted: false, complete: false };
+    sendings.current.set(chosen, sending);
+    return sending;
+  }
+
+  async function sendWhatIsMissing(posting: LocationSite, sending: SiteSending) {
+    const { submissionId } = sending;
+    if (!sending.posted) {
+      const submission = siteDocument(posting, session, submissionId, { boundarySources: form?.boundarySources ?? {} });
+      const posted = await askedUnderTicket(ticket, (current) => intakeApi.submitWithTicket(submission, current));
+      ticket.current = posted.ticket;
+      sending.posted = true;
+    }
+    if (importedFile !== null) {
+      const sent = await askedUnderTicket(ticket, (current) => intakeApi.sendDocument(submissionId, importedFile, current));
+      ticket.current = sent.ticket;
+    }
+    sending.complete = true;
+  }
+
   async function confirm() {
     if (site === null || !siteConfirmable(site)) return;
     setConfirming(true);
     setRefusal(null);
+    const studied = fileAreasOffered
+      ? [...chosenFileAreas]
+          .sort((first, second) => first - second)
+          .map((index) => fileAreas[index])
+          .map((area) => ({ site: fileAreaChosen(site, area), name: fileAreaName(area), sending: sendingOf(area) }))
+      : [{ site, name: site.parcelName ?? '', sending: sendingOf(site) }];
     try {
-      const submissionId = crypto.randomUUID();
-      const submission = siteDocument(site, session, submissionId, { boundarySources: form?.boundarySources ?? {} });
-      const posted = await askedUnderTicket(ticket, (current) => intakeApi.submitWithTicket(submission, current));
-      ticket.current = posted.ticket;
-      if (importedFile !== null) {
-        const sent = await askedUnderTicket(ticket, (current) => intakeApi.sendDocument(submissionId, importedFile, current));
-        ticket.current = sent.ticket;
-      }
-      onConfirmed(submissionId);
+      for (const { site: posting, sending } of studied) if (!sending.complete) await sendWhatIsMissing(posting, sending);
+      sendings.current.clear();
+      onConfirmed(studied.map(({ sending, name }) => ({ submissionId: sending.submissionId, name })));
     } catch (error) {
-      setRefusal(messageOf(error));
+      const count = studied.filter(({ sending }) => sending.complete).length;
+      const words = messageOf(error);
+      setRefusal(count === 0 ? words : `${words} ${t('study.location.sitesSent', { count, total: studied.length })}`);
     } finally {
       setConfirming(false);
     }
@@ -355,11 +392,21 @@ export function LocationPage({
   const hasBorder = site !== null && enclosesLand(site.border);
   const plotsOffered = form?.parcelLookup === true && !noPlotRegister;
   const registerPlotsShown = choosingPlot && plots.length > 0;
-  const chosenFileArea = site === null ? -1 : fileAreas.findIndex((area) => area.boundary === site.border);
-  const fileAreasOffered = fileAreas.length > 1 && chosenFileArea >= 0 && drawing === null;
+  const shownFileArea = site === null ? -1 : fileAreas.findIndex((area) => area.boundary === site.border);
+  const fileAreasOffered = fileAreas.length > 1 && shownFileArea >= 0 && drawing === null;
+  const mostSites = form?.mostSitesStudiedTogether ?? 1;
+  const sitesChosen = fileAreasOffered ? chosenFileAreas.length : 1;
 
   function fileAreaPressed(index: number) {
-    if (site !== null) choose(fileAreaChosen(site, fileAreas[index]));
+    if (site === null) return;
+    if (!chosenFileAreas.includes(index)) {
+      setChosenFileAreas([...chosenFileAreas, index]);
+      return choose(fileAreaChosen(site, fileAreas[index]));
+    }
+    if (chosenFileAreas.length === 1) return;
+    const remaining = chosenFileAreas.filter((chosen) => chosen !== index);
+    setChosenFileAreas(remaining);
+    if (index === shownFileArea) choose(fileAreaChosen(site, fileAreas[remaining[remaining.length - 1]]));
   }
 
   function pressedOnMap(index: number) {
@@ -367,12 +414,13 @@ export function LocationPage({
     else fileAreaPressed(index);
   }
 
-  function fileAreaLabel(area: ImportedArea): string {
+  function fileAreaName(area: ImportedArea): string {
     const name = area.name ?? t('study.location.unnamedArea');
-    return t('study.location.borderLabel', {
-      name: area.part === null ? name : t('study.location.filePart', { name, part: area.part }),
-      hectares: hectaresText(area.hectares),
-    });
+    return area.part === null ? name : t('study.location.filePart', { name, part: area.part });
+  }
+
+  function fileAreaLabel(area: ImportedArea): string {
+    return t('study.location.borderLabel', { name: fileAreaName(area), hectares: hectaresText(area.hectares) });
   }
   const layerWindow =
     submissionId !== null && form !== null && form.layerKinds.length > 0
@@ -408,7 +456,7 @@ export function LocationPage({
                   ? fileAreas.map((area) => area.boundary)
                   : undefined
             }
-            chosenPlot={!registerPlotsShown && fileAreasOffered ? chosenFileArea : undefined}
+            chosenPlots={!registerPlotsShown && fileAreasOffered ? chosenFileAreas : undefined}
             onPlotPress={pressedOnMap}
             onViewSettle={viewSettled}
             showMarker={site !== null && !enclosesLand(shownBorder ?? [])}
@@ -445,7 +493,7 @@ export function LocationPage({
           </button>
         </form>
         {searchNotice !== null && (
-          <p role="status" className="mt-1 text-zinc-600">
+          <p role="status" className="mt-1 text-zinc-600 dark:text-zinc-300">
             {searchNotice}
           </p>
         )}
@@ -469,24 +517,33 @@ export function LocationPage({
           </p>
         )}
         {fileNotice !== null && (
-          <p role="status" className="mt-1 text-red-700">
+          <p role="status" className="mt-1 text-red-700 dark:text-red-400">
             {fileNotice}
           </p>
         )}
         {fileAreasOffered && (
           <>
-            <p id={fileSitesId} className="mt-3 text-zinc-600">
+            <p id={fileSitesId} className="mt-3 text-zinc-600 dark:text-zinc-300">
               {t('study.location.fileSites')}
             </p>
             <ul aria-labelledby={fileSitesId} className="mt-1 flex flex-wrap gap-2">
               {fileAreas.map((area, index) => (
                 <li key={index}>
-                  <ActionButton pressed={index === chosenFileArea} onClick={() => fileAreaPressed(index)}>
+                  <ActionButton pressed={chosenFileAreas.includes(index)} onClick={() => fileAreaPressed(index)}>
                     {fileAreaLabel(area)}
                   </ActionButton>
                 </li>
               ))}
             </ul>
+            {fileAreas.length > mostSites ? (
+              <p className="mt-1 text-zinc-600 dark:text-zinc-300">{t('study.location.mostSites', { count: fileAreas.length, most: mostSites })}</p>
+            ) : (
+              <div className="mt-2">
+                <ActionButton onClick={() => setChosenFileAreas(fileAreas.map((_, index) => index))}>
+                  {t('study.location.chooseAll')}
+                </ActionButton>
+              </div>
+            )}
           </>
         )}
 
@@ -501,7 +558,7 @@ export function LocationPage({
 
         {drawing !== null && (
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <span className="text-zinc-600">
+            <span className="text-zinc-600 dark:text-zinc-300">
               {drawing.mode === 'drawing' ? t('study.location.drawingHint') : t('study.location.editingHint')}
             </span>
             {drawing.mode === 'drawing' && <ActionButton onClick={undo}>{t('study.location.undoCorner')}</ActionButton>}
@@ -511,7 +568,7 @@ export function LocationPage({
           </div>
         )}
         {crossingRefused && (
-          <p role="alert" className="mt-1 text-red-700">
+          <p role="alert" className="mt-1 text-red-700 dark:text-red-400">
             {t('study.location.bordersCannotCross')}
           </p>
         )}
@@ -537,14 +594,14 @@ export function LocationPage({
               {t('study.location.choosePlot')}
             </ActionButton>
             <ActionButton onClick={() => fileInput.current?.click()}>{t('study.location.importFile')}</ActionButton>
-            <ActionButton disabled={!hasBorder || confirming} onClick={() => void confirm()}>
-              {t('study.location.confirmSite')}
+            <ActionButton disabled={!hasBorder || confirming || sitesChosen > mostSites} onClick={() => void confirm()}>
+              {sitesChosen > 1 ? t('study.location.confirmSites', { count: sitesChosen }) : t('study.location.confirmSite')}
             </ActionButton>
             {layerWindow !== null && <ActionButton onClick={() => setLayersOpen(true)}>{t('study.layers.title')}</ActionButton>}
           </div>
         )}
         {refusal !== null && (
-          <p role="alert" className="mt-2 text-red-700">
+          <p role="alert" className="mt-2 text-red-700 dark:text-red-400">
             {refusal}
           </p>
         )}
@@ -624,38 +681,11 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   const id = useId();
   return (
     <div>
-      <dt id={id} className="text-xs text-zinc-500">
+      <dt id={id} className="text-xs text-zinc-600 dark:text-zinc-300">
         {label}
       </dt>
       <dd aria-labelledby={id}>{children}</dd>
     </div>
-  );
-}
-
-function ActionButton({
-  children,
-  onClick,
-  disabled = false,
-  title,
-  pressed,
-}: {
-  children: ReactNode;
-  onClick: () => void;
-  disabled?: boolean;
-  title?: string;
-  pressed?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      title={title}
-      aria-pressed={pressed}
-      className="rounded-md border border-zinc-300 px-3 py-1 disabled:opacity-40 aria-pressed:bg-zinc-800 aria-pressed:text-white dark:border-zinc-700"
-    >
-      {children}
-    </button>
   );
 }
 
