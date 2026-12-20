@@ -734,6 +734,34 @@ public class StomataNodeTests
     }
 
     [Fact]
+    public async Task Each_humidity_curve_lands_with_the_stamp_and_is_drawn_from_the_sites_elevation_and_hours()
+    {
+        var broker = new Broker(new Model()) { ElevationMetres = 500 };
+        AnHourOf(broker, 30.5, 50.0);
+
+        await WorkOutAsync(broker);
+
+        var drawn = new HumidityCurves(
+            Psychrometrics.PressureAtElevationKilopascals(500), [(30.5, Psychrometrics.HumidityRatioGramsPerKilogram(30.5, 50.0, 500))]);
+        StomataNode.HumidityCurveOutlines.Values.Should().BeEquivalentTo(HumidityCurves.Percentages);
+        StomataNode.HumidityCurveOutlines.Should().OnlyContain(curve => Outline(broker, curve.Key) == drawn.At(curve.Value));
+        StomataNode.HumidityCurveOutlines.Keys.Select(curve => StampedProperties(broker).GetProperty(curve).GetProperty("typeInfo").GetString())
+            .Should().OnlyContain(type => type == "vos.GeoJson");
+        drawn.At(50).Should().NotBe(HumidityCurves.EmptyLine);
+    }
+
+    [Fact]
+    public async Task A_study_missing_a_comfort_input_still_gets_its_humidity_curves()
+    {
+        var broker = new Broker(new Model());
+        broker.ComfortInputs.Remove(StomataNode.MetabolicRate);
+
+        await WorkOutAsync(broker);
+
+        StomataNode.HumidityCurveOutlines.Keys.Select(curve => Outline(broker, curve)).Should().NotContainNulls();
+    }
+
+    [Fact]
     public async Task The_same_inputs_and_hours_write_the_same_outline_text_twice()
     {
         var first = new Broker(new Model());
@@ -795,7 +823,8 @@ public class StomataNodeTests
 
         broker.DepositedAs(StomataNode.HumidityRatioReading).Should().BeEmpty();
         broker.DepositedAs(StomataNode.DesignStrategyGroupReading).Should().BeEmpty();
-        StomataNode.Outlines.Select(outline => Outline(broker, outline)).Should().OnlyContain(outline => outline == null);
+        StomataNode.Outlines.Concat(StomataNode.HumidityCurveOutlines.Keys).Select(outline => Outline(broker, outline))
+            .Should().OnlyContain(outline => outline == null);
         broker.DepositedAs(StomataNode.WindRoseCellReading).Should().ContainSingle();
     }
 
