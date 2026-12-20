@@ -139,6 +139,7 @@ describe('what a form sends', () => {
     const widget = aFormsPress.widget as FormWidget;
 
     expect(formRequest(widget, aFormsPress.answers, widget.writes.act)).toEqual(aFormsPress.posted);
+    expect(formRequest(widget, aFormsPress.answers, widget.preview!.act)).toEqual(aFormsPress.postedToCheck);
   });
 
   it('posts the preview under its own act with what is filled so far', () => {

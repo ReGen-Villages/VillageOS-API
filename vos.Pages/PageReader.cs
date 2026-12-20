@@ -173,6 +173,10 @@ public sealed class PageReader : IDisposable
         WithThePageHeldAsync(pageId, scopeId, reads, cancellation, async (held, host) =>
             (string)await (Task<object>)_engine.Script.pageReader.composePress(held, pageId, widget, scopeId, row, choice, answersJson, language, host));
 
+    public Task<string> CheckFormAsync(
+        string pageId, string widget, string? scopeId, string answersJson, string language, IPageReads reads, CancellationToken cancellation) =>
+        Task.FromException<string>(new NotImplementedException());
+
     // Stops at the first write refused.
     public Task<string> SendPressAsync(string writesJson, IPageWrites writes) =>
         InTheReadersWordsAsync(async () =>
