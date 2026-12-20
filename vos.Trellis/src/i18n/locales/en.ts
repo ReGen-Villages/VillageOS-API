@@ -418,6 +418,9 @@ export const en = {
       mostCommon: 'Most hours fall in {{cell}}: {{share}}',
       share: 'Share of hours',
     },
+    polarShares: {
+      share: 'Share',
+    },
     rangeBar: {
       recordedHigh: 'Recorded high',
       designHigh: 'Design high',
@@ -922,6 +925,7 @@ export const en = {
       parts: 'Parts',
       counts: 'Counts',
       cells: 'Cells',
+      shareKey: 'Share from',
       bearingKey: 'Bearing from',
       low: 'Low',
       bearing: 'Direction arrows',

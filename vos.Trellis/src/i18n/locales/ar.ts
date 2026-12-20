@@ -465,6 +465,9 @@ export const ar: WithArabicPluralForms<Resources> = {
       mostCommon: "معظم الساعات تقع في {{cell}}: {{share}}",
       share: "حصة الساعات",
     },
+    polarShares: {
+      share: "الحصة",
+    },
     rangeBar: {
       recordedHigh: "أعلى قيمة مسجّلة",
       designHigh: "الحد الأعلى التصميمي",
@@ -1005,6 +1008,7 @@ export const ar: WithArabicPluralForms<Resources> = {
       parts: 'الأجزاء',
       counts: 'الأعداد',
       cells: 'الخلايا',
+      shareKey: 'الحصة من',
       bearingKey: 'الاتجاه من',
       low: 'الأدنى',
       bearing: 'أسهم الاتجاه',

@@ -713,16 +713,19 @@ export interface BoxPlotWidget {
   ceiling?: number;
 }
 
-/** Hours counted under each cell Thing, drawn as a rose: each cell sits in the sector its row's `bearingKey`
- *  names (degrees, nought north, clockwise) and stacks outward by `classOrderKey`, coloured and labelled by
- *  its row. `counts` is a `history` binding folded by `value` (one rose) or `monthOfYear,value` (a rose a
- *  month, all on one scale) and counted; `cells` is a row binding, one row per cell Thing, whose `id` the
- *  counts are keyed by. Each wedge's reach is its share of the hours counted under a declared cell. */
+/** Shares drawn as a rose: each row of `cells` sits in the sector its `bearingKey` names (degrees, nought north,
+ *  clockwise), coloured and labelled by the row. It states either `counts` or `shareKey`.
+ *  `counts` is a `history` binding folded by `value` (one rose) or `monthOfYear,value` (a rose a month, all on one
+ *  scale) and counted, keyed by the `id` of a row. The rows of one sector stack outward by `classOrderKey`, and each
+ *  wedge's reach is its share of the hours counted under a declared cell.
+ *  `shareKey` names the column that holds a row's own share, in percent. Each row is one petal, and the list under the
+ *  rose gives every row's share by `classOrderKey`, a row with no bearing among them. */
 export interface PolarSharesWidget {
   type: 'polarShares';
   title?: string;
   hint?: string;
-  counts: Binding;
+  counts?: Binding;
+  shareKey?: string;
   cells: Binding;
   bearingKey: string;
   classOrderKey: string;

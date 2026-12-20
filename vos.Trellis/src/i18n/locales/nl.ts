@@ -419,6 +419,9 @@ export const nl: PartialResources = {
       mostCommon: 'De meeste uren vallen in {{cell}}: {{share}}',
       share: 'Aandeel van de uren',
     },
+    polarShares: {
+      share: 'Aandeel',
+    },
     rangeBar: {
       recordedHigh: 'Hoogste meting',
       designHigh: 'Ontwerpmaximum',
@@ -923,6 +926,7 @@ export const nl: PartialResources = {
       parts: 'Delen',
       counts: 'Tellingen',
       cells: 'Cellen',
+      shareKey: 'Aandeel uit',
       bearingKey: 'Richting uit',
       low: 'Laagste',
       bearing: 'Richtingpijlen',

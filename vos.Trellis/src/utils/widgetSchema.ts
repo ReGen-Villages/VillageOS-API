@@ -141,7 +141,7 @@ export const WIDGET_SCHEMAS: Record<Widget['type'], FieldSpecification[]> = {
     text('orderKey', 'rowKey', true), list('parts', [text('label'), text('key', 'rowKey', true), text('colour', undefined, true)]), format, unit, floor, ceiling,
   ],
   polarShares: [
-    title, hint, binding('counts', 'series'), binding('cells', 'rows'), text('bearingKey', 'rowKey', true),
+    title, hint, binding('counts', 'series'), binding('cells', 'rows'), text('shareKey', 'rowKey', true), text('bearingKey', 'rowKey', true),
     text('classOrderKey', 'rowKey', true), text('classLabelKey', 'rowKey', true), text('classColourKey', 'rowKey', true),
     text('classWordingKey', 'rowKey', true),
   ],

@@ -419,6 +419,9 @@ export const fr: PartialResources = {
       mostCommon: 'La plupart des heures tombent dans {{cell}} : {{share}}',
       share: 'Part des heures',
     },
+    polarShares: {
+      share: 'Part',
+    },
     rangeBar: {
       recordedHigh: 'Maximum enregistré',
       designHigh: 'Maximum de conception',
@@ -923,6 +926,7 @@ export const fr: PartialResources = {
       parts: 'Parties',
       counts: 'Décomptes',
       cells: 'Cellules',
+      shareKey: 'Part depuis',
       bearingKey: 'Cap depuis',
       low: 'Minimum',
       bearing: 'Flèches de direction',
