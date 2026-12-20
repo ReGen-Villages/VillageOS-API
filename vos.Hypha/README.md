@@ -265,6 +265,25 @@ public sealed class ModelTools(ModelClients clients)
 | The Mycelium policy it needs | `[RequiresPolicy]`, required on every tool |
 | A role the model must bind for it to be listed | `[RequiresBoundRole]` |
 | Any other condition for listing it | A class of your own deriving from `ListingConditionAttribute` |
+| Each Mycelium route it calls | `[ReachesRoute]`, at least one on every tool |
+
+### Keeping the lists of routes true
+
+Every route Mycelium answers is stated by a tool with `[ReachesRoute]`, or listed in
+`RoutesNoToolReaches.json` with the reason no tool reaches it. The platform's build starts Mycelium and
+fails for a route in neither place, and for a listed route Mycelium does not have.
+
+That build takes this repository at `develop`, so a route and its entry never arrive together. The entry
+is changed here first, with a mark that holds the number of the work item that changes Mycelium:
+
+| The platform will | On a tool | In `RoutesNoToolReaches.json` |
+| --- | --- | --- |
+| Add the route | `[ReachesRoute("GET /api/example", NotOnMyceliumYet = 1234)]` | `"notOnMyceliumYet": 1234` |
+| Remove the route | `[ReachesRoute("GET /api/example", LeavingMycelium = 1234)]` | `"leavingMycelium": 1234` |
+
+A marked entry does not fail the build. Once Mycelium has the new route, remove the mark. Once Mycelium no
+longer has the old one, remove the whole entry. Do this before the work item is closed: until then the
+platform's build shows a warning that names the entry.
 
 ### Which model a tool asks
 
