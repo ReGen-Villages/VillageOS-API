@@ -21,6 +21,18 @@ public class AReadOnlyConnectionIsNotOfferedWritingToolsTests
     }
 
     [Fact]
+    public async Task A_read_only_connection_allowed_again_to_write_is_listed_its_writing_tools_at_once()
+    {
+        await using var server = await StartAsync(_ => "editor", null, typeof(ToolsForTwoPeople));
+        var reading = await server.ConnectAsync(server.AccessTokenFor("x", scope: "read"));
+        (await reading.ListToolsAsync()).Select(tool => tool.Name).Should().NotContain("rename_a_thing");
+
+        var allowedAgain = await server.ConnectAsync(server.AccessTokenFor("x", scope: "read write"));
+
+        (await allowedAgain.ListToolsAsync()).Select(tool => tool.Name).Should().Contain("rename_a_thing");
+    }
+
+    [Fact]
     public async Task A_writing_tool_called_on_a_read_only_connection_is_answered_403_insufficient_scope_and_nothing_is_written()
     {
         await using var server = await StartAsync(_ => "editor", null, typeof(ToolsForTwoPeople));
