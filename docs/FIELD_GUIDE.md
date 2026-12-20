@@ -3406,7 +3406,9 @@ topic; the site study's Data step draws them as one row under the page title, ea
 its value in its format and unit. A section may also carry a `card`: a `reading` binding with its `format` and `unit`, a
 `detail` (a `wordingKey` naming a sentence in the description's `translations`, and the `figures` the
 sentence names, each a `key`, a `value` binding and a `format`), a `tick`, a `verdict` binding, and a
-`waiting`, a `verdict` binding.
+`waiting`, a `verdict` binding. A figure that reads words rather than a number binds rows and names a
+`wordingKey`, the cell holding each row's `wording`: it shows the words of every row in the page language,
+in alphabetical order, and has no answer where there is no row.
 The page asks the platform for every binding a card holds. The card shows the theme's icon beside its
 name, the reading with its unit, and the detail sentence with each figure in place of its `{key}`, the
 unit and the sentence worded through the description's `translations`. A reading with no answer reads

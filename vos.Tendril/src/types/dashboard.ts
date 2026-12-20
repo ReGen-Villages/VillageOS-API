@@ -1287,12 +1287,21 @@ export interface SectionCard {
   format?: NumberFormat;
   unit?: string;
   /** A sentence the specification's `translations` hold under `wordingKey`, with each figure put where the sentence names its `key`. */
-  detail?: { wordingKey: string; figures: { key: string; value: Binding; format?: NumberFormat }[] };
+  detail?: { wordingKey: string; figures: CardDetailFigure[] };
   /** A `verdict` binding: the card is ticked when the model judges one of its states to hold. */
   tick?: Binding;
   /** A `verdict` binding: while the model judges one of its states to hold, a card with no reading says it is
    *  waiting for one rather than that nothing was assessed. */
   waiting?: Binding;
+}
+
+export interface CardDetailFigure {
+  key: string;
+  value: Binding;
+  format?: NumberFormat;
+  /** A column of the rows `value` answers, holding each Thing's `wording`: the figure is then every row's words in
+   *  the page language, in alphabetical order, rather than a number. */
+  wordingKey?: string;
 }
 
 /** Declares the entity type compared in the scope switcher + leaderboard. */

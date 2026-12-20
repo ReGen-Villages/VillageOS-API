@@ -14,7 +14,7 @@ import { wordsInLanguage } from '@tendril-ui/tendril';
 import { DESKTOP_WIDTH, useIsWide } from '../../hooks/useIsWide';
 import { inkFor } from '../../utils/colors';
 import { Bulletin } from './Bulletin';
-import { answersOf, cardBindings, cardFigures, type CardFigures } from './cardFigures';
+import { answersOf, cardBindings, cardFigures, listed, type CardFigures } from './cardFigures';
 import { DRAWN_AS_SMALL_PICTURES, SmallPicture, type Answers } from './widgets/smallPicture';
 import { TableInPlace } from './widgets/tableInPlace';
 import { WidgetRenderer } from './widgets/WidgetRenderer';
@@ -211,10 +211,6 @@ export function ThemedTiles({
 function ChartOrItsTable({ children }: { children: ReactNode }) {
   const [shown, setShown] = useState(false);
   return <TableInPlace.Provider value={{ shown, setShown }}>{children}</TableInPlace.Provider>;
-}
-
-function listed(items: string[], language: string): string {
-  return new Intl.ListFormat(language, { type: 'conjunction' }).format(items);
 }
 
 function Credit({ credits }: { credits: string[] }) {
