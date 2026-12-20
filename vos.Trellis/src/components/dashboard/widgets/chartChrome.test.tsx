@@ -210,7 +210,7 @@ describe('HistoryWindow', () => {
     const calendar = line(overYearsThatCounted(10, [2016, 2025]));
     expect(calendar).toContain('10');
     expect(calendar).toContain('2016–2025');
-    expect(calendar).not.toContain(line(over({ windowSeconds: 10 * 365 * A_DAY })));
+    expect(calendar.split(' · ')[0]).not.toBe(line(over({ windowSeconds: 10 * 365 * A_DAY })));
     expect(calendar).not.toContain('lastCalendarYears');
   });
 

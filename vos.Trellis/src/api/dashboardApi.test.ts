@@ -2646,7 +2646,7 @@ describe('history reads the platform reduction over a property series', () => {
     expect(temporalApi.reduce).toHaveBeenCalledTimes(1);
   });
 
-  const overCalendarYears = (calendarYears: number): Binding => ({
+  const overCalendarYears = (calendarYears: number): Extract<Binding, { kind: 'history' }> => ({
     kind: 'history', property: 'temperature', calendarYears, minimumDaysPerYear: 365,
     steps: [{ fold: 'day', function: 'Max' }, { fold: 'monthOfYear', function: 'Average' }],
   });
