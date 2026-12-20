@@ -108,6 +108,10 @@ async function signIn() {
   await screen.findByRole('navigation', { name: 'Study steps' });
 }
 
+function elementColouringBothThemes(text: HTMLElement) {
+  return text.closest('.bg-zinc-50.text-zinc-900.dark\\:bg-zinc-950.dark\\:text-zinc-100');
+}
+
 describe('signing in', () => {
   it('asks for the address and the project name before anything else', () => {
     render(<StudyPage />);
@@ -115,6 +119,29 @@ describe('signing in', () => {
     expect(screen.getByLabelText('Email')).toBeInTheDocument();
     expect(screen.getByLabelText('Project name')).toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'Study steps' })).not.toBeInTheDocument();
+  });
+
+  it('draws the sign-in in the colours of the light and the dark theme', () => {
+    render(<StudyPage />);
+
+    expect(elementColouringBothThemes(screen.getByRole('heading', { name: 'Sign in' }))).not.toBeNull();
+  });
+
+  it('says each thing wrong in a lighter red in the dark theme', async () => {
+    vi.mocked(intakeApi.askForCode).mockRejectedValue(new Error('No code can be sent now.'));
+    render(<StudyPage />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(screen.getByText('Enter your email.')).toHaveClass('dark:text-red-400');
+    expect(screen.getByText('Enter a project name.')).toHaveClass('dark:text-red-400');
+
+    typeInto('Email', 'ana.ferreira');
+    expect(screen.getByText('Enter a valid email address.')).toHaveClass('dark:text-red-400');
+
+    typeInto('Email', 'ana.ferreira@example.pt');
+    typeInto('Project name', 'Willow Bend');
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(await screen.findByRole('alert')).toHaveClass('dark:text-red-400');
   });
 
   it('starts with the address this browser signed in with last', () => {
@@ -478,6 +505,12 @@ describe('a ticket that has lapsed', () => {
     expect(screen.getByLabelText('Email')).toHaveValue('ana.ferreira@example.pt');
     expect(screen.getByLabelText('Project name')).toHaveValue('Willow Bend');
     expect(screen.queryByText('Press to ask again.')).toBeNull();
+  });
+
+  it('draws the sign-in it brings back in the colours of the light and the dark theme', async () => {
+    await openTheWaterTopic();
+
+    expect(elementColouringBothThemes(await screen.findByText(RAN_OUT))).not.toBeNull();
   });
 
   it('keeps the step and the topic, and asks the tile again under the new ticket once signed in', async () => {
