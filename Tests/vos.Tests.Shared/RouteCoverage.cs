@@ -6,10 +6,23 @@ using Microsoft.AspNetCore.Routing.Template;
 
 namespace vos.Tests.Shared;
 
-public sealed record RouteExclusion(string Route, string Kind, string? Group = null, string? Reason = null);
+public sealed record RouteExclusion(
+    string Route, string Kind, string? Group = null, string? Reason = null, int? NotOnMyceliumYet = null, int? LeavingMycelium = null);
+
+public sealed record ListedRoute(string ListedBy, string Route, int? NotOnMyceliumYet = null, int? LeavingMycelium = null);
 
 public static class RouteCoverage
 {
+    public static IEnumerable<ListedRoute> Listed(IEnumerable<RouteExclusion> exclusions) =>
+        exclusions.Select(exclusion => new ListedRoute(
+            ExclusionsFile, exclusion.Route, exclusion.NotOnMyceliumYet, exclusion.LeavingMycelium));
+
+    public static IEnumerable<string> BrokenMarks(IEnumerable<ListedRoute> listed) => [];
+
+    public static IEnumerable<string> NotOnMycelium(IEnumerable<string> routes, IEnumerable<ListedRoute> listed) => [];
+
+    public static IEnumerable<string> MarksToRemove(IEnumerable<string> routes, IEnumerable<ListedRoute> listed) => [];
+
     private const string ExclusionsFile = "vos.Hypha/RoutesNoToolReaches.json";
 
     public const string AnyMethod = "ANY";
