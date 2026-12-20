@@ -552,13 +552,13 @@ public sealed class EndpointCallService
         CancellationToken cancellationToken)
     {
         // Without a deadline the endpoint's own timeout bounds the wait, so a daily budget cannot hold a request for hours.
-        var slot = await _budgets.TakeAsync(plan.Budgets, deadline.TimeLeft ?? plan.Timeout, cancellationToken);
-        if (!slot.Taken)
+        using var turn = await _budgets.TakeAsync(plan.Budgets, plan.Timeout, deadline.TimeLeft ?? plan.Timeout, cancellationToken);
+        if (!turn.Taken)
         {
-            using var words = new StringContent(BudgetRefusal(plan.Budgets, slot.TryAgainAfter), Encoding.UTF8, "text/plain");
+            using var words = new StringContent(BudgetRefusal(plan.Budgets, turn.TryAgainAfter), Encoding.UTF8, "text/plain");
             return new ProviderAnswer<TBody>(
                 429, await readBody(words, cancellationToken), words.Headers.ContentType?.ToString(),
-                new RetryConditionHeaderValue(slot.TryAgainAfter));
+                new RetryConditionHeaderValue(turn.TryAgainAfter));
         }
 
         var client = _httpClientFactory.CreateClient();

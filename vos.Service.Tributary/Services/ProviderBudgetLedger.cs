@@ -1,14 +1,6 @@
-using System.Collections.Concurrent;
-using System.Text.Json;
 using vos.Service.Shared.Subscriptions;
 
 namespace vos.Service.Tributary.Services;
-
-public readonly record struct BudgetSlot(bool Taken, TimeSpan TryAgainAfter);
-
-public sealed record BudgetReservation(BudgetSlot Slot, DateTimeOffset At, IReadOnlyList<KeptWindow> Copies);
-
-public sealed record KeptWindow(Guid BudgetId, long Version, IReadOnlyList<DateTimeOffset> Times);
 
 // Keyed by the budget's identifier, so every registration and model reaching one budget spends one count.
 public sealed class ProviderBudgetLedger(string directory, TimeProvider clock)
@@ -22,26 +14,23 @@ public sealed class ProviderBudgetLedger(string directory, TimeProvider clock)
         public long Version { get; set; }
     }
 
-    private sealed class KeptFile
-    {
-        public Lock Gate { get; } = new();
-        public long WrittenVersion { get; set; }
-    }
+    private sealed record Reservation(BudgetTurn Turn, DateTimeOffset At, IReadOnlyList<KeptWindow> Copies);
 
     private readonly Lock _lock = new();
     private readonly Dictionary<Guid, Window> _windows = [];
-    private readonly ConcurrentDictionary<Guid, KeptFile> _kept = new();
+    private readonly KeptWindowFiles _files = new(directory);
 
-    public async Task<BudgetSlot> TakeAsync(IReadOnlyList<ProviderBudget> budgets, TimeSpan mostWait, CancellationToken cancellationToken)
+    public async Task<BudgetTurn> TakeAsync(
+        IReadOnlyList<ProviderBudget> budgets, TimeSpan callTimeout, TimeSpan mostWait, CancellationToken cancellationToken)
     {
-        if (budgets.Count == 0) return new BudgetSlot(true, TimeSpan.Zero);
+        if (budgets.Count == 0) return new BudgetTurn(true, TimeSpan.Zero);
 
         var reservation = Reserve(budgets, mostWait);
-        if (!reservation.Slot.Taken) return reservation.Slot;
-        Keep(reservation);
+        if (!reservation.Turn.Taken) return reservation.Turn;
+        Keep(reservation.Copies);
 
         var wait = reservation.At - clock.GetUtcNow();
-        if (wait <= TimeSpan.Zero) return reservation.Slot;
+        if (wait <= TimeSpan.Zero) return reservation.Turn;
         try
         {
             await Task.Delay(wait, clock, cancellationToken);
@@ -51,13 +40,13 @@ public sealed class ProviderBudgetLedger(string directory, TimeProvider clock)
             Keep(GiveBack(budgets, reservation.At));
             throw;
         }
-        return reservation.Slot;
+        return reservation.Turn;
     }
 
-    public BudgetReservation Reserve(IReadOnlyList<ProviderBudget> budgets, TimeSpan mostWait)
+    private Reservation Reserve(IReadOnlyList<ProviderBudget> budgets, TimeSpan mostWait)
     {
         var readBack = budgets.Where(IsKept).Where(budget => !IsHeld(budget.Id)).DistinctBy(budget => budget.Id)
-            .ToDictionary(budget => budget.Id, budget => ReadKept(budget.Id));
+            .ToDictionary(budget => budget.Id, budget => _files.Read(budget.Id));
 
         lock (_lock)
         {
@@ -71,7 +60,7 @@ public sealed class ProviderBudgetLedger(string directory, TimeProvider clock)
             }
 
             if (at - now > mostWait)
-                return new BudgetReservation(new BudgetSlot(false, WholeSeconds(at - now)), at, []);
+                return new Reservation(new BudgetTurn(false, WholeSeconds(at - now)), at, []);
 
             foreach (var budget in budgets)
             {
@@ -79,30 +68,16 @@ public sealed class ProviderBudgetLedger(string directory, TimeProvider clock)
                 window.Times.Add(at);
                 window.Version++;
             }
-            return new BudgetReservation(new BudgetSlot(true, TimeSpan.Zero), at, CopiesOf(budgets));
+            return new Reservation(new BudgetTurn(true, TimeSpan.Zero), at, CopiesOf(budgets));
         }
     }
 
-    // Copies are written after the ledger's lock is let go and can finish out of order, so an older one is skipped.
-    public void Keep(BudgetReservation reservation)
+    private void Keep(IReadOnlyList<KeptWindow> copies)
     {
-        foreach (var copy in reservation.Copies)
-        {
-            var file = _kept.GetOrAdd(copy.BudgetId, _ => new KeptFile());
-            lock (file.Gate)
-            {
-                if (copy.Version <= file.WrittenVersion) continue;
-                Directory.CreateDirectory(directory);
-                var path = PathOf(copy.BudgetId);
-                var written = path + ".new";
-                File.WriteAllBytes(written, JsonSerializer.SerializeToUtf8Bytes(copy.Times.Select(time => time.ToUnixTimeMilliseconds())));
-                File.Move(written, path, overwrite: true);
-                file.WrittenVersion = copy.Version;
-            }
-        }
+        foreach (var copy in copies) _files.Write(copy);
     }
 
-    private BudgetReservation GiveBack(IReadOnlyList<ProviderBudget> budgets, DateTimeOffset at)
+    private IReadOnlyList<KeptWindow> GiveBack(IReadOnlyList<ProviderBudget> budgets, DateTimeOffset at)
     {
         lock (_lock)
         {
@@ -112,7 +87,7 @@ public sealed class ProviderBudgetLedger(string directory, TimeProvider clock)
                 window.Times.Remove(at);
                 window.Version++;
             }
-            return new BudgetReservation(new BudgetSlot(false, TimeSpan.Zero), at, CopiesOf(budgets));
+            return CopiesOf(budgets);
         }
     }
 
@@ -146,15 +121,5 @@ public sealed class ProviderBudgetLedger(string directory, TimeProvider clock)
         if (readBack.TryGetValue(budgetId, out var times)) window.Times.AddRange(times);
         _windows[budgetId] = window;
         return window;
-    }
-
-    private string PathOf(Guid budgetId) => Path.Combine(directory, budgetId + ".json");
-
-    private IReadOnlyList<DateTimeOffset> ReadKept(Guid budgetId)
-    {
-        var path = PathOf(budgetId);
-        if (!File.Exists(path)) return [];
-        var milliseconds = JsonSerializer.Deserialize<long[]>(File.ReadAllBytes(path)) ?? [];
-        return [.. milliseconds.Order().Select(DateTimeOffset.FromUnixTimeMilliseconds)];
     }
 }
