@@ -92,6 +92,19 @@ describe('the polar share chart', () => {
     expect(within(screen.getByRole('tooltip')).getByText('26%')).toBeInTheDocument();
   });
 
+  it('names a sector while the pointer is over it or it has the focus, and no longer once either leaves', () => {
+    draw();
+    const north = screen.getByRole('img', { name: /^0°/ });
+
+    fireEvent.mouseEnter(north);
+    expect(screen.getByRole('tooltip')).toBeInTheDocument();
+    fireEvent.mouseLeave(north);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    fireEvent.focus(north);
+    fireEvent.blur(north);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
   it('draws twelve roses on one scale from a count by month', () => {
     const byMonth = counted('monthOfYear,value', [
       { key: '1,c0-1', value: 10 }, { key: '1,c4-1', value: 10 },
@@ -176,6 +189,19 @@ describe('the polar share chart over shares the model holds', () => {
 
     expect(screen.getByRole('tooltip')).toHaveTextContent('South');
     expect(screen.getByRole('tooltip')).toHaveTextContent('30.0%');
+  });
+
+  it('names a petal while the pointer is over it or it has the focus, and no longer once either leaves', () => {
+    drawShares('LeftShares', sloping);
+    const south = screen.getByRole('img', { name: 'South 30.0%' });
+
+    fireEvent.mouseEnter(south);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('South');
+    fireEvent.mouseLeave(south);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    fireEvent.focus(south);
+    fireEvent.blur(south);
+    expect(screen.queryByRole('tooltip')).toBeNull();
   });
 
   it('draws no petal for a direction with no share, and keeps the others as wide as before', () => {
