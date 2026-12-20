@@ -225,7 +225,7 @@ describe('DesignPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
     await waitFor(() => expect(thingApi.setProperty).toHaveBeenCalled());
     const table = written().sections[0].widgets[1];
-    expect(table).toMatchObject({ type: 'table', columns: [{ key: 'flow' }], rows: { kind: 'stateList', archetype: 'Spring', state: 'flowing', properties: ['flow'] } });
+    expect(table).toMatchObject({ type: 'table', columns: [{ key: 'flow' }], rows: { kind: 'stateList', archetype: 'spring', state: 'flowing', properties: ['flow'] } });
   });
 
   it('refuses to keep a page while a table states no row cap, and says so under the canvas', () => {
@@ -240,7 +240,7 @@ describe('DesignPage', () => {
     { property: 'depth', kept: false },
     { property: 'flow', kept: true },
   ])('keeps a page summing $property over springs, which declare flow: $kept', ({ property, kept }) => {
-    const summing = { ...DESIGNED, sections: [{ ...DESIGNED.sections[0], widgets: [{ ...DESIGNED.sections[0].widgets[0], value: { kind: 'aggregate', archetype: 'Spring', reduction: 'sum', property } }] }] };
+    const summing = { ...DESIGNED, sections: [{ ...DESIGNED.sections[0], widgets: [{ ...DESIGNED.sections[0].widgets[0], value: { kind: 'aggregate', archetype: 'spring', reduction: 'sum', property } }] }] };
     useModelStore.setState((held) => ({
       things: [
         ...held.things.filter((one) => one.Id !== 'page-reservoirs' && one.Id !== 'spring'),
@@ -257,7 +257,7 @@ describe('DesignPage', () => {
   });
 
   it('keeps a page summing over a kind whose role of the same name comes first, refusing nothing', () => {
-    const summing = { ...DESIGNED, sections: [{ ...DESIGNED.sections[0], widgets: [{ ...DESIGNED.sections[0].widgets[0], value: { kind: 'aggregate', archetype: 'Spring', reduction: 'sum', property: 'flow' } }] }] };
+    const summing = { ...DESIGNED, sections: [{ ...DESIGNED.sections[0], widgets: [{ ...DESIGNED.sections[0].widgets[0], value: { kind: 'aggregate', archetype: 'spring', reduction: 'sum', property: 'flow' } }] }] };
     useModelStore.setState((held) => ({
       things: [
         thing('spring-role', 'Spring'),

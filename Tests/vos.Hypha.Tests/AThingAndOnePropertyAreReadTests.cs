@@ -49,7 +49,8 @@ public class AThingAndOnePropertyAreReadTests
     private static JsonElement Structured(CallToolResult answer) => JsonSerializer.SerializeToElement(answer.StructuredContent);
 
     private static IEnumerable<string> AskedOf(ServerUnderTest server) =>
-        server.Mycelium.Requests.Select(request => request.RequestUri!.PathAndQuery).Where(path => path != TokenRoute.Path);
+        server.Mycelium.Requests.Where(request => !ServerUnderTest.AsksWhatTheModelMarksAsPersonal(request))
+            .Select(request => request.RequestUri!.PathAndQuery).Where(path => path != TokenRoute.Path);
 
     private static ValueTask<CallToolResult> GetThingAsync(ServerUnderTest server, string thing) =>
         server.Client.CallToolAsync("get_thing", new Dictionary<string, object?> { ["thing"] = thing });

@@ -3,6 +3,8 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
+using vos.Service.Intake.Services;
 using vos.Tests.Shared;
 using Xunit;
 using static vos.Service.Intake.Tests.ModelStub;
@@ -74,6 +76,30 @@ public class IntakeCredentialTests
         exchangesWithoutTheKey.Should().Be(0,
             "a client built without the key authenticates as nobody, and a submission is refused for a "
             + "reason whoever sent it cannot act on");
+    }
+
+    [Fact]
+    public async Task A_form_asked_for_while_the_broker_refuses_the_key_is_unavailable_and_answered_once_it_accepts_it()
+    {
+        var refusing = true;
+        await using var factory = new IntakeWebApplicationFactory { Token = null, ApiKey = TheKey };
+        factory.HandlerCallback = request => refusing && IsTokenExchange(request)
+            ? TokenRoute.Refused(HttpStatusCode.ServiceUnavailable, "temporarily_unavailable", "The model is loading.")
+            : BrokerDemandingTheKey(request);
+        using var client = factory.CreateClient();
+
+        using var refused = await client.GetAsync("/submissions/form");
+
+        refused.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+        refused.Headers.RetryAfter!.Delta.Should().Be(TimeSpan.FromSeconds(10));
+        (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()
+            .Should().Be("serviceUnavailable");
+
+        refusing = false;
+        var mycelium = factory.Services.GetRequiredService<IntakeMyceliumClient>();
+        await Settle.UntilAsync(async () => await mycelium.GetTokenAsync() != null,
+            "the key is exchanged again once the broker accepts it");
+        (await client.GetAsync("/submissions/form")).StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     // A broker that mints a token for a caller presenting the key and refuses one for a caller

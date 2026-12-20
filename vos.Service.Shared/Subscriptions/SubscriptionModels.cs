@@ -10,6 +10,7 @@ public sealed class SubscriptionSelector
     public List<Guid>? Ids { get; set; }
     public List<string>? Names { get; set; }
     public List<string>? Types { get; set; }
+    public List<Guid>? TypeIds { get; set; }
 
     // Each a list of role Thing identifiers. BoundTypes selects the
     // archetype a role binds and every Thing that `is` it; BoundArchetypes selects the bound Thing alone, which may be

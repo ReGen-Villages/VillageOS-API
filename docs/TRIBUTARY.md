@@ -7,7 +7,7 @@ expression, and writes the readings onto each entity's time series.
 
 It also answers the orchestrator's step request, so a fetch, or a request to have a Thing's history
 judged, can be a box on a pipeline canvas. The service's `callParameters` choose which: the
-`fetchesSource service` holds `{"step":"fetch"}` and the `historyChanged service` holds
+`FetchesSourceService` holds `{"step":"fetch"}` and the `HistoryChangedService` holds
 `{"step":"historyChanged"}`, and `GET /manifest/{step}` declares each one's ports. `GET /manifest` still answers
 the fetch step's ports. A box naming no step is fetched.
 
@@ -173,8 +173,7 @@ timestamps, attributed to the wrong site. `subjectId` on the request closes that
   used to find or create anything. A registration serving many subjects can therefore stop carrying
   a name that fits only one of them — `{"properties": {…}}` with no `name` is enough.
 - **An id, not a name.** The caller already holds the Thing it asked about. A name would have to be
-  resolved, a name matching two Things is refused as ambiguous and reads back as absent, and this
-  write creates what it cannot find — so a name matching two Things would quietly create a third.
+  resolved, and names are not unique: a name matching two Things is refused as ambiguous.
 - **The subject is never created.** It exists already, so nothing is created from the reading's name.
   A reading may carry `related` entries, each `{ role, key, name, properties }`: each is written as a
   Thing of the kind the subject's kind relates to along the predicate that role binds, found by its
@@ -182,8 +181,9 @@ timestamps, attributed to the wrong site. `subjectId` on the request closes that
   predicate. An entry whose role the model does not bind is left out, and the log names it. The `observed` relationship back to the registration is still written — see *Which registration wrote a
   value* below.
 - **Without it, the reading's name decides.** A registration serving one subject names it in the
-  expression, and the Thing is resolved by that name. A reading that names no subject, on a call
-  that names none either, is refused rather than written onto a guess.
+  expression, and the Thing is the one whose identifier is derived from the registration's entity kind
+  and that name (see *Ingest* below). A reading that names no subject, on a call that names none
+  either, is refused rather than written onto a guess.
 
 ## Which registration wrote a value
 
@@ -418,7 +418,8 @@ none of them meaningful to this service:
 
 - **`assetProperty`** (required) — the property that receives tickets.
 - **`assetSubject`** (required) — the name of the Thing that carries them, resolved when
-  the ticket is written.
+  the ticket is written. A lookup the broker refuses, two Things sharing the name included, fails
+  the call with the broker's words.
 - **`observedAtParameter`** (optional) — the name of an `addressParameters` key whose value
   is the time the content is *about* (valid time, not save time): the value that selected a
   historical image also timestamps it, so depositing a 1998 archive today lands a point at
@@ -523,7 +524,11 @@ Tributary's contract is **fetch-and-shape**:
    — `$now()` or `$millis()` — is answered from the model clock too, because the expression is the
    model's rather than service code. `$now()` takes no arguments here; a transform wanting a
    formatted instant writes `$fromMillis($millis(), picture)`, which reads the same clock.
-3. **Ingest** — readings are grouped by entity `name`. Each entity is a
+3. **Ingest** — readings are grouped by entity `name`. Each entity's identifier is derived from the
+   registration's entity kind and its name, so a second run lands on the same Thing and a Thing of the
+   same name made by anything else is never written onto. Tributary reads that identifier, never the
+   name; a read the broker refuses stops that entity and reports it failed, so it is never taken for
+   an entity that does not exist yet. Each entity is a
    Thing created **once**, in one fragment holding the Thing, its first reading's values as its observable
    properties and its `is` to the kind its registration names along the predicate the `entityKind` role
    binds; each of those properties is then bounded to the `SampledByTime` PropertyMode with a 60-second
@@ -616,8 +621,8 @@ that seed can resolve a site against it without registering anything. A site's `
 observations only, so nobody can type it in and a fetch is the only thing that can write it.
 
 ```jsonc
-// registration: climate-classification
-{ "name": "climate-classification",
+// registration: ClimateClassification
+{ "name": "ClimateClassification",
   "properties": {
     "url": "https://climate.mapresso.com/api/koeppen/?lat={latitude}&lon={longitude}",
     "httpMethod": "GET",
@@ -666,12 +671,12 @@ so a grading never overwrites somebody's own account of their land, and the two 
 readable rather than being settled by whichever was written last.
 
 ```jsonc
-// registration: hazard-grading
-{ "name": "hazard-grading",
+// registration: HazardGrading
+{ "name": "HazardGrading",
   "properties": {
     "url": "https://www.thinkhazard.org/en/report/{hazardPortalDivision}/{hazardPortalCode}.json",
     "httpMethod": "GET",
-    "responseTransform": "($level := hazard_category[hazard_level and $lowercase(hazard_level) != 'no data'].hazard_level; $level ? {\"properties\": {\"hazardLevel\": $replace($lowercase($level), \" \", \"-\"), \"assessedOn\": $now()}} : {\"properties\": {}})"
+    "responseTransform": "($level := hazard_category[hazard_level and $lowercase(hazard_level) != 'no data'].hazard_level; $level ? {\"properties\": {\"hazardLevel\": $join($map($split($level, \" \"), function($word) { $uppercase($substring($word, 0, 1)) & $lowercase($substring($word, 1)) })), \"assessedOn\": $now()}} : {\"properties\": {}})"
   } }
 ```
 
@@ -684,8 +689,8 @@ climate-change recommendation beside the level, as `recommendation` and
   the run layers a call's address from its subject outward, so both arrive with no per-source code. A
   site whose model carries no division code has one worked out from its position before the fetches, and
   written onto it — see [`FORAGE.md`](FORAGE.md#resolving-the-hazard-division).
-- **The grade is written as the vocabulary term.** `High` becomes `high`, `Very low` becomes
-  `very-low` — the names of the `HazardLevel` Things the model declares, so the word resolves against
+- **The grade is written as the vocabulary term.** `High` stays `High` and `Very low` becomes
+  `VeryLow` — the names of the `HazardLevel` Things the model declares, so the word resolves against
   the vocabulary when a later step relates it instead.
 - **"No data" writes nothing.** The portal answers 404 for a division it holds nothing about, which
   never reaches the expression; a body carrying the grade anyway is refused by the filter. Either way

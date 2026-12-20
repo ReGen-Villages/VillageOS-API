@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using FluentAssertions;
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
 using vos.Service.Shared;
@@ -36,13 +37,14 @@ public class RelatedThingsIngestTests
         _client.RelateUnlessHeldAsync(default, default, default, default).ReturnsForAnyArgs(true);
         _client.SubmitObservationsAsync(default, default!, default).ReturnsForAnyArgs(BrokerAnswer.Done);
         _client.FindThingByNameAsync(PlatformPredicates.Is, Arg.Any<CancellationToken>())
-            .Returns(new MyceliumClient.MyceliumThing(Is, PlatformPredicates.Is));
+            .Returns(ThingLookup.Found(new MyceliumClient.MyceliumThing(Is, PlatformPredicates.Is)));
         _snapshots.ReadSnapshotAsync(Arg.Any<SubscriptionSelector>(), Arg.Any<CancellationToken>())
             .Returns(new SnapshotReadResult(0, Model()));
     }
 
-    private Task<ObservationIngestResult> Ingest(string reading, bool observedPredicateKnown = true) =>
-        new ObservationIngestService(_client, _snapshots, new ModelClock()).CreateObservationsAsync(
+    private Task<ObservationIngestResult> Ingest(
+        string reading, bool observedPredicateKnown = true, ISubscriptionClient? snapshots = null) =>
+        new ObservationIngestService(_client, snapshots ?? _snapshots, new ModelClock()).CreateObservationsAsync(
             _endpoint, new JsonataTransform(reading), "{\"x\":1}", Assessment,
             alreadyObserved: new ObservedEdges(
                 observedPredicateKnown ? ObservedEdges.CreatedPredicateId : null, new HashSet<Guid> { Assessment }, null));
@@ -218,6 +220,21 @@ public class RelatedThingsIngestTests
             .ThrowsAsync(new HttpRequestException("busy", null, HttpStatusCode.ServiceUnavailable));
 
         var result = await Ingest(BothRelated);
+
+        result.Success.Should().BeFalse();
+        result.CanBeTriedAgain.Should().BeTrue();
+        await _client.DidNotReceiveWithAnyArgs().SubmitObservationsAsync(default, default!, default);
+        _fragments.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_read_of_the_related_Things_before_the_broker_gives_a_token_fails_as_one_to_try_again_and_writes_nothing()
+    {
+        var snapshots = new SubscriptionClient(
+            Substitute.For<IHttpClientFactory>(), NullLogger.Instance, "http://broker.invalid",
+            tokenProvider: () => Task.FromResult<string?>(null));
+
+        var result = await Ingest(BothRelated, snapshots: snapshots);
 
         result.Success.Should().BeFalse();
         result.CanBeTriedAgain.Should().BeTrue();

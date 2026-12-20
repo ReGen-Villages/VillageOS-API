@@ -5,7 +5,7 @@ import { buildModelIndex, resolveBinding } from './dashboardApi';
 
 const series: Extract<Binding, { kind: 'timeseries' }> = {
   kind: 'timeseries',
-  archetype: 'Reservoir',
+  archetype: 'reservoir-kind',
   happenedAt: 'measuredAt',
   reduction: 'average',
   bucketSeconds: 3600,
@@ -15,7 +15,7 @@ const series: Extract<Binding, { kind: 'timeseries' }> = {
 async function warningsOf(binding: Binding): Promise<{ result: unknown; warnings: string[] }> {
   const warnings: string[] = [];
   const result = await resolveBinding(binding, {
-    index: buildModelIndex([], []),
+    index: buildModelIndex([{ Id: 'reservoir-kind', Name: 'Reservoir', Properties: {}, IsArchetype: true }], []),
     scopeId: null,
     reads: {} as ModelReads,
     warn: (warning) => warnings.push(warning),

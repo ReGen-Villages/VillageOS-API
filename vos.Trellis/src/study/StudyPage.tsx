@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { HeldTicket } from '../api/heldTicket';
 import { useStandalonePageDocument } from '../hooks/useStandalonePageDocument';
 import { DataPage } from './DataPage';
 import { LocationPage } from './LocationPage';
@@ -10,13 +11,46 @@ import { canOpen, chooseEdition, EDITIONS, editionChosen, stepsFor, type Edition
 export function StudyPage() {
   useStandalonePageDocument('study.title');
   const [session, setSession] = useState<StudySession | null>(null);
-  return session === null ? <SignIn onSignedIn={setSession} /> : <StudyFrame session={session} />;
+  const [lapsed, setLapsed] = useState(false);
+  const waitingForSignIn = useRef<(() => void)[]>([]);
+  const held = useRef('');
+  const [ticket] = useState<HeldTicket>(() => ({
+    get current() {
+      return held.current;
+    },
+    set current(renewed: string) {
+      held.current = renewed;
+    },
+    lapsed: () =>
+      new Promise<void>((resume) => {
+        waitingForSignIn.current.push(resume);
+        setLapsed(true);
+      }),
+  }));
+
+  function signedIn(signed: StudySession) {
+    held.current = signed.ticket;
+    setSession(signed);
+  }
+
+  function signedInAgain(again: StudySession) {
+    held.current = again.ticket;
+    setLapsed(false);
+    waitingForSignIn.current.splice(0).forEach((resume) => resume());
+  }
+
+  if (session === null) return <SignIn onSignedIn={signedIn} />;
+  return (
+    <>
+      {lapsed && <SignIn onSignedIn={signedInAgain} lapsed={session} />}
+      <StudyFrame session={session} ticket={ticket} hidden={lapsed} />
+    </>
+  );
 }
 
-function StudyFrame({ session }: { session: StudySession }) {
+function StudyFrame({ session, ticket, hidden }: { session: StudySession; ticket: HeldTicket; hidden: boolean }) {
   const { t } = useTranslation();
   const [edition, setEdition] = useState<Edition>(() => editionChosen(localStorage));
-  const ticket = useRef(session.ticket);
   const [opened, setOpened] = useState<StudyStep>('location');
   const [site, setSite] = useState<LocationSite | null>(null);
   const [confirmedSubmission, setConfirmedSubmission] = useState<string | null>(null);
@@ -44,7 +78,7 @@ function StudyFrame({ session }: { session: StudySession }) {
   }
 
   return (
-    <div className="flex h-full min-h-screen flex-col bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+    <div hidden={hidden} className="flex h-full min-h-screen flex-col bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
       <header className="flex items-center justify-between gap-4 border-b border-zinc-200 px-6 py-3 dark:border-zinc-800">
         <span className="font-semibold">{session.projectName}</span>
         <span className="truncate text-sm text-zinc-500">{site?.address ?? t('study.noAddress')}</span>

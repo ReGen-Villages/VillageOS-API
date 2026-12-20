@@ -262,6 +262,7 @@ public static class FormOptionsReader
     }
 
     private static DeclaredTheme Theme(SnapshotThing thing) => new(
+        thing.Id,
         thing.Name ?? string.Empty,
         thing.StatedText(ColourProperty),
         thing.StatedText(IconProperty),

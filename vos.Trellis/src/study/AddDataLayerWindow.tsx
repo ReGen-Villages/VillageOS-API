@@ -1,28 +1,29 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useTermWords, type TermWording } from '@tendril-ui/tendril';
+import { askedUnderTicket, type HeldTicket } from '../api/heldTicket';
 import { intakeApi, type FormOptions } from '../api/intakeApi';
 import { chosenKinds, fileRemoved, fileSent, kindChosen, layerFileRead, readyToSend, type LayerFile } from './layerFiles';
 import type { StudySession } from './SignIn';
 
 const LAYER_FILE_TYPES = '.kml,.kmz,.geojson,.json,.gpx';
 
-type Ticket = { current: string };
-
-async function shapeNamesRead(file: File, emailAddress: string, ticket: Ticket): Promise<(string | null)[]> {
-  const read = await intakeApi.readFile(file, emailAddress, ticket.current);
+async function shapeNamesRead(file: File, emailAddress: string, ticket: HeldTicket): Promise<(string | null)[]> {
+  const read = await askedUnderTicket(ticket, (current) => intakeApi.readFile(file, emailAddress, current));
   ticket.current = read.ticket;
   return read.shapeNames;
 }
 
-async function layerSent(submissionId: string, layer: LayerFile, ticket: Ticket): Promise<string> {
-  const sent = await intakeApi.sendDocument(submissionId, layer.file, ticket.current, chosenKinds(layer));
+async function layerSent(submissionId: string, layer: LayerFile, ticket: HeldTicket): Promise<string> {
+  const sent = await askedUnderTicket(ticket, (current) =>
+    intakeApi.sendDocument(submissionId, layer.file, current, chosenKinds(layer)),
+  );
   ticket.current = sent.ticket;
   return sent.documentId;
 }
 
-async function documentRemoved(submissionId: string, documentId: string, ticket: Ticket): Promise<void> {
-  ticket.current = await intakeApi.removeDocument(submissionId, documentId, ticket.current);
+async function documentRemoved(submissionId: string, documentId: string, ticket: HeldTicket): Promise<void> {
+  ticket.current = await askedUnderTicket(ticket, (current) => intakeApi.removeDocument(submissionId, documentId, current));
 }
 
 /** Kept mounted while closed, so the files read so far stay listed when the window is opened again. */
@@ -37,7 +38,7 @@ export function AddDataLayerWindow({
   onLayersChanged,
 }: {
   session: StudySession;
-  ticket: Ticket;
+  ticket: HeldTicket;
   submissionId: string;
   layerKinds: FormOptions['layerKinds'];
   wording: TermWording;

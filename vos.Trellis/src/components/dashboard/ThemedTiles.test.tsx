@@ -53,16 +53,16 @@ beforeEach(async () => {
 });
 
 const themes: DeclaredTheme[] = [
-  { name: 'Water', colour: '#3B7DE0', icon: 'droplet', order: 2 },
-  { name: 'Temperature', colour: '#F0A840', icon: 'thermometer', order: 1 },
-  { name: 'Sun', colour: '#FFF0C0', icon: 'sun', order: 4 },
+  { id: 'theme-water', name: 'Water', colour: '#3B7DE0', icon: 'droplet', order: 2 },
+  { id: 'theme-temperature', name: 'Temperature', colour: '#F0A840', icon: 'thermometer', order: 1 },
+  { id: 'theme-sun', name: 'Sun', colour: '#FFF0C0', icon: 'sun', order: 4 },
 ];
 
 const sections: DashboardSection[] = [
-  { title: 'Rain', theme: 'Water', widgets: [] },
+  { title: 'Rain', theme: 'theme-water', widgets: [] },
   {
     title: 'Temperature',
-    theme: 'Temperature',
+    theme: 'theme-temperature',
     widgets: [
       { type: 'kpi', title: 'Thermal comfort', value: { kind: 'const', value: 0.276 }, format: 'percent1' },
       { type: 'kpi', title: 'Hot days', value: { kind: 'const', value: 38.6 }, format: 'decimal1', unit: 'days' },
@@ -70,8 +70,8 @@ const sections: DashboardSection[] = [
       { type: 'table', title: 'Degree days', columns: [], rows: { kind: 'const', value: 0 } },
     ],
   },
-  { title: 'Sunshine', theme: 'Sun', widgets: [{ type: 'verdict', title: 'Sunshine hours', rows: [] }] },
-  { title: 'Rock', theme: 'Terrain', widgets: [{ type: 'verdict', title: 'Slope', rows: [] }] },
+  { title: 'Sunshine', theme: 'theme-sun', widgets: [{ type: 'verdict', title: 'Sunshine hours', rows: [] }] },
+  { title: 'Rock', theme: 'theme-terrain', widgets: [{ type: 'verdict', title: 'Slope', rows: [] }] },
 ];
 
 const context: ResolveContext = {
@@ -86,9 +86,9 @@ function draw() {
 
 describe('a tile\'s name', () => {
   const untitled: DashboardSection[] = [
-    { theme: 'Water', widgets: [{ type: 'verdict', title: 'Rain', rows: [] }] },
-    { theme: 'Sun', widgets: [{ type: 'verdict', title: 'Sunshine hours', rows: [] }] },
-    { title: 'Warmth', theme: 'Temperature', widgets: [{ type: 'verdict', title: 'Range', rows: [] }] },
+    { theme: 'theme-water', widgets: [{ type: 'verdict', title: 'Rain', rows: [] }] },
+    { theme: 'theme-sun', widgets: [{ type: 'verdict', title: 'Sunshine hours', rows: [] }] },
+    { title: 'Warmth', theme: 'theme-temperature', widgets: [{ type: 'verdict', title: 'Range', rows: [] }] },
   ];
   const wording = {
     Water: { en: 'Precipitation and humidity', de: 'Niederschlag und Feuchte' },
@@ -196,7 +196,7 @@ describe('a bulletin section opened as a topic', () => {
   const page = (title: string): Widget => ({ type: 'kpi', title, value: { kind: 'const', value: 1 } }) as Widget;
   const climate: DashboardSection = {
     title: 'Climate',
-    theme: 'Temperature',
+    theme: 'theme-temperature',
     layout: 'bulletin',
     widgets: [page('Rain by month'), page('Heat by month'), page('Warnings')],
   };
@@ -253,7 +253,7 @@ describe('a card the section declares', () => {
   function carded(): DashboardSection[] {
     return [
       {
-        theme: 'Sun',
+        theme: 'theme-sun',
         widgets: [{ type: 'verdict', title: 'Sunshine hours', rows: [] }],
         card: {
           reading: answered('sunshineHours', null),
@@ -264,7 +264,7 @@ describe('a card the section declares', () => {
         },
       },
       {
-        theme: 'Temperature',
+        theme: 'theme-temperature',
         widgets: [{ type: 'verdict', title: 'Monthly range', rows: [] }],
         card: {
           reading: answered('meanTemperature', 21.44),
@@ -275,7 +275,7 @@ describe('a card the section declares', () => {
         },
       },
       {
-        theme: 'Water',
+        theme: 'theme-water',
         widgets: [],
         card: {
           reading: answered('rain', 97.2),
@@ -429,7 +429,7 @@ describe('a card the section declares', () => {
 
   function drawSunWaiting(holds: boolean) {
     const sections = carded().map((section) =>
-      section.theme === 'Sun' ? { ...section, card: { ...section.card, waiting: verdict('SunBeingWorkedOut', holds) } } : section);
+      section.theme === 'theme-sun' ? { ...section, card: { ...section.card, waiting: verdict('SunBeingWorkedOut', holds) } } : section);
     render(
       <ThemedTiles
         sections={sections}
@@ -530,7 +530,7 @@ describe('the kinds of chart an opened topic offers as tiles', () => {
   const kinds = ['lineSeries', 'columns', 'rangeBar', 'boxPlot', 'heatmap', 'stackedShares', 'divergingBar', 'densityGrid', 'depthProfile'];
 
   it.each(kinds)('offers a %s as one tile named by its title', (kind) => {
-    const charted = [{ theme: 'Water', widgets: [{ type: kind, title: 'A chart' } as unknown as Widget] }];
+    const charted = [{ theme: 'theme-water', widgets: [{ type: kind, title: 'A chart' } as unknown as Widget] }];
     render(<ThemedTiles sections={charted} themes={themes} wording={{}} context={context} translate={asWritten} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Water' }));

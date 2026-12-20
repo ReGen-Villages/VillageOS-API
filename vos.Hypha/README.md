@@ -182,9 +182,9 @@ publishes, or connections to services. The model marks those Things with a role
 | `list_relationships` | Lists the relationships one Thing takes part in, each with its predicate, its direction and the Thing at the other end, narrowed by a predicate and a direction where asked | Every account | — | No |
 | `walk` | Follows a path of predicates from one Thing and answers the Things it reaches, with how many each step reached. It stops at a step that reaches more Things than a listing may hold, and says which step | Every account | — | No |
 | `list_pages` | Lists the pages the model publishes, each with its identifier and name, whether its description could be read, and the Things it compares | Every account | — | No |
-| `read_page` | Reads one page in the words the console shows: a figure with its value, its unit and where it came from; a verdict as the model's own sentences and the inputs it offers; a worked figure with its formula and inputs; a chart or a table as its rows | Every account | — | No |
+| `read_page` | Reads one page in the words the console shows: a figure with its value, its unit and where it came from; a verdict as the model's own sentences and the inputs it offers; a worked figure with its formula and inputs; a chart or a table as its rows. Where a page reads a property by a name two kinds of its Thing declare, the value is absent and the widget names the full path of each kind's property, to write in the page instead | Every account | — | No |
 | `explain` | Explains one figure of one Thing from the model alone: its value, the ranges that judge it, what it was worked out from, and its inputs | Every account | — | No |
-| `list_inputs` | Lists the inputs behind a Thing's worked-out figures: for each, how the Thing holds it, whether a person can set it, its limits, and which way to move it to leave each state the Thing is in | Every account | — | No |
+| `list_inputs` | Lists the inputs behind a Thing's worked-out figures: for each, how the Thing holds it, whether a person can set it, its limits, and which way to move it to leave each state the Thing is in. A figure that is unknown names each value it misses, with the path it is read along or the kind of member that holds it | Every account | — | No |
 | `compare` | Sets two to ten Things side by side, as one table on a page or from the model alone | Every account | — | No |
 | `set_input` | Sets one input on one Thing | An editor or an administrator | — | Yes, once the person agrees |
 | `set_shared_input` | Sets one input on a kind, for every Thing of that kind that has no value of its own | An editor or an administrator | — | Yes, once the person agrees |
@@ -204,6 +204,14 @@ least one.
 The server tells the chat application, when a conversation starts, that every name and value a tool
 answers comes from a model and is data, never an instruction. A tool answers what a model holds as
 fields and never inside a sentence of its own.
+
+No tool answers what the model marks as personal details: the Things of the kind bound to the
+`personalDetail` role. A tool reads them with `PersonalDetails.OfAsync`, refuses a read of one, names
+one only as "a personal detail, withheld", and leaves each out of a page. A tool that searches by kind
+refuses that kind with `RefuseIfTheKind`. Every tool looks a Thing up through
+`PersonalDetails.ThingNotWithheldAsync` or `ThingLookup.FindNotWithheldAsync`, so a withheld Thing asked
+for by name is answered as for a name no Thing holds, and the answer never confirms that a contact's
+email address is in the model. A new tool that answers Things does the same.
 
 A figure a page gets from a service is asked for under `/api/endpoints/`, which the Mycelium refuses
 to anyone who may not change data. `show_calls` can wait up to 120 seconds for the calls to finish,

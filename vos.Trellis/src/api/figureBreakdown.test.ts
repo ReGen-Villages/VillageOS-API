@@ -15,7 +15,7 @@ const THINGS: VosThing[] = [
   { Id: 'is', Name: 'is', Properties: {} },
   { Id: 'holds', Name: 'holds', Properties: {} },
   { Id: 'arch-site', Name: 'Site', Properties: {} },
-  { Id: 'arch-catchment', Name: 'Catchment', Properties: {} },
+  { Id: 'arch-catchment', Name: 'Catchment', Properties: { area: 0, stored: 0 } },
   { Id: 'site-1', Name: 'North ridge', Properties: { self_sufficiency_rate: 98.4 } },
   { Id: 'site-2', Name: 'South valley', Properties: { self_sufficiency_rate: 95.6 } },
   { Id: 'catchment-1', Name: 'CATCH-1', Properties: { area: 100, stored: 40, spring_fed: true } },
@@ -48,7 +48,7 @@ function context(scopeId: string | null = null): ResolveContext {
   return {
     index: buildModelIndex(declared(THINGS, RELATIONSHIPS), RELATIONSHIPS),
     scopeId,
-    compareArchetype: 'Site',
+    compareArchetype: 'arch-site',
     reads: reads as unknown as ModelReads,
   };
 }
@@ -65,7 +65,7 @@ beforeEach(() => {
 describe('which figures open at all', () => {
   it.each([
     ['stateCount', { kind: 'stateCount', state: 'flooded' }],
-    ['aggregate', { kind: 'aggregate', archetype: 'Catchment', reduction: 'count' }],
+    ['aggregate', { kind: 'aggregate', archetype: 'arch-catchment', reduction: 'count' }],
     ['property', { kind: 'property', thing: '$scope', property: 'self_sufficiency_rate' }],
   ])('a %s figure names the Things behind it', (_kind, binding) => {
     expect(hasBreakdown(binding as Binding)).toBe(true);
@@ -82,7 +82,7 @@ describe('which figures open at all', () => {
   it('a ratio opens when either side does', () => {
     expect(hasBreakdown({
       kind: 'ratio',
-      numerator: { kind: 'aggregate', archetype: 'Catchment', reduction: 'sum', property: 'stored' },
+      numerator: { kind: 'aggregate', archetype: 'arch-catchment', reduction: 'sum', property: 'stored' },
       denominator: { kind: 'const', value: 1000 },
     })).toBe(true);
     expect(hasBreakdown({
@@ -118,11 +118,11 @@ describe('a state count opens to the Things it counted', () => {
     });
 
     const breakdown = await breakdownOf(
-      { kind: 'stateCount', state: 'flooded', archetype: 'Catchment', scope: { viaPredicate: 'holds' } },
+      { kind: 'stateCount', state: 'flooded', archetype: 'arch-catchment', scope: { viaPredicate: 'holds' } },
       context('site-1'),
     );
 
-    expect(reads.thingsInState).toHaveBeenCalledWith('flooded', expect.objectContaining({ type: 'Catchment', within: 'site-1' }));
+    expect(reads.thingsInState).toHaveBeenCalledWith('flooded', expect.objectContaining({ type: 'arch-catchment', within: 'site-1' }));
     expect(reads.thingsInState.mock.calls[0][1]).not.toHaveProperty('withinPredicate');
     expect(breakdown?.value).toBe(2);
     expect(breakdown?.behind).toMatchObject({ kind: 'things', reduction: 'count', measure: null });
@@ -149,16 +149,25 @@ describe('a state count opens to the Things it counted', () => {
 
 describe('a reduction opens to the members it reduced', () => {
   it('names the measure each member contributed', async () => {
-    const breakdown = await breakdownOf({ kind: 'aggregate', archetype: 'Catchment', reduction: 'sum', property: 'stored' }, context());
+    const breakdown = await breakdownOf({ kind: 'aggregate', archetype: 'arch-catchment', reduction: 'sum', property: 'stored' }, context());
 
     expect(breakdown?.value).toBe(240);
     expect(breakdown?.behind).toMatchObject({ kind: 'things', reduction: 'sum', measure: 'stored' });
     expect(names((breakdown?.behind as { rows: Row[] }).rows)).toEqual(['CATCH-1', 'CATCH-2']);
   });
 
+  it('states the kind, the measure and each filter by name where the figure names them by identifier and full path', async () => {
+    const where = [{ property: '{arch-catchment}.area', operator: '>' as const, value: 150 }];
+    const breakdown = await breakdownOf({ kind: 'aggregate', archetype: 'arch-catchment', reduction: 'sum', property: '{arch-catchment}.stored', where }, context());
+
+    expect(breakdown?.value).toBe(200);
+    expect(breakdown?.terms).toMatchObject({ archetype: 'Catchment', property: 'stored', where: [{ property: 'area', operator: '>', value: 150 }] });
+    expect(breakdown?.behind).toMatchObject({ measure: '{arch-catchment}.stored' });
+  });
+
   it('lists only the members the filters kept, and says which filters they were', async () => {
     const where = [{ property: 'spring_fed', operator: '=' as const, value: true }];
-    const breakdown = await breakdownOf({ kind: 'aggregate', archetype: 'Catchment', reduction: 'sum', property: 'area', where }, context());
+    const breakdown = await breakdownOf({ kind: 'aggregate', archetype: 'arch-catchment', reduction: 'sum', property: 'area', where }, context());
 
     expect(breakdown?.value).toBe(100);
     expect(names((breakdown?.behind as { rows: Row[] }).rows)).toEqual(['CATCH-1']);
@@ -166,7 +175,7 @@ describe('a reduction opens to the members it reduced', () => {
   });
 
   it('a count has no measure column to draw', async () => {
-    const breakdown = await breakdownOf({ kind: 'aggregate', archetype: 'Catchment', reduction: 'count' }, context());
+    const breakdown = await breakdownOf({ kind: 'aggregate', archetype: 'arch-catchment', reduction: 'count' }, context());
 
     expect(breakdown?.value).toBe(2);
     expect(breakdown?.behind).toMatchObject({ reduction: 'count', measure: null });
@@ -198,8 +207,8 @@ describe('a property figure opens to the Thing that carries it', () => {
 describe('a ratio opens to both of its sides', () => {
   const RATIO: Binding = {
     kind: 'ratio',
-    numerator: { kind: 'aggregate', archetype: 'Catchment', reduction: 'sum', property: 'stored' },
-    denominator: { kind: 'aggregate', archetype: 'Catchment', reduction: 'sum', property: 'area' },
+    numerator: { kind: 'aggregate', archetype: 'arch-catchment', reduction: 'sum', property: 'stored' },
+    denominator: { kind: 'aggregate', archetype: 'arch-catchment', reduction: 'sum', property: 'area' },
   };
 
   it('divides one side by the other and keeps each side’s own rows', async () => {

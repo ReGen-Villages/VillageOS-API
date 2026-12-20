@@ -224,15 +224,15 @@ describe('what the form draws itself with', () => {
       json: () =>
         Promise.resolve({
           allocationCategories: [],
-          themes: [{ name: 'Water', colour: '#3B7DE0', icon: 'droplet', order: 2 }, { name: 'Bare' }],
+          themes: [{ id: 'theme-water', name: 'Water', colour: '#3B7DE0', icon: 'droplet', order: 2 }, { id: 'theme-bare', name: 'Bare' }],
         }),
     });
 
     const options = await intakeApi.formOptions();
 
     expect(options.themes).toEqual([
-      { name: 'Water', colour: '#3B7DE0', icon: 'droplet', order: 2 },
-      { name: 'Bare', colour: null, icon: null, order: null },
+      { id: 'theme-water', name: 'Water', colour: '#3B7DE0', icon: 'droplet', order: 2 },
+      { id: 'theme-bare', name: 'Bare', colour: null, icon: null, order: null },
     ]);
 
     fetchMock.mockResolvedValue({ ok: true, json: () => Promise.resolve({ allocationCategories: [] }) });
@@ -474,9 +474,12 @@ describe('the elevation within a border', () => {
 });
 
 describe('reading a border file', () => {
-  it('sends the file with the address the ticket was issued for, as a form, and takes the largest area', async () => {
-    const largestArea = { shape: 1, boundary: BORDER, hectares: 62.5 };
-    answeringWithTicket(200, { shapes: [{ name: 'Barn' }, { name: 'Willow Bend' }], largestArea });
+  it('sends the file with the address the ticket was issued for, as a form, and takes every area named by its shape', async () => {
+    const areas = [
+      { shape: 1, part: null, boundary: BORDER, hectares: 62.5 },
+      { shape: 0, part: 2, boundary: BORDER, hectares: 3.1 },
+    ];
+    answeringWithTicket(200, { shapes: [{ name: 'Barn' }, { name: 'Willow Bend' }], areas });
     const file = new File(['<kml/>'], 'parcel.kml');
 
     const answered = await intakeApi.readFile(file, 'ana.ferreira@example.pt', 'ticket-1');
@@ -489,24 +492,27 @@ describe('reading a border file', () => {
     expect((posted.body as FormData).get('file')).toBe(file);
     expect((posted.body as FormData).get('emailAddress')).toBe('ana.ferreira@example.pt');
     expect(answered).toEqual({
-      largestArea: { name: 'Willow Bend', boundary: BORDER, hectares: 62.5 },
+      areas: [
+        { name: 'Willow Bend', part: null, boundary: BORDER, hectares: 62.5 },
+        { name: 'Barn', part: 2, boundary: BORDER, hectares: 3.1 },
+      ],
       shapeNames: ['Barn', 'Willow Bend'],
       ticket: 'ticket-2',
     });
   });
 
   it('answers every shape’s name, and none for a shape the file names nothing', async () => {
-    answeringWithTicket(200, { shapes: [{ name: 'Upper catchment' }, { name: null }, { name: 'Tree belt' }], largestArea: null });
+    answeringWithTicket(200, { shapes: [{ name: 'Upper catchment' }, { name: null }, { name: 'Tree belt' }], areas: [] });
 
     const answered = await intakeApi.readFile(new File(['{}'], 'layers.geojson'), 'ana.ferreira@example.pt', 'ticket-1');
 
     expect(answered.shapeNames).toEqual(['Upper catchment', null, 'Tree belt']);
   });
 
-  it('answers no largest area for a file holding no polygon', async () => {
-    answeringWithTicket(200, { shapes: [{ name: 'A track' }], largestArea: null });
+  it('answers no area for a file holding no polygon', async () => {
+    answeringWithTicket(200, { shapes: [{ name: 'A track' }], areas: [] });
 
-    expect((await intakeApi.readFile(new File([''], 'track.gpx'), 'ana.ferreira@example.pt', 'ticket-1')).largestArea).toBeNull();
+    expect((await intakeApi.readFile(new File([''], 'track.gpx'), 'ana.ferreira@example.pt', 'ticket-1')).areas).toEqual([]);
   });
 
   it('raises what the service said when it refuses the file', async () => {

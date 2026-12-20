@@ -1,6 +1,6 @@
 import type { SourcesSpecification, Widget } from '../types/dashboard';
 import { wordingIn, wordsInLanguage } from '../i18n/termWording';
-import { effectiveProperties } from '../utils/propertyMapper';
+import { effectiveProperties, propertyReference } from '../utils/propertyMapper';
 import { thingIdBoundBy, type ModelIndex } from './dashboardApi';
 import { bindingsOf } from './pageSelector';
 
@@ -99,5 +99,6 @@ export function creditsFor(rows: PageSource[], propertyNames: readonly string[])
 export function historyPropertiesOf(widgets: readonly Widget[]): string[] {
   return [...new Set(widgets
     .flatMap(bindingsOf)
-    .flatMap((binding) => (binding.kind === 'history' ? [binding.property, ...(binding.pairedWith ? [binding.pairedWith.property] : [])] : [])))];
+    .flatMap((binding) => (binding.kind === 'history' ? [binding.property, ...(binding.pairedWith ? [binding.pairedWith.property] : [])] : []))
+    .map((reference) => propertyReference(reference).name))];
 }

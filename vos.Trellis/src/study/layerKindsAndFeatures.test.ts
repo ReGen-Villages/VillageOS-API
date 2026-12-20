@@ -15,9 +15,9 @@ const TRACK: LayerKind = { id: 'track', name: 'track', colour: null, themes: [] 
 const RIDGE: LayerKind = { id: 'ridge', name: 'ridge', colour: null, themes: ['Slopes'] };
 
 const THEMES = [
-  { name: 'Terrain', colour: null, icon: null, order: 2 },
-  { name: 'Water', colour: null, icon: null, order: 1 },
-  { name: 'Buildings', colour: null, icon: null, order: 3 },
+  { id: 'theme-terrain', name: 'Terrain', colour: null, icon: null, order: 2 },
+  { id: 'theme-water', name: 'Water', colour: null, icon: null, order: 1 },
+  { id: 'theme-buildings', name: 'Buildings', colour: null, icon: null, order: 3 },
 ];
 
 describe('kinds grouped by theme', () => {

@@ -27,10 +27,11 @@ function rememberAddress(emailAddress: string): void {
   }
 }
 
-export function SignIn({ onSignedIn }: { onSignedIn: (session: StudySession) => void }) {
+/** A lapsed session is signed in again under its own address and project, since the study it holds is theirs. */
+export function SignIn({ onSignedIn, lapsed }: { onSignedIn: (session: StudySession) => void; lapsed?: StudySession }) {
   const { t } = useTranslation();
-  const [emailAddress, setEmailAddress] = useState(lastAddress);
-  const [projectName, setProjectName] = useState('');
+  const [emailAddress, setEmailAddress] = useState(() => lapsed?.emailAddress ?? lastAddress());
+  const [projectName, setProjectName] = useState(lapsed?.projectName ?? '');
   const [code, setCode] = useState('');
   const [codeSentTo, setCodeSentTo] = useState<string | null>(null);
   const [checked, setChecked] = useState(false);
@@ -75,6 +76,11 @@ export function SignIn({ onSignedIn }: { onSignedIn: (session: StudySession) => 
   return (
     <main className="mx-auto mt-16 w-full max-w-sm px-6">
       <h1 className="mb-6 text-2xl font-bold">{t('study.signIn.title')}</h1>
+      {lapsed !== undefined && (
+        <p role="status" className="mb-4 text-sm">
+          {t('study.signIn.ranOut')}
+        </p>
+      )}
       {codeSentTo === null ? (
         <form onSubmit={sendCode} noValidate className="space-y-4">
           <div>
@@ -86,6 +92,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (session: StudySession) => 
               type="email"
               autoComplete="email"
               value={emailAddress}
+              readOnly={lapsed !== undefined}
               onChange={(event) => setEmailAddress(event.target.value)}
               aria-invalid={checked && problems.emailAddress !== null}
               className={fieldClass}
@@ -101,6 +108,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (session: StudySession) => 
               id="study-project"
               type="text"
               value={projectName}
+              readOnly={lapsed !== undefined}
               onChange={(event) => setProjectName(event.target.value)}
               aria-invalid={checked && problems.projectName !== null}
               className={fieldClass}

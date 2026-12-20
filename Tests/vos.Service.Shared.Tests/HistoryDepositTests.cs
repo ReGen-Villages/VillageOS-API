@@ -15,14 +15,14 @@ public class HistoryDepositTests
     private const string MyceliumUrl = "http://localhost:7243";
     private static readonly DateTime FirstHour = new(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
-    private sealed class Broker(HttpStatusCode status, TimeSpan? retryAfter = null)
+    private sealed class Broker(HttpStatusCode status, TimeSpan? retryAfter = null, string answerBody = "{\"error\":\"refused\"}")
     {
         public List<(string Path, string Body)> Asked { get; } = [];
 
         public HttpResponseMessage Answer(HttpRequestMessage request)
         {
             Asked.Add((request.RequestUri!.AbsolutePath, request.Content?.ReadAsStringAsync().GetAwaiter().GetResult() ?? ""));
-            var answer = new HttpResponseMessage(status) { Content = new StringContent("{\"error\":\"refused\"}", Encoding.UTF8, "application/json") };
+            var answer = new HttpResponseMessage(status) { Content = new StringContent(answerBody, Encoding.UTF8, "application/json") };
             if (retryAfter is { } wait) answer.Headers.RetryAfter = new RetryConditionHeaderValue(wait);
             return answer;
         }
@@ -89,6 +89,26 @@ public class HistoryDepositTests
 
         answer.CanBeTriedAgain.Should().BeTrue();
         answer.Wait.Should().Be(TimeSpan.FromSeconds(7));
+    }
+
+    [Fact]
+    public async Task A_refusal_with_error_words_gives_its_status_beside_them()
+    {
+        var broker = new Broker(HttpStatusCode.Forbidden);
+
+        var answer = await ClientOver(broker).ReportHistoryChangedAsync(Guid.NewGuid());
+
+        answer.Refusal.Should().Be("403: refused");
+    }
+
+    [Fact]
+    public async Task Bug9815_a_refusal_whose_answer_holds_no_error_words_gives_its_status_alone()
+    {
+        var broker = new Broker(HttpStatusCode.Forbidden, answerBody: "<html><body><h1>403 Forbidden</h1></body></html>");
+
+        var answer = await ClientOver(broker).DepositReadingsAsync(Guid.NewGuid(), Hourly("windowsOpenOnHourlyAirHours", 1));
+
+        answer.Refusal.Should().Be("HTTP 403");
     }
 
     [Fact]

@@ -46,7 +46,7 @@ const choose = (feature: string, kind: string) => fireEvent.change(kindOf(featur
 const fileSection = (name: string) => screen.getByRole('region', { name });
 
 async function added(file: File, shapeNames: (string | null)[], ticket = 'ticket-2') {
-  vi.mocked(intakeApi.readFile).mockResolvedValueOnce({ largestArea: null, shapeNames, ticket });
+  vi.mocked(intakeApi.readFile).mockResolvedValueOnce({ areas: [], shapeNames, ticket });
   fireEvent.change(screen.getByLabelText('Layer file'), { target: { files: [file] } });
   await screen.findByRole('region', { name: file.name });
 }

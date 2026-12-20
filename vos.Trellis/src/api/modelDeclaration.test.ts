@@ -47,22 +47,22 @@ function site() {
 }
 
 describe('the links a kind’s instances carry', () => {
-  it('names the far-end kind and counts the instances carrying each', () => {
-    const links = edgesFrom('Spring', site());
-    expect(links).toContainEqual({ predicate: 'feeds', direction: 'out', reaches: 'Reservoir', count: 2 });
-    expect(links).toContainEqual({ predicate: 'within', direction: 'in', reaches: 'Catchment', count: 1 });
+  it('names the relationship type and the far-end kind by identifier, with their names to show, and counts the instances carrying each', () => {
+    const links = edgesFrom('spring', site());
+    expect(links).toContainEqual({ predicate: 'feeds', predicateName: 'feeds', direction: 'out', reaches: 'reservoir', reachesName: 'Reservoir', count: 2 });
+    expect(links).toContainEqual({ predicate: 'within', predicateName: 'within', direction: 'in', reaches: 'catchment', reachesName: 'Catchment', count: 1 });
   });
 
   it('never offers `is`, which types rather than relates', () => {
-    expect(edgesFrom('Spring', site()).some((link) => link.predicate === 'is')).toBe(false);
+    expect(edgesFrom('spring', site()).some((link) => link.predicateName === 'is')).toBe(false);
   });
 
   it('offers a link only where an instance carries it', () => {
-    expect(edgesFrom('Catchment', site())).toEqual([{ predicate: 'within', direction: 'out', reaches: 'Spring', count: 1 }]);
-    expect(edgesFrom('Wellhead', site())).toEqual([]);
+    expect(edgesFrom('catchment', site())).toEqual([{ predicate: 'within', predicateName: 'within', direction: 'out', reaches: 'spring', reachesName: 'Spring', count: 1 }]);
+    expect(edgesFrom('emptyKind', site())).toEqual([]);
   });
 
-  it('offers the links of a kind whose role of the same name comes first', () => {
+  it('offers the links of the kind its identifier names, never by a name a role also carries', () => {
     const modelIndex = buildModelIndex(
       [
         thing('is', 'is'),
@@ -81,12 +81,27 @@ describe('the links a kind’s instances carry', () => {
         relationship('e1', 's1', 'feeds', 'r1'),
       ],
     );
-    expect(edgesFrom('Spring', modelIndex)).toEqual([{ predicate: 'feeds', direction: 'out', reaches: 'Reservoir', count: 1 }]);
+    expect(edgesFrom('spring', modelIndex)).toEqual([{ predicate: 'feeds', predicateName: 'feeds', direction: 'out', reaches: 'reservoir', reachesName: 'Reservoir', count: 1 }]);
+    expect(edgesFrom('Spring', modelIndex)).toEqual([]);
   });
 });
 
 describe('the kinds offered', () => {
-  it('offers every kind with an instance below it, in name order, and no kind without one', () => {
-    expect(kindsOffered(site())).toEqual(['Catchment', 'Feature', 'Reservoir', 'Source', 'Spring']);
+  it('offers every kind with an instance below it by identifier and name, in name order, and no kind without one', () => {
+    expect(kindsOffered(site())).toEqual([
+      { id: 'catchment', name: 'Catchment' },
+      { id: 'feature', name: 'Feature' },
+      { id: 'reservoir', name: 'Reservoir' },
+      { id: 'source', name: 'Source' },
+      { id: 'spring', name: 'Spring' },
+    ]);
+  });
+
+  it('offers each of two kinds that share a name', () => {
+    const modelIndex = buildModelIndex(
+      [thing('is', 'is'), thing('tank-a', 'Tank', {}, true), thing('tank-b', 'Tank', {}, true), thing('t1', 'TANK-1'), thing('t2', 'TANK-2')],
+      [relationship('i1', 't1', 'is', 'tank-a'), relationship('i2', 't2', 'is', 'tank-b')],
+    );
+    expect(kindsOffered(modelIndex)).toEqual([{ id: 'tank-a', name: 'Tank' }, { id: 'tank-b', name: 'Tank' }]);
   });
 });

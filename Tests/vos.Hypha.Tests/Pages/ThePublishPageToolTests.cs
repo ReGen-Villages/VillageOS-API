@@ -455,6 +455,7 @@ public class ThePublishPageToolTests
         public HttpResponseMessage Answer(HttpRequestMessage request)
         {
             if (TheActionKindWhereAsked(request) is { } actionKind) return actionKind;
+            if (ServerUnderTest.AsksWhatTheModelMarksAsPersonal(request)) return new HttpResponseMessage(HttpStatusCode.NotFound);
             var path = request.RequestUri!.AbsolutePath;
             var body = request.Content?.ReadAsStringAsync().GetAwaiter().GetResult() ?? "";
             if (request.Method == HttpMethod.Get && path == "/api/things" && request.RequestUri.Query.Contains("boundBy=" + PageRoles.Page))

@@ -167,9 +167,9 @@ other: loose enough for hand-drawing and tight enough to catch a wrong unit. The
 constant `AREA_MATCH_TOLERANCE` in `vos.Trellis/src/utils/parcelGeometry.ts`.
 
 > **How an area is measured is the model's choice.** The Parcel archetype relates along `measuresAreaWith`
-> to one area method, which the intake recognises through the role that binds it. **Mean sphere**
-> (`MeanSphereAreaMethod`) measures on a sphere of the Earth's mean radius.
-> **WGS84 ellipsoid** (`Wgs84EllipsoidAreaMethod`) moves each latitude onto the ellipsoid's equal-area sphere
+> to one area method, which the intake recognises through the role that binds it. `MeanSphere`
+> (role `MeanSphereAreaMethod`) measures on a sphere of the Earth's mean radius.
+> `WGS84Ellipsoid` (role `Wgs84EllipsoidAreaMethod`) moves each latitude onto the ellipsoid's equal-area sphere
 > and takes the border's edges as great circles there; on the shapes its tests measure it agrees with
 > the exact area on the ellipsoid (Karney's method) to within a part per million. The intake measures each submitted parcel with the
 > chosen method, writes `measuredAreaHectares` with an `areaMeasuredWith` relationship to that method,
@@ -278,6 +278,10 @@ field and never by quoting what was in it. The cap and the bounds sit under the 
 ticket a public endpoint needs, not in place of them
 ([§9](#9-public-submissions-and-the-trust-boundary)).
 
+The routes whose bodies are small (a position, a place search, a map's view, an address, an address and its
+code, and a findings request) are held to 1 KB. The server stops reading at that size whether or not the
+caller states the body's length, and answers as it does for a body with no usable field.
+
 **The answer carries a reference and nothing else.** A submitter is told what to quote to whoever
 reviews the submission — the identifier the form generated — and not what the model called the Things it
 composed. A stranger has no business knowing the shape of the model they submitted into, and the planner
@@ -300,7 +304,7 @@ Registrations inherit from a small hierarchy of templates, so shared behaviour i
 
 ```mermaid
 flowchart BT
-  R1["<b>a registration</b><br/>climate-averages<br/>supplies: url, responseTransform"]
+  R1["<b>a registration</b><br/>ClimateAverages<br/>supplies: url, responseTransform"]
   R2["<b>a registration</b><br/>county-parcels<br/>supplies: url, tokenUrl, tokenRequest"]
   E1["<b>Endpoint</b> (root)<br/>httpMethod=GET · no authentication · no paging"]
   E2["<b>EsriEndpoint</b><br/>token exchange · offset paging<br/>provider's field names fixed"]
@@ -321,21 +325,20 @@ forces it.
 
 ### A registration, in full
 
-This is the rainfall and sunlight source as the seed declares it, shortened to the parts that carry
-meaning:
+This is the sunlight source as the seed declares it, shortened to the parts that carry meaning:
 
 ```jsonc
 {
-  "name": "climate-averages",
+  "name": "ClimateAverages",
   "properties": {
-    "url": "https://power.larc.nasa.gov/api/temporal/climatology/point?parameters=PRECTOTCORR,ALLSKY_SFC_SW_DWN&community=RE&latitude={latitude}&longitude={longitude}&format=JSON",
+    "url": "https://power.larc.nasa.gov/api/temporal/climatology/point?parameters=ALLSKY_SFC_SW_DWN&community=RE&latitude={latitude}&longitude={longitude}&format=JSON",
     "httpMethod": "GET",
-    "responseTransform": "($rainfallMillimetresPerDay := properties.parameter.PRECTOTCORR.ANN; $sunlightKwhPerM2PerDay := properties.parameter.ALLSKY_SFC_SW_DWN.ANN; {\"properties\": $merge([$rainfallMillimetresPerDay > 0 ? {\"rainfallMillimetresPerYear\": $rainfallMillimetresPerDay * 365.25} : {}, $sunlightKwhPerM2PerDay > 0 ? {\"solarResourceKwhPerM2PerYear\": $sunlightKwhPerM2PerDay * 365.25} : {}])})"
+    "responseTransform": "($sunlightKwhPerM2PerDay := properties.parameter.ALLSKY_SFC_SW_DWN.ANN; {\"properties\": $sunlightKwhPerM2PerDay > 0 ? {\"solarResourceKwhPerM2PerYear\": $sunlightKwhPerM2PerDay * 365.25} : {}})"
   },
   "relationships": [
-    { "subject": "climate-averages", "predicate": "is", "target": "Endpoint" },
-    { "subject": "NASA POWER climate averages", "predicate": "resolvedBy", "target": "climate-averages" },
-    { "subject": "NASA POWER climate averages", "predicate": "covers", "target": "Earth" }
+    { "subject": "ClimateAverages", "predicate": "is", "target": "Endpoint" },
+    { "subject": "NASAPOWERClimateAverages", "predicate": "resolvedBy", "target": "ClimateAverages" },
+    { "subject": "NASAPOWERClimateAverages", "predicate": "covers", "target": "Earth" }
   ]
 }
 ```
@@ -366,7 +369,8 @@ A reading is the standard shape Tributary takes in:
 }
 ```
 
-Tributary finds the Thing named `Willow Bend` and writes the value onto it as an **observation** at
+Tributary finds the Thing of the registration's entity kind named `Willow Bend`, by the identifier
+derived from the two, and writes the value onto it as an **observation** at
 that time: a sampled reading, written in batches, of which the model keeps only so many. A property
 declares whether it takes facts, observations or both, and the wrong one is refused. The site now carries a solar figure that came from somewhere, with a date attached.
 
@@ -452,19 +456,17 @@ Each of these is registered as seed data.
 |---|---|
 | Climate zone | The property takes observations only, so nobody can type one in and a fetch is the only thing that writes it |
 | Solar resource | A measured long-term average, where a curve applied to latitude is an estimate that looks like a measurement |
-| Rainfall | A sourced and dated figure for the water balance, where a typed number has neither |
 | Hazard levels | One grading per hazard, read from the portal with its date, called once per assessment. Beside the level it keeps the portal's general recommendation and its climate-change recommendation, word for word, read again with the level |
-| Climate history | Ten years of hourly readings, which the climate charts and the frost-day and comfort figures are folded from |
+| Climate history | Ten years of hourly readings, which the climate charts, the study's yearly rain and the frost-day and comfort figures are worked out from |
 | Daily rain | The latest 35 complete years of daily totals, which the water figures read for wet and dry spells |
 | Air quality | Hourly particulate matter, dust and aerosol readings over a ten-year window, as far back as the provider holds them |
 | Soil | Bulk density, clay, sand, silt, pH and organic carbon at each soil depth the model declares, called once per soil horizon |
 
-**Rainfall and the solar resource arrive from one call.** The same provider averages both over the
-same twenty years, so a second registration would be a second outage for one answer. The site keeps
-that stated yearly rainfall, but the harvest does not read it: the study works out its own yearly rain
+**No source states a yearly rainfall.** The study works out its yearly rain
 from the site's hourly rain readings, averaged over the latest ten complete years, because an average
 over years is what a balance about a place asks for, and a single wet year would size a harvest nobody
-gets twice.
+gets twice. The solar resource's provider could answer a yearly rainfall too, but it averages over an
+area wide enough to lose a hillside's own rain, so it is asked for sunlight alone.
 
 **Elevation and terrain are not among them.** The intake looks up the site's centre elevation when
 the border arrives and writes it as a fact, so `Site.elevationMetres` takes facts only; its
@@ -574,7 +576,7 @@ asking for anything to run again. A graph of steps run once per request could no
 
 **A missing discovered value is reported, not defaulted.** Until the site's hourly rain readings are
 drawn, the harvest volume stays unknown rather than falling to nought, and the study's rain ranges hold
-"not assessed", whatever yearly rainfall the site states. A balance computed against a silently substituted number is worse than no answer,
+"not assessed". A balance computed against a silently substituted number is worse than no answer,
 because it looks like an answer.
 
 **An input the study does not carry yet is waited for, not failed.** A submission describes land,
@@ -591,7 +593,7 @@ assessed", and every one is worked out when the figure arrives.
 ```mermaid
 flowchart LR
   SU["<b>Submission</b><br/>submission id · arrived at<br/>resolved at · resolved by"]
-  SD["<b>SubmissionDisposition</b><br/>rejected · promoted"]
+  SD["<b>SubmissionDisposition</b><br/>Rejected · Promoted"]
   PR["<b>Project</b><br/>name · country · city"]
   CO["<b>Contact</b><br/>name · role<br/>email · phone"]
   SI["<b>Site</b><br/>lat · lng · elevation<br/>climate zone<br/>stated area · population<br/>household size<br/><i>+ discovered values</i>"]
@@ -608,10 +610,10 @@ flowchart LR
   BS["<b>BoundarySource</b><br/>DrawnByHand · ImportedFromFile<br/>GeneratedFromStatedArea · FetchedFromRegister"]
   AC["<b>AllocationCategory</b><br/>Residential · FoodAndAgriculture<br/>…one Thing per category"]
   HT["<b>HazardType</b><br/>RiverFlood · Landslide · Wildfire<br/>…one Thing per hazard"]
-  SDE["<b>SoilDepth</b><br/>0-5cm · 5-15cm<br/>…one Thing per depth"]
-  LCC["<b>LandCoverClass</b><br/>tree-cover · cropland · built-up<br/>…one Thing per class"]
-  SCL["<b>SlopeClass</b><br/>under-2-percent · 2-to-5-percent<br/>…one Thing per class"]
-  ADI["<b>AspectDirection</b><br/>north-facing · flat<br/>…one Thing per aspect"]
+  SDE["<b>SoilDepth</b><br/>From0To5Centimetres · From5To15Centimetres<br/>…one Thing per depth"]
+  LCC["<b>LandCoverClass</b><br/>TreeCover · Cropland · BuiltUp<br/>…one Thing per class"]
+  SCL["<b>SlopeClass</b><br/>Under2Percent · From2To5Percent<br/>…one Thing per class"]
+  ADI["<b>AspectDirection</b><br/>NorthFacing · Flat<br/>…one Thing per aspect"]
 
   SU -->|proposes| SI
   SU -->|resolvedAs| SD
@@ -687,7 +689,7 @@ of that group asserts; both halves are what leave this record in the staging mod
 copy of it in a project model would read as waiting for ever, because the record is resolved after the
 copy has landed.
 
-**What was decided is a Thing too.** A `SubmissionDisposition` — `rejected`, `promoted` — reached
+**What was decided is a Thing too.** A `SubmissionDisposition` — `Rejected`, `Promoted` — reached
 through `resolvedAs`, a vocabulary the model declares like the boundary sources, the allocation
 categories and the hazard types. A word would say what was decided and nothing else; a Thing carries what follows from it,
 which is where the retention period below lives. A submission with no disposition is one nobody has
@@ -743,9 +745,9 @@ Using a synthetic example throughout — **Willow Bend**, a fictional 24-hectare
 | | `population` | 320 | Fact |
 | | `householdSize` | 2.4 | Fact |
 | | `solarResourceKwhPerM2PerYear` | 1750 | **Observation** — discovered |
-| | `rainfallMillimetresPerYear` | 700 | **Observation** — discovered |
 | | `boundary` | Parcel-01's polygon | Derived — passed through from the one parcel the site `has` |
 | Willow Bend Site Study *(SiteStudy)* | `percentOfConsumption` | 86.4 | Derived — the model computes it, and `EnergyShortOfTarget` judges it |
+| | `precipitationMillimetresPerYear` | 700 | Derived — worked out from the site's hourly rain readings |
 | Parcel-01 *(Parcel)* | `boundary` | GeoJSON polygon | Fact |
 | | `measuredAreaHectares` | 23.4 | Fact |
 | | `obtainedBy` → `DrawnByHand` | a relationship to the Thing | Relationship — the only place it is recorded |
@@ -1083,7 +1085,7 @@ different way the route can be abused, and each owned by this service rather tha
 |---|---|---|
 | **Body cap** | A body larger than a form's worth of answers is refused on its declared length, before anything reads it | Say anything about a body that fits |
 | **Field bounds** | Text has a length, a coordinate a range, an area and a population a plausible span, and an email address the shape of one. A refusal names the field | Judge whether the answer is true |
-| **Verified address** | `POST /submissions/verification` sends a code to an address; `POST /submissions/ticket` exchanges that code for a short-lived ticket signed against it; `POST /submissions` reads the ticket back in `X-Submission-Ticket` and refuses a submission naming any other address | Say who the person is. It establishes that somebody reads that mailbox, and a person may hold as many mailboxes as they like |
+| **Verified address** | `POST /submissions/verification` sends a code to an address; `POST /submissions/ticket` exchanges that code for a ticket signed against it, renewed with each accepted request and refused after 30 minutes without one; `POST /submissions` reads the ticket back in `X-Submission-Ticket` and refuses a submission naming any other address | Say who the person is. It establishes that somebody reads that mailbox, and a person may hold as many mailboxes as they like |
 | **Rate limit** | Every public route except the map tiles counts requests under one of two budgets, each a request count in a window of seconds. A request carrying a live ticket is counted against the address it was issued for, under the verified budget, so renewing a ticket keeps the count and moving to another network does not reset it. Every other request, an expired or forged ticket included, is counted against its source, under the unverified budget; verification and ticket requests are among them. `GET /basemaps/{registration}/{z}/{x}/{y}` has a separate budget per address, 600 tiles a minute, so drawing a map never spends the budget a submission needs. Over any budget, `429` with a `Retry-After` telling the caller when to come back | Tell two submitters behind one address apart before they verify |
 
 **Where the two budgets come from.** The land-intake template binds each to a role, `VerifiedRequestBudget` and
@@ -1096,7 +1098,9 @@ logged once. A model that cannot be read leaves the last budgets read in place.
 
 Every refusal the service answers carries a `code`, such as `serviceUnavailable` or `fieldTooLong`, and
 the `values` its wording needs, so a page words it in the reader's language; a `503` carries the code
-too, and nothing else.
+too, and nothing else, with `Retry-After: 10`. The service answers a `503` both when the broker cannot be
+reached and when the broker has not yet exchanged the service's key for a token, as while it loads the
+model; ten seconds is longer than the service waits before asking for a token again.
 
 The verification and the rate limit work as a pair: answering a code costs a submitter a mailbox and a
 wait, and the rate limit is what bounds how fast they can spend either. Neither is a challenge from a
@@ -1182,8 +1186,8 @@ The categories are found through the role that binds their archetype; the basema
 Things of the archetype the `BasemapSource` role binds, whatever that archetype is called, each
 carrying its `order` (see
 [the Field Guide's map chapter](FIELD_GUIDE.md#95-the-map-and-its-basemap-sources));
-the themes a report's tiles are faced with are the members of the archetype the `Theme` role binds, each with its colour, icon
-and order as the model states them, and none where the model declares no themes. The kinds a layer
+the themes a report's tiles are faced with are the members of the archetype the `Theme` role binds, each with its identifier,
+which a section names it by, and its colour, icon and order as the model states them, and none where the model declares no themes. The kinds a layer
 file's shapes may be given are the members of the archetype the `SiteLayerKind` role binds, each with its
 colour, and none where the model declares no site layer. Each kind also carries `themes`, the names of
 the form's themes it is related to along the predicate the `ShownUnder` role binds, in the order the
@@ -1275,8 +1279,9 @@ service first reads which of the kinds the page lists that way are, or are a kin
 follows only the walks that list's own columns use, so none of the site's walks starts from a shared Thing.
 A page that lists any other kind with no walk is answered `503`, as an unseeded model is, because each
 member of such a kind belongs to one submitter. Beside the site and those members, the reading asks for
-each Thing a binding names by its name or identifier, such as the class Things a chart's bounds are read
-from. The readings are joined, and personal details are dropped from all of them.
+each Thing a binding names, such as the class Things a chart's bounds are read from. The page names each of
+these, each kind and each relationship type by its identifier, and the service asks for them by it; a name in
+their place is followed to nothing. The readings are joined, and personal details are dropped from all of them.
 
 **The page is the model's own dashboard, not a second telling of it.** It renders the same specification, through
 the same resolver and the same widgets the signed-in page uses, so a figure added to that dashboard
@@ -1311,7 +1316,7 @@ It puts it to `POST /findings/{submissionId}/reduce`, under the ticket, with the
 minus its `thingId`: the service verifies the ticket was issued for the address the submission names, supplies
 the submission's own site, and hands the platform's answer back in its own words, status included, so
 a question the platform refuses reaches the page with the reason. The satellite view's tiles, from
-the `eox-satellite-tiles` registration in the shipped templates, come
+the `EoxSatelliteTiles` registration in the shipped templates, come
 through `GET /basemaps/{registration}/{z}/{x}/{y}`, anonymous like the position lookups because the
 opening map is drawn before anything is verified: the route serves only the registration the
 `BasemapTileRegistration` role binds, one per model, forwards the three placeholders through the
@@ -1335,8 +1340,8 @@ A model declaring no shared file takes none: the route says files are not taken 
 keeping bytes nothing can list.
 
 **A layer file is a shared file with the kind chosen for each named shape.** The upload carries a
-`features` field beside `file`: a JSON object from each feature's name to the word of the kind chosen
-for it, such as `{"Mill Brook": "brook-or-wadi"}`; a page offers the kinds `GET /submissions/form`
+`features` field beside `file`: a JSON object from each feature's name to the name of the kind chosen
+for it, such as `{"Mill Brook": "BrookOrWadi"}`; a page offers the kinds `GET /submissions/form`
 answers. The service reads the file itself — KML, KMZ (the first
 KML inside), GeoJSON or GPX — and keeps its named outlines and lines; points and unnamed shapes are left
 out. In the one write that stores the document it adds one Thing of the archetype the `SiteLayerFeature`
@@ -1352,16 +1357,20 @@ Only shapes bearing a chosen name are parsed. KML, KMZ and GPX are read one elem
 shape nobody chose costs nothing to step past, and a chosen one is refused as soon as it passes the corner
 limit. Those formats give a shape's name before its geometry, so a shape whose name comes after it is left
 out. A GeoJSON file is held as its bytes while it is read, since a feature may give its name after its
-geometry.
+geometry. A KML placemark with no name element is named by its first text field: the first field its
+schema declares a `string`, or, for a field given no type, the first whose value does not read as a
+number. A GeoJSON feature with no `name` is named by its first string property other than its
+`description`.
 
 **A page reads a border or layer file before anything is kept.** `POST /submissions/read-file`, under
 the ticket, is a form carrying `file` and the `emailAddress` the ticket was issued against. It reads the
 same formats with the same limits and refusals, and keeps nothing: no Thing, no document and no
 bytes, and it writes nothing to the model, reading only the area method the model chooses. It answers every shape the file holds, named or not, each with
 its `name`, the KML `folder` it sits in, its `description` and its GeoJSON `geometry`; points are left
-out. `largestArea` names the largest polygon in the file: the `shape` it belongs to, its outer
-`boundary` as corners without the closing position, and its `hectares`, measured as a submission measures
-a border. A file holding no polygon answers `largestArea` as null. Because there is no submission to read
+out. `areas` lists every polygon in the file, largest first: the `shape` it belongs to, its `part`
+among that shape's polygons when the shape holds several (null otherwise), its outer `boundary` as
+corners without the closing position, and its `hectares`, measured as a submission measures a border.
+A file holding no polygon answers `areas` empty. Because there is no submission to read
 an address from, the address comes with the file, and the answer carries a fresh ticket issued against
 it.
 
@@ -1392,7 +1401,7 @@ Promotion is safe to repeat — a planner double-clicking does not create two pr
 identifiers are derived from the submission rather than generated fresh.
 
 **A rejected submission is cleared once its period has run; every other submission is kept.** The
-period lives on the disposition Thing — `daysBeforeColdStorage` on `rejected`, thirty in the shipped
+period lives on the disposition Thing — `daysBeforeColdStorage` on `Rejected`, thirty in the shipped
 template — so changing it is a model edit, and a disposition naming no period is kept. A submission
 nobody has dealt with is kept too. `POST /api/model/prune` takes a submission and everything it
 created out of the live model, and the contact details go with it, because they are declared to keep
@@ -1434,7 +1443,7 @@ Most of land intake is the platform's general machinery, pointed at land by data
 | The parcel boundary at a clicked position, a place search, the plots in a map view and a border's elevation, answered to a page with no credential | `POST /submissions/parcel-at-position`, `POST /submissions/place-search`, `POST /submissions/plots-in-view` and `POST /submissions/border-elevation`, from the registrations the `ParcelLookup`, `PlaceSearch`, `PlotsInViewLookup` and `BorderElevation` roles bind |
 | A site's centre, lowest and highest point, kept when its border arrives | `vos.Service.Intake`, from the registration the `BorderElevation` role binds |
 | The features of a shared layer file, kept under the site and removed with the file | `POST` and `DELETE` on `/submissions/{submissionId}/documents`, under the ticket |
-| Every shape in a border or layer file, and its largest polygon, read before anything is kept | `POST /submissions/read-file`, under the ticket |
+| Every shape in a border or layer file, and each polygon measured, read before anything is kept | `POST /submissions/read-file`, under the ticket |
 | Land-intake archetypes, registrations, the discovery drawings, dashboard specification | Data in the platform's templates, not code |
 
 The one message the intake service sends is the verification code. A reviewer's decision is recorded
@@ -1458,6 +1467,7 @@ platform where personal data moves through application code, so it carries a sta
 | Logs | A submission may be logged **by reference**, never by content. A refusal is logged by its reason and its source; rejected payloads are not logged verbatim |
 | Error responses | Name the field, not the value. Nothing echoes a submitted detail back |
 | Documentation and screenshots | Synthetic submissions only — as in this document |
+| Chat applications through Hypha | Not sent. The template binds `Contact` to the personal-detail role, so Hypha withholds every contact, its name included ([Field Guide chapter 97](FIELD_GUIDE.md#97-asking-an-assistant-about-a-model)) |
 
 **The model keeps them, and keeps no history of them.** Every property on the `Contact` archetype is
 declared to keep only its current value. A property that keeps history is copied out of the commit log

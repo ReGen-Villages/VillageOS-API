@@ -67,8 +67,10 @@ function open() {
   );
 }
 
-function chooseKind(kind: string) {
-  fireEvent.change(screen.getByLabelText('Kind of Thing'), { target: { value: kind } });
+function chooseKind(shown: string) {
+  const select = screen.getByLabelText('Kind of Thing');
+  const option = within(select).getAllByRole<HTMLOptionElement>('option').find((offered) => offered.textContent === shown)!;
+  fireEvent.change(select, { target: { value: option.value } });
 }
 
 describe('ComposerPage', () => {
@@ -138,7 +140,8 @@ describe('ComposerPage', () => {
     const fragment = JSON.parse(vi.mocked(modelApi.applyFragment).mock.calls[0][0]);
     expect(fragment.Things[0].Name).toBe('Springs by flow');
     const specification = JSON.parse(fragment.Things[0].Properties.specification.value);
-    expect(specification.composed).toMatchObject({ kind: 'Spring', columns: [{ source: 'property', name: 'flow' }] });
+    expect(specification.composed).toMatchObject({ kind: 'spring', columns: [{ source: 'property', name: '{spring}.flow' }] });
+    expect(specification.sections[0].widgets[0].columns.map((column: { label: string }) => column.label)).toEqual(['Spring', 'flow']);
     expect(fragment.Relationships).toEqual([{ Subject: 'minted-id', Predicate: 'is', Target: 'dashboard' }]);
   });
 

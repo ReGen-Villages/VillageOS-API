@@ -19,7 +19,7 @@ public class ShowCallsAgainstTheRecordingTests
     private static HttpResponseMessage RecordedMycelium(HttpRequestMessage request)
     {
         var path = request.RequestUri!.AbsolutePath;
-        if (path == "/api/things" && request.RequestUri.Query.Contains("boundBy="))
+        if (path == "/api/things" && request.RequestUri.Query.Contains($"boundBy={ServiceCalls.ConnectionRole}"))
             return ServerUnderTest.Json("""{"Id":"19bc3421-d546-5441-b05f-6725b9c75bf9","Name":"PlatformServiceConnection"}""");
         if (path == $"/api/things/{Thing}")
             return ServerUnderTest.Json(JsonSerializer.Serialize(new { Id = Thing, Name = "Ålvik south slope" }));

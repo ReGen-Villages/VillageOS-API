@@ -81,6 +81,9 @@ public sealed class ServerUnderTest : IAsyncDisposable
 
     public static readonly Guid ActionKind = new("00000000-0000-4000-9000-0000000000ac");
 
+    public static bool AsksWhatTheModelMarksAsPersonal(HttpRequestMessage request) =>
+        request.RequestUri!.AbsolutePath == "/api/things" && request.RequestUri.Query == $"?boundBy={vos.Hypha.Registry.PersonalDetails.Role}";
+
     public static HttpResponseMessage? TheActionKindWhereAsked(HttpRequestMessage request) =>
         request.Method == HttpMethod.Get && request.RequestUri!.AbsolutePath == "/api/things"
             && request.RequestUri.Query == $"?boundBy={OperatorActivityRoles.ActionActivity}"

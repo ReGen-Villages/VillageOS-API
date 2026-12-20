@@ -78,10 +78,14 @@ public abstract class MyceliumClientBase
 
     protected async Task<HttpClient> CreateAuthenticatedClientAsync(TimeSpan? timeout = null)
     {
+        if (!HoldsACredential)
+            throw new InvalidOperationException($"{NoCredential}, so there is no credential to present to Mycelium");
+
+        // A credential held but not yet exchanged is the broker not ready for it, which every caller
+        // already answers as a broker it cannot reach.
         var token = await GetTokenAsync()
-            ?? throw new InvalidOperationException(HoldsACredential
-                ? "Failed to get authentication token"
-                : $"{NoCredential}, so there is no credential to present to Mycelium");
+            ?? throw new HttpRequestException(
+                "Mycelium gave no token for the credential this service holds", null, HttpStatusCode.ServiceUnavailable);
 
         var client = HttpClientFactory.CreateClient();
         client.Timeout = timeout ?? TimeSpan.FromSeconds(5);
@@ -149,10 +153,6 @@ public abstract class MyceliumClientBase
                 Logger.LogError("Mycelium refused the registration and would refuse it again: {StatusCode}", response.StatusCode);
             return answer;
         }
-        catch (InvalidOperationException)
-        {
-            return RegistrationAnswer.AskAgainBecause("no token could be had");
-        }
         catch (Exception exception)
         {
             return RegistrationAnswer.AskAgainBecause(exception.Message);
@@ -216,6 +216,9 @@ public abstract class MyceliumClientBase
     protected Task<PlatformAnswer> AskForThingNamedAsync(string name, TimeSpan? timeout, CancellationToken cancellationToken) =>
         AskAsync(HttpMethod.Get, $"/api/things?name={Uri.EscapeDataString(name)}", null, timeout, cancellationToken);
 
+    protected Task<PlatformAnswer> AskForThingAsync(Guid thingId, TimeSpan? timeout, CancellationToken cancellationToken) =>
+        AskAsync(HttpMethod.Get, $"/api/things/{thingId}", null, timeout, cancellationToken);
+
     protected Task<PlatformAnswer> AskToCreateThingAsync(HttpContent thing, TimeSpan? timeout, CancellationToken cancellationToken) =>
         AskAsync(HttpMethod.Post, "/api/things", thing, timeout, cancellationToken);
 
@@ -278,8 +281,8 @@ public abstract class MyceliumClientBase
             if (response.IsSuccessStatusCode) return BrokerAnswer.Done;
 
             var answerBody = await response.Content.ReadAsStringAsync(cancellationToken);
-            var refusal = $"{(int)response.StatusCode}: {PlatformAnswer.ErrorWordsIn(answerBody) ?? answerBody}";
-            Logger.LogWarning("The broker refused {Path}: {Refusal}", path, refusal);
+            var refusal = PlatformAnswer.RefusalOf(response.StatusCode, answerBody);
+            Logger.LogWarning("The broker refused {Path} with {Status}: {Answer}", path, (int)response.StatusCode, answerBody);
             return new BrokerAnswer(false, refusal, CanBeTriedAgain: RegistrationAnswer.MaySucceedLater(response.StatusCode), response.Headers.RetryAfter?.Delta);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

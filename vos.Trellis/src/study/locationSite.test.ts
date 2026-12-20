@@ -3,6 +3,7 @@ import {
   borderCleared,
   borderDrawn,
   borderImported,
+  fileAreaChosen,
   plotChosen,
   siteArea,
   siteConfirmable,
@@ -81,6 +82,18 @@ describe('a border', () => {
     const named = borderImported(SITE, { name: 'North field', boundary: NEARBY_BORDER, hectares: 10.1 });
 
     expect(borderImported(named, { name: 'South field', boundary: NEARBY_BORDER, hectares: 10.1 }).parcelName).toBe('North field');
+  });
+
+  it('chosen among a file’s polygons is named by the one chosen, or by nothing when it has no name', () => {
+    const first = borderImported(SITE, { name: 'North field', boundary: NEARBY_BORDER, hectares: 10.1 });
+
+    expect(fileAreaChosen(first, { name: 'South field', boundary: FAR_BORDER, hectares: 4.2 })).toMatchObject({
+      parcelName: 'South field',
+      border: FAR_BORDER,
+      borderSource: 'imported',
+      givenHectares: 4.2,
+    });
+    expect(fileAreaChosen(first, { name: null, boundary: FAR_BORDER, hectares: 4.2 }).parcelName).toBeNull();
   });
 
   it('cleared leaves the site with no border, plot or given area', () => {

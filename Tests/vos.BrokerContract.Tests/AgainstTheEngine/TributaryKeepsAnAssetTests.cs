@@ -91,8 +91,8 @@ public class TributaryKeepsAnAssetTests : IClassFixture<TheEngine>
 
         var found = await Tributary().FindThingByNameAsync(name);
 
-        found.Should().NotBeNull();
-        found!.Value.Id.Should().Be(declared);
+        found.Failure.Should().BeNull();
+        found.Thing!.Value.Id.Should().Be(declared);
     }
 
     // The worked shape of the feature: a blank string property sampled by time, and a ticket landing on it
