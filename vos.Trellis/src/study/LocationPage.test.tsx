@@ -15,6 +15,7 @@ interface ShownMap {
   boundary?: readonly BoundaryPoint[];
   borderEditing?: { placesCorners: boolean; movesCorners: boolean; onEdit: (edit: BorderEdit) => void };
   plots?: readonly (readonly BoundaryPoint[])[];
+  chosenPlots?: readonly number[];
   onPlotPress?: (index: number) => void;
   onViewSettle?: (view: object, zoom: number) => void;
   showMarker?: boolean;

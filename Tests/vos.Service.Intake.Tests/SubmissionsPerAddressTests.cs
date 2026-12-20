@@ -24,7 +24,7 @@ public class SubmissionsPerAddressTests
     {
         var (submissions, _, clock) = Allowing(3, TimeSpan.FromHours(1));
 
-        Enumerable.Range(0, 3).Select(_ => submissions.WaitBeforeAnother(Ana)).Should().AllSatisfy(wait => wait.Should().BeNull());
+        Enumerable.Range(0, 3).Select(_ => submissions.WaitBeforeAnother(Ana)).ToList().Should().AllSatisfy(wait => wait.Should().BeNull());
         clock.Advance(TimeSpan.FromMinutes(20));
 
         submissions.WaitBeforeAnother(Ana).Should().Be(TimeSpan.FromMinutes(40));
