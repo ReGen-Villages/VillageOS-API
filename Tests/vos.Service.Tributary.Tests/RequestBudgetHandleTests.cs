@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
@@ -30,6 +31,15 @@ public sealed class RequestBudgetHandleTests : IDisposable
     }
     """;
 
+    private const string EndpointNamingTheWordsOfAProviderThatIsAway = """
+    {
+      "Endpoint.url":                   {"Value":"https://elevation.test/v1/srtm30m?locations=1,2"},
+      "Endpoint.httpMethod":            {"Value":"GET"},
+      "Endpoint.unavailableAnswer":     {"Value":"Service Unavailable"},
+      "Endpoint.unavailableRetryAfter": {"Value":1}
+    }
+    """;
+
     private const string CachedElevationEndpoint = """
     {
       "Endpoint.url":        {"Value":"https://elevation.test/v1/srtm30m?locations=1,2"},
@@ -56,9 +66,10 @@ public sealed class RequestBudgetHandleTests : IDisposable
     public void Dispose() => Directory.Delete(_cacheFolder, recursive: true);
 
     // The deadline's own timer is longer than any wait passed here, so it keeps running.
-    private sealed class ClockThatPassesShortWaits() : FakeTimeProvider(RequestBudgetHandleTests.Start)
+    private sealed class ClockThatPassesShortWaits(TimeSpan longestWaitPassed) : FakeTimeProvider(RequestBudgetHandleTests.Start)
     {
-        private static readonly TimeSpan LongestWaitPassed = TimeSpan.FromSeconds(25);
+        public static readonly TimeSpan UnderADeadline = TimeSpan.FromSeconds(25);
+        public static readonly TimeSpan WithNoDeadline = TimeSpan.FromMinutes(2);
         private readonly List<TimeSpan> _waits = [];
 
         public IReadOnlyList<TimeSpan> Waits { get { lock (_waits) return [.. _waits]; } }
@@ -66,7 +77,7 @@ public sealed class RequestBudgetHandleTests : IDisposable
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {
             var timer = base.CreateTimer(callback, state, dueTime, period);
-            if (dueTime > TimeSpan.Zero && dueTime <= LongestWaitPassed)
+            if (dueTime > TimeSpan.Zero && dueTime <= longestWaitPassed)
             {
                 lock (_waits) _waits.Add(dueTime);
                 _ = Task.Run(() => Advance(dueTime));
@@ -81,11 +92,12 @@ public sealed class RequestBudgetHandleTests : IDisposable
 
     private async Task<Handled> HandleAsync(
         int calls, Budget[] budgets, string endpoint = ElevationEndpoint, string? limitSeconds = "30",
-        Kind[]? kinds = null, Func<HttpRequestMessage, HttpResponseMessage>? provider = null, int answerTakesSeconds = 0)
+        Kind[]? kinds = null, Func<HttpRequestMessage, HttpResponseMessage>? provider = null, int answerTakesSeconds = 0, bool asAStep = false)
     {
         var endpointId = Guid.NewGuid();
         var asked = 0;
-        var clock = new ClockThatPassesShortWaits();
+        var clock = new ClockThatPassesShortWaits(
+            limitSeconds is null ? ClockThatPassesShortWaits.WithNoDeadline : ClockThatPassesShortWaits.UnderADeadline);
         await using var factory = new TributaryWebApplicationFactory { CacheDirectory = _cacheFolder };
         await factory.InitializeAsync();
         factory.HandlerCallback = request =>
@@ -110,10 +122,14 @@ public sealed class RequestBudgetHandleTests : IDisposable
         });
         using var client = host.CreateClient();
 
+        var call = new { endpointName = "EP" };
+        object request = asAStep
+            ? new { runId = Guid.NewGuid(), nodeId = Guid.NewGuid(), @params = new { }, inputs = new { call } }
+            : call;
         var answers = new List<Answer>();
-        for (var call = 0; call < calls; call++)
+        while (answers.Count < calls)
         {
-            var response = await client.PostAsJsonAsync("/handle", new { endpointName = "EP" });
+            var response = await client.PostAsJsonAsync("/handle", request);
             answers.Add(new Answer(response.StatusCode, response.Headers.RetryAfter?.ToString(), await response.Content.ReadAsStringAsync()));
         }
         return new Handled(answers, asked, clock.Waits);
@@ -162,22 +178,92 @@ public sealed class RequestBudgetHandleTests : IDisposable
     }
 
     [Fact]
-    public async Task With_no_deadline_a_call_waits_for_a_slot_inside_the_endpoints_timeout()
+    public async Task With_no_deadline_a_call_waits_up_to_two_minutes_whatever_the_endpoints_timeout()
     {
-        var handled = await HandleAsync(calls: 2, [OneIn("20")], ElevationEndpointTimingOutAfterThirtySeconds, limitSeconds: null);
+        var handled = await HandleAsync(calls: 2, [OneIn("120")], limitSeconds: null);
 
         handled.Answers.Select(answer => answer.Status).Should().Equal(HttpStatusCode.OK, HttpStatusCode.OK);
-        handled.Waits.Should().Equal(TimeSpan.FromSeconds(20));
+        handled.Waits.Should().Equal(TimeSpan.FromMinutes(2));
     }
 
     [Fact]
-    public async Task With_no_deadline_a_call_whose_slot_falls_past_the_endpoints_timeout_is_answered_429()
+    public async Task With_no_deadline_a_call_whose_turn_comes_after_two_minutes_is_answered_429()
     {
-        var handled = await HandleAsync(calls: 2, [OneIn("40")], ElevationEndpointTimingOutAfterThirtySeconds, limitSeconds: null);
+        var handled = await HandleAsync(calls: 2, [OneIn("121")], limitSeconds: null);
 
         handled.Answers[1].Status.Should().Be(HttpStatusCode.TooManyRequests);
-        handled.Answers[1].RetryAfter.Should().Be("40");
+        handled.Answers[1].RetryAfter.Should().Be("121");
         handled.Asked.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData("18", HttpStatusCode.OK)]
+    [InlineData("19", HttpStatusCode.TooManyRequests)]
+    public async Task A_call_waits_for_its_turn_only_while_its_whole_timeout_still_fits_in_the_time_left(string windowSeconds, HttpStatusCode second)
+    {
+        var handled = await HandleAsync(calls: 2, [OneIn(windowSeconds)]);
+
+        handled.Answers[1].Status.Should().Be(second, "28 seconds are left and the endpoint may take 10 of them");
+    }
+
+    [Fact]
+    public async Task A_call_whose_timeout_is_longer_than_the_time_left_goes_at_once_or_not_at_all()
+    {
+        var handled = await HandleAsync(calls: 2, [OneIn("1")], ElevationEndpointTimingOutAfterThirtySeconds);
+
+        handled.Answers.Select(answer => answer.Status).Should().Equal(HttpStatusCode.OK, HttpStatusCode.TooManyRequests);
+        handled.Waits.Should().BeEmpty();
+    }
+
+    private static bool SaysNothingWasSent(Answer answer) =>
+        JsonDocument.Parse(answer.Body).RootElement.GetProperty("retry").TryGetProperty("nothingSent", out var nothingSent) && nothingSent.GetBoolean();
+
+    [Fact]
+    public async Task A_step_refused_its_turn_says_that_nothing_was_sent()
+    {
+        var handled = await HandleAsync(calls: 2, [OneIn("86400")], asAStep: true);
+
+        handled.Asked.Should().Be(1);
+        SaysNothingWasSent(handled.Answers[1]).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task A_step_the_provider_itself_refuses_does_not_say_that_nothing_was_sent()
+    {
+        var handled = await HandleAsync(calls: 1, [OneIn("86400")], asAStep: true,
+            provider: _ => new HttpResponseMessage(HttpStatusCode.TooManyRequests));
+
+        SaysNothingWasSent(handled.Answers[0]).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_paged_step_refused_after_its_first_page_does_not_say_that_nothing_was_sent()
+    {
+        var handled = await HandleAsync(calls: 1, [OneIn("86400")], PagedEndpoint, asAStep: true,
+            provider: _ => Json("""{"features":[{"id":1},{"id":2}],"exceededTransferLimit":true}"""));
+
+        handled.Asked.Should().Be(1);
+        SaysNothingWasSent(handled.Answers[0]).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_paged_step_refused_its_first_page_says_that_nothing_was_sent()
+    {
+        var handled = await HandleAsync(calls: 2, [OneIn("86400")], PagedEndpoint, asAStep: true,
+            provider: _ => Json("""{"features":[],"exceededTransferLimit":false}"""));
+
+        handled.Asked.Should().Be(1);
+        SaysNothingWasSent(handled.Answers[1]).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task A_step_refused_its_second_ask_to_a_provider_that_was_away_does_not_say_that_nothing_was_sent()
+    {
+        var handled = await HandleAsync(calls: 1, [OneIn("86400")], EndpointNamingTheWordsOfAProviderThatIsAway, asAStep: true,
+            provider: _ => new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("Service Unavailable") });
+
+        handled.Asked.Should().Be(1);
+        SaysNothingWasSent(handled.Answers[0]).Should().BeFalse();
     }
 
     [Fact]

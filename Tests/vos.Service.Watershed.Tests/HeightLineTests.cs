@@ -64,7 +64,7 @@ public class HeightLineTests
 
         response.Result.Should().Be(NodeResponse.Failed);
         response.Error.Should().StartWith($"The height line is full: 40 calls are ahead of this step's {CallsOfOneStep}");
-        JsonSerializer.Serialize(response).Should().Contain("\"retry\":{\"afterSeconds\":40}");
+        JsonSerializer.Serialize(response).Should().Contain("\"retry\":{\"afterSeconds\":40,\"nothingSent\":true}");
         model.HeightCalls.Should().Be(0);
         model.Observed.Should().BeEmpty();
         model.Fragments.Should().BeEmpty();
@@ -79,7 +79,7 @@ public class HeightLineTests
         var response = await new Step(model, callsAhead: 40).RunAsync();
 
         response.Error.Should().StartWith("The height line is full: 40 calls are ahead");
-        JsonSerializer.Serialize(response).Should().Contain("\"retry\":{\"afterSeconds\":80}");
+        JsonSerializer.Serialize(response).Should().Contain("\"retry\":{\"afterSeconds\":80,\"nothingSent\":true}");
         model.AskedForTheHeightsBudgets.Should().BeTrue();
     }
 
