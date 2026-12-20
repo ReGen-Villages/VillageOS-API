@@ -121,6 +121,7 @@ try
 
     builder.Services.AddSingleton<HeldDeclarations>();
     builder.Services.AddSingleton<RequestBudgets>();
+    builder.Services.AddSingleton<SubmissionsPerAddress>();
     builder.Services.AddHostedService<RequestBudgetRefresher>();
 
     builder.Services.AddSingleton(TimeProvider.System);

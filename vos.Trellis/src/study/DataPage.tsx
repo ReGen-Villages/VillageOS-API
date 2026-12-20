@@ -73,7 +73,7 @@ export function DataPage({
 
   if (refusal !== null) {
     return (
-      <p role="alert" className="px-6 py-4 text-red-700">
+      <p role="alert" className="px-6 py-4 text-red-700 dark:text-red-400">
         {refusal}
       </p>
     );

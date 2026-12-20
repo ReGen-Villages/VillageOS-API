@@ -117,7 +117,7 @@ interface MapViewProps {
   /** Drawn as a dashed circle round the position while no boundary encloses land. */
   approximateHectares?: number;
   plots?: readonly (readonly BoundaryPoint[])[];
-  chosenPlot?: number;
+  chosenPlots?: readonly number[];
   onPlotPress?: (index: number) => void;
   onViewSettle?: (view: ViewBox, zoom: number) => void;
   /** Handed where a click landed, for a page whose position comes from the map rather than the map
@@ -150,7 +150,7 @@ export function MapView({
   borderEditing,
   approximateHectares,
   plots,
-  chosenPlot,
+  chosenPlots,
   onPlotPress,
   onViewSettle,
   onPositionPick,
@@ -268,10 +268,10 @@ export function MapView({
       plots?.length
         ? {
             type: 'FeatureCollection',
-            features: plots.map((plot, index) => ({ ...polygonOf(plot), properties: { index, chosen: index === chosenPlot } })),
+            features: plots.map((plot, index) => ({ ...polygonOf(plot), properties: { index, chosen: chosenPlots?.includes(index) ?? false } })),
           }
         : null,
-    [plots, chosenPlot],
+    [plots, chosenPlots],
   );
   const plotLayers = useMemo(() => plotsLayers(borderColours), [borderColours]);
   useOverlay(map, mapGeneration, PLOTS_SOURCE_ID, plotOutlines, plotLayers);

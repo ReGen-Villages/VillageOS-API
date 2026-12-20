@@ -13,7 +13,8 @@ public class RequestPartitionTests
 
     private static readonly RequestBudget Verified = new(200, TimeSpan.FromSeconds(600));
     private static readonly RequestBudget Unverified = new(20, TimeSpan.FromSeconds(600));
-    private static readonly DeclaredRequestBudgets Budgets = new(Verified, Unverified, []);
+    private static readonly RequestBudget Submissions = new(8, TimeSpan.FromSeconds(3600));
+    private static readonly DeclaredRequestBudgets Budgets = new(Verified, Unverified, Submissions, []);
 
     private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 11, 21, 17, 0, 0, TimeSpan.Zero));
 
