@@ -940,6 +940,7 @@ export const nl: PartialResources = {
       coverage: 'Dekking',
       across: 'Horizontaal',
       outlines: 'Omtrekken',
+      percentAtEnd: 'Percentage aan het einde',
       shape: 'Vorm',
       grid: 'Raster',
       outline: 'Omtrek',

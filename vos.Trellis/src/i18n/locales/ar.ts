@@ -1022,6 +1022,7 @@ export const ar: WithArabicPluralForms<Resources> = {
       coverage: 'التغطية',
       across: 'أفقيًا',
       outlines: 'الحدود',
+      percentAtEnd: 'النسبة المئوية عند نهايته',
       shape: 'الشكل',
       grid: 'الشبكة',
       outline: 'الحد',

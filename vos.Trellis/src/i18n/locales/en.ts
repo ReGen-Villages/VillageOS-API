@@ -939,6 +939,7 @@ export const en = {
       coverage: 'Coverage',
       across: 'Across',
       outlines: 'Outlines',
+      percentAtEnd: 'Percentage at its end',
       shape: 'Shape',
       grid: 'Grid',
       outline: 'Outline',

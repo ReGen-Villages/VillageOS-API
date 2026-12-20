@@ -744,9 +744,12 @@ export interface DensityGridAxis {
 
 /** A shape drawn over a density grid, such as a comfort zone, or a line, such as a humidity curve.
  *  `shape` is a `value` binding onto a property holding a GeoJSON Polygon or LineString whose coordinates are in the
- *  chart's own units, across then up; a polygon is filled faintly and a line is not. */
+ *  chart's own units, across then up; a polygon is filled faintly and a line is not. `label` names it in the list
+ *  under the chart. A line that states `percentAtEnd` instead is drawn thin, with that percentage written at its last
+ *  point, and is not in the list. */
 interface DensityGridOutline {
-  label: string;
+  label?: string;
+  percentAtEnd?: number;
   colour: string;
   shape: Binding;
 }

@@ -940,6 +940,7 @@ export const it: PartialResources = {
       coverage: 'Copertura',
       across: 'Orizzontale',
       outlines: 'Contorni',
+      percentAtEnd: 'Percentuale alla sua estremità',
       shape: 'Forma',
       grid: 'Griglia',
       outline: 'Contorno',

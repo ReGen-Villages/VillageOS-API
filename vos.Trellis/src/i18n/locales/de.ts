@@ -940,6 +940,7 @@ export const de: PartialResources = {
       coverage: 'Abdeckung',
       across: 'Waagerecht',
       outlines: 'Umrisse',
+      percentAtEnd: 'Prozentwert am Ende',
       shape: 'Form',
       grid: 'Raster',
       outline: 'Umriss',

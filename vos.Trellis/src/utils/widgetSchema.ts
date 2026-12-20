@@ -148,7 +148,7 @@ export const WIDGET_SCHEMAS: Record<Widget['type'], FieldSpecification[]> = {
   densityGrid: [
     title, hint, binding('cells', 'series'), binding('coverage', 'rows'),
     group('across', [text('label'), unit]), group('up', [text('label'), unit]),
-    list('outlines', [text('label'), text('colour', undefined, true), binding('shape', 'shape')]),
+    list('outlines', [text('label'), number('percentAtEnd'), text('colour', undefined, true), binding('shape', 'shape')]),
   ],
   gridMap: [
     title, hint, binding('grid', 'shape'), binding('outline', 'shape'), list('classes', rangeBand),
