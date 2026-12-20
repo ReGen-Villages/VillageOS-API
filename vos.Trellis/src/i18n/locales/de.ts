@@ -1864,6 +1864,7 @@ export const de: PartialResources = {
       plotsComingSoon: 'Demnächst: braucht Katasterdaten der Flurstücke',
       confirmSite: 'Standort bestätigen',
       confirmSites: '{{count}} Standorte bestätigen',
+      sitesSent: 'Gesendete Standorte: {{count}} von {{total}}. Bestätigen Sie erneut, um die übrigen zu senden.',
       figuresNotArrived: 'Für einige Objekte sind die Werte noch nicht eingetroffen.',
       lookAgain: 'Erneut nachsehen',
       siteLabel: 'Standort',

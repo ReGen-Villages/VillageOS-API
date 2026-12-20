@@ -1977,6 +1977,7 @@ export const ar: WithArabicPluralForms<Resources> = {
       plotsComingSoon: 'قريبًا: يحتاج إلى بيانات القطع المساحية',
       confirmSite: 'تأكيد الموقع',
       confirmSites: 'تأكيد {{count}} مواقع',
+      sitesSent: 'عدد المواقع المرسلة: {{count}} من {{total}}. أكِّد مرة أخرى لإرسال الباقي.',
       figuresNotArrived: 'لم تصل الأرقام لبعض العناصر.',
       lookAgain: 'انظر مجدداً',
       siteLabel: 'الموقع',

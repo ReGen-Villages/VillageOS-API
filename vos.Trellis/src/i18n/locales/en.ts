@@ -1863,6 +1863,7 @@ export const en = {
       plotsComingSoon: 'Coming soon: needs cadastral plot data',
       confirmSite: 'Confirm site',
       confirmSites: 'Confirm {{count}} sites',
+      sitesSent: '{{count}} of {{total}} sites were sent. Confirm again to send the rest.',
       figuresNotArrived: 'Figures have not arrived for some features.',
       lookAgain: 'Look again',
       siteLabel: 'Site',

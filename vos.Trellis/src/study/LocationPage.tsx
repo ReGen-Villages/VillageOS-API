@@ -65,7 +65,14 @@ const PLOTS_FROM_ZOOM = 15;
 const PLOTS_AFTER_REST_MILLISECONDS = 250;
 const PARCEL_FILE_TYPES = '.kml,.kmz,.geojson,.json,.gpx';
 
-type ElevationLookup = { readonly kind: 'loading' } | { readonly kind: 'found'; readonly elevation: Elevation } | { readonly kind: 'none' };
+interface SiteSending {
+  /** Kept between attempts, so a post whose answer was lost writes the same submission again. */
+  readonly submissionId: string;
+  posted: boolean;
+  complete: boolean;
+}
+
+type ElevationLookup ={ readonly kind: 'loading' } | { readonly kind: 'found'; readonly elevation: Elevation } | { readonly kind: 'none' };
 
 export function LocationPage({
   session,
@@ -108,6 +115,7 @@ export function LocationPage({
   const [importedFile, setImportedFile] = useState<File | null>(null);
   const [fileAreas, setFileAreas] = useState<readonly ImportedArea[]>([]);
   const [chosenFileAreas, setChosenFileAreas] = useState<readonly number[]>([]);
+  const sendings = useRef(new Map<LocationSite | ImportedArea, SiteSending>());
   const fileSitesId = useId();
   const fileInput = useRef<HTMLInputElement | null>(null);
   const [choosingPlot, setChoosingPlot] = useState(false);
@@ -332,6 +340,29 @@ export function LocationPage({
         ? elevation.lookup
         : { kind: 'loading' };
 
+  function sendingOf(chosen: LocationSite | ImportedArea): SiteSending {
+    const begun = sendings.current.get(chosen);
+    if (begun !== undefined) return begun;
+    const sending = { submissionId: crypto.randomUUID(), posted: false, complete: false };
+    sendings.current.set(chosen, sending);
+    return sending;
+  }
+
+  async function sendWhatIsMissing(posting: LocationSite, sending: SiteSending) {
+    const { submissionId } = sending;
+    if (!sending.posted) {
+      const submission = siteDocument(posting, session, submissionId, { boundarySources: form?.boundarySources ?? {} });
+      const posted = await askedUnderTicket(ticket, (current) => intakeApi.submitWithTicket(submission, current));
+      ticket.current = posted.ticket;
+      sending.posted = true;
+    }
+    if (importedFile !== null) {
+      const sent = await askedUnderTicket(ticket, (current) => intakeApi.sendDocument(submissionId, importedFile, current));
+      ticket.current = sent.ticket;
+    }
+    sending.complete = true;
+  }
+
   async function confirm() {
     if (site === null || !siteConfirmable(site)) return;
     setConfirming(true);
@@ -339,24 +370,17 @@ export function LocationPage({
     const studied = fileAreasOffered
       ? [...chosenFileAreas]
           .sort((first, second) => first - second)
-          .map((index) => ({ site: fileAreaChosen(site, fileAreas[index]), name: fileAreaName(fileAreas[index]) }))
-      : [{ site, name: site.parcelName ?? '' }];
+          .map((index) => fileAreas[index])
+          .map((area) => ({ site: fileAreaChosen(site, area), name: fileAreaName(area), sending: sendingOf(area) }))
+      : [{ site, name: site.parcelName ?? '', sending: sendingOf(site) }];
     try {
-      const confirmedSites: ConfirmedSite[] = [];
-      for (const { site: posting, name } of studied) {
-        const submissionId = crypto.randomUUID();
-        const submission = siteDocument(posting, session, submissionId, { boundarySources: form?.boundarySources ?? {} });
-        const posted = await askedUnderTicket(ticket, (current) => intakeApi.submitWithTicket(submission, current));
-        ticket.current = posted.ticket;
-        if (importedFile !== null) {
-          const sent = await askedUnderTicket(ticket, (current) => intakeApi.sendDocument(submissionId, importedFile, current));
-          ticket.current = sent.ticket;
-        }
-        confirmedSites.push({ submissionId, name });
-      }
-      onConfirmed(confirmedSites);
+      for (const { site: posting, sending } of studied) if (!sending.complete) await sendWhatIsMissing(posting, sending);
+      sendings.current.clear();
+      onConfirmed(studied.map(({ sending, name }) => ({ submissionId: sending.submissionId, name })));
     } catch (error) {
-      setRefusal(messageOf(error));
+      const count = studied.filter(({ sending }) => sending.complete).length;
+      const words = messageOf(error);
+      setRefusal(count === 0 ? words : `${words} ${t('study.location.sitesSent', { count, total: studied.length })}`);
     } finally {
       setConfirming(false);
     }

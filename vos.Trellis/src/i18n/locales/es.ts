@@ -1864,6 +1864,7 @@ export const es: PartialResources = {
       plotsComingSoon: 'Próximamente: necesita datos catastrales de parcelas',
       confirmSite: 'Confirmar terreno',
       confirmSites: 'Confirmar {{count}} terrenos',
+      sitesSent: 'Terrenos enviados: {{count}} de {{total}}. Confirme de nuevo para enviar el resto.',
       figuresNotArrived: 'Las cifras de algunos elementos no han llegado.',
       lookAgain: 'Volver a mirar',
       siteLabel: 'Terreno',

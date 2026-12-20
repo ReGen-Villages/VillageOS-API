@@ -2742,7 +2742,8 @@ email as the contact's name, since the sign-in asks for none, and the site named
 else the plot pressed, else the address, else the project, and keeps an imported file as a document of the submission.
 With several polygons of a file chosen the button reads **Confirm 3 sites**, say, is greyed while more
 are chosen than the most, and posts each chosen polygon in turn as its own submission, each keeping the
-file.
+file. When one is refused part way, the page says how many sites were sent, and confirming again sends
+only what is missing, under the same identifiers; loading the page again forgets what was sent.
 Once the site is confirmed, Location reads the page bound to the Location page role, and reads it
 again every 15 seconds while a layer feature has no figure yet, or the site awaits discovery and
 discovery has not stopped. The wait for figures lasts at most ten minutes; after that the bottom sheet

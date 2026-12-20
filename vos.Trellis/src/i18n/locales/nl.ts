@@ -1864,6 +1864,7 @@ export const nl: PartialResources = {
       plotsComingSoon: 'Binnenkort: vraagt kadastrale perceelgegevens',
       confirmSite: 'Terrein bevestigen',
       confirmSites: '{{count}} terreinen bevestigen',
+      sitesSent: 'Verzonden terreinen: {{count}} van {{total}}. Bevestig opnieuw om de rest te verzenden.',
       figuresNotArrived: 'Voor sommige objecten zijn de cijfers nog niet binnen.',
       lookAgain: 'Opnieuw kijken',
       siteLabel: 'Terrein',
