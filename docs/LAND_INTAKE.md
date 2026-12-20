@@ -1101,7 +1101,7 @@ sources, so `POST /submissions` also counts the submissions each verified addres
 `SubmissionBudget` role binds: 40 in 3600 seconds in the template, read and falling back as above. The window
 opens at an address's first submission. A submission past the count is refused with `429`, code
 `tooManyRequests`, the seconds until the window closes as `seconds` and in `Retry-After`, and nothing is
-written; a refused submission is not counted.
+written. A submission refused this way is not counted; one refused after it, such as for a missing field, is.
 
 Every refusal the service answers carries a `code`, such as `serviceUnavailable` or `fieldTooLong`, and
 the `values` its wording needs, so a page words it in the reader's language; a `503` carries the code

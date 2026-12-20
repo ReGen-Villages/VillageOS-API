@@ -1862,7 +1862,8 @@ service's address; otherwise the submit button says so and stays disabled.
 
 **From the public site**, a member of the public submits through the site study's pages, which hold
 no sign-in to the console and talk to the intake service alone. The Location page posts the
-submission when its site is confirmed. Once the site is confirmed, the Location page also offers
+submission when its site is confirmed, and one submission for each site when several sites of one file
+are confirmed together. Once the site is confirmed, the Location page also offers
 **Add data layer**, which reads a KML, KMZ, GeoJSON or GPX file, asks for a kind for each named
 feature from the layer kinds the model declares, and sends the file with those kinds only when every
 feature has one; removing a sent file removes the layer features it brought.

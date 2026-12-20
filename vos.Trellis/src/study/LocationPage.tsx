@@ -72,7 +72,7 @@ interface SiteSending {
   complete: boolean;
 }
 
-type ElevationLookup ={ readonly kind: 'loading' } | { readonly kind: 'found'; readonly elevation: Elevation } | { readonly kind: 'none' };
+type ElevationLookup = { readonly kind: 'loading' } | { readonly kind: 'found'; readonly elevation: Elevation } | { readonly kind: 'none' };
 
 export function LocationPage({
   session,
