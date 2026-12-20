@@ -24,6 +24,7 @@ public class TheReadsOfShowCallsAreRecordedTests
     private static readonly Guid SouthSlope = Guid.Parse("90598a37-60b6-5172-922b-43809f17a4b1");
     private static readonly Guid Echo = Guid.Parse("935ecacf-0bab-5e00-82d0-9d68f5843e1c");
     private static readonly Guid SouthPond = Guid.Parse("68a9268c-4e88-51a4-bb2a-5e2d5522214c");
+    private static readonly Guid Notifies = Guid.Parse("56971df0-b677-5202-913c-046319ce5260");
 
     private static readonly JsonSerializerOptions AsTheRecordingIsWritten =
         new() { WriteIndented = true, IndentSize = 1, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
@@ -35,6 +36,8 @@ public class TheReadsOfShowCallsAreRecordedTests
         await engine.InitializeAsync();
         try
         {
+            // The engine calls only the connection a predicate names along notifies, and the seed's echo names none.
+            await engine.RelateAsync(Echo, Notifies, Echo);
             await engine.RelateAsync(SouthSlope, Echo, SouthPond);
             var reads = new ReadsTheToolMade(engine.Transport);
             await using var server = await HyphaAgainstTheEngine.StartAsync(engine, "viewer", reads);
@@ -69,7 +72,7 @@ public class TheReadsOfShowCallsAreRecordedTests
         var (first, second) = (reads.Selections[0], reads.Selections[1]);
         var recording = new JsonObject
         {
-            ["recordingOf"] = "Catchments.seed.json, with one relationship written along the connection echo",
+            ["recordingOf"] = "Catchments.seed.json, with echo naming itself along notifies and one relationship written along the connection echo",
             ["thing"] = SouthSlope.ToString(),
             ["firstSelection"] = InTheOrderOfIdentifiers(first.Answer),
             ["secondSelection"] = InTheOrderOfIdentifiers(second.Answer),
