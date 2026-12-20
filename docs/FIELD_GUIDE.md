@@ -1017,8 +1017,8 @@ call whose turn comes too late to leave the provider its whole timeout is not se
 to come back, and that uses none of the box's attempts.
 
 Some sources return bytes rather than text — map tiles, imagery — and a registration says so by
-reaching the kind that reads its body as bytes; it may also cache the bytes on disk for the life the
-provider's terms allow. A registration that reaches the kind that **keeps** what it retrieved has
+reaching the kind that reads its body as bytes. Any registration may also have its answers kept on disk
+for the life the provider's terms allow, within a limit the deployment sets. A registration that reaches the kind that **keeps** what it retrieved has
 Tributary hand the bytes to the server's store and write the ticket it is answered with — a name made
 from the content — onto a property as a reading, so a property's history becomes the history of what
 was fetched. The console draws such a property as the image it names.

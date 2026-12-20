@@ -381,11 +381,16 @@ the Accept header, since the same address can answer with different formats. Ent
 **real files with real extensions** under `cache/{endpointName}/` (`.png`, `.jpg`,
 `.webp`, `.tif`, `.pbf`, `.json` via a generic media-type map; an unknown type falls back
 to `.bin` plus a `.meta.json` sidecar carrying the exact Content-Type), so a cached tile
-opens in any viewer. An expired entry is not served and is overwritten by the next fetch;
-nothing deletes entries on its own. Combinations the cache cannot answer honestly are refused up front: offset
+opens in any viewer. An expired entry is not served. A write to an endpoint's folder removes that
+folder's entries past the endpoint's `cacheTtl`, at most once an hour. All entries together stay within
+**`CacheLimitInBytes`**, 2 GB by default: a write that passes it removes the entries written longest ago,
+in every folder, until nine tenths of it are left. An answer larger than a tenth of it is served and not
+kept. A limit that is not a whole number above nought stops the service from starting. A read never meets a
+half-written entry, because each is written beside its place and moved there. `DiskResponseCacheTests`
+checks this. Combinations the cache cannot answer honestly are refused up front: offset
 paging, a credentialed (`TokenExchangeAuthentication`) call, and a request with an outbound body
 (none of which are part of the key). The cache root is deployment configuration
-(`CacheDirectory`, default `cache/` under the service's working directory), and so is the
+(`CacheDirectory`, default `cache/` under the service's working directory), and so are the limit and the
 `ProviderUnavailable` section below; the service reads `appsettings.json` beside its executable
 whatever the working directory, because Mycelium starts a service in its own.
 
