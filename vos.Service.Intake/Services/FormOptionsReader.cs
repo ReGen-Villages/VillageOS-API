@@ -98,7 +98,7 @@ public static class FormOptionsReader
 
     private static long MostSitesStudiedTogether(SnapshotDocument snapshot) =>
         snapshot.Bound(LandIntakeRoles.SitesStudiedTogether) is [var limit] && limit.StatedWholeNumber(MostSitesProperty) is > 1 and var most
-            ? most.Value
+            ? most
             : 1;
 
     public const string CreditLineProperty = "creditLine";
