@@ -186,9 +186,10 @@ public sealed class HttpsServerUnderTest : IAsyncDisposable
         if (asked.Fields.GetValueOrDefault("grant_type") != TokenRoute.TokenExchangeGrant)
             return TokenRoute.Granted(HyphasOwnToken);
 
-        var connection = new JwtSecurityTokenHandler().ReadJwtToken(asked.Fields["subject_token"]).Claims
-            .Single(claim => claim.Type == ConnectionClaimAsMyceliumSpellsIt).Value;
-        return TokenRoute.Granted(ExchangedToken(connection, roleOf(connection)));
+        var claims = new JwtSecurityTokenHandler().ReadJwtToken(asked.Fields["subject_token"]).Claims.ToList();
+        var connection = claims.Single(claim => claim.Type == ConnectionClaimAsMyceliumSpellsIt).Value;
+        var mayWrite = claims.Single(claim => claim.Type == "scope").Value.Split(' ').Contains(HttpsServer.Write);
+        return TokenRoute.Granted(ExchangedToken(connection, mayWrite ? roleOf(connection) : "viewer"));
     }
 
     public async ValueTask DisposeAsync()

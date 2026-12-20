@@ -36,7 +36,7 @@ const context = (scopeId: string | null): ResolveContext => ({ index: index(), s
 
 const winds: Binding = {
   kind: 'thingList',
-  archetype: 'MonthlyPrevailingWind',
+  archetype: 'wind-kind',
   via: [{ predicate: 'studies', direction: 'in' }, { predicate: 'has' }],
 };
 

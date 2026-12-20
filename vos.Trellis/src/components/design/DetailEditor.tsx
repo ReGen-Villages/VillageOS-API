@@ -8,7 +8,7 @@ import { ChoiceField, Field, SwitchField, TextField } from './DesignFields';
 import { OfferedField } from './OfferedField';
 import { StringsField } from './FieldControls';
 import { dropAt, replaceAt } from '../../utils/listEdits';
-import { offeredFor, smallButtonClass, withKey } from './fieldSupport';
+import { kindOffers, offeredFor, predicateNameOf, smallButtonClass, withKey } from './fieldSupport';
 import { Removable } from './Removable';
 
 /**
@@ -68,16 +68,20 @@ function RelationsEditor({ value, context, kind, onChange }: { value: RelationSp
             const reached = kindReachedBy(kind, [relation], context.offers);
             const set = (key: keyof RelationSpecification, next: unknown) => onChange(replaceAt(value, index, withKey(relation, key, next)));
             return (
-              <Removable key={index} name={relation.predicate || t('design.list.item', { position: index + 1 })} onRemove={() => onChange(dropAt(value, index))}>
+              <Removable key={index} name={relation.predicate ? predicateNameOf(relation.predicate, context) : t('design.list.item', { position: index + 1 })} onRemove={() => onChange(dropAt(value, index))}>
                 <OfferedField
                   label={t('design.detail.predicate')}
                   value={relation.predicate}
                   mono
-                  offered={edges.map((edge) => ({ value: edge.predicate, caption: `${edge.direction === 'in' ? '←' : '→'} ${edge.reaches}` }))}
+                  offered={[...new Map(edges.map((edge) => [edge.predicate, edge.predicateName]))].map(([predicate, predicateName]) => ({
+                    value: predicate,
+                    shown: predicateName,
+                    caption: edges.filter((edge) => edge.predicate === predicate).map((edge) => `${edge.direction === 'in' ? '←' : '→'} ${edge.reachesName}`).join(', '),
+                  }))}
                   onCommit={(predicate) => set('predicate', predicate)}
                 />
                 <ChoiceField label={t('design.detail.direction')} value={relation.direction ?? ''} options={STEP_DIRECTIONS} emptyLabel="out" onCommit={(direction) => set('direction', direction || undefined)} />
-                <OfferedField label={t('design.detail.archetype')} value={relation.archetype ?? ''} mono offered={context.offers.kinds.map((each) => ({ value: each }))} onCommit={(archetype) => set('archetype', archetype || undefined)} />
+                <OfferedField label={t('design.detail.archetype')} value={relation.archetype ?? ''} mono offered={kindOffers(context)} onCommit={(archetype) => set('archetype', archetype || undefined)} />
                 <TextField label={t('design.detail.relationLabel')} value={relation.label ?? ''} onCommit={(text) => set('label', text || undefined)} />
                 <SwitchField label={t('design.detail.allProperties')} value={relation.properties === '*'} onCommit={(all) => set('properties', all ? '*' : undefined)} />
                 {relation.properties !== '*' && (

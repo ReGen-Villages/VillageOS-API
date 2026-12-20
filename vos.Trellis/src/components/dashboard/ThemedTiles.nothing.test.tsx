@@ -49,7 +49,7 @@ const charts: Widget[] = [
   },
 ];
 
-const sections: DashboardSection[] = [{ theme: 'Soil', widgets: charts }];
+const sections: DashboardSection[] = [{ theme: 'theme-soil', widgets: charts }];
 const context: ResolveContext = { index: buildModelIndex([], []), scopeId: null, reads: {} as ModelReads };
 
 beforeEach(async () => {
@@ -63,7 +63,7 @@ function openTheTopic() {
   render(
     <ThemedTiles
       sections={sections}
-      themes={[{ name: 'Soil', colour: '#8B5E3C', icon: 'sprout', order: 1 }]}
+      themes={[{ id: 'theme-soil', name: 'Soil', colour: '#8B5E3C', icon: 'sprout', order: 1 }]}
       wording={{}}
       context={context}
       translate={(text) => text}

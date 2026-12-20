@@ -795,7 +795,7 @@ export const es: PartialResources = {
       choices: 'Opciones',
       choiceLabel: 'Etiqueta',
       choiceAct: 'Acto',
-      choiceTarget: 'Nombra una Cosa de tipo',
+      choiceTarget: 'Nombra la Cosa',
       choiceViaPredicate: 'A través de',
       addChoice: 'Añadir una opción',
       carries: 'Lleva de la fila',

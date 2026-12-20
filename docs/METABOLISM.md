@@ -226,8 +226,10 @@ PlatformServiceConnection`, `"consumes connection" triggeredBy graph`, `"consume
 "consumes service"`, `"consumes service" is "Metabolism prototype"`, `"Metabolism prototype" is Service`
 — and the same for `produces`. The prototype also declares what the program writes: it relates along
 the predicate the `writesPropertiesOf` role binds to each kind whose `quantity` it changes, and along
-the predicate the `writesAlong` role binds to `consumes` and `produces`. Mycelium refuses the
-service's writes to any other kind and along any other predicate. The `Service` archetype carries the
+the predicate the `writesRelationship` role binds to two Things of the kind the `RelationshipWrite`
+role binds, one for `consumes` and one for `produces`. Each of those names its predicate (`along`), the
+kinds the relationship starts at (`from`) and the kinds it ends at (`reaching`). Mycelium refuses the
+service's writes to any other kind, along any other predicate and between any other kinds. The `Service` archetype carries the
 `ExecutablePathTemplate` that turns `ServiceAssembly` into a path, and relates to the `daemon` run
 mode; the trigger and the run mode are Things the seed declares, never words on a connection. The full shape, and the roles the platform finds the two archetypes through, are in
 [`RELATIONSHIP_SERVICES.md`](RELATIONSHIP_SERVICES.md#platformserviceconnection--service-configuration).

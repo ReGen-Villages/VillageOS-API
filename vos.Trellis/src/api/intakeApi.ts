@@ -174,6 +174,7 @@ export const intakeApi = {
       placeSearch: answered.placeSearch ?? false,
       wording: answered.wording ?? {},
       themes: (answered.themes ?? []).map((theme) => ({
+        id: theme.id ?? '',
         name: theme.name ?? '',
         colour: theme.colour ?? null,
         icon: theme.icon ?? null,

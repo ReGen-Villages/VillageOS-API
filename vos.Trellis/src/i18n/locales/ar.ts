@@ -877,7 +877,7 @@ export const ar: WithArabicPluralForms<Resources> = {
       choices: 'الخيارات',
       choiceLabel: 'التسمية',
       choiceAct: 'الفعل',
-      choiceTarget: 'يسمّي شيئًا من نوع',
+      choiceTarget: 'يسمّي الشيء',
       choiceViaPredicate: 'عبر',
       addChoice: 'إضافة خيار',
       carries: 'ينقل من الصف',

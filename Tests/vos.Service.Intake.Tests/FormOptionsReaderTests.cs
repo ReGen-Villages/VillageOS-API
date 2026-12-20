@@ -207,8 +207,8 @@ public class FormOptionsReaderTests
         var options = FormOptionsReader.Read(model.Build());
 
         options.Themes.Select(theme => theme.Name).Should().Equal("Temperature", "Water", "Terrain");
-        options.Themes[0].Should().BeEquivalentTo(new DeclaredTheme("Temperature", "#F0A840", "thermometer", 1));
-        options.Themes[2].Should().BeEquivalentTo(new DeclaredTheme("Terrain", null, null, null));
+        options.Themes[0].Should().BeEquivalentTo(new DeclaredTheme(model.Id("Temperature"), "Temperature", "#F0A840", "thermometer", 1));
+        options.Themes[2].Should().BeEquivalentTo(new DeclaredTheme(model.Id("Terrain"), "Terrain", null, null, null));
     }
 
     // An order a seed wrote as a word is no order, not a broken form: the theme keeps its place among
@@ -223,7 +223,7 @@ public class FormOptionsReaderTests
 
         var options = FormOptionsReader.Read(model.Build());
 
-        options.Themes.Single().Should().BeEquivalentTo(new DeclaredTheme("Water", "#3B7DE0", null, null));
+        options.Themes.Single().Should().BeEquivalentTo(new DeclaredTheme(model.Id("Water"), "Water", "#3B7DE0", null, null));
     }
 
     // A model seeded before the tile design declares no themes, and its report draws as a list rather

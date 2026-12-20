@@ -794,7 +794,7 @@ export const en = {
       choices: 'Choices',
       choiceLabel: 'Label',
       choiceAct: 'Act',
-      choiceTarget: 'Names a Thing of kind',
+      choiceTarget: 'Names the Thing',
       choiceViaPredicate: 'Through',
       addChoice: 'Add a choice',
       carries: 'Carries from the row',

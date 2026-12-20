@@ -4,6 +4,7 @@ import {
   BINDING_KINDS,
   BINDS_PREDICATE_NAME,
   IS_PREDICATE,
+  SCOPE_REFERENCE,
   NAMED_PROPERTY,
   NAMES_PROPERTY_OF_PREDICATE,
   NAVIGATION_AND_SETTINGS,
@@ -15,6 +16,7 @@ import {
   absentInputsOf,
   asRows,
   asksOf,
+  bindingsOf,
   buildModelIndex,
   checkAgainstPublishedPages,
   checkDesign,
@@ -32,12 +34,16 @@ import {
   inputsOf,
   kindHoldsProperty,
   kindNamed,
+  kindWithId,
+  relationshipTypeOf,
   nameOf,
   nullableNumber,
   offeredChoices,
   parseSpecification,
   pressOf,
+  pathsOfName,
   propertiesOf,
+  propertyReference,
   readWidget,
   resolveBinding,
   resolveStateList,
@@ -60,6 +66,7 @@ import {
   type ActionWidget,
   type AskedValue,
   type Binding,
+  type BindingResult,
   type DashboardDescriptor,
   type DashboardSpecification,
   type DesignCheckContext,
@@ -280,9 +287,10 @@ function standsFor(inHand: ActionListInHand, offered: OfferedChoice) {
 
 function writesOfChoice(inHand: ActionListInHand, offered: OfferedChoice) {
   const route = routeFor(inHand.widget, offered);
+  const predicate = inHand.widget.writes.choicesFrom?.predicate ?? '';
   const first = route
     ? { write: 'post', via: route }
-    : { write: 'relate', predicate: inHand.widget.writes.choicesFrom?.predicate ?? '', to: thingStoodFor(inHand, offered) };
+    : { write: 'relate', predicate: relationshipTypeOf(predicate, inHand.context.index)?.name ?? predicate, to: thingStoodFor(inHand, offered) };
   return [first, ...(inHand.widget.writes.stamps ? [{ write: 'stamp', property: inHand.widget.writes.stamps }] : [])];
 }
 
@@ -529,6 +537,41 @@ async function inputsListed(index: ModelIndex, thing: VosThing, figure: string |
 
 type WidgetRead = { type: string; title?: string; unreadable?: string; [part: string]: unknown };
 type SectionRead = { title?: string; widgets: WidgetRead[] };
+type PropertyTwoKindsDeclare = { property: string; thing: { id: string; name: string }; paths: { path: string; declaredBy: string }[] };
+
+/** A page shows a name two kinds declare as absent, so a reader is told which full paths would read it. */
+function propertiesTwoKindsDeclare(widget: Widget, read: WidgetRead, index: ModelIndex, scopeId: string | null): PropertyTwoKindsDeclare[] {
+  const found = new Map<string, PropertyTwoKindsDeclare>();
+  const check = (thingId: string | null | undefined, property: string) => {
+    const thing = thingId ? index.byId.get(thingId) : undefined;
+    if (!thing || propertyReference(property).source !== undefined) return;
+    const paths = pathsOfName(thing, property, index);
+    if (paths.length < 2) return;
+    found.set(`${thing.Id} ${property}`, {
+      property,
+      thing: { id: thing.Id, name: thing.Name },
+      paths: paths.map((path) => {
+        const declaringKind = propertyReference(path).source!;
+        return { path, declaredBy: index.byId.get(declaringKind)?.Name ?? declaringKind };
+      }),
+    });
+  };
+  const thingReached = (reference: string | undefined) => (reference === undefined || reference === SCOPE_REFERENCE ? scopeId : reference);
+  for (const binding of bindingsOf(widget)) {
+    if (binding.kind === 'property') check(thingReached(binding.thing), binding.property);
+    else if ((binding.kind === 'value' || binding.kind === 'origin') && !binding.via) check(thingReached(binding.thing), binding.property);
+  }
+  if (widget.type === 'table') {
+    const computed = new Set(widget.rows && 'computed' in widget.rows ? (widget.rows.computed ?? []).map((column) => column.key) : []);
+    const columns = (widget.columns ?? []).map((column) => column.key).filter((key) => !computed.has(key));
+    for (const slot of (read.slots as { result: BindingResult }[] | undefined) ?? []) {
+      for (const row of asRows(slot.result)) {
+        for (const column of columns) check(typeof row.id === 'string' ? row.id : undefined, column);
+      }
+    }
+  }
+  return [...found.values()];
+}
 
 async function sectionsRead(index: ModelIndex, page: DashboardDescriptor, scopeId: string | null, language: string, host: Host): Promise<SectionRead[]> {
   if (!page.specification) throw new Error(`The description of the page "${page.name}" could not be read.`);
@@ -538,7 +581,9 @@ async function sectionsRead(index: ModelIndex, page: DashboardDescriptor, scopeI
     const widgets: WidgetRead[] = [];
     for (const widget of section.widgets) {
       try {
-        widgets.push(await readWidget(widget, context) as unknown as WidgetRead);
+        const read = await readWidget(widget, context) as unknown as WidgetRead;
+        const twoKindsDeclare = propertiesTwoKindsDeclare(widget, read, index, scopeId);
+        widgets.push(twoKindsDeclare.length > 0 ? { ...read, propertiesTwoKindsDeclare: twoKindsDeclare } : read);
       } catch (refused) {
         widgets.push({ type: widget.type, ...(widget.title !== undefined ? { title: widget.title } : {}), unreadable: refused instanceof Error ? refused.message : String(refused) });
       }
@@ -634,10 +679,11 @@ function findingsOf(specification: DashboardSpecification, name: string, answers
   }
 }
 
-function namesAskedOf(specification: DashboardSpecification, name: string): string[] {
+/** The kind a full path names is asked for too, since only a kind that is read can be found to declare the property. */
+function identifiersAskedOf(specification: DashboardSpecification, name: string): string[] {
   const asked = new Set<unknown>();
-  const noted = (named: unknown) => {
-    asked.add(named);
+  const noted = (referenced: unknown) => {
+    asked.add(referenced);
     return true;
   };
   findingsOf(specification, name, {
@@ -645,11 +691,15 @@ function namesAskedOf(specification: DashboardSpecification, name: string): stri
     isPredicate: noted,
     statesOf: () => undefined,
     propertiesOf: () => undefined,
-    holdsProperty: () => undefined,
+    holdsProperty: (kind, property) => {
+      asked.add(kind);
+      asked.add(propertyReference(property).source);
+      return undefined;
+    },
     iconsTaken: new Set(),
     compareKind: specification.compare?.archetype,
   });
-  return [...asked].filter((named): named is string => typeof named === 'string');
+  return [...asked].filter((referenced): referenced is string => typeof referenced === 'string' && hasTheShapeOfAnIdentifier(referenced));
 }
 
 async function statesRead(kind: VosThing, host: Host): Promise<string[]> {
@@ -815,7 +865,7 @@ const pageReader = {
   selectorForDescription(name: string | null, descriptionJson: string): string {
     const selector: SubscriptionSelector = {
       ...NAVIGATION_AND_SETTINGS,
-      names: [...new Set([...NAVIGATION_AND_SETTINGS.names!, ...namesAskedOf(descriptionRead(descriptionJson), name ?? '')])],
+      ids: [...new Set([...NAVIGATION_AND_SETTINGS.ids!, ...identifiersAskedOf(descriptionRead(descriptionJson), name ?? '')])],
       includeLaterMatches: false,
     };
     return JSON.stringify(selector);
@@ -837,10 +887,10 @@ const pageReader = {
 
     const iconsTaken = new Set(published.filter((page) => page.id !== replaced?.id).map((page) => page.specification?.icon).filter((icon): icon is string => !!icon));
     const answersWith = (statesOfKind: DesignCheckContext['statesOf']): DesignCheckContext => ({
-      isKind: (kind) => !!kindNamed(kind, index),
-      isPredicate: (predicate) => index.predicateNameToId.has(predicate),
+      isKind: (kind) => !!kindWithId(kind, index),
+      isPredicate: (predicate) => index.predicateIdToName.has(predicate),
       statesOf: statesOfKind,
-      propertiesOf: (kind) => (kindNamed(kind, index) ? propertiesOf(kind, index) : undefined),
+      propertiesOf: (kind) => (kindWithId(kind, index) ? propertiesOf(kind, index) : undefined),
       holdsProperty: (kind, property) => kindHoldsProperty(kind, property, index),
       iconsTaken,
       compareKind: specification.compare?.archetype,
@@ -853,7 +903,7 @@ const pageReader = {
     }));
     const states = new Map<string, string[]>();
     for (const kind of kindsWithAStateNamed) {
-      const held = kindNamed(kind, index);
+      const held = kindWithId(kind, index);
       if (held) states.set(kind, await statesRead(held, host));
     }
 
@@ -927,7 +977,7 @@ const pageReader = {
     const fields = asksOf(inHand.widget, offered.choice);
     if (asksASecret(fields)) throw new Error(`${SECRET_REFUSED} The choice: ${quoted(offered.choice.label)}`);
     const entered = enteredFrom(answersJson, fields, await rostersOf(inHand, offered), 'choice');
-    const composed = pressOf(inHand.widget, inHand.row, offered, entered, (predicate) => inHand.context.index.predicateNameToId.get(predicate));
+    const composed = pressOf(inHand.widget, inHand.row, offered, entered, (predicate) => relationshipTypeOf(predicate, inHand.context.index), (id) => inHand.context.index.byId.get(id)?.Name);
     if ('refusal' in composed) throw new Error(composed.refusal);
     return JSON.stringify({
       widget: widgetTitle,

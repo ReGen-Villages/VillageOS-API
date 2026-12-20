@@ -233,11 +233,11 @@ public class APersonalDetailIsWithheldTests
                         new JsonObject { ["key"] = "name", ["label"] = "Project" }, new JsonObject { ["key"] = "holds", ["label"] = "Holds" }),
                     ["rows"] = new JsonObject
                     {
-                        ["kind"] = "thingList", ["archetype"] = "Project",
+                        ["kind"] = "thingList", ["archetype"] = ProjectKind,
                         ["computed"] = new JsonArray(new JsonObject
                         {
                             ["key"] = "holds",
-                            ["value"] = new JsonObject { ["kind"] = "related", ["via"] = new JsonArray(new JsonObject { ["predicate"] = "has" }) },
+                            ["value"] = new JsonObject { ["kind"] = "related", ["via"] = new JsonArray(new JsonObject { ["predicate"] = Has }) },
                         }),
                     },
                 }),

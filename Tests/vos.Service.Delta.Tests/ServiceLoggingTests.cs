@@ -93,11 +93,12 @@ public class ServiceLoggingTests
         var delta = Start(DeltaStart("Development", port: 0, $"--logDirectory={folder.FullName}"));
         try
         {
-            var waited = Stopwatch.StartNew();
             var failure = await Assert.ThrowsAnyAsync<Exception>(() => UntilTheLogIsWritten(delta, folder));
+            var startedToWaitEnded = DateTime.Now - delta.StartedAt;
+            var startedToExited = delta.Service.ExitTime - delta.StartedAt;
 
-            Assert.True(waited.Elapsed < Settle.Ceiling / 2,
-                $"the wait ended {waited.Elapsed.TotalSeconds:0.#} seconds after Delta was started, not when it exited");
+            Assert.True(TheWaitEndedWhenItExited(startedToExited, startedToWaitEnded),
+                $"the wait ended {(startedToWaitEnded - startedToExited).TotalSeconds:0.#} seconds after Delta exited, not when it exited");
             Assert.Contains("exited with code 1", failure.Message);
         }
         finally
@@ -106,6 +107,25 @@ public class ServiceLoggingTests
             folder.Delete(recursive: true);
         }
     }
+
+    public static TheoryData<double, double, bool> WaitsAndWhetherTheyEndedWhenDeltaExited() => new()
+    {
+        { 16.85, 16.9, true },
+        { 0.1, 0.2, true },
+        { 0.1, 30, false },
+    };
+
+    [Theory]
+    [MemberData(nameof(WaitsAndWhetherTheyEndedWhenDeltaExited))]
+    public void Bug10465_A_wait_ends_when_Delta_exited_however_long_Delta_took_to_start(
+        double secondsToExit, double secondsToWaitEnd, bool endedWhenItExited)
+    {
+        Assert.Equal(endedWhenItExited,
+            TheWaitEndedWhenItExited(TimeSpan.FromSeconds(secondsToExit), TimeSpan.FromSeconds(secondsToWaitEnd)));
+    }
+
+    private static bool TheWaitEndedWhenItExited(TimeSpan startedToExited, TimeSpan startedToWaitEnded) =>
+        startedToWaitEnded - startedToExited < Settle.Ceiling / 2;
 
     private static Task UntilTheLogIsWritten(RunningDelta delta, DirectoryInfo folder) =>
         UntilOrItExits(delta,
@@ -185,6 +205,9 @@ public class ServiceLoggingTests
         private volatile bool _printedItsStartLine;
 
         public Process Service { get; } = service;
+
+        // Process.StartTime throws on macOS once the process has exited.
+        public DateTime StartedAt { get; } = DateTime.Now;
 
         public bool PrintedItsStartLine => _printedItsStartLine;
 

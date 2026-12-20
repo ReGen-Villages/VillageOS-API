@@ -705,7 +705,7 @@ const LOCATION_PAGE = {
         {
           type: 'table',
           columns: [{ key: 'kind', label: 'Kind' }],
-          rows: { kind: 'thingList', archetype: 'SiteLayerFeature', scope: { viaPredicate: 'has' } },
+          rows: { kind: 'thingList', archetype: 'kind-1', scope: { viaPredicate: 'has-1' } },
         },
       ],
     },

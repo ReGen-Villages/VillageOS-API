@@ -57,7 +57,10 @@ class Seed:
         return self.reached(role_id(word), "binds")
 
     def members_of(self, kind_name):
-        return self.reaching(self.one(kind_name)["Id"], "is")
+        return self.members_of_kind(self.one(kind_name)["Id"])
+
+    def members_of_kind(self, kind_id):
+        return self.reaching(kind_id, "is")
 
     def pages(self):
         (page_kind,) = self.bound_by("page")
@@ -77,6 +80,20 @@ def bindings_in(node):
 
 def widgets_in(description):
     return [widget for section in description["sections"] for widget in section["widgets"]]
+
+
+def references_in(node):
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key in ("archetype", "predicate", "viaPredicate", "property", "happenedAt") and isinstance(value, str):
+                yield key, value
+            elif key == "properties" and isinstance(value, list):
+                yield from (("property", each) for each in value)
+            elif key != "translations":
+                yield from references_in(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from references_in(value)
 
 
 class CommittedFilesTests(unittest.TestCase):
@@ -192,9 +209,20 @@ class WhatTheSeedHoldsTests(unittest.TestCase):
         self.assertIn(service_kind, self.seed.reached(prototype["Id"], "is"))
 
     def test_the_compared_kind_has_three_members_and_two_are_named_outside_ascii(self):
-        members = self.seed.members_of(self.description["compare"]["archetype"])
+        members = self.seed.members_of_kind(self.description["compare"]["archetype"])
         self.assertGreaterEqual(len(members), 3)
         self.assertGreaterEqual(len([each for each in members if not each["Name"].isascii()]), 2)
+
+    def test_the_page_names_kinds_and_relationship_types_by_identifier_and_each_property_by_the_full_path_of_the_kind_that_declares_it(self):
+        for key, value in references_in(self.description):
+            with self.subTest(f"{key} {value}"):
+                if key in ("archetype", "predicate", "viaPredicate"):
+                    self.assertIn(value, self.seed.by_id)
+                    continue
+                path = re.fullmatch(r"\{([0-9a-f-]{36})\}\.(\w+)", value)
+                self.assertIsNotNone(path)
+                kind = self.seed.by_id[path.group(1)]
+                self.assertIn(path.group(2), {**kind.get("Properties", {}), **kind.get("DerivedProperties", {})})
 
     def test_the_page_holds_a_binding_of_every_kind_the_reader_resolves(self):
         held = {binding["kind"] for binding in bindings_in(self.description)}
@@ -203,8 +231,8 @@ class WhatTheSeedHoldsTests(unittest.TestCase):
     def test_the_action_list_draws_its_choices_from_the_model_stamps_and_offers_a_value_an_endpoint_and_a_platform_route_a_press_tool_refuses(self):
         (action,) = [widget for widget in widgets_in(self.description) if widget["type"] == "action"]
         writes = action["writes"]
-        drawn = {each["Name"] for each in self.seed.members_of(writes["choicesFrom"]["from"]["archetype"])}
-        self.assertTrue(self.seed.named[writes["choicesFrom"]["predicate"]])
+        drawn = {each["Id"] for each in self.seed.members_of_kind(writes["choicesFrom"]["from"]["archetype"])}
+        self.assertIn(writes["choicesFrom"]["predicate"], self.seed.by_id)
         self.assertTrue(writes["stamps"])
         replacing = [choice for choice in writes["choices"] if choice.get("target") in drawn]
         to_an_endpoint = [choice for choice in writes["choices"] if choice.get("via") == B.ECHO_SUBDOMAIN]

@@ -30,7 +30,7 @@ internal static class HandBuiltModel
 
     private const string IsId = "00000000-0000-4000-8000-000000000001";
     private const string BindsId = "00000000-0000-4000-8000-000000000002";
-    private const string RoleKindId = "00000000-0000-4000-8000-000000000011";
+    public const string RoleKindId = "00000000-0000-4000-8000-000000000011";
     private const string PredicateKindId = "00000000-0000-4000-8000-000000000012";
     private const string PageKindId = "00000000-0000-4000-8000-000000000013";
     public const string ReservoirKindId = "00000000-0000-4000-8000-000000000014";
@@ -39,7 +39,7 @@ internal static class HandBuiltModel
     private static readonly object s_reservoirLevels = new
     {
         title = "Reservoir levels",
-        compare = new { label = "Reservoir", archetype = "Reservoir" },
+        compare = new { label = "Reservoir", archetype = ReservoirKindId },
         sections = new object[]
         {
             new
@@ -49,12 +49,12 @@ internal static class HandBuiltModel
                 {
                     new { type = "kpi", title = "Capacity", value = new { kind = "property", thing = "$scope", property = Capacity } },
                     new { type = "kpi", title = "Reservoirs running low", value = new { kind = "stateCount", state = RunningLow } },
-                    new { type = "table", title = "Reservoirs", rows = new { kind = "thingList", archetype = "Reservoir" } },
+                    new { type = "table", title = "Reservoirs", rows = new { kind = "thingList", archetype = ReservoirKindId } },
                     new
                     {
                         type = "action",
                         title = "Reservoirs to inspect",
-                        rows = new { kind = "thingList", archetype = "Reservoir" },
+                        rows = new { kind = "thingList", archetype = ReservoirKindId },
                         asks = new object[] { new { key = "depthMetres", label = "Depth", kind = "number" } },
                         writes = new { via = "inspections", archetype = "Inspection", predicate = "about", choices = new object[] { new { label = "Cleared" } } },
                     },
@@ -62,7 +62,7 @@ internal static class HandBuiltModel
                     {
                         type = "action",
                         title = GateWidget,
-                        rows = new { kind = "thingList", archetype = "Reservoir" },
+                        rows = new { kind = "thingList", archetype = ReservoirKindId },
                         writes = new
                         {
                             via = "gates",
@@ -81,7 +81,7 @@ internal static class HandBuiltModel
                                 value = new
                                 {
                                     kind = "timeseries",
-                                    archetype = "Reservoir",
+                                    archetype = ReservoirKindId,
                                     happenedAt = "measuredAt",
                                     reduction = "count",
                                     bucketSeconds = 3600,
@@ -110,10 +110,10 @@ internal static class HandBuiltModel
                     {
                         type = "action",
                         title = DrainWidget,
-                        rows = new { kind = "thingList", archetype = "Reservoir" },
+                        rows = new { kind = "thingList", archetype = ReservoirKindId },
                         asks = new object[]
                         {
-                            new { key = "into", label = "Into", kind = "choice", options = new { kind = "stateList", state = RunningLow, archetype = "Reservoir" } },
+                            new { key = "into", label = "Into", kind = "choice", options = new { kind = "stateList", state = RunningLow, archetype = ReservoirKindId } },
                         },
                         writes = new
                         {
@@ -127,7 +127,7 @@ internal static class HandBuiltModel
                         title = GateCodeForm,
                         submit = "Change the code",
                         fields = new object[] { new { key = "gateCode", label = "Code", kind = "secret" } },
-                        writes = new { via = "gates", act = "changeCode", archetype = "Reservoir" },
+                        writes = new { via = "gates", act = "changeCode", archetype = ReservoirKindId },
                     },
                 },
             },
@@ -142,7 +142,7 @@ internal static class HandBuiltModel
             new
             {
                 title = "Capacities",
-                widgets = new object[] { new { type = "table", title = "Reservoirs", rows = new { kind = "thingList", archetype = "Reservoir" } } },
+                widgets = new object[] { new { type = "table", title = "Reservoirs", rows = new { kind = "thingList", archetype = ReservoirKindId } } },
             },
         },
     };
@@ -170,17 +170,7 @@ internal static class HandBuiltModel
             Thing(SpringReservoirId, "Spring reservoir", (Capacity, "vos.Double", 200.0)),
         };
         var relationships = new JsonArray();
-        void Relate(string subject, string predicate, string target) => relationships.Add(new JsonObject
-        {
-            ["Id"] = $"00000000-0000-4000-9000-{relationships.Count:D12}",
-            ["Name"] = null,
-            ["SubjectId"] = subject,
-            ["PredicateId"] = predicate,
-            ["TargetId"] = target,
-            ["Properties"] = new JsonObject(),
-            ["InheritedOverrides"] = null,
-            ["States"] = new JsonArray(),
-        });
+        void Relate(string subject, string predicate, string target) => relationships.Add(Relationship(relationships.Count, subject, predicate, target));
 
         foreach (var role in new[] { PageRoleId, DisplaySettingsRoleId, PredicateRoleId }) Relate(role, IsId, RoleKindId);
         Relate(PageRoleId, BindsId, PageKindId);
@@ -236,20 +226,67 @@ internal static class HandBuiltModel
                      (NamesPropertyOfId, IsId, PredicateKindId), (LossFractionNameId, IsId, PropertyNameKindId),
                      (LossFractionNameId, NamesPropertyOfId, ReservoirKindId),
                  })
-            relationships.Add(new JsonObject
-            {
-                ["Id"] = $"00000000-0000-4000-9000-{relationships.Count:D12}",
-                ["Name"] = null,
-                ["SubjectId"] = subject,
-                ["PredicateId"] = predicate,
-                ["TargetId"] = target,
-                ["Properties"] = new JsonObject(),
-                ["InheritedOverrides"] = null,
-                ["States"] = new JsonArray(),
-            });
+            relationships.Add(Relationship(relationships.Count, subject, predicate, target));
 
         return new SelectedThings(things.ToJsonString(), relationships.ToJsonString());
     }
+
+    public const string LossesPageId = "00000000-0000-4000-8000-000000000107";
+    public const string TankKindId = "00000000-0000-4000-8000-000000000016";
+    public const string LossFraction = "lossFraction";
+    public const string LossWidget = "Loss";
+    public const string LossesTable = "Losses";
+
+    private static readonly object s_losses = new
+    {
+        title = "Losses",
+        compare = new { label = "Reservoir", archetype = ReservoirKindId },
+        sections = new object[]
+        {
+            new
+            {
+                title = "Losses",
+                widgets = new object[]
+                {
+                    new { type = "kpi", title = LossWidget, value = new { kind = "property", thing = "$scope", property = LossFraction } },
+                    new
+                    {
+                        type = "table",
+                        title = LossesTable,
+                        columns = new object[] { new { key = "name", label = "Reservoir" }, new { key = LossFraction, label = "Loss" } },
+                        rows = new { kind = "thingList", archetype = ReservoirKindId },
+                    },
+                },
+            },
+        },
+    };
+
+    /// <summary>Åsen is a Reservoir and a Tank, and both kinds declare <see cref="LossFraction"/>.</summary>
+    public static SelectedThings SelectedWithAPropertyTwoKindsDeclare()
+    {
+        var selected = Selected();
+        var things = JsonNode.Parse(selected.ThingsJson)!.AsArray();
+        var relationships = JsonNode.Parse(selected.RelationshipsJson)!.AsArray();
+
+        things.Add(Thing(TankKindId, "Tank", isKind: true, (LossFraction, "vos.Double", 0.3)));
+        things.Add(Thing(LossesPageId, "Losses", ("specification", "vos.String", JsonSerializer.Serialize(s_losses))));
+        relationships.Add(Relationship(relationships.Count, AsenReservoirId, IsId, TankKindId));
+        relationships.Add(Relationship(relationships.Count, LossesPageId, IsId, PageKindId));
+
+        return new SelectedThings(things.ToJsonString(), relationships.ToJsonString());
+    }
+
+    private static JsonObject Relationship(int at, string subject, string predicate, string target) => new()
+    {
+        ["Id"] = $"00000000-0000-4000-9000-{at:D12}",
+        ["Name"] = null,
+        ["SubjectId"] = subject,
+        ["PredicateId"] = predicate,
+        ["TargetId"] = target,
+        ["Properties"] = new JsonObject(),
+        ["InheritedOverrides"] = null,
+        ["States"] = new JsonArray(),
+    };
 
     public const string SpareDepth = "spareDepthMetres";
 

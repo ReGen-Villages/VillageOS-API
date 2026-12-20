@@ -1,6 +1,6 @@
 namespace vos.Service.Shared.Roles;
 
-// The roles the land-intake, open-data and site-analysis templates declare for the vocabularies a submission
+// The roles the platform, land-intake, open-data and site-analysis templates declare for the vocabularies a submission
 // is resolved against and the Things a reviewer's page and commands read. Each binds one archetype, predicate
 // or Thing; a reader asks for the role and follows its binding, and never names what the model calls the
 // Thing it binds. The identifiers are the standard version 5 identifiers of the words.
