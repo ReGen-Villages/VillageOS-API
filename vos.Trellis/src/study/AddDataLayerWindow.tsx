@@ -1,8 +1,9 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useTermWords, type TermWording } from '@tendril-ui/tendril';
 import { askedUnderTicket, type HeldTicket } from '../api/heldTicket';
 import { intakeApi, type FormOptions } from '../api/intakeApi';
+import { ActionButton } from './ActionButton';
 import { chosenKinds, fileRemoved, fileSent, kindChosen, layerFileRead, readyToSend, type LayerFile } from './layerFiles';
 import type { StudySession } from './SignIn';
 
@@ -105,7 +106,7 @@ export function AddDataLayerWindow({
       <div className="relative max-h-full w-full max-w-xl overflow-auto rounded-xl border border-zinc-200 bg-white p-4 text-sm shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
         <header className="flex items-start justify-between gap-4">
           <h2 className="text-lg font-bold">{t('study.layers.title')}</h2>
-          <WindowButton onClick={onClose}>{t('study.layers.close')}</WindowButton>
+          <ActionButton onClick={onClose}>{t('study.layers.close')}</ActionButton>
         </header>
         <p className="mt-1 text-zinc-600 dark:text-zinc-300">{t('study.layers.formats')}</p>
 
@@ -122,7 +123,7 @@ export function AddDataLayerWindow({
           }}
         />
         <p className="mt-3">
-          <WindowButton onClick={() => fileInput.current?.click()}>{t('study.layers.chooseFile')}</WindowButton>
+          <ActionButton onClick={() => fileInput.current?.click()}>{t('study.layers.chooseFile')}</ActionButton>
         </p>
         {refusal !== null && (
           <p role="alert" className="mt-2 text-red-700 dark:text-red-400">
@@ -160,35 +161,22 @@ export function AddDataLayerWindow({
             </ul>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               {layer.documentId === null ? (
-                <WindowButton disabled={!readyToSend(layer) || busy !== null} onClick={() => void send(layer)}>
+                <ActionButton disabled={!readyToSend(layer) || busy !== null} onClick={() => void send(layer)}>
                   {t('study.layers.send')}
-                </WindowButton>
+                </ActionButton>
               ) : (
                 <span role="status" className="text-zinc-600 dark:text-zinc-300">
                   {t('study.layers.sent')}
                 </span>
               )}
-              <WindowButton disabled={busy !== null} onClick={() => void remove(layer)}>
+              <ActionButton disabled={busy !== null} onClick={() => void remove(layer)}>
                 {t('study.layers.remove')}
-              </WindowButton>
+              </ActionButton>
             </div>
           </section>
         ))}
       </div>
     </div>
-  );
-}
-
-function WindowButton({ children, onClick, disabled = false }: { children: ReactNode; onClick: () => void; disabled?: boolean }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      className="rounded-md border border-zinc-300 px-3 py-1 disabled:opacity-40 dark:border-zinc-700"
-    >
-      {children}
-    </button>
   );
 }
 
