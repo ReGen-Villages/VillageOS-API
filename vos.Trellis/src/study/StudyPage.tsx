@@ -1,10 +1,11 @@
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { HeldTicket } from '../api/heldTicket';
 import { useStandalonePageDocument } from '../hooks/useStandalonePageDocument';
+import { ActionButton } from './ActionButton';
 import { DataPage } from './DataPage';
 import { LocationPage } from './LocationPage';
-import type { LocationSite } from './locationSite';
+import type { ConfirmedSite, LocationSite } from './locationSite';
 import { SignIn, type StudySession } from './SignIn';
 import { canOpen, chooseEdition, EDITIONS, editionChosen, stepsFor, type Edition, type StudyStep } from './studySteps';
 
@@ -39,12 +40,17 @@ export function StudyPage() {
     waitingForSignIn.current.splice(0).forEach((resume) => resume());
   }
 
-  if (session === null) return <SignIn onSignedIn={signedIn} />;
   return (
-    <>
-      {lapsed && <SignIn onSignedIn={signedInAgain} lapsed={session} />}
-      <StudyFrame session={session} ticket={ticket} hidden={lapsed} />
-    </>
+    <div className="min-h-screen bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+      {session === null ? (
+        <SignIn onSignedIn={signedIn} />
+      ) : (
+        <>
+          {lapsed && <SignIn onSignedIn={signedInAgain} lapsed={session} />}
+          <StudyFrame session={session} ticket={ticket} hidden={lapsed} />
+        </>
+      )}
+    </div>
   );
 }
 
@@ -53,14 +59,23 @@ function StudyFrame({ session, ticket, hidden }: { session: StudySession; ticket
   const [edition, setEdition] = useState<Edition>(() => editionChosen(localStorage));
   const [opened, setOpened] = useState<StudyStep>('location');
   const [site, setSite] = useState<LocationSite | null>(null);
-  const [confirmedSubmission, setConfirmedSubmission] = useState<string | null>(null);
+  const [confirmedSites, setConfirmedSites] = useState<readonly ConfirmedSite[]>([]);
+  const [shownSite, setShownSite] = useState(0);
+  const sitesStudiedId = useId();
+  const confirmedSubmission = confirmedSites[shownSite]?.submissionId ?? null;
   const locationConfirmed = confirmedSubmission !== null;
+  const severalStudied = confirmedSites.length > 1;
   const [locationNeeded, setLocationNeeded] = useState(false);
   const current = canOpen(opened, locationConfirmed, edition) === true ? opened : 'location';
 
   function siteChanged(changed: LocationSite) {
     setSite(changed);
-    setConfirmedSubmission(null);
+    setConfirmedSites([]);
+  }
+
+  function confirmed(sites: readonly ConfirmedSite[]) {
+    setConfirmedSites(sites);
+    setShownSite(0);
   }
 
   const steps = stepsFor(edition);
@@ -78,21 +93,41 @@ function StudyFrame({ session, ticket, hidden }: { session: StudySession; ticket
   }
 
   return (
-    <div hidden={hidden} className="flex h-full min-h-screen flex-col bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+    <div hidden={hidden} className="flex h-full min-h-screen flex-col">
       <header className="flex items-center justify-between gap-4 border-b border-zinc-200 px-6 py-3 dark:border-zinc-800">
         <span className="font-semibold">{session.projectName}</span>
-        <span className="truncate text-sm text-zinc-500">{site?.address ?? t('study.noAddress')}</span>
+        <span className="truncate text-sm text-zinc-500 dark:text-zinc-400">
+          {severalStudied ? confirmedSites[shownSite].name : (site?.address ?? t('study.noAddress'))}
+        </span>
         <span />
       </header>
 
       <main className="flex flex-1 flex-col">
         {locationNeeded && (
-          <p role="status" className="px-6 py-2 text-sm text-red-700">
+          <p role="status" className="px-6 py-2 text-sm text-red-700 dark:text-red-400">
             {t('study.locationNeeded')}
           </p>
         )}
         {current === 'data' && confirmedSubmission !== null ? (
-          <DataPage session={session} submissionId={confirmedSubmission} ticket={ticket} />
+          <>
+            {severalStudied && (
+              <div className="flex flex-wrap items-center gap-2 px-6 pt-3 text-sm">
+                <span id={sitesStudiedId} className="text-zinc-600 dark:text-zinc-300">
+                  {t('study.sitesStudied')}
+                </span>
+                <ul aria-labelledby={sitesStudiedId} className="flex flex-wrap gap-2">
+                  {confirmedSites.map((studied, index) => (
+                    <li key={studied.submissionId}>
+                      <ActionButton pressed={index === shownSite} onClick={() => setShownSite(index)}>
+                        {studied.name}
+                      </ActionButton>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <DataPage key={confirmedSubmission} session={session} submissionId={confirmedSubmission} ticket={ticket} />
+          </>
         ) : (
           <LocationPage
             session={session}
@@ -100,7 +135,7 @@ function StudyFrame({ session, ticket, hidden }: { session: StudySession; ticket
             submissionId={confirmedSubmission}
             site={site}
             onSiteChange={siteChanged}
-            onConfirmed={setConfirmedSubmission}
+            onConfirmed={confirmed}
           />
         )}
       </main>
@@ -115,7 +150,7 @@ function StudyFrame({ session, ticket, hidden }: { session: StudySession; ticket
                   onClick={() => open(step)}
                   aria-current={step === current ? 'step' : undefined}
                   title={canOpen(step, true, edition) === 'notBuilt' ? t('study.comingSoon') : undefined}
-                  className={`rounded-md px-3 py-1 text-sm ${step === current ? 'bg-zinc-800 text-white' : 'text-zinc-400'}`}
+                  className={`rounded-md px-3 py-1 text-sm ${step === current ? 'bg-zinc-800 text-white' : 'text-zinc-500 dark:text-zinc-400'}`}
                 >
                   {t(`study.steps.${step}`)}
                 </button>
