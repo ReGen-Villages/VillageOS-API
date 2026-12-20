@@ -42,6 +42,7 @@ import {
   parseSpecification,
   pressOf,
   pathsOfName,
+  postToEndpoint,
   propertiesOf,
   propertyReference,
   readWidget,
@@ -339,8 +340,14 @@ async function formListed(widget: FormWidget, context: ResolveContext) {
     label: widget.submit,
     asks: asksListed(widget.fields, rosters),
     writes: [{ write: 'post', via: widget.writes.via }],
+    ...(widget.preview && !secret ? { check: widget.preview.label } : {}),
     ...notPressableWhere(secret),
   };
+}
+
+async function formFilled(form: FormWidget, answersJson: string, context: ResolveContext): Promise<Entered> {
+  if (asksASecret(form.fields)) throw new Error(`${SECRET_REFUSED} The form: ${quoted(form.title)}`);
+  return enteredFrom(answersJson, form.fields, await rostersOfFields(form.fields, context), 'form');
 }
 
 const unreadable = (widget: PressedWidget, refused: unknown) => ({ widget: widget.title, unreadable: refused instanceof Error ? refused.message : String(refused) });
@@ -967,8 +974,7 @@ const pageReader = {
     const pressed = pressedWidgetOf(page, widgetTitle);
     if (pressed.type === 'form') {
       if (row !== null || choiceKey !== null) throw new Error('A press on a form names no row and no choice.');
-      if (asksASecret(pressed.fields)) throw new Error(`${SECRET_REFUSED} The form: ${quoted(widgetTitle)}`);
-      const filled = enteredFrom(answersJson, pressed.fields, await rostersOfFields(pressed.fields, context), 'form');
+      const filled = await formFilled(pressed, answersJson, context);
       return JSON.stringify({ widget: widgetTitle, writes: [{ write: 'post', via: pressed.writes.via, body: formRequest(pressed, filled, pressed.writes.act) }] });
     }
     if (row === null || choiceKey === null) throw new Error('A press on an action list names the row and the choice.');
@@ -984,6 +990,21 @@ const pageReader = {
       row: rowNamed(inHand.widget, inHand.row),
       choice: { key: offered.key, label: offered.choice.label, ...standsFor(inHand, offered) },
       writes: composed.writes,
+    });
+  },
+
+  async checkForm(key: string, pageId: string, widgetTitle: string, scopeId: string | null, answersJson: string, language: string, host: Host): Promise<string> {
+    const { page, context } = pageInHand(key, pageId, scopeId, language, host);
+    const form = pressedWidgetOf(page, widgetTitle);
+    if (form.type !== 'form') throw new Error(`Only a form offers a check, so this action list offers no check: ${quoted(widgetTitle)}`);
+    const filled = await formFilled(form, answersJson, context);
+    if (!form.preview) throw new Error(`This form offers no check: ${quoted(widgetTitle)}`);
+    const throughTheReads: ModelReads = { ...context.reads, press: async (path, body) => JSON.parse(await host.post(path, JSON.stringify(body))) };
+    const answer = await postToEndpoint(throughTheReads, form.writes.via, formRequest(form, filled, form.preview.act));
+    return JSON.stringify({
+      widget: widgetTitle,
+      check: form.preview.label,
+      ...(answer.error === undefined ? { said: answer.said ?? '' } : { refused: answer.error }),
     });
   },
 
