@@ -125,8 +125,10 @@ public static class HttpsServer
         IServiceProvider services, HttpsSettings settings, HttpMessageHandler sharedHandler, Func<DateTime> clock)
     {
         var accessor = services.GetRequiredService<IHttpContextAccessor>();
-        var connection = RequestOf(services).User.FindFirst(VosClaims.Connection)!.Value;
-        return services.GetRequiredService<HeldConnections>().For(connection, () => new HeldConnection(MyceliumClient.ForPerson(
+        var person = RequestOf(services).User;
+        // A connection allowed again keeps its identifier, so a client held under that alone would keep the earlier choice's role.
+        var connectionAsAllowed = $"{person.FindFirst(VosClaims.Connection)!.Value} {(MayWrite(person) ? Write : Read)}";
+        return services.GetRequiredService<HeldConnections>().For(connectionAsAllowed, () => new HeldConnection(MyceliumClient.ForPerson(
             settings.MyceliumUrl, settings.ApiKey ?? "", () => AccessTokenOn(accessor.HttpContext), sharedHandler, clock,
             ServerProgram.Name)));
     }
