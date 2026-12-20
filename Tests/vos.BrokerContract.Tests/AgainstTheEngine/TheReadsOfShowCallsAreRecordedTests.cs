@@ -1,0 +1,109 @@
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using FluentAssertions;
+using vos.StableIdentifiers;
+using vos.Tests.Shared;
+using Xunit;
+
+namespace vos.BrokerContract.Tests.AgainstTheEngine;
+
+public sealed class RecordsShowCallsFactAttribute : FactAttribute
+{
+    public const string FileVariable = "VOS_SHOW_CALLS_RECORDING_FILE";
+
+    public RecordsShowCallsFactAttribute()
+    {
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(FileVariable)))
+            Skip = $"Writes the recording Tests/vos.Hypha.Tests/README.md describes, only where {FileVariable} names its file.";
+    }
+}
+
+public class TheReadsOfShowCallsAreRecordedTests
+{
+    private static readonly Guid SouthSlope = Guid.Parse("90598a37-60b6-5172-922b-43809f17a4b1");
+    private static readonly Guid Echo = Guid.Parse("935ecacf-0bab-5e00-82d0-9d68f5843e1c");
+    private static readonly Guid SouthPond = Guid.Parse("68a9268c-4e88-51a4-bb2a-5e2d5522214c");
+
+    private static readonly JsonSerializerOptions AsTheRecordingIsWritten =
+        new() { WriteIndented = true, IndentSize = 1, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    [RecordsShowCallsFact]
+    public async Task The_reads_show_calls_makes_on_the_test_seed_are_written_to_the_file_named()
+    {
+        var engine = new TheEngine { SeedFile = TestSeeds.Catchments };
+        await engine.InitializeAsync();
+        try
+        {
+            await engine.RelateAsync(SouthSlope, Echo, SouthPond);
+            var reads = new ReadsTheToolMade(engine.Transport);
+            await using var server = await HyphaAgainstTheEngine.StartAsync(engine, "viewer", reads);
+
+            await Settle.UntilAsync(
+                async () =>
+                {
+                    reads.Forget();
+                    return (await StatesOfTheCallsAsync(server)).SequenceEqual(["Failed", "Pending"]);
+                },
+                "the call along echo has failed and the call the catchment's state started is waiting");
+
+            await File.WriteAllTextAsync(
+                Environment.GetEnvironmentVariable(RecordsShowCallsFactAttribute.FileVariable)!, Recording(reads) + "\n");
+        }
+        finally
+        {
+            await engine.DisposeAsync();
+        }
+    }
+
+    private static async Task<IEnumerable<string?>> StatesOfTheCallsAsync(HyphaAgainstTheEngine server)
+    {
+        var answer = await server.CallAsync("show_calls", new() { ["thing"] = SouthSlope.ToString() });
+        answer.IsError.Should().BeFalse(answer.Text);
+        return answer.Structured.GetProperty("calls").EnumerateArray().Select(call => call.GetProperty("state").GetString()).Order();
+    }
+
+    private static string Recording(ReadsTheToolMade reads)
+    {
+        reads.Selections.Should().HaveCount(2, "the recording holds a first and a second selection");
+        var (first, second) = (reads.Selections[0], reads.Selections[1]);
+        var recording = new JsonObject
+        {
+            ["recordingOf"] = "Catchments.seed.json, with one relationship written along the connection echo",
+            ["thing"] = SouthSlope.ToString(),
+            ["firstSelection"] = InTheOrderOfIdentifiers(first.Answer),
+            ["secondSelection"] = InTheOrderOfIdentifiers(second.Answer),
+            ["relationships"] = new JsonObject(reads.Relationships.Select(read => KeyValuePair.Create(read.Key, (JsonNode?)read.Value))),
+            ["firstSelector"] = first.Selector,
+            ["secondSelector"] = second.Selector,
+        };
+        return WithTheSameIdentifiersEachTime(recording).ToJsonString(AsTheRecordingIsWritten);
+    }
+
+    private static JsonNode InTheOrderOfIdentifiers(JsonNode selection)
+    {
+        foreach (var kind in new[] { "things", "relationships" })
+        {
+            var held = selection["snapshot"]![kind]!.AsArray();
+            selection["snapshot"]![kind] =
+                new JsonArray([.. held.OrderBy(each => each!["Id"]!.GetValue<string>(), StringComparer.Ordinal).Select(each => each!.DeepClone())]);
+        }
+        return selection;
+    }
+
+    // Mycelium gives each relationship it makes a new identifier at every start, so each is written as one derived from what it joins.
+    private static JsonNode WithTheSameIdentifiersEachTime(JsonObject recording)
+    {
+        var seed = File.ReadAllText(TestSeeds.Catchments);
+        var written = recording.ToJsonString();
+        foreach (var relationship in new[] { "firstSelection", "secondSelection" }
+                     .SelectMany(selection => recording[selection]!["snapshot"]!["relationships"]!.AsArray()))
+        {
+            string Held(string field) => relationship![field]!.GetValue<string>();
+            if (!seed.Contains(Held("Id")))
+                written = written.Replace(Held("Id"),
+                    StableIdentifier.DeriveVersion5(Guid.Parse(Held("SubjectId")), $"{Held("PredicateId")} {Held("TargetId")}").ToString());
+        }
+        return JsonNode.Parse(written)!;
+    }
+}

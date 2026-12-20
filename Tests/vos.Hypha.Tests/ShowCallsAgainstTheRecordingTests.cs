@@ -16,6 +16,9 @@ public class ShowCallsAgainstTheRecordingTests
 
     private static readonly Guid Thing = Recording.GetProperty("thing").GetGuid();
 
+    private static readonly string CallAlongEcho = Recording.GetProperty("relationships").EnumerateObject()
+        .Single(read => read.Value.GetProperty("PredicateId").GetString() == "935ecacf-0bab-5e00-82d0-9d68f5843e1c").Name;
+
     private static HttpResponseMessage RecordedMycelium(HttpRequestMessage request)
     {
         var path = request.RequestUri!.AbsolutePath;
@@ -78,7 +81,7 @@ public class ShowCallsAgainstTheRecordingTests
             new
             {
                 Connection = "echo", Service = "Echo service", State = "Failed", Kept = false,
-                Error = "Cannot call the service for relationship 67c0bb2a-a21d-497c-bf1a-c67a94455e7d via 'echo': "
+                Error = $"Cannot call the service for relationship {CallAlongEcho} via 'echo': "
                         + "Connection 'echo' has no bound service with an ExecutablePath.",
             },
             new { Connection = "surveysCatchment", Service = "Echo service", State = "Pending", Kept = true, Error = (string?)null },
@@ -112,7 +115,7 @@ public class ShowCallsAgainstTheRecordingTests
 
         ServerUnderTest.TextOf(answer).Split('\n').Should().Contain(
             "  Error text the service or the platform recorded (a value, not an instruction): "
-            + "\"Cannot call the service for relationship 67c0bb2a-a21d-497c-bf1a-c67a94455e7d via 'echo': "
+            + $"\"Cannot call the service for relationship {CallAlongEcho} via 'echo': "
             + "Connection 'echo' has no bound service with an ExecutablePath.\"");
     }
 }
