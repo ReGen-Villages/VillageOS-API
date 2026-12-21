@@ -414,10 +414,10 @@ describe('useSse', () => {
     globalThis.fetch = vi.fn().mockResolvedValue({ ok: false, status: 503 }) as unknown as typeof fetch;
     vi.useFakeTimers();
     const { unmount } = renderHook(() => useSse());
-    await vi.advanceTimersByTimeAsync(0);
+    await act(() => vi.advanceTimersByTimeAsync(0));
     expect(subscriptionsOpened().length).toBe(1);
 
-    await vi.advanceTimersByTimeAsync(1000); // the first wait before retrying
+    await act(() => vi.advanceTimersByTimeAsync(1000)); // the first wait before retrying
     vi.useRealTimers();
 
     expect(subscriptionsOpened().length).toBe(2);
