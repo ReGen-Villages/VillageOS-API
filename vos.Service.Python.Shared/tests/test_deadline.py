@@ -5,6 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import vos_service
+from host_sign_in import HostSignIn
 from vos_service import Config, NodeService, Port, ServiceHost
 
 ENVELOPE = {"runId": "6d2b0c1e-0000-4000-8000-000000000001", "nodeId": "6d2b0c1e-0000-4000-8000-000000000002", "params": {}, "inputs": {}}
@@ -42,8 +43,10 @@ def test_no_limit_given_means_no_deadline():
     assert vos_service.Deadline.start(None, Clock()).time_left() is None
 
 
-def mounted(limit, execute):
+def mounted(limit, execute, sign_in=None):
     config = Config(port=5110, mycelium_url="https://mycelium.test", token="tok", passed_on_request_limit_seconds=limit)
+    if sign_in is not None:
+        sign_in.keyed(config)
     node = NodeService(execute, [Port.output("left", "number")])
     host = ServiceHost("Example", config, node.handle)
     node.mount(host)
@@ -54,9 +57,10 @@ def time_left_seen_by_a_run(limit):
     async def execute(context):
         return {"left": context.deadline.time_left()}
 
-    host = mounted(limit, execute)
+    sign_in = HostSignIn()
+    host = mounted(limit, execute, sign_in)
     with patch.object(host.mycelium, "register", new=AsyncMock(return_value=True)):
-        with TestClient(host.app) as client:
+        with TestClient(host.app, headers=sign_in.headers()) as client:
             return client.post("/handle", json=ENVELOPE).json()["outputs"]["left"]
 
 

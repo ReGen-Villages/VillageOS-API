@@ -9,16 +9,16 @@ const lastTenYears: Binding = {
   steps: [{ fold: 'day', function: 'Max' }, { fold: 'monthOfYear', function: 'Average' }],
 };
 
-async function resolvedOn(siteProperties: Record<string, unknown>) {
+async function resolvedOn(siteProperties: Record<string, unknown>, binding = lastTenYears) {
   const asked: unknown[] = [];
   const site = { Id: 'site', Name: 'Hill site', IsArchetype: false, Properties: siteProperties } as unknown as VosThing;
-  const result = await resolveBindingOrRefusal(lastTenYears, {
+  const result = await resolveBindingOrRefusal(binding, {
     index: buildModelIndex([site], []),
     scopeId: 'site',
     reads: {
       reduce: async (request: unknown) => {
         asked.push(request);
-        return { Groups: [{ Key: '1', Value: 21 }], Samples: 1, UnusableSamples: 0 };
+        return { Groups: [{ Key: '1', Value: 21 }], Samples: 1, UnusableSamples: 0, CountedYears: [2024, 2025] };
       },
     } as unknown as ModelReads,
   });
@@ -38,5 +38,11 @@ describe('a chart over the last calendar years', () => {
 
     expect(asked).toEqual([expect.objectContaining({ calendarYears: 10, utcOffsetSeconds: 3600 })]);
     expect(result).toEqual([{ key: '1', value: 21 }]);
+  });
+
+  it('answers the years the platform counted to a binding that asks for them', async () => {
+    const { result } = await resolvedOn({ utcOffsetSeconds: 3600 }, { ...lastTenYears, answer: 'countedYears' });
+
+    expect(result).toEqual([2024, 2025]);
   });
 });

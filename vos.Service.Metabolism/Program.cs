@@ -39,7 +39,7 @@ try
     builder.Services.AddHttpClient();
     builder.Services.AddContractValidation();
 
-    var authEnabled = builder.AddMyceliumTokenAuthWhenKeyed(
+    builder.AddMyceliumSignIn(
         verificationKey, launchSettings.Service.Issuer, launchSettings.Service.Audience);
 
     builder.Services.AddSingleton(sp =>
@@ -67,12 +67,9 @@ try
     // Must precede RequestContractValidationMiddleware, which reads endpoint metadata via context.GetEndpoint().
     app.UseRouting();
 
-    if (authEnabled)
-    {
-        app.UseAuthentication();
-        app.UseAuthorization();
-        app.UseMyceliumModelToken();
-    }
+    app.UseAuthentication();
+    app.UseAuthorization();
+    app.UseMyceliumModelToken();
 
     app.UseRequestContractValidation();
 
@@ -98,8 +95,7 @@ try
 
     app.MapMetabolismEndpoints(
         direction,
-        () => requestCount, () => requestCount++,
-        authEnabled: authEnabled);
+        () => requestCount, () => requestCount++);
 
     app.Run();
 }

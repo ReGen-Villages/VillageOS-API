@@ -13,7 +13,7 @@ import { rampColour } from './chartRamp';
 import { answeredRanges, classHolding, type DrawnClass } from './chartClasses';
 import { linearScale } from './chartScale';
 import { useChartSurface } from './useChartSurface';
-import { dayOfYearLabel, groupsByKey, monthNames, monthStarts, windowOf } from './historySeries';
+import { dayOfYearLabel, groupsByKey, monthNames, monthStarts } from './historySeries';
 import { formatNumber } from './format';
 import { sunTimes } from './sunTimes';
 
@@ -214,7 +214,7 @@ export function Heatmap({ widget, context }: { widget: HeatmapWidget; context: R
   const legend = Array.from({ length: LEGEND_STEPS }, (_, at) => rampColour(at / (LEGEND_STEPS - 1), surface));
 
   return (
-    <WidgetCard title={widget.title} hint={widget.hint} right={<HistoryWindow window={windowOf(widget.value)} />}>
+    <WidgetCard title={widget.title} hint={widget.hint} right={<HistoryWindow binding={widget.value} context={context} />}>
       <div ref={measure} className="relative mt-2">
         <div role="img" aria-label={description} className="relative" style={{ width, height: TOP_GUTTER + PLOT_HEIGHT + AXIS_BAND }}>
           <canvas

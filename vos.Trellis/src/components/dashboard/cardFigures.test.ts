@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Binding, SectionCard } from '@tendril-ui/tendril';
+import type { Binding, BindingResult, SectionCard } from '@tendril-ui/tendril';
 import { answersOf, cardBindings, cardFigures } from './cardFigures';
 
 const reading: Binding = { kind: 'const', value: 21.44 };
@@ -105,6 +105,37 @@ describe('cardFigures', () => {
       ticked: true,
       tickWords: 'Daten gefunden',
       waiting: false,
+    });
+  });
+
+  describe('a figure that names a wordingKey', () => {
+    const classes: Binding = { kind: 'thingList', archetype: 'LandCoverShare', inState: 'LargestLandCover' };
+    const cover: SectionCard = {
+      reading,
+      format: 'integer',
+      detail: { wordingKey: '{largest}; {count} classes', figures: [{ key: 'largest', value: classes, wordingKey: 'words' }, { key: 'count', value: peak, format: 'integer' }] },
+    };
+    const cropland = { id: 'c', name: 'Cropland share', words: '{"en":"Cropland","de":"Ackerland"}' };
+    const grassland = { id: 'g', name: 'Grassland share', words: '{"en":"Grassland","de":"Grünland"}' };
+    const detailOf = (rows: BindingResult, language = 'en') => cardFigures(cover, [40, null, rows, 3], asWritten, language).detail;
+
+    it('reads the words of the row its binding answers, in the page language', () => {
+      expect(detailOf([cropland])).toBe('Cropland; 3 classes');
+      expect(detailOf([cropland], 'de')).toBe('Ackerland; 3 classes');
+    });
+
+    it('names every row where several are answered, in the order of their words, as the language writes a list', () => {
+      expect(detailOf([grassland, cropland])).toBe('Cropland and Grassland; 3 classes');
+      expect(detailOf([grassland, cropland], 'de')).toBe('Ackerland und Grünland; 3 classes');
+    });
+
+    it('reads a row with no words by its name', () => {
+      expect(detailOf([{ id: 'c', name: 'Cropland share' }])).toBe('Cropland share; 3 classes');
+    });
+
+    it('leaves the detail line out where no row is answered', () => {
+      expect(detailOf([])).toBeNull();
+      expect(detailOf(null)).toBeNull();
     });
   });
 

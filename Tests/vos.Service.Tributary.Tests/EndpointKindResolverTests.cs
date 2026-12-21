@@ -96,6 +96,12 @@ public class EndpointKindResolverTests
     }
 
     [Fact]
+    public void SelectorFor_CarriesTheSharedRuleForBinds()
+    {
+        EndpointKindResolver.SelectorFor(Registration).Relationships.Should().Contain(RoleBindings.CarryBindings);
+    }
+
+    [Fact]
     public void SelectorFor_CarriesTheKindEachTemplateNamesForItsEntities_ByRole()
     {
         var selector = EndpointKindResolver.SelectorFor(Registration);

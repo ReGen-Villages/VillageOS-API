@@ -24,7 +24,11 @@ With the stamp it writes the study's outlines, `comfortZoneInStillAirOutline`,
 `comfortZoneWithAirMovementOutline`, `directEvaporativeCoolingOutline` and `twoStageEvaporativeCoolingOutline`,
 as the Field Guide describes them. An evaporative outline no recorded air reaches is written as the empty
 Polygon, never left out, so a study never keeps an outline from inputs it no longer holds. While the elevation or
-a comfort input is unknown, no outline is written.
+a comfort input is unknown, none of these is written.
+
+It also writes a curve of constant relative humidity at each 10 %, `relativeHumidityTenPercentOutline` to
+`relativeHumidityOneHundredPercentOutline`, as the Field Guide describes them. They need only the elevation and the
+hours, so they are written while a comfort input is unknown.
 
 Two more outlines, `comfortZoneInSummerClothingOutline` and `comfortZoneInWinterClothingOutline`, are drawn
 against relative humidity: air temperature across, relative humidity in percent up, one row at each 5 % where the

@@ -166,6 +166,7 @@ public class ServiceLoggingTests
         start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "vos.Service.Delta.dll"));
         start.ArgumentList.Add($"--port={port}");
         start.ArgumentList.Add("--myceliumUrl=http://127.0.0.1:1");
+        new TestHostSignIn().AddTo(start);
         foreach (var argument in extraArguments)
             start.ArgumentList.Add(argument);
         return start;

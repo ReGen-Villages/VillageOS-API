@@ -63,7 +63,7 @@ public class TributaryRelatesWhatItObservedOnceTests : IClassFixture<TheEngine>
 
         var endpoint = await _engine.DeclareAsync(endpointName);
         var site = await _engine.DeclareAsync(siteName, properties: new Dictionary<string, object?> { [Property] = "" });
-        (await Tributary().SetPropertyModeAsync(site, Property, "SampledByTime", sampleSeconds: 60)).Should().BeTrue();
+        await Tributary().SetPropertyModeAsync(site, Property, "SampledByTime", sampleSeconds: 60);
         return (endpoint, site);
     }
 
@@ -109,7 +109,7 @@ public class TributaryRelatesWhatItObservedOnceTests : IClassFixture<TheEngine>
 
         var answer = await ObserveAsync(endpoint, noSuchSite, await EdgesOfAsync(endpoint), "steady", FirstSlice);
 
-        answer.Should().Be("Failed to relate entity to endpoint.");
+        answer.Should().StartWith("Failed to relate entity to endpoint: The model refused a fragment: ");
         (await ObservedRelationshipsAsync(endpoint, noSuchSite)).Should().Be(0);
     }
 }

@@ -45,6 +45,20 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     public Task<bool> RegisterUntilSettledAsync(int port, CancellationToken cancellationToken) =>
         RegisterUntilSettledAsync(port, "Phloem", "endpoint-service", null, null, TimeProvider.System, cancellationToken);
 
+    // Written like every other rule here, because the typed rules would go out with capitalised names and a null predicateRole.
+    private static readonly object FollowBindingsAsSent = new
+    {
+        predicate = RoleBindings.FollowBindings.Predicate,
+        direction = RoleBindings.FollowBindings.Direction,
+        depth = RoleBindings.FollowBindings.Depth,
+    };
+
+    private static readonly object CarryBindingsAsSent = new
+    {
+        predicate = RoleBindings.CarryBindings.Predicate,
+        direction = RoleBindings.CarryBindings.Direction,
+    };
+
     // A role is read off the drawing only when its role Thing is in it.
     private static readonly IReadOnlyList<Role> DrawingRoles =
         [.. PipelineRoles.DagRoles, PipelineRoles.ExternalSystem, PipelineRoles.StandsFor, PipelineRoles.ToldThrough, PipelineRoles.Choice,
@@ -78,7 +92,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
                 new { predicate = ModelNames.Has, direction = "outgoing", depth = 8 },
                 new { predicate = PlatformPredicates.Is, direction = "outgoing", depth = 1 },
                 new { predicate = ModelNames.Has, direction = "outgoing", depth = 1 },
-                new { predicate = ModelNames.Binds, direction = "outgoing", depth = 1 },
+                FollowBindingsAsSent,
                 new { predicateRole = PipelineRoles.InputConnector.Id, direction = "outgoing", depth = 1 },
                 new { predicateRole = PipelineRoles.OutputConnector.Id, direction = "outgoing", depth = 1 },
                 new { predicateRole = PipelineRoles.StandsFor.Id, direction = "outgoing", depth = 1 },
@@ -115,7 +129,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
             names = new[] { PlatformPredicates.Is, ModelNames.Has, ModelNames.Binds },
             traverse = new object[]
             {
-                new { predicate = ModelNames.Binds, direction = "outgoing", depth = 1 },
+                FollowBindingsAsSent,
                 new { predicateRole = PipelineRoles.StateWatch.Id, direction = "outgoing", depth = 1 },
                 new { predicateRole = PipelineRoles.NotifiedConnection.Id, direction = "outgoing", depth = 1 },
                 new { predicateRole = PipelineRoles.StandsFor.Id, direction = "incoming", depth = 1 },
@@ -127,7 +141,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
             relationships = new object[]
             {
                 new { predicate = PlatformPredicates.Is, direction = "outgoing" },
-                new { predicate = ModelNames.Binds, direction = "outgoing" },
+                CarryBindingsAsSent,
                 new { predicateRole = PipelineRoles.StateWatch.Id, direction = "outgoing" },
                 new { predicateRole = PipelineRoles.NotifiedConnection.Id, direction = "outgoing" },
                 new { predicateRole = PipelineRoles.StandsFor.Id, direction = "incoming" },
@@ -320,7 +334,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
             names = new[] { PlatformPredicates.Is, ModelNames.Binds, ModelNames.Has },
             traverse = new object[]
             {
-                new { predicate = ModelNames.Binds, direction = "outgoing", depth = 1 },
+                FollowBindingsAsSent,
                 new { predicate = ModelNames.Has, direction = "incoming", depth = 1 },
             },
             includeIsAncestors = false,
@@ -328,7 +342,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
             relationships = new object[]
             {
                 new { predicate = PlatformPredicates.Is, direction = "outgoing" },
-                new { predicate = ModelNames.Binds, direction = "outgoing" },
+                CarryBindingsAsSent,
                 new { predicate = ModelNames.Has, direction = "incoming" },
             },
         };
@@ -406,7 +420,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
             {
                 new { predicate = ModelNames.Has, direction = "outgoing", depth = 2 },
                 new { predicate = ModelNames.Of, direction = "outgoing", depth = 1 },
-                new { predicate = ModelNames.Binds, direction = "outgoing", depth = 1 },
+                FollowBindingsAsSent,
                 new { predicateRole = PipelineRoles.RepeatedRun.Id, direction = "incoming", depth = 1 },
             },
             includeIsAncestors = false,
@@ -415,7 +429,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
             {
                 new { predicate = ModelNames.Has, direction = "outgoing" },
                 new { predicate = ModelNames.Of, direction = "outgoing" },
-                new { predicate = ModelNames.Binds, direction = "outgoing" },
+                CarryBindingsAsSent,
                 new { predicateRole = PipelineRoles.RepeatedRun.Id, direction = "incoming" },
                 new { predicateRole = PipelineRoles.AwaitedThing.Id, direction = "outgoing" },
                 new { predicateRole = PipelineRoles.StateWatch.Id, direction = "outgoing" },
@@ -599,14 +613,14 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
             names = new[] { ModelNames.Binds, ModelNames.Has },
             traverse = new object[]
             {
-                new { predicate = ModelNames.Binds, direction = "outgoing", depth = 1 },
+                FollowBindingsAsSent,
                 new { predicate = ModelNames.Has, direction = "outgoing", depth = 2 },
             },
             includeIsAncestors = false,
             includeRelationships = true,
             relationships = new object[]
             {
-                new { predicate = ModelNames.Binds, direction = "outgoing" },
+                CarryBindingsAsSent,
                 new { predicate = ModelNames.Has, direction = "outgoing" },
                 new { predicateRole = PipelineRoles.AwaitedThing.Id, direction = "outgoing" },
                 new { predicateRole = PipelineRoles.StateWatch.Id, direction = "outgoing" },
@@ -670,14 +684,14 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
             names = new[] { ModelNames.Binds, PlatformPredicates.Is },
             traverse = new object[]
             {
-                new { predicate = ModelNames.Binds, direction = "outgoing", depth = 1 },
+                FollowBindingsAsSent,
                 new { predicateRole = PipelineRoles.RunSubject.Id, direction = "incoming", depth = 1 },
             },
             includeIsAncestors = false,
             includeRelationships = true,
             relationships = new object[]
             {
-                new { predicate = ModelNames.Binds, direction = "outgoing" },
+                CarryBindingsAsSent,
                 new { predicate = PlatformPredicates.Is, direction = "outgoing" },
                 new { predicateRole = PipelineRoles.RunSubject.Id, direction = "incoming" },
                 new { predicateRole = PipelineRoles.RequestedBy.Id, direction = "outgoing" },
@@ -832,7 +846,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
             ids = RoleIds,
             includeIsAncestors = false,
             includeRelationships = true,
-            relationships = new object[] { new { predicate = ModelNames.Binds, direction = "outgoing" } },
+            relationships = new object[] { CarryBindingsAsSent },
             includeLaterMatches = true,
             includeSnapshot = true,
         }), cancellationToken);
@@ -926,10 +940,10 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         {
             ids = new[] { role.Id },
             names = new[] { ModelNames.Binds },
-            traverse = new object[] { new { predicate = ModelNames.Binds, direction = "outgoing", depth = 1 } },
+            traverse = new object[] { FollowBindingsAsSent },
             includeIsAncestors = false,
             includeRelationships = true,
-            relationships = new object[] { new { predicate = ModelNames.Binds, direction = "outgoing" } },
+            relationships = new object[] { CarryBindingsAsSent },
         };
         var graph = await LoadSnapshotAsync(selector, TimeSpan.FromSeconds(15), cancellationToken);
 
