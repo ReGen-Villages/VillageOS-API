@@ -191,6 +191,7 @@ publishes, or connections to services. The model marks those Things with a role
 | `reset_input` | Removes the value a Thing or a kind sets for one input, so the inherited value applies again | An editor or an administrator | — | Yes, once the person agrees |
 | `list_actions` | Lists what can be pressed on a page: each list of rows waiting for a decision with the choices on a row, and each form, with the fields asked, what pressing it writes, and whether it can be pressed through Hypha | Every account | Pages it publishes | No |
 | `press` | Presses one choice on a row, or sends a form, making the same changes the console makes. A row already decided is refused, with what was decided | An editor or an administrator | Pages it publishes | Yes, once the person agrees |
+| `check_form` | Runs the check a form offers before it is sent: posts the answers to the service the form names and answers what the service said. It writes nothing to the model itself, but cannot know what the service does with the post, so a viewer is not offered it | An editor or an administrator | Pages it publishes | No |
 | `publish_page` | Publishes a new page, or a new description for a page an assistant or the console's designer published. The description is checked first; if it is refused, each reason is answered and nothing is written. A page the model was loaded with is never replaced, and no tool removes a page | An editor or an administrator | Pages it publishes | Yes, once the person agrees |
 | `show_calls` | Lists every service the platform called on one Thing: the connection, its service, the call's state, the attempts, the error recorded, and the Things waiting for this one | Every account | Connections to services | No |
 
@@ -265,6 +266,25 @@ public sealed class ModelTools(ModelClients clients)
 | The Mycelium policy it needs | `[RequiresPolicy]`, required on every tool |
 | A role the model must bind for it to be listed | `[RequiresBoundRole]` |
 | Any other condition for listing it | A class of your own deriving from `ListingConditionAttribute` |
+| Each Mycelium route it calls | `[ReachesRoute]`, at least one on every tool |
+
+### Keeping the lists of routes true
+
+Every route Mycelium answers is stated by a tool with `[ReachesRoute]`, or listed in
+`RoutesNoToolReaches.json` with the reason no tool reaches it. The platform's build starts Mycelium and
+fails for a route in neither place, and for a listed route Mycelium does not have.
+
+That build takes this repository at `develop`, so a route and its entry never arrive together. The entry
+is changed here first, with a mark that holds the number of the work item that changes Mycelium:
+
+| The platform will | On a tool | In `RoutesNoToolReaches.json` |
+| --- | --- | --- |
+| Add the route | `[ReachesRoute("GET /api/example", NotOnMyceliumYet = 1234)]` | `"notOnMyceliumYet": 1234` |
+| Remove the route | `[ReachesRoute("GET /api/example", LeavingMycelium = 1234)]` | `"leavingMycelium": 1234` |
+
+A marked entry does not fail the build. Once Mycelium has the new route, remove the mark. Once Mycelium no
+longer has the old one, remove the whole entry. Do this before the work item is closed: until then the
+platform's build shows a warning that names the entry.
 
 ### Which model a tool asks
 

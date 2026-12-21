@@ -45,12 +45,15 @@ public class StartUpRecoveryTests
     private sealed class PhloemOver(FakeGateway gateway, Func<HttpRequestMessage, Task<HttpResponseMessage>> answerRegistration)
         : WebApplicationFactory<Program>
     {
+        private readonly TestHostSignIn _signIn = new();
+
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseEnvironment("Testing");
             builder.UseSetting("Port", "5000");
             builder.UseSetting("MyceliumUrl", "http://localhost");
             builder.UseSetting("Token", "test-token");
+            _signIn.AddSettings(builder);
             builder.ConfigureTestServices(services =>
             {
                 services.RemoveAll<IHttpClientFactory>();

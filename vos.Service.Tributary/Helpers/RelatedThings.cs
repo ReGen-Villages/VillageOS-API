@@ -38,7 +38,7 @@ public static class RelatedThings
             Relationships =
             [
                 new RelationshipRule { Predicate = PlatformPredicates.Is, Direction = "outgoing" },
-                new RelationshipRule { Predicate = RoleBindings.BindsPredicateName, Direction = "outgoing" },
+                RoleBindings.CarryBindings,
                 .. roleIds.Select(roleId => new RelationshipRule { PredicateRole = roleId, Direction = "outgoing" }),
             ],
         };

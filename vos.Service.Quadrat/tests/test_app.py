@@ -5,14 +5,10 @@ vos.Service.Python.Shared. This covers what Quadrat adds: the node envelope, its
 manifest. Registration is mocked so the tests never touch the network.
 """
 
-import base64
 import time
 from unittest.mock import AsyncMock, patch
 
-import jwt
 import pytest
-from cryptography.hazmat.primitives.asymmetric import ec
-from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 import app as appmod
 from app import app, host
@@ -21,30 +17,10 @@ from quadrat.limits import Limits
 from quadrat.pool import ReadPool
 from quadrat.sources import Sources
 
-THIS_HANDLER = "quadrat-handler"
 RUN = {"runId": "6d2b0c1e-0000-4000-8000-000000000001", "nodeId": "6d2b0c1e-0000-4000-8000-000000000002"}
 
 
 pytestmark = pytest.mark.usefixtures("reads_in_this_process", "readable")
-
-
-@pytest.fixture
-def signing(monkeypatch):
-    """Turn on token checking against a stand-in for Mycelium's key pair; yields the private half."""
-    pair = ec.generate_private_key(ec.SECP256R1())
-    verification_key = base64.b64encode(
-        pair.public_key().public_bytes(Encoding.DER, PublicFormat.SubjectPublicKeyInfo)
-    ).decode()
-    monkeypatch.setattr(appmod.config, "verification_key", verification_key)
-    monkeypatch.setattr(appmod.config, "issuer", "VillageOS")
-    monkeypatch.setattr(appmod.config, "audience", THIS_HANDLER)
-    return pair
-
-
-def make_token(pair) -> str:
-    now = int(time.time())
-    claims = {"iss": "VillageOS", "aud": THIS_HANDLER, "sub": "mycelium", "iat": now, "nbf": now, "exp": now + 60}
-    return jwt.encode(claims, pair, algorithm="ES256")
 
 
 def phloem_reads(body):
@@ -164,12 +140,13 @@ def test_the_manifest_declares_the_ports(client):
     assert {"thingId", "observations"} <= set(inputs)
 
 
-def test_handle_requires_a_token_once_a_key_is_configured(client, signing, degrees_grid):
+def test_handle_requires_a_token(client, degrees_grid):
     body = {**RUN, "params": {"operation": "metadata"}, "inputs": {"raster": degrees_grid}}
-    assert client.post("/handle", json=body).status_code == 401
-    ok = client.post("/handle", json=body, headers={"Authorization": f"Bearer {make_token(signing)}"})
+    ok = client.post("/handle", json=body)
     assert ok.status_code == 200
     assert ok.json()["result"] == "success"
+    del client.headers["Authorization"]
+    assert client.post("/handle", json=body).status_code == 401
 
 
 @pytest.fixture
@@ -370,7 +347,7 @@ def test_the_node_runs_no_more_reads_at_once_than_the_limit_says():
     assert appmod.node.max_concurrent == appmod.limits.max_concurrent_reads == 2
 
 
-def test_health_keeps_answering_while_a_large_read_runs_because_reads_run_in_worker_processes(tmp_path, monkeypatch):
+def test_health_keeps_answering_while_a_large_read_runs_because_reads_run_in_worker_processes(tmp_path, monkeypatch, signed_in):
     import asyncio
 
     import httpx
@@ -394,7 +371,7 @@ def test_health_keeps_answering_while_a_large_read_runs_because_reads_run_in_wor
     envelope = {**RUN, "params": {"operation": "zonal"}, "inputs": {"raster": str(path), "bbox": [0.0001, 0.0001, 9.9999, 9.9999]}}
 
     async def go():
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://quadrat.test") as http:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://quadrat.test", headers=signed_in) as http:
             await http.post("/handle", json={**RUN, "params": {"operation": "metadata"}, "inputs": {"raster": str(path)}})
             read = asyncio.create_task(http.post("/handle", json=envelope))
             answered, slowest = 0, 0.0

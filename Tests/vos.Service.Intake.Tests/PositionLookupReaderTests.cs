@@ -28,6 +28,13 @@ public class PositionLookupReaderTests
     }
 
     [Fact]
+    public void Both_reads_carry_the_shared_rule_for_binds()
+    {
+        PositionLookupReader.Selector().Relationships.Should().Contain(RoleBindings.CarryBindings);
+        PositionLookupReader.PlotsSelector().Relationships.Should().Contain(RoleBindings.CarryBindings);
+    }
+
+    [Fact]
     public void A_model_binding_neither_role_offers_no_lookup()
     {
         var model = DeclaredModel.Seeded()

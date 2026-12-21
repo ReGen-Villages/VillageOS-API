@@ -13,5 +13,6 @@
     "writes": { "via": "echo", "act": "reportSpring", "archetype": "Spring" }
   },
   "answers": { "name": "Moss spring", "flowM3PerDay": "4.5", "catchment": "Upper terrace", "seenAt": "" },
-  "posted": { "view": "reportSpring", "name": "Moss spring", "flowM3PerDay": 4.5, "catchment": "Upper terrace" }
+  "posted": { "view": "reportSpring", "name": "Moss spring", "flowM3PerDay": 4.5, "catchment": "Upper terrace" },
+  "postedToCheck": { "view": "checkSpring", "name": "Moss spring", "flowM3PerDay": 4.5, "catchment": "Upper terrace" }
 }

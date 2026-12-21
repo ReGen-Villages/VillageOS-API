@@ -525,7 +525,7 @@ public class ModelAssetHandleTests : IDisposable
         {
             if (req.RequestUri!.Host == "api.test") return Json("""{"n":1}""");
             if (req.Method == HttpMethod.Post && req.RequestUri.AbsolutePath == "/api/assets")
-                return new HttpResponseMessage(HttpStatusCode.InternalServerError);
+                return new HttpResponseMessage(HttpStatusCode.InternalServerError) { Content = new StringContent("""{"error":"the asset store is full"}""") };
             return RouteFindThing(req, thingId, "EP") ?? RouteFindThing(req, subjectId, "SiteAlpha")
                 ?? RouteEffectiveProperties(req, thingId, props)
                 ?? RouteKinds(req, thingId, ModelAsset())
@@ -537,7 +537,7 @@ public class ModelAssetHandleTests : IDisposable
         var response = await client.PostAsJsonAsync("/handle", new { endpointName = "EP" });
 
         response.StatusCode.Should().Be(HttpStatusCode.BadGateway);
-        (await response.Content.ReadAsStringAsync()).Should().Contain("Asset keeping failed");
+        (await response.Content.ReadAsStringAsync()).Should().Contain("Asset keeping failed").And.Contain("the asset store is full");
         tickets.Should().BeEmpty();
     }
 }

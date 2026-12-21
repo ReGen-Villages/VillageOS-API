@@ -19,13 +19,20 @@ public sealed class EndpointCallResult
     // The provider answered in the words of one that is away, so the same question may be answered later.
     public bool ProviderAway { get; private init; }
 
+    public bool NothingSent { get; private init; }
+
     public static EndpointCallResult Failure(EndpointCallError error) => new() { Error = error };
     public static EndpointCallResult Ingested(IngestSummary ingest) => new() { Ingest = ingest };
     public static EndpointCallResult Body(string content, string? contentType) =>
         new() { Content = content, ContentType = contentType };
     public static EndpointCallResult Refused(
-        string content, string? contentType, int statusCode, RetryConditionHeaderValue? retryAfter, bool providerAway = false) =>
-        new() { Content = content, ContentType = contentType, StatusCode = statusCode, RetryAfter = retryAfter, ProviderAway = providerAway };
+        string content, string? contentType, int statusCode, RetryConditionHeaderValue? retryAfter,
+        bool providerAway = false, bool nothingSent = false) =>
+        new()
+        {
+            Content = content, ContentType = contentType, StatusCode = statusCode, RetryAfter = retryAfter,
+            ProviderAway = providerAway, NothingSent = nothingSent,
+        };
 }
 
 // A failure carrying the exact HTTP status the call answers with, plus a message for a person, read when

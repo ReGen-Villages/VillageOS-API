@@ -11,7 +11,7 @@ import { AxisLabel, AxisUnit, ChartBands, ChartLegend, ChartTooltip, HistoryWind
 import { answeredRanges } from './chartClasses';
 import { frameOf } from './chartFrame';
 import { linearScale, paddedDomain } from './chartScale';
-import { foldsByMonthOfYear, groupNamesOf, groupsByKey, inPlatformOrder, windowOf } from './historySeries';
+import { foldsByMonthOfYear, groupNamesOf, groupsByKey, inPlatformOrder } from './historySeries';
 import { formatNumber } from './format';
 
 const LINE_WIDTH = 2;
@@ -86,7 +86,7 @@ export function LineSeries({ widget, context }: { widget: LineSeriesWidget; cont
   const labelAnchorAt = (at: number) => (!byMonthOfYear || at === 0 ? 'start' : at === keys.length - 1 ? 'end' : 'middle');
 
   return (
-    <WidgetCard title={widget.title} hint={widget.hint} right={<HistoryWindow window={windowOf(widget.series[0]?.value)} />}>
+    <WidgetCard title={widget.title} hint={widget.hint} right={<HistoryWindow binding={widget.series[0]?.value} context={context} />}>
       <div ref={measure} className="relative mt-2">
         <svg
           width={width}
