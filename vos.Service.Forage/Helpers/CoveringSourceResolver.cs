@@ -213,9 +213,6 @@ public static class CoveringSourceResolver
     };
 
     // Outgoing only: a subject that is a Place would otherwise bring the nesting of every site standing in it.
-    private static List<RelationshipRule> Outgoing(IEnumerable<string> predicates) =>
-        [.. predicates.Select(predicate => new RelationshipRule { Predicate = predicate, Direction = "outgoing" })];
-
     private static List<RelationshipRule> OutgoingThrough(IEnumerable<Role> roles) =>
         [.. roles.Select(role => new RelationshipRule { PredicateRole = role.Id, Direction = "outgoing" })];
 
@@ -247,7 +244,8 @@ public static class CoveringSourceResolver
         // covered Place holds relationships this read never follows.
         Relationships =
         [
-            .. Outgoing(PlatformPredicatesAskedForByName),
+            new RelationshipRule { Predicate = PlatformPredicates.Is, Direction = "outgoing" },
+            RoleBindings.CarryBindings,
             .. OutgoingThrough(
                 [CoversRole, ResolvedByRole, ResolvesOntoRole, PlaceNestingRole, HoldingRole, AppliesToRole, SourcedFromRole]),
         ],

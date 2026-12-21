@@ -31,7 +31,7 @@ public static class SubmissionShapeReader
         Names = [RoleBindings.BindsPredicateName],
         Traverse = [RoleBindings.FollowBindings],
         IncludeRelationships = true,
-        Relationships = [new RelationshipRule { Predicate = RoleBindings.BindsPredicateName, Direction = "outgoing" }],
+        Relationships = [RoleBindings.CarryBindings],
         IncludeIsAncestors = false,
     };
 

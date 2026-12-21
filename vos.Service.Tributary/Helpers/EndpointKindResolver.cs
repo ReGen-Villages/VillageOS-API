@@ -47,7 +47,7 @@ public static class EndpointKindResolver
         Relationships =
         [
             .. PredicatesRead.Select(predicate => new RelationshipRule { Predicate = predicate, Direction = "outgoing" }),
-            new RelationshipRule { Predicate = RoleBindings.BindsPredicateName, Direction = "outgoing" },
+            RoleBindings.CarryBindings,
             // By the role, not the word: a model binding the role to a predicate of another name would otherwise
             // read every observed Thing as not yet observed.
             new RelationshipRule { PredicateRole = LandIntakeRoles.Observed.Id, Direction = "outgoing" },

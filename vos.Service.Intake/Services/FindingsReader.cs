@@ -49,7 +49,7 @@ public static class FindingsReader
         Traverse = [RoleBindings.FollowBindings],
         IncludeIsAncestors = false,
         IncludeRelationships = true,
-        Relationships = [new RelationshipRule { Predicate = RoleBindings.BindsPredicateName, Direction = "outgoing" }],
+        Relationships = [RoleBindings.CarryBindings],
     };
 
     public static SubmitterDeclarations ReadDeclarations(JsonElement snapshot, Guid contactId, Role page)
@@ -91,7 +91,7 @@ public static class FindingsReader
         IncludeRelationships = true,
         Relationships =
         [
-            new RelationshipRule { Predicate = RoleBindings.BindsPredicateName, Direction = "outgoing" },
+            RoleBindings.CarryBindings,
             new RelationshipRule { PredicateRole = PlatformRoles.CallRecord.Id, Direction = "outgoing" },
         ],
     };
@@ -185,7 +185,7 @@ public static class FindingsReader
                     ? [new RelationshipRule { Predicate = NamesPropertyOfPredicate, Direction = "outgoing" }]
                     : Array.Empty<RelationshipRule>(),
                 .. readsBindings
-                    ? [new RelationshipRule { Predicate = RoleBindings.BindsPredicateName, Direction = "outgoing" }]
+                    ? [RoleBindings.CarryBindings]
                     : Array.Empty<RelationshipRule>(),
             ],
         };
@@ -206,7 +206,7 @@ public static class FindingsReader
         Relationships =
         [
             new RelationshipRule { Predicate = PlatformPredicates.Is, Direction = "outgoing" },
-            new RelationshipRule { Predicate = RoleBindings.BindsPredicateName, Direction = "outgoing" },
+            RoleBindings.CarryBindings,
         ],
     };
 
