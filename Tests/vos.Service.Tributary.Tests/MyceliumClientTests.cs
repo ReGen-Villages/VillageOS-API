@@ -267,13 +267,32 @@ public class MyceliumClientTests
 
     [Theory]
     [MemberData(nameof(EveryWrite))]
-    public async Task A_write_the_broker_cannot_be_reached_for_throws(string write)
+    public async Task A_write_the_broker_refuses_is_logged_once_as_a_warning_with_its_reason(string write)
     {
+        var logger = new CapturingLogger<MyceliumClient>();
+        var handler = new MockHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.BadRequest)
+        {
+            Content = new StringContent($$"""{"error":"{{TheBrokersReason}}"}""", Encoding.UTF8, "application/json")
+        });
+
+        await CreateClient(handler, logger: logger).Invoking(client => Write(client, write)).Should().ThrowAsync<HttpRequestException>();
+
+        logger.Lines.Where(line => line.Contains(TheBrokersReason)).Should().ContainSingle();
+        logger.ErrorLines.Should().BeEmpty();
+    }
+
+    [Theory]
+    [MemberData(nameof(EveryWrite))]
+    public async Task A_write_the_broker_cannot_be_reached_for_throws_and_is_logged_once_as_an_error(string write)
+    {
+        var logger = new CapturingLogger<MyceliumClient>();
         var handler = new MockHttpMessageHandler(_ => throw new HttpRequestException("broker unreachable"));
 
-        var failed = await CreateClient(handler).Invoking(client => Write(client, write)).Should().ThrowAsync<HttpRequestException>();
+        var failed = await CreateClient(handler, logger: logger).Invoking(client => Write(client, write))
+            .Should().ThrowAsync<HttpRequestException>();
 
         failed.Which.Message.Should().Contain("broker unreachable");
+        logger.ErrorLines.Should().ContainSingle().Which.Should().Contain("broker unreachable");
     }
 
     [Theory]
@@ -707,14 +726,17 @@ public class MyceliumClientTests
     }
 
     [Fact]
-    public async Task DepositAssetAsync_AnAcceptedAnswerWithoutAHash_Throws()
+    public async Task DepositAssetAsync_AnAcceptedAnswerWithoutAHash_ThrowsAndIsLoggedOnceAsAWarning()
     {
+        var logger = new CapturingLogger<MyceliumClient>();
         var handler = new MockHttpMessageHandler(_ => JsonResponse("""{"stored":true}"""));
 
-        var refused = await CreateClient(handler).Invoking(client => client.DepositAssetAsync([1], "image/png"))
+        var refused = await CreateClient(handler, logger: logger).Invoking(client => client.DepositAssetAsync([1], "image/png"))
             .Should().ThrowAsync<HttpRequestException>();
 
         refused.Which.Message.Should().Contain("hash");
+        logger.Lines.Where(line => line.Contains("answered no hash")).Should().ContainSingle();
+        logger.ErrorLines.Should().BeEmpty();
     }
 
     // On a loaded build agent the broker can take up to fifteen seconds to answer a relationship write, and a
