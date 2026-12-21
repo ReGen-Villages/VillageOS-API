@@ -28,6 +28,10 @@ import { renderPipelinePage } from './pipelinePage.test.fixture';
 
 const SEARCH_THE_OFFERED_KINDS = 'Search every Thing of the kinds the ports offer, not only what they offer';
 
+async function waitForTheSaveToEnd(): Promise<void> {
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled());
+}
+
 describe('PipelinePage', () => {
   let restore: () => void;
   beforeEach(() => {
@@ -207,6 +211,7 @@ describe('PipelinePage', () => {
     const { relationshipApi } = await import('../api/relationshipApi');
     const { modelApi } = await import('../api/modelApi');
     await waitFor(() => expect(vi.mocked(relationshipApi.create)).toHaveBeenCalledWith(id.readingsWire, id.takenOn, id.success));
+    await waitForTheSaveToEnd();
     const written = JSON.parse(vi.mocked(modelApi.applyFragment).mock.calls.at(-1)![0]);
     expect(written.Things.find((thing: { Id: string }) => thing.Id === id.readingsEnd).Properties.when.value).toBe('$count(failures) = 0');
     expect(written.Things.filter((thing: { Name: string }) => thing.Name.startsWith('choice')).map((thing: { Name: string }) => thing.Name))
@@ -236,6 +241,7 @@ describe('PipelinePage', () => {
 
     const { relationshipApi } = await import('../api/relationshipApi');
     await waitFor(() => expect(vi.mocked(relationshipApi.create)).toHaveBeenCalledWith(expect.any(String), id.offers, id.daily));
+    await waitForTheSaveToEnd();
     expect(vi.mocked(relationshipApi.create)).toHaveBeenCalledWith(expect.any(String), id.comparesWith, id.weekly);
   });
 
@@ -291,6 +297,7 @@ describe('PipelinePage', () => {
     const { modelApi } = await import('../api/modelApi');
     const { relationshipApi } = await import('../api/relationshipApi');
     await waitFor(() => expect(vi.mocked(modelApi.applyFragment)).toHaveBeenCalled());
+    await waitForTheSaveToEnd();
     expect(vi.mocked(relationshipApi.remove)).not.toHaveBeenCalledWith(`reads-daily-${id.offers}-${id.daily}`);
   });
 
