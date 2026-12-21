@@ -445,13 +445,21 @@ function readBody(req: IncomingMessage): Promise<string> {
 
 const STOP_TOKEN_TYPE = "service_stop";
 
-function refusal(req: IncomingMessage, cfg: Config, key: KeyObject, forTheStopRoute: boolean): number | null {
+const UNSIGNED = { status: 401, error: "unauthorized" };
+const WRONG_KIND_OF_TOKEN = { status: 403, error: "this route does not take this kind of token" };
+
+function refusal(
+  req: IncomingMessage,
+  cfg: Config,
+  key: KeyObject,
+  forTheStopRoute: boolean,
+): { status: number; error: string } | null {
   const auth = req.headers["authorization"];
-  if (typeof auth !== "string" || !auth.startsWith("Bearer ")) return 401;
+  if (typeof auth !== "string" || !auth.startsWith("Bearer ")) return UNSIGNED;
   const token = auth.slice("Bearer ".length);
-  if (!verifyJwt(token, key, cfg.issuer, cfg.audience)) return 401;
+  if (!verifyJwt(token, key, cfg.issuer, cfg.audience)) return UNSIGNED;
   const tokenType = JSON.parse(b64urlToBuf(token.split(".")[1]).toString("utf8"))["vos:token_type"];
-  return (tokenType === STOP_TOKEN_TYPE) === forTheStopRoute ? null : 403;
+  return (tokenType === STOP_TOKEN_TYPE) === forTheStopRoute ? null : WRONG_KIND_OF_TOKEN;
 }
 
 export function refusalToStart(cfg: Config): string | null {
@@ -504,7 +512,7 @@ export function requestHandler(cfg: Config, key: KeyObject, onShutdown: () => vo
     }
     if (method === "POST" && url === "/handle") {
       const refused = refusal(req, cfg, key, false);
-      if (refused) return sendJson(res, refused, { error: "unauthorized" });
+      if (refused) return sendJson(res, refused.status, { error: refused.error });
       const raw = await readBody(req);
       const n = ++requestsProcessed;
       let payload: Record<string, unknown> = {};
@@ -525,7 +533,7 @@ export function requestHandler(cfg: Config, key: KeyObject, onShutdown: () => vo
     }
     if (method === "POST" && url === "/demo/write-kinds") {
       const refused = refusal(req, cfg, key, false);
-      if (refused) return sendJson(res, refused, { error: "unauthorized" });
+      if (refused) return sendJson(res, refused.status, { error: refused.error });
       const raw = await readBody(req);
       let payload: { thingId?: string } = {};
       try {
@@ -542,7 +550,7 @@ export function requestHandler(cfg: Config, key: KeyObject, onShutdown: () => vo
     }
     if (method === "POST" && url === "/demo/subscribe") {
       const refused = refusal(req, cfg, key, false);
-      if (refused) return sendJson(res, refused, { error: "unauthorized" });
+      if (refused) return sendJson(res, refused.status, { error: refused.error });
       let body: { type?: string; predicate?: string } = {};
       try {
         body = JSON.parse((await readBody(req)) || "{}");
@@ -559,7 +567,7 @@ export function requestHandler(cfg: Config, key: KeyObject, onShutdown: () => vo
     }
     if (method === "POST" && url === "/shutdown") {
       const refused = refusal(req, cfg, key, true);
-      if (refused) return sendJson(res, refused, { error: "unauthorized" });
+      if (refused) return sendJson(res, refused.status, { error: refused.error });
       sendJson(res, 200, { message: `Shutting down ${SERVICE_NAME} microservice` });
       setTimeout(onShutdown, 300);
       return;
