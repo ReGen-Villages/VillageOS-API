@@ -227,6 +227,9 @@ export interface TemporalReduceResponse {
   UnusableSamples: number;
   /** A paired read's readings with no reading of the other property at the same instant. */
   UnpairedSamples?: number;
+  /** The local years a calendar window counted, in order: those with readings on enough days. Left out
+   *  of a trailing window's answer. */
+  CountedYears?: number[];
 }
 
 export interface PropertyVersionsResponse {

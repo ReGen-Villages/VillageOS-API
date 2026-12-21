@@ -92,6 +92,19 @@ describe('the polar share chart', () => {
     expect(within(screen.getByRole('tooltip')).getByText('26%')).toBeInTheDocument();
   });
 
+  it('names a sector while the pointer is over it or it has the focus, and no longer once either leaves', () => {
+    draw();
+    const north = screen.getByRole('img', { name: /^0°/ });
+
+    fireEvent.mouseEnter(north);
+    expect(screen.getByRole('tooltip')).toBeInTheDocument();
+    fireEvent.mouseLeave(north);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    fireEvent.focus(north);
+    fireEvent.blur(north);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
   it('draws twelve roses on one scale from a count by month', () => {
     const byMonth = counted('monthOfYear,value', [
       { key: '1,c0-1', value: 10 }, { key: '1,c4-1', value: 10 },
@@ -118,6 +131,107 @@ describe('the polar share chart', () => {
     const { container } = draw({ ...widget, counts: { kind: 'const', value: 0 } });
 
     expect(container.querySelectorAll('[data-sector]')).toHaveLength(0);
+  });
+});
+
+describe('the polar share chart over shares the model holds', () => {
+  const DIRECTIONS = ['North', 'Northeast', 'East', 'Southeast', 'South', 'Southwest', 'West', 'Northwest'];
+  const shareRows = (percentOf: (name: string) => number | null) => [
+    { id: 'f', name: 'share of Flat', facing: 'Flat', order: 9, colour: '#c8c8c8', percent: percentOf('Flat') },
+    ...DIRECTIONS.map((facing, at) => ({
+      id: `d${at}`, name: `share of ${facing}`, facing, order: at + 1, colour: `#00000${at}`, degrees: at * 45, percent: percentOf(facing),
+    })),
+  ];
+
+  function drawShares(archetype: string, percentOf: (name: string) => number | null, changed: Partial<PolarSharesWidget> = {}) {
+    const rows: Binding = { kind: 'thingList', archetype };
+    values.set(JSON.stringify(rows), shareRows(percentOf));
+    return draw({
+      type: 'polarShares', title: 'Which way the land faces', cells: rows, shareKey: 'percent',
+      bearingKey: 'degrees', classOrderKey: 'order', classLabelKey: 'facing', classColourKey: 'colour', ...changed,
+    });
+  }
+
+  const sloping = (name: string) => ({ Flat: 30, North: 10, South: 30 })[name] ?? 5;
+  const listed = () => within(screen.getByRole('list')).getAllByRole('listitem').map((item) => item.textContent);
+
+  it('draws one petal for each direction, in its own colour and as long as its share', () => {
+    const { container } = drawShares('SlopingShares', sloping);
+
+    const petal = (bearing: number) => container.querySelector(`[data-sector="${bearing}"] path`)!;
+    expect(container.querySelectorAll('[data-sector]')).toHaveLength(8);
+    expect(container.querySelectorAll('[data-sector] path')).toHaveLength(8);
+    expect(petal(180).getAttribute('fill')).toBe('#000004');
+    expect(outerRadius(petal(0)) / outerRadius(petal(180))).toBeCloseTo(10 / 30, 5);
+  });
+
+  it('lists every row with its share in class order, so land that faces no way is named after the directions', () => {
+    drawShares('ListedShares', sloping);
+
+    expect(listed()).toEqual([
+      'North 10.0%', 'Northeast 5.0%', 'East 5.0%', 'Southeast 5.0%', 'South 30.0%', 'Southwest 5.0%', 'West 5.0%', 'Northwest 5.0%', 'Flat 30.0%',
+    ]);
+  });
+
+  it('carries the same shares in its table', () => {
+    drawShares('TabledShares', sloping);
+
+    const rows = within(screen.getByRole('table')).getAllByRole('row');
+    expect(rows).toHaveLength(10);
+    expect(rows[1].textContent).toBe('North10.0%');
+    expect(rows[9].textContent).toBe('Flat30.0%');
+  });
+
+  it('names a petal and its share to a reader who points at it', () => {
+    drawShares('PointedShares', sloping);
+
+    fireEvent.focus(screen.getByRole('img', { name: 'South 30.0%' }));
+
+    expect(screen.getByRole('tooltip')).toHaveTextContent('South');
+    expect(screen.getByRole('tooltip')).toHaveTextContent('30.0%');
+  });
+
+  it('names a petal while the pointer is over it or it has the focus, and no longer once either leaves', () => {
+    drawShares('LeftShares', sloping);
+    const south = screen.getByRole('img', { name: 'South 30.0%' });
+
+    fireEvent.mouseEnter(south);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('South');
+    fireEvent.mouseLeave(south);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    fireEvent.focus(south);
+    fireEvent.blur(south);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  it('draws no petal for a direction with no share, and keeps the others as wide as before', () => {
+    const { container: whole } = drawShares('WholeShares', sloping);
+    const { container: parted } = drawShares('PartedShares', (name) => (name === 'East' ? null : name === 'West' ? 0 : sloping(name)));
+
+    const north = (rose: HTMLElement) => rose.querySelector('[data-sector="0"] path')!.getAttribute('d');
+    expect(parted.querySelector('[data-sector="90"]')).toBeNull();
+    expect(parted.querySelector('[data-sector="270"]')).toBeNull();
+    expect(north(parted)).toBe(north(whole));
+  });
+
+  it('shows a dash in the list for a share nothing has worked out', () => {
+    drawShares('UnknownShares', () => null);
+
+    expect(listed()[0]).toBe('North —');
+    expect(listed()).toHaveLength(9);
+  });
+
+  it('names each row with its words in the page language', async () => {
+    const worded: Binding = { kind: 'thingList', archetype: 'WordedShares' };
+    values.set(JSON.stringify(worded), shareRows(sloping).map((row) => ({
+      ...row, wording: JSON.stringify(row.facing === 'Flat' ? { en: 'Flat', de: 'Eben' } : { en: row.facing }),
+    })));
+    await act(() => i18n.changeLanguage('de'));
+
+    drawShares('UnwordedShares', sloping, { cells: worded, classWordingKey: 'wording' });
+
+    expect(listed().at(-1)).toMatch(/^Eben 30,0/);
+    await act(() => i18n.changeLanguage('en'));
   });
 });
 

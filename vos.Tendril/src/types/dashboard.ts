@@ -271,7 +271,8 @@ export type Binding =
    *  A `cell` first step pairs `property` with `pairedWith.property` at the same instants and keys each
    *  pair by the lower bounds of its two bins, `"21,14"`. With `answer: 'coverage'` the same question
    *  resolves to one row of how many readings it read, `{ samples, unpairedSamples, unusableSamples }`,
-   *  instead of its groups; it is still asked once. */
+   *  instead of its groups; it is still asked once. With `answer: 'countedYears'` it resolves to the
+   *  calendar years the platform counted, in order, and to nothing over `windowSeconds`. */
   | {
     kind: 'history';
     property: string;
@@ -281,7 +282,7 @@ export type Binding =
     steps: HistoryStepBinding[];
     bins?: HistoryBins;
     pairedWith?: HistoryPairing;
-    answer?: 'groups' | 'coverage';
+    answer?: 'groups' | 'coverage' | 'countedYears';
   };
 
 /**
@@ -712,16 +713,19 @@ export interface BoxPlotWidget {
   ceiling?: number;
 }
 
-/** Hours counted under each cell Thing, drawn as a rose: each cell sits in the sector its row's `bearingKey`
- *  names (degrees, nought north, clockwise) and stacks outward by `classOrderKey`, coloured and labelled by
- *  its row. `counts` is a `history` binding folded by `value` (one rose) or `monthOfYear,value` (a rose a
- *  month, all on one scale) and counted; `cells` is a row binding, one row per cell Thing, whose `id` the
- *  counts are keyed by. Each wedge's reach is its share of the hours counted under a declared cell. */
+/** Shares drawn as a rose: each row of `cells` sits in the sector its `bearingKey` names (degrees, nought north,
+ *  clockwise), coloured and labelled by the row. It states either `counts` or `shareKey`.
+ *  `counts` is a `history` binding folded by `value` (one rose) or `monthOfYear,value` (a rose a month, all on one
+ *  scale) and counted, keyed by the `id` of a row. The rows of one sector stack outward by `classOrderKey`, and each
+ *  wedge's reach is its share of the hours counted under a declared cell.
+ *  `shareKey` names the column that holds a row's own share, in percent. Each row is one petal, and the list under the
+ *  rose gives every row's share by `classOrderKey`, a row with no bearing among them. */
 export interface PolarSharesWidget {
   type: 'polarShares';
   title?: string;
   hint?: string;
-  counts: Binding;
+  counts?: Binding;
+  shareKey?: string;
   cells: Binding;
   bearingKey: string;
   classOrderKey: string;
@@ -740,9 +744,12 @@ export interface DensityGridAxis {
 
 /** A shape drawn over a density grid, such as a comfort zone, or a line, such as a humidity curve.
  *  `shape` is a `value` binding onto a property holding a GeoJSON Polygon or LineString whose coordinates are in the
- *  chart's own units, across then up; a polygon is filled faintly and a line is not. */
+ *  chart's own units, across then up; a polygon is filled faintly and a line is not. `label` names it in the list
+ *  under the chart. A line that states `percentAtEnd` instead is drawn thin, with that percentage written at its last
+ *  point, and is not in the list. */
 interface DensityGridOutline {
-  label: string;
+  label?: string;
+  percentAtEnd?: number;
   colour: string;
   shape: Binding;
 }
@@ -1286,12 +1293,21 @@ export interface SectionCard {
   format?: NumberFormat;
   unit?: string;
   /** A sentence the specification's `translations` hold under `wordingKey`, with each figure put where the sentence names its `key`. */
-  detail?: { wordingKey: string; figures: { key: string; value: Binding; format?: NumberFormat }[] };
+  detail?: { wordingKey: string; figures: CardDetailFigure[] };
   /** A `verdict` binding: the card is ticked when the model judges one of its states to hold. */
   tick?: Binding;
   /** A `verdict` binding: while the model judges one of its states to hold, a card with no reading says it is
    *  waiting for one rather than that nothing was assessed. */
   waiting?: Binding;
+}
+
+export interface CardDetailFigure {
+  key: string;
+  value: Binding;
+  format?: NumberFormat;
+  /** A column of the rows `value` answers, holding each Thing's `wording`: the figure is then every row's words in
+   *  the page language, in alphabetical order, rather than a number. */
+  wordingKey?: string;
 }
 
 /** Declares the entity type compared in the scope switcher + leaderboard. */

@@ -41,6 +41,13 @@ describe('the slots a widget still waits for', () => {
     expect(unboundSlots(widget(type, slots.slice(0, 1)))).toEqual(slots.slice(1));
   });
 
+  it('are only the rows of a rose whose rows hold the shares, because it counts nothing', () => {
+    const rose = { type: 'polarShares', shareKey: 'percent' } as unknown as Widget;
+
+    expect(unboundSlots(rose)).toEqual(['cells']);
+    expect(unboundSlots({ ...rose, cells: bound } as unknown as Widget)).toEqual([]);
+  });
+
   it('are none for a form, which is given no slot', () => {
     expect(unboundSlots(widget('form'))).toEqual([]);
   });

@@ -284,7 +284,9 @@ that could and could not be read, so an answer with no groups says whether the w
 unreadable. A retraction sample is left out before anything is read and counted in `Retractions`. A
 cell key is the two bins' lower bounds, such as `21,14`, written without trailing noughts; a paired read
 counts each pair as one usable sample and a reading with no partner at its instant in `UnpairedSamples`.
-A group a cyclic fold produced sits at no instant, so only `all` can fold it further. Each of these is
+Every answer states the window it read, `StartTime` and `EndTime` in universal time. A `calendarYears`
+answer also states `CountedYears`, the local years with readings on enough days, in order; it is empty
+when no year counted, and a `windowSeconds` answer leaves it out. A group a cyclic fold produced sits at no instant, so only `all` can fold it further. Each of these is
 refused with `400` and the reason:
 
 - a first step that could produce more than ten thousand groups, and a `value` or `cell` fold that
@@ -293,8 +295,8 @@ refused with `400` and the reason:
 - an unknown fold or function;
 - a `value` or `cell` fold reducing by anything but `Count`, or as a later step;
 - a `cell` fold without `bins` and `pairedWith`, or `bins` or `pairedWith` beside any other fold;
-- a `calendarYears` window with a `value` or `cell` fold, because those count readings as they read
-  them and cannot leave out a year with too few days.
+- a `calendarYears` window with a `cell` fold, because it pairs two series as it reads them and cannot
+  leave out a year with too few days.
 
 The read walks
 the property's retained samples once, so its cost follows the depth of history the property keeps and

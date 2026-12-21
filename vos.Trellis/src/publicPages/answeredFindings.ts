@@ -66,9 +66,26 @@ export function findingsFrom(
       thingsInState: (state, narrowing) => Promise.resolve(inState(state, answer.things, holders, narrowing?.countOnly)),
       thingRanges: (thingId) => Promise.resolve(answer.ranges[thingId] ?? null),
       aggregate: () => Promise.reject(new Error('A findings page reduces no Things by time bucket.')),
-      reduce,
+      reduce: askedOnceAtATime(reduce),
       fromService: () => Promise.reject(new Error('A findings page calls no service.')),
     },
+  };
+}
+
+/** Shared only while in flight: a study's history grows while the page stays open. */
+function askedOnceAtATime(
+  reduce: (query: TemporalReduceQuery) => Promise<TemporalReduceResponse>,
+): (query: TemporalReduceQuery) => Promise<TemporalReduceResponse> {
+  const inFlight = new Map<string, Promise<TemporalReduceResponse>>();
+  return (query) => {
+    const question = JSON.stringify(query);
+    const asked = inFlight.get(question);
+    if (asked) return asked;
+    const request = reduce(query);
+    inFlight.set(question, request);
+    const answered = () => inFlight.delete(question);
+    request.then(answered, answered);
+    return request;
   };
 }
 

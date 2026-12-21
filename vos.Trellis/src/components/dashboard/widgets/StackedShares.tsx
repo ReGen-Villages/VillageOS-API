@@ -10,7 +10,7 @@ import { WidgetCard } from './WidgetCard';
 import { ChartLegend, ChartTooltip, HistoryWindow, MonthColumn, SeriesTable, ValueGridlines } from './chartChrome';
 import { frameOf } from './chartFrame';
 import { ANNUAL, monthSlots } from './chartScale';
-import { groupsByKey, monthNames, windowOf } from './historySeries';
+import { groupsByKey, monthNames } from './historySeries';
 import { rowLabel } from './rowLabel';
 import { formatNumber } from './format';
 
@@ -107,7 +107,7 @@ export function StackedShares({ widget, context }: { widget: StackedSharesWidget
   const shown = active === null ? undefined : months.find((month) => month.at === active);
 
   return (
-    <WidgetCard title={widget.title} hint={widget.hint} right={<HistoryWindow window={windowOf(widget.classes[0]?.share)} />}>
+    <WidgetCard title={widget.title} hint={widget.hint} right={<HistoryWindow binding={widget.counted?.counts ?? listed[0]?.share} context={context} />}>
       <div ref={measure} className="relative mt-2">
         <svg
           width={width}

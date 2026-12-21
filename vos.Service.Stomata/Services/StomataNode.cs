@@ -65,6 +65,20 @@ public sealed class StomataNode : DagNodeService, IAsyncDisposable
         ComfortInSummerClothingOutline, ComfortInWinterClothingOutline,
     ];
 
+    public static readonly IReadOnlyDictionary<string, int> HumidityCurveOutlines = new Dictionary<string, int>
+    {
+        ["relativeHumidityTenPercentOutline"] = 10,
+        ["relativeHumidityTwentyPercentOutline"] = 20,
+        ["relativeHumidityThirtyPercentOutline"] = 30,
+        ["relativeHumidityFortyPercentOutline"] = 40,
+        ["relativeHumidityFiftyPercentOutline"] = 50,
+        ["relativeHumiditySixtyPercentOutline"] = 60,
+        ["relativeHumiditySeventyPercentOutline"] = 70,
+        ["relativeHumidityEightyPercentOutline"] = 80,
+        ["relativeHumidityNinetyPercentOutline"] = 90,
+        ["relativeHumidityOneHundredPercentOutline"] = 100,
+    };
+
     public static readonly IReadOnlyList<string> ComfortLimits = [SummerComfortLower, SummerComfortUpper, WinterComfortLower, WinterComfortUpper];
 
     private const string ServiceName = "Stomata";
@@ -149,7 +163,7 @@ public sealed class StomataNode : DagNodeService, IAsyncDisposable
         SnapshotThing study, SnapshotDocument snapshot, ModelTimeReading modelNow, CancellationToken cancellationToken)
     {
         var studyId = study.Id;
-        var figures = ComfortFigures.None;
+        var figures = StudyFigures.None;
         if (SiteOf(snapshot, studyId) is { } siteId)
         {
             var groups = DesignStrategyGroups.From(snapshot);
@@ -184,7 +198,7 @@ public sealed class StomataNode : DagNodeService, IAsyncDisposable
                 : new NodeFailedException($"The model refused the months' prevailing wind: {answer.Body}");
     }
 
-    private async Task<(List<ObservationSample> Readings, ComfortFigures Figures, IReadOnlyDictionary<int, Guid>? SectorByMonth)> WorkOutAsync(
+    private async Task<(List<ObservationSample> Readings, StudyFigures Figures, IReadOnlyDictionary<int, Guid>? SectorByMonth)> WorkOutAsync(
         Guid studyId, Guid siteId, WindRose rose, DesignStrategyGroups groups, CancellationToken cancellationToken)
     {
         var studyInputs = new StudyInputs(await GetAsync(MyceliumRoutes.ThingProperties(studyId), cancellationToken) ?? Empty, ServiceName);
@@ -237,9 +251,10 @@ public sealed class StomataNode : DagNodeService, IAsyncDisposable
             if (onDailyAir[at] is { } daily)
                 readings.Add(new ObservationSample(WindowsOpenOnDailyAirReading, daily, hour.At));
         }
-        var figures = strategies is null
-            ? ComfortFigures.None
-            : new ComfortFigures(OutlinesOf(new ZoneOutlines(strategies, observed)), ComfortLimitsOf(strategies, studyInputs));
+        var figures = new StudyFigures(
+            elevation is { } height ? CurvesOf(new HumidityCurves(Psychrometrics.PressureAtElevationKilopascals(height), observed)) : [],
+            strategies is null ? [] : OutlinesOf(new ZoneOutlines(strategies, observed)),
+            strategies is null ? [] : ComfortLimitsOf(strategies, studyInputs));
         return (readings, figures, SectorByMonth(hours, rose, studyInputs, siteInputs));
     }
 
@@ -275,6 +290,9 @@ public sealed class StomataNode : DagNodeService, IAsyncDisposable
         IndirectEvaporativeStageShare: inputs.Number(IndirectEvaporativeStageShare),
         PressureKilopascals: Psychrometrics.PressureAtElevationKilopascals(elevationMetres));
 
+    private static Dictionary<string, string> CurvesOf(HumidityCurves curves) =>
+        HumidityCurveOutlines.ToDictionary(curve => curve.Key, curve => curves.At(curve.Value));
+
     private static Dictionary<string, string> OutlinesOf(ZoneOutlines zones) => new()
     {
         [ComfortInStillAirOutline] = zones.ComfortInStillAir(),
@@ -303,9 +321,10 @@ public sealed class StomataNode : DagNodeService, IAsyncDisposable
 
     private static double Mark(bool holds) => holds ? 1.0 : 0.0;
 
-    private sealed record ComfortFigures(IReadOnlyDictionary<string, string> Outlines, IReadOnlyDictionary<string, double> Limits)
+    private sealed record StudyFigures(
+        Dictionary<string, string> HumidityCurves, Dictionary<string, string> Zones, Dictionary<string, double> ComfortLimits)
     {
-        public static readonly ComfortFigures None = new(new Dictionary<string, string>(), new Dictionary<string, double>());
+        public static readonly StudyFigures None = new([], [], []);
     }
 
     private static ParticulateLimits? LimitsOf(StudyInputs inputs, string ten, string twoAndAHalf) =>
@@ -390,14 +409,14 @@ public sealed class StomataNode : DagNodeService, IAsyncDisposable
     }
 
     private async Task StampAsync(
-        SnapshotThing study, ModelTimeReading modelNow, ComfortFigures figures, CancellationToken cancellationToken)
+        SnapshotThing study, ModelTimeReading modelNow, StudyFigures figures, CancellationToken cancellationToken)
     {
         var properties = new Dictionary<string, object>
         {
             [StampProperty] = new { typeInfo = "vos.DateTime", value = modelNow.Now.UtcDateTime },
         };
-        foreach (var (name, outline) in figures.Outlines) properties[name] = new { typeInfo = "vos.GeoJson", value = outline };
-        foreach (var (name, limit) in figures.Limits) properties[name] = new { typeInfo = "vos.Double", value = limit };
+        foreach (var (name, outline) in figures.HumidityCurves.Concat(figures.Zones)) properties[name] = new { typeInfo = "vos.GeoJson", value = outline };
+        foreach (var (name, limit) in figures.ComfortLimits) properties[name] = new { typeInfo = "vos.Double", value = limit };
         var fragment = new
         {
             Name = $"{study.Name} climate worked out",
