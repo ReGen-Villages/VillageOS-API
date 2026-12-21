@@ -54,7 +54,7 @@ public abstract class DagNodeService : MyceliumClientBase
             var again = failure as FailureCanBeTriedAgainException;
             Logger.LogWarning("DAG node {NodeId} (run {RunId}) failed: {Reason} (may be tried again: {MayBeTriedAgain})",
                 request.NodeId, request.RunId, failure.Message, again is not null);
-            return new NodeResponse(NodeResponse.Failed, failure.Outputs, failure.Message, again is null ? null : new RetryAnswer(again.Wait?.TotalSeconds));
+            return new NodeResponse(NodeResponse.Failed, failure.Outputs, failure.Message, again is null ? null : new RetryAnswer(again.Wait?.TotalSeconds, again.NothingSent));
         }
         catch (Exception ex)
         {
