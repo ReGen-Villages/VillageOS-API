@@ -7,7 +7,7 @@ import { useElementWidth } from '../../../hooks/useElementWidth';
 import { WidgetCard } from './WidgetCard';
 import { ChartTooltip, HistoryWindow, SeriesTable } from './chartChrome';
 import { FALLBACK_WIDTH } from './chartFrame';
-import { groupsByKey, monthNames, windowOf } from './historySeries';
+import { groupsByKey, monthNames } from './historySeries';
 import { rowLabel } from './rowLabel';
 import { formatNumber } from './format';
 
@@ -23,6 +23,7 @@ const DEGREES = Math.PI / 180;
 type SpeedClass = { order: number; label: string; colour: string };
 type Cell = { bearing: number; speed: SpeedClass };
 type Rose = { key: string; name: string; total: number; hours: Map<number, Map<number, number>> };
+type HeldShare = { order: number; label: string; colour: string; bearing: number | null; percent: number | null };
 
 function cellsById(rows: Record<string, unknown>[], widget: PolarSharesWidget, language: string): Map<string, Cell> {
   const cells = new Map<string, Cell>();
@@ -67,14 +68,113 @@ function wedge(centre: number, bearing: number, halfWidth: number, inner: number
   return `M${point(from, inner)} L${point(from, outer)} A${outer},${outer} 0 0 1 ${point(to, outer)} L${point(to, inner)} A${inner},${inner} 0 0 0 ${point(from, inner)} Z`;
 }
 
+function sharesIn(rows: Record<string, unknown>[], widget: PolarSharesWidget, shareKey: string, language: string): HeldShare[] {
+  return rows
+    .map((row) => ({
+      order: nullableNumber(row[widget.classOrderKey]) ?? Infinity,
+      label: rowLabel(row, widget.classLabelKey, widget.classWordingKey, language),
+      colour: String(row[widget.classColourKey] ?? ''),
+      bearing: nullableNumber(row[widget.bearingKey]),
+      percent: nullableNumber(row[shareKey]),
+    }))
+    .sort((one, other) => (one.order === other.order ? 0 : one.order - other.order));
+}
+
 export function PolarShares({ widget, context }: { widget: PolarSharesWidget; context: ResolveContext }) {
+  return widget.shareKey
+    ? <RoseOfShares widget={widget} shareKey={widget.shareKey} context={context} />
+    : <RosesOfCounts widget={widget} context={context} />;
+}
+
+function RoseOfShares({ widget, shareKey, context }: { widget: PolarSharesWidget; shareKey: string; context: ResolveContext }) {
+  const { t, i18n } = useTranslation();
+  const [measure, measuredWidth] = useElementWidth();
+  const [active, setActive] = useState<string | null>(null);
+  const [rows] = useBindings([widget.cells], context);
+
+  const shares = sharesIn(asRows(rows.value), widget, shareKey, i18n.language);
+  const sectors = new Set(shares.flatMap((share) => (share.bearing === null ? [] : [share.bearing]))).size;
+  const petals = shares.flatMap(({ bearing, percent, ...share }) =>
+    (bearing === null || percent === null || percent <= 0 ? [] : [{ ...share, bearing, percent }]));
+  const largest = Math.max(0, ...petals.map((petal) => petal.percent));
+
+  const width = measuredWidth || FALLBACK_WIDTH;
+  const size = Math.min(width, ONE_ROSE);
+  const radius = size / 2 - 4;
+  const centre = size / 2;
+  const figure = (percent: number | null) => formatNumber(percent === null ? null : percent / 100, 'percent1');
+  const shown = petals.find((petal) => petal.label === active);
+
+  return (
+    <WidgetCard title={widget.title} hint={widget.hint}>
+      <div ref={measure} className="relative mt-2">
+        {sectors > 0 && (
+          <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={widget.title ?? ''} className="block">
+            <Rings centre={centre} radius={radius} />
+            {petals.map((petal) => {
+              const outer = (petal.percent / largest) * radius;
+              return (
+                <g
+                  key={petal.bearing}
+                  data-sector={String(petal.bearing)}
+                  role="img"
+                  tabIndex={0}
+                  aria-label={`${petal.label} ${figure(petal.percent)}`}
+                  onFocus={() => setActive(petal.label)}
+                  onBlur={() => setActive(null)}
+                  onMouseEnter={() => setActive(petal.label)}
+                  onMouseLeave={() => setActive(null)}
+                  className="outline-none"
+                >
+                  <path
+                    data-outer={outer}
+                    d={wedge(centre, petal.bearing, 180 / sectors, 0, outer)}
+                    fill={petal.colour}
+                    stroke="var(--card-bg)"
+                    strokeWidth={SURFACE_GAP}
+                  />
+                </g>
+              );
+            })}
+          </svg>
+        )}
+        {shown && (
+          <ChartTooltip left={0} top={0} width={width} title={shown.label}>
+            <span className="font-semibold tabular-nums">{figure(shown.percent)}</span>
+          </ChartTooltip>
+        )}
+      </div>
+      <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+        {shares.map((share) => (
+          <li key={share.label} className="inline-flex items-center gap-1.5">
+            <ClassSwatch colour={share.colour} />
+            {`${share.label} ${figure(share.percent)}`}
+          </li>
+        ))}
+      </ul>
+      <SeriesTable
+        caption={widget.title ?? ''}
+        columns={[t('widgets.polarShares.share')]}
+        rows={shares.map((share) => ({ name: share.label, cells: [figure(share.percent)] }))}
+      />
+    </WidgetCard>
+  );
+}
+
+function Rings({ centre, radius }: { centre: number; radius: number }) {
+  return RING_SHARES.map((ring) => (
+    <circle key={ring} cx={centre} cy={centre} r={ring * radius} fill="none" stroke="var(--chart-grid)" strokeWidth={1} />
+  ));
+}
+
+function RosesOfCounts({ widget, context }: { widget: PolarSharesWidget; context: ResolveContext }) {
   const { t, i18n } = useTranslation();
   const [measure, measuredWidth] = useElementWidth();
   const [active, setActive] = useState<{ rose: string; bearing: number } | null>(null);
   const [counts, cellRows] = useBindings([widget.counts, widget.cells], context);
 
   const cells = cellsById(asRows(cellRows.value), widget, i18n.language);
-  const byMonth = widget.counts.kind === 'history' && widget.counts.steps[0]?.fold === 'monthOfYear,value';
+  const byMonth = widget.counts?.kind === 'history' && widget.counts.steps[0]?.fold === 'monthOfYear,value';
   const months = monthNames(i18n.language);
   const roses = rosesOf(groupsByKey(counts.value), cells, byMonth, months, t('widgets.history.annual'));
   const classes = [...new Map([...cells.values()].map((cell) => [cell.speed.order, cell.speed])).values()]
@@ -96,14 +196,12 @@ export function PolarShares({ widget, context }: { widget: PolarSharesWidget; co
   const shown = active && roses.find((rose) => rose.key === active.rose);
 
   return (
-    <WidgetCard title={widget.title} hint={widget.hint} right={<HistoryWindow window={windowOf(widget.counts)} />}>
+    <WidgetCard title={widget.title} hint={widget.hint} right={<HistoryWindow binding={widget.counts} context={context} />}>
       <div ref={measure} className="relative mt-2 flex flex-wrap gap-3">
         {roses.map((rose) => (
           <figure key={rose.key} data-month={byMonth ? rose.key : undefined} className="m-0">
             <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`${widget.title ?? ''} ${rose.name}`} className="block">
-              {RING_SHARES.map((ring) => (
-                <circle key={ring} cx={centre} cy={centre} r={ring * radius} fill="none" stroke="var(--chart-grid)" strokeWidth={1} />
-              ))}
+              <Rings centre={centre} radius={radius} />
               {bearings.map((bearing) => {
                 let reached = 0;
                 return (

@@ -64,7 +64,7 @@ public class HeightLineTests
 
         response.Result.Should().Be(NodeResponse.Failed);
         response.Error.Should().StartWith($"The height line is full: 40 calls are ahead of this step's {CallsOfOneStep}");
-        JsonSerializer.Serialize(response).Should().Contain("\"retry\":{\"afterSeconds\":72}");
+        JsonSerializer.Serialize(response).Should().Contain("\"retry\":{\"afterSeconds\":40,\"nothingSent\":true}");
         model.HeightCalls.Should().Be(0);
         model.Observed.Should().BeEmpty();
         model.Fragments.Should().BeEmpty();
@@ -74,24 +74,23 @@ public class HeightLineTests
     public async Task The_line_judges_a_step_by_the_request_budgets_its_heights_source_is_used_under()
     {
         var model = new WatershedModel(Border);
-        model.HoldsHeightsBudgets(("one in two seconds", 1, 2, 0.8));
+        model.HoldsHeightsBudgets(("one in two seconds", 1, 2));
 
         var response = await new Step(model, callsAhead: 40).RunAsync();
 
         response.Error.Should().StartWith("The height line is full: 40 calls are ahead");
-        JsonSerializer.Serialize(response).Should().Contain("\"retry\":{\"afterSeconds\":112}");
+        JsonSerializer.Serialize(response).Should().Contain("\"retry\":{\"afterSeconds\":80,\"nothingSent\":true}");
         model.AskedForTheHeightsBudgets.Should().BeTrue();
     }
 
     [Theory]
-    [InlineData(1L, null, 0.8)]
-    [InlineData(0L, 1L, 0.8)]
-    [InlineData(1L, 1L, null)]
+    [InlineData(1L, null)]
+    [InlineData(0L, 1L)]
     public async Task A_budget_the_model_cannot_read_fails_the_step_naming_it_and_asks_for_no_heights(
-        long? requestCount, long? windowSeconds, double? arrivalMarginSeconds)
+        long? requestCount, long? windowSeconds)
     {
         var model = new WatershedModel(Border);
-        model.HoldsHeightsBudgets((WatershedModel.PerSecondBudgetName, requestCount, windowSeconds, arrivalMarginSeconds));
+        model.HoldsHeightsBudgets((WatershedModel.PerSecondBudgetName, requestCount, windowSeconds));
 
         var response = await new Step(model, callsAhead: 0).RunAsync();
 
@@ -125,7 +124,7 @@ public class HeightLineTests
     public async Task The_time_left_counts_from_when_the_request_arrived(int modelReadSeconds, bool joins)
     {
         var model = new WatershedModel(Border);
-        var aCallAndTheWaitAfterIt = TimeSpan.FromSeconds(1.8);
+        var aCallAndTheWaitAfterIt = TimeSpan.FromSeconds(1);
         var callsAhead = (int)((BrokersLimit - PassedOnRequestDeadline.MarginForTheAnswer) / aCallAndTheWaitAfterIt) - CallsOfOneStep;
 
         var response = await new Step(model, callsAhead) { ModelReadTakes = TimeSpan.FromSeconds(modelReadSeconds) }.RunAsync();
@@ -171,7 +170,7 @@ public class HeightLineTests
 
             var answer = await (await second).Content.ReadFromJsonAsync<JsonElement>();
             answer.GetProperty("error").GetString().Should().StartWith($"The height line is full: {CallsOfOneStep} calls are ahead");
-            answer.GetProperty("retry").GetProperty("afterSeconds").GetDouble().Should().Be(Math.Ceiling(CallsOfOneStep * 1.8));
+            answer.GetProperty("retry").GetProperty("afterSeconds").GetDouble().Should().Be(CallsOfOneStep);
         }
         finally
         {

@@ -1007,13 +1007,18 @@ is judged (the discovery drawing's *Judge history* box), which moves its current
 readings and works out again the derived values that read them.
 When the server's readings queue is full it refuses the readings and says when to send them again;
 Tributary waits that long and sends them again, a few times at most, and stops if the call it is part
-of has been given up. Tributary fetches and reshapes; it computes nothing and remembers nothing. A
+of has been given up. Tributary fetches and reshapes; it computes nothing. A
 reply the provider refused is carried back with the provider's own status and words, and with the
 wait the provider asked for where it gave one.
 
+A provider's licence states how often it may be called, as request budgets, and Tributary keeps one
+count per budget for every model. The window is counted from the moment the call before was answered. A
+call whose turn comes too late to leave the provider its whole timeout is not sent: the step is told when
+to come back, and that uses none of the box's attempts.
+
 Some sources return bytes rather than text — map tiles, imagery — and a registration says so by
-reaching the kind that reads its body as bytes; it may also cache the bytes on disk for the life the
-provider's terms allow. A registration that reaches the kind that **keeps** what it retrieved has
+reaching the kind that reads its body as bytes. Any registration may also have its answers kept on disk
+for the life the provider's terms allow, within a limit the deployment sets. A registration that reaches the kind that **keeps** what it retrieved has
 Tributary hand the bytes to the server's store and write the ticket it is answered with — a name made
 from the content — onto a property as a reading, so a property's history becomes the history of what
 was fetched. The console draws such a property as the image it names.
@@ -3202,7 +3207,9 @@ whole number as written, or a Thing's identifier in lower-case form), and `cell`
 `monthOfYear,cell` key an instant by the bins its reading and a second property's reading fall in. A
 `cell` step carries `bins: { width, upTo? }` and `pairedWith: { property, bins }`, and its keys are the
 two bins' lower bounds, such as `21,14`. A binding with `answer: 'coverage'` resolves the same
-question to one row, `{ samples, unpairedSamples, unusableSamples }`, asked once. A parameter may itself be a binding — a study's setpoint read
+question to one row, `{ samples, unpairedSamples, unusableSamples }`, asked once. A binding with
+`answer: 'countedYears'` resolves the same question to the calendar years the platform counted, in
+order, and to nothing over `windowSeconds`. A parameter may itself be a binding — a study's setpoint read
 across `studies`, a class Thing's bound — so a chart's thresholds are the model's; a bound parameter
 the model answers nothing for leaves the binding unanswered rather than asking with zero. The
 calendar is taken in the offset the scope Thing states as `utcOffsetSeconds`. While the scope Thing
@@ -3213,8 +3220,10 @@ A `history` binding reads over one window: `windowSeconds` back from now, or `ca
 last whole years in the scope Thing's offset, leaving out a year holding fewer than
 `minimumDaysPerYear` days of readings. A binding stating both windows, or `minimumDaysPerYear`
 without `calendarYears`, is not asked and its widget names the fields; one stating no window names
-`history`. A calendar window cannot be read by a fold keyed by the reading (`value`, `cell`), which
-reads over `windowSeconds`. A chart over calendar years says so in its hint.
+`history`. A calendar window cannot be read by a `cell` fold, which reads over `windowSeconds`. Each
+chart over a history words its window beside its title. Over calendar years it also names the first
+and the last year its own question counted, "last 10 calendar years · 2016–2025", and it names none
+where no year was complete or the platform states none.
 
 A `history` binding names its property by full path, as every binding does. Readings are kept under
 the property's name alone, so the platform checks that the kind the path names declares that name,
@@ -3241,8 +3250,8 @@ every value it draws, opened from its **Table** button, so nothing a chart shows
 | `monthStrip` | Twelve bars, one a month, each from `low` (or zero) to `value`, both `history` bindings grouped last by `monthOfYear`, each times `scale` where given. A bar takes the colour of the first of `classes` holding its value, a class's bounds bound to lines on the study. `note` writes a second monthly figure under each month; `bearing` draws an arrow under each month its rows name, pointing the way its `bearingKey` gives in degrees, zero north, clockwise; `icon` sits on each bar; `monthWords` names the months by the model's own words, and left out the page language names them. Inside a bulletin each month is a button that shows that month on every page, by pointer, Enter or Space, and the month shown is marked |
 | `overlayMap` | Declared only as a bulletin's `backdrop` (chapter 89). The page Thing's border, read through `outline`, a `value` binding on the page's own Thing as a grid map's is, on the page's basemap, or on a plain ground where the page gives no sources. Over it, for the month shown, the drawings the open page lists in `overlays`, each from `history` bindings folded last by `monthOfYear`: `classTint` takes the colour of the first of `classes` holding the month's value, stronger the higher the month stands in the year; `bearingLines` run along the month's bearing at its `speed`, straight from `straightAt`; `leaningDrops` fall more thickly the higher the month's value, leaning along the lines' bearing fully from `fullLeanAt`; `arcDisc` crosses a fixed arc once in 4 seconds, then rests at the top, larger the higher the month's value. `straightAt` and `fullLeanAt` are in the speed's unit after its `scale`. A month with no figure for a drawing draws nothing for it. The page's `overlayTag` sentences are written on the map in the page language |
 | `stackedShares` | Twelve bars stacked from the `share` of each of the `classes` listed, each a `ShareWithin` per month, colours and bounds bound to the class Things; a class may bind an `annual` share, the same question grouped by `all`, drawn as a column after December. Nothing is scaled to a hundred, so classes that do not sum to one draw a bar that stops short. Alternatively `counted` takes the classes from the model: `groups` is a row binding, one row per group Thing, with its order, label and colour under `orderKey`, `labelKey` and `colourKey`, and `wordingKey` optionally naming a column whose words in the page language label the group; `counts` is grouped by `monthOfYear,value` and counted, `annual` by `value`; each share is a group's hours over the hours counted under a declared group, so these bars reach the top. With `counted`, `classes` is not read |
-| `polarShares` | A rose of the hours counted under each cell Thing: `counts` is a `history` binding grouped by `value` (one rose) or `monthOfYear,value` (a rose a month, all on one scale) and counted; `cells` is a row binding, one row per cell Thing, whose `id` the counts are keyed by. Each cell sits in the sector its row's `bearingKey` names (degrees, zero north, clockwise) and stacks outward by `classOrderKey`, labelled and coloured by `classLabelKey` and `classColourKey`; `classWordingKey` optionally names a column holding the class Thing's wording, whose words in the page language label the class. A wedge's reach is its share of the hours counted under a declared cell |
-| `densityGrid` | The hours two readings of one Thing spent in each cell of their bins, shaded by each cell's share of the hours counted. `cells` is a `history` binding whose first step is `cell`, counted; `across` and `up` name the two properties and their units. `outlines` draw a GeoJSON Polygon (filled faintly) or LineString (unfilled) that a `value` binding reads in the chart's own units. `coverage` is the same binding with `answer: 'coverage'`, and a note says how many readings had no partner at their instant |
+| `polarShares` | A rose of the hours counted under each cell Thing: `counts` is a `history` binding grouped by `value` (one rose) or `monthOfYear,value` (a rose a month, all on one scale) and counted; `cells` is a row binding, one row per cell Thing, whose `id` the counts are keyed by. Each cell sits in the sector its row's `bearingKey` names (degrees, zero north, clockwise) and stacks outward by `classOrderKey`, labelled and coloured by `classLabelKey` and `classColourKey`; `classWordingKey` optionally names a column holding the class Thing's wording, whose words in the page language label the class. A wedge's reach is its share of the hours counted under a declared cell. A rose of shares the model already holds states `shareKey` in place of `counts`: it names the column of `cells` holding a row's own share in percent, each row is one petal as long as its share, and the list under the rose gives every row's share by `classOrderKey`, a row with no bearing among them |
+| `densityGrid` | The hours two readings of one Thing spent in each cell of their bins, shaded by each cell's share of the hours counted. `cells` is a `history` binding whose first step is `cell`, counted; `across` and `up` name the two properties and their units. `outlines` draw a GeoJSON Polygon (filled faintly) or LineString (unfilled) that a `value` binding reads in the chart's own units. An outline's `label` names it in the list under the chart; a line that states `percentAtEnd` instead is drawn thin, with that percentage written at its last point, and is not in the list. `coverage` is the same binding with `answer: 'coverage'`, and a note says how many readings had no partner at their instant |
 | `depthProfile` | A `rows` binding drawn one row a layer, top down by `orderKey`, each named by its words in the page language from the `wordingKey` cell where the widget names one, then by `labelKey`; several `parts` stack across a row, and one part draws a bar from the floor |
 | `divergingBar` | Twelve months, `up` rising and `down` falling from one line on one scale — cooling and heating degree days — each side's `threshold` bound to the model's value for the legend |
 | `smallMultiples` | Twelve monthly panels, each `bars` by hour on one scale and a `line` through the hours on another, with a `band` behind the line, left out where the model does not answer a bound it states; each scale shared across the panels |
@@ -3412,7 +3421,9 @@ topic; the site study's Data step draws them as one row under the page title, ea
 its value in its format and unit. A section may also carry a `card`: a `reading` binding with its `format` and `unit`, a
 `detail` (a `wordingKey` naming a sentence in the description's `translations`, and the `figures` the
 sentence names, each a `key`, a `value` binding and a `format`), a `tick`, a `verdict` binding, and a
-`waiting`, a `verdict` binding.
+`waiting`, a `verdict` binding. A figure that reads words rather than a number binds rows and names a
+`wordingKey`, the cell holding each row's `wording`: it shows the words of every row in the page language,
+in alphabetical order, and has no answer where there is no row.
 The page asks the platform for every binding a card holds. The card shows the theme's icon beside its
 name, the reading with its unit, and the detail sentence with each figure in place of its `{key}`, the
 unit and the sentence worded through the description's `translations`. A reading with no answer reads
@@ -3909,6 +3920,13 @@ psychrometric chart's own units, air temperature in °C across and humidity rati
 rounded to a hundredth. An evaporative outline is drawn over the temperatures and humidity ratios the site
 recorded. An empty outline, `{"type":"Polygon","coordinates":[]}`, means no hour qualified: that cooling
 brings no air in the site's recorded range into the summer zone.
+
+Over the same chart it draws a curve of constant relative humidity at each 10 %, from
+`relativeHumidityTenPercentOutline` to `relativeHumidityOneHundredPercentOutline`, at the site's air pressure.
+Each is a GeoJSON LineString with a point at each whole degree from the site's coldest hour to its hottest,
+rounded outward, and it ends where it reaches the whole gram above the site's dampest hour. A curve wholly
+above that is written with no points. The curves need only the site's elevation and hours, so a study that
+lacks a comfort input still gets them.
 
 Two more outlines, `comfortZoneInSummerClothingOutline` and `comfortZoneInWinterClothingOutline`, are
 drawn against relative humidity: air temperature in °C across and relative humidity in percent up, one

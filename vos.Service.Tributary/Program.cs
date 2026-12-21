@@ -76,8 +76,9 @@ try
     // directory per endpoint. The root is deployment configuration, not endpoint config.
     var cacheDirectory = builder.Configuration["CacheDirectory"]
         ?? Path.Combine(Directory.GetCurrentDirectory(), "cache");
+    var cacheLimitInBytes = DiskResponseCache.LimitFrom(builder.Configuration);
     builder.Services.AddSingleton(sp =>
-        new DiskResponseCache(cacheDirectory, sp.GetRequiredService<TimeProvider>()));
+        new DiskResponseCache(cacheDirectory, cacheLimitInBytes, sp.GetRequiredService<TimeProvider>()));
     // One per process, which is one per platform, since every connection bound to Tributary shares its process.
     builder.Services.AddSingleton(sp =>
         new ProviderBudgetLedger(Path.Combine(cacheDirectory, "request-budgets"), sp.GetRequiredService<TimeProvider>()));

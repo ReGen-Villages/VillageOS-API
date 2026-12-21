@@ -17,6 +17,12 @@ export function windowOf(binding: Binding | undefined): { unit: 'calendarYears' 
     : { unit: 'days', count: Math.round(seconds / SECONDS_PER_DAY) };
 }
 
+export function countedYearsOf(binding: Binding | undefined): Binding | undefined {
+  return binding?.kind === 'history' && binding.calendarYears !== undefined
+    ? { ...binding, answer: 'countedYears' }
+    : undefined;
+}
+
 /** The groups a history binding resolved to, by key, in the platform's order. A row whose value is
  *  not a number is left out rather than read as zero. */
 export function groupsByKey(result: BindingResult): Map<string, number> {

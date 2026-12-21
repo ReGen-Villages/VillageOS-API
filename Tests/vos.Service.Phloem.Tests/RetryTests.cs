@@ -237,6 +237,91 @@ public class RetryTests
         gateway.Called.Should().HaveCount(1, "two real minutes on a clock 6000 times faster is 200 model hours, past the hour of trying");
     }
 
+    private static NodeCallResult FailureAnswering(string retryAnswer) =>
+        new(200, $$"""{"result":"fail","error":"no turn yet","retry":{{retryAnswer}}}""");
+
+    [Fact]
+    public async Task A_step_that_sent_nothing_is_called_again_and_uses_no_attempt()
+    {
+        var (retry, gateway, executor) = Arrange(
+            call => call < 5 ? FailureAnswering("""{"afterSeconds":0.01,"nothingSent":true}""") : Answer(),
+            policy: [("attempts", 2), ("pauseMinutes", 1)]);
+
+        var result = await executor.RunAsync(retry.PipelineId, Seed(), CancellationToken.None);
+
+        result.Success.Should().BeTrue();
+        gateway.Called.Should().HaveCount(5);
+        var attempts = gateway.AttemptsRecorded.Select(recorded => recorded.Attempt).ToList();
+        attempts.Select(attempt => (attempt.Number, attempt.Status)).Should().Equal((1, RunStatus.Succeeded));
+        gateway.NodeStatuses.Count(status => status == ("Echo", RunStatus.Trying)).Should().Be(4);
+    }
+
+    [Fact]
+    public async Task A_step_that_sent_nothing_keeps_the_attempts_it_has_used()
+    {
+        var (retry, gateway, executor) = Arrange(
+            call => call == 2 ? FailureAnswering("""{"afterSeconds":0.01,"nothingSent":true}""") : FailureThatCanBeTriedAgain(),
+            policy: [("attempts", 2), ("pauseMinutes", 1)]);
+
+        var result = await executor.RunAsync(retry.PipelineId, Seed(), CancellationToken.None);
+
+        result.Success.Should().BeFalse();
+        gateway.Called.Should().HaveCount(3);
+        gateway.AttemptsRecorded.Select(recorded => recorded.Attempt.Number).Should().Equal(1, 2);
+    }
+
+    [Fact]
+    public async Task A_step_that_sent_nothing_waits_only_as_long_as_it_asks_for_though_the_policy_pause_is_longer()
+    {
+        var (retry, _, executor) = Arrange(
+            call => call < 2 ? FailureAnswering("""{"afterSeconds":0.01,"nothingSent":true}""") : Answer(),
+            policy: [("attempts", 2), ("pauseMinutes", 120), ("tryingMinutes", 60)]);
+
+        var result = await executor.RunAsync(retry.PipelineId, Seed(), CancellationToken.None);
+
+        result.Success.Should().BeTrue("the policy's pause would have run past the hour of trying");
+    }
+
+    [Theory]
+    [InlineData("""{"nothingSent":true}""")]
+    [InlineData("""{"afterSeconds":0,"nothingSent":true}""")]
+    public async Task A_step_that_sent_nothing_and_asks_for_no_wait_takes_the_policys_first_pause(string retryAnswer)
+    {
+        var (retry, gateway, executor) = Arrange(
+            call => call < 2 ? FailureAnswering(retryAnswer) : Answer(),
+            policy: [("attempts", 2), ("pauseMinutes", 120), ("tryingMinutes", 60)]);
+
+        var result = await executor.RunAsync(retry.PipelineId, Seed(), CancellationToken.None);
+
+        result.Success.Should().BeFalse("the first pause runs past the hour of trying");
+        gateway.Called.Should().HaveCount(1);
+    }
+
+    [Fact]
+    public async Task A_step_that_never_sends_anything_fails_with_its_last_words_when_the_trying_time_runs_out()
+    {
+        var (retry, gateway, executor) = Arrange(
+            _ => FailureAnswering("""{"afterSeconds":0.05,"nothingSent":true}"""),
+            policy: [("attempts", 2), ("pauseMinutes", 1), ("tryingMinutes", 60)]);
+
+        var result = await executor.RunAsync(retry.PipelineId, Seed(), CancellationToken.None);
+
+        result.Success.Should().BeFalse();
+        result.Nodes.Single(node => node.Name == "Echo").Error.Should().Be("no turn yet");
+        gateway.AttemptsRecorded.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task An_answer_that_does_not_say_plainly_that_nothing_was_sent_uses_an_attempt()
+    {
+        var (retry, gateway, executor) = Arrange(
+            _ => FailureAnswering("""{"nothingSent":"yes"}"""), policy: [("attempts", 2), ("pauseMinutes", 0)]);
+
+        await executor.RunAsync(retry.PipelineId, Seed(), CancellationToken.None);
+
+        gateway.AttemptsRecorded.Should().HaveCount(2);
+    }
+
     // Each row is too long for a different step: making the wait, turning it into model time, or adding it to the time
     // the attempt finished.
     [Theory]

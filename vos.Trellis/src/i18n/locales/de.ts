@@ -419,6 +419,9 @@ export const de: PartialResources = {
       mostCommon: 'Die meisten Stunden liegen in {{cell}}: {{share}}',
       share: 'Anteil der Stunden',
     },
+    polarShares: {
+      share: 'Anteil',
+    },
     rangeBar: {
       recordedHigh: 'Höchstwert',
       designHigh: 'Auslegungshoch',
@@ -923,6 +926,7 @@ export const de: PartialResources = {
       parts: 'Teile',
       counts: 'Zählungen',
       cells: 'Zellen',
+      shareKey: 'Anteil aus',
       bearingKey: 'Richtung aus',
       low: 'Tiefstwert',
       bearing: 'Richtungspfeile',
@@ -936,6 +940,7 @@ export const de: PartialResources = {
       coverage: 'Abdeckung',
       across: 'Waagerecht',
       outlines: 'Umrisse',
+      percentAtEnd: 'Prozentwert am Ende',
       shape: 'Form',
       grid: 'Raster',
       outline: 'Umriss',
