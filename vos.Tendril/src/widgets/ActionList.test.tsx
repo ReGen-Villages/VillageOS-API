@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import type { ActionWidget, Binding } from '../types/dashboard';
 import type { ResolveContext } from '../api/dashboardApi';
 
@@ -182,8 +182,10 @@ describe('ActionList', () => {
       openOn('SPRING-2');
       await screen.findByRole('option', { name: 'Grace' });
 
-      answerFirstRow([{ id: 'p1', name: 'Ada' }]);
-      await new Promise((settle) => setTimeout(settle, 0));
+      await act(async () => {
+        answerFirstRow([{ id: 'p1', name: 'Ada' }]);
+        await new Promise((settle) => setTimeout(settle, 0));
+      });
       expect(screen.queryByRole('option', { name: 'Ada' })).toBeNull();
     });
 
@@ -378,9 +380,10 @@ describe('ActionList', () => {
       await waitFor(() => expect(mockStamp).toHaveBeenCalledWith('s1', 'judgedAt', expect.any(Date)));
     });
 
-    it('goes back to every choice when asking is cancelled', () => {
+    it('goes back to every choice when asking is cancelled', async () => {
       render(<ActionList widget={REVIEW} context={writing} />);
       fireEvent.click(screen.getByRole('button', { name: 'Close the spring' }));
+      await screen.findByLabelText('Closed until');
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
       expect(screen.getByRole('button', { name: 'unfit' })).toBeInTheDocument();
