@@ -6,6 +6,10 @@ import type { VosThing, VosRelationship } from '@tendril-ui/tendril';
 vi.mock('../../hooks/useAuthentication', () => ({
   useAuthentication: () => ({ modelName: 'test-model', logout: vi.fn(), switchModel: vi.fn() }),
 }));
+vi.mock('../../hooks/useSse', async (importOriginal) => {
+  const stream = { connection: 'live', on: () => () => {} };
+  return { ...(await importOriginal<typeof import('../../hooks/useSse')>()), useSse: () => stream };
+});
 
 import i18n from '../../i18n';
 import { useModelStore } from '../../stores/modelStore';
