@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent } from '@testing-library/react';
 import type { Binding, DensityGridWidget } from '@tendril-ui/tendril';
 import type { BindingResult, ResolveContext } from '@tendril-ui/tendril';
 import { rampColour } from './chartRamp';
@@ -80,6 +80,7 @@ describe('the density grid', () => {
       const { container } = draw();
       expect(cellAt(container, '22', '40')!.getAttribute('fill')).toBe(rampColour(1, 'dark'));
     } finally {
+      cleanup();
       document.documentElement.classList.remove('dark');
     }
   });
