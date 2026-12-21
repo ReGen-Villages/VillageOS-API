@@ -76,12 +76,18 @@ public class TheReadsOfShowCallsAreRecordedTests
         {
             ["recordingOf"] = "Catchments.seed.json, with one relationship written along drainsInto, a predicate that notifies the connection echo",
             ["thing"] = SouthSlope.ToString(),
-            ["firstSelection"] = InTheOrderOfIdentifiers(first.Answer),
-            ["secondSelection"] = InTheOrderOfIdentifiers(second.Answer),
+            ["firstSelection"] = first.Answer,
+            ["secondSelection"] = second.Answer,
             ["relationships"] = new JsonObject(reads.Relationships.Select(read => KeyValuePair.Create(read.Key, (JsonNode?)read.Value))),
             ["firstSelector"] = first.Selector,
             ["secondSelector"] = second.Selector,
         };
+        return Written(recording);
+    }
+
+    internal static string Written(JsonObject recording)
+    {
+        foreach (var selection in new[] { "firstSelection", "secondSelection" }) InTheOrderOfIdentifiers(recording[selection]!);
         return WithTheSameIdentifiersEachTime(recording).ToJsonString(AsTheRecordingIsWritten);
     }
 
