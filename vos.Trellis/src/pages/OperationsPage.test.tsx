@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import type { VosThing, VosRelationship } from '@tendril-ui/tendril';
 import type { ConnectionState } from '../types/connection';
@@ -157,22 +157,25 @@ describe('OperationsPage', () => {
     ['connecting', 'Connecting…'],
     ['live', 'Live'],
     ['lost', 'Connection lost'],
-  ] as const)('says the connection is %s in the words every page uses', (connection, words) => {
+  ] as const)('says the connection is %s in the words every page uses', async (connection, words) => {
     stream.connection = connection;
     renderAt();
+    await expectTheKpiToRead('98.9');
     expect(screen.getByText(words)).toBeInTheDocument();
   });
 
-  it('renders the model-resident dashboard title + sections', () => {
+  it('renders the model-resident dashboard title + sections', async () => {
     renderAt();
+    await expectTheKpiToRead('98.9');
     expect(screen.getByText('Ops')).toBeInTheDocument();
     expect(screen.getByText('Headline')).toBeInTheDocument();
     expect(screen.getByText('Reservoirs by stage')).toBeInTheDocument();
     expect(screen.getByText('Overflowing')).toBeInTheDocument();
   });
 
-  it('offers a scope switcher for the compare archetype', () => {
+  it('offers a scope switcher for the compare archetype', async () => {
     renderAt();
+    await expectTheKpiToRead('98.9');
     expect(screen.getByText('All')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'V-1' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'V-2' })).toBeInTheDocument();
@@ -212,8 +215,9 @@ describe('OperationsPage', () => {
 
   // The store this page reads holds nothing but what its own specification asks for — every figure above is
   // resolved from that set. What makes the set arrive is the page saying so.
-  it('declares the subscription its specification describes for the site it opens on', () => {
+  it('declares the subscription its specification describes for the site it opens on', async () => {
     renderAt();
+    await expectTheKpiToRead('98.9');
 
     expect(declaredSubscriptions).toContainEqual(subscriptionForSpecification(SPECIFICATION as DashboardSpecification, 'vil1'));
   });
@@ -261,6 +265,7 @@ describe('OperationsPage', () => {
     await expectTheKpiToRead('98.9');
 
     fireEvent.click(screen.getByRole('button', { name: 'V-2' }));
+    await expectTheKpiToRead('94.1');
 
     expect(declaredSubscriptions).toContainEqual(subscriptionForSpecification(SPECIFICATION as DashboardSpecification, 'vil2'));
   });
@@ -331,15 +336,17 @@ describe('OperationsPage addressing', () => {
     expect(screen.queryByText('Ops')).toBeNull();
   });
 
-  it('settles the bare operations address on the first dashboard', () => {
+  it('settles the bare operations address on the first dashboard', async () => {
     renderAt();
+    await expectTheKpiToRead('98.9');
 
     expect(screen.getByTestId('path').textContent).toBe('/operations/operations-dashboard');
     expect(screen.getByText('Ops')).toBeInTheDocument();
   });
 
-  it('settles an address naming no known dashboard on the first one', () => {
+  it('settles an address naming no known dashboard on the first one', async () => {
     renderAt('/operations/a-dashboard-since-renamed');
+    await expectTheKpiToRead('98.9');
 
     expect(screen.getByTestId('path').textContent).toBe('/operations/operations-dashboard');
     expect(screen.getByText('Ops')).toBeInTheDocument();
@@ -393,21 +400,22 @@ describe('OperationsPage section widths', () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
-  function sectionGrids() {
+  async function sectionGrids() {
     const { container } = renderAt('/operations/widths');
+    await screen.findByText('2');
     return Array.from(container.querySelectorAll<HTMLElement>('section > div.grid'));
   }
 
-  it('holds a full-width section to the width it was given', () => {
-    expect(sectionGrids()[0].style.gridTemplateColumns).toBe('minmax(0, 1fr)');
+  it('holds a full-width section to the width it was given', async () => {
+    expect((await sectionGrids())[0].style.gridTemplateColumns).toBe('minmax(0, 1fr)');
   });
 
-  it('holds each column of a two-column section to the width it was given', () => {
-    expect(sectionGrids()[1].style.gridTemplateColumns).toBe('minmax(0, 2fr) minmax(0, 1fr)');
+  it('holds each column of a two-column section to the width it was given', async () => {
+    expect((await sectionGrids())[1].style.gridTemplateColumns).toBe('minmax(0, 2fr) minmax(0, 1fr)');
   });
 
-  it('stops a card growing past its column, whatever it holds', () => {
-    for (const grid of sectionGrids()) {
+  it('stops a card growing past its column, whatever it holds', async () => {
+    for (const grid of await sectionGrids()) {
       for (const card of Array.from(grid.children)) {
         expect(card.className).toContain('min-w-0');
       }
@@ -630,7 +638,10 @@ describe('a page the platform declares', () => {
       (body as { view: string }).view === 'accounts' ? [{ id: 'u1', name: 'ada' }] : { said: 'ada may now enter Site A' });
   });
 
-  afterEach(() => { usePlatformPagesStore.setState({ pages: [], loadedFor: null }); });
+  afterEach(() => {
+    cleanup();
+    usePlatformPagesStore.setState({ pages: [], loadedFor: null });
+  });
 
   it('is drawn at its own address from the rows the platform answers', async () => {
     renderAt('/operations/accounts');

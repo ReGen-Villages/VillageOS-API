@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import i18n from '../i18n';
 import { useFeedbackPanel } from './useFeedbackPanel';
 import { mountFeedback } from '../feedback/feedbackPanel';
@@ -47,10 +47,10 @@ describe('the report panel in the console', () => {
     const before = i18n.language;
     renderHook(() => useFeedbackPanel(true));
     try {
-      await i18n.changeLanguage('nl');
+      await act(() => i18n.changeLanguage('nl'));
       expect(panel.setLanguage).toHaveBeenCalledWith('nl');
     } finally {
-      await i18n.changeLanguage(before);
+      await act(() => i18n.changeLanguage(before));
     }
   });
 });
