@@ -6,7 +6,8 @@
 
 `Recorded/show-calls.catchments.recorded.json` holds the reads `show_calls` makes for the catchment
 Ålvik south slope of `Catchments.seed.json` (`Tests/vos.Tests.Shared/Fixtures`): the first
-`POST api/snapshots` and its answer, the read for what the first named and did not carry, and each
+`POST api/snapshots` and its answer, the read for what the first named and did not carry together with
+the connections those name along `notifies`, and each
 relationship the tool read as `GET api/relationships/{id}` answered it. Before the reads, one
 relationship was written from the catchment to a reservoir along `drainsInto`, a predicate that names the
 connection `echo` along `notifies`, because the engine calls only the connection a predicate names that way.
