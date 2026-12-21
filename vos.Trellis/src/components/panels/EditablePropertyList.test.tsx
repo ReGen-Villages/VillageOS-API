@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { EditablePropertyList } from './EditablePropertyList';
 import { useToastStore } from '../common/toastStore';
 import { thingApi } from '../../api/thingApi';
@@ -30,6 +30,8 @@ function editableRow(type: string) {
 
 const errors = () => useToastStore.getState().toasts.filter((t) => t.type === 'error');
 
+const theSaveEnds = (input: HTMLInputElement) => waitFor(() => expect(input).toBeEnabled());
+
 beforeEach(() => {
   vi.clearAllMocks();
   useToastStore.setState({ toasts: [] });
@@ -56,10 +58,11 @@ describe('a property reporting a type outside the platform set', () => {
 });
 
 describe('a property reporting a type the platform accepts', () => {
-  it('is sent, stating that type', () => {
+  it('is sent, stating that type', async () => {
     const input = editableRow('vos.String');
     fireEvent.change(input, { target: { value: '4712' } });
     fireEvent.blur(input);
+    await theSaveEnds(input);
     expect(setProperty).toHaveBeenCalledWith('thing-1', 'door_number', 'vos.String', '4712');
     expect(errors()).toHaveLength(0);
   });
@@ -83,10 +86,11 @@ describe('editing a reading', () => {
     expect(editableReading().value).toBe('0.123456789');
   });
 
-  it('sends the stored value untouched when something else on the row is saved', () => {
+  it('sends the stored value untouched when something else on the row is saved', async () => {
     const input = editableReading();
     fireEvent.change(input, { target: { value: '0.987654321' } });
     fireEvent.blur(input);
+    await theSaveEnds(input);
     expect(setProperty).toHaveBeenCalledWith('thing-1', 'open_ratio', 'vos.Double', '0.987654321');
   });
 });
@@ -163,10 +167,11 @@ describe('a value the declared type cannot hold', () => {
     expect(errors()[0].message).toContain('3.7');
   });
 
-  it('lets a value the type can hold through', () => {
+  it('lets a value the type can hold through', async () => {
     const input = editRow('vos.Integer', 3);
     fireEvent.change(input, { target: { value: '4' } });
     fireEvent.blur(input);
+    await theSaveEnds(input);
     expect(setProperty).toHaveBeenCalledWith('thing-1', 'field', 'vos.Integer', '4');
   });
 });
