@@ -605,7 +605,7 @@ test("a call that fails on the certificate is the reason registration gives", as
 import type { AddressInfo } from "node:net";
 import { requestHandler } from "./index.js";
 
-async function postWithTokenType(route: string, tokenType: string): Promise<number> {
+async function postWithTokenType(route: string, tokenType: string): Promise<{ status: number; error: unknown }> {
   const cfg: Config = { ...CFG, myceliumUrl: "http://127.0.0.1:1" };
   const server = createServer(requestHandler(cfg, PUBLIC_KEY, () => {}));
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -616,25 +616,27 @@ async function postWithTokenType(route: string, tokenType: string): Promise<numb
       headers: { authorization: `Bearer ${makeToken({ "vos:token_type": tokenType })}` },
       body: "{}",
     });
-    return answer.status;
+    return { status: answer.status, error: ((await answer.json()) as { error?: unknown }).error };
   } finally {
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 }
 
+const WRONG_KIND_OF_TOKEN = { status: 403, error: "this route does not take this kind of token" };
+
 test("the stop route refuses a call token", async () => {
-  assert.equal(await postWithTokenType("/shutdown", "service"), 403);
+  assert.deepEqual(await postWithTokenType("/shutdown", "service"), WRONG_KIND_OF_TOKEN);
 });
 
 test("each other guarded route refuses a stop token", async () => {
   for (const route of ["/handle", "/demo/write-kinds", "/demo/subscribe"]) {
-    assert.equal(await postWithTokenType(route, "service_stop"), 403, route);
+    assert.deepEqual(await postWithTokenType(route, "service_stop"), WRONG_KIND_OF_TOKEN, route);
   }
 });
 
 test("the stop route accepts a stop token", async () => {
-  assert.equal(await postWithTokenType("/shutdown", "service_stop"), 200);
+  assert.equal((await postWithTokenType("/shutdown", "service_stop")).status, 200);
 });
 
 /** Answers the calls whose address ends with path with the refusals in turn, and takes every call after them. */
