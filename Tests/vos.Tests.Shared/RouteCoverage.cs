@@ -6,10 +6,48 @@ using Microsoft.AspNetCore.Routing.Template;
 
 namespace vos.Tests.Shared;
 
-public sealed record RouteExclusion(string Route, string Kind, string? Group = null, string? Reason = null);
+public sealed record RouteExclusion(
+    string Route, string Kind, string? Group = null, string? Reason = null, int? NotOnMyceliumYet = null, int? LeavingMycelium = null);
+
+public sealed record ListedRoute(string ListedBy, string Route, int? NotOnMyceliumYet = null, int? LeavingMycelium = null);
 
 public static class RouteCoverage
 {
+    public static IEnumerable<ListedRoute> Listed(IEnumerable<RouteExclusion> exclusions) =>
+        exclusions.Select(exclusion => new ListedRoute(
+            ExclusionsFile, exclusion.Route, exclusion.NotOnMyceliumYet, exclusion.LeavingMycelium));
+
+    public static IEnumerable<string> BrokenMarks(IEnumerable<ListedRoute> listed)
+    {
+        foreach (var entry in listed)
+        {
+            if (entry.NotOnMyceliumYet is not null && entry.LeavingMycelium is not null)
+                yield return $"{entry.ListedBy} marks {entry.Route} both as not on Mycelium yet and as leaving it.";
+            else if ((entry.NotOnMyceliumYet ?? entry.LeavingMycelium) is <= 0)
+                yield return $"{entry.ListedBy} marks {entry.Route} with no work item number.";
+        }
+    }
+
+    public static IEnumerable<string> NotOnMycelium(IEnumerable<string> routes, IEnumerable<ListedRoute> listed)
+    {
+        var answered = routes.ToHashSet();
+        return listed
+            .Where(entry => entry.NotOnMyceliumYet is null && entry.LeavingMycelium is null && !answered.Contains(entry.Route))
+            .Select(entry => $"{entry.ListedBy} names {entry.Route}, which Mycelium does not have. Remove it, or mark it with the work item that adds or removes the route.");
+    }
+
+    public static IEnumerable<string> MarksToRemove(IEnumerable<string> routes, IEnumerable<ListedRoute> listed)
+    {
+        var answered = routes.ToHashSet();
+        foreach (var entry in listed)
+        {
+            if (entry.NotOnMyceliumYet is not null && answered.Contains(entry.Route))
+                yield return $"{entry.ListedBy} marks {entry.Route} as not on Mycelium yet (#{entry.NotOnMyceliumYet}), and Mycelium has it. Remove the mark.";
+            if (entry.LeavingMycelium is not null && !answered.Contains(entry.Route))
+                yield return $"{entry.ListedBy} marks {entry.Route} as leaving Mycelium (#{entry.LeavingMycelium}), and it has left. Remove the entry.";
+        }
+    }
+
     private const string ExclusionsFile = "vos.Hypha/RoutesNoToolReaches.json";
 
     public const string AnyMethod = "ANY";

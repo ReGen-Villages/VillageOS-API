@@ -45,37 +45,44 @@ public static class ServiceCalls
 
     private sealed record Edge(Guid Id, Guid Subject, Guid Predicate, Guid Target);
 
-    // `stamped` holds each relationship as GET api/relationships/{id} answered it, because the platform writes a
-    // call's state onto the relationship without announcing it and a selection may carry an older reading.
-    public static ServiceCallsOnAThing On(Guid thing, JsonElement selection, IReadOnlyDictionary<Guid, JsonElement> stamped)
+    private sealed class Selected
     {
-        var names = selection.GetProperty("things").EnumerateArray()
-            .ToDictionary(each => each.GetProperty("Id").GetGuid(), each => each.GetProperty("Name").GetString() ?? "");
-        var edges = selection.GetProperty("relationships").EnumerateArray()
-            .Select(each => new Edge(
-                each.GetProperty("Id").GetGuid(), each.GetProperty("SubjectId").GetGuid(),
-                each.GetProperty("PredicateId").GetGuid(), each.GetProperty("TargetId").GetGuid()))
-            .ToList();
+        public IReadOnlyDictionary<Guid, string> Names { get; }
+        public IReadOnlyList<Edge> Edges { get; }
+        private readonly HashSet<Guid> _binds;
+        private readonly ILookup<Guid, Guid> _kindsOf;
+        private readonly ILookup<Guid, Guid> _notified;
 
-        NamedThing Named(Guid id) => new(id, names.GetValueOrDefault(id, id.ToString()));
-        HashSet<Guid> PredicatesNamed(string name) => [.. names.Where(each => each.Value == name).Select(each => each.Key)];
-
-        var binds = PredicatesNamed("binds");
-        var isA = PredicatesNamed("is");
-        Guid? BoundBy(Guid role)
+        public Selected(JsonElement selection)
         {
-            var bound = edges.Where(edge => edge.Subject == role && binds.Contains(edge.Predicate)).ToList();
+            Names = selection.GetProperty("things").EnumerateArray()
+                .ToDictionary(each => each.GetProperty("Id").GetGuid(), each => each.GetProperty("Name").GetString() ?? "");
+            Edges = [.. selection.GetProperty("relationships").EnumerateArray()
+                .Select(each => new Edge(
+                    each.GetProperty("Id").GetGuid(), each.GetProperty("SubjectId").GetGuid(),
+                    each.GetProperty("PredicateId").GetGuid(), each.GetProperty("TargetId").GetGuid()))];
+            _binds = PredicatesNamed("binds");
+            var isA = PredicatesNamed("is");
+            _kindsOf = Edges.Where(edge => isA.Contains(edge.Predicate)).ToLookup(edge => edge.Subject, edge => edge.Target);
+            var notifies = BoundBy(NotifiedConnectionRole);
+            _notified = Edges.Where(edge => edge.Predicate == notifies).ToLookup(edge => edge.Subject, edge => edge.Target);
+        }
+
+        private HashSet<Guid> PredicatesNamed(string name) => [.. Names.Where(each => each.Value == name).Select(each => each.Key)];
+
+        public Guid? BoundBy(Guid role)
+        {
+            var bound = Edges.Where(edge => edge.Subject == role && _binds.Contains(edge.Predicate)).ToList();
             return bound.Count == 1 ? bound[0].Target : null;
         }
 
-        var kindsOf = edges.Where(edge => isA.Contains(edge.Predicate)).ToLookup(edge => edge.Subject, edge => edge.Target);
-        bool IsOf(Guid thingId, Guid? kind)
+        public bool IsOf(Guid thingId, Guid? kind)
         {
             if (kind is null) return false;
             var seen = new HashSet<Guid>();
             var frontier = new Queue<Guid>([thingId]);
             while (frontier.TryDequeue(out var current))
-                foreach (var above in kindsOf[current])
+                foreach (var above in _kindsOf[current])
                 {
                     if (above == kind) return true;
                     if (seen.Add(above)) frontier.Enqueue(above);
@@ -83,32 +90,48 @@ public static class ServiceCalls
             return false;
         }
 
-        var connectionKind = BoundBy(ConnectionRole);
-        var serviceKind = BoundBy(ServiceRole);
-        var recordPredicate = BoundBy(CallRecordRole);
-        var notifies = BoundBy(NotifiedConnectionRole);
-        var awaits = BoundBy(AwaitedThingRole);
-
-        Guid ConnectionAnswering(Guid target)
+        public Guid? NamedAlongNotifies(Guid start)
         {
             var seen = new HashSet<Guid>();
-            var frontier = new List<Guid> { target };
+            var frontier = new List<Guid> { start };
             while (frontier.Count > 0)
             {
                 var next = new List<Guid>();
                 foreach (var id in frontier.Where(seen.Add))
                 {
-                    if (edges.FirstOrDefault(edge => edge.Subject == id && edge.Predicate == notifies) is { } named)
-                        return named.Target;
-                    next.AddRange(kindsOf[id]);
+                    foreach (var named in _notified[id]) return named;
+                    next.AddRange(_kindsOf[id]);
                 }
                 frontier = next;
             }
-            return target;
+            return null;
         }
+    }
+
+    // A connection named along notifies only by a kind of the predicate arrives after the read that carries the kind.
+    public static bool CarriesEveryConnectionCalled(Guid thing, JsonElement selection)
+    {
+        var selected = new Selected(selection);
+        return selected.Edges.Where(edge => edge.Subject == thing)
+            .All(edge => selected.NamedAlongNotifies(edge.Predicate) is not { } connection || selected.Names.ContainsKey(connection));
+    }
+
+    // `stamped` holds each relationship as GET api/relationships/{id} answered it, because the platform writes a
+    // call's state onto the relationship without announcing it and a selection may carry an older reading.
+    public static ServiceCallsOnAThing On(Guid thing, JsonElement selection, IReadOnlyDictionary<Guid, JsonElement> stamped)
+    {
+        var selected = new Selected(selection);
+        var edges = selected.Edges;
+
+        NamedThing Named(Guid id) => new(id, selected.Names.GetValueOrDefault(id, id.ToString()));
+
+        var connectionKind = selected.BoundBy(ConnectionRole);
+        var serviceKind = selected.BoundBy(ServiceRole);
+        var recordPredicate = selected.BoundBy(CallRecordRole);
+        var awaits = selected.BoundBy(AwaitedThingRole);
 
         NamedThing? ServiceOf(Guid connection) =>
-            edges.FirstOrDefault(edge => edge.Subject == connection && IsOf(edge.Target, serviceKind)) is { } reached
+            edges.FirstOrDefault(edge => edge.Subject == connection && selected.IsOf(edge.Target, serviceKind)) is { } reached
                 ? Named(reached.Target)
                 : null;
 
@@ -116,8 +139,11 @@ public static class ServiceCalls
         foreach (var edge in edges.Where(edge => edge.Subject == thing))
         {
             var startedByAState = edge.Predicate == recordPredicate;
-            var connection = startedByAState ? ConnectionAnswering(edge.Target) : edge.Predicate;
-            if (!IsOf(connection, connectionKind)) continue;
+            // A record's target naming no connection is called itself, as the platform does; a predicate naming none is not called.
+            var called = startedByAState
+                ? selected.NamedAlongNotifies(edge.Target) ?? edge.Target
+                : selected.NamedAlongNotifies(edge.Predicate);
+            if (called is not { } connection || !selected.IsOf(connection, connectionKind)) continue;
 
             var stamps = stamped.TryGetValue(edge.Id, out var read) && read.TryGetProperty("Properties", out var held)
                 ? held
@@ -145,9 +171,9 @@ public static class ServiceCalls
             .Where(edge => edge.Target == thing && edge.Predicate == awaits)
             .Select(edge =>
             {
-                var answering = ConnectionAnswering(edge.Subject);
+                var answering = selected.NamedAlongNotifies(edge.Subject) ?? edge.Subject;
                 return new WaitingThing(
-                    edge.Subject, Named(edge.Subject).Name, IsOf(answering, connectionKind) ? Named(answering) : null);
+                    edge.Subject, Named(edge.Subject).Name, selected.IsOf(answering, connectionKind) ? Named(answering) : null);
             })
             .OrderBy(each => each.Name, StringComparer.Ordinal)
             .ToList();
@@ -194,8 +220,12 @@ public static class ServiceCalls
             new JsonObject { ["predicate"] = "binds", ["direction"] = "outgoing", ["depth"] = 1 }),
     };
 
-    public static JsonObject SelectorOf(IEnumerable<Guid> things) =>
-        new() { ["ids"] = Identifiers(things), ["includeIsAncestors"] = true };
+    public static JsonObject SelectorOf(IEnumerable<Guid> things) => new()
+    {
+        ["ids"] = Identifiers(things),
+        ["includeIsAncestors"] = true,
+        ["traverse"] = new JsonArray(AlongTheRole(NotifiedConnectionRole, "outgoing")),
+    };
 
     private static JsonArray Identifiers(IEnumerable<Guid> things) => [.. things.Select(id => (JsonNode)id.ToString())];
 

@@ -5,4 +5,9 @@ namespace vos.Hypha.Registry;
 public sealed class ReachesRouteAttribute(string route) : Attribute
 {
     public string Route { get; } = route;
+
+    // Each mark holds the number of the work item that adds the route to Mycelium or removes it.
+    public int NotOnMyceliumYet { get; init; }
+
+    public int LeavingMycelium { get; init; }
 }

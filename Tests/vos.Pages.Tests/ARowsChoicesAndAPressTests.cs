@@ -262,6 +262,105 @@ public class ARowsChoicesAndAPressTests
     }
 
     [Fact]
+    public async Task A_page_lists_the_check_a_form_offers_by_its_label()
+    {
+        using var reader = new PageReader();
+
+        var form = Assert.Single((await ListedOnTheCatchmentsPageAsync(reader)).GetProperty("forms").EnumerateArray());
+
+        Assert.Equal("Check the report", form.GetProperty("check").GetString());
+    }
+
+    [Fact]
+    public async Task A_forms_check_posts_the_body_of_the_shared_case_to_the_route_the_form_names_and_answers_what_the_service_said()
+    {
+        using var reader = new PageReader();
+        var shared = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Shared", "aFormsPress.case.json"))).RootElement;
+        var service = new AServiceAnsweringPosts("""{"said": "The flow is usual for this catchment"}""");
+
+        var answer = await CheckedOnTheFormAsync(reader, shared.GetProperty("answers").GetRawText(), service);
+
+        var (path, body) = Assert.Single(service.Posted);
+        Assert.Equal("/api/endpoints/echo", path);
+        Assert.Equal(JsonSerializer.Serialize(shared.GetProperty("postedToCheck")), body);
+        Assert.Equal("Check the report", answer.GetProperty("check").GetString());
+        Assert.Equal("The flow is usual for this catchment", answer.GetProperty("said").GetString());
+        Assert.False(answer.TryGetProperty("refused", out _));
+    }
+
+    [Fact]
+    public async Task A_check_the_service_refuses_answers_its_words()
+    {
+        using var reader = new PageReader();
+
+        var answer = await CheckedOnTheFormAsync(
+            reader, """{"name": "Moss spring", "flowM3PerDay": "4", "catchment": "Upper terrace"}""",
+            new AServiceAnsweringPosts("""{"error": "A spring of that name is already reported"}"""));
+
+        Assert.Equal("A spring of that name is already reported", answer.GetProperty("refused").GetString());
+        Assert.False(answer.TryGetProperty("said", out _));
+    }
+
+    [Theory]
+    [InlineData("""{"flowM3PerDay": "4", "catchment": "Upper terrace"}""", "\"name\"")]
+    [InlineData("""{"name": "Moss spring", "flowM3PerDay": "4", "catchment": "A catchment the model does not hold"}""", "\"A catchment the model does not hold\"")]
+    public async Task A_forms_check_is_refused_an_answer_missing_or_not_offered_and_nothing_is_posted(string answers, string named)
+    {
+        using var reader = new PageReader();
+        var service = new AServiceAnsweringPosts("{}");
+
+        var refused = await Assert.ThrowsAsync<PageNotReadException>(() => CheckedOnTheFormAsync(reader, answers, service));
+
+        Assert.Contains(named, refused.Message);
+        Assert.Empty(service.Posted);
+    }
+
+    [Fact]
+    public async Task A_check_of_an_action_list_is_refused_because_only_a_form_offers_one()
+    {
+        using var reader = new PageReader();
+
+        var refused = await Assert.ThrowsAsync<PageNotReadException>(() => reader.CheckFormAsync(
+            CatchmentsPage, Springs, null, "{}", English, new AServiceAnsweringPosts("{}"), s_none));
+
+        Assert.Contains("offers no check", refused.Message);
+    }
+
+    [Fact]
+    public async Task A_check_of_a_form_that_asks_a_secret_is_refused_without_showing_or_posting_it()
+    {
+        using var reader = new PageReader();
+        var model = new ReadsAnsweredFromMemory();
+
+        var refused = await Assert.ThrowsAsync<PageNotReadException>(() => reader.CheckFormAsync(
+            HandBuiltModel.ReservoirsToDrainPageId, HandBuiltModel.GateCodeForm, null, """{"gateCode": "4711-secret"}""", English, model, s_none));
+
+        Assert.Contains("secret", refused.Message);
+        Assert.DoesNotContain("4711-secret", refused.Message);
+        Assert.Empty(model.Posted);
+    }
+
+    private static async Task<JsonElement> CheckedOnTheFormAsync(PageReader reader, string answersJson, IPageReads reads) =>
+        JsonDocument.Parse(await reader.CheckFormAsync(CatchmentsPage, ReportASpring, null, answersJson, English, reads, s_none)).RootElement;
+
+    private sealed class AServiceAnsweringPosts(string answer) : IPageReads
+    {
+        private readonly RecordedModel _model = RecordedModel.OfTheCatchmentsSeed();
+
+        public List<(string Path, string Body)> Posted { get; } = [];
+
+        public Task<SelectedThings> SelectAsync(string selectorJson, CancellationToken cancellation) => _model.SelectAsync(selectorJson, cancellation);
+
+        public Task<string> GetAsync(string path, CancellationToken cancellation) => _model.GetAsync(path, cancellation);
+
+        public Task<string> PostAsync(string path, string bodyJson, CancellationToken cancellation)
+        {
+            Posted.Add((path, bodyJson));
+            return Task.FromResult(answer);
+        }
+    }
+
+    [Fact]
     public async Task A_form_that_asks_a_secret_is_listed_as_not_pressable_and_a_press_on_it_never_reads_the_answers()
     {
         using var reader = new PageReader();

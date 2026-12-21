@@ -21,6 +21,7 @@ Tendril's reader is TypeScript. This library bundles it into one JavaScript file
 | `PageReader.ListActionsAsync` | The action lists and forms of a page. With a widget and a row named, that row alone with the Things every field is chosen from. A widget is named by its title, and a row by its identifier or a name only one row has. A listed choice is keyed `listed:<n>`, which holds only while the description is unchanged, and a drawn choice by its Thing |
 | `PageReader.CheckDescriptionAsync` | A page description checked as the console's designer checks it, against what a page knows and what the model holds: each refusal and warning, in words |
 | `PageReader.ComposePressAsync` | The writes a press makes, sending nothing. It is refused for a choice that asks a secret, before the answers are read, and for an answer missing, not asked for, or naming a Thing its field does not offer |
+| `PageReader.CheckFormAsync` | Posts a form's answers under the act of its check, through `IPageReads`, and answers what the service said or refused. An answer is refused for the same reasons as a press, before anything is posted |
 | `PageReader.SendPressAsync` | Sends the composed writes through `IPageWrites`, stopping at the first one refused |
 
 A null scope reads the page across every Thing it compares. `ListInputsAsync`, `InputOfAsync`,
