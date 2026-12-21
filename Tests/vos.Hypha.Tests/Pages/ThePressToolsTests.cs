@@ -33,7 +33,7 @@ public class ThePressToolsTests
     private static readonly string s_catchmentsPage = MyceliumAnsweringFromTheRecording.FirstPage.GetProperty("pageId").GetString()!;
 
     [Fact]
-    public async Task An_editor_in_a_model_with_pages_is_listed_both_tools_and_the_press_is_marked_as_destroying()
+    public async Task An_editor_in_a_model_with_pages_is_listed_the_tools_and_only_the_press_is_marked_as_destroying()
     {
         await using var server = await StartAsync(MyceliumFor(() => "editor", ModelTakingPresses().Answer));
 
@@ -41,7 +41,11 @@ public class ThePressToolsTests
 
         (await server.ListedToolNamesAsync()).Should().BeEquivalentTo(
             ["list_models", "describe_model", "find_things", "list_relationships", "walk", "get_thing", "read_property", "list_pages", "read_page", "explain", "list_actions", "press",
-             "publish_page", "list_inputs", "compare", "set_input", "set_shared_input", "reset_input"]);
+             "check_form", "publish_page", "list_inputs", "compare", "set_input", "set_shared_input", "reset_input"]);
+        tools["check_form"].ReadOnlyHint.Should().BeFalse("the server cannot know what the service does with a post");
+        tools["check_form"].DestructiveHint.Should().BeFalse();
+        tools["check_form"].IdempotentHint.Should().BeTrue();
+        tools["check_form"].OpenWorldHint.Should().BeTrue();
         tools["list_actions"].ReadOnlyHint.Should().BeTrue();
         tools["press"].ReadOnlyHint.Should().BeFalse();
         tools["press"].DestructiveHint.Should().BeTrue();
@@ -306,6 +310,40 @@ public class ThePressToolsTests
         TextOf(answer).Should().Contain(named);
         model.Writes.Should().BeEmpty();
     }
+
+    [Fact]
+    public async Task A_forms_check_posts_the_fields_under_the_checks_act_and_answers_what_the_service_said()
+    {
+        var model = ModelTakingPresses();
+        var called = new ConcurrentQueue<(string Method, string Path)>();
+        await using var server = await StartAsync(Recorded(MyceliumFor(() => "editor", model.Answer), called));
+
+        var answer = Parsed(await server.Client.CallToolAsync("check_form", CheckingTheForm(MossSpring())));
+
+        answer.GetProperty("said").GetString().Should().Be("A flow test is booked");
+        model.Writes.Should().ContainSingle().Which.Should().Be(
+            ("POST /api/endpoints/echo", """{"view":"checkSpring","name":"Moss spring","flowM3PerDay":4.5,"catchment":"Upper terrace"}"""));
+        model.Reports.Should().BeEmpty("a check writes nothing to the model");
+        EveryRouteIsStatedByAToolOrExcludedForAReasonTests.CallsNotStated("check_form", called).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_forms_check_with_a_required_field_missing_is_refused_and_nothing_is_posted()
+    {
+        var model = ModelTakingPresses();
+        await using var server = await StartAsync(MyceliumFor(() => "editor", model.Answer));
+        var answers = MossSpring();
+        answers.Remove("name");
+
+        var answer = await server.Client.CallToolAsync("check_form", CheckingTheForm(answers));
+
+        answer.IsError.Should().BeTrue();
+        TextOf(answer).Should().Contain("\"name\"");
+        model.Writes.Should().BeEmpty();
+    }
+
+    private static Dictionary<string, object?> CheckingTheForm(Dictionary<string, object> answers) =>
+        new() { ["page"] = s_catchmentsPage, ["widget"] = "Report a spring", ["answers"] = answers };
 
     [Fact]
     public async Task A_press_on_a_row_already_decided_writes_nothing_and_says_what_was_decided()

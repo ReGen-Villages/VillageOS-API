@@ -33,8 +33,7 @@ public class RelatedThingsIngestTests
 
     public RelatedThingsIngestTests()
     {
-        _client.ApplyFragmentAsync(Arg.Do<object>(_fragments.Add), Arg.Any<CancellationToken>()).Returns(true);
-        _client.RelateUnlessHeldAsync(default, default, default, default).ReturnsForAnyArgs(true);
+        _client.ApplyFragmentAsync(Arg.Do<object>(_fragments.Add), Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
         _client.SubmitObservationsAsync(default, default!, default).ReturnsForAnyArgs(BrokerAnswer.Done);
         _client.FindThingByNameAsync(PlatformPredicates.Is, Arg.Any<CancellationToken>())
             .Returns(ThingLookup.Found(new MyceliumClient.MyceliumThing(Is, PlatformPredicates.Is)));
@@ -312,25 +311,27 @@ public class RelatedThingsIngestTests
     }
 
     [Fact]
-    public async Task A_refused_related_fragment_fails_the_call()
+    public async Task A_refused_related_fragment_fails_the_call_with_the_brokers_reason()
     {
-        _client.ApplyFragmentAsync(Arg.Any<object>(), Arg.Any<CancellationToken>()).Returns(false);
+        _client.ApplyFragmentAsync(Arg.Any<object>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new HttpRequestException("400: a related Thing names no kind", null, HttpStatusCode.BadRequest));
 
         var result = await Ingest(BothRelated);
 
         result.Success.Should().BeFalse();
-        result.Error.Should().Contain("related");
+        result.Error.Should().Contain("related").And.Contain("a related Thing names no kind");
     }
 
     [Fact]
-    public async Task A_related_write_whose_observed_predicate_the_model_refuses_fails_the_call_naming_the_predicate()
+    public async Task A_related_write_whose_observed_predicate_the_model_refuses_fails_the_call_naming_the_predicate_and_the_reason()
     {
-        _client.ApplyFragmentAsync(Arg.Any<object>(), Arg.Any<CancellationToken>()).Returns(false);
+        _client.ApplyFragmentAsync(Arg.Any<object>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new HttpRequestException("400: the predicate is refused", null, HttpStatusCode.BadRequest));
 
         var result = await Ingest(BothRelated, observedPredicateKnown: false);
 
         result.Success.Should().BeFalse();
-        result.Error.Should().Contain($"'{ObservedEdges.PredicateName}' predicate");
+        result.Error.Should().Contain($"'{ObservedEdges.PredicateName}' predicate").And.Contain("the predicate is refused");
     }
 
     [Fact]

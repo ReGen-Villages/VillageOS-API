@@ -179,7 +179,7 @@ public class RegisterEndpointTests
     }
 
     [Fact]
-    public async Task Handle_RegisteredThingCreationFails_Returns500()
+    public async Task Handle_RegisteredThingCreationFails_Returns500WithTheModelsReason()
     {
         var model = Seeded();
         model.RefuseThingCreate = true;
@@ -187,11 +187,12 @@ public class RegisterEndpointTests
         var response = await HandleAsync(model, Under("EsriEndpoint"));
 
         response.StatusCode.Should().Be(HttpStatusCode.InternalServerError);
+        (await response.Content.ReadAsStringAsync()).Should().Contain(EndpointModelStandIn.RefusalReason);
         model.RelationshipsCreated.Should().BeEmpty();
     }
 
     [Fact]
-    public async Task Handle_RelationshipCreationFails_CompensatesAndReturns500()
+    public async Task Handle_RelationshipCreationFails_CompensatesAndReturns500WithTheModelsReason()
     {
         var model = Seeded();
         model.RefuseRelationshipCreate = true;
@@ -199,12 +200,13 @@ public class RegisterEndpointTests
         var response = await HandleAsync(model, Under("EsriEndpoint"));
 
         response.StatusCode.Should().Be(HttpStatusCode.InternalServerError);
+        (await response.Content.ReadAsStringAsync()).Should().Contain(EndpointModelStandIn.RefusalReason);
         model.ThingsDeleted.Should().ContainSingle();
         model.IdOf(Model, "MyEndpoint").Should().BeNull();
     }
 
     [Fact]
-    public async Task Handle_PropertySetFails_CompensatesAndReturns500()
+    public async Task Handle_PropertySetFails_CompensatesAndReturns500WithTheModelsReason()
     {
         var model = Seeded();
         model.RefusePropertySet = true;
@@ -212,6 +214,7 @@ public class RegisterEndpointTests
         var response = await HandleAsync(model, Under("EsriEndpoint"));
 
         response.StatusCode.Should().Be(HttpStatusCode.InternalServerError);
+        (await response.Content.ReadAsStringAsync()).Should().Contain(EndpointModelStandIn.RefusalReason);
         model.ThingsDeleted.Should().ContainSingle();
         model.IdOf(Model, "MyEndpoint").Should().BeNull();
     }
@@ -298,6 +301,7 @@ public class RegisterEndpointTests
     {
         await using var factory = new DeltaWebApplicationFactory();
         using var client = factory.CreateClient();
+        factory.SignInForTheStopRoute(client);
 
         var response = await client.PostAsync("/shutdown", null);
 

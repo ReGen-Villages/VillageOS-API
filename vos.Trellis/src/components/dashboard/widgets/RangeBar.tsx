@@ -7,7 +7,6 @@ import { WidgetCard } from './WidgetCard';
 import { AxisUnit, ChartBands, ChartLegend, ChartTooltip, HistoryWindow, MonthColumn, SeriesTable, ValueGridlines } from './chartChrome';
 import { frameOf } from './chartFrame';
 import { monthSlots } from './chartScale';
-import { windowOf } from './historySeries';
 import { formatNumber } from './format';
 import { useMonthlyFigures, type Period } from './useMonthlyFigures';
 
@@ -49,7 +48,7 @@ export function RangeBar({ widget, context }: { widget: RangeBarWidget; context:
   const shown = active === null ? undefined : periods.find((period) => period.at === active);
 
   return (
-    <WidgetCard title={widget.title} hint={widget.hint} right={<HistoryWindow window={windowOf(widget.months.mean)} />}>
+    <WidgetCard title={widget.title} hint={widget.hint} right={<HistoryWindow binding={widget.months.mean} context={context} />}>
       <div ref={measure} className="relative mt-2">
         <svg
           width={width}

@@ -8,6 +8,7 @@ import pytest
 from fastapi import Depends
 from fastapi.testclient import TestClient
 
+from host_sign_in import HostSignIn
 from vos_service import Config, ServiceHost
 
 
@@ -16,8 +17,13 @@ async def echo(payload, request_number):
 
 
 @pytest.fixture
-def config():
-    return Config(port=5103, mycelium_url="https://mycelium.test", token="tok")
+def sign_in():
+    return HostSignIn()
+
+
+@pytest.fixture
+def config(sign_in):
+    return sign_in.keyed(Config(port=5103, mycelium_url="https://mycelium.test", token="tok"))
 
 
 @pytest.fixture
@@ -26,9 +32,10 @@ def host(config):
 
 
 @pytest.fixture
-def client(host):
+def client(host, sign_in):
     with patch.object(host.mycelium, "register", new=AsyncMock(return_value=True)):
         with TestClient(host.app) as c:
+            c.headers.update(sign_in.headers())
             yield c
 
 
@@ -71,31 +78,28 @@ def test_each_call_to_handle_is_numbered_and_counted(client):
     assert client.get("/health").json()["requestsProcessed"] == 2
 
 
-def test_shutdown_acknowledges_by_name(client):
-    res = client.post("/shutdown")
+def test_shutdown_acknowledges_by_name(client, sign_in):
+    res = client.post("/shutdown", headers=sign_in.headers("service_stop"))
     assert res.status_code == 200
     assert res.json()["message"] == "Shutting down Example microservice"
 
 
-def test_handle_and_shutdown_need_a_token_once_a_verification_key_is_set(client, config):
-    config.verification_key = "ZW52aXJvbm1lbnQta2V5"
-    config.issuer = "VillageOS"
-    config.audience = "example-handler"
+def test_handle_and_shutdown_need_a_token_and_health_and_stats_do_not(client):
+    del client.headers["Authorization"]
     assert client.post("/handle", json={}).status_code == 401
     assert client.post("/shutdown").status_code == 401
     assert client.get("/health").status_code == 200
     assert client.get("/stats").status_code == 200
 
 
-def test_a_service_can_add_its_own_protected_route(host, config):
+def test_a_service_can_add_its_own_protected_route(host, sign_in):
     @host.app.post("/own")
     def own(_: None = Depends(host.verify_request)) -> dict:
         return {"own": True}
 
     with patch.object(host.mycelium, "register", new=AsyncMock(return_value=True)):
         with TestClient(host.app) as c:
-            assert c.post("/own").json() == {"own": True}
-            config.verification_key = "ZW52aXJvbm1lbnQta2V5"
+            assert c.post("/own", headers=sign_in.headers()).json() == {"own": True}
             assert c.post("/own").status_code == 401
 
 
@@ -227,6 +231,18 @@ def test_run_without_a_port_prints_the_usage_and_exits(capsys):
     assert ".venv/bin/python service.py" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("verification_key", [None, ""])
+def test_run_without_a_verification_key_names_the_setting_and_exits_before_serving(config, capsys, verification_key):
+    config.verification_key = verification_key
+    host = ServiceHost("Example", config, echo)
+    with patch("uvicorn.Server") as server:
+        with pytest.raises(SystemExit) as exited:
+            host.run("service.py")
+    assert exited.value.code == 1
+    assert "VerificationKey" in capsys.readouterr().err
+    server.assert_not_called()
+
+
 def test_with_neither_a_key_nor_a_token_no_call_is_made_and_the_service_says_so(host, config, capsys):
     config.token = None
     config.api_key = None
@@ -240,11 +256,37 @@ def test_with_neither_a_key_nor_a_token_no_call_is_made_and_the_service_says_so(
 
 
 # A service the platform did not start is stopped through this route alone.
-def test_shutdown_stops_the_server_once_it_has_answered(client, host):
+def test_shutdown_stops_the_server_once_it_has_answered(client, host, sign_in):
     class Serving:
         should_exit = False
 
     host.server = Serving()
 
-    assert client.post("/shutdown").status_code == 200
+    assert client.post("/shutdown", headers=sign_in.headers("service_stop")).status_code == 200
     assert host.server.should_exit is True
+
+
+def test_the_stop_route_refuses_a_call_token(client, sign_in):
+    assert client.post("/shutdown", headers=sign_in.headers("service")).status_code == 403
+
+
+def test_the_handle_route_refuses_a_stop_token(client, sign_in):
+    assert client.post("/handle", json={}, headers=sign_in.headers("service_stop")).status_code == 403
+
+
+def test_a_route_a_service_adds_refuses_a_stop_token(host, sign_in):
+    @host.app.post("/own")
+    def own(_: None = Depends(host.verify_request)) -> dict:
+        return {"own": True}
+
+    with patch.object(host.mycelium, "register", new=AsyncMock(return_value=True)):
+        with TestClient(host.app) as c:
+            assert c.post("/own", headers=sign_in.headers("service_stop")).status_code == 403
+
+
+def test_the_stop_route_accepts_a_stop_token(client, sign_in):
+    assert client.post("/shutdown", headers=sign_in.headers("service_stop")).status_code == 200
+
+
+def test_the_handle_route_accepts_a_call_token(client, sign_in):
+    assert client.post("/handle", json={}, headers=sign_in.headers("service")).status_code == 200

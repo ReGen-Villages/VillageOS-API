@@ -3,8 +3,8 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { SmallPicture } from './smallPicture';
 import { TableInPlace, TableSlot } from './tableInPlace';
-import type { NumberFormat } from '@tendril-ui/tendril';
-import type { windowOf } from './historySeries';
+import { asSeries, useBindings, type Binding, type NumberFormat, type ResolveContext } from '@tendril-ui/tendril';
+import { countedYearsOf, windowOf } from './historySeries';
 import { formatNumber } from './format';
 
 const TOOLTIP_OFFSET = 10;
@@ -13,18 +13,27 @@ const TOOLTIP_OFFSET = 10;
 const FLIP_PAST = 0.6;
 
 /** The window a history chart draws, in words: "last year", "last 10 years", "last 90 days". */
-export function HistoryWindow({ window }: { window: ReturnType<typeof windowOf> }) {
+export function HistoryWindow({ binding, context }: { binding: Binding | undefined; context: ResolveContext }) {
   const { t } = useTranslation();
+  const [countedYears] = useBindings([countedYearsOf(binding)], context);
+  const window = windowOf(binding);
   if (!window) return null;
+  const words = window.unit === 'calendarYears'
+    ? t('widgets.history.lastCalendarYears', { count: window.count })
+    : window.unit === 'years'
+      ? t('widgets.history.lastYears', { count: window.count })
+      : t('widgets.history.lastDays', { count: window.count });
+  const years = asSeries(countedYears.value);
   return (
     <span className="text-[11px] font-normal normal-case tracking-normal text-zinc-400 dark:text-zinc-500">
-      {window.unit === 'calendarYears'
-        ? t('widgets.history.lastCalendarYears', { count: window.count })
-        : window.unit === 'years'
-          ? t('widgets.history.lastYears', { count: window.count })
-          : t('widgets.history.lastDays', { count: window.count })}
+      {years.length > 0 ? `${words} · ${firstToLast(years)}` : words}
     </span>
   );
+}
+
+function firstToLast(years: number[]): string {
+  const [first, last] = [years[0], years[years.length - 1]];
+  return first === last ? String(first) : `${first}–${last}`;
 }
 
 export function AxisLabel(label: SVGAttributes<SVGTextElement>) {

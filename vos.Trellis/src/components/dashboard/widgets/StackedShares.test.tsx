@@ -221,6 +221,12 @@ describe('the stacked percentage bar from hours counted under each group Thing',
       .toEqual(['Comfortable as it is', 'Cooling system needed']);
   });
 
+  it('carries the window its hours were counted over', () => {
+    draw(counted);
+
+    expect(screen.getByText('last 10 years')).toBeInTheDocument();
+  });
+
   describe('on a page in another language', () => {
     function wordedGroups(archetype: string, comfort: string | undefined, cooling: string | undefined): Binding {
       const binding: Binding = { kind: 'thingList', archetype };

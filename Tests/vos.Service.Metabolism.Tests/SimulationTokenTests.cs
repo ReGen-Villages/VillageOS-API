@@ -35,8 +35,12 @@ public class SimulationTokenTests
     };
 
     private static MetabolismWebApplicationFactory AuthenticatedFactory(
-        Func<HttpRequestMessage, HttpResponseMessage> mycelium) =>
-        new() { VerificationKey = Signer.VerificationKey, Issuer = Issuer, Audience = Audience, Mycelium = mycelium };
+        Func<HttpRequestMessage, HttpResponseMessage> tokenSwap, Func<HttpRequestMessage, HttpResponseMessage> mycelium) =>
+        new()
+        {
+            VerificationKey = Signer.VerificationKey, Issuer = Issuer, Audience = Audience,
+            TokenSwap = tokenSwap, Mycelium = mycelium,
+        };
 
     private static HttpClient ClientCallingWith(MetabolismWebApplicationFactory factory, string callToken)
     {
@@ -51,11 +55,11 @@ public class SimulationTokenTests
         var callToken = CallToken();
         var swappedToken = TestTokens.For(Model, DateTimeOffset.UtcNow.AddHours(24), scope: "endpoint:metabolism:swapped");
         var firstTick = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        await using var factory = AuthenticatedFactory(request =>
+        await using var factory = AuthenticatedFactory(
+            _ => TokenRoute.Granted(swappedToken),
+            request =>
         {
-            if (request.RequestUri!.AbsolutePath == TokenRoute.Path)
-                return TokenRoute.Granted(swappedToken);
-            if (request.RequestUri.AbsolutePath.StartsWith("/api/things/"))
+            if (request.RequestUri!.AbsolutePath.StartsWith("/api/things/"))
                 firstTick.TrySetResult(request.Headers.Authorization?.Parameter);
             return Json(HttpStatusCode.OK, "{}");
         });
@@ -74,9 +78,9 @@ public class SimulationTokenTests
     [Fact]
     public async Task Bug8006_ACallWhoseTokenMyceliumWillNotSwap_IsRefusedAndStartsNoSimulation()
     {
-        await using var factory = AuthenticatedFactory(request => request.RequestUri!.AbsolutePath == TokenRoute.Path
-            ? TokenRoute.Refused(HttpStatusCode.BadRequest, "invalid_grant", "The token cannot be swapped.")
-            : Json(HttpStatusCode.OK, "{}"));
+        await using var factory = AuthenticatedFactory(
+            _ => TokenRoute.Refused(HttpStatusCode.BadRequest, "invalid_grant", "The token cannot be swapped."),
+            _ => Json(HttpStatusCode.OK, "{}"));
         await factory.InitializeAsync();
         using var client = ClientCallingWith(factory, CallToken());
 

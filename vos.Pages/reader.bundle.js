@@ -3781,6 +3781,7 @@
     });
     if (binding.answer === "coverage")
       return [{ samples: answer.Samples, unpairedSamples: answer.UnpairedSamples ?? 0, unusableSamples: answer.UnusableSamples }];
+    if (binding.answer === "countedYears") return answer.CountedYears ?? null;
     return answer.Groups.map((group) => ({ key: group.Key, value: group.Value }));
   }
   var STEP_PARAMETERS = ["percentile", "from", "to", "threshold"];
@@ -4299,7 +4300,7 @@
       case "monthStrip":
         return widget.value ? [] : ["value"];
       case "polarShares":
-        return [widget.counts ? null : "counts", widget.cells ? null : "cells"].filter((slot) => slot !== null);
+        return [widget.counts || widget.shareKey ? null : "counts", widget.cells ? null : "cells"].filter((slot) => slot !== null);
       case "rangeBar":
       case "boxPlot":
         return widget.months ? [] : ["months"];
@@ -5201,8 +5202,13 @@
       label: widget.submit,
       asks: asksListed(widget.fields, rosters),
       writes: [{ write: "post", via: widget.writes.via }],
+      ...widget.preview && !secret ? { check: widget.preview.label } : {},
       ...notPressableWhere(secret)
     };
+  }
+  async function formFilled(form, widgetTitle, answersJson, context) {
+    if (asksASecret(form.fields)) throw new Error(`${SECRET_REFUSED} The form: ${quoted(widgetTitle)}`);
+    return enteredFrom(answersJson, form.fields, await rostersOfFields(form.fields, context), "form");
   }
   var unreadable = (widget, refused) => ({ widget: widget.title, unreadable: refused instanceof Error ? refused.message : String(refused) });
   function enteredFrom(answersJson, fields, rosters, asking) {
@@ -5744,8 +5750,7 @@
       const pressed = pressedWidgetOf(page, widgetTitle);
       if (pressed.type === "form") {
         if (row !== null || choiceKey !== null) throw new Error("A press on a form names no row and no choice.");
-        if (asksASecret(pressed.fields)) throw new Error(`${SECRET_REFUSED} The form: ${quoted(widgetTitle)}`);
-        const filled = enteredFrom(answersJson, pressed.fields, await rostersOfFields(pressed.fields, context), "form");
+        const filled = await formFilled(pressed, widgetTitle, answersJson, context);
         return JSON.stringify({ widget: widgetTitle, writes: [{ write: "post", via: pressed.writes.via, body: formRequest(pressed, filled, pressed.writes.act) }] });
       }
       if (row === null || choiceKey === null) throw new Error("A press on an action list names the row and the choice.");
@@ -5761,6 +5766,20 @@
         row: rowNamed(inHand.widget, inHand.row),
         choice: { key: offered.key, label: offered.choice.label, ...standsFor(inHand, offered) },
         writes: composed.writes
+      });
+    },
+    async checkForm(key, pageId, widgetTitle, scopeId, answersJson, language, host) {
+      const { page, context } = pageInHand(key, pageId, scopeId, language, host);
+      const form = pressedWidgetOf(page, widgetTitle);
+      if (form.type !== "form") throw new Error(`Only a form offers a check, so this action list offers no check: ${quoted(widgetTitle)}`);
+      const filled = await formFilled(form, widgetTitle, answersJson, context);
+      if (!form.preview) throw new Error(`This form offers no check: ${quoted(widgetTitle)}`);
+      const throughTheReads = { ...context.reads, press: async (path, body) => JSON.parse(await host.post(path, JSON.stringify(body))) };
+      const answer = await postToEndpoint(throughTheReads, form.writes.via, formRequest(form, filled, form.preview.act));
+      return JSON.stringify({
+        widget: widgetTitle,
+        check: form.preview.label,
+        ...answer.error === void 0 ? { said: answer.said ?? "" } : { refused: answer.error }
       });
     },
     async sendPress(writesJson, writes) {

@@ -41,10 +41,19 @@ public sealed record RetryPolicy(int Attempts, double PauseMinutes, double Pause
     public TimeSpan? PauseBefore(int attemptNumber, double spreadDraw, double? askedSeconds, double clockRate, TimeSpan timeLeft)
     {
         var pause = PauseBefore(attemptNumber, spreadDraw);
-        var askedInModelSeconds = askedSeconds * (clockRate > 0 ? clockRate : 1);
+        var askedInModelSeconds = askedSeconds * ModelSecondsInARealOne(clockRate);
         if (pause > timeLeft || askedInModelSeconds > timeLeft.TotalSeconds) return null;
         return askedInModelSeconds is { } seconds && seconds > pause.TotalSeconds ? TimeSpan.FromSeconds(seconds) : pause;
     }
+
+    // Nought seconds counts as no wait asked, or the step would be called over and over without a pause.
+    public TimeSpan? PauseAfterNothingWasSent(double? askedSeconds, double clockRate, TimeSpan timeLeft)
+    {
+        var seconds = askedSeconds is { } asked and > 0 ? asked * ModelSecondsInARealOne(clockRate) : PauseBefore(2, spreadDraw: 0).TotalSeconds;
+        return seconds > timeLeft.TotalSeconds ? null : TimeSpan.FromSeconds(seconds);
+    }
+
+    private static double ModelSecondsInARealOne(double clockRate) => clockRate > 0 ? clockRate : 1;
 
     public TimeSpan TryingTime => TimeSpan.FromMinutes(TryingMinutes);
 }
