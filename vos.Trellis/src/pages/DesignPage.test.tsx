@@ -95,6 +95,10 @@ async function renderAt(path: string) {
       <ShownPath />
     </MemoryRouter>,
   );
+  await everyKpiShowsItsFigure();
+}
+
+async function everyKpiShowsItsFigure() {
   await waitFor(() => expect(screen.queryByText('···')).toBeNull());
 }
 
@@ -201,10 +205,12 @@ describe('DesignPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add a section' }));
     expect(screen.getAllByText('Drop a widget here')).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: 'Earlier' }));
+    await everyKpiShowsItsFigure();
     const headings = screen.getAllByRole('button', { name: /Select section/ });
     expect(headings[0]).toHaveTextContent('Untitled section');
     expect(headings[1]).toHaveTextContent('Levels');
     fireEvent.click(screen.getByRole('button', { name: 'Remove section' }));
+    await everyKpiShowsItsFigure();
     expect(screen.getAllByRole('button', { name: /Select section/ })).toHaveLength(1);
   });
 
