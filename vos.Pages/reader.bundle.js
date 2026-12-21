@@ -3781,6 +3781,7 @@
     });
     if (binding.answer === "coverage")
       return [{ samples: answer.Samples, unpairedSamples: answer.UnpairedSamples ?? 0, unusableSamples: answer.UnusableSamples }];
+    if (binding.answer === "countedYears") return answer.CountedYears ?? null;
     return answer.Groups.map((group) => ({ key: group.Key, value: group.Value }));
   }
   var STEP_PARAMETERS = ["percentile", "from", "to", "threshold"];
@@ -4299,7 +4300,7 @@
       case "monthStrip":
         return widget.value ? [] : ["value"];
       case "polarShares":
-        return [widget.counts ? null : "counts", widget.cells ? null : "cells"].filter((slot) => slot !== null);
+        return [widget.counts || widget.shareKey ? null : "counts", widget.cells ? null : "cells"].filter((slot) => slot !== null);
       case "rangeBar":
       case "boxPlot":
         return widget.months ? [] : ["months"];

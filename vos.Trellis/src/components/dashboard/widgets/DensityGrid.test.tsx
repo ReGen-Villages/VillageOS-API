@@ -1,11 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent, within } from '@testing-library/react';
 import type { Binding, DensityGridWidget } from '@tendril-ui/tendril';
 import type { BindingResult, ResolveContext } from '@tendril-ui/tendril';
 import { rampColour } from './chartRamp';
 
 import { values } from '../../../testBindingValues';
 import { expectASmallPictureOf } from '../../../testSmallPicture';
+import { installResizeObserverDouble } from '../../../testResizeObserver';
 
 vi.mock('@tendril-ui/tendril', async (importOriginal) =>
   (await import('../../../testBindingValues')).withAnsweredBindings(importOriginal));
@@ -126,6 +127,102 @@ describe('the density grid', () => {
     const { container } = draw({ ...widget, outlines: [{ label: 'Broken', colour: '#000000', shape: broken }] });
 
     expect(container.querySelector('path[data-outline]')).toBeNull();
+  });
+
+  it('draws nothing for a line the model holds empty, and lists no name for it', () => {
+    const empty = shapeOf('emptyCurve', { type: 'LineString', coordinates: [] });
+    const { container } = draw({ ...widget, outlines: [{ label: 'Empty', colour: '#888888', shape: empty }] });
+
+    expect(container.querySelector('path[data-outline]')).toBeNull();
+    expect(screen.queryByText('Empty')).toBeNull();
+  });
+
+  describe('with lines that write their percentage at their end', () => {
+    const line = (percent: number, ...points: [number, number][]) => ({
+      percentAtEnd: percent, colour: '#8a8f98', shape: shapeOf(`curve${percent}To${points.at(-1)!.join('x')}`, { type: 'LineString', coordinates: points }),
+    });
+    const drawnText = (container: HTMLElement, words: string) =>
+      [...container.querySelectorAll('svg text')].find((label) => label.textContent === words)!;
+    const at = (label: Element) => ({ x: Number(label.getAttribute('x')), y: Number(label.getAttribute('y')) });
+    const endOf = (container: HTMLElement, words: string) => {
+      const [x, y] = container.querySelector(`path[data-outline="${words}"]`)!.getAttribute('d')!.split('L').at(-1)!.split(',').map(Number);
+      return { x, y };
+    };
+
+    it('writes each percentage beside the end of its own line, thinner than a zone, and not in the list under the chart', () => {
+      const zone = shapeOf('zoneBesideCurves', { type: 'Polygon', coordinates: [[[20, 40], [24, 40], [24, 60], [20, 40]]] });
+      const { container } = draw({
+        ...widget,
+        outlines: [line(50, [20, 30], [24, 50]), line(100, [20, 60], [22, 100]), { label: 'Summer comfort', colour: '#e8a33d', shape: zone }],
+      });
+
+      const dry = endOf(container, '50%');
+      const damp = endOf(container, '100%');
+      expect(at(drawnText(container, '50%')).x).toBeGreaterThan(dry.x);
+      expect(Math.abs(at(drawnText(container, '50%')).y - dry.y)).toBeLessThan(5);
+      expect(at(drawnText(container, '100%')).x).toBeCloseTo(damp.x, 1);
+      expect(at(drawnText(container, '100%')).y).toBeLessThan(damp.y);
+      expect(within(screen.getByRole('list')).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Summer comfort']);
+      const strokeOf = (name: string) => Number(container.querySelector(`path[data-outline="${name}"]`)!.getAttribute('stroke-width'));
+      expect(strokeOf('50%')).toBeLessThan(strokeOf('Summer comfort'));
+    });
+
+    it('shows no list where every outline writes its own percentage', () => {
+      draw({ ...widget, outlines: [line(30, [20, 30], [24, 50])] });
+
+      expect(screen.queryByRole('list')).toBeNull();
+    });
+
+    it('lifts percentages whose lines end close together, so none covers another, and keeps each inside the drawing', () => {
+      const { container } = draw({
+        ...widget,
+        outlines: [line(100, [20, 60], [22, 100]), line(90, [20, 55], [22.1, 100]), line(80, [20, 50], [22.2, 100])],
+      });
+
+      const heights = ['100%', '90%', '80%'].map((words) => at(drawnText(container, words)).y);
+      expect(new Set(heights).size).toBe(3);
+      expect(Math.min(...heights)).toBeGreaterThan(8);
+    });
+
+    it('lifts a percentage whose words would meet its neighbour\'s with less than a gap between them', () => {
+      const { container } = draw({ ...widget, outlines: [line(90, [20, 55], [22, 100]), line(100, [20, 60], [22.225, 100])] });
+
+      expect(at(drawnText(container, '90%')).y).not.toBe(at(drawnText(container, '100%')).y);
+    });
+
+    it('draws at the width measured for its card on a phone, so its words keep their size and stay inside', () => {
+      const observer = installResizeObserverDouble();
+      try {
+        const { container } = draw({
+          ...widget,
+          outlines: [line(100, [20, 60], [22, 100]), line(90, [20, 55], [22.5, 100]), line(80, [20, 50], [23, 100]), line(70, [20, 45], [23.5, 100])],
+        });
+        act(() => observer.report({ width: 310 }));
+
+        const svg = container.querySelector('svg')!;
+        expect(svg.getAttribute('width')).toBe('310');
+        expect(svg.getAttribute('viewBox')).toBe(`0 0 310 ${svg.getAttribute('height')}`);
+        for (const words of ['100%', '90%', '80%', '70%']) {
+          const label = drawnText(container, words);
+          expect(label.getAttribute('font-size')).toBe('9');
+          expect(at(label).x + (words.length * 6) / 2).toBeLessThanOrEqual(310);
+          expect(at(label).y).toBeGreaterThan(8);
+        }
+      } finally {
+        observer.restore();
+      }
+    });
+
+    it('leaves room at the right for a percentage beside a line that ends at the edge', () => {
+      const { container } = draw({ ...widget, outlines: [line(10, [20, 10], [30, 20]), line(100, [20, 60], [22, 100])] });
+
+      const width = Number(container.querySelector('svg')!.getAttribute('width'));
+      expect(at(drawnText(container, '10%')).x).toBeLessThan(width - 15);
+    });
+
+    it('writes no percentage in a small picture', () => {
+      expectASmallPictureOf(<DensityGrid widget={{ ...widget, outlines: [line(70, [20, 60], [22, 100])] }} context={{} as ResolveContext} />);
+    });
   });
 
   it('draws no grid for a fold by month and says it draws one grid', () => {
