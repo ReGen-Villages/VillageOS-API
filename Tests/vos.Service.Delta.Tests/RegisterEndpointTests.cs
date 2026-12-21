@@ -301,6 +301,7 @@ public class RegisterEndpointTests
     {
         await using var factory = new DeltaWebApplicationFactory();
         using var client = factory.CreateClient();
+        factory.SignInForTheStopRoute(client);
 
         var response = await client.PostAsync("/shutdown", null);
 

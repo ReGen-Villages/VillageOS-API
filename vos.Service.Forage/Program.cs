@@ -38,7 +38,7 @@ try
     builder.WebHost.UseUrls($"http://localhost:{servicePort}");
     builder.Services.AddHttpClient();
 
-    var authEnabled = builder.AddMyceliumTokenAuthWhenKeyed(
+    builder.AddMyceliumSignIn(
         verificationKey, launchSettings.Service.Issuer, launchSettings.Service.Audience);
 
     // Coverage is relationships, so the only read this service makes is a scoped snapshot.
@@ -86,12 +86,9 @@ try
 
     var app = builder.Build();
 
-    if (authEnabled)
-    {
-        app.UseAuthentication();
-        app.UseAuthorization();
-        app.UseMyceliumModelToken();
-    }
+    app.UseAuthentication();
+    app.UseAuthorization();
+    app.UseMyceliumModelToken();
 
     var handleEndpoint = app.MapPost("/handle", async (ForageSteps steps, PassedOnRequestLimit passedOnRequestLimit, HttpContext httpContext) =>
     {
@@ -106,11 +103,11 @@ try
             _ => Results.BadRequest(new { error = HandleRequestRouter.DescribeExpectedShapes("Forage") }),
         };
     });
-    if (authEnabled) handleEndpoint.RequireAuthorization();
+    handleEndpoint.RequireAuthorization();
 
     var manifestEndpoint = app.MapGet("/manifest/{step}", (string step) =>
         ForageSteps.ManifestOf(step) is { } manifest ? Results.Ok(manifest) : Results.NotFound());
-    if (authEnabled) manifestEndpoint.RequireAuthorization();
+    manifestEndpoint.RequireAuthorization();
 
     app.MapGet("/health", () => Results.Ok(new { status = "Healthy", service = "Forage" }));
 
@@ -124,7 +121,7 @@ try
 
         return Results.Ok(new { message = "Shutting down Forage" });
     });
-    if (authEnabled) shutdownEndpoint.RequireAuthorization();
+    shutdownEndpoint.RequireStopToken();
 
     app.Run();
 }

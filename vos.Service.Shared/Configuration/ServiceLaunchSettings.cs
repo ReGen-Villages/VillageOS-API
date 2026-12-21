@@ -107,7 +107,7 @@ public record ServiceLaunchSettings(
         "  Token            Service JWT for authenticating with Mycelium (optional)\n" +
         "  ApiKey           API key exchanged for short-lived tokens, for a service that outlives any JWT (optional)\n" +
         "                   Give Token or ApiKey, not both: the service refuses to start with the two together\n" +
-        "  VerificationKey  Base64 of Mycelium's public signing key, for checking inbound requests (optional)";
+        "  VerificationKey  Base64 of Mycelium's public signing key, for checking inbound requests; the service refuses to start without it";
 
     public static string UsageMessage => BuildUsageMessage();
 

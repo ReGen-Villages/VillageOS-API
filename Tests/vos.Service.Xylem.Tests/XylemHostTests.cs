@@ -231,11 +231,21 @@ public class XylemHostTests
     {
         await using var factory = new XylemWebApplicationFactory();
         using var client = factory.CreateClient();
+        factory.SignInForTheStopRoute(client);
 
         var response = await client.PostAsync("/shutdown", null);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         (await BodyOf(response)).GetProperty("message").GetString().Should().Contain("Shutting down");
+    }
+
+    [Fact]
+    public async Task A_service_started_without_a_verification_key_does_not_start()
+    {
+        await using var factory = new XylemWebApplicationFactory { VerificationKey = null };
+
+        factory.Invoking(started => started.CreateClient()).Should().Throw<Exception>();
+        factory.Runner.Calls.Should().Be(0);
     }
 
     [Fact]
@@ -247,6 +257,7 @@ public class XylemHostTests
             VerificationKey = signer.VerificationKey, Issuer = Issuer, Audience = Audience,
         };
         using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = null;
 
         (await client.GetAsync("/health")).StatusCode.Should().Be(HttpStatusCode.OK);
         (await client.GetAsync("/stats")).StatusCode.Should().Be(HttpStatusCode.OK);
