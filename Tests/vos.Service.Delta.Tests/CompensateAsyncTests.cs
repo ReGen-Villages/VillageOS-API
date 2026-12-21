@@ -8,7 +8,7 @@ namespace vos.Service.Delta.Tests;
 public class CompensateAsyncTests
 {
     [Fact]
-    public async Task Compensate_DeleteAlsoFails_StillAttemptsDelete()
+    public async Task Compensate_DeleteAlsoFails_StillAttemptsDeleteAndAnswersTheFirstRefusal()
     {
         var model = new EndpointModelStandIn();
         model.SeedTree(Guid.Empty);
@@ -21,6 +21,8 @@ public class CompensateAsyncTests
             new { name = "MyEndpoint", properties = new { url = "https://x.example/", httpMethod = "GET" } });
 
         response.StatusCode.Should().Be(HttpStatusCode.InternalServerError);
+        var answer = await response.Content.ReadAsStringAsync();
+        answer.Should().Contain(EndpointModelStandIn.RefusalReason).And.Contain("'url'", "the refused property set is the failure answered, not the refused delete");
         model.ThingsDeleted.Should().ContainSingle("compensation must attempt the delete even when it will fail");
     }
 }

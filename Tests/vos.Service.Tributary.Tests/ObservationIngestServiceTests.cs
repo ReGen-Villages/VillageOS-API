@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using vos.Service.Shared;
 using vos.Service.Shared.Roles;
@@ -6,6 +7,7 @@ using vos.Service.Tributary.Helpers;
 using vos.Service.Tributary.Services;
 using FluentAssertions;
 using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 using Xunit;
 
 namespace vos.Service.Tributary.Tests;
@@ -13,6 +15,11 @@ namespace vos.Service.Tributary.Tests;
 public class ObservationIngestServiceTests
 {
     private static readonly EntityKind Kind = new(Guid.NewGuid(), Guid.NewGuid());
+
+    private const string TheBrokersReason = "409: the stand-in refused this write";
+
+    private static HttpRequestException Refusal(HttpStatusCode status = HttpStatusCode.Conflict) =>
+        new($"The broker refused the write ({TheBrokersReason})", null, status);
 
     [Fact]
     public void TryTransform_WithValidJsonAndExpression_ReturnsNormalizedJson()
@@ -231,14 +238,14 @@ public class ObservationIngestServiceTests
         var observedId = ObservedEdges.CreatedPredicateId;
         var client = Substitute.For<IEndpointMyceliumClient>();
         client.ApplyFragmentAsync(Arg.Any<object>()).Returns(true);
-        client.RelateUnlessHeldAsync(Arg.Any<Guid>(), observedId, subjectId).Returns(false);
+        client.RelateUnlessHeldAsync(Arg.Any<Guid>(), observedId, subjectId).ThrowsAsync(Refusal());
         var sut = new ObservationIngestService(client, Substitute.For<ISubscriptionClient>(), new ModelClock());
 
         var result = await sut.CreateObservationsAsync(
             Guid.NewGuid(), new JsonataTransform("{\"properties\":{\"v\":1}}"), "{\"x\":1}", subjectId);
 
         result.Success.Should().BeFalse();
-        result.Error.Should().Contain("relate entity to endpoint");
+        result.Error.Should().Contain("relate entity to endpoint").And.Contain(TheBrokersReason);
         await client.DidNotReceive().SubmitObservationsAsync(
             Arg.Any<Guid>(), Arg.Any<IReadOnlyList<ObservationSample>>());
     }
@@ -477,15 +484,16 @@ public class ObservationIngestServiceTests
     public async Task CreateEntityFails_ReturnsFailure()
     {
         var client = Substitute.For<IEndpointMyceliumClient>();
-        client.ApplyFragmentAsync(Arg.Any<object>()).Returns(false);
+        client.ApplyFragmentAsync(Arg.Any<object>()).ThrowsAsync(Refusal());
         var sut = new ObservationIngestService(client, Substitute.For<ISubscriptionClient>(), new ModelClock());
 
         var result = await sut.CreateObservationsAsync(Guid.NewGuid(),
             new JsonataTransform("{\"name\":\"X\",\"properties\":{\"v\":1}}"), "{\"x\":1}", entityKind: Kind);
 
         result.Success.Should().BeFalse();
-        result.Error.Should().Contain("Failed to create entity thing");
+        result.Error.Should().Contain("Failed to create entity thing").And.Contain(TheBrokersReason);
         result.Detail.Should().Be("X");
+        result.CanBeTriedAgain.Should().BeFalse("the broker refused the write; it was not out of reach");
         await client.DidNotReceive().SetPropertyModeAsync(
             Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<int?>());
     }
@@ -496,14 +504,15 @@ public class ObservationIngestServiceTests
         var entityId = Kind.IdentifierOf("E");
         var client = Substitute.For<IEndpointMyceliumClient>();
         client.SetPropertyModeAsync(entityId, Arg.Any<string>(), Arg.Any<string>(), Arg.Any<int?>()).Returns(true);
-        client.ApplyFragmentAsync(Arg.Any<object>()).Returns(true, false);
+        var applied = 0;
+        client.ApplyFragmentAsync(Arg.Any<object>()).Returns(_ => ++applied == 1 ? Task.FromResult(true) : Task.FromException<bool>(Refusal()));
         var sut = new ObservationIngestService(client, Substitute.For<ISubscriptionClient>(), new ModelClock());
 
         var result = await sut.CreateObservationsAsync(Guid.NewGuid(),
             new JsonataTransform("{\"name\":\"E\",\"properties\":{\"v\":1}}"), "{\"x\":1}", entityKind: Kind);
 
         result.Success.Should().BeFalse();
-        result.Error.Should().Contain("create the 'observed' predicate and bind its role");
+        result.Error.Should().Contain("create the 'observed' predicate and bind its role").And.Contain(TheBrokersReason);
     }
 
     [Fact]
@@ -514,14 +523,51 @@ public class ObservationIngestServiceTests
         var client = Substitute.For<IEndpointMyceliumClient>();
         client.ApplyFragmentAsync(Arg.Any<object>()).Returns(true);
         client.SetPropertyModeAsync(entityId, Arg.Any<string>(), Arg.Any<string>(), Arg.Any<int?>()).Returns(true);
-        client.RelateUnlessHeldAsync(Arg.Any<Guid>(), observedId, entityId).Returns(false);
+        client.RelateUnlessHeldAsync(Arg.Any<Guid>(), observedId, entityId).ThrowsAsync(Refusal());
         var sut = new ObservationIngestService(client, Substitute.For<ISubscriptionClient>(), new ModelClock());
 
         var result = await sut.CreateObservationsAsync(Guid.NewGuid(),
             new JsonataTransform("{\"name\":\"E\",\"properties\":{\"v\":1}}"), "{\"x\":1}", entityKind: Kind);
 
         result.Success.Should().BeFalse();
-        result.Error.Should().Contain("relate entity to endpoint");
+        result.Error.Should().Contain("relate entity to endpoint").And.Contain(TheBrokersReason);
+    }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, true)]
+    [InlineData(HttpStatusCode.BadRequest, false)]
+    public async Task AFirstSightingTheBrokerFailsOn_CanBeTriedAgainOnlyWhereTheBrokerMaySucceedLater(
+        HttpStatusCode? status, bool canBeTriedAgain)
+    {
+        var client = Substitute.For<IEndpointMyceliumClient>();
+        client.ApplyFragmentAsync(Arg.Any<object>()).ThrowsAsync(new HttpRequestException("the broker could not be reached", null, status));
+        var sut = new ObservationIngestService(client, Substitute.For<ISubscriptionClient>(), new ModelClock());
+
+        var result = await sut.CreateObservationsAsync(Guid.NewGuid(),
+            new JsonataTransform("{\"name\":\"E\",\"properties\":{\"v\":1}}"), "{\"x\":1}", entityKind: Kind);
+
+        result.Success.Should().BeFalse();
+        result.CanBeTriedAgain.Should().Be(canBeTriedAgain);
+    }
+
+    [Fact]
+    public async Task ARefusedPropertyModeFailsTheFirstSightingWithTheBrokersWords()
+    {
+        var entityId = Kind.IdentifierOf("E");
+        var client = Substitute.For<IEndpointMyceliumClient>();
+        client.ApplyFragmentAsync(Arg.Any<object>()).Returns(true);
+        client.SetPropertyModeAsync(entityId, "v", Arg.Any<string>(), Arg.Any<int?>()).ThrowsAsync(Refusal(HttpStatusCode.BadRequest));
+        var sut = new ObservationIngestService(client, Substitute.For<ISubscriptionClient>(), new ModelClock());
+
+        var result = await sut.CreateObservationsAsync(Guid.NewGuid(),
+            new JsonataTransform("{\"name\":\"E\",\"properties\":{\"v\":1}}"), "{\"x\":1}", entityKind: Kind);
+
+        result.Success.Should().BeFalse();
+        result.Error.Should().Contain("'v'").And.Contain(TheBrokersReason);
+        result.Detail.Should().Be("E");
+        await client.DidNotReceive().RelateUnlessHeldAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<CancellationToken>());
+        await client.DidNotReceive().SubmitObservationsAsync(Arg.Any<Guid>(), Arg.Any<IReadOnlyList<ObservationSample>>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -627,14 +673,14 @@ public class ObservationIngestServiceTests
         var subjectId = Guid.NewGuid();
         var observedId = ObservedEdges.CreatedPredicateId;
         var client = Substitute.For<IEndpointMyceliumClient>();
-        client.RelateUnlessHeldAsync(Arg.Any<Guid>(), observedId, subjectId).Returns(false);
+        client.RelateUnlessHeldAsync(Arg.Any<Guid>(), observedId, subjectId).ThrowsAsync(Refusal());
         var sut = new ObservationIngestService(client, Substitute.For<ISubscriptionClient>(), new ModelClock());
 
         var failure = await sut.ObserveValueAsync(
             Guid.NewGuid(), subjectId, "surfaceMap", "sha256:abc", null,
             new ObservedEdges(observedId, new HashSet<Guid>(), null));
 
-        failure.Should().NotBeNull();
+        failure.Should().Contain(TheBrokersReason);
         await client.DidNotReceive().SubmitObservationsAsync(Arg.Any<Guid>(), Arg.Any<IReadOnlyList<ObservationSample>>());
     }
 

@@ -57,26 +57,19 @@ public class MyceliumClientTests
         (await CreateClient(handler).GetResolvedPropertiesAsync(Guid.NewGuid())).Should().BeNull();
     }
 
-    [Fact]
-    public async Task CreateThing_ObjectMissingId_ReturnsNull()
+    [Theory]
+    [InlineData("""{"Name":"NoIdHere"}""")]
+    [InlineData("""{"Id":"not-a-guid","Name":"X"}""")]
+    [InlineData("""{"Id":"0f8b8e4c-6a4f-4d0e-9a51-2a8d2b0c7e11"}""")]
+    [InlineData("[1,2,3]")]
+    public async Task CreateThing_AnAcceptedAnswerThatNamesNoThing_Throws(string answer)
     {
-        var handler = new MockHttpMessageHandler(_ => JsonResponse("""{"Name":"NoIdHere"}"""));
-        (await CreateClient(handler).CreateThingAsync(new() { Name = "X" })).Should().BeNull();
-    }
+        var handler = new MockHttpMessageHandler(_ => JsonResponse(answer));
 
-    [Fact]
-    public async Task CreateThing_ObjectIdNotAGuid_ReturnsNull()
-    {
-        var handler = new MockHttpMessageHandler(_ => JsonResponse("""{"Id":"not-a-guid","Name":"X"}"""));
-        (await CreateClient(handler).CreateThingAsync(new() { Name = "X" })).Should().BeNull();
-    }
+        var refused = await CreateClient(handler).Invoking(client => client.CreateThingAsync(new() { Name = "X" }))
+            .Should().ThrowAsync<HttpRequestException>();
 
-    [Fact]
-    public async Task CreateThing_ObjectMissingName_ReturnsNull()
-    {
-        var handler = new MockHttpMessageHandler(_ =>
-            JsonResponse($$"""{"Id":"{{Guid.NewGuid()}}"}"""));
-        (await CreateClient(handler).CreateThingAsync(new() { Name = "X" })).Should().BeNull();
+        refused.Which.Message.Should().Contain("\"X\"");
     }
 
     [Fact]
@@ -158,33 +151,46 @@ public class MyceliumClientTests
         result.Value.Properties["httpMethod"].Should().Be("GET");
     }
 
-    [Fact]
-    public async Task CreateThingAsync_NonSuccessStatus_ReturnsNull()
+    private const string TheBrokersReason = "Property url is not a valid address";
+
+    private static HttpResponseMessage Refusal(HttpStatusCode status) =>
+        new(status) { Content = new StringContent($$"""{"error":"{{TheBrokersReason}}"}""", Encoding.UTF8, "application/json") };
+
+    public static TheoryData<string> EveryWrite => new() { "create a thing", "delete a thing", "set a property", "create a relationship" };
+
+    private static Task Write(MyceliumClient client, string write) => write switch
     {
-        var handler = new MockHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.BadRequest)
-        {
-            Content = new StringContent("bad", Encoding.UTF8, "text/plain")
-        });
-        (await CreateClient(handler).CreateThingAsync(new() { Name = "X" })).Should().BeNull();
+        "create a thing" => client.CreateThingAsync(new() { Name = "X" }),
+        "delete a thing" => client.DeleteThingAsync(Guid.NewGuid()),
+        "set a property" => client.SetThingPropertyAsync(Guid.NewGuid(), "url", "not-a-url"),
+        _ => client.CreateRelationshipAsync(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()),
+    };
+
+    [Theory]
+    [MemberData(nameof(EveryWrite))]
+    public async Task A_write_the_broker_refuses_throws_with_its_status_and_reason(string write)
+    {
+        var handler = new MockHttpMessageHandler(_ => Refusal(HttpStatusCode.BadRequest));
+
+        var refused = await CreateClient(handler).Invoking(client => Write(client, write)).Should().ThrowAsync<HttpRequestException>();
+
+        refused.Which.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        refused.Which.Message.Should().Contain(TheBrokersReason);
+    }
+
+    [Theory]
+    [MemberData(nameof(EveryWrite))]
+    public async Task A_write_the_broker_cannot_be_reached_for_throws(string write)
+    {
+        var handler = new MockHttpMessageHandler(_ => throw new HttpRequestException("broker unreachable"));
+
+        var failed = await CreateClient(handler).Invoking(client => Write(client, write)).Should().ThrowAsync<HttpRequestException>();
+
+        failed.Which.Message.Should().Contain("broker unreachable");
     }
 
     [Fact]
-    public async Task CreateThingAsync_TransportThrows_ReturnsNull()
-    {
-        var handler = new MockHttpMessageHandler(_ => throw new HttpRequestException("boom"));
-        (await CreateClient(handler).CreateThingAsync(new() { Name = "X" })).Should().BeNull();
-    }
-
-    [Fact]
-    public async Task CreateThingAsync_ResponseUnparseable_ReturnsNull()
-    {
-        // A 200 whose body is not a JSON object is no Thing, so TryParseThing returns false.
-        var handler = new MockHttpMessageHandler(_ => JsonResponse("[1,2,3]"));
-        (await CreateClient(handler).CreateThingAsync(new() { Name = "X" })).Should().BeNull();
-    }
-
-    [Fact]
-    public async Task DeleteThingAsync_HappyPath_ReturnsTrue()
+    public async Task DeleteThingAsync_HappyPath_DoesNotThrow()
     {
         var id = Guid.NewGuid();
         var handler = new MockHttpMessageHandler(req =>
@@ -192,28 +198,11 @@ public class MyceliumClientTests
                 ? new HttpResponseMessage(HttpStatusCode.OK)
                 : new HttpResponseMessage(HttpStatusCode.NotFound));
 
-        (await CreateClient(handler).DeleteThingAsync(id)).Should().BeTrue();
+        await CreateClient(handler).Invoking(client => client.DeleteThingAsync(id)).Should().NotThrowAsync();
     }
 
     [Fact]
-    public async Task DeleteThingAsync_NonSuccessStatus_ReturnsFalse()
-    {
-        var handler = new MockHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound)
-        {
-            Content = new StringContent("missing", Encoding.UTF8, "text/plain")
-        });
-        (await CreateClient(handler).DeleteThingAsync(Guid.NewGuid())).Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task DeleteThingAsync_TransportThrows_ReturnsFalse()
-    {
-        var handler = new MockHttpMessageHandler(_ => throw new HttpRequestException("boom"));
-        (await CreateClient(handler).DeleteThingAsync(Guid.NewGuid())).Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task SetThingPropertyAsync_HappyPath_ReturnsTrue()
+    public async Task SetThingPropertyAsync_HappyPath_DoesNotThrow()
     {
         var id = Guid.NewGuid();
         var handler = new MockHttpMessageHandler(req =>
@@ -221,32 +210,7 @@ public class MyceliumClientTests
                 ? new HttpResponseMessage(HttpStatusCode.OK)
                 : new HttpResponseMessage(HttpStatusCode.NotFound));
 
-        (await CreateClient(handler).SetThingPropertyAsync(id, "url", "https://x")).Should().BeTrue();
-    }
-
-    [Fact]
-    public async Task SetThingPropertyAsync_WhenMyceliumReturnsBadRequest_ReturnsFalse()
-    {
-        var thingId = Guid.NewGuid();
-        var handler = new MockHttpMessageHandler(request =>
-        {
-            if (request.Method == HttpMethod.Put && request.RequestUri!.AbsolutePath == $"/api/things/{thingId}/properties")
-                return new HttpResponseMessage(HttpStatusCode.BadRequest);
-
-            return new HttpResponseMessage(HttpStatusCode.NotFound);
-        });
-
-        var sut = CreateClient(handler);
-        var result = await sut.SetThingPropertyAsync(thingId, "url", "not-a-url");
-
-        result.Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task SetThingPropertyAsync_TransportThrows_ReturnsFalse()
-    {
-        var handler = new MockHttpMessageHandler(_ => throw new HttpRequestException("boom"));
-        (await CreateClient(handler).SetThingPropertyAsync(Guid.NewGuid(), "p", "v")).Should().BeFalse();
+        await CreateClient(handler).Invoking(client => client.SetThingPropertyAsync(id, "url", "https://x")).Should().NotThrowAsync();
     }
 
     // Bodies are captured camelCase, per PutAsJsonAsync's Web policy.
@@ -312,7 +276,7 @@ public class MyceliumClientTests
     }
 
     [Fact]
-    public async Task CreateRelationshipAsync_WhenMyceliumReturnsCreated_ReturnsTrue()
+    public async Task CreateRelationshipAsync_WhenMyceliumReturnsCreated_DoesNotThrow()
     {
         var handler = new MockHttpMessageHandler(request =>
         {
@@ -322,31 +286,8 @@ public class MyceliumClientTests
             return new HttpResponseMessage(HttpStatusCode.NotFound);
         });
 
-        var sut = CreateClient(handler);
-        var result = await sut.CreateRelationshipAsync(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
-
-        result.Should().BeTrue();
-    }
-
-    [Fact]
-    public async Task CreateRelationshipAsync_NonSuccessStatus_ReturnsFalse()
-    {
-        var handler = new MockHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.Conflict)
-        {
-            Content = new StringContent("dup", Encoding.UTF8, "text/plain")
-        });
-
-        (await CreateClient(handler).CreateRelationshipAsync(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()))
-            .Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task CreateRelationshipAsync_TransportThrows_ReturnsFalse()
-    {
-        var handler = new MockHttpMessageHandler(_ => throw new HttpRequestException("boom"));
-
-        (await CreateClient(handler).CreateRelationshipAsync(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()))
-            .Should().BeFalse();
+        await CreateClient(handler).Invoking(client => client.CreateRelationshipAsync(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()))
+            .Should().NotThrowAsync();
     }
 
     private static MyceliumClient CreateClient(HttpMessageHandler handler)
