@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { Binding, DashboardSection, ModelReads, ResolveContext, Widget } from '@tendril-ui/tendril';
 import { buildModelIndex } from '@tendril-ui/tendril';
 
@@ -115,7 +115,7 @@ describe('a chart tile whose answers arrived with nothing to draw', () => {
 
   it('words "Not assessed" in the page language', async () => {
     openTheTopic();
-    await i18n.changeLanguage('de');
+    await act(() => i18n.changeLanguage('de'));
 
     expect(within(await screen.findByRole('button', { name: 'Depth profile' })).getByText(i18n.t('tiles.notAssessed'))).toBeVisible();
   });

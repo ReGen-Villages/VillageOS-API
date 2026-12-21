@@ -50,14 +50,14 @@ function hrefOf(label: string): string | null {
 }
 
 describe('Sidebar', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     useModelStore.setState({ things: [], relationships: [], loaded: true });
     usePlatformPagesStore.setState({ pages: [], loadedFor: null });
+    await i18n.changeLanguage('en');
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     vi.unstubAllGlobals();
-    await i18n.changeLanguage('en');
   });
 
   function renderSidebar() {

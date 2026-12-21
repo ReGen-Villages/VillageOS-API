@@ -1,4 +1,4 @@
-import { afterEach, describe, it, expect, vi } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import i18n from '../../../i18n';
 import { AxisUnit, ChartBands, HistoryWindow, MonthColumn, SeriesTable, ValueGridlines } from './chartChrome';
@@ -149,7 +149,7 @@ describe('SeriesTable', () => {
 });
 
 describe('HistoryWindow', () => {
-  afterEach(async () => {
+  beforeEach(async () => {
     await i18n.changeLanguage('en');
   });
 
