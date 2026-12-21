@@ -53,9 +53,10 @@ function topic() {
   );
 }
 
-function openTheTopic() {
+async function openTheTopic() {
   const drawn = render(topic());
   fireEvent.click(screen.getByRole('button', { name: 'Water' }));
+  await screen.findByText('41');
   return drawn;
 }
 
@@ -64,24 +65,24 @@ const picture = () => tile().querySelector('svg[role="img"]');
 const timesAsked = () => asked.filter((question) => question === rainAsked).length;
 
 describe('a chart in an opened topic', () => {
-  it('is a tile holding its small picture, its title and its window in words', () => {
-    openTheTopic();
+  it('is a tile holding its small picture, its title and its window in words', async () => {
+    await openTheTopic();
 
     expect(picture()).toBeVisible();
     expect(within(tile()).getByText('Monthly precipitation')).toBeVisible();
     expect(within(tile()).getByText('last calendar year')).toBeVisible();
   });
 
-  it('is one button, and nothing in its picture can be pressed or focused', () => {
-    openTheTopic();
+  it('is one button, and nothing in its picture can be pressed or focused', async () => {
+    await openTheTopic();
 
     expect(within(tile()).queryAllByRole('button')).toEqual([]);
     expect(screen.queryByRole('button', { name: 'Open Monthly precipitation' })).toBeNull();
     expect(picture()!.closest('[inert]')).not.toBeNull();
   });
 
-  it('opens full width on a press, with its labels and its table button', () => {
-    openTheTopic();
+  it('opens full width on a press, with its labels and its table button', async () => {
+    await openTheTopic();
 
     fireEvent.click(tile());
 
@@ -90,8 +91,8 @@ describe('a chart in an opened topic', () => {
     expect(screen.getByRole('img', { name: 'Monthly precipitation' }).querySelectorAll('text').length).toBeGreaterThan(0);
   });
 
-  it.each(['Enter', ' '])('opens from the keyboard on the key "%s", and on no other key', (key) => {
-    openTheTopic();
+  it.each(['Enter', ' '])('opens from the keyboard on the key "%s", and on no other key', async (key) => {
+    await openTheTopic();
 
     fireEvent.keyDown(tile(), { key: 'a' });
     expect(screen.queryByRole('button', { name: 'All Water charts' })).toBeNull();
@@ -100,9 +101,9 @@ describe('a chart in an opened topic', () => {
     expect(screen.getByRole('button', { name: 'All Water charts' })).toBeInTheDocument();
   });
 
-  it('says it is waiting while its answers have not arrived, then draws the picture', () => {
+  it('says it is waiting while its answers have not arrived, then draws the picture', async () => {
     unanswered.add(rainQuestion);
-    const { rerender } = openTheTopic();
+    const { rerender } = await openTheTopic();
 
     expect(within(tile()).getByText('Waiting for its figures…')).toBeVisible();
     expect(within(tile()).getByText('Monthly precipitation')).toBeVisible();
@@ -115,9 +116,9 @@ describe('a chart in an opened topic', () => {
     expect(picture()).toBeVisible();
   });
 
-  it('says it could not be read when a question failed, and a press asks again instead of opening it', () => {
+  it('says it could not be read when a question failed, and a press asks again instead of opening it', async () => {
     failed.set(rainQuestion, undefined);
-    openTheTopic();
+    await openTheTopic();
     expect(within(tile()).getByText('Could not be read. Press to ask again.')).toBeVisible();
     expect(picture()).not.toBeVisible();
     const askedBefore = timesAsked();
@@ -134,10 +135,10 @@ describe('a chart in an opened topic', () => {
     expect(screen.getByRole('button', { name: 'All Water charts' })).toBeInTheDocument();
   });
 
-  it('shows the words a refused question was answered with above "Press to ask again."', () => {
+  it('shows the words a refused question was answered with above "Press to ask again."', async () => {
     const words = 'The history holds fewer calendar years than the question asks for.';
     failed.set(rainQuestion, words);
-    openTheTopic();
+    await openTheTopic();
 
     const said = within(tile()).getByText(words);
     const askAgain = within(tile()).getByText('Press to ask again.');
@@ -150,7 +151,7 @@ describe('a chart in an opened topic', () => {
   it('words the waiting and the failed tile in the page language', async () => {
     await i18n.changeLanguage('de');
     unanswered.add(rainQuestion);
-    const { rerender } = openTheTopic();
+    const { rerender } = await openTheTopic();
     expect(within(tile()).getByText('Die Werte werden noch geladen…')).toBeVisible();
 
     unanswered.clear();
@@ -166,9 +167,9 @@ describe('a chart in an opened topic', () => {
 
 describe('a widget in an opened topic that is not a chart', () => {
   it('is drawn in full with its own button that opens it', async () => {
-    openTheTopic();
+    await openTheTopic();
 
-    expect(await screen.findByText('41')).toBeVisible();
+    expect(screen.getByText('41')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Wet days' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Open Wet days' })).toBeInTheDocument();
   });
