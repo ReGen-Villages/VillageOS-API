@@ -395,16 +395,56 @@ describe('a box the orchestrator runs itself, opened and saved unchanged', () =>
     expect(frag.Things.find((t) => t.Id === 'WAIT')!.Properties).not.toHaveProperty('waitsAtMostMinutes');
   });
 
-  it('reads the real minutes a loaded wait box waits, and a save leaves them as they are', async () => {
+  it('reads the real minutes a loaded wait box waits, and writes them as the page holds them', async () => {
     const model = buildModelWithAWaitBox({ waitsAtMostRealMinutes: 10 });
     const loaded = loadPipeline('SP', model)!;
+    const changed = loaded.nodes.map((n) => (n.id === 'WAIT' ? { ...n, waitsAtMostRealMinutes: 15 } : n));
 
-    await savePipeline(loaded.name, loaded.nodes, loaded.edges, model, 'SP');
+    await savePipeline(loaded.name, changed, loaded.edges, model, 'SP');
 
     expect(loaded.nodes.find((n) => n.id === 'WAIT')!.waitsAtMostRealMinutes).toBe(10);
     const frag: Frag = JSON.parse(applyFragment.mock.calls[0][0]);
     const written = frag.Things.find((t) => t.Id === 'WAIT')!.Properties;
-    expect(written).not.toHaveProperty('waitsAtMostRealMinutes');
+    expect(written.waitsAtMostRealMinutes).toEqual({ typeInfo: 'vos.Integer', value: 15 });
+    expect(written).not.toHaveProperty('waitsAtMostMinutes');
+  });
+
+  it('writes the real minutes of a loaded wait box empty when the box moves to model minutes, so it holds one clock', async () => {
+    const model = buildModelWithAWaitBox({ waitsAtMostRealMinutes: 10 });
+    const loaded = loadPipeline('SP', model)!;
+    const moved = loaded.nodes.map((n) => (n.id === 'WAIT' ? { ...n, waitsAtMostMinutes: 10, waitsAtMostRealMinutes: undefined } : n));
+
+    await savePipeline(loaded.name, moved, loaded.edges, model, 'SP');
+
+    const frag: Frag = JSON.parse(applyFragment.mock.calls[0][0]);
+    const written = frag.Things.find((t) => t.Id === 'WAIT')!.Properties;
+    expect(written.waitsAtMostRealMinutes).toEqual({ typeInfo: 'vos.Integer', value: null });
+    expect(written.waitsAtMostMinutes).toEqual({ typeInfo: 'vos.Integer', value: 10 });
+  });
+
+  it('writes the model minutes of a loaded wait box empty when the box moves to real minutes', async () => {
+    const model = buildModelWithAWaitBox({ waitsAtMostMinutes: 90 });
+    const loaded = loadPipeline('SP', model)!;
+    const moved = loaded.nodes.map((n) => (n.id === 'WAIT' ? { ...n, waitsAtMostMinutes: undefined, waitsAtMostRealMinutes: 90 } : n));
+
+    await savePipeline(loaded.name, moved, loaded.edges, model, 'SP');
+
+    const frag: Frag = JSON.parse(applyFragment.mock.calls[0][0]);
+    const written = frag.Things.find((t) => t.Id === 'WAIT')!.Properties;
+    expect(written.waitsAtMostMinutes).toEqual({ typeInfo: 'vos.Integer', value: null });
+    expect(written.waitsAtMostRealMinutes).toEqual({ typeInfo: 'vos.Integer', value: 90 });
+  });
+
+  it('writes the real minutes of a loaded wait box empty once the field is cleared, so the box waits with no limit', async () => {
+    const model = buildModelWithAWaitBox({ waitsAtMostRealMinutes: 10 });
+    const loaded = loadPipeline('SP', model)!;
+    const cleared = loaded.nodes.map((n) => (n.id === 'WAIT' ? { ...n, waitsAtMostRealMinutes: undefined } : n));
+
+    await savePipeline(loaded.name, cleared, loaded.edges, model, 'SP');
+
+    const frag: Frag = JSON.parse(applyFragment.mock.calls[0][0]);
+    const written = frag.Things.find((t) => t.Id === 'WAIT')!.Properties;
+    expect(written.waitsAtMostRealMinutes).toEqual({ typeInfo: 'vos.Integer', value: null });
     expect(written).not.toHaveProperty('waitsAtMostMinutes');
   });
 
