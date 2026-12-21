@@ -381,11 +381,16 @@ the Accept header, since the same address can answer with different formats. Ent
 **real files with real extensions** under `cache/{endpointName}/` (`.png`, `.jpg`,
 `.webp`, `.tif`, `.pbf`, `.json` via a generic media-type map; an unknown type falls back
 to `.bin` plus a `.meta.json` sidecar carrying the exact Content-Type), so a cached tile
-opens in any viewer. An expired entry is not served and is overwritten by the next fetch;
-nothing deletes entries on its own. Combinations the cache cannot answer honestly are refused up front: offset
+opens in any viewer. An expired entry is not served. A write to an endpoint's folder removes that
+folder's entries past the endpoint's `cacheTtl`, at most once an hour. All entries together stay within
+**`CacheLimitInBytes`**, 2 GB by default: a write that passes it removes the entries written longest ago,
+in every folder, until nine tenths of it are left. An answer larger than a tenth of it is served and not
+kept. A limit that is not a whole number above nought stops the service from starting. A read never meets a
+half-written entry, because each is written beside its place and moved there. `DiskResponseCacheTests`
+checks this. Combinations the cache cannot answer honestly are refused up front: offset
 paging, a credentialed (`TokenExchangeAuthentication`) call, and a request with an outbound body
 (none of which are part of the key). The cache root is deployment configuration
-(`CacheDirectory`, default `cache/` under the service's working directory), and so is the
+(`CacheDirectory`, default `cache/` under the service's working directory), and so are the limit and the
 `ProviderUnavailable` section below; the service reads `appsettings.json` beside its executable
 whatever the working directory, because Mycelium starts a service in its own.
 
@@ -476,38 +481,45 @@ provider that issues per-caller identifiers is served from the model with no cha
 ## A provider's request budgets
 
 A provider that limits how often it may be called says so in the model: its licence holds one
-`RequestBudget` for each limit, stating `requestCount` calls in `windowSeconds` and its
-`arrivalMarginSeconds`. Calls start the margin more than the window apart, so a delay on the way never
-brings two closer than the provider allows; a budget that states no margin cannot be read and the call
-is refused naming it. Open Topo Data's licence
-holds two: one call a second, and 1,000 calls a day, each with a margin of 0.8 seconds. Tributary finds them in the read it already makes for
+`RequestBudget` for each limit, stating `requestCount` calls in `windowSeconds`. Open Topo Data's licence
+holds two: one call a second, and 1,000 calls a day. Tributary finds them in the read it already makes for
 each call: from the registration and its templates through the `Licence` role to the licences they need,
 then through the `Holding` role to what each licence holds. It names neither predicate.
 
 **One count for the platform.** Tributary keeps one count per budget, keyed by the budget's identifier,
 for its one process. Every registration and every model that reaches a budget spends the same count, so
-the intake's border read and Watershed's height calls share one count of calls to the provider. Slots are handed out
-in the order they are asked for. Calls under one budget start at least its window and its margin apart,
-so a provider that times their arrival does not see them closer than it allows after delays on the way,
-and Watershed's height line estimates its calls from the same budgets with the same margin.
+the intake's border read and Watershed's height calls share one count of calls to the provider. Turns are
+given in the order they are asked for, and Watershed's height line estimates its calls from the same budgets.
 
-**Wait or try again.** Every request that leaves for the provider takes a slot first: each page of a paged
-walk, and the second ask to a provider that answered as unavailable. A cached answer takes none. When the
-next slot falls inside the request's time left (see *The deadline* above), the call waits for it. With no
-deadline the wait is bounded by the endpoint's `timeout`. Otherwise nothing is spent: Tributary answers
-`429` with `Retry-After` in whole seconds and words naming the budgets, and the step answers it as try again
-after that wait, as it does any 429. A request cut off while waiting gives its slot back.
+**The window is counted from the answer.** A call counts against a budget from its start until the window
+has passed since it ended. It ends when the provider has answered, or when Tributary gives up on it, at the
+latest at the endpoint's `timeout`. The provider had the call by the time it answered, so a delay on the way
+cannot bring the next one closer than the window. Under a budget of one call a second, a call answered in
+0.3 seconds lets the next start 1.3 seconds after it did. Under a budget of eight calls a minute, eight may
+be under way at once, and the ninth starts a minute after the first of them has ended.
+
+**Wait or try again.** Every request that leaves for the provider takes a turn first: each page of a paged
+walk, and the second ask to a provider that answered as unavailable. A cached answer takes none. A call
+waits for its turn only while the endpoint's whole `timeout` still fits in the request's time left
+afterwards (see *The deadline* below), so a call that has waited is not cut off before its provider could
+answer. With no deadline it waits two minutes at most. Otherwise nothing is sent: Tributary answers
+`429` with `Retry-After` in whole seconds and words naming the budgets. That wait counts every call under way
+up to its `timeout`. The step answers it as try again after that wait, with `nothingSent`, so a pipeline does
+not count it as one of the box's attempts (see [`SERVICES.md`](SERVICES.md)). A paged walk refused after a
+page was answered does not say `nothingSent`. A request cut off while waiting leaves the line.
 
 **Kept across a restart.** A budget whose window is longer than a minute is written to
-`request-budgets/<budget identifier>.json` under `CacheDirectory`, the times of its calls in the window, so a
-restart does not hand out another day's calls. Shorter windows live in memory only. The file is written
+`request-budgets/<budget identifier>.json` under `CacheDirectory`, the times its calls ended, so a
+restart does not hand out another day's calls. A call under way is written with the time its `timeout` runs
+out, and written again when it ends. Shorter windows live in memory only. The file is written
 after the count is taken, never while other calls wait to take theirs.
 
 **A budget that cannot be read** — a held Thing stating a count or a window that is not a whole number
 above nothing — refuses the call with 502, rather than calling out past the provider's limits. A held Thing
 stating neither is not a budget.
 
-Behaviour is checked by `ProviderBudgetLedgerTests`, `ProviderBudgetsTests` and `RequestBudgetHandleTests`.
+Behaviour is checked by `ProviderBudgetLedgerTests`, `KeptWindowFilesTests`, `ProviderBudgetsTests` and
+`RequestBudgetHandleTests`.
 
 ## Fetch-and-shape, not derive — the Metabolism boundary
 

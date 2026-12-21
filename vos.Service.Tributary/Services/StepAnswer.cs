@@ -9,7 +9,8 @@ public sealed record StepAnswer(
     IReadOnlyDictionary<string, object?> Outcome,
     string? Reason,
     bool CanBeTriedAgain,
-    TimeSpan? Wait)
+    TimeSpan? Wait,
+    bool NothingSent = false)
 {
     public const string CallField = "call";
     public const string WrittenField = "written";
@@ -33,7 +34,7 @@ public sealed record StepAnswer(
             return Success(call, written: null);
 
         return Failure(call, $"{result.StatusCode}: {Shortened(result.Content ?? string.Empty)}",
-            CanChange(result), WaitAsked(result, now));
+            CanChange(result), WaitAsked(result, now)) with { NothingSent = result.NothingSent };
     }
 
     private static bool CanChange(EndpointCallResult refused) =>

@@ -322,6 +322,22 @@ public class MyceliumClientTests
         body.Should().Contain("\"property\":\"temp\"").And.Contain("\"value\":21").And.Contain("observedAt");
     }
 
+    // The length is read before the body, because reading the body buffers it and gives it one.
+    [Fact]
+    public async Task SubmitObservationsAsync_StatesTheLengthOfTheBatch()
+    {
+        long? stated = null;
+        var sut = CreateClient(new MockHttpMessageHandler(request =>
+        {
+            stated = request.Content!.Headers.ContentLength;
+            return JsonResponse("""{"accepted":1}""");
+        }));
+
+        await sut.SubmitObservationsAsync(Guid.NewGuid(), OneReading());
+
+        stated.Should().BePositive("the broker waits behind deposits with a batch whose size it does not know");
+    }
+
     [Fact]
     public async Task SubmitObservationsAsync_OmitsObservedAtWhenTheSampleHasNone()
     {

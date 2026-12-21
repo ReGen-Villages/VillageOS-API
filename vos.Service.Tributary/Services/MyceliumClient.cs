@@ -104,8 +104,10 @@ public class MyceliumClient : MyceliumClientBase, IEndpointMyceliumClient
             // A full readings queue refuses the batch whole, so sending it again queues nothing twice.
             for (var attempt = 1; ; attempt++)
             {
-                var response = await client.PostAsJsonAsync(
-                    $"{MyceliumUrl}/api/things/{thingId}/observations", payload, cancellationToken);
+                using var batch = JsonContent.Create(payload);
+                // Buffered so the request states its length: the broker answers a batch it knows to be small without waiting behind deposits.
+                await batch.LoadIntoBufferAsync(cancellationToken);
+                var response = await client.PostAsync($"{MyceliumUrl}/api/things/{thingId}/observations", batch, cancellationToken);
                 if (response.IsSuccessStatusCode)
                     return BrokerAnswer.Done;
 
