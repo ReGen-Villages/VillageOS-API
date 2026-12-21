@@ -17,7 +17,7 @@ public class ShowCallsAgainstTheRecordingTests
     private static readonly Guid Thing = Recording.GetProperty("thing").GetGuid();
 
     private static readonly string CallAlongEcho = Recording.GetProperty("relationships").EnumerateObject()
-        .Single(read => read.Value.GetProperty("PredicateId").GetString() == "935ecacf-0bab-5e00-82d0-9d68f5843e1c").Name;
+        .Single(read => read.Value.GetProperty("PredicateId").GetString() == "77707b88-fbc1-5594-947b-7085701148f9").Name;
 
     private static HttpResponseMessage RecordedMycelium(HttpRequestMessage request)
     {

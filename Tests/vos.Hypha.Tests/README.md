@@ -7,9 +7,9 @@
 `Recorded/show-calls.catchments.recorded.json` holds the reads `show_calls` makes for the catchment
 Ålvik south slope of `Catchments.seed.json` (`Tests/vos.Tests.Shared/Fixtures`): the first
 `POST api/snapshots` and its answer, the read for what the first named and did not carry, and each
-relationship the tool read as `GET api/relationships/{id}` answered it. Before the reads, `echo` was
-related to itself along `notifies`, because the engine calls only the connection a predicate names that
-way, and one relationship was written from the catchment to a reservoir along `echo`.
+relationship the tool read as `GET api/relationships/{id}` answered it. Before the reads, one
+relationship was written from the catchment to a reservoir along `drainsInto`, a predicate that names the
+connection `echo` along `notifies`, because the engine calls only the connection a predicate names that way.
 
 It was answered on 2026-11-18 by a Mycelium built from the platform's develop of 2026-11-17. The seed
 does not say where the echo service's program is, so the call a state started stays `Pending` and the
