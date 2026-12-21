@@ -26,7 +26,6 @@ public abstract class ServiceWebApplicationFactory<TProgram> : WebApplicationFac
 
     private readonly MyceliumSigner _mycelium = new();
 
-    // A daemon refuses to start without a key and no setting may switch that off, so each test host makes its own.
     public string? VerificationKey { get; set; }
     public string? Issuer { get; set; } = "VillageOS";
     public string? Audience { get; set; } = "service-under-test";
