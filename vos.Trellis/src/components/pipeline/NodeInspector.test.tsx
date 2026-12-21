@@ -317,11 +317,46 @@ describe('a wait box in the inspector', () => {
     expect(onSetWait).toHaveBeenLastCalledWith('wait', { waitsAtMostMinutes: undefined });
   });
 
-  it('shows the real minutes a box waits at most, which the page does not edit', () => {
-    inspect('wait', { ...waitBox('decided'), waitsAtMostRealMinutes: 10 }, { waitChoices: { states, predicatesFrom } });
+  it('changes a limit in real minutes to another number of real minutes, and an empty field waits with no limit', () => {
+    const onSetWait = vi.fn();
+    inspect('wait', { ...waitBox('decided'), waitsAtMostRealMinutes: 10 }, { waitChoices: { states, predicatesFrom }, onSetWait });
 
-    expect(screen.queryByText('Waits at most (real minutes)')?.parentElement?.textContent).toBe('Waits at most (real minutes)10');
-    expect(screen.queryByRole('spinbutton', { name: 'Waits at most (real minutes)' })).toBeNull();
+    expect(screen.getByRole('combobox', { name: 'Counted in' })).toHaveValue('real');
+    const limit = screen.getByRole('spinbutton', { name: 'Waits at most (real minutes)' });
+    expect(limit).toHaveValue(10);
+    fireEvent.change(limit, { target: { value: '15' } });
+    expect(onSetWait).toHaveBeenLastCalledWith('wait', { waitsAtMostRealMinutes: 15 });
+    fireEvent.change(limit, { target: { value: '' } });
+    expect(onSetWait).toHaveBeenLastCalledWith('wait', { waitsAtMostRealMinutes: undefined });
+  });
+
+  it('moves a limit to the other clock, so the box holds one clock only', () => {
+    const onSetWait = vi.fn();
+    inspect('wait', { ...waitBox('decided'), waitsAtMostRealMinutes: 10 }, { waitChoices: { states, predicatesFrom }, onSetWait });
+
+    const clock = screen.getByRole('combobox', { name: 'Counted in' });
+    expect(within(clock).getAllByRole('option').map((option) => option.textContent)).toEqual(['model minutes', 'real minutes']);
+    fireEvent.change(clock, { target: { value: 'model' } });
+    expect(onSetWait).toHaveBeenLastCalledWith('wait', { waitsAtMostMinutes: 10, waitsAtMostRealMinutes: undefined });
+  });
+
+  it('moves a limit in model minutes to real minutes', () => {
+    const onSetWait = vi.fn();
+    inspect('wait', { ...waitBox('decided'), waitsAtMostMinutes: 90 }, { waitChoices: { states, predicatesFrom }, onSetWait });
+
+    expect(screen.getByRole('combobox', { name: 'Counted in' })).toHaveValue('model');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Counted in' }), { target: { value: 'real' } });
+    expect(onSetWait).toHaveBeenLastCalledWith('wait', { waitsAtMostMinutes: undefined, waitsAtMostRealMinutes: 90 });
+  });
+
+  it('sets a first limit in real minutes on a box with none', () => {
+    const onSetWait = vi.fn();
+    inspect('wait', waitBox('decided'), { waitChoices: { states, predicatesFrom }, onSetWait });
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Counted in' }), { target: { value: 'real' } });
+    expect(onSetWait).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Waits at most (real minutes)' }), { target: { value: '20' } });
+    expect(onSetWait).toHaveBeenLastCalledWith('wait', { waitsAtMostRealMinutes: 20 });
   });
 });
 
