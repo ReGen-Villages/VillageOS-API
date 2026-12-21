@@ -219,6 +219,24 @@ describe('useSse', () => {
     unmount();
   });
 
+  it('says why an open failed, is lost, and opens again after the first wait', async () => {
+    vi.mocked(apiClient.mintStreamToken).mockRejectedValueOnce(new Error('Sign in again to continue.'));
+    const warned = vi.spyOn(console, 'warn');
+    vi.useFakeTimers();
+    const { result, unmount } = renderHook(() => useSse());
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(warned).toHaveBeenCalledWith('SSE open failed; will retry:', 'Sign in again to continue.');
+    expect(result.current.connection).toBe('lost');
+    expect(objectStreams()).toHaveLength(0);
+
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    vi.useRealTimers();
+    await waitFor(() => expect(objectStreams()).toHaveLength(1));
+    act(() => objectStreams()[0].onopen?.());
+    expect(result.current.connection).toBe('live');
+    unmount();
+  });
+
   // A page changing what the subscription covers closes the streams on purpose. Nothing is
   // arriving while the new ones open, and nothing has gone wrong.
   it('is connecting, not live or lost, while a changed declaration reopens the streams', async () => {
