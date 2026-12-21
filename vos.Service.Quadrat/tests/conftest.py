@@ -154,10 +154,13 @@ class SignIn:
     def verification_key(self) -> str:
         return base64.b64encode(self.key.public_key().public_bytes(Encoding.DER, PublicFormat.SubjectPublicKeyInfo)).decode()
 
-    def headers(self) -> dict:
+    def token(self) -> str:
         now = int(time.time())
         claims = {"iss": self.issuer, "aud": self.audience, "sub": "mycelium", "iat": now, "nbf": now, "exp": now + 300}
-        return {"Authorization": f"Bearer {jwt.encode(claims, self.key, algorithm='ES256')}"}
+        return jwt.encode(claims, self.key, algorithm="ES256")
+
+    def headers(self) -> dict:
+        return {"Authorization": f"Bearer {self.token()}"}
 
 
 @pytest.fixture
