@@ -375,7 +375,7 @@ describe('EntityDetailWindow', () => {
     expect(screen.queryByText('sourcing-0')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByText('Earlier decisions (1)'));
-    expect(screen.getByText('sourcing-0')).toBeInTheDocument();
+    expect(await screen.findByText('sourcing-0')).toBeInTheDocument();
     expect(screen.getAllByText(/2026-09-21/).length).toBeGreaterThan(0);
   });
 });
@@ -442,6 +442,7 @@ describe('EntityDetailWindow, retrying a call', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Retry the call to rainfall-estimator' }));
     if (reason !== undefined) fireEvent.change(screen.getByRole('textbox', { name: 'Why retry it (optional)' }), { target: { value: reason } });
     fireEvent.click(screen.getByRole('button', { name: 'Send the retry' }));
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Why retry it (optional)' })).not.toBeInTheDocument());
   }
 
   it('shows a failed call on a Catchment with its reason and a Retry button', async () => {
