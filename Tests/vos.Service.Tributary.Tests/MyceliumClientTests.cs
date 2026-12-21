@@ -230,7 +230,7 @@ public class MyceliumClientTests
         });
         var sut = CreateClient(handler);
 
-        (await sut.RelateUnlessHeldAsync(subject, predicate, target)).Should().BeTrue();
+        await sut.Invoking(client => client.RelateUnlessHeldAsync(subject, predicate, target)).Should().NotThrowAsync();
 
         var relationship = posted!.Value.GetProperty("Relationships").EnumerateArray().Should().ContainSingle().Subject;
         relationship.GetProperty("Subject").GetGuid().Should().Be(subject);
@@ -238,25 +238,80 @@ public class MyceliumClientTests
         relationship.GetProperty("Target").GetGuid().Should().Be(target);
     }
 
-    [Fact]
-    public async Task RelateUnlessHeldAsync_Refused_ReturnsFalse()
+    private const string TheBrokersReason = "Relationship target does not resolve";
+
+    public static TheoryData<string> EveryWrite => new() { "apply a fragment", "relate unless held", "set a property's mode", "deposit an asset" };
+
+    private static Task Write(MyceliumClient client, string write) => write switch
+    {
+        "apply a fragment" => client.ApplyFragmentAsync(new { Name = "observed" }),
+        "relate unless held" => client.RelateUnlessHeldAsync(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()),
+        "set a property's mode" => client.SetPropertyModeAsync(Guid.NewGuid(), "temp", "SampledByTime"),
+        _ => client.DepositAssetAsync([1], "image/png"),
+    };
+
+    [Theory]
+    [MemberData(nameof(EveryWrite))]
+    public async Task A_write_the_broker_refuses_throws_with_its_status_and_reason(string write)
     {
         var handler = new MockHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.BadRequest)
         {
-            Content = new StringContent("{\"error\":\"Relationship target does not resolve\"}", Encoding.UTF8, "application/json")
+            Content = new StringContent($$"""{"error":"{{TheBrokersReason}}"}""", Encoding.UTF8, "application/json")
         });
-        var sut = CreateClient(handler);
 
-        (await sut.RelateUnlessHeldAsync(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid())).Should().BeFalse();
+        var refused = await CreateClient(handler).Invoking(client => Write(client, write)).Should().ThrowAsync<HttpRequestException>();
+
+        refused.Which.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        refused.Which.Message.Should().Contain(TheBrokersReason);
     }
 
-    [Fact]
-    public async Task RelateUnlessHeldAsync_TransportThrows_ReturnsFalse()
+    [Theory]
+    [MemberData(nameof(EveryWrite))]
+    public async Task A_write_the_broker_refuses_is_logged_once_as_a_warning_with_its_reason(string write)
     {
-        var handler = new MockHttpMessageHandler(_ => throw new HttpRequestException("boom"));
-        var sut = CreateClient(handler);
+        var logger = new CapturingLogger<MyceliumClient>();
+        var handler = new MockHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.BadRequest)
+        {
+            Content = new StringContent($$"""{"error":"{{TheBrokersReason}}"}""", Encoding.UTF8, "application/json")
+        });
 
-        (await sut.RelateUnlessHeldAsync(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid())).Should().BeFalse();
+        await CreateClient(handler, logger: logger).Invoking(client => Write(client, write)).Should().ThrowAsync<HttpRequestException>();
+
+        logger.Lines.Where(line => line.Contains(TheBrokersReason)).Should().ContainSingle();
+        logger.ErrorLines.Should().BeEmpty();
+    }
+
+    [Theory]
+    [MemberData(nameof(EveryWrite))]
+    public async Task A_write_the_broker_cannot_be_reached_for_throws_and_is_logged_once_as_an_error(string write)
+    {
+        var logger = new CapturingLogger<MyceliumClient>();
+        var handler = new MockHttpMessageHandler(_ => throw new HttpRequestException("broker unreachable"));
+
+        var failed = await CreateClient(handler, logger: logger).Invoking(client => Write(client, write))
+            .Should().ThrowAsync<HttpRequestException>();
+
+        failed.Which.Message.Should().Contain("broker unreachable");
+        logger.ErrorLines.Should().ContainSingle().Which.Should().Contain("broker unreachable");
+    }
+
+    [Theory]
+    [MemberData(nameof(EveryWrite))]
+    public async Task A_write_the_caller_cancels_is_cancelled(string write)
+    {
+        var handler = new MockHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK));
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        Task Cancelled(MyceliumClient client) => write switch
+        {
+            "apply a fragment" => client.ApplyFragmentAsync(new { Name = "observed" }, cancellation.Token),
+            "relate unless held" => client.RelateUnlessHeldAsync(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), cancellation.Token),
+            "set a property's mode" => client.SetPropertyModeAsync(Guid.NewGuid(), "temp", "SampledByTime", cancellationToken: cancellation.Token),
+            _ => client.DepositAssetAsync([1], "image/png", cancellation.Token),
+        };
+
+        await CreateClient(handler).Invoking(Cancelled).Should().ThrowAsync<OperationCanceledException>();
     }
 
     [Fact]
@@ -272,29 +327,8 @@ public class MyceliumClientTests
         });
         var sut = CreateClient(handler);
 
-        (await sut.ApplyFragmentAsync(new { Name = "observed", Things = Array.Empty<object>() })).Should().BeTrue();
+        await sut.Invoking(client => client.ApplyFragmentAsync(new { Name = "observed", Things = Array.Empty<object>() })).Should().NotThrowAsync();
         posted.Should().Be("""{"Name":"observed","Things":[]}""");
-    }
-
-    [Fact]
-    public async Task ApplyFragmentAsync_Refused_ReturnsFalse()
-    {
-        var handler = new MockHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.BadRequest)
-        {
-            Content = new StringContent("unknown key", Encoding.UTF8, "text/plain")
-        });
-        var sut = CreateClient(handler);
-
-        (await sut.ApplyFragmentAsync(new { Name = "observed" })).Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task ApplyFragmentAsync_TransportThrows_ReturnsFalse()
-    {
-        var handler = new MockHttpMessageHandler(_ => throw new HttpRequestException("boom"));
-        var sut = CreateClient(handler);
-
-        (await sut.ApplyFragmentAsync(new { Name = "observed" })).Should().BeFalse();
     }
 
     [Fact]
@@ -629,9 +663,8 @@ public class MyceliumClientTests
         });
         var sut = CreateClient(handler);
 
-        var ok = await sut.SetPropertyModeAsync(thingId, "temp", "SampledByTime", sampleSeconds: 60);
+        await sut.Invoking(client => client.SetPropertyModeAsync(thingId, "temp", "SampledByTime", sampleSeconds: 60)).Should().NotThrowAsync();
 
-        ok.Should().BeTrue();
         path.Should().Be($"/api/things/{thingId}/properties/temp/mode");
         var sent = JsonDocument.Parse(body).RootElement;
         sent.GetProperty("Mode").GetString().Should().Be("SampledByTime");
@@ -651,17 +684,6 @@ public class MyceliumClientTests
         await CreateClient(handler).SetPropertyModeAsync(Guid.NewGuid(), "temp", "FullHistory");
 
         JsonDocument.Parse(body).RootElement.TryGetProperty("SampleSeconds", out _).Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task SetPropertyModeAsync_NonSuccess_ReturnsFalse()
-    {
-        var handler = new MockHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.BadRequest));
-        var sut = CreateClient(handler);
-
-        var ok = await sut.SetPropertyModeAsync(Guid.NewGuid(), "temp", "SampledByTime");
-
-        ok.Should().BeFalse();
     }
 
     [Fact]
@@ -704,30 +726,17 @@ public class MyceliumClientTests
     }
 
     [Fact]
-    public async Task DepositAssetAsync_NonSuccessStatus_ReturnsNull()
+    public async Task DepositAssetAsync_AnAcceptedAnswerWithoutAHash_ThrowsAndIsLoggedOnceAsAWarning()
     {
-        var handler = new MockHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.InternalServerError));
-        var sut = CreateClient(handler);
-
-        (await sut.DepositAssetAsync(new byte[] { 1 }, "image/png")).Should().BeNull();
-    }
-
-    [Fact]
-    public async Task DepositAssetAsync_BodyWithoutAHash_ReturnsNull()
-    {
+        var logger = new CapturingLogger<MyceliumClient>();
         var handler = new MockHttpMessageHandler(_ => JsonResponse("""{"stored":true}"""));
-        var sut = CreateClient(handler);
 
-        (await sut.DepositAssetAsync(new byte[] { 1 }, "image/png")).Should().BeNull();
-    }
+        var refused = await CreateClient(handler, logger: logger).Invoking(client => client.DepositAssetAsync([1], "image/png"))
+            .Should().ThrowAsync<HttpRequestException>();
 
-    [Fact]
-    public async Task DepositAssetAsync_TransportThrows_ReturnsNull()
-    {
-        var handler = new MockHttpMessageHandler(_ => throw new HttpRequestException("boom"));
-        var sut = CreateClient(handler);
-
-        (await sut.DepositAssetAsync(new byte[] { 1 }, "image/png")).Should().BeNull();
+        refused.Which.Message.Should().Contain("hash");
+        logger.Lines.Where(line => line.Contains("answered no hash")).Should().ContainSingle();
+        logger.ErrorLines.Should().BeEmpty();
     }
 
     // On a loaded build agent the broker can take up to fifteen seconds to answer a relationship write, and a

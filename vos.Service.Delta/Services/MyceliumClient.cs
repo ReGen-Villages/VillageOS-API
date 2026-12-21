@@ -41,81 +41,54 @@ public class MyceliumClient : MyceliumClientBase
         }
     }
 
-    public async Task<MyceliumThing?> CreateThingAsync(RegisterEndpointRequest dto)
+    public async Task<MyceliumThing> CreateThingAsync(RegisterEndpointRequest dto)
     {
-        try
-        {
-            // Not the request as it arrived: a caller states a template's keys as bare values, and the
-            // broker takes each one with its type on it. The rest of the request is what the create
-            // route reads — it works relationships out from the relationships Delta writes afterwards.
-            var answer = await AskToCreateThingAsync(
-                JsonContent.Create(new { dto.Name, Properties = TypedProperties.Typed(dto.Properties) }),
-                TimeSpan.FromSeconds(10), CancellationToken.None);
-            if (!answer.IsDone)
-            {
-                Logger.LogWarning("Failed to create thing {ThingName}. Status: {StatusCode}. Error: {Error}", dto.Name, answer.Status, answer.Body);
-                return null;
-            }
+        // Not the request as it arrived: a caller states a template's keys as bare values, and the
+        // broker takes each one with its type on it. The rest of the request is what the create
+        // route reads — it works relationships out from the relationships Delta writes afterwards.
+        var answer = await AskToCreateThingAsync(
+            JsonContent.Create(new { dto.Name, Properties = TypedProperties.Typed(dto.Properties) }),
+            TimeSpan.FromSeconds(10), CancellationToken.None);
+        if (!answer.IsDone)
+            throw new HttpRequestException(
+                $"Creating \"{dto.Name}\" was refused: {PlatformAnswer.RefusalOf(answer.Status, answer.Body)}", null, answer.Status);
 
-            return TryParseThing(answer.Json(), out var thing) ? thing : null;
-        }
-        catch (Exception ex)
-        {
-            Logger.LogError(ex, "Error creating thing {ThingName}", dto.Name);
-            return null;
-        }
+        return TryParseThing(answer.Json(), out var thing)
+            ? thing!.Value
+            : throw new HttpRequestException(
+                $"Creating \"{dto.Name}\" was accepted, but the broker's answer names no Thing.", null, answer.Status);
     }
 
-    public async Task<bool> DeleteThingAsync(Guid thingId)
+    public async Task DeleteThingAsync(Guid thingId)
     {
-        try
-        {
-            var answer = await AskToDeleteThingAsync(thingId, TimeSpan.FromSeconds(10), CancellationToken.None);
-            if (answer.IsDone)
-                return true;
-
-            Logger.LogWarning("Failed to delete thing {ThingId}. Status: {StatusCode}. Error: {Error}",
-                thingId, answer.Status, answer.Body);
-            return false;
-        }
-        catch (Exception ex)
-        {
-            Logger.LogError(ex, "Error deleting thing {ThingId}", thingId);
-            return false;
-        }
+        var answer = await AskToDeleteThingAsync(thingId, TimeSpan.FromSeconds(10), CancellationToken.None);
+        if (!answer.IsDone)
+            throw new HttpRequestException(
+                $"Removing {thingId} was refused: {PlatformAnswer.RefusalOf(answer.Status, answer.Body)}", null, answer.Status);
     }
 
-    public async Task<bool> SetThingPropertyAsync(Guid thingId, string name, object? value)
+    public async Task SetThingPropertyAsync(Guid thingId, string name, object? value)
     {
-        try
+        var client = await CreateAuthenticatedClientAsync(TimeSpan.FromSeconds(10));
+        var (resolved, type) = ResolveMyceliumValue(value);
+        var payload = new
         {
-            var client = await CreateAuthenticatedClientAsync(TimeSpan.FromSeconds(10));
-            var (resolved, type) = ResolveMyceliumValue(value);
-            var payload = new
-            {
-                Name = name,
-                Type = type,
-                Value = resolved
-            };
+            Name = name,
+            Type = type,
+            Value = resolved
+        };
 
-            var response = await client.PutAsJsonAsync($"{MyceliumUrl}/api/things/{thingId}/properties", payload);
-            if (response.IsSuccessStatusCode)
-                return true;
+        using var response = await client.PutAsJsonAsync($"{MyceliumUrl}/api/things/{thingId}/properties", payload);
+        if (response.IsSuccessStatusCode)
+            return;
 
-            var error = await response.Content.ReadAsStringAsync();
-            Logger.LogWarning(
-                "Failed to set property {PropName} on thing {ThingId}. Status: {StatusCode}. Error: {Error}",
-                name, thingId, response.StatusCode, error);
-            return false;
-        }
-        catch (Exception ex)
-        {
-            Logger.LogError(ex, "Error setting property {PropName} on thing {ThingId}", name, thingId);
-            return false;
-        }
+        var answerBody = await response.Content.ReadAsStringAsync();
+        throw new HttpRequestException(
+            $"Setting '{name}' on {thingId} was refused: {PlatformAnswer.RefusalOf(response.StatusCode, answerBody)}",
+            null, response.StatusCode);
     }
 
-    public Task<bool> CreateRelationshipAsync(
+    public Task CreateRelationshipAsync(
         Guid subjectId, Guid predicateId, Guid targetId, CancellationToken cancellationToken = default) =>
         PostRelationshipAsync(subjectId, predicateId, targetId, TimeSpan.FromSeconds(10), cancellationToken);
 

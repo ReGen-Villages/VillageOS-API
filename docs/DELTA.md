@@ -90,7 +90,9 @@ The handler validates, then commits, in this order:
   are read through the `is` chain each time.
 
 If the `is` relationship or any property fails to write, Delta deletes the Thing it created
-(`CompensateAsync`), so a partial registration never stays in the model. Success returns the new
+(`CompensateAsync`), so a partial registration never stays in the model. The caller is answered 500
+with the broker's reason for the first write that failed. A delete that also fails is logged, and the
+answer still carries the first reason. Success returns the new
 `registeredThingId`, `endpointTemplateId`, and `predicateId`.
 
 ## Which model a registration lives in

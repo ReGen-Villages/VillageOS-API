@@ -186,42 +186,15 @@ static async Task<IResult> HandleRegisterEndpointRequestAsync(
             Name = request.Name
         });
 
-        if (registeredThing == null)
-        {
-            return Results.Problem(
-                detail: "Failed to create registered endpoint thing.",
-                statusCode: 500,
-                title: "Registration failed");
-        }
-
         // Mycelium awaits the is-handler synchronously, so inherited properties exist once this returns.
-        var relationshipCreated = await myceliumClient.CreateRelationshipAsync(
+        await myceliumClient.CreateRelationshipAsync(
             registeredThing.Value.Id,
             template.IsPredicateId,
             template.Id);
 
-        if (!relationshipCreated)
-        {
-            await CompensateAsync(myceliumClient, registeredThing.Value.Id);
-            return Results.Problem(
-                detail: "Failed to create 'is' relationship for registered endpoint.",
-                statusCode: 500,
-                title: "Registration failed");
-        }
-
         // Set user-supplied values only; inherited values resolve via the is-chain and are not materialized.
         foreach (var (propName, propValue) in request.Properties)
-        {
-            var set = await myceliumClient.SetThingPropertyAsync(registeredThing.Value.Id, propName, propValue);
-            if (!set)
-            {
-                await CompensateAsync(myceliumClient, registeredThing.Value.Id);
-                return Results.Problem(
-                    detail: $"Failed to set property '{propName}' on registered endpoint.",
-                    statusCode: 500,
-                    title: "Registration failed");
-            }
-        }
+            await myceliumClient.SetThingPropertyAsync(registeredThing.Value.Id, propName, propValue);
 
         return Results.Ok(new
         {
@@ -248,9 +221,14 @@ static async Task<IResult> HandleRegisterEndpointRequestAsync(
 static async Task CompensateAsync(MyceliumClient myceliumClient, Guid thingId)
 {
     Log.Warning("Compensating: deleting orphaned thing {ThingId}", thingId);
-    var deleted = await myceliumClient.DeleteThingAsync(thingId);
-    if (!deleted)
-        Log.Error("Compensation failed: could not delete orphaned thing {ThingId}", thingId);
+    try
+    {
+        await myceliumClient.DeleteThingAsync(thingId);
+    }
+    catch (Exception exception)
+    {
+        Log.Error(exception, "Compensation failed: could not delete orphaned thing {ThingId}", thingId);
+    }
 }
 
 // Exposed to WebApplicationFactory<Program> in the test project per docs/SERVICES.md.
