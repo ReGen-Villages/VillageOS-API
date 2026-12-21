@@ -43,7 +43,6 @@ export interface EditorNode {
   waitsFor?: string;
   follows?: string;
   waitsAtMostMinutes?: number;
-  /** Shown but never written, so a save leaves the stated value as it is. */
   waitsAtMostRealMinutes?: number;
   /** Only a node that calls a service is retried. */
   retry?: RetrySettings;
@@ -253,8 +252,11 @@ function pipelineFragment(
     if (n.kind === 'output') props.when = env(STRING, n.rule ?? '');
     if (n.kind === 'wait' || n.kind === 'relate') {
       // A fragment keeps a value it leaves out, so a cleared limit is written empty, and the orchestrator reads empty as none.
-      if (n.waitsAtMostMinutes !== undefined) props.waitsAtMostMinutes = env(INTEGER, n.waitsAtMostMinutes);
-      else if (model.stated(thingId).waitsAtMostMinutes !== undefined) props.waitsAtMostMinutes = env(INTEGER, null);
+      const stated = model.stated(thingId);
+      for (const name of ['waitsAtMostMinutes', 'waitsAtMostRealMinutes'] as const) {
+        if (n[name] !== undefined) props[name] = env(INTEGER, n[name]);
+        else if (stated[name] !== undefined) props[name] = env(INTEGER, null);
+      }
     }
     if (!n.kind)
       for (const field of RETRY_FIELDS) {

@@ -1326,7 +1326,11 @@ export const it: PartialResources = {
     waitsAtMostMinutes: "Attende al massimo (minuti)",
     waitsAtMostRealMinutes: "Attende al massimo (minuti reali)",
     noTimeLimit: "nessun limite",
+    waitClock: "Contato in",
+    modelMinutes: "minuti del modello",
+    realMinutes: "minuti reali",
     waitLimitNotWholeMinutes: "«{{node}}» attende al massimo {{minutes}} minuti, che non è un numero intero di minuti maggiore di zero.",
+    waitLimitNotWholeRealMinutes: "«{{node}}» attende al massimo {{minutes}} minuti reali, che non è un numero intero di minuti maggiore di zero.",
     waitLimitOnBothClocks: "«{{node}}» attende al massimo sia minuti del modello sia minuti reali; un’attesa si conta su un solo orologio.",
     retryOutOfRange: "«{{node}}» ha un numero di ripetizione fuori intervallo: almeno un tentativo intero, una pausa e una quota casuale di almeno 0, una crescita di almeno 1 e un tempo di tentativi maggiore di 0.",
     retry: {

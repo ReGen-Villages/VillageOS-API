@@ -1325,7 +1325,11 @@ export const en = {
     waitsAtMostMinutes: "Waits at most (minutes)",
     waitsAtMostRealMinutes: "Waits at most (real minutes)",
     noTimeLimit: "no limit",
+    waitClock: "Counted in",
+    modelMinutes: "model minutes",
+    realMinutes: "real minutes",
     waitLimitNotWholeMinutes: "“{{node}}” waits at most {{minutes}} minutes, which is not a whole number of minutes above zero.",
+    waitLimitNotWholeRealMinutes: "“{{node}}” waits at most {{minutes}} real minutes, which is not a whole number of minutes above zero.",
     waitLimitOnBothClocks: "“{{node}}” waits at most both model minutes and real minutes; a wait counts on one clock.",
     retryOutOfRange: "“{{node}}” has a retry number out of range: at least one whole attempt, a pause and a random share of at least 0, a growth of at least 1, and a trying time above 0.",
     retry: {

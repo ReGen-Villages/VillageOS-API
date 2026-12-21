@@ -148,11 +148,12 @@ export function validatePipeline(nodes: ValidationNode[], edges: ValidationEdge[
         issues.push({ kind: 'relate-without-thing', nodeId: n.id, message: i18n.t('pipeline.relateWithoutThing', { node: n.label }) });
     }
     const limit = n.waitsAtMostMinutes;
-    if (limit !== undefined && !(Number.isInteger(limit) && limit >= 1))
-      issues.push({
-        kind: 'wait-limit-not-whole-minutes', nodeId: n.id,
-        message: i18n.t('pipeline.waitLimitNotWholeMinutes', { node: n.label, minutes: limit }),
-      });
+    for (const [minutes, wording] of [
+      [limit, 'pipeline.waitLimitNotWholeMinutes'],
+      [n.waitsAtMostRealMinutes, 'pipeline.waitLimitNotWholeRealMinutes'],
+    ] as const)
+      if (minutes !== undefined && !(Number.isInteger(minutes) && minutes >= 1))
+        issues.push({ kind: 'wait-limit-not-whole-minutes', nodeId: n.id, message: i18n.t(wording, { node: n.label, minutes }) });
     if (limit !== undefined && n.waitsAtMostRealMinutes !== undefined)
       issues.push({ kind: 'wait-limit-on-both-clocks', nodeId: n.id, message: i18n.t('pipeline.waitLimitOnBothClocks', { node: n.label }) });
   }

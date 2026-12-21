@@ -41,7 +41,7 @@ interface Props {
   onClose: () => void;
 }
 
-export type WaitSetting = Partial<Pick<PipelineNodeData, 'waitsFor' | 'follows' | 'waitsAtMostMinutes'>>;
+export type WaitSetting = Partial<Pick<PipelineNodeData, 'waitsFor' | 'follows' | 'waitsAtMostMinutes' | 'waitsAtMostRealMinutes'>>;
 
 interface WaitChoices {
   states: DeclaredState[];
@@ -470,26 +470,51 @@ function RelateSettings({ nodeId, data, choices, onSetStandsFor, onSetWait }: Re
   );
 }
 
+type WaitClock = 'model' | 'real';
+
 function WaitLimitField({ nodeId, data, onSetWait }: { nodeId: string; data: PipelineNodeData; onSetWait: (nodeId: string, wait: WaitSetting) => void }) {
   const { t } = useTranslation();
+  const [chosenClock, setChosenClock] = useState<WaitClock>('model');
+  const heldClock: WaitClock | undefined =
+    data.waitsAtMostRealMinutes !== undefined ? 'real' : data.waitsAtMostMinutes !== undefined ? 'model' : undefined;
+  const clock = heldClock ?? chosenClock;
+  const minutes = clock === 'real' ? data.waitsAtMostRealMinutes : data.waitsAtMostMinutes;
+  const label = t(clock === 'real' ? 'pipeline.waitsAtMostRealMinutes' : 'pipeline.waitsAtMostMinutes');
+
+  const chooseClock = (chosen: WaitClock) => {
+    setChosenClock(chosen);
+    if (minutes !== undefined && chosen !== clock)
+      onSetWait(nodeId, chosen === 'real'
+        ? { waitsAtMostMinutes: undefined, waitsAtMostRealMinutes: minutes }
+        : { waitsAtMostMinutes: minutes, waitsAtMostRealMinutes: undefined });
+  };
+  const setMinutes = (value: number | undefined) =>
+    onSetWait(nodeId, clock === 'real' ? { waitsAtMostRealMinutes: value } : { waitsAtMostMinutes: value });
+
   return (
     <>
-      {data.waitsAtMostRealMinutes !== undefined && (
-        <div className="flex items-center gap-1">
-          <span className="w-16 text-zinc-400">{t('pipeline.waitsAtMostRealMinutes')}</span>
-          <span>{data.waitsAtMostRealMinutes}</span>
-        </div>
-      )}
       <label className="flex items-center gap-1">
-        <span className="w-16 text-zinc-400">{t('pipeline.waitsAtMostMinutes')}</span>
+        <span className="w-16 text-zinc-400">{t('pipeline.waitClock')}</span>
+        <select
+          aria-label={t('pipeline.waitClock')}
+          value={clock}
+          onChange={(e) => chooseClock(e.target.value as WaitClock)}
+          className={FIELD}
+        >
+          <option value="model">{t('pipeline.modelMinutes')}</option>
+          <option value="real">{t('pipeline.realMinutes')}</option>
+        </select>
+      </label>
+      <label className="flex items-center gap-1">
+        <span className="w-16 text-zinc-400">{label}</span>
         <input
           type="number"
           min={1}
           step={1}
-          aria-label={t('pipeline.waitsAtMostMinutes')}
+          aria-label={label}
           placeholder={t('pipeline.noTimeLimit')}
-          value={data.waitsAtMostMinutes ?? ''}
-          onChange={(e) => onSetWait(nodeId, { waitsAtMostMinutes: e.target.value === '' ? undefined : Number(e.target.value) })}
+          value={minutes ?? ''}
+          onChange={(e) => setMinutes(e.target.value === '' ? undefined : Number(e.target.value))}
           className={FIELD}
         />
       </label>
