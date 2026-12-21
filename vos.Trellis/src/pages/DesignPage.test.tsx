@@ -85,8 +85,8 @@ function ShownPath() {
   return <span data-testid="path">{useLocation().pathname}</span>;
 }
 
-function renderAt(path: string) {
-  return render(
+async function renderAt(path: string) {
+  render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/design" element={<DesignPage />} />
@@ -95,6 +95,7 @@ function renderAt(path: string) {
       <ShownPath />
     </MemoryRouter>,
   );
+  await waitFor(() => expect(screen.queryByText('···')).toBeNull());
 }
 
 const written = () => JSON.parse(vi.mocked(thingApi.setProperty).mock.calls[0][3] as string);
@@ -109,8 +110,8 @@ describe('DesignPage', () => {
     seedStore();
   });
 
-  it('lists every page the model holds, saying which are the seed’s, and offers every kind of widget', () => {
-    renderAt('/design/reservoirs');
+  it('lists every page the model holds, saying which are the seed’s, and offers every kind of widget', async () => {
+    await renderAt('/design/reservoirs');
     expect(screen.getByRole('button', { name: 'Open Springs' })).toHaveTextContent('Seeded');
     expect(screen.getByRole('button', { name: 'Open Reservoirs' })).toHaveTextContent('Kept');
     for (const kind of WIDGET_KINDS) {
@@ -118,21 +119,21 @@ describe('DesignPage', () => {
     }
   });
 
-  it('draws the opened page on the canvas, each widget under its kind and title', () => {
-    renderAt('/design/reservoirs');
+  it('draws the opened page on the canvas, each widget under its kind and title', async () => {
+    await renderAt('/design/reservoirs');
     expect(screen.getByRole('button', { name: 'Select Full reservoirs' })).toHaveTextContent('Figure · Full reservoirs');
     expect(screen.getByRole('button', { name: 'Select section Levels' })).toBeInTheDocument();
   });
 
-  it('adds a widget from the palette to the selected section, waiting for its binding', () => {
-    renderAt('/design/reservoirs');
+  it('adds a widget from the palette to the selected section, waiting for its binding', async () => {
+    await renderAt('/design/reservoirs');
     fireEvent.click(screen.getByRole('button', { name: 'Add a Table' }));
     expect(screen.getByText('Waiting for: rows')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Select Untitled' })).toHaveTextContent('Table · Untitled');
   });
 
-  it('retitles a selected widget from the properties panel', () => {
-    renderAt('/design/reservoirs');
+  it('retitles a selected widget from the properties panel', async () => {
+    await renderAt('/design/reservoirs');
     fireEvent.click(screen.getByRole('button', { name: 'Select Full reservoirs' }));
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Reservoirs at capacity' } });
     fireEvent.blur(screen.getByLabelText('Title'));
@@ -140,7 +141,7 @@ describe('DesignPage', () => {
   });
 
   it('keeps a page the console kept by writing it back whole, marked as designed', async () => {
-    renderAt('/design/reservoirs');
+    await renderAt('/design/reservoirs');
     fireEvent.click(screen.getByRole('button', { name: 'Add a Figure' }));
     fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
     await waitFor(() => expect(thingApi.setProperty).toHaveBeenCalled());
@@ -153,7 +154,7 @@ describe('DesignPage', () => {
   });
 
   it('opens a seeded page as a copy: no keeping in place, and keeping under a name writes a second Thing', async () => {
-    renderAt('/design/springs');
+    await renderAt('/design/springs');
     expect(screen.getByText(/This page is the seed/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Keep' })).toBeNull();
     fireEvent.change(screen.getByLabelText('Page name'), { target: { value: 'Springs copy' } });
@@ -171,8 +172,8 @@ describe('DesignPage', () => {
     ]);
   });
 
-  it('refuses a name a page already stands under, naming that page', () => {
-    renderAt('/design/springs');
+  it('refuses a name a page already stands under, naming that page', async () => {
+    await renderAt('/design/springs');
     fireEvent.change(screen.getByLabelText('Page name'), { target: { value: 'Reservoirs' } });
     expect(screen.getByRole('button', { name: 'Keep as a page' })).toBeDisabled();
     expect(screen.getByText('The page “Reservoirs” already carries this name or title.')).toBeInTheDocument();
@@ -180,23 +181,23 @@ describe('DesignPage', () => {
 
   it('words the refusal of a name a page already stands under in the console’s language', async () => {
     await i18n.changeLanguage('de');
-    renderAt('/design/springs');
+    await renderAt('/design/springs');
     fireEvent.change(screen.getByLabelText('Seitenname'), { target: { value: 'Reservoirs' } });
     expect(screen.getByText('Die Seite „Reservoirs“ trägt diesen Namen oder Titel bereits.')).toBeInTheDocument();
   });
 
-  it('starts a new page from a name as one empty section', () => {
-    renderAt('/design');
+  it('starts a new page from a name as one empty section', async () => {
+    await renderAt('/design');
     expect(screen.getByText('Open a page on the left, or name a new one.')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('New page name'), { target: { value: 'Catchments' } });
     fireEvent.click(screen.getByRole('button', { name: 'Start a page named Catchments' }));
-    expect(screen.getByRole('heading', { name: 'Catchments' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Catchments' })).toBeInTheDocument();
     expect(screen.getByText('Drop a widget here')).toBeInTheDocument();
     expect(screen.getByTestId('path')).toHaveTextContent('/design');
   });
 
-  it('adds, moves and removes a section from the properties panel', () => {
-    renderAt('/design/reservoirs');
+  it('adds, moves and removes a section from the properties panel', async () => {
+    await renderAt('/design/reservoirs');
     fireEvent.click(screen.getByRole('button', { name: 'Add a section' }));
     expect(screen.getAllByText('Drop a widget here')).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: 'Earlier' }));
@@ -208,7 +209,7 @@ describe('DesignPage', () => {
   });
 
   it('binds a table to the Things of a kind chosen from the model, draws it, and keeps the keys its columns read', async () => {
-    renderAt('/design/reservoirs');
+    await renderAt('/design/reservoirs');
     fireEvent.click(screen.getByRole('button', { name: 'Add a Table' }));
     fireEvent.click(screen.getByRole('button', { name: 'Add a column' }));
     fireEvent.change(screen.getAllByLabelText('Key')[0], { target: { value: 'flow' } });
@@ -228,8 +229,8 @@ describe('DesignPage', () => {
     expect(table).toMatchObject({ type: 'table', columns: [{ key: 'flow' }], rows: { kind: 'stateList', archetype: 'spring', state: 'flowing', properties: ['flow'] } });
   });
 
-  it('refuses to keep a page while a table states no row cap, and says so under the canvas', () => {
-    renderAt('/design/reservoirs');
+  it('refuses to keep a page while a table states no row cap, and says so under the canvas', async () => {
+    await renderAt('/design/reservoirs');
     expect(screen.getByText('The page can be kept.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Add a Table' }));
     expect(screen.getByRole('button', { name: /states no row cap/ })).toBeInTheDocument();
@@ -239,7 +240,7 @@ describe('DesignPage', () => {
   it.each([
     { property: 'depth', kept: false },
     { property: 'flow', kept: true },
-  ])('keeps a page summing $property over springs, which declare flow: $kept', ({ property, kept }) => {
+  ])('keeps a page summing $property over springs, which declare flow: $kept', async ({ property, kept }) => {
     const summing = { ...DESIGNED, sections: [{ ...DESIGNED.sections[0], widgets: [{ ...DESIGNED.sections[0].widgets[0], value: { kind: 'aggregate', archetype: 'spring', reduction: 'sum', property } }] }] };
     useModelStore.setState((held) => ({
       things: [
@@ -249,14 +250,14 @@ describe('DesignPage', () => {
       ],
     }));
 
-    renderAt('/design/reservoirs');
+    await renderAt('/design/reservoirs');
 
     expect(screen.queryAllByRole('button', { name: new RegExp(`“${property}”`) })).toHaveLength(kept ? 0 : 1);
     expect(screen.queryAllByText('The page can be kept.')).toHaveLength(kept ? 1 : 0);
     expect(screen.queryAllByTitle('The page cannot be kept until each refusal under the canvas is put right.').length > 0).toBe(!kept);
   });
 
-  it('keeps a page summing over a kind whose role of the same name comes first, refusing nothing', () => {
+  it('keeps a page summing over a kind whose role of the same name comes first, refusing nothing', async () => {
     const summing = { ...DESIGNED, sections: [{ ...DESIGNED.sections[0], widgets: [{ ...DESIGNED.sections[0].widgets[0], value: { kind: 'aggregate', archetype: 'spring', reduction: 'sum', property: 'flow' } }] }] };
     useModelStore.setState((held) => ({
       things: [
@@ -268,14 +269,14 @@ describe('DesignPage', () => {
       relationships: [...held.relationships, { Id: 'spring-role-binds', SubjectId: 'spring-role', PredicateId: 'binds', TargetId: 'spring', Properties: {} }],
     }));
 
-    renderAt('/design/reservoirs');
+    await renderAt('/design/reservoirs');
 
     expect(screen.queryAllByRole('button', { name: /which the model does not declare/ })).toHaveLength(0);
     expect(screen.getByText('The page can be kept.')).toBeInTheDocument();
   });
 
   it('opens the words in every language from the header and keeps one written into its locale', async () => {
-    renderAt('/design/reservoirs');
+    await renderAt('/design/reservoirs');
     fireEvent.click(screen.getByRole('button', { name: 'The words in every language' }));
     const cell = screen.getByLabelText('Full reservoirs in Nederlands');
     fireEvent.change(cell, { target: { value: 'Volle reservoirs' } });
@@ -288,7 +289,7 @@ describe('DesignPage', () => {
   it('removes a kept page after asking, and leaves the designer on no page', async () => {
     vi.mocked(relationshipApi.remove).mockResolvedValue({ message: '' });
     vi.mocked(thingApi.remove).mockResolvedValue({ message: '' });
-    renderAt('/design/reservoirs');
+    await renderAt('/design/reservoirs');
     fireEvent.click(screen.getByRole('button', { name: 'Remove page' }));
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(thingApi.remove).toHaveBeenCalledWith('page-reservoirs'));
