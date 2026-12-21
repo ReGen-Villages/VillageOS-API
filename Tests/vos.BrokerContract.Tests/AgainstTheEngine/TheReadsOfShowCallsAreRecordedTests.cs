@@ -85,22 +85,30 @@ public class TheReadsOfShowCallsAreRecordedTests
         return Written(recording);
     }
 
+    // The engine answers in no fixed order, so the identifiers are made stable first and everything is then sorted by them.
     internal static string Written(JsonObject recording)
     {
-        foreach (var selection in new[] { "firstSelection", "secondSelection" }) InTheOrderOfIdentifiers(recording[selection]!);
-        return WithTheSameIdentifiersEachTime(recording).ToJsonString(AsTheRecordingIsWritten);
+        var stable = WithTheSameIdentifiersEachTime(recording);
+        foreach (var selection in new[] { "firstSelection", "secondSelection" }) InTheOrderOfIdentifiers(stable[selection]!["snapshot"]!);
+        foreach (var selector in new[] { "firstSelector", "secondSelector" })
+            stable[selector]!["ids"] = Sorted(stable[selector]!["ids"]!.AsArray());
+        stable["relationships"] = new JsonObject(stable["relationships"]!.AsObject()
+            .OrderBy(read => read.Key, StringComparer.Ordinal)
+            .Select(read => KeyValuePair.Create(read.Key, read.Value?.DeepClone())));
+        return stable.ToJsonString(AsTheRecordingIsWritten);
     }
 
-    private static JsonNode InTheOrderOfIdentifiers(JsonNode selection)
+    private static void InTheOrderOfIdentifiers(JsonNode snapshot)
     {
         foreach (var kind in new[] { "things", "relationships" })
-        {
-            var held = selection["snapshot"]![kind]!.AsArray();
-            selection["snapshot"]![kind] =
-                new JsonArray([.. held.OrderBy(each => each!["Id"]!.GetValue<string>(), StringComparer.Ordinal).Select(each => each!.DeepClone())]);
-        }
-        return selection;
+            snapshot[kind] = new JsonArray([.. snapshot[kind]!.AsArray()
+                .OrderBy(each => each!["Id"]!.GetValue<string>(), StringComparer.Ordinal).Select(each => each!.DeepClone())]);
+        foreach (var thing in snapshot["things"]!.AsArray())
+            if (thing!["Relationships"] is JsonArray relationships) thing["Relationships"] = Sorted(relationships);
     }
+
+    private static JsonArray Sorted(JsonArray identifiers) =>
+        [.. identifiers.Select(id => id!.GetValue<string>()).Order(StringComparer.Ordinal).Select(id => (JsonNode)id)];
 
     // Mycelium gives each relationship it makes a new identifier at every start, so each is written as one derived from what it joins.
     private static JsonNode WithTheSameIdentifiersEachTime(JsonObject recording)
