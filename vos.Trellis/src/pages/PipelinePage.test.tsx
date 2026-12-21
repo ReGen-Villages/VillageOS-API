@@ -25,8 +25,17 @@ import { installResizeObserverDouble } from '../testResizeObserver';
 import { PIPELINE_PAGE } from '../pipeline/subscription';
 import { addToSubscription, removeFromSubscription } from '../hooks/useSse';
 import { renderPipelinePage } from './pipelinePage.test.fixture';
+import { modelApi } from '../api/modelApi';
+import { pipelineApi } from '../api/pipelineApi';
+import { relationshipApi } from '../api/relationshipApi';
+import { thingApi } from '../api/thingApi';
+import { requestStop } from '../pipeline/stop';
 
 const SEARCH_THE_OFFERED_KINDS = 'Search every Thing of the kinds the ports offer, not only what they offer';
+
+async function waitForTheSaveToEnd(): Promise<void> {
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled());
+}
 
 describe('PipelinePage', () => {
   let restore: () => void;
@@ -204,9 +213,8 @@ describe('PipelinePage', () => {
     fireEvent.click(screen.getByLabelText('Remove choice choice1'));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
-    const { relationshipApi } = await import('../api/relationshipApi');
-    const { modelApi } = await import('../api/modelApi');
     await waitFor(() => expect(vi.mocked(relationshipApi.create)).toHaveBeenCalledWith(id.readingsWire, id.takenOn, id.success));
+    await waitForTheSaveToEnd();
     const written = JSON.parse(vi.mocked(modelApi.applyFragment).mock.calls.at(-1)![0]);
     expect(written.Things.find((thing: { Id: string }) => thing.Id === id.readingsEnd).Properties.when.value).toBe('$count(failures) = 0');
     expect(written.Things.filter((thing: { Name: string }) => thing.Name.startsWith('choice')).map((thing: { Name: string }) => thing.Name))
@@ -234,8 +242,8 @@ describe('PipelinePage', () => {
     fireEvent.click(within(addCompared.parentElement!).getByText('Weekly'));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
-    const { relationshipApi } = await import('../api/relationshipApi');
     await waitFor(() => expect(vi.mocked(relationshipApi.create)).toHaveBeenCalledWith(expect.any(String), id.offers, id.daily));
+    await waitForTheSaveToEnd();
     expect(vi.mocked(relationshipApi.create)).toHaveBeenCalledWith(expect.any(String), id.comparesWith, id.weekly);
   });
 
@@ -288,9 +296,8 @@ describe('PipelinePage', () => {
     expect(screen.getByLabelText('Chosen for cadence')).toHaveValue(id.daily);
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
-    const { modelApi } = await import('../api/modelApi');
-    const { relationshipApi } = await import('../api/relationshipApi');
     await waitFor(() => expect(vi.mocked(modelApi.applyFragment)).toHaveBeenCalled());
+    await waitForTheSaveToEnd();
     expect(vi.mocked(relationshipApi.remove)).not.toHaveBeenCalledWith(`reads-daily-${id.offers}-${id.daily}`);
   });
 
@@ -349,7 +356,6 @@ describe('PipelinePage', () => {
     });
 
     it('keeps the drawing, its unsaved mark and its undo history when a save of a saved pipeline is refused, and says why', async () => {
-      const { modelApi } = await import('../api/modelApi');
       await openReadingsArrive();
       placeTheIntakeService();
       await waitFor(() => expect(canvasNodes()).toHaveLength(3));
@@ -364,7 +370,6 @@ describe('PipelinePage', () => {
     });
 
     it('keeps the drawing, its unsaved mark and its undo history when the first save of a new pipeline is refused', async () => {
-      const { modelApi } = await import('../api/modelApi');
       await openReadingsArrive();
       fireEvent.click(screen.getByRole('button', { name: 'New' }));
       placeTheIntakeService();
@@ -380,7 +385,6 @@ describe('PipelinePage', () => {
     });
 
     it('says a save failed when the refusal carries no message', async () => {
-      const { modelApi } = await import('../api/modelApi');
       await openReadingsArrive();
       placeTheIntakeService();
       vi.mocked(modelApi.applyFragment).mockRejectedValueOnce('refused');
@@ -391,7 +395,6 @@ describe('PipelinePage', () => {
     });
 
     it('offers a box for each run parameter a node is bound to, and tries the pipeline with what was typed, read as JSON when it is', async () => {
-      const { pipelineApi } = await import('../api/pipelineApi');
       vi.mocked(pipelineApi.spawnAsync).mockResolvedValueOnce({ runId: 'run-from-the-page' } as never);
       const { id } = catalystFixture();
       await openReadingsArrive();
@@ -423,7 +426,6 @@ describe('PipelinePage', () => {
     });
 
     it('says why a run could not start', async () => {
-      const { pipelineApi } = await import('../api/pipelineApi');
       await openReadingsArrive();
       vi.mocked(pipelineApi.spawnAsync).mockRejectedValueOnce(new Error('No orchestrator is running'));
       fireEvent.click(screen.getByRole('button', { name: 'Try it' }));
@@ -467,7 +469,6 @@ describe('PipelinePage', () => {
     });
 
     it('says why a state could not be handed to the orchestrator', async () => {
-      const { relationshipApi } = await import('../api/relationshipApi');
       vi.mocked(relationshipApi.create).mockRejectedValueOnce(new Error('The broker refused the relationship'));
       vi.mocked(relationshipApi.remove).mockRejectedValueOnce(new Error('The broker refused the relationship'));
       await openReadingsArrive();
@@ -478,7 +479,6 @@ describe('PipelinePage', () => {
     });
 
     it('says a hand-over failed when the refusal carries no message', async () => {
-      const { relationshipApi } = await import('../api/relationshipApi');
       vi.mocked(relationshipApi.create).mockRejectedValueOnce('refused');
       vi.mocked(relationshipApi.remove).mockRejectedValueOnce('refused');
       await openReadingsArrive();
@@ -520,7 +520,6 @@ describe('PipelinePage', () => {
     });
 
     it('says why a run could not be cancelled', async () => {
-      const { requestStop } = await import('../pipeline/stop');
       const { things, relationships, id } = catalystFixture();
       const relate = (subject: string, predicate: string, target: string) =>
         relationships.push({ Id: `${subject}-${predicate}-${target}`, Name: '', SubjectId: subject, PredicateId: predicate, TargetId: target, Properties: {} });
@@ -601,7 +600,6 @@ describe('PipelinePage', () => {
     });
 
     it('stops every run about the Thing with one request, after asking once how many it stops', async () => {
-      const { requestStop } = await import('../pipeline/stop');
       vi.mocked(requestStop).mockClear();
       withARunAboutASite();
       renderPipelinePage('/pipelines/trace/site');
@@ -618,7 +616,6 @@ describe('PipelinePage', () => {
     });
 
     it('says why the runs about the Thing could not be stopped', async () => {
-      const { requestStop } = await import('../pipeline/stop');
       vi.mocked(requestStop).mockRejectedValueOnce(new Error('The stop request was refused'));
       withARunAboutASite();
       renderPipelinePage('/pipelines/trace/site');
@@ -675,7 +672,6 @@ describe('PipelinePage', () => {
     });
 
     it('discards the draft after one question, and opens the live pipeline', async () => {
-      const { thingApi } = await import('../api/thingApi');
       const asked = vi.spyOn(window, 'confirm').mockReturnValue(true);
       const id = digestIsLiveWithADraft();
       const page = renderPipelinePage(`/pipelines/${id.digest}`);
@@ -692,7 +688,6 @@ describe('PipelinePage', () => {
     });
 
     it('publishes the draft onto the live pipeline and opens the live pipeline at its own address', async () => {
-      const { thingApi } = await import('../api/thingApi');
       const id = digestIsLiveWithADraft();
       const page = renderPipelinePage(`/pipelines/${id.digest}`);
       await waitFor(() => expect(page.address()).toBe('/pipelines/digest-draft'));
@@ -708,7 +703,6 @@ describe('PipelinePage', () => {
     });
 
     it('keeps the draft when the question is declined', async () => {
-      const { thingApi } = await import('../api/thingApi');
       const asked = vi.spyOn(window, 'confirm').mockReturnValue(false);
       const id = digestIsLiveWithADraft();
       const page = renderPipelinePage(`/pipelines/${id.digest}`);

@@ -294,6 +294,7 @@ describe('drawing the border', () => {
     expect(fact('Site area').textContent).not.toBe(before);
     press('Done');
 
+    expect(await screen.findByRole('button', { name: 'Redraw' })).toBeInTheDocument();
     expect(sitesShown.at(-1)?.border[2]).toEqual(at(25.16, 55.56));
   });
 
@@ -442,6 +443,7 @@ describe('importing a parcel file', () => {
     expect(pressedSites()).toEqual(['Lower terrace · 33.0 ha', 'Hillside, part 2 · 22.3 ha']);
     expect(fact('Site area')).toHaveTextContent('22.3 ha (from file)');
     expect(sitesShown.at(-1)).toMatchObject({ parcelName: 'Hillside', border: SEVERAL[2].boundary });
+    await waitFor(() => expect(fact('Elevation')).toHaveTextContent('100 m (90–120 m within border)'));
   });
 
   it('confirms every polygon Choose all chose as its own submission with the file, one after another', async () => {
@@ -552,6 +554,7 @@ describe('importing a parcel file', () => {
 
     fireEvent.click(within(fileSites()).getByRole('button', { name: 'Hillside, part 2 · 22.3 ha' }));
     expect(screen.getByRole('button', { name: 'Confirm 2 sites' })).toBeEnabled();
+    await waitFor(() => expect(fact('Elevation')).toHaveTextContent('100 m (90–120 m within border)'));
   });
 
   const searchBox = () => screen.getByRole<HTMLInputElement>('searchbox', { name: 'Address or coordinates' });
@@ -1055,7 +1058,7 @@ describe('adding a data layer', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Add data layer' }));
 
     expect(screen.getByRole('dialog', { name: 'Add data layer' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Layer file')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Layer file')).toBeInTheDocument();
   });
 
   it('keeps the files read when the window is closed and opened again', async () => {

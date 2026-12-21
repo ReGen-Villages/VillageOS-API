@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 
 vi.mock('../pipeline/serialize', async (importOriginal) => {
@@ -305,8 +305,10 @@ describe('usePipelineDrawing — a wait limited in real minutes', () => {
 });
 
 describe('usePipelineDrawing — a refused change', () => {
-  beforeEach(() => vi.clearAllMocks());
-  afterEach(async () => { await i18n.changeLanguage('en'); });
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    await i18n.changeLanguage('en');
+  });
   const refused = (status: number) =>
     new ApiError(status, JSON.stringify({ error: "Only an admin makes a Thing a 'PipelineRelate', because Phloem writes along the predicate it stands for." }));
 

@@ -371,7 +371,7 @@ describe('the Data step', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Lite' }));
 
-    expect(screen.getByRole('button', { name: 'Location' })).toHaveAttribute('aria-current', 'step');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Location' })).toHaveAttribute('aria-current', 'step'));
     expect(screen.queryByRole('heading', { name: 'Site data' })).toBeNull();
   });
 

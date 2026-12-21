@@ -3535,7 +3535,10 @@ includes it; without the name, no tile is ever read and nothing says so.
 ### 96. Verifying a change
 `npm run dev` serves the console, passing `/api` and `/basemaps` through to the server and `/feedback`
 to the relay on its default port; `npm run lint`, `npm test` and `npm run build` (which type-checks)
-are what the build runs, and a failure in any of them fails it. `npm run
+are what the build runs, and a failure in any of them fails it. `npm test`, in the console and
+in Tendril, fails a test during which React drew an update after the test stopped waiting, which
+React reports as "not wrapped in act(...)": make the test wait, with `findBy…` or `waitFor`, for
+what that update shows, rather than silencing the message. `npm run
 test:integration` needs a running server and checks what only one can answer: that the
 property type names the console holds are the ones the platform's write routes accept. Walk a
 change through the model: load a seed, confirm every Thing and relationship draws, search, select a

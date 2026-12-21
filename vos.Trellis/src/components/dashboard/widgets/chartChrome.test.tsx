@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { Binding, ResolveContext } from '@tendril-ui/tendril';
 import i18n from '../../../i18n';
@@ -155,7 +155,7 @@ describe('SeriesTable', () => {
 });
 
 describe('HistoryWindow', () => {
-  afterEach(async () => {
+  beforeEach(async () => {
     await i18n.changeLanguage('en');
   });
 
