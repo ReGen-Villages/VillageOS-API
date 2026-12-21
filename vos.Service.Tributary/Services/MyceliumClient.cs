@@ -64,11 +64,15 @@ public class MyceliumClient : MyceliumClientBase, IEndpointMyceliumClient
                 new StringContent(JsonSerializer.Serialize(fragment), System.Text.Encoding.UTF8, "application/json"),
                 BrokerPatience, cancellationToken);
             if (!answer.IsDone)
+            {
+                Logger.LogWarning("The model refused a fragment. Status: {Status}. Error: {Error}", answer.Status, answer.Body);
                 throw new HttpRequestException(
                     $"The model refused a fragment: {PlatformAnswer.RefusalOf(answer.Status, answer.Body)}", null, answer.Status);
+            }
         }
-        catch (Exception exception) when (LoggedUnlessAnswered(exception, cancellationToken, "Error applying a fragment"))
+        catch (Exception exception) when (GotNoAnswer(exception))
         {
+            LogFailure(exception, cancellationToken, "Error applying a fragment");
             throw;
         }
     }
@@ -169,6 +173,8 @@ public class MyceliumClient : MyceliumClientBase, IEndpointMyceliumClient
             if (!response.IsSuccessStatusCode)
             {
                 var answerBody = await response.Content.ReadAsStringAsync(cancellationToken);
+                Logger.LogWarning("Failed to deposit {ByteLength} bytes to the asset store. Status: {StatusCode}. Error: {Error}",
+                    bytes.Length, response.StatusCode, answerBody);
                 throw new HttpRequestException(
                     $"The asset store refused {bytes.Length} bytes: {PlatformAnswer.RefusalOf(response.StatusCode, answerBody)}",
                     null, response.StatusCode);
@@ -182,12 +188,13 @@ public class MyceliumClient : MyceliumClientBase, IEndpointMyceliumClient
                 && !string.IsNullOrWhiteSpace(ticket))
                 return ticket;
 
+            Logger.LogWarning("The asset store accepted {ByteLength} bytes but answered no hash.", bytes.Length);
             throw new HttpRequestException(
                 $"The asset store accepted {bytes.Length} bytes but answered no hash.", null, response.StatusCode);
         }
-        catch (Exception exception) when (LoggedUnlessAnswered(
-            exception, cancellationToken, "Error depositing {ByteLength} bytes to the asset store", bytes.Length))
+        catch (Exception exception) when (GotNoAnswer(exception))
         {
+            LogFailure(exception, cancellationToken, "Error depositing {ByteLength} bytes to the asset store", bytes.Length);
             throw;
         }
     }
@@ -207,13 +214,15 @@ public class MyceliumClient : MyceliumClientBase, IEndpointMyceliumClient
                 return;
 
             var answerBody = await response.Content.ReadAsStringAsync(cancellationToken);
+            Logger.LogWarning("Failed to set mode {Mode} on {ThingId}.{Property}. Status: {StatusCode}. Error: {Error}",
+                mode, thingId, property, response.StatusCode, answerBody);
             throw new HttpRequestException(
                 $"Setting the mode of '{property}' on {thingId} to {mode} was refused: {PlatformAnswer.RefusalOf(response.StatusCode, answerBody)}",
                 null, response.StatusCode);
         }
-        catch (Exception exception) when (LoggedUnlessAnswered(
-            exception, cancellationToken, "Error setting mode on {ThingId}.{Property}", thingId, property))
+        catch (Exception exception) when (GotNoAnswer(exception))
         {
+            LogFailure(exception, cancellationToken, "Error setting mode on {ThingId}.{Property}", thingId, property);
             throw;
         }
     }
@@ -261,15 +270,8 @@ public class MyceliumClient : MyceliumClientBase, IEndpointMyceliumClient
         Logger.LogError(exception, message, arguments);
     }
 
-    // An exception filter that never catches. A refusal carries the broker's status and reaches the caller with the
-    // broker's words, so only a call that got no answer is logged here.
-    private bool LoggedUnlessAnswered(
-        Exception exception, CancellationToken cancellationToken, string message, params object?[] arguments)
-    {
-        if (exception is not HttpRequestException { StatusCode: not null })
-            LogFailure(exception, cancellationToken, message, arguments);
-        return false;
-    }
+    // A refusal is thrown here with the broker's status and is already logged as a warning.
+    private static bool GotNoAnswer(Exception exception) => exception is not HttpRequestException { StatusCode: not null };
 
     private static MyceliumThing? ThingIn(PlatformAnswer answer)
     {
