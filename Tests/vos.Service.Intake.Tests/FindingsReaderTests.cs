@@ -265,8 +265,7 @@ public class FindingsReaderTests
             LandIntakeRoles.AwaitingDiscovery.Id);
         selector.Names.Should().Equal(RoleBindings.BindsPredicateName);
         selector.Traverse.Should().Equal(RoleBindings.FollowBindings);
-        selector.Relationships.Should().ContainSingle()
-            .Which.Should().BeEquivalentTo(new { Predicate = RoleBindings.BindsPredicateName, Direction = "outgoing" });
+        selector.Relationships.Should().Equal(RoleBindings.CarryBindings);
         selector.IncludeIsAncestors.Should().BeFalse();
         selector.Types.Should().BeNull();
         selector.All.Should().BeFalse();
