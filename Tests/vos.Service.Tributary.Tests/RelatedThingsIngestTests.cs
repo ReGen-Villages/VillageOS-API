@@ -33,8 +33,7 @@ public class RelatedThingsIngestTests
 
     public RelatedThingsIngestTests()
     {
-        _client.ApplyFragmentAsync(Arg.Do<object>(_fragments.Add), Arg.Any<CancellationToken>()).Returns(true);
-        _client.RelateUnlessHeldAsync(default, default, default, default).ReturnsForAnyArgs(true);
+        _client.ApplyFragmentAsync(Arg.Do<object>(_fragments.Add), Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
         _client.SubmitObservationsAsync(default, default!, default).ReturnsForAnyArgs(BrokerAnswer.Done);
         _client.FindThingByNameAsync(PlatformPredicates.Is, Arg.Any<CancellationToken>())
             .Returns(ThingLookup.Found(new MyceliumClient.MyceliumThing(Is, PlatformPredicates.Is)));

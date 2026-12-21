@@ -107,8 +107,6 @@ public class ObservationIngestServiceTests
         var observedId = ObservedEdges.CreatedPredicateId;
         var client = Substitute.For<IEndpointMyceliumClient>();
         var entityId = Held(client, "Sensor-1");
-        client.ApplyFragmentAsync(Arg.Any<object>()).Returns(true);
-        client.RelateUnlessHeldAsync(endpointThingId, observedId, entityId).Returns(true);
         client.SubmitObservationsAsync(entityId, Arg.Any<IReadOnlyList<ObservationSample>>()).Returns(BrokerAnswer.Done);
         var sut = new ObservationIngestService(client, Substitute.For<ISubscriptionClient>(), new ModelClock());
 
@@ -132,8 +130,7 @@ public class ObservationIngestServiceTests
         client.FindThingByNameAsync(RoleBindings.BindsPredicateName)
             .Returns(ThingLookup.Found(new MyceliumClient.MyceliumThing(binds, RoleBindings.BindsPredicateName)));
         object? applied = null;
-        client.ApplyFragmentAsync(Arg.Do<object>(fragment => applied = fragment)).Returns(true);
-        client.RelateUnlessHeldAsync(endpointThingId, ObservedEdges.CreatedPredicateId, entityId).Returns(true);
+        client.ApplyFragmentAsync(Arg.Do<object>(fragment => applied = fragment)).Returns(Task.CompletedTask);
         client.SubmitObservationsAsync(entityId, Arg.Any<IReadOnlyList<ObservationSample>>()).Returns(BrokerAnswer.Done);
         var sut = new ObservationIngestService(client, Substitute.For<ISubscriptionClient>(), new ModelClock());
 
@@ -154,7 +151,6 @@ public class ObservationIngestServiceTests
         var seenBy = Guid.NewGuid();
         var client = Substitute.For<IEndpointMyceliumClient>();
         var entityId = Held(client, "Sensor-1");
-        client.RelateUnlessHeldAsync(endpointThingId, seenBy, entityId).Returns(true);
         client.SubmitObservationsAsync(entityId, Arg.Any<IReadOnlyList<ObservationSample>>()).Returns(BrokerAnswer.Done);
         var sut = new ObservationIngestService(client, Substitute.For<ISubscriptionClient>(), new ModelClock());
 
@@ -174,8 +170,6 @@ public class ObservationIngestServiceTests
         using var call = new CancellationTokenSource();
         var client = Substitute.For<IEndpointMyceliumClient>();
         var entityId = Held(client, "Sensor-1", call.Token);
-        client.ApplyFragmentAsync(Arg.Any<object>(), call.Token).Returns(true);
-        client.RelateUnlessHeldAsync(Arg.Any<Guid>(), observedId, entityId, call.Token).Returns(true);
         client.SubmitObservationsAsync(entityId, Arg.Any<IReadOnlyList<ObservationSample>>(), call.Token).Returns(BrokerAnswer.Done);
         var sut = new ObservationIngestService(client, Substitute.For<ISubscriptionClient>(), new ModelClock());
 
@@ -184,6 +178,8 @@ public class ObservationIngestServiceTests
             Guid.NewGuid(), query, "{\"x\":1}", cancellationToken: call.Token, entityKind: Kind);
 
         result.Success.Should().BeTrue($"{result.Error} {result.Detail}");
+        await client.Received(1).ApplyFragmentAsync(Arg.Any<object>(), call.Token);
+        await client.Received(1).RelateUnlessHeldAsync(Arg.Any<Guid>(), observedId, entityId, call.Token);
         await client.Received(1).SubmitObservationsAsync(
             entityId, Arg.Any<IReadOnlyList<ObservationSample>>(), call.Token);
     }
@@ -195,8 +191,6 @@ public class ObservationIngestServiceTests
         var subjectId = Guid.NewGuid();
         var observedId = ObservedEdges.CreatedPredicateId;
         var client = Substitute.For<IEndpointMyceliumClient>();
-        client.ApplyFragmentAsync(Arg.Any<object>()).Returns(true);
-        client.RelateUnlessHeldAsync(endpointThingId, observedId, subjectId).Returns(true);
         client.SubmitObservationsAsync(subjectId, Arg.Any<IReadOnlyList<ObservationSample>>()).Returns(BrokerAnswer.Done);
         var sut = new ObservationIngestService(client, Substitute.For<ISubscriptionClient>(), new ModelClock());
 
@@ -216,7 +210,6 @@ public class ObservationIngestServiceTests
         var subjectId = Guid.NewGuid();
         var observedId = ObservedEdges.CreatedPredicateId;
         var client = Substitute.For<IEndpointMyceliumClient>();
-        client.RelateUnlessHeldAsync(endpointThingId, observedId, subjectId).Returns(true);
         client.SubmitObservationsAsync(subjectId, Arg.Any<IReadOnlyList<ObservationSample>>()).Returns(BrokerAnswer.Done);
         var sut = new ObservationIngestService(client, Substitute.For<ISubscriptionClient>(), new ModelClock());
 
@@ -237,7 +230,6 @@ public class ObservationIngestServiceTests
         var subjectId = Guid.NewGuid();
         var observedId = ObservedEdges.CreatedPredicateId;
         var client = Substitute.For<IEndpointMyceliumClient>();
-        client.ApplyFragmentAsync(Arg.Any<object>()).Returns(true);
         client.RelateUnlessHeldAsync(Arg.Any<Guid>(), observedId, subjectId).ThrowsAsync(Refusal());
         var sut = new ObservationIngestService(client, Substitute.For<ISubscriptionClient>(), new ModelClock());
 
@@ -318,9 +310,7 @@ public class ObservationIngestServiceTests
         var observedId = ObservedEdges.CreatedPredicateId;
         var client = Substitute.For<IEndpointMyceliumClient>();
         var fragments = new List<string>();
-        client.ApplyFragmentAsync(Arg.Do<object>(fragment => fragments.Add(JsonSerializer.Serialize(fragment)))).Returns(true);
-        client.SetPropertyModeAsync(entityId, Arg.Any<string>(), Arg.Any<string>(), Arg.Any<int?>()).Returns(true);
-        client.RelateUnlessHeldAsync(endpointThingId, observedId, entityId).Returns(true);
+        client.ApplyFragmentAsync(Arg.Do<object>(fragment => fragments.Add(JsonSerializer.Serialize(fragment)))).Returns(Task.CompletedTask);
         client.SubmitObservationsAsync(entityId, Arg.Any<IReadOnlyList<ObservationSample>>()).Returns(BrokerAnswer.Done);
         var sut = new ObservationIngestService(client, Substitute.For<ISubscriptionClient>(), new ModelClock());
 
@@ -346,9 +336,6 @@ public class ObservationIngestServiceTests
         var endpointThingId = Guid.NewGuid();
         var observedId = ObservedEdges.CreatedPredicateId;
         var client = Substitute.For<IEndpointMyceliumClient>();
-        client.ApplyFragmentAsync(Arg.Any<object>()).Returns(true);
-        client.SetPropertyModeAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<int?>()).Returns(true);
-        client.RelateUnlessHeldAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<Guid>()).Returns(true);
         client.SubmitObservationsAsync(Arg.Any<Guid>(), Arg.Any<IReadOnlyList<ObservationSample>>()).Returns(BrokerAnswer.Done);
         var sut = new ObservationIngestService(client, Substitute.For<ISubscriptionClient>(), new ModelClock());
 
@@ -503,9 +490,8 @@ public class ObservationIngestServiceTests
     {
         var entityId = Kind.IdentifierOf("E");
         var client = Substitute.For<IEndpointMyceliumClient>();
-        client.SetPropertyModeAsync(entityId, Arg.Any<string>(), Arg.Any<string>(), Arg.Any<int?>()).Returns(true);
         var applied = 0;
-        client.ApplyFragmentAsync(Arg.Any<object>()).Returns(_ => ++applied == 1 ? Task.FromResult(true) : Task.FromException<bool>(Refusal()));
+        client.ApplyFragmentAsync(Arg.Any<object>()).Returns(_ => ++applied == 1 ? Task.CompletedTask : Task.FromException(Refusal()));
         var sut = new ObservationIngestService(client, Substitute.For<ISubscriptionClient>(), new ModelClock());
 
         var result = await sut.CreateObservationsAsync(Guid.NewGuid(),
@@ -521,8 +507,6 @@ public class ObservationIngestServiceTests
         var entityId = Kind.IdentifierOf("E");
         var observedId = ObservedEdges.CreatedPredicateId;
         var client = Substitute.For<IEndpointMyceliumClient>();
-        client.ApplyFragmentAsync(Arg.Any<object>()).Returns(true);
-        client.SetPropertyModeAsync(entityId, Arg.Any<string>(), Arg.Any<string>(), Arg.Any<int?>()).Returns(true);
         client.RelateUnlessHeldAsync(Arg.Any<Guid>(), observedId, entityId).ThrowsAsync(Refusal());
         var sut = new ObservationIngestService(client, Substitute.For<ISubscriptionClient>(), new ModelClock());
 
@@ -556,7 +540,6 @@ public class ObservationIngestServiceTests
     {
         var entityId = Kind.IdentifierOf("E");
         var client = Substitute.For<IEndpointMyceliumClient>();
-        client.ApplyFragmentAsync(Arg.Any<object>()).Returns(true);
         client.SetPropertyModeAsync(entityId, "v", Arg.Any<string>(), Arg.Any<int?>()).ThrowsAsync(Refusal(HttpStatusCode.BadRequest));
         var sut = new ObservationIngestService(client, Substitute.For<ISubscriptionClient>(), new ModelClock());
 
@@ -620,7 +603,6 @@ public class ObservationIngestServiceTests
         var depicted = new DateTime(1998, 6, 15, 0, 0, 0, DateTimeKind.Utc);
         IReadOnlyList<ObservationSample>? written = null;
         var client = Substitute.For<IEndpointMyceliumClient>();
-        client.RelateUnlessHeldAsync(endpointThingId, observedId, subjectId).Returns(true);
         client.SubmitObservationsAsync(subjectId, Arg.Do<IReadOnlyList<ObservationSample>>(s => written = s))
             .Returns(BrokerAnswer.Done);
         var sut = new ObservationIngestService(client, Substitute.For<ISubscriptionClient>(), new ModelClock());
@@ -769,8 +751,6 @@ public class ObservationIngestServiceTests
         var client = Substitute.For<IEndpointMyceliumClient>();
         client.FindThingByNameAsync("Sensor-1", Arg.Any<CancellationToken>())
             .Returns(ThingLookup.Found(new MyceliumClient.MyceliumThing(namedAlike, "Sensor-1")));
-        client.ApplyFragmentAsync(Arg.Any<object>()).Returns(true);
-        client.RelateUnlessHeldAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<Guid>()).Returns(true);
         client.SubmitObservationsAsync(Arg.Any<Guid>(), Arg.Any<IReadOnlyList<ObservationSample>>()).Returns(BrokerAnswer.Done);
         var sut = new ObservationIngestService(client, Substitute.For<ISubscriptionClient>(), new ModelClock());
 

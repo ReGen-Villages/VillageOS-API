@@ -79,8 +79,7 @@ public class MyceliumClientTests
         var handler = new MockHttpMessageHandler(_ =>
             JsonResponse($$"""{"id":"{{id}}","name":"lower"}"""));
         var result = await CreateClient(handler).CreateThingAsync(new() { Name = "lower" });
-        result.Should().NotBeNull();
-        result!.Value.Name.Should().Be("lower");
+        result.Name.Should().Be("lower");
     }
 
     [Fact]
@@ -107,15 +106,14 @@ public class MyceliumClientTests
 
         var result = await CreateClient(handler).CreateThingAsync(new() { Name = "WithProps" });
 
-        result.Should().NotBeNull();
-        result!.Value.Properties["s"].Should().Be("hello");
-        result.Value.Properties["i"].Should().Be(42L);
-        result.Value.Properties["d"].Should().Be(3.14);
-        result.Value.Properties["t"].Should().Be(true);
-        result.Value.Properties["f"].Should().Be(false);
-        result.Value.Properties["n"].Should().BeNull();
+        result.Properties["s"].Should().Be("hello");
+        result.Properties["i"].Should().Be(42L);
+        result.Properties["d"].Should().Be(3.14);
+        result.Properties["t"].Should().Be(true);
+        result.Properties["f"].Should().Be(false);
+        result.Properties["n"].Should().BeNull();
         // An array is none of the kinds above, so it is kept as its raw JSON text.
-        result.Value.Properties["arr"].Should().Be("[1,2]");
+        result.Properties["arr"].Should().Be("[1,2]");
     }
 
     [Fact]
@@ -146,9 +144,8 @@ public class MyceliumClientTests
             Properties = new Dictionary<string, object> { ["url"] = "https://api.example.com", ["httpMethod"] = "GET" }
         });
 
-        result.Should().NotBeNull();
-        result!.Value.Id.Should().Be(thingId);
-        result.Value.Properties["httpMethod"].Should().Be("GET");
+        result.Id.Should().Be(thingId);
+        result.Properties["httpMethod"].Should().Be("GET");
     }
 
     private const string TheBrokersReason = "Property url is not a valid address";

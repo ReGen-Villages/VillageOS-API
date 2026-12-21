@@ -495,9 +495,15 @@ public sealed class EndpointCallService
         TributaryRequestDeadline deadline)
     {
         deadline.Awaiting = AwaitedStep.ResponseKept;
-        var ticket = await _mycelium.DepositAssetAsync(bytes, contentType, deadline.Token);
-        if (ticket == null)
-            return Problem(502, "Asset keeping failed", "The asset store did not accept the response bytes.");
+        string ticket;
+        try
+        {
+            ticket = await _mycelium.DepositAssetAsync(bytes, contentType, deadline.Token);
+        }
+        catch (HttpRequestException unkept)
+        {
+            return Problem(502, "Asset keeping failed", $"The asset store did not accept the response bytes: {unkept.Message}");
+        }
 
         var lookup = await _mycelium.FindThingByNameAsync(keep.AssetSubject, deadline.Token);
         if (lookup.Failure is { } unfound)

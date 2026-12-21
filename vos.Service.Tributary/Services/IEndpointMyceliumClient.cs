@@ -8,10 +8,10 @@ public interface IEndpointMyceliumClient
 
     Task<ThingLookup> ReadThingAsync(Guid thingId, CancellationToken cancellationToken = default);
 
-    Task<bool> RelateUnlessHeldAsync(
+    Task RelateUnlessHeldAsync(
         Guid subjectId, Guid predicateId, Guid targetId, CancellationToken cancellationToken = default);
 
-    Task<bool> ApplyFragmentAsync(object fragment, CancellationToken cancellationToken = default);
+    Task ApplyFragmentAsync(object fragment, CancellationToken cancellationToken = default);
 
     Task<BrokerAnswer> DepositReadingsAsync(
         Guid subjectId, IReadOnlyList<ObservationSample> readings, CancellationToken cancellationToken = default);
@@ -21,6 +21,6 @@ public interface IEndpointMyceliumClient
     Task<BrokerAnswer> SubmitObservationsAsync(
         Guid thingId, IReadOnlyList<ObservationSample> samples, CancellationToken cancellationToken = default);
 
-    Task<bool> SetPropertyModeAsync(
+    Task SetPropertyModeAsync(
         Guid thingId, string property, string mode, int? sampleSeconds = null, CancellationToken cancellationToken = default);
 }
