@@ -15,7 +15,7 @@ interface PipelineSelectionInputs {
 }
 
 export function usePipelineSelection({ model, nodes, edges, outputs, currentNodes }: PipelineSelectionInputs) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
 
@@ -61,7 +61,7 @@ export function usePipelineSelection({ model, nodes, edges, outputs, currentNode
   })), [currentNodes]);
   useWiderList(kindsOffered, referencedByTheDrawing);
   const widerList = useMemo(() => (kindsOffered ? model.thingsOfKinds(kindsOffered) : []), [model, kindsOffered]);
-  const nameOf = useCallback((thingId: string) => model.thing(thingId)?.Name ?? thingId, [model]);
+  const nameOf = useCallback((thingId: string) => model.labelOf(thingId, i18n.language), [model, i18n.language]);
   const selectedKind = (selectedNode?.data as PipelineNodeData | undefined)?.kind;
   const standsForOptions = useMemo(() => outputs
     .filter((row) => (selectedKind === 'tell' && row.kind === 'externalSystem') || (selectedKind === 'followOn' && row.kind === 'pipeline'))

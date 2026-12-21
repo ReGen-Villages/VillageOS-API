@@ -19,6 +19,14 @@ public sealed class PageTools(ModelClients clients, PageReader reader)
         "Lists the pages the model publishes: each page's identifier and name, whether its description could be read, "
         + "and the Things it compares, any of which read_page can be asked to read it for.")]
     [RequiresPolicy(MyceliumPolicy.ReadModel)]
+    [ReachesRoute("GET /api/models")]
+    [ReachesRoute("GET /api/things")]
+    [ReachesRoute("POST /api/snapshots")]
+    [ReachesRoute(PageReadRoutes.ThingsInAStateRoute)]
+    [ReachesRoute(PageReadRoutes.RangesOfAThingRoute)]
+    [ReachesRoute(PageReadRoutes.AggregateRoute)]
+    [ReachesRoute(PageReadRoutes.ReduceRoute)]
+    [ReachesRoute(PageReadRoutes.ServiceEndpointRoute)]
     public Task<JsonElement> ListPagesAsync(
         [Description("The language names are ordered in, as a language tag such as en or de. English where none is given.")]
         string? language = null,
@@ -27,7 +35,7 @@ public sealed class PageTools(ModelClients clients, PageReader reader)
         CancellationToken cancellation = default) =>
         InWordsAsync(async () =>
         {
-            var reads = new MyceliumPageReads(await clients.ForAsync(model));
+            var reads = await MyceliumPageReads.WithholdingPersonalDetailsAsync(await clients.ForAsync(model));
             var asked = language ?? DefaultLanguage;
             var pages = new JsonArray();
             foreach (var page in await reader.ListPagesAsync(asked, reads, cancellation))
@@ -49,8 +57,18 @@ public sealed class PageTools(ModelClients clients, PageReader reader)
         "Reads one page the model publishes, in words. Each widget comes back in order: a figure with its value, its value as "
         + "the page writes it, its unit and where it came from; a verdict as the model's own sentences and the inputs it offers "
         + "to change; a worked figure with its formula and inputs. A chart or a table comes back as its rows, with no sentence. "
-        + "The sentences are the model's own wording, which only a page holds.")]
+        + "The sentences are the model's own wording, which only a page holds. Where the page reads a property by a name that two "
+        + "kinds of the Thing declare, the value is absent, and the widget's propertiesTwoKindsDeclare names each kind's full "
+        + "path, which the page should write instead.")]
     [RequiresPolicy(MyceliumPolicy.ReadModel)]
+    [ReachesRoute("GET /api/models")]
+    [ReachesRoute("GET /api/things")]
+    [ReachesRoute("POST /api/snapshots")]
+    [ReachesRoute(PageReadRoutes.ThingsInAStateRoute)]
+    [ReachesRoute(PageReadRoutes.RangesOfAThingRoute)]
+    [ReachesRoute(PageReadRoutes.AggregateRoute)]
+    [ReachesRoute(PageReadRoutes.ReduceRoute)]
+    [ReachesRoute(PageReadRoutes.ServiceEndpointRoute)]
     public Task<JsonElement> ReadPageAsync(
         [Description("The page, by its identifier or its name, as list_pages gives them.")]
         string page,
@@ -65,7 +83,7 @@ public sealed class PageTools(ModelClients clients, PageReader reader)
         CancellationToken cancellation = default) =>
         InWordsAsync(async () =>
         {
-            var reads = new MyceliumPageReads(await clients.ForAsync(model));
+            var reads = await MyceliumPageReads.WithholdingPersonalDetailsAsync(await clients.ForAsync(model));
             var asked = language ?? DefaultLanguage;
             var (pageId, scopeIds) = await PageAndScopesAsync(reader, page, scopes ?? [], asked, reads, cancellation);
             var readings = await reader.ReadPageAsync(pageId, scopeIds, asked, reads, cancellation);
@@ -79,6 +97,14 @@ public sealed class PageTools(ModelClients clients, PageReader reader)
         + "is held and which way the figure moves with it. It gives no sentence: the model's own wording for a figure is "
         + "written in a page, which read_page reads.")]
     [RequiresPolicy(MyceliumPolicy.ReadModel)]
+    [ReachesRoute("GET /api/models")]
+    [ReachesRoute("GET /api/things")]
+    [ReachesRoute("POST /api/snapshots")]
+    [ReachesRoute(PageReadRoutes.ThingsInAStateRoute)]
+    [ReachesRoute(PageReadRoutes.RangesOfAThingRoute)]
+    [ReachesRoute(PageReadRoutes.AggregateRoute)]
+    [ReachesRoute(PageReadRoutes.ReduceRoute)]
+    [ReachesRoute(PageReadRoutes.ServiceEndpointRoute)]
     public Task<JsonElement> ExplainAsync(
         [Description("The Thing, by its identifier or its name.")]
         string thing,
@@ -92,17 +118,10 @@ public sealed class PageTools(ModelClients clients, PageReader reader)
         InWordsAsync(async () =>
         {
             var mycelium = await clients.ForAsync(model);
-            var thingId = await ThingAskedAsync(mycelium, thing);
-            var reads = new MyceliumPageReads(mycelium);
-            var explained = await reader.ExplainAsync(thingId, figure, language ?? DefaultLanguage, reads, cancellation);
+            var reads = await MyceliumPageReads.WithholdingPersonalDetailsAsync(mycelium);
+            var explained = await reader.ExplainAsync(await reads.ThingAskedAsync(thing), figure, language ?? DefaultLanguage, reads, cancellation);
             return Answered(JsonNode.Parse(explained)!.AsObject(), reads);
         });
-
-    internal static async Task<string> ThingAskedAsync(MyceliumClient mycelium, string thing)
-    {
-        var resolved = await new NameResolver(mycelium).FindThingAsync(thing);
-        return resolved.IsSuccess ? resolved.Id.ToString() : throw new McpException(resolved.ErrorMessage ?? $"No Thing is named \"{thing}\".");
-    }
 
     internal static async Task<JsonElement> InWordsAsync(Func<Task<JsonElement>> read)
     {

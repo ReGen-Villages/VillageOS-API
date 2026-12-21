@@ -54,6 +54,7 @@ describe('cardFigures', () => {
       detail: 'Between 3 and 44.1 °C',
       ticked: true,
       tickWords: 'Data found',
+      waiting: false,
     });
   });
 
@@ -64,6 +65,7 @@ describe('cardFigures', () => {
       detail: null,
       ticked: true,
       tickWords: 'Data found',
+      waiting: false,
     });
   });
 
@@ -102,6 +104,7 @@ describe('cardFigures', () => {
       detail: 'Zwischen 3 und 44,1 °C',
       ticked: true,
       tickWords: 'Daten gefunden',
+      waiting: false,
     });
   });
 
@@ -117,6 +120,7 @@ describe('cardFigures', () => {
       detail: null,
       ticked: false,
       tickWords: '',
+      waiting: false,
     });
   });
 });

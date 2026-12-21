@@ -38,7 +38,7 @@ internal sealed class HandMadeModelTakingInputs
     private static readonly string s_pondCapacity = JsonSerializer.Serialize(new
     {
         title = PondCapacityPage,
-        compare = new { label = "Reservoir", archetype = "Reservoir" },
+        compare = new { label = "Reservoir", archetype = ReservoirKind },
         sections = new object[]
         {
             new

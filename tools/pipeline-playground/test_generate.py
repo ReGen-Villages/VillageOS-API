@@ -433,7 +433,7 @@ class CatalystVocabularyTests(unittest.TestCase):
         self.assertEqual(value(self.kit.things[choices["accept"]]["Properties"], "when"), "inputs.strategy.id in $things.id")
         self.assertEqual(value(self.kit.things[choices["refuse"]]["Properties"], "when"), "")
         self.assertEqual(sorted(self.kit.things[t]["Name"] for t in self.connected_along(choices["accept"], "comparesWith")),
-                         ["Cheapest first", "Nearest first"])
+                         ["CheapestFirst", "NearestFirst"])
         self.assertEqual(self.connected_along(choices["refuse"], "comparesWith"), [])
 
     def test_the_strategy_port_offers_three_things_and_the_node_chose_one_of_them(self):
@@ -442,8 +442,8 @@ class CatalystVocabularyTests(unittest.TestCase):
         decide = G.stable_id(G._TAG, "node", "Branching Decision", "decide")
         offered = {r["Target"] for r in self.kit.rels.values() if r["Subject"] == port and r["Predicate"] == offers}
         chosen = {r["Target"] for r in self.kit.rels.values() if r["Subject"] == decide and r["Predicate"] == offers}
-        self.assertEqual({self.kit.things[t]["Name"] for t in offered}, {"Nearest first", "Cheapest first", "Soonest first"})
-        self.assertEqual({self.kit.things[t]["Name"] for t in chosen}, {"Cheapest first"})
+        self.assertEqual({self.kit.things[t]["Name"] for t in offered}, {"NearestFirst", "CheapestFirst", "SoonestFirst"})
+        self.assertEqual({self.kit.things[t]["Name"] for t in chosen}, {"CheapestFirst"})
         self.assertTrue(chosen <= offered)
 
     def wires(self):
@@ -587,14 +587,14 @@ class CatalystVocabularyTests(unittest.TestCase):
         fragment = G.as_fragment(self.kit)
         [stands_for] = self.bound("standsFor")
         output = G.stable_id(G._TAG, "node", "Daily Report", "out")
-        office = next(t["Id"] for t in fragment["Things"] if t["Name"] == "Reporting office")
+        office = next(t["Id"] for t in fragment["Things"] if t["Name"] == "ReportingOffice")
         fragment["Relationships"].append({"Id": "output-stands-for", "Name": "", "Subject": output, "Predicate": stands_for,
                                           "Target": office, "Properties": {}})
 
         run = self.validate(fragment)
 
         self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
-        self.assertIn("[Daily Report] 'Reported' is the Output node and stands for 'Reporting office'; a tell node wired on to it tells a system", run.stdout)
+        self.assertIn("[Daily Report] 'Reported' is the Output node and stands for 'ReportingOffice'; a tell node wired on to it tells a system", run.stdout)
 
     def test_the_fragment_validator_accepts_every_drawing(self):
         run = self.validate(G.as_fragment(self.kit))
@@ -661,16 +661,16 @@ class CatalystVocabularyTests(unittest.TestCase):
 
     def test_only_the_services_known_to_write_nothing_rehearse(self):
         rehearsing = {t["Name"] for t in self.kit.things.values() if t["Properties"].get("rehearses", {}).get("value") is True}
-        self.assertIn("Echo service", rehearsing)
-        self.assertIn("Decide service", rehearsing)
-        self.assertNotIn("Water Reserve service", rehearsing)
+        self.assertIn("echo service", rehearsing)
+        self.assertIn("decide service", rehearsing)
+        self.assertNotIn("waterReserve service", rehearsing)
 
     def test_the_two_pipelines_drawn_from_outside_stand_for_their_ends(self):
         [stands_for] = self.bound("standsFor")
         stood = {(self.kit.things[r["Subject"]]["Name"], self.kit.things[r["Target"]]["Name"])
                  for r in self.kit.rels.values() if r["Predicate"] == stands_for}
-        self.assertEqual(stood, {("A reading batch arrives", "reading batch"), ("The office is told", "Reporting office"),
-                                 ("The hour strikes", "Every hour"), ("Boundary I/O Echo follows", "Boundary I/O Echo")})
+        self.assertEqual(stood, {("A reading batch arrives", "ReadingBatch"), ("The office is told", "ReportingOffice"),
+                                 ("The hour strikes", "EveryHour"), ("Boundary I/O Echo follows", "Boundary I/O Echo")})
 
     def ports_held_by(self, holder):
         [has] = [t["Id"] for t in self.kit.things.values() if t["Name"] == "has"]
@@ -1088,3 +1088,58 @@ class SeedWritingTests(unittest.TestCase):
                 G.dump_seed(json.load(target), path)
             with open(path, encoding="utf-8") as target:
                 self.assertEqual(held, target.read())
+
+
+VOCABULARY_KINDS = {"Service", "PlatformServiceConnection", "Strategy", "MessageKind", "ExternalSystem", "Predicate",
+                    "Cadence"}
+# The site template names a service kind "<name> prototype", a service "<connection> service" and a connection a
+# predicate names "<predicate> connection"; every other name it gives is a single word.
+NAMED_LIKE_THE_TEMPLATE = r"^[A-Za-z][A-Za-z0-9]*( prototype| service| connection)?$"
+
+
+def page_languages():
+    import os
+    locales = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "vos.Trellis", "src", "i18n", "locales")
+    return sorted(name[:-len(".ts")] for name in os.listdir(locales) if name.endswith(".ts") and name != "types.ts")
+
+
+class TheVocabularyIsNamedLikeTheTemplatesTests(unittest.TestCase):
+    """The kinds, services, connections and predicates the playground declares are named without spaces, as the
+    templates name theirs; what a page shows for one is its wording, in every language a page is read in."""
+
+    def setUp(self):
+        G.set_namespace(None)
+        self.kit = G.build()
+        self.seed = G.as_fragment(self.kit)
+
+    def vocabulary(self):
+        names = {t["Id"]: t["Name"] for t in self.seed["Things"]}
+        return [t for t in self.seed["Things"]
+                if {names.get(kind) for kind in is_ancestors(self.seed["Things"], self.seed["Relationships"], t["Id"])}
+                & VOCABULARY_KINDS]
+
+    def test_each_name_the_playground_declares_in_its_vocabulary_is_formed_as_the_site_template_forms_its_own(self):
+        import re
+        self.assertEqual(sorted(t["Name"] for t in self.vocabulary() if not re.match(NAMED_LIKE_THE_TEMPLATE, t["Name"])), [])
+
+    def test_each_service_is_named_after_its_connection(self):
+        has = {t["Id"] for t in self.seed["Things"] if t["Name"] == "has"}
+        names = {t["Id"]: t["Name"] for t in self.seed["Things"]}
+        for connection in (t for t in self.vocabulary() if value(t.get("Properties"), "Subdomain") not in ("", "phloem")):
+            [service] = [r["Target"] for r in self.seed["Relationships"] if r["Subject"] == connection["Id"] and r["Predicate"] in has]
+            self.assertEqual(names[service], f"{connection['Name']} service")
+
+    def test_each_vocabulary_thing_a_page_shows_carries_its_words_in_every_page_language(self):
+        import json
+        languages = page_languages()
+        self.assertIn("en", languages)
+        notifies = {t["Id"] for t in self.seed["Things"] if t["Name"] == "notifies"}
+        called_on_a_write = {r["Target"] for r in self.seed["Relationships"] if r["Predicate"] in notifies}
+        shown = [t for t in self.vocabulary() if t["Id"] not in self.kit.shared and t["Id"] not in called_on_a_write]
+        unworded = []
+        for thing in shown:
+            stated = value(thing.get("Properties"), "wording")
+            words = json.loads(stated) if stated else {}
+            if sorted(language for language, text in words.items() if text.strip()) != languages:
+                unworded.append(thing["Name"])
+        self.assertEqual(sorted(unworded), [])

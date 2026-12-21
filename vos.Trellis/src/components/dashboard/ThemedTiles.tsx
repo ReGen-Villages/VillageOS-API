@@ -11,7 +11,9 @@ import type { PageSource, ResolveContext, SourcesSpecification } from '@tendril-
 import { creditsFor, historyPropertiesOf, pageSourcesOf, sourcesWaitedFor, useBindings } from '@tendril-ui/tendril';
 import type { DashboardSection, DeclaredTheme, TermWording, Widget } from '@tendril-ui/tendril';
 import { wordsInLanguage } from '@tendril-ui/tendril';
+import { DESKTOP_WIDTH, useIsWide } from '../../hooks/useIsWide';
 import { inkFor } from '../../utils/colors';
+import { Bulletin } from './Bulletin';
 import { answersOf, cardBindings, cardFigures, type CardFigures } from './cardFigures';
 import { DRAWN_AS_SMALL_PICTURES, SmallPicture, type Answers } from './widgets/smallPicture';
 import { TableInPlace } from './widgets/tableInPlace';
@@ -36,17 +38,17 @@ interface Tile {
 
 /** A section's own title is the page author's choice and wins; otherwise the theme's words in the page
  *  language, otherwise the theme's name. */
-function nameOf(section: DashboardSection, wording: TermWording, language: string): string {
-  return section.title ?? wordsInLanguage(wording[section.theme!], language) ?? section.theme!;
+function nameOf({ section, theme }: Tile, wording: TermWording, language: string): string {
+  return section.title ?? (theme && (wordsInLanguage(wording[theme.name], language) ?? theme.name)) ?? section.theme!;
 }
 
 /** The themed sections in the order the themes declare; a section whose theme the model does not
  *  order, or does not declare, comes after every ordered one in the order the specification lists them. */
 function tilesOf(sections: DashboardSection[], themes: DeclaredTheme[]): Tile[] {
-  const byName = new Map(themes.map((theme) => [theme.name, theme]));
+  const byId = new Map(themes.map((theme) => [theme.id, theme]));
   return sections
     .filter((section) => section.theme !== undefined)
-    .map((section) => ({ section, theme: byName.get(section.theme!) }))
+    .map((section) => ({ section, theme: byId.get(section.theme!) }))
     .sort((left, right) => (left.theme?.order ?? Infinity) - (right.theme?.order ?? Infinity));
 }
 
@@ -91,6 +93,7 @@ export function ThemedTiles({
     [sources, context.scopeId, context.index, i18n.language],
   );
   const [view, setView] = useState<View>({ kind: 'grid' });
+  const isWide = useIsWide(DESKTOP_WIDTH);
 
   useEffect(() => {
     if (view.kind === 'grid') return;
@@ -113,7 +116,7 @@ export function ThemedTiles({
             <ThemeCard
               key={at}
               tile={tile}
-              name={nameOf(tile.section, wording, i18n.language)}
+              name={nameOf(tile, wording, i18n.language)}
               figures={figures[at]}
               onOpen={() => setView({ kind: 'gallery', tile: at })}
             />
@@ -124,7 +127,7 @@ export function ThemedTiles({
             <StripEntry
               key={at}
               tile={tile}
-              name={nameOf(tile.section, wording, i18n.language)}
+              name={nameOf(tile, wording, i18n.language)}
               figures={figures[at]}
             />
           ))}
@@ -135,7 +138,7 @@ export function ThemedTiles({
 
   const { section } = tiles[view.tile];
   const gallery = section.widgets;
-  const heading = nameOf(section, wording, i18n.language);
+  const heading = nameOf(tiles[view.tile], wording, i18n.language);
 
   if (view.kind === 'widget') {
     return (
@@ -161,32 +164,38 @@ export function ThemedTiles({
       <div className="mb-3">
         <TopicHeading name={heading} section={section} figures={figures[view.tile]} />
       </div>
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-        {gallery.map((widget, at) => DRAWN_AS_SMALL_PICTURES.has(widget.type) && (
-          <ChartTile
-            key={at}
-            widget={widget}
-            context={context}
-            pageSources={pageSources}
-            onOpen={() => setView({ kind: 'widget', tile: view.tile, card: at })}
-          />
-        ))}
-      </div>
-      <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {gallery.map((widget, at) => !DRAWN_AS_SMALL_PICTURES.has(widget.type) && (
-          <div key={at} className="relative">
-            <WidgetRenderer widget={widget} context={context} />
-            <button
-              type="button"
-              onClick={() => setView({ kind: 'widget', tile: view.tile, card: at })}
-              aria-label={t('tiles.open', { title: widget.title ?? '' })}
-              className="absolute top-3 right-3 rounded-md p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-700 dark:hover:text-zinc-200"
-            >
-              <Maximize2 size={14} aria-hidden="true" />
-            </button>
+      {section.layout === 'bulletin' ? (
+        <Bulletin key={view.tile} section={section} context={context} isWide={isWide} />
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+            {gallery.map((widget, at) => DRAWN_AS_SMALL_PICTURES.has(widget.type) && (
+              <ChartTile
+                key={at}
+                widget={widget}
+                context={context}
+                pageSources={pageSources}
+                onOpen={() => setView({ kind: 'widget', tile: view.tile, card: at })}
+              />
+            ))}
           </div>
-        ))}
-      </div>
+          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {gallery.map((widget, at) => !DRAWN_AS_SMALL_PICTURES.has(widget.type) && (
+              <div key={at} className="relative">
+                <WidgetRenderer widget={widget} context={context} />
+                <button
+                  type="button"
+                  onClick={() => setView({ kind: 'widget', tile: view.tile, card: at })}
+                  aria-label={t('tiles.open', { title: widget.title ?? '' })}
+                  className="absolute top-3 right-3 rounded-md p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-700 dark:hover:text-zinc-200"
+                >
+                  <Maximize2 size={14} aria-hidden="true" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
       <Credit credits={creditsFor(pageSources, historyPropertiesOf(gallery))} />
     </div>
   );
@@ -229,15 +238,20 @@ function ChartTile({
   const waitedFor = useMemo(() => sourcesWaitedFor(pageSources, historyPropertiesOf([widget])), [pageSources, widget]);
   const [answers, setAnswers] = useState<Answers>('waiting');
   const [failure, setFailure] = useState<string>();
+  const [drawsNothing, setDrawsNothing] = useState(false);
   const [timesAsked, setTimesAsked] = useState(1);
   const report = useCallback((reported: Answers, words?: string) => {
     setAnswers(reported);
     setFailure(words);
   }, []);
-  const picture = useMemo(() => ({ answers, report }), [answers, report]);
+  const picture = useMemo(
+    () => ({ answers, report, drawsNothing, reportDrawsNothing: setDrawsNothing }),
+    [answers, report, drawsNothing],
+  );
   const press = () => {
     if (answers !== 'failed') return onOpen();
     setAnswers('waiting');
+    setDrawsNothing(false);
     setTimesAsked((times) => times + 1);
   };
 
@@ -261,6 +275,9 @@ function ChartTile({
         <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
           {waitedFor.length > 0 ? t('tiles.waitingFor', { sources: listed(waitedFor, i18n.language) }) : t('tiles.waiting')}
         </p>
+      )}
+      {answers === 'arrived' && drawsNothing && (
+        <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{t('tiles.notAssessed')}</p>
       )}
       {answers === 'failed' && failure && <p className="mt-1 text-xs text-red-700 dark:text-red-400">{failure}</p>}
       {answers === 'failed' && <p className="mt-1 text-xs text-red-700 dark:text-red-400">{failure ? t('tiles.askAgain') : t('tiles.failed')}</p>}
@@ -286,6 +303,13 @@ function isNotAssessed(section: DashboardSection, figures: CardFigures): boolean
   return figures.reading === null && (section.card?.reading !== undefined || section.widgets.length === 0);
 }
 
+type AbsentReading = 'tiles.waitingForItsReading' | 'tiles.notAssessed';
+
+function absentReading(section: DashboardSection, figures: CardFigures): AbsentReading | null {
+  if (!isNotAssessed(section, figures)) return null;
+  return figures.waiting ? 'tiles.waitingForItsReading' : 'tiles.notAssessed';
+}
+
 function ThemeCard({
   tile,
   name,
@@ -300,6 +324,7 @@ function ThemeCard({
   const { t } = useTranslation();
   const { section, theme } = tile;
   const figuresId = useId();
+  const absent = figures === null ? null : absentReading(section, figures);
   const face = theme?.colour ?? NEUTRAL_FACE;
   const ink = inkFor(face) === 'dark' ? 'text-zinc-800' : 'text-white';
   const shape = `flex min-h-32 flex-col gap-2 rounded-2xl p-4 text-left ${ink}`;
@@ -323,7 +348,7 @@ function ThemeCard({
               {figures.unit !== undefined && <span className="text-xs">{figures.unit}</span>}
             </span>
           )}
-          {isNotAssessed(section, figures) && <span className="text-xs font-semibold">{t('tiles.notAssessed')}</span>}
+          {absent !== null && <span className="text-xs font-semibold">{t(absent)}</span>}
           {figures.detail !== null && <span className="text-xs">{figures.detail}</span>}
         </span>
       )}
@@ -352,8 +377,9 @@ function ThemeCard({
   );
 }
 
-function readingWords(section: DashboardSection, figures: CardFigures, notAssessed: string): string {
-  if (isNotAssessed(section, figures)) return notAssessed;
+function readingWords(section: DashboardSection, figures: CardFigures, words: (absent: AbsentReading) => string): string {
+  const absent = absentReading(section, figures);
+  if (absent !== null) return words(absent);
   return [figures.reading, figures.unit].filter((part) => part !== null && part !== undefined).join(' ');
 }
 
@@ -364,7 +390,7 @@ function TopicHeading({ name, section, figures }: { name: string; section: Dashb
       <span>{name}</span>
       {figures !== null && (
         <span className="text-sm font-normal tabular-nums text-zinc-600 dark:text-zinc-400">
-          {readingWords(section, figures, t('tiles.notAssessed'))}
+          {readingWords(section, figures, (absent) => t(absent))}
         </span>
       )}
     </h3>
@@ -384,7 +410,7 @@ function StripEntry({ tile, name, figures }: { tile: Tile; name: string; figures
       <span className="text-zinc-600 dark:text-zinc-400">{name}</span>
       {figures !== null && (
         <span className="ml-auto font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
-          {readingWords(tile.section, figures, t('tiles.notAssessed'))}
+          {readingWords(tile.section, figures, (absent) => t(absent))}
         </span>
       )}
     </li>

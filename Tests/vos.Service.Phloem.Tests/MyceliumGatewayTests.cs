@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using FluentAssertions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using vos.Service.Phloem.Execution;
 using vos.Service.Phloem.Model;
@@ -35,18 +36,19 @@ public class MyceliumGatewayTests
 
     private static (MyceliumGateway Gateway, MockHttpMessageHandler Handler) NewGateway(
         Func<HttpRequestMessage, HttpResponseMessage>? respond = null, TimeSpan? cadenceStreamRetry = null, TimeSpan? disposeWait = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null, ServedModels? served = null, ILogger<MyceliumGateway>? logger = null)
     {
         var handler = new MockHttpMessageHandler(respond ?? new BrokerApplyingItsWriteRules().Respond);
         var gateway = new MyceliumGateway(
             new PerCallHttpClientFactory(handler),
-            NullLogger<MyceliumGateway>.Instance,
+            logger ?? NullLogger<MyceliumGateway>.Instance,
             MyceliumUrl,
             clock ?? new ModelClock(),
             new LaunchToken("svc-token"))
         {
             CadenceStreamRetry = cadenceStreamRetry ?? TimeSpan.FromSeconds(2),
             DisposeWait = disposeWait ?? TimeSpan.FromSeconds(5),
+            Served = served ?? new ServedModels(new ModelTokens()),
         };
         return (gateway, handler);
     }
@@ -91,6 +93,7 @@ public class MyceliumGatewayTests
         (PipelineRoles.AwaitedThing, AwaitsPredicateId),
         (PipelineRoles.StateWatch, WatchesPredicateId),
         (PipelineRoles.Orchestrator, OrchestratorId),
+        (PlatformRoles.Holding, PredicateId),
     ];
 
     // The relationship to the Thing is the write the broker sends back as a stop, so it comes after the one naming the run.
@@ -560,7 +563,7 @@ public class MyceliumGatewayTests
                     {
                         things = new object[]
                         {
-                            new { id = OrchestratorId, name = "Phloem prototype" },
+                            new { id = OrchestratorId, name = "PhloemPrototype" },
                             new { id = HasPredicateId, name = ModelNames.Has },
                         },
                         relationships = new object[]
@@ -712,6 +715,28 @@ public class MyceliumGatewayTests
     }
 
     [Fact]
+    public async Task BeginQueuedRunAsync_InAModelHandedOverLater_IsStartedAtThatModelsTime_NotTheLaunchingModels()
+    {
+        var handedOver = TestTokens.For(Guid.NewGuid());
+        var tokens = new ModelTokens();
+        tokens.Hold(ModelScopedBearer.Read(handedOver)!);
+        var served = new ServedModels(tokens);
+        var launchingModelsTime = new DateTimeOffset(2030, 6, 1, 12, 0, 0, TimeSpan.Zero);
+        var itsTime = launchingModelsTime.AddYears(1);
+        var (gateway, handler) = NewGateway(clock: new Microsoft.Extensions.Time.Testing.FakeTimeProvider(launchingModelsTime), served: served);
+
+        await MyceliumModelToken.ActingForAsync(handedOver, async () =>
+        {
+            served.ClockOfTheWorkInHand(new ModelClock()).AnchorTo(itsTime, 0);
+            await gateway.BeginQueuedRunAsync(Guid.NewGuid(), CancellationToken.None);
+        });
+
+        var written = (await CreatedThings(handler)).Single();
+        written.GetProperty("properties").GetProperty(ModelNames.StartedUtc).GetProperty("value").GetString()
+            .Should().Be(itsTime.ToString("o"));
+    }
+
+    [Fact]
     public async Task ListHeldRunsAsync_ListsEachQueuedRunTheOrchestratorHolds_WithItsNumberAndThePipelineItNames()
     {
         var binds = Guid.NewGuid();
@@ -828,7 +853,7 @@ public class MyceliumGatewayTests
         {
             selector.TryGetProperty("boundTypes", out _).Should().BeFalse("every node run ever recorded is not what a restart needs");
             selector.GetProperty("ids").EnumerateArray().Select(id => id.GetGuid())
-                .Should().BeEquivalentTo([PipelineRoles.Orchestrator.Id, PipelineRoles.AwaitedThing.Id, PipelineRoles.StateWatch.Id, PipelineRoles.CallRecord.Id]);
+                .Should().BeEquivalentTo([PipelineRoles.Orchestrator.Id, PipelineRoles.AwaitedThing.Id, PipelineRoles.StateWatch.Id, PlatformRoles.CallRecord.Id]);
             selector.GetProperty("traverse").EnumerateArray()
                 .Select(rule => (rule.GetProperty("predicate").GetString(), rule.GetProperty("direction").GetString(), rule.GetProperty("depth").GetInt32()))
                 .Should().Equal((ModelNames.Binds, "outgoing", 1), (ModelNames.Has, "outgoing", 2));
@@ -1193,7 +1218,7 @@ public class MyceliumGatewayTests
     }
 
     [Fact]
-    public async Task CreateRunAsync_WhenThePlatformRefusesTheNameLookup_FailsWithTheRefusalsStatus()
+    public async Task Bug10354_a_refused_lookup_by_name_fails_the_run_with_the_brokers_refusal_words_and_status()
     {
         var (gateway, _) = NewGateway(request =>
             request.RequestUri!.AbsolutePath == "/api/things" && request.RequestUri.Query.Contains("name=")
@@ -1203,7 +1228,7 @@ public class MyceliumGatewayTests
         var creating = () => gateway.CreateRunAsync(Guid.NewGuid(), Guid.NewGuid(), CancellationToken.None);
 
         (await creating.Should().ThrowAsync<HttpRequestException>()
-                .WithMessage("Looking up 'is' failed (503 ServiceUnavailable)."))
+                .WithMessage("The platform refused the lookup of 'is': the platform is starting"))
             .Which.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
     }
 
@@ -1503,6 +1528,60 @@ public class MyceliumGatewayTests
         DateTimeOffset.Parse(body.GetProperty("value").GetString()!).Should().Be(answered);
     }
 
+    [Fact]
+    public async Task ReadStopDeliveryAsync_ReadsTheRunStoppingRoleOfTheModelTheWorkInHandIsFor()
+    {
+        var (firstStops, secondStops) = (Guid.NewGuid(), Guid.NewGuid());
+        var (alongFirst, alongSecond) = (Guid.NewGuid(), Guid.NewGuid());
+        var (firstModel, secondModel) = (TestTokens.For(Guid.NewGuid()), TestTokens.For(Guid.NewGuid()));
+        var (gateway, _) = NewGateway(request =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (path.EndsWith(alongFirst.ToString(), StringComparison.Ordinal))
+                return Json(HttpStatusCode.OK, $$"""{"Id":"{{alongFirst}}","PredicateId":"{{firstStops}}"}""");
+            if (path.EndsWith(alongSecond.ToString(), StringComparison.Ordinal))
+                return Json(HttpStatusCode.OK, $$"""{"Id":"{{alongSecond}}","PredicateId":"{{secondStops}}"}""");
+            if (path == "/api/snapshots" && request.Method == HttpMethod.Post)
+                return BoundSnapshot(PipelineRoles.RunStopping, request.Headers.Authorization?.Parameter == secondModel ? secondStops : firstStops);
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        var (stopInFirst, stopInSecond) = (StopDelivery.NotAStop, StopDelivery.NotAStop);
+        await MyceliumModelToken.ActingForAsync(firstModel, async () => stopInFirst = await gateway.ReadStopDeliveryAsync(alongFirst, CancellationToken.None));
+        await MyceliumModelToken.ActingForAsync(secondModel, async () => stopInSecond = await gateway.ReadStopDeliveryAsync(alongSecond, CancellationToken.None));
+
+        stopInFirst.Should().Be(StopDelivery.NotYetAnswered);
+        stopInSecond.Should().Be(StopDelivery.NotYetAnswered, "the second model binds the role to its own predicate");
+    }
+
+    [Fact]
+    public async Task SetRunStatusAsync_HoldsEachModelsRunAlongThePredicateThatModelBindsToTheHoldingRole()
+    {
+        var (firstHas, secondHas) = (Guid.NewGuid(), Guid.NewGuid());
+        var (firstRun, secondRun) = (Guid.NewGuid(), Guid.NewGuid());
+        var (firstModel, secondModel) = (TestTokens.For(Guid.NewGuid()), TestTokens.For(Guid.NewGuid()));
+        var (gateway, handler) = NewGateway(request =>
+        {
+            if (request.RequestUri!.AbsolutePath == "/api/snapshots" && request.Method == HttpMethod.Post)
+            {
+                var selector = request.Content!.ReadAsStringAsync().Result;
+                if (selector.Contains(PipelineRoles.Orchestrator.Id.ToString())) return BoundSnapshot(PipelineRoles.Orchestrator, OrchestratorId);
+                if (selector.Contains(PlatformRoles.Holding.Id.ToString()))
+                    return BoundSnapshot(PlatformRoles.Holding, request.Headers.Authorization?.Parameter == secondModel ? secondHas : firstHas);
+            }
+            return RespondLikeAModelThatBindsItsRoles(request);
+        });
+
+        await MyceliumModelToken.ActingForAsync(firstModel, () => gateway.SetRunStatusAsync(firstRun, RunStatus.Running, CancellationToken.None));
+        await MyceliumModelToken.ActingForAsync(secondModel, () => gateway.SetRunStatusAsync(secondRun, RunStatus.Running, CancellationToken.None));
+
+        var held = new List<(Guid, Guid, Guid)>();
+        foreach (var fragment in RequestsTo(handler, "/api/model/fragment", HttpMethod.Post))
+            held.AddRange((await ReadJson(fragment)).GetProperty("relationships").EnumerateArray()
+                .Select(edge => (edge.GetProperty("subject").GetGuid(), edge.GetProperty("predicate").GetGuid(), edge.GetProperty("target").GetGuid())));
+        held.Should().Equal((OrchestratorId, firstHas, firstRun), (OrchestratorId, secondHas, secondRun));
+    }
+
     [Theory]
     [InlineData(RunStatus.Queued)]
     [InlineData(RunStatus.Running)]
@@ -1630,6 +1709,25 @@ public class MyceliumGatewayTests
     }
 
     [Fact]
+    public async Task Bug10353_SetNodeRunStatusAsync_Waiting_WritesARealTimeDeadlineUnderItsOwnName()
+    {
+        var runId = Guid.NewGuid();
+        var nodeId = Guid.NewGuid();
+        var until = new DateTimeOffset(2026, 12, 14, 9, 30, 0, TimeSpan.Zero);
+        var (gateway, handler) = NewGateway(RespondLikeAModelThatBindsItsRoles);
+        await gateway.SetNodeRunStatusAsync(runId, nodeId, "Review", RunStatus.Running, null, CancellationToken.None);
+
+        await gateway.SetNodeRunStatusAsync(runId, nodeId, "Review", RunStatus.Waiting, null, CancellationToken.None,
+            watch: new Watch(Guid.NewGuid(), Guid.NewGuid(), RealUntil: until));
+
+        var waiting = (await Fragments(handler)).Last();
+        var properties = waiting.GetProperty("things").EnumerateArray().Single().GetProperty("properties");
+        properties.TryGetProperty(ModelNames.WaitsUntilRealTime, out var written).Should().BeTrue("a real instant is not a model instant");
+        written.GetProperty("value").GetString().Should().Be(until.ToString("o"));
+        properties.TryGetProperty(ModelNames.WaitsUntil, out _).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task SetNodeRunStatusAsync_AnyOtherStatus_RetractsTheWatchInTheSameFragment()
     {
         var runId = Guid.NewGuid();
@@ -1652,7 +1750,9 @@ public class MyceliumGatewayTests
     [InlineData("Pending", WaitAnswer.Underway)]
     [InlineData("Failed", WaitAnswer.Underway)]
     [InlineData(null, WaitAnswer.None)]
-    public async Task ListHeldRunsAsync_ListsEachWaitingNodeRunsWatchAndHowFarThePlatformsAnswerGot(string? callState, WaitAnswer answer)
+    [InlineData(null, WaitAnswer.None, true)]
+    public async Task ListHeldRunsAsync_ListsEachWaitingNodeRunsWatchAndHowFarThePlatformsAnswerGot(string? callState, WaitAnswer answer,
+        bool realTime = false)
     {
         var until = new DateTimeOffset(2030, 6, 1, 13, 30, 0, TimeSpan.Zero);
         var run = Guid.NewGuid();
@@ -1671,7 +1771,7 @@ public class MyceliumGatewayTests
             Edge(PipelineRoles.Orchestrator.Id, binds, OrchestratorId),
             Edge(PipelineRoles.AwaitedThing.Id, binds, AwaitsPredicateId),
             Edge(PipelineRoles.StateWatch.Id, binds, WatchesPredicateId),
-            Edge(PipelineRoles.CallRecord.Id, binds, handledBy),
+            Edge(PlatformRoles.CallRecord.Id, binds, handledBy),
             Edge(OrchestratorId, has, run),
             Edge(run, has, nodeRun),
             Edge(nodeRun, AwaitsPredicateId, plot),
@@ -1688,7 +1788,7 @@ public class MyceliumGatewayTests
                     Thing(PipelineRoles.Orchestrator.Id, "orchestrator role", new { }),
                     Thing(PipelineRoles.AwaitedThing.Id, "awaitedThing role", new { }),
                     Thing(PipelineRoles.StateWatch.Id, "stateWatch role", new { }),
-                    Thing(PipelineRoles.CallRecord.Id, "callRecord role", new { }),
+                    Thing(PlatformRoles.CallRecord.Id, "callRecord role", new { }),
                     Thing(binds, ModelNames.Binds, new { }),
                     Thing(has, ModelNames.Has, new { }),
                     Thing(OrchestratorId, "Phloem", new { }),
@@ -1696,11 +1796,11 @@ public class MyceliumGatewayTests
                     Thing(WatchesPredicateId, "watches", new { }),
                     Thing(handledBy, "handledBy", new { }),
                     Thing(run, "PipelineRun", new { status = new { value = RunStatus.Waiting, typeInfo = "vos.String" } }),
-                    Thing(nodeRun, "NodeRun Review", new
+                    Thing(nodeRun, "NodeRun Review", new Dictionary<string, object>
                     {
-                        status = new { value = RunStatus.Waiting, typeInfo = "vos.String" },
-                        nodeId = new { value = node.ToString(), typeInfo = "vos.String" },
-                        waitsUntil = new { value = until.ToString("o"), typeInfo = "vos.String" },
+                        ["status"] = new { value = RunStatus.Waiting, typeInfo = "vos.String" },
+                        ["nodeId"] = new { value = node.ToString(), typeInfo = "vos.String" },
+                        [realTime ? ModelNames.WaitsUntilRealTime : ModelNames.WaitsUntil] = new { value = until.ToString("o"), typeInfo = "vos.String" },
                     }),
                 },
                 relationships = edges,
@@ -1710,7 +1810,8 @@ public class MyceliumGatewayTests
 
         var waits = (await gateway.ListHeldRunsAsync(CancellationToken.None)).Waits;
 
-        waits.Should().Equal(new HeldWait(run, node, new Watch(plot, decided, until), answer));
+        var watch = realTime ? new Watch(plot, decided, RealUntil: until) : new Watch(plot, decided, until);
+        waits.Should().Equal(new HeldWait(run, node, watch, answer));
     }
 
     [Fact]
@@ -1979,6 +2080,22 @@ public class MyceliumGatewayTests
         handler.Requests.Where(request => request.Method == HttpMethod.Put).Should().BeEmpty();
     }
 
+    // A restarted orchestrator's first write of a held wait creates the node run already waiting.
+    [Fact]
+    public async Task SetNodeRunStatusAsync_CreatedAlreadyWaiting_CarriesItsRealTimeDeadlineFromTheStart()
+    {
+        var until = new DateTimeOffset(2026, 12, 14, 9, 30, 0, TimeSpan.Zero);
+        var (gateway, handler) = NewGateway(RespondLikeAModelThatBindsItsRoles);
+
+        await gateway.SetNodeRunStatusAsync(Guid.NewGuid(), Guid.NewGuid(), "Review", RunStatus.Waiting, null, CancellationToken.None,
+            watch: new Watch(Guid.NewGuid(), Guid.NewGuid(), RealUntil: until));
+
+        var properties = (await CreatedThings(handler)).Single().GetProperty("properties");
+        properties.TryGetProperty(ModelNames.WaitsUntilRealTime, out var written).Should().BeTrue("the first write of a held wait carries its deadline");
+        written.GetProperty("value").GetString().Should().Be(until.ToString("o"));
+        properties.TryGetProperty(ModelNames.WaitsUntil, out _).Should().BeFalse();
+    }
+
     [Fact]
     public async Task RelateProducedAsync_RelatesTheNodeRunToEachThingAlongTheMarkedPredicate()
     {
@@ -2086,6 +2203,92 @@ public class MyceliumGatewayTests
     }
 
     [Fact]
+    public async Task CadencesAsync_FollowsEachModelsCadencesUnderThatModelsToken_AndAnswersEachModelItsOwn()
+    {
+        var (firstModel, secondModel) = (TestTokens.For(Guid.NewGuid()), TestTokens.For(Guid.NewGuid()));
+        var (firstSubscription, secondSubscription) = (Guid.NewGuid(), Guid.NewGuid());
+        var (hourly, daily) = (Guid.NewGuid(), Guid.NewGuid());
+        var (firstStream, secondStream) = (new OpenStream(), new OpenStream());
+        var (gateway, handler) = NewGateway(request => request.RequestUri!.AbsolutePath switch
+        {
+            "/api/subscriptions" when request.Method == HttpMethod.Post => Json(HttpStatusCode.OK,
+                request.Headers.Authorization?.Parameter == secondModel
+                    ? SubscriptionAnswer(secondSubscription, ACadenceStatingItsOwnValues(daily, "Every day", 1440))
+                    : SubscriptionAnswer(firstSubscription, ACadenceStatingItsOwnValues(hourly, "Every hour", 60))),
+            var path when path == $"/api/subscriptions/{firstSubscription}/stream" => firstStream.Response(),
+            var path when path == $"/api/subscriptions/{secondSubscription}/stream" => secondStream.Response(),
+            _ => new HttpResponseMessage(HttpStatusCode.NotFound),
+        }, cadenceStreamRetry: TimeSpan.FromMilliseconds(10));
+        await using var _ = gateway;
+
+        IReadOnlyList<Cadence> first = [], second = [];
+        await MyceliumModelToken.ActingForAsync(firstModel, async () => first = await gateway.CadencesAsync(CancellationToken.None));
+        await MyceliumModelToken.ActingForAsync(secondModel, async () => second = await gateway.CadencesAsync(CancellationToken.None));
+
+        first.Select(cadence => cadence.Id).Should().Equal(hourly);
+        second.Select(cadence => cadence.Id).Should().Equal(daily);
+        RequestsTo(handler, "/api/subscriptions", HttpMethod.Post).Select(request => request.Headers.Authorization?.Parameter)
+            .Should().Equal(firstModel, secondModel);
+    }
+
+    [Fact]
+    public async Task CadencesAsync_SubscribesAgainUnderTheModelsRenewedToken_NotTheOneItStartedWith()
+    {
+        var model = Guid.NewGuid();
+        var handedOver = TestTokens.For(model, DateTimeOffset.UtcNow.AddHours(1));
+        var renewed = TestTokens.For(model, DateTimeOffset.UtcNow.AddHours(24));
+        var tokens = new ModelTokens();
+        tokens.Hold(ModelScopedBearer.Read(handedOver)!);
+        var (subscription, hourly) = (Guid.NewGuid(), Guid.NewGuid());
+        var (first, later) = (new OpenStream(), new OpenStream());
+        var streamsOpened = 0;
+        var (gateway, handler) = NewGateway(request => request.RequestUri!.AbsolutePath switch
+        {
+            "/api/subscriptions" when request.Method == HttpMethod.Post => Json(HttpStatusCode.OK,
+                SubscriptionAnswer(subscription, ACadenceStatingItsOwnValues(hourly, "Every hour", 60))),
+            var path when path == $"/api/subscriptions/{subscription}/stream" =>
+                Interlocked.Increment(ref streamsOpened) == 1 ? first.Response() : later.Response(),
+            _ => new HttpResponseMessage(HttpStatusCode.NotFound),
+        }, cadenceStreamRetry: TimeSpan.FromMilliseconds(10), served: new ServedModels(tokens));
+        await using var _ = gateway;
+
+        await MyceliumModelToken.ActingForAsync(handedOver, () => gateway.CadencesAsync(CancellationToken.None));
+        tokens.Hold(ModelScopedBearer.Read(renewed)!);
+        await first.EndAsync();
+        await Settle.UntilAsync(() => RequestsTo(handler, "/api/subscriptions", HttpMethod.Post).Count >= 2,
+            "the gateway subscribes again once the stream ends");
+
+        RequestsTo(handler, "/api/subscriptions", HttpMethod.Post).Select(request => request.Headers.Authorization?.Parameter)
+            .Should().Equal(handedOver, renewed);
+    }
+
+    [Fact]
+    public async Task CadencesAsync_OfAModelDropped_DeletesItsSubscription_AndSubscribesNoMore()
+    {
+        var handedOver = TestTokens.For(Guid.NewGuid());
+        var bearer = ModelScopedBearer.Read(handedOver)!;
+        var tokens = new ModelTokens();
+        tokens.Hold(bearer);
+        var (subscription, hourly) = (Guid.NewGuid(), Guid.NewGuid());
+        var stream = new OpenStream();
+        var (gateway, handler) = NewGateway(request => request.RequestUri!.AbsolutePath switch
+        {
+            "/api/subscriptions" when request.Method == HttpMethod.Post => Json(HttpStatusCode.OK,
+                SubscriptionAnswer(subscription, ACadenceStatingItsOwnValues(hourly, "Every hour", 60))),
+            var path when path == $"/api/subscriptions/{subscription}/stream" => stream.Response(),
+            _ => new HttpResponseMessage(HttpStatusCode.NotFound),
+        }, cadenceStreamRetry: TimeSpan.FromMilliseconds(10), served: new ServedModels(tokens));
+        await using var _ = gateway;
+
+        await MyceliumModelToken.ActingForAsync(handedOver, () => gateway.CadencesAsync(CancellationToken.None));
+        tokens.Drop(bearer);
+
+        await Settle.UntilAsync(() => RequestsTo(handler, $"/api/subscriptions/{subscription}", HttpMethod.Delete).Count == 1,
+            "the dropped model's subscription is deleted");
+        RequestsTo(handler, "/api/subscriptions", HttpMethod.Post).Should().ContainSingle("a dropped model is not subscribed again");
+    }
+
+    [Fact]
     public async Task CadencesAsync_OpensOneSubscriptionOnTheCadenceKindWithLaterMatches_AndReadsEachCadenceButNotItsKind()
     {
         var kind = Guid.NewGuid();
@@ -2134,7 +2337,11 @@ public class MyceliumGatewayTests
         opened.GetProperty("boundTypes").EnumerateArray().Single().GetGuid().Should().Be(PipelineRoles.Cadence.Id);
         opened.GetProperty("includeLaterMatches").GetBoolean().Should().BeTrue("a cadence made after the subscription opened is a cadence too");
         opened.GetProperty("includeIsAncestors").GetBoolean().Should().BeFalse();
-        opened.GetProperty("includeRelationships").GetBoolean().Should().BeFalse();
+        opened.GetProperty("ids").EnumerateArray().Select(id => id.GetGuid()).Should().Contain(PipelineRoles.RunStopping.Id);
+        opened.GetProperty("includeRelationships").GetBoolean().Should().BeTrue();
+        var rule = opened.GetProperty("relationships").EnumerateArray().Single();
+        rule.GetProperty("predicate").GetString().Should().Be(ModelNames.Binds);
+        rule.GetProperty("direction").GetString().Should().Be("outgoing");
         RequestsTo(handler, "/api/snapshots").Should().BeEmpty("a look reads nothing from the broker");
     }
 
@@ -2154,6 +2361,54 @@ public class MyceliumGatewayTests
         handler.Requests.Select(request => $"{request.Method} {request.RequestUri!.AbsolutePath}")
             .Should().OnlyContain(call => call.StartsWith("POST /api/subscriptions") || call.StartsWith("GET /api/subscriptions/"));
         RequestsTo(handler, "/api/subscriptions", HttpMethod.Post).Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task A_relationship_change_on_the_cadence_stream_makes_the_next_write_read_its_roles_again()
+    {
+        var hourly = Guid.NewGuid();
+        var subscription = Guid.NewGuid();
+        var stream = new OpenStream();
+        var (gateway, handler) = NewGateway(request => request.RequestUri!.AbsolutePath switch
+        {
+            "/api/subscriptions" when request.Method == HttpMethod.Post => Json(HttpStatusCode.OK,
+                SubscriptionAnswer(subscription, ACadenceStatingItsOwnValues(hourly, "Every hour", 60))),
+            var path when path == $"/api/subscriptions/{subscription}/stream" => stream.Response(),
+            _ => RespondLikeAModelThatBindsItsRoles(request),
+        }, cadenceStreamRetry: TimeSpan.FromMilliseconds(10));
+        await using var _ = gateway;
+        await gateway.CadencesAsync(CancellationToken.None);
+        var write = () => gateway.WriteStopRequestAsync(Guid.NewGuid(), Guid.NewGuid(), "the site is retired", CancellationToken.None);
+        await write();
+        var readsOfTheRoles = RequestsTo(handler, "/api/snapshots", HttpMethod.Post).Count;
+        await write();
+        RequestsTo(handler, "/api/snapshots", HttpMethod.Post).Should().HaveCount(readsOfTheRoles, "the roles are kept between writes");
+
+        await stream.SendAsync(ThingMovedFrame("RelationshipCreated", Guid.NewGuid()));
+        await stream.SendAsync(PropertyChangedFrame(hourly, ModelNames.IntervalMinutes, 30));
+        await Settle.UntilAsync(() => Held(gateway).Single().IntervalMinutes == 30, "the stream is read past the relationship change");
+        await write();
+
+        RequestsTo(handler, "/api/snapshots", HttpMethod.Post).Should().HaveCount(2 * readsOfTheRoles);
+    }
+
+    [Fact]
+    public async Task CadencesAsync_OfAModelAlreadyDropped_AnswersNone_AndSubscribesNothing()
+    {
+        var handedOver = TestTokens.For(Guid.NewGuid());
+        var bearer = ModelScopedBearer.Read(handedOver)!;
+        var tokens = new ModelTokens();
+        tokens.Hold(bearer);
+        tokens.Drop(bearer);
+        var (gateway, handler) = NewGateway(served: new ServedModels(tokens));
+        await using var _ = gateway;
+        IReadOnlyList<Cadence>? cadences = null;
+
+        await Settle.ForAsync(MyceliumModelToken.ActingForAsync(handedOver, async () => cadences = await gateway.CadencesAsync(CancellationToken.None)),
+            "a dropped model's cadences are answered at once");
+
+        cadences.Should().BeEmpty();
+        RequestsTo(handler, "/api/subscriptions", HttpMethod.Post).Should().BeEmpty();
     }
 
     [Fact]
@@ -2500,6 +2755,113 @@ public class MyceliumGatewayTests
 
         (await creating.Should().ThrowAsync<InvalidOperationException>())
             .WithMessage($"*role {PipelineRoles.PipelineRun.Word}*");
+    }
+
+    private const string WriteRuleRefusal = "The service Phloem may not write lastDue on Every hour, of kinds Cadence.";
+
+    private static HttpResponseMessage Refusing(HttpStatusCode status, string body, string mediaType = "application/json") =>
+        new(status) { Content = new StringContent(body, System.Text.Encoding.UTF8, mediaType) };
+
+    [Fact]
+    public async Task Bug10354_a_refused_property_write_carries_the_brokers_refusal_words()
+    {
+        var cadence = Guid.NewGuid();
+        var (gateway, _) = NewGateway(_ => Refusing(HttpStatusCode.Forbidden, $$"""{"error":"{{WriteRuleRefusal}}"}"""));
+
+        var marking = () => gateway.SetLastDueAsync(cadence, DateTimeOffset.UnixEpoch, CancellationToken.None);
+
+        var refused = (await marking.Should().ThrowAsync<HttpRequestException>()).Which;
+        refused.Message.Should().Contain(WriteRuleRefusal).And.Contain(ModelNames.LastDue);
+        refused.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task Bug10354_a_refused_property_write_whose_answer_holds_no_error_words_gives_its_status()
+    {
+        var (gateway, _) = NewGateway(_ => Refusing(HttpStatusCode.Forbidden, "<html><body><h1>403 Forbidden</h1></body></html>", "text/html"));
+
+        var marking = () => gateway.SetLastDueAsync(Guid.NewGuid(), DateTimeOffset.UnixEpoch, CancellationToken.None);
+
+        var refused = (await marking.Should().ThrowAsync<HttpRequestException>()).Which;
+        refused.Message.Should().EndWith("HTTP 403").And.NotContain("<html>");
+    }
+
+    [Fact]
+    public async Task Bug10354_a_refused_read_of_a_subject_carries_the_brokers_refusal_words()
+    {
+        var (gateway, _) = NewGateway(_ => Refusing(HttpStatusCode.Forbidden, """{"error":"This model's token does not reach that Thing."}"""));
+
+        var reading = () => gateway.SubjectAsync(Guid.NewGuid(), CancellationToken.None);
+
+        (await reading.Should().ThrowAsync<HttpRequestException>()).Which.Message
+            .Should().Contain("This model's token does not reach that Thing.");
+    }
+
+    [Fact]
+    public async Task Bug10354_a_refused_snapshot_carries_the_brokers_refusal_words()
+    {
+        var (gateway, _) = NewGateway(request => request.RequestUri!.AbsolutePath == "/api/snapshots"
+            ? Refusing(HttpStatusCode.BadRequest, """{"error":"The selector names no Thing."}""")
+            : RespondLikeAModelThatBindsItsRoles(request));
+
+        var reading = () => gateway.ReadRunRecordAsync(Guid.NewGuid(), CancellationToken.None);
+
+        (await reading.Should().ThrowAsync<HttpRequestException>()).Which.Message
+            .Should().Contain("The selector names no Thing.");
+    }
+
+    [Fact]
+    public async Task Bug10354_a_refused_subscription_to_the_cadences_carries_the_brokers_refusal_words()
+    {
+        var (gateway, _) = NewGateway(request => request.RequestUri!.AbsolutePath == "/api/subscriptions"
+            ? Refusing(HttpStatusCode.Forbidden, """{"error":"This model's token may not subscribe."}""")
+            : new HttpResponseMessage(HttpStatusCode.NotFound), cadenceStreamRetry: TimeSpan.FromMilliseconds(10));
+        await using var _ = gateway;
+
+        var looking = () => gateway.CadencesAsync(CancellationToken.None);
+
+        (await looking.Should().ThrowAsync<HttpRequestException>()).Which.Message
+            .Should().Contain("This model's token may not subscribe.");
+    }
+
+    [Fact]
+    public async Task Bug10354_a_refused_cadence_stream_is_logged_with_the_brokers_refusal_words()
+    {
+        var subscriptionId = Guid.NewGuid();
+        var logged = new CapturingLogger<MyceliumGateway>();
+        var (gateway, _) = NewGateway(request => request.RequestUri!.AbsolutePath switch
+        {
+            "/api/subscriptions" when request.Method == HttpMethod.Post => Json(HttpStatusCode.OK, SubscriptionAnswer(subscriptionId)),
+            var path when path == $"/api/subscriptions/{subscriptionId}/stream" =>
+                Refusing(HttpStatusCode.Forbidden, """{"error":"The subscription belongs to another model."}"""),
+            _ => new HttpResponseMessage(HttpStatusCode.NotFound),
+        }, cadenceStreamRetry: TimeSpan.FromMilliseconds(10), logger: logged);
+        await using var _ = gateway;
+
+        await gateway.CadencesAsync(CancellationToken.None);
+
+        await Settle.UntilAsync(() => logged.Lines.Any(line => line.Contains("The subscription belongs to another model.")),
+            "the stream's refusal is logged with the broker's words");
+    }
+
+    [Fact]
+    public async Task Bug10415_a_refused_read_of_a_relationship_fails_and_never_reads_as_no_relationship()
+    {
+        var (gateway, _) = NewGateway(_ => Refusing(HttpStatusCode.InternalServerError, """{"error":"The commit log is not readable."}"""));
+
+        var reading = () => gateway.PredicateOfAsync(Guid.NewGuid(), CancellationToken.None);
+
+        var refused = (await reading.Should().ThrowAsync<HttpRequestException>()).Which;
+        refused.Message.Should().Contain("The commit log is not readable.");
+        refused.StatusCode.Should().Be(HttpStatusCode.InternalServerError);
+    }
+
+    [Fact]
+    public async Task A_relationship_the_broker_does_not_hold_names_no_predicate()
+    {
+        var (gateway, _) = NewGateway(_ => new HttpResponseMessage(HttpStatusCode.NotFound));
+
+        (await gateway.PredicateOfAsync(Guid.NewGuid(), CancellationToken.None)).Should().BeNull();
     }
 
     private static async Task<JsonElement> ReadJson(HttpRequestMessage request) =>

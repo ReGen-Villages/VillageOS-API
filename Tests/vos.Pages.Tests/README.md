@@ -14,11 +14,11 @@
 
 `APageReadFromTheRecordedModelTests` reads every page through the library and expects exactly what Node resolved.
 
-**What answered the recording now in the repository.** The seed as it stands with its service path left empty, read by Tendril's reader as built into `vos.Pages/reader.bundle.js`, and answered on 2026-11-22 by a Mycelium built from the platform's develop at `80e9d0fa`. No service is started, so the echo endpoint answers `404` and the figure the service answers reads as nothing.
+**What answered the recording now in the repository.** The seed as it stands with its service path left empty, read by Tendril's reader as built into `vos.Pages/reader.bundle.js`, and answered on 2026-12-19 by a Mycelium built from the platform's branch that reads a section's theme by identifier, at `f934988d`. No service is started, so the echo endpoint answers `404` and the figure the service answers reads as nothing.
 
 To write the recording, with `Recorded/record.mjs`:
 
-- **After the seed, the selector or Mycelium changed:** start a Mycelium holding the seed, on scratch directories and a port of its own, and run `RECORDING_ADMIN_PASSWORD=<password> node record.mjs <reader bundle> catchments.recorded.json <Mycelium address> CatchmentsWithAnUnreadablePage.seed.json`. No service needs to run: the page's one service binding is recorded as a read that was refused, which is what a reader meets when a service is down.
+- **After the seed, the selector or Mycelium changed:** start a Mycelium holding the seed, on scratch directories and a port of its own, with `VOS_ADMIN_PASSWORD_FILE` and `VOS_MASTER_KEY_FILE` naming scratch files, and run `RECORDING_ADMIN_PASSWORD=<password> node record.mjs <reader bundle> catchments.recorded.json <Mycelium address> CatchmentsWithAnUnreadablePage.seed.json`. No service needs to run: the page's one service binding is recorded as a read that was refused, which is what a reader meets when a service is down.
 - **After only the reader changed:** `node record.mjs <reader bundle> catchments.recorded.json` resolves the pages again from the recording itself, with no server. It stops and says so if the reader now asks something the recording holds no answer for.
 
 Read the diff of the recording either way. A changed answer is a change in what a page says.

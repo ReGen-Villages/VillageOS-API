@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using vos.Service.Phloem.Execution;
 using vos.Service.Phloem.Model;
+using vos.Service.Phloem.Services;
 using vos.Service.Shared;
 using vos.Tests.Shared;
 using Xunit;
@@ -68,9 +69,10 @@ public class WaitDeadlinesTests
         var real = new FakeTimeProvider(new DateTimeOffset(2026, 11, 17, 21, 0, 0, TimeSpan.Zero));
         var clock = new ModelClock(real);
         clock.AnchorTo(Noon, 1);
-        var executor = new PipelineExecutor(gateway, NullLogger<PipelineExecutor>.Instance, clock);
+        var served = new ServedModels(new ModelTokens());
+        var executor = new PipelineExecutor(gateway, NullLogger<PipelineExecutor>.Instance, clock, served: served);
         var run = await executor.RunAsync(box.PipelineId, default, CancellationToken.None, subject: new RunSubject(Guid.NewGuid(), "Submission 12"));
-        using var keeper = new WaitTimeKeeper(executor, NullLogger<WaitTimeKeeper>.Instance, real);
+        using var keeper = new WaitTimeKeeper(executor, served, NullLogger<WaitTimeKeeper>.Instance, real);
         await keeper.StartAsync(CancellationToken.None);
 
         real.Advance(TimeSpan.FromMinutes(1));

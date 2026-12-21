@@ -483,6 +483,87 @@ public class LayerFileReaderTests
         RefusalCodeOf(() => Read(fileName, text)).Should().Be(RefusalCode.LayerFileUnreadable);
     }
 
+    private const string Square = "<Polygon><outerBoundaryIs><LinearRing><coordinates>8.10,47.20 8.11,47.20 8.11,47.21 8.10,47.20</coordinates></LinearRing></outerBoundaryIs></Polygon>";
+
+    private static string FieldsKml(string schemaData, string name = "") => $"""
+        <kml><Document>
+          <Schema name="fields" id="fields">
+            <SimpleField name="Acres" type="float"/><SimpleField name="Code" type="string"/><SimpleField name="Label" type="string"/>
+          </Schema>
+          <Placemark>{name}<ExtendedData>{schemaData}</ExtendedData>{Square}</Placemark>
+        </Document></kml>
+        """;
+
+    private static IReadOnlyList<FileShape> ReadEvery(string fileName, string text) =>
+        LayerFileReader.ReadEvery(fileName, new MemoryStream(Encoding.UTF8.GetBytes(text)));
+
+    [Theory]
+    [InlineData("""<SchemaData schemaUrl="#fields"><SimpleData name="Acres">26.38</SimpleData><SimpleData name="Code"> </SimpleData><SimpleData name="Label">North Field</SimpleData></SchemaData>""", "North Field")]
+    [InlineData("""<SchemaData schemaUrl="#fields"><SimpleData name="Acres">26.38</SimpleData><SimpleData name="Code">0042</SimpleData></SchemaData>""", "0042")]
+    [InlineData("""<Data name="number"><value>17</value></Data><Data name="title"><value> East Meadow </value></Data>""", "East Meadow")]
+    [InlineData("""<SchemaData schemaUrl="#elsewhere"><SimpleData name="Count">3.5</SimpleData><SimpleData name="Title">Lower Terrace</SimpleData></SchemaData>""", "Lower Terrace")]
+    public void A_placemark_with_no_name_is_named_by_its_first_text_field(string schemaData, string expected)
+    {
+        ReadEvery("sites.kml", FieldsKml(schemaData)).Should().ContainSingle().Which.Name.Should().Be(expected);
+    }
+
+    [Fact]
+    public void A_field_its_schema_declares_with_no_type_names_the_placemark()
+    {
+        ReadEvery("sites.kml", SchemaKml(
+            """<Schema id="loose"><SimpleField name="Plot"/><SimpleField name="Note" type="string"/></Schema>""",
+            """<SchemaData schemaUrl="#loose"><SimpleData name="Plot">Upper Plot</SimpleData><SimpleData name="Note">Fenced</SimpleData></SchemaData>"""))
+            .Should().ContainSingle().Which.Name.Should().Be("Upper Plot");
+    }
+
+    [Theory]
+    [InlineData("""<Schema id="loose"><SimpleField name="Plot"/><SimpleField name="Note" type="string"/></Schema>""", """<SchemaData schemaUrl="#loose"><SimpleData name="Plot">12</SimpleData><SimpleData name="Note">Fenced</SimpleData></SchemaData>""", "Fenced")]
+    [InlineData("""<Schema><SimpleField name="Plot" type="int"/></Schema>""", """<SchemaData schemaUrl="#"><SimpleData name="Plot">Upper Plot</SimpleData></SchemaData>""", "Upper Plot")]
+    [InlineData("""<Schema id="loose"><SimpleField type="int"/></Schema>""", """<SchemaData><SimpleData name="Plot">7</SimpleData><SimpleData name="Note">Fenced</SimpleData></SchemaData>""", "Fenced")]
+    public void A_field_no_schema_types_names_the_placemark_unless_it_reads_as_a_number(string schema, string schemaData, string expected)
+    {
+        ReadEvery("sites.kml", SchemaKml(schema, schemaData)).Should().ContainSingle().Which.Name.Should().Be(expected);
+    }
+
+    private static string SchemaKml(string schema, string schemaData) =>
+        $"<kml><Document>{schema}<Placemark><ExtendedData>{schemaData}</ExtendedData>{Square}</Placemark></Document></kml>";
+
+    [Fact]
+    public void A_placemark_s_name_comes_before_its_fields()
+    {
+        var kml = FieldsKml("""<SchemaData schemaUrl="#fields"><SimpleData name="Label">North Field</SimpleData></SchemaData>""", "<name>Given</name>");
+
+        ReadEvery("sites.kml", kml).Should().ContainSingle().Which.Name.Should().Be("Given");
+    }
+
+    [Fact]
+    public void A_placemark_named_by_a_field_can_be_chosen_by_that_name()
+    {
+        var kml = $"""
+            <kml><Document>
+              <Placemark><ExtendedData><Data name="title"><value>East Meadow</value></Data></ExtendedData>{Square}</Placemark>
+              <Placemark><ExtendedData><Data name="title"><value>West Meadow</value></Data></ExtendedData>{Square}</Placemark>
+            </Document></kml>
+            """;
+
+        Read("sites.kml", kml, name => name == "West Meadow").Should().ContainSingle().Which.Name.Should().Be("West Meadow");
+    }
+
+    [Fact]
+    public void A_geojson_feature_with_no_name_is_named_by_its_first_text_property_other_than_its_description()
+    {
+        const string geoJson = """
+            {"type":"Feature","properties":{"description":"Wet in spring","id":7,"label":"West Field","code":"W1"},
+             "geometry":{"type":"Polygon","coordinates":[[[8.10,47.20],[8.11,47.20],[8.11,47.21],[8.10,47.20]]]}}
+            """;
+
+        var shape = ReadEvery("sites.geojson", geoJson).Should().ContainSingle().Subject;
+
+        shape.Name.Should().Be("West Field");
+        shape.Description.Should().Be("Wet in spring");
+        Read("sites.geojson", geoJson, name => name == "West Field").Should().ContainSingle();
+    }
+
     private static void Entry(ZipArchive zip, string name, string text)
     {
         using var entry = new StreamWriter(zip.CreateEntry(name).Open());

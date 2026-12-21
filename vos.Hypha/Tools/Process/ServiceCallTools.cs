@@ -39,6 +39,11 @@ public sealed class ServiceCallTools(ModelClients clients, TimeProvider? clock =
         + "relationships answers about 1 MB.")]
     [RequiresPolicy(MyceliumPolicy.ReadModel)]
     [RequiresBoundRole("d5a3c29f-67c1-55a5-b0e4-9241378bd08d")]
+    [ReachesRoute("GET /api/models")]
+    [ReachesRoute("GET /api/things")]
+    [ReachesRoute("GET /api/things/{id:guid}")]
+    [ReachesRoute("GET /api/relationships/{id:guid}")]
+    [ReachesRoute("POST /api/snapshots")]
     public async Task<CallToolResult> ShowCallsAsync(
         [Description("The Thing, by its identifier or by its name where one Thing holds that name.")] string thing,
         CancellationToken cancellationToken,
@@ -49,7 +54,8 @@ public sealed class ServiceCallTools(ModelClients clients, TimeProvider? clock =
             throw new McpException($"wait_seconds is from 0 to {LongestWaitSeconds}; {wait_seconds} was given.");
 
         var mycelium = await clients.ForAsync(model);
-        var found = await ThingLookup.FindAsync(mycelium, thing);
+        var personal = await PersonalDetails.OfAsync(mycelium);
+        var found = await ThingLookup.FindNotWithheldAsync(mycelium, personal, thing);
 
         var started = _clock.GetTimestamp();
         var selection = await SelectAsync(mycelium, found.Id);
@@ -60,6 +66,7 @@ public sealed class ServiceCallTools(ModelClients clients, TimeProvider? clock =
             await Task.Delay(BetweenReads, _clock, cancellationToken);
             read = await WithEachCallReadAgainAsync(mycelium, found.Id, selection);
         }
+        read = ServiceCalls.Withholding(read, personal);
 
         var waited = wait_seconds == 0
             ? null

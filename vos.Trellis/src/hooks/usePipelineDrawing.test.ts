@@ -1,19 +1,25 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 
-vi.mock('../pipeline/serialize', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../pipeline/serialize')>()),
-  savePipeline: vi.fn(),
-  publishPipeline: vi.fn(),
-  retractPipeline: vi.fn(),
-}));
+vi.mock('../pipeline/serialize', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../pipeline/serialize')>();
+  return {
+    ...original,
+    loadPipeline: vi.fn(original.loadPipeline),
+    savePipeline: vi.fn(),
+    publishPipeline: vi.fn(),
+    retractPipeline: vi.fn(),
+  };
+});
 
 import { catalystFixture } from '../pipeline/catalysts.test.fixture';
 import { liveAndDraft } from '../pipeline/drafts.test.fixture';
-import { publishPipeline, retractPipeline, savePipeline } from '../pipeline/serialize';
+import { loadPipeline, publishPipeline, retractPipeline, savePipeline } from '../pipeline/serialize';
 import { catalystRail, type OutputRow } from '../pipeline/catalysts';
 import type { PipelineNodeData } from '../components/pipeline/PipelineNodeView';
 import { usePipelineDrawing } from './usePipelineDrawing';
+import { ApiError } from '../api/client';
+import i18n from '../i18n';
 
 function drawing() {
   const { model, id } = catalystFixture();
@@ -56,7 +62,7 @@ describe('usePipelineDrawing', () => {
   it('places a start node standing for a cadence whose one out port is the instant the run was due', () => {
     const { model, id } = catalystFixture();
     const { result } = renderHook(() => usePipelineDrawing({ model, connections: model.connections(), setError: vi.fn() }));
-    const cadence = catalystRail(model).flatMap((group) => group.rows).find((row) => row.standsForId === id.everyHour)!;
+    const cadence = catalystRail(model, 'en').flatMap((group) => group.rows).find((row) => row.standsForId === id.everyHour)!;
 
     act(() => result.current.placeStart(cadence));
 
@@ -278,5 +284,79 @@ describe('usePipelineDrawing — drafts', () => {
     expect(setError).toHaveBeenLastCalledWith('The draft could not be removed.');
     expect(shown).toBeNull();
     expect(result.current.editingPipelineId).toBe('D');
+  });
+});
+
+describe('usePipelineDrawing — a wait limited in real minutes', () => {
+  it('carries a loaded box\'s real-minute limit onto the canvas, and refuses a model-minute limit set beside it', () => {
+    const { result } = renderHook(() => usePipelineDrawing({ model: liveAndDraft(), connections: [], setError: vi.fn() }));
+    vi.mocked(loadPipeline).mockReturnValueOnce({
+      name: 'Climate', edges: [],
+      nodes: [{ id: 'WAIT', label: 'Wait until the climate is worked out', connectionId: '', x: 0, y: 0, kind: 'wait', ports: [], waitsAtMostRealMinutes: 10 }],
+    });
+    act(() => { result.current.load('L'); });
+    const kinds = () => result.current.validationIssues.map((issue) => issue.kind);
+
+    expect((result.current.nodes[0].data as PipelineNodeData).waitsAtMostRealMinutes).toBe(10);
+    expect(kinds()).not.toContain('wait-limit-on-both-clocks');
+    act(() => result.current.setWait('WAIT', { waitsAtMostMinutes: 5 }));
+    expect(kinds()).toContain('wait-limit-on-both-clocks');
+  });
+});
+
+describe('usePipelineDrawing — a refused change', () => {
+  beforeEach(() => vi.clearAllMocks());
+  afterEach(async () => { await i18n.changeLanguage('en'); });
+  const refused = (status: number) =>
+    new ApiError(status, JSON.stringify({ error: "Only an admin makes a Thing a 'PipelineRelate', because Phloem writes along the predicate it stands for." }));
+
+  it('keeps the drawing on the canvas, unsaved, when the platform refuses to save a saved pipeline', async () => {
+    vi.mocked(savePipeline).mockRejectedValue(refused(403));
+    const { result, id } = drawing();
+    act(() => { result.current.load(id.readingsArrive); });
+    act(() => result.current.placeOutput(STOP));
+    const drawn = result.current.nodes.map((node) => node.id);
+
+    await act(async () => { await result.current.save(); });
+
+    expect(result.current.nodes.map((node) => node.id)).toEqual(drawn);
+    expect(result.current.savedId).toBeNull();
+  });
+
+  it('says in the page language that a save was refused', async () => {
+    vi.mocked(savePipeline).mockRejectedValue(refused(403));
+    await i18n.changeLanguage('de');
+    const { result, setError, id } = drawing();
+    act(() => { result.current.load(id.readingsArrive); });
+
+    await act(async () => { await result.current.save(); });
+
+    expect(setError).toHaveBeenLastCalledWith(
+      'Sie dürfen einen Teil dieser Änderung nicht vornehmen, deshalb wurde sie abgelehnt. Ihre Zeichnung bleibt auf der Arbeitsfläche.');
+  });
+
+  it('says in the page language that a publish was refused, giving the platform’s reason', async () => {
+    vi.mocked(savePipeline).mockRejectedValue(new ApiError(409, JSON.stringify({ error: 'The live pipeline changed.' })));
+    await i18n.changeLanguage('de');
+    const setError = vi.fn();
+    const { result } = renderHook(() => usePipelineDrawing({ model: liveAndDraft(), connections: [], setError }));
+    act(() => { result.current.load('D'); });
+
+    await act(async () => { await result.current.publish(); });
+
+    expect(setError).toHaveBeenLastCalledWith('Die Änderung wurde abgelehnt: The live pipeline changed.');
+  });
+
+  it('says in the page language that a discard was refused', async () => {
+    vi.mocked(retractPipeline).mockRejectedValueOnce(refused(403));
+    await i18n.changeLanguage('de');
+    const setError = vi.fn();
+    const { result } = renderHook(() => usePipelineDrawing({ model: liveAndDraft(), connections: [], setError }));
+    act(() => { result.current.load('D'); });
+
+    await act(async () => { await result.current.discardDraft(); });
+
+    expect(setError).toHaveBeenLastCalledWith(
+      'Sie dürfen einen Teil dieser Änderung nicht vornehmen, deshalb wurde sie abgelehnt. Ihre Zeichnung bleibt auf der Arbeitsfläche.');
   });
 });

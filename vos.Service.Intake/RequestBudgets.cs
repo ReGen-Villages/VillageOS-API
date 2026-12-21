@@ -6,9 +6,10 @@ public sealed record RequestBudget(int RequestCount, TimeSpan Window)
     public static readonly RequestBudget Fallback = new(20, TimeSpan.FromSeconds(600));
 }
 
-public sealed record DeclaredRequestBudgets(RequestBudget Verified, RequestBudget Unverified, IReadOnlyList<string> FallbackReasons)
+public sealed record DeclaredRequestBudgets(
+    RequestBudget Verified, RequestBudget Unverified, RequestBudget Submissions, IReadOnlyList<string> FallbackReasons)
 {
-    public static readonly DeclaredRequestBudgets Fallback = new(RequestBudget.Fallback, RequestBudget.Fallback, []);
+    public static readonly DeclaredRequestBudgets Fallback = new(RequestBudget.Fallback, RequestBudget.Fallback, RequestBudget.Fallback, []);
 }
 
 public sealed class RequestBudgets

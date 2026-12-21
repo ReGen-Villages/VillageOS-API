@@ -57,6 +57,7 @@ function indexWithAService() {
       thing('binds', 'binds'),
       thing(ROLE.Connection, 'connection role'),
       thing(ROLE.Service, 'service role'),
+      thing(ROLE.RunsOn, 'runs on role'),
       { Id: 'connectionArchetype', Name: 'Connection', Properties: {}, IsArchetype: true },
       { Id: 'serviceArchetype', Name: 'Service', Properties: {}, IsArchetype: true },
       thing('has', 'tends'),
@@ -65,6 +66,7 @@ function indexWithAService() {
     [
       relationship('b1', ROLE.Connection, 'binds', 'connectionArchetype'),
       relationship('b2', ROLE.Service, 'binds', 'serviceArchetype'),
+      relationship('b3', ROLE.RunsOn, 'binds', 'runs'),
       relationship('w1', 'has', 'is', 'connectionArchetype'),
       relationship('w2', 'has', 'runs', 'keeper'),
       relationship('w3', 'keeper', 'is', 'serviceArchetype'),

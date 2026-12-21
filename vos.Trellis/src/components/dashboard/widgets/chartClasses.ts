@@ -15,6 +15,6 @@ export function answeredRanges(stated: RangeBand[] | undefined, bounds: BindingS
     .map(({ entry, from, to }) => ({ label: entry.label, colour: entry.colour, from, to }));
 }
 
-export function classHolding(classes: DrawnClass[], value: number): DrawnClass | undefined {
+export function classHolding(classes: readonly DrawnClass[], value: number): DrawnClass | undefined {
   return classes.find((entry) => (entry.from === null || value >= entry.from) && (entry.to === null || value < entry.to));
 }

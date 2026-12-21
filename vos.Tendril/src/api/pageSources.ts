@@ -1,16 +1,25 @@
 import type { SourcesSpecification, Widget } from '../types/dashboard';
 import { wordingIn, wordsInLanguage } from '../i18n/termWording';
-import { effectiveProperties } from '../utils/propertyMapper';
+import { effectiveProperties, propertyReference } from '../utils/propertyMapper';
 import { thingIdBoundBy, type ModelIndex } from './dashboardApi';
 import { bindingsOf } from './pageSelector';
 
-/** One coverage of a page's subject: the source it is read from, the credit line of each licence that source
- *  needs, and the property names it provides. */
+/** One source with a coverage of a page's subject or of a Thing the subject holds: its credit line for each
+ *  licence it needs, whether every one of its coverages resolved, and the property names it provides. */
 export interface PageSource {
   name: string;
   credits: string[];
   resolved: boolean;
   propertyNames: string[];
+  licences: PageLicence[];
+}
+
+export interface PageLicence {
+  name: string;
+  creditLine: string | null;
+  termsAddress: string | null;
+  commercialUseAllowed: boolean | null;
+  creditRequired: boolean | null;
 }
 
 function along(roleId: string, inbound: boolean, index: ModelIndex): (fromId: string) => string[] {
@@ -29,6 +38,10 @@ function textOf(value: unknown): string | null {
   return typeof value === 'string' && value !== '' ? value : null;
 }
 
+function truthOf(value: unknown): boolean | null {
+  return typeof value === 'boolean' ? value : null;
+}
+
 export function pageSourcesOf(
   sources: SourcesSpecification | undefined,
   subjectId: string | null,
@@ -36,6 +49,7 @@ export function pageSourcesOf(
   language: string,
 ): PageSource[] {
   if (!sources || !subjectId) return [];
+  const held = sources.held ? along(sources.held, false, index)(subjectId) : [];
   const coveragesOf = along(sources.coverage, true, index);
   const sourcesOf = along(sources.source, false, index);
   const variablesOf = along(sources.variable, false, index);
@@ -44,18 +58,29 @@ export function pageSourcesOf(
     const thing = index.byId.get(id);
     return thing ? effectiveProperties(thing, index)[property] : undefined;
   };
-  return coveragesOf(subjectId).flatMap((coverageId) => {
+  const everyCoverageResolved = new Map<string, boolean>();
+  for (const coverageId of [subjectId, ...held].flatMap(coveragesOf)) {
     const resolved = textOf(valueOf(coverageId, sources.resolvedAt)) !== null;
-    return sourcesOf(coverageId).flatMap((sourceId) => {
-      const source = index.byId.get(sourceId);
-      if (!source) return [];
-      return [{
-        name: wordsInLanguage(wordingIn(valueOf(sourceId, sources.name)) ?? undefined, language) ?? source.Name,
-        credits: licencesOf(sourceId).flatMap((licenceId) => textOf(valueOf(licenceId, sources.credit)) ?? []),
-        resolved,
-        propertyNames: variablesOf(sourceId).flatMap((variableId) => textOf(valueOf(variableId, sources.propertyName)) ?? []),
-      }];
-    });
+    for (const sourceId of sourcesOf(coverageId)) {
+      everyCoverageResolved.set(sourceId, (everyCoverageResolved.get(sourceId) ?? true) && resolved);
+    }
+  }
+  return [...everyCoverageResolved].flatMap(([sourceId, resolved]) => {
+    const source = index.byId.get(sourceId);
+    if (!source) return [];
+    return [{
+      name: wordsInLanguage(wordingIn(valueOf(sourceId, sources.name)) ?? undefined, language) ?? source.Name,
+      credits: licencesOf(sourceId).flatMap((licenceId) => textOf(valueOf(licenceId, sources.credit)) ?? []),
+      resolved,
+      propertyNames: variablesOf(sourceId).flatMap((variableId) => textOf(valueOf(variableId, sources.propertyName)) ?? []),
+      licences: licencesOf(sourceId).map((licenceId) => ({
+        name: wordsInLanguage(wordingIn(valueOf(licenceId, sources.name)) ?? undefined, language) ?? index.byId.get(licenceId)?.Name ?? licenceId,
+        creditLine: textOf(valueOf(licenceId, sources.credit)),
+        termsAddress: sources.termsAddress ? textOf(valueOf(licenceId, sources.termsAddress)) : null,
+        commercialUseAllowed: sources.commercialUseAllowed ? truthOf(valueOf(licenceId, sources.commercialUseAllowed)) : null,
+        creditRequired: sources.creditRequired ? truthOf(valueOf(licenceId, sources.creditRequired)) : null,
+      })),
+    }];
   });
 }
 
@@ -74,5 +99,6 @@ export function creditsFor(rows: PageSource[], propertyNames: readonly string[])
 export function historyPropertiesOf(widgets: readonly Widget[]): string[] {
   return [...new Set(widgets
     .flatMap(bindingsOf)
-    .flatMap((binding) => (binding.kind === 'history' ? [binding.property, ...(binding.pairedWith ? [binding.pairedWith.property] : [])] : [])))];
+    .flatMap((binding) => (binding.kind === 'history' ? [binding.property, ...(binding.pairedWith ? [binding.pairedWith.property] : [])] : []))
+    .map((reference) => propertyReference(reference).name))];
 }

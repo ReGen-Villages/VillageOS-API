@@ -2256,6 +2256,7 @@
   var SCOPE_REFERENCE = "$scope";
   var IS_PREDICATE = "is";
   var UTC_OFFSET_PROPERTY = "utcOffsetSeconds";
+  var OVERLAY_DRAWINGS = ["classTint", "bearingLines", "leaningDrops", "arcDisc"];
 
   // vos.Tendril/src/types/vos.ts
   var DECLARED_WRITE_KINDS = ["FactOnly", "ObservationOnly"];
@@ -2327,13 +2328,72 @@
       InheritedOverrides: unwrapInheritedPropertySet(thing.InheritedOverrides)
     };
   }
-  var effectivePropertiesCache = /* @__PURE__ */ new WeakMap();
+  var NO_SOURCES = /* @__PURE__ */ new Map();
+  var OneSource = class {
+    source;
+    value;
+    holder;
+    constructor(source, value, holder) {
+      this.source = source;
+      this.value = value;
+      this.holder = holder;
+    }
+    get size() {
+      return 1;
+    }
+    get(source) {
+      return source === this.source ? this : void 0;
+    }
+    has(source) {
+      return source === this.source;
+    }
+    keys() {
+      return [this.source].values();
+    }
+    values() {
+      return [this].values();
+    }
+    [Symbol.iterator]() {
+      return [[this.source, this]].values();
+    }
+  };
+  function oneSource(source, entry) {
+    return entry instanceof OneSource && entry.source === source ? entry : new OneSource(source, entry.value, entry.holder);
+  }
+  function perModelCache() {
+    const cache = /* @__PURE__ */ new WeakMap();
+    return (lookup, thing, compute) => {
+      let perModel = cache.get(lookup);
+      if (!perModel) {
+        perModel = /* @__PURE__ */ new WeakMap();
+        cache.set(lookup, perModel);
+      }
+      const found = perModel.get(thing);
+      if (found !== void 0 || perModel.has(thing)) return found;
+      const answer = compute();
+      perModel.set(thing, answer);
+      return answer;
+    };
+  }
+  var sourcedCache = perModelCache();
+  var effectiveCache = perModelCache();
+  var byReferenceCache = perModelCache();
+  function propertyReference(reference) {
+    const path = /^\{([^}]+)\}\.(.+)$/.exec(reference);
+    return path ? { source: path[1], name: path[2] } : { name: reference };
+  }
+  function fullPath(source, name) {
+    return `{${source}}.${name}`;
+  }
   function collectOverrides(sets, merged) {
+    eachOverrideSet(sets, (set) => Object.assign(merged, set.Properties));
+  }
+  function eachOverrideSet(sets, visit) {
     if (!sets) return;
     const ordered = Object.values(sets).sort((a, b) => inPrecedenceOrder(a.SourceName, b.SourceName));
     for (const set of ordered) {
-      collectOverrides(set.Inherited, merged);
-      Object.assign(merged, set.Properties);
+      eachOverrideSet(set.Inherited, visit);
+      visit(set);
     }
   }
   function statedProperties(thing) {
@@ -2343,28 +2403,180 @@
     return stated;
   }
   function effectiveProperties(thing, lookup) {
-    return resolveEffective(thing, lookup, /* @__PURE__ */ new Set());
+    return effectiveWith(thing, lookup, /* @__PURE__ */ new Set());
   }
-  function resolveEffective(thing, lookup, visiting) {
-    let perModel = effectivePropertiesCache.get(lookup);
-    if (!perModel) {
-      perModel = /* @__PURE__ */ new WeakMap();
-      effectivePropertiesCache.set(lookup, perModel);
+  function effectiveWith(thing, lookup, visiting) {
+    return effectiveCache(lookup, thing, () => {
+      const parents = parentsOf(thing, lookup);
+      if (!parents && !thing.InheritedOverrides) return Object.freeze({ ...thing.Properties });
+      const kind = theOneKindItAgreesWith(thing, parents, lookup, visiting);
+      if (kind) {
+        const view2 = { ...kind.view };
+        putStored(view2, thing);
+        return Object.freeze(Object.assign(view2, thing.Properties));
+      }
+      const view = {};
+      for (const [name, sources] of sourcedValues(thing, lookup, visiting)) {
+        if (sources.size === 1) view[name] = sources.values().next().value.value;
+      }
+      return Object.freeze(Object.assign(view, thing.Properties));
+    });
+  }
+  var whatTheKindGivesCache = perModelCache();
+  function parentsOf(thing, lookup) {
+    const parents = thing.Id ? lookup.isParents.get(thing.Id) : void 0;
+    return parents?.length ? parents : void 0;
+  }
+  function theOneKindItAgreesWith(thing, parents, lookup, visiting) {
+    if (parents?.length !== 1) return void 0;
+    const kind = lookup.byId.get(parents[0]);
+    if (!kind || visiting.has(kind.Id)) return void 0;
+    const given = whatTheKindGivesCache(lookup, kind, () => whatTheKindGives(kind, thing.Id, lookup, visiting));
+    if (!given) return void 0;
+    if (thing.InheritedOverrides) {
+      for (const set of Object.values(thing.InheritedOverrides)) {
+        if (set.Inherited && Object.keys(set.Inherited).length > 0) return void 0;
+        for (const name in set.Properties) if (!given.sources.get(name)?.has(set.SourceId)) return void 0;
+      }
     }
-    const cached = perModel.get(thing);
-    if (cached) return cached;
+    return given;
+  }
+  function whatTheKindGives(kind, member, lookup, visiting) {
+    const sources = sourcedValues(kind, lookup, visiting);
+    for (const held2 of sources.values()) if (held2.size !== 1) return null;
+    visiting.add(member);
+    const view = effectiveWith(kind, lookup, visiting);
+    visiting.delete(member);
+    const paths = [...sources].map(([name, held2]) => {
+      const [source, { value }] = held2[Symbol.iterator]().next().value;
+      return [fullPath(source, name), name, value];
+    });
+    return { view, sources, paths };
+  }
+  function putStored(view, thing) {
+    if (!thing.InheritedOverrides) return;
+    const sets = Object.values(thing.InheritedOverrides);
+    if (sets.length > 1) sets.sort((a, b) => inPrecedenceOrder(a.SourceName, b.SourceName));
+    for (const set of sets) Object.assign(view, set.Properties);
+  }
+  function propertiesByReference(thing, lookup) {
+    return byReferenceCache(lookup, thing, () => {
+      const view = { ...effectiveProperties(thing, lookup) };
+      const parents = parentsOf(thing, lookup);
+      if (!parents && !thing.InheritedOverrides) return Object.freeze(view);
+      const kind = theOneKindItAgreesWith(thing, parents, lookup, /* @__PURE__ */ new Set());
+      if (kind) {
+        const stored = {};
+        putStored(stored, thing);
+        const own = thing.Properties ?? {};
+        for (const [path, name, value] of kind.paths) {
+          view[path] = Object.hasOwn(stored, name) ? stored[name] : Object.hasOwn(own, name) ? own[name] : value;
+        }
+        return Object.freeze(view);
+      }
+      for (const [name, sources] of sourcedValues(thing, lookup, /* @__PURE__ */ new Set())) {
+        for (const [source, { value }] of sources) if (source !== thing.Id) view[fullPath(source, name)] = value;
+      }
+      return Object.freeze(view);
+    });
+  }
+  function propertyValue(thing, reference, lookup) {
+    const { source, name } = propertyReference(reference);
+    if (source === void 0) return effectiveProperties(thing, lookup)[name];
+    return sourcedValues(thing, lookup, /* @__PURE__ */ new Set()).get(name)?.get(source)?.value;
+  }
+  function sourcedValue(thing, source, name, lookup) {
+    return sourcedValues(thing, lookup, /* @__PURE__ */ new Set()).get(name)?.get(source);
+  }
+  function sourcesOf(thing, name, lookup) {
+    return [...sourcedValues(thing, lookup, /* @__PURE__ */ new Set()).get(name)?.keys() ?? []].sort();
+  }
+  function pathsOfName(thing, name, lookup) {
+    if (Object.hasOwn(thing.Properties ?? {}, name)) return [];
+    return sourcesOf(thing, name, lookup).map((source) => fullPath(source, name));
+  }
+  function readsAsAmbiguous(thing, name, lookup) {
+    return pathsOfName(thing, name, lookup).length > 1;
+  }
+  function sourcedValues(thing, lookup, visiting) {
+    return sourcedCache(lookup, thing, () => {
+      let merged;
+      let shared = NO_SOURCES;
+      const owned = /* @__PURE__ */ new Set();
+      const writable = () => merged ??= new Map(shared);
+      const set = (name, source, entry) => {
+        const all = writable();
+        const held2 = all.get(name);
+        if (!held2 || held2.size === 1 && held2.has(source)) {
+          all.set(name, oneSource(source, entry));
+          owned.add(name);
+          return;
+        }
+        if (!owned.has(name) || held2 instanceof OneSource) {
+          all.set(name, new Map(held2));
+          owned.add(name);
+        }
+        all.get(name).set(source, entry);
+      };
+      let parents = 0;
+      foldInAncestors(thing, lookup, visiting, (parent) => {
+        const inherited = sourcedValues(parent, lookup, visiting);
+        if (parents++ === 0) {
+          shared = inherited;
+          return;
+        }
+        for (const [name, sources] of inherited) {
+          const held2 = (merged ?? shared).get(name);
+          if (!held2) writable().set(name, sources);
+          else for (const [source, entry] of sources) if (held2.get(source) !== entry) set(name, source, entry);
+        }
+      });
+      for (const [name, value] of Object.entries(thing.Properties ?? {})) {
+        const inherited = (merged ?? shared).get(name);
+        if (!inherited) {
+          writable().set(name, new OneSource(thing.Id ?? "", value, thing));
+          owned.add(name);
+        } else if (inherited.size === 1) set(name, inherited.keys().next().value, { value, holder: thing });
+      }
+      if (thing.InheritedOverrides) {
+        for (const [name, sources] of storedValues(thing.InheritedOverrides)) {
+          for (const [source, value] of sources) set(name, source, { value, holder: thing });
+        }
+      }
+      return merged ?? shared;
+    });
+  }
+  function storedValues(sets) {
+    const stored = /* @__PURE__ */ new Map();
+    if (!sets) return stored;
+    for (const set of Object.values(sets).sort((a, b) => inPrecedenceOrder(a.SourceName, b.SourceName))) {
+      const farther = storedValues(set.Inherited);
+      for (const [name, value] of Object.entries(set.Properties ?? {})) {
+        const reached = farther.get(name);
+        if (reached) for (const source of reached.keys()) reached.set(source, value);
+        else farther.set(name, /* @__PURE__ */ new Map([[set.SourceId, value]]));
+      }
+      for (const [name, sources] of farther) {
+        const held2 = stored.get(name);
+        if (held2) for (const [source, value] of sources) held2.set(source, value);
+        else stored.set(name, sources);
+      }
+    }
+    return stored;
+  }
+  function effectivePropertyTypes(thing, lookup) {
+    const types = resolveTypes(thing, lookup, /* @__PURE__ */ new Set());
+    return Object.fromEntries(Object.entries(types).filter((entry) => entry[1] !== null));
+  }
+  function resolveTypes(thing, lookup, visiting) {
     const merged = {};
-    foldInAncestors(
-      thing,
-      lookup,
-      visiting,
-      (parent) => Object.assign(merged, resolveEffective(parent, lookup, visiting))
-    );
-    collectOverrides(thing.InheritedOverrides, merged);
-    Object.assign(merged, thing.Properties);
-    const frozen = Object.freeze(merged);
-    perModel.set(thing, frozen);
-    return frozen;
+    foldInAncestors(thing, lookup, visiting, (parent) => Object.assign(merged, resolveTypes(parent, lookup, visiting)));
+    eachOverrideSet(thing.InheritedOverrides, (set) => takeTypesOf(set, merged));
+    takeTypesOf(thing, merged);
+    return merged;
+  }
+  function takeTypesOf(layer, merged) {
+    for (const name of Object.keys(layer.Properties)) merged[name] = layer.PropertyTypes?.[name] ?? null;
   }
   function foldInAncestors(thing, lookup, visiting, fold) {
     const parents = (thing.Id ? lookup.isParents.get(thing.Id) ?? [] : []).map((id) => lookup.byId.get(id)).filter((p) => !!p && !visiting.has(p.Id)).sort((a, b) => inPrecedenceOrder(a.Name, b.Name));
@@ -2397,17 +2609,31 @@
   }
 
   // vos.Tendril/src/utils/propertyOrigin.ts
+  var UNKNOWN = { origin: "unknown", assumedFrom: null };
   function valueOrigin(thing, property, lookup) {
-    const source = statedBy(thing, property, lookup, /* @__PURE__ */ new Set());
-    if (!source) return { origin: "unknown", assumedFrom: null };
-    if (source !== thing) return { origin: "assumed", assumedFrom: source.Name };
-    switch (declaredWriteKind(thing, property, lookup, /* @__PURE__ */ new Set())) {
+    const { source, name } = propertyReference(property);
+    if (source !== void 0) return originThrough(thing, source, name, lookup);
+    if (readsAsAmbiguous(thing, name, lookup)) return UNKNOWN;
+    const holder = statedBy(thing, name, lookup, /* @__PURE__ */ new Set());
+    if (!holder) return UNKNOWN;
+    if (holder !== thing) return { origin: "assumed", assumedFrom: holder.Name };
+    return heldItself(declaredWriteKind(thing, name, lookup, /* @__PURE__ */ new Set()));
+  }
+  function originThrough(thing, source, name, lookup) {
+    const sourced = sourcedValue(thing, source, name, lookup);
+    if (sourced?.value == null) return UNKNOWN;
+    if (sourced.holder !== thing) return { origin: "assumed", assumedFrom: sourced.holder.Name };
+    const kind = lookup.byId.get(source);
+    return heldItself(storedWriteKind(thing, name) ?? (kind ? declaredWriteKind(kind, name, lookup, /* @__PURE__ */ new Set()) : void 0));
+  }
+  function heldItself(writeKind) {
+    switch (writeKind) {
       case "FactOnly":
         return { origin: "stated", assumedFrom: null };
       case "ObservationOnly":
         return { origin: "measured", assumedFrom: null };
       default:
-        return { origin: "unknown", assumedFrom: null };
+        return UNKNOWN;
     }
   }
   function resolvedWriteKind(thing, property, lookup) {
@@ -2492,6 +2718,7 @@
       namesAnUnknownPredicate: "Names the link “{{named}}”, which the model holds no relationship under.",
       namesAnUnknownState: "Reads the state “{{named}}”, which the kind does not derive.",
       namesAnUnknownProperty: "Reads the property “{{named}}”, which the kind does not declare.",
+      propertyTwoKindsDeclare: "Reads “{{named}}” by its name alone, which two kinds declare, so a Thing with no value of its own shows none. Choose the kind it comes from.",
       sortKeyNoColumnCarries: "Sorts by “{{named}}”, which no column carries.",
       searchKeyNoRowCarries: "Searches on “{{named}}”, which no row carries.",
       tableWithoutARowCap: "A table states no row cap, so it does not decide its height.",
@@ -2503,15 +2730,18 @@
       stateBindingWithoutScope: "A state count or list on a comparing page names no scope, so the switcher cannot narrow it.",
       widgetBoundToNothing: "A widget is bound to nothing and draws a placeholder.",
       mapReadsAcrossARelationship: "A map reads a shape or grid across a relationship; it reads only the page’s own Thing, since a related Thing’s shapes may be in a chart’s units, not on the ground.",
+      mapOutlineIsNotAValue: "A map’s outline is not read as a value, so no border is drawn; a map draws a shape only from a value of the page’s own Thing.",
       gridOverTheMostAMapDraws: "A Thing of this kind holds a grid of {{named}} cells, more than a grid map draws, so the map shows a note instead of its cells.",
       nameOrTitleHeldByAPage: "The page “{{named}}” already carries this name or title.",
-      replacesAPageTheSeedPublished: "The page “{{named}}” is the seed’s and is not replaced; publish under a new name."
+      replacesAPageTheSeedPublished: "The page “{{named}}” is the seed’s and is not replaced; publish under a new name.",
+      overlayNamesAnUnknownDrawing: "Lists the drawing “{{named}}”, which an overlay map does not draw."
     },
     de: {
       namesAnUnknownKind: "Benennt die Art „{{named}}“, die das Modell nicht erklärt.",
       namesAnUnknownPredicate: "Benennt die Verbindung „{{named}}“, unter der das Modell keine Beziehung hält.",
       namesAnUnknownState: "Liest den Zustand „{{named}}“, den die Art nicht ableitet.",
       namesAnUnknownProperty: "Liest die Eigenschaft „{{named}}“, die die Art nicht erklärt.",
+      propertyTwoKindsDeclare: "Liest „{{named}}“ nur über den Namen, den zwei Arten erklären, daher zeigt ein Ding ohne eigenen Wert keinen. Wählen Sie die Art, von der er kommt.",
       sortKeyNoColumnCarries: "Sortiert nach „{{named}}“, was keine Spalte trägt.",
       searchKeyNoRowCarries: "Durchsucht nach „{{named}}“, was keine Zeile trägt.",
       tableWithoutARowCap: "Eine Tabelle nennt keine Zeilenobergrenze und legt daher ihre Höhe nicht fest.",
@@ -2523,15 +2753,18 @@
       stateBindingWithoutScope: "Eine Zustandszählung oder -liste auf einer vergleichenden Seite nennt keinen Bereich, daher kann der Umschalter sie nicht eingrenzen.",
       widgetBoundToNothing: "Ein Widget ist an nichts gebunden und zeichnet einen Platzhalter.",
       mapReadsAcrossARelationship: "Eine Karte liest eine Form oder ein Raster über eine Beziehung; sie liest nur das eigene Ding der Seite, da die Formen eines verbundenen Dings in Diagrammeinheiten statt auf dem Boden liegen können.",
+      mapOutlineIsNotAValue: "Der Umriss einer Karte wird nicht als Wert gelesen, daher wird kein Rand gezeichnet; eine Karte zeichnet eine Form nur aus einem Wert des eigenen Dings der Seite.",
       gridOverTheMostAMapDraws: "Ein Ding dieser Art hat ein Raster mit {{named}} Zellen, mehr als eine Rasterkarte zeichnet, daher zeigt die Karte statt der Zellen einen Hinweis.",
       nameOrTitleHeldByAPage: "Die Seite „{{named}}“ trägt diesen Namen oder Titel bereits.",
-      replacesAPageTheSeedPublished: "Die Seite „{{named}}“ stammt aus dem Seed und wird nicht ersetzt; unter einem neuen Namen veröffentlichen."
+      replacesAPageTheSeedPublished: "Die Seite „{{named}}“ stammt aus dem Seed und wird nicht ersetzt; unter einem neuen Namen veröffentlichen.",
+      overlayNamesAnUnknownDrawing: "Nennt die Zeichnung „{{named}}“, die eine Überlagerungskarte nicht zeichnet."
     },
     es: {
       namesAnUnknownKind: "Nombra el tipo «{{named}}», que el modelo no declara.",
       namesAnUnknownPredicate: "Nombra el enlace «{{named}}», bajo el que el modelo no tiene ninguna relación.",
       namesAnUnknownState: "Lee el estado «{{named}}», que el tipo no deriva.",
       namesAnUnknownProperty: "Lee la propiedad «{{named}}», que el tipo no declara.",
+      propertyTwoKindsDeclare: "Lee «{{named}}» solo por su nombre, que declaran dos tipos, así que una cosa sin valor propio no muestra ninguno. Elija el tipo del que viene.",
       sortKeyNoColumnCarries: "Ordena por «{{named}}», que ninguna columna lleva.",
       searchKeyNoRowCarries: "Busca en «{{named}}», que ninguna fila lleva.",
       tableWithoutARowCap: "Una tabla no indica un límite de filas, así que no decide su altura.",
@@ -2543,15 +2776,18 @@
       stateBindingWithoutScope: "Un recuento o lista de estado en una página comparativa no nombra ningún ámbito, así que el selector no puede acotarlo.",
       widgetBoundToNothing: "Un widget no está vinculado a nada y dibuja un marcador.",
       mapReadsAcrossARelationship: "Un mapa lee una forma o una cuadrícula a través de una relación; solo lee la Cosa propia de la página, porque las formas de una Cosa relacionada pueden estar en unidades del gráfico y no sobre el terreno.",
+      mapOutlineIsNotAValue: "El contorno de un mapa no se lee como un valor, así que no se dibuja ningún borde; un mapa dibuja una forma solo a partir de un valor de la Cosa propia de la página.",
       gridOverTheMostAMapDraws: "Una Cosa de este tipo tiene una cuadrícula de {{named}} celdas, más de las que dibuja un mapa de cuadrícula, así que el mapa muestra una nota en lugar de sus celdas.",
       nameOrTitleHeldByAPage: "La página «{{named}}» ya lleva este nombre o título.",
-      replacesAPageTheSeedPublished: "La página «{{named}}» es de la semilla y no se reemplaza; publique con otro nombre."
+      replacesAPageTheSeedPublished: "La página «{{named}}» es de la semilla y no se reemplaza; publique con otro nombre.",
+      overlayNamesAnUnknownDrawing: "Nombra el dibujo «{{named}}», que un mapa superpuesto no dibuja."
     },
     fr: {
       namesAnUnknownKind: "Nomme le type « {{named}} », que le modèle ne déclare pas.",
       namesAnUnknownPredicate: "Nomme le lien « {{named}} », sous lequel le modèle ne tient aucune relation.",
       namesAnUnknownState: "Lit l’état « {{named}} », que le type ne dérive pas.",
       namesAnUnknownProperty: "Lit la propriété « {{named}} », que le type ne déclare pas.",
+      propertyTwoKindsDeclare: "Lit « {{named}} » par son seul nom, que deux types déclarent, donc une chose sans valeur propre n’en montre aucune. Choisissez le type dont elle vient.",
       sortKeyNoColumnCarries: "Trie par « {{named}} », qu’aucune colonne ne porte.",
       searchKeyNoRowCarries: "Recherche sur « {{named}} », qu’aucune ligne ne porte.",
       tableWithoutARowCap: "Un tableau ne fixe aucun plafond de lignes, il ne décide donc pas sa hauteur.",
@@ -2563,15 +2799,18 @@
       stateBindingWithoutScope: "Un compte ou une liste d’état sur une page comparative ne nomme aucune portée, le sélecteur ne peut donc pas le restreindre.",
       widgetBoundToNothing: "Un widget n’est lié à rien et dessine un substitut.",
       mapReadsAcrossARelationship: "Une carte lit une forme ou une grille à travers une relation ; elle ne lit que la Chose propre de la page, car les formes d’une Chose liée peuvent être en unités du graphique et non sur le terrain.",
+      mapOutlineIsNotAValue: "Le contour d’une carte n’est pas lu comme une valeur, donc aucune bordure n’est tracée ; une carte ne trace une forme qu’à partir d’une valeur de la Chose propre de la page.",
       gridOverTheMostAMapDraws: "Une Chose de ce type tient une grille de {{named}} cellules, plus qu’une carte en grille n’en dessine, donc la carte affiche une note au lieu de ses cellules.",
       nameOrTitleHeldByAPage: "La page « {{named}} » porte déjà ce nom ou ce titre.",
-      replacesAPageTheSeedPublished: "La page « {{named}} » vient de la graine et n’est pas remplacée ; publiez sous un nouveau nom."
+      replacesAPageTheSeedPublished: "La page « {{named}} » vient de la graine et n’est pas remplacée ; publiez sous un nouveau nom.",
+      overlayNamesAnUnknownDrawing: "Nomme le dessin « {{named}} », qu’une carte superposée ne dessine pas."
     },
     it: {
       namesAnUnknownKind: "Nomina il tipo “{{named}}”, che il modello non dichiara.",
       namesAnUnknownPredicate: "Nomina il collegamento “{{named}}”, sotto cui il modello non ha alcuna relazione.",
       namesAnUnknownState: "Legge lo stato “{{named}}”, che il tipo non deriva.",
       namesAnUnknownProperty: "Legge la proprietà “{{named}}”, che il tipo non dichiara.",
+      propertyTwoKindsDeclare: "Legge “{{named}}” solo per nome, che due tipi dichiarano, quindi una cosa senza un valore proprio non ne mostra nessuno. Scegli il tipo da cui viene.",
       sortKeyNoColumnCarries: "Ordina per “{{named}}”, che nessuna colonna porta.",
       searchKeyNoRowCarries: "Cerca su “{{named}}”, che nessuna riga porta.",
       tableWithoutARowCap: "Una tabella non indica un limite di righe, quindi non decide la propria altezza.",
@@ -2583,15 +2822,18 @@
       stateBindingWithoutScope: "Un conteggio o un elenco di stato su una pagina di confronto non nomina alcun ambito, quindi il selettore non può restringerlo.",
       widgetBoundToNothing: "Un widget non è legato a niente e disegna un segnaposto.",
       mapReadsAcrossARelationship: "Una mappa legge una forma o una griglia attraverso una relazione; legge solo la Cosa propria della pagina, perché le forme di una Cosa collegata possono essere in unità del grafico e non sul terreno.",
+      mapOutlineIsNotAValue: "Il contorno di una mappa non viene letto come valore, quindi non si disegna alcun bordo; una mappa disegna una forma solo da un valore della Cosa propria della pagina.",
       gridOverTheMostAMapDraws: "Una Cosa di questo tipo ha una griglia di {{named}} celle, più di quante ne disegni una mappa a griglia, quindi la mappa mostra una nota al posto delle celle.",
       nameOrTitleHeldByAPage: "La pagina “{{named}}” porta già questo nome o titolo.",
-      replacesAPageTheSeedPublished: "La pagina “{{named}}” viene dal seme e non viene sostituita; pubblica con un nuovo nome."
+      replacesAPageTheSeedPublished: "La pagina “{{named}}” viene dal seme e non viene sostituita; pubblica con un nuovo nome.",
+      overlayNamesAnUnknownDrawing: "Nomina il disegno “{{named}}”, che una mappa sovrapposta non disegna."
     },
     nl: {
       namesAnUnknownKind: "Noemt de soort “{{named}}”, die het model niet verklaart.",
       namesAnUnknownPredicate: "Noemt de koppeling “{{named}}”, waaronder het model geen relatie heeft.",
       namesAnUnknownState: "Leest de toestand “{{named}}”, die de soort niet afleidt.",
       namesAnUnknownProperty: "Leest de eigenschap “{{named}}”, die de soort niet verklaart.",
+      propertyTwoKindsDeclare: "Leest “{{named}}” alleen bij naam, die twee soorten verklaren, dus een ding zonder eigen waarde toont er geen. Kies de soort waar hij vandaan komt.",
       sortKeyNoColumnCarries: "Sorteert op “{{named}}”, dat geen kolom draagt.",
       searchKeyNoRowCarries: "Zoekt op “{{named}}”, dat geen rij draagt.",
       tableWithoutARowCap: "Een tabel noemt geen rijlimiet en bepaalt dus haar hoogte niet.",
@@ -2603,15 +2845,18 @@
       stateBindingWithoutScope: "Een toestandstelling of -lijst op een vergelijkende pagina noemt geen bereik, dus de schakelaar kan hem niet beperken.",
       widgetBoundToNothing: "Een widget is aan niets gebonden en tekent een tijdelijke aanduiding.",
       mapReadsAcrossARelationship: "Een kaart leest een vorm of raster via een relatie; ze leest alleen het eigen Ding van de pagina, omdat de vormen van een gekoppeld Ding in grafiekeenheden kunnen staan in plaats van op de grond.",
+      mapOutlineIsNotAValue: "De omtrek van een kaart wordt niet als waarde gelezen, dus er wordt geen rand getekend; een kaart tekent een vorm alleen uit een waarde van het eigen Ding van de pagina.",
       gridOverTheMostAMapDraws: "Een Ding van deze soort heeft een raster van {{named}} cellen, meer dan een rasterkaart tekent, dus de kaart toont een opmerking in plaats van de cellen.",
       nameOrTitleHeldByAPage: "De pagina “{{named}}” draagt deze naam of titel al.",
-      replacesAPageTheSeedPublished: "De pagina “{{named}}” komt uit de seed en wordt niet vervangen; publiceer onder een nieuwe naam."
+      replacesAPageTheSeedPublished: "De pagina “{{named}}” komt uit de seed en wordt niet vervangen; publiceer onder een nieuwe naam.",
+      overlayNamesAnUnknownDrawing: "Noemt de tekening “{{named}}”, die een overlaykaart niet tekent."
     },
     ar: {
       namesAnUnknownKind: "يسمّي النوع «{{named}}» الذي لا يعلنه النموذج.",
       namesAnUnknownPredicate: "يسمّي الرابط «{{named}}» الذي لا يحمل النموذج أي علاقة تحته.",
       namesAnUnknownState: "يقرأ الحالة «{{named}}» التي لا يشتقها النوع.",
       namesAnUnknownProperty: "يقرأ الخاصية «{{named}}» التي لا يعلنها النوع.",
+      propertyTwoKindsDeclare: "يقرأ «{{named}}» باسمه وحده، ويعلنه نوعان، فلا يظهر لشيء ليست له قيمة خاصة به أي قيمة. اختر النوع الذي يأتي منه.",
       sortKeyNoColumnCarries: "يرتب حسب «{{named}}» الذي لا يحمله أي عمود.",
       searchKeyNoRowCarries: "يبحث في «{{named}}» الذي لا يحمله أي صف.",
       tableWithoutARowCap: "لا يحدد الجدول سقفًا للصفوف، فلا يقرر ارتفاعه.",
@@ -2623,9 +2868,11 @@
       stateBindingWithoutScope: "عدّ حالة أو قائمة حالة في صفحة مقارنة لا تسمّي نطاقًا، فلا يمكن للمبدّل تضييقها.",
       widgetBoundToNothing: "عنصر غير مرتبط بشيء ويرسم عنصرًا نائبًا.",
       mapReadsAcrossARelationship: "خريطة تقرأ شكلًا أو شبكة عبر علاقة؛ إنها تقرأ فقط الشيء الخاص بالصفحة، لأن أشكال الشيء المرتبط قد تكون بوحدات المخطط لا على الأرض.",
+      mapOutlineIsNotAValue: "لا تُقرأ حدود الخريطة كقيمة، لذا لا يُرسم أي حد؛ الخريطة ترسم شكلًا فقط من قيمة للشيء الخاص بالصفحة.",
       gridOverTheMostAMapDraws: "شيء من هذا النوع يحمل شبكة من {{named}} خلية، أكثر مما ترسمه الخريطة الشبكية، لذلك تعرض الخريطة ملاحظة بدلًا من خلاياها.",
       nameOrTitleHeldByAPage: "الصفحة «{{named}}» تحمل هذا الاسم أو العنوان بالفعل.",
-      replacesAPageTheSeedPublished: "الصفحة «{{named}}» من البذرة ولا تُستبدل؛ انشر باسم جديد."
+      replacesAPageTheSeedPublished: "الصفحة «{{named}}» من البذرة ولا تُستبدل؛ انشر باسم جديد.",
+      overlayNamesAnUnknownDrawing: "تذكر الرسم «{{named}}» الذي لا ترسمه خريطة التراكب."
     }
   };
 
@@ -2644,16 +2891,17 @@
     cannotRelate: "This page cannot relate a row along “{{predicate}}”.",
     rosterUnreadable: "The list to choose from could not be read.",
     cannotPress: "This page cannot send changes.",
+    choiceNamesNothing: "This page holds no Thing “{{thing}}”, which this choice names.",
     designFinding: DESIGN_FINDING_WORDS.en
   };
   var TENDRIL_WORDS = {
     en,
-    de: { stateCountMissing: "Die Anzahl der Dinge in „{{state}}“ konnte nicht gelesen werden.", showDecided: "Entschiedene zeigen", cancel: "Abbrechen", cannotRelate: "Diese Seite kann eine Zeile nicht über „{{predicate}}“ verknüpfen.", rosterUnreadable: "Die Liste zur Auswahl konnte nicht gelesen werden.", cannotPress: "Diese Seite kann keine Änderungen senden.", designFinding: DESIGN_FINDING_WORDS.de },
-    es: { stateCountMissing: "No se ha podido leer el número de cosas en «{{state}}».", showDecided: "Mostrar decididos", cancel: "Cancelar", cannotRelate: "Esta página no puede relacionar una fila mediante «{{predicate}}».", rosterUnreadable: "No se ha podido leer la lista para elegir.", cannotPress: "Esta página no puede enviar cambios.", designFinding: DESIGN_FINDING_WORDS.es },
-    fr: { stateCountMissing: "Le nombre de choses dans « {{state}} » n’a pas pu être lu.", showDecided: "Afficher les décidés", cancel: "Annuler", cannotRelate: "Cette page ne peut pas relier une ligne par « {{predicate}} ».", rosterUnreadable: "La liste où choisir n’a pas pu être lue.", cannotPress: "Cette page ne peut pas envoyer de modifications.", designFinding: DESIGN_FINDING_WORDS.fr },
-    it: { stateCountMissing: "Impossibile leggere il numero di cose in «{{state}}».", showDecided: "Mostra decisi", cancel: "Annulla", cannotRelate: "Questa pagina non può collegare una riga tramite «{{predicate}}».", rosterUnreadable: "Impossibile leggere l’elenco da cui scegliere.", cannotPress: "Questa pagina non può inviare modifiche.", designFinding: DESIGN_FINDING_WORDS.it },
-    nl: { stateCountMissing: "Het aantal dingen in ‘{{state}}’ kon niet worden gelezen.", showDecided: "Besliste tonen", cancel: "Annuleren", cannotRelate: "Deze pagina kan een rij niet verbinden via ‘{{predicate}}’.", rosterUnreadable: "De lijst om uit te kiezen kon niet worden gelezen.", cannotPress: "Deze pagina kan geen wijzigingen verzenden.", designFinding: DESIGN_FINDING_WORDS.nl },
-    ar: { stateCountMissing: "تعذّرت قراءة عدد الأشياء في «{{state}}».", showDecided: "إظهار ما تقرّر", cancel: "إلغاء", cannotRelate: "لا تستطيع هذه الصفحة ربط صف عبر «{{predicate}}».", rosterUnreadable: "تعذّرت قراءة القائمة للاختيار منها.", cannotPress: "لا تستطيع هذه الصفحة إرسال تغييرات.", designFinding: DESIGN_FINDING_WORDS.ar }
+    de: { stateCountMissing: "Die Anzahl der Dinge in „{{state}}“ konnte nicht gelesen werden.", showDecided: "Entschiedene zeigen", cancel: "Abbrechen", cannotRelate: "Diese Seite kann eine Zeile nicht über „{{predicate}}“ verknüpfen.", rosterUnreadable: "Die Liste zur Auswahl konnte nicht gelesen werden.", cannotPress: "Diese Seite kann keine Änderungen senden.", choiceNamesNothing: "Diese Seite enthält kein Ding „{{thing}}“, das diese Auswahl nennt.", designFinding: DESIGN_FINDING_WORDS.de },
+    es: { stateCountMissing: "No se ha podido leer el número de cosas en «{{state}}».", showDecided: "Mostrar decididos", cancel: "Cancelar", cannotRelate: "Esta página no puede relacionar una fila mediante «{{predicate}}».", rosterUnreadable: "No se ha podido leer la lista para elegir.", cannotPress: "Esta página no puede enviar cambios.", choiceNamesNothing: "Esta página no contiene ninguna cosa «{{thing}}», que esta opción nombra.", designFinding: DESIGN_FINDING_WORDS.es },
+    fr: { stateCountMissing: "Le nombre de choses dans « {{state}} » n’a pas pu être lu.", showDecided: "Afficher les décidés", cancel: "Annuler", cannotRelate: "Cette page ne peut pas relier une ligne par « {{predicate}} ».", rosterUnreadable: "La liste où choisir n’a pas pu être lue.", cannotPress: "Cette page ne peut pas envoyer de modifications.", choiceNamesNothing: "Cette page ne contient aucune chose « {{thing}} », que ce choix nomme.", designFinding: DESIGN_FINDING_WORDS.fr },
+    it: { stateCountMissing: "Impossibile leggere il numero di cose in «{{state}}».", showDecided: "Mostra decisi", cancel: "Annulla", cannotRelate: "Questa pagina non può collegare una riga tramite «{{predicate}}».", rosterUnreadable: "Impossibile leggere l’elenco da cui scegliere.", cannotPress: "Questa pagina non può inviare modifiche.", choiceNamesNothing: "Questa pagina non contiene alcuna cosa «{{thing}}», che questa scelta nomina.", designFinding: DESIGN_FINDING_WORDS.it },
+    nl: { stateCountMissing: "Het aantal dingen in ‘{{state}}’ kon niet worden gelezen.", showDecided: "Besliste tonen", cancel: "Annuleren", cannotRelate: "Deze pagina kan een rij niet verbinden via ‘{{predicate}}’.", rosterUnreadable: "De lijst om uit te kiezen kon niet worden gelezen.", cannotPress: "Deze pagina kan geen wijzigingen verzenden.", choiceNamesNothing: "Deze pagina bevat geen ding ‘{{thing}}’, dat deze keuze noemt.", designFinding: DESIGN_FINDING_WORDS.nl },
+    ar: { stateCountMissing: "تعذّرت قراءة عدد الأشياء في «{{state}}».", showDecided: "إظهار ما تقرّر", cancel: "إلغاء", cannotRelate: "لا تستطيع هذه الصفحة ربط صف عبر «{{predicate}}».", rosterUnreadable: "تعذّرت قراءة القائمة للاختيار منها.", cannotPress: "لا تستطيع هذه الصفحة إرسال تغييرات.", choiceNamesNothing: "لا تحتوي هذه الصفحة على الشيء «{{thing}}» الذي يسمّيه هذا الخيار.", designFinding: DESIGN_FINDING_WORDS.ar }
   };
   var TENDRIL_SENTENCE_OPTIONS = { fallbackLng: BASE_LANGUAGE, interpolation: { escapeValue: false } };
   function tendrilWord(key, values) {
@@ -2799,12 +3047,19 @@
     index.adjacencyByPredicate.set(key, edges);
     return edges;
   }
-  function thingIdsOfArchetype(archetype, index) {
-    const answered = index.archetypeMembers.get(archetype);
+  function thingIdsOfArchetype(kindId, index) {
+    const answered = index.archetypeMembers.get(kindId);
     if (answered) return answered;
-    const out = instancesBelow(typeIdsNamed(archetype, index), index);
-    index.archetypeMembers.set(archetype, out);
+    const out = instancesBelow(index.byId.has(kindId) ? [kindId] : [], index);
+    index.archetypeMembers.set(kindId, out);
     return out;
+  }
+  function predicateIdOf(reference, index) {
+    return index.predicateIdToName.has(reference) ? reference : void 0;
+  }
+  function relationshipTypeOf(reference, index) {
+    const name = index.predicateIdToName.get(reference);
+    return name === void 0 ? void 0 : { id: reference, name };
   }
   function typeIdsNamed(name, index) {
     const first = index.byName.get(name);
@@ -2830,8 +3085,8 @@
     }
     return out;
   }
-  function thingsOfArchetype(archetype, index) {
-    return thingsWithIds(thingIdsOfArchetype(archetype, index), index);
+  function thingsOfArchetype(kindId, index) {
+    return thingsWithIds(thingIdsOfArchetype(kindId, index), index);
   }
   function thingsOfArchetypeBoundBy(roleId, index) {
     const archetype = thingIdBoundBy(roleId, index);
@@ -2912,7 +3167,7 @@
   }
   function scopeMemberIds(scope, context) {
     if (!scope || !context.scopeId) return null;
-    const predicateId = context.index.predicateNameToId.get(scope.viaPredicate);
+    const predicateId = predicateIdOf(scope.viaPredicate, context.index);
     if (!predicateId) return /* @__PURE__ */ new Set();
     const edges = adjacency(predicateId, scope.direction === "in", context.index);
     const members = /* @__PURE__ */ new Set();
@@ -2935,9 +3190,8 @@
   }
   function passesFilters(thing, filters, index) {
     if (!filters) return true;
-    const properties = effectiveProperties(thing, index);
     for (const f of filters) {
-      const v = properties[f.property];
+      const v = propertyValue(thing, f.property, index);
       switch (f.operator) {
         case "=":
           if (v !== f.value) return false;
@@ -2966,10 +3220,10 @@
   }
   function referencedThing(reference, context) {
     if (!reference || reference === SCOPE_REFERENCE) return context.scopeId ? context.index.byId.get(context.scopeId) ?? null : null;
-    return context.index.byId.get(reference) ?? context.index.byName.get(reference) ?? null;
+    return context.index.byId.get(reference) ?? null;
   }
   async function followStep(fromIds, step, context) {
-    const predicateId = context.index.predicateNameToId.get(step.predicate);
+    const predicateId = predicateIdOf(step.predicate, context.index);
     if (!predicateId) return [];
     const edges = adjacency(predicateId, step.direction === "in", context.index);
     const reached = /* @__PURE__ */ new Set();
@@ -3083,6 +3337,52 @@
     }
     return { inputs, leftOut };
   }
+  function absentInputsOf(thing, index, figure) {
+    const definitions = effectiveDerivedDefinitions(thing, index);
+    const values = effectiveProperties(thing, index);
+    const absent = /* @__PURE__ */ new Map();
+    const visiting = /* @__PURE__ */ new Set();
+    const missesBelow = (property) => {
+      const definition = definitions[property];
+      let found = false;
+      const miss = (input) => {
+        found = true;
+        const key = JSON.stringify(input);
+        if (!absent.has(key)) absent.set(key, input);
+      };
+      visiting.add(property);
+      if (definition.Expression === void 0) {
+        for (const term of definition.Reads ?? []) miss(definition.RelatedType !== void 0 ? { term, heldByEachMemberOfKind: definition.RelatedType } : { term });
+      } else {
+        for (const term of definition.Reads ?? []) {
+          if (values[term] != null) continue;
+          const followed = definitions[term] !== void 0 && !visiting.has(term) && missesBelow(term);
+          if (!followed) miss({ term });
+        }
+        for (const { Path, Term } of definition.ReadsAlong ?? []) {
+          if (!heldAlong(thing, Path, Term, index)) miss({ term: Term, along: Path });
+        }
+      }
+      visiting.delete(property);
+      return found;
+    };
+    if (values[figure] == null && definitions[figure] !== void 0) missesBelow(figure);
+    return [...absent.values()];
+  }
+  function heldAlong(thing, path, term, index) {
+    let reached = [thing.Id];
+    for (const step of path) {
+      const predicateId = index.predicateNameToId.get(step.Predicate);
+      if (!predicateId) return false;
+      const edges = adjacency(predicateId, step.Direction === "Incoming", index);
+      const ofKind = step.Kind === void 0 ? void 0 : instancesBelow(typeIdsNamed(step.Kind, index), index);
+      reached = [...new Set(reached.flatMap((id) => edges.get(id) ?? []))].filter((id) => ofKind === void 0 || ofKind.has(id));
+    }
+    return reached.some((id) => {
+      const holder = index.byId.get(id);
+      return holder !== void 0 && effectiveProperties(holder, index)[term] != null;
+    });
+  }
   function leversFor(property, operator, judged, index) {
     const figureMustRise = operator === "<" || operator === "<=" ? true : operator === ">" || operator === ">=" ? false : null;
     if (figureMustRise === null) return [];
@@ -3110,7 +3410,7 @@
     if (!reached.length) return { source: null, resolvedAt: null };
     const named = reached.map((t2) => t2.Name).join(", ");
     if (reached.length > 1 || !source.resolvedAt) return { source: named, resolvedAt: null };
-    const resolved = effectiveProperties(reached[0], context.index)[source.resolvedAt];
+    const resolved = propertyValue(reached[0], source.resolvedAt, context.index);
     return { source: named, resolvedAt: resolved == null ? null : String(resolved) };
   }
   async function withComputedColumns(rows, computed, context) {
@@ -3149,7 +3449,7 @@
   }
   function aggregateValue(binding, members, context) {
     if (binding.reduction === "count") return members.length;
-    const values = members.map((t2) => number(effectiveProperties(t2, context.index)[binding.property ?? ""])).filter((n) => !isNaN(n));
+    const values = members.map((t2) => number(propertyValue(t2, binding.property ?? "", context.index))).filter((n) => !isNaN(n));
     if (!values.length) return 0;
     switch (binding.reduction) {
       case "sum":
@@ -3218,19 +3518,23 @@
     if (binding.thing === SCOPE_REFERENCE) {
       if (context.scopeId) {
         const t3 = context.index.byId.get(context.scopeId);
-        return t3 ? number(effectiveProperties(t3, context.index)[binding.property]) : null;
+        return t3 ? textOrNumber(propertyValue(t3, binding.property, context.index)) : null;
       }
       const entities = context.compareArchetype ? thingsOfArchetype(context.compareArchetype, context.index) : [];
-      const values = entities.map((t3) => number(effectiveProperties(t3, context.index)[binding.property])).filter((n) => !isNaN(n));
+      const values = entities.map((t3) => number(propertyValue(t3, binding.property, context.index))).filter((n) => !isNaN(n));
       return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
     }
     const t2 = referencedThing(binding.thing, context);
-    return t2 ? number(effectiveProperties(t2, context.index)[binding.property]) : null;
+    return t2 ? textOrNumber(propertyValue(t2, binding.property, context.index)) : null;
+  }
+  function textOrNumber(value) {
+    if (value === void 0 || value === null) return null;
+    return typeof value === "string" ? value : number(value);
   }
   async function resolveRelated(binding, context) {
     const reached = await thingsReached(binding.thing, binding.via, context);
     if (!reached.length) return null;
-    const values = reached.map((t2) => binding.property ? effectiveProperties(t2, context.index)[binding.property] : t2.Name).filter((v) => v != null && v !== "");
+    const values = reached.map((t2) => binding.property ? propertyValue(t2, binding.property, context.index) : t2.Name).filter((v) => v != null && v !== "");
     if (!values.length) return null;
     if (values.length === 1 && typeof values[0] === "number") return values[0];
     return [...new Set(values.map(String))].sort(namesInOrder(context)).join(", ");
@@ -3238,15 +3542,24 @@
   async function resolveValue(binding, context) {
     const reached = await thingsReached(binding.thing, binding.via, context);
     if (reached.length !== 1) return null;
-    return heldAsIs(effectiveProperties(reached[0], context.index)[binding.property]);
+    const held2 = reached[0];
+    return heldAsIs(propertyValue(held2, binding.property, context.index), declaredTypeOf(held2, propertyReference(binding.property).name, context.index));
   }
-  function heldAsIs(value) {
+  var GEOJSON_TYPE = "vos.GeoJson";
+  var DERIVED_VALUE_TYPE = "vos.DerivedValue";
+  function declaredTypeOf(held2, name, index) {
+    const declared = effectivePropertyTypes(held2, index)[name];
+    return declared === DERIVED_VALUE_TYPE ? effectiveDerivedDefinitions(held2, index)[name]?.PassedType : declared;
+  }
+  function heldAsIs(value, declaredType) {
+    if (declaredType === GEOJSON_TYPE && typeof value === "string") return geometryIn(value);
     if (typeof value === "number" || typeof value === "string") return value;
     if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
-    const { Json } = value;
-    if (typeof Json !== "string") return value;
+    return value;
+  }
+  function geometryIn(text) {
     try {
-      const geometry = JSON.parse(Json);
+      const geometry = JSON.parse(text);
       return geometry !== null && typeof geometry === "object" && !Array.isArray(geometry) ? geometry : null;
     } catch {
       return null;
@@ -3321,7 +3634,7 @@
     entities.sort((a, b) => namesInOrder(context)(a.Name, b.Name));
     const rows = entities.map((t2) => {
       const row = { id: t2.Id, name: t2.Name };
-      for (const p of binding.properties) row[p] = number(effectiveProperties(t2, context.index)[p]);
+      for (const p of binding.properties) row[p] = number(propertyValue(t2, p, context.index));
       return row;
     });
     return withComputedColumns(rows, binding.computed, context);
@@ -3378,7 +3691,7 @@
     }
     list.sort((a, b) => namesInOrder(context)(a.Name, b.Name));
     if (binding.limit) list = list.slice(0, binding.limit);
-    const rows = list.map((t2) => ({ id: t2.Id, name: t2.Name, ...effectiveProperties(t2, context.index) }));
+    const rows = list.map((t2) => ({ id: t2.Id, name: t2.Name, ...propertiesByReference(t2, context.index) }));
     return withComputedColumns(rows, binding.computed, context);
   }
   async function resolveService(binding, context) {
@@ -3404,9 +3717,10 @@
     max: (buckets) => Math.max(...buckets)
   };
   async function seriesPoints(binding, context) {
+    const kindName = context.index.byId.get(binding.archetype)?.Name ?? binding.archetype;
     if (binding.scope?.direction === "in") {
       context.warn?.(
-        `timeseries over ${binding.archetype}: the platform narrows to what a container reaches, so a scope reaching the other way cannot be asked for.`
+        `timeseries over ${kindName}: the platform narrows to what a container reaches, so a scope reaching the other way cannot be asked for.`
       );
       return null;
     }
@@ -3414,7 +3728,7 @@
     const fold = bucketsPerPoint === 1 ? (buckets) => buckets[0] : FOLDS[binding.reduction];
     if (!fold) {
       context.warn?.(
-        `timeseries over ${binding.archetype}: an ${binding.reduction} of several buckets is not the ${binding.reduction} of their values, so a point cannot be folded up from them.`
+        `timeseries over ${kindName}: an ${binding.reduction} of several buckets is not the ${binding.reduction} of their values, so a point cannot be folded up from them.`
       );
       return null;
     }
@@ -3451,6 +3765,7 @@
     if (!context.scopeId) return null;
     const entity = context.index.byId.get(context.scopeId);
     const offset = entity ? nullableNumber(effectiveProperties(entity, context.index)[UTC_OFFSET_PROPERTY]) : null;
+    if (binding.calendarYears !== void 0 && offset === null) return null;
     const steps = await resolveSteps(binding.steps, context);
     if (!steps) return null;
     const answer = await context.reads.reduce({
@@ -3607,6 +3922,17 @@
           widget.monthWords?.rows,
           ...(widget.classes ?? []).flatMap((entry) => [entry.from, entry.to])
         ];
+      case "overlayMap":
+        return [
+          widget.outline,
+          widget.classTint?.value,
+          widget.bearingLines?.speed,
+          widget.bearingLines?.bearing.rows,
+          widget.leaningDrops?.value,
+          widget.arcDisc?.value,
+          widget.monthWords?.rows,
+          ...(widget.classTint?.classes ?? []).flatMap((entry) => [entry.from, entry.to])
+        ];
       case "heatmap":
         return [
           widget.value,
@@ -3683,17 +4009,22 @@
   function slotsOf(widget) {
     if (missingPartsOf(widget).length > 0) return [];
     const worded = (widget.figures ?? []).flatMap((figure) => [figure.value, figure.months?.atOrAbove, figure.months?.below]);
-    return [...widgetBindings(widget) ?? [], ...worded].filter((binding) => !!binding);
+    const tagged = (widget.overlayTag ?? []).flatMap((sentence) => sentence.figures.map((figure) => figure.value));
+    return [...widgetBindings(widget) ?? [], ...worded, ...tagged].filter((binding) => !!binding);
   }
   function bindingsOf(widget) {
     return slotsOf(widget).flatMap(withNested);
   }
   function cardBindings(card) {
     if (!card) return [];
-    return [card.reading, ...(card.detail?.figures ?? []).map((figure) => figure?.value), card.tick].filter((binding) => !!binding).flatMap(withNested);
+    return [card.reading, ...(card.detail?.figures ?? []).map((figure) => figure?.value), card.tick, card.waiting].filter((binding) => !!binding).flatMap(withNested);
   }
   function specificationBindings(specification) {
-    return specification.sections.flatMap((section) => [...section.widgets.flatMap(bindingsOf), ...cardBindings(section.card)]);
+    return specification.sections.flatMap((section) => [
+      ...section.widgets.flatMap(bindingsOf),
+      ...section.backdrop ? bindingsOf(section.backdrop) : [],
+      ...cardBindings(section.card)
+    ]);
   }
   function detailWalks(relations) {
     if (!relations?.length) return [];
@@ -3768,10 +4099,7 @@
       const thing = "thing" in binding ? binding.thing : void 0;
       if (thing && thing !== SCOPE_REFERENCE) referenced.add(thing);
     }
-    return {
-      ids: [...referenced].filter(hasTheShapeOfAnIdentifier),
-      names: [...referenced].filter((reference) => !hasTheShapeOfAnIdentifier(reference))
-    };
+    return [...referenced].filter(hasTheShapeOfAnIdentifier);
   }
   function subscriptionForSpecification(specification, scopeId, alsoRead = []) {
     const named = namedThings(specification);
@@ -3784,23 +4112,27 @@
       ...levers ? [ruleFor(NAMES_PROPERTY_OF_PREDICATE, "out", 1)] : [],
       ruleFor(BINDS_PREDICATE_NAME, "out", 1)
     ];
+    const predicates = [
+      ...traverse.flatMap((rule) => rule.predicate ? [rule.predicate] : []),
+      ...predicatesAPressRelatesAlong(specification)
+    ];
     return {
       ids: [.../* @__PURE__ */ new Set([
         ...NAVIGATION_AND_SETTINGS.ids,
         ...scopeId ? [scopeId] : [],
-        ...named.ids,
+        ...named,
+        ...predicates.filter(hasTheShapeOfAnIdentifier),
+        ...thingsAPressSendsByName(specification).filter(hasTheShapeOfAnIdentifier),
         ...levers ? [PROPERTY_NAME_ROLE] : [],
         ...sources ? [sources.coverage, sources.source, sources.variable, sources.licence] : [],
         ...alsoRead
       ])],
       boundTypes: [...NAVIGATION_AND_SETTINGS.boundTypes, ...levers ? [PROPERTY_NAME_ROLE] : []],
       boundArchetypes: NAVIGATION_AND_SETTINGS.boundArchetypes,
-      types: drawnTypes(specification, scopeId),
+      typeIds: drawnTypes(specification, scopeId).filter(hasTheShapeOfAnIdentifier),
       names: [.../* @__PURE__ */ new Set([
         ...NAVIGATION_AND_SETTINGS.names,
-        ...traverse.flatMap((rule) => rule.predicate ? [rule.predicate] : []),
-        ...named.names,
-        ...predicatesAPressRelatesAlong(specification)
+        ...predicates.filter((predicate) => !hasTheShapeOfAnIdentifier(predicate))
       ])],
       includeLaterMatches: true,
       includeObservations: true,
@@ -3809,6 +4141,12 @@
   }
   function predicatesAPressRelatesAlong(specification) {
     return specification.sections.flatMap((section) => section.widgets).filter((widget) => missingPartsOf(widget).length === 0).flatMap((widget) => widget.type === "action" && widget.writes.choicesFrom ? [widget.writes.choicesFrom.predicate] : []);
+  }
+  function thingsAPressSendsByName(specification) {
+    return specification.sections.flatMap((section) => section.widgets).filter((widget) => missingPartsOf(widget).length === 0).flatMap((widget) => widget.type === "action" ? widget.writes.choices.flatMap((choice) => {
+      const route = choice.via ?? widget.writes.via;
+      return choice.target && route && !isPlatformRoute(route) ? [choice.target] : [];
+    }) : []);
   }
   function offersLevers(specification) {
     return specificationBindings(specification).some((binding) => binding.kind === "verdict" && binding.states.some((state) => !!state.levers));
@@ -3903,6 +4241,7 @@
     lineSeries: null,
     columns: null,
     monthStrip: null,
+    overlayMap: "map",
     heatmap: null,
     stackedShares: null,
     divergingBar: null,
@@ -3993,6 +4332,14 @@
     "vos.DecimalExpression"
   ]);
   var RANKED_AS_A_NUMBER = /* @__PURE__ */ new Set([...NUMBER_TYPES, "vos.Boolean"]);
+  function candidatesFor(reference, candidates) {
+    const { source, name } = propertyReference(reference);
+    return candidates.filter((candidate) => source === void 0 ? candidate.name === name : candidate.reference === reference);
+  }
+  function candidateFor(reference, candidates) {
+    const matching = candidatesFor(reference, candidates ?? []);
+    return matching.length === 1 ? matching[0] : void 0;
+  }
   function comparesAsANumber(property) {
     return property.declaredType !== void 0 ? RANKED_AS_A_NUMBER.has(property.declaredType) : property.numeric || typeof property.example !== "string";
   }
@@ -4066,32 +4413,41 @@
     if (specification.compare && !context.isKind(specification.compare.archetype)) refuse("namesAnUnknownKind", {}, specification.compare.archetype);
     const report = { refuse, warn };
     specification.sections.forEach((section, sectionIndex) => {
+      if (section.backdrop) checkTheBindingsOf(section.backdrop, context, { section: sectionIndex }, report);
       section.widgets.forEach((widget, widgetIndex) => {
         const where = { section: sectionIndex, widget: widgetIndex };
         const rows = rowsBindingOf(widget);
         const rowKind = rowKindOf(rows, context.compareKind);
+        for (const drawing of widget.overlays ?? []) {
+          if (!OVERLAY_DRAWINGS.includes(drawing)) refuse("overlayNamesAnUnknownDrawing", where, drawing);
+        }
         if (unboundSlots(widget).length > 0) warn("widgetBoundToNothing", where);
         if (widget.type === "table") checkTable(widget, rows, rowKind ? context.propertiesOf(rowKind) : void 0, where, report);
         if (widget.type === "leaderboard") checkLeaderboard(widget, context, where, report);
         const relatedAlong = widget.type === "action" ? widget.writes.choicesFrom?.predicate : void 0;
         if (relatedAlong !== void 0 && !context.isPredicate(relatedAlong)) refuse("namesAnUnknownPredicate", where, relatedAlong);
-        const bindings = [];
-        bindingsOf2(widget, rowKind, false, bindings);
-        for (const held2 of bindings) {
-          checkTheKindsAndPredicatesNamed(held2.binding, context, where, report);
-          checkTheStatesAndPropertiesNamed(held2, context, where, report);
-        }
-        if (GEOJSON_DRAWN_IN[widget.type] === "map" && bindings.some((held2) => !readsOnlyThePage(held2.binding)))
-          refuse("mapReadsAcrossARelationship", where);
+        checkTheBindingsOf(widget, context, where, report, rowKind);
         if (widget.type === "gridMap") checkTheGridSize(widget.grid, context, where, report);
       });
     });
     return findings;
   }
+  function checkTheBindingsOf(widget, context, where, report, rowKind) {
+    const bindings = [];
+    bindingsOf2(widget, rowKind, false, bindings);
+    for (const held2 of bindings) {
+      checkTheKindsAndPredicatesNamed(held2.binding, context, where, report);
+      checkTheStatesAndPropertiesNamed(held2, context, where, report);
+    }
+    if (GEOJSON_DRAWN_IN[widget.type] === "map" && bindings.some((held2) => !readsOnlyThePage(held2.binding)))
+      report.refuse("mapReadsAcrossARelationship", where);
+    if ((widget.type === "gridMap" || widget.type === "overlayMap") && widget.outline && widget.outline.kind !== "value")
+      report.refuse("mapOutlineIsNotAValue", where);
+  }
   function checkTheGridSize(binding, context, where, { warn }) {
     if (binding.kind !== "value" || !readsOnlyThePage(binding)) return;
     const kind = kindOf(binding, context, void 0);
-    const held2 = kind ? context.propertiesOf(kind)?.find((candidate) => candidate.name === binding.property) : void 0;
+    const held2 = kind ? candidateFor(binding.property, context.propertiesOf(kind)) : void 0;
     const grid = gridOf(held2?.example);
     if (grid && cellsIn(grid) > MOST_CELLS_A_MAP_DRAWS) warn("gridOverTheMostAMapDraws", where, String(cellsIn(grid)));
   }
@@ -4104,18 +4460,18 @@
     if (widget.sortKey && !carried.has(widget.sortKey)) refuse("sortKeyNoColumnCarries", where, widget.sortKey);
     if (!rowProperties) return;
     for (const key of widget.searchKeys ?? [])
-      if (!carried.has(key) && !rowProperties.some((property) => property.name === key)) refuse("searchKeyNoRowCarries", where, key);
+      if (!carried.has(key) && candidatesFor(key, rowProperties).length === 0) refuse("searchKeyNoRowCarries", where, key);
     for (const column of widget.columns) {
-      const property = rowProperties.find((candidate) => candidate.name === column.key);
-      if (typeof property?.example === "string" && property.example.length > UNBOUNDED_TEXT) warn("columnOnAnUnboundedValue", where, column.key);
+      const property = candidateFor(column.key, rowProperties);
+      if (typeof property?.example === "string" && property.example.length > UNBOUNDED_TEXT) warn("columnOnAnUnboundedValue", where, property.name);
     }
   }
   function checkLeaderboard(widget, context, where, { refuse }) {
     if (widget.entities?.kind !== "compareEntities" || !context.compareKind) return;
     const compared = context.propertiesOf(context.compareKind);
     for (const key of widget.entities.properties) {
-      const property = compared?.find((candidate) => candidate.name === key);
-      if (property && !comparesAsANumber(property)) refuse("comparedPropertyIsNotANumber", where, key);
+      const property = candidateFor(key, compared);
+      if (property && !comparesAsANumber(property)) refuse("comparedPropertyIsNotANumber", where, property.name);
     }
   }
   function checkTheKindsAndPredicatesNamed(binding, context, where, { refuse }) {
@@ -4135,10 +4491,13 @@
     if (states) {
       for (const state of namedStates) if (!states.includes(state)) refuse("namesAnUnknownState", where, state);
     }
-    if (kind) {
-      for (const property of namedPropertiesOf(binding)) if (context.holdsProperty(kind, property) === false) refuse("namesAnUnknownProperty", where, property);
-    }
+    if (kind) for (const property of namedPropertiesOf(binding)) checkTheProperty(property, kind, context, where, { refuse, warn });
     if (context.compareKind && !underOptions && (binding.kind === "stateCount" || binding.kind === "stateList") && !binding.scope) warn("stateBindingWithoutScope", where);
+  }
+  function checkTheProperty(property, kind, context, where, { refuse, warn }) {
+    const { source, name } = propertyReference(property);
+    if (context.holdsProperty(kind, property) === false) refuse("namesAnUnknownProperty", where, name);
+    else if (source === void 0 && candidatesFor(name, context.propertiesOf(kind) ?? []).length > 1) warn("propertyTwoKindsDeclare", where, name);
   }
 
   // vos.Tendril/src/design/kindDeclarations.ts
@@ -4149,11 +4508,14 @@
   function kindNamed(kind, modelIndex) {
     return modelIndex.kindsByName.get(kind);
   }
-  function propertiesOf(kind, modelIndex) {
-    const start = kindNamed(kind, modelIndex);
+  function kindWithId(kindId, modelIndex) {
+    const kind = modelIndex.byId.get(kindId);
+    return kind && modelIndex.archetypeIds.has(kind.Id) ? kind : void 0;
+  }
+  function propertiesOf(kindId, modelIndex) {
+    const start = kindWithId(kindId, modelIndex);
     if (!start) return [];
-    const example = thingsOfArchetype(kind, modelIndex)[0];
-    const exampleValues = example ? effectiveProperties(example, modelIndex) : {};
+    const example = thingsOfArchetype(kindId, modelIndex)[0];
     const offered = [];
     const seen = /* @__PURE__ */ new Set();
     const visited = /* @__PURE__ */ new Set();
@@ -4162,18 +4524,24 @@
       const declaring = queue.shift();
       if (visited.has(declaring.Id)) continue;
       visited.add(declaring.Id);
-      for (const [name, declared] of Object.entries(declaring.Properties)) {
+      for (const name of Object.keys(declaring.Properties)) {
         if (!isOffered(name) || seen.has(name)) continue;
         seen.add(name);
-        const value = name in exampleValues ? exampleValues[name] : declared;
-        const declaredType = declaring.PropertyTypes?.[name];
-        offered.push({
-          name,
-          declaredBy: declaring.Name,
-          example: value,
-          numeric: declaredType !== void 0 ? NUMBER_TYPES.has(declaredType) : typeof value === "number" || typeof declared === "number",
-          ...declaredType !== void 0 && { declaredType }
-        });
+        for (const sourceId of sourcesOf(start, name, modelIndex)) {
+          const source = modelIndex.byId.get(sourceId) ?? declaring;
+          const reference = fullPath(sourceId, name);
+          const declared = source.Properties[name];
+          const value = example ? propertyValue(example, reference, modelIndex) ?? declared : declared;
+          const declaredType = source.PropertyTypes?.[name];
+          offered.push({
+            name,
+            reference,
+            declaredBy: source.Name,
+            example: value,
+            numeric: declaredType !== void 0 ? NUMBER_TYPES.has(declaredType) : typeof value === "number" || typeof declared === "number",
+            ...declaredType !== void 0 && { declaredType }
+          });
+        }
       }
       for (const parentId of modelIndex.isParents.get(declaring.Id) ?? []) {
         const parent = modelIndex.byId.get(parentId);
@@ -4221,16 +4589,17 @@
     divergingBar: true,
     smallMultiples: true,
     monthStrip: true,
+    overlayMap: true,
     action: true,
     form: true
   };
   var WIDGET_TYPES = Object.keys(EVERY_WIDGET_TYPE);
 
   // vos.Tendril/src/design/kindHoldsProperty.ts
-  function kindHoldsProperty(kind, property, modelIndex) {
-    const first = modelIndex.byName.get(kind);
-    const waiting = [...first ? [first.Id] : [], ...modelIndex.otherTypesByName.get(kind) ?? []].filter((id) => modelIndex.archetypeIds.has(id));
-    if (waiting.length === 0) return void 0;
+  function kindHoldsProperty(kindId, property, modelIndex) {
+    if (!modelIndex.archetypeIds.has(kindId)) return void 0;
+    const { source, name } = propertyReference(property);
+    const waiting = [kindId];
     const seen = /* @__PURE__ */ new Set();
     while (waiting.length > 0) {
       const id = waiting.pop();
@@ -4238,7 +4607,8 @@
       seen.add(id);
       const declaring = modelIndex.byId.get(id);
       if (!declaring) continue;
-      if (Object.hasOwn(declaring.Properties, property) || declaring.DerivedProperties && Object.hasOwn(declaring.DerivedProperties, property)) return true;
+      const declares = Object.hasOwn(declaring.Properties, name) || declaring.DerivedProperties !== void 0 && Object.hasOwn(declaring.DerivedProperties, name);
+      if (declares && (source === void 0 || source === id)) return true;
       waiting.push(...modelIndex.isParents.get(id) ?? []);
     }
     return false;
@@ -4283,12 +4653,12 @@
     }
     return body;
   }
-  function actionRequest(widget, row, choice, entered, route) {
+  function actionRequest(widget, row, choice, entered, route, reason) {
     const body = {};
     if (choice.act) body.view = choice.act;
     body.record = nameOf(widget, row);
     if (isPlatformRoute(route) && row.id !== void 0) body.recordId = String(row.id);
-    if (choice.target) body.reason = choice.target;
+    if (reason) body.reason = reason;
     return withValues(body, asksOf(widget, choice), entered);
   }
   function asksOf(widget, choice) {
@@ -4296,14 +4666,14 @@
   }
   function offeredChoices(widget, drawn, wordsOf) {
     const listed = widget.writes.choices;
-    const drawnNames = new Set(drawn.map((row) => String(row.name ?? "")));
+    const drawnIds = new Set(drawn.map((row) => String(row.id ?? "")));
     const asListed = (choice) => ({ key: `listed:${listed.indexOf(choice)}`, choice });
     const fromTheModel = drawn.map((row) => {
-      const replacing = listed.find((choice) => choice.target !== void 0 && choice.target === row.name);
       const drawnId = String(row.id ?? "");
+      const replacing = listed.find((choice) => choice.target !== void 0 && choice.target === drawnId);
       return replacing ? { ...asListed(replacing), drawnId } : { key: drawnId, choice: { label: wordsOf(row) }, drawnId };
     });
-    const listedOnly = listed.filter((choice) => choice.target === void 0 || !drawnNames.has(choice.target)).map(asListed);
+    const listedOnly = listed.filter((choice) => choice.target === void 0 || !drawnIds.has(choice.target)).map(asListed);
     return [...fromTheModel, ...listedOnly];
   }
   function choiceLabelOf(drawn, language) {
@@ -4313,17 +4683,20 @@
     if (offered.choice.via) return offered.choice.via;
     return offered.drawnId === void 0 ? widget.writes.via : void 0;
   }
-  function pressOf(widget, row, offered, entered, predicateIdOf) {
+  function pressOf(widget, row, offered, entered, relationshipTypeOf2, thingNameOf) {
     const rowId = String(row.id ?? "");
     const writes = [];
     const route = routeFor(widget, offered);
     if (route) {
-      writes.push({ write: "post", via: route, body: actionRequest(widget, row, offered.choice, entered, route) });
+      const { target } = offered.choice;
+      const reason = target && !isPlatformRoute(route) ? thingNameOf(target) : target;
+      if (target && !reason) return { refusal: tendrilWord("choiceNamesNothing", { thing: target }) };
+      writes.push({ write: "post", via: route, body: actionRequest(widget, row, offered.choice, entered, route, reason) });
     } else {
       const predicate = widget.writes.choicesFrom?.predicate ?? "";
-      const predicateId = predicateIdOf(predicate);
-      if (!predicateId) return { refusal: tendrilWord("cannotRelate", { predicate }) };
-      writes.push({ write: "relate", predicate, subjectId: rowId, predicateId, targetId: offered.drawnId });
+      const relationshipType = relationshipTypeOf2(predicate);
+      if (!relationshipType) return { refusal: tendrilWord("cannotRelate", { predicate }) };
+      writes.push({ write: "relate", predicate: relationshipType.name, subjectId: rowId, predicateId: relationshipType.id, targetId: offered.drawnId });
     }
     if (widget.writes.stamps) writes.push({ write: "stamp", thingId: rowId, property: widget.writes.stamps });
     return { writes };
@@ -4522,7 +4895,43 @@
     return { lowest: worded(figures.lowest), highest: worded(figures.highest), difference: worded(figures.difference) };
   }
 
+  // vos.Tendril/src/wording/gridReading.ts
+  function hasTwoRowsAndColumns(grid) {
+    return grid.rows >= 2 && grid.columns >= 2;
+  }
+  function knownRange(values, counted) {
+    let lowest = Infinity;
+    let highest = -Infinity;
+    for (const value of values) {
+      if (value === null || !counted(value)) continue;
+      if (value < lowest) lowest = value;
+      if (value > highest) highest = value;
+    }
+    return lowest <= highest ? { lowest, highest } : null;
+  }
+  function gridLegend(grid, widget) {
+    if ((widget.classes ?? []).length > 0 || cellsIn(grid) > MOST_CELLS_A_MAP_DRAWS) return null;
+    const all = knownRange(grid.values, () => true);
+    if (!all) return null;
+    const lowest = widget.scale === "logarithmic" ? knownRange(grid.values, (value) => value > 0)?.lowest : all.lowest;
+    return { floor: widget.floor ?? lowest ?? 0, ceiling: widget.ceiling ?? all.highest };
+  }
+  function raisedSurfaceRange(grid) {
+    return hasTwoRowsAndColumns(grid) ? knownRange(grid.values, () => true) : null;
+  }
+  function cellWords(value, format, unit, language) {
+    return `${formatNumberIn(value, format, language)}${unit ? ` ${unit}` : ""}`;
+  }
+  function cellCountWords(grid, language) {
+    return { cells: formatNumberIn(cellsIn(grid), "integer", language), most: formatNumberIn(MOST_CELLS_A_MAP_DRAWS, "integer", language) };
+  }
+
   // vos.Tendril/src/wording/readWidget.ts
+  async function slotsRead(widget, context) {
+    const slots = [];
+    for (const binding of slotsOf(widget)) slots.push({ kind: binding.kind, result: await resolveBinding(binding, context) });
+    return slots;
+  }
   async function readWidget(widget, context) {
     const language = context.language ?? BASE_LANGUAGE;
     const titled = widget.title !== void 0 ? { title: widget.title } : {};
@@ -4579,9 +4988,38 @@
           worded: figures ? profileWords(figures, widget.format, widget.unit, language) : null
         };
       }
+      case "gridMap": {
+        const slots = await slotsRead(widget, context);
+        const grid = gridOf(slots[0]?.result);
+        const legend = grid ? gridLegend(grid, widget) : null;
+        const worded = (value) => cellWords(value, widget.format, widget.unit, language);
+        return {
+          ...titled,
+          type: "gridMap",
+          slots,
+          cells: grid ? cellsIn(grid) : null,
+          drawn: grid !== null && cellsIn(grid) <= MOST_CELLS_A_MAP_DRAWS,
+          legend,
+          worded: grid ? { ...cellCountWords(grid, language), legend: legend ? { floor: worded(legend.floor), ceiling: worded(legend.ceiling) } : null } : null
+        };
+      }
+      case "raisedSurface": {
+        const slots = await slotsRead(widget, context);
+        const grid = gridOf(slots[0]?.result);
+        const range = grid ? raisedSurfaceRange(grid) : null;
+        const worded = (value) => cellWords(value, widget.format, widget.unit, language);
+        return {
+          ...titled,
+          type: "raisedSurface",
+          slots,
+          cells: grid ? cellsIn(grid) : null,
+          tabled: grid !== null && cellsIn(grid) <= MOST_CELLS_A_MAP_DRAWS,
+          range,
+          worded: grid ? { ...cellCountWords(grid, language), range: range ? { lowest: worded(range.lowest), highest: worded(range.highest) } : null } : null
+        };
+      }
       default: {
-        const slots = [];
-        for (const binding of slotsOf(widget)) slots.push({ kind: binding.kind, result: await resolveBinding(binding, context) });
+        const slots = await slotsRead(widget, context);
         return { ...titled, type: widget.type, ..."columns" in widget && widget.columns ? { columns: widget.columns } : {}, slots };
       }
     }
@@ -4723,7 +5161,8 @@
   }
   function writesOfChoice(inHand, offered) {
     const route = routeFor(inHand.widget, offered);
-    const first = route ? { write: "post", via: route } : { write: "relate", predicate: inHand.widget.writes.choicesFrom?.predicate ?? "", to: thingStoodFor(inHand, offered) };
+    const predicate = inHand.widget.writes.choicesFrom?.predicate ?? "";
+    const first = route ? { write: "post", via: route } : { write: "relate", predicate: relationshipTypeOf(predicate, inHand.context.index)?.name ?? predicate, to: thingStoodFor(inHand, offered) };
     return [first, ...inHand.widget.writes.stamps ? [{ write: "stamp", property: inHand.widget.writes.stamps }] : []];
   }
   function asksListed(fields, rosters) {
@@ -4917,9 +5356,41 @@
       leftOut: read.leftOut,
       unknownFigures: (figure === null ? derivedFigures : [figure]).filter((one) => values[one] == null).map((one) => ({
         figure: one,
-        absent: inputs.filter((input) => input.figure === one && input.value === null).map((input) => input.term)
+        absent: absentInputsOf(thing, index, one)
       }))
     };
+  }
+  function propertiesTwoKindsDeclare(widget, read, index, scopeId) {
+    const found = /* @__PURE__ */ new Map();
+    const check = (thingId, property) => {
+      const thing = thingId ? index.byId.get(thingId) : void 0;
+      if (!thing || propertyReference(property).source !== void 0) return;
+      const paths = pathsOfName(thing, property, index);
+      if (paths.length < 2) return;
+      found.set(`${thing.Id} ${property}`, {
+        property,
+        thing: { id: thing.Id, name: thing.Name },
+        paths: paths.map((path) => {
+          const declaringKind = propertyReference(path).source;
+          return { path, declaredBy: index.byId.get(declaringKind)?.Name ?? declaringKind };
+        })
+      });
+    };
+    const thingReached = (reference) => reference === void 0 || reference === SCOPE_REFERENCE ? scopeId : reference;
+    for (const binding of bindingsOf(widget)) {
+      if (binding.kind === "property") check(thingReached(binding.thing), binding.property);
+      else if ((binding.kind === "value" || binding.kind === "origin") && !binding.via) check(thingReached(binding.thing), binding.property);
+    }
+    if (widget.type === "table") {
+      const computed = new Set(widget.rows && "computed" in widget.rows ? (widget.rows.computed ?? []).map((column) => column.key) : []);
+      const columns = (widget.columns ?? []).map((column) => column.key).filter((key) => !computed.has(key));
+      for (const slot of read.slots ?? []) {
+        for (const row of asRows(slot.result)) {
+          for (const column of columns) check(typeof row.id === "string" ? row.id : void 0, column);
+        }
+      }
+    }
+    return [...found.values()];
   }
   async function sectionsRead(index, page, scopeId, language, host) {
     if (!page.specification) throw new Error(`The description of the page "${page.name}" could not be read.`);
@@ -4929,7 +5400,9 @@
       const widgets = [];
       for (const widget of section.widgets) {
         try {
-          widgets.push(await readWidget(widget, context));
+          const read = await readWidget(widget, context);
+          const twoKindsDeclare = propertiesTwoKindsDeclare(widget, read, index, scopeId);
+          widgets.push(twoKindsDeclare.length > 0 ? { ...read, propertiesTwoKindsDeclare: twoKindsDeclare } : read);
         } catch (refused) {
           widgets.push({ type: widget.type, ...widget.title !== void 0 ? { title: widget.title } : {}, unreadable: refused instanceof Error ? refused.message : String(refused) });
         }
@@ -5012,10 +5485,10 @@
       throw new Error(`${NOT_A_PAGE}: ${unreadable2 instanceof Error ? unreadable2.message : String(unreadable2)}`);
     }
   }
-  function namesAskedOf(specification, name) {
+  function identifiersAskedOf(specification, name) {
     const asked = /* @__PURE__ */ new Set();
-    const noted = (named) => {
-      asked.add(named);
+    const noted = (referenced) => {
+      asked.add(referenced);
       return true;
     };
     findingsOf(specification, name, {
@@ -5023,11 +5496,15 @@
       isPredicate: noted,
       statesOf: () => void 0,
       propertiesOf: () => void 0,
-      holdsProperty: () => void 0,
+      holdsProperty: (kind, property) => {
+        asked.add(kind);
+        asked.add(propertyReference(property).source);
+        return void 0;
+      },
       iconsTaken: /* @__PURE__ */ new Set(),
       compareKind: specification.compare?.archetype
     });
-    return [...asked].filter((named) => typeof named === "string");
+    return [...asked].filter((referenced) => typeof referenced === "string" && hasTheShapeOfAnIdentifier(referenced));
   }
   async function statesRead(kind, host) {
     try {
@@ -5173,7 +5650,7 @@
     selectorForDescription(name, descriptionJson) {
       const selector = {
         ...NAVIGATION_AND_SETTINGS,
-        names: [.../* @__PURE__ */ new Set([...NAVIGATION_AND_SETTINGS.names, ...namesAskedOf(descriptionRead(descriptionJson), name ?? "")])],
+        ids: [.../* @__PURE__ */ new Set([...NAVIGATION_AND_SETTINGS.ids, ...identifiersAskedOf(descriptionRead(descriptionJson), name ?? "")])],
         includeLaterMatches: false
       };
       return JSON.stringify(selector);
@@ -5192,10 +5669,10 @@
         return JSON.stringify({ refusals: [], warnings: [], name, alreadyPublished: { id: publishedUnderTheName.id, name } });
       const iconsTaken = new Set(published.filter((page) => page.id !== replaced?.id).map((page) => page.specification?.icon).filter((icon) => !!icon));
       const answersWith = (statesOfKind) => ({
-        isKind: (kind) => !!kindNamed(kind, index),
-        isPredicate: (predicate) => index.predicateNameToId.has(predicate),
+        isKind: (kind) => !!kindWithId(kind, index),
+        isPredicate: (predicate) => index.predicateIdToName.has(predicate),
         statesOf: statesOfKind,
-        propertiesOf: (kind) => kindNamed(kind, index) ? propertiesOf(kind, index) : void 0,
+        propertiesOf: (kind) => kindWithId(kind, index) ? propertiesOf(kind, index) : void 0,
         holdsProperty: (kind, property) => kindHoldsProperty(kind, property, index),
         iconsTaken,
         compareKind: specification.compare?.archetype
@@ -5207,7 +5684,7 @@
       }));
       const states = /* @__PURE__ */ new Map();
       for (const kind of kindsWithAStateNamed) {
-        const held2 = kindNamed(kind, index);
+        const held2 = kindWithId(kind, index);
         if (held2) states.set(kind, await statesRead(held2, host));
       }
       const heldByPublishedPages = checkAgainstPublishedPages(
@@ -5277,7 +5754,7 @@
       const fields = asksOf(inHand.widget, offered.choice);
       if (asksASecret(fields)) throw new Error(`${SECRET_REFUSED} The choice: ${quoted(offered.choice.label)}`);
       const entered = enteredFrom(answersJson, fields, await rostersOf(inHand, offered), "choice");
-      const composed = pressOf(inHand.widget, inHand.row, offered, entered, (predicate) => inHand.context.index.predicateNameToId.get(predicate));
+      const composed = pressOf(inHand.widget, inHand.row, offered, entered, (predicate) => relationshipTypeOf(predicate, inHand.context.index), (id) => inHand.context.index.byId.get(id)?.Name);
       if ("refusal" in composed) throw new Error(composed.refusal);
       return JSON.stringify({
         widget: widgetTitle,

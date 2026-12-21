@@ -62,6 +62,8 @@ export interface DerivedDefinition {
   Path?: string;
   RelatedType?: string;
   PropertyPath?: string;
+  /** The platform type of the value a `Single` reduction passes on from the Thing it reaches. */
+  PassedType?: string;
   Scope?: string;
   Reads?: string[];
   /** Which way the result moves as each input rises, where the definition's structure settles it —
@@ -69,6 +71,20 @@ export interface DerivedDefinition {
    *  nothing is offered for it: under a shortfall a wrong direction is worse than none. */
   RisesWith?: string[];
   FallsWith?: string[];
+  /** Given as steps so a client follows a path without parsing `Expression`. */
+  ReadsAlong?: TermReadAlong[];
+}
+
+/** `Direction` is given only for a step against the relationship, `Kind` only where the formula names one. */
+export interface PathStep {
+  Predicate: string;
+  Direction?: 'Incoming';
+  Kind?: string;
+}
+
+export interface TermReadAlong {
+  Path: PathStep[];
+  Term: string;
 }
 
 export interface InheritedPropertySet {

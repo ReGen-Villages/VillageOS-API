@@ -1,6 +1,6 @@
 namespace vos.Service.Shared.Roles;
 
-// The roles the land-intake, open-data and site-analysis templates declare for the vocabularies a submission
+// The roles the platform, land-intake, open-data and site-analysis templates declare for the vocabularies a submission
 // is resolved against and the Things a reviewer's page and commands read. Each binds one archetype, predicate
 // or Thing; a reader asks for the role and follows its binding, and never names what the model calls the
 // Thing it binds. The identifiers are the standard version 5 identifiers of the words.
@@ -31,6 +31,7 @@ public static class LandIntakeRoles
     public static readonly Role Theme = new("theme", new("d81072a6-1f26-5d4c-a8ce-59957f25ca29"));
     public static readonly Role SubmitterProDataPage = new("submitterProDataPage", new("f7976253-aff8-5f8e-b5cf-dd822312c2ee"));
     public static readonly Role SubmitterLiteDataPage = new("submitterLiteDataPage", new("5bf9dc23-f819-5480-9cc4-b57cec64540c"));
+    public static readonly Role SubmitterLocationPage = new("submitterLocationPage", new("953d7334-e109-5e42-ac34-6b6addfbe680"));
     public static readonly Role RootPlace = new("rootPlace", new("18d228a8-2bed-5b05-8026-2526cf939dfd"));
     public static readonly Role PlaceNesting = new("placeNesting", new("c3c9edde-b271-5a52-8f23-cc6bae9ea1d1"));
     public static readonly Role PlaceArchetype = new("placeArchetype", new("8360ea47-ae00-5727-bc79-27a518276327"));
@@ -82,6 +83,8 @@ public static class LandIntakeRoles
     public static readonly Role Wgs84EllipsoidAreaMethod = new("wgs84EllipsoidAreaMethod", new("54961752-debb-572e-94b9-748a56921ba5"));
     public static readonly Role VerifiedRequestBudget = new("verifiedRequestBudget", new("f333535d-e10e-5ed6-b21f-9b9e1002f18f"));
     public static readonly Role UnverifiedRequestBudget = new("unverifiedRequestBudget", new("7d88b06c-605d-5d3f-8f4c-46c2801ecc1a"));
+    public static readonly Role SubmissionBudget = new("submissionBudget", new("9dd5d01f-4bb6-5684-b815-799b685684dc"));
+    public static readonly Role SitesStudiedTogether = new("sitesStudiedTogether", new("9cc09038-26c0-5668-b770-41a072877139"));
     public static readonly Role RunoffClass = new("runoffClass", new("152196ea-969e-589f-bbce-8e2a0d358c4f"));
     public static readonly Role RunoffClassAlternative = new("runoffClassAlternative", new("7e1b9c86-eeff-5955-b619-e0939d6f0fcd"));
     public static readonly Role AlternativeOf = new("alternativeOf", new("991a1daf-7239-5d6f-9e1a-b1254a6b4c65"));
@@ -90,6 +93,7 @@ public static class LandIntakeRoles
     public static readonly Role RainfallIntensity = new("rainfallIntensity", new("90d71d24-ee08-52f3-b6c3-9c8f8db09400"));
     public static readonly Role ForStorm = new("forStorm", new("1d927020-c97b-52bf-ae13-762800989a4e"));
     public static readonly Role AppliesIn = new("appliesIn", new("ced2c68d-48f9-521d-a70b-bed43aa64e66"));
+    public static readonly Role EntityKind = new("entityKind", new("22867a92-fb79-54fd-b024-eb52e0c66bc7"));
 
     public static readonly IReadOnlyList<Role> BoundarySourceRoles =
         [BoundaryDrawnByHand, BoundaryImportedFromFile, BoundaryFetchedFromRegister, BoundaryGeneratedFromStatedArea];
@@ -98,7 +102,8 @@ public static class LandIntakeRoles
     [
         SiteStudy, Site, AllocationCategory, CategorizedAs, WaterDemandComponent, PropertyName, ProposedSite,
         PersonalDetail, SharedDocument, Shares, BoundarySource, .. BoundarySourceRoles, ObtainedBy, HazardType, Assesses, HazardLevel,
-        ReportedLevel, SubmissionDisposition, ResolvedAs, Theme, SubmitterProDataPage, SubmitterLiteDataPage, RootPlace,
+        ReportedLevel, SubmissionDisposition, ResolvedAs, Theme, SubmitterProDataPage, SubmitterLiteDataPage,
+        SubmitterLocationPage, RootPlace,
         PlaceNesting,
         PlaceArchetype, ProvidedVariable, AreaNameLookup, LocalAreaNameLookup, HazardDivisionLookup, ParcelLookup,
         PlaceSearch, SourceCoverage, AwaitingDiscovery, DiscoveredVocabulary, StudiedSite, ServiceOrder, Parcel,
@@ -107,11 +112,12 @@ public static class LandIntakeRoles
         SourcedFrom, AppliesTo, Covers, ResolvedBy, ResolvesOnto, ShownUnder, HistorySource, SoilDepth, SoilHorizon, LandCoverClass, LandCoverShare, LandCoverRaster,
         SlopeClass, SlopeClassShare, AspectDirection, AspectShare,
         MeasuresAreaWith, AreaMeasuredWith, MeanSphereAreaMethod, Wgs84EllipsoidAreaMethod,
-        VerifiedRequestBudget, UnverifiedRequestBudget,
+        VerifiedRequestBudget, UnverifiedRequestBudget, SubmissionBudget, SitesStudiedTogether,
         RunoffClass, RunoffClassAlternative, AlternativeOf, DesignStorm, RainfallTable, RainfallIntensity, ForStorm, AppliesIn,
+        EntityKind,
     ];
 
     // A request naming any other role is refused before the model is read, so a stranger's browser reaches only
     // these pages and never whatever else a project binds.
-    public static readonly IReadOnlyList<Role> SubmitterPages = [SubmitterProDataPage, SubmitterLiteDataPage];
+    public static readonly IReadOnlyList<Role> SubmitterPages = [SubmitterProDataPage, SubmitterLiteDataPage, SubmitterLocationPage];
 }

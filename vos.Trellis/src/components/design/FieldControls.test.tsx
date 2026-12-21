@@ -24,17 +24,34 @@ describe('FieldControl', () => {
     expect(written()).toBeUndefined();
   });
 
-  it('collects words as chips, offering the row keys not yet chosen', () => {
-    const { written, redraw } = open({ key: 'searchKeys', kind: 'strings', offers: 'property' }, ['flow'], 'Spring');
+  it('collects properties as chips shown by name, writing each one\'s full path and offering those not yet chosen', () => {
+    const { written, redraw } = open({ key: 'searchKeys', kind: 'strings', offers: 'property' }, ['{spring-kind}.flow'], 'spring-kind');
     expect(screen.getByText('flow')).toBeInTheDocument();
     const offered = [...document.querySelectorAll('datalist option')].map((option) => option.getAttribute('value'));
     expect(offered).toEqual(['name']);
     fireEvent.change(screen.getByLabelText('Searched on'), { target: { value: 'name' } });
     fireEvent.blur(screen.getByLabelText('Searched on'));
-    expect(written()).toEqual(['flow', 'name']);
+    expect(written()).toEqual(['{spring-kind}.flow', '{spring-kind}.name']);
     redraw();
     fireEvent.click(screen.getByRole('button', { name: 'Remove flow' }));
-    expect(written()).toEqual(['name']);
+    expect(written()).toEqual(['{spring-kind}.name']);
+  });
+
+  it('shows a kind by its name and writes its identifier', () => {
+    const { written, redraw } = open({ key: 'archetype', kind: 'text', offers: 'kinds' }, 'spring-kind', undefined, 'bindingField');
+    expect(screen.getByLabelText('Kind')).toHaveValue('Spring');
+    fireEvent.change(screen.getByLabelText('Kind'), { target: { value: 'Reservoir' } });
+    fireEvent.blur(screen.getByLabelText('Kind'));
+    expect(written()).toBe('reservoir-kind');
+    redraw();
+    expect(screen.getByLabelText('Kind')).toHaveValue('Reservoir');
+  });
+
+  it('writes a word no offer is shown by as it was typed', () => {
+    const { written } = open({ key: 'archetype', kind: 'text', offers: 'kinds' }, undefined, undefined, 'bindingField');
+    fireEvent.change(screen.getByLabelText('Kind'), { target: { value: 'Dam' } });
+    fireEvent.blur(screen.getByLabelText('Kind'));
+    expect(written()).toBe('Dam');
   });
 
   it('writes a pair only once both halves are there', () => {

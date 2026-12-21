@@ -43,6 +43,7 @@ import {
   filterRows,
   asNumber,
   scaledRows,
+  unwrapThing,
   type ResolveContext,
   type Row,
 } from '@tendril-ui/tendril';
@@ -59,7 +60,7 @@ function declared(things: VosThing[], relationships: VosRelationship[]): VosThin
 
 const SPECIFICATION = {
   title: 'Ops',
-  compare: { label: 'site', archetype: 'Village' },
+  compare: { label: 'site', archetype: 'arch-vil' },
   sections: [{ widgets: [] }],
 };
 
@@ -99,7 +100,7 @@ function pageRoleBinds(archetypeId: string): VosRelationship {
 
 function contextFor(scopeId: string | null): ResolveContext {
   const { things, relationships } = model();
-  return { index: buildModelIndex(declared(things, relationships), relationships), scopeId, compareArchetype: 'Village', reads: brokerModelReads() };
+  return { index: buildModelIndex(declared(things, relationships), relationships), scopeId, compareArchetype: 'arch-vil', reads: brokerModelReads() };
 }
 
 async function rowsOf(binding: Binding, context: ResolveContext): Promise<Record<string, unknown>[]> {
@@ -143,7 +144,7 @@ describe('discovery', () => {
   it('resolves archetype membership via is-edges', () => {
     const { things, relationships } = model();
     const index = buildModelIndex(declared(things, relationships), relationships);
-    expect(thingsOfArchetype('Village', index).map((x) => x.Name).sort()).toEqual(['V-1', 'V-2']);
+    expect(thingsOfArchetype('arch-vil', index).map((x) => x.Name).sort()).toEqual(['V-1', 'V-2']);
   });
 });
 
@@ -291,7 +292,7 @@ describe('thingIdsOfArchetype (transitive, instances-only)', () => {
   it.each([
     ['in the order the model lists them', (things: VosThing[]) => things],
     ['in the opposite order', (things: VosThing[]) => [...things].reverse()],
-  ])('reaches the members of every type that carries the name, %s', (_, ordered) => {
+  ])('reaches only the members of the kind its identifier names, never another kind of the same name, %s', (_, ordered) => {
     const springThings = [
       t('is', 'is'), t('spring-a', 'Spring'), t('spring-b', 'Spring'), t('spring-c', 'Spring'),
       t('s1', 'SPRING-1'), t('s2', 'SPRING-2'), t('s3', 'SPRING-3'),
@@ -302,16 +303,8 @@ describe('thingIdsOfArchetype (transitive, instances-only)', () => {
 
     const sameNamed = buildModelIndex(ordered(declared(springThings, springRelationships)), springRelationships);
 
-    expect(thingIdsOfArchetype('Spring', sameNamed)).toEqual(new Set(['s1', 's2', 's3']));
-  });
-
-  it('finds a type whose name an instance listed before it also carries', () => {
-    const things = [t('is', 'is'), t('named-alike', 'Reservoir'), t('reservoir-type', 'Reservoir'), t('r1', 'RESERVOIR-1')];
-    const relationships = [relationship('r1', 'reservoir-type')];
-
-    const index = buildModelIndex(declared(things, relationships), relationships);
-
-    expect(thingIdsOfArchetype('Reservoir', index)).toEqual(new Set(['r1']));
+    expect(thingIdsOfArchetype('spring-b', sameNamed)).toEqual(new Set(['s2']));
+    expect(thingIdsOfArchetype('Spring', sameNamed)).toEqual(new Set());
   });
 });
 
@@ -347,20 +340,20 @@ describe('resolveBinding', () => {
       },
     };
     const context: ResolveContext = {
-      index: buildModelIndex([child], []), scopeId: 'vil3', compareArchetype: 'Village', reads: brokerModelReads(),
+      index: buildModelIndex([child], []), scopeId: 'vil3', compareArchetype: 'arch-vil', reads: brokerModelReads(),
     };
     const v = await resolveBinding({ kind: 'property', thing: '$scope', property: 'self_sufficiency_rate' }, context);
     expect(v).toBeCloseTo(88.5);
   });
 
   it('aggregate count over an archetype', async () => {
-    const v = await resolveBinding({ kind: 'aggregate', archetype: 'Village', reduction: 'count' }, contextFor(null));
+    const v = await resolveBinding({ kind: 'aggregate', archetype: 'arch-vil', reduction: 'count' }, contextFor(null));
     expect(v).toBe(2);
   });
 
   it('aggregate avg over a property', async () => {
     const v = await resolveBinding(
-      { kind: 'aggregate', archetype: 'Village', reduction: 'average', property: 'land_utilization' },
+      { kind: 'aggregate', archetype: 'arch-vil', reduction: 'average', property: 'land_utilization' },
       contextFor(null),
     );
     expect(v).toBeCloseTo((0.81 + 0.93) / 2);
@@ -410,7 +403,7 @@ describe('resolveBinding', () => {
       const relationships = [relationship('res1', 'arch-reservoir'), relationship('res2', 'arch-reservoir'), relationship('spr1', 'arch-spring')];
       return {
         index: buildModelIndex(declared(things, relationships), relationships),
-        scopeId: null, compareArchetype: 'Reservoir', reads: brokerModelReads(),
+        scopeId: null, compareArchetype: 'arch-reservoir', reads: brokerModelReads(),
       };
     }
 
@@ -418,7 +411,7 @@ describe('resolveBinding', () => {
     // discarding what it asked for.
     beforeEach(() => {
       vi.mocked(stateApi.getThingsInState).mockImplementation(async (_state, narrowing) => {
-        const Things = narrowing?.type === 'Reservoir'
+        const Things = narrowing?.type === 'arch-reservoir'
           ? [{ Id: 'res1', Name: 'RES-1' }, { Id: 'res2', Name: 'RES-2' }]
           : [{ Id: 'res1', Name: 'RES-1' }, { Id: 'res2', Name: 'RES-2' }, { Id: 'spr1', Name: 'SPR-1' }];
         return narrowing?.countOnly ? { StateName: 'open', Count: Things.length } : { StateName: 'open', Things };
@@ -426,13 +419,13 @@ describe('resolveBinding', () => {
     });
 
     it('stateCount counts only Things of the given archetype', async () => {
-      const v = await resolveBinding({ kind: 'stateCount', state: 'open', archetype: 'Reservoir' }, reservoirContext());
+      const v = await resolveBinding({ kind: 'stateCount', state: 'open', archetype: 'arch-reservoir' }, reservoirContext());
       expect(v).toBe(2);
     });
 
     it('stateList returns only Things of the given archetype', async () => {
       const rows = (await resolveBinding(
-        { kind: 'stateList', state: 'open', archetype: 'Reservoir' },
+        { kind: 'stateList', state: 'open', archetype: 'arch-reservoir' },
         reservoirContext(),
       )) as Record<string, unknown>[];
       expect(rows.map((r) => r.id)).toEqual(['res1', 'res2']);
@@ -477,7 +470,7 @@ describe('resolveBinding', () => {
 
     it('reaches Things nested more than one hop below the scope entity', async () => {
       const rows = await rowsOf(
-        { kind: 'thingList', archetype: 'Node', scope: { viaPredicate: 'contains', direction: 'out' } },
+        { kind: 'thingList', archetype: 'arch-node', scope: { viaPredicate: 'contains', direction: 'out' } },
         scopeContext('root1'),
       );
       // leaf3 is under root2.
@@ -486,7 +479,7 @@ describe('resolveBinding', () => {
 
     it('narrows a directly-linked predicate to the selected scope entity', async () => {
       const rows = await rowsOf(
-        { kind: 'thingList', archetype: 'Node', scope: { viaPredicate: 'links', direction: 'out' } },
+        { kind: 'thingList', archetype: 'arch-node', scope: { viaPredicate: 'links', direction: 'out' } },
         scopeContext('root1'),
       );
       expect(rows.map((r) => r.name)).toEqual(['DIRECT-1']);
@@ -511,7 +504,7 @@ describe('resolveBinding', () => {
         [...context.index.relationships, cycle],
       );
       const rows = await rowsOf(
-        { kind: 'thingList', archetype: 'Node', scope: { viaPredicate: 'contains', direction: 'out' } },
+        { kind: 'thingList', archetype: 'arch-node', scope: { viaPredicate: 'contains', direction: 'out' } },
         context,
       );
       expect(rows.map((r) => r.name)).toEqual(['LEAF-1', 'LEAF-2', 'MID-1']);
@@ -550,26 +543,26 @@ describe('resolveBinding', () => {
     }
 
     it('lists every Thing of the archetype, in no state and with no scope selected', async () => {
-      const rows = await rowsOf({ kind: 'thingList', archetype: 'Machine' }, fleetContext(null));
+      const rows = await rowsOf({ kind: 'thingList', archetype: 'arch-machine' }, fleetContext(null));
       expect(rows.map((r) => r.name)).toEqual(['PMP-1', 'RBT-1', 'RBT-2']);
       expect(stateApi.getThingsInState).not.toHaveBeenCalled();
     });
 
     it('carries each Thing effective properties into the row', async () => {
-      const rows = await rowsOf({ kind: 'thingList', archetype: 'Machine' }, fleetContext(null));
+      const rows = await rowsOf({ kind: 'thingList', archetype: 'arch-machine' }, fleetContext(null));
       expect(rows.find((r) => r.name === 'PMP-1')).toMatchObject({ id: 'pmp1', duty_cycle: 0.88 });
     });
 
     // An archetype with nothing under it answers `is` exactly as an instance does; the index tells them
     // apart by structure, not by convention.
     it('returns instances only — a sub-archetype is descended into, never listed', async () => {
-      const rows = await rowsOf({ kind: 'thingList', archetype: 'Machine' }, fleetContext(null));
+      const rows = await rowsOf({ kind: 'thingList', archetype: 'arch-machine' }, fleetContext(null));
       expect(rows.map((r) => r.id)).not.toContain('arch-robot');
     });
 
     it('narrows to the Things reachable from the selected scope entity', async () => {
       const rows = await rowsOf(
-        { kind: 'thingList', archetype: 'Machine', scope: { viaPredicate: 'contains', direction: 'out' } },
+        { kind: 'thingList', archetype: 'arch-machine', scope: { viaPredicate: 'contains', direction: 'out' } },
         fleetContext('site1'),
       );
       expect(rows.map((r) => r.name)).toEqual(['PMP-1', 'RBT-1']);
@@ -577,7 +570,7 @@ describe('resolveBinding', () => {
 
     // By name, so a capped list is the same list every time.
     it('caps the row count at limit, taking the first by name', async () => {
-      const rows = await rowsOf({ kind: 'thingList', archetype: 'Machine', limit: 2 }, fleetContext(null));
+      const rows = await rowsOf({ kind: 'thingList', archetype: 'arch-machine', limit: 2 }, fleetContext(null));
       expect(rows.map((r) => r.name)).toEqual(['PMP-1', 'RBT-1']);
     });
 
@@ -594,20 +587,20 @@ describe('resolveBinding', () => {
       });
 
       it('keeps the rows whose property satisfies the comparison and no other', async () => {
-        const rows = await rowsOf({ kind: 'thingList', archetype: 'Machine', where: [{ property: 'duty_cycle', operator: '>', value: 0.5 }] }, fleetContext(null));
+        const rows = await rowsOf({ kind: 'thingList', archetype: 'arch-machine', where: [{ property: 'duty_cycle', operator: '>', value: 0.5 }] }, fleetContext(null));
         expect(rows.map((r) => r.name)).toEqual(['PMP-1', 'RBT-1']);
       });
 
       it('keeps the rows the platform lists for the state and no other, asking once for the state', async () => {
-        const rows = await rowsOf({ kind: 'thingList', archetype: 'Machine', inState: 'busy' }, fleetContext(null));
+        const rows = await rowsOf({ kind: 'thingList', archetype: 'arch-machine', inState: 'busy' }, fleetContext(null));
         expect(rows.map((r) => r.name)).toEqual(['PMP-1', 'RBT-1']);
         expect(stateApi.getThingsInState).toHaveBeenCalledTimes(1);
-        expect(vi.mocked(stateApi.getThingsInState).mock.calls[0][1]).toMatchObject({ type: 'Machine' });
+        expect(vi.mocked(stateApi.getThingsInState).mock.calls[0][1]).toMatchObject({ type: 'arch-machine' });
       });
 
       it('applies the state and the comparison together, and the cap after both', async () => {
         const rows = await rowsOf({
-          kind: 'thingList', archetype: 'Machine', inState: 'busy', where: [{ property: 'duty_cycle', operator: '<', value: 0.7 }], limit: 5,
+          kind: 'thingList', archetype: 'arch-machine', inState: 'busy', where: [{ property: 'duty_cycle', operator: '<', value: 0.7 }], limit: 5,
         }, fleetContext(null));
         expect(rows.map((r) => r.name)).toEqual(['RBT-1']);
       });
@@ -648,7 +641,7 @@ describe('resolveBinding', () => {
       ];
       return {
         index: buildModelIndex(declared(things, relationships), relationships),
-        scopeId, compareArchetype: 'Machine', reads: brokerModelReads(),
+        scopeId, compareArchetype: 'arch-machine', reads: brokerModelReads(),
       };
     }
 
@@ -670,7 +663,7 @@ describe('resolveBinding', () => {
       kind: 'related',
       via: [
         { predicate: 'targets', direction: 'in', inState: 'open' },
-        { predicate: 'references', archetype: 'Location' },
+        { predicate: 'references', archetype: 'arch-loc' },
       ],
     };
 
@@ -693,7 +686,7 @@ describe('resolveBinding', () => {
       it('keeps only the neighbour still in the given state', async () => {
         const everyCommand: Binding = {
           kind: 'related',
-          via: [{ predicate: 'targets', direction: 'in' }, { predicate: 'references', archetype: 'Location' }],
+          via: [{ predicate: 'targets', direction: 'in' }, { predicate: 'references', archetype: 'arch-loc' }],
         };
         expect(await resolveBinding(everyCommand, fleet('rbt1'))).toBe('LOC-C, LOC-D');
       });
@@ -703,7 +696,7 @@ describe('resolveBinding', () => {
           kind: 'related',
           via: [
             { predicate: 'targets', direction: 'in', notInState: 'open' },
-            { predicate: 'references', archetype: 'Location' },
+            { predicate: 'references', archetype: 'arch-loc' },
           ],
         };
         expect(await resolveBinding(notOpen, fleet('rbt1'))).toBe('LOC-D');
@@ -711,14 +704,14 @@ describe('resolveBinding', () => {
 
       it('narrows a predicate that reaches several archetypes to the one asked for', async () => {
         const zoneOfCommand: Binding = {
-          kind: 'related', thing: 'MOVE-1', via: [{ predicate: 'references', archetype: 'Zone' }],
+          kind: 'related', thing: 'cmd1', via: [{ predicate: 'references', archetype: 'arch-zone' }],
         };
         expect(await resolveBinding(zoneOfCommand, fleet(null))).toBe('ZN-1');
       });
 
       // Alphabetical, so a cell naming several Things reads the same on every refresh.
       it('joins several matches in a stable order, starting from a Thing named in the binding', async () => {
-        const references: Binding = { kind: 'related', thing: 'MOVE-1', via: [{ predicate: 'references' }] };
+        const references: Binding = { kind: 'related', thing: 'cmd1', via: [{ predicate: 'references' }] };
         expect(await resolveBinding(references, fleet(null))).toBe('LOC-C, ZN-1');
       });
 
@@ -777,7 +770,7 @@ describe('resolveBinding', () => {
 
       it('reads the states of a Thing named in the binding', async () => {
         const context = fleet(null);
-        expect(await resolveBinding({ kind: 'stateOf', states: ['blocked'], thing: 'RBT-1' }, context)).toBe('blocked');
+        expect(await resolveBinding({ kind: 'stateOf', states: ['blocked'], thing: 'rbt1' }, context)).toBe('blocked');
       });
     });
 
@@ -788,7 +781,7 @@ describe('resolveBinding', () => {
         const context: ResolveContext = { ...fleet(null), reads: brokerModelReads() };
         await Promise.all([
           resolveBinding({ kind: 'stateList', state: 'reachable' }, context),
-          resolveBinding({ kind: 'thingList', archetype: 'Machine',
+          resolveBinding({ kind: 'thingList', archetype: 'arch-machine',
             computed: [{ key: 'condition', value: { kind: 'stateOf', states: ['reachable'] } }] }, context),
         ]);
         expect(stateApi.getThingsInState).toHaveBeenCalledTimes(1);
@@ -807,7 +800,7 @@ describe('resolveBinding', () => {
     describe('computed columns on a row-producing binding', () => {
       const roster: Binding = {
         kind: 'thingList',
-        archetype: 'Machine',
+        archetype: 'arch-machine',
         computed: [
           { key: 'machine_class', value: { kind: 'related', via: [{ predicate: 'is' }] } },
           { key: 'current_location', value: { kind: 'related', via: [{ predicate: 'at' }] } },
@@ -835,8 +828,8 @@ describe('resolveBinding', () => {
         const rows = await rowsOf(
           {
             kind: 'thingList',
-            archetype: 'Machine',
-            computed: [{ key: 'nested', value: { kind: 'thingList', archetype: 'Location' } }],
+            archetype: 'arch-machine',
+            computed: [{ key: 'nested', value: { kind: 'thingList', archetype: 'arch-loc' } }],
           },
           fleet(null),
         );
@@ -848,7 +841,7 @@ describe('resolveBinding', () => {
         await rowsOf(
           {
             kind: 'thingList',
-            archetype: 'Machine',
+            archetype: 'arch-machine',
             computed: [{ key: 'condition', value: { kind: 'stateOf', states: ['offline', 'reachable'] } }],
           },
           fleet(null),
@@ -899,15 +892,15 @@ describe('resolveBinding', () => {
         relationship('vilA', 'contains', 'znA'), relationship('znA', 'contains', 'locA1'), relationship('znA', 'contains', 'locA2'),
         relationship('vilB', 'contains', 'znB'), relationship('znB', 'contains', 'locB1'),
       ];
-      return { index: buildModelIndex(declared(things, relationships), relationships), scopeId, compareArchetype: 'Village', reads: brokerModelReads() };
+      return { index: buildModelIndex(declared(things, relationships), relationships), scopeId, compareArchetype: 'arch-vil', reads: brokerModelReads() };
     }
 
     const LOCATION_SCOPE = { viaPredicate: 'contains', direction: 'out' as const };
     const utilization = {
       kind: 'ratio' as const,
-      numerator: { kind: 'aggregate' as const, archetype: 'Location', reduction: 'sum' as const,
+      numerator: { kind: 'aggregate' as const, archetype: 'arch-loc', reduction: 'sum' as const,
         property: 'contained_units', scope: LOCATION_SCOPE },
-      denominator: { kind: 'aggregate' as const, archetype: 'Location', reduction: 'sum' as const,
+      denominator: { kind: 'aggregate' as const, archetype: 'arch-loc', reduction: 'sum' as const,
         property: 'capacity_units', scope: LOCATION_SCOPE },
     };
 
@@ -930,7 +923,7 @@ describe('resolveBinding', () => {
       expect(v).toBeNull();
     });
 
-    // A missing property resolves to NaN, which must read as no value rather than spread into the result.
+    // A missing property must read as no value rather than spread into the result.
     it('resolves to null when a side is not numeric', async () => {
       const v = await resolveBinding(
         {
@@ -1014,7 +1007,7 @@ describe('a text property is not a number', () => {
     return {
       index: buildModelIndex(things, [relationship('gate3', 'arch-gate'), relationship('gate7', 'arch-gate')]),
       scopeId: null,
-      compareArchetype: 'Gate',
+      compareArchetype: 'arch-gate',
       reads: brokerModelReads(),
     };
   }
@@ -1025,9 +1018,31 @@ describe('a text property is not a number', () => {
     expect(asNumber(v)).toBeNull();
   });
 
+  it('a property binding hands over a text property as the text it holds', async () => {
+    const chosen = await resolveBinding({ kind: 'property', thing: '$scope', property: 'door_number' }, { ...gateContext(), scopeId: 'gate3' });
+    const named = await resolveBinding({ kind: 'property', thing: 'gate7', property: 'door_number' }, gateContext());
+
+    expect([chosen, named]).toEqual(['4711', '0815']);
+  });
+
+  it('a property binding still reads true and false as 1 and 0', async () => {
+    const powered = await resolveBinding({ kind: 'property', thing: 'gate3', property: 'powered' }, gateContext());
+    const unpowered = await resolveBinding({ kind: 'property', thing: '$scope', property: 'powered' }, { ...gateContext(), scopeId: 'gate7' });
+
+    expect([powered, unpowered]).toEqual([1, 0]);
+  });
+
+  it('a property binding over every compared Thing averages the numbers and leaves out the Things holding text', async () => {
+    const ratio = await resolveBinding({ kind: 'property', thing: '$scope', property: 'open_ratio' }, gateContext());
+    const doorNumber = await resolveBinding({ kind: 'property', thing: '$scope', property: 'door_number' }, gateContext());
+
+    expect(ratio).toBeCloseTo(0.5);
+    expect(doorNumber).toBeNull();
+  });
+
   it('an aggregate over a text property averages nothing, not the parsed codes', async () => {
     const v = await resolveBinding(
-      { kind: 'aggregate', archetype: 'Gate', reduction: 'average', property: 'door_number' },
+      { kind: 'aggregate', archetype: 'arch-gate', reduction: 'average', property: 'door_number' },
       gateContext(),
     );
     expect(v).toBe(0);
@@ -1043,7 +1058,7 @@ describe('a text property is not a number', () => {
 
   it('an ordered filter on a text property matches nothing', async () => {
     const v = await resolveBinding(
-      { kind: 'aggregate', archetype: 'Gate', reduction: 'count', where: [{ property: 'door_number', operator: '>', value: 1000 }] },
+      { kind: 'aggregate', archetype: 'arch-gate', reduction: 'count', where: [{ property: 'door_number', operator: '>', value: 1000 }] },
       gateContext(),
     );
     expect(v).toBe(0);
@@ -1051,12 +1066,12 @@ describe('a text property is not a number', () => {
 
   it('still reads a number, and still counts a boolean as one or nothing', async () => {
     const average = await resolveBinding(
-      { kind: 'aggregate', archetype: 'Gate', reduction: 'average', property: 'open_ratio' },
+      { kind: 'aggregate', archetype: 'arch-gate', reduction: 'average', property: 'open_ratio' },
       gateContext(),
     );
     expect(average).toBeCloseTo(0.5);
     const powered = await resolveBinding(
-      { kind: 'aggregate', archetype: 'Gate', reduction: 'sum', property: 'powered' },
+      { kind: 'aggregate', archetype: 'arch-gate', reduction: 'sum', property: 'powered' },
       gateContext(),
     );
     expect(powered).toBe(1);
@@ -1480,11 +1495,11 @@ describe('state bindings ask the server to narrow', () => {
   it('names the archetype as a type rather than filtering the answer', async () => {
     vi.mocked(stateApi.getThingsInState).mockResolvedValue(counted(1));
     const count = await resolveBinding(
-      { kind: 'stateCount', state: 'flagged', archetype: 'Building' },
+      { kind: 'stateCount', state: 'flagged', archetype: 'arch-building' },
       estateContext(null),
     );
     expect(count).toBe(1);
-    expect(stateApi.getThingsInState).toHaveBeenCalledWith('flagged', expect.objectContaining({ type: 'Building' }));
+    expect(stateApi.getThingsInState).toHaveBeenCalledWith('flagged', expect.objectContaining({ type: 'arch-building' }));
   });
 
   // The server walks the containment, so counting again here would walk it twice, and the second walk
@@ -1524,7 +1539,7 @@ describe('state bindings ask the server to narrow', () => {
   it('asks for the state a funnel stage excludes as one that disqualifies, in the same request', async () => {
     vi.mocked(stateApi.getThingsInState).mockResolvedValue(answered([{ Id: 'b1', Name: 'BLD-1' }]));
     const rows = await rowsOf(
-      { kind: 'stateList', state: 'flagged', excludeState: 'cleared', archetype: 'Building' },
+      { kind: 'stateList', state: 'flagged', excludeState: 'cleared', archetype: 'arch-building' },
       estateContext(null),
     );
     expect(rows.map((r) => r.id)).toEqual(['b1']);
@@ -1535,7 +1550,7 @@ describe('state bindings ask the server to narrow', () => {
   it('asks the server for the rows a limited list shows', async () => {
     vi.mocked(stateApi.getThingsInState).mockResolvedValue(answered([{ Id: 'b1', Name: 'BLD-1' }, { Id: 'b2', Name: 'BLD-2' }]));
     const rows = await rowsOf(
-      { kind: 'stateList', state: 'flagged', archetype: 'Building', limit: 2, scope: BUILDING_SCOPE },
+      { kind: 'stateList', state: 'flagged', archetype: 'arch-building', limit: 2, scope: BUILDING_SCOPE },
       estateContext('site1'),
     );
     expect(rows).toHaveLength(2);
@@ -1558,11 +1573,11 @@ describe('state bindings ask the server to narrow', () => {
 
   it('gives two widgets narrowing one state differently their own answers', async () => {
     vi.mocked(stateApi.getThingsInState).mockImplementation(async (_state: string, narrowing?: { type?: string }) =>
-      counted(narrowing?.type === 'Building' ? 1 : 2),
+      counted(narrowing?.type === 'arch-building' ? 1 : 2),
     );
     const context = estateContext(null);
     const [orders, everything] = await Promise.all([
-      resolveBinding({ kind: 'stateCount', state: 'flagged', archetype: 'Building' }, context),
+      resolveBinding({ kind: 'stateCount', state: 'flagged', archetype: 'arch-building' }, context),
       resolveBinding({ kind: 'stateCount', state: 'flagged' }, context),
     ]);
     expect(orders).toBe(1);
@@ -1579,7 +1594,7 @@ describe('state bindings ask the server to narrow', () => {
     });
 
     const rows = await rowsOf(
-      { kind: 'stateList', state: 'flagged', archetype: 'Building', properties: ['area', 'storeys'] },
+      { kind: 'stateList', state: 'flagged', archetype: 'arch-building', properties: ['area', 'storeys'] },
       estateContext(null),
     );
 
@@ -1595,7 +1610,7 @@ describe('state bindings ask the server to narrow', () => {
     });
 
     const rows = await rowsOf(
-      { kind: 'stateList', state: 'flagged', archetype: 'Building', properties: ['area'] },
+      { kind: 'stateList', state: 'flagged', archetype: 'arch-building', properties: ['area'] },
       estateContext(null), // where b1 also holds `storeys`, inherited from its archetype
     );
 
@@ -1605,7 +1620,7 @@ describe('state bindings ask the server to narrow', () => {
   it('asks for no properties when the binding names none', async () => {
     vi.mocked(stateApi.getThingsInState).mockResolvedValue(answered([{ Id: 'b1', Name: 'BLD-1' }]));
 
-    const rows = await rowsOf({ kind: 'stateList', state: 'flagged', archetype: 'Building' }, estateContext(null));
+    const rows = await rowsOf({ kind: 'stateList', state: 'flagged', archetype: 'arch-building' }, estateContext(null));
 
     expect(stateApi.getThingsInState)
       .toHaveBeenCalledWith('flagged', expect.not.objectContaining({ properties: expect.anything() }));
@@ -1623,7 +1638,7 @@ describe('state bindings ask the server to narrow', () => {
     const rows = await rowsOf({
       kind: 'stateList',
       state: 'flagged',
-      archetype: 'Building',
+      archetype: 'arch-building',
       properties: ['area'],
       computed: [{ key: 'site', value: { kind: 'related', via: [{ predicate: 'contains', direction: 'in' }] } }],
     }, estateContext(null));
@@ -1650,11 +1665,11 @@ describe('state bindings ask the server to narrow', () => {
     it('answers with the count the platform gave, not the length of a list', async () => {
       const reads = countingReads(403);
       const count = await resolveBinding(
-        { kind: 'stateCount', state: 'flagged', archetype: 'Building' },
+        { kind: 'stateCount', state: 'flagged', archetype: 'arch-building' },
         { ...estateContext(null), reads },
       );
       expect(count).toBe(403);
-      expect(reads.asked).toEqual([expect.objectContaining({ countOnly: true, type: 'Building' })]);
+      expect(reads.asked).toEqual([expect.objectContaining({ countOnly: true, type: 'arch-building' })]);
       expect(reads.asked[0]).not.toHaveProperty('limit');
     });
 
@@ -1711,8 +1726,8 @@ describe('state bindings ask the server to narrow', () => {
       );
       const context = estateContext(null);
       await Promise.all([
-        resolveBinding({ kind: 'stateCount', state: 'flagged', archetype: 'Building' }, context),
-        resolveBinding({ kind: 'stateCount', state: 'flagged', archetype: 'Building' }, context),
+        resolveBinding({ kind: 'stateCount', state: 'flagged', archetype: 'arch-building' }, context),
+        resolveBinding({ kind: 'stateCount', state: 'flagged', archetype: 'arch-building' }, context),
       ]);
       expect(stateApi.getThingsInState).toHaveBeenCalledTimes(1);
 
@@ -1745,7 +1760,7 @@ describe('timeseries reads the platform bucketed aggregate', () => {
 
   const QUARTER_HOUR = 900;
   const trace: Binding = {
-    kind: 'timeseries', archetype: 'Building', happenedAt: 'recorded_at', property: 'volume',
+    kind: 'timeseries', archetype: 'arch-building', happenedAt: 'recorded_at', property: 'volume',
     reduction: 'sum', bucketSeconds: QUARTER_HOUR, buckets: 32,
   };
 
@@ -1759,7 +1774,7 @@ describe('timeseries reads the platform bucketed aggregate', () => {
   it('reduces the named measure over the named instant', async () => {
     await resolveBinding(trace, seriesContext(null));
     expect(temporalApi.aggregate).toHaveBeenCalledWith(expect.objectContaining({
-      function: 'Sum', memberType: 'Building', timestampProperty: 'recorded_at', measureProperty: 'volume',
+      function: 'Sum', memberType: 'arch-building', timestampProperty: 'recorded_at', measureProperty: 'volume',
     }));
   });
 
@@ -2371,7 +2386,7 @@ describe('origin binding', () => {
 
   it('names the source a fetched figure came from and when it was resolved', async () => {
     const binding = origin('rainfallMillimetresPerYear', {
-      source: { via: [{ predicate: 'has', archetype: 'DataSource' }], resolvedAt: 'lastResolvedAt' },
+      source: { via: [{ predicate: 'has', archetype: 'arch-source' }], resolvedAt: 'lastResolvedAt' },
     });
     const rows = await resolveBinding(binding, siteContext()) as Row[];
     expect(rows).toEqual([{
@@ -2395,7 +2410,7 @@ describe('origin binding', () => {
   // The area a generated boundary encloses is not a survey, and this relationship is the only record of it.
   it('says how a boundary was obtained wherever the area it encloses is shown', async () => {
     const binding = origin('measuredAreaHectares', {
-      via: [{ predicate: 'has', archetype: 'Parcel' }],
+      via: [{ predicate: 'has', archetype: 'arch-parcel' }],
       source: { via: [{ predicate: 'obtainedBy' }] },
     });
     const rows = await resolveBinding(binding, siteContext()) as Row[];
@@ -2409,7 +2424,7 @@ describe('origin binding', () => {
 
   it('reports no instant when the walk reaches several sources', async () => {
     const binding = origin('rainfallMillimetresPerYear', {
-      source: { via: [{ predicate: 'has', archetype: 'DataSource' }], resolvedAt: 'lastResolvedAt' },
+      source: { via: [{ predicate: 'has', archetype: 'arch-source' }], resolvedAt: 'lastResolvedAt' },
     });
     const rows = await resolveBinding(binding, siteContext(['source2'])) as Row[];
     expect(rows).toEqual([{
@@ -2453,7 +2468,7 @@ function seriesContext(): ResolveContext {
 // hour asks for quarter-hour buckets and says how many of them each point covers.
 describe('a series whose points cover several buckets', () => {
   const trace: Binding = {
-    kind: 'timeseries', archetype: 'Building', happenedAt: 'recorded_at', property: 'volume',
+    kind: 'timeseries', archetype: 'arch-building', happenedAt: 'recorded_at', property: 'volume',
     reduction: 'sum', bucketSeconds: QUARTER_HOUR, buckets: 3, bucketsPerPoint: 2,
   };
 
@@ -2519,7 +2534,7 @@ describe('a series whose points cover several buckets', () => {
 // cannot disagree.
 describe('the newest point of a series', () => {
   const series = {
-    kind: 'timeseries', archetype: 'Building', happenedAt: 'recorded_at', property: 'volume',
+    kind: 'timeseries', archetype: 'arch-building', happenedAt: 'recorded_at', property: 'volume',
     reduction: 'sum', bucketSeconds: QUARTER_HOUR, buckets: 3, bucketsPerPoint: 2,
   } as const;
 
@@ -2539,7 +2554,7 @@ describe('the newest point of a series', () => {
     await resolveBinding({ kind: 'latest', series } as Binding, seriesContext());
     expect(temporalApi.aggregate).toHaveBeenCalledTimes(1);
     expect(temporalApi.aggregate).toHaveBeenCalledWith(expect.objectContaining({
-      function: 'Sum', memberType: 'Building', windowSeconds: QUARTER_HOUR * 4,
+      function: 'Sum', memberType: 'arch-building', windowSeconds: QUARTER_HOUR * 4,
     }));
   });
 
@@ -2653,7 +2668,7 @@ describe('history reads the platform reduction over a property series', () => {
   });
 
   it('asks one calendar question once, and the same question over another count of years again', async () => {
-    const context = siteContext('site1');
+    const context = siteContext('site1', { [UTC_OFFSET_PROPERTY]: 0 });
 
     await Promise.all([
       resolveBinding(overCalendarYears(10), context),
@@ -2744,7 +2759,7 @@ describe('value reads one Thing\'s property as it is held', () => {
       { Id: 'is', Name: 'is', Properties: {} },
       { Id: 'studies', Name: 'studies', Properties: {} },
       { Id: 'site1', Name: 'Submitted site', Properties: { heights, elevation: 100 } },
-      { Id: 'study1', Name: 'Study', Properties: { summerZone: { Json: JSON.stringify(polygon) } } },
+      unwrapThing({ Id: 'study1', Name: 'Study', Properties: { summerZone: { typeInfo: 'vos.GeoJson', value: JSON.stringify(polygon) } } }),
     ];
     const relationships: VosRelationship[] = [
       { Id: 'r1', Name: 'study1 studies site1', SubjectId: 'study1', PredicateId: 'studies', TargetId: 'site1', Properties: {} },
@@ -2760,6 +2775,116 @@ describe('value reads one Thing\'s property as it is held', () => {
 
   it('hands over a grid on the scope Thing as it is held', async () => {
     expect(await resolveBinding({ kind: 'value', property: 'heights' }, siteAndStudy())).toEqual(heights);
+  });
+
+  const boundaryTakenFromTheParcel = (PassedType: string) => ({
+    Function: 'Single', Path: 'has', RelatedType: 'Parcel', PropertyPath: 'boundary', PassedType, Scope: 'PerInstance',
+  });
+
+  function siteWithItsBoundaryAsTheBrokerWritesIt(typeInfo: string, held = JSON.stringify(polygon), passedType = 'vos.GeoJson'): ResolveContext {
+    const things: VosThing[] = [
+      { Id: 'is', Name: 'is', Properties: {} },
+      { Id: 'Site', Name: 'Site', IsArchetype: true, Properties: {}, DerivedProperties: { boundary: boundaryTakenFromTheParcel(passedType) } },
+      { Id: 'site1', Name: 'Submitted site', Properties: { boundary: { typeInfo, value: held } } },
+    ];
+    const relationships: VosRelationship[] = [
+      { Id: 'r1', Name: 'site1 is Site', SubjectId: 'site1', PredicateId: 'is', TargetId: 'Site', Properties: {} },
+    ];
+    return { index: buildModelIndex(things.map(unwrapThing), relationships), scopeId: 'site1', reads: brokerModelReads() };
+  }
+
+  it('reads a GeoJson value the broker sends as its text as its geometry', async () => {
+    const context = siteWithItsBoundaryAsTheBrokerWritesIt('vos.GeoJson');
+
+    expect(await resolveBinding({ kind: 'value', property: 'boundary' }, context)).toEqual(polygon);
+  });
+
+  it('reads a derived value that passes on a GeoJson boundary, sent as its text, as its geometry', async () => {
+    const context = siteWithItsBoundaryAsTheBrokerWritesIt('vos.DerivedValue');
+
+    expect(await resolveBinding({ kind: 'value', property: 'boundary' }, context)).toEqual(polygon);
+  });
+
+  it('reads nothing for a GeoJson value whose text is not a shape', async () => {
+    for (const held of ['not a shape', '[1, 2]', 'null']) {
+      const context = siteWithItsBoundaryAsTheBrokerWritesIt('vos.GeoJson', held);
+
+      expect(await resolveBinding({ kind: 'value', property: 'boundary' }, context)).toBeNull();
+    }
+  });
+
+  it('hands over a derived value that passes on text as its text', async () => {
+    const context = siteWithItsBoundaryAsTheBrokerWritesIt('vos.DerivedValue', JSON.stringify(polygon), 'vos.String');
+
+    expect(await resolveBinding({ kind: 'value', property: 'boundary' }, context)).toBe(JSON.stringify(polygon));
+  });
+
+  it('hands over text that only looks like a shape as its text', async () => {
+    const context = siteWithItsBoundaryAsTheBrokerWritesIt('vos.String');
+
+    expect(await resolveBinding({ kind: 'value', property: 'boundary' }, context)).toBe(JSON.stringify(polygon));
+  });
+
+  const siteKindDeriving: VosThing = {
+    Id: 'Site', Name: 'Site', IsArchetype: true,
+    Properties: { boundary: { typeInfo: 'vos.DerivedValue', value: null } },
+    DerivedProperties: { boundary: boundaryTakenFromTheParcel('vos.GeoJson') },
+  };
+
+  const siteKindHolding = (boundary: unknown): VosThing => ({ Id: 'Site', Name: 'Site', IsArchetype: true, Properties: { boundary } });
+
+  // The platform keeps a value a member computes from its kind's definition among the member's overrides, under the kind.
+  const heldForTheKind = (boundary: unknown) => ({ Site: { SourceId: 'Site', SourceName: 'Site', Properties: { boundary } } });
+
+  function siteOfTheKind(site: Pick<VosThing, 'Properties' | 'InheritedOverrides'>, kind = siteKindDeriving): ResolveContext {
+    const things: VosThing[] = [
+      { Id: 'is', Name: 'is', Properties: {} },
+      kind,
+      { Id: 'site1', Name: 'Submitted site', ...site },
+    ];
+    const relationships: VosRelationship[] = [
+      { Id: 'r1', Name: 'site1 is Site', SubjectId: 'site1', PredicateId: 'is', TargetId: 'Site', Properties: {} },
+    ];
+    return { index: buildModelIndex(things.map(unwrapThing), relationships), scopeId: 'site1', reads: brokerModelReads() };
+  }
+
+  it('reads a boundary the site computes from its kind\'s definition, held among its overrides, as its geometry', async () => {
+    const context = siteOfTheKind({
+      Properties: {},
+      InheritedOverrides: heldForTheKind({ typeInfo: 'vos.DerivedValue', value: JSON.stringify(polygon) }),
+    });
+
+    expect(await resolveBinding({ kind: 'value', property: 'boundary' }, context)).toEqual(polygon);
+  });
+
+  it('reads a GeoJson value held among the site\'s overrides as its geometry', async () => {
+    const context = siteOfTheKind({ Properties: {}, InheritedOverrides: heldForTheKind({ typeInfo: 'vos.GeoJson', value: JSON.stringify(polygon) }) });
+
+    expect(await resolveBinding({ kind: 'value', property: 'boundary' }, context)).toEqual(polygon);
+  });
+
+  it('reads a GeoJson value the site takes from its kind as its geometry', async () => {
+    const context = siteOfTheKind({ Properties: {} }, siteKindHolding({ typeInfo: 'vos.GeoJson', value: JSON.stringify(polygon) }));
+
+    expect(await resolveBinding({ kind: 'value', property: 'boundary' }, context)).toEqual(polygon);
+  });
+
+  it('hands over the site\'s own text as its text, over a shape held among its overrides', async () => {
+    const context = siteOfTheKind({
+      Properties: { boundary: { typeInfo: 'vos.String', value: JSON.stringify(polygon) } },
+      InheritedOverrides: heldForTheKind({ typeInfo: 'vos.GeoJson', value: JSON.stringify(polygon) }),
+    });
+
+    expect(await resolveBinding({ kind: 'value', property: 'boundary' }, context)).toBe(JSON.stringify(polygon));
+  });
+
+  it('hands over an own value that arrives with no type as it is, over a shape held among its overrides', async () => {
+    const context = siteOfTheKind({
+      Properties: { boundary: JSON.stringify(polygon) },
+      InheritedOverrides: heldForTheKind({ typeInfo: 'vos.GeoJson', value: JSON.stringify(polygon) }),
+    });
+
+    expect(await resolveBinding({ kind: 'value', property: 'boundary' }, context)).toBe(JSON.stringify(polygon));
   });
 
   it('hands over a number as a number, and nothing for a property the Thing does not hold', async () => {

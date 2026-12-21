@@ -141,7 +141,9 @@ public class NameResolver
         };
     }
 
-    private static ResolveResult NoThingNamed(string name) => ResolveResult.Error($"No thing found with name '{name}'.");
+    public static string NoThingFoundWithName(string name) => $"No thing found with name '{name}'.";
+
+    private static ResolveResult NoThingNamed(string name) => ResolveResult.Error(NoThingFoundWithName(name));
 
     // Names are compared exactly, so every Thing matching holds the name that was asked.
     private static ResolveResult Ambiguous(string name, IReadOnlyCollection<Guid> matching) =>

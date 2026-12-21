@@ -179,7 +179,7 @@ describe('PipelineModel — drafts', () => {
 
 describe('the follow-on options — drafts', () => {
   const offered = (model: PipelineModel, opened: string | null) =>
-    outputRail(model, opened).filter((row) => row.kind === 'pipeline').map((row) => row.id);
+    outputRail(model, opened, 'en').filter((row) => row.kind === 'pipeline').map((row) => row.id);
 
   it('offers a live pipeline and a pipeline never published, and not the draft of a live pipeline, which Publish retracts', () => {
     expect(offered(liveAndDraft(), null)).toEqual(['P', 'L', 'Q']);

@@ -26,6 +26,9 @@ public class ThePressToolsTests
     private const string HandMadePage = HandMadePages.FirstPageId;
     private const string Waiting = "Waiting";
     private const string NorthPond = "00000000-0000-4000-8000-000000000301";
+    private const string Spring = "700d486e-c25b-570f-8d03-838e669b3d37";
+    private const string FlowOfASpring = $"%7B{Spring}%7D.flowM3PerDay";
+    private const string DecidedAtOfASpring = $"%7B{Spring}%7D.decidedAt";
 
     private static readonly string s_catchmentsPage = MyceliumAnsweringFromTheRecording.FirstPage.GetProperty("pageId").GetString()!;
 
@@ -327,7 +330,7 @@ public class ThePressToolsTests
         var previewed = Parsed(await server.Client.CallToolAsync("press", Pressing(Capped)));
 
         previewed.GetProperty("composed").GetProperty("row").GetProperty("id").GetString().Should().Be(ColdSpring);
-        StateReads(server).Should().Equal($"/api/states/SpringAwaitingDecision/things?type=Spring&thing={ColdSpring}&properties=flowM3PerDay");
+        StateReads(server).Should().Equal($"/api/states/SpringAwaitingDecision/things?type={Spring}&thing={ColdSpring}&properties={FlowOfASpring}");
     }
 
     [Fact]
@@ -343,8 +346,8 @@ public class ThePressToolsTests
         answer.IsError.Should().BeTrue();
         TextOf(answer).Should().Contain("Old spring").And.Contain("already decided").And.Contain("capped");
         StateReads(server).Should().Equal(
-            $"/api/states/SpringAwaitingDecision/things?type=Spring&thing={OldSpring}&properties=flowM3PerDay",
-            $"/api/states/SpringDecided/things?type=Spring&thing={OldSpring}&properties=decidedAt");
+            $"/api/states/SpringAwaitingDecision/things?type={Spring}&thing={OldSpring}&properties={FlowOfASpring}",
+            $"/api/states/SpringDecided/things?type={Spring}&thing={OldSpring}&properties={DecidedAtOfASpring}");
         model.Writes.Should().BeEmpty();
     }
 
@@ -361,8 +364,8 @@ public class ThePressToolsTests
         answer.IsError.Should().BeTrue();
         TextOf(answer).Should().Contain("lists no row").And.Contain(NorthPond);
         StateReads(server).Should().Equal(
-            $"/api/states/SpringAwaitingDecision/things?type=Spring&thing={NorthPond}&properties=flowM3PerDay",
-            $"/api/states/SpringDecided/things?type=Spring&thing={NorthPond}&properties=decidedAt");
+            $"/api/states/SpringAwaitingDecision/things?type={Spring}&thing={NorthPond}&properties={FlowOfASpring}",
+            $"/api/states/SpringDecided/things?type={Spring}&thing={NorthPond}&properties={DecidedAtOfASpring}");
         model.Writes.Should().BeEmpty();
     }
 
@@ -376,7 +379,7 @@ public class ThePressToolsTests
         var previewed = Parsed(await server.Client.CallToolAsync("press", arguments));
 
         previewed.GetProperty("composed").GetProperty("row").GetProperty("id").GetString().Should().Be(ColdSpring);
-        StateReads(server).Should().Equal("/api/states/SpringAwaitingDecision/things?type=Spring&properties=flowM3PerDay");
+        StateReads(server).Should().Equal($"/api/states/SpringAwaitingDecision/things?type={Spring}&properties={FlowOfASpring}");
     }
 
     // Without a cap the same press asks for the one row, so the whole read under a cap is the cap's doing.
@@ -563,6 +566,20 @@ public class ThePressToolsTests
         PageRoles.Page.Should().Be("a18768bc-b4e7-513c-864f-842d674c1858");
 
     // A report's description is itself sent as JSON, which writes the quotes around the reason as ".
+    [Fact]
+    public async Task Each_call_an_agreed_press_makes_reaches_a_route_the_tool_states()
+    {
+        var model = ModelTakingPresses();
+        var called = new ConcurrentQueue<(string Method, string Path)>();
+        await using var server = await StartAsync(Recorded(MyceliumFor(() => "editor", model.Answer), called));
+        var digest = Parsed(await server.Client.CallToolAsync("press", PressingTheForm(MossSpring()))).GetProperty("digest").GetString();
+
+        await server.Client.CallToolAsync("press", PressingTheForm(MossSpring(), preview: false, digest: digest));
+
+        model.Reports.Should().ContainSingle();
+        EveryRouteIsStatedByAToolOrExcludedForAReasonTests.CallsNotStated("press", called).Should().BeEmpty();
+    }
+
     private static string QuotedInAReport(string text) => $"\\u0022{text}\\u0022";
 
     private static Dictionary<string, object?> Pressing(
@@ -698,7 +715,7 @@ public class ThePressToolsTests
         public HttpResponseMessage Answer(HttpRequestMessage request)
         {
             var path = request.RequestUri!.AbsolutePath;
-            if (request.Method == HttpMethod.Get && path == "/api/things" && request.RequestUri.Query.Contains("boundBy="))
+            if (request.Method == HttpMethod.Get && path == "/api/things" && request.RequestUri.Query.Contains("boundBy=" + PageRoles.Page))
                 return Json($$"""{"Id":"{{PageRoles.Page}}","Name":"Page"}""");
             if (path == "/api/snapshots") return Json($$"""{"watermark":1,"snapshot":{{Selection()}}}""");
             if (path == $"/api/states/{Waiting}/things")

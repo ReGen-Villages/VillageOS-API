@@ -34,19 +34,33 @@ public class HandleEndpointTests
     {
         await using var factory = new TributaryWebApplicationFactory();
         await factory.InitializeAsync();
-        factory.HandlerCallback = req =>
-        {
-            // Mycelium GET /api/things?name=Unknown returns empty, and a root that is not an object reads as no Thing
-            if (req.RequestUri!.AbsolutePath == "/api/things")
-                return Json("null");
-            return new HttpResponseMessage(HttpStatusCode.NotFound);
-        };
+        factory.HandlerCallback = _ => new HttpResponseMessage(HttpStatusCode.NotFound);
         using var client = factory.CreateClient();
 
         var response = await client.PostAsJsonAsync("/handle", new { endpointName = "Unknown" });
 
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await response.Content.ReadAsStringAsync()).Should().Contain("Endpoint thing not found");
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.ServiceUnavailable, "", "HTTP 503")]
+    [InlineData(HttpStatusCode.Conflict, """{"error":"Two Things are named EP."}""", "409: Two Things are named EP.")]
+    public async Task Bug9948_a_refused_lookup_of_the_endpoint_answers_502_and_never_not_found(
+        HttpStatusCode refused, string answer, string reason)
+    {
+        await using var factory = new TributaryWebApplicationFactory();
+        await factory.InitializeAsync();
+        factory.HandlerCallback = _ => new HttpResponseMessage(refused)
+        {
+            Content = new StringContent(answer, Encoding.UTF8, "application/json")
+        };
+        using var client = factory.CreateClient();
+
+        var response = await client.PostAsJsonAsync("/handle", new { endpointName = "EP" });
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadGateway);
+        (await response.Content.ReadAsStringAsync()).Should().Contain(reason);
     }
 
     [Fact]
@@ -344,7 +358,7 @@ public class HandleEndpointTests
     public async Task Handle_TransformOnTheEndpoint_IngestsOntoTheNamedThing(string transformKey)
     {
         var thingId = Guid.NewGuid();
-        var siteId = Guid.NewGuid();
+        var siteId = EntityNamed("ExampleSite");
         var props = $$"""
         {
           "Endpoint.url":        {"Value":"https://api.test/forecast"},
@@ -365,7 +379,7 @@ public class HandleEndpointTests
             if (req.RequestUri!.Host == "api.test")
                 return Json("""{"hourly":{"time":["2026-07-09T00:00"],"precipitation":[3.4]}}""");
             return RouteFindThing(req, thingId, "EP")
-                ?? RouteFindThing(req, siteId, "ExampleSite")
+                ?? RouteHeldEntity(req, "ExampleSite")
                 ?? RouteEffectiveProperties(req, thingId, props)
                 ?? RouteKindsFromProperties(req, thingId, props)
                 ?? RouteRelationshipWrite(req)
@@ -386,7 +400,6 @@ public class HandleEndpointTests
     public async Task Handle_OverrideTransform_IngestsAndLeavesTheRegistrationUnchanged()
     {
         var thingId = Guid.NewGuid();
-        var createdId = Guid.NewGuid();
         var props = """
         {
           "Endpoint.url":        {"Value":"https://api.test/obs"},
@@ -403,9 +416,7 @@ public class HandleEndpointTests
                 registrationWrites++;
                 return new HttpResponseMessage(HttpStatusCode.OK);
             }
-            if (req.RequestUri!.AbsolutePath == "/api/things" && req.Method == HttpMethod.Post)
-                return Json($$"""{"Id":"{{createdId}}","Name":"Obs"}""");
-            if (req.RequestUri.AbsolutePath.Contains("/mode") && req.Method == HttpMethod.Put)
+            if (req.RequestUri!.AbsolutePath.Contains("/mode") && req.Method == HttpMethod.Put)
                 return new HttpResponseMessage(HttpStatusCode.OK);
             if (req.RequestUri.AbsolutePath.EndsWith("/observations") && req.Method == HttpMethod.Post)
                 return Json("""{"accepted":1}""");

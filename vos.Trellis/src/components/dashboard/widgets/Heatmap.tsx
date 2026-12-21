@@ -4,6 +4,7 @@ import type { Binding, HeatmapWidget } from '@tendril-ui/tendril';
 import type { ResolveContext } from '@tendril-ui/tendril';
 import { asNumber } from '@tendril-ui/tendril';
 import { useChartBindings } from './useChartBindings';
+import { useReportDrawsNothing } from './smallPicture';
 import { useElementWidth } from '../../../hooks/useElementWidth';
 import { WidgetCard } from './WidgetCard';
 import { AxisLabel, ChartLegend, ChartTooltip, HistoryWindow, SeriesTable } from './chartChrome';
@@ -91,6 +92,7 @@ export function Heatmap({ widget, context }: { widget: HeatmapWidget; context: R
     context);
   const columns = columnsOf(widget.value);
   const grid = useMemo(() => gridOf(groupsByKey(value.value), columns), [value.value, columns]);
+  useReportDrawsNothing(!grid.some((column) => column.some((cell) => cell !== undefined)));
   // Kept by its contents, because the bindings answer a fresh array on every render.
   const drawnInClasses = (widget.classes ?? []).length > 0;
   const classKey = JSON.stringify(answeredRanges(widget.classes, classBounds));

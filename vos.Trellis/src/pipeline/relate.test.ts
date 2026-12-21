@@ -5,20 +5,29 @@ import { relateChoicesOf, relateRefusalReason, relatingLine } from './relate';
 import { playing, withRoles } from './roles.test.fixture';
 
 // The cases follow the outcomes of RelatingOf in vos.Service.Phloem/Model/PipelineDagBuilder.cs one for one.
-function relateModel(edit: (things: VosThing[], relationships: VosRelationship[]) => void = () => {}): PipelineModel {
+function relateModel(
+  edit: (things: VosThing[], relationships: VosRelationship[]) => void = () => {},
+  { anotherService = false } = {},
+): PipelineModel {
   const things: VosThing[] = [];
   const relationships: VosRelationship[] = [];
   let n = 0;
   const T = (id: string, name: string, props: Record<string, unknown> = {}, archetype = false) =>
     things.push({ Id: id, Name: name, Properties: props, ...(archetype ? { IsArchetype: true } : {}) });
   const R = (s: string, p: string, t: string) => relationships.push({ Id: `r${++n}`, Name: '', SubjectId: s, PredicateId: p, TargetId: t, Properties: {} });
-  T('is', 'is'); T('has', 'has');
+  T('is', 'is'); T('has', 'has', anotherService ? {} : playing(ROLE.RunsOn));
+  if (anotherService) T('runsOn', 'runsOn', playing(ROLE.RunsOn));
   T('CONNECTION', 'PlatformServiceConnection', playing(ROLE.Connection), true);
   T('SERVICE', 'Service', playing(ROLE.Service), true);
   T('notifies', 'notifies', playing(ROLE.NotifiedConnection));
   T('provenBy', 'provenBy', playing(ROLE.CompletionRange));
   T('worksOutService', 'works out service'); R('worksOutService', 'is', 'SERVICE');
-  T('worksOutConnection', 'worksOut connection'); R('worksOutConnection', 'is', 'CONNECTION'); R('worksOutConnection', 'has', 'worksOutService');
+  T('worksOutConnection', 'worksOut connection'); R('worksOutConnection', 'is', 'CONNECTION');
+  if (anotherService) {
+    T('worksOutDisplay', 'works out display'); R('worksOutDisplay', 'is', 'SERVICE');
+    R('worksOutConnection', 'has', 'worksOutDisplay');
+  }
+  R('worksOutConnection', anotherService ? 'runsOn' : 'has', 'worksOutService');
   T('WORKED_OUT', 'Worked out'); R('worksOutConnection', 'provenBy', 'WORKED_OUT');
   T('worksOut', 'worksOut', { wording: JSON.stringify({ en: 'works out', de: 'rechnet aus' }) }); R('worksOut', 'notifies', 'worksOutConnection');
   T('plain', 'sits beside');
@@ -30,6 +39,12 @@ function relateModel(edit: (things: VosThing[], relationships: VosRelationship[]
 describe('what a relate box may stand for', () => {
   it('accepts a predicate naming a connection that binds a service and is proven by one state, and reads both', () => {
     expect(relateModel().relatingOf('worksOut')).toEqual({
+      accepted: true, connectionId: 'worksOutConnection', serviceId: 'worksOutService', stateId: 'WORKED_OUT',
+    });
+  });
+
+  it('reads the service the connection runs on, not another Service it has', () => {
+    expect(relateModel(undefined, { anotherService: true }).relatingOf('worksOut')).toEqual({
       accepted: true, connectionId: 'worksOutConnection', serviceId: 'worksOutService', stateId: 'WORKED_OUT',
     });
   });

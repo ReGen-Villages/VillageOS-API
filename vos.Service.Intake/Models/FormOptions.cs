@@ -5,7 +5,8 @@ namespace vos.Service.Intake.Models;
 // the split a page offers before anybody has stated a programme, whether the position lookups —
 // the parcel boundary at a point, and place names for a typed search — are registered, so a page draws
 // only what the model can honour, the kinds a layer file's shapes may be given, the ways a boundary can be
-// obtained, and what each offered term is called in each language the model states. A submission sends each
+// obtained, what each offered term is called in each language the model states, and how many sites of one
+// imported file a person may study together. A submission sends each
 // word as the identifier served beside its name.
 public sealed record FormOptions(
     IReadOnlyList<DeclaredTerm> AllocationCategories, IReadOnlyList<DeclaredBasemapSource> BasemapSources,
@@ -13,7 +14,16 @@ public sealed record FormOptions(
     IReadOnlyList<DeclaredShare> DefaultProgramme, bool ParcelLookup, bool PlaceSearch,
     IReadOnlyList<DeclaredTheme> Themes, IReadOnlyList<DeclaredLayerKind> LayerKinds,
     IReadOnlyList<DeclaredBoundarySource> BoundarySources,
-    IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Wording, string AreaMethod);
+    IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Wording, string AreaMethod,
+    IReadOnlyList<DeclaredLookupLicences> Lookups, long MostSitesStudiedTogether);
+
+// A lookup a page may call, with the role that binds it, so the page finds the ones it called without reading a name.
+public sealed record DeclaredLookupLicences(Guid Role, Guid Id, string Name, IReadOnlyList<DeclaredLicence> Licences);
+
+// A licence as the model states it, each field absent where it states none and passed through unjudged.
+public sealed record DeclaredLicence(
+    Guid Id, string Name, IReadOnlyDictionary<string, string>? Wording, string? CreditLine, string? TermsAddress,
+    bool? CommercialUseAllowed, bool? CreditRequired);
 
 public sealed record DeclaredLayerKind(Guid Id, string Name, string? Colour, IReadOnlyList<string> Themes);
 
@@ -25,7 +35,7 @@ public sealed record DeclaredBoundarySource(Guid Role, Guid Id, string Name);
 // its tile, the icon the page draws on it, and its place in the grid. Each is absent where the model
 // states none, and passed through unjudged like a basemap's fields — the page that draws the tile is
 // the one place that says what a face with no colour looks like.
-public sealed record DeclaredTheme(string Name, string? Colour, string? Icon, long? Order);
+public sealed record DeclaredTheme(Guid Id, string Name, string? Colour, string? Icon, long? Order);
 
 // One category's share of the starting programme, as the category Thing itself states it. A
 // category stating none is offered unchosen, exactly as it is today.

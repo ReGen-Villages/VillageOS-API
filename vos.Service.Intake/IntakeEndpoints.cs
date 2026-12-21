@@ -110,7 +110,7 @@ internal static class IntakeEndpoints
                 logger.LogError(error, "A parcel lookup could not be answered: {Reason}", error.Message);
                 return Unavailable(RefusalCode.ServiceUnavailable, "This service cannot answer at the moment.");
             }
-        }).RequireRateLimiting(SubmissionRate.PolicyName);
+        }).RequireRateLimiting(SubmissionRate.PolicyName).HeldToASmallBody();
     }
 
     private static void MapPlaceSearch(WebApplication app)
@@ -149,7 +149,7 @@ internal static class IntakeEndpoints
                 logger.LogError(error, "A place search could not be answered: {Reason}", error.Message);
                 return Unavailable(RefusalCode.ServiceUnavailable, "This service cannot answer at the moment.");
             }
-        }).RequireRateLimiting(SubmissionRate.PolicyName);
+        }).RequireRateLimiting(SubmissionRate.PolicyName).HeldToASmallBody();
     }
 
     private static void MapPlotsInView(WebApplication app)
@@ -190,7 +190,7 @@ internal static class IntakeEndpoints
                 logger.LogError(error, "The plots in view could not be answered: {Reason}", error.Message);
                 return Unavailable(RefusalCode.ServiceUnavailable, "This service cannot answer at the moment.");
             }
-        }).RequireRateLimiting(SubmissionRate.PolicyName);
+        }).RequireRateLimiting(SubmissionRate.PolicyName).HeldToASmallBody();
     }
 
     private static void MapBorderElevation(WebApplication app)
@@ -299,7 +299,7 @@ internal static class IntakeEndpoints
             }
 
             return Results.Accepted();
-        }).RequireRateLimiting(SubmissionRate.PolicyName);
+        }).RequireRateLimiting(SubmissionRate.PolicyName).HeldToASmallBody();
     }
 
     private static void MapTicket(WebApplication app)
@@ -321,7 +321,7 @@ internal static class IntakeEndpoints
                 ticket = tickets.Issue(emailAddress),
                 validForSeconds = (int)SubmissionTicket.ValidFor.TotalSeconds,
             });
-        }).RequireRateLimiting(SubmissionRate.PolicyName);
+        }).RequireRateLimiting(SubmissionRate.PolicyName).HeldToASmallBody();
     }
 
     private static void MapSubmission(WebApplication app)
@@ -330,6 +330,7 @@ internal static class IntakeEndpoints
             HttpContext context,
             SubmissionIntakeService intake,
             SubmissionTicket tickets,
+            SubmissionsPerAddress submissions,
             ILogger<SubmissionIntakeService> logger) =>
         {
             if (context.Request.ContentLength > SubmissionLimits.MaximumBodyBytes)
@@ -356,6 +357,17 @@ internal static class IntakeEndpoints
                         Results.Json(
                             new Refusal(RefusalCode.AddressNotVerified, "This submission names an address that was not the one verified."),
                             statusCode: StatusCodes.Status403Forbidden));
+
+                if (tickets.AddressMarkOf(presented) is { } mark && submissions.WaitBeforeAnother(mark) is { } wait)
+                {
+                    var comeBackIn = (int)Math.Ceiling(wait.TotalSeconds);
+                    context.Response.Headers.RetryAfter = comeBackIn.ToString();
+                    return Refused(context, "the address has made as many submissions as the window allows",
+                        Results.Json(
+                            new Refusal(RefusalCode.TooManyRequests, $"Too many submissions. Try again in {comeBackIn} seconds.",
+                                Refusal.With(("seconds", comeBackIn))),
+                            statusCode: StatusCodes.Status429TooManyRequests));
+                }
 
                 var accepted = await intake.SubmitAsync(submission, context.RequestAborted);
                 logger.LogInformation("Submission {Reference} was written into the model", accepted.Reference);
@@ -447,7 +459,7 @@ internal static class IntakeEndpoints
                 logger.LogError(error, "Findings could not be answered: {Reason}", error.Message);
                 return Unavailable(RefusalCode.ServiceUnavailable, "This service cannot answer at the moment.");
             }
-        }).RequireRateLimiting(SubmissionRate.PolicyName);
+        }).RequireRateLimiting(SubmissionRate.PolicyName).HeldToASmallBody();
     }
 
     private static void MapFindingsReduction(WebApplication app)
@@ -746,29 +758,42 @@ internal static class IntakeEndpoints
                     description = shape.Description,
                     geometry = JsonSerializer.Deserialize<JsonElement>(shape.Geometry),
                 }),
-                largestArea = LargestArea(shapes, method),
+                areas = Areas(shapes, method),
             });
         }).RequireRateLimiting(SubmissionRate.PolicyName)
           .WithMetadata(new RequestSizeLimitAttribute(SharedDocumentService.MaximumRequestBytes));
     }
 
-    private static object? LargestArea(IReadOnlyList<FileShape> shapes, AreaMethod method)
-    {
-        object? largest = null;
-        var largestHectares = double.NegativeInfinity;
-        for (var index = 0; index < shapes.Count; index++)
-            foreach (var outline in shapes[index].Outlines)
+    private static IEnumerable<object> Areas(IReadOnlyList<FileShape> shapes, AreaMethod method) =>
+        shapes
+            .SelectMany((shape, index) => shape.Outlines.Select((outline, part) => new
             {
-                var hectares = BorderArea.Hectares(BoundaryGeometry.Corners(outline), method);
-                if (hectares <= largestHectares) continue;
-                largestHectares = hectares;
-                largest = new { shape = index, boundary = outline, hectares };
-            }
-        return largest;
-    }
+                shape = index,
+                part = shape.Outlines.Count > 1 ? part + 1 : (int?)null,
+                boundary = outline,
+                hectares = BorderArea.Hectares(BoundaryGeometry.Corners(outline), method),
+            }))
+            .OrderByDescending(area => area.hectares)
+            .ToList();
+
+    // A stated length is checked before the body is read, but a body sent in chunks states none, so the server must stop reading it.
+    private static RouteHandlerBuilder HeldToASmallBody(this RouteHandlerBuilder route) =>
+        route.WithMetadata(new RequestSizeLimitAttribute(SubmissionLimits.MaximumVerificationBytes));
+
+    // Longer than the service waits before asking the broker for a token again after a refused exchange.
+    private const string AskAgainAfterSeconds = "10";
 
     private static IResult Unavailable(string code, string error) =>
-        Results.Json(new Refusal(code, error), statusCode: StatusCodes.Status503ServiceUnavailable);
+        new AskedAgainShortly(Results.Json(new Refusal(code, error), statusCode: StatusCodes.Status503ServiceUnavailable));
+
+    private sealed class AskedAgainShortly(IResult answer) : IResult
+    {
+        public Task ExecuteAsync(HttpContext context)
+        {
+            context.Response.Headers.RetryAfter = AskAgainAfterSeconds;
+            return answer.ExecuteAsync(context);
+        }
+    }
 
     private static IResult Refused(HttpContext context, string reason, IResult answer)
     {

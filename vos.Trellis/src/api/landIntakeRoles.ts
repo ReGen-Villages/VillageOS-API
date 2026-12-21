@@ -1,5 +1,5 @@
 /**
- * Declared by the land-intake, open-data and site-analysis templates. Each role is a Thing under a fixed
+ * Declared by the platform, land-intake, open-data and site-analysis templates. Each role is a Thing under a fixed
  * identifier that binds, along `binds`, the archetype, predicate or Thing playing it, so a page follows the
  * role and never names what the model calls that Thing. Each identifier is the version 5 identifier of the
  * role's word, which the intake service and the command line read too.
@@ -30,6 +30,10 @@ export const LAND_INTAKE_ROLE = {
   Theme: 'd81072a6-1f26-5d4c-a8ce-59957f25ca29',
   SubmitterProDataPage: 'f7976253-aff8-5f8e-b5cf-dd822312c2ee',
   SubmitterLiteDataPage: '5bf9dc23-f819-5480-9cc4-b57cec64540c',
+  SubmitterLocationPage: '953d7334-e109-5e42-ac34-6b6addfbe680',
+  PlaceSearch: 'cdb5e35c-ba1d-5e9f-be4e-330b3b234223',
+  PlotsInViewLookup: 'bdb1e270-c1ef-55eb-8cfd-7cb053b23ae9',
+  BorderElevation: 'bf5f80ab-6a4a-5d16-8f70-8f9c51005b72',
   Parcel: 'af18300a-eebf-59ea-abab-79de771dc012',
   MeasuresAreaWith: '0ba45c9f-fdb9-53f1-9576-76fb041629e8',
   MeanSphereAreaMethod: '5ec67ad4-faf3-54c5-bdd5-ccf6502b139b',

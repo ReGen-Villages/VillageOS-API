@@ -1,13 +1,23 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
-import type { Binding, BindingResult, DashboardSection, DeclaredTheme, Widget } from '@tendril-ui/tendril';
+import { useContext } from 'react';
+import type { Binding, BindingResult, DashboardSection, DeclaredTheme, OverlayMapWidget, Widget } from '@tendril-ui/tendril';
 import { buildModelIndex, type ResolveContext } from '@tendril-ui/tendril';
 import type { ModelReads } from '@tendril-ui/tendril';
+import { BulletinMonth } from './widgets/bulletinMonth';
 
 // The gallery draws the section's widgets through the one renderer every page draws them with, which is
 // proven where it lives. Here a widget only has to be told apart from its neighbours.
 vi.mock('./widgets/WidgetRenderer', () => ({
-  WidgetRenderer: ({ widget }: { widget: Widget }) => <div data-testid="widget">{widget.title}</div>,
+  WidgetRenderer: ({ widget }: { widget: Widget }) => {
+    const shown = useContext(BulletinMonth);
+    return (
+      <>
+        <div data-testid={widget.type === 'overlayMap' ? 'backdrop' : 'widget'} data-month={shown?.month}>{widget.title}</div>
+        {shown && widget.type !== 'overlayMap' && <button type="button" onClick={() => shown.showMonth(7)}>Show July</button>}
+      </>
+    );
+  },
 }));
 
 vi.mock('lucide-react/dynamic', () => ({
@@ -43,16 +53,16 @@ beforeEach(async () => {
 });
 
 const themes: DeclaredTheme[] = [
-  { name: 'Water', colour: '#3B7DE0', icon: 'droplet', order: 2 },
-  { name: 'Temperature', colour: '#F0A840', icon: 'thermometer', order: 1 },
-  { name: 'Sun', colour: '#FFF0C0', icon: 'sun', order: 4 },
+  { id: 'theme-water', name: 'Water', colour: '#3B7DE0', icon: 'droplet', order: 2 },
+  { id: 'theme-temperature', name: 'Temperature', colour: '#F0A840', icon: 'thermometer', order: 1 },
+  { id: 'theme-sun', name: 'Sun', colour: '#FFF0C0', icon: 'sun', order: 4 },
 ];
 
 const sections: DashboardSection[] = [
-  { title: 'Rain', theme: 'Water', widgets: [] },
+  { title: 'Rain', theme: 'theme-water', widgets: [] },
   {
     title: 'Temperature',
-    theme: 'Temperature',
+    theme: 'theme-temperature',
     widgets: [
       { type: 'kpi', title: 'Thermal comfort', value: { kind: 'const', value: 0.276 }, format: 'percent1' },
       { type: 'kpi', title: 'Hot days', value: { kind: 'const', value: 38.6 }, format: 'decimal1', unit: 'days' },
@@ -60,8 +70,8 @@ const sections: DashboardSection[] = [
       { type: 'table', title: 'Degree days', columns: [], rows: { kind: 'const', value: 0 } },
     ],
   },
-  { title: 'Sunshine', theme: 'Sun', widgets: [{ type: 'verdict', title: 'Sunshine hours', rows: [] }] },
-  { title: 'Rock', theme: 'Terrain', widgets: [{ type: 'verdict', title: 'Slope', rows: [] }] },
+  { title: 'Sunshine', theme: 'theme-sun', widgets: [{ type: 'verdict', title: 'Sunshine hours', rows: [] }] },
+  { title: 'Rock', theme: 'theme-terrain', widgets: [{ type: 'verdict', title: 'Slope', rows: [] }] },
 ];
 
 const context: ResolveContext = {
@@ -76,9 +86,9 @@ function draw() {
 
 describe('a tile\'s name', () => {
   const untitled: DashboardSection[] = [
-    { theme: 'Water', widgets: [{ type: 'verdict', title: 'Rain', rows: [] }] },
-    { theme: 'Sun', widgets: [{ type: 'verdict', title: 'Sunshine hours', rows: [] }] },
-    { title: 'Warmth', theme: 'Temperature', widgets: [{ type: 'verdict', title: 'Range', rows: [] }] },
+    { theme: 'theme-water', widgets: [{ type: 'verdict', title: 'Rain', rows: [] }] },
+    { theme: 'theme-sun', widgets: [{ type: 'verdict', title: 'Sunshine hours', rows: [] }] },
+    { title: 'Warmth', theme: 'theme-temperature', widgets: [{ type: 'verdict', title: 'Range', rows: [] }] },
   ];
   const wording = {
     Water: { en: 'Precipitation and humidity', de: 'Niederschlag und Feuchte' },
@@ -182,6 +192,58 @@ describe('the themed cards', () => {
   });
 });
 
+describe('a bulletin section opened as a topic', () => {
+  const page = (title: string): Widget => ({ type: 'kpi', title, value: { kind: 'const', value: 1 } }) as Widget;
+  const climate: DashboardSection = {
+    title: 'Climate',
+    theme: 'theme-temperature',
+    layout: 'bulletin',
+    widgets: [page('Rain by month'), page('Heat by month'), page('Warnings')],
+  };
+  const drawn = () => screen.getAllByTestId('widget').map((widget) => widget.textContent);
+  const open = (section: DashboardSection) => {
+    render(<ThemedTiles sections={[section]} themes={themes} wording={{}} context={context} translate={asWritten} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Climate' }));
+  };
+
+  it('shows one widget at a time under the topic heading, says which page of how many it is, and turns the pages', () => {
+    open(climate);
+
+    expect(drawn()).toEqual(['Rain by month']);
+    expect(screen.getByText('Page 1 of 3')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^Climate/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Back to the topics' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    expect(drawn()).toEqual(['Heat by month']);
+    expect(screen.getByText('Page 2 of 3')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Previous page' }));
+    expect(drawn()).toEqual(['Rain by month']);
+  });
+
+  it('draws the map the section declares behind its pages, and the month chosen holds when the page turns', () => {
+    const backdrop: OverlayMapWidget = { type: 'overlayMap', title: 'Map' };
+    open({ ...climate, backdrop });
+
+    expect(screen.getByTestId('backdrop')).toHaveTextContent('Map');
+    fireEvent.click(screen.getByRole('button', { name: 'Show July' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+
+    expect(screen.getByTestId('widget')).toHaveTextContent('Heat by month');
+    expect(screen.getByTestId('widget')).toHaveAttribute('data-month', '7');
+    expect(screen.getByTestId('backdrop')).toHaveAttribute('data-month', '7');
+  });
+
+  it('opens a section of any other layout with every widget at once and no page turns', () => {
+    open({ ...climate, layout: 'grid' });
+
+    expect(drawn()).toEqual(['Rain by month', 'Heat by month', 'Warnings']);
+    expect(screen.queryByText(/^Page \d+ of \d+$/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Next page' })).toBeNull();
+  });
+});
+
 describe('a card the section declares', () => {
   const german: Record<string, string> = {
     '°C': 'Grad Celsius',
@@ -191,7 +253,7 @@ describe('a card the section declares', () => {
   function carded(): DashboardSection[] {
     return [
       {
-        theme: 'Sun',
+        theme: 'theme-sun',
         widgets: [{ type: 'verdict', title: 'Sunshine hours', rows: [] }],
         card: {
           reading: answered('sunshineHours', null),
@@ -202,7 +264,7 @@ describe('a card the section declares', () => {
         },
       },
       {
-        theme: 'Temperature',
+        theme: 'theme-temperature',
         widgets: [{ type: 'verdict', title: 'Monthly range', rows: [] }],
         card: {
           reading: answered('meanTemperature', 21.44),
@@ -213,7 +275,7 @@ describe('a card the section declares', () => {
         },
       },
       {
-        theme: 'Water',
+        theme: 'theme-water',
         widgets: [],
         card: {
           reading: answered('rain', 97.2),
@@ -365,6 +427,37 @@ describe('a card the section declares', () => {
     expect(card.queryByText(/Longest day/)).toBeNull();
   });
 
+  function drawSunWaiting(holds: boolean) {
+    const sections = carded().map((section) =>
+      section.theme === 'theme-sun' ? { ...section, card: { ...section.card, waiting: verdict('SunBeingWorkedOut', holds) } } : section);
+    render(
+      <ThemedTiles
+        sections={sections}
+        themes={themes}
+        wording={{}}
+        context={context}
+        translate={asWritten}
+        facts={(layout) => <p data-testid="facts">{layout}</p>}
+      />,
+    );
+  }
+
+  it('reads "waiting for its reading" while the state it waits on holds and the reading has no answer', () => {
+    drawSunWaiting(true);
+    const card = within(screen.getByRole('button', { name: 'Sun' }));
+
+    expect(card.getByText('Waiting for its reading')).toBeInTheDocument();
+    expect(card.queryByText('Not assessed')).toBeNull();
+  });
+
+  it('reads "not assessed" once the state it waits on no longer holds and the reading still has no answer', () => {
+    drawSunWaiting(false);
+    const card = within(screen.getByRole('button', { name: 'Sun' }));
+
+    expect(card.getByText('Not assessed')).toBeInTheDocument();
+    expect(card.queryByText('Waiting for its reading')).toBeNull();
+  });
+
   it('leaves the detail line out whole where one of its figures has no answer', () => {
     drawCards();
     const card = within(screen.getByRole('group', { name: 'Water' }));
@@ -437,7 +530,7 @@ describe('the kinds of chart an opened topic offers as tiles', () => {
   const kinds = ['lineSeries', 'columns', 'rangeBar', 'boxPlot', 'heatmap', 'stackedShares', 'divergingBar', 'densityGrid', 'depthProfile'];
 
   it.each(kinds)('offers a %s as one tile named by its title', (kind) => {
-    const charted = [{ theme: 'Water', widgets: [{ type: kind, title: 'A chart' } as unknown as Widget] }];
+    const charted = [{ theme: 'theme-water', widgets: [{ type: kind, title: 'A chart' } as unknown as Widget] }];
     render(<ThemedTiles sections={charted} themes={themes} wording={{}} context={context} translate={asWritten} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Water' }));

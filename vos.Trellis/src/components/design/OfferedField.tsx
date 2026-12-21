@@ -2,11 +2,7 @@ import { useId } from 'react';
 import clsx from 'clsx';
 import { useWrittenWhenLeft } from '../../hooks/useWrittenWhenLeft';
 import { Field } from './DesignFields';
-
-export interface Offered {
-  value: string;
-  caption?: string;
-}
+import { shownFor, valueFor, type Offered } from './fieldSupport';
 
 /**
  * A text field that offers the model's own words under it and still takes a name it could not
@@ -18,7 +14,7 @@ export function OfferedField({
   label, value, offered = [], mono, onCommit,
 }: { label: string; value: string; offered?: Offered[]; mono?: boolean; onCommit: (value: string) => void }) {
   const listId = useId();
-  const written = useWrittenWhenLeft(value, onCommit);
+  const written = useWrittenWhenLeft(shownFor(value, offered), (text) => onCommit(valueFor(text, offered)));
   return (
     <Field title={label}>
       {({ id }) => (
@@ -35,7 +31,7 @@ export function OfferedField({
           />
           <datalist id={listId}>
             {offered.map((option) => (
-              <option key={option.value} value={option.value} label={option.caption} />
+              <option key={option.value} value={option.shown ?? option.value} label={option.caption} />
             ))}
           </datalist>
         </>

@@ -36,8 +36,8 @@ const JUDGE: ActionWidget = {
     archetype: 'Verdict',
     predicate: 'about',
     choices: [
-      { label: 'Potable', target: 'Potable', viaPredicate: 'found' },
-      { label: 'Unfit', target: 'Unfit', viaPredicate: 'found' },
+      { label: 'Potable', target: 'verdict-potable', viaPredicate: 'found' },
+      { label: 'Unfit', target: 'verdict-unfit', viaPredicate: 'found' },
     ],
   },
 };
@@ -69,6 +69,7 @@ const ADMINISTER: ActionWidget = {
 const mockPost = vi.fn();
 const mockWrote = vi.fn();
 const context = {
+  index: { byId: new Map([['verdict-potable', { Name: 'Potable' }], ['verdict-unfit', { Name: 'Unfit' }]]) },
   reads: { press: (endpoint: string, body: unknown) => mockPost(endpoint, body) },
   wrote: () => mockWrote(),
 } as unknown as ResolveContext;
@@ -286,12 +287,12 @@ describe('ActionList', () => {
       type: 'action',
       rows: { kind: 'stateList', state: 'sampled', archetype: 'Spring' },
       writes: {
-        choicesFrom: { from: verdicts, predicate: 'judgedAs' },
+        choicesFrom: { from: verdicts, predicate: 'predicate-judgedAs' },
         stamps: 'judgedAt',
         choices: [
           {
             label: 'Close the spring',
-            target: 'closed',
+            target: 'v3',
             via: '/api/springs/close',
             asks: [{ key: 'until', label: 'Closed until' }],
           },
@@ -304,7 +305,7 @@ describe('ActionList', () => {
     const mockStamp = vi.fn();
     const writing = {
       ...context,
-      index: { predicateNameToId: new Map([['judgedAs', 'predicate-judgedAs']]) },
+      index: { ...context.index, predicateIdToName: new Map([['predicate-judgedAs', 'judgedAs']]) },
       reads: { ...context.reads, relate: mockRelate, stampTime: mockStamp },
     } as unknown as ResolveContext;
 
@@ -372,7 +373,7 @@ describe('ActionList', () => {
       fireEvent.change(screen.getByLabelText('Closed until'), { target: { value: 'spring thaw' } });
       fireEvent.click(confirm);
 
-      await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/api/springs/close', { record: 'SPRING-1', recordId: 's1', reason: 'closed', until: 'spring thaw' }));
+      await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/api/springs/close', { record: 'SPRING-1', recordId: 's1', reason: 'v3', until: 'spring thaw' }));
       expect(mockRelate).not.toHaveBeenCalled();
       await waitFor(() => expect(mockStamp).toHaveBeenCalledWith('s1', 'judgedAt', expect.any(Date)));
     });

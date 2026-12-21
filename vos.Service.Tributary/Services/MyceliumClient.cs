@@ -24,53 +24,35 @@ public class MyceliumClient : MyceliumClientBase, IEndpointMyceliumClient
 
     public readonly record struct MyceliumThing(Guid Id, string Name);
 
-    public async Task<MyceliumThing?> FindThingByNameAsync(string name, CancellationToken cancellationToken = default)
+    public Task<ThingLookup> FindThingByNameAsync(string name, CancellationToken cancellationToken = default) =>
+        LookUpAsync(() => AskForThingNamedAsync(name, BrokerPatience, cancellationToken), $"named {name}", cancellationToken);
+
+    public Task<ThingLookup> ReadThingAsync(Guid thingId, CancellationToken cancellationToken = default) =>
+        LookUpAsync(() => AskForThingAsync(thingId, BrokerPatience, cancellationToken), thingId.ToString(), cancellationToken);
+
+    private async Task<ThingLookup> LookUpAsync(Func<Task<PlatformAnswer>> ask, string sought, CancellationToken cancellationToken)
     {
         try
         {
-            var answer = await AskForThingNamedAsync(name, BrokerPatience, cancellationToken);
+            var answer = await ask();
+            if (answer.Outcome == PlatformOutcome.NotFound)
+                return ThingLookup.Absent;
+
             if (!answer.IsDone)
             {
-                Logger.LogWarning("Failed to find thing by name {Name}. Status: {StatusCode}", name, answer.Status);
-                return null;
+                Logger.LogWarning("The broker refused the lookup of the Thing {Sought} with {Status}: {Answer}",
+                    sought, (int)answer.Status, answer.Body);
+                return ThingLookup.Failed(PlatformAnswer.RefusalOf(answer.Status, answer.Body), RegistrationAnswer.MaySucceedLater(answer.Status));
             }
 
-            return ThingIn(answer);
+            return ThingIn(answer) is { } thing
+                ? ThingLookup.Found(thing)
+                : ThingLookup.Failed($"The broker's answer for the Thing {sought} names no Thing.", canBeTriedAgain: false);
         }
         catch (Exception ex)
         {
-            LogFailure(ex, cancellationToken, "Error finding thing by name {Name}", name);
-            return null;
-        }
-    }
-
-    public async Task<MyceliumThing?> CreateThingAsync(
-        string name, Dictionary<string, object?>? properties, CancellationToken cancellationToken = default)
-    {
-        try
-        {
-            // Not the reading as it arrived: a source states its values bare, and the broker takes each
-            // one with its type on it — worked out from the value, because only the caller's JSON says
-            // what a reading is.
-            var payload = new
-            {
-                Name = name,
-                Properties = TypedProperties.Typed(properties)
-            };
-
-            var answer = await AskToCreateThingAsync(JsonContent.Create(payload), BrokerPatience, cancellationToken);
-            if (!answer.IsDone)
-            {
-                Logger.LogWarning("Failed to create thing {ThingName}. Status: {StatusCode}. Error: {Error}", name, answer.Status, answer.Body);
-                return null;
-            }
-
-            return ThingIn(answer);
-        }
-        catch (Exception ex)
-        {
-            LogFailure(ex, cancellationToken, "Error creating thing {ThingName}", name);
-            return null;
+            LogFailure(ex, cancellationToken, "Error looking up the Thing {Sought}", sought);
+            return ThingLookup.Failed($"The broker could not be reached: {ex.Message}", canBeTriedAgain: true);
         }
     }
 
@@ -101,10 +83,10 @@ public class MyceliumClient : MyceliumClientBase, IEndpointMyceliumClient
             new { Name = "Relationship", Relationships = new[] { new { Subject = subjectId, Predicate = predicateId, Target = targetId } } },
             cancellationToken);
 
-    public async Task<bool> SubmitObservationsAsync(
+    public async Task<BrokerAnswer> SubmitObservationsAsync(
         Guid thingId, IReadOnlyList<ObservationSample> samples, CancellationToken cancellationToken = default)
     {
-        if (samples.Count == 0) return true;
+        if (samples.Count == 0) return BrokerAnswer.Done;
         var waitingAfterAQueueFullRefusal = false;
         try
         {
@@ -125,23 +107,24 @@ public class MyceliumClient : MyceliumClientBase, IEndpointMyceliumClient
                 var response = await client.PostAsJsonAsync(
                     $"{MyceliumUrl}/api/things/{thingId}/observations", payload, cancellationToken);
                 if (response.IsSuccessStatusCode)
-                    return true;
+                    return BrokerAnswer.Done;
 
                 var error = await response.Content.ReadAsStringAsync(cancellationToken);
+                var refusal = PlatformAnswer.RefusalOf(response.StatusCode, error);
                 if (response.StatusCode != HttpStatusCode.ServiceUnavailable
                     || response.Headers.RetryAfter?.Delta is not { } wait
                     || wait > LongestWaitForARefusedBatch)
                 {
                     Logger.LogWarning("Failed to submit {Count} observations to thing {ThingId}. Status: {StatusCode}. Error: {Error}",
                         samples.Count, thingId, response.StatusCode, error);
-                    return false;
+                    return new BrokerAnswer(false, refusal);
                 }
 
                 if (attempt == MostAttemptsAtOneBatch)
                 {
                     Logger.LogWarning("Dropped {Count} observations to thing {ThingId}: the broker's readings queue was still full after {Attempts} attempts. Error: {Error}",
                         samples.Count, thingId, attempt, error);
-                    return false;
+                    return new BrokerAnswer(false, $"The broker's readings queue was still full after {attempt} attempts: {refusal}");
                 }
 
                 Logger.LogInformation("The broker's readings queue is full; sending {Count} observations to thing {ThingId} again in {Seconds} seconds",
@@ -154,17 +137,20 @@ public class MyceliumClient : MyceliumClientBase, IEndpointMyceliumClient
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             if (waitingAfterAQueueFullRefusal)
+            {
                 Logger.LogWarning("Dropped {Count} observations to thing {ThingId}: the call they were part of was given up while the broker's readings queue was full",
                     samples.Count, thingId);
-            else
-                Logger.LogWarning("Dropped {Count} observations to thing {ThingId}: the broker had not answered the write when the call they were part of was given up",
-                    samples.Count, thingId);
-            return false;
+                return new BrokerAnswer(false, "The call was given up while the broker's readings queue was full.");
+            }
+
+            Logger.LogWarning("Dropped {Count} observations to thing {ThingId}: the broker had not answered the write when the call they were part of was given up",
+                samples.Count, thingId);
+            return new BrokerAnswer(false, "The broker had not answered the write when the call was given up.");
         }
         catch (Exception ex)
         {
             Logger.LogError(ex, "Error submitting observations to thing {ThingId}", thingId);
-            return false;
+            return new BrokerAnswer(false, $"The broker could not be reached: {ex.Message}");
         }
     }
 
@@ -277,6 +263,15 @@ public class MyceliumClient : MyceliumClientBase, IEndpointMyceliumClient
         Logger.LogError(exception, message, arguments);
     }
 
-    private static MyceliumThing? ThingIn(PlatformAnswer answer) =>
-        TryReadThing(answer.Json(), out var id, out var name) ? new MyceliumThing(id, name) : null;
+    private static MyceliumThing? ThingIn(PlatformAnswer answer)
+    {
+        try
+        {
+            return TryReadThing(answer.Json(), out var id, out var name) ? new MyceliumThing(id, name) : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
 }

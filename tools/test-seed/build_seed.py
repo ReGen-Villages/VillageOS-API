@@ -281,11 +281,12 @@ def declare_service_calls(model, ranges):
         # Empty, because where a service is built depends on the machine, so whoever runs the seed with a live service writes it in.
         "ExecutablePathTemplate": typed("", "vos.String"),
         "ServicePort": typed(0, "vos.LongInteger"),
-        "ServiceArgs": typed("", "vos.String"),
+        "ServiceArguments": typed("", "vos.String"),
         "AutoStart": typed(False, "vos.Boolean"),
     }
     connection_kind = kit.archetype("Connection", "PlatformServiceConnection")
     model.configured += [service_kind, connection_kind]
+    kit.bind("runsOn", model.has)
     triggered_by = model.predicate("triggeredBy")
     watches = model.predicate("watches", role="stateWatch")
     completes_when = model.predicate("completesWhen", role="completesWhen")
@@ -341,19 +342,34 @@ WATER_VERDICTS = [
 ]
 ORIGIN_WORDS = {"stated": "stated by the surveyor", "measured": "measured", "assumed": "the platform's assumption",
                 "unknown": "unrecorded"}
-TO_CATCHMENTS = [{"predicate": "has", "archetype": "Catchment"}]
-DAILY_DECISIONS = {"kind": "timeseries", "archetype": "Spring", "happenedAt": "decidedAt", "reduction": "count",
-                   "bucketSeconds": 86400, "buckets": 14}
+def kind_named(name):
+    return identifier("kind", name)
 
 
-def origin_of(property_name):
-    return {"kind": "origin", "property": property_name, "via": TO_CATCHMENTS, "reads": ORIGIN_WORDS}
+def relationship_type(name):
+    return playground.stable_id(playground._TAG, "predicate", name)
+
+
+def declared_by(kind_name, property_name):
+    return f"{{{kind_named(kind_name)}}}.{property_name}"
+
+
+SITE, CATCHMENT, RESERVOIR, SPRING = (kind_named(name) for name in ("Site", "Catchment", "Reservoir", "Spring"))
+HAS, FEEDS, DECIDED_AS = (relationship_type(name) for name in ("has", "feeds", "decidedAs"))
+TO_CATCHMENTS = [{"predicate": HAS, "archetype": CATCHMENT}]
+DAILY_DECISIONS = {"kind": "timeseries", "archetype": SPRING, "happenedAt": declared_by("Spring", "decidedAt"),
+                   "reduction": "count", "bucketSeconds": 86400, "buckets": 14}
+
+
+def origin_of(property_path):
+    return {"kind": "origin", "property": property_path, "via": TO_CATCHMENTS, "reads": ORIGIN_WORDS}
 
 
 def catchment_figure(title, property_name, unit=None, number_format="decimal1"):
+    property_path = declared_by("Catchment", property_name)
     figure = {"type": "kpi", "title": title, "format": number_format,
-              "value": {"kind": "related", "via": TO_CATCHMENTS, "property": property_name},
-              "origin": origin_of(property_name)}
+              "value": {"kind": "related", "via": TO_CATCHMENTS, "property": property_path},
+              "origin": origin_of(property_path)}
     if unit:
         figure["unit"] = unit
     return figure
@@ -364,25 +380,25 @@ def catchments_page():
         "title": "Catchments",
         "subtitle": "What each site's catchments hold and supply",
         "icon": "droplet",
-        "compare": {"label": "site", "archetype": "Site"},
+        "compare": {"label": "site", "archetype": SITE},
         "sections": [
             {"title": "At a glance", "layout": "kpi-strip", "widgets": [
                 {"type": "kpi", "title": "Catchments", "format": "integer",
-                 "value": {"kind": "aggregate", "archetype": "Catchment", "reduction": "count",
-                           "scope": {"viaPredicate": "has"}}},
+                 "value": {"kind": "aggregate", "archetype": CATCHMENT, "reduction": "count",
+                           "scope": {"viaPredicate": HAS}}},
                 {"type": "kpi", "title": "Short of the target", "format": "integer", "direction": "down-good",
-                 "value": {"kind": "stateCount", "state": "WaterShortOfTarget", "archetype": "Catchment"}},
+                 "value": {"kind": "stateCount", "state": "WaterShortOfTarget", "archetype": CATCHMENT}},
                 {"type": "kpi", "title": "Target", "format": "integer", "unit": "days",
                  "value": {"kind": "const", "value": TARGET_DAYS_OF_SUPPLY}},
                 {"type": "kpi", "title": "Reservoirs filled", "format": "percent",
                  "value": {"kind": "ratio",
-                           "numerator": {"kind": "aggregate", "archetype": "Reservoir", "reduction": "sum",
-                                         "property": "quantityM3"},
-                           "denominator": {"kind": "aggregate", "archetype": "Reservoir", "reduction": "sum",
-                                           "property": "capacityM3"}}},
+                           "numerator": {"kind": "aggregate", "archetype": RESERVOIR, "reduction": "sum",
+                                         "property": declared_by("Reservoir", "quantityM3")},
+                           "denominator": {"kind": "aggregate", "archetype": RESERVOIR, "reduction": "sum",
+                                           "property": declared_by("Reservoir", "capacityM3")}}},
                 {"type": "kpi", "title": "Elevation", "format": "integer", "unit": "m",
-                 "value": {"kind": "property", "thing": "$scope", "property": "elevationMetres"},
-                 "origin": {"kind": "origin", "property": "elevationMetres", "reads": ORIGIN_WORDS}},
+                 "value": {"kind": "property", "thing": "$scope", "property": declared_by("Site", "elevationMetres")},
+                 "origin": {"kind": "origin", "property": declared_by("Site", "elevationMetres"), "reads": ORIGIN_WORDS}},
                 {"type": "kpi", "title": "Springs decided today", "format": "integer",
                  "value": {"kind": "latest", "series": DAILY_DECISIONS}, "spark": DAILY_DECISIONS},
                 {"type": "kpi", "title": "Service answer",
@@ -396,11 +412,14 @@ def catchments_page():
                      "verdicts": {"kind": "verdict", "via": TO_CATCHMENTS, "states": WATER_VERDICTS}}]},
                 {"type": "working", "title": "How it was worked out", "rows": [
                     {"label": "Days of supply", "format": "decimal1", "unit": "days",
-                     "value": {"kind": "related", "via": TO_CATCHMENTS, "property": "daysOfSupply"},
-                     "working": {"kind": "working", "property": "daysOfSupply", "via": TO_CATCHMENTS}},
+                     "value": {"kind": "related", "via": TO_CATCHMENTS, "property": declared_by("Catchment", "daysOfSupply")},
+                     "working": {"kind": "working", "property": declared_by("Catchment", "daysOfSupply"),
+                                 "via": TO_CATCHMENTS}},
                     {"label": "Yearly balance", "format": "integer", "unit": "m³",
-                     "value": {"kind": "related", "via": TO_CATCHMENTS, "property": "balanceM3PerYear"},
-                     "working": {"kind": "working", "property": "balanceM3PerYear", "via": TO_CATCHMENTS}}]},
+                     "value": {"kind": "related", "via": TO_CATCHMENTS,
+                               "property": declared_by("Catchment", "balanceM3PerYear")},
+                     "working": {"kind": "working", "property": declared_by("Catchment", "balanceM3PerYear"),
+                                 "via": TO_CATCHMENTS}}]},
             ]},
             {"title": "Where the figures came from", "layout": "kpi-strip", "widgets": [
                 catchment_figure("Area", "areaHectares", "ha"),
@@ -412,72 +431,77 @@ def catchments_page():
                 {"type": "table", "title": "Every catchment", "rowDetail": True, "visibleRows": 8,
                  "columns": [{"key": "name", "label": "Catchment"},
                              {"key": "site", "label": "Site"},
-                             {"key": "areaHectares", "label": "Area", "numeric": True, "format": "decimal1"},
+                             {"key": declared_by("Catchment", "areaHectares"), "label": "Area", "numeric": True,
+                              "format": "decimal1"},
                              {"key": "condition", "label": "Water", "render": "badge"}],
-                 "rows": {"kind": "thingList", "archetype": "Catchment", "scope": {"viaPredicate": "has"},
+                 "rows": {"kind": "thingList", "archetype": CATCHMENT, "scope": {"viaPredicate": HAS},
                           "computed": [
                               {"key": "site",
-                               "value": {"kind": "related", "via": [{"predicate": "has", "direction": "in"}]}},
+                               "value": {"kind": "related", "via": [{"predicate": HAS, "direction": "in"}]}},
                               {"key": "condition",
                                "value": {"kind": "stateOf",
                                          "states": ["WaterShortOfTarget", "WaterResilient", "WaterNotAssessed"]}}]}},
                 {"type": "table", "title": "Awaiting a survey", "visibleRows": 8,
                  "columns": [{"key": "name", "label": "Catchment"},
-                             {"key": "areaHectares", "label": "Area", "numeric": True, "format": "decimal1"}],
-                 "rows": {"kind": "stateList", "state": "CatchmentAwaitingSurvey", "archetype": "Catchment",
-                          "properties": ["areaHectares"]}},
+                             {"key": declared_by("Catchment", "areaHectares"), "label": "Area", "numeric": True,
+                              "format": "decimal1"}],
+                 "rows": {"kind": "stateList", "state": "CatchmentAwaitingSurvey", "archetype": CATCHMENT,
+                          "properties": [declared_by("Catchment", "areaHectares")]}},
                 {"type": "leaderboard", "title": "Sites", "labelKey": "name",
-                 "entities": {"kind": "compareEntities", "properties": ["elevationMetres"],
+                 "entities": {"kind": "compareEntities", "properties": [declared_by("Site", "elevationMetres")],
                               "computed": [{"key": "catchments",
-                                            "value": {"kind": "aggregate", "archetype": "Catchment",
-                                                      "reduction": "count", "scope": {"viaPredicate": "has"}}}]},
+                                            "value": {"kind": "aggregate", "archetype": CATCHMENT,
+                                                      "reduction": "count", "scope": {"viaPredicate": HAS}}}]},
                  "metrics": [{"key": "catchments", "label": "Catchments", "format": "integer"},
-                             {"key": "elevationMetres", "label": "Elevation", "format": "integer"}]},
+                             {"key": declared_by("Site", "elevationMetres"), "label": "Elevation",
+                              "format": "integer"}]},
                 {"type": "lineSeries", "title": "Rainfall by month", "unit": "mm", "series": [
                     {"label": "Rainfall",
-                     "value": {"kind": "history", "property": "rainfallMillimetres", "windowSeconds": 31536000,
+                     "value": {"kind": "history", "property": declared_by("Site", "rainfallMillimetres"),
+                               "windowSeconds": 31536000,
                                "steps": [{"fold": "month", "function": "Sum"}]}}]},
             ]},
             {"title": "Springs", "layout": "split", "widgets": [
                 {"type": "action", "title": "Springs waiting for a decision",
                  "hint": "Each button is a decision this model holds.",
-                 "rows": {"kind": "stateList", "state": "SpringAwaitingDecision", "archetype": "Spring",
-                          "properties": ["flowM3PerDay"],
+                 "rows": {"kind": "stateList", "state": "SpringAwaitingDecision", "archetype": SPRING,
+                          "properties": [declared_by("Spring", "flowM3PerDay")],
                           "computed": [{"key": "feeds",
-                                        "value": {"kind": "related", "via": [{"predicate": "feeds"}]}}]},
+                                        "value": {"kind": "related", "via": [{"predicate": FEEDS}]}}]},
                  "shows": ["flowM3PerDay", "feeds"],
                  "writes": {
-                     "choicesFrom": {"from": {"kind": "thingList", "archetype": "SpringDecision"},
-                                     "predicate": "decidedAs"},
+                     "choicesFrom": {"from": {"kind": "thingList", "archetype": kind_named("SpringDecision")},
+                                     "predicate": DECIDED_AS},
                      "stamps": "decidedAt",
                      "choices": [
-                         {"label": "Tap for the reservoir", "target": "tapped"},
+                         {"label": "Tap for the reservoir", "target": identifier("SpringDecision", "tapped")},
                          {"label": "Ask for a flow test", "act": "flowTest", "via": ECHO_SUBDOMAIN,
                           "asks": [{"key": "days", "label": "Days to measure", "kind": "number"},
                                    {"key": "reservoir", "label": "Reservoir to compare with", "kind": "choice",
-                                    "options": {"kind": "thingList", "archetype": "Reservoir"},
+                                    "options": {"kind": "thingList", "archetype": RESERVOIR},
                                     "shows": ["capacityM3"]},
                                    {"key": "note", "label": "Note", "optional": True}]},
                          {"label": "Record as reviewed", "act": "reviewed", "via": "/api/operator-activity"},
                      ]},
                  "decided": {
-                     "rows": {"kind": "stateList", "state": "SpringDecided", "archetype": "Spring",
-                              "properties": ["decidedAt"],
+                     "rows": {"kind": "stateList", "state": "SpringDecided", "archetype": SPRING,
+                              "properties": [declared_by("Spring", "decidedAt")],
                               "computed": [{"key": "decision",
-                                            "value": {"kind": "related", "via": [{"predicate": "decidedAs"}]}}]},
+                                            "value": {"kind": "related", "via": [{"predicate": DECIDED_AS}]}}]},
                      "decision": "decision"}},
                 {"type": "form", "title": "Report a spring", "submit": "Send the report",
                  "fields": [{"key": "name", "label": "Name of the spring"},
                             {"key": "flowM3PerDay", "label": "Flow in cubic metres a day", "kind": "number"},
                             {"key": "catchment", "label": "Catchment it feeds", "kind": "choice",
-                             "options": {"kind": "thingList", "archetype": "Catchment"}},
+                             "options": {"kind": "thingList", "archetype": CATCHMENT}},
                             {"key": "seenAt", "label": "When it was seen", "kind": "datetime", "optional": True}],
                  "preview": {"act": "checkSpring", "label": "Check the report"},
-                 "writes": {"via": ECHO_SUBDOMAIN, "act": "reportSpring", "archetype": "Spring"}},
+                 "writes": {"via": ECHO_SUBDOMAIN, "act": "reportSpring", "archetype": SPRING}},
             ]},
         ],
-        "detail": {"relations": [{"predicate": "has", "properties": "*"},
-                                 {"predicate": "feeds", "direction": "in", "properties": ["flowM3PerDay"]}]},
+        "detail": {"relations": [{"predicate": HAS, "properties": "*"},
+                                 {"predicate": FEEDS, "direction": "in",
+                                  "properties": [declared_by("Spring", "flowM3PerDay")]}]},
         "translations": {"de": {"Catchments": "Einzugsgebiete", "Water": "Wasser", "Springs": "Quellen"}},
     }
 

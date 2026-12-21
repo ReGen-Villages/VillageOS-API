@@ -15,8 +15,8 @@ namespace vos.Service.Intake.Tests;
 public class RequestBudgetEndpointTests
 {
     private const string Ana = "ana.ferreira@example.pt";
-    private const string PerVerifiedTicket = "Request budget per verified ticket";
-    private const string WithoutATicket = "Request budget without a ticket";
+    private const string PerVerifiedTicket = "RequestBudgetPerVerifiedTicket";
+    private const string WithoutATicket = "RequestBudgetWithoutATicket";
 
     private static readonly JsonSerializerOptions AsTheBrokerWritesIt = new(JsonSerializerDefaults.Web);
 
@@ -46,6 +46,8 @@ public class RequestBudgetEndpointTests
             .Bound(LandIntakeRoles.VerifiedRequestBudget, PerVerifiedTicket)
             .Stating(WithoutATicket, (RequestBudgetReader.RequestCountProperty, unverified), (RequestBudgetReader.WindowSecondsProperty, seconds))
             .Bound(LandIntakeRoles.UnverifiedRequestBudget, WithoutATicket)
+            .Stating("SubmissionsPerVerifiedAddress", (RequestBudgetReader.RequestCountProperty, 40L), (RequestBudgetReader.WindowSecondsProperty, 3600L))
+            .Bound(LandIntakeRoles.SubmissionBudget, "SubmissionsPerVerifiedAddress")
             .Build();
 
     private static IntakeWebApplicationFactory Reading(Broker broker) => new()

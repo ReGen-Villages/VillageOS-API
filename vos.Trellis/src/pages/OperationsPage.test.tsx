@@ -43,7 +43,7 @@ import { act } from '@testing-library/react';
 const SPECIFICATION = {
   title: 'Ops',
   subtitle: 'test',
-  compare: { label: 'site', archetype: 'Village' },
+  compare: { label: 'site', archetype: 'arch-vil' },
   sections: [
     {
       title: 'Headline',
@@ -136,6 +136,14 @@ function renderAt(path = '/operations') {
   );
 }
 
+// The scorecard lists every site's rate as well, so a figure is read off the KPI itself.
+async function expectTheKpiToRead(figure: string): Promise<void> {
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Self-sufficiency rate — What this figure is made of' })).toHaveTextContent(figure));
+}
+
+beforeEach(() => localStorage.clear());
+
 describe('OperationsPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -172,14 +180,15 @@ describe('OperationsPage', () => {
 
   it('resolves a $scope KPI (averaged across sites for "All")', async () => {
     renderAt();
+    fireEvent.click(await screen.findByRole('button', { name: 'All' }));
     expect(await screen.findByText('96.5')).toBeInTheDocument(); // (98.9 + 94.1) / 2
   });
 
-  it('re-resolves the KPI when a specific site is selected', async () => {
+  it('re-resolves the KPI when another site is selected', async () => {
     renderAt();
-    await screen.findByText('96.5');
-    fireEvent.click(screen.getByRole('button', { name: 'V-1' }));
-    expect(await screen.findByText('98.9')).toBeInTheDocument();
+    await expectTheKpiToRead('98.9');
+    fireEvent.click(screen.getByRole('button', { name: 'V-2' }));
+    await expectTheKpiToRead('94.1');
   });
 
   it('resolves a stateCount funnel bar from the number the state endpoint gave', async () => {
@@ -203,25 +212,22 @@ describe('OperationsPage', () => {
 
   // The store this page reads holds nothing but what its own specification asks for — every figure above is
   // resolved from that set. What makes the set arrive is the page saying so.
-  it('declares the subscription its specification describes', () => {
+  it('declares the subscription its specification describes for the site it opens on', () => {
     renderAt();
 
-    expect(declaredSubscriptions).toContainEqual(subscriptionForSpecification(SPECIFICATION as DashboardSpecification, null));
+    expect(declaredSubscriptions).toContainEqual(subscriptionForSpecification(SPECIFICATION as DashboardSpecification, 'vil1'));
   });
 
   it('asks for one entity on a figure that walks from it while All is showing, and draws it once one is chosen', async () => {
     renderAt();
     const askingForOne = 'Shown for one choice of “site” at a time: choose one above.';
+    fireEvent.click(await screen.findByRole('button', { name: 'All' }));
     expect(await screen.findByText(askingForOne)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'V-1' }));
 
     await waitFor(() => expect(screen.queryByText(askingForOne)).toBeNull());
     expect(screen.getByText('Water stored')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'All' }));
-
-    expect(await screen.findByText(askingForOne)).toBeInTheDocument();
   });
 
   // A model made from one site submission holds one site, and All of one is that one.
@@ -252,11 +258,54 @@ describe('OperationsPage', () => {
 
   it('names the selected entity in what it declares', async () => {
     renderAt();
-    await screen.findByText('96.5');
+    await expectTheKpiToRead('98.9');
 
-    fireEvent.click(screen.getByRole('button', { name: 'V-1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'V-2' }));
 
-    expect(declaredSubscriptions).toContainEqual(subscriptionForSpecification(SPECIFICATION as DashboardSpecification, 'vil1'));
+    expect(declaredSubscriptions).toContainEqual(subscriptionForSpecification(SPECIFICATION as DashboardSpecification, 'vil2'));
+  });
+});
+
+describe('a page holding a widget that needs one site (Bug 10209)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(stateApi.getThingsInState).mockResolvedValue({ StateName: 'overflowing', Count: 2 });
+    stream.connection = 'live';
+    seedStore();
+  });
+
+  it('opens on the first site, and All stays', async () => {
+    renderAt();
+
+    await expectTheKpiToRead('98.9');
+    expect(screen.getByRole('button', { name: 'All' })).toBeInTheDocument();
+    expect(screen.queryByText(/choose one above/)).toBeNull();
+  });
+
+  it('opens on the site last chosen on that page', async () => {
+    const first = renderAt();
+    fireEvent.click(await screen.findByRole('button', { name: 'V-2' }));
+    await expectTheKpiToRead('94.1');
+    first.unmount();
+
+    renderAt();
+
+    await expectTheKpiToRead('94.1');
+  });
+
+  it('opens on All where no widget needs one site', async () => {
+    const withoutOneSiteWidgets = {
+      ...SPECIFICATION,
+      sections: SPECIFICATION.sections.map((section) => ({ ...section, widgets: section.widgets.filter((widget) => widget.title !== 'Water stored') })),
+    };
+    useModelStore.setState((s) => ({
+      things: s.things.map((thing) =>
+        thing.Id === 'dash1' ? { ...thing, Properties: { specification: JSON.stringify(withoutOneSiteWidgets) } } : thing),
+    }));
+
+    renderAt();
+
+    expect(await screen.findByText('96.5')).toBeInTheDocument();
   });
 });
 
@@ -470,7 +519,7 @@ describe('what a live event makes the page ask again', () => {
   it('re-reads a figure from the model on a burst of property changes, and asks the platform nothing', async () => {
     withCadence();
     renderAt();
-    expect(await screen.findByText('96.5')).toBeInTheDocument();
+    await expectTheKpiToRead('98.9');
     expect(await screen.findByText('2')).toBeInTheDocument();
     const before = stateReads();
 
@@ -480,7 +529,7 @@ describe('what a live event makes the page ask again', () => {
     });
     await pastTheDebounce();
 
-    expect(await screen.findByText('97.0')).toBeInTheDocument();
+    await expectTheKpiToRead('99.9');
     expect(stateReads()).toBe(before);
   });
 

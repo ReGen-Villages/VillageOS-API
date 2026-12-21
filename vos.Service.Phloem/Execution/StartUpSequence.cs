@@ -1,6 +1,7 @@
 using System.Net;
 using vos.Service.Phloem.Services;
 using vos.Service.Shared;
+using vos.Service.Shared.Hosting;
 
 namespace vos.Service.Phloem.Execution;
 
@@ -11,21 +12,49 @@ public sealed class StartUpSequence(
     private readonly Func<TimeSpan, CancellationToken, Task> _pause = pause ?? Task.Delay;
 
 
+    public Task RunAsync(CancellationToken stopping) => RecoverAsync(beginnings, registers: true, tokenOfItsModel: null, stopping);
+
+    public void ServeEachModelHandedOver(ModelTokens tokens, ServedModels served, CancellationToken stopping) =>
+        tokens.ModelHeld += handedOver =>
+        {
+            var model = served.HandedOver(handedOver.ModelId);
+            var itsBeginnings = model.Beginnings;
+            FollowTheClockOf(model, served, stopping);
+            // A dropped model holds no token, and the service's own credential would write its run to another model.
+            _ = Task.Run(() => MyceliumModelToken.ActingForAsync(handedOver.Token,
+                () => RecoverAsync(itsBeginnings, registers: false,
+                    () => tokens.For(handedOver.ModelId) ?? handedOver.Token, stopping)));
+        };
+
+    private void FollowTheClockOf(ServedModel model, ServedModels served, CancellationToken stopping)
+    {
+        if (model.Clock is not { } clock || model.ClockFollower is not null) return;
+
+        var follower = new ModelClockFollower(clock, gateway.ListenForModelClockAsync, logger, "Phloem",
+            ServiceHost.ModelClockReconnectDelay, () => served.HeldTokenOf(model));
+        model.ClockFollower = follower;
+        _ = follower.StartAsync(stopping);
+        stopping.Register(() => _ = follower.StopAsync(CancellationToken.None));
+    }
+
     // The listing comes before the registration, so no run this orchestrator begins is in it; the recovery still waits
     // for the registration so it writes to a broker that is ready, and a refusal for good is logged by the gateway.
-    public async Task RunAsync(CancellationToken stopping)
+    private async Task RecoverAsync(BeginningGate gate, bool registers, Func<string?>? tokenOfItsModel, CancellationToken stopping)
     {
-        using var stoppingShutsTheGate = stopping.Register(beginnings.Stop);
+        using var stoppingShutsTheGate = stopping.Register(gate.Stop);
         try
         {
             HeldRunsListing? listing;
             try { listing = await ListUntilAnsweredAsync(stopping); }
-            finally { beginnings.LetRunsBegin(); }
+            finally { gate.LetRunsBegin(); }
 
-            if (await gateway.RegisterUntilSettledAsync(port, stopping))
-                logger.LogInformation("Phloem orchestrator registered with mycelium");
-            else
-                logger.LogWarning("Phloem orchestrator is not registered with mycelium; start-up recovery runs regardless");
+            if (registers)
+            {
+                if (await gateway.RegisterUntilSettledAsync(port, stopping))
+                    logger.LogInformation("Phloem orchestrator registered with mycelium");
+                else
+                    logger.LogWarning("Phloem orchestrator is not registered with mycelium; start-up recovery runs regardless");
+            }
             if (listing is null) return;
 
             // Sent first, so a run that the recovery below ends reports its start before its end.
@@ -36,7 +65,7 @@ public sealed class StartUpSequence(
             if (waits.WatchedAgain > 0) logger.LogInformation("Watched again for {Count} waiting node run(s) whose watch was missing a relationship", waits.WatchedAgain);
             var carriedOn = await executor.RecoverUnfinishedAsync(listing, CancellationToken.None);
             if (carriedOn > 0) logger.LogInformation("Carried {Count} run(s) on from a node that was trying or in the middle of a call", carriedOn);
-            var queued = await executor.RecoverQueuedAsync(listing);
+            var queued = await executor.RecoverQueuedAsync(listing, tokenOfItsModel);
             if (queued > 0) logger.LogInformation("Queued {Count} run(s) again that had not begun", queued);
         }
         catch (OperationCanceledException) when (stopping.IsCancellationRequested)

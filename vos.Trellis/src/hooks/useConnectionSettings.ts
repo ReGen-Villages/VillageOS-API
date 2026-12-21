@@ -21,7 +21,7 @@ type ConnectionSettingsReading =
 /** A change to the connection's or its service's own values or choices asks the platform again; a change to an archetype
  *  waits for the panel to be opened again. */
 function askAgainWhenChanged(model: PipelineModel, connectionId: string): string {
-  const service = model.outgoing(connectionId, 'has').find((held) => model.isOf(held.Id, ROLE.Service));
+  const service = model.serviceOf(connectionId);
   const ownOf = (thingId: string) => [model.stated(thingId), model.reachedAlong(thingId, ROLE.CompletesWhen).map((choice) => choice.Id)];
   return JSON.stringify([ownOf(connectionId), service ? ownOf(service.Id) : null]);
 }

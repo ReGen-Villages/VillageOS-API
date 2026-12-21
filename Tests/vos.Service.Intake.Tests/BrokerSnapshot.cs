@@ -26,7 +26,8 @@ public sealed class BrokerSnapshot
         Guid Id, string Name, bool IsArchetype, Dictionary<string, object> Properties,
         Dictionary<string, object>? InheritedOverrides, string[] States);
 
-    private sealed record Edge(Guid Id, Guid SubjectId, Guid PredicateId, Guid TargetId);
+    private sealed record Edge(
+        Guid Id, Guid SubjectId, Guid PredicateId, Guid TargetId, Dictionary<string, object>? Properties = null);
 
     public BrokerSnapshot Thing(
         Guid id,
@@ -63,6 +64,31 @@ public sealed class BrokerSnapshot
         _edges.Add(new Edge(Guid.NewGuid(), subject, predicate, target));
         return this;
     }
+
+    // The platform writes a call's state onto the relationship alone, so only a read of the relationship carries it.
+    public BrokerSnapshot CallRecord(Guid id, Guid subject, Guid predicate, Guid connection, string enteredState, string callState)
+    {
+        _edges.Add(new Edge(id, subject, predicate, connection, new()
+        {
+            ["__CallRecordState"] = new { value = enteredState },
+            ["__CallState"] = new { value = callState },
+        }));
+        return this;
+    }
+
+    public string? RelationshipRead(Guid id) =>
+        _edges.FirstOrDefault(edge => edge.Id == id) is { } edge
+            ? JsonSerializer.Serialize(
+                new
+                {
+                    edge.Id,
+                    edge.SubjectId,
+                    edge.PredicateId,
+                    edge.TargetId,
+                    Properties = edge.Properties ?? [],
+                },
+                AsTheBrokerWritesIt)
+            : null;
 
     // The role Thing, under the identifier every model declares it by, binding a Thing along `binds`.
     public BrokerSnapshot Bound(Role role, Guid bound)
@@ -219,19 +245,20 @@ public sealed class BrokerSnapshot
     // The specification the page carries: one figure read off the site, one read through the parcel, one
     // verdict reached by walking `studies` backwards, and a provenance line walking the parcel's
     // `obtainedBy`. Between them they exercise every shape a walk is written in.
-    public const string PageSpecification = """
+    public static readonly string PageSpecification = $$$"""
         {"title": "Site submission",
-         "compare": {"label": "site", "archetype": "Site"},
+         "compare": {"label": "site", "archetype": "{{{SiteArchetype}}}"},
          "sections": [
            {"title": "The land", "widgets": [
              {"type": "kpi", "title": "Stated area",
-              "value": {"kind": "property", "thing": "$scope", "property": "statedAreaHectares"},
-              "origin": {"kind": "origin", "property": "statedAreaHectares",
+              "value": {"kind": "property", "thing": "$scope", "property": "{{{{SiteArchetype}}}}.statedAreaHectares"},
+              "origin": {"kind": "origin", "property": "{{{{ParcelArchetype}}}}.statedAreaHectares",
                          "reads": {"stated": "as submitted", "unknown": "no origin recorded"},
-                         "via": [{"predicate": "has", "archetype": "Parcel"}],
-                         "source": {"via": [{"predicate": "obtainedBy"}]}}},
+                         "via": [{"predicate": "{{{HasPredicate}}}", "archetype": "{{{ParcelArchetype}}}"}],
+                         "source": {"via": [{"predicate": "{{{ObtainedByPredicate}}}"}]}}
+             },
              {"type": "verdict", "title": "What the analysis says",
-              "value": {"kind": "verdict", "via": [{"predicate": "studies", "direction": "in"}],
+              "value": {"kind": "verdict", "via": [{"predicate": "{{{StudiesPredicate}}}", "direction": "in"}],
                         "states": [{"state": "EnergyNetPositive", "reads": "the site makes what it uses"}]}}]}]}
         """;
 
@@ -259,7 +286,7 @@ public sealed class BrokerSnapshot
             .Thing(ParcelArchetype, "Parcel", isArchetype: true)
             .Thing(ContactArchetype, "Contact", isArchetype: true)
             .Thing(DashboardArchetype, "Dashboard", isArchetype: true)
-            .Thing(ProPage, "Pro Data page", properties: new Dictionary<string, object>
+            .Thing(ProPage, "ProDataPage", properties: new Dictionary<string, object>
             {
                 [FindingsReader.SpecificationProperty] = new { typeInfo = "vos.String", value = PageSpecification },
             })

@@ -74,20 +74,20 @@ function serviceWiring(modelIndex: ModelIndex): ServiceWiring {
     return id === undefined ? undefined : modelIndex.byId.get(id);
   };
   const membersOf = (roleId: string) => {
-    const archetype = bound(roleId);
-    return archetype ? thingIdsOfArchetype(archetype.Name, modelIndex) : new Set<string>();
+    const archetypeId = thingIdBoundBy(roleId, modelIndex);
+    return archetypeId === undefined ? new Set<string>() : thingIdsOfArchetype(archetypeId, modelIndex);
   };
   const connectionIds = membersOf(ROLE.Connection);
   const serviceIds = membersOf(ROLE.Service);
   const notifiedConnectionPredicateId = bound(NOTIFIED_CONNECTION_ROLE_ID)?.Id;
+  const runsOnPredicateId = bound(ROLE.RunsOn)?.Id;
 
-  // A connection binds its service through a predicate of the model's choosing, so the service is found by what
-  // the relationship reaches, never by the predicate's name.
   const serviceByConnection = new Map<string, VosThing>();
   const notifiedConnectionOf = new Map<string, string>();
   const archetypesOf = new Map<string, string[]>();
   for (const edge of modelIndex.relationships) {
-    if (connectionIds.has(edge.SubjectId) && serviceIds.has(edge.TargetId) && !serviceByConnection.has(edge.SubjectId)) {
+    if (edge.PredicateId === runsOnPredicateId && connectionIds.has(edge.SubjectId) && serviceIds.has(edge.TargetId)
+      && !serviceByConnection.has(edge.SubjectId)) {
       const service = modelIndex.byId.get(edge.TargetId);
       if (service) serviceByConnection.set(edge.SubjectId, service);
     }

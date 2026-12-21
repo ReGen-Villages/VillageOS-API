@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.IO.Pipelines;
 using System.Net;
 using System.Security.Claims;
@@ -65,6 +66,13 @@ public sealed class ServerUnderTest : IAsyncDisposable
 
     public string SentToTheChatApplication => _sentToClient.Written;
 
+    public static Func<HttpRequestMessage, HttpResponseMessage> Recorded(
+        Func<HttpRequestMessage, HttpResponseMessage> mycelium, ConcurrentQueue<(string Method, string Path)> called) => request =>
+    {
+        called.Enqueue((request.Method.Method, request.RequestUri!.AbsolutePath));
+        return mycelium(request);
+    };
+
     public static Func<HttpRequestMessage, HttpResponseMessage> MyceliumFor(
         Func<string> role, Func<HttpRequestMessage, HttpResponseMessage>? otherwise = null) => request =>
         request.RequestUri!.AbsolutePath == TokenRoute.Path
@@ -72,6 +80,9 @@ public sealed class ServerUnderTest : IAsyncDisposable
             : TheActionKindWhereAsked(request) ?? otherwise?.Invoke(request) ?? new HttpResponseMessage(HttpStatusCode.NotFound);
 
     public static readonly Guid ActionKind = new("00000000-0000-4000-9000-0000000000ac");
+
+    public static bool AsksWhatTheModelMarksAsPersonal(HttpRequestMessage request) =>
+        request.RequestUri!.AbsolutePath == "/api/things" && request.RequestUri.Query == $"?boundBy={vos.Hypha.Registry.PersonalDetails.Role}";
 
     public static HttpResponseMessage? TheActionKindWhereAsked(HttpRequestMessage request) =>
         request.Method == HttpMethod.Get && request.RequestUri!.AbsolutePath == "/api/things"

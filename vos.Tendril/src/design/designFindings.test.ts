@@ -1,6 +1,7 @@
 import { beforeAll, describe, it, expect } from 'vitest';
 import i18next from 'i18next';
-import type { Binding, DashboardSpecification, Widget } from '../types/dashboard';
+import type { Binding, DashboardSection, DashboardSpecification, OverlayDrawing, OverlayMapWidget, Widget } from '../types/dashboard';
+import { OVERLAY_DRAWINGS } from '../types/dashboard';
 import { TENDRIL_NAMESPACE, TENDRIL_WORDS } from '../i18n/words';
 import { DESIGN_FINDING_CODES, checkDesign, designFindingSentence, type DesignCheckContext, type DesignFindingCode } from './designFindings';
 
@@ -11,9 +12,9 @@ const context: DesignCheckContext = {
   statesOf: (kind) => (kind === 'Spring' ? ['dry', 'flowing'] : kind === 'Reservoir' ? ['full'] : undefined),
   propertiesOf: (kind) =>
     kind === 'Spring'
-      ? [{ name: 'flow', declaredBy: 'Spring', example: 12.5, numeric: true }, { name: 'note', declaredBy: 'Spring', example: 'x'.repeat(120), numeric: false }, { name: 'region', declaredBy: 'Spring', example: 'North', numeric: false }]
+      ? [{ name: 'flow', reference: '{Spring}.flow', declaredBy: 'Spring', example: 12.5, numeric: true }, { name: 'note', reference: '{Spring}.note', declaredBy: 'Spring', example: 'x'.repeat(120), numeric: false }, { name: 'region', reference: '{Spring}.region', declaredBy: 'Spring', example: 'North', numeric: false }]
       : kind === 'Reservoir'
-        ? [{ name: 'capacity', declaredBy: 'Reservoir', example: 900, numeric: true }]
+        ? [{ name: 'capacity', reference: '{Reservoir}.capacity', declaredBy: 'Reservoir', example: 900, numeric: true }]
         : undefined,
   holdsProperty: (kind, property) =>
     kind === 'Spring' ? ['flow', 'note', 'region'].includes(property) : kind === 'Reservoir' ? property === 'capacity' : undefined,
@@ -120,6 +121,46 @@ describe('a widget', () => {
     expect(found).not.toContain('refusal:namesAnUnknownProperty:capacity');
   });
 
+  describe('a property two kinds above the kind each declare', () => {
+    const plots: DesignCheckContext = {
+      ...context,
+      isKind: (kind) => kind === 'Plot',
+      compareKind: 'Plot',
+      propertiesOf: (kind) => (kind === 'Plot'
+        ? [
+          { name: 'depth', reference: '{Field}.depth', declaredBy: 'Field', example: 'x'.repeat(120), numeric: false },
+          { name: 'depth', reference: '{Zone}.depth', declaredBy: 'Zone', example: 2, numeric: true },
+        ]
+        : undefined),
+      holdsProperty: (kind, property) => (kind === 'Plot' ? ['depth', '{Field}.depth', '{Zone}.depth'].includes(property) : undefined),
+    };
+    const plotCodes = (widget: Widget) => codes(page(widget), 'Plots', plots);
+
+    it('warns where a binding reads it by its name alone, and names the property', () => {
+      expect(plotCodes(figure('a', { kind: 'property', thing: '$scope', property: 'depth' }))).toEqual(['warning:propertyTwoKindsDeclare:depth']);
+    });
+
+    it('warns of nothing where a binding reads it through one kind\'s full path', () => {
+      expect(plotCodes(figure('a', { kind: 'property', thing: '$scope', property: '{Zone}.depth' }))).toEqual([]);
+    });
+
+    it('judges a column on the kind its full path names', () => {
+      const table = (key: string): Widget => ({ type: 'table', title: 't', columns: [{ key, label: 'Depth' }], rows: { kind: 'thingList', archetype: 'Plot' }, visibleRows: 5 });
+      expect(plotCodes(table('{Field}.depth'))).toEqual(['warning:columnOnAnUnboundedValue:depth']);
+      expect(plotCodes(table('{Zone}.depth'))).toEqual([]);
+    });
+
+    it('takes a search key either kind carries under the name', () => {
+      const table: Widget = { type: 'table', title: 't', columns: [], rows: { kind: 'thingList', archetype: 'Plot' }, visibleRows: 5, searchKeys: ['depth'] };
+      expect(plotCodes(table)).toEqual([]);
+    });
+  });
+
+  it('names the property alone where a full path names a kind that does not hold it', () => {
+    expect(codes(page(figure('a', { kind: 'property', thing: '$scope', property: '{Spring}.depth' })), 'Springs', { ...context, compareKind: 'Spring' }))
+      .toEqual(['refusal:namesAnUnknownProperty:depth']);
+  });
+
   it('refuses a map that reads its grid or outline from anything but the page\'s own Thing', () => {
     const map = (grid: Binding, outline?: Binding): Widget => ({ type: 'gridMap', title: 'm', grid, outline });
     const onTheScope: Binding = { kind: 'value', property: 'heights' };
@@ -130,6 +171,13 @@ describe('a widget', () => {
     expect(codes(page(map({ kind: 'value', thing: 'Spring A', property: 'heights' })))).toContain('refusal:mapReadsAcrossARelationship');
   });
 
+  it('refuses a map whose outline is read as a property, since a map draws a shape only from a value binding', () => {
+    const map = (outline: Binding): Widget => ({ type: 'gridMap', title: 'm', grid: { kind: 'value', property: 'heights' }, outline });
+
+    expect(codes(page(map({ kind: 'value', thing: '$scope', property: 'boundary' })))).not.toContain('refusal:mapOutlineIsNotAValue');
+    expect(codes(page(map({ kind: 'property', thing: '$scope', property: 'boundary' })))).toContain('refusal:mapOutlineIsNotAValue');
+  });
+
   it('warns about a map bound to a grid larger than a map draws, when a Thing of the kind holds one', () => {
     const gridOf = (rows: number, columns: number) => ({
       originLatitude: 25, originLongitude: 55, cellSizeMetres: 30, latitudeStepDegrees: 0.001, longitudeStepDegrees: 0.001,
@@ -137,7 +185,7 @@ describe('a widget', () => {
     });
     const holding = (example: unknown): DesignCheckContext => ({
       ...context,
-      propertiesOf: (kind) => (kind === 'Reservoir' ? [{ name: 'heights', declaredBy: 'Reservoir', example, numeric: false }] : undefined),
+      propertiesOf: (kind) => (kind === 'Reservoir' ? [{ name: 'heights', reference: '{Reservoir}.heights', declaredBy: 'Reservoir', example, numeric: false }] : undefined),
     });
     const map = page({ type: 'gridMap', title: 'm', grid: { kind: 'value', property: 'heights' } });
     const found = (example: unknown) => checkDesign(map, 'Springs', holding(example)).map((finding) => `${finding.code}:${finding.named ?? ''}`);
@@ -160,7 +208,7 @@ describe('a widget', () => {
   });
 
   it('refuses a compared property a Thing holds as text, on a kind that declares no type for it, but only on a page that compares', () => {
-    const text: DesignCheckContext = { ...context, propertiesOf: () => [{ name: 'name', declaredBy: 'Reservoir', example: 'RES-1', numeric: false }] };
+    const text: DesignCheckContext = { ...context, propertiesOf: () => [{ name: 'name', reference: '{Reservoir}.name', declaredBy: 'Reservoir', example: 'RES-1', numeric: false }] };
     const board: Widget = { type: 'leaderboard', title: 'l', entities: { kind: 'compareEntities', properties: ['name'] }, metrics: [] };
     expect(checkDesign(page(board), 'Springs', text).map((finding) => finding.code)).toContain('comparedPropertyIsNotANumber');
     expect(checkDesign(page(board), 'Springs', { ...text, compareKind: undefined }).map((finding) => finding.code)).not.toContain('comparedPropertyIsNotANumber');
@@ -169,7 +217,7 @@ describe('a widget', () => {
   const rankedByOperator = page({ type: 'leaderboard', title: 'l', entities: { kind: 'compareEntities', properties: ['operator'] }, metrics: [] });
   const declaring = (declaredType: string, example: unknown = null, numeric = false): DesignCheckContext => ({
     ...context,
-    propertiesOf: () => [{ name: 'operator', declaredBy: 'Reservoir', example, numeric, declaredType }],
+    propertiesOf: () => [{ name: 'operator', reference: '{Reservoir}.operator', declaredBy: 'Reservoir', example, numeric, declaredType }],
   });
   const comparedFindings = (checkedAgainst: DesignCheckContext) =>
     codes(rankedByOperator, 'Springs', checkedAgainst).filter((code) => code.includes('comparedProperty'));
@@ -196,6 +244,67 @@ describe('a widget', () => {
   });
 });
 
+describe('a bulletin\'s overlay map and the drawings its pages list', () => {
+  const byMonth = (property: string): Binding => ({ kind: 'history', property, windowSeconds: 31_536_000, steps: [{ fold: 'monthOfYear', function: 'Average' }] });
+  const backdrop = (value: Binding = byMonth('capacity')): OverlayMapWidget => ({
+    type: 'overlayMap',
+    outline: { kind: 'value', property: 'capacity' },
+    classTint: { value, classes: [{ label: 'High', from: { kind: 'value', property: 'capacity' }, colour: '#333333' }] },
+    bearingLines: {
+      speed: byMonth('capacity'),
+      scale: 3.6,
+      bearing: { rows: { kind: 'thingList', archetype: 'Reservoir' }, monthKey: 'month', bearingKey: 'capacity', wordingKey: 'wording' },
+      straightAt: 30,
+    },
+    leaningDrops: { value: byMonth('capacity'), fullLeanAt: 25 },
+    arcDisc: { value: byMonth('capacity') },
+  });
+  const strip = (overlays: string[]): Widget => ({
+    type: 'monthStrip',
+    title: 'Capacity',
+    value: byMonth('capacity'),
+    overlays: overlays as OverlayDrawing[],
+    overlayTag: [{ wordingKey: '{amount} in {month}', figures: [{ key: 'amount', value: byMonth('capacity'), format: 'integer', unit: 'm³' }] }],
+  });
+  const bulletin = (section: Partial<DashboardSection>): DashboardSpecification =>
+    ({ title: 'Springs', icon: 'waves', sections: [{ layout: 'bulletin', widgets: [], ...section }] });
+
+  it('accepts an overlay map declared as the backdrop, pages listing each drawing, and their tags', () => {
+    expect(codes(bulletin({ backdrop: backdrop(), widgets: [strip([...OVERLAY_DRAWINGS]), strip([])] }))).toEqual([]);
+  });
+
+  it('refuses a page listing a drawing an overlay map does not draw, naming the page and the word', () => {
+    const found = checkDesign(bulletin({ backdrop: backdrop(), widgets: [strip(['classTint']), strip(['bearingLines', 'sparkles'])] }), 'Springs', context);
+
+    expect(found).toEqual([{ severity: 'refusal', code: 'overlayNamesAnUnknownDrawing', section: 0, widget: 1, named: 'sparkles' }]);
+  });
+
+  it('checks the backdrop\'s bindings as it checks a widget\'s, naming the section', () => {
+    const found = checkDesign(bulletin({ backdrop: backdrop(byMonth('depth')), widgets: [strip(['classTint'])] }), 'Springs', context);
+
+    expect(found).toEqual([{ severity: 'refusal', code: 'namesAnUnknownProperty', section: 0, named: 'depth' }]);
+  });
+
+  it('refuses a backdrop whose outline is read from anything but the page\'s own Thing, as a map widget\'s is', () => {
+    const across: Binding = { kind: 'value', via: [{ predicate: 'feeds', direction: 'in' }], property: 'zone' };
+
+    expect(codes(bulletin({ backdrop: { ...backdrop(), outline: across }, widgets: [] }))).toContain('refusal:mapReadsAcrossARelationship');
+  });
+
+  it('refuses a backdrop whose outline is read as a property, as a map widget\'s is', () => {
+    const asAProperty: Binding = { kind: 'property', thing: '$scope', property: 'capacity' };
+
+    expect(codes(bulletin({ backdrop: backdrop(), widgets: [] }))).not.toContain('refusal:mapOutlineIsNotAValue');
+    expect(codes(bulletin({ backdrop: { ...backdrop(), outline: asAProperty }, widgets: [] }))).toContain('refusal:mapOutlineIsNotAValue');
+  });
+
+  it('checks a tag\'s figures as it checks the page\'s other bindings', () => {
+    const tagged: Widget = { ...strip(['classTint']), overlayTag: [{ wordingKey: '{amount}', figures: [{ key: 'amount', value: byMonth('depth') }] }] };
+
+    expect(codes(bulletin({ backdrop: backdrop(), widgets: [tagged] }))).toContain('refusal:namesAnUnknownProperty:depth');
+  });
+});
+
 describe('the sentence of a finding', () => {
   beforeAll(() => {
     for (const [language, words] of Object.entries(TENDRIL_WORDS)) i18next.addResourceBundle(language, TENDRIL_NAMESPACE, words);
@@ -219,6 +328,10 @@ describe('the sentence of a finding', () => {
 
   it('is answered in the base language where the language asked has no words', () => {
     expect(designFindingSentence({ code: 'pageWithoutAnIcon' }, 'tlh')).toBe('The page names no icon.');
+  });
+
+  it('names the drawing a page lists that an overlay map does not draw', () => {
+    expect(designFindingSentence({ code: 'overlayNamesAnUnknownDrawing', named: 'sparkles' })).toBe('Lists the drawing “sparkles”, which an overlay map does not draw.');
   });
 
   it('names the page that holds a name or a title, and the seed’s page that is not replaced', () => {

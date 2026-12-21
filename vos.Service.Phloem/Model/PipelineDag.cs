@@ -54,7 +54,8 @@ public sealed record RetryPolicy(int Attempts, double PauseMinutes, double Pause
 public sealed record ChosenThing(Guid Id, string Name);
 
 // What a node waits for: the Thing reaching PortName entering the range. A service node waits once its service has answered.
-public sealed record DagWait(Guid RangeId, string RangeName, string PortName, TimeSpan? Limit = null);
+// Limit counts on the model clock and RealLimit on the real one; a node names at most one.
+public sealed record DagWait(Guid RangeId, string RangeName, string PortName, TimeSpan? Limit = null, TimeSpan? RealLimit = null);
 
 public sealed record FollowedPredicate(Guid Id, string Name);
 

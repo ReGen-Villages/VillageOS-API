@@ -12,13 +12,13 @@ When a relationship like `Cottage-01 --[consumes]--> VillageElectricityPool` is 
 
 ### One program, two predicates
 
-`consumes` and `produces` are mirror images — one decrements, the other increments. Rather than maintain two nearly-identical projects, a single `Metabolism` program accepts `--mode=consumes` or `--mode=produces`. The `ServiceArgs` property on the Service each predicate's connection `has` tells Mycelium which mode to pass:
+`consumes` and `produces` are mirror images — one decrements, the other increments. Rather than maintain two nearly-identical projects, a single `Metabolism` program accepts `--mode=consumes` or `--mode=produces`. The `ServiceArguments` property on the Service each predicate's connection `has` tells Mycelium which mode to pass:
 
 ```json
-{ "ServiceArgs": "--mode=consumes" }
+{ "ServiceArguments": "--mode=consumes" }
 ```
 
-> `ServiceArgs` is plain command-line text passed as written to the daemon at launch. A handler that
+> `ServiceArguments` is plain command-line text passed as written to the daemon at launch. A handler that
 > needs startup context subscribes for it — see [`SERVICE_CONTRACT.md`](SERVICE_CONTRACT.md);
 > no identifiers are passed to it at launch.
 
@@ -26,7 +26,7 @@ This means there are two running processes (on ports 7102 and 7103), but built f
 
 ### Daemon mode, not request-response
 
-The handler doesn't do one thing and exit. It stays alive, running simulation loops for every relationship registered with it. This avoids process startup overhead (dotnet cold start is expensive) and lets it maintain in-memory state about all active simulations.
+The handler doesn't do one thing and exit. It stays alive, running simulation loops for every relationship registered with it. This avoids the cost of starting a .NET process for each call, which is slow, and lets it maintain in-memory state about all active simulations.
 
 ### Live updates over the change stream
 
@@ -34,7 +34,7 @@ When someone changes a relationship property in the console (say, increasing `fr
 
 ### Staggered ticks
 
-When a seed loads with 20 `consumes` relationships, all 20 get registered within milliseconds. If they all fired their first tick simultaneously, Mycelium would get hammered with 20 concurrent API calls. The handler staggers initial ticks: each simulation waits `(registration_order * 200ms) + random_jitter` before its first tick. After that, each runs on its own independent timer.
+When a seed loads with 20 `consumes` relationships, all 20 get registered within milliseconds. If they all fired their first tick simultaneously, Mycelium would receive 20 API calls at once. The handler staggers initial ticks: each simulation waits `(registration_order * 200ms) + random_jitter` before its first tick. After that, each runs on its own independent timer.
 
 ## How It Works
 
@@ -112,7 +112,7 @@ stateDiagram-v2
 
 If a relationship is registered again (such as on seed reload), the previous simulation is cancelled and replaced.
 
-### Live hot-reload
+### Changes while a simulation runs
 
 The handler receives `RelationshipPropertyChanged` events over its Mycelium subscription. When a tracked property changes:
 
@@ -122,9 +122,9 @@ The handler receives `RelationshipPropertyChanged` events over its Mycelium subs
 | `frequencySeconds` | Changes the tick interval; a change under one second is refused and logged, and the interval is kept |
 | `unit` | Updates the unit label |
 | `propertyPath` | Changes which property on the target is modified |
-| `startDelaySeconds` | Changes the initial delay (restarts the loop) |
+| `startDelaySeconds` | Changes the initial delay |
 
-The `Metabolism.UpdateProperty` method uses a lock to prevent race conditions when multiple properties change in rapid succession (such as a user updating both `quantity` and `frequencySeconds` in the console). Each change cancels the current loop and starts a fresh one with the updated settings.
+The `Metabolism.UpdateProperty` method takes a lock, so that properties changed in quick succession do not overwrite each other's change (such as a user updating both `quantity` and `frequencySeconds` in the console). Each change cancels the current loop and starts a fresh one with the updated settings.
 
 ## Code Structure
 
@@ -150,13 +150,13 @@ vos.Service.Metabolism/
 
 ### Key classes
 
-**`Metabolism`** — The simulation engine. Holds a `ConcurrentDictionary<string, SimulationEntry>` keyed by relationship ID. Each entry has its own async loop running in a `Task`. Handles registration, cancellation, property hot-reload, and graceful shutdown.
+**`Metabolism`** — The simulation engine. Holds a `ConcurrentDictionary<string, SimulationEntry>` keyed by relationship ID. Each entry has its own async loop running in a `Task`. Handles registration, cancellation, property changes while running, and an orderly shutdown.
 
 **`MyceliumClient`** — HTTP communication with Mycelium: the service token from the `Token` startup setting, or the one exchanged for an `ApiKey`, and the quantity increment and decrement calls.
 
 **`MetabolismSubscriptionService`** — Hosted service owning the subscription: streams `RelationshipPropertyChanged` events into the engine and keeps the subscription's membership in step with registered simulations: on Register it adds the relationship's subject with an outgoing relationship rule; on Cancel it removes the relationship, and the subject when no running simulation shares it.
 
-**`HandleRequestProcessor`** — Pure extraction logic. Takes a `HandleRequest`, extracts a `SimulationConfig` with sensible defaults, and registers it with Metabolism. The `ExtractConfig` method is `internal static` and side-effect-free, making it testable.
+**`HandleRequestProcessor`** — Pure extraction logic. Takes a `HandleRequest`, extracts a `SimulationConfig` with the defaults listed under Relationship Properties, and registers it with Metabolism. The `ExtractConfig` method is `internal static` and side-effect-free, making it testable.
 
 **`SimulationEntry`** — Runtime state for one simulation: the config, a `CancellationTokenSource`, tick count, last tick time, status string, and last error message.
 
@@ -193,7 +193,7 @@ These are set on the relationship (not the things) and control the simulation:
 
 Each predicate names a connection, and the connection `has` a Service. The platform calls a connection
 for a relationship only when the relationship's predicate names that connection along the predicate the
-`notifiedConnection` role binds (`notifies` in the shared site template); a predicate that names no
+`NotifiedConnection` role binds (`notifies` in the shared site template); a predicate that names no
 connection calls nothing, even when it is a connection itself. One shared prototype carries the program
 and each service holds only what differs between the two:
 
@@ -207,30 +207,34 @@ and each service holds only what differs between the two:
   "Name": "Metabolism prototype",
   "IsArchetype": true,
   "Properties": {
-    "ServiceAssembly": { "typeInfo": "vos.String", "value": "vos.Service.Metabolism" },
-    "TokenScope":      { "typeInfo": "vos.String", "value": "metabolism:quantity,read" }
+    "ServiceAssembly": { "typeInfo": "vos.String", "value": "vos.Service.Metabolism" }
   }
 }
 
 { "Name": "consumes service", "Properties": {
     "ServicePort": { "typeInfo": "vos.LongInteger", "value": 7102 },
-    "ServiceArgs": { "typeInfo": "vos.String", "value": "--mode=consumes" },
+    "ServiceArguments": { "typeInfo": "vos.String", "value": "--mode=consumes" },
     "AutoStart":   { "typeInfo": "vos.Boolean", "value": true } } }
 { "Name": "produces service", "Properties": {
     "ServicePort": { "typeInfo": "vos.LongInteger", "value": 7103 },
-    "ServiceArgs": { "typeInfo": "vos.String", "value": "--mode=produces" },
+    "ServiceArguments": { "typeInfo": "vos.String", "value": "--mode=produces" },
     "AutoStart":   { "typeInfo": "vos.Boolean", "value": true } } }
 ```
 
 Relationships wire them: `consumes notifies "consumes connection"`, `"consumes connection" is
 PlatformServiceConnection`, `"consumes connection" triggeredBy graph`, `"consumes connection" has
 "consumes service"`, `"consumes service" is "Metabolism prototype"`, `"Metabolism prototype" is Service`
-— and the same for `produces`. The `Service` archetype carries the
+— and the same for `produces`. The prototype also declares what the program writes: it relates along
+the predicate the `writesPropertiesOf` role binds to each kind whose `quantity` it changes, and along
+the predicate the `writesRelationship` role binds to two Things of the kind the `RelationshipWrite`
+role binds, one for `consumes` and one for `produces`. Each of those names its predicate (`along`), the
+kinds the relationship starts at (`from`) and the kinds it ends at (`reaching`). Mycelium refuses the
+service's writes to any other kind, along any other predicate and between any other kinds. The `Service` archetype carries the
 `ExecutablePathTemplate` that turns `ServiceAssembly` into a path, and relates to the `daemon` run
 mode; the trigger and the run mode are Things the seed declares, never words on a connection. The full shape, and the roles the platform finds the two archetypes through, are in
 [`RELATIONSHIP_SERVICES.md`](RELATIONSHIP_SERVICES.md#platformserviceconnection--service-configuration).
 
-`AutoStart: true` is important — it tells Mycelium to re-invoke the handler for all existing relationships when a seed is loaded. Since simulation state is in-memory (not serialized), simulations must be re-started on every load.
+`AutoStart: true` is important: when a seed is loaded, Mycelium starts the service and calls its handler for every relationship the seed already holds. A service that sets `SentItsRelationshipsAtLoad` to false is started but not sent them. Since simulation state is in-memory (not serialized), simulations must be re-started on every load.
 
 ### 2. Create a resource pool
 

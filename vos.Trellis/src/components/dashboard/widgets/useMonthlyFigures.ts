@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import type { Binding, RangeBand, ResolveContext } from '@tendril-ui/tendril';
 import { useChartBindings } from './useChartBindings';
+import { useReportDrawsNothing } from './smallPicture';
 import { answeredRanges } from './chartClasses';
 import { ANNUAL, paddedDomain } from './chartScale';
 import { groupsByKey, monthNames } from './historySeries';
@@ -48,6 +49,7 @@ export function useMonthlyFigures<Part extends string>(
       ? [{ name: t('widgets.history.annual'), at: ANNUAL, key: 'annual', figures: figuresOf(parts, annualSeries, null) }]
       : []),
   ].filter((period) => Object.keys(period.figures).length > 0);
+  useReportDrawsNothing(periods.length === 0);
 
   const drawn = [
     ...periods.flatMap((period) => Object.values<number | undefined>(period.figures)),

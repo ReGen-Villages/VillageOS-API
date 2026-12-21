@@ -27,7 +27,7 @@ Everything talks to **Mycelium**, the VillageOS server that stores the graph and
 - Live updates from the Mycelium's event stream, with each changed node flashing on the graph
 - Zustand state management
 - An **Operations** dashboard drawn from a JSON page description the model holds: figures, charts, funnels, tables, leaderboards and the widgets that write, each binding read through Tendril, so the console holds no word of any one domain
-- Dashboard, Operations, Compose, Design, Land intake, Graph, Model, Pipelines, Temporal, Things, Properties, Logs and Requests pages, plus every page the model publishes (the land-intake template's Submissions review among them) and every page the platform declares for the signed-in account (Accounts and API keys, for an administrator), drawn like a model's own
+- Dashboard, Operations, Compose, Design, Land intake, Graph, Model, Pipelines, Temporal, Things, Properties, Logs and Requests pages, plus every page the model publishes (the land-intake template's Submissions review among them) and every page the platform declares for the signed-in account (Accounts, Chat applications and API keys, for an administrator), drawn like a model's own
 
 ### Tendril (page reader and writing widgets)
 
@@ -61,8 +61,12 @@ bindings. A program other than these references it to make the same calls. See
 ### MCP server
 
 **Hypha** (`vos.Hypha`) — a server that lets an assistant in a chat application read and change a
-model, with the rights of the API key it is given. It speaks the Model Context Protocol, which a chat
-application uses to list and call tools. See [vos.Hypha/README.md](vos.Hypha/README.md).
+model. It runs on one person's machine with the rights of an API key, or on a server where each person
+signs in and it acts with their own rights. It follows the Model Context Protocol, the published
+standard a chat application uses to list and call a server's tools. To connect your chat application
+and learn what to ask it, read
+[97. Asking an assistant about a model](docs/FIELD_GUIDE.md#97-asking-an-assistant-about-a-model) in
+the Field Guide. To run Hypha or add a tool, read [vos.Hypha/README.md](vos.Hypha/README.md).
 
 ### Microservices
 
@@ -76,11 +80,11 @@ application uses to list and call tools. See [vos.Hypha/README.md](vos.Hypha/REA
 | vos.Service.Forage | Production | Discovery's pipeline steps: resolves a site against every data source covering it, plans each source's calls for the discovery drawing, records what they came to and marks the site discovered (see [FORAGE.md](docs/FORAGE.md)) |
 | vos.Service.Intake | Production | Takes a land-intake submission and composes the Site, Parcel and study it becomes, applied as one all-or-nothing fragment; registers with nothing and holds its own credential (see [LAND_INTAKE.md](docs/LAND_INTAKE.md)) |
 | vos.Service.Feedback | Production | Takes a bug report or an idea from a signed-in person's report panel and files it as an Azure DevOps work item, with the screenshot attached; asks the platform to accept the caller's token, holds the DevOps access token, and reads each application's project and area from the `Destinations` section of its settings |
-| vos.Service.EnergyBalance | Production | Site energy verdict as a pipeline node: from the generation inputs wired into it (solar array area, resource and efficiency, and other generation) and the consumption, answers solar and total generation, the share of consumption and whether the site is net positive |
+| vos.Service.EnergyBalance | Production | Site energy verdict as a pipeline node: from the generation inputs wired into it (solar array area, resource, efficiency, performance ratio and soiling loss, and other generation) and the consumption, answers solar and total generation, the share of consumption and whether the site is net positive |
 | vos.Service.WaterReserve | Production | Water-reserve simulation — tracks stored water against consumption (e.g. an emergency reserve under a supply failure). A pipeline node only: a site study declares all four of its figures as formulas, so nothing calls it about a study |
 | vos.Service.Transect | Production | Measures a parcel's border again as a pipeline node, with the area method the model configures and the formula the intake measures a submission with, and writes the area and the method onto the parcel. Launched by Mycelium when a pipeline first calls it. |
-| vos.Service.Stomata | Production | Works out a study's climate as a pipeline node: from its site's hourly history it writes each hour's wind rose cell, humidity ratio, design-strategy group, and whether the windows can be open on the hour's air and on the day's, then the study's four comfort and evaporative cooling outlines with the time the study was worked out. Launched by Mycelium when a pipeline first calls it. |
-| vos.Service.Watershed | Production | Works out a site's ground as a pipeline node: the height grid over its border, slope, aspect, drainage, hollows, the two profiles, the figures and the slope and aspect shares, written as observations, then the study's `groundWorkedOutAt`. Launched by Mycelium when a pipeline first calls it. |
+| vos.Service.Stomata | Production | Works out a study's climate as a pipeline node: from its site's hourly history it writes each hour's wind rose cell, humidity ratio, design-strategy group, whether the hour is comfortable in summer clothing and in winter clothing, and whether the windows can be open on the hour's air and on the day's, then the study's comfort zone outlines in still air, with air movement, in summer clothing and in winter clothing, and its direct and two-stage evaporative cooling outlines, with the time the study was worked out. Launched by Mycelium when a pipeline first calls it. |
+| vos.Service.Watershed | Production | Works out a site's ground as a pipeline node: the height grid over its border, slope, aspect, drainage, hollows, the two profiles, the figures and the slope and aspect shares, each site layer feature's coverage figures, each land cover class's share of the site, read from ESA WorldCover, and three grids of runoff classes, for the 1-in-5 and 1-in-100 year storms on bare ground and the 1-in-100 year storm built over, written as observations, then the study's `groundWorkedOutAt`. Launched by Mycelium when a pipeline first calls it. |
 | vos.Service.Phyllotaxis | In development | The layout generator, which draws the village on a site. So far it holds the placement on the terrain: the reservoirs on the lowest gentle ground that water drains to, the village core on flat ground above them, the wind turbines on the highest ground spaced by rotor, the solar fields over the crops where the land throws least shade, and the waste plant downwind beyond its buffer. Not yet a pipeline node |
 | vos.Service.ModelBridge | Production | Generic bridge between a pipeline and the model — reads a property off a Thing or writes a computed result back (see [MODELBRIDGE.md](docs/MODELBRIDGE.md)) |
 | vos.Service.Quadrat | In development (Python) | Raster reader — the value at a point, statistics over a polygon or box, the area of each land-cover class or elevation band in it, or the values along a line, from a GeoTIFF; a command line, and a service answering pipeline nodes (see [its README](vos.Service.Quadrat/README.md)) |
@@ -129,8 +133,9 @@ out from the build.
 
 `npm run rewrite:saved-drawing` rewrites
 `Tests/vos.BrokerContract.Tests/AgainstTheEngine/Fixtures/the-pipelines-page-saves-a-wait-and-a-relate-box.json`
-from what the Pipelines page saves now. Run it only after a deliberate change to what the page sends
-on save, and read the fixture's diff. `savedDrawing.test.ts` fails until the fixture matches, and the
+from what the Pipelines page sends when it saves a drawing and then publishes it, because the engine
+case runs the pipeline for real and a pipeline saved for the first time is unpublished. Run it only
+after a deliberate change to what the page sends on save or publish, and read the fixture's diff. `savedDrawing.test.ts` fails until the fixture matches, and the
 engine case `PhloemRunsADrawingThePipelinesPageSavedTests` replays the fixture as an editor.
 
 A build **against `main`** compiles Release — a merge to it, and a pull request targeting it, since

@@ -282,6 +282,18 @@ public class GroundHeightReaderTests
     }
 
     [Fact]
+    public async Task A_key_the_broker_will_not_exchange_yet_can_be_tried_again()
+    {
+        var reader = new GroundHeightReader(
+            new PerCallHttpClientFactory(new MockHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.Unauthorized))),
+            NullLogger<GroundHeightReader>.Instance, MyceliumUrl, new ClockThatWaitsNoTime(), apiKey: "vos_ak_refused");
+
+        var asking = () => AskAsync(reader, 3, CancellationToken.None);
+
+        await asking.Should().ThrowAsync<FailureCanBeTriedAgainException>();
+    }
+
+    [Fact]
     public async Task A_limit_that_says_how_long_to_wait_passes_the_wait_on()
     {
         var (reader, _) = ReaderAnsweredBy(new Fetcher(_ =>

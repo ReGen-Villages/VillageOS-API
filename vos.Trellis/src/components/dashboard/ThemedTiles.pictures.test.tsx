@@ -23,7 +23,7 @@ const rainAsked = JSON.stringify([monthlyRain]);
 
 const sections: DashboardSection[] = [
   {
-    theme: 'Water',
+    theme: 'theme-water',
     widgets: [
       { type: 'columns', title: 'Monthly precipitation', unit: 'mm', format: 'integer', value: monthlyRain },
       { type: 'kpi', title: 'Wet days', value: { kind: 'const', value: 41 }, format: 'integer' },
@@ -45,7 +45,7 @@ function topic() {
   return (
     <ThemedTiles
       sections={sections}
-      themes={[{ name: 'Water', colour: '#3B7DE0', icon: 'droplet', order: 1 }]}
+      themes={[{ id: 'theme-water', name: 'Water', colour: '#3B7DE0', icon: 'droplet', order: 1 }]}
       wording={{}}
       context={context}
       translate={(text) => text}

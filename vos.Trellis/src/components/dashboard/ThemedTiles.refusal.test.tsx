@@ -8,7 +8,7 @@ import { ThemedTiles } from './ThemedTiles';
 
 const sections: DashboardSection[] = [
   {
-    theme: 'Water',
+    theme: 'theme-water',
     widgets: [
       {
         type: 'columns',
@@ -28,7 +28,7 @@ const sections: DashboardSection[] = [
 ];
 
 const refusing = (words: string): ResolveContext => ({
-  index: buildModelIndex([{ Id: 'site-1', Name: 'North site', IsArchetype: false, Properties: {} } as unknown as VosThing], []),
+  index: buildModelIndex([{ Id: 'site-1', Name: 'North site', IsArchetype: false, Properties: { utcOffsetSeconds: 0 } } as unknown as VosThing], []),
   scopeId: 'site-1',
   reads: { reduce: () => Promise.reject(new Error(words)) } as unknown as ModelReads,
 });
@@ -43,7 +43,7 @@ describe('a chart tile whose question the platform refuses', () => {
     render(
       <ThemedTiles
         sections={sections}
-        themes={[{ name: 'Water', colour: '#3B7DE0', icon: 'droplet', order: 1 }]}
+        themes={[{ id: 'theme-water', name: 'Water', colour: '#3B7DE0', icon: 'droplet', order: 1 }]}
         wording={{}}
         context={refusing(words)}
         translate={(text) => text}

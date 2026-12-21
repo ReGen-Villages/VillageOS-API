@@ -51,15 +51,17 @@ function withValues(body: Record<string, unknown>, fields: AskedValue[] | undefi
  *  act it is, and what was asked for the row. No actor of any kind: the session the request travels
  *  under is the only answer to who is asking, and the platform is what holds it.
  *
- *  A route on the platform is also sent the row's id, because names are not unique; an endpoint
- *  forwarded to a project's own service is sent names only, since such a service may refuse a field
- *  it does not know. */
-function actionRequest(widget: ActionWidget, row: Row, choice: ActionChoice, entered: Entered, route: string): Record<string, unknown> {
+ *  A route on the platform is also sent the row's id, and the reason by identifier, because names are
+ *  not unique; an endpoint forwarded to a project's own service is sent names only, since such a
+ *  service may refuse a field it does not know. */
+function actionRequest(
+  widget: ActionWidget, row: Row, choice: ActionChoice, entered: Entered, route: string, reason: string | undefined,
+): Record<string, unknown> {
   const body: Record<string, unknown> = {};
   if (choice.act) body.view = choice.act;
   body.record = nameOf(widget, row);
   if (isPlatformRoute(route) && row.id !== undefined) body.recordId = String(row.id);
-  if (choice.target) body.reason = choice.target;
+  if (reason) body.reason = reason;
   return withValues(body, asksOf(widget, choice), entered);
 }
 
@@ -84,15 +86,15 @@ export interface OfferedChoice {
  *  naming it, then the listed choices naming none of them. */
 export function offeredChoices(widget: ActionWidget, drawn: Row[], wordsOf: (row: Row) => string): OfferedChoice[] {
   const listed = widget.writes.choices;
-  const drawnNames = new Set(drawn.map((row) => String(row.name ?? '')));
+  const drawnIds = new Set(drawn.map((row) => String(row.id ?? '')));
   const asListed = (choice: ActionChoice): OfferedChoice => ({ key: `listed:${listed.indexOf(choice)}`, choice });
   const fromTheModel = drawn.map((row): OfferedChoice => {
-    const replacing = listed.find((choice) => choice.target !== undefined && choice.target === row.name);
     const drawnId = String(row.id ?? '');
+    const replacing = listed.find((choice) => choice.target !== undefined && choice.target === drawnId);
     return replacing ? { ...asListed(replacing), drawnId } : { key: drawnId, choice: { label: wordsOf(row) }, drawnId };
   });
   const listedOnly = listed
-    .filter((choice) => choice.target === undefined || !drawnNames.has(choice.target))
+    .filter((choice) => choice.target === undefined || !drawnIds.has(choice.target))
     .map(asListed);
   return [...fromTheModel, ...listedOnly];
 }
@@ -118,25 +120,29 @@ export type PressWrite =
  * The writes a press on a row makes, in the order they are made, and nothing sent: a post to the
  * route the choice or the widget names, or the row related to the Thing a choice the model offered
  * stands for, and then a stamp on the row where the widget stamps. Refused in words where the model
- * holds no predicate to relate along.
+ * holds no predicate to relate along, or no Thing a choice names to an endpoint sent names only.
  */
 export function pressOf(
   widget: ActionWidget,
   row: Row,
   offered: OfferedChoice,
   entered: Entered,
-  predicateIdOf: (predicate: string) => string | undefined,
+  relationshipTypeOf: (predicate: string) => { id: string; name: string } | undefined,
+  thingNameOf: (id: string) => string | undefined,
 ): { writes: PressWrite[] } | { refusal: string } {
   const rowId = String(row.id ?? '');
   const writes: PressWrite[] = [];
   const route = routeFor(widget, offered);
   if (route) {
-    writes.push({ write: 'post', via: route, body: actionRequest(widget, row, offered.choice, entered, route) });
+    const { target } = offered.choice;
+    const reason = target && !isPlatformRoute(route) ? thingNameOf(target) : target;
+    if (target && !reason) return { refusal: tendrilWord('choiceNamesNothing', { thing: target }) };
+    writes.push({ write: 'post', via: route, body: actionRequest(widget, row, offered.choice, entered, route, reason) });
   } else {
     const predicate = widget.writes.choicesFrom?.predicate ?? '';
-    const predicateId = predicateIdOf(predicate);
-    if (!predicateId) return { refusal: tendrilWord('cannotRelate', { predicate }) };
-    writes.push({ write: 'relate', predicate, subjectId: rowId, predicateId, targetId: offered.drawnId! });
+    const relationshipType = relationshipTypeOf(predicate);
+    if (!relationshipType) return { refusal: tendrilWord('cannotRelate', { predicate }) };
+    writes.push({ write: 'relate', predicate: relationshipType.name, subjectId: rowId, predicateId: relationshipType.id, targetId: offered.drawnId! });
   }
   if (widget.writes.stamps) writes.push({ write: 'stamp', thingId: rowId, property: widget.writes.stamps });
   return { writes };

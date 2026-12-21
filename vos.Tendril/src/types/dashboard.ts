@@ -485,10 +485,15 @@ export interface BulletWidget {
 export interface TableColumn {
   key: string;
   label: string;
+  unit?: string;
   numeric?: boolean;
   format?: NumberFormat;
-  /** 'badge' renders a status pill; 'agebar' renders value + inline severity bar; default text. */
-  render?: 'text' | 'badge' | 'agebar' | 'id';
+  /** 'badge' renders a status pill; 'agebar' renders value + inline severity bar; 'emphasis' draws text
+   *  between `**` in bold and every other character as text; default text. */
+  render?: 'text' | 'badge' | 'agebar' | 'id' | 'emphasis';
+  /** Words in the cell's text that stand for another of the row's values: drawn as the value at `key`,
+   *  and left out where the row holds none. The value stored is unchanged. */
+  fill?: { words: string; key: string };
   /** A column holding the Thing's `wording`; the column shows, sorts by and exports its words in the page
    *  language, and the `key` column's cell where it has none. */
   wordingKey?: string;
@@ -894,6 +899,50 @@ export interface MonthStripWidget {
   unit?: string;
 }
 
+export type OverlayDrawing = 'classTint' | 'bearingLines' | 'leaningDrops' | 'arcDisc';
+
+export const OVERLAY_DRAWINGS: readonly OverlayDrawing[] = ['classTint', 'bearingLines', 'leaningDrops', 'arcDisc'];
+
+/** A map of the page's subject, its border read through `outline`, with drawings over it for the month a
+ *  bulletin shows, each read from `history` bindings folded last by `monthOfYear`. A bulletin declares it as
+ *  its `backdrop`, and each page lists in `overlays` the drawings it shows. `classTint` takes the colour of
+ *  the first class holding the month's value, stronger the higher the month stands in the year;
+ *  `bearingLines` run along the month's bearing at its speed, straight from `straightAt`; `leaningDrops` fall
+ *  more thickly the higher the month's value, leaning along the lines' bearing fully from `fullLeanAt`;
+ *  `arcDisc` crosses a fixed arc, larger the higher the month's value. `straightAt` and `fullLeanAt` are in
+ *  the speed's unit after its `scale`. A month with no figure for a drawing draws nothing for it. */
+export interface OverlayMapWidget {
+  type: 'overlayMap';
+  title?: string;
+  hint?: string;
+  outline?: Binding;
+  classTint?: { value: Binding; scale?: number; classes: RangeBand[] };
+  bearingLines?: {
+    speed: Binding;
+    scale?: number;
+    bearing: { rows: Binding; monthKey: string; bearingKey: string; wordingKey: string };
+    straightAt: number;
+  };
+  leaningDrops?: { value: Binding; fullLeanAt: number };
+  arcDisc?: { value: Binding; scale?: number };
+  monthWords?: { rows: Binding; orderKey: string; wordingKey: string };
+}
+
+/** A sentence of the tag an overlay map writes for the month shown: the description's `translations` word it
+ *  under `wordingKey`, each figure put where it names its `key`, read at that month. `{month}` and `{bearing}`
+ *  are the month's words and the words of the bearing row's Thing. A figure's `scale` multiplies its value
+ *  into the unit shown, as a month strip's does. */
+export interface OverlaySentence {
+  wordingKey: string;
+  figures: { key: string; value: Binding; scale?: number; format?: NumberFormat; unit?: string }[];
+}
+
+/** A bulletin page names what its section's `backdrop` draws while it is shown, and the tag it writes. */
+export interface Overlaid {
+  overlays?: OverlayDrawing[];
+  overlayTag?: OverlaySentence[];
+}
+
 /** A figure put into a widget's title, hint and sentences where they name its `key`. `value` reads one
  *  number, or a held state's words where it is a `verdict` binding. `months` lists the months of a
  *  month strip whose drawn value is at or above, or below, a bound. */
@@ -1053,8 +1102,10 @@ export interface AskedValue {
 }
 
 /** One button on an action widget. A choice names either the Thing the act is about besides the
- *  row — a reason, a verdict, a disposition the model declares, sent as `reason` and linked from
- *  what was minted — or the act itself, by the name the endpoint accepts it under, sent as `view`. */
+ *  row — a reason, a verdict, a disposition the model declares — as `target`, by its identifier, sent
+ *  as `reason` and linked from what was minted, or the act itself, by the name the endpoint accepts
+ *  it under, sent as `view`. A route on the platform is sent the identifier, and a project's own
+ *  endpoint the Thing's name. */
 export interface ActionChoice {
   label: string;
   target?: string;
@@ -1178,7 +1229,7 @@ export interface Placed {
   placement?: Placement;
 }
 
-export type Widget = Placed & Worded & (
+export type Widget = Placed & Worded & Overlaid & (
   | KpiWidget
   | FunnelWidget
   | BulletWidget
@@ -1200,6 +1251,7 @@ export type Widget = Placed & Worded & (
   | LineSeriesWidget
   | ColumnsWidget
   | MonthStripWidget
+  | OverlayMapWidget
   | HeatmapWidget
   | StackedSharesWidget
   | DivergingBarWidget
@@ -1218,7 +1270,9 @@ export interface DashboardSection {
   /** Relative column widths for 'split'/'kpi-strip'. */
   widths?: number[];
   widgets: Widget[];
-  /** The name of a {@link DeclaredTheme} the model holds. A page that draws themes draws this section as
+  /** In a 'bulletin', drawn behind its pages, which lie over its lower part. */
+  backdrop?: OverlayMapWidget;
+  /** The identifier of a {@link DeclaredTheme} the model holds. A page that draws themes draws this section as
    *  that theme's card, which opens the section's widgets. A section naming no theme, and every section
    *  on a page that draws no themes, renders as a list. */
   theme?: string;
@@ -1235,6 +1289,9 @@ export interface SectionCard {
   detail?: { wordingKey: string; figures: { key: string; value: Binding; format?: NumberFormat }[] };
   /** A `verdict` binding: the card is ticked when the model judges one of its states to hold. */
   tick?: Binding;
+  /** A `verdict` binding: while the model judges one of its states to hold, a card with no reading says it is
+   *  waiting for one rather than that nothing was assessed. */
+  waiting?: Binding;
 }
 
 /** Declares the entity type compared in the scope switcher + leaderboard. */
@@ -1335,6 +1392,7 @@ export interface DashboardSpecification {
 
 /** Each step is the identifier of the role that binds its predicate, so a model may call the predicate anything. */
 export interface SourcesSpecification {
+  held?: string;
   coverage: string;
   source: string;
   variable: string;
@@ -1343,6 +1401,9 @@ export interface SourcesSpecification {
   name: string;
   propertyName: string;
   credit: string;
+  termsAddress?: string;
+  commercialUseAllowed?: string;
+  creditRequired?: string;
 }
 
 export interface DashboardDescriptor {
@@ -1362,12 +1423,13 @@ export interface ScopeEntity {
   name: string;
 }
 
-/** A theme the model declares for a dashboard section to name, read by the mark its archetype carries
+/** A theme the model declares for a dashboard section to name by `id`, read by the mark its archetype carries
  *  and handed to a page as the model states it. `colour` is a CSS colour for the tile's face, `icon` a
  *  name from the icon set Trellis renders with, `order` the tile's place in the grid. Each is null
  *  where the model states none: a tile then takes a neutral face, no icon, and a place after every
  *  ordered tile. */
 export interface DeclaredTheme {
+  id: string;
   name: string;
   colour: string | null;
   icon: string | null;
