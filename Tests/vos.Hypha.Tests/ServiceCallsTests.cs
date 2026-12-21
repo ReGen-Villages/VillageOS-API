@@ -11,6 +11,8 @@ public class ServiceCallsTests
 {
     private static readonly Guid AwaitsPredicate = Guid.Parse("11111111-1111-5111-8111-111111111111");
     private static readonly Guid WatchingThing = Guid.Parse("22222222-2222-5222-8222-222222222222");
+    private static readonly Guid DrainsIntoPredicate = Guid.Parse("77707b88-fbc1-5594-947b-7085701148f9");
+    private static readonly Guid SeepsIntoPredicate = Guid.Parse("33333333-3333-5333-8333-333333333333");
 
     private readonly SelectionFromASeed _model = new(TestSeeds.Catchments);
 
@@ -52,12 +54,13 @@ public class ServiceCallsTests
     [Fact]
     public void A_call_started_by_a_relationship_is_listed_and_says_its_record_is_not_kept()
     {
-        var handled = _model.Relate(Catchment, predicate: Echo, _model.IdOf("North pond"));
+        var handled = _model.Relate(Catchment, predicate: DrainsIntoNotifyingEcho(), _model.IdOf("North pond"));
         var stamped = Stamped(handled, """{ "__CallState": "Sent" }""");
 
         var call = ServiceCalls.On(Catchment, _model.Selection(), stamped).Calls.Should().ContainSingle().Subject;
 
-        call.Connection.Name.Should().Be("echo");
+        call.Connection.Should().Be(new NamedThing(Echo, "echo"));
+        call.Service.Should().Be(new NamedThing(_model.IdOf("Echo service"), "Echo service"));
         call.StartedBy.Should().Be(ServiceCalls.StartedByARelationship);
         call.KeptAcrossARestart.Should().BeFalse();
         call.StillGoing.Should().BeTrue();
@@ -67,7 +70,7 @@ public class ServiceCallsTests
     [Fact]
     public void A_call_the_server_holds_no_stamp_for_has_no_state_and_is_never_read_as_completed()
     {
-        var handled = _model.Relate(Catchment, predicate: Echo, _model.IdOf("North pond"));
+        var handled = _model.Relate(Catchment, predicate: DrainsIntoNotifyingEcho(), _model.IdOf("North pond"));
 
         var call = ServiceCalls.On(Catchment, _model.Selection(), Stamped(handled, "{}")).Calls.Should().ContainSingle().Subject;
 
@@ -84,9 +87,29 @@ public class ServiceCallsTests
     }
 
     [Fact]
-    public void Only_the_subject_of_a_relationship_was_worked_on()
+    public void A_relationship_along_a_connection_that_names_none_along_notifies_is_not_a_call()
     {
         _model.Relate(Catchment, predicate: Echo, _model.IdOf("North pond"));
+
+        ServiceCalls.On(Catchment, _model.Selection(), Nothing).Calls.Should().BeEmpty(
+            "the platform calls only the connection a predicate, or a kind of it, names along notifies, and echo names none");
+    }
+
+    [Fact]
+    public void A_relationship_is_answered_through_what_a_kind_of_its_predicate_names_along_notifies()
+    {
+        var seepsInto = _model.Add(SeepsIntoPredicate, "seepsInto");
+        _model.Relate(seepsInto, _model.IdOf("is"), DrainsIntoNotifyingEcho());
+        _model.Relate(Catchment, seepsInto, _model.IdOf("North pond"));
+
+        ServiceCalls.On(Catchment, _model.Selection(), Nothing).Calls.Should().ContainSingle()
+            .Which.Connection.Should().Be(new NamedThing(Echo, "echo"));
+    }
+
+    [Fact]
+    public void Only_the_subject_of_a_relationship_was_worked_on()
+    {
+        _model.Relate(Catchment, predicate: DrainsIntoNotifyingEcho(), _model.IdOf("North pond"));
 
         ServiceCalls.On(_model.IdOf("North pond"), _model.Selection(), Nothing).Calls.Should().BeEmpty();
     }
@@ -143,9 +166,10 @@ public class ServiceCallsTests
     [Fact]
     public void Calls_are_ordered_by_their_last_attempt_and_one_with_no_time_comes_last()
     {
-        var undated = _model.Relate(Catchment, predicate: Echo, _model.IdOf("North pond"));
+        var drainsInto = DrainsIntoNotifyingEcho();
+        var undated = _model.Relate(Catchment, drainsInto, _model.IdOf("North pond"));
         var later = _model.Relate(Catchment, HandledBy, SurveysCatchment);
-        var earlier = _model.Relate(Catchment, predicate: Echo, _model.IdOf("South pond"));
+        var earlier = _model.Relate(Catchment, drainsInto, _model.IdOf("South pond"));
         var stamped = new Dictionary<Guid, JsonElement>
         {
             [undated] = Relationship("{}"),
@@ -167,6 +191,8 @@ public class ServiceCallsTests
     }
 
     private static readonly IReadOnlyDictionary<Guid, JsonElement> Nothing = new Dictionary<Guid, JsonElement>();
+
+    private Guid DrainsIntoNotifyingEcho() => _model.PredicateNotifying(DrainsIntoPredicate, "drainsInto", Echo);
 
     private static Dictionary<Guid, JsonElement> Stamped(Guid relationship, string properties) =>
         new() { [relationship] = Relationship(properties) };
@@ -217,6 +243,13 @@ public sealed class SelectionFromASeed
         return id;
     }
 
+    public Guid PredicateNotifying(Guid id, string name, Guid connection)
+    {
+        Add(id, name);
+        Relate(id, IdOf("notifies"), connection);
+        return id;
+    }
+
     public void Unbind(Guid role)
     {
         var binds = IdOf("binds").ToString();
@@ -227,11 +260,51 @@ public sealed class SelectionFromASeed
             _relationships.Remove(binding);
     }
 
-    // As Mycelium answers: every relationship touching a carried Thing comes, whether or not its far end does.
-    public JsonElement Selection(IReadOnlyCollection<string>? keepingOnly = null)
+    public JsonElement Selection(IReadOnlyCollection<string>? keepingOnly = null) =>
+        SelectionOf(_things.Where(thing => keepingOnly is null || keepingOnly.Contains(thing!["Name"]!.GetValue<string>()))
+            .Select(thing => Guid.Parse(thing!["Id"]!.GetValue<string>())));
+
+    // Mycelium adds the kinds after every traversal, so no traversal starts from a kind.
+    public JsonElement Answering(JsonNode selector)
     {
-        var things = _things.Where(thing => keepingOnly is null || keepingOnly.Contains(thing!["Name"]!.GetValue<string>())).ToList();
-        var carried = things.Select(thing => thing!["Id"]!.GetValue<string>()).ToHashSet();
+        var edges = _relationships.Select(each => (
+            Subject: Guid.Parse(each!["SubjectId"]!.GetValue<string>()), Predicate: Guid.Parse(each["PredicateId"]!.GetValue<string>()),
+            Target: Guid.Parse(each["TargetId"]!.GetValue<string>()))).ToList();
+        HashSet<Guid> Named(string name) =>
+            [.. _things.Where(thing => thing!["Name"]!.GetValue<string>() == name).Select(thing => Guid.Parse(thing!["Id"]!.GetValue<string>()))];
+
+        var carried = new HashSet<Guid>(selector["ids"]?.AsArray().Select(id => Guid.Parse(id!.GetValue<string>())) ?? []);
+        foreach (var name in selector["names"]?.AsArray() ?? []) carried.UnionWith(Named(name!.GetValue<string>()));
+
+        void Follow(HashSet<Guid> predicates, bool outgoing, int depth)
+        {
+            var frontier = carried.ToHashSet();
+            for (var step = 0; step < depth && frontier.Count > 0; step++)
+                frontier = [.. edges
+                    .Where(edge => predicates.Contains(edge.Predicate) && frontier.Contains(outgoing ? edge.Subject : edge.Target))
+                    .Select(edge => outgoing ? edge.Target : edge.Subject)
+                    .Where(carried.Add)];
+        }
+
+        var binds = Named("binds");
+        foreach (var rule in selector["traverse"]?.AsArray() ?? [])
+        {
+            var predicates = rule!["predicateRole"] is { } role
+                ? edges.Where(edge => edge.Subject == Guid.Parse(role.GetValue<string>()) && binds.Contains(edge.Predicate))
+                    .Select(edge => edge.Target).ToHashSet()
+                : Named(rule["predicate"]!.GetValue<string>());
+            Follow(predicates, rule["direction"]!.GetValue<string>() == "outgoing", rule["depth"]!.GetValue<int>());
+        }
+        if (selector["includeIsAncestors"]?.GetValue<bool>() == true) Follow(Named("is"), outgoing: true, int.MaxValue);
+
+        return SelectionOf(carried);
+    }
+
+    // As Mycelium answers: every relationship touching a carried Thing comes, whether or not its far end does.
+    private JsonElement SelectionOf(IEnumerable<Guid> ids)
+    {
+        var carried = ids.Select(id => id.ToString()).ToHashSet();
+        var things = _things.Where(thing => carried.Contains(thing!["Id"]!.GetValue<string>())).ToList();
         var relationships = _relationships.Where(each =>
             carried.Contains(each!["SubjectId"]!.GetValue<string>()) || carried.Contains(each["TargetId"]!.GetValue<string>()));
         return JsonSerializer.SerializeToElement(new JsonObject

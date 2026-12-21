@@ -9,7 +9,7 @@ import { ChartTooltip, HistoryWindow, SeriesTable } from './chartChrome';
 import { answeredRanges } from './chartClasses';
 import { FALLBACK_WIDTH } from './chartFrame';
 import { linearScale, paddedDomain } from './chartScale';
-import { groupsByKey, monthNames, windowOf } from './historySeries';
+import { groupsByKey, monthNames } from './historySeries';
 import { formatNumber } from './format';
 
 const HOURS = 24;
@@ -101,7 +101,7 @@ export function SmallMultiples({ widget, context }: { widget: SmallMultiplesWidg
   };
 
   return (
-    <WidgetCard title={widget.title} hint={widget.hint} right={<HistoryWindow window={windowOf(widget.bars.value)} />}>
+    <WidgetCard title={widget.title} hint={widget.hint} right={<HistoryWindow binding={widget.bars.value} context={context} />}>
       <div ref={measure} className="relative mt-2">
         <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={widget.title ?? ''} className="block max-w-full">
           {panels.map((panel, index) => {

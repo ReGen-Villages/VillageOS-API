@@ -29,9 +29,6 @@ public class WrittenValuesTests
 
     private static void SubjectPathAnswers(IEndpointMyceliumClient client, Guid subjectId)
     {
-        var observedId = ObservedEdges.CreatedPredicateId;
-        client.ApplyFragmentAsync(Arg.Any<object>()).Returns(true);
-        client.RelateUnlessHeldAsync(Arg.Any<Guid>(), observedId, subjectId).Returns(true);
         client.SubmitObservationsAsync(subjectId, Arg.Any<IReadOnlyList<ObservationSample>>()).Returns(BrokerAnswer.Done);
     }
 
@@ -80,9 +77,6 @@ public class WrittenValuesTests
         var sut = Ingest(out var client);
         client.ReadThingAsync(entityId)
             .Returns(ThingLookup.Found(new MyceliumClient.MyceliumThing(entityId, "Willow Bend spring")));
-        var observedId = ObservedEdges.CreatedPredicateId;
-        client.ApplyFragmentAsync(Arg.Any<object>()).Returns(true);
-        client.RelateUnlessHeldAsync(Arg.Any<Guid>(), observedId, entityId).Returns(true);
         client.SubmitObservationsAsync(entityId, Arg.Any<IReadOnlyList<ObservationSample>>()).Returns(BrokerAnswer.Done);
 
         var result = await sut.CreateObservationsAsync(

@@ -10,7 +10,7 @@ import { WidgetCard } from './WidgetCard';
 import { ChartLegend, ChartTooltip, HistoryWindow, MonthColumn, SeriesTable, ValueGridlines } from './chartChrome';
 import { frameOf, PLOT_HEIGHT } from './chartFrame';
 import { linearScale, monthSlots, niceTicks } from './chartScale';
-import { groupsByKey, monthNames, windowOf } from './historySeries';
+import { groupsByKey, monthNames } from './historySeries';
 import { formatNumber } from './format';
 
 const WIDEST_BAR = 24;
@@ -69,7 +69,7 @@ export function DivergingBar({ widget, context }: { widget: DivergingBarWidget; 
   const shown = active === null ? undefined : months.find((month) => month.at === active);
 
   return (
-    <WidgetCard title={widget.title} hint={widget.hint} right={<HistoryWindow window={windowOf(widget.up.value)} />}>
+    <WidgetCard title={widget.title} hint={widget.hint} right={<HistoryWindow binding={widget.up.value} context={context} />}>
       <div ref={measure} className="relative mt-2">
         <svg
           width={width}

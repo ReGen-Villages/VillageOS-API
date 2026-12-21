@@ -99,7 +99,9 @@ public sealed class ServiceCallTools(ModelClients clients, TimeProvider? clock =
         {
             var missing = ServiceCalls.NamedButNotCarried(thing, selection);
             if (missing.Count == 0) break;
-            if (reads > 1 && ServiceCalls.On(thing, selection, NothingStamped).Calls.All(call => call.Service is not null)) break;
+            if (reads > 1
+                && ServiceCalls.CarriesEveryConnectionCalled(thing, selection)
+                && ServiceCalls.On(thing, selection, NothingStamped).Calls.All(call => call.Service is not null)) break;
             selection = ServiceCalls.Together(
                 selection, (await mycelium.ReadSelectionAsync(ServiceCalls.SelectorOf(missing))).GetProperty("snapshot"));
         }

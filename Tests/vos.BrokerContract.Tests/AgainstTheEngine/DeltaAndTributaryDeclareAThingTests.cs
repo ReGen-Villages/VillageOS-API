@@ -45,8 +45,7 @@ public class DeltaAndTributaryDeclareAThingTests : IClassFixture<TheEngine>
             },
         });
 
-        created.Should().NotBeNull();
-        (await _engine.ValueOfAsync(created!.Value.Id, "httpMethod")).Should().Be("POST");
+        (await _engine.ValueOfAsync(created.Id, "httpMethod")).Should().Be("POST");
     }
 
     // A key an endpoint must supply is declared by name with nothing in it, which is a
@@ -61,8 +60,7 @@ public class DeltaAndTributaryDeclareAThingTests : IClassFixture<TheEngine>
             Properties = new Dictionary<string, object> { ["token"] = string.Empty },
         });
 
-        created.Should().NotBeNull();
-        (await _engine.ValueOfAsync(created!.Value.Id, "token")).Should().BeEmpty();
+        (await _engine.ValueOfAsync(created.Id, "token")).Should().BeEmpty();
     }
 
     // Tributary forwards what a caller sent, so the values are whatever arrived as JSON —
@@ -73,12 +71,12 @@ public class DeltaAndTributaryDeclareAThingTests : IClassFixture<TheEngine>
         var kind = await ReservoirKindAsync();
         var name = $"Reservoir_{Guid.NewGuid():N}";
 
-        (await Tributary().ApplyFragmentAsync(kind.Fragment(name, new Dictionary<string, object?>
+        await Tributary().ApplyFragmentAsync(kind.Fragment(name, new Dictionary<string, object?>
         {
             ["storedM3"] = Json("214.5"),
             ["condition"] = Json("\"filling\""),
             ["isOverflowing"] = Json("false"),
-        }))).Should().BeTrue();
+        }));
 
         var created = await _engine.ReadAsync(kind.IdentifierOf(name));
         created.GetProperty("Name").GetString().Should().Be(name);
@@ -105,8 +103,8 @@ public class DeltaAndTributaryDeclareAThingTests : IClassFixture<TheEngine>
     {
         var kind = await ReservoirKindAsync();
         var name = $"Reservoir_{Guid.NewGuid():N}";
-        (await Tributary().ApplyFragmentAsync(
-            kind.Fragment(name, new Dictionary<string, object?> { ["storedM3"] = Json("3") }))).Should().BeTrue();
+        await Tributary().ApplyFragmentAsync(
+            kind.Fragment(name, new Dictionary<string, object?> { ["storedM3"] = Json("3") }));
 
         var written = await _engine.Admin.PutAsJsonAsync(
             $"/api/things/{kind.IdentifierOf(name)}/properties",
