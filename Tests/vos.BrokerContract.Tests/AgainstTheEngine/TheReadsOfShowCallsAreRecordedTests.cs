@@ -110,7 +110,8 @@ public class TheReadsOfShowCallsAreRecordedTests
     private static JsonArray Sorted(JsonArray identifiers) =>
         [.. identifiers.Select(id => id!.GetValue<string>()).Order(StringComparer.Ordinal).Select(id => (JsonNode)id)];
 
-    // Mycelium gives each relationship it makes a new identifier at every start, so each is written as one derived from what it joins.
+    // Mycelium gives each relationship it makes, and the key that writes it, a new identifier at every start, so each
+    // relationship is written as one derived from what it joins, and the key as one fixed identifier.
     private static JsonNode WithTheSameIdentifiersEachTime(JsonObject recording)
     {
         var seed = File.ReadAllText(TestSeeds.Catchments);
@@ -122,7 +123,11 @@ public class TheReadsOfShowCallsAreRecordedTests
             if (!seed.Contains(Held("Id")))
                 written = written.Replace(Held("Id"),
                     StableIdentifier.DeriveVersion5(Guid.Parse(Held("SubjectId")), $"{Held("PredicateId")} {Held("TargetId")}").ToString());
+            if (relationship!["MadeBy"]?.GetValue<string>() is { } key && !seed.Contains(key))
+                written = written.Replace(key, TheKeyThatWroteTheRecording.ToString());
         }
         return JsonNode.Parse(written)!;
     }
+
+    private static readonly Guid TheKeyThatWroteTheRecording = StableIdentifier.DeriveVersion5(SouthSlope, "the key that wrote the recording");
 }
