@@ -577,6 +577,20 @@ public class FindingsReaderTests
         ], options => options.ExcludingMissingMembers());
     }
 
+    [Fact]
+    public void Every_read_that_finds_what_a_role_binds_carries_the_shared_rule_for_binds()
+    {
+        SubscriptionSelector[] reads =
+        [
+            FindingsReader.DeclarationSelector(ThisContact, LandIntakeRoles.SubmitterLiteDataPage),
+            FindingsReader.CallRecordSelector(ThisSite),
+            FindingsReader.FindingsSelector(ThisSite, WithSources(BrokerSnapshot.PageSpecification)),
+            FindingsReader.KindsSelector([WindRoseCell]),
+        ];
+
+        reads.Should().AllSatisfy(read => read.Relationships.Should().Contain(RoleBindings.CarryBindings));
+    }
+
     private static readonly Guid SharedKind = Guid.NewGuid();
     private static readonly Guid WindCell = Guid.NewGuid();
 
