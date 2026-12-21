@@ -265,8 +265,7 @@ public class FindingsReaderTests
             LandIntakeRoles.AwaitingDiscovery.Id);
         selector.Names.Should().Equal(RoleBindings.BindsPredicateName);
         selector.Traverse.Should().Equal(RoleBindings.FollowBindings);
-        selector.Relationships.Should().ContainSingle()
-            .Which.Should().BeEquivalentTo(new { Predicate = RoleBindings.BindsPredicateName, Direction = "outgoing" });
+        selector.Relationships.Should().Equal(RoleBindings.CarryBindings);
         selector.IncludeIsAncestors.Should().BeFalse();
         selector.Types.Should().BeNull();
         selector.All.Should().BeFalse();
@@ -575,6 +574,20 @@ public class FindingsReaderTests
             new { Predicate = "is", Direction = "outgoing" },
             new { Predicate = RoleBindings.BindsPredicateName, Direction = "outgoing" },
         ], options => options.ExcludingMissingMembers());
+    }
+
+    [Fact]
+    public void Every_read_that_finds_what_a_role_binds_carries_the_shared_rule_for_binds()
+    {
+        SubscriptionSelector[] reads =
+        [
+            FindingsReader.DeclarationSelector(ThisContact, LandIntakeRoles.SubmitterLiteDataPage),
+            FindingsReader.CallRecordSelector(ThisSite),
+            FindingsReader.FindingsSelector(ThisSite, WithSources(BrokerSnapshot.PageSpecification)),
+            FindingsReader.KindsSelector([WindRoseCell]),
+        ];
+
+        reads.Should().AllSatisfy(read => read.Relationships.Should().Contain(RoleBindings.CarryBindings));
     }
 
     private static readonly Guid SharedKind = Guid.NewGuid();

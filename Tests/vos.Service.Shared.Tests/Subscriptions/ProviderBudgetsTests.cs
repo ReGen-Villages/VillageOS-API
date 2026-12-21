@@ -57,6 +57,12 @@ public class ProviderBudgetsTests
         ]);
 
     [Fact]
+    public void The_read_carries_the_shared_rule_for_binds()
+    {
+        ProviderBudgets.Selector(Registration).Relationships.Should().Contain(RoleBindings.CarryBindings);
+    }
+
+    [Fact]
     public void A_registration_reaches_its_licences_budgets_through_the_two_roles_whatever_the_predicates_are_called()
     {
         var read = ProviderBudgets.Resolve(Snapshot(), Registration);
