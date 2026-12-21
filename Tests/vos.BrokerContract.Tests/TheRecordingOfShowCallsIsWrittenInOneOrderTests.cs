@@ -13,21 +13,22 @@ public class TheRecordingOfShowCallsIsWrittenInOneOrderTests
     private const string DrainsInto = "77707b88-fbc1-5594-947b-7085701148f9";
 
     [Fact]
-    public void Two_starts_whose_answers_differ_only_in_order_and_in_the_identifiers_of_made_relationships_write_the_same_text()
+    public void Two_starts_whose_answers_differ_only_in_order_and_in_the_identifiers_the_engine_makes_write_the_same_text()
     {
-        var once = Recording(toSouthPond: "11111111-1111-4111-8111-111111111111", toNorthPond: "22222222-2222-4222-8222-222222222222");
+        var once = Recording(toSouthPond: "11111111-1111-4111-8111-111111111111", toNorthPond: "22222222-2222-4222-8222-222222222222",
+            madeBy: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
         var again = Recording(toSouthPond: "ffffffff-ffff-4fff-8fff-ffffffffffff", toNorthPond: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
-            inTheOtherOrder: true);
+            madeBy: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", inTheOtherOrder: true);
 
         TheReadsOfShowCallsAreRecordedTests.Written(again).Should().Be(TheReadsOfShowCallsAreRecordedTests.Written(once));
     }
 
-    private static JsonObject Recording(string toSouthPond, string toNorthPond, bool inTheOtherOrder = false)
+    private static JsonObject Recording(string toSouthPond, string toNorthPond, string madeBy, bool inTheOtherOrder = false)
     {
         string[] InOrder(params string[] each) => inTheOtherOrder ? [.. Enumerable.Reverse(each)] : each;
         JsonNode Relationship(string id, string target) => new JsonObject
         {
-            ["Id"] = id, ["SubjectId"] = SouthSlope, ["PredicateId"] = DrainsInto, ["TargetId"] = target,
+            ["Id"] = id, ["SubjectId"] = SouthSlope, ["PredicateId"] = DrainsInto, ["TargetId"] = target, ["MadeBy"] = madeBy,
         };
         JsonNode Selection() => new JsonObject
         {
@@ -50,7 +51,7 @@ public class TheRecordingOfShowCallsIsWrittenInOneOrderTests
             ["firstSelection"] = Selection(),
             ["secondSelection"] = Selection(),
             ["relationships"] = new JsonObject(InOrder(toSouthPond, toNorthPond)
-                .Select(id => KeyValuePair.Create(id, (JsonNode?)new JsonObject { ["Id"] = id }))),
+                .Select(id => KeyValuePair.Create(id, (JsonNode?)new JsonObject { ["Id"] = id, ["MadeBy"] = madeBy }))),
             ["firstSelector"] = Selector(),
             ["secondSelector"] = Selector(),
         };
