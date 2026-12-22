@@ -1,30 +1,49 @@
 using System.Buffers.Text;
 using System.Security.Cryptography;
+using vos.Service.Intake.Models;
+using vos.Service.Intake.Services;
 
 namespace vos.Service.Intake;
 
 public enum AssistedState { Waiting, Verified, Ended }
 
-public sealed record AssistedSubmission(string Handle, string Link, string EmailAddress, DateTimeOffset EndsAt, AssistedState State);
+public sealed record ChosenSite(string? Name, int? Part, IReadOnlyList<BoundaryPoint> Boundary, double Hectares);
+
+public sealed record AssistedSubmission(string Handle, string Link, string EmailAddress, DateTimeOffset EndsAt, AssistedState State)
+{
+    public UnsentFile? File { get; init; }
+    public IReadOnlyList<ChosenSite> Sites { get; init; } = [];
+}
 
 // The assistant holds the handle and the person holds the link, so whoever reads the link in the chat cannot send under it.
 // Held in memory only: a restart loses them, and the person starts again.
-public sealed class AssistedSubmissions(TimeProvider time)
+public sealed class AssistedSubmissions : IDisposable
 {
     public const string HandleHeaderName = "X-Submission-Handle";
     public const int MostHeld = 1_000;
 
     public static readonly TimeSpan ValidFor = TimeSpan.FromMinutes(30);
 
+    private static readonly TimeSpan BetweenRemovals = TimeSpan.FromMinutes(1);
     private const int SecretBytes = 32;
 
+    private readonly TimeProvider _time;
+    private readonly UnsentFiles _files;
+    private readonly ITimer _removals;
     private readonly Dictionary<string, AssistedSubmission> _byHandle = [];
     private readonly Dictionary<string, string> _handleOfLink = [];
     private readonly Lock _gate = new();
 
+    public AssistedSubmissions(TimeProvider time, UnsentFiles files)
+    {
+        _time = time;
+        _files = files;
+        _removals = time.CreateTimer(_ => RemoveTheFilesOfTheEnded(), null, BetweenRemovals, BetweenRemovals);
+    }
+
     public AssistedSubmission Open(string emailAddress)
     {
-        var now = time.GetUtcNow();
+        var now = _time.GetUtcNow();
         var opened = new AssistedSubmission(Secret(), Secret(), emailAddress, now + ValidFor, AssistedState.Waiting);
         lock (_gate)
         {
@@ -44,7 +63,8 @@ public sealed class AssistedSubmissions(TimeProvider time)
     public AssistedSubmission? OpenAt(string link)
     {
         lock (_gate)
-            return _handleOfLink.TryGetValue(link, out var handle) && AsItStands(_byHandle[handle]) is { State: not AssistedState.Ended } held
+            return _handleOfLink.TryGetValue(link, out var handle)
+                   && AsItStands(_byHandle[handle]) is { State: not AssistedState.Ended, Sites.Count: 0 } held
                 ? held
                 : null;
     }
@@ -57,8 +77,36 @@ public sealed class AssistedSubmissions(TimeProvider time)
         }
     }
 
+    public bool Add(string link, UnsentFile file)
+    {
+        UnsentFile? unused = file;
+        lock (_gate)
+        {
+            if (OpenAt(link) is { } held)
+            {
+                unused = held.File;
+                _byHandle[held.Handle] = held with { File = file };
+            }
+        }
+        if (unused is not null) _files.Remove(unused);
+        return unused != file;
+    }
+
+    // The sites were read from one file, so a choice made after another file took its place is refused.
+    public bool Choose(string link, UnsentFile readFrom, IReadOnlyList<ChosenSite> sites)
+    {
+        lock (_gate)
+        {
+            if (OpenAt(link) is not { } held || held.File != readFrom) return false;
+            _byHandle[held.Handle] = held with { Sites = sites };
+            return true;
+        }
+    }
+
+    public void Dispose() => _removals.Dispose();
+
     private AssistedSubmission AsItStands(AssistedSubmission held) =>
-        time.GetUtcNow() >= held.EndsAt ? held with { State = AssistedState.Ended } : held;
+        _time.GetUtcNow() >= held.EndsAt ? held with { State = AssistedState.Ended } : held;
 
     private void MakeRoom(DateTimeOffset now)
     {
@@ -72,6 +120,19 @@ public sealed class AssistedSubmissions(TimeProvider time)
     {
         _byHandle.Remove(held.Handle);
         _handleOfLink.Remove(held.Link);
+        if (held.File is { } file) _files.Remove(file);
+    }
+
+    private void RemoveTheFilesOfTheEnded()
+    {
+        var now = _time.GetUtcNow();
+        lock (_gate)
+        {
+            foreach (var ended in _byHandle.Values.Where(held => held.File is not null && now >= held.EndsAt).ToList())
+            {
+                if (_files.Remove(ended.File!)) _byHandle[ended.Handle] = ended with { File = null };
+            }
+        }
     }
 
     private static string Secret() => Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(SecretBytes));

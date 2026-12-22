@@ -7,7 +7,6 @@ using Microsoft.AspNetCore.RateLimiting;
 using Serilog;
 using vos.Service.Intake;
 using vos.Service.Intake.Configuration;
-using vos.Service.Intake.Helpers;
 using vos.Service.Intake.Models;
 using vos.Service.Intake.Services;
 using vos.Service.Shared;
@@ -336,20 +335,32 @@ internal static class IntakeEndpoints
 
         app.MapPost("/submissions/assisted/state", (HttpContext context, AssistedSubmissions assisted) =>
             assisted.WithHandle(context.Request.Headers[AssistedSubmissions.HandleHeaderName]) is { } held
-                ? Results.Ok(new { state = JsonNamingPolicy.CamelCase.ConvertName(held.State.ToString()) })
+                ? Results.Ok(new
+                {
+                    state = JsonNamingPolicy.CamelCase.ConvertName(held.State.ToString()),
+                    sites = held.Sites.Select(site => new
+                    {
+                        name = site.Name,
+                        part = site.Part,
+                        hectares = site.Hectares,
+                        corners = site.Boundary.Count,
+                    }),
+                })
                 : Refused(context, "the handle was not accepted",
                     Results.Json(new Refusal(RefusalCode.TicketMissing, "This service holds no submission under that handle. Ask for a new code."),
                         statusCode: StatusCodes.Status403Forbidden)))
             .RequireRateLimiting(SubmissionRate.PolicyName).HeldToASmallBody();
 
-        app.MapGet("/submissions/assisted/{link}", (string link, HttpRequest request, AssistedSubmissions assisted) =>
+        app.MapGet("/submissions/assisted/{link}", async (
+            string link, HttpContext context, AssistedSubmissions assisted, AssistedBoundaryFiles boundaryFiles) =>
         {
-            var words = AssistedPageWords.AskedForBy(request);
+            var words = AssistedPageWords.AskedForBy(context.Request);
             return assisted.OpenAt(link) switch
             {
                 null => AssistedSubmissionPage.NothingHere(words),
+                { File: not null } held => await boundaryFiles.AskWhichSitesAsync(context, words, held),
                 { State: AssistedState.Verified } => AssistedSubmissionPage.AskForAFile(words, link),
-                { EmailAddress: var emailAddress } => AssistedSubmissionPage.AskForTheCode(words, emailAddress),
+                var held => AssistedSubmissionPage.AskForTheCode(words, held),
             };
         }).RequireRateLimiting(SubmissionRate.PolicyName);
 
@@ -364,12 +375,49 @@ internal static class IntakeEndpoints
                 ? (await context.Request.ReadFormAsync(context.RequestAborted))["code"].ToString()
                 : null;
             if (verification.WhyRefused(held.EmailAddress, typed) is not null)
-                return Refused(context, "the code was not accepted", AssistedSubmissionPage.AskForTheCodeAgain(words, held.EmailAddress));
+                return Refused(context, "the code was not accepted",
+                    AssistedSubmissionPage.AskForTheCode(words, held, words.CodeNotAccepted, StatusCodes.Status403Forbidden));
 
             assisted.Verified(held.Handle);
             return AssistedSubmissionPage.AskForAFile(words, link);
         }).RequireRateLimiting(SubmissionRate.PolicyName).HeldToASmallBody();
+
+        app.MapPost("/submissions/assisted/{link}/file", async (
+            string link, HttpContext context, AssistedSubmissions assisted, AssistedBoundaryFiles boundaryFiles) =>
+        {
+            var words = AssistedPageWords.AskedForBy(context.Request);
+            if (WhyNoFileIsTaken(context, words, assisted.OpenAt(link)) is { } refused) return refused;
+
+            var file = context.Request.HasFormContentType
+                ? (await context.Request.ReadFormAsync(context.RequestAborted)).Files.GetFile("file")
+                : null;
+            return await boundaryFiles.AddAsync(context, words, link, file);
+        }).RequireRateLimiting(SubmissionRate.PolicyName)
+          .WithMetadata(new RequestSizeLimitAttribute(SharedDocumentService.MaximumRequestBytes));
+
+        app.MapPost("/submissions/assisted/{link}/sites", async (
+            string link, HttpContext context, AssistedSubmissions assisted, AssistedBoundaryFiles boundaryFiles) =>
+        {
+            var words = AssistedPageWords.AskedForBy(context.Request);
+            var held = assisted.OpenAt(link);
+            if (WhyNoFileIsTaken(context, words, held) is { } refused) return refused;
+            if (held!.File is null) return AssistedSubmissionPage.AskForAFile(words, link);
+
+            var ticked = context.Request.HasFormContentType
+                ? (await context.Request.ReadFormAsync(context.RequestAborted))["site"].ToArray()
+                : [];
+            return await boundaryFiles.ChooseAsync(context, words, held, ticked);
+        }).RequireRateLimiting(SubmissionRate.PolicyName)
+          .WithMetadata(new RequestSizeLimitAttribute(SubmissionLimits.MaximumBodyBytes));
     }
+
+    private static IResult? WhyNoFileIsTaken(HttpContext context, AssistedPageWords words, AssistedSubmission? held) => held switch
+    {
+        null => AssistedSubmissionPage.NothingHere(words),
+        { State: AssistedState.Waiting } => Refused(context, "a file was sent before the code",
+            AssistedSubmissionPage.AskForTheCode(words, held, status: StatusCodes.Status403Forbidden)),
+        _ => null,
+    };
 
     private static void MapTicket(WebApplication app)
     {
@@ -631,15 +679,8 @@ internal static class IntakeEndpoints
 
             var form = await context.Request.ReadFormAsync(context.RequestAborted);
             var file = form.Files.GetFile("file");
-            if (file is null || file.Length == 0)
-                return Refused(context, "no file was sent",
-                    Results.BadRequest(new Refusal(RefusalCode.NoFile, "The form carries no 'file', or an empty one.")));
-            if (file.Length > SharedDocumentService.MaximumFileBytes)
-                return Refused(context, "the file was too large",
-                    Results.Json(new Refusal(RefusalCode.FileTooLarge,
-                        $"A file may be at most {SharedDocumentService.MaximumFileBytes / (1024 * 1024)} MB.",
-                        Refusal.With(("megabytes", SharedDocumentService.MaximumFileBytes / (1024 * 1024)))),
-                        statusCode: StatusCodes.Status413PayloadTooLarge));
+            if (FileRefusal(context, file) is { } fileRefused)
+                return fileRefused;
             var description = form["description"].ToString();
             if (description.Length > SubmissionLimits.LongestProse)
                 return Refused(context, "the description was too long",
@@ -662,7 +703,7 @@ internal static class IntakeEndpoints
             {
                 var shared = await documents.ShareAsync(
                     submissionId, address => tickets.WasIssuedFor(presented, address),
-                    Path.GetFileName(file.FileName), file.ContentType, description, file.OpenReadStream, chosenKinds,
+                    Path.GetFileName(file!.FileName), file.ContentType, description, file.OpenReadStream, chosenKinds,
                     context.RequestAborted);
                 switch (shared.Outcome)
                 {
@@ -782,20 +823,13 @@ internal static class IntakeEndpoints
                         statusCode: StatusCodes.Status403Forbidden));
 
             var file = form.Files.GetFile("file");
-            if (file is null || file.Length == 0)
-                return Refused(context, "no file was sent",
-                    Results.BadRequest(new Refusal(RefusalCode.NoFile, "The form carries no 'file', or an empty one.")));
-            if (file.Length > SharedDocumentService.MaximumFileBytes)
-                return Refused(context, "the file was too large",
-                    Results.Json(new Refusal(RefusalCode.FileTooLarge,
-                        $"A file may be at most {SharedDocumentService.MaximumFileBytes / (1024 * 1024)} MB.",
-                        Refusal.With(("megabytes", SharedDocumentService.MaximumFileBytes / (1024 * 1024)))),
-                        statusCode: StatusCodes.Status413PayloadTooLarge));
+            if (FileRefusal(context, file) is { } fileRefused)
+                return fileRefused;
 
             IReadOnlyList<FileShape> shapes;
             try
             {
-                await using var bytes = file.OpenReadStream();
+                await using var bytes = file!.OpenReadStream();
                 shapes = LayerFileReader.ReadEvery(Path.GetFileName(file.FileName), bytes);
             }
             catch (SubmissionError error)
@@ -806,8 +840,7 @@ internal static class IntakeEndpoints
             AreaMethod method;
             try
             {
-                method = (await declarations.ReadAsync(
-                    DeclaredVocabularyReader.Selector(), DeclaredVocabularyReader.AreaMethod, context.RequestAborted)).Formula;
+                method = await BoundaryFiles.AreaMethodAsync(declarations, context.RequestAborted);
             }
             catch (Exception error) when (error is ModelNotSeededError or HttpRequestException
                                           || (error is TaskCanceledException
@@ -827,23 +860,18 @@ internal static class IntakeEndpoints
                     description = shape.Description,
                     geometry = JsonSerializer.Deserialize<JsonElement>(shape.Geometry),
                 }),
-                areas = Areas(shapes, method),
+                areas = BoundaryFiles.LargestFirst(shapes, method),
             });
         }).RequireRateLimiting(SubmissionRate.PolicyName)
           .WithMetadata(new RequestSizeLimitAttribute(SharedDocumentService.MaximumRequestBytes));
     }
 
-    private static IEnumerable<object> Areas(IReadOnlyList<FileShape> shapes, AreaMethod method) =>
-        shapes
-            .SelectMany((shape, index) => shape.Outlines.Select((outline, part) => new
-            {
-                shape = index,
-                part = shape.Outlines.Count > 1 ? part + 1 : (int?)null,
-                boundary = outline,
-                hectares = BorderArea.Hectares(BoundaryGeometry.Corners(outline), method),
-            }))
-            .OrderByDescending(area => area.hectares)
-            .ToList();
+    private static IResult? FileRefusal(HttpContext context, IFormFile? file) =>
+        BoundaryFiles.WhyRefused(file) is { } refusal
+            ? Refused(context, refusal.Error, Results.Json(refusal, statusCode: refusal.Code == RefusalCode.FileTooLarge
+                ? StatusCodes.Status413PayloadTooLarge
+                : StatusCodes.Status400BadRequest))
+            : null;
 
     // A stated length is checked before the body is read, but a body sent in chunks states none, so the server must stop reading it.
     private static RouteHandlerBuilder HeldToASmallBody(this RouteHandlerBuilder route) =>

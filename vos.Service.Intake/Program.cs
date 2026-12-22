@@ -147,6 +147,11 @@ try
     builder.Services.AddSingleton<AddressVerification>();
     builder.Services.AddSingleton<SubmissionTicket>();
     builder.Services.AddSingleton<AssistedSubmissions>();
+    builder.Services.AddSingleton<AssistedBoundaryFiles>();
+    builder.Services.AddSingleton(provider => new UnsentFiles(
+        Path.Combine(AppContext.BaseDirectory, launchSettings.UnsentFileDirectory),
+        launchSettings.MostUnsentFileMegabytes * 1024L * 1024L,
+        provider.GetRequiredService<ILogger<UnsentFiles>>()));
     builder.Services.AddSingleton<SubmissionIntakeService>();
     builder.Services.AddSingleton<SubmissionFindingsService>();
     builder.Services.AddSingleton(new DocumentStore(
@@ -178,6 +183,8 @@ try
     app.MapIntakeEndpoints();
 
     app.MapHealth("Intake");
+
+    app.Services.GetRequiredService<UnsentFiles>().RemoveEveryFileOfAnEarlierRun();
 
     app.Run();
 }

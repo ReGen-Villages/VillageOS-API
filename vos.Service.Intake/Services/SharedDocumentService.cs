@@ -26,7 +26,8 @@ public sealed class SharedDocumentService(
     ModelClock time,
     ILogger<SharedDocumentService> logger)
 {
-    public const long MaximumFileBytes = 25 * 1024 * 1024;
+    public const long MaximumFileMegabytes = 25;
+    public const long MaximumFileBytes = MaximumFileMegabytes * 1024 * 1024;
     // The file and the form around it: a description and the multipart framing.
     public const long MaximumRequestBytes = MaximumFileBytes + 64 * 1024;
 

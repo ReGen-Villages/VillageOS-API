@@ -25,8 +25,10 @@ public class AssistedPageWordsTests
     }
 
     [Fact]
-    public void Every_language_says_which_address_the_code_went_to()
+    public void Every_language_states_the_address_and_each_limit()
     {
-        AssistedPageWords.EveryLanguage.Should().OnlyContain(words => words.CodeSentTo.Contains("{0}"));
+        AssistedPageWords.EveryLanguage
+            .SelectMany(words => (string[])[words.CodeSentTo, words.FileTooLarge, words.TickOneToMost, words.TooManyCorners])
+            .Should().OnlyContain(sentence => sentence.Contains("{0}"));
     }
 }
