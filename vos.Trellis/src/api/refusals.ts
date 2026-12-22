@@ -65,3 +65,8 @@ export async function refusalFrom(response: Response): Promise<ServiceRefusal> {
 export function isTicketRefusal(error: unknown): boolean {
   return error instanceof ServiceRefusal && (error.code === 'ticketMissing' || error.code === 'ticketExpired');
 }
+
+/** Sending the file again cannot change this refusal, because the model declares no place for a file. */
+export function hasNoPlaceForFiles(error: unknown): boolean {
+  return error instanceof ServiceRefusal && error.code === 'filesNotTaken';
+}

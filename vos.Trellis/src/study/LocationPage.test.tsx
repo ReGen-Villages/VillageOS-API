@@ -5,6 +5,7 @@ import type { VosThing } from '@tendril-ui/tendril';
 import i18n from '../i18n';
 import { findingsApi } from '../api/findingsApi';
 import { LAND_INTAKE_ROLE } from '../api/landIntakeRoles';
+import { refusalIn } from '../api/refusals';
 import type { FindingsAnswer } from '../publicPages/answeredFindings';
 import type { BorderEdit } from '../components/map/borderEdit';
 import type { BoundaryPoint } from '../utils/parcelGeometry';
@@ -542,6 +543,32 @@ describe('importing a parcel file', () => {
     ]);
   });
 
+  it('confirms the sites when the service has no place for their file, and says that it was not kept', async () => {
+    await severalRead();
+    vi.mocked(intakeApi.submitWithTicket)
+      .mockReset()
+      .mockResolvedValue({ accepted: { reference: 'reference-1' }, ticket: 'ticket-posted' })
+      .mockResolvedValueOnce({ accepted: { reference: 'reference-1' }, ticket: 'ticket-posted' })
+      .mockRejectedValueOnce(new Error('the service is busy'));
+    vi.mocked(intakeApi.sendDocument)
+      .mockReset()
+      .mockRejectedValue(refusalIn({ code: 'filesNotTaken', error: 'Files are not taken here.' }, 404));
+    press('Choose all');
+    press('Confirm 4 sites');
+    expect(await screen.findByRole('alert')).toHaveTextContent('the service is busy 1 of 4 sites were sent.');
+
+    press('Confirm 4 sites');
+
+    await waitFor(() => expect(confirmed).toHaveBeenCalled());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByText('The file was not kept, because files are not taken here.')).toBeInTheDocument();
+    const posted = vi.mocked(intakeApi.submitWithTicket).mock.calls.map(([submission]) => submission.submissionId);
+    expect(posted[2]).toBe(posted[1]);
+    const sentOnce = [0, 1, 3, 4].map((index) => posted[index]);
+    expect(vi.mocked(intakeApi.sendDocument).mock.calls.map(([submissionId]) => submissionId)).toEqual(sentOnce);
+    expect(confirmed.mock.calls[0][0].map((site: { submissionId: string }) => site.submissionId)).toEqual(sentOnce);
+  });
+
   it('says how many polygons a file holds past the most studied together, offers no Choose all, and holds a choice of more', async () => {
     await severalRead(2);
 
@@ -995,8 +1022,10 @@ describe('the drawer beside the map', () => {
       ...FORM,
       layerKinds: [{ id: 'kind-spring', name: 'spring', colour: null, themes: [] }],
     });
+    vi.mocked(findingsApi.readWithTicket).mockResolvedValue({ findings: findingsWithAFeatureNotYetMeasured(), ticket: 'ticket-findings' });
     render(<Page confirmedAtStart="submission-1" />);
     fireEvent.click(await screen.findByRole('tab', { name: 'Layers' }));
+    await waitFor(() => expect(map().layerFeatures).toHaveLength(1));
     const kind = within(screen.getByRole('tabpanel')).getByRole('checkbox');
     expect(kind).toBeChecked();
 

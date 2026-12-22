@@ -67,11 +67,16 @@ try
     {
         options.AddPolicy(SubmissionRate.PolicyName, context =>
         {
-            var (key, budget) = RequestPartition.For(
-                context.Request.Headers[SubmissionTicket.HeaderName],
-                context.Connection.RemoteIpAddress?.ToString(),
-                context.RequestServices.GetRequiredService<SubmissionTicket>(),
-                context.RequestServices.GetRequiredService<RequestBudgets>().Current);
+            var budgets = context.RequestServices.GetRequiredService<RequestBudgets>().Current;
+            var assisted = context.RequestServices.GetRequiredService<AssistedSubmissions>()
+                .WithHandle(context.Request.Headers[AssistedSubmissions.HandleHeaderName]);
+            var (key, budget) = assisted is { State: not AssistedState.Ended }
+                ? RequestPartition.ForHandle(assisted, budgets)
+                : RequestPartition.For(
+                    context.Request.Headers[SubmissionTicket.HeaderName],
+                    context.Connection.RemoteIpAddress?.ToString(),
+                    context.RequestServices.GetRequiredService<SubmissionTicket>(),
+                    budgets);
             return RateLimitPartition.GetFixedWindowLimiter(
                 key, _ => new FixedWindowRateLimiterOptions { PermitLimit = budget.RequestCount, Window = budget.Window });
         });
@@ -141,6 +146,12 @@ try
     }
     builder.Services.AddSingleton<AddressVerification>();
     builder.Services.AddSingleton<SubmissionTicket>();
+    builder.Services.AddSingleton<AssistedSubmissions>();
+    builder.Services.AddSingleton<AssistedBoundaryFiles>();
+    builder.Services.AddSingleton(provider => new UnsentFiles(
+        Path.Combine(AppContext.BaseDirectory, launchSettings.UnsentFileDirectory),
+        launchSettings.MostUnsentFileMegabytes * 1024L * 1024L,
+        provider.GetRequiredService<ILogger<UnsentFiles>>()));
     builder.Services.AddSingleton<SubmissionIntakeService>();
     builder.Services.AddSingleton<SubmissionFindingsService>();
     builder.Services.AddSingleton<StudyChangeService>();
@@ -149,6 +160,7 @@ try
             ? launchSettings.DocumentDirectory
             : Path.Combine(AppContext.BaseDirectory, launchSettings.DocumentDirectory)));
     builder.Services.AddSingleton<SharedDocumentService>();
+    builder.Services.AddSingleton<AssistedSending>();
     builder.Services.AddHostedService<DocumentReclaimService>();
     builder.Services.AddSingleton(provider => new BasemapTileService(
         provider.GetRequiredService<IntakeMyceliumClient>(),
@@ -173,6 +185,8 @@ try
     app.MapIntakeEndpoints();
 
     app.MapHealth("Intake");
+
+    app.Services.GetRequiredService<UnsentFiles>().RemoveEveryFileOfAnEarlierRun();
 
     app.Run();
 }
