@@ -128,6 +128,10 @@ describe('what the designer offers for a chart over calendar years, a scaled lin
   it('offers a table column the words and the colours of each name its cells hold (Bugs 10587, 10588)', () => {
     for (const key of ['reads', 'tones']) expect(COLUMN_FIELDS.find((field) => field.key === key)).toMatchObject({ kind: 'json' });
   });
+
+  it('offers an action list the words of each name its shown cells hold (Bug 10587)', () => {
+    expect(WIDGET_SCHEMAS.action.find((field) => field.key === 'reads')).toMatchObject({ kind: 'json' });
+  });
 });
 
 describe('what the designer offers as a number format', () => {

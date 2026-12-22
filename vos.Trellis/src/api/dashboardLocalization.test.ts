@@ -718,6 +718,8 @@ describe('localizeSpecification over the writing widgets', () => {
             type: 'action',
             title: 'Awaiting a verdict',
             rows: { kind: 'stateList', state: 'sampled' },
+            shows: ['flow'],
+            reads: { flow: { close: 'Book' } },
             asks: [{ key: 'reader', label: 'Reader' }],
             writes: { via: 'verdicts', choices: [{ label: 'Potable', target: 'Potable' }, { label: 'Close it', act: 'close' }] },
           },
@@ -744,6 +746,10 @@ describe('localizeSpecification over the writing widgets', () => {
     expect(action.writes.choices.map((choice) => choice.label)).toEqual(['Drinkbaar', 'Sluiten']);
     expect(action.writes.choices[1].act).toBe('close');
     expect(action.writes.choices[0].target).toBe('Potable');
+  });
+
+  it('translates the words an action list states for each name a cell holds, and never the name (Bug 10587)', () => {
+    expect(action.reads).toEqual({ flow: { close: 'Boek' } });
   });
 
   it('translates a form’s field labels, button and preview label, and not its act', () => {

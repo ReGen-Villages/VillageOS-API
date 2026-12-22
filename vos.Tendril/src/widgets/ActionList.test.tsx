@@ -234,6 +234,19 @@ describe('ActionList', () => {
     expect(screen.getByText('12')).toBeInTheDocument();
   });
 
+  it('shows the words stated for a name a cell holds, and a name with no words as it is (Bug 10587)', () => {
+    mockRows.mockReturnValue([
+      { id: 's1', name: 'SPRING-1', standing: 'inUse', flow: 'inUse' },
+      { id: 's2', name: 'SPRING-2', standing: 'paused' },
+      { id: 's3', name: 'SPRING-3', standing: 'constructor' },
+    ]);
+    render(<ActionList widget={{ ...JUDGE, shows: ['standing', 'flow'], reads: { standing: { inUse: 'in Gebrauch' } } }} context={context} />);
+
+    expect(screen.getByText('in Gebrauch · inUse')).toBeInTheDocument();
+    expect(screen.getByText('paused')).toBeInTheDocument();
+    expect(screen.getByText('constructor')).toBeInTheDocument();
+  });
+
   it('posts the row and the choice to the endpoint the specification names, and nothing naming who asked', async () => {
     render(<ActionList widget={JUDGE} context={context} />);
     fireEvent.click(screen.getByRole('button', { name: 'Potable' }));

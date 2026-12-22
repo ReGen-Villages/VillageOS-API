@@ -366,6 +366,13 @@ describe('DataTable column stating what each name reads as (Bug 10587)', () => {
     expect(drawn({ query: 'revoked', searchKeys: ['standing'] }).querySelectorAll('tbody tr')).toHaveLength(0);
   });
 
+  it('shows a value as it is when it is the name of something every JavaScript object carries', () => {
+    const { container } = render(
+      <DataTable columns={statedColumns} rows={[{ standing: 'constructor', holder: 'toString' }]} context={{} as ResolveContext} />);
+
+    expect(shownRows(container)).toEqual([['constructor', 'toString']]);
+  });
+
   it('downloads the words with the row\'s own value filled in', async () => {
     fireEvent.click(drawn().querySelector('button[data-download]')!);
 
@@ -392,6 +399,7 @@ describe('DataTable badge colour (Bug 10588)', () => {
   it('is neutral for a name the column states no colour for, never worked out from its words', () => {
     expect(badgeOf({ reads: { revoked: 'revoked' } }, 'revoked')).toContain('bg-zinc-100');
     expect(badgeOf({ tones: {} }, 'revoked')).toContain('bg-zinc-100');
+    expect(badgeOf({ tones: {} }, 'constructor')).toContain('bg-zinc-100');
   });
 
   it('stays worked out from the word where the column states neither words nor colours', () => {
