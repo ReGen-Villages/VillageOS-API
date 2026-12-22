@@ -22,6 +22,7 @@ const slotsByType: [string, string[]][] = [
   ['columns', ['value']],
   ['monthStrip', ['value']],
   ['polarShares', ['counts', 'cells']],
+  ['pie', ['rows']],
   ['rangeBar', ['months']],
   ['boxPlot', ['months']],
   ['divergingBar', ['up', 'down']],

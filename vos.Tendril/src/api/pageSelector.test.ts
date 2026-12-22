@@ -575,6 +575,21 @@ describe('subscriptionForSpec over a polarShares widget', () => {
   });
 });
 
+describe('subscriptionForSpec over a pie widget', () => {
+  it('asks for the parts it draws', () => {
+    const selector = subscriptionForSpecification(
+      specificationDrawing({
+        type: 'pie',
+        rows: { kind: 'aggregate', archetype: identifierOf('Parts'), reduction: 'count' },
+        shareKey: 'percent', labelKey: 'name', colourKey: 'colour',
+      }),
+      null,
+    );
+
+    expect(selector.typeIds).toEqual(expect.arrayContaining([identifierOf('Parts')]));
+  });
+});
+
 describe('subscriptionForSpec over a depthProfile widget', () => {
   it('asks for the rows it draws', () => {
     const selector = subscriptionForSpecification(

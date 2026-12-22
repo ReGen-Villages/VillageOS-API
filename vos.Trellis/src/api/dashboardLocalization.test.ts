@@ -25,6 +25,7 @@ import type {
   FormWidget,
   MonthStripWidget,
   OverlayMapWidget,
+  PieWidget,
   Widget,
 } from '@tendril-ui/tendril';
 
@@ -369,6 +370,24 @@ describe('localizeSpecification over a boxPlot widget', () => {
     expect(localized.hint).toBe('por mes');
     expect(localized.unit).toBe('grados');
     expect(localized.bands?.[0].label).toBe('Peligro');
+  });
+});
+
+describe('localizeSpecification over a pie widget', () => {
+  it('translates the title, the hint and the unit, and keeps the row keys it reads', () => {
+    const pie: PieWidget = {
+      type: 'pie', title: 'The land', hint: 'by use', unit: 'acres', rows: { kind: 'const', value: 1 },
+      shareKey: 'percent', labelKey: 'name', colourKey: 'colour',
+    };
+    const specification: DashboardSpecification = {
+      title: 'Analysis',
+      sections: [{ widgets: [pie] }],
+      translations: { es: { 'The land': 'El terreno', 'by use': 'por uso', acres: 'acres (es)', percent: 'por ciento' } },
+    };
+
+    expect(localizeSpecification(specification, 'es').sections[0].widgets[0]).toEqual({
+      ...pie, title: 'El terreno', hint: 'por uso', unit: 'acres (es)',
+    });
   });
 });
 
