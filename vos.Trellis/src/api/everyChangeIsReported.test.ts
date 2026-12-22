@@ -12,6 +12,7 @@ const READS_SENT_AS_POSTS: Record<string, string> = {
   "'/api/temporal/aggregate'": 'a reduction over Things by time bucket',
   "'/api/temporal/reduce'": "a reduction over one property's history",
   "'/api/ranges/validate'": 'checks criteria and changes nothing',
+  "'/api/model/promote/changes'": "what changed since a record's last promotion",
   'apiClient.post<unknown>(endpoint, body)': "a binding's read from a service; a widget's press is reported by postToEndpoint",
 };
 
