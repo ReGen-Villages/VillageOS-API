@@ -1396,7 +1396,8 @@ never shares a file configures nothing.
 ### Sending through an assistant
 
 A person can have an assistant fill the form in and send it. The person types the code and adds the boundary
-file on a page of this service, so neither goes through the assistant.
+file on a page of this service, so neither goes through the assistant. From a chat application this takes an
+editor's or an administrator's account and a connection that may write. Everyone else uses the public form.
 
 | Route | Who calls it | What it does |
 |---|---|---|

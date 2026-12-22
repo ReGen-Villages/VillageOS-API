@@ -3643,7 +3643,8 @@ submit a piece of land from the conversation, on a **Read and change** connectio
    that, read the result on the public page with a new code.
 
 What you tell the assistant for the form, your name and email address included, goes to whoever runs your
-chat application. Without an account, or on a **Read only** connection, use the public form.
+chat application. Without an account, with a viewer's account, or on a **Read only** connection, use the
+public form.
 
 **When something is refused.**
 
