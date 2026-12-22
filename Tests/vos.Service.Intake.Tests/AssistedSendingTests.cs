@@ -24,13 +24,18 @@ public sealed class AssistedSendingTests : IDisposable
 
     private sealed record Written(string Name, string Text);
 
-    private sealed class Broker
+    private sealed class Broker(bool declaresAPlaceForAFile = true)
     {
-        private readonly string _declarations = ModelStub.DeclarationAnswer(DeclaredModel.Seeded()
+        private readonly string _declarations = ModelStub.DeclarationAnswer(
+            declaresAPlaceForAFile
+                ? WithoutAPlaceForAFile()
+                    .WithArchetype("SharedDocument").Bound(LandIntakeRoles.SharedDocument, "SharedDocument")
+                    .With("shares").Bound(LandIntakeRoles.Shares, "shares")
+                : WithoutAPlaceForAFile());
+
+        private static DeclaredModel WithoutAPlaceForAFile() => DeclaredModel.Seeded()
             .Stating("SitesOfOneFileStudiedTogether", (FormOptionsReader.MostSitesProperty, 5L))
-            .Bound(LandIntakeRoles.SitesStudiedTogether, "SitesOfOneFileStudiedTogether")
-            .WithArchetype("SharedDocument").Bound(LandIntakeRoles.SharedDocument, "SharedDocument")
-            .With("shares").Bound(LandIntakeRoles.Shares, "shares"));
+            .Bound(LandIntakeRoles.SitesStudiedTogether, "SitesOfOneFileStudiedTogether");
 
         private readonly List<Written> _written = [];
 
@@ -217,6 +222,50 @@ public sealed class AssistedSendingTests : IDisposable
 
         broker.Submissions.Should().ContainSingle();
         broker.FilesAttached.Should().Be(1);
+        UnsentFiles().Should().Be(0);
+    }
+
+    [Fact]
+    public async Task When_the_model_stops_answering_part_way_the_answer_says_which_were_sent_and_sending_again_sends_only_the_rest()
+    {
+        var broker = new Broker
+        {
+            OnWrite = written => written.Text.Contains("west field")
+                ? throw new HttpRequestException("connection refused at 10.0.0.7")
+                : (HttpResponseMessage?)null,
+        };
+        await using var service = Service(broker);
+        var client = service.CreateClient();
+        AllowSubmissions(service, 5);
+        var opened = await WithSitesChosenAsync(service, client, ThreeSites, "0", "1", "2");
+
+        var stopped = await SendAsync(client, opened.Handle, AForm);
+
+        stopped.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+        (await stopped.Content.ReadAsStringAsync()).Should().Contain("cannot accept submissions").And.NotContain("10.0.0.7");
+        (await SentAsync(stopped)).Should().Equal(true, false, false);
+        UnsentFiles().Should().Be(1);
+
+        broker.OnWrite = _ => null;
+        (await SentAsync(await SendAsync(client, opened.Handle, AForm))).Should().Equal(true, true, true);
+
+        broker.Submissions.Should().HaveCount(3);
+        broker.FilesAttached.Should().Be(3);
+        UnsentFiles().Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Where_the_model_declares_no_place_for_a_file_the_site_is_sent_without_it()
+    {
+        var broker = new Broker(declaresAPlaceForAFile: false);
+        await using var service = Service(broker);
+        var client = service.CreateClient();
+        var opened = await WithSitesChosenAsync(service, client, ThreeSites, "0");
+
+        (await SentAsync(await SendAsync(client, opened.Handle, AForm))).Should().Equal(true);
+
+        broker.Submissions.Should().ContainSingle().Which.Should().Contain("south field");
+        broker.FilesAttached.Should().Be(0);
         UnsentFiles().Should().Be(0);
     }
 

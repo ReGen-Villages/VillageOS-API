@@ -161,6 +161,57 @@ public sealed class AssistedBoundaryFileTests : IDisposable
     }
 
     [Fact]
+    public async Task A_file_larger_than_the_service_takes_is_refused_and_not_kept_and_the_page_states_the_limit()
+    {
+        await using var service = Service();
+        var client = service.CreateClient();
+        var opened = await VerifiedAsync(service, client);
+
+        var answer = await AddAsync(client, opened, new string(' ', (int)SharedDocumentService.MaximumFileBytes + 1));
+
+        answer.StatusCode.Should().Be(HttpStatusCode.RequestEntityTooLarge);
+        (await answer.Content.ReadAsStringAsync()).Should().Contain("larger than 25 MB").And.Contain($"action=\"{opened.Page}/file\"");
+        FilesHeld().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task While_the_model_does_not_answer_the_page_asks_to_try_again_and_keeps_the_file_already_added()
+    {
+        await using var service = Service();
+        var client = service.CreateClient();
+        var opened = await VerifiedAsync(service, client);
+        await AddedAsync(client, opened, ThreeSites);
+        var answering = service.HandlerCallback;
+        service.HandlerCallback = _ => throw new HttpRequestException("connection refused at 10.0.0.7");
+        service.Clock.Advance(HeldDeclarations.HeldFor);
+
+        foreach (var answer in new[]
+                 {
+                     await client.GetAsync(opened.Page),
+                     await ChooseAsync(client, opened, "0"),
+                     await AddAsync(client, opened, Kml(Placemark("east field", LargeSquare))),
+                 })
+        {
+            answer.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+            (await answer.Content.ReadAsStringAsync()).Should().Contain("Try again in a few minutes").And.NotContain("10.0.0.7");
+        }
+
+        service.HandlerCallback = answering;
+        TickBoxes(await client.GetStringAsync(opened.Page)).Should().HaveCount(3);
+        FilesHeld().Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task The_page_opened_again_after_the_code_asks_for_a_file_and_not_for_the_code()
+    {
+        await using var service = Service();
+        var client = service.CreateClient();
+        var opened = await VerifiedAsync(service, client);
+
+        (await client.GetStringAsync(opened.Page)).Should().Contain($"action=\"{opened.Page}/file\"").And.NotContain("name=\"code\"");
+    }
+
+    [Fact]
     public async Task No_file_is_taken_before_the_code_is_typed()
     {
         await using var service = Service();

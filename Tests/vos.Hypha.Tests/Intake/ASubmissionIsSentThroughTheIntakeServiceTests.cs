@@ -329,6 +329,55 @@ public class ASubmissionIsSentThroughTheIntakeServiceTests
         shown.GetProperty("refusal").GetString().Should().Contain("south field").And.NotContain("north field");
     }
 
+    [Fact]
+    public async Task When_every_ticked_site_was_sent_already_nothing_is_sent_again()
+    {
+        _intake.Sites = [Site("north field", 84, 4, sent: true)];
+        await using var server = await _intake.StartAsync();
+
+        var refused = await server.Client.CallToolAsync(SendTheForm, TheForm());
+
+        refused.IsError.Should().BeTrue();
+        TextOf(refused).Should().Contain("sent already");
+        _intake.Count(Submissions).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task A_boundary_is_not_sent_when_the_model_measures_land_in_a_way_the_server_does_not_know()
+    {
+        _intake.Instead = route => route == "GET /api/submissions/form"
+            ? Json("""
+                {
+                  "allocationCategories": [], "hazardTypes": [], "hazardLevels": [], "boundarySources": [], "defaultProgramme": [],
+                  "areaMethod": "aMethodDeclaredLater", "mostSitesStudiedTogether": 5
+                }
+                """)
+            : null;
+        await using var server = await _intake.StartAsync();
+
+        var refused = await server.Client.CallToolAsync(SendTheForm, TheForm(new { boundary = Corners }));
+
+        refused.IsError.Should().BeTrue();
+        TextOf(refused).Should().Contain("the area cannot be shown").And.Contain("Nothing was sent");
+        _intake.Count(Submissions).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task An_answer_to_a_sending_that_the_intake_service_did_not_write_is_told_as_a_refusal_with_its_status()
+    {
+        _intake.Sites = [Site("north field", 84, 4)];
+        _intake.Instead = route => route == Submissions
+            ? new HttpResponseMessage(HttpStatusCode.BadGateway) { Content = new StringContent("<html>Bad gateway</html>") }
+            : null;
+        await using var server = await _intake.StartAsync();
+        var digest = AnswerIn(await server.Client.CallToolAsync(SendTheForm, TheForm())).GetProperty("digest").GetString();
+
+        var refused = await server.Client.CallToolAsync(SendTheForm, TheForm(digest: digest));
+
+        refused.IsError.Should().BeTrue();
+        TextOf(refused).Should().Contain("refused with status 502").And.NotContain("html");
+    }
+
     [Theory]
     [InlineData("lite", "5bf9dc23-f819-5480-9cc4-b57cec64540c")]
     [InlineData("pro", "f7976253-aff8-5f8e-b5cf-dd822312c2ee")]
