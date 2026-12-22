@@ -46,6 +46,8 @@ public static class LandIntakeRoles
     public static readonly Role SubmitterLiteDataPage = new("submitterLiteDataPage", new("5bf9dc23-f819-5480-9cc4-b57cec64540c"));
     public static readonly Role SubmitterLocationPage = new("submitterLocationPage", new("953d7334-e109-5e42-ac34-6b6addfbe680"));
     public static readonly Role SubmitterProVillagePage = new("submitterProVillagePage", new("efa2310e-df63-5454-bd80-1f3a975b5e63"));
+    public static readonly Role SubmitterProStudyEdition = new("submitterProStudyEdition", new("7ff5fcf3-767f-5c26-b932-dcf24c1e3f3a"));
+    public static readonly Role SubmitterLiteStudyEdition = new("submitterLiteStudyEdition", new("085e15cf-ddcb-594b-a289-b530147a6a96"));
     public static readonly Role RootPlace = new("rootPlace", new("18d228a8-2bed-5b05-8026-2526cf939dfd"));
     public static readonly Role PlaceNesting = new("placeNesting", new("c3c9edde-b271-5a52-8f23-cc6bae9ea1d1"));
     public static readonly Role PlaceArchetype = new("placeArchetype", new("8360ea47-ae00-5727-bc79-27a518276327"));
@@ -99,6 +101,7 @@ public static class LandIntakeRoles
     public static readonly Role UnverifiedRequestBudget = new("unverifiedRequestBudget", new("7d88b06c-605d-5d3f-8f4c-46c2801ecc1a"));
     public static readonly Role SubmissionBudget = new("submissionBudget", new("9dd5d01f-4bb6-5684-b815-799b685684dc"));
     public static readonly Role SitesStudiedTogether = new("sitesStudiedTogether", new("9cc09038-26c0-5668-b770-41a072877139"));
+    public static readonly Role PublicPagePostPause = new("publicPagePostPause", new("15b8523d-2def-59f4-90bc-9ddd66f6dda5"));
     public static readonly Role RunoffClass = new("runoffClass", new("152196ea-969e-589f-bbce-8e2a0d358c4f"));
     public static readonly Role RunoffClassAlternative = new("runoffClassAlternative", new("7e1b9c86-eeff-5955-b619-e0939d6f0fcd"));
     public static readonly Role AlternativeOf = new("alternativeOf", new("991a1daf-7239-5d6f-9e1a-b1254a6b4c65"));
@@ -122,7 +125,7 @@ public static class LandIntakeRoles
         SiteStudy, Site, AllocationCategory, CategorizedAs, WaterDemandComponent, PropertyName, ProposedSite,
         PersonalDetail, SharedDocument, Shares, BoundarySource, .. BoundarySourceRoles, ObtainedBy, HazardType, Assesses, HazardLevel,
         ReportedLevel, SubmissionDisposition, ResolvedAs, Theme, SubmitterProDataPage, SubmitterLiteDataPage,
-        SubmitterLocationPage, SubmitterProVillagePage, RootPlace,
+        SubmitterLocationPage, SubmitterProVillagePage, SubmitterProStudyEdition, SubmitterLiteStudyEdition, RootPlace,
         PlaceNesting,
         PlaceArchetype, ProvidedVariable, AreaNameLookup, LocalAreaNameLookup, HazardDivisionLookup, ParcelLookup,
         PlaceSearch, SourceCoverage, AwaitingDiscovery, DiscoveredVocabulary, StudiedSite, ServiceOrder, Parcel,
@@ -131,7 +134,7 @@ public static class LandIntakeRoles
         SourcedFrom, AppliesTo, Covers, ResolvedBy, ResolvesOnto, ShownUnder, HistorySource, SoilDepth, SoilHorizon, LandCoverClass, LandCoverShare, LandCoverRaster,
         SlopeClass, SlopeClassShare, AspectDirection, AspectShare,
         MeasuresAreaWith, AreaMeasuredWith, MeanSphereAreaMethod, Wgs84EllipsoidAreaMethod,
-        VerifiedRequestBudget, UnverifiedRequestBudget, SubmissionBudget, SitesStudiedTogether,
+        VerifiedRequestBudget, UnverifiedRequestBudget, SubmissionBudget, SitesStudiedTogether, PublicPagePostPause,
         RunoffClass, RunoffClassAlternative, AlternativeOf, DesignStorm, RainfallTable, RainfallIntensity, ForStorm, AppliesIn,
         EntityKind,
         FormerlyResolvedAs, AdjustableBy, Submitter, HighestHeldBy, Requires, Along, Reaching,
@@ -143,4 +146,6 @@ public static class LandIntakeRoles
     // these pages and never whatever else a project binds.
     public static readonly IReadOnlyList<Role> SubmitterPages =
         [SubmitterProDataPage, SubmitterLiteDataPage, SubmitterLocationPage, SubmitterProVillagePage];
+
+    public static readonly IReadOnlyList<Role> StudyEditions = [SubmitterProStudyEdition, SubmitterLiteStudyEdition];
 }

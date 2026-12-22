@@ -5,7 +5,6 @@ import type { DashboardSection, KpiWidget, ResolveContext } from '@tendril-ui/te
 import { localizeSpecification, makeSpecificationTranslator } from '../api/dashboardLocalization';
 import type { HeldTicket } from '../api/heldTicket';
 import { intakeApi, type FormOptions } from '../api/intakeApi';
-import { LAND_INTAKE_ROLE } from '../api/landIntakeRoles';
 import { ThemedTiles, type FactsLayout } from '../components/dashboard/ThemedTiles';
 import { formatNumber } from '../components/dashboard/widgets/format';
 import { MapSources } from '../components/dashboard/widgets/mapSources';
@@ -24,24 +23,24 @@ interface Loaded {
   form: FormOptions;
 }
 
-function readFindings(session: StudySession, submissionId: string, ticket: HeldTicket): Promise<DrawnFindings> {
-  return readPageFindings(LAND_INTAKE_ROLE.SubmitterProDataPage, session, submissionId, ticket);
+interface Asked {
+  session: StudySession;
+  submissionId: string;
+  page: string;
+  ticket: HeldTicket;
 }
 
-async function load(session: StudySession, submissionId: string, ticket: HeldTicket): Promise<Loaded> {
-  const [form, drawn] = await Promise.all([intakeApi.formOptions(), readFindings(session, submissionId, ticket)]);
+function readFindings({ session, submissionId, page, ticket }: Asked): Promise<DrawnFindings> {
+  return readPageFindings(page, session, submissionId, ticket);
+}
+
+async function load(asked: Asked): Promise<Loaded> {
+  const [form, drawn] = await Promise.all([intakeApi.formOptions(), readFindings(asked)]);
   return { drawn, form };
 }
 
-export function DataPage({
-  session,
-  submissionId,
-  ticket,
-}: {
-  session: StudySession;
-  submissionId: string;
-  ticket: HeldTicket;
-}) {
+/** `page` is the role of the page the open step shows. */
+export function DataPage({ session, submissionId, page, ticket }: Asked) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   // Strict mode runs an effect twice; the second run waits on the first read, so the page is read once.
@@ -50,7 +49,7 @@ export function DataPage({
   useEffect(() => {
     let live = true;
     if (reading.current?.submissionId !== submissionId) {
-      reading.current = { submissionId, answer: load(session, submissionId, ticket) };
+      reading.current = { submissionId, answer: load({ session, submissionId, page, ticket }) };
     }
     reading.current.answer.then(
       (answer) => live && setLoaded(answer),
@@ -59,14 +58,14 @@ export function DataPage({
     return () => {
       live = false;
     };
-  }, [session, submissionId, ticket]);
+  }, [session, submissionId, page, ticket]);
 
   const [readingAgainRefused, setReadingAgainRefused] = useState(false);
   const discoveryStopped = loaded?.drawn.awaitsDiscovery === true && loaded.drawn.discoveryStopped;
   const readsAgain = loaded?.drawn.awaitsDiscovery === true && !discoveryStopped && !readingAgainRefused;
   useReadAgain(
     readsAgain,
-    () => readFindings(session, submissionId, ticket),
+    () => readFindings({ session, submissionId, page, ticket }),
     (read) => setLoaded((current) => keepingWhatIsDrawn(current, read)),
     () => setReadingAgainRefused(true),
   );

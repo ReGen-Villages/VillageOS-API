@@ -60,6 +60,8 @@ export interface FormOptions {
   lookups: DeclaredLookup[];
   /** The most sites of one imported file a person may study together. One where the service names none. */
   mostSitesStudiedTogether: number;
+  /** How long a page waits after the last edit before it sends one. None where the service names none. */
+  editPauseMilliseconds: number;
 }
 
 export interface DeclaredLookup {
@@ -164,6 +166,7 @@ export const intakeApi = {
         }[];
       }[];
       mostSitesStudiedTogether?: number;
+      editPauseMilliseconds?: number;
     };
     return {
       allocationCategories: answered.allocationCategories ?? [],
@@ -204,6 +207,7 @@ export const intakeApi = {
         })),
       })),
       mostSitesStudiedTogether: answered.mostSitesStudiedTogether ?? 1,
+      editPauseMilliseconds: answered.editPauseMilliseconds ?? 0,
     };
   },
 

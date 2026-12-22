@@ -58,6 +58,7 @@ public class LandIntakeRolesTests
     [InlineData("reservoir", "42272bdf-41f8-500a-90fe-9c1097c09293")]
     [InlineData("apartmentType", "538beb9e-4af8-5822-bd0e-b702a957d8ce")]
     [InlineData("submitterProVillagePage", "efa2310e-df63-5454-bd80-1f3a975b5e63")]
+    [InlineData("publicPagePostPause", "15b8523d-2def-59f4-90bc-9ddd66f6dda5")]
     public void The_derivation_agrees_with_the_identifiers_the_templates_declare(string word, string declared)
     {
         RoleIdentity.Of(word).Should().Be(Guid.Parse(declared));

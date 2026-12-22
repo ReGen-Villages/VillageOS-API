@@ -521,7 +521,7 @@ public static class FindingsReader
     }
 
     // The Things the role binds, read off the role Thing's own `binds` relationships in the broker's envelope.
-    private static JsonElement[] Bound(JsonElement snapshot, List<JsonElement> things, Role role)
+    internal static JsonElement[] Bound(JsonElement snapshot, List<JsonElement> things, Role role)
     {
         var binds = things
             .Where(thing => FieldText(thing, "Name") == RoleBindings.BindsPredicateName)
@@ -534,9 +534,9 @@ public static class FindingsReader
         return [.. things.Where(thing => boundIds.Contains(Identifier(thing)))];
     }
 
-    private static IEnumerable<JsonElement> Things(JsonElement snapshot) => Section(snapshot, "things");
+    internal static IEnumerable<JsonElement> Things(JsonElement snapshot) => Section(snapshot, "things");
 
-    private static IEnumerable<JsonElement> Relationships(JsonElement snapshot) => Section(snapshot, "relationships");
+    internal static IEnumerable<JsonElement> Relationships(JsonElement snapshot) => Section(snapshot, "relationships");
 
     private static IEnumerable<JsonElement> Section(JsonElement snapshot, string name) =>
         MyceliumClientBase.TryGetPropertyCaseInsensitive(snapshot, name, out var section)
@@ -546,13 +546,13 @@ public static class FindingsReader
 
     public static Guid Identifier(JsonElement entity) => Field(entity, "Id");
 
-    private static Guid Field(JsonElement entity, string name) =>
+    internal static Guid Field(JsonElement entity, string name) =>
         MyceliumClientBase.TryGetPropertyCaseInsensitive(entity, name, out var value)
         && value.TryGetGuid(out var identifier)
             ? identifier
             : Guid.Empty;
 
-    private static string? FieldText(JsonElement entity, string name) =>
+    internal static string? FieldText(JsonElement entity, string name) =>
         MyceliumClientBase.TryGetPropertyCaseInsensitive(entity, name, out var value)
         && value.ValueKind == JsonValueKind.String
             ? value.GetString()
@@ -588,7 +588,7 @@ public static class FindingsReader
     }
 
     // A property's value as text. Everything read this way the model wrote as a string.
-    private static string? PropertyText(JsonElement thing, string name) =>
+    internal static string? PropertyText(JsonElement thing, string name) =>
         Property(thing, name) is { } property
         && MyceliumClientBase.TryGetPropertyCaseInsensitive(property, "value", out var value)
         && value.ValueKind == JsonValueKind.String

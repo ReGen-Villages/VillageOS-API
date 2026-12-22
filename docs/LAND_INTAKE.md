@@ -1213,7 +1213,9 @@ plots-in-view roles, with the role that binds it, and the licences it needs alon
 address, whether commercial use is allowed and whether credit is required, each absent where the model
 states none. Its `mostSitesStudiedTogether` is the `mostSites` the Thing bound to the `SitesStudiedTogether`
 role states, the most polygons of one imported file a page lets a person study together, and 1 where the model
-states none or fewer. A page credits a lookup it called from these, since it holds no credential to read the
+states none or fewer. Its `editPauseMilliseconds` is the `pauseMilliseconds` the Thing bound to the
+`PublicPagePostPause` role states, how long a page waits after the last edit before it sends one, and 0 where the
+model states none. A page credits a lookup it called from these, since it holds no credential to read the
 model itself.
 The form's `wording` holds the words of each category,
 hazard type, hazard level, theme and layer kind in every language the model states them in, keyed by
@@ -1302,6 +1304,17 @@ their place is followed to nothing. The readings are joined, and personal detail
 Where the page [sets inputs](FIELD_GUIDE.md#93-the-widgets-that-write-and-translation), the reading also holds the
 Things that name the properties, and from each of them who may set it, the figure that limits it, its unit, its
 source status and its sources.
+
+**The study's steps are the model's too.** `POST /submissions/study-steps`, under the same ticket, takes
+`{ edition, emailAddress, submissionId }`. `edition` is the role of a study edition,
+`submitterLiteStudyEdition` or `submitterProStudyEdition`; any other is refused with `400`
+`editionNotOffered`. The answer is the edition's wording and its steps in the order the model chains them,
+from the edition along `startsWith` and then `followedBy`. Each step carries the role of the page it
+`shows` (none while it has no page), its wording in every page language, and whether it opens. The first
+step always opens. A later step opens only when a submission is named, the step before it opens, and the
+range it `opensWhen`, if it names one, holds on that submission's study. A reference that names no
+submission under the address asked for is answered `404` `notYourSubmission`, as the findings read
+answers it.
 
 **The page is the model's own dashboard, not a second telling of it.** It renders the same specification, through
 the same resolver and the same widgets the signed-in page uses, so a figure added to that dashboard
