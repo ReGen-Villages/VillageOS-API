@@ -1436,7 +1436,9 @@ sending is under way, or while a file is there and no site is chosen; both are a
 **An unsent file is kept for about 30 minutes at most.** It waits in a folder of its own
 (`--unsentFileDirectory`, `unsent-files` by default) under a random name, apart from the shared files. It is
 removed when another file replaces it, when every site is sent, within a minute of the handle ending, and when
-the service starts. A file still being sent as its handle ends is removed once that sending is over. The folder
+the service starts. A file still being sent as its handle ends is removed once that sending is over. A file that
+cannot be removed is tried again each minute. The chosen sites are let go within a minute of the handle ending
+too. The folder
 holds at most `--mostUnsentFileMegabytes`, 500 by default; past that a file is refused and the page asks the
 person to try again later.
 

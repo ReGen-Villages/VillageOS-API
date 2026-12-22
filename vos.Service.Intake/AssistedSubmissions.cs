@@ -42,13 +42,15 @@ public sealed class AssistedSubmissions : IDisposable
     private readonly ITimer _removals;
     private readonly Dictionary<string, AssistedSubmission> _byHandle = [];
     private readonly Dictionary<string, string> _handleOfLink = [];
+    // Removed outside the lock, which every request to this service takes.
+    private readonly List<UnsentFile> _filesToRemove = [];
     private readonly Lock _gate = new();
 
     public AssistedSubmissions(TimeProvider time, UnsentFiles files)
     {
         _time = time;
         _files = files;
-        _removals = time.CreateTimer(_ => RemoveTheFilesOfTheEnded(), null, BetweenRemovals, BetweenRemovals);
+        _removals = time.CreateTimer(_ => LetGoOfTheEnded(), null, BetweenRemovals, BetweenRemovals);
     }
 
     public AssistedSubmission Open(string emailAddress)
@@ -61,6 +63,7 @@ public sealed class AssistedSubmissions : IDisposable
             _byHandle[opened.Handle] = opened;
             _handleOfLink[opened.Link] = opened.Handle;
         }
+        RemoveFiles();
         return opened;
     }
 
@@ -90,17 +93,15 @@ public sealed class AssistedSubmissions : IDisposable
 
     public bool Add(string link, UnsentFile file)
     {
-        UnsentFile? unused = file;
+        AssistedSubmission? open;
         lock (_gate)
         {
-            if (OpenAt(link) is { } held)
-            {
-                unused = held.File;
-                _byHandle[held.Handle] = held with { File = file };
-            }
+            open = OpenAt(link);
+            if (open is not null) _byHandle[open.Handle] = open with { File = file };
+            if ((open is null ? file : open.File) is { } unused) _filesToRemove.Add(unused);
         }
-        if (unused is not null) _files.Remove(unused);
-        return unused != file;
+        RemoveFiles();
+        return open is not null;
     }
 
     // The sites were read from one file, so a choice made after another file took its place is refused.
@@ -131,15 +132,16 @@ public sealed class AssistedSubmissions : IDisposable
         {
             var isHeld = _byHandle.ContainsKey(sending.Handle);
             var isOver = !isHeld || _time.GetUtcNow() >= sending.EndsAt || submissions.All(submission => submission.Sent);
-            var isRemoved = isOver && sending.File is { } file && _files.Remove(file);
+            if (isOver && sending.File is { } file) _filesToRemove.Add(file);
             if (isHeld)
                 _byHandle[sending.Handle] = sending with
                 {
                     Submissions = submissions,
                     IsBeingSent = false,
-                    File = isRemoved ? null : sending.File,
+                    File = isOver ? null : sending.File,
                 };
         }
+        RemoveFiles();
     }
 
     public void Dispose() => _removals.Dispose();
@@ -159,20 +161,35 @@ public sealed class AssistedSubmissions : IDisposable
     {
         _byHandle.Remove(held.Handle);
         _handleOfLink.Remove(held.Link);
-        if (held is { File: { } file, IsBeingSent: false }) _files.Remove(file);
+        if (held is { File: { } file, IsBeingSent: false }) _filesToRemove.Add(file);
     }
 
-    private void RemoveTheFilesOfTheEnded()
+    private void LetGoOfTheEnded()
     {
         var now = _time.GetUtcNow();
         lock (_gate)
         {
             foreach (var ended in _byHandle.Values
-                         .Where(held => held is { File: not null, IsBeingSent: false } && now >= held.EndsAt).ToList())
+                         .Where(held => held is { Submissions.Count: > 0, IsBeingSent: false } && now >= held.EndsAt).ToList())
             {
-                if (_files.Remove(ended.File!)) _byHandle[ended.Handle] = ended with { File = null };
+                if (ended.File is { } file) _filesToRemove.Add(file);
+                _byHandle[ended.Handle] = ended with { File = null, Submissions = [] };
             }
         }
+        RemoveFiles();
+    }
+
+    // A file that cannot be removed stays listed, so the next minute tries again.
+    private void RemoveFiles()
+    {
+        UnsentFile[] files;
+        lock (_gate)
+        {
+            files = [.. _filesToRemove];
+            _filesToRemove.Clear();
+        }
+        var remaining = files.Where(file => !_files.Remove(file)).ToList();
+        lock (_gate) _filesToRemove.AddRange(remaining);
     }
 
     private static string Secret() => Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(SecretBytes));
