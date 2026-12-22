@@ -4,7 +4,7 @@ import { buildModelIndex, type ModelIndex } from './dashboardApi';
 import { PROPERTY_NAME_ROLE } from './propertyNames';
 import {
   ADJUSTABLE_BY_ROLE, HIGHEST_HELD_BY_ROLE, MEASURED_IN_ROLE, NUMBER_WITHOUT_UNIT_ROLE, RESTS_ON_ROLE, SOURCE_STATUS_ROLE,
-  SUBMITTER_ROLE, UNSOURCED_ROLE, YES_OR_NO_ROLE, choiceOn, inputOn,
+  SUBMITTER_ROLE, UNSOURCED_ROLE, YES_OR_NO_ROLE, choiceOn, inputBehind, inputOn,
 } from './studyInputs';
 
 const WORDS = { en: 'share for food', de: 'Anteil für Nahrung' };
@@ -166,6 +166,43 @@ describe('an input of a study', () => {
 
   it('keeps no value where nobody states one', () => {
     expect(foodShareIn(model({ kind: { Properties: {} } })).value).toBeNull();
+  });
+});
+
+describe('the input behind a figure of a row', () => {
+  const alongPlan = (Term: string) => ({ Path: [{ Predicate: 'holds', Direction: 'Incoming' as const, Kind: 'Plan' }], Term });
+  const rowReading = (...terms: string[]) => model({
+    kind: { Properties: { foodShare: 40, waterShare: 20, soilDepth: 3 } },
+    more: {
+      things: [
+        thing('holds'),
+        thing('Use', {}, { IsArchetype: true, DerivedProperties: { part: { Expression: 'worked out', ReadsAlong: terms.map(alongPlan) } } }),
+        thing('use', { part: 39.5 }),
+        ...['waterShare', 'soilDepth'].map((namedProperty) => thing(`${namedProperty} name`, { namedProperty })),
+      ],
+      relationships: [
+        edge('use', 'is', 'Use'), edge('plan', 'holds', 'use'),
+        ...['waterShare', 'soilDepth'].flatMap((property) => [edge(`${property} name`, 'is', 'Label'), edge(`${property} name`, 'names', 'Plan')]),
+        edge('waterShare name', 'mayBeSetBy', 'Applicant'),
+      ],
+    },
+  });
+  const behindThePart = (index: ModelIndex) => inputBehind(index.byId.get('use')!, 'part', index);
+
+  it('is the one its formula reads that a submitter may set, on the Thing the formula reaches', () => {
+    expect(behindThePart(rowReading('foodShare', 'soilDepth')))
+      .toMatchObject({ thingId: 'plan', inputId: 'food name', value: 40, isEditable: true });
+  });
+
+  it.each([['none', ['soilDepth']], ['several', ['foodShare', 'waterShare']]])(
+    'is not offered where the formula reads %s a submitter may set', (_, terms) => {
+      expect(behindThePart(rowReading(...terms))).toMatchObject({ thingId: 'use', value: 39.5, isEditable: false });
+    });
+
+  it('is the property of the row itself where a submitter may set that', () => {
+    const index = model();
+
+    expect(inputBehind(index.byId.get('plan')!, 'foodShare', index)).toMatchObject({ thingId: 'plan', value: 40, isEditable: true });
   });
 });
 
