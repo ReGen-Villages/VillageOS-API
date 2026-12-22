@@ -144,7 +144,7 @@ public sealed class AssistedBoundaryFileTests : IDisposable
     }
 
     [Fact]
-    public async Task An_area_with_more_corners_than_a_submission_holds_cannot_be_chosen()
+    public async Task A_file_with_more_corners_in_one_shape_than_a_submission_holds_is_refused_and_the_page_states_the_limit()
     {
         await using var service = Service();
         var client = service.CreateClient();
@@ -153,13 +153,11 @@ public sealed class AssistedBoundaryFileTests : IDisposable
             .Select(corner => 2 * Math.PI * corner / (SubmissionLimits.MostBoundaryCorners + 1))
             .Select(angle => FormattableString.Invariant($"{8 + Math.Cos(angle) / 100:F9},{47 + Math.Sin(angle) / 100:F9}"))
             .ToList();
-        await AddedAsync(client, opened, Kml(Placemark("coast", string.Join(' ', [.. corners, corners[0]]))));
 
-        var answer = await ChooseAsync(client, opened, "0");
+        var answer = await AddAsync(client, opened, Kml(Placemark("coast", string.Join(' ', [.. corners, corners[0]]))));
 
         answer.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await answer.Content.ReadAsStringAsync()).Should().Contain("2,000");
-        (await SitesAsync(client, opened)).Should().BeEmpty();
     }
 
     [Fact]
