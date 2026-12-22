@@ -195,6 +195,7 @@ public class DeclaredVocabularyReaderTests
             LandIntakeRoles.HazardLevel, LandIntakeRoles.WaterDemandComponent, LandIntakeRoles.SoilDepth,
             LandIntakeRoles.LandCoverClass, LandIntakeRoles.SlopeClass, LandIntakeRoles.AspectDirection,
             LandIntakeRoles.VillageElement, LandIntakeRoles.AnimalHerd, LandIntakeRoles.Reservoir, LandIntakeRoles.ApartmentType,
+            LandIntakeRoles.FoodCoverageLevel,
             LandIntakeRoles.OverlayCategory, LandIntakeRoles.CategorizedAs, LandIntakeRoles.ObtainedBy, LandIntakeRoles.Assesses,
             LandIntakeRoles.ReportedLevel, LandIntakeRoles.SiteStudy, LandIntakeRoles.RootPlace,
             LandIntakeRoles.PlaceNesting,
@@ -206,7 +207,7 @@ public class DeclaredVocabularyReaderTests
             LandIntakeRoles.LandCoverClass, LandIntakeRoles.SlopeClass, LandIntakeRoles.AspectDirection));
         selector.BoundKinds.Should().BeEquivalentTo(RoleBindings.Identifiers(
             LandIntakeRoles.WaterDemandComponent, LandIntakeRoles.VillageElement, LandIntakeRoles.AnimalHerd,
-            LandIntakeRoles.Reservoir, LandIntakeRoles.ApartmentType));
+            LandIntakeRoles.Reservoir, LandIntakeRoles.ApartmentType, LandIntakeRoles.FoodCoverageLevel));
         selector.Traverse.Should().Equal(RoleBindings.FollowBindings);
         selector.Names.Should().BeEquivalentTo(
             PlatformPredicates.Is, RoleBindings.BindsPredicateName);
@@ -252,7 +253,7 @@ public class DeclaredVocabularyReaderTests
     }
 
     [Fact]
-    public void A_study_holds_one_of_each_kind_of_element_herd_and_apartment_that_no_other_kind_refines()
+    public void A_study_holds_one_of_each_kind_of_element_herd_apartment_and_food_coverage_that_no_other_kind_refines()
     {
         var model = DeclaredModel.Seeded()
             .WithArchetype("Element").Bound(LandIntakeRoles.VillageElement, "Element")
@@ -263,7 +264,9 @@ public class DeclaredVocabularyReaderTests
             .WithArchetype("Herd").Bound(LandIntakeRoles.AnimalHerd, "Herd")
             .WithArchetype("Goats").Relate("Goats", "is", "Herd")
             .WithArchetype("Apartment").Bound(LandIntakeRoles.ApartmentType, "Apartment")
-            .WithArchetype("Studio").Relate("Studio", "is", "Apartment");
+            .WithArchetype("Studio").Relate("Studio", "is", "Apartment")
+            .WithArchetype("FoodCoverage").Bound(LandIntakeRoles.FoodCoverageLevel, "FoodCoverage")
+            .WithArchetype("HalfOfTheFood").Relate("HalfOfTheFood", "is", "FoodCoverage");
 
         DeclaredVocabularyReader.Read(model.Build()).KindsEachStudyHolds.Should().BeEquivalentTo(
         [
@@ -271,6 +274,7 @@ public class DeclaredVocabularyReaderTests
             new KindEachStudyHolds("Townhome", model.Id("Townhome"), "element"),
             new KindEachStudyHolds("Goats", model.Id("Goats"), "herd"),
             new KindEachStudyHolds("Studio", model.Id("Studio"), "apartmentType"),
+            new KindEachStudyHolds("HalfOfTheFood", model.Id("HalfOfTheFood"), "foodCoverageLevel"),
         ]);
     }
 
