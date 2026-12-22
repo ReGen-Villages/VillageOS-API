@@ -825,6 +825,20 @@ public class StomataNodeTests
     }
 
     [Fact]
+    public async Task An_hours_snow_is_written_on_the_site_as_its_precipitation_less_its_rain()
+    {
+        var broker = new Broker(new Model());
+        broker.Series["precipitationMillimetres"] = [(FirstHour, 2.0)];
+        broker.Series["rainMillimetres"] = [(FirstHour, 0.5)];
+
+        await WorkOutAsync(broker);
+
+        var written = broker.DepositedAs("snowfallWaterMillimetres").Should().ContainSingle().Which;
+        written.GetProperty("value").GetDouble().Should().Be(1.5);
+        written.GetProperty("observedAt").GetDateTime().Should().Be(FirstHour);
+    }
+
+    [Fact]
     public async Task A_site_with_no_history_at_all_writes_no_reading_and_still_writes_the_stamp()
     {
         var broker = new Broker(new Model());
