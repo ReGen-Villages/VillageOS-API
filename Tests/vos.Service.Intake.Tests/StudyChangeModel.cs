@@ -168,19 +168,18 @@ internal sealed class StudyChangeModel
         Relate(id, "adjustableBy", Named("Submitter"));
     }
 
-    private void Bind(Role role, string bound)
-    {
-        Thing(role.Id, role.Word);
-        Relate(role.Id, "binds", Named(bound));
-    }
+    public StudyChangeModel Bind(Role role, string bound) => Thing(role.Id, role.Word).Relate(role.Id, "binds", Named(bound));
 
     private void Kind(string name, params (string Property, string Type)[] declared) =>
         _things.Add(new SnapshotThing(Named(name), name, true,
             declared.ToDictionary(property => property.Property, property => Value(null) with { TypeInfo = property.Type }),
             null, [], null));
 
-    private void Thing(Guid id, string name, params (string Name, object Value)[] values) =>
+    public StudyChangeModel Thing(Guid id, string name, params (string Name, object Value)[] values)
+    {
         _things.Add(new SnapshotThing(id, name, false, values.ToDictionary(value => value.Name, value => Value(value.Value)), null, [], null));
+        return this;
+    }
 
     private static SnapshotProperty Value(object? value) => new(JsonSerializer.SerializeToElement(value), null, null);
 

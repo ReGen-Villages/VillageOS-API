@@ -59,7 +59,12 @@ public class LandIntakeRolesTests
     [InlineData("apartmentType", "538beb9e-4af8-5822-bd0e-b702a957d8ce")]
     [InlineData("foodCoverageLevel", "62ec0235-6c67-51d1-9623-f2a0408da00c")]
     [InlineData("systemLand", "44eadfc1-0fdb-519b-8f87-01e1c9ed2755")]
-    [InlineData("submitterProVillagePage", "efa2310e-df63-5454-bd80-1f3a975b5e63")]
+    [InlineData("assumptionGroup", "392253d4-13ad-5ca5-85f3-b6355851d8ec")]
+    [InlineData("groupedUnder", "ded90924-1379-55e3-aa56-05bf8a4f3889")]
+    [InlineData("licenceState", "0a3f3dc6-1eb1-548e-9d3a-a91f199dcb21")]
+    [InlineData("inState", "d82aa2a0-f30e-5a15-be17-c7ad66d0deea")]
+    [InlineData("licenceHeld", "278df66e-19b5-5a68-b010-60f115411017")]
+    [InlineData("submitterProVillagePage","efa2310e-df63-5454-bd80-1f3a975b5e63")]
     [InlineData("publicPagePostPause", "15b8523d-2def-59f4-90bc-9ddd66f6dda5")]
     public void The_derivation_agrees_with_the_identifiers_the_templates_declare(string word, string declared)
     {
