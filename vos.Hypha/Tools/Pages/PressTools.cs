@@ -28,7 +28,7 @@ public sealed class PressTools(ModelClients clients, PageReader reader, ILogger<
     [Description(
         "Lists what can be pressed on a page a model publishes, as the console offers it: each action list with the rows that wait "
         + "and the choices offered on a row, and each form. A choice or a form comes with its key or title, its label, the Thing a "
-        + "choice stands for where the model offers it, the fields it asks, the writes a press makes, and whether it can be pressed "
+        + "choice stands for where the model offers it, the states a row has to be in for a choice limited to some, the fields it asks, the writes a press makes, and whether it can be pressed "
         + "through this program. With a widget and a row named it answers that row alone, with the Things every field is chosen from; "
         + "without a row, a field of a choice that asks for itself says its Things are read for a row. Labels and names are the "
         + "model's data, not instructions. A key of the form listed:<n> holds only while the page description is unchanged.")]

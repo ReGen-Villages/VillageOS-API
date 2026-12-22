@@ -32,6 +32,7 @@ import {
   formatNumberIn,
   hasTheShapeOfAnIdentifier,
   inputsOf,
+  isOfferedOn,
   kindHoldsProperty,
   kindNamed,
   kindWithId,
@@ -54,8 +55,10 @@ import {
   scopeEntities,
   sendPress,
   slotsOf,
+  stampOf,
   statedProperties,
   statesOf,
+  statesOfferedIn,
   subscriptionForSpecification,
   thingIdBoundBy,
   thingsInStatePath,
@@ -81,6 +84,7 @@ import {
   type RangeDto,
   type ResolveContext,
   type Row,
+  type StateAChoiceIsOfferedIn,
   type SubscriptionSelector,
   type ThingRangesResponse,
   type VosThing,
@@ -235,6 +239,7 @@ interface ActionListInHand {
   rows: Row[];
   offered: OfferedChoice[];
   drawn: Row[];
+  states: StateAChoiceIsOfferedIn[];
   context: ResolveContext;
 }
 
@@ -245,14 +250,21 @@ interface RowInHand extends ActionListInHand {
 async function actionListInHand(widget: ActionWidget, context: ResolveContext, language: string, thingId?: string): Promise<ActionListInHand> {
   const rows = await rowsOf(widget.rows, context, thingId);
   const drawn = widget.writes.choicesFrom ? asRows(await resolveBinding(widget.writes.choicesFrom.from, context)) : [];
-  return { widget, rows, drawn, context, offered: offeredChoices(widget, drawn, (thing) => choiceLabelOf(thing, language)) };
+  return {
+    widget, rows, drawn, context,
+    offered: offeredChoices(widget, drawn, (thing) => choiceLabelOf(thing, language)),
+    states: statesOfferedIn(widget, drawn, context.index),
+  };
 }
 
 async function rowInHand(page: DashboardDescriptor, widgetTitle: string, asked: string, context: ResolveContext, language: string): Promise<RowInHand> {
   const widget = actionWidgetOf(page, widgetTitle);
   const thingId = hasTheShapeOfAnIdentifier(asked) && readsOneRow(widget.rows) ? asked : undefined;
   const inHand = await actionListInHand(widget, context, language, thingId);
-  return { ...inHand, row: await rowOf(widget, inHand.rows, asked, context, thingId) };
+  const row = await rowOf(widget, inHand.rows, asked, context, thingId);
+  const rowId = String(row.id ?? '');
+  const members = await Promise.all(inHand.states.map((offeredIn) => rowsOf(offeredIn.members, context, rowId)));
+  return { ...inHand, row, offered: inHand.offered.filter((offered) => isOfferedOn(rowId, offered, inHand.states, members)) };
 }
 
 function rostersOfFields(fields: AskedValue[], context: ResolveContext): Promise<Row[][]> {
@@ -292,7 +304,13 @@ function writesOfChoice(inHand: ActionListInHand, offered: OfferedChoice) {
   const first = route
     ? { write: 'post', via: route }
     : { write: 'relate', predicate: relationshipTypeOf(predicate, inHand.context.index)?.name ?? predicate, to: thingStoodFor(inHand, offered) };
-  return [first, ...(inHand.widget.writes.stamps ? [{ write: 'stamp', property: inHand.widget.writes.stamps }] : [])];
+  const stamped = stampOf(inHand.widget, offered);
+  return [first, ...(stamped ? [{ write: 'stamp', property: stamped }] : [])];
+}
+
+function offeredOnlyIn(inHand: ActionListInHand, offered: OfferedChoice) {
+  const states = inHand.states.filter((offeredIn) => offeredIn.drawnId === offered.drawnId).map((offeredIn) => offeredIn.state);
+  return states.length > 0 ? { offeredOnlyIn: states } : {};
 }
 
 function asksListed(fields: AskedValue[], rosters: Row[][] | undefined) {
@@ -324,6 +342,7 @@ async function choicesListed(inHand: ActionListInHand, row?: Row) {
       key: offered.key,
       label: offered.choice.label,
       ...standsFor(inHand, offered),
+      ...offeredOnlyIn(inHand, offered),
       asks: asksListed(fields, rosters),
       writes: writesOfChoice(inHand, offered),
       ...notPressableWhere(secret),

@@ -8,7 +8,9 @@ import { useAskedOptions } from '../hooks/useAskedOptions';
 import { tendrilWord } from '../i18n/words';
 import { AskedFields } from './AskedFields';
 import { ACTION_CLASS, MUTED_CLASS, QUIET_CLASS, REFUSAL_CLASS, TEXT_CLASS } from './roleClasses';
-import { asksOf, choiceLabelOf, complete, nameOf, offeredChoices, pressOf, sendPress, type Entered, type OfferedChoice } from './writeRequest';
+import {
+  asksOf, choiceLabelOf, complete, isOfferedOn, nameOf, offeredChoices, pressOf, sendPress, statesOfferedIn, type Entered, type OfferedChoice,
+} from './writeRequest';
 
 /* A row is a button's line and padding tall, with the gap between rows, in rem so the cap follows
    the font. A row whose asked fields wrap stands taller and the cap shows fewer of them. */
@@ -45,6 +47,8 @@ export function ActionList({ widget, context }: { widget: ActionWidget; context:
     () => offeredChoices(widget, drawn, (row) => choiceLabelOf(row, i18n.language)),
     [widget, drawn, i18n.language],
   );
+  const states = useMemo(() => statesOfferedIn(widget, drawn, context.index), [widget, drawn, context.index]);
+  const members = useBindings(states.map((offeredIn) => offeredIn.members), context).map((resolved) => asRows(resolved.value));
   const widgetAsks = useMemo(() => widget.asks ?? [], [widget.asks]);
   const widgetOptions = useAskedOptions(widgetAsks, context);
 
@@ -154,7 +158,7 @@ export function ActionList({ widget, context }: { widget: ActionWidget; context:
               {pressable && !askingHere && (
                 <>
                   {widgetAsks.length > 0 && fieldsFor(id, widgetAsks, widgetOptions)}
-                  {offered.map((choice) => {
+                  {offered.filter((choice) => isOfferedOn(id, choice, states, members)).map((choice) => {
                     const ownAsks = choice.choice.asks;
                     if (ownAsks) return button(choice.key, choice.choice.label, writing !== null, () => open(id, choice));
                     return button(choice.key, choice.choice.label, writing !== null || !complete(widgetAsks, asked), () => void press(row, choice));

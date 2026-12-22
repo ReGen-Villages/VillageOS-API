@@ -298,7 +298,11 @@ function specificationWalks(specification: DashboardSpecification): RelationStep
   const fromBindings = specificationBindings(specification)
     .map(bindingWalk)
     .filter((via): via is RelationStep[] => !!via?.length);
-  return [...fromBindings, ...detailWalks(specification.detail?.relations)];
+  return [...fromBindings, ...detailWalks(specification.detail?.relations), ...walksFromChoicesToTheirStates(specification)];
+}
+
+function walksFromChoicesToTheirStates(specification: DashboardSpecification): RelationStep[][] {
+  return choicesDrawnFromTheModel(specification).flatMap(({ offeredIn }) => (offeredIn ? [[{ predicate: offeredIn }]] : []));
 }
 
 /** The scope predicates the specification narrows by, each followed as far as it reaches. */
@@ -449,11 +453,15 @@ export function subscriptionForSpecification(
   };
 }
 
-function predicatesAPressRelatesAlong(specification: DashboardSpecification): string[] {
+function choicesDrawnFromTheModel(specification: DashboardSpecification) {
   return specification.sections
     .flatMap((section) => section.widgets)
     .filter((widget) => missingPartsOf(widget).length === 0)
-    .flatMap((widget) => (widget.type === 'action' && widget.writes.choicesFrom ? [widget.writes.choicesFrom.predicate] : []));
+    .flatMap((widget) => (widget.type === 'action' && widget.writes.choicesFrom ? [widget.writes.choicesFrom] : []));
+}
+
+function predicatesAPressRelatesAlong(specification: DashboardSpecification): string[] {
+  return choicesDrawnFromTheModel(specification).map(({ predicate }) => predicate);
 }
 
 function thingsAPressSendsByName(specification: DashboardSpecification): string[] {

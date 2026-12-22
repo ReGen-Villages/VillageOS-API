@@ -262,6 +262,12 @@ function typeIdsNamed(name: string, index: ModelIndex): string[] {
   return first ? [first.Id, ...(index.otherTypesByName.get(name) ?? [])] : [];
 }
 
+export function thingsRelatedTo(subjectId: string, predicateReference: string, index: ModelIndex): VosThing[] {
+  const predicateId = predicateIdOf(predicateReference, index);
+  if (!predicateId) return [];
+  return (adjacency(predicateId, false, index).get(subjectId) ?? []).flatMap((id) => index.byId.get(id) ?? []);
+}
+
 /** The Things a role binds, read from the role Thing's own `binds` relationships and never from a name. */
 function boundBy(roleId: string, index: ModelIndex): string[] {
   const bindsId = index.predicateNameToId.get(BINDS_PREDICATE_NAME);

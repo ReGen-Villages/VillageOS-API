@@ -3380,12 +3380,15 @@ An `action` widget can say more than its listed choices:
   along a predicate the description names, so the choices come from the model — the Submissions
   page's dispositions are offered this way. A listed choice whose `target` holds the identifier of one
   of those Things takes that Thing's button, and a press on a platform
-  route sends that identifier as `reason`.
+  route sends that identifier as `reason`. **`offeredIn`** beside it names the predicate those Things
+  reach states along: a Thing that reaches one or more states is offered only on a row in one of them,
+  and a Thing that reaches none is offered on every row.
 - **A choice's own `via` and `asks`** let one button post to its own route and ask its own questions;
   a choice with its own asks reads each roster when it is opened on a row, with that row as `$scope`,
   and says when a roster could not be read.
-- **`writes.stamps`** sets a time on the row after a press, and **`decided`** puts the decided rows
-  behind a **Show decided** switch.
+- **`writes.stamps`** sets a time on the row after a press, except where the press posts to a route on
+  the platform, which records the time itself. **`decided`** puts the decided rows behind a
+  **Show decided** switch.
 - **`writes.carries`** declares `{ property, reads }` values the created Thing carries, read off the
   row. It is a declaration only: the endpoint decides what is written.
 - **`visibleRows`** caps the list at that many rows and scrolls the rest inside the card; every row

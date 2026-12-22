@@ -1131,6 +1131,9 @@ export interface ActionChoice {
 interface DrawnChoices {
   from: Binding;
   predicate: string;
+  /** The predicate a Thing `from` returns reaches states along. It is then offered only on a row in
+   *  one of them, and on every row where it reaches none. */
+  offeredIn?: string;
 }
 
 /** A value the minted Thing carries as `property`, read off the row under `reads`. */
