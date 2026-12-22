@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using vos.Service.Intake.Services;
+using vos.Tests.Shared;
 using Xunit;
 
 namespace vos.Service.Intake.Tests;
@@ -61,7 +62,7 @@ public sealed class AssistedSubmissionsTests : IDisposable
     };
 
     private static bool AnswersAnother(AssistedSubmissions assisted, string handle) =>
-        Task.Run(() => assisted.WithHandle(handle)).Wait(TimeSpan.FromSeconds(2));
+        Task.Run(() => assisted.WithHandle(handle)).Wait(Settle.Ceiling);
 
     [Theory]
     [MemberData(nameof(LettingGoOfAFile))]
