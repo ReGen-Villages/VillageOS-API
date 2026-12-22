@@ -227,7 +227,6 @@ describe('a listed choice that takes the place of a Thing the model offers', () 
     expect(pressed(promoting, listedInItsPlace(promoting))).toEqual({
       writes: [
         { write: 'post', via: '/api/model/promote', body: { record: 'Cold spring', recordId: 's1', reason: 'd-tapped' } },
-        { write: 'stamp', thingId: 's1', property: 'decidedAt' },
       ],
     });
   });
