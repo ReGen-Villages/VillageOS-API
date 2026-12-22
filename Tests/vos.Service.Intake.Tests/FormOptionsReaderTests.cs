@@ -37,6 +37,23 @@ public class FormOptionsReaderTests
         options.AllocationCategories.Select(term => term.Name).Should().Equal("Orchard");
     }
 
+    [Fact]
+    public void A_use_laid_over_the_other_uses_is_neither_offered_nor_part_of_the_starting_split()
+    {
+        var model = DeclaredModel.Seeded()
+            .WithArchetype("LaidOver").Bound(LandIntakeRoles.OverlayCategory, "LaidOver")
+            .Relate("LaidOver", "is", "AllocationCategory")
+            .Stating("turbines", (FormOptionsReader.DefaultShareProperty, 0.26), (FormOptionsReader.WordingProperty, """{"en":"Turbines"}"""))
+            .Relate("turbines", "is", "LaidOver");
+
+        var options = FormOptionsReader.Read(model.Build());
+
+        options.AllocationCategories.Should().BeEquivalentTo(Terms(WillowBend.AllocationCategoryNames));
+        options.DefaultProgramme.Sum(share => share.SharePercent).Should().Be(100);
+        options.Wording.Should().NotContainKey("turbines");
+        FormOptionsReader.Selector().Ids.Should().Contain(LandIntakeRoles.OverlayCategory.Id);
+    }
+
     // A category the form offers and a submission is then refused for naming would be worse than no form,
     // and a model missing the predicate refuses every submission that names a category.
     [Fact]
