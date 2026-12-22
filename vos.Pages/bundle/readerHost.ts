@@ -175,6 +175,18 @@ function widgetsOf(page: DashboardDescriptor): Widget[] {
   return page.specification!.sections.flatMap((section) => section.widgets);
 }
 
+/** Reads past a section or widget written wrong, so one bad page does not stop the listing of the others. */
+function pressedWidgetsWritten(page: DashboardDescriptor): PressedWidget[] {
+  const sections: (Partial<DashboardSpecification['sections'][number]> | null)[] = page.specification?.sections ?? [];
+  return sections
+    .flatMap((section) => (Array.isArray(section?.widgets) ? section.widgets : []))
+    .filter((widget): widget is PressedWidget => Boolean(widget) && isPressed(widget));
+}
+
+const isWritten = (text: unknown): text is string => typeof text === 'string' && text.trim() !== '';
+const textOr = (text: unknown, otherwise: string): string => (isWritten(text) ? text : otherwise);
+const textsOf = (texts: unknown[]): string[] => [...new Set(texts.filter(isWritten))];
+
 function oneTitled<Found extends Widget>(page: DashboardDescriptor, title: string, isOne: (widget: Widget) => widget is Found, called: string, notOne: string): Found {
   const titled = widgetsOf(page).filter((widget) => widget.title === title);
   const found = titled.filter(isOne);
@@ -753,6 +765,19 @@ const pageReader = {
       address: page.routeKey,
       readable: page.specification !== null,
     })));
+  },
+
+  listPagesTakingPresses(key: string): string {
+    return JSON.stringify(discoverDashboardsFromIndex(indexHeldAs(key)).flatMap((page) => {
+      const pressed = pressedWidgetsWritten(page);
+      if (pressed.length === 0) return [];
+      return [{
+        id: page.id,
+        title: textOr(page.specification!.title, page.name),
+        waitingStates: textsOf(pressed.map((widget) => (widget.type === 'action' && widget.rows?.kind === 'stateList' ? widget.rows.state : undefined))),
+        choices: textsOf(pressed.flatMap((widget) => (widget.type === 'form' ? [widget.submit] : (widget.writes?.choices ?? []).map((choice) => choice?.label)))),
+      }];
+    }));
   },
 
   /** What one page needs sent, to be read for no scope and for each of the given ones. Nothing is

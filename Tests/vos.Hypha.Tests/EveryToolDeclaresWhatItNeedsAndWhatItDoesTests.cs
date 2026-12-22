@@ -43,6 +43,10 @@ public class EveryToolDeclaresWhatItNeedsAndWhatItDoesTests
     public void A_tool_that_takes_no_model_parameter_breaks_a_rule() =>
         BrokenBy(nameof(Offenders.NoModelParameter)).Should().ContainSingle().Which.Should().Contain("takes no model parameter");
 
+    [Fact]
+    public void A_tool_that_asks_the_intake_service_needs_no_model_parameter() =>
+        BrokenBy(nameof(Offenders.AsksTheIntakeService)).Should().BeEmpty();
+
     [Theory]
     [InlineData(nameof(Offenders.ModelDescribedInItsOwnWords))]
     [InlineData(nameof(Offenders.ModelNotDescribed))]
@@ -64,6 +68,11 @@ public class EveryToolDeclaresWhatItNeedsAndWhatItDoesTests
         [McpServerTool(Name = "read_something", ReadOnly = true)]
         [RequiresPolicy(MyceliumPolicy.ReadModel)]
         public static string NoModelParameter() => "";
+
+        [McpServerTool(Name = "read_something", ReadOnly = true)]
+        [RequiresPolicy(MyceliumPolicy.ReadModel)]
+        [AsksTheIntakeService]
+        public static string AsksTheIntakeService() => "";
 
         [McpServerTool(Name = "read_something", ReadOnly = true)]
         [RequiresPolicy(MyceliumPolicy.ModifyData)]
