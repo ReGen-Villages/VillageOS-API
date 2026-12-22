@@ -25,9 +25,11 @@ public sealed class StudyChangeService(IntakeMyceliumClient mycelium, HeldDeclar
                 return null;
 
             var verdict = StudyChangeJudge.Judge(changes, inputs, study);
-            if (verdict.Fragment is not { } fragment) return verdict;
+            if (verdict.Fragment is null && verdict.Withdrawals.Count == 0) return verdict;
 
-            await mycelium.ApplyFragmentAsync(fragment, cancellation);
+            if (verdict.Fragment is { } fragment) await mycelium.ApplyFragmentAsync(fragment, cancellation);
+            foreach (var (thing, property) in verdict.Withdrawals)
+                await mycelium.RetractPropertyAsync(thing, property, cancellation);
             logger.LogInformation("The study of submission {Reference} was changed by its submitter", submissionId);
             return await WithdrewALaterDecisionAsync(submissionId, inputs, cancellation) ? verdict with { ReturnedToReview = true } : verdict;
         }

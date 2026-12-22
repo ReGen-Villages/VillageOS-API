@@ -1342,7 +1342,11 @@ a submission its requests. Neither route hands a page the provider's address or 
 - a `value`, where the input is a property name the model marks. The value has the type the property
   declares, lies from its `lowest` to its `highest`, and is a whole number of its `stepSize` above the lowest; or
 - a `chosenId`, where the input is a predicate the model marks. The Thing chosen is of a kind that a rule
-  allowing one such relationship reaches, and it replaces the one held.
+  allowing one such relationship reaches, and it replaces the one held; or
+- `withdraw: true`, where the input is a property name the model marks. The value stated on the Thing is removed,
+  and the model's own figure returns. The value a kind gives instead is judged as if it had been asked for,
+  except for its step. A value that sets the limit of others, such as a land share, is refused when no kind
+  gives one, because those limits would then be unknown. Withdrawing a value that is not stated does nothing.
 
 An input is marked when it reaches the Thing the `Submitter` role binds, along the predicate the
 `AdjustableBy` role binds, so a project offers a further input by a relationship in the model. Where the most
@@ -1355,8 +1359,10 @@ are judged one after another for the same reason; this holds while one intake pr
 The Thing changed is the submission's site or study, or one of the Things either `has`. The service judges every change
 before it writes any. If one is refused, nothing is written: the answer is `400` `changesRefused`, whose
 `changes` list each refused change by its `index` in the request, with its own `code` and values. Otherwise
-all of them are one write, and the values they replace stay in the history. Up to 100 changes and 32 KB are taken in one request, so a page
-sends the edits of one pause together.
+the values and choices are one write, and the values they replace stay in the history. Withdrawn values are
+removed after it, one by one; if a removal fails, the request answers a failure and sending it again
+completes it. Up to 100 changes and 32 KB are taken in one request, so a page sends the edits of one pause
+together.
 
 A change to a submission a reviewer has decided returns it to the waiting list. The same write withdraws the
 decision and records it along the predicate the `FormerlyResolvedAs` role binds, and the answer's

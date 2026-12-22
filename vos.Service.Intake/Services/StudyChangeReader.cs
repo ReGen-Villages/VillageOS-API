@@ -40,13 +40,21 @@ public sealed class HeldStudy(
         .FirstOrDefault(type => type is not null);
 
     // A snapshot carries what a Thing states itself, so a value it only inherits is read from its nearest kind that has one.
-    public JsonElement? ValueOf(SnapshotThing thing, string property) => KindsOf(thing.Id)
-        .Select(kind => things.GetValueOrDefault(kind)).OfType<SnapshotThing>().Prepend(thing)
-        .Select(holder => holder.StatedValue(property)?.Value)
-        .FirstOrDefault(value => value is { ValueKind: not (JsonValueKind.Null or JsonValueKind.Undefined) });
+    public JsonElement? ValueOf(SnapshotThing thing, string property) => StatedOn(thing, property) ?? InheritedValueOf(thing, property);
 
-    public double? NumberOf(SnapshotThing thing, string property) =>
-        ValueOf(thing, property) is { ValueKind: JsonValueKind.Number } value ? value.GetDouble() : null;
+    public double? NumberOf(SnapshotThing thing, string property) => Number(ValueOf(thing, property));
+
+    public double? InheritedNumberOf(SnapshotThing thing, string property) => Number(InheritedValueOf(thing, property));
+
+    public static JsonElement? StatedOn(SnapshotThing thing, string property) =>
+        thing.StatedValue(property)?.Value is { ValueKind: not (JsonValueKind.Null or JsonValueKind.Undefined) } value ? value : null;
+
+    private JsonElement? InheritedValueOf(SnapshotThing thing, string property) => KindsOf(thing.Id)
+        .Select(kind => things.GetValueOrDefault(kind)).OfType<SnapshotThing>()
+        .Select(kind => StatedOn(kind, property))
+        .FirstOrDefault(value => value is not null);
+
+    private static double? Number(JsonElement? value) => value is { ValueKind: JsonValueKind.Number } number ? number.GetDouble() : null;
 
     public IEnumerable<Guid> TargetsAlong(Guid subject, Guid predicate) => relationships
         .Where(relationship => relationship.SubjectId == subject && relationship.PredicateId == predicate)

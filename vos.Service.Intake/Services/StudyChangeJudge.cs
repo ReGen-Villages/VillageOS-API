@@ -5,7 +5,9 @@ using vos.Service.Shared.Subscriptions;
 namespace vos.Service.Intake.Services;
 
 // Fragment is null where nothing is to be written: a change was refused, or a submission still waiting already holds everything asked for.
-public sealed record StudyChangeVerdict(ModelFragment? Fragment, IReadOnlyList<RefusedChange> Refused, bool ReturnedToReview);
+// Withdrawals are removed after the fragment is written, because a fragment only adds values.
+public sealed record StudyChangeVerdict(
+    ModelFragment? Fragment, IReadOnlyList<RefusedChange> Refused, bool ReturnedToReview, IReadOnlyList<StatedValue> Withdrawals);
 
 // The platform enforces neither the bounds nor the marks on a write, so every change is judged here before any is written.
 public static class StudyChangeJudge
@@ -25,14 +27,15 @@ public static class StudyChangeJudge
         var values = new Dictionary<Guid, Dictionary<string, TypedValue>>();
         var relationships = new List<FragmentRelationship>();
         var retractions = new List<FragmentRelationship>();
+        var withdrawals = new List<StatedValue>();
 
         for (var index = 0; index < changes.Count; index++)
         {
             try
             {
                 if (changes[index] is not { ThingId: { } thingId, InputId: { } inputId } change
-                    || (change.Value is null) == (change.ChosenId is null))
-                    throw Unreadable("A change names a Thing, an input of it, and either a value or the Thing chosen.");
+                    || new[] { change.Value is not null, change.ChosenId is not null, change.Withdraw }.Count(given => given) != 1)
+                    throw Unreadable("A change names a Thing, an input of it, and one of: a value, the Thing chosen, or 'withdraw'.");
                 if (!changed.Add((thingId, inputId)))
                     throw Unreadable("The same input of the same Thing is changed twice.");
                 var thing = study.Owned(thingId)
@@ -40,6 +43,11 @@ public static class StudyChangeJudge
 
                 if (inputs.Properties.GetValueOrDefault(inputId) is { } property && property.Kinds.Overlaps(study.KindsOf(thingId)))
                 {
+                    if (change.Withdraw)
+                    {
+                        if (IsToBeWithdrawn(thing, property, study, raised)) withdrawals.Add(new StatedValue(thingId, property.Name));
+                        continue;
+                    }
                     if (ValueToWrite(change, thing, property, study, raised) is not { } written) continue;
                     if (!values.TryGetValue(thingId, out var ofThing)) values[thingId] = ofThing = [];
                     ofThing[property.Name] = written;
@@ -55,12 +63,12 @@ public static class StudyChangeJudge
             }
         }
 
-        if (refused.Count > 0) return new StudyChangeVerdict(null, refused, ReturnedToReview: false);
+        if (refused.Count > 0) return new StudyChangeVerdict(null, refused, ReturnedToReview: false, []);
 
         // An earlier request may have written every value and then failed to withdraw a decision.
         var returned = ReturnToReview(inputs, study);
         if (values.Count == 0 && relationships.Count == 0 && returned is null)
-            return new StudyChangeVerdict(null, [], ReturnedToReview: false);
+            return new StudyChangeVerdict(null, [], ReturnedToReview: false, withdrawals);
 
         var things = values.Select(of => new FragmentThing(of.Key, study.NameOf(of.Key), of.Value)).ToList();
         return new StudyChangeVerdict(
@@ -68,7 +76,7 @@ public static class StudyChangeJudge
             {
                 Retractions = [.. retractions, .. returned?.Retractions ?? []],
             },
-            [], ReturnedToReview: returned is not null);
+            [], ReturnedToReview: returned is not null, withdrawals);
     }
 
     // Withdraws the decision a submission holds and keeps it as the former one. Null where it holds none.
@@ -122,16 +130,9 @@ public static class StudyChangeJudge
     // False where the Thing already holds the value.
     private static bool WithinBounds(double asked, SnapshotThing thing, AdjustableProperty property, HeldStudy study, HashSet<Guid> raised)
     {
-        var held = study.NumberOf(thing, property.Name);
-        if (held == asked) return false;
+        if (study.NumberOf(thing, property.Name) == asked) return false;
 
-        var isRaise = held is null || asked > held;
-        var highestHeld = isRaise && property.HighestHeldIn is { } figure ? study.NumberOf(thing, figure) : null;
-        var most = highestHeld is { } room && !(property.Highest < room) ? room : property.Highest;
-        if (asked < property.Lowest || asked > most)
-            throw new Refusing(RefusalCode.ChangeOutOfRange, $"'{property.Name}' must be between {property.Lowest} and {most}.",
-                ("least", property.Lowest), ("most", most));
-
+        var isRaise = IsRaiseWithinRange(asked, thing, property, study);
         if (property.StepSize is { } step)
         {
             var steps = (asked - (property.Lowest ?? 0)) / step;
@@ -139,12 +140,43 @@ public static class StudyChangeJudge
                 throw new Refusing(RefusalCode.ChangeOffStep, $"'{property.Name}' moves in steps of {step} from {property.Lowest ?? 0}.",
                     ("step", step), ("least", property.Lowest ?? 0));
         }
+        if (isRaise) RefuseASecondRaise(property, raised);
+        return true;
+    }
 
-        // Each raise is judged on the room before the request, so two could together pass what both share.
-        if (isRaise && property.HighestHeldIn is not null && !raised.Add(property.Id))
+    // False where the Thing states no value, so a repeated request withdraws nothing.
+    private static bool IsToBeWithdrawn(SnapshotThing thing, AdjustableProperty property, HeldStudy study, HashSet<Guid> raised)
+    {
+        if (HeldStudy.StatedOn(thing, property.Name) is null) return false;
+
+        if (study.InheritedNumberOf(thing, property.Name) is { } broughtBack)
+        {
+            if (IsRaiseWithinRange(broughtBack, thing, property, study)) RefuseASecondRaise(property, raised);
+        }
+        // What the others may take is worked out from this value, and is unknown while it is.
+        else if (property.HighestHeldIn is not null)
+            throw new Refusing(RefusalCode.ChangeNotAdjustable, $"The model has nothing to put in place of '{property.Name}'.");
+        return true;
+    }
+
+    private static bool IsRaiseWithinRange(double asked, SnapshotThing thing, AdjustableProperty property, HeldStudy study)
+    {
+        var held = study.NumberOf(thing, property.Name);
+        var isRaise = held is null || asked > held;
+        var highestHeld = isRaise && property.HighestHeldIn is { } figure ? study.NumberOf(thing, figure) : null;
+        var most = highestHeld is { } room && !(property.Highest < room) ? room : property.Highest;
+        if (asked < property.Lowest || asked > most)
+            throw new Refusing(RefusalCode.ChangeOutOfRange, $"'{property.Name}' must be between {property.Lowest} and {most}.",
+                ("least", property.Lowest), ("most", most));
+        return isRaise;
+    }
+
+    // Each raise is judged on the room before the request, so two could together pass what both share.
+    private static void RefuseASecondRaise(AdjustableProperty property, HashSet<Guid> raised)
+    {
+        if (property.HighestHeldIn is not null && !raised.Add(property.Id))
             throw new Refusing(RefusalCode.ChangesRaisedTogether,
                 $"Only one '{property.Name}' is raised in one request, because what one takes the others cannot.");
-        return true;
     }
 
     private static void Choose(
