@@ -44,6 +44,8 @@ public static class FindingsReader
     private static readonly Role[] RecognisedBesideAnInput =
         [LandIntakeRoles.Submitter, LandIntakeRoles.Unsourced, LandIntakeRoles.NumberWithoutUnit, LandIntakeRoles.YesOrNo];
 
+    private static readonly string[] WidgetsThatTakeEdits = ["inputs", "shareBoxes"];
+
     public static Role? OfferedPage(Guid? roleId) => LandIntakeRoles.SubmitterPages.FirstOrDefault(page => page.Id == roleId);
 
     // What the model declares for one page, plus the contact of the one submission being asked about. Read
@@ -164,7 +166,7 @@ public static class FindingsReader
             [
                 siteId, .. namesInputs ? [PropertyNameRole.Id] : Array.Empty<Guid>(), .. sourceSteps.Select(step => step.Role),
                 .. followedFromAnInput.Select(role => role.Id),
-                .. takesEdits ? RecognisedBesideAnInput.Select(role => role.Id).Concat(ChoicesIn(parsed.RootElement)) : [],
+                .. takesEdits ? RecognisedBesideAnInput.Select(role => role.Id) : [],
                 .. ThingsNamedIn(parsed.RootElement), .. walked.Select(step => step.Walk.Predicate).Distinct(),
             ],
             Names =
@@ -321,19 +323,12 @@ public static class FindingsReader
         PropertiesIn(specification).Any(property => property.Name == "levers");
 
     private static bool TakesEdits(JsonElement specification) =>
-        PropertiesIn(specification).Any(property => property.Name == "editable" || IsTheTypeOfAForm(property));
-
-    private static bool IsTheTypeOfAForm(JsonProperty property) =>
-        property.Name == "type" && property.Value.ValueKind == JsonValueKind.String && property.Value.ValueEquals("inputs");
-
-    private static IEnumerable<Guid> ChoicesIn(JsonElement specification) => PropertiesIn(specification)
-        .Where(property => property.Name == "fields" && property.Value.ValueKind == JsonValueKind.Array)
-        .SelectMany(property => property.Value.EnumerateArray())
-        .Where(field => field.ValueKind == JsonValueKind.Object)
-        .Select(field => field.TryGetProperty("predicate", out var along) && along.ValueKind == JsonValueKind.String
-            && along.TryGetGuid(out var predicate) ? predicate : (Guid?)null)
-        .OfType<Guid>()
-        .Distinct();
+        PropertiesIn(specification).Any(property => property.Name switch
+        {
+            "editable" => property.Value.ValueKind == JsonValueKind.True,
+            "type" => property.Value.ValueKind == JsonValueKind.String && WidgetsThatTakeEdits.Contains(property.Value.GetString()),
+            _ => false,
+        });
 
     private static IEnumerable<JsonProperty> PropertiesIn(JsonElement element) => element.ValueKind switch
     {
@@ -471,8 +466,6 @@ public static class FindingsReader
         switch (element.ValueKind)
         {
             case JsonValueKind.Object:
-                foreach (var walk in WalksNamedBy(element)) found.Add(new Step(depth + 1, walk));
-
                 var isList = FieldText(element, "kind") == ThingListKind;
                 var (heldDepth, heldFound, consumed) = (depth, found, (string?)null);
                 if (element.TryGetProperty("via", out var via) && via.ValueKind == JsonValueKind.Array)
@@ -493,6 +486,7 @@ public static class FindingsReader
                     (heldDepth, heldFound) = (0, page.FromListedMembers);
                 }
 
+                foreach (var walk in WalksNamedBy(element)) heldFound.Add(new Step(heldDepth + 1, walk));
                 foreach (var property in element.EnumerateObject())
                     if (property.Name != consumed)
                         Collect(property.Value, heldDepth, heldFound, page);
