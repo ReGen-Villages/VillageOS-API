@@ -1,3 +1,4 @@
+using vos.Service.Shared;
 using vos.Service.Shared.Roles;
 using vos.Service.Shared.Subscriptions;
 using vos.StableIdentifiers;
