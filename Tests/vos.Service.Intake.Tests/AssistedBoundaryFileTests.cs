@@ -13,13 +13,6 @@ namespace vos.Service.Intake.Tests;
 
 public sealed class AssistedBoundaryFileTests : IDisposable
 {
-    private const string SmallSquare = "8.10,47.20 8.11,47.20 8.11,47.21 8.10,47.21 8.10,47.20";
-    private const string MiddleSquare = "8.30,47.20 8.32,47.20 8.32,47.22 8.30,47.22 8.30,47.20";
-    private const string LargeSquare = "8.20,47.20 8.24,47.20 8.24,47.24 8.20,47.24 8.20,47.20";
-
-    private static readonly string ThreeSites = Kml(
-        Placemark("north field", SmallSquare), Placemark("south field", LargeSquare), Placemark("west field", MiddleSquare));
-
     private readonly string _unsentFolder = Path.Combine(Path.GetTempPath(), "intake-unsent-" + Guid.NewGuid().ToString("N"));
     private readonly string _documentFolder = Path.Combine(Path.GetTempPath(), "intake-documents-" + Guid.NewGuid().ToString("N"));
 
@@ -28,15 +21,6 @@ public sealed class AssistedBoundaryFileTests : IDisposable
         foreach (var folder in (string[])[_unsentFolder, _documentFolder])
             if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
     }
-
-    private static string Kml(params string[] placemarks) =>
-        $"""<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document>{string.Concat(placemarks)}</Document></kml>""";
-
-    private static string Placemark(string? name, params string[] rings) =>
-        $"<Placemark>{(name is null ? "" : $"<name>{name}</name>")}<MultiGeometry>{string.Concat(rings.Select(Polygon))}</MultiGeometry></Placemark>";
-
-    private static string Polygon(string ring) =>
-        $"<Polygon><outerBoundaryIs><LinearRing><coordinates>{ring}</coordinates></LinearRing></outerBoundaryIs></Polygon>";
 
     private IntakeWebApplicationFactory Service(long mostSites = 2)
     {
@@ -53,31 +37,6 @@ public sealed class AssistedBoundaryFileTests : IDisposable
             RunsTheReclaimPass = false,
         };
     }
-
-    private static async Task<Opened> VerifiedAsync(IntakeWebApplicationFactory service, HttpClient client, string emailAddress = Address)
-    {
-        var opened = await OpenAsync(client, emailAddress);
-        (await TypeAsync(client, opened, service.Mailer.CodeSentTo(emailAddress))).StatusCode.Should().Be(HttpStatusCode.OK);
-        return opened;
-    }
-
-    private static async Task<HttpResponseMessage> AddAsync(HttpClient client, Opened opened, string text, string fileName = "land.kml")
-    {
-        using var form = new MultipartFormDataContent { { new ByteArrayContent(Encoding.UTF8.GetBytes(text)), "file", fileName } };
-        return await client.PostAsync($"{opened.Page}/file", form);
-    }
-
-    private static async Task<string> AddedAsync(HttpClient client, Opened opened, string text)
-    {
-        var answer = await AddAsync(client, opened, text);
-        var page = await answer.Content.ReadAsStringAsync();
-        answer.StatusCode.Should().Be(HttpStatusCode.OK, page);
-        return page;
-    }
-
-    private static Task<HttpResponseMessage> ChooseAsync(HttpClient client, Opened opened, params string[] sites) =>
-        client.PostAsync($"{opened.Page}/sites",
-            new FormUrlEncodedContent(sites.Select(site => new KeyValuePair<string, string>("site", site))));
 
     private static async Task<IReadOnlyList<JsonElement>> SitesAsync(HttpClient client, Opened opened) =>
         [.. (await StateAnswerAsync(client, opened)).GetProperty("sites").EnumerateArray()];
