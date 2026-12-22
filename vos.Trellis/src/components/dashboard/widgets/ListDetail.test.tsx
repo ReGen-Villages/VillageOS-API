@@ -164,6 +164,7 @@ describe('ListDetail', () => {
             { key: 'webAddress', link: 'web' },
             { key: 'phoneNumber', link: 'telephone' },
             { key: 'emailAddress', link: 'email' },
+            { key: 'postalAddress' },
           ],
         },
       ],
@@ -204,6 +205,13 @@ describe('ListDetail', () => {
 
       expect(listed().getByText(address)).toBeVisible();
       expect(listed().queryByRole('link')).toBeNull();
+    });
+
+    it('draws a line that names no kind of link as text', () => {
+      answered.keepersOf = { 'spring-1': [{ id: 'k1', name: 'Hill survey', postalAddress: '4 Mill Lane' }] };
+      draw(rows, keepers);
+
+      expect(listed().getByText('4 Mill Lane').closest('a')).toBeNull();
     });
 
     it('lists the chosen row\'s Things, and is left out, label included, for a row that relates to none', () => {
