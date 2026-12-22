@@ -18,8 +18,7 @@ public static class InputNames
     {
         HashSet<Guid> Bound(Role role) =>
             [.. FindingsReader.Bound(snapshot, things, role).Select(FindingsReader.Identifier)];
-        var (kinds, limitedBy, adjustableBy) =
-            (Bound(LandIntakeRoles.PropertyName), Bound(LandIntakeRoles.HighestHeldBy), Bound(LandIntakeRoles.AdjustableBy));
+        var (kinds, adjustableBy) = (Bound(LandIntakeRoles.PropertyName), Bound(LandIntakeRoles.AdjustableBy));
         var isPredicates = things
             .Where(thing => FindingsReader.FieldText(thing, "Name") == PlatformPredicates.Is)
             .Select(FindingsReader.Identifier)
@@ -31,7 +30,7 @@ public static class InputNames
 
         var used = NamesUsed(specification, things, names);
         used.UnionWith(relationships
-            .Where(edge => limitedBy.Contains(Predicate(edge)) && used.Contains(Subject(edge)) && names.Contains(Target(edge)))
+            .Where(edge => used.Contains(Subject(edge)) && names.Contains(Target(edge)))
             .Select(Target)
             .ToList());
 
