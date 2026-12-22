@@ -149,6 +149,16 @@ public class InputNamesTests
     }
 
     [Fact]
+    public void A_name_that_a_used_one_relates_to_is_sent_whatever_relates_them()
+    {
+        var fallsBackTo = Guid.NewGuid();
+        var read = SetApart(AField, Model().Thing(fallsBackTo, "fallsBackTo").Relate(FoodShare, fallsBackTo, RoofTilt));
+
+        Identifiers(read.Names.Things).Should().Contain(RoofTilt);
+        read.Names.Relationships.Select(edge => (End(edge, "SubjectId"), End(edge, "TargetId"))).Should().Contain((FoodShare, RoofTilt));
+    }
+
+    [Fact]
     public void What_only_the_names_lead_to_goes_with_them_however_many_steps_away()
     {
         var (report, document) = (Guid.NewGuid(), Guid.NewGuid());
