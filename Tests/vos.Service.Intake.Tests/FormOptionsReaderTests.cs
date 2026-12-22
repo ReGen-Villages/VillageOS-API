@@ -478,4 +478,27 @@ public class FormOptionsReaderTests
     {
         FormOptionsReader.Read(DeclaredModel.Seeded().Build()).MostSitesStudiedTogether.Should().Be(1);
     }
+
+    private static DeclaredModel WithEditPause(object milliseconds) => DeclaredModel.Seeded()
+        .Stating("PauseBeforeAPublicPagePosts", (FormOptionsReader.PauseMillisecondsProperty, milliseconds))
+        .Bound(LandIntakeRoles.PublicPagePostPause, "PauseBeforeAPublicPagePosts");
+
+    [Fact]
+    public void The_form_answers_the_pause_the_model_states_before_a_page_sends_an_edit()
+    {
+        FormOptionsReader.Read(WithEditPause(1000L).Build()).EditPauseMilliseconds.Should().Be(1000);
+        FormOptionsReader.Selector().Ids.Should().Contain(LandIntakeRoles.PublicPagePostPause.Id);
+    }
+
+    [Fact]
+    public void A_pause_below_zero_answers_no_pause()
+    {
+        FormOptionsReader.Read(WithEditPause(-5L).Build()).EditPauseMilliseconds.Should().Be(0);
+    }
+
+    [Fact]
+    public void A_model_stating_no_pause_answers_no_pause()
+    {
+        FormOptionsReader.Read(DeclaredModel.Seeded().Build()).EditPauseMilliseconds.Should().Be(0);
+    }
 }

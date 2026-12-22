@@ -276,6 +276,14 @@ describe('what the form draws itself with', () => {
     expect((await intakeApi.formOptions()).mostSitesStudiedTogether).toBe(1);
   });
 
+  it('carries the pause before an edit is sent, and none where the service names none', async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: () => Promise.resolve({ editPauseMilliseconds: 1000 }) });
+    expect((await intakeApi.formOptions()).editPauseMilliseconds).toBe(1000);
+
+    fetchMock.mockResolvedValue({ ok: true, json: () => Promise.resolve({}) });
+    expect((await intakeApi.formOptions()).editPauseMilliseconds).toBe(0);
+  });
+
   it('carries the layer kinds the model declares with their themes, and none where the service names none', async () => {
     fetchMock.mockResolvedValue({
       ok: true,
