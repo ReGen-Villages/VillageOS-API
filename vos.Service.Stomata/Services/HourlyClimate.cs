@@ -28,7 +28,7 @@ public static class HourlyClimate
         ];
     }
 
-    private static Dictionary<DateTime, double> LastReceivedAtEachInstant(IReadOnlyList<Reading> readings)
+    internal static Dictionary<DateTime, double> LastReceivedAtEachInstant(IReadOnlyList<Reading> readings)
     {
         var byInstant = new Dictionary<DateTime, double>(readings.Count);
         foreach (var reading in readings) byInstant[reading.At] = reading.Value;

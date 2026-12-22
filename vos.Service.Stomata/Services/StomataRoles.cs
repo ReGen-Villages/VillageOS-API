@@ -19,5 +19,5 @@ public static class StomataRoles
 
     public static readonly Role MonthlySun = new("monthlySun", RoleIdentity.Of("monthlySun"));
 
-    public static readonly IReadOnlyList<Role> MonthlyWind = [MonthOfTheYear, MonthlyPrevailingWind, ForMonth, PrevailsFrom, PlatformRoles.Holding];
+    public static readonly IReadOnlyList<Role> MonthlyFigures = [MonthOfTheYear, ForMonth, PrevailsFrom, PlatformRoles.Holding];
 }

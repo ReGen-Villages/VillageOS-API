@@ -1185,7 +1185,7 @@ public class StomataNodeTests
 
         MonthlyWrite(broker).Should().BeNull();
         logger.Logged.Where(logged => logged.Level == LogLevel.Warning && logged.Message.Contains("prevailing wind")).Should().ContainSingle()
-            .Which.Message.Should().EndWith($"the model lacks {MonthlyPrevailingWinds.MonthsStatingEachOrder}.");
+            .Which.Message.Should().EndWith($"the model lacks {MonthsOfTheYear.MonthsStatingEachOrder}.");
     }
 
     [Fact]
