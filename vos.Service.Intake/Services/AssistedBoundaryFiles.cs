@@ -17,6 +17,7 @@ public sealed class AssistedBoundaryFiles(
                 areas = await AreasAsync(Path.GetFileName(file.FileName), bytes, context.RequestAborted);
             if (areas.Count == 0)
                 return AskForAnother(context, words, link, new Refusal(RefusalCode.LayerFileUnreadable, "The file holds no area."));
+            var hasAPlace = await HasAPlaceForTheFileAsync(context.RequestAborted);
 
             if (await files.KeepAsync(file, context.RequestAborted) is not { } kept)
             {
@@ -24,7 +25,7 @@ public sealed class AssistedBoundaryFiles(
                 return TryAgainLater(words, link);
             }
             return assisted.Add(link, kept)
-                ? AssistedSubmissionPage.AskWhichSites(words, link, areas)
+                ? AssistedSubmissionPage.AskWhichSites(words, link, areas, hasAPlace)
                 : AssistedSubmissionPage.NothingHere(words);
         }
         catch (SubmissionError error)
@@ -41,7 +42,9 @@ public sealed class AssistedBoundaryFiles(
     {
         try
         {
-            return AssistedSubmissionPage.AskWhichSites(words, held.Link, await AreasAsync(held.File!, context.RequestAborted));
+            return AssistedSubmissionPage.AskWhichSites(
+                words, held.Link, await AreasAsync(held.File!, context.RequestAborted),
+                await HasAPlaceForTheFileAsync(context.RequestAborted));
         }
         catch (Exception error) when (IsTheModelNotAnswering(error, context))
         {
@@ -61,7 +64,8 @@ public sealed class AssistedBoundaryFiles(
             {
                 IntakeEndpoints.LogRefusal(context, "the ticked sites cannot be sent");
                 return AssistedSubmissionPage.AskWhichSites(
-                    words, held.Link, areas, Stating(words, words.TickOneToMost, most), StatusCodes.Status400BadRequest);
+                    words, held.Link, areas, await HasAPlaceForTheFileAsync(context.RequestAborted),
+                    Stating(words, words.TickOneToMost, most), StatusCodes.Status400BadRequest);
             }
 
             return assisted.Choose(held.Link, held.File!, [.. chosen.Select(index => areas[index])])
@@ -73,6 +77,10 @@ public sealed class AssistedBoundaryFiles(
             return NotMeasured(words, held.Link, error);
         }
     }
+
+    private async Task<bool> HasAPlaceForTheFileAsync(CancellationToken cancellation) =>
+        await declarations.ReadAsync(
+            SharedDocumentReader.DeclarationSelector(), SharedDocumentReader.ReadDeclarations, cancellation) is not null;
 
     private static SortedSet<int>? Chosen(IReadOnlyList<string?> ticked, int areas)
     {

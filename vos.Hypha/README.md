@@ -210,7 +210,7 @@ connected over HTTPS cannot send, and uses the public form instead.
 | `describe_submission_form` | Describes the form: each field, its type, its limits, whether it is required, and the words it takes. Hypha keeps the answer for five minutes | No |
 | `ask_for_submission_code` | Mails a code to the person's address, and answers a handle and the address of the page where the person types the code and may add a boundary file. A chat application that can open a link is also sent the page as a link | No |
 | `read_submission_state` | Says whether the code was typed, and lists each site the person ticked, with its area and number of corners | No |
-| `send_submission` | Sends the form, one submission for each ticked site | Yes, showing each site's area and number of corners beside the form's answers |
+| `send_submission` | Sends the form, one submission for each ticked site. Where a site's file could not be kept, the answer gives the reason in `fileNotKept` | Yes, showing each site's area and number of corners beside the form's answers |
 | `read_submission_result` | Reads what the platform found about one submission, while the handle lasts | No |
 
 The code and the file never pass through Hypha or the chat application. Hypha keeps neither the form nor

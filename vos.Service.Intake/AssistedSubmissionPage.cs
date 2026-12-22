@@ -42,10 +42,11 @@ public static class AssistedSubmissionPage
             """, status);
 
     public static IResult AskWhichSites(
-        AssistedPageWords words, string link, IReadOnlyList<ChosenSite> areas, string? refusal = null,
-        int status = StatusCodes.Status200OK) =>
+        AssistedPageWords words, string link, IReadOnlyList<ChosenSite> areas, bool hasAPlaceForTheFile,
+        string? refusal = null, int status = StatusCodes.Status200OK) =>
         Page(words, words.ChooseTheSites, $"""
             {Refused(refusal)}
+            {(hasAPlaceForTheFile ? "" : $"<p><strong>{Encoded(words.FileIsNotKept)}</strong></p>")}
             <form method="post" action="{Encoded(AddressOf(link))}/sites">
               <ul>
             {string.Join('\n', areas.Select((area, index) => TickBox(words, area, index)))}

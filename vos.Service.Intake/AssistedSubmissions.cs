@@ -10,7 +10,8 @@ public enum AssistedState { Waiting, Verified, Ended }
 public sealed record ChosenSite(string? Name, int? Part, IReadOnlyList<BoundaryPoint> Boundary, double Hectares);
 
 // Written is kept apart from Sent, so a file that could not be attached is tried again without a second submission.
-public sealed record PendingSubmission(string Reference, ChosenSite? Site, bool Written = false, bool Sent = false)
+public sealed record PendingSubmission(
+    string Reference, ChosenSite? Site, bool Written = false, bool Sent = false, bool HasNoPlaceForItsFile = false)
 {
     public static PendingSubmission For(ChosenSite? site) => new(Guid.NewGuid().ToString(), site);
 }

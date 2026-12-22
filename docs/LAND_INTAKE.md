@@ -1426,7 +1426,9 @@ service fills in the rest for each site:
 - the position: the middle of the border's extent;
 - the border, and the model's word for one read from a file.
 
-The file is attached to each submission as a shared file. Where one site is refused, such as past the submission
+The file is attached to each submission as a shared file. Where the model declares no place for a file, each site
+is still sent, and the file is not kept: the page says so once the file is added, and each submission in the answer
+gives the reason in `fileNotKept`. Where one site is refused, such as past the submission
 budget, the sites before it stay sent. The refusal lists every site and whether it was sent, and sending again
 sends only what is missing. Without a file, the form's own `parcel` is sent, once. Nothing is sent while another
 sending is under way, or while a file is there and no site is chosen; both are answered `409`.

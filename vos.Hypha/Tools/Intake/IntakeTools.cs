@@ -94,7 +94,8 @@ public sealed class IntakeTools(IntakeClient intake)
         + "from their file, one submission for each, or the one the form gives where they added no file. Where the chat application "
         + "cannot ask the person, the first call sends nothing and answers what would be sent and a digest: show it to them, and call "
         + "again with confirm_digest set to the digest. No tool takes a submission back. A sending that stopped part way "
-        + "is sent again the same way, and sends only what is missing. Answers each submission's reference, for read_submission_result.")]
+        + "is sent again the same way, and sends only what is missing. Answers each submission's reference, for read_submission_result. "
+        + "Where fileNotKept is given, the submission was sent but the person's file was not kept: tell the person, with the reason it gives.")]
     [RequiresPolicy(MyceliumPolicy.ReadModel)]
     [AsksTheIntakeService]
     public async Task<JsonElement> SendAsync(

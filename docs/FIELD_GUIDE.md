@@ -3635,8 +3635,9 @@ submit a piece of land from the conversation, on a **Read and change** connectio
    of a page. Type the code on that page, never in the conversation. If the page names an address that is
    not yours, or you did not ask for a code, close it.
 3. On the same page you may add one boundary file and tick the sites it is about. The file goes straight
-   to the platform and not through the assistant. Without a file, give the assistant the corners of the
-   boundary.
+   to the platform and not through the assistant. Where the platform has no place for files, the sites are
+   still sent but the file itself is not kept, and the page and the assistant both tell you. Without a file,
+   give the assistant the corners of the boundary.
 4. The assistant shows you what will be sent: each site with its area and its number of corners, and your
    answers. Check them, because no tool takes a submission back. One submission is sent for each site.
 5. Ask the assistant what the platform found. You can ask while the page's thirty minutes last; after

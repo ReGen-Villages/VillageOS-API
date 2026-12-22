@@ -23,6 +23,7 @@ public sealed record AssistedPageWords
     public required string TryAgainLater { get; init; }
 
     public required string ChooseTheSites { get; init; }
+    public required string FileIsNotKept { get; init; }
     public required string UnnamedArea { get; init; }
     public required string Hectares { get; init; }
     public required string UseTheseSites { get; init; }
@@ -52,6 +53,7 @@ public sealed record AssistedPageWords
         FileTooLarge = "That file is larger than {0} MB.",
         TryAgainLater = "The file cannot be taken at the moment. Try again in a few minutes.",
         ChooseTheSites = "Choose the sites to send",
+        FileIsNotKept = "The sites are read from this file, but the file itself will not be kept, because this platform has no place for files.",
         UnnamedArea = "Unnamed area",
         Hectares = "hectares",
         UseTheseSites = "Use the ticked sites",
@@ -84,6 +86,7 @@ public sealed record AssistedPageWords
             FileTooLarge = "Diese Datei ist größer als {0} MB.",
             TryAgainLater = "Die Datei kann im Moment nicht angenommen werden. Versuchen Sie es in einigen Minuten erneut.",
             ChooseTheSites = "Wählen Sie die Standorte, die gesendet werden sollen",
+            FileIsNotKept = "Die Standorte werden aus dieser Datei gelesen, aber die Datei selbst wird nicht aufbewahrt, weil diese Plattform keinen Platz für Dateien hat.",
             UnnamedArea = "Unbenannte Fläche",
             Hectares = "Hektar",
             UseTheseSites = "Ausgewählte Standorte verwenden",
@@ -112,6 +115,7 @@ public sealed record AssistedPageWords
             FileTooLarge = "Ese archivo ocupa más de {0} MB.",
             TryAgainLater = "El archivo no se puede recibir en este momento. Inténtelo de nuevo dentro de unos minutos.",
             ChooseTheSites = "Elija los terrenos que quiere enviar",
+            FileIsNotKept = "Los terrenos se leen de este archivo, pero el archivo en sí no se conservará, porque esta plataforma no tiene un lugar para archivos.",
             UnnamedArea = "Área sin nombre",
             Hectares = "hectáreas",
             UseTheseSites = "Usar los terrenos marcados",
@@ -140,6 +144,7 @@ public sealed record AssistedPageWords
             FileTooLarge = "Ce fichier dépasse {0} Mo.",
             TryAgainLater = "Le fichier ne peut pas être reçu pour le moment. Réessayez dans quelques minutes.",
             ChooseTheSites = "Choisissez les terrains à envoyer",
+            FileIsNotKept = "Les terrains sont lus dans ce fichier, mais le fichier lui-même ne sera pas conservé, car cette plateforme n’a pas de place pour les fichiers.",
             UnnamedArea = "Zone sans nom",
             Hectares = "ha",
             UseTheseSites = "Utiliser les terrains cochés",
@@ -168,6 +173,7 @@ public sealed record AssistedPageWords
             FileTooLarge = "Quel file supera i {0} MB.",
             TryAgainLater = "Il file non può essere ricevuto in questo momento. Riprovi tra qualche minuto.",
             ChooseTheSites = "Scelga i terreni da inviare",
+            FileIsNotKept = "I terreni vengono letti da questo file, ma il file stesso non verrà conservato, perché questa piattaforma non ha un posto per i file.",
             UnnamedArea = "Area senza nome",
             Hectares = "ettari",
             UseTheseSites = "Usa i terreni selezionati",
@@ -196,6 +202,7 @@ public sealed record AssistedPageWords
             FileTooLarge = "Dat bestand is groter dan {0} MB.",
             TryAgainLater = "Het bestand kan op dit moment niet worden ontvangen. Probeer het over een paar minuten opnieuw.",
             ChooseTheSites = "Kies de terreinen die u wilt versturen",
+            FileIsNotKept = "De terreinen worden uit dit bestand gelezen, maar het bestand zelf wordt niet bewaard, omdat dit platform geen plaats voor bestanden heeft.",
             UnnamedArea = "Naamloos gebied",
             Hectares = "hectare",
             UseTheseSites = "Aangevinkte terreinen gebruiken",
@@ -225,6 +232,7 @@ public sealed record AssistedPageWords
             FileTooLarge = "حجم هذا الملف أكبر من {0} ميغابايت.",
             TryAgainLater = "لا يمكن استلام الملف في الوقت الحالي. حاول مرة أخرى بعد بضع دقائق.",
             ChooseTheSites = "اختر المواقع التي تريد إرسالها",
+            FileIsNotKept = "تُقرأ المواقع من هذا الملف، لكن الملف نفسه لن يُحفظ، لأن هذه المنصة لا تملك مكانًا للملفات.",
             UnnamedArea = "منطقة بلا اسم",
             Hectares = "هكتار",
             UseTheseSites = "استخدام المواقع المحددة",

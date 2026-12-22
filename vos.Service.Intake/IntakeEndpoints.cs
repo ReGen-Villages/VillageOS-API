@@ -419,6 +419,7 @@ internal static class IntakeEndpoints
         hectares = submission.Site?.Hectares,
         corners = submission.Site?.Boundary.Count,
         sent = submission.Sent,
+        fileNotKept = submission.HasNoPlaceForItsFile ? "The file was not kept: the model declares no place for one." : null,
     };
 
     private static IResult NoSuchHandle(HttpContext context) =>

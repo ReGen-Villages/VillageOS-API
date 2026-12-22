@@ -34,9 +34,14 @@ public sealed class AssistedSending(
                     submissions[next] = submissions[next] with { Written = true };
                     logger.LogInformation("Submission {Reference} was written into the model", submissions[next].Reference);
                 }
-                if (held.File is { } file && !await AttachAsync(file, submissions[next].Reference, ticket, cancellation))
-                    return new SendingOutcome(submissions);
-                submissions[next] = submissions[next] with { Sent = true };
+                var hasNoPlaceForItsFile = false;
+                if (held.File is { } file)
+                {
+                    var outcome = await AttachAsync(file, submissions[next].Reference, ticket, cancellation);
+                    if (outcome is not (ShareOutcome.Shared or ShareOutcome.NotTakenHere)) return new SendingOutcome(submissions);
+                    hasNoPlaceForItsFile = outcome == ShareOutcome.NotTakenHere;
+                }
+                submissions[next] = submissions[next] with { Sent = true, HasNoPlaceForItsFile = hasNoPlaceForItsFile };
             }
             return new SendingOutcome(submissions);
         }
@@ -74,13 +79,13 @@ public sealed class AssistedSending(
         return filledIn;
     }
 
-    private async Task<bool> AttachAsync(UnsentFile file, string reference, string ticket, CancellationToken cancellation)
+    private async Task<ShareOutcome> AttachAsync(UnsentFile file, string reference, string ticket, CancellationToken cancellation)
     {
         var shared = await documents.ShareAsync(
             reference, address => tickets.WasIssuedFor(ticket, address), file.FileName, file.ContentType,
             description: null, () => files.Open(file), chosenKinds: null, cancellation);
         if (shared.Outcome == ShareOutcome.NotTakenHere)
             logger.LogWarning("Submission {Reference} was sent without its file, because the model declares no place for one", reference);
-        return shared.Outcome is ShareOutcome.Shared or ShareOutcome.NotTakenHere;
+        return shared.Outcome;
     }
 }
