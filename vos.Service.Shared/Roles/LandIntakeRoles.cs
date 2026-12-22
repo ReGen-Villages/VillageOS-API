@@ -45,6 +45,7 @@ public static class LandIntakeRoles
     public static readonly Role SubmitterProDataPage = new("submitterProDataPage", new("f7976253-aff8-5f8e-b5cf-dd822312c2ee"));
     public static readonly Role SubmitterLiteDataPage = new("submitterLiteDataPage", new("5bf9dc23-f819-5480-9cc4-b57cec64540c"));
     public static readonly Role SubmitterLocationPage = new("submitterLocationPage", new("953d7334-e109-5e42-ac34-6b6addfbe680"));
+    public static readonly Role SubmitterProVillagePage = new("submitterProVillagePage", new("efa2310e-df63-5454-bd80-1f3a975b5e63"));
     public static readonly Role RootPlace = new("rootPlace", new("18d228a8-2bed-5b05-8026-2526cf939dfd"));
     public static readonly Role PlaceNesting = new("placeNesting", new("c3c9edde-b271-5a52-8f23-cc6bae9ea1d1"));
     public static readonly Role PlaceArchetype = new("placeArchetype", new("8360ea47-ae00-5727-bc79-27a518276327"));
@@ -111,6 +112,7 @@ public static class LandIntakeRoles
     public static readonly Role VillageElement = new("villageElement", new("9ffb0852-e892-5fa2-8176-2461555237f7"));
     public static readonly Role AnimalHerd = new("animalHerd", new("4c600427-95b6-5aed-9aeb-3b6a716e89e5"));
     public static readonly Role Reservoir = new("reservoir", new("42272bdf-41f8-500a-90fe-9c1097c09293"));
+    public static readonly Role ApartmentType = new("apartmentType", new("538beb9e-4af8-5822-bd0e-b702a957d8ce"));
 
     public static readonly IReadOnlyList<Role> BoundarySourceRoles =
         [BoundaryDrawnByHand, BoundaryImportedFromFile, BoundaryFetchedFromRegister, BoundaryGeneratedFromStatedArea];
@@ -120,7 +122,7 @@ public static class LandIntakeRoles
         SiteStudy, Site, AllocationCategory, CategorizedAs, WaterDemandComponent, PropertyName, ProposedSite,
         PersonalDetail, SharedDocument, Shares, BoundarySource, .. BoundarySourceRoles, ObtainedBy, HazardType, Assesses, HazardLevel,
         ReportedLevel, SubmissionDisposition, ResolvedAs, Theme, SubmitterProDataPage, SubmitterLiteDataPage,
-        SubmitterLocationPage, RootPlace,
+        SubmitterLocationPage, SubmitterProVillagePage, RootPlace,
         PlaceNesting,
         PlaceArchetype, ProvidedVariable, AreaNameLookup, LocalAreaNameLookup, HazardDivisionLookup, ParcelLookup,
         PlaceSearch, SourceCoverage, AwaitingDiscovery, DiscoveredVocabulary, StudiedSite, ServiceOrder, Parcel,
@@ -134,10 +136,11 @@ public static class LandIntakeRoles
         EntityKind,
         FormerlyResolvedAs, AdjustableBy, Submitter, HighestHeldBy, Requires, Along, Reaching,
         SourceStatus, Unsourced, RestsOn, MeasuredIn, NumberWithoutUnit, YesOrNo,
-        OverlayCategory, VillageElement, AnimalHerd, Reservoir,
+        OverlayCategory, VillageElement, AnimalHerd, Reservoir, ApartmentType,
     ];
 
     // A request naming any other role is refused before the model is read, so a stranger's browser reaches only
     // these pages and never whatever else a project binds.
-    public static readonly IReadOnlyList<Role> SubmitterPages = [SubmitterProDataPage, SubmitterLiteDataPage, SubmitterLocationPage];
+    public static readonly IReadOnlyList<Role> SubmitterPages =
+        [SubmitterProDataPage, SubmitterLiteDataPage, SubmitterLocationPage, SubmitterProVillagePage];
 }

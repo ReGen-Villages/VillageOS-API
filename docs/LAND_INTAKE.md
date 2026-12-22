@@ -919,11 +919,12 @@ what is left short. Every demand is a quantity times a rate — residents times 
 uses, growing hectares times cubic metres a hectare — so another demand is a template edit and nothing else.
 
 **A submission also creates the village on the study.** The study holds one Thing under each kind of village
-element, one under each kind of animal herd, and one reservoir. The kinds are the ones the model declares
-beneath what the `villageElement`, `animalHerd` and `reservoir` roles bind; a kind that others refine only
-groups them, so the study holds none of it. Each Thing is created without values of its own and takes every
-default and formula from its kind. Its identifier is derived from the study and the kind, exactly as an import
-derives it. A model that binds none of the three roles gives the study no village.
+element, one under each kind of animal herd, one reservoir, and one under each type of apartment. The kinds are
+the ones the model declares beneath what the `villageElement`, `animalHerd`, `reservoir` and `apartmentType`
+roles bind; a kind that others refine only groups them, so the study holds none of it. Each Thing is created
+without values of its own and takes every default and formula from its kind. Its identifier is derived from the
+study and the kind, exactly as an import derives it. A model that binds none of these roles gives the study no
+village.
 
 The domestic figure is `domesticWaterLitresPerResidentPerDay` on the shared study archetype, in litres
 a resident uses a day, which the study turns into cubic metres a year itself (× 365 ÷ 1,000) — the same
@@ -1276,7 +1277,7 @@ to whoever tried one.
 
 **The model decides what may travel.** Which page a submitter may read
 is the Thing bound to the page role the request names in `page`, `SubmitterLiteDataPage`,
-`SubmitterProDataPage` or `SubmitterLocationPage`; any other role is refused with `400` `pageNotOffered` before the model is
+`SubmitterProDataPage`, `SubmitterProVillagePage` or `SubmitterLocationPage`; any other role is refused with `400` `pageNotOffered` before the model is
 read. The findings reduction and the shared-document routes read the contact's address alone and
 need no page bound. What never leaves the model is whatever `is`
 the archetype the `PersonalDetail` role binds, dropped whatever walk reached it rather than by trusting

@@ -144,6 +144,7 @@ public class FindingsReaderTests
     [InlineData("f7976253-aff8-5f8e-b5cf-dd822312c2ee", "submitterProDataPage")]
     [InlineData("5bf9dc23-f819-5480-9cc4-b57cec64540c", "submitterLiteDataPage")]
     [InlineData("953d7334-e109-5e42-ac34-6b6addfbe680", "submitterLocationPage")]
+    [InlineData("efa2310e-df63-5454-bd80-1f3a975b5e63", "submitterProVillagePage")]
     [InlineData("2e154d0e-6477-5e2b-9d61-faf40f7d39d1", null)]
     [InlineData("3a2e1317-ea1d-5f38-be9d-6c2faf0a30a7", null)]
     [InlineData("0f6a3b2c-9d1e-4f8a-b7c6-5e4d3c2b1a09", null)]

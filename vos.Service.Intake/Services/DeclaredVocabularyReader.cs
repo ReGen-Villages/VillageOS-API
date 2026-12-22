@@ -27,6 +27,7 @@ public static class DeclaredVocabularyReader
     private static readonly (Role Role, string IdentityPrefix)[] RolesOfKindsEachStudyHolds =
     [
         (LandIntakeRoles.VillageElement, "element"), (LandIntakeRoles.AnimalHerd, "herd"), (LandIntakeRoles.Reservoir, "reservoir"),
+        (LandIntakeRoles.ApartmentType, "apartmentType"),
     ];
 
     // The archetypes whose members a vocabulary is; the Things under them are what a submitted word resolves to.
