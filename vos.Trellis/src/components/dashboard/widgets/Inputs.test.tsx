@@ -142,6 +142,12 @@ describe('a field for yes or no', () => {
 
     expect(edit).toHaveBeenCalledExactlyOnceWith({ thingId: 'study', inputId: 'hasRoof name', value: false });
   });
+
+  it('says why the last answer was refused', () => {
+    draw({ property: 'hasRoof' }, { refusal: 'The roof carries panels.' });
+
+    expect(screen.getByRole('alert')).toHaveTextContent('The roof carries panels.');
+  });
 });
 
 describe('a field for a choice', () => {

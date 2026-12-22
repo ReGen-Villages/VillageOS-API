@@ -1289,7 +1289,13 @@ export type InputField = { thing?: string; via?: RelationStep[] } & (
       /** What the button that takes the stated value back for the model's own is called. */
       estimateLabel?: string;
     }
-  | { predicate: string; label: string; choicesFrom: Binding }
+  | {
+      predicate: string;
+      label: string;
+      choicesFrom: Binding;
+      /** A column of `choicesFrom` holding a number the choices are listed by. Left out, they are listed as the rows arrive. */
+      orderKey?: string;
+    }
 );
 
 /** The inputs of a study that a person sets, each a field that saves as it is changed. */

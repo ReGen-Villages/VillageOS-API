@@ -70,6 +70,7 @@ export function emptyWidget(kind: Widget['type'], title: string): Widget {
     case 'divergingBar': return { type: 'divergingBar', title, up: UNBOUND, down: UNBOUND };
     case 'smallMultiples': return { type: 'smallMultiples', title, bars: UNBOUND, line: UNBOUND };
     case 'action': return { type: 'action', title, rows: UNBOUND, writes: { via: '', choices: [] } };
+    case 'inputs': return { type: 'inputs', title, fields: [] };
     case 'form': return { type: 'form', title, fields: [], submit: '', writes: { via: '', act: '' } };
   }
 }

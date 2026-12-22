@@ -9,6 +9,7 @@ import type {
   BoxPlotWidget,
   BulletWidget,
   DepthProfileWidget,
+  InputsWidget,
   PieWidget,
   ShareBoxesWidget,
   PolarSharesWidget,
@@ -358,6 +359,16 @@ function localizeWidget(widget: Widget, tr: SpecificationTranslator): Widget {
           ...widget.writes,
           choices: widget.writes.choices.map((choice) => ({ ...choice, label: tr(choice.label), asks: localizeFields(choice.asks, tr) })),
         },
+      };
+      return w;
+    }
+    case 'inputs': {
+      const w: InputsWidget = {
+        ...widget,
+        title: tr(widget.title),
+        hint: tr(widget.hint),
+        fields: widget.fields.map((field) =>
+          'predicate' in field ? { ...field, label: tr(field.label) } : { ...field, estimateLabel: tr(field.estimateLabel) }),
       };
       return w;
     }
