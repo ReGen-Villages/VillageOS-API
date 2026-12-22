@@ -144,6 +144,7 @@ try
     builder.Services.AddSingleton<SubmissionIntakeService>();
     builder.Services.AddSingleton<SubmissionFindingsService>();
     builder.Services.AddSingleton<StudyChangeService>();
+    builder.Services.AddSingleton<StudyStepsService>();
     builder.Services.AddSingleton(new DocumentStore(
         Path.IsPathRooted(launchSettings.DocumentDirectory)
             ? launchSettings.DocumentDirectory
@@ -192,6 +193,8 @@ public sealed record VerificationAsked(string? EmailAddress);
 public sealed record VerificationAnswered(string? EmailAddress, string? Code);
 
 public sealed record FindingsAsked(string? SubmissionId, string? EmailAddress, Guid? Page);
+
+public sealed record StudyStepsAsked(Guid? Edition, string? EmailAddress, string? SubmissionId);
 
 // Exposed to WebApplicationFactory<Program> in the test project per docs/SERVICES.md.
 public partial class Program { }

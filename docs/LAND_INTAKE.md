@@ -1300,6 +1300,17 @@ each Thing a binding names, such as the class Things a chart's bounds are read f
 these, each kind and each relationship type by its identifier, and the service asks for them by it; a name in
 their place is followed to nothing. The readings are joined, and personal details are dropped from all of them.
 
+**The study's steps are the model's too.** `POST /submissions/study-steps`, under the same ticket, takes
+`{ edition, emailAddress, submissionId }`. `edition` is the role of a study edition,
+`submitterLiteStudyEdition` or `submitterProStudyEdition`; any other is refused with `400`
+`editionNotOffered`. The answer is the edition's wording and its steps in the order the model chains them,
+from the edition along `startsWith` and then `followedBy`. Each step carries the role of the page it
+`shows` (none while it has no page), its wording in every page language, and whether it opens. The first
+step always opens. A later step opens only when a submission is named, the step before it opens, and the
+range it `opensWhen`, if it names one, holds on that submission's study. A reference that names no
+submission under the address asked for is answered `404` `notYourSubmission`, as the findings read
+answers it.
+
 **The page is the model's own dashboard, not a second telling of it.** It renders the same specification, through
 the same resolver and the same widgets the signed-in page uses, so a figure added to that dashboard
 appears for the submitter with no code change, and a balance nobody assessed reads as *not assessed* in

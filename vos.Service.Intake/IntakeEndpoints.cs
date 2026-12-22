@@ -39,6 +39,7 @@ internal static class IntakeEndpoints
         MapTicket(app);
         MapSubmission(app);
         MapFindings(app);
+        MapStudySteps(app);
         MapFindingsReduction(app);
         MapStudyChanges(app);
         MapBasemapTiles(app);
@@ -459,6 +460,53 @@ internal static class IntakeEndpoints
                                               && !context.RequestAborted.IsCancellationRequested))
             {
                 logger.LogError(error, "Findings could not be answered: {Reason}", error.Message);
+                return Unavailable(RefusalCode.ServiceUnavailable, "This service cannot answer at the moment.");
+            }
+        }).RequireRateLimiting(SubmissionRate.PolicyName).HeldToASmallBody();
+    }
+
+    // Under a ticket like the findings read, because the steps say how far the submitter's own study has got.
+    private static void MapStudySteps(WebApplication app)
+    {
+        app.MapPost("/submissions/study-steps", async (
+            HttpContext context,
+            StudyStepsService studySteps,
+            SubmissionTicket tickets,
+            ILogger<StudyStepsService> logger) =>
+        {
+            if (TicketRefusal(context, tickets, out var presented) is { } refused)
+                return refused;
+
+            var asked = await ReadAsync<StudyStepsAsked>(context);
+            if (asked?.EmailAddress is not { } emailAddress)
+                return Refused(context, "the address was missing",
+                    Results.BadRequest(new Refusal(RefusalCode.EmailAddressMissing,
+                        "'emailAddress' is needed: it is what the ticket was issued against.")));
+
+            if (StudyStepsReader.OfferedEdition(asked.Edition) is not { } edition)
+                return Refused(context, "the request named no study edition",
+                    Results.BadRequest(new Refusal(RefusalCode.EditionNotOffered,
+                        "'edition' names the role of a study edition: the Lite or the Pro study.")));
+
+            if (!tickets.WasIssuedFor(presented, emailAddress))
+                return Refused(context, "the ticket was issued against a different address",
+                    Results.Json(
+                        new Refusal(RefusalCode.AddressNotVerified, "This request names an address that was not the one verified."),
+                        statusCode: StatusCodes.Status403Forbidden));
+
+            try
+            {
+                if (await studySteps.ReadAsync(edition, emailAddress, asked.SubmissionId, context.RequestAborted) is not { } read)
+                    return NamesNoSubmission(context);
+
+                context.Response.Headers[SubmissionTicket.HeaderName] = tickets.Issue(emailAddress);
+                return Results.Ok(read);
+            }
+            catch (Exception error) when (error is ModelNotSeededError or HttpRequestException
+                                          || (error is TaskCanceledException
+                                              && !context.RequestAborted.IsCancellationRequested))
+            {
+                logger.LogError(error, "Study steps could not be answered: {Reason}", error.Message);
                 return Unavailable(RefusalCode.ServiceUnavailable, "This service cannot answer at the moment.");
             }
         }).RequireRateLimiting(SubmissionRate.PolicyName).HeldToASmallBody();

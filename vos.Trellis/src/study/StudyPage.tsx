@@ -1,13 +1,15 @@
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { HeldTicket } from '../api/heldTicket';
+import { askedUnderTicket, type HeldTicket } from '../api/heldTicket';
+import { LAND_INTAKE_ROLE } from '../api/landIntakeRoles';
+import { studyStepsApi, type StudyStepAnswer } from '../api/studyStepsApi';
 import { useStandalonePageDocument } from '../hooks/useStandalonePageDocument';
 import { ActionButton } from './ActionButton';
 import { DataPage } from './DataPage';
 import { LocationPage } from './LocationPage';
 import type { ConfirmedSite, LocationSite } from './locationSite';
 import { SignIn, type StudySession } from './SignIn';
-import { canOpen, chooseEdition, EDITIONS, editionChosen, stepsFor, type Edition, type StudyStep } from './studySteps';
+import { chooseEdition, EDITION_ROLE, EDITIONS, editionChosen, type Edition } from './studySteps';
 
 export function StudyPage() {
   useStandalonePageDocument('study.title');
@@ -55,18 +57,46 @@ export function StudyPage() {
 }
 
 function StudyFrame({ session, ticket, hidden }: { session: StudySession; ticket: HeldTicket; hidden: boolean }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [edition, setEdition] = useState<Edition>(() => editionChosen(localStorage));
-  const [opened, setOpened] = useState<StudyStep>('location');
+  const [steps, setSteps] = useState<StudyStepAnswer[] | null>(null);
+  const [stepsRefusal, setStepsRefusal] = useState<string | null>(null);
+  const [opened, setOpened] = useState(0);
   const [site, setSite] = useState<LocationSite | null>(null);
   const [confirmedSites, setConfirmedSites] = useState<readonly ConfirmedSite[]>([]);
   const [shownSite, setShownSite] = useState(0);
   const sitesStudiedId = useId();
   const confirmedSubmission = confirmedSites[shownSite]?.submissionId ?? null;
-  const locationConfirmed = confirmedSubmission !== null;
   const severalStudied = confirmedSites.length > 1;
   const [locationNeeded, setLocationNeeded] = useState(false);
-  const current = canOpen(opened, locationConfirmed, edition) === true ? opened : 'location';
+
+  useEffect(() => {
+    let live = true;
+    askedUnderTicket(ticket, (current) =>
+      studyStepsApi.readWithTicket(EDITION_ROLE[edition], session.emailAddress, confirmedSubmission, current),
+    ).then(
+      (read) => {
+        ticket.current = read.ticket;
+        if (!live) return;
+        setSteps(read.answer.steps);
+        setStepsRefusal(null);
+      },
+      (error: unknown) => live && setStepsRefusal(error instanceof Error ? error.message : String(error)),
+    );
+    return () => {
+      live = false;
+    };
+  }, [edition, confirmedSubmission, session, ticket]);
+
+  const chain = steps ?? [];
+  const canShow = (index: number) => chain[index]?.opens === true && chain[index].pageRole !== null;
+  const current = canShow(opened) ? opened : 0;
+  const shown = chain[current]?.pageRole;
+  const next = current + 1 < chain.length ? current + 1 : undefined;
+
+  function said(wording: Record<string, string>) {
+    return wording[i18n.resolvedLanguage ?? i18n.language] ?? wording.en ?? '';
+  }
 
   function siteChanged(changed: LocationSite) {
     setSite(changed);
@@ -78,18 +108,15 @@ function StudyFrame({ session, ticket, hidden }: { session: StudySession; ticket
     setShownSite(0);
   }
 
-  const steps = stepsFor(edition);
-  const next = steps[steps.indexOf(current) + 1];
-
   function choose(chosen: Edition) {
     chooseEdition(localStorage, chosen);
     setEdition(chosen);
+    setOpened(0);
   }
 
-  function open(step: StudyStep) {
-    const answer = canOpen(step, locationConfirmed, edition);
-    setLocationNeeded(answer === 'locationNeeded');
-    if (answer === true) setOpened(step);
+  function open(index: number) {
+    setLocationNeeded(confirmedSubmission === null && !chain[index].opens);
+    if (canShow(index)) setOpened(index);
   }
 
   return (
@@ -108,7 +135,7 @@ function StudyFrame({ session, ticket, hidden }: { session: StudySession; ticket
             {t('study.locationNeeded')}
           </p>
         )}
-        {current === 'data' && confirmedSubmission !== null ? (
+        {shown && shown !== LAND_INTAKE_ROLE.SubmitterLocationPage && confirmedSubmission !== null ? (
           <>
             {severalStudied && (
               <div className="flex flex-wrap items-center gap-2 px-6 pt-3 text-sm">
@@ -126,7 +153,13 @@ function StudyFrame({ session, ticket, hidden }: { session: StudySession; ticket
                 </ul>
               </div>
             )}
-            <DataPage key={confirmedSubmission} session={session} submissionId={confirmedSubmission} ticket={ticket} />
+            <DataPage
+              key={`${shown} ${confirmedSubmission}`}
+              session={session}
+              submissionId={confirmedSubmission}
+              page={shown}
+              ticket={ticket}
+            />
           </>
         ) : (
           <LocationPage
@@ -141,26 +174,33 @@ function StudyFrame({ session, ticket, hidden }: { session: StudySession; ticket
       </main>
 
       <footer className="flex flex-wrap items-center justify-between gap-4 border-t border-zinc-200 px-6 py-3 dark:border-zinc-800">
-        <nav aria-label={t('study.stepsLabel')}>
-          <ol className="flex flex-wrap items-center gap-2">
-            {steps.map((step) => (
-              <li key={step}>
-                <button
-                  type="button"
-                  onClick={() => open(step)}
-                  aria-current={step === current ? 'step' : undefined}
-                  title={canOpen(step, true, edition) === 'notBuilt' ? t('study.comingSoon') : undefined}
-                  className={`rounded-md px-3 py-1 text-sm ${step === current ? 'bg-zinc-800 text-white' : 'text-zinc-500 dark:text-zinc-400'}`}
-                >
-                  {t(`study.steps.${step}`)}
-                </button>
-              </li>
-            ))}
-          </ol>
-        </nav>
+        {stepsRefusal !== null && (
+          <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+            {stepsRefusal}
+          </p>
+        )}
+        {steps !== null && (
+          <nav aria-label={t('study.stepsLabel')}>
+            <ol className="flex flex-wrap items-center gap-2">
+              {steps.map((step, index) => (
+                <li key={index}>
+                  <button
+                    type="button"
+                    onClick={() => open(index)}
+                    aria-current={index === current ? 'step' : undefined}
+                    title={step.pageRole === null ? t('study.comingSoon') : undefined}
+                    className={`rounded-md px-3 py-1 text-sm ${index === current ? 'bg-zinc-800 text-white' : 'text-zinc-500 dark:text-zinc-400'}`}
+                  >
+                    {said(step.wording)}
+                  </button>
+                </li>
+              ))}
+            </ol>
+          </nav>
+        )}
         <button
           type="button"
-          disabled={next === undefined || canOpen(next, locationConfirmed, edition) !== true}
+          disabled={next === undefined || !canShow(next)}
           onClick={() => next !== undefined && open(next)}
           title={t('study.completeThisStep')}
           className="rounded-md bg-zinc-800 px-4 py-1 text-sm text-white disabled:opacity-40"
