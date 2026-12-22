@@ -3079,7 +3079,12 @@ table column is, a `wordingKey` included, and a field whose cell is
 absent is left out. A field written without a `label` is drawn as its value alone. A field written
 with `wording` and `figures` is a sentence: each `{name}` in the wording is replaced by the answer of
 the binding `figures` holds under that name, in the field's `format`, and the field is left out while
-any name the wording holds has no answer. Any field may state `shownWhere`, a row `key` and the value
+any name the wording holds has no answer. A field written with `rows` lists the Things the chosen row
+relates to: its binding is resolved with the row's Thing as `$scope`, each Thing is named by the cell
+`nameKey` names, and each of its `lines` it holds a cell for is drawn beneath, a line's `link` making it a
+web address, an email address or a telephone number to follow. A web address is a link only when it
+starts with http or https, and the field is left out where the row relates to none. The sources of the
+cells the fields show are credited under the topic, as a chart's are. Any field may state `shownWhere`, a row `key` and the value
 it `equals`; it is then drawn only for a chosen row whose cell at that key is that value. A `listDetail` written without `label` or `detail` draws the card naming the part.
 
 ### 90. How a binding reads a value

@@ -546,7 +546,22 @@ export interface ListDetailFiguresField {
   shownWhere?: ShownWhere;
 }
 
-export type ListDetailField = ListDetailColumnField | ListDetailFiguresField;
+export interface ListDetailLine {
+  key: string;
+  /** Draws the cell as a link of this kind. A `web` cell that is not an http or https address stays text. */
+  link?: 'web' | 'email' | 'telephone';
+}
+
+/** The Things the chosen row relates to, each with its own lines. `rows` is resolved with the row's Thing as `$scope`. */
+export interface ListDetailThingsField {
+  label?: string;
+  rows: Binding;
+  nameKey: string;
+  lines: ListDetailLine[];
+  shownWhere?: ShownWhere;
+}
+
+export type ListDetailField = ListDetailColumnField | ListDetailFiguresField | ListDetailThingsField;
 
 export interface ListDetailWidget {
   type: 'listDetail';
