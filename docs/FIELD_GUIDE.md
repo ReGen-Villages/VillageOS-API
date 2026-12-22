@@ -1849,9 +1849,10 @@ service's address; otherwise the submit button says so and stays disabled.
 - **Size.** Type an area in hectares or acres; it is stored in hectares and the other unit is shown
   beneath. An area that is not a figure is left out rather than sent as zero. A population or a
   household size typed beside it that cannot be read holds the submission back, and the reason shows
-  under the field.
+  under the field. A household is 1 to 12 people; the service refuses any other size.
 - **Programme.** The categories come from the model's own vocabulary, so the page cannot offer a
-  term the service would refuse. Choosing one takes an equal share and leaves the rest in proportion;
+  term the service would refuse. A use laid over the other uses, such as energy, is not offered,
+  because it takes no land from them. Choosing one takes an equal share and leaves the rest in proportion;
   dropping one gives its share back; setting one moves the difference across the others. The shares
   always describe the whole parcel, as whole numbers that add to a hundred.
 - **Parcel.** Place a draft square of the stated area and drag its corners, or click corners onto
@@ -3716,6 +3717,8 @@ How to run Hypha, and every tool Hypha offers, are in [vos.Hypha/README.md](../v
 | The smaller of two figures | `min(a, b)`; unknown when either is | `min(harvestM3PerYear, demandM3PerYear)` |
 | The larger of two figures | `max(a, b)`; unknown when either is | `max(countryKwhPerPersonPerDay, buildingKwhPerPersonPerDay)` |
 | e raised to a figure | `exp(x)`; unknown when the figure is, or when the answer is too large for the platform's numbers; good to about fifteen significant figures | `(1 - exp(-1.5 * aerosolOpticalThicknessMean)) * 100` |
+| A figure rounded up | `roundUp(x)`, the smallest whole number not below the figure, read to eight decimal places; unknown when the figure is | `roundUp(population / residentsPerNeighbourhood)` |
+| The square root of a figure | `squareRoot(x)`; unknown when the figure is negative or unknown; good to about fifteen significant figures | `squareRoot(plotSquareMetres / plotDepthToWidthRatio)` |
 | A figure only if a condition holds | `onlyIf(condition, figure)`; unknown when the condition fails or any figure in it is unknown; the condition is comparisons joined by `AND`, `OR` and `NOT` | `onlyIf(energyCover >= 1 AND foodCover >= 1, monthsToSelfSufficiency)` |
 | The distance between two points | `DISTANCE(latitude, longitude, latitude, longitude)` in kilometres, by the model's area method; unknown when a coordinate is, or when the method cannot be read; in a formula, not in a range's criteria or a reduction's condition | `DISTANCE(latitude, longitude, climateDataLatitude, climateDataLongitude)` |
 | The first figure with a number | `firstKnown(a, b, …)`, in the order written; an unknown, a text or a path reaching several Things is passed over, and zero is an answer | `firstKnown(measuredArrayAreaM2, estimatedArrayAreaM2)` |

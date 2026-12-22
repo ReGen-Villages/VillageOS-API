@@ -42,7 +42,8 @@ public static class SubmissionLimits
     public const double LargestAreaHectares = 1_000_000;
 
     public const long LargestPopulation = 10_000_000;
-    public const double LargestHouseholdSize = 100;
+    // The highest the land-intake template gives householdSize, so a submission states nothing the model then refuses to change.
+    public const double LargestHouseholdSize = 12;
 
     public static void Enforce(Submission submission)
     {

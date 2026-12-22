@@ -52,6 +52,10 @@ public class LandIntakeRolesTests
     [InlineData("adjustableBy", "7c909c7b-521e-5266-a5da-e391d8b84543")]
     [InlineData("submitter", "5059dc1b-9e15-57e7-872b-66426c15f266")]
     [InlineData("highestHeldBy", "08a322e3-69d2-58aa-878d-a5640708515e")]
+    [InlineData("overlayCategory", "08efd0e6-e68f-5a8c-ae1d-cbd3ece427ec")]
+    [InlineData("villageElement", "9ffb0852-e892-5fa2-8176-2461555237f7")]
+    [InlineData("animalHerd", "4c600427-95b6-5aed-9aeb-3b6a716e89e5")]
+    [InlineData("reservoir", "42272bdf-41f8-500a-90fe-9c1097c09293")]
     public void The_derivation_agrees_with_the_identifiers_the_templates_declare(string word, string declared)
     {
         RoleIdentity.Of(word).Should().Be(Guid.Parse(declared));

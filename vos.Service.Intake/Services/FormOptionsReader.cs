@@ -49,7 +49,7 @@ public static class FormOptionsReader
         Ids = RoleBindings.Identifiers(
             [.. TermArchetypeRoles, .. PredicateRoles, .. PositionLookupReader.Roles, LandIntakeRoles.BasemapSource,
                 .. AreaMethodReader.Roles, .. LandIntakeRoles.BoundarySourceRoles, PositionLookupReader.PlotsInViewLookupRole,
-                PlatformRoles.Licence, LandIntakeRoles.SitesStudiedTogether]),
+                PlatformRoles.Licence, LandIntakeRoles.SitesStudiedTogether, LandIntakeRoles.OverlayCategory]),
         Names = [PlatformPredicates.Is, RoleBindings.BindsPredicateName],
         BoundTypes = RoleBindings.Identifiers([.. TermArchetypeRoles, LandIntakeRoles.BasemapSource]),
         BoundArchetypes = RoleBindings.Identifiers(PositionLookupReader.Roles),
