@@ -10,13 +10,12 @@ public sealed class StudyStepsService(IntakeMyceliumClient mycelium, ILogger<Stu
     public async Task<StudySteps?> ReadAsync(
         Role edition, string emailAddress, string? submissionId, CancellationToken cancellation)
     {
-        Guid? contactId = submissionId is null ? null : StableIdentity.Derive(submissionId, "contact");
+        Guid? contactId = submissionId is null ? null : StableIdentity.Derive(submissionId, SubmissionFragmentComposer.ContactRole);
         Guid? studyId = submissionId is null ? null : StableIdentity.Derive(submissionId, SubmissionFragmentComposer.StudyRole);
         using var reading = await mycelium.ReadAsync(StudyStepsReader.Selector(edition, contactId, studyId), cancellation);
 
         if (contactId is { } contact
-            && !(FindingsReader.ReadContactAddress(reading.RootElement, contact) is { } named
-                 && string.Equals(AddressVerification.Key(named), AddressVerification.Key(emailAddress), StringComparison.Ordinal)))
+            && !AddressVerification.IsTheSame(FindingsReader.ReadContactAddress(reading.RootElement, contact), emailAddress))
             return null;
 
         logger.LogInformation("Study steps of {Edition} were read", edition.Word);

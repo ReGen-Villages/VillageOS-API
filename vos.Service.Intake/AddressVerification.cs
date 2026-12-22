@@ -123,6 +123,9 @@ public sealed class AddressVerification(TimeProvider time)
     // `ana@example.pt` would be turned away by the ticket check with nothing to correct.
     public static string Key(string emailAddress) => emailAddress.Trim().ToLowerInvariant();
 
+    public static bool IsTheSame(string? statedAddress, string emailAddress) =>
+        statedAddress is not null && Key(statedAddress) == Key(emailAddress);
+
     private static string FreshCode() =>
         RandomNumberGenerator.GetInt32(0, CodesPossible).ToString($"D{CodeDigits}");
 

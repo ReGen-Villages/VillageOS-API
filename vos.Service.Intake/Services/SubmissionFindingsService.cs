@@ -136,11 +136,7 @@ public sealed class SubmissionFindingsService(
         // The ticket proved a mailbox and the reference named a submission; this is where the two meet.
         // Compared under the same normalisation a code was answered under, so somebody who verified one
         // spelling of their address and submitted another is not turned away with nothing to correct.
-        return declarations.ContactAddress is { } named
-               && string.Equals(
-                   AddressVerification.Key(named), AddressVerification.Key(emailAddress), StringComparison.Ordinal)
-            ? declarations
-            : null;
+        return AddressVerification.IsTheSame(declarations.ContactAddress, emailAddress) ? declarations : null;
     }
 
     private async Task<Dictionary<string, JsonElement>> RangesAsync(

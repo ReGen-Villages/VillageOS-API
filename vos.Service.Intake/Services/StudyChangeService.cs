@@ -10,7 +10,6 @@ public sealed class StudyChangeService(IntakeMyceliumClient mycelium, HeldDeclar
     // written. A fixed number of turns is shared by every study, so nothing is kept for one after its request.
     private readonly SemaphoreSlim[] _turns = [.. Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1))];
 
-    // Null where the reference and the address name no submission between them.
     public async Task<StudyChangeVerdict?> ChangeAsync(
         string submissionId, string emailAddress, IReadOnlyList<StudyChange?> changes, CancellationToken cancellation)
     {
@@ -38,7 +37,6 @@ public sealed class StudyChangeService(IntakeMyceliumClient mycelium, HeldDeclar
         }
     }
 
-    // Null where the reference and the address name no submission between them.
     public async Task<StudyChangeHistory?> HistoryAsync(string submissionId, string emailAddress, CancellationToken cancellation)
     {
         var inputs = await declarations.ReadAsync(StudyChangeReader.InputsSelector(), StudyChangeReader.ReadInputs, cancellation);
@@ -51,7 +49,6 @@ public sealed class StudyChangeService(IntakeMyceliumClient mycelium, HeldDeclar
             : await mycelium.ReadChangesAsync(things, properties, predicates, cancellation));
     }
 
-    // Null where the reference and the address name no submission between them.
     public async Task<StudySources?> SourcesAsync(string submissionId, string emailAddress, string language, CancellationToken cancellation)
     {
         var snapshot = await mycelium.ReadSnapshotAsync(StudySourcesReader.StudySelector(submissionId), cancellation);
@@ -61,9 +58,9 @@ public sealed class StudyChangeService(IntakeMyceliumClient mycelium, HeldDeclar
             : null;
     }
 
+    // Null where the reference and the address name no submission between them.
     private static HeldStudy? TheirStudyIn(SnapshotDocument snapshot, string submissionId, string emailAddress) =>
-        StudyChangeReader.ReadStudy(snapshot, submissionId) is { ContactAddress: { } named } study
-        && string.Equals(AddressVerification.Key(named), AddressVerification.Key(emailAddress), StringComparison.Ordinal)
+        StudyChangeReader.ReadStudy(snapshot, submissionId) is { } study && AddressVerification.IsTheSame(study.ContactAddress, emailAddress)
             ? study
             : null;
 
