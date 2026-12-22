@@ -268,7 +268,8 @@ is what the site keeps. A page may post the whole submission again each time a f
 the boundary is looked up only when it differs from the one the parcel holds or a figure is missing. A
 lookup that answers only some figures, such as a fallback that knows the centre alone, still lets the
 submission be accepted with those: for a moved boundary, any figure the new answer lacks is removed
-first, and the next save asks again.
+first, and the next save asks again. A moved boundary also takes `groundWorkedOutAt` and
+`climateWorkedOutAt` off the study, so its ground and its climate are worked out again.
 
 The body is **capped at a few hundred kilobytes** — far above a form's worth of answers and a drawn
 boundary, and low enough that a body cannot cost the service its memory before anything has looked at

@@ -1745,8 +1745,8 @@ its last step names. A leaderboard that ranks the compared Things is refused whe
 compares is declared as anything but a number or a yes or no, which it compares as 1 and 0: a text, a
 date, an identifier, a building shape, a map shape, a grid or a computed set. The declared type is read
 from the kind, so no Thing needs a value yet; a property whose kind declares no type is judged by its
-value. A map reading a shape or a grid across a relationship, or
-from a Thing it names, is refused, as is a map outline read through anything but a `value` binding,
+value. A map reading a property declared `vos.ChartShape` is refused, since a shape in a chart's units has
+no place on the ground, as is a map outline read through anything but a `value` binding,
 which would hand the map text and draw no border. A grid map bound to a grid larger than a map draws is warned
 about where a Thing of the page's kind already holds one.
 
@@ -2735,8 +2735,8 @@ step chain. **Location**, the same in both editions, finds the site from one box
 address or coordinates, then gives it a border in one of three ways: drawn on the map (a border that
 crosses itself is refused), imported from a parcel file the intake reads (its largest polygon first;
 a file of several lists each polygon by name and area, draws them all on the map, and adds the one
-pressed in the list or on the map to those chosen and makes it the border shown, named by it, while
-pressing a chosen one again leaves it out, the last one always staying; **Choose all** chooses every
+ticked in the list or pressed on the map to those chosen and makes it the border shown, named by it, while
+unticking a chosen one or pressing it again leaves it out, the last one always staying; **Choose all** chooses every
 polygon when the file holds no more than the form's most sites studied together, and a file holding
 more says how many it holds and the most; a border
 whose centre is more than 300 m from the site moves the site there, and the box then shows the site's
@@ -3994,6 +3994,12 @@ earlier instant holds the replaced sector only with `retracted=true`. With the l
 `utcOffsetSeconds` unknown, no month is written; with the vocabulary missing, or the months not each
 stating a different `order` from 1 to 12, a warning names what is missing. Either way, the rest of
 the run goes on.
+
+Stomata also writes the site's sun for each month, worked out from the site's latitude and longitude for
+the month's fifteenth day: its height at noon, and the bearings and hours at which it rises and sets. The
+Lite Data page's sun crosses the month's own arc from these figures, and the heat map by month draws its
+sunrise and sunset from them. Each hour's snow is written as millimetres of water,
+`snowfallWaterMillimetres`, the hour's precipitation less its rain, so rain and snow stack on one scale.
 
 Stomata writes `climateWorkedOutAt` as the model time it read before it read the study's inputs,
 so a correction made during a run is later than that time and calls the step again. A model clock
