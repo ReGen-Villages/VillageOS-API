@@ -90,7 +90,8 @@ public class IntakeReadsAnEditionsStudyStepsTests : IClassFixture<TheEngine>
     }
 
     private IntakeMyceliumClient Mycelium() => new(
-        _engine.ClientFactory, NullLogger<IntakeMyceliumClient>.Instance, TheEngine.Url, new LaunchToken(_engine.AdminToken));
+        _engine.ClientFactory, NullLogger<IntakeMyceliumClient>.Instance, TheEngine.Url, new LaunchToken(_engine.AdminToken),
+        TimeSpan.FromSeconds(35));
 
     private async Task<StudySteps> StepsAsync(Role edition, Submitted submitted)
     {
