@@ -5,6 +5,7 @@ using vos.Service.Shared.Roles;
 using Xunit;
 using static vos.Service.Intake.Tests.StudyChangeModel;
 using RefusalCode = vos.Service.Intake.Models.RefusalCode;
+using StatedValue = vos.Service.Intake.Models.StatedValue;
 using StudyChange = vos.Service.Intake.Models.StudyChange;
 using TypedValue = vos.Service.Intake.Models.TypedValue;
 
@@ -341,11 +342,11 @@ public class StudyChangeJudgeTests
         fragment.Retractions.Should().ContainSingle(retracted => retracted.Predicate == ResolvedAs);
     }
 
-    public static TheoryData<Role> RolesTheRouteNeeds =>
-    [
+    public static TheoryData<Role> RolesTheRouteNeeds => new()
+    {
         LandIntakeRoles.AdjustableBy, LandIntakeRoles.Submitter, LandIntakeRoles.HighestHeldBy, LandIntakeRoles.Requires,
         LandIntakeRoles.Along, LandIntakeRoles.Reaching, LandIntakeRoles.ResolvedAs, LandIntakeRoles.FormerlyResolvedAs,
-    ];
+    };
 
     [Theory]
     [MemberData(nameof(RolesTheRouteNeeds))]
