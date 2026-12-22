@@ -194,7 +194,7 @@ public class DeclaredVocabularyReaderTests
             LandIntakeRoles.AllocationCategory, LandIntakeRoles.BoundarySource, LandIntakeRoles.HazardType,
             LandIntakeRoles.HazardLevel, LandIntakeRoles.WaterDemandComponent, LandIntakeRoles.SoilDepth,
             LandIntakeRoles.LandCoverClass, LandIntakeRoles.SlopeClass, LandIntakeRoles.AspectDirection,
-            LandIntakeRoles.VillageElement, LandIntakeRoles.AnimalHerd, LandIntakeRoles.Reservoir,
+            LandIntakeRoles.VillageElement, LandIntakeRoles.AnimalHerd, LandIntakeRoles.Reservoir, LandIntakeRoles.ApartmentType,
             LandIntakeRoles.OverlayCategory, LandIntakeRoles.CategorizedAs, LandIntakeRoles.ObtainedBy, LandIntakeRoles.Assesses,
             LandIntakeRoles.ReportedLevel, LandIntakeRoles.SiteStudy, LandIntakeRoles.RootPlace,
             LandIntakeRoles.PlaceNesting,
@@ -206,7 +206,7 @@ public class DeclaredVocabularyReaderTests
             LandIntakeRoles.LandCoverClass, LandIntakeRoles.SlopeClass, LandIntakeRoles.AspectDirection));
         selector.BoundKinds.Should().BeEquivalentTo(RoleBindings.Identifiers(
             LandIntakeRoles.WaterDemandComponent, LandIntakeRoles.VillageElement, LandIntakeRoles.AnimalHerd,
-            LandIntakeRoles.Reservoir));
+            LandIntakeRoles.Reservoir, LandIntakeRoles.ApartmentType));
         selector.Traverse.Should().Equal(RoleBindings.FollowBindings);
         selector.Names.Should().BeEquivalentTo(
             PlatformPredicates.Is, RoleBindings.BindsPredicateName);
@@ -252,7 +252,7 @@ public class DeclaredVocabularyReaderTests
     }
 
     [Fact]
-    public void A_study_holds_one_of_each_kind_of_element_and_herd_that_no_other_kind_refines()
+    public void A_study_holds_one_of_each_kind_of_element_herd_and_apartment_that_no_other_kind_refines()
     {
         var model = DeclaredModel.Seeded()
             .WithArchetype("Element").Bound(LandIntakeRoles.VillageElement, "Element")
@@ -261,13 +261,16 @@ public class DeclaredVocabularyReaderTests
             .WithArchetype("Park").Relate("Park", "is", "Element")
             .Relate("ParkOfAnotherStudy", "is", "Park")
             .WithArchetype("Herd").Bound(LandIntakeRoles.AnimalHerd, "Herd")
-            .WithArchetype("Goats").Relate("Goats", "is", "Herd");
+            .WithArchetype("Goats").Relate("Goats", "is", "Herd")
+            .WithArchetype("Apartment").Bound(LandIntakeRoles.ApartmentType, "Apartment")
+            .WithArchetype("Studio").Relate("Studio", "is", "Apartment");
 
         DeclaredVocabularyReader.Read(model.Build()).KindsEachStudyHolds.Should().BeEquivalentTo(
         [
             new KindEachStudyHolds("Park", model.Id("Park"), "element"),
             new KindEachStudyHolds("Townhome", model.Id("Townhome"), "element"),
             new KindEachStudyHolds("Goats", model.Id("Goats"), "herd"),
+            new KindEachStudyHolds("Studio", model.Id("Studio"), "apartmentType"),
         ]);
     }
 
