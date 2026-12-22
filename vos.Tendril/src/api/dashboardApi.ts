@@ -1035,6 +1035,7 @@ async function resolveValue(binding: Extract<Binding, { kind: 'value' }>, contex
 }
 
 const GEOJSON_TYPE = 'vos.GeoJson';
+export const CHART_SHAPE_TYPE = 'vos.ChartShape';
 const DERIVED_VALUE_TYPE = 'vos.DerivedValue';
 
 function declaredTypeOf(held: VosThing, name: string, index: ModelIndex): string | undefined {
@@ -1042,9 +1043,13 @@ function declaredTypeOf(held: VosThing, name: string, index: ModelIndex): string
   return declared === DERIVED_VALUE_TYPE ? effectiveDerivedDefinitions(held, index)[name]?.PassedType : declared;
 }
 
-// The platform sends a GeoJson value as its text.
+// The platform sends a shape as its text.
 function heldAsIs(value: unknown, declaredType: string | undefined): BindingResult {
   if (declaredType === GEOJSON_TYPE && typeof value === 'string') return geometryIn(value);
+  if (declaredType === CHART_SHAPE_TYPE && typeof value === 'string') {
+    const inChartUnits = geometryIn(value);
+    return inChartUnits && { inChartUnits };
+  }
   if (typeof value === 'number' || typeof value === 'string') return value;
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
   return value as HeldObject;

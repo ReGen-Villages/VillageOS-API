@@ -60,7 +60,7 @@ export function emptyWidget(kind: Widget['type'], title: string): Widget {
     case 'profileLine': return { type: 'profileLine', title, profile: UNBOUND };
     case 'raisedSurface': return { type: 'raisedSurface', title, surface: UNBOUND };
     case 'lineSeries': return { type: 'lineSeries', title, series: [] };
-    case 'columns': return { type: 'columns', title, value: UNBOUND };
+    case 'columns': return { type: 'columns', title, series: [] };
     case 'monthStrip': return { type: 'monthStrip', title, value: UNBOUND };
     case 'overlayMap': return { type: 'overlayMap', title };
     case 'heatmap': return { type: 'heatmap', title, value: UNBOUND };

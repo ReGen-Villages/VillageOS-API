@@ -64,8 +64,8 @@ public sealed class SubmissionIntakeService(
             var (siteId, _) = SiteAndParcel(submission.SubmissionId!);
             foreach (var figure in held.FiguresStated.Except(SiteElevationReader.FiguresIn(answered)))
                 await mycelium.RetractPropertyAsync(siteId, figure, cancellation);
-            if (held.GroundWorkedOut)
-                await mycelium.RetractPropertyAsync(StudyOf(submission.SubmissionId!), SiteElevationReader.GroundWorkedOutStamp, cancellation);
+            foreach (var stamp in held.StampsStated)
+                await mycelium.RetractPropertyAsync(StudyOf(submission.SubmissionId!), stamp, cancellation);
         }
         return answered;
     }

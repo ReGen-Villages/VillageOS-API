@@ -5,7 +5,7 @@ using vos.Service.Shared.Subscriptions;
 
 namespace vos.Service.Intake.Services;
 
-public sealed record HeldElevation(string? Boundary, IReadOnlyList<string> FiguresStated, bool GroundWorkedOut)
+public sealed record HeldElevation(string? Boundary, IReadOnlyList<string> FiguresStated, IReadOnlyList<string> StampsStated)
 {
     // The explore page posts the whole submission again whenever a dial settles, and the elevation service's
     // free tier allows few calls a day across the platform, so a border is looked up once rather than on every save.
@@ -32,6 +32,9 @@ public static class SiteElevationReader
 
     public const string BoundaryProperty = "boundary";
     public const string GroundWorkedOutStamp = "groundWorkedOutAt";
+    public const string ClimateWorkedOutStamp = "climateWorkedOutAt";
+
+    private static readonly IReadOnlyList<string> StampsOfWorkAtTheBorder = [GroundWorkedOutStamp, ClimateWorkedOutStamp];
 
     public static SubscriptionSelector Selector(Guid siteId, Guid parcelId, Guid studyId) => new()
     {
@@ -51,11 +54,14 @@ public static class SiteElevationReader
         IReadOnlyList<string> figures = site is null
             ? []
             : [.. Figures.Where(name => site.StatedValue(name) is { Value.ValueKind: not JsonValueKind.Null })];
-        return new HeldElevation(boundary, figures, StatesTheGroundWorkedOut(snapshot.Things.FirstOrDefault(thing => thing.Id == studyId)));
+        var study = snapshot.Things.FirstOrDefault(thing => thing.Id == studyId);
+        return new HeldElevation(boundary, figures, [.. StampsOfWorkAtTheBorder.Where(stamp => States(study, stamp))]);
     }
 
-    public static bool StatesTheGroundWorkedOut(SnapshotThing? study) =>
-        study?.StatedValue(GroundWorkedOutStamp) is { Value.ValueKind: not JsonValueKind.Null };
+    public static bool StatesTheGroundWorkedOut(SnapshotThing? study) => States(study, GroundWorkedOutStamp);
+
+    private static bool States(SnapshotThing? study, string stamp) =>
+        study?.StatedValue(stamp) is { Value.ValueKind: not JsonValueKind.Null };
 
     public static SubscriptionSelector StudySelector(Guid studyId) => new()
     {

@@ -1,11 +1,12 @@
 import i18next from 'i18next';
+import { CHART_SHAPE_TYPE } from '../api/dashboardApi';
 import { TENDRIL_NAMESPACE, TENDRIL_SENTENCE_OPTIONS } from '../i18n/words';
 import type { Binding, DashboardSpecification, Widget } from '../types/dashboard';
 import { OVERLAY_DRAWINGS } from '../types/dashboard';
 import { MOST_CELLS_A_MAP_DRAWS, cellsIn, gridOf } from '../utils/gridValue';
 import { propertyReference } from '../utils/propertyMapper';
 import { BINDING_KINDS } from './bindingKinds';
-import { GEOJSON_DRAWN_IN, readsOnlyThePage } from './geoJsonDrawing';
+import { GEOJSON_DRAWN_IN } from './geoJsonDrawing';
 import { rowKindOf, rowsBindingOf } from './rowKind';
 import { unboundSlots } from './unboundSlots';
 
@@ -28,7 +29,7 @@ export const DESIGN_FINDING_CODES = [
   'columnOnAnUnboundedValue',
   'stateBindingWithoutScope',
   'widgetBoundToNothing',
-  'mapReadsAcrossARelationship',
+  'mapReadsAChartShape',
   'mapOutlineIsNotAValue',
   'gridOverTheMostAMapDraws',
   'nameOrTitleHeldByAPage',
@@ -216,7 +217,9 @@ export function checkDesign(specification: DashboardSpecification, name: string,
       if (relatedAlong !== undefined && !context.isPredicate(relatedAlong)) refuse('namesAnUnknownPredicate', where, relatedAlong);
 
       checkTheBindingsOf(widget, context, where, report, rowKind);
-      if (widget.type === 'gridMap') checkTheGridSize(widget.grid, context, where, report);
+      if (widget.type === 'gridMap') {
+        for (const grid of [widget.grid, widget.over?.grid]) if (grid) checkTheGridSize(grid, context, where, report);
+      }
     });
   });
   return findings;
@@ -229,18 +232,25 @@ function checkTheBindingsOf(widget: Widget, context: DesignCheckContext, where: 
     checkTheKindsAndPredicatesNamed(held.binding, context, where, report);
     checkTheStatesAndPropertiesNamed(held, context, where, report);
   }
-  if (GEOJSON_DRAWN_IN[widget.type] === 'map' && bindings.some((held) => !readsOnlyThePage(held.binding)))
-    report.refuse('mapReadsAcrossARelationship', where);
+  if (GEOJSON_DRAWN_IN[widget.type] === 'map') {
+    for (const { binding } of bindings) {
+      const property = propertyOfTheValue(binding, context);
+      if (property?.declaredType === CHART_SHAPE_TYPE) report.refuse('mapReadsAChartShape', where, property.name);
+    }
+  }
   if ((widget.type === 'gridMap' || widget.type === 'overlayMap') && widget.outline && widget.outline.kind !== 'value')
     report.refuse('mapOutlineIsNotAValue', where);
 }
 
+function propertyOfTheValue(binding: Binding, context: DesignCheckContext): PropertyCandidate | undefined {
+  if (binding.kind !== 'value') return undefined;
+  const kind = kindOf(binding, context, undefined);
+  return kind ? candidateFor(binding.property, context.propertiesOf(kind)) : undefined;
+}
+
 // The page is designed against a kind, not a Thing, so a grid's size is known only where a Thing of the kind already holds one.
 function checkTheGridSize(binding: Binding, context: DesignCheckContext, where: Where, { warn }: Report) {
-  if (binding.kind !== 'value' || !readsOnlyThePage(binding)) return;
-  const kind = kindOf(binding, context, undefined);
-  const held = kind ? candidateFor(binding.property, context.propertiesOf(kind)) : undefined;
-  const grid = gridOf(held?.example);
+  const grid = gridOf(propertyOfTheValue(binding, context)?.example);
   if (grid && cellsIn(grid) > MOST_CELLS_A_MAP_DRAWS) warn('gridOverTheMostAMapDraws', where, String(cellsIn(grid)));
 }
 

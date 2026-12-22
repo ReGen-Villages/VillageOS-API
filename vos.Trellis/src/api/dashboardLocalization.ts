@@ -238,6 +238,8 @@ function localizeWidget(widget: Widget, tr: SpecificationTranslator): Widget {
         title: tr(widget.title),
         hint: tr(widget.hint),
         unit: tr(widget.unit),
+        over: widget.over && { ...widget.over, label: tr(widget.over.label) },
+        point: widget.point && { ...widget.point, label: tr(widget.point.label) },
         classes: widget.classes?.map((entry) => ({ ...entry, label: tr(entry.label) })),
       };
       return w;
@@ -292,6 +294,7 @@ function localizeWidget(widget: Widget, tr: SpecificationTranslator): Widget {
         title: tr(widget.title),
         hint: tr(widget.hint),
         unit: tr(widget.unit),
+        series: widget.series.map((entry) => ({ ...entry, label: tr(entry.label) })),
       };
       return w;
     }

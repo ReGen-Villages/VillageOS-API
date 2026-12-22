@@ -467,7 +467,7 @@ public sealed class StomataNode : DagNodeService, IAsyncDisposable
         {
             [StampProperty] = new { typeInfo = "vos.DateTime", value = modelNow.Now.UtcDateTime },
         };
-        foreach (var (name, outline) in figures.HumidityCurves.Concat(figures.Zones)) properties[name] = new { typeInfo = "vos.GeoJson", value = outline };
+        foreach (var (name, outline) in figures.HumidityCurves.Concat(figures.Zones)) properties[name] = new { typeInfo = "vos.ChartShape", value = outline };
         foreach (var (name, limit) in figures.ComfortLimits) properties[name] = new { typeInfo = "vos.Double", value = limit };
         var fragment = new
         {
