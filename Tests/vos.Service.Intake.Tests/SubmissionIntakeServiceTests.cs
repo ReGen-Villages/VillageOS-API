@@ -475,7 +475,7 @@ public class SubmissionIntakeServiceTests
             }, [], null),
         ], []);
 
-    private static SnapshotDocument WithTheGroundWorkedOut(SnapshotDocument held) =>
+    private static SnapshotDocument WithTheGroundAndClimateWorkedOut(SnapshotDocument held) =>
         held with
         {
             Things =
@@ -483,8 +483,11 @@ public class SubmissionIntakeServiceTests
                 .. held.Things,
                 new SnapshotThing(StudyId, null, false, [], new Dictionary<string, InheritedPropertySet>
                 {
-                    [Guid.NewGuid().ToString()] = new(null,
-                        new() { [SiteElevationReader.GroundWorkedOutStamp] = Value("2031-06-01T09:30:00Z") }, null),
+                    [Guid.NewGuid().ToString()] = new(null, new()
+                    {
+                        [SiteElevationReader.GroundWorkedOutStamp] = Value("2031-06-01T09:30:00Z"),
+                        [SiteElevationReader.ClimateWorkedOutStamp] = Value("2031-06-01T10:30:00Z"),
+                    }, null),
                 }, [], null),
             ],
         };
@@ -568,21 +571,23 @@ public class SubmissionIntakeServiceTests
     }
 
     [Fact]
-    public async Task A_moved_border_takes_the_ground_stamp_off_the_study_so_its_ground_is_worked_out_again()
+    public async Task A_moved_border_takes_the_ground_and_climate_stamps_off_the_study_so_both_are_worked_out_again()
     {
         var (service, calls, _) = ServiceLookingUp(
-            WithTheGroundWorkedOut(SiteHolding(AnotherBorder, [.. SiteElevationReader.Figures])), BorderHeights);
+            WithTheGroundAndClimateWorkedOut(SiteHolding(AnotherBorder, [.. SiteElevationReader.Figures])), BorderHeights);
 
         await service.SubmitAsync(Document, CancellationToken.None);
 
-        calls.Should().Equal("lookup", $"remove {SiteElevationReader.GroundWorkedOutStamp} from {StudyId}", "fragment");
+        calls.Should().Equal(
+            "lookup", $"remove {SiteElevationReader.GroundWorkedOutStamp} from {StudyId}",
+            $"remove {SiteElevationReader.ClimateWorkedOutStamp} from {StudyId}", "fragment");
     }
 
     [Fact]
-    public async Task An_unmoved_border_keeps_the_ground_stamp()
+    public async Task An_unmoved_border_keeps_the_ground_and_climate_stamps()
     {
         var (service, calls, _) = ServiceLookingUp(
-            WithTheGroundWorkedOut(SiteHolding(PostedBorder, [.. SiteElevationReader.Figures])), BorderHeights);
+            WithTheGroundAndClimateWorkedOut(SiteHolding(PostedBorder, [.. SiteElevationReader.Figures])), BorderHeights);
 
         await service.SubmitAsync(Document, CancellationToken.None);
 

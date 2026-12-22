@@ -22,7 +22,7 @@ values.set(JSON.stringify(monthlyRain), [12, 9, 14, 6, 2, 0, 1, 0, 3, 8, 16, 24]
 const sections: DashboardSection[] = [
   {
     theme: 'theme-water',
-    widgets: [{ type: 'columns', title: 'Monthly precipitation', unit: 'mm', format: 'integer', value: monthlyRain }],
+    widgets: [{ type: 'columns', title: 'Monthly precipitation', unit: 'mm', format: 'integer', series: [{ label: 'Rain', value: monthlyRain }] }],
   },
 ];
 

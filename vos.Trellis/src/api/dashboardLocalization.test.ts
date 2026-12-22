@@ -526,9 +526,13 @@ describe('localizeSpecification over a gridMap widget', () => {
               unit: 'metres',
               grid: { kind: 'value', property: 'heights' },
               classes: [{ label: 'steep', colour: '#ffcc00' }],
+              over: { grid: { kind: 'value', property: 'depths' }, atLeast: { kind: 'const', value: 1 }, label: 'hollow', colour: '#225ea8' },
+              point: { latitude: { kind: 'const', value: 1 }, longitude: { kind: 'const', value: 2 }, label: 'lowest' },
             } satisfies GridMapWidget] }],
     translations: {
       es: {
+          'hollow': 'hondonada',
+          'lowest': 'más bajo',
           'Elevation': 'Altura',
           'one cell per point': 'una celda por punto',
           'metres': 'metros',
@@ -543,6 +547,8 @@ describe('localizeSpecification over a gridMap widget', () => {
     expect(localized.hint).toBe('una celda por punto');
     expect(localized.unit).toBe('metros');
     expect(localized.classes?.[0].label).toBe('empinada');
+    expect(localized.over?.label).toBe('hondonada');
+    expect(localized.point?.label).toBe('más bajo');
   });
 });
 
@@ -862,9 +868,10 @@ describe('localizeSpecification over a columns widget', () => {
   const specification: DashboardSpecification = {
     title: 'Analysis',
     sections: [{ widgets: [{
-              type: 'columns', title: 'Rain', hint: 'by month', unit: 'millimetres', format: 'integer', value: { ...value, steps: [...value.steps] },
+              type: 'columns', title: 'Rain', hint: 'by month', unit: 'millimetres', format: 'integer',
+              series: [{ label: 'Rain', colour: 'blue', value: { ...value, steps: [...value.steps] } }],
             } satisfies ColumnsWidget] }],
-    translations: { es: { 'Rain': 'Lluvia', 'by month': 'por mes', 'millimetres': 'milímetros', 'rainfall': 'lluvia' } },
+    translations: { es: { 'Rain': 'Lluvia', 'by month': 'por mes', 'millimetres': 'milímetros', 'rainfall': 'lluvia', 'blue': 'azul' } },
   };
   const localized = localizeSpecification(specification, 'es').sections[0].widgets[0] as ColumnsWidget;
 
@@ -872,10 +879,11 @@ describe('localizeSpecification over a columns widget', () => {
     expect(localized?.title).toBe('Lluvia');
     expect(localized?.hint).toBe('por mes');
     expect(localized?.unit).toBe('milímetros');
+    expect(localized?.series[0].label).toBe('Lluvia');
   });
 
-  it('leaves the binding as the specification wrote it', () => {
-    expect(localized?.value).toEqual(value);
+  it('leaves each part\'s binding and colour as the specification wrote them', () => {
+    expect(localized?.series[0]).toMatchObject({ value, colour: 'blue' });
   });
 });
 
@@ -976,7 +984,7 @@ describe('localizeSpecification over the words any widget carries', () => {
     sections: [{ widgets: [{
       type: 'columns',
       title: '{climate} and {rain}',
-      value: { kind: 'const', value: 1 },
+      series: [{ label: 'Rain', value: { kind: 'const', value: 1 } }],
       figures: [{ key: 'climate', value: verdict }, { key: 'veryHot', value: { kind: 'const', value: 38 }, unit: 'degrees' }],
       says: [{ reads: '{pleasantMonths} are the pleasant months.', whenEmpty: 'There is no cool season to speak of.' }],
     } satisfies Widget] }],

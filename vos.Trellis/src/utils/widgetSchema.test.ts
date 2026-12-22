@@ -94,9 +94,27 @@ describe('what the designer offers for a chart over calendar years, a scaled lin
     expect(keysIn(bands).length).toBeGreaterThan(0);
   });
 
-  it('offers a columns chart its one binding, its format and its unit, and no axis ends', () => {
-    expect(keysOf(WIDGET_SCHEMAS.columns ?? [])).toEqual(['title', 'hint', 'value', 'format', 'unit']);
-    expect(WIDGET_SCHEMAS.columns?.find((field) => field.key === 'value')).toMatchObject({ kind: 'binding', shape: 'number' });
+  it('offers a columns chart its list of parts, its format and its unit, and no axis ends', () => {
+    expect(keysOf(WIDGET_SCHEMAS.columns)).toEqual(['title', 'hint', 'series', 'format', 'unit']);
+    expect(keysIn(WIDGET_SCHEMAS.columns.find((field) => field.key === 'series'))).toEqual(['label', 'value', 'colour']);
+  });
+
+  const groupKeys = (fields: FieldSpecification[], key: string) => {
+    const group = fields.find((field) => field.key === key);
+    return group?.kind === 'group' ? keysOf(group.of) : [];
+  };
+
+  it('offers a grid map a second grid over the first and a marked point', () => {
+    expect(groupKeys(WIDGET_SCHEMAS.gridMap, 'over')).toEqual(['grid', 'atLeast', 'label', 'colour']);
+    expect(groupKeys(WIDGET_SCHEMAS.gridMap, 'point')).toEqual(['latitude', 'longitude', 'label']);
+  });
+
+  it('offers a heatmap\'s sun and an overlay map\'s arc the month rows they read', () => {
+    const arcDisc = WIDGET_SCHEMAS.overlayMap.find((field) => field.key === 'arcDisc');
+
+    expect(groupKeys(WIDGET_SCHEMAS.heatmap, 'sun')).toEqual(['rows', 'monthKey', 'sunriseKey', 'sunsetKey']);
+    expect(groupKeys(arcDisc?.kind === 'group' ? arcDisc.of : [], 'arc'))
+      .toEqual(['rows', 'monthKey', 'startBearingKey', 'endBearingKey', 'topHeightKey']);
   });
 
   it('offers a table column, a list-and-detail label and a depth profile the row key holding their words (Test Cases 9635, 9636, 9637)', () => {

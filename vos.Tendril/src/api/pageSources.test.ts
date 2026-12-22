@@ -262,7 +262,7 @@ describe('the properties a chart asks the history of', () => {
       {
         type: 'columns',
         title: 'Monthly precipitation',
-        value: { kind: 'history', property: 'precipitationMillimetres', steps: [{ fold: 'monthOfYear', function: 'Sum' }] },
+        series: [{ label: 'Rain', value: { kind: 'history', property: 'precipitationMillimetres', steps: [{ fold: 'monthOfYear', function: 'Sum' }] } }],
       },
       {
         type: 'heatmap',

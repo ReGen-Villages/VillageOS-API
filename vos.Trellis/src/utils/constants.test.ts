@@ -18,6 +18,7 @@ describe('a type name the client writes is checked when the code is compiled', (
 describe('a reported name is narrowed before it is used', () => {
   it('gives back a name the write routes accept', () => {
     expect(asVosTypeName('vos.GeoJson')).toBe('vos.GeoJson');
+    expect(asVosTypeName('vos.ChartShape')).toBe('vos.ChartShape');
   });
 
   it('gives back nothing for a name outside the set, so it is never sent', () => {
@@ -42,6 +43,7 @@ describe('the add-property dropdown', () => {
     const offered = PROPERTY_TYPES.map((option) => option.value);
     expect(offered).not.toContain('vos.IfcGeometry');
     expect(offered).not.toContain('vos.GeoJson');
+    expect(offered).not.toContain('vos.ChartShape');
   });
 
   it('starts on a type it offers, so nothing submits a selection the dropdown never showed', () => {

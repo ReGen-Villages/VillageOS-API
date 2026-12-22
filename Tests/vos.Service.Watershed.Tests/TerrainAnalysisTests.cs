@@ -43,7 +43,7 @@ public class TerrainAnalysisTests
         figures.SlopeMeanPercent.Should().BeApproximately(5, 1e-9);
         figures.SlopeMedianPercent.Should().BeApproximately(5, 1e-9);
         figures.SlopeNinetiethPercentilePercent.Should().BeApproximately(5, 1e-9);
-        figures.HollowHectares.Should().Be(0);
+        analysed.HollowHectaresFrom(0.5).Should().Be(0);
         figures.LowestCell.Should().Be(At(1, 1));
     }
 
@@ -62,7 +62,7 @@ public class TerrainAnalysisTests
         analysed.AspectDegrees[At(4, 2)].Should().BeApproximately(180, 1e-9);
         double.IsNaN(analysed.AspectDegrees[At(4, 4)]).Should().BeTrue("the peak is flat, so it faces no direction");
         analysed.Figures.HighestMetres.Should().Be(100);
-        analysed.Figures.HollowHectares.Should().Be(0);
+        analysed.HollowHectaresFrom(0.5).Should().Be(0);
     }
 
     // The bowl fills from its lowest rim cell, 12 m in the middle of each side, rising a millimetre a cell inwards, so
@@ -74,8 +74,8 @@ public class TerrainAnalysisTests
         var analysed = TerrainAnalysis.Of(Surface((column, row) => 0.1 * Cell * CellsFromTheMiddle(column, row)));
 
         analysed.HollowDepthMetres[At(4, 4)].Should().BeApproximately(12.003, 1e-9);
-        analysed.HollowDepthMetres.Count(depth => depth >= TerrainAnalysis.HollowAtLeastMetres).Should().Be(45);
-        analysed.Figures.HollowHectares.Should().BeApproximately(45 * CellHectares, 1e-9);
+        analysed.HollowHectaresFrom(0.5).Should().BeApproximately(45 * CellHectares, 1e-9);
+        analysed.HollowHectaresFrom(12).Should().BeApproximately(CellHectares, 1e-9);
         analysed.Figures.LowestCell.Should().Be(At(4, 4));
     }
 

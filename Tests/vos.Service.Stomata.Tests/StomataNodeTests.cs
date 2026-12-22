@@ -755,7 +755,7 @@ public class StomataNodeTests
         Outline(broker, StomataNode.TwoStageEvaporativeCoolingOutline)
             .Should().Be(drawn.TwoStageEvaporativeCooling()).And.NotBe(ZoneOutlines.EmptyPolygon);
         StomataNode.Outlines.Select(outline => StampedProperties(broker).GetProperty(outline).GetProperty("typeInfo").GetString())
-            .Should().OnlyContain(type => type == "vos.GeoJson");
+            .Should().OnlyContain(type => type == "vos.ChartShape");
     }
 
     [Fact]
@@ -771,7 +771,7 @@ public class StomataNodeTests
         StomataNode.HumidityCurveOutlines.Values.Should().BeEquivalentTo(HumidityCurves.Percentages);
         StomataNode.HumidityCurveOutlines.Should().OnlyContain(curve => Outline(broker, curve.Key) == drawn.At(curve.Value));
         StomataNode.HumidityCurveOutlines.Keys.Select(curve => StampedProperties(broker).GetProperty(curve).GetProperty("typeInfo").GetString())
-            .Should().OnlyContain(type => type == "vos.GeoJson");
+            .Should().OnlyContain(type => type == "vos.ChartShape");
         drawn.At(50).Should().NotBe(HumidityCurves.EmptyLine);
     }
 

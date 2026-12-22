@@ -134,7 +134,7 @@ describe('the chart parts a page of calendar years, scaled lines and columns ask
   const overTheYear = { kind: 'history', property: 'rainfall', calendarYears: 10, minimumDaysPerYear: 365, steps: [{ fold: 'monthOfYear', function: 'Sum' }] };
 
   it('draws a columns chart without the notice', () => {
-    draw({ type: 'columns', title: 'Monthly precipitation', unit: 'mm', value: overTheYear });
+    draw({ type: 'columns', title: 'Monthly precipitation', unit: 'mm', series: [{ label: 'Rain', value: overTheYear }] });
 
     expect(screen.queryByText('Widget not drawn')).toBeNull();
     expect(screen.getByRole('img', { name: 'Monthly precipitation' })).toBeInTheDocument();
@@ -156,7 +156,7 @@ describe('the chart parts a page of calendar years, scaled lines and columns ask
   });
 
   it('refuses a chart whose history binding states two windows, naming both', () => {
-    draw({ type: 'columns', title: 'Monthly precipitation', value: { ...overTheYear, windowSeconds: 31_536_000 } });
+    draw({ type: 'columns', title: 'Monthly precipitation', series: [{ label: 'Rain', value: { ...overTheYear, windowSeconds: 31_536_000 } }] });
 
     expect(screen.getByText(/"windowSeconds, calendarYears"/)).toBeInTheDocument();
     expect(screen.queryByText('Monthly precipitation')).toBeNull();

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 
-import { DROP_LENGTH, MOST_WAVE, discArc, discPlace, dropStrokes, headingOf, linePace, lineStrokes, pageClock, type Point } from './overlayGeometry';
+import { DROP_LENGTH, MOST_WAVE, discArc, discPlace, dropStrokes, headingOf, linePace, lineStrokes, pageClock, placeOnArc, type Point } from './overlayGeometry';
 
 const width = 400;
 const height = 300;
@@ -144,45 +144,59 @@ describe('the drops the overlay map draws', () => {
 });
 
 describe('the disc the overlay map draws', () => {
-  const top = { x: width / 2, y: height * 0.62 - height / 2 };
+  const bearingFromTheMiddle = (point: Point) => {
+    const degrees = (Math.atan2(point.x - width / 2, height / 2 - point.y) * 180) / Math.PI;
+    return (degrees + 360) % 360;
+  };
+  const arcOf = (startBearing: number, endBearing: number, topHeight: number) => discArc({ startBearing, endBearing, topHeight }, width, height);
+  const summer = arcOf(60, 300, 62);
+  const top = placeOnArc(summer, 0.5);
 
-  it('draws the arc from 8 % to 92 % of the width, its ends at 62 % of the height, rising half the height', () => {
-    const arc = discArc(width, height);
+  it.each([[60, 300], [118, 242], [90, 270]])('ends the arc at the bearings %d and %d from the middle of the map', (startBearing, endBearing) => {
+    const arc = arcOf(startBearing, endBearing, 40);
 
-    expect(arc.centreX - arc.across).toBeCloseTo(width * 0.08);
-    expect(arc.centreX + arc.across).toBeCloseTo(width * 0.92);
-    expect(arc.endsY).toBeCloseTo(height * 0.62);
-    expect(arc.rise).toBeCloseTo(height / 2);
+    expect(bearingFromTheMiddle(placeOnArc(arc, 0))).toBeCloseTo(startBearing);
+    expect(bearingFromTheMiddle(placeOnArc(arc, 1))).toBeCloseTo(endBearing);
   });
 
-  it('starts the disc at the arc\'s left end when the page opens', () => {
-    expect(discPlace(width, height, 0).x).toBeCloseTo(width * 0.08);
-    expect(discPlace(width, height, 0).y).toBeCloseTo(height * 0.62);
+  it('raises the arc by the height of its top, highest where the top stands overhead', () => {
+    const rises = [0, 30, 90].map((topHeight) => {
+      const arc = arcOf(90, 270, topHeight);
+      return placeOnArc(arc, 0).y - placeOnArc(arc, 0.5).y;
+    });
+
+    expect(rises[0]).toBeCloseTo(0);
+    expect(rises[1] / rises[2]).toBeCloseTo(0.5);
   });
 
-  it('carries the disc once across the arc in four seconds, at the top after two', () => {
-    const [first, second, third] = [1, 2, 3].map((seconds) => discPlace(width, height, seconds));
-
-    expect(second.x).toBeCloseTo(top.x);
-    expect(second.y).toBeCloseTo(top.y);
-    expect(first.x).toBeLessThan(second.x);
-    expect(third.x).toBeGreaterThan(second.x);
-    expect(first.x + third.x).toBeCloseTo(width);
-    expect(first.y).toBeCloseTo(third.y);
-    expect(first.y).toBeGreaterThan(top.y);
-    expect(first.y).toBeLessThan(height * 0.62);
-  });
-
-  it('rests the disc at the top once it has crossed', () => {
-    for (const seconds of [4, 4.5, 9, 60]) {
-      expect(discPlace(width, height, seconds).x).toBeCloseTo(top.x);
-      expect(discPlace(width, height, seconds).y).toBeCloseTo(top.y);
+  it('keeps every month\'s arc inside the map, from the equator to the polar circles', () => {
+    const radians = Math.PI / 180;
+    for (let latitude = -66; latitude <= 66; latitude += 6) {
+      for (const declination of [-23.44, 0, 23.44]) {
+        const riseBearing = Math.acos(Math.sin(declination * radians) / Math.cos(latitude * radians)) / radians;
+        const arc = arcOf(riseBearing, 360 - riseBearing, 90 - Math.abs(latitude - declination));
+        for (const share of [0, 0.25, 0.5, 0.75, 1]) {
+          const place = placeOnArc(arc, share);
+          expect(place.y).toBeGreaterThanOrEqual(0);
+          expect(place.y).toBeLessThanOrEqual(height);
+          expect(place.x).toBeGreaterThanOrEqual(0);
+          expect(place.x).toBeLessThanOrEqual(width);
+        }
+      }
     }
   });
 
-  it('draws the disc at the top in a still picture', () => {
-    expect(discPlace(width, height, null).x).toBeCloseTo(top.x);
-    expect(discPlace(width, height, null).y).toBeCloseTo(top.y);
+  it('starts the disc at the arc\'s start when the page opens', () => {
+    expect(discPlace(summer, 0)).toEqual(placeOnArc(summer, 0));
+  });
+
+  it('carries the disc once along the arc in four seconds, at the top after two', () => {
+    expect([1, 2, 3].map((seconds) => discPlace(summer, seconds))).toEqual([0.25, 0.5, 0.75].map((share) => placeOnArc(summer, share)));
+    expect(discPlace(summer, 3.9).x).toBeLessThan(top.x);
+  });
+
+  it('rests the disc at the top once it has crossed, and in a still picture', () => {
+    for (const seconds of [4, 4.5, 9, 60, null]) expect(discPlace(summer, seconds)).toEqual(top);
   });
 });
 

@@ -445,13 +445,16 @@ describe('a ticket that has lapsed', () => {
         title: 'Monthly precipitation',
         unit: 'mm',
         format: 'integer',
-        value: {
-          kind: 'history',
-          property: 'precipitationMillimetres',
-          calendarYears: 1,
-          minimumDaysPerYear: 365,
-          steps: [{ fold: 'monthOfYear', function: 'Sum' }],
-        },
+        series: [{
+          label: 'Precipitation',
+          value: {
+            kind: 'history',
+            property: 'precipitationMillimetres',
+            calendarYears: 1,
+            minimumDaysPerYear: 365,
+            steps: [{ fold: 'monthOfYear', function: 'Sum' }],
+          },
+        }],
       },
     ],
   };

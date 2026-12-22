@@ -95,16 +95,18 @@ public class SiteElevationReaderTests
         held.Boundary.Should().BeNull();
         held.FiguresStated.Should().BeEmpty();
         held.NeedsLookupFor(Border).Should().BeTrue();
-        held.GroundWorkedOut.Should().BeFalse();
+        held.StampsStated.Should().BeEmpty();
     }
 
-    [Fact]
-    public void A_study_stating_when_its_ground_was_worked_out_is_read_as_stamped()
+    [Theory]
+    [InlineData(SiteElevationReader.GroundWorkedOutStamp)]
+    [InlineData(SiteElevationReader.ClimateWorkedOutStamp)]
+    public void A_study_is_read_with_the_stamps_it_states(string stamp)
     {
-        var study = Stating(StudyId, Guid.NewGuid(), new() { [SiteElevationReader.GroundWorkedOutStamp] = Value("2031-06-01T09:30:00Z") });
+        var study = Stating(StudyId, Guid.NewGuid(), new() { [stamp] = Value("2031-06-01T09:30:00Z") });
 
-        SiteElevationReader.Read(Holding(ParcelWith(Border), SiteWith(), study), SiteId, ParcelId, StudyId).GroundWorkedOut.Should().BeTrue();
-        SiteElevationReader.Read(Holding(ParcelWith(Border), SiteWith()), SiteId, ParcelId, StudyId).GroundWorkedOut.Should().BeFalse();
+        SiteElevationReader.Read(Holding(ParcelWith(Border), SiteWith(), study), SiteId, ParcelId, StudyId).StampsStated.Should().Equal(stamp);
+        SiteElevationReader.Read(Holding(ParcelWith(Border), SiteWith()), SiteId, ParcelId, StudyId).StampsStated.Should().BeEmpty();
     }
 
     // The archetype declares the figures too, and a reader resolving up the `is` chain would find a declaration

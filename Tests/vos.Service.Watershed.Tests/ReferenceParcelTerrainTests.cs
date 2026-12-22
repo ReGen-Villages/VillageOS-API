@@ -7,6 +7,7 @@ namespace vos.Service.Watershed.Tests;
 
 public class ReferenceParcelTerrainTests
 {
+    private const double RecordedHollowLeastDepthMetres = 0.5;
     private static readonly TerrainAnalysisResult Analysed = TerrainAnalysis.Of(Recorded.Surface);
 
     [Fact]
@@ -34,7 +35,7 @@ public class ReferenceParcelTerrainTests
             .Should().Be((shown.Min, shown.Max, shown.Mean));
         (RoundedAsRecorded(figures.SlopeMeanPercent), RoundedAsRecorded(figures.SlopeMedianPercent),
             RoundedAsRecorded(figures.SlopeNinetiethPercentilePercent)).Should().Be((shown.SlopeMean, shown.SlopeMedian, shown.SlopeP90));
-        RoundedAsRecorded(figures.HollowHectares).Should().Be(shown.DepressionHa);
+        RoundedAsRecorded(Analysed.HollowHectaresFrom(RecordedHollowLeastDepthMetres)).Should().Be(shown.DepressionHa);
         figures.LowestCell.Should().Be(shown.Lowest.K);
     }
 
@@ -48,6 +49,6 @@ public class ReferenceParcelTerrainTests
         (shown.Min, shown.Max, shown.Mean, shown.SlopeMean, shown.SlopeMedian, shown.SlopeP90, shown.DepressionHa).Should().Be((
             RoundedAsRecorded(figures.LowestMetres), RoundedAsRecorded(figures.HighestMetres), RoundedAsRecorded(figures.MeanMetres),
             RoundedAsRecorded(figures.SlopeMeanPercent), RoundedAsRecorded(figures.SlopeMedianPercent),
-            RoundedAsRecorded(figures.SlopeNinetiethPercentilePercent), RoundedAsRecorded(figures.HollowHectares)));
+            RoundedAsRecorded(figures.SlopeNinetiethPercentilePercent), RoundedAsRecorded(Analysed.HollowHectaresFrom(RecordedHollowLeastDepthMetres))));
     }
 }
