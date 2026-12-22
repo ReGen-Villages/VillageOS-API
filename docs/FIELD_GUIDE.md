@@ -3166,6 +3166,13 @@ A column may name a `wordingKey`, a cell holding the Thing's `wording` (a `relat
 `"property": "wording"`). The column then shows, sorts by and exports its words in the page language,
 then the base language's words, then its own cell.
 
+A column whose cells hold one of a few fixed names states the words for each under `reads`, such as
+`{ "inUse": "in use" }`. The page's `translations` hold those words in the other languages. The column shows,
+sorts by, finds and exports the words, and shows a name with no words as it is. `tones` states each name's
+badge colour: `good`, `warning` or `critical`. In a column stating `reads` or `tones`, a name with no colour
+is neutral; in any other badge column the colour is worked out from the word shown. A `fill` puts another of
+the row's values into the words, in the download too.
+
 A table sorts by the cell its `sortKey` names, which need not be a shown column — a computed cell
 reading a class's `order`, for example — or by its first column when it names none, largest first
 unless `sortDirection` is `ascending`. Two cells holding numbers compare as numbers and any other pair

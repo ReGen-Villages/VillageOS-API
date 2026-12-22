@@ -1016,6 +1016,8 @@ export const es: PartialResources = {
       render: 'Dibujado como',
       fill: 'Palabras rellenadas',
       words: 'Palabras',
+      reads: 'Palabras para cada nombre',
+      tones: 'Color de la etiqueta para cada nombre',
     },
     bindingField: {
       value: 'Valor',

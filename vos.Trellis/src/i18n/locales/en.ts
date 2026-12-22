@@ -1015,6 +1015,8 @@ export const en = {
       render: 'Drawn as',
       fill: 'Words filled in',
       words: 'Words',
+      reads: 'Words for each name',
+      tones: 'Badge colour for each name',
     },
     bindingField: {
       value: 'Value',

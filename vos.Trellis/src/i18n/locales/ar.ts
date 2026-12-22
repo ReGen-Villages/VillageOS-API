@@ -1098,6 +1098,8 @@ export const ar: WithArabicPluralForms<Resources> = {
       render: 'يُرسم كـ',
       fill: 'كلمات تُملأ',
       words: 'الكلمات',
+      reads: 'الكلمات لكل اسم',
+      tones: 'لون الشارة لكل اسم',
     },
     bindingField: {
       value: 'القيمة',

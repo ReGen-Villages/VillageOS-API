@@ -1379,12 +1379,15 @@ export function asSeries(r: BindingResult): number[] {
 }
 
 /** Case-insensitive substring filter over table rows. `keys` limits which cells are matched;
- *  omit it to match every value in the row. An empty query returns the rows unchanged. */
-export function filterRows(rows: Row[], query: string | undefined, keys?: string[]): Row[] {
+ *  omit it to match every value in the row. `cellOf` answers what a cell shows, where that is not the value
+ *  it holds. An empty query returns the rows unchanged. */
+export function filterRows(
+  rows: Row[], query: string | undefined, keys?: string[], cellOf: (row: Row, key: string) => unknown = (row, key) => row[key],
+): Row[] {
   const q = (query ?? '').trim().toLowerCase();
   if (!q) return rows;
   return rows.filter((row) => {
-    const values = keys && keys.length ? keys.map((k) => row[k]) : Object.values(row);
+    const values = (keys && keys.length ? keys : Object.keys(row)).map((key) => cellOf(row, key));
     return values.some((v) => v != null && String(v).toLowerCase().includes(q));
   });
 }

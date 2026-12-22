@@ -1016,6 +1016,8 @@ export const fr: PartialResources = {
       render: 'Dessiné comme',
       fill: 'Mots remplacés',
       words: 'Mots',
+      reads: 'Mots pour chaque nom',
+      tones: 'Couleur de la pastille pour chaque nom',
     },
     bindingField: {
       value: 'Valeur',

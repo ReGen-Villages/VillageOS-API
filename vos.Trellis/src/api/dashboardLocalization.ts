@@ -64,7 +64,16 @@ export function makeSpecificationTranslator(specification: DashboardSpecificatio
 }
 
 function localizeColumns(columns: TableColumn[] | undefined, tr: SpecificationTranslator): TableColumn[] | undefined {
-  return columns?.map((column) => ({ ...column, label: tr(column.label), unit: tr(column.unit) }));
+  return columns?.map((column) => ({
+    ...column,
+    label: tr(column.label),
+    unit: tr(column.unit),
+    ...(column.reads ? { reads: localizeWordsByName(column.reads, tr) } : {}),
+  }));
+}
+
+function localizeWordsByName(words: Partial<Record<string, string>>, tr: SpecificationTranslator): Record<string, string> {
+  return Object.fromEntries(Object.entries(words).map(([name, wording]) => [name, tr(wording)])) as Record<string, string>;
 }
 
 /** A verdict's and an origin's wording are the only display strings a binding keeps, so they alone are
@@ -80,12 +89,7 @@ function localizeWording(binding: Binding | undefined, tr: SpecificationTranslat
       })),
     };
   }
-  if (binding?.kind === 'origin') {
-    const reads = Object.fromEntries(
-      Object.entries(binding.reads).map(([origin, wording]) => [origin, tr(wording)]),
-    );
-    return { ...binding, reads };
-  }
+  if (binding?.kind === 'origin') return { ...binding, reads: localizeWordsByName(binding.reads, tr) };
   return binding;
 }
 

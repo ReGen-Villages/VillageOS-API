@@ -274,7 +274,7 @@ export function kindsForShape(shape: BindingShape): Binding['kind'][] {
 /** The column fields a table's columns and a funnel's drill columns are edited with. */
 export const COLUMN_FIELDS: FieldSpecification[] = [
   text('key', 'rowKey', true), text('label'), boolean('numeric'), format, choice('render', RENDERS), text('wordingKey', 'rowKey', true),
-  group('fill', [text('words'), text('key', 'rowKey', true)]),
+  group('fill', [text('words'), text('key', 'rowKey', true)]), { key: 'reads', kind: 'json' }, { key: 'tones', kind: 'json' },
 ];
 
 /** Every key a schema names, at every depth, so the words for each can be held to exist. */

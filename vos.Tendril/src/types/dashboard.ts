@@ -499,7 +499,15 @@ export interface TableColumn {
   /** A column holding the Thing's `wording`; the column shows, sorts by and exports its words in the page
    *  language, and the `key` column's cell where it has none. */
   wordingKey?: string;
+  /** The words for each name the cells can hold; the column shows, sorts by, finds and exports them, and a
+   *  name with no words as it is. */
+  reads?: Record<string, string>;
+  /** The badge colour for each name the cells can hold. In a column stating `reads` or `tones`, a name with
+   *  no colour is neutral. */
+  tones?: Record<string, BadgeTone>;
 }
+
+export type BadgeTone = 'good' | 'warning' | 'critical';
 
 export interface TableWidget {
   type: 'table';

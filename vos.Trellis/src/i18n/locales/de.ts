@@ -1016,6 +1016,8 @@ export const de: PartialResources = {
       render: 'Gezeichnet als',
       fill: 'Ausgefüllte Wörter',
       words: 'Wörter',
+      reads: 'Wörter für jeden Namen',
+      tones: 'Plakettenfarbe für jeden Namen',
     },
     bindingField: {
       value: 'Wert',

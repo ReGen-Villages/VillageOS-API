@@ -1016,6 +1016,8 @@ export const nl: PartialResources = {
       render: 'Getekend als',
       fill: 'Ingevulde woorden',
       words: 'Woorden',
+      reads: 'Woorden voor elke naam',
+      tones: 'Labelkleur voor elke naam',
     },
     bindingField: {
       value: 'Waarde',
