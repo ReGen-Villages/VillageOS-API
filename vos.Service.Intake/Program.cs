@@ -67,11 +67,16 @@ try
     {
         options.AddPolicy(SubmissionRate.PolicyName, context =>
         {
-            var (key, budget) = RequestPartition.For(
-                context.Request.Headers[SubmissionTicket.HeaderName],
-                context.Connection.RemoteIpAddress?.ToString(),
-                context.RequestServices.GetRequiredService<SubmissionTicket>(),
-                context.RequestServices.GetRequiredService<RequestBudgets>().Current);
+            var budgets = context.RequestServices.GetRequiredService<RequestBudgets>().Current;
+            var assisted = context.RequestServices.GetRequiredService<AssistedSubmissions>()
+                .WithHandle(context.Request.Headers[AssistedSubmissions.HandleHeaderName]);
+            var (key, budget) = assisted is { State: not AssistedState.Ended }
+                ? RequestPartition.ForHandle(assisted, budgets)
+                : RequestPartition.For(
+                    context.Request.Headers[SubmissionTicket.HeaderName],
+                    context.Connection.RemoteIpAddress?.ToString(),
+                    context.RequestServices.GetRequiredService<SubmissionTicket>(),
+                    budgets);
             return RateLimitPartition.GetFixedWindowLimiter(
                 key, _ => new FixedWindowRateLimiterOptions { PermitLimit = budget.RequestCount, Window = budget.Window });
         });

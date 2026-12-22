@@ -149,6 +149,17 @@ public class RequestPartitionTests
     }
 
     [Fact]
+    public void A_handle_has_the_budget_without_a_ticket_until_its_code_is_typed_and_the_verified_one_from_then_on()
+    {
+        var assisted = new AssistedSubmissions(_clock);
+        var handle = assisted.Open(Ana).Handle;
+
+        RequestPartition.ForHandle(assisted.WithHandle(handle)!, Budgets).Budget.Should().Be(Unverified);
+        assisted.Verified(handle);
+        RequestPartition.ForHandle(assisted.WithHandle(handle)!, Budgets).Budget.Should().Be(Verified);
+    }
+
+    [Fact]
     public void A_request_with_no_address_is_one_source_like_any_other()
     {
         var tickets = new SubmissionTicket(_clock);
