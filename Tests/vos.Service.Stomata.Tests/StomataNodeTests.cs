@@ -1324,21 +1324,46 @@ public class StomataNodeTests
     [Fact]
     public async Task A_site_moved_to_where_the_sun_never_sets_in_june_loses_junes_bearings_and_hours()
     {
-        var model = new Model(holdsMonthlyWind: true, holdsMonthlySun: true);
-        var first = new Broker(model) { Position = FortyNineNorth };
-        await WorkOutAsync(first);
-        SunWrite(first).Should().NotBeNull();
-        model.HoldsTheSunAnEarlierRunWrote(SunWrite(first)!.Value.GetProperty("Things").EnumerateArray());
-        model.HoldsTheRelationshipsAnEarlierRunWrote(Edges(SunWrite(first)!.Value, "Relationships"));
-        var second = new Broker(model) { Position = (70, 20) };
+        var model = await AModelHoldingTheSunOfFortyNineNorthAsync();
+        var moved = new Broker(model) { Position = WhereTheSunNeverSetsInJune };
 
-        await WorkOutAsync(second);
+        await WorkOutAsync(moved);
 
-        SunOf(SunWrite(second)!.Value, SunRow(model, 6)).Keys.Should().Equal(MonthlySuns.NoonHeightProperty);
-        second.Asked.Should().Contain(new[]
+        SunOf(SunWrite(moved)!.Value, SunRow(model, 6)).Keys.Should().Equal(MonthlySuns.NoonHeightProperty);
+        moved.Asked.Should().Contain(new[]
         {
             MonthlySuns.SunriseBearingProperty, MonthlySuns.SunsetBearingProperty, MonthlySuns.SunriseHourProperty, MonthlySuns.SunsetHourProperty,
         }.Select(property => $"DELETE /api/things/{SunRow(model, 6)}/properties/{property}"));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.ServiceUnavailable, "The model could not take sunriseBearing")]
+    [InlineData(HttpStatusCode.Forbidden, "The model refused to take sunriseBearing")]
+    public async Task A_model_that_keeps_a_bearing_no_longer_known_is_logged_with_the_study_and_the_step_and_writes_no_stamp(
+        HttpStatusCode answer, string words)
+    {
+        var model = await AModelHoldingTheSunOfFortyNineNorthAsync();
+        var moved = new Broker(model) { Position = WhereTheSunNeverSetsInJune };
+        moved.Instead[$"/api/things/{SunRow(model, 6)}/properties/{MonthlySuns.SunriseBearingProperty}"] = () => new HttpResponseMessage(answer);
+        var logger = new RecordingLogger();
+
+        await WorkOutAsync(moved, logger: logger);
+
+        LoggedWithTheStudyAndTheStep(logger, words);
+        Stamp(moved).Should().BeNull();
+    }
+
+    private static readonly (double Latitude, double Longitude) WhereTheSunNeverSetsInJune = (70, 20);
+
+    private static async Task<Model> AModelHoldingTheSunOfFortyNineNorthAsync()
+    {
+        var model = new Model(holdsMonthlyWind: true, holdsMonthlySun: true);
+        var broker = new Broker(model) { Position = FortyNineNorth };
+        await WorkOutAsync(broker);
+        SunWrite(broker).Should().NotBeNull();
+        model.HoldsTheSunAnEarlierRunWrote(SunWrite(broker)!.Value.GetProperty("Things").EnumerateArray());
+        model.HoldsTheRelationshipsAnEarlierRunWrote(Edges(SunWrite(broker)!.Value, "Relationships"));
+        return model;
     }
 
     [Fact]
