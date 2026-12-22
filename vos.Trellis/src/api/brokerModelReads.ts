@@ -1,6 +1,6 @@
 /** One of these serves one refresh, so each question goes to the broker once however many widgets ask it,
  *  and nothing is kept past the refresh, where it would answer with a membership the model has since changed. */
-import { apiClient } from './client';
+import { apiClient, ApiError } from './client';
 import type { ModelReads } from '@tendril-ui/tendril';
 import { stateApi } from './stateApi';
 import { thingsInStatePath, type StateNarrowing } from '@tendril-ui/tendril';
@@ -62,7 +62,15 @@ export function brokerModelReads(): ModelReads {
       return request;
     },
 
-    press: (endpoint, body) => apiClient.post<unknown>(endpoint, body),
+    async press(endpoint, body) {
+      try {
+        return await apiClient.post<unknown>(endpoint, body);
+      } catch (refused) {
+        const answer = refused instanceof ApiError ? refused.answer() : null;
+        if (!answer) throw refused;
+        return answer;
+      }
+    },
 
     recordAction(description, succeeded) {
       void apiClient.reportAction(description, succeeded);

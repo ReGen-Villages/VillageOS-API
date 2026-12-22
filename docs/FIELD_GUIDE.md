@@ -3386,6 +3386,10 @@ An `action` widget can say more than its listed choices:
 - **A choice's own `via` and `asks`** let one button post to its own route and ask its own questions;
   a choice with its own asks reads each roster when it is opened on a row, with that row as `$scope`,
   and says when a roster could not be read.
+- **A refusal that carries `toChoose`** lists what the project and a submission hold differently, as the
+  route that approves a submission answers. The widget shows both sides of each line, and once one is
+  chosen for every line it sends the same press again with them as `choices`. A press that was taken
+  and answers `keptInTheProject` has those lines shown above the list.
 - **`writes.stamps`** sets a time on the row after a press, except where the press posts to a route on
   the platform, which records the time itself. **`decided`** puts the decided rows behind a
   **Show decided** switch.
