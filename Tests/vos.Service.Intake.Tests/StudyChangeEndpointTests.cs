@@ -185,6 +185,27 @@ public class StudyChangeEndpointTests
         _fragments[1].GetProperty("Retractions")[0].GetProperty("Target").GetGuid().Should().Be(Rejected);
     }
 
+    [Fact]
+    public async Task A_change_whose_later_decision_could_not_be_withdrawn_fails_and_is_completed_by_sending_it_again()
+    {
+        var writes = 0;
+        await using var factory = Holding(
+            () => writes == 0
+                ? new StudyChangeModel()
+                : new StudyChangeModel().Stating(Site, "population", 800).Relate(Submission, "resolvedAs", Rejected),
+            () => ++writes == 2 ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) : ModelStub.Json("{}"));
+        using var client = factory.CreateClient();
+
+        var failed = await ChangeAsync(factory, client, Raise(800));
+        var repeated = await ChangeAsync(factory, client, Raise(800));
+
+        failed.IsSuccessStatusCode.Should().BeFalse();
+        repeated.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await repeated.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("returnedToReview").GetBoolean().Should().BeTrue();
+        _fragments[2].GetProperty("Things").GetArrayLength().Should().Be(0);
+        _fragments[2].GetProperty("Retractions")[0].GetProperty("Target").GetGuid().Should().Be(Rejected);
+    }
+
     // The model's figure moves with the first write, so the second is judged on the room the first left.
     [Fact]
     public async Task Two_requests_at_once_on_one_study_are_judged_one_after_the_other()

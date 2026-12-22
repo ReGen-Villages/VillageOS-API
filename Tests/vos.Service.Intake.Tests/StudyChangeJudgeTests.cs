@@ -200,11 +200,31 @@ public class StudyChangeJudgeTests
     [Fact]
     public void What_is_already_so_is_neither_written_nor_refused()
     {
-        var verdict = Judge(new StudyChangeModel().Relate(Submission, "resolvedAs", Promoted),
-            Set(Site, Population, 500), Choose(Study, HasStreetLayout, Grid));
+        var verdict = Judge(new(), Set(Site, Population, 500), Choose(Study, HasStreetLayout, Grid));
 
         verdict.Refused.Should().BeEmpty();
-        verdict.Fragment.Should().BeNull("a submission nobody changed keeps its decision");
+        verdict.Fragment.Should().BeNull();
+        verdict.ReturnedToReview.Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_decided_submission_returns_to_review_though_what_is_asked_is_already_so()
+    {
+        var verdict = Judge(new StudyChangeModel().Relate(Submission, "resolvedAs", Promoted), Set(Site, Population, 500));
+
+        verdict.ReturnedToReview.Should().BeTrue("the write that withdraws a decision may have failed after the change was written");
+        verdict.Fragment!.Things.Should().BeEmpty();
+        verdict.Fragment.Retractions.Should().ContainSingle(retracted => retracted.Predicate == ResolvedAs && retracted.Target == Promoted);
+    }
+
+    [Fact]
+    public void A_refused_change_leaves_the_decision()
+    {
+        var verdict = Judge(new StudyChangeModel().Relate(Submission, "resolvedAs", Promoted), Set(Site, Population, -1));
+
+        verdict.Refused.Should().ContainSingle();
+        verdict.Fragment.Should().BeNull();
+        verdict.ReturnedToReview.Should().BeFalse();
     }
 
     [Fact]
