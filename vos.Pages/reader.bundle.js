@@ -3275,24 +3275,27 @@
       if (!name) continue;
       const properties = effectiveProperties(name, index);
       const property = properties[NAMED_PROPERTY];
-      const words = wordingIn(properties[PROPERTY_NAME_WORDING]);
-      if (typeof property !== "string" || !words) continue;
+      if (typeof property !== "string" || !wordingIn(properties[PROPERTY_NAME_WORDING])) continue;
       for (const archetypeId of namedArchetypes.get(nameId) ?? []) {
         const byProperty = names.get(archetypeId) ?? /* @__PURE__ */ new Map();
         names.set(archetypeId, byProperty);
-        byProperty.set(property, words);
+        byProperty.set(property, name);
       }
     }
     return names;
   }
   function declaredWords(property, holderIds, index) {
+    const name = nearestPropertyName(property, holderIds, index);
+    return name ? wordingIn(effectiveProperties(name, index)[PROPERTY_NAME_WORDING]) ?? void 0 : void 0;
+  }
+  function nearestPropertyName(property, holderIds, index) {
     const names = propertyNamesByArchetype(index);
     const seen = /* @__PURE__ */ new Set();
     let level = holderIds;
     while (level.length) {
       for (const id of level) {
-        const words = names.get(id)?.get(property);
-        if (words) return words;
+        const name = names.get(id)?.get(property);
+        if (name) return name;
       }
       const above = [];
       for (const id of level) {
@@ -3378,7 +3381,8 @@
           if (!followed) miss({ term });
         }
         for (const { Path, Term } of definition.ReadsAlong ?? []) {
-          if (!heldAlong(thing, Path, Term, index)) miss({ term: Term, along: Path });
+          if (!thingsAlongPath(thing, Path, index).some((holder) => effectiveProperties(holder, index)[Term] != null))
+            miss({ term: Term, along: Path });
         }
       }
       visiting.delete(property);
@@ -3387,19 +3391,16 @@
     if (values[figure] == null && definitions[figure] !== void 0) missesBelow(figure);
     return [...absent.values()];
   }
-  function heldAlong(thing, path, term, index) {
+  function thingsAlongPath(thing, path, index) {
     let reached = [thing.Id];
     for (const step of path) {
       const predicateId = index.predicateNameToId.get(step.Predicate);
-      if (!predicateId) return false;
+      if (!predicateId) return [];
       const edges = adjacency(predicateId, step.Direction === "Incoming", index);
       const ofKind = step.Kind === void 0 ? void 0 : instancesBelow(typeIdsNamed(step.Kind, index), index);
       reached = [...new Set(reached.flatMap((id) => edges.get(id) ?? []))].filter((id) => ofKind === void 0 || ofKind.has(id));
     }
-    return reached.some((id) => {
-      const holder = index.byId.get(id);
-      return holder !== void 0 && effectiveProperties(holder, index)[term] != null;
-    });
+    return thingsWithIds(reached, index);
   }
   function leversFor(property, operator, judged, index) {
     const figureMustRise = operator === "<" || operator === "<=" ? true : operator === ">" || operator === ">=" ? false : null;
@@ -3437,7 +3438,7 @@
       rows.map(async (row) => {
         const rowContext = { ...context, scopeId: row.id ?? null };
         const values = await Promise.all(computed.map((column) => resolveBinding(column.value, rowContext)));
-        computed.forEach((column, i) => row[column.key] = asCell(values[i]));
+        computed.forEach((column, i) => row[column.key] = column.value.kind === "thingList" ? asRows(values[i]) : asCell(values[i]));
         return row;
       })
     );
@@ -3552,6 +3553,7 @@
   async function resolveRelated(binding, context) {
     const reached = await thingsReached(binding.thing, binding.via, context);
     if (!reached.length) return null;
+    if (binding.identifier) return reached.map((thing) => thing.Id).sort().join(", ");
     const values = reached.map((t2) => binding.property ? propertyValue(t2, binding.property, context.index) : t2.Name).filter((v) => v != null && v !== "");
     if (!values.length) return null;
     if (values.length === 1 && typeof values[0] === "number") return values[0];
@@ -3874,6 +3876,20 @@
     return via.startsWith("/");
   }
 
+  // vos.Tendril/src/api/studyInputs.ts
+  var ADJUSTABLE_BY_ROLE = "7c909c7b-521e-5266-a5da-e391d8b84543";
+  var SUBMITTER_ROLE = "5059dc1b-9e15-57e7-872b-66426c15f266";
+  var HIGHEST_HELD_BY_ROLE = "08a322e3-69d2-58aa-878d-a5640708515e";
+  var FALLS_BACK_TO_ROLE = "a5439b98-8724-5431-99ef-9c193026e40e";
+  var SOURCE_STATUS_ROLE = "009cda2a-15f9-5d17-b541-88b56e25f64b";
+  var UNSOURCED_ROLE = "242541f5-035a-5c0f-8620-18d2597d2053";
+  var RESTS_ON_ROLE = "d3eedb90-75cf-56af-9c79-f83b700fc0fa";
+  var MEASURED_IN_ROLE = "1e9303d9-d947-58ad-8ca1-ad7344f0b352";
+  var NUMBER_WITHOUT_UNIT_ROLE = "48ce909e-7d61-5d0e-8dc3-dc79e4d5df0d";
+  var YES_OR_NO_ROLE = "78f18b00-3e29-5b28-84d3-4db9462369dc";
+  var FOLLOWED_FROM_AN_INPUT = [ADJUSTABLE_BY_ROLE, HIGHEST_HELD_BY_ROLE, FALLS_BACK_TO_ROLE, SOURCE_STATUS_ROLE, RESTS_ON_ROLE, MEASURED_IN_ROLE];
+  var RECOGNISED_BESIDE_AN_INPUT = [SUBMITTER_ROLE, UNSOURCED_ROLE, NUMBER_WITHOUT_UNIT_ROLE, YES_OR_NO_ROLE];
+
   // vos.Tendril/src/api/pageSelector.ts
   var NAVIGATION_AND_SETTINGS = {
     ids: [PAGE_ROLE_ID, DISPLAY_SETTINGS_ROLE_ID, PREDICATE_ROLE_ID],
@@ -3931,6 +3947,14 @@
         ];
       case "depthProfile":
         return [widget.rows];
+      case "pie":
+        return [widget.rows];
+      case "shareBoxes":
+        return [widget.rows];
+      case "checkList":
+        return [widget.rows, reasonsOn(void 0, widget.reasons)];
+      case "criteriaList":
+        return [widget.rows, widget.judged];
       case "polarShares":
         return [widget.counts, widget.cells];
       case "densityGrid":
@@ -3997,7 +4021,15 @@
         ];
       case "form":
         return widget.fields.map((field) => field.options);
+      case "inputs":
+        return widget.fields.flatMap((field) => "predicate" in field ? [thingOfField(field), thingOfField({ ...field, via: [...field.via ?? [], { predicate: field.predicate }] }), field.choicesFrom] : [thingOfField(field)]);
     }
+  }
+  function thingOfField({ thing, via = [] }) {
+    return { kind: "related", thing, via, identifier: true };
+  }
+  function reasonsOn(thing, states = []) {
+    return { kind: "verdict", thing, states: states.map((state) => ({ state })) };
   }
   function withNested(binding) {
     const inner = [];
@@ -4026,7 +4058,8 @@
     divergingBar: ["up", "down"],
     smallMultiples: ["bars", "line"],
     action: ["writes", "writes.choices"],
-    form: ["fields"]
+    form: ["fields"],
+    inputs: ["fields"]
   };
   function isWritten(widget, part) {
     let held2 = widget;
@@ -4142,13 +4175,15 @@
   }
   function subscriptionForSpecification(specification, scopeId, alsoRead = []) {
     const named = namedThings(specification);
-    const levers = offersLevers(specification);
+    const edits = takesEdits(specification);
+    const namesInputs = edits || offersLevers(specification);
     const sources = specification.sources;
     const traverse = [
       ...scopeRules(specification),
       ...walkRules(specificationWalks(specification)),
       ...sourceRules(sources),
-      ...levers ? [ruleFor(NAMES_PROPERTY_OF_PREDICATE, "out", 1)] : [],
+      ...edits ? FOLLOWED_FROM_AN_INPUT.map((predicateRole) => ({ predicateRole, direction: "outgoing", depth: 1 })) : [],
+      ...namesInputs ? [ruleFor(NAMES_PROPERTY_OF_PREDICATE, "out", 1)] : [],
       ruleFor(BINDS_PREDICATE_NAME, "out", 1)
     ];
     const predicates = [
@@ -4162,11 +4197,12 @@
         ...named,
         ...predicates.filter(hasTheShapeOfAnIdentifier),
         ...thingsAPressSendsByName(specification).filter(hasTheShapeOfAnIdentifier),
-        ...levers ? [PROPERTY_NAME_ROLE] : [],
+        ...namesInputs ? [PROPERTY_NAME_ROLE] : [],
+        ...edits ? [...FOLLOWED_FROM_AN_INPUT, ...RECOGNISED_BESIDE_AN_INPUT] : [],
         ...sources ? [sources.coverage, sources.source, sources.variable, sources.licence] : [],
         ...alsoRead
       ])],
-      boundTypes: [...NAVIGATION_AND_SETTINGS.boundTypes, ...levers ? [PROPERTY_NAME_ROLE] : []],
+      boundTypes: [...NAVIGATION_AND_SETTINGS.boundTypes, ...namesInputs ? [PROPERTY_NAME_ROLE] : []],
       boundArchetypes: NAVIGATION_AND_SETTINGS.boundArchetypes,
       typeIds: drawnTypes(specification, scopeId).filter(hasTheShapeOfAnIdentifier),
       names: [.../* @__PURE__ */ new Set([
@@ -4189,6 +4225,9 @@
       const route = choice.via ?? widget.writes.via;
       return choice.target && route && !isPlatformRoute(route) ? [choice.target] : [];
     }) : []);
+  }
+  function takesEdits(specification) {
+    return specification.sections.flatMap((section) => section.widgets).some((widget) => widget.type === "inputs" || widget.type === "shareBoxes" || widget.type === "checkList" || widget.type === "table" && widget.columns?.some((column) => column.editable));
   }
   function offersLevers(specification) {
     return specificationBindings(specification).some((binding) => binding.kind === "verdict" && binding.states.some((state) => !!state.levers));
@@ -4276,6 +4315,11 @@
     boxPlot: null,
     depthProfile: null,
     polarShares: null,
+    pie: null,
+    inputs: null,
+    shareBoxes: null,
+    checkList: null,
+    criteriaList: null,
     densityGrid: "chartUnits",
     gridMap: "map",
     profileLine: null,
@@ -4326,7 +4370,12 @@
       case "gantt":
       case "action":
       case "depthProfile":
+      case "pie":
+      case "shareBoxes":
+      case "checkList":
         return widget.rows ? [] : ["rows"];
+      case "criteriaList":
+        return [widget.rows ? null : "rows", widget.judged ? null : "judged"].filter((slot) => slot !== null);
       case "leaderboard":
         return widget.entities ? [] : ["entities"];
       case "densityGrid":
@@ -4622,6 +4671,11 @@
     boxPlot: true,
     depthProfile: true,
     polarShares: true,
+    pie: true,
+    inputs: true,
+    shareBoxes: true,
+    checkList: true,
+    criteriaList: true,
     densityGrid: true,
     gridMap: true,
     profileLine: true,
