@@ -60,7 +60,7 @@ public class ProviderContactsTests
         factory.HandlerCallback = request =>
         {
             if (request.RequestUri!.Host != calledHost)
-                return RouteEndpoint(request, endpointId, endpoint) ??new HttpResponseMessage(HttpStatusCode.NotFound);
+                return RouteEndpoint(request, endpointId, endpoint) ?? new HttpResponseMessage(HttpStatusCode.NotFound);
             sent = request.Headers.GetValues("User-Agent").Single();
             return Json("""{"ok":true}""");
         };

@@ -74,7 +74,8 @@ public static class OutboundRequest
         IReadOnlyDictionary<string, string>? headers,
         IReadOnlyDictionary<string, string>? queryParameters,
         string contentType,
-        string? acceptHeader = null)
+        string? acceptHeader = null,
+        string? contact = null)
     {
         var request = new HttpRequestMessage(new HttpMethod(method), ApplyQueryParameters(url, queryParameters));
 
@@ -96,7 +97,7 @@ public static class OutboundRequest
         }
 
         if (!request.Headers.Contains("User-Agent"))
-            request.Headers.TryAddWithoutValidation("User-Agent", DefaultUserAgent);
+            request.Headers.TryAddWithoutValidation("User-Agent", contact is null ? DefaultUserAgent : $"{DefaultUserAgent} ({contact})");
 
         // The dedicated key wins over any Accept the generic headers map set — one value on the wire.
         // TryAddWithoutValidation keeps q-value lists ("image/tiff, image/png;q=0.8") verbatim.

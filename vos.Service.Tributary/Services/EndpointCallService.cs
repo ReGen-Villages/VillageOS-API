@@ -31,6 +31,7 @@ public sealed class EndpointCallService
     private static readonly TimeSpan LongestWaitForATurnWithNoDeadline = TimeSpan.FromMinutes(2);
 
     private readonly ProviderBudgetLedger _budgets;
+    private readonly ProviderContacts _contacts;
     private readonly TimeProvider _clock;
 
     public EndpointCallService(
@@ -43,10 +44,12 @@ public sealed class EndpointCallService
         ProviderUnavailability unavailability,
         PassedOnRequestLimitWarnings limitWarnings,
         ProviderBudgetLedger budgets,
+        ProviderContacts contacts,
         TimeProvider clock,
         ILogger<EndpointCallService> logger)
     {
         _budgets = budgets;
+        _contacts = contacts;
         _mycelium = mycelium;
         _httpClientFactory = httpClientFactory;
         _observationService = observationService;
@@ -571,11 +574,12 @@ public sealed class EndpointCallService
                 new RetryConditionHeaderValue(turn.TryAgainAfter), NothingSent: true);
         }
 
-        var client = _httpClientFactory.CreateClient();
+        var client = _httpClientFactory.CreateClient(_contacts.ClientNameFor(plan.Address.Uri));
         client.Timeout = plan.Timeout;
 
         using var request = OutboundRequest.Build(
-            plan.Address.Method, plan.Address.Uri, body, headers, queryParameters, plan.RequestContentType, plan.AcceptHeader);
+            plan.Address.Method, plan.Address.Uri, body, headers, queryParameters, plan.RequestContentType, plan.AcceptHeader,
+            _contacts.For(plan.Address.Uri));
 
         using var response = await client.SendAsync(request, cancellationToken);
         var content = await readBody(response.Content, cancellationToken);
