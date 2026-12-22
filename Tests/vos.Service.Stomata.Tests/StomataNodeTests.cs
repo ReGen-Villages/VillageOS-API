@@ -67,6 +67,7 @@ public class StomataNodeTests
         {
             if (holdsMonthlySun)
             {
+                _kindNames[MonthlySunKind] = "MonthlySun";
                 Thing(MonthlySunKind, "MonthlySun", isArchetype: true);
                 Bind(StomataRoles.MonthlySun, MonthlySunKind);
             }
