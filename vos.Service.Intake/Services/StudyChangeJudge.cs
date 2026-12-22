@@ -155,7 +155,8 @@ public static class StudyChangeJudge
         }
         // What the others may take is worked out from this value, and is unknown while it is.
         else if (property.HighestHeldIn is not null)
-            throw new Refusing(RefusalCode.ChangeNotAdjustable, $"The model has nothing to put in place of '{property.Name}'.");
+            throw new Refusing(RefusalCode.ChangeNotAdjustable, 
+                $"'{property.Name}' cannot be withdrawn, because the model has no value to put in its place. Send the value it should have instead.");
         return true;
     }
 

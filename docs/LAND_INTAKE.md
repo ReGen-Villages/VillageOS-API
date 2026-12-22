@@ -1346,7 +1346,8 @@ a submission its requests. Neither route hands a page the provider's address or 
 - `withdraw: true`, where the input is a property name the model marks. The value stated on the Thing is removed,
   and the model's own figure returns. The value a kind gives instead is judged as if it had been asked for,
   except for its step. A value that sets the limit of others, such as a land share, is refused when no kind
-  gives one, because those limits would then be unknown. Withdrawing a value that is not stated does nothing.
+  gives one, because those limits would then be unknown. A page puts a recommended share back by sending it as
+  a `value`. Withdrawing a value that is not stated does nothing.
 
 An input is marked when it reaches the Thing the `Submitter` role binds, along the predicate the
 `AdjustableBy` role binds, so a project offers a further input by a relationship in the model. Where the most
