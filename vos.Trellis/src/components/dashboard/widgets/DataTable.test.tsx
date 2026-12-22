@@ -332,6 +332,81 @@ describe('DataTable column naming a wordingKey (Test Case 9635)', () => {
   });
 });
 
+describe('DataTable column stating what each name reads as (Bug 10587)', () => {
+  const statedColumns: TableColumn[] = [
+    { key: 'standing', label: 'Status', reads: { revoked: 'widerrufen', inUse: 'in Gebrauch', expired: 'abgelaufen' } },
+    { key: 'holder', label: 'Inhaber', reads: { account: '{name}', key: 'API-Schlüssel {name}', deleted: 'gelöschtes Konto' }, fill: { words: '{name}', key: 'name' } },
+  ];
+  const keys: Row[] = [
+    { id: 'k1', standing: 'revoked', holder: 'key', name: 'Quelle' },
+    { id: 'k2', standing: 'inUse', holder: 'account', name: 'rob' },
+    { id: 'k3', standing: 'expired', holder: 'deleted' },
+    { id: 'k4', standing: 'paused', holder: 'account', name: 'mia' },
+  ];
+
+  const drawn = (search: { query?: string; searchKeys?: string[] } = {}) =>
+    render(<DataTable columns={statedColumns} rows={keys} context={{} as ResolveContext} sortKey="standing" sortDirection="ascending" {...search} />).container;
+
+  const shownRows = (container: HTMLElement) =>
+    Array.from(container.querySelectorAll('tbody tr')).map((row) => Array.from(row.querySelectorAll('td')).map((cell) => cell.textContent));
+
+  beforeEach(() => {
+    vi.mocked(triggerDownload).mockClear();
+  });
+
+  it('shows and sorts by the words, and shows a name with no words as it is', () => {
+    expect(shownRows(drawn())).toEqual([
+      ['abgelaufen', 'gelöschtes Konto'], ['in Gebrauch', 'rob'], ['paused', 'mia'], ['widerrufen', 'API-Schlüssel Quelle'],
+    ]);
+  });
+
+  it('finds a row by the words shown and not by the name behind them', () => {
+    expect(shownRows(drawn({ query: 'widerr', searchKeys: ['standing'] }))).toEqual([['widerrufen', 'API-Schlüssel Quelle']]);
+    expect(shownRows(drawn({ query: 'schlüssel quelle' }))).toEqual([['widerrufen', 'API-Schlüssel Quelle']]);
+    expect(drawn({ query: 'revoked', searchKeys: ['standing'] }).querySelectorAll('tbody tr')).toHaveLength(0);
+  });
+
+  it('shows a value as it is when it is the name of something every JavaScript object carries', () => {
+    const { container } = render(
+      <DataTable columns={statedColumns} rows={[{ standing: 'constructor', holder: 'toString' }]} context={{} as ResolveContext} />);
+
+    expect(shownRows(container)).toEqual([['constructor', 'toString']]);
+  });
+
+  it('downloads the words with the row\'s own value filled in', async () => {
+    fireEvent.click(drawn().querySelector('button[data-download]')!);
+
+    const [blob] = vi.mocked(triggerDownload).mock.calls[0];
+    expect(await blob.text()).toBe(
+      'Status,Inhaber\r\nabgelaufen,gelöschtes Konto\r\nin Gebrauch,rob\r\npaused,mia\r\nwiderrufen,API-Schlüssel Quelle\r\n');
+  });
+});
+
+describe('DataTable badge colour (Bug 10588)', () => {
+  const badgeOf = (column: Partial<TableColumn>, standing: string) =>
+    render(
+      <DataTable columns={[{ key: 'standing', label: 'Standing', render: 'badge', ...column }]} rows={[{ standing }]} context={{} as ResolveContext} />,
+    ).container.querySelector('tbody td span')!.className;
+
+  it('is the one stated for the name, whatever language the words are in', () => {
+    const tones = { revoked: 'critical', inUse: 'good' } as const;
+
+    expect(badgeOf({ tones, reads: { revoked: 'revoked' } }, 'revoked')).toContain('bg-red-100');
+    expect(badgeOf({ tones, reads: { revoked: 'widerrufen' } }, 'revoked')).toContain('bg-red-100');
+    expect(badgeOf({ tones, reads: { inUse: 'in Gebrauch' } }, 'inUse')).toContain('bg-emerald-100');
+  });
+
+  it('is neutral for a name the column states no colour for, never worked out from its words', () => {
+    expect(badgeOf({ reads: { revoked: 'revoked' } }, 'revoked')).toContain('bg-zinc-100');
+    expect(badgeOf({ tones: {} }, 'revoked')).toContain('bg-zinc-100');
+    expect(badgeOf({ tones: {} }, 'constructor')).toContain('bg-zinc-100');
+  });
+
+  it('stays worked out from the word where the column states neither words nor colours', () => {
+    expect(badgeOf({}, 'overdue')).toContain('bg-red-100');
+  });
+});
+
 describe('DataTable sorted by a value it does not show (Bug 10199)', () => {
   const nameColumn: TableColumn[] = [{ key: 'name', label: 'Class' }];
 

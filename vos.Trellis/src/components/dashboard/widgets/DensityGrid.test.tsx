@@ -35,11 +35,13 @@ function coverageOf(unpairedSamples: number): Binding {
   return binding;
 }
 
-function shapeOf(property: string, value: unknown): Binding {
-  const binding: Binding = { kind: 'related', via: [{ predicate: 'studies', direction: 'in' }], property };
+function heldByTheStudy(property: string, value: unknown): Binding {
+  const binding: Binding = { kind: 'value', via: [{ predicate: 'studies', direction: 'in' }], property };
   values.set(JSON.stringify(binding), value as BindingResult);
   return binding;
 }
+
+const shapeOf = (property: string, geometry: unknown) => heldByTheStudy(property, { inChartUnits: geometry });
 
 const widget: DensityGridWidget = {
   type: 'densityGrid',
@@ -98,7 +100,7 @@ describe('the density grid', () => {
 
   it('draws a polygon outline filled faintly and a line outline unfilled, in the chart\'s own units', () => {
     const zone = shapeOf('summerComfortZone', { type: 'Polygon', coordinates: [[[20, 40], [24, 40], [24, 60], [20, 60], [20, 40]]] });
-    const curve = shapeOf('fiftyPercentCurve', JSON.stringify({ type: 'LineString', coordinates: [[20, 50], [24, 50]] }));
+    const curve = shapeOf('fiftyPercentCurve', { type: 'LineString', coordinates: [[20, 50], [24, 50]] });
     const { container } = draw({
       ...widget,
       outlines: [{ label: 'Summer comfort', colour: '#e8a33d', shape: zone }, { label: '50 %', colour: '#888888', shape: curve }],
@@ -126,6 +128,13 @@ describe('the density grid', () => {
   it('draws nothing for an outline whose property holds no shape it can read', () => {
     const broken = shapeOf('notAShape', 'twelve');
     const { container } = draw({ ...widget, outlines: [{ label: 'Broken', colour: '#000000', shape: broken }] });
+
+    expect(container.querySelector('path[data-outline]')).toBeNull();
+  });
+
+  it('draws nothing for a shape on the ground, whose degrees are not the chart\'s units', () => {
+    const ground = heldByTheStudy('boundary', { type: 'Polygon', coordinates: [[[20, 40], [24, 40], [24, 60], [20, 40]]] });
+    const { container } = draw({ ...widget, outlines: [{ label: 'Border', colour: '#000000', shape: ground }] });
 
     expect(container.querySelector('path[data-outline]')).toBeNull();
   });

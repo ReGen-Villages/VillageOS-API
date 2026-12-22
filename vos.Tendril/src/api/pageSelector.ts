@@ -126,7 +126,10 @@ function widgetBindings(widget: Widget): (Binding | undefined)[] {
     case 'bullet': return widget.rows.map((row) => row.value);
     case 'table': return [widget.rows];
     case 'listDetail':
-      return [widget.rows, ...widget.detail.flatMap((field) => ('figures' in field ? Object.values(field.figures) : []))];
+      return [widget.rows, ...widget.detail.flatMap((field) => {
+        if ('figures' in field) return Object.values(field.figures);
+        return 'rows' in field ? [field.rows] : [];
+      })];
     case 'gantt': return [widget.rows];
     case 'leaderboard': return [widget.entities];
     case 'verdict': return widget.rows.map((row) => row.verdicts);
@@ -148,25 +151,28 @@ function widgetBindings(widget: Widget): (Binding | undefined)[] {
     case 'depthProfile': return [widget.rows];
     case 'polarShares': return [widget.counts, widget.cells];
     case 'densityGrid': return [widget.cells, widget.coverage, ...(widget.outlines ?? []).map((outline) => outline.shape)];
-    case 'gridMap': return [widget.grid, widget.outline, ...(widget.classes ?? []).flatMap((entry) => [entry.from, entry.to])];
+    case 'gridMap': return [
+      widget.grid, widget.outline, widget.over?.grid, widget.over?.atLeast, widget.point?.latitude, widget.point?.longitude,
+      ...(widget.classes ?? []).flatMap((entry) => [entry.from, entry.to]),
+    ];
     case 'profileLine': return [widget.profile, widget.span?.from, widget.span?.to];
     case 'raisedSurface': return [widget.surface];
     case 'lineSeries': return [
       ...widget.series.map((entry) => entry.value),
       ...(widget.bands ?? []).flatMap((band) => [band.from, band.to]),
     ];
-    case 'columns': return [widget.value];
+    case 'columns': return widget.series.map((entry) => entry.value);
     case 'monthStrip': return [
       widget.value, widget.low, widget.note?.value, widget.bearing?.rows, widget.monthWords?.rows,
       ...(widget.classes ?? []).flatMap((entry) => [entry.from, entry.to]),
     ];
     case 'overlayMap': return [
       widget.outline, widget.classTint?.value, widget.bearingLines?.speed, widget.bearingLines?.bearing.rows,
-      widget.leaningDrops?.value, widget.arcDisc?.value, widget.monthWords?.rows,
+      widget.leaningDrops?.value, widget.arcDisc?.value, widget.arcDisc?.arc.rows, widget.monthWords?.rows,
       ...(widget.classTint?.classes ?? []).flatMap((entry) => [entry.from, entry.to]),
     ];
     case 'heatmap': return [
-      widget.value, widget.sun?.latitude, widget.sun?.longitude, widget.sun?.utcOffsetSeconds,
+      widget.value, widget.sun?.rows,
       ...(widget.classes ?? []).flatMap((entry) => [entry.from, entry.to]),
     ];
     case 'stackedShares': return [
@@ -216,6 +222,7 @@ const REQUIRED_PARTS: Partial<Record<Widget['type'], readonly string[]>> = {
   working: ['rows'],
   exceptionBar: ['buckets'],
   lineSeries: ['series'],
+  columns: ['series'],
   monthStrip: ['value'],
   stackedShares: ['classes'],
   divergingBar: ['up', 'down'],

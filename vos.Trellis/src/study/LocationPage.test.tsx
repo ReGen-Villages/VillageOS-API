@@ -400,20 +400,19 @@ describe('importing a parcel file', () => {
     choose();
 
     expect(await screen.findByRole('definition', { name: 'Site area' })).toHaveTextContent('48.2 ha (from file)');
-    expect(within(fileSites()).getAllByRole('button').map((button) => button.textContent)).toEqual([
+    expect(within(fileSites()).getAllByRole<HTMLInputElement>('checkbox').map(siteWords)).toEqual([
       'Upper meadow · 48.2 ha',
       'Lower terrace · 33.0 ha',
       'Hillside, part 2 · 22.3 ha',
       'Unnamed area · 10.7 ha',
     ]);
-    expect(within(fileSites()).getByRole('button', { pressed: true })).toHaveTextContent('Upper meadow');
+    expect(tickedSites()).toEqual(['Upper meadow · 48.2 ha']);
     expect(map().plots).toEqual(SEVERAL.map((area) => area.boundary));
   });
 
-  const pressedSites = () =>
-    within(fileSites())
-      .getAllByRole('button', { pressed: true })
-      .map((button) => button.textContent);
+  const siteWords = (box: HTMLInputElement) => box.labels![0].textContent;
+  const tickedSites = () => within(fileSites()).getAllByRole<HTMLInputElement>('checkbox', { checked: true }).map(siteWords);
+  const tick = (name: string) => fireEvent.click(within(fileSites()).getByRole('checkbox', { name }));
 
   async function severalRead(mostSitesStudiedTogether = 10) {
     vi.mocked(intakeApi.formOptions).mockResolvedValue({ ...FORM, mostSitesStudiedTogether });
@@ -426,22 +425,22 @@ describe('importing a parcel file', () => {
   it('chooses each polygon pressed in the list or on the map beside those chosen and shows it, and leaves out one pressed again', async () => {
     await severalRead();
 
-    fireEvent.click(within(fileSites()).getByRole('button', { name: 'Lower terrace · 33.0 ha' }));
+    tick('Lower terrace · 33.0 ha');
 
-    expect(pressedSites()).toEqual(['Upper meadow · 48.2 ha', 'Lower terrace · 33.0 ha']);
+    expect(tickedSites()).toEqual(['Upper meadow · 48.2 ha', 'Lower terrace · 33.0 ha']);
     expect(fact('Site area')).toHaveTextContent('33.0 ha (from file)');
     expect(sitesShown.at(-1)).toMatchObject({ parcelName: 'Lower terrace', border: SEVERAL[1].boundary });
     expect(map().chosenPlots).toEqual([0, 1]);
 
-    fireEvent.click(within(fileSites()).getByRole('button', { name: 'Upper meadow · 48.2 ha' }));
-    expect(pressedSites()).toEqual(['Lower terrace · 33.0 ha']);
+    tick('Upper meadow · 48.2 ha');
+    expect(tickedSites()).toEqual(['Lower terrace · 33.0 ha']);
 
-    fireEvent.click(within(fileSites()).getByRole('button', { name: 'Lower terrace · 33.0 ha' }));
-    expect(pressedSites()).toEqual(['Lower terrace · 33.0 ha']);
+    tick('Lower terrace · 33.0 ha');
+    expect(tickedSites()).toEqual(['Lower terrace · 33.0 ha']);
 
     act(() => map().onPlotPress!(2));
 
-    expect(pressedSites()).toEqual(['Lower terrace · 33.0 ha', 'Hillside, part 2 · 22.3 ha']);
+    expect(tickedSites()).toEqual(['Lower terrace · 33.0 ha', 'Hillside, part 2 · 22.3 ha']);
     expect(fact('Site area')).toHaveTextContent('22.3 ha (from file)');
     expect(sitesShown.at(-1)).toMatchObject({ parcelName: 'Hillside', border: SEVERAL[2].boundary });
     await waitFor(() => expect(fact('Elevation')).toHaveTextContent('100 m (90–120 m within border)'));
@@ -575,11 +574,11 @@ describe('importing a parcel file', () => {
     expect(screen.getByText('This file holds 4 sites. At most 2 can be studied together.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Choose all' })).not.toBeInTheDocument();
 
-    fireEvent.click(within(fileSites()).getByRole('button', { name: 'Lower terrace · 33.0 ha' }));
-    fireEvent.click(within(fileSites()).getByRole('button', { name: 'Hillside, part 2 · 22.3 ha' }));
+    tick('Lower terrace · 33.0 ha');
+    tick('Hillside, part 2 · 22.3 ha');
     expect(screen.getByRole('button', { name: 'Confirm 3 sites' })).toBeDisabled();
 
-    fireEvent.click(within(fileSites()).getByRole('button', { name: 'Hillside, part 2 · 22.3 ha' }));
+    tick('Hillside, part 2 · 22.3 ha');
     expect(screen.getByRole('button', { name: 'Confirm 2 sites' })).toBeEnabled();
     await waitFor(() => expect(fact('Elevation')).toHaveTextContent('100 m (90–120 m within border)'));
   });

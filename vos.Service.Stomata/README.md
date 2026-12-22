@@ -4,8 +4,8 @@
 
 A pipeline hands Stomata a SiteStudy on its `subject` input. Stomata finds the study's site along the predicate the
 `StudiedSite` role binds, and reads the site's hourly history of these series: `temperatureCelsius`,
-`relativeHumidityPercent`, `windSpeedMetresPerSecond`, `windDirectionDegrees`,
-`particulateMatterTenMicrogramsPerCubicMetre` and `particulateMatterTwoAndAHalfMicrogramsPerCubicMetre`. Where one
+`relativeHumidityPercent`, `windSpeedMetresPerSecond`, `windDirectionDegrees`, `precipitationMillimetres`,
+`rainMillimetres`, `particulateMatterTenMicrogramsPerCubicMetre` and `particulateMatterTwoAndAHalfMicrogramsPerCubicMetre`. Where one
 instant holds more than one reading, the last one received is used.
 
 For each hour it writes these readings onto the site:
@@ -19,6 +19,7 @@ For each hour it writes these readings onto the site:
 | `designStrategyGroup` | the first design-strategy group whose tests the hour passes, as the API Field Guide's Climate table sets out. The groups are read from the model through the `DesignStrategyGroup` role, a group beneath a kind of group included, and tried by their `order`, then by identifier where two share one; each holds the tests it asks, as booleans such as `insideStillAirZone` or `reachedByDirectEvaporation`, and a test it leaves out is not asked. A group with no `order` is never tried. Either model mistake is logged once a run, naming the groups. The comfort zones use the study's `metabolicRateMet`, `summerClothingClo`, `winterClothingClo`, `stillAirMetresPerSecond` and `airMovementMetresPerSecond`; the humidity limit is `comfortHumidityRatioLimitGramsPerKilogram`, and the indirect stage's share `indirectEvaporativeStageShare` | with no temperature or no humidity; for every hour while the elevation or any of those inputs is unknown; and where no group the model holds takes the hour |
 | `comfortableInSummerClothingHours` | 1 when the hour's comfort score at its own temperature and relative humidity, in still air and at the study's `summerClothingClo`, is within -0.5 to +0.5 and its humidity ratio is within the study's `comfortHumidityRatioLimitGramsPerKilogram`, else 0 | with no temperature or no humidity, and for every hour while the elevation or a comfort input is unknown |
 | `comfortableInWinterClothingHours` | the same at the study's `winterClothingClo` | as above |
+| `snowfallWaterMillimetres` | the hour's snow as millimetres of water: its precipitation less its rain, and 0 where the source's rounding states more rain than precipitation | with either reading missing |
 
 With the stamp it writes the study's outlines, `comfortZoneInStillAirOutline`,
 `comfortZoneWithAirMovementOutline`, `directEvaporativeCoolingOutline` and `twoStageEvaporativeCoolingOutline`,
@@ -59,6 +60,18 @@ After the readings, it relates each month of the study to the WindDirectionSecto
 - **When it is left out.** With the limit or the site's offset unknown, nothing is written. With the vocabulary
   missing, or with the months not each stating a different `order` from 1 to 12, nothing is written
   and a warning names what is missing. The rest of the run goes on.
+
+It then writes the sun of each month onto the site, for the month's fifteenth day in the year of the model's clock:
+
+- **The figures.** `noonHeightDegrees`, the bearings the sun rises and sets at (`sunriseBearingDegrees`,
+  `sunsetBearingDegrees`), clockwise from north, and the hours it does (`sunriseHour`, `sunsetHour`) in the site's own
+  time. The method is the solar calculator's of the United States National Oceanic and Atmospheric Administration.
+- **The write.** Along the predicate the `Holding` role binds, the site holds one Thing of the kind the `MonthlySun`
+  role binds for each month, related to its month along the `forMonth` predicate. Their identifiers come from the site
+  and the month. A run that changes nothing writes nothing.
+- **When a figure is left out.** A month in which the sun does not rise or set holds only the noon height, and bearings
+  or hours an earlier run left there are taken off. With the site's offset unknown, the hours are left out. With its
+  latitude or longitude unknown, no month is written. A site with no history still gets its sun.
 
 The readings go through the bulk route, which sets off no recompute for each reading. Stomata then asks the
 platform once to judge the site's history again, and last writes `climateWorkedOutAt` onto the study: the

@@ -60,14 +60,18 @@ const widget: HeatmapWidget = {
     { kind: 'history', property: 'temperature', windowSeconds: TEN_YEARS, steps: [{ fold: 'hourOfDay,dayOfYear', function: 'Average' }] },
     HOUR_BY_DAY,
   ),
-  sun: {
-    latitude: bound({ kind: 'property', thing: '$scope', property: 'latitude' }, -26),
-    longitude: bound({ kind: 'property', thing: '$scope', property: 'longitude' }, 28),
-    utcOffsetSeconds: bound({ kind: 'property', thing: '$scope', property: 'utcOffsetSeconds' }, 7200),
-  },
   unit: '°C',
   format: 'decimal1',
 };
+
+const everyMonth = Array.from({ length: 12 }, (_, at) => ({ month: at + 1, rises: 5 + at / 10, sets: 19 - at / 10 }));
+
+function sunOver(rows: BindingResult): HeatmapWidget['sun'] {
+  return {
+    rows: bound({ kind: 'thingList', archetype: 'MonthlySun', where: [{ property: JSON.stringify(rows), operator: '=', value: 1 }] }, rows),
+    monthKey: 'month', sunriseKey: 'rises', sunsetKey: 'sets',
+  };
+}
 
 function draw(drawn: HeatmapWidget = widget) {
   return render(<Heatmap widget={drawn} context={{} as ResolveContext} />);
@@ -96,24 +100,8 @@ describe('the hour-by-day heatmap', () => {
     expect(cellOf(warmest.key).fillStyle).toBe('#0d366b');
   });
 
-  it('draws the sunrise and sunset curves from the coordinates the model states', () => {
-    const { container } = draw();
-
-    const sunrise = container.querySelector('path[data-curve="sunrise"]')!;
-    const sunset = container.querySelector('path[data-curve="sunset"]')!;
-    expect(sunrise).not.toBeNull();
-    // At 26° south in January the sun rises before six and sets after seven, local time.
-    const risesAt = Number(sunrise.getAttribute('data-first-hour'));
-    const setsAt = Number(sunset.getAttribute('data-first-hour'));
-    expect(risesAt).toBeGreaterThan(5);
-    expect(risesAt).toBeLessThan(6);
-    expect(setsAt).toBeGreaterThan(19);
-    expect(setsAt).toBeLessThan(20);
-    expect(screen.getByText('Sunrise')).toBeInTheDocument();
-  });
-
-  it('draws no curves where the specification binds no coordinates', () => {
-    const { container } = draw({ ...widget, sun: undefined });
+  it('draws no sunrise and sunset curves, since the model holds the sun by month', () => {
+    const { container } = draw({ ...widget, sun: sunOver(everyMonth) });
 
     expect(container.querySelector('path[data-curve]')).toBeNull();
   });
@@ -217,11 +205,39 @@ describe('the month-by-hour timetable', () => {
     expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(367);
   });
 
-  it('draws the sunrise and sunset curves with a point per month', () => {
-    const { container } = draw(timetable);
+  const hoursOf = (container: HTMLElement, curve: 'sunrise' | 'sunset') =>
+    [...container.querySelector(`path[data-curve="${curve}"]`)!.getAttribute('d')!.matchAll(/([ML])[\d.]+,([\d.]+)/g)]
+      .map(([, step, down]) => ({ step, hour: (Number(down) - 8) / (240 / 24) }));
 
-    const sunrise = container.querySelector('path[data-curve="sunrise"]')!;
-    expect(sunrise.getAttribute('d')!.match(/[ML]/g)).toHaveLength(12);
+  it('draws the sunrise and sunset curves at the hours the model holds, whatever order its months arrive in', () => {
+    const { container } = draw({ ...timetable, sun: sunOver([...everyMonth].reverse()) });
+
+    const [sunrise, sunset] = [hoursOf(container, 'sunrise'), hoursOf(container, 'sunset')];
+    expect(sunrise.map((point) => point.step).join('')).toBe('MLLLLLLLLLLL');
+    everyMonth.forEach((month, at) => {
+      expect(sunrise[at].hour).toBeCloseTo(month.rises, 1);
+      expect(sunset[at].hour).toBeCloseTo(month.sets, 1);
+    });
+    expect(screen.getByText('Sunrise')).toBeInTheDocument();
+    expect(screen.getByText('Sunset')).toBeInTheDocument();
+  });
+
+  it('breaks the curves over a month the sun does not rise or set in', () => {
+    const polarSummer = everyMonth.map((row) => (row.month === 6 || row.month === 7 ? { month: row.month } : row));
+    const { container } = draw({ ...timetable, sun: sunOver(polarSummer) });
+
+    expect(hoursOf(container, 'sunrise').map((point) => point.step).join('')).toBe('MLLLLMLLLL');
+  });
+
+  it.each([
+    ['binds no sun', undefined],
+    ['holds no month of the sun', sunOver([])],
+    ['holds months with no hours', sunOver([{ month: 1 }, { month: 2 }])],
+  ])('draws no curves where the page or the model %s', (_, sun) => {
+    const { container } = draw({ ...timetable, sun });
+
+    expect(container.querySelector('path[data-curve]')).toBeNull();
+    expect(screen.queryByText('Sunrise')).toBeNull();
   });
 });
 

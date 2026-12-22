@@ -53,6 +53,7 @@ public class StomataNodeTests
         public static readonly Guid ForMonth = Guid.NewGuid();
         public static readonly Guid PrevailsFrom = Guid.NewGuid();
         public static readonly Guid MonthlyWindKind = Guid.NewGuid();
+        public static readonly Guid MonthlySunKind = Guid.NewGuid();
 
         public Dictionary<string, Guid> Cells { get; } = [];
         public Dictionary<string, Guid> Groups { get; } = [];
@@ -62,8 +63,14 @@ public class StomataNodeTests
         public Model(
             bool studiesASite = true, string? withoutGroup = null, string? groupWithoutOrder = null, string namedAs = "",
             (Guid Id, string Name)? sharingTheHeatingOrder = null, bool holdsMonthlyWind = false, string holdingPredicateName = "has",
-            bool holdsTwoThingsNamedIs = false, bool monthsStateNoOrder = false)
+            bool holdsTwoThingsNamedIs = false, bool monthsStateNoOrder = false, bool holdsMonthlySun = false)
         {
+            if (holdsMonthlySun)
+            {
+                _kindNames[MonthlySunKind] = "MonthlySun";
+                Thing(MonthlySunKind, "MonthlySun", isArchetype: true);
+                Bind(StomataRoles.MonthlySun, MonthlySunKind);
+            }
             if (holdsMonthlyWind)
             {
                 Thing(Has, holdingPredicateName);
@@ -143,6 +150,19 @@ public class StomataNodeTests
                 Relate(MonthlyPrevailingWinds.RowOf(Study, Months[month]), PrevailsFrom, Sectors[sector]);
         }
 
+        public void HoldsTheSunAnEarlierRunWrote(IEnumerable<JsonElement> thingsWritten)
+        {
+            foreach (var written in thingsWritten)
+                Stated(written.GetProperty("Id").GetGuid(), written.GetProperty("Name").GetString()!, MonthlySunKind,
+                    written.GetProperty("Properties").EnumerateObject().ToDictionary(
+                        property => property.Name, property => new SnapshotProperty(property.Value.GetProperty("value").Clone(), "vos.Double", null)));
+        }
+
+        public void HoldsTheRelationshipsAnEarlierRunWrote(IEnumerable<(Guid Subject, Guid Predicate, Guid Target)> written)
+        {
+            foreach (var (subject, predicate, target) in written) Relate(subject, predicate, target);
+        }
+
         public string Answer() => JsonSerializer.Serialize(
             new SnapshotReadResult(1, new SnapshotDocument(1, _things, _edges)), new JsonSerializerOptions(JsonSerializerDefaults.Web));
 
@@ -208,6 +228,7 @@ public class StomataNodeTests
         public double? ComfortBandRelativeHumidityPercent { get; set; } = 50.0;
         public double? ElevationMetres { get; set; } = 0.0;
         public double? UtcOffsetSeconds { get; set; } = 0.0;
+        public (double Latitude, double Longitude)? Position { get; set; }
         public double? LeastSteadiness { get; set; } = 0.1;
         public double HourlyLimitTen { get; set; } = 45.0;
         public double DailyLimitTen { get; set; } = 45.0;
@@ -256,6 +277,11 @@ public class StomataNodeTests
                 var siteInputs = new Dictionary<string, object>();
                 if (ElevationMetres is { } metres) siteInputs[StomataNode.ElevationProperty] = new { Value = metres };
                 if (UtcOffsetSeconds is { } offset) siteInputs[StomataNode.UtcOffsetProperty] = new { Value = offset };
+                if (Position is { } position)
+                {
+                    siteInputs["latitude"] = new { Value = position.Latitude };
+                    siteInputs["longitude"] = new { Value = position.Longitude };
+                }
                 return Json(JsonSerializer.Serialize(siteInputs));
             }
             var observations = $"/api/things/{Model.Site}/properties/";
@@ -273,7 +299,7 @@ public class StomataNodeTests
                 Deposited.AddRange(JsonDocument.Parse(body!).RootElement.EnumerateArray().Select(item => item.Clone()));
                 return new HttpResponseMessage(HttpStatusCode.Accepted);
             }
-            if (path == $"/api/things/{Model.Site}/history/changed") return Json("{}");
+            if (path == $"/api/things/{Model.Site}/history/changed" || request.Method == HttpMethod.Delete) return Json("{}");
             if (path == "/api/model/fragment")
             {
                 Fragments.Add(JsonDocument.Parse(body!).RootElement.Clone());
@@ -730,7 +756,7 @@ public class StomataNodeTests
         Outline(broker, StomataNode.TwoStageEvaporativeCoolingOutline)
             .Should().Be(drawn.TwoStageEvaporativeCooling()).And.NotBe(ZoneOutlines.EmptyPolygon);
         StomataNode.Outlines.Select(outline => StampedProperties(broker).GetProperty(outline).GetProperty("typeInfo").GetString())
-            .Should().OnlyContain(type => type == "vos.GeoJson");
+            .Should().OnlyContain(type => type == "vos.ChartShape");
     }
 
     [Fact]
@@ -746,7 +772,7 @@ public class StomataNodeTests
         StomataNode.HumidityCurveOutlines.Values.Should().BeEquivalentTo(HumidityCurves.Percentages);
         StomataNode.HumidityCurveOutlines.Should().OnlyContain(curve => Outline(broker, curve.Key) == drawn.At(curve.Value));
         StomataNode.HumidityCurveOutlines.Keys.Select(curve => StampedProperties(broker).GetProperty(curve).GetProperty("typeInfo").GetString())
-            .Should().OnlyContain(type => type == "vos.GeoJson");
+            .Should().OnlyContain(type => type == "vos.ChartShape");
         drawn.At(50).Should().NotBe(HumidityCurves.EmptyLine);
     }
 
@@ -797,6 +823,20 @@ public class StomataNodeTests
         await WorkOutAsync(broker);
 
         broker.SnapshotsAsked.Single().Should().Contain(StomataRoles.DesignStrategyGroup.Id.ToString());
+    }
+
+    [Fact]
+    public async Task An_hours_snow_is_written_on_the_site_as_its_precipitation_less_its_rain()
+    {
+        var broker = new Broker(new Model());
+        broker.Series["precipitationMillimetres"] = [(FirstHour, 2.0)];
+        broker.Series["rainMillimetres"] = [(FirstHour, 0.5)];
+
+        await WorkOutAsync(broker);
+
+        var written = broker.DepositedAs("snowfallWaterMillimetres").Should().ContainSingle().Which;
+        written.GetProperty("value").GetDouble().Should().Be(1.5);
+        written.GetProperty("observedAt").GetDateTime().Should().Be(FirstHour);
     }
 
     [Fact]
@@ -1146,7 +1186,7 @@ public class StomataNodeTests
 
         MonthlyWrite(broker).Should().BeNull();
         logger.Logged.Where(logged => logged.Level == LogLevel.Warning && logged.Message.Contains("prevailing wind")).Should().ContainSingle()
-            .Which.Message.Should().EndWith($"the model lacks {MonthlyPrevailingWinds.MonthsStatingEachOrder}.");
+            .Which.Message.Should().EndWith($"the model lacks {MonthsOfTheYear.MonthsStatingEachOrder}.");
     }
 
     [Fact]
@@ -1176,6 +1216,168 @@ public class StomataNodeTests
         var selector = JsonSerializer.Deserialize<SubscriptionSelector>(asked, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
         selector.Traverse.Should().Contain(rule => rule.PredicateRole == PlatformRoles.Holding.Id);
         selector.Names.Should().NotContain("has");
+    }
+
+    [Fact]
+    public void The_read_reaches_the_prevailing_wind_months_only_along_the_holding_role()
+    {
+        var selector = StomataNode.Selector(Model.Study);
+
+        selector.BoundTypes.Should().NotContain(StomataRoles.MonthlyPrevailingWind.Id, "reading the kind whole brings in every study's months");
+        selector.Ids.Should().Contain(StomataRoles.MonthlyPrevailingWind.Id, "the kind is still found through the role that binds it");
+        selector.Traverse.Should().Contain(rule => rule.PredicateRole == PlatformRoles.Holding.Id);
+    }
+
+    private static readonly (double Latitude, double Longitude) FortyNineNorth = (49, 0);
+
+    private static JsonElement? SunWrite(Broker broker) =>
+        broker.Fragments.Where(fragment => fragment.GetProperty("Name").GetString()!.EndsWith("monthly sun", StringComparison.Ordinal))
+            .Cast<JsonElement?>().SingleOrDefault();
+
+    private static Guid SunRow(Model model, int month) => MonthlySuns.RowOf(Model.Site, model.Months[month]);
+
+    private static Dictionary<string, double> SunOf(JsonElement write, Guid row) =>
+        write.GetProperty("Things").EnumerateArray().Single(thing => thing.GetProperty("Id").GetGuid() == row)
+            .GetProperty("Properties").EnumerateObject().ToDictionary(property => property.Name, property => property.Value.GetProperty("value").GetDouble());
+
+    [Fact]
+    public async Task A_run_writes_each_months_sun_on_the_site_before_the_stamp()
+    {
+        var model = new Model(holdsMonthlyWind: true, holdsMonthlySun: true);
+        var broker = new Broker(model) { Position = FortyNineNorth };
+
+        (await WorkOutAsync(broker)).Result.Should().Be(NodeResponse.Succeeded);
+
+        SunWrite(broker).Should().NotBeNull();
+        var write = SunWrite(broker)!.Value;
+        Edges(write, "Relationships").Should().BeEquivalentTo(Enumerable.Range(1, 12).SelectMany(month => new[]
+        {
+            (Model.Site, Model.Has, SunRow(model, month)), (SunRow(model, month), Model.Is, Model.MonthlySunKind),
+            (SunRow(model, month), Model.ForMonth, model.Months[month]),
+        }));
+        var expected = SunPath.On(new DateOnly(ModelNow.Year, 6, 15), 49, 0, TimeSpan.Zero);
+        SunOf(write, SunRow(model, 6)).Should().BeEquivalentTo(new Dictionary<string, double>
+        {
+            [MonthlySuns.NoonHeightProperty] = expected.NoonHeightDegrees,
+            [MonthlySuns.SunriseBearingProperty] = expected.SunriseBearingDegrees!.Value,
+            [MonthlySuns.SunsetBearingProperty] = expected.SunsetBearingDegrees!.Value,
+            [MonthlySuns.SunriseHourProperty] = expected.SunriseHour!.Value,
+            [MonthlySuns.SunsetHourProperty] = expected.SunsetHour!.Value,
+        });
+        broker.Fragments[^1].GetProperty("Things")[0].GetProperty("Id").GetGuid().Should().Be(Model.Study, "the stamp is written last");
+    }
+
+    [Fact]
+    public async Task A_site_with_no_history_still_gets_its_monthly_sun()
+    {
+        var broker = new Broker(new Model(holdsMonthlyWind: true, holdsMonthlySun: true)) { Position = FortyNineNorth };
+        broker.Series.Clear();
+
+        await WorkOutAsync(broker);
+
+        SunWrite(broker).Should().NotBeNull();
+        Stamp(broker).Should().Be(ModelNow.UtcDateTime);
+    }
+
+    [Fact]
+    public async Task A_site_with_no_position_gets_no_sun_and_still_gets_the_stamp()
+    {
+        var broker = new Broker(new Model(holdsMonthlyWind: true, holdsMonthlySun: true));
+
+        await WorkOutAsync(broker);
+
+        SunWrite(broker).Should().BeNull();
+        Stamp(broker).Should().Be(ModelNow.UtcDateTime);
+    }
+
+    [Fact]
+    public async Task Without_the_sites_offset_the_heights_and_bearings_are_written_and_the_hours_are_not()
+    {
+        var model = new Model(holdsMonthlyWind: true, holdsMonthlySun: true);
+        var broker = new Broker(model) { Position = FortyNineNorth, UtcOffsetSeconds = null };
+
+        await WorkOutAsync(broker);
+
+        SunWrite(broker).Should().NotBeNull();
+        SunOf(SunWrite(broker)!.Value, SunRow(model, 6)).Keys.Should().BeEquivalentTo(
+            MonthlySuns.NoonHeightProperty, MonthlySuns.SunriseBearingProperty, MonthlySuns.SunsetBearingProperty);
+    }
+
+    [Fact]
+    public async Task A_second_run_writes_no_sun_the_site_already_holds()
+    {
+        var model = new Model(holdsMonthlyWind: true, holdsMonthlySun: true);
+        var first = new Broker(model) { Position = FortyNineNorth };
+        await WorkOutAsync(first);
+        SunWrite(first).Should().NotBeNull();
+        model.HoldsTheSunAnEarlierRunWrote(SunWrite(first)!.Value.GetProperty("Things").EnumerateArray());
+        model.HoldsTheRelationshipsAnEarlierRunWrote(Edges(SunWrite(first)!.Value, "Relationships"));
+        var second = new Broker(model) { Position = FortyNineNorth };
+
+        await WorkOutAsync(second);
+
+        SunWrite(second).Should().BeNull();
+        second.Asked.Should().NotContain(asked => asked.StartsWith("DELETE", StringComparison.Ordinal));
+        Stamp(second).Should().Be(ModelNow.UtcDateTime);
+    }
+
+    [Fact]
+    public async Task A_site_moved_to_where_the_sun_never_sets_in_june_loses_junes_bearings_and_hours()
+    {
+        var model = await AModelHoldingTheSunOfFortyNineNorthAsync();
+        var moved = new Broker(model) { Position = WhereTheSunNeverSetsInJune };
+
+        await WorkOutAsync(moved);
+
+        SunOf(SunWrite(moved)!.Value, SunRow(model, 6)).Keys.Should().Equal(MonthlySuns.NoonHeightProperty);
+        moved.Asked.Should().Contain(new[]
+        {
+            MonthlySuns.SunriseBearingProperty, MonthlySuns.SunsetBearingProperty, MonthlySuns.SunriseHourProperty, MonthlySuns.SunsetHourProperty,
+        }.Select(property => $"DELETE /api/things/{SunRow(model, 6)}/properties/{property}"));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.ServiceUnavailable, "The model could not take sunriseBearing")]
+    [InlineData(HttpStatusCode.Forbidden, "The model refused to take sunriseBearing")]
+    public async Task A_model_that_keeps_a_bearing_no_longer_known_is_logged_with_the_study_and_the_step_and_writes_no_stamp(
+        HttpStatusCode answer, string words)
+    {
+        var model = await AModelHoldingTheSunOfFortyNineNorthAsync();
+        var moved = new Broker(model) { Position = WhereTheSunNeverSetsInJune };
+        moved.Instead[$"/api/things/{SunRow(model, 6)}/properties/{MonthlySuns.SunriseBearingProperty}"] = () => new HttpResponseMessage(answer);
+        var logger = new RecordingLogger();
+
+        await WorkOutAsync(moved, logger: logger);
+
+        LoggedWithTheStudyAndTheStep(logger, words);
+        Stamp(moved).Should().BeNull();
+    }
+
+    private static readonly (double Latitude, double Longitude) WhereTheSunNeverSetsInJune = (70, 20);
+
+    private static async Task<Model> AModelHoldingTheSunOfFortyNineNorthAsync()
+    {
+        var model = new Model(holdsMonthlyWind: true, holdsMonthlySun: true);
+        var broker = new Broker(model) { Position = FortyNineNorth };
+        await WorkOutAsync(broker);
+        SunWrite(broker).Should().NotBeNull();
+        model.HoldsTheSunAnEarlierRunWrote(SunWrite(broker)!.Value.GetProperty("Things").EnumerateArray());
+        model.HoldsTheRelationshipsAnEarlierRunWrote(Edges(SunWrite(broker)!.Value, "Relationships"));
+        return model;
+    }
+
+    [Fact]
+    public async Task A_model_without_the_monthly_sun_role_writes_no_sun_and_warns_naming_it()
+    {
+        var broker = new Broker(new Model(holdsMonthlyWind: true)) { Position = FortyNineNorth };
+        var logger = new RecordingLogger();
+
+        await WorkOutAsync(broker, logger: logger);
+
+        SunWrite(broker).Should().BeNull();
+        logger.Logged.Where(logged => logged.Level == LogLevel.Warning && logged.Message.EndsWith($"the model lacks {StomataRoles.MonthlySun.Word}.", StringComparison.Ordinal))
+            .Should().ContainSingle();
+        Stamp(broker).Should().Be(ModelNow.UtcDateTime);
     }
 
     [Fact]

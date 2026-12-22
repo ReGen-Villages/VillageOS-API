@@ -475,7 +475,7 @@ public class SubmissionIntakeServiceTests
             }, [], null),
         ], []);
 
-    private static SnapshotDocument WithTheGroundWorkedOut(SnapshotDocument held) =>
+    private static SnapshotDocument WithTheGroundAndClimateWorkedOut(SnapshotDocument held) =>
         held with
         {
             Things =
@@ -483,8 +483,11 @@ public class SubmissionIntakeServiceTests
                 .. held.Things,
                 new SnapshotThing(StudyId, null, false, [], new Dictionary<string, InheritedPropertySet>
                 {
-                    [Guid.NewGuid().ToString()] = new(null,
-                        new() { [SiteElevationReader.GroundWorkedOutStamp] = Value("2031-06-01T09:30:00Z") }, null),
+                    [Guid.NewGuid().ToString()] = new(null, new()
+                    {
+                        ["groundWorkedOutAt"] = Value("2031-06-01T09:30:00Z"),
+                        ["climateWorkedOutAt"] = Value("2031-06-01T10:30:00Z"),
+                    }, null),
                 }, [], null),
             ],
         };
@@ -519,9 +522,11 @@ public class SubmissionIntakeServiceTests
         return (service, calls, () => fragment);
     }
 
-    private static JsonElement PostedSite(string fragment) =>
+    private static JsonElement PostedSite(string fragment) => Posted(fragment, SiteId);
+
+    private static JsonElement Posted(string fragment, Guid thingId) =>
         JsonDocument.Parse(fragment).RootElement.GetProperty("Things").EnumerateArray()
-            .Single(thing => thing.GetProperty("Id").GetGuid() == SiteId)
+            .Single(thing => thing.GetProperty("Id").GetGuid() == thingId)
             .GetProperty("Properties");
 
     private static IReadOnlyList<BoundaryPoint> PostedBorder => Document.Parcel!.Boundary!;
@@ -568,35 +573,41 @@ public class SubmissionIntakeServiceTests
     }
 
     [Fact]
-    public async Task A_moved_border_takes_the_ground_stamp_off_the_study_so_its_ground_is_worked_out_again()
+    public async Task Bug10625_a_moved_border_marks_the_study_in_the_fragment_that_writes_the_border()
     {
-        var (service, calls, _) = ServiceLookingUp(
-            WithTheGroundWorkedOut(SiteHolding(AnotherBorder, [.. SiteElevationReader.Figures])), BorderHeights);
-
-        await service.SubmitAsync(Document, CancellationToken.None);
-
-        calls.Should().Equal("lookup", $"remove {SiteElevationReader.GroundWorkedOutStamp} from {StudyId}", "fragment");
-    }
-
-    [Fact]
-    public async Task An_unmoved_border_keeps_the_ground_stamp()
-    {
-        var (service, calls, _) = ServiceLookingUp(
-            WithTheGroundWorkedOut(SiteHolding(PostedBorder, [.. SiteElevationReader.Figures])), BorderHeights);
-
-        await service.SubmitAsync(Document, CancellationToken.None);
-
-        calls.Should().Equal("fragment");
-    }
-
-    [Fact]
-    public async Task A_moved_border_of_a_study_holding_no_stamp_removes_none()
-    {
-        var (service, calls, _) = ServiceLookingUp(SiteHolding(AnotherBorder, [.. SiteElevationReader.Figures]), BorderHeights);
+        var (service, calls, fragment) = ServiceLookingUp(
+            WithTheGroundAndClimateWorkedOut(SiteHolding(AnotherBorder, [.. SiteElevationReader.Figures])), BorderHeights);
 
         await service.SubmitAsync(Document, CancellationToken.None);
 
         calls.Should().Equal("lookup", "fragment");
+        Posted(fragment()!, ParcelId).GetProperty(SiteElevationReader.BoundaryProperty).GetProperty("value").GetString()
+            .Should().Be(BoundaryGeometry.ToGeoJson(PostedBorder));
+        var mark = Posted(fragment()!, StudyId).GetProperty("borderMovedAt");
+        mark.GetProperty("typeInfo").GetString().Should().Be("vos.DateTime");
+        mark.GetProperty("value").GetDateTime().Should().Be(WillowBend.ArrivedAt);
+    }
+
+    [Fact]
+    public async Task Bug10625_an_unmoved_border_writes_no_mark()
+    {
+        var (service, calls, fragment) = ServiceLookingUp(
+            WithTheGroundAndClimateWorkedOut(SiteHolding(PostedBorder, [.. SiteElevationReader.Figures])), BorderHeights);
+
+        await service.SubmitAsync(Document, CancellationToken.None);
+
+        calls.Should().Equal("fragment");
+        Posted(fragment()!, StudyId).TryGetProperty("borderMovedAt", out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Bug10625_a_first_submission_writes_no_mark()
+    {
+        var (service, _, fragment) = ServiceLookingUp(heldSite: null, BorderHeights);
+
+        await service.SubmitAsync(Document, CancellationToken.None);
+
+        Posted(fragment()!, StudyId).TryGetProperty("borderMovedAt", out _).Should().BeFalse();
     }
 
     [Fact]

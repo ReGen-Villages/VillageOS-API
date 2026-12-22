@@ -33,7 +33,7 @@ export function OverlayMap({ widget, context }: { widget: OverlayMapWidget; cont
 
   const classBounds = (widget.classTint?.classes ?? []).flatMap((entry) => [entry.from, entry.to]);
   const tagFigures = sentences.flatMap((sentence) => sentence.figures.map((figure) => figure.value));
-  const [outline, tint, speed, bearing, drops, disc, monthWords, ...rest] = useChartBindings(
+  const [outline, tint, speed, bearing, drops, disc, arc, monthWords, ...rest] = useChartBindings(
     [
       widget.outline,
       widget.classTint?.value,
@@ -41,6 +41,7 @@ export function OverlayMap({ widget, context }: { widget: OverlayMapWidget; cont
       widget.bearingLines?.bearing.rows,
       widget.leaningDrops?.value,
       widget.arcDisc?.value,
+      widget.arcDisc?.arc.rows,
       widget.monthWords?.rows,
       ...classBounds,
       ...tagFigures,
@@ -50,7 +51,7 @@ export function OverlayMap({ widget, context }: { widget: OverlayMapWidget; cont
   const bounds = rest.slice(0, classBounds.length);
   const tagAnswers = rest.slice(classBounds.length);
 
-  const year = overlayYear(widget, { tint, speed, bearing, drops, disc }, bounds);
+  const year = overlayYear(widget, { tint, speed, bearing, drops, disc, arc }, bounds);
   const yearKey = JSON.stringify(year);
   const overlays = shown?.page.overlays;
   const overlaysKey = JSON.stringify(overlays ?? []);

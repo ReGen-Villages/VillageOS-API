@@ -171,10 +171,11 @@ public sealed class WatershedNode : DagNodeService
             ["slopeMeanPercent"] = figures.SlopeMeanPercent,
             ["slopeMedianPercent"] = figures.SlopeMedianPercent,
             ["slopeNinetiethPercentilePercent"] = figures.SlopeNinetiethPercentilePercent,
-            ["hollowHectares"] = figures.HollowHectares,
             ["lowestPointLatitude"] = lowest.Latitude,
             ["lowestPointLongitude"] = lowest.Longitude,
         };
+        if (ground.HollowLeastDepthMetres is { } leastDepth)
+            siteValues["hollowHectares"] = analysed.HollowHectaresFrom(leastDepth);
         if (runoff is not null && ground.RunoffInputs is { } inputs)
         {
             var hollows = Hollows.Of(surface, analysed);

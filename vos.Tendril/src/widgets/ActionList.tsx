@@ -6,6 +6,7 @@ import { useBindings } from '../hooks/useBinding';
 import { rostersForRow } from '../api/askedOptions';
 import { useAskedOptions } from '../hooks/useAskedOptions';
 import { tendrilWord } from '../i18n/words';
+import { statedForName } from '../wording/statedForName';
 import { AskedFields } from './AskedFields';
 import { ACTION_CLASS, MUTED_CLASS, QUIET_CLASS, REFUSAL_CLASS, TEXT_CLASS } from './roleClasses';
 import { asksOf, choiceLabelOf, complete, nameOf, offeredChoices, pressOf, sendPress, type Entered, type OfferedChoice } from './writeRequest';
@@ -115,7 +116,7 @@ export function ActionList({ widget, context }: { widget: ActionWidget; context:
 
   const shown = (row: Row) =>
     (widget.shows ?? [])
-      .map((key) => row[key])
+      .map((key) => statedForName(widget.reads?.[key], row[key]) ?? row[key])
       .filter((value) => value !== null && value !== undefined && value !== '')
       .map((value) => String(value))
       .join(' · ');

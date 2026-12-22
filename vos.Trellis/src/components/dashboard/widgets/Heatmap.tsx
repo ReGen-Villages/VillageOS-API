@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEve
 import { useTranslation } from 'react-i18next';
 import type { Binding, HeatmapWidget } from '@tendril-ui/tendril';
 import type { ResolveContext } from '@tendril-ui/tendril';
-import { asNumber } from '@tendril-ui/tendril';
 import { useChartBindings } from './useChartBindings';
 import { useReportDrawsNothing } from './smallPicture';
 import { useElementWidth } from '../../../hooks/useElementWidth';
@@ -13,9 +12,8 @@ import { rampColour } from './chartRamp';
 import { answeredRanges, classHolding, type DrawnClass } from './chartClasses';
 import { linearScale } from './chartScale';
 import { useChartSurface } from './useChartSurface';
-import { dayOfYearLabel, groupsByKey, monthNames, monthStarts } from './historySeries';
+import { dayOfYearLabel, groupsByKey, monthNames, monthStarts, numbersByMonth } from './historySeries';
 import { formatNumber } from './format';
-import { sunTimes } from './sunTimes';
 
 const HOURS = 24;
 const DAYS = 366;
@@ -26,10 +24,12 @@ const AXIS_BAND = 22;
 const LEFT_GUTTER = 44;
 const RIGHT_GUTTER = 8;
 const HOUR_TICKS = [0, 6, 12, 18, 24];
-const SECONDS_PER_HOUR = 3600;
 const LEGEND_STEPS = 24;
-/** A month's sun is drawn at its fifteenth day. */
-const MIDDLE_OF_MONTH = 14;
+
+export const SUN_CURVES = [
+  { name: 'sunrise', hourKey: 'sunriseKey', labelBelow: -5 },
+  { name: 'sunset', hourKey: 'sunsetKey', labelBelow: 13 },
+] as const;
 
 /** A column is a day of the year or a month, counted from one. */
 type Cell = { hour: number; column: number };
@@ -38,9 +38,7 @@ type Cell = { hour: number; column: number };
 interface Columns {
   count: number;
   place: (key: string) => Cell;
-  dayOfYear: (column: number) => number;
   name: (column: number, months: string[], locale: string) => string;
-  sunLabelColumn: number;
 }
 
 const BY_DAY: Columns = {
@@ -49,9 +47,7 @@ const BY_DAY: Columns = {
     const [hour, day] = key.split(',').map(Number);
     return { hour, column: day };
   },
-  dayOfYear: (column) => column,
   name: (column, _months, locale) => dayOfYearLabel(column, locale),
-  sunLabelColumn: 8,
 };
 
 const BY_MONTH: Columns = {
@@ -60,9 +56,7 @@ const BY_MONTH: Columns = {
     const [month, hour] = key.split(',').map(Number);
     return { hour, column: month };
   },
-  dayOfYear: (column) => monthStarts()[column - 1] + MIDDLE_OF_MONTH,
   name: (column, months) => months[column - 1],
-  sunLabelColumn: 1,
 };
 
 function columnsOf(binding: Binding): Columns {
@@ -86,11 +80,10 @@ export function Heatmap({ widget, context }: { widget: HeatmapWidget; context: R
   const [active, setActive] = useState<Cell | null>(null);
   const surface = useChartSurface();
 
-  const [value, latitude, longitude, offset, ...classBounds] = useChartBindings(
-    [widget.value, widget.sun?.latitude, widget.sun?.longitude, widget.sun?.utcOffsetSeconds,
-      ...(widget.classes ?? []).flatMap((entry) => [entry.from, entry.to])],
-    context);
   const columns = columnsOf(widget.value);
+  const drawnSun = columns === BY_MONTH ? widget.sun : undefined;
+  const [value, sunRows, ...classBounds] = useChartBindings(
+    [widget.value, drawnSun?.rows, ...(widget.classes ?? []).flatMap((entry) => [entry.from, entry.to])], context);
   const grid = useMemo(() => gridOf(groupsByKey(value.value), columns), [value.value, columns]);
   useReportDrawsNothing(!grid.some((column) => column.some((cell) => cell !== undefined)));
   // Kept by its contents, because the bindings answer a fresh array on every render.
@@ -158,17 +151,17 @@ export function Heatmap({ widget, context }: { widget: HeatmapWidget; context: R
     });
   }, [grid, drawnInClasses, classShares, floor, ceiling, surface, plotWidth, cellWidth, cellHeight]);
 
-  const sun = useMemo(() => {
-    const at = asNumber(latitude.value);
-    const along = asNumber(longitude.value);
-    if (!widget.sun || at === null || along === null) return null;
-    const offsetHours = (asNumber(offset.value) ?? 0) / SECONDS_PER_HOUR;
-    return Array.from({ length: columns.count }, (_, index) => sunTimes(columns.dayOfYear(index + 1), at, along, offsetHours));
-  }, [widget.sun, latitude.value, longitude.value, offset.value, columns]);
-  const curve = (hourOf: (day: { sunrise: number; sunset: number }) => number) =>
-    (sun ?? [])
-      .map((day, index) => `${index === 0 ? 'M' : 'L'}${(x(index + 1) + cellWidth / 2).toFixed(1)},${y(hourOf(day)).toFixed(1)}`)
-      .join(' ');
+  const sunCurves = drawnSun
+    ? SUN_CURVES
+      .map(({ hourKey, ...curve }) => ({ ...curve, hours: numbersByMonth(sunRows.value, drawnSun.monthKey, drawnSun[hourKey]) }))
+      .filter((curve) => curve.hours.some((hour) => hour !== null))
+    : [];
+  const pathThrough = (hours: (number | null)[]) =>
+    hours.flatMap((hour, at) => {
+      if (hour === null) return [];
+      const joinsTheMonthBefore = at > 0 && hours[at - 1] !== null;
+      return [`${joinsTheMonthBefore ? 'L' : 'M'}${(x(at + 1) + cellWidth / 2).toFixed(1)},${y(hour).toFixed(1)}`];
+    }).join(' ');
 
   const extremes = useMemo(() => {
     let warmest: { cell: Cell; value: number } | null = null;
@@ -257,16 +250,19 @@ export function Heatmap({ widget, context }: { widget: HeatmapWidget; context: R
                   {name}
                 </AxisLabel>
               ))}
-            {sun && (
-              <>
-                <path data-curve="sunrise" data-first-hour={sun[0].sunrise} d={curve((day) => day.sunrise)} fill="none" stroke="var(--chart-ink)" strokeWidth={3} opacity={0.5} />
-                <path d={curve((day) => day.sunrise)} fill="none" stroke="var(--card-bg)" strokeWidth={1.5} />
-                <path data-curve="sunset" data-first-hour={sun[0].sunset} d={curve((day) => day.sunset)} fill="none" stroke="var(--chart-ink)" strokeWidth={3} opacity={0.5} />
-                <path d={curve((day) => day.sunset)} fill="none" stroke="var(--card-bg)" strokeWidth={1.5} />
-                <AxisLabel x={x(columns.sunLabelColumn)} y={y(sun[columns.sunLabelColumn - 1].sunrise) - 5} fontSize={10} fill="var(--chart-ink)">{t('widgets.heatmap.sunrise')}</AxisLabel>
-                <AxisLabel x={x(columns.sunLabelColumn)} y={y(sun[columns.sunLabelColumn - 1].sunset) + 13} fontSize={10} fill="var(--chart-ink)">{t('widgets.heatmap.sunset')}</AxisLabel>
-              </>
-            )}
+            {sunCurves.map(({ name, hours, labelBelow }) => {
+              const path = pathThrough(hours);
+              const firstMonth = hours.findIndex((hour) => hour !== null);
+              return (
+                <g key={name}>
+                  <path data-curve={name} d={path} fill="none" stroke="var(--chart-ink)" strokeWidth={3} opacity={0.5} />
+                  <path d={path} fill="none" stroke="var(--card-bg)" strokeWidth={1.5} />
+                  <AxisLabel x={x(firstMonth + 1)} y={y(hours[firstMonth] ?? 0) + labelBelow} fontSize={10} fill="var(--chart-ink)">
+                    {t(`widgets.heatmap.${name}`)}
+                  </AxisLabel>
+                </g>
+              );
+            })}
             {active && (
               <rect x={x(active.column)} y={y(active.hour)} width={Math.max(cellWidth, 2)} height={cellHeight} fill="none" stroke="var(--chart-ink)" strokeWidth={1.5} />
             )}

@@ -583,13 +583,13 @@ describe('subscriptionForSpec over a heatmap widget', () => {
               type: 'heatmap',
               title: 'Sun',
               value: { kind: 'aggregate', archetype: identifierOf('Reading'), reduction: 'count' },
-              sun: { latitude: { kind: 'aggregate', archetype: identifierOf('Latitude'), reduction: 'count' }, longitude: { kind: 'aggregate', archetype: identifierOf('Longitude'), reduction: 'count' }, utcOffsetSeconds: { kind: 'aggregate', archetype: identifierOf('Offset'), reduction: 'count' } },
+              sun: { rows: { kind: 'thingList', archetype: identifierOf('MonthlySun') }, monthKey: 'month', sunriseKey: 'rises', sunsetKey: 'sets' },
               classes: [{ label: 'warm', colour: '#f00', from: { kind: 'aggregate', archetype: identifierOf('WarmFrom'), reduction: 'count' }, to: { kind: 'aggregate', archetype: identifierOf('WarmTo'), reduction: 'count' } }],
             }),
       null,
     );
 
-    expect(selector.typeIds).toEqual(expect.arrayContaining([identifierOf('Reading'), identifierOf('Latitude'), identifierOf('Longitude'), identifierOf('Offset'), identifierOf('WarmFrom'), identifierOf('WarmTo')]));
+    expect(selector.typeIds).toEqual(expect.arrayContaining([identifierOf('Reading'), identifierOf('MonthlySun'), identifierOf('WarmFrom'), identifierOf('WarmTo')]));
   });
 });
 
@@ -601,12 +601,24 @@ describe('subscriptionForSpec over a gridMap widget', () => {
               title: 'Elevation',
               grid: { kind: 'aggregate', archetype: identifierOf('Heights'), reduction: 'count' },
               outline: { kind: 'aggregate', archetype: identifierOf('Boundary'), reduction: 'count' },
+              over: {
+                grid: { kind: 'aggregate', archetype: identifierOf('Hollows'), reduction: 'count' },
+                atLeast: { kind: 'aggregate', archetype: identifierOf('LeastDepth'), reduction: 'count' },
+                label: 'Hollows', colour: '#7b3294',
+              },
+              point: {
+                latitude: { kind: 'aggregate', archetype: identifierOf('LowestLatitude'), reduction: 'count' },
+                longitude: { kind: 'aggregate', archetype: identifierOf('LowestLongitude'), reduction: 'count' },
+                label: 'Lowest point',
+              },
               classes: [{ label: 'steep', colour: '#f00', from: { kind: 'aggregate', archetype: identifierOf('SteepFrom'), reduction: 'count' }, to: { kind: 'aggregate', archetype: identifierOf('SteepTo'), reduction: 'count' } }],
             }),
       null,
     );
 
-    expect(selector.typeIds).toEqual(expect.arrayContaining([identifierOf('Heights'), identifierOf('Boundary'), identifierOf('SteepFrom'), identifierOf('SteepTo')]));
+    expect(selector.typeIds).toEqual(expect.arrayContaining(
+      ['Heights', 'Boundary', 'Hollows', 'LeastDepth', 'LowestLatitude', 'LowestLongitude', 'SteepFrom', 'SteepTo'].map(identifierOf),
+    ));
   });
 });
 
@@ -806,12 +818,15 @@ describe('subscriptionForSpec over a bulletin\'s overlay map and its pages\' tag
               straightAt: 30,
             },
             leaningDrops: { value: counted('Dropped'), fullLeanAt: 25 },
-            arcDisc: { value: counted('Disc') },
+            arcDisc: {
+              value: counted('Disc'),
+              arc: { rows: { kind: 'thingList', archetype: identifierOf('ArcRow') }, monthKey: 'month', startBearingKey: 'start', endBearingKey: 'end', topHeightKey: 'top' },
+            },
             monthWords: { rows: { kind: 'thingList', archetype: identifierOf('MonthWord') }, orderKey: 'order', wordingKey: 'wording' },
           },
           widgets: [{
             type: 'columns',
-            value: counted('Columns'),
+            series: [{ label: 'Columns', value: counted('Columns') }],
             overlayTag: [{ wordingKey: '{amount}', figures: [{ key: 'amount', value: counted('Tagged') }] }],
           }],
         }],
@@ -820,7 +835,7 @@ describe('subscriptionForSpec over a bulletin\'s overlay map and its pages\' tag
     );
 
     expect(selector.typeIds).toEqual(expect.arrayContaining(
-      ['Outline', 'Tinted', 'HighFrom', 'Speed', 'BearingRow', 'Dropped', 'Disc', 'MonthWord', 'Columns', 'Tagged'].map(identifierOf),
+      ['Outline', 'Tinted', 'HighFrom', 'Speed', 'BearingRow', 'Dropped', 'Disc', 'ArcRow', 'MonthWord', 'Columns', 'Tagged'].map(identifierOf),
     ));
   });
 
@@ -842,23 +857,24 @@ describe('subscriptionForSpec over a bulletin\'s overlay map and its pages\' tag
 });
 
 describe('subscriptionForSpec over a columns widget', () => {
-  it('asks for the binding the widget holds and the bindings nested in its steps', () => {
+  it('asks for the binding of every part and the bindings nested in their steps', () => {
+    const daysPast = (limit: string): Binding => ({
+      kind: 'history', property: 'temperature', calendarYears: 10, minimumDaysPerYear: 365,
+      steps: [
+        { fold: 'day', function: 'Max' },
+        { fold: 'year', function: 'CountAbove', threshold: { kind: 'aggregate', archetype: identifierOf(limit), reduction: 'count' } },
+      ],
+    });
     const selector = subscriptionForSpecification(
       specificationDrawing({
-              type: 'columns',
-              title: 'Days above the limit',
-              value: {
-                kind: 'history', property: 'temperature', calendarYears: 10, minimumDaysPerYear: 365,
-                steps: [
-                  { fold: 'day', function: 'Max' },
-                  { fold: 'year', function: 'CountAbove', threshold: { kind: 'aggregate', archetype: identifierOf('Limit'), reduction: 'count' } },
-                ],
-              },
-            }),
+        type: 'columns',
+        title: 'Days above the limit',
+        series: [{ label: 'High', value: daysPast('Limit') }, { label: 'Extreme', value: daysPast('SecondLimit') }],
+      }),
       null,
     );
 
-    expect(selector.typeIds).toEqual(expect.arrayContaining([identifierOf('Limit')]));
+    expect(selector.typeIds).toEqual(expect.arrayContaining([identifierOf('Limit'), identifierOf('SecondLimit')]));
   });
 });
 
@@ -878,6 +894,7 @@ describe('a widget written without a part its kind requires', () => {
     ['working', ['rows']],
     ['exceptionBar', ['buckets']],
     ['lineSeries', ['series']],
+    ['columns', ['series']],
     ['stackedShares', ['classes']],
     ['divergingBar', ['up', 'down']],
     ['smallMultiples', ['bars', 'line']],
@@ -954,6 +971,18 @@ describe('a widget written without a part its kind requires', () => {
 
     expect(missingPartsOf(whole)).toEqual([]);
     expect(bindingsOf(whole)).toEqual([asked, days, level]);
+  });
+
+  it('asks for the Things a field of a list with detail lists, and follows the way to them', () => {
+    const keepers: Binding = { kind: 'thingList', archetype: identifierOf('Keeper'), via: [{ predicate: identifierOf('keptBy') }] };
+    const whole = written({
+      type: 'listDetail', rows: asked, label: { key: 'name' },
+      detail: [{ key: 'level', label: 'Level' }, { label: 'Keepers', rows: keepers, nameKey: 'name', lines: [{ key: 'webAddress', link: 'web' }] }],
+    });
+
+    expect(missingPartsOf(whole)).toEqual([]);
+    expect(bindingsOf(whole)).toEqual([asked, keepers]);
+    expect(JSON.stringify(subscriptionForSpecification(specificationWith({ sections: [{ widgets: [whole] }] }), null))).toContain(identifierOf('keptBy'));
   });
 
   it.each([
@@ -1160,7 +1189,7 @@ describe('a month strip and the figures a widget words', () => {
 
   it('asks for each widget of a bulletin section as for any section', () => {
     const selector = subscriptionForSpecification(specificationWith({
-      sections: [{ layout: 'bulletin', widgets: [{ type: 'columns', value: { kind: 'thingList', archetype: identifierOf('Delivery') } }] }],
+      sections: [{ layout: 'bulletin', widgets: [{ type: 'columns', series: [{ label: 'Deliveries', value: { kind: 'thingList', archetype: identifierOf('Delivery') } }] }] }],
     }), null);
 
     expect(selector.typeIds).toContain(identifierOf('Delivery'));

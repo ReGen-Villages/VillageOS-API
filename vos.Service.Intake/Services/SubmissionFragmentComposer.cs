@@ -48,7 +48,7 @@ public static class SubmissionFragmentComposer
     // holds it.
     public static ComposedSubmission Compose(
         Submission submission, ResolvedPredicates predicates, ResolvedArchetypes archetypes,
-        DeclaredVocabulary vocabulary, DateTime? arrivedAt, AnsweredElevation? elevation)
+        DeclaredVocabulary vocabulary, DateTime? arrivedAt, AnsweredElevation? elevation, DateTime? borderMovedAt = null)
     {
         var submissionId = Required(submission.SubmissionId, "submissionId",
             "every identifier derives from it, so a submission posted twice without one would build a second site");
@@ -63,7 +63,7 @@ public static class SubmissionFragmentComposer
         var things = new List<FragmentThing>
         {
             new(siteThing.Id, siteThing.Name, SiteProperties(site, elevation)),
-            new(studyThing.Id, studyThing.Name, StudyProperties()),
+            new(studyThing.Id, studyThing.Name, StudyProperties(borderMovedAt)),
         };
         var relationships = new List<FragmentRelationship>();
         var mintedPredicates = new Dictionary<Guid, FragmentThing>();
@@ -358,9 +358,14 @@ public static class SubmissionFragmentComposer
         return properties;
     }
 
-    // A study states nothing of its own: readers find it through the role binding its archetype, and every
+    // A study states only when its border moved: readers find it through the role binding its archetype, and every
     // computed output is declared on that archetype, where a declaration here could only disagree with it.
-    private static Dictionary<string, TypedValue> StudyProperties() => new();
+    private static Dictionary<string, TypedValue> StudyProperties(DateTime? borderMovedAt)
+    {
+        var properties = new Dictionary<string, TypedValue>();
+        Write(properties, StudyMarks.BorderMovedAt, VosTypeNames.DateTime, borderMovedAt);
+        return properties;
+    }
 
     private static Dictionary<string, TypedValue> ProjectProperties(SubmittedProject project)
     {

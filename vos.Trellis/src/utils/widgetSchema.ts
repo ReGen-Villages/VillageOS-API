@@ -151,8 +151,10 @@ export const WIDGET_SCHEMAS: Record<Widget['type'], FieldSpecification[]> = {
     list('outlines', [text('label'), number('percentAtEnd'), text('colour', undefined, true), binding('shape', 'shape')]),
   ],
   gridMap: [
-    title, hint, binding('grid', 'shape'), binding('outline', 'shape'), list('classes', rangeBand),
-    floor, ceiling, choice('scale', GRID_SCALES), format, unit,
+    title, hint, binding('grid', 'shape'), binding('outline', 'shape'),
+    group('over', [binding('grid', 'shape'), binding('atLeast', 'number'), text('label'), text('colour', undefined, true)]),
+    group('point', [binding('latitude', 'number'), binding('longitude', 'number'), text('label')]),
+    list('classes', rangeBand), floor, ceiling, choice('scale', GRID_SCALES), format, unit,
   ],
   profileLine: [title, hint, binding('profile', 'shape'), group('span', [binding('from', 'number'), binding('to', 'number')]), format, unit],
   raisedSurface: [title, hint, binding('surface', 'shape'), number('exaggeration'), format, unit],
@@ -160,7 +162,7 @@ export const WIDGET_SCHEMAS: Record<Widget['type'], FieldSpecification[]> = {
     title, hint, list('series', [text('label'), binding('value', 'number'), number('scale')]), list('bands', rangeBand),
     format, unit, floor, ceiling,
   ],
-  columns: [title, hint, binding('value', 'number'), format, unit],
+  columns: [title, hint, list('series', [text('label'), binding('value', 'number'), text('colour', undefined, true)]), format, unit],
   monthStrip: [
     title, hint, binding('value', 'number'), binding('low', 'number'), number('scale'), list('classes', rangeBand),
     group('note', [binding('value', 'number'), format, unit]),
@@ -179,12 +181,20 @@ export const WIDGET_SCHEMAS: Record<Widget['type'], FieldSpecification[]> = {
       number('straightAt'),
     ]),
     group('leaningDrops', [binding('value', 'number'), number('fullLeanAt')]),
-    group('arcDisc', [binding('value', 'number'), number('scale')]),
+    group('arcDisc', [
+      binding('value', 'number'), number('scale'),
+      group('arc', [
+        binding('rows', 'rows'), text('monthKey', 'rowKey', true), text('startBearingKey', 'rowKey', true),
+        text('endBearingKey', 'rowKey', true), text('topHeightKey', 'rowKey', true),
+      ]),
+    ]),
     group('monthWords', [binding('rows', 'rows'), text('orderKey', 'rowKey', true), text('wordingKey', 'rowKey', true)]),
   ],
   heatmap: [
     title, hint, binding('value', 'number'),
-    group('sun', [binding('latitude', 'number'), binding('longitude', 'number'), binding('utcOffsetSeconds', 'number')]),
+    group('sun', [
+      binding('rows', 'rows'), text('monthKey', 'rowKey', true), text('sunriseKey', 'rowKey', true), text('sunsetKey', 'rowKey', true),
+    ]),
     list('classes', rangeBand), format, unit, floor, ceiling,
   ],
   stackedShares: [
@@ -197,7 +207,7 @@ export const WIDGET_SCHEMAS: Record<Widget['type'], FieldSpecification[]> = {
   divergingBar: [title, hint, group('up', side), group('down', side), format, unit],
   smallMultiples: [title, hint, group('bars', namedSeries), group('line', namedSeries), group('band', rangeBand)],
   action: [
-    title, hint, binding('rows', 'rows'), text('label', 'rowKey', true), strings('shows', 'rowKey'),
+    title, hint, binding('rows', 'rows'), text('label', 'rowKey', true), strings('shows', 'rowKey'), { key: 'reads', kind: 'json' },
     { key: 'asks', kind: 'asked' }, number('visibleRows'), { key: 'writes', kind: 'actionWrites' },
   ],
   form: [title, hint, { key: 'fields', kind: 'asked' }, text('submit'), { key: 'preview', kind: 'preview' }, { key: 'writes', kind: 'formWrites' }],
@@ -264,7 +274,7 @@ export function kindsForShape(shape: BindingShape): Binding['kind'][] {
 /** The column fields a table's columns and a funnel's drill columns are edited with. */
 export const COLUMN_FIELDS: FieldSpecification[] = [
   text('key', 'rowKey', true), text('label'), boolean('numeric'), format, choice('render', RENDERS), text('wordingKey', 'rowKey', true),
-  group('fill', [text('words'), text('key', 'rowKey', true)]),
+  group('fill', [text('words'), text('key', 'rowKey', true)]), { key: 'reads', kind: 'json' }, { key: 'tones', kind: 'json' },
 ];
 
 /** Every key a schema names, at every depth, so the words for each can be held to exist. */

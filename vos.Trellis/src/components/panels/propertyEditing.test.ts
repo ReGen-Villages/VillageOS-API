@@ -22,6 +22,7 @@ describe('editorForType', () => {
   it('offers no inline control for the types written by ingest', () => {
     expect(editorForType('vos.IfcGeometry')).toBe('readOnly');
     expect(editorForType('vos.GeoJson')).toBe('readOnly');
+    expect(editorForType('vos.ChartShape')).toBe('readOnly');
     expect(editorForType('vos.Grid')).toBe('readOnly');
   });
 

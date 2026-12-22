@@ -29,9 +29,12 @@ public sealed class SubmissionIntakeService(
         // The study's archetype comes with it, found through its role rather than by a name.
         var vocabulary = await ReadDeclaredVocabularyAsync(cancellation);
         var elevation = await ElevationAsync(submission, await held, cancellation);
+        DateTime? borderMovedAt = submission.Parcel?.Boundary is { } border && (await held)?.ReplacesABorder(border) == true
+            ? time.GetUtcNow().UtcDateTime
+            : null;
 
         var composed = SubmissionFragmentComposer.Compose(
-            submission, predicates, archetypes, vocabulary, await arrival, elevation);
+            submission, predicates, archetypes, vocabulary, await arrival, elevation, borderMovedAt);
         await mycelium.ApplyFragmentAsync(composed.Fragment, cancellation);
         return composed;
     }
@@ -43,9 +46,8 @@ public sealed class SubmissionIntakeService(
             return null;
 
         var (siteId, parcelId) = SiteAndParcel(submission.SubmissionId);
-        var studyId = StudyOf(submission.SubmissionId);
-        var snapshot = await mycelium.ReadSnapshotAsync(SiteElevationReader.Selector(siteId, parcelId, studyId), cancellation);
-        return SiteElevationReader.Read(snapshot, siteId, parcelId, studyId);
+        var snapshot = await mycelium.ReadSnapshotAsync(SiteElevationReader.Selector(siteId, parcelId), cancellation);
+        return SiteElevationReader.Read(snapshot, siteId, parcelId);
     }
 
     // A figure the new answer lacks goes before the submission is written: should that write fail, the site is
@@ -64,13 +66,9 @@ public sealed class SubmissionIntakeService(
             var (siteId, _) = SiteAndParcel(submission.SubmissionId!);
             foreach (var figure in held.FiguresStated.Except(SiteElevationReader.FiguresIn(answered)))
                 await mycelium.RetractPropertyAsync(siteId, figure, cancellation);
-            if (held.GroundWorkedOut)
-                await mycelium.RetractPropertyAsync(StudyOf(submission.SubmissionId!), SiteElevationReader.GroundWorkedOutStamp, cancellation);
         }
         return answered;
     }
-
-    private static Guid StudyOf(string submissionId) => StableIdentity.Derive(submissionId, SubmissionFragmentComposer.StudyRole);
 
     private static (Guid Site, Guid Parcel) SiteAndParcel(string submissionId) =>
         (StableIdentity.Derive(submissionId, SubmissionFragmentComposer.SiteRole),

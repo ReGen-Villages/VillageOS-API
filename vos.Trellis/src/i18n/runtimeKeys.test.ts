@@ -10,6 +10,7 @@ import { DELETABLE_ENTITIES } from '../pages/graphDeletions';
 import { STATISTICS } from '../components/dashboard/widgets/RangeBar';
 import { PARTS } from '../components/dashboard/widgets/BoxPlot';
 import { SIDES } from '../components/dashboard/widgets/DivergingBar';
+import { SUN_CURVES } from '../components/dashboard/widgets/Heatmap';
 import { WIDGET_KINDS } from '../utils/gridLayout';
 import { BINDING_FIELD_KEYS, WIDGET_FIELD_KEYS } from '../utils/widgetSchema';
 import { BINDING_KINDS } from '@tendril-ui/tendril';
@@ -47,6 +48,7 @@ const BUILT_FROM = {
   'widgets.rangeBar': [...STATISTICS],
   'widgets.boxPlot': [...PARTS],
   'widgets.divergingBar': SIDES.map((side) => side.word),
+  'widgets.heatmap': SUN_CURVES.map((curve) => curve.name),
   'design.palette.kind': [...WIDGET_KINDS],
   'design.bindingKind': [...BINDING_KINDS],
   'design.bindingCost': [...BINDING_KINDS],

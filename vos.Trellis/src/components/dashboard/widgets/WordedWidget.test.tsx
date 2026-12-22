@@ -23,7 +23,7 @@ function holds(binding: Binding, state: string, reads: string) {
 const headline: Widget = {
   type: 'columns',
   title: '{climate} and {rain}',
-  value: rainfall,
+  series: [{ label: 'Rain', value: rainfall }],
   figures: [{ key: 'climate', value: climate }, { key: 'rain', value: rain }],
   says: [{ reads: 'A {climate} year.' }],
 };

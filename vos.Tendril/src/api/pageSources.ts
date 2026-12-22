@@ -96,9 +96,11 @@ export function creditsFor(rows: PageSource[], propertyNames: readonly string[])
   return [...new Set(providing(rows, propertyNames).flatMap((row) => (row.resolved ? row.credits : [])))];
 }
 
-export function historyPropertiesOf(widgets: readonly Widget[]): string[] {
-  return [...new Set(widgets
+export function propertiesShownBy(widgets: readonly Widget[]): string[] {
+  const histories = widgets
     .flatMap(bindingsOf)
-    .flatMap((binding) => (binding.kind === 'history' ? [binding.property, ...(binding.pairedWith ? [binding.pairedWith.property] : [])] : []))
-    .map((reference) => propertyReference(reference).name))];
+    .flatMap((binding) => (binding.kind === 'history' ? [binding.property, ...(binding.pairedWith ? [binding.pairedWith.property] : [])] : []));
+  const cells = widgets.flatMap((widget) =>
+    widget.type === 'listDetail' ? (widget.detail ?? []).flatMap((field) => (field && 'key' in field ? [field.key] : [])) : []);
+  return [...new Set([...histories, ...cells].map((reference) => propertyReference(reference).name))];
 }
