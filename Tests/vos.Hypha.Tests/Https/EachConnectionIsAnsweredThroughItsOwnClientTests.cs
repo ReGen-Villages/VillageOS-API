@@ -1,5 +1,6 @@
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using ModelContextProtocol.Protocol;
 using vos.Hypha.Registry;
 using vos.Tests.Shared;
@@ -63,7 +64,7 @@ public class EachConnectionIsAnsweredThroughItsOwnClientTests
     {
         await using var server = await StartAsync(
             connection => connection == "x" ? "editor" : "viewer",
-            services => services.AddSingleton<IPromptSource, APromptForAnEditor>());
+            services => services.RemoveAll<IPromptSource>().AddSingleton<IPromptSource, APromptForAnEditor>());
         var y = await server.ConnectAsync(server.AccessTokenFor("y"));
         var x = await server.ConnectAsync(server.AccessTokenFor("x"));
 

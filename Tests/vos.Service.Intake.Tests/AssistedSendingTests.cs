@@ -112,7 +112,7 @@ public sealed class AssistedSendingTests : IDisposable
     }
 
     private static async Task<IReadOnlyList<JsonElement>> SubmissionsAsync(HttpResponseMessage answer) =>
-        [.. (await answer.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("submissions").EnumerateArray()];
+        [.. JsonSerializer.Deserialize<JsonElement>(await answer.Content.ReadAsStringAsync()).GetProperty("submissions").EnumerateArray()];
 
     private static async Task<IReadOnlyList<bool>> SentAsync(HttpResponseMessage answer) =>
         [.. (await SubmissionsAsync(answer)).Select(submission => submission.GetProperty("sent").GetBoolean())];
@@ -359,6 +359,8 @@ public sealed class AssistedSendingTests : IDisposable
         {
             HandlerCallback = request =>
             {
+                if (request.RequestUri!.AbsolutePath.EndsWith("/ranges", StringComparison.Ordinal))
+                    return ModelStub.Json("""{"ThingId":"x","ThingName":"Study","OwnRanges":[],"InheritedRanges":[]}""");
                 if (!ModelStub.IsDeclarationRead(request)) return new HttpResponseMessage(HttpStatusCode.OK);
                 using var selector = JsonDocument.Parse(request.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
                 var model = BrokerSnapshot.WithTwoSubmissions();

@@ -83,11 +83,11 @@ public sealed class HttpsServerUnderTest : IAsyncDisposable
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders().SetMinimumLevel(LogLevel.Trace).AddProvider(logged);
-        configure?.Invoke(builder.Services);
         builder.AddHttpsServer(
                 new HttpsSettings(hyphaUrl, MyceliumUrl, SignInServerUrl, ApiKey, HyphaSettings.DefaultHeldCallers, PublicFormUrl),
                 mycelium)
             .WithTools(toolTypes.AsEnumerable());
+        configure?.Invoke(builder.Services);
 
         var app = builder.Build();
         app.MapHttpsServer();
