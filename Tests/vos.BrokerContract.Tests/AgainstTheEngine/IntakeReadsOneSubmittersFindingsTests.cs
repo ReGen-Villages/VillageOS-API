@@ -255,6 +255,8 @@ public class IntakeReadsOneSubmittersFindingsTests : IClassFixture<TheEngine>
         await _engine.BindAsync(LandIntakeRoles.PropertyName, names);
         var name = await MemberAsync($"SiteStudy depthMetres {Guid.NewGuid():N}", names);
         await _engine.RelateAsync(name, predicates[LandIntakeRoles.AdjustableBy], submitter);
+        await _engine.RelateAsync(
+            name, await _engine.DeclareOnceAsync(FindingsReader.NamesPropertyOfPredicate), await _engine.DeclareAsync("SiteStudy", isArchetype: true));
         var site = await _engine.DeclareAsync($"Willow Bend {Guid.NewGuid():N}");
         const string settingAnInput = """
             {"title": "Village", "sections": [{"widgets": [{"type": "inputs", "fields": [{"property": "depthMetres"}]}]}]}
