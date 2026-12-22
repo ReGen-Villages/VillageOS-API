@@ -356,6 +356,55 @@ public class FindingsReaderTests
             .And.NotContain(RoleBindings.BindsPredicateName);
     }
 
+    private const string ChosenAlong = "3b1c0f6e-52a7-4d0e-9d51-6f0f3f1f7a11";
+
+    private const string AForm =
+        $$"""{"type": "inputs", "fields": [{"property": "foodShare"}, {"predicate": "{{ChosenAlong}}"}]}""";
+
+    private const string AnEditableTable =
+        """{"type": "table", "rows": {"kind": "thingList", "archetype": "Home"}, "columns": [{"key": "count", "label": "Homes", "editable": {"property": "count"}}]}""";
+
+    private static string PageTaking(string widget) =>
+        BrokerSnapshot.PageSpecification.Replace("\"widgets\": [", $"\"widgets\": [{widget}, ");
+
+    [Theory]
+    [InlineData(AForm)]
+    [InlineData(AnEditableTable)]
+    public void A_page_that_takes_edits_also_reads_who_may_set_each_input_what_bounds_it_and_where_its_value_comes_from(string widget)
+    {
+        var selector = FindingsReader.FindingsSelector(ThisSite, PageTaking(widget));
+
+        Role[] followed =
+        [
+            LandIntakeRoles.AdjustableBy, LandIntakeRoles.HighestHeldBy, LandIntakeRoles.SourceStatus,
+            LandIntakeRoles.RestsOn, LandIntakeRoles.MeasuredIn,
+        ];
+        Role[] recognised =
+            [LandIntakeRoles.Submitter, LandIntakeRoles.Unsourced, LandIntakeRoles.NumberWithoutUnit, LandIntakeRoles.YesOrNo];
+        selector.BoundTypes.Should().Equal(FindingsReader.PropertyNameRole.Id);
+        selector.Names.Should().Contain(FindingsReader.NamesPropertyOfPredicate);
+        selector.Ids.Should().Contain(followed.Concat(recognised).Select(role => role.Id));
+        foreach (var role in followed)
+        {
+            selector.Traverse!.Should().Contain(rule => rule.PredicateRole == role.Id && rule.Direction == "outgoing" && rule.Depth == 1);
+            selector.Relationships!.Should().Contain(rule => rule.PredicateRole == role.Id && rule.Direction == "outgoing");
+        }
+        selector.Traverse![^1].Should().Be(RoleBindings.FollowBindings);
+    }
+
+    [Fact]
+    public void A_page_that_offers_a_choice_reads_who_may_make_it()
+    {
+        FindingsReader.FindingsSelector(ThisSite, PageTaking(AForm)).Ids.Should().Contain(Guid.Parse(ChosenAlong));
+    }
+
+    [Fact]
+    public void A_page_that_takes_no_edits_reads_nothing_about_who_may_set_an_input()
+    {
+        FindingsReader.FindingsSelector(ThisSite, BrokerSnapshot.PageSpecification).Ids.Should()
+            .NotContain(LandIntakeRoles.AdjustableBy.Id).And.NotContain(LandIntakeRoles.Submitter.Id);
+    }
+
     private static readonly Guid ClassNamedByIdentifier = Guid.NewGuid();
 
     private static readonly string PageBindingNamedThings = $$"""
