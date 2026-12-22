@@ -28,6 +28,7 @@ public static class DeclaredVocabularyReader
     [
         (LandIntakeRoles.VillageElement, "element"), (LandIntakeRoles.AnimalHerd, "herd"), (LandIntakeRoles.Reservoir, "reservoir"),
         (LandIntakeRoles.ApartmentType, "apartmentType"), (LandIntakeRoles.FoodCoverageLevel, "foodCoverageLevel"),
+        (LandIntakeRoles.SystemLand, "systemLand"),
     ];
 
     // The archetypes whose members a vocabulary is; the Things under them are what a submitted word resolves to.

@@ -8,7 +8,7 @@ using vos.Service.Shared.Subscriptions;
 namespace vos.Service.Intake.Services;
 
 public sealed record AdjustableProperty(
-    Guid Id, string Name, IReadOnlySet<Guid> Kinds, double? Lowest, double? Highest, double? StepSize, string? HighestHeldIn,
+    Guid Id, string Name, IReadOnlySet<Guid> Kinds, double? Lowest, double? Highest, double? StepSize, string? HighestHeldIn, string? FallsBackTo,
     IReadOnlyDictionary<string, string>? Wording);
 
 public sealed record AdjustableChoice(
@@ -78,8 +78,8 @@ public static class StudyChangeReader
 
     private static readonly Role[] InputRoles =
     [
-        LandIntakeRoles.AdjustableBy, LandIntakeRoles.Submitter, LandIntakeRoles.HighestHeldBy, LandIntakeRoles.Requires,
-        LandIntakeRoles.Along, LandIntakeRoles.Reaching, LandIntakeRoles.ResolvedAs, LandIntakeRoles.FormerlyResolvedAs,
+        LandIntakeRoles.AdjustableBy, LandIntakeRoles.Submitter, LandIntakeRoles.HighestHeldBy, LandIntakeRoles.FallsBackTo,
+        LandIntakeRoles.Requires, LandIntakeRoles.Along, LandIntakeRoles.Reaching, LandIntakeRoles.ResolvedAs, LandIntakeRoles.FormerlyResolvedAs,
     ];
 
     public static SubscriptionSelector InputsSelector() => new()
@@ -92,6 +92,7 @@ public static class StudyChangeReader
             RoleBindings.FollowBindings,
             new TraverseRule { PredicateRole = LandIntakeRoles.AdjustableBy.Id, Direction = "incoming" },
             new TraverseRule { PredicateRole = LandIntakeRoles.HighestHeldBy.Id },
+            new TraverseRule { PredicateRole = LandIntakeRoles.FallsBackTo.Id },
             new TraverseRule { PredicateRole = LandIntakeRoles.Along.Id, Direction = "incoming" },
         ],
         Relationships =
@@ -100,6 +101,7 @@ public static class StudyChangeReader
             new RelationshipRule { Predicate = FindingsReader.NamesPropertyOfPredicate },
             new RelationshipRule { PredicateRole = LandIntakeRoles.AdjustableBy.Id },
             new RelationshipRule { PredicateRole = LandIntakeRoles.HighestHeldBy.Id },
+            new RelationshipRule { PredicateRole = LandIntakeRoles.FallsBackTo.Id },
             new RelationshipRule { PredicateRole = LandIntakeRoles.Along.Id },
             new RelationshipRule { PredicateRole = LandIntakeRoles.Reaching.Id },
             new RelationshipRule { PredicateRole = LandIntakeRoles.Requires.Id, Direction = "incoming" },
@@ -114,8 +116,8 @@ public static class StudyChangeReader
                 $"the role {role.Word} binds no single Thing, so what a submitter may change cannot be read. "
                 + "Seed the model from the analysis templates.");
 
-        var (adjustableBy, submitter, highestHeldBy) =
-            (Bound(LandIntakeRoles.AdjustableBy), Bound(LandIntakeRoles.Submitter), Bound(LandIntakeRoles.HighestHeldBy));
+        var (adjustableBy, submitter) = (Bound(LandIntakeRoles.AdjustableBy), Bound(LandIntakeRoles.Submitter));
+        var (highestHeldBy, fallsBackTo) = (Bound(LandIntakeRoles.HighestHeldBy), Bound(LandIntakeRoles.FallsBackTo));
         var (requires, along, reaching) =
             (Bound(LandIntakeRoles.Requires), Bound(LandIntakeRoles.Along), Bound(LandIntakeRoles.Reaching));
         var namesPropertyOf = IdentifiersNamed(snapshot, FindingsReader.NamesPropertyOfPredicate);
@@ -126,6 +128,10 @@ public static class StudyChangeReader
         HashSet<Guid> Subjects(Guid target, Guid predicate) =>
             [.. snapshot.Relationships.Where(edge => edge.TargetId == target && edge.PredicateId == predicate).Select(edge => edge.SubjectId)];
 
+        string? PropertyNamedAlong(Guid subject, Guid predicate) => Targets(subject, predicate)
+            .Select(name => things.GetValueOrDefault(name)?.StatedText(NamedProperty))
+            .FirstOrDefault(property => property is not null);
+
         var properties = new Dictionary<Guid, AdjustableProperty>();
         var choices = new Dictionary<Guid, AdjustableChoice>();
         foreach (var marked in Subjects(submitter.Id, adjustableBy.Id).Select(id => things.GetValueOrDefault(id)).OfType<SnapshotThing>())
@@ -135,9 +141,7 @@ public static class StudyChangeReader
                 properties[marked.Id] = new AdjustableProperty(
                     marked.Id, property, Targets(marked.Id, namesPropertyOf),
                     marked.StatedNumber(Lowest), marked.StatedNumber(Highest), marked.StatedNumber(StepSize),
-                    Targets(marked.Id, highestHeldBy.Id).Select(held => things.GetValueOrDefault(held)?.StatedText(NamedProperty))
-                        .FirstOrDefault(held => held is not null),
-                    wording);
+                    PropertyNamedAlong(marked.Id, highestHeldBy.Id), PropertyNamedAlong(marked.Id, fallsBackTo.Id), wording);
             else
                 choices[marked.Id] = new AdjustableChoice(marked.Id, marked.Name ?? marked.Id.ToString(),
                 [

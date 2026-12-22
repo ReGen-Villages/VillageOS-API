@@ -774,7 +774,8 @@ export interface ShareBoxesWidget {
   title?: string;
   hint?: string;
   rows: Binding;
-  /** The property of each row's Thing that holds its share, in percent. */
+  /** The property of each row's Thing that holds the share a person set, in percent. While it holds none, the box shows
+   *  the figure the model falls back to. */
   property: string;
   labelKey: string;
   /** A column holding the part's `wording`; its words in the page language label the part, and the

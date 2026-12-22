@@ -11,6 +11,7 @@ import { NAMED_PROPERTY, PROPERTY_NAME_WORDING } from './propertyNames';
 export const ADJUSTABLE_BY_ROLE = '7c909c7b-521e-5266-a5da-e391d8b84543';
 export const SUBMITTER_ROLE = '5059dc1b-9e15-57e7-872b-66426c15f266';
 export const HIGHEST_HELD_BY_ROLE = '08a322e3-69d2-58aa-878d-a5640708515e';
+export const FALLS_BACK_TO_ROLE = 'a5439b98-8724-5431-99ef-9c193026e40e';
 export const SOURCE_STATUS_ROLE = '009cda2a-15f9-5d17-b541-88b56e25f64b';
 export const UNSOURCED_ROLE = '242541f5-035a-5c0f-8620-18d2597d2053';
 export const RESTS_ON_ROLE = 'd3eedb90-75cf-56af-9c79-f83b700fc0fa';
@@ -19,7 +20,7 @@ export const NUMBER_WITHOUT_UNIT_ROLE = '48ce909e-7d61-5d0e-8dc3-dc79e4d5df0d';
 export const YES_OR_NO_ROLE = '78f18b00-3e29-5b28-84d3-4db9462369dc';
 
 export const FOLLOWED_FROM_AN_INPUT: readonly string[] =
-  [ADJUSTABLE_BY_ROLE, HIGHEST_HELD_BY_ROLE, SOURCE_STATUS_ROLE, RESTS_ON_ROLE, MEASURED_IN_ROLE];
+  [ADJUSTABLE_BY_ROLE, HIGHEST_HELD_BY_ROLE, FALLS_BACK_TO_ROLE, SOURCE_STATUS_ROLE, RESTS_ON_ROLE, MEASURED_IN_ROLE];
 export const RECOGNISED_BESIDE_AN_INPUT: readonly string[] = [SUBMITTER_ROLE, UNSOURCED_ROLE, NUMBER_WITHOUT_UNIT_ROLE, YES_OR_NO_ROLE];
 
 const WORKED_OUT_TYPE = 'vos.Derived';
@@ -44,6 +45,8 @@ export interface StudyInput {
   highest: number | undefined;
   step: number | undefined;
   value: unknown;
+  /** The value, or the figure the model uses until a person sets one. */
+  inForce: unknown;
   /** Whether the Thing holds a value of its own, which a person can withdraw for the model's. */
   isStated: boolean;
   isWhole: boolean;
@@ -65,6 +68,7 @@ export function inputOn(thing: VosThing, property: string, index: ModelIndex): S
   const type = effectivePropertyTypes(thing, index)[property];
   const along = (roleId: string) => (name ? thingsAlong(roleId, name, index) : []);
   const status = along(SOURCE_STATUS_ROLE)[0];
+  const inForce = value ?? figureNamedBy(along(FALLS_BACK_TO_ROLE)[0], thing, index);
   return {
     thingId: thing.Id,
     inputId: name?.Id,
@@ -75,9 +79,10 @@ export function inputOn(thing: VosThing, property: string, index: ModelIndex): S
     isUnsourced: status !== undefined && status.Id === thingIdBoundBy(UNSOURCED_ROLE, index),
     sources: along(RESTS_ON_ROLE).map((source) => sourceNamed(source, index)),
     lowest: numberOrNone(declared.lowest),
-    highest: highestFor(along(HIGHEST_HELD_BY_ROLE)[0], thing, value, numberOrNone(declared.highest), index),
+    highest: highestFor(numberOrNone(figureNamedBy(along(HIGHEST_HELD_BY_ROLE)[0], thing, index)), inForce, numberOrNone(declared.highest)),
     step: numberOrNone(declared.stepSize),
     value,
+    inForce,
     isStated: statedProperties(thing)[property] != null && !type?.startsWith(WORKED_OUT_TYPE),
     isWhole: type === 'vos.LongInteger',
     isYesOrNo: type === 'vos.Boolean',
@@ -106,13 +111,14 @@ export function choiceOn(thing: VosThing, predicateId: string, index: ModelIndex
 }
 
 /** The room the others leave bounds a raise alone, so a value already above it stays within reach. */
-function highestFor(
-  holding: VosThing | undefined, thing: VosThing, value: unknown, highest: number | undefined, index: ModelIndex,
-): number | undefined {
-  const figure = holding && effectiveProperties(holding, index)[NAMED_PROPERTY];
-  const room = typeof figure === 'string' ? numberOrNone(effectiveProperties(thing, index)[figure]) : undefined;
+function highestFor(room: number | undefined, inForce: unknown, highest: number | undefined): number | undefined {
   if (room === undefined) return highest;
-  return Math.min(highest ?? Infinity, Math.max(room, numberOrNone(value) ?? room));
+  return Math.min(highest ?? Infinity, Math.max(room, numberOrNone(inForce) ?? room));
+}
+
+function figureNamedBy(name: VosThing | undefined, thing: VosThing, index: ModelIndex): unknown {
+  const property = name && effectiveProperties(name, index)[NAMED_PROPERTY];
+  return typeof property === 'string' ? effectiveProperties(thing, index)[property] ?? null : null;
 }
 
 function thingsAlong(roleId: string, from: VosThing, index: ModelIndex): VosThing[] {

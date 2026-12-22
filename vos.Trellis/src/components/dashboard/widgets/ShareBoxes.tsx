@@ -77,7 +77,7 @@ export function ShareBoxes({ widget, context }: { widget: ShareBoxesWidget; cont
                 {inputId !== null && (
                   <MoveButton name={t('widgets.shareBoxes.less', { part: box.label })} sign="−" onPress={() => move(box, inputId, -box.step)} />
                 )}
-                <span className="text-lg font-bold">{percent(box.isKnown ? shareShown(box) : null)}</span>
+                <span className="text-lg font-bold">{percent(box.isKnown || box.unsaved !== null ? shareShown(box) : null)}</span>
                 {inputId !== null && (
                   <MoveButton name={t('widgets.shareBoxes.more', { part: box.label })} sign="+" onPress={() => move(box, inputId, box.step)} />
                 )}
@@ -117,8 +117,8 @@ function boxIn(row: Row, widget: ShareBoxesWidget, context: ResolveContext, edit
   if (!thing) return [];
   const input = inputOn(thing, widget.property, context.index);
   const numberAt = (key: string | undefined) => (key === undefined ? null : nullableNumber(row[key]));
-  const share = nullableNumber(input.value);
-  const inputId = editing && input.isEditable && input.inputId && share !== null ? input.inputId : null;
+  const share = nullableNumber(input.inForce);
+  const inputId = editing && input.isEditable && input.inputId ? input.inputId : null;
   const popUp = widget.popUpKey === undefined ? null : row[widget.popUpKey];
   return [{
     id: thing.Id,

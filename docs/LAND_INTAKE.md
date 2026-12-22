@@ -564,9 +564,11 @@ limit of recompute rounds, naming what was still changing.
 **Each allocation's own area is a formula, not a write.** An allocation works out its normalised share of
 the stated programme and its share of the parcel from definitions the shared analysis declares on the
 `ProgrammeAllocation` archetype, so a page can show the working and nothing asserts either figure.
-Both footprints are reductions on the study carrying a condition, because each sums the allocations whose
-*category* `is` a footprint kind, and the category is one relationship beyond the allocation, where the
-reduction's path does not reach — so the condition does what the path cannot.
+The form's share for food, for urban space, for water and for energy are reductions on the study carrying a
+condition, because each sums the allocations whose *category* `is` one kind, and the category is one relationship
+beyond the allocation, where the reduction's path does not reach — so the condition does what the path cannot.
+The study's land figures read these through its `SystemLand` Things, one for each of the four: the share a person
+set comes first, then the form's, then the recommended one.
 
 **Assumptions are inherited, not supplied per run.** Yield per hectare, runoff coefficient, energy per
 person, water per person — these are judgement calls a planner varies, and they live on the
@@ -919,9 +921,9 @@ what is left short. Every demand is a quantity times a rate — residents times 
 uses, growing hectares times cubic metres a hectare — so another demand is a template edit and nothing else.
 
 **A submission also creates the village on the study.** The study holds one Thing under each kind of village
-element, one under each kind of animal herd, one reservoir, one under each type of apartment, and one under each
-food coverage level. The kinds are the ones the model declares beneath what the `villageElement`, `animalHerd`,
-`reservoir`, `apartmentType` and `foodCoverageLevel` roles bind; a kind that others refine only groups them, so the study holds none of it. Each Thing is created
+element, one under each kind of animal herd, one reservoir, one under each type of apartment, one under each
+food coverage level, and one for each land share. The kinds are the ones the model declares beneath what the `villageElement`, `animalHerd`,
+`reservoir`, `apartmentType`, `foodCoverageLevel` and `systemLand` roles bind; a kind that others refine only groups them, so the study holds none of it. Each Thing is created
 without values of its own and takes every default and formula from its kind. Its identifier is derived from the
 study and the kind, exactly as an import derives it. A model that binds none of these roles gives the study no
 village.
@@ -1373,15 +1375,17 @@ a submission its requests. Neither route hands a page the provider's address or 
   allowing one such relationship reaches, and it replaces the one held; or
 - `withdraw: true`, where the input is a property name the model marks. The value stated on the Thing is removed,
   and the model's own figure returns. The value a kind gives instead is judged as if it had been asked for,
-  except for its step. A value that sets the limit of others, such as a land share, is refused when no kind
-  gives one, because those limits would then be unknown. A page puts a recommended share back by sending it as
-  a `value`. Withdrawing a value that is not stated does nothing.
+  except for its step. Where no kind gives one, the figure the property name reaches along the predicate the
+  `FallsBackTo` role binds returns, and is judged the same way: a land share withdrawn gives way to the form's
+  or to the recommended one. A value held by a limit, such as a land share, is not withdrawn while the model has
+  neither. Withdrawing a value that is not stated does nothing.
 
 An input is marked when it reaches the Thing the `Submitter` role binds, along the predicate the
 `AdjustableBy` role binds, so a project offers a further input by a relationship in the model. Where the most
 a property can take depends on other figures, the property name reaches the figure that holds it, along the
 predicate the `HighestHeldBy` role binds. Raising the property past that figure is refused, lowering it never
-is, and while the figure is unknown only the fixed highest holds. One request raises one such property on one
+is, and while the figure is unknown only the fixed highest holds. Until the property is stated, a raise is counted
+from the figure it falls back to. One request raises one such property on one
 Thing only, because each raise is judged on the figure as it stood before the request. Requests on one study
 are judged one after another for the same reason; this holds while one intake process serves the model.
 

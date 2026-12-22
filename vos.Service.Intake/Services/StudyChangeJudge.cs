@@ -149,21 +149,23 @@ public static class StudyChangeJudge
     {
         if (HeldStudy.StatedOn(thing, property.Name) is null) return false;
 
-        if (study.InheritedNumberOf(thing, property.Name) is { } broughtBack)
+        if ((study.InheritedNumberOf(thing, property.Name) ?? FallbackOf(thing, property, study)) is { } broughtBack)
         {
             if (IsRaiseWithinRange(broughtBack, thing, property, study)) RefuseASecondRaise(property, raised);
         }
-        // What the others may take is worked out from this value, and is unknown while it is.
         else if (property.HighestHeldIn is not null)
             throw new Refusing(RefusalCode.ChangeNotAdjustable,
                 $"'{property.Name}' cannot be withdrawn, because the model has no value to put in its place. Send the value it should have instead.");
         return true;
     }
 
+    private static double? FallbackOf(SnapshotThing thing, AdjustableProperty property, HeldStudy study) =>
+        property.FallsBackTo is { } figure ? study.NumberOf(thing, figure) : null;
+
     private static bool IsRaiseWithinRange(double asked, SnapshotThing thing, AdjustableProperty property, HeldStudy study)
     {
-        var held = study.NumberOf(thing, property.Name);
-        var isRaise = held is null || asked > held;
+        var inForce = study.NumberOf(thing, property.Name) ?? FallbackOf(thing, property, study);
+        var isRaise = inForce is null || asked > inForce;
         var highestHeld = isRaise && property.HighestHeldIn is { } figure ? study.NumberOf(thing, figure) : null;
         var most = highestHeld is { } room && !(property.Highest < room) ? room : property.Highest;
         if (asked < property.Lowest || asked > most)

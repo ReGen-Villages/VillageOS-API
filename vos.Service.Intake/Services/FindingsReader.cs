@@ -38,7 +38,7 @@ public static class FindingsReader
 
     private static readonly Role[] FollowedFromAnInput =
     [
-        LandIntakeRoles.AdjustableBy, LandIntakeRoles.HighestHeldBy, LandIntakeRoles.SourceStatus,
+        LandIntakeRoles.AdjustableBy, LandIntakeRoles.HighestHeldBy, LandIntakeRoles.FallsBackTo, LandIntakeRoles.SourceStatus,
         LandIntakeRoles.RestsOn, LandIntakeRoles.MeasuredIn,
     ];
     private static readonly Role[] RecognisedBesideAnInput =

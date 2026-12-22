@@ -117,6 +117,7 @@ public static class LandIntakeRoles
     public static readonly Role Reservoir = new("reservoir", new("42272bdf-41f8-500a-90fe-9c1097c09293"));
     public static readonly Role ApartmentType = new("apartmentType", new("538beb9e-4af8-5822-bd0e-b702a957d8ce"));
     public static readonly Role FoodCoverageLevel = new("foodCoverageLevel", new("62ec0235-6c67-51d1-9623-f2a0408da00c"));
+    public static readonly Role SystemLand = new("systemLand", new("44eadfc1-0fdb-519b-8f87-01e1c9ed2755"));
 
     public static readonly IReadOnlyList<Role> BoundarySourceRoles =
         [BoundaryDrawnByHand, BoundaryImportedFromFile, BoundaryFetchedFromRegister, BoundaryGeneratedFromStatedArea];
@@ -140,7 +141,7 @@ public static class LandIntakeRoles
         EntityKind,
         FormerlyResolvedAs, AdjustableBy, Submitter, HighestHeldBy, Requires, Along, Reaching,
         SourceStatus, Unsourced, RestsOn, MeasuredIn, NumberWithoutUnit, YesOrNo,
-        OverlayCategory, VillageElement, AnimalHerd, Reservoir, ApartmentType, FoodCoverageLevel,
+        OverlayCategory, VillageElement, AnimalHerd, Reservoir, ApartmentType, FoodCoverageLevel, SystemLand,
     ];
 
     // A request naming any other role is refused before the model is read, so a stranger's browser reaches only
