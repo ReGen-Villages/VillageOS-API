@@ -292,6 +292,23 @@ public sealed class AssistedBoundaryFileTests : IDisposable
     }
 
     [Fact]
+    public async Task The_chosen_sites_are_let_go_within_a_minute_of_the_handle_ending_and_the_answer_still_says_it_ended()
+    {
+        await using var service = Service();
+        var client = service.CreateClient();
+        var opened = await VerifiedAsync(service, client);
+        await AddedAsync(client, opened, ThreeSites);
+        await ChooseAsync(client, opened, "0");
+
+        service.Clock.Advance(PageLasts - TimeSpan.FromSeconds(1));
+        (await SitesAsync(client, opened)).Should().ContainSingle();
+
+        service.Clock.Advance(TimeSpan.FromMinutes(1));
+        (await SitesAsync(client, opened)).Should().BeEmpty();
+        (await StateAsync(client, opened)).Should().Be("ended");
+    }
+
+    [Fact]
     public async Task Starting_removes_the_files_an_earlier_run_kept_and_nothing_else()
     {
         await using (var earlier = Service())
