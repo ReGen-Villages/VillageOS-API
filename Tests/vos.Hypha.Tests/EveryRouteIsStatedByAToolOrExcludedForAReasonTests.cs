@@ -211,7 +211,8 @@ public class EveryRouteIsStatedByAToolOrExcludedForAReasonTests
         using var services = new ServiceCollection()
             .AddPlatformServer(new MyceliumClient(ServerUnderTest.MyceliumUrl, ServerUnderTest.ApiKey))
             .Services.BuildServiceProvider();
-        return services.GetServices<McpServerTool>().ToDictionary(
-            tool => tool.ProtocolTool.Name, tool => tool.Metadata.OfType<ReachesRouteAttribute>().ToList());
+        return services.GetServices<McpServerTool>()
+            .Where(tool => !tool.Metadata.OfType<AsksTheIntakeServiceAttribute>().Any())
+            .ToDictionary(tool => tool.ProtocolTool.Name, tool => tool.Metadata.OfType<ReachesRouteAttribute>().ToList());
     }
 }

@@ -53,6 +53,8 @@ can do nothing but this swap.
 | Where people sign in | `--sign-in-server-url=<address>`, or `VOS_SIGN_IN_SERVER_URL`: the Mycelium's public HTTPS address, the same as its `Jwt:Issuer`, such as `https://example.org` | Hypha refuses to start, naming both |
 | The exchange key | The file `VOS_API_KEY_FILE` names | Hypha cannot swap anyone's pass, so every tool call fails |
 | How many people's connections Hypha keeps ready at once | `VOS_HYPHA_HELD_CALLERS`, a whole number above zero | 1,000. A connection let go only costs one more swap on its next call |
+| The land intake service | `--intake-url=<address>`, or `VOS_INTAKE_URL`: the service's public address, because the page a person types their code on is opened there | The tools that send a submission are offered to nobody |
+| The public form | `--public-form-url=<address>`, or `VOS_PUBLIC_FORM_URL`: the web page where a person with no account fills the form in | A chat application that is not signed in is not told of the form, and neither is a person refused another code |
 
 Hypha itself answers plain HTTP on its own machine. Put it behind a web server or tunnel that gives
 it the public HTTPS address, and send that address's `/mcp` and
@@ -127,6 +129,8 @@ one person trying Hypha against a Mycelium on their own machine.
 | The Mycelium's address | `--mycelium-url=<address>`, or the `VOS_MYCELIUM_URL` environment variable. The argument wins when both are set | `https://localhost:7243` |
 | The API key | The file the `VOS_API_KEY_FILE` environment variable names, holding the key and nothing else. The key itself is never an argument or an environment variable, because other programs on the machine can read those | Hypha starts, and refuses every tool call, saying to set `VOS_API_KEY_FILE`. Where the variable names a file that is not there, Hypha does not start |
 
+The two settings for the land intake service and the public form work here too.
+
 **Steps**
 
 1. Issue a key for this assistant. In the console, open the **API keys** page and issue a key with
@@ -194,6 +198,26 @@ publishes, or connections to services. The model marks those Things with a role
 | `check_form` | Runs the check a form offers before it is sent: posts the answers to the service the form names and answers what the service said. It writes nothing to the model itself, but cannot know what the service does with the post, so a viewer is not offered it | An editor or an administrator | Pages it publishes | No |
 | `publish_page` | Publishes a new page, or a new description for a page an assistant or the console's designer published. The description is checked first; if it is refused, each reason is answered and nothing is written. A page the model was loaded with is never replaced, and no tool removes a page | An editor or an administrator | Pages it publishes | Yes, once the person agrees |
 | `show_calls` | Lists every service the platform called on one Thing: the connection, its service, the call's state, the attempts, the error recorded, and the Things waiting for this one | Every account | Connections to services | No |
+
+Five more tools send land to the intake service and read what was found about it. They change no model
+themselves: the intake service writes the submission. They are offered only where Hypha is given the
+intake service's address. The two that mail a code and send are writing tools, so a read-only connection
+is not offered them. Only an editor or an administrator can allow a connection that writes, so a viewer
+connected over HTTPS cannot send, and uses the public form instead.
+
+| Tool | What it does | Asks the person first |
+| --- | --- | --- |
+| `describe_submission_form` | Describes the form: each field, its type, its limits, whether it is required, and the words it takes. Hypha keeps the answer for five minutes | No |
+| `ask_for_submission_code` | Mails a code to the person's address, and answers a handle and the address of the page where the person types the code and may add a boundary file. A chat application that can open a link is also sent the page as a link | No |
+| `read_submission_state` | Says whether the code was typed, and lists each site the person ticked, with its area and number of corners | No |
+| `send_submission` | Sends the form, one submission for each ticked site. Where a site's file could not be kept, the answer gives the reason in `fileNotKept` | Yes, showing each site's area and number of corners beside the form's answers |
+| `read_submission_result` | Reads what the platform found about one submission, while the handle lasts | No |
+
+The code and the file never pass through Hypha or the chat application. Hypha keeps neither the form nor
+the handle, and sends the intake service no key and no person's pass. The form's answers, the person's
+contact details among them, do pass through the chat application, because the person gives them there.
+The routes and their limits are in
+[Sending through an assistant](../docs/LAND_INTAKE.md#sending-through-an-assistant).
 
 A tool that lists answers at most a default number of entries unless `limit` asks for more, never more
 than a ceiling, and says whether more exist. Both numbers are set in the code, in `ListingLimits`.
@@ -266,7 +290,8 @@ public sealed class ModelTools(ModelClients clients)
 | The Mycelium policy it needs | `[RequiresPolicy]`, required on every tool |
 | A role the model must bind for it to be listed | `[RequiresBoundRole]` |
 | Any other condition for listing it | A class of your own deriving from `ListingConditionAttribute` |
-| Each Mycelium route it calls | `[ReachesRoute]`, at least one on every tool |
+| Each Mycelium route it calls | `[ReachesRoute]`, at least one on every tool that calls the Mycelium |
+| That it calls the intake service instead of the Mycelium | `[AsksTheIntakeService]`. It is listed only where Hypha is given that service's address, and takes no `model` parameter |
 
 ### Keeping the lists of routes true
 
@@ -288,7 +313,7 @@ platform's build shows a warning that names the entry.
 
 ### Which model a tool asks
 
-Every tool takes an optional `model` parameter, an identifier or a name, and asks `ModelClients` for
+Every tool that asks the Mycelium takes an optional `model` parameter, an identifier or a name, and asks `ModelClients` for
 that model's client. Left out, the server's own model is asked.
 
 ```csharp
@@ -409,3 +434,20 @@ and never fails the tool.
 
 A class implementing `IPromptSource`, registered as a service, answers the prompts it has for a caller at the
 moment a chat application asks, so a prompt can depend on what the caller's model holds.
+
+| Prompt | Listed for | What it asks the assistant to do |
+|---|---|---|
+| `page_<page identifier>` | each published page that holds an action list or a form | read the page, list what waits, propose one press |
+| `follow_service_calls` | a model that binds the role of a service connection | say how each service call on a Thing ended |
+| `tune_figures` | every model | list what a Thing's figures rest on, propose one input to change |
+| `compare_things` | every model | set Things side by side |
+
+A prompt is listed only for a caller who is listed every tool it uses, so a viewer, or a connection allowed to
+read only, is offered none that ends in a write. A prompt that ends in a write tells the assistant to propose
+first and to write only on the person's word. A key that reaches several models is listed each model's pages,
+under `page_<page identifier>_<model identifier>`.
+
+The words of a page stand in a prompt's title and description, which the person reads. The message the assistant
+reads names the page by identifier and holds its title only as a quoted value, because anyone who may edit the
+model can write that title. Choices a page draws from the model are left out of the description, because each
+takes a read of its own; `list_actions` gives them.
