@@ -946,6 +946,25 @@ describe('a list with detail', () => {
       detail: [{ label: 'Advies', wording: '{days} dagen per jaar', figures: { days }, shownWhere }],
     });
   });
+
+  it("words a listing field's label and each line's, and leaves its binding and its keys as written", () => {
+    const keepers: Binding = { kind: 'thingList', archetype: 'Keeper', via: [{ predicate: 'keptBy' }] };
+    const withKeepers: DashboardSpecification = {
+      ...specification,
+      sections: [{
+        widgets: [{
+          type: 'listDetail', rows: { kind: 'thingList', archetype: 'Spring' }, label: { key: 'name' },
+          detail: [{ label: 'Keepers', rows: keepers, name: 'name', lines: [{ key: 'webAddress', link: 'web' }, { key: 'phoneNumber', label: 'Telephone', link: 'telephone' }] }],
+        }],
+      }],
+      translations: { nl: { Keepers: 'Beheerders', Telephone: 'Telefoon' } },
+    };
+
+    expect(displayStringsOf(withKeepers)).toEqual(['Springs', 'Keepers', 'Telephone']);
+    expect(localizeSpecification(withKeepers, 'nl').sections[0].widgets[0]).toMatchObject({
+      detail: [{ label: 'Beheerders', rows: keepers, name: 'name', lines: [{ key: 'webAddress', link: 'web' }, { key: 'phoneNumber', label: 'Telefoon', link: 'telephone' }] }],
+    });
+  });
 });
 
 describe('localizeSpecification over a monthStrip widget', () => {

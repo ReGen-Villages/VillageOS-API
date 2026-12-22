@@ -973,6 +973,18 @@ describe('a widget written without a part its kind requires', () => {
     expect(bindingsOf(whole)).toEqual([asked, days, level]);
   });
 
+  it('asks for the Things a field of a list with detail lists, and follows the way to them', () => {
+    const keepers: Binding = { kind: 'thingList', archetype: identifierOf('Keeper'), via: [{ predicate: identifierOf('keptBy') }] };
+    const whole = written({
+      type: 'listDetail', rows: asked, label: { key: 'name' },
+      detail: [{ key: 'level', label: 'Level' }, { label: 'Keepers', rows: keepers, name: 'name', lines: [{ key: 'webAddress', link: 'web' }] }],
+    });
+
+    expect(missingPartsOf(whole)).toEqual([]);
+    expect(bindingsOf(whole)).toEqual([asked, keepers]);
+    expect(JSON.stringify(subscriptionForSpecification(specificationWith({ sections: [{ widgets: [whole] }] }), null))).toContain(identifierOf('keptBy'));
+  });
+
   it.each([
     ['funnel', 'stages', { type: 'funnel', stages: [null] }],
     ['bullet', 'rows', { type: 'bullet', rows: [null] }],
