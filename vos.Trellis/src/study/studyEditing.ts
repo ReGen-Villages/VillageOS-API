@@ -1,8 +1,8 @@
 import { createContext, useContext } from 'react';
-import type { StudyEdit } from './editsPerPause';
+import type { SharedRoom, StudyEdit } from './editsPerPause';
 
 export interface StudyEditing {
-  edit: (edit: StudyEdit) => void;
+  edit: (edit: StudyEdit, room?: SharedRoom) => void;
   /** What the person set and the model does not hold yet. */
   unsaved: (thingId: string, inputId: string) => StudyEdit | undefined;
   /** Why the model did not take the last edit, in the page language. */

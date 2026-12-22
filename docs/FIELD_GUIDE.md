@@ -3011,7 +3011,9 @@ answers, such as a climate class, with no unit and no target judgement; **funnel
 90); an **exception bar**; the chart widgets (chapter 91); and the
 widgets that write (chapter 93). A section may name a **theme** the model
 declares and be drawn as a tile, or carry `facts: true` to mark its figures as facts about the page's
-subject (chapter 94). A section's `layout` sets how its widgets sit: `kpi-strip` in equal columns,
+subject (chapter 94). A section with `popUpFor`, the identifier of a Thing, is not on the page until a
+reader chooses that Thing; it then opens in a pop-up with every other section naming it, and the page
+behind stays in use. A section's `layout` sets how its widgets sit: `kpi-strip` in equal columns,
 `split` in two weighted columns, `single` at full width, `grid` each where its own placement says, and
 `bulletin` one at a time, in order, as pages. In a bulletin each widget's title is the page's title
 and its `hint` the line under it, with forward and back controls and which page of how many.
@@ -3148,7 +3150,8 @@ expression and is narrowed in the browser, its cap applied afterwards.
 `{ key, value }` resolved once per row with that row's Thing as `$scope`. `related` follows `via`,
 a path of steps — each a `predicate`, a `direction` (`out` to targets, `in` to subjects), an
 `archetype` to keep, an `inState` to keep and a `notInState` to drop — and reads the name of what it
-reaches or its `property`; several matches resolve to their names joined, none to nothing. `stateOf`
+reaches or its `property`, or with `identifier: true` its identifier; several matches resolve to their
+names joined, none to nothing. `stateOf`
 returns the first of its `states` the Thing holds, in priority order, because derived states nest
 and a status cell has to be single-valued.
 

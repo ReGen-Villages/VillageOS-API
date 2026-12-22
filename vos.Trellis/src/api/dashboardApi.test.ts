@@ -672,6 +672,10 @@ describe('resolveBinding', () => {
         expect(await resolveBinding({ kind: 'related', via: [{ predicate: 'at' }] }, fleet('rbt1'))).toBe('LOC-A');
       });
 
+      it('answers the identifier of the Thing it reaches where the binding asks for it', async () => {
+        expect(await resolveBinding({ kind: 'related', via: [{ predicate: 'at' }], identifier: true }, fleet('rbt1'))).toBe('locA');
+      });
+
       // The sub-archetype a Thing was typed with is the word an operator reads.
       it('names the archetype a Thing is, not the archetype it was listed under', async () => {
         expect(await resolveBinding({ kind: 'related', via: [{ predicate: 'is' }] }, fleet('rbt1'))).toBe('Robot');

@@ -1,9 +1,12 @@
 /** Shared by the operations page and the public pages a submitter opens, so a section cannot lay out one way
  *  for a planner and another for the person whose land it is about. */
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { ResolveContext } from '@tendril-ui/tendril';
 import type { DashboardSection } from '@tendril-ui/tendril';
 import { sectionGrid } from '../../utils/gridLayout';
 import { Bulletin } from './Bulletin';
+import { PopUpsProvider, type PopUps } from './popUps';
 import { WidgetRenderer } from './widgets/WidgetRenderer';
 
 export function DashboardSections({
@@ -25,14 +28,56 @@ export function DashboardSections({
    *  all cannot look the same as one whose figures came back empty. */
   whenEmpty: React.ReactNode;
 }) {
-  if (sections.length === 0) return <>{whenEmpty}</>;
+  const [chosen, setChosen] = useState<{ thingId: string; label: string } | null>(null);
+  const popUps = useMemo<PopUps>(
+    () => ({ opened: chosen?.thingId ?? null, open: (thingId, label) => setChosen({ thingId, label }) }),
+    [chosen],
+  );
+  const close = useCallback(() => setChosen(null), []);
+  const onThePage = sections.filter((section) => section.popUpFor === undefined);
+  const inThePopUp = sections.filter((section) => chosen !== null && section.popUpFor === chosen.thingId);
+  if (onThePage.length === 0) return <>{whenEmpty}</>;
+
+  const draw = (section: DashboardSection, i: number) => (
+    <Section key={i} section={section} context={context} isWide={isWide} openDetail={openDetail} entityToChoose={entityToChoose} />
+  );
+  return (
+    <PopUpsProvider value={popUps}>
+      {onThePage.map(draw)}
+      {chosen && inThePopUp.length > 0 && (
+        <PopUp key={chosen.thingId} label={chosen.label} onClose={close}>
+          {inThePopUp.map(draw)}
+        </PopUp>
+      )}
+    </PopUpsProvider>
+  );
+}
+
+function PopUp({ label, onClose, children }: { label: string; onClose: () => void; children: React.ReactNode }) {
+  const { t } = useTranslation();
+  const titleId = useId();
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
 
   return (
-    <>
-      {sections.map((section, i) => (
-        <Section key={i} section={section} context={context} isWide={isWide} openDetail={openDetail} entityToChoose={entityToChoose} />
-      ))}
-    </>
+    <div
+      role="dialog"
+      aria-labelledby={titleId}
+      className="fixed inset-x-4 top-16 bottom-48 z-40 mx-auto max-w-5xl overflow-auto rounded-md border border-zinc-200 bg-white p-4 shadow-lg dark:border-zinc-800 dark:bg-zinc-900"
+    >
+      <div className="flex items-center justify-between">
+        <h2 id={titleId} className="text-base font-bold">{label}</h2>
+        <button type="button" onClick={onClose} className="px-2 py-1 text-sm text-zinc-600 dark:text-zinc-300">
+          {t('common.close')}
+        </button>
+      </div>
+      {children}
+    </div>
   );
 }
 
