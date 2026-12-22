@@ -17,6 +17,9 @@ public class SubmissionsCommandHandler(string arg, TextWriter writer, MyceliumCl
     public static readonly Guid DispositionArchetypeRoleId = new("f4c54fc1-2c17-54bc-b8e8-c467e8fa321a");
     public static readonly Guid DispositionPredicateRoleId = new("92e4581a-4936-58b1-a783-36a051aa0a43");
 
+    // Known by its identifier, because more than one disposition keeps a submission and nothing else tells them apart.
+    public static readonly Guid PromotedDispositionId = new("05cbbda1-1fae-5c8e-bcf1-743aa52bf2b0");
+
     private const string ProposedSiteRoleWord = "proposedSite";
     private const string DispositionPredicateRoleWord = "resolvedAs";
 
@@ -122,18 +125,16 @@ public class SubmissionsCommandHandler(string arg, TextWriter writer, MyceliumCl
         var model = await ModelSnapshot.ReadAsync(client);
         var submission = Identify(model, args[0]);
 
-        var promotedTerm = DispositionsIn(model)
-            .FirstOrDefault(one => Value(model, one.Id, ColdStoragePeriodProperty) == null);
+        var promotedTerm = DispositionsIn(model).FirstOrDefault(one => one.Id == PromotedDispositionId);
         if (promotedTerm == default)
             throw new CommandRefusedException(
-                "This model declares no disposition that keeps a submission, so a promotion could not be recorded here.");
+                "This model does not hold the disposition Promoted, so a promotion could not be recorded here.");
 
         var followed = args[2].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         // The project's name is whatever is left, so a model can be called what a planner would call it.
         var promoted = await client.PromoteAsync(
             submission.Id, promotedTerm.Name, followed, args[1], string.Join(' ', args[3..]));
         CommandParser.WriteFormattedJson(writer, promoted);
-        await StampResolvedAtAsync(submission);
     }
 
     // The retention pass: every rejected submission whose period has run leaves the model, and everything
@@ -236,11 +237,8 @@ public class SubmissionsCommandHandler(string arg, TextWriter writer, MyceliumCl
             throw new CommandRefusedException($"This model binds no predicate to the role {DispositionPredicateRoleWord}.");
 
         await client.CreateRelationshipAsync(submission.Id, predicate, disposition.Id);
-        await StampResolvedAtAsync(submission);
+        await client.SetPropertyAsync(submission.Id, ResolvedAtProperty, "vos.DateTime", DateTime.UtcNow.ToString("O"));
     }
-
-    private Task StampResolvedAtAsync(Submission submission) =>
-        client.SetPropertyAsync(submission.Id, ResolvedAtProperty, "vos.DateTime", DateTime.UtcNow.ToString("O"));
 
     private static Submission Identify(ModelSnapshot model, string named)
     {
