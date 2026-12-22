@@ -919,9 +919,9 @@ what is left short. Every demand is a quantity times a rate — residents times 
 uses, growing hectares times cubic metres a hectare — so another demand is a template edit and nothing else.
 
 **A submission also creates the village on the study.** The study holds one Thing under each kind of village
-element, one under each kind of animal herd, one reservoir, and one under each type of apartment. The kinds are
-the ones the model declares beneath what the `villageElement`, `animalHerd`, `reservoir` and `apartmentType`
-roles bind; a kind that others refine only groups them, so the study holds none of it. Each Thing is created
+element, one under each kind of animal herd, one reservoir, one under each type of apartment, and one under each
+food coverage level. The kinds are the ones the model declares beneath what the `villageElement`, `animalHerd`,
+`reservoir`, `apartmentType` and `foodCoverageLevel` roles bind; a kind that others refine only groups them, so the study holds none of it. Each Thing is created
 without values of its own and takes every default and formula from its kind. Its identifier is derived from the
 study and the kind, exactly as an import derives it. A model that binds none of these roles gives the study no
 village.
