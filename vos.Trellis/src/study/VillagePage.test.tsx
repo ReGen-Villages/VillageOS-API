@@ -126,6 +126,21 @@ describe('the Village page of a study', () => {
     expect(shown()).toBe('65');
   });
 
+  it('is sent the names of its inputs once, and says on every later read that it holds them', async () => {
+    const names = { things: [], relationships: [] };
+    read.mockResolvedValueOnce({ findings: { ...answered(60), names }, ticket: 'ticket-5' });
+    await draw();
+    read.mockResolvedValueOnce({ findings: answered(65), ticket: 'ticket-7' });
+
+    press('65');
+    await after(5000);
+
+    const [first, ...later] = read.mock.calls;
+    expect(first).toHaveLength(4);
+    expect(later.length).toBeGreaterThan(1);
+    expect(later.every((call) => call[4] === true)).toBe(true);
+  });
+
   it('says why an edit was refused and shows what the model holds', async () => {
     change.mockRejectedValue(
       refusalIn({ code: 'changesRefused', values: { changes: [{ index: 0, error: 'Food can take at most 62 percent.' }] } }, 400),
