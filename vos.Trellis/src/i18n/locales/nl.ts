@@ -425,6 +425,11 @@ export const nl: PartialResources = {
       laidOver: '{{part}}, ligt over de andere heen',
       amountOfWhole: '{{amount}} van {{whole}} ({{share}})',
     },
+    shareBoxes: {
+      less: 'Minder voor {{part}}',
+      more: 'Meer voor {{part}}',
+      most: 'Meer dan {{share}} is niet mogelijk.',
+    },
     polarShares: {
       share: 'Aandeel',
     },
@@ -711,6 +716,7 @@ export const nl: PartialResources = {
         depthProfile: 'Diepteprofiel',
         polarShares: 'Polaire aandelen',
         pie: 'Cirkeldiagram',
+        shareBoxes: 'Aandeelvakken',
         densityGrid: 'Dichtheidsraster',
         gridMap: 'Rasterkaart',
         profileLine: 'Profiellijn',
@@ -959,6 +965,7 @@ export const nl: PartialResources = {
       counted: 'Geteld uit het model',
       groups: 'Groepen',
       colourKey: 'Kleur uit',
+      popUpKey: 'Venster uit',
       wordingKey: 'Bewoording uit',
       sublabelKey: 'Gesublabeld door',
       verdicts: 'Oordelen',

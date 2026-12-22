@@ -32,6 +32,7 @@ export const DEFAULT_SIZE: Record<Widget['type'], { width: number; height: numbe
   depthProfile: { width: 6, height: 5 },
   polarShares: { width: 6, height: 8 },
   pie: { width: 6, height: 7 },
+  shareBoxes: { width: 12, height: 4 },
   densityGrid: { width: 6, height: 8 },
   gridMap: { width: 6, height: 8 },
   profileLine: { width: 6, height: 6 },

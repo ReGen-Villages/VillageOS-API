@@ -471,6 +471,11 @@ export const ar: WithArabicPluralForms<Resources> = {
       laidOver: "{{part}}، فوق الاستخدامات الأخرى",
       amountOfWhole: "{{amount}} من {{whole}} ({{share}})",
     },
+    shareBoxes: {
+      less: "أقل لـ {{part}}",
+      more: "أكثر لـ {{part}}",
+      most: "الحد الأقصى الممكن هو {{share}}.",
+    },
     polarShares: {
       share: "الحصة",
     },
@@ -789,6 +794,7 @@ export const ar: WithArabicPluralForms<Resources> = {
         depthProfile: 'مقطع العمق',
         polarShares: 'الحصص القطبية',
         pie: 'مخطط دائري',
+        shareBoxes: 'مربعات الحصص',
         densityGrid: 'شبكة الكثافة',
         gridMap: 'خريطة شبكية',
         profileLine: 'خط المقطع',
@@ -1041,6 +1047,7 @@ export const ar: WithArabicPluralForms<Resources> = {
       counted: 'محسوبة من النموذج',
       groups: 'المجموعات',
       colourKey: 'اللون من',
+      popUpKey: 'النافذة من',
       wordingKey: 'الصياغة من',
       sublabelKey: 'تسميته الفرعية حسب',
       verdicts: 'الأحكام',

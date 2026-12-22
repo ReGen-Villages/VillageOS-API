@@ -759,6 +759,31 @@ export interface PieWidget {
   unit?: string;
 }
 
+/** A box for each part of a whole. On a page that takes edits a reader moves a part's share up and down, within the
+ *  limits and by the step the model declares for `property`. */
+export interface ShareBoxesWidget {
+  type: 'shareBoxes';
+  title?: string;
+  hint?: string;
+  rows: Binding;
+  /** The property of each row's Thing that holds its share, in percent. */
+  property: string;
+  labelKey: string;
+  /** A column holding the part's `wording`; its words in the page language label the part, and the
+   *  `labelKey` column does where it has none. */
+  wordingKey?: string;
+  colourKey: string;
+  orderKey?: string;
+  /** A row holding a number above nought here is laid over the others, so neither takes room from the other. */
+  laidOverKey?: string;
+  /** What a part measures, in `unit`. */
+  amountKey?: string;
+  format?: NumberFormat;
+  unit?: string;
+  /** A column holding an identifier. Choosing the box opens the sections whose `popUpFor` is that identifier. */
+  popUpKey?: string;
+}
+
 /** One axis of a density grid: what its property is called and the unit its bins are written in. */
 export interface DensityGridAxis {
   label: string;
@@ -1281,6 +1306,7 @@ export type Widget = Placed & Worded & Overlaid & (
   | DepthProfileWidget
   | PolarSharesWidget
   | PieWidget
+  | ShareBoxesWidget
   | DensityGridWidget
   | GridMapWidget
   | ProfileLineWidget

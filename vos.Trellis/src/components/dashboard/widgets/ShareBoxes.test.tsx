@@ -25,7 +25,7 @@ const thing = (Id: string, Properties: Record<string, unknown> = {}, more: Parti
 const edge = (SubjectId: string, PredicateId: string, TargetId: string): VosRelationship =>
   ({ Id: `${SubjectId}-${PredicateId}-${TargetId}`, Name: '', SubjectId, PredicateId, TargetId, Properties: {} });
 
-interface Use { name: string; share: number; most: number; over?: number }
+interface Use { name: string; share: number | null; most: number; over?: number }
 const FOOD: Use = { name: 'Food', share: 60, most: 70 };
 const WATER: Use = { name: 'Water', share: 10, most: 20 };
 const ENERGY: Use = { name: 'Energy', share: 25, most: 100, over: 1 };
@@ -63,7 +63,7 @@ interface Drawn { uses?: Use[]; unsaved?: Record<string, number>; refusal?: stri
 
 function draw({ uses = [WATER, FOOD, ENERGY], unsaved = {}, refusal, maySet = true, editing = true }: Drawn = {}) {
   values.set(JSON.stringify(rows), uses.map(({ name, share, over = 0 }) => ({
-    id: name, use: name, over, order: ['Energy', 'Food', 'Water'].indexOf(name), colour: '#3b7dd8', hectares: share / 2, landUse: `${name} land`,
+    id: name, use: name, over, order: ['Energy', 'Food', 'Water'].indexOf(name), colour: '#3b7dd8', hectares: share === null ? null : share / 2, landUse: `${name} land`,
   })));
   const provided: StudyEditing = {
     edit,
@@ -148,6 +148,13 @@ describe('a box for each share of a whole', () => {
     expect(open).toHaveBeenCalledWith('Food land', 'Food');
     expect(screen.getByRole('button', { name: 'Water' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'Food' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('says that a share is not known rather than nothing, and offers no move from it', () => {
+    draw({ uses: [{ ...FOOD, share: null }] });
+
+    expect(box('Food').getByText('—')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'More for Food' })).not.toBeInTheDocument();
   });
 
   it.each([

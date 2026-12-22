@@ -42,4 +42,5 @@ export * from './wording/verdictSentence';
 export * from './widgets/ActionList';
 export * from './widgets/AskedFields';
 export * from './widgets/RecordForm';
+export * from './widgets/shareMoves';
 export * from './widgets/writeRequest';

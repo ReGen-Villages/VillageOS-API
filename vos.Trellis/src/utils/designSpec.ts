@@ -53,6 +53,7 @@ export function emptyWidget(kind: Widget['type'], title: string): Widget {
     case 'boxPlot': return { type: 'boxPlot', title, months: UNBOUND };
     case 'depthProfile': return { type: 'depthProfile', title, rows: UNBOUND, labelKey: '', parts: [] };
     case 'pie': return { type: 'pie', title, rows: UNBOUND, shareKey: '', labelKey: '', colourKey: '' };
+    case 'shareBoxes': return { type: 'shareBoxes', title, rows: UNBOUND, property: '', labelKey: '', colourKey: '' };
     case 'polarShares': return {
       type: 'polarShares', title, counts: UNBOUND, cells: UNBOUND, bearingKey: '', classOrderKey: '', classLabelKey: '', classColourKey: '',
     };

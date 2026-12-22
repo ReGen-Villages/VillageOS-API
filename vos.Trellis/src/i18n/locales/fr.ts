@@ -425,6 +425,11 @@ export const fr: PartialResources = {
       laidOver: '{{part}}, superposé aux autres',
       amountOfWhole: '{{amount}} sur {{whole}} ({{share}})',
     },
+    shareBoxes: {
+      less: 'Moins pour {{part}}',
+      more: 'Plus pour {{part}}',
+      most: 'Le maximum possible est de {{share}}.',
+    },
     polarShares: {
       share: 'Part',
     },
@@ -711,6 +716,7 @@ export const fr: PartialResources = {
         depthProfile: 'Profil en profondeur',
         polarShares: 'Parts polaires',
         pie: 'Diagramme circulaire',
+        shareBoxes: 'Cases de parts',
         densityGrid: 'Grille de densité',
         gridMap: 'Carte en grille',
         profileLine: 'Ligne de profil',
@@ -959,6 +965,7 @@ export const fr: PartialResources = {
       counted: 'Comptées depuis le modèle',
       groups: 'Groupes',
       colourKey: 'Couleur depuis',
+      popUpKey: 'Fenêtre depuis',
       wordingKey: 'Libellé depuis',
       sublabelKey: 'Sous-libellé par',
       verdicts: 'Verdicts',
