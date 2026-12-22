@@ -8,6 +8,7 @@ export type ConsentChoice = AllowedChoice | 'refuse';
 
 export interface WaitingRequest {
   clientName: string;
+  pageHost?: string | null;
   asked: AllowedChoice;
   mayAllow: AllowedChoice[];
 }

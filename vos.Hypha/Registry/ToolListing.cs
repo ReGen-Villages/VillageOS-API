@@ -68,6 +68,16 @@ public static class ToolListing
             ? model.GetString()
             : null;
 
+    internal static async Task<bool> AreAvailableAsync(IEnumerable<string> names, Caller caller, IServiceProvider services)
+    {
+        var tools = services.GetServices<McpServerTool>().ToDictionary(tool => tool.ProtocolTool.Name);
+        foreach (var name in names)
+            if (!tools.TryGetValue(name, out var tool) || !await IsAvailableAsync(tool, caller, services))
+                return false;
+
+        return true;
+    }
+
     // A tool the registry can read no condition for is offered to nobody, whatever route it arrived by.
     private static async Task<bool> IsAvailableAsync(McpServerTool tool, Caller caller, IServiceProvider services)
     {

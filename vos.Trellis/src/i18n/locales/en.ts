@@ -1897,6 +1897,7 @@ export const en = {
     consentTitle: 'An application asks to connect',
     reading: 'Reading the request…',
     asks: '{{client}} asks to connect to your account.',
+    pageHost: 'The page that describes the application is on {{host}}.',
     allowWhat: 'What it may do',
     readOnly: 'Read only',
     readAndChange: 'Read and change',

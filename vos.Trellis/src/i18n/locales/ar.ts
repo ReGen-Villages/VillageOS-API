@@ -2011,6 +2011,7 @@ export const ar: WithArabicPluralForms<Resources> = {
     consentTitle: 'تطبيق يطلب الاتصال',
     reading: 'جارٍ قراءة الطلب…',
     asks: 'يطلب {{client}} الاتصال بحسابك.',
+    pageHost: 'صفحة وصف التطبيق موجودة على {{host}}.',
     allowWhat: 'ما يُسمح له بفعله',
     readOnly: 'قراءة فقط',
     readAndChange: 'قراءة وتغيير',

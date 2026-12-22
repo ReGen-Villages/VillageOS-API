@@ -52,11 +52,14 @@ public class PromptsAreBuiltFromTheModelsPagesTests
         (await PromptNamesAsync(server)).Should().BeEquivalentTo([TuneFigures, CompareThings]);
     }
 
-    [Fact]
-    public async Task A_page_whose_description_cannot_be_read_has_no_prompt_and_takes_none_from_the_other_pages()
+    [Theory]
+    [InlineData("not a description")]
+    [InlineData("""{"title":"Broken","sections":[{},null]}""")]
+    [InlineData("""{"title":"Broken","sections":[{"widgets":[null]}]}""")]
+    public async Task A_page_whose_description_is_written_wrong_has_no_prompt_and_takes_none_from_the_other_pages(string description)
     {
         await using var server = await StartAsync(AModelOf("editor", bindsTheCallRecordRole: false,
-            (HandMadePages.FirstPageId, "Broken", "not a description"),
+            (HandMadePages.FirstPageId, "Broken", description),
             (HandMadePages.SecondPageId, "Springs", ActionPage("Springs"))));
 
         (await PromptNamesAsync(server)).Should().BeEquivalentTo([s_secondPagePrompt, TuneFigures, CompareThings]);

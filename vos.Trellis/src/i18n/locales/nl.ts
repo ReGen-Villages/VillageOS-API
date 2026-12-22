@@ -1898,6 +1898,7 @@ export const nl: PartialResources = {
     consentTitle: 'Een toepassing vraagt om verbinding',
     reading: 'Het verzoek wordt gelezen…',
     asks: '{{client}} vraagt om verbinding met uw account.',
+    pageHost: 'De pagina die de toepassing beschrijft, staat op {{host}}.',
     allowWhat: 'Wat het mag doen',
     readOnly: 'Alleen lezen',
     readAndChange: 'Lezen en wijzigen',

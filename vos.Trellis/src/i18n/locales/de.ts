@@ -1898,6 +1898,7 @@ export const de: PartialResources = {
     consentTitle: 'Eine Anwendung möchte sich verbinden',
     reading: 'Die Anfrage wird gelesen…',
     asks: '{{client}} möchte sich mit Ihrem Konto verbinden.',
+    pageHost: 'Die Seite, die die Anwendung beschreibt, liegt auf {{host}}.',
     allowWhat: 'Was sie tun darf',
     readOnly: 'Nur lesen',
     readAndChange: 'Lesen und ändern',

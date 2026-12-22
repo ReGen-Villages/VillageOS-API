@@ -66,6 +66,11 @@ export function ConsentPage() {
             <p className="mb-4 text-sm text-zinc-700 dark:text-zinc-300">
               {t('chatApplications.asks', { client: waiting.clientName })}
             </p>
+            {waiting.pageHost && (
+              <p data-testid="page-host" className="mb-4 text-sm text-zinc-700 break-words dark:text-zinc-300">
+                {t('chatApplications.pageHost', { host: waiting.pageHost })}
+              </p>
+            )}
             <fieldset className="mb-6 flex flex-col gap-2">
               <legend className="mb-2 text-sm font-medium">{t('chatApplications.allowWhat')}</legend>
               {waiting.mayAllow.map((choice) => (
