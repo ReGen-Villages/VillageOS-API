@@ -1,6 +1,7 @@
 using FluentAssertions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using vos.Service.Intake.Services;
 using Xunit;
@@ -94,5 +95,55 @@ public sealed class AssistedSubmissionsTests : IDisposable
         File.Exists(Path.Combine(_folder, kept.StoredAs)).Should().BeTrue();
         _clock.Advance(TimeSpan.FromMinutes(1));
         File.Exists(Path.Combine(_folder, kept.StoredAs)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_file_that_arrives_after_its_submission_ended_is_refused_and_removed_at_once()
+    {
+        var files = new UnsentFiles(_folder, mostBytes: 100, NullLogger<UnsentFiles>.Instance);
+        using var assisted = new AssistedSubmissions(_clock, files);
+        var opened = assisted.Open(Ana);
+        assisted.Verified(opened.Handle);
+        var late = (await files.KeepAsync(Added(), CancellationToken.None))!;
+        _clock.Advance(AssistedSubmissions.ValidFor);
+
+        assisted.Add(opened.Link, late).Should().BeFalse();
+
+        File.Exists(Path.Combine(_folder, late.StoredAs)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Sites_chosen_from_a_file_that_another_has_replaced_are_refused()
+    {
+        var files = new UnsentFiles(_folder, mostBytes: 100, NullLogger<UnsentFiles>.Instance);
+        using var assisted = new AssistedSubmissions(_clock, files);
+        var opened = assisted.Open(Ana);
+        assisted.Verified(opened.Handle);
+        var replaced = (await files.KeepAsync(Added(), CancellationToken.None))!;
+        var other = (await files.KeepAsync(Added(), CancellationToken.None))!;
+        assisted.Add(opened.Link, replaced);
+        assisted.Add(opened.Link, other);
+
+        assisted.Choose(opened.Link, replaced, [ASite]).Should().BeFalse();
+
+        assisted.WithHandle(opened.Handle)!.AwaitsAChoiceOfSites.Should().BeTrue();
+        assisted.Choose(opened.Link, other, [ASite]).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Sites_chosen_after_the_submission_ended_are_refused()
+    {
+        var files = new UnsentFiles(_folder, mostBytes: 100, NullLogger<UnsentFiles>.Instance);
+        using var assisted = new AssistedSubmissions(_clock, files);
+        var untilTheNextRemoval = TimeSpan.FromSeconds(30);
+        _clock.Advance(untilTheNextRemoval);
+        var opened = assisted.Open(Ana);
+        assisted.Verified(opened.Handle);
+        var kept = (await files.KeepAsync(Added(), CancellationToken.None))!;
+        assisted.Add(opened.Link, kept);
+        _clock.Advance(AssistedSubmissions.ValidFor - TimeSpan.FromSeconds(1));
+        _clock.Advance(TimeSpan.FromSeconds(1));
+
+        assisted.Choose(opened.Link, kept, [ASite]).Should().BeFalse();
     }
 }
