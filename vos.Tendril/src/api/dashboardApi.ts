@@ -99,10 +99,10 @@ export interface ModelIndex {
    *  JSON in a property — parsing every one of them twice per model change is work neither reader
    *  needs done again. */
   dashboards: Map<string, DashboardDescriptor[]>;
-  /** Archetype id → property → the words the model declares as that property's name there. Built
-   *  the first time a lever asks and discarded with the index, because a page offers levers on every
-   *  refresh and the names change only with the model. */
-  propertyNames: Map<string, Map<string, Readonly<Record<string, string>>>> | null;
+  /** Archetype id → property → the Thing that names that property there. Built the first time a lever
+   *  or an input asks and discarded with the index, because a page offers them on every refresh and
+   *  the names change only with the model. */
+  propertyNames: Map<string, Map<string, VosThing>> | null;
 }
 
 /** Every Thing beneath the root the predicate role binds, so a predicate the model declares is known
@@ -565,9 +565,9 @@ export type Lever = {
   words?: Readonly<Record<string, string>>;
 };
 
-function propertyNamesByArchetype(index: ModelIndex): Map<string, Map<string, Readonly<Record<string, string>>>> {
+function propertyNamesByArchetype(index: ModelIndex): Map<string, Map<string, VosThing>> {
   if (index.propertyNames) return index.propertyNames;
-  const names = new Map<string, Map<string, Readonly<Record<string, string>>>>();
+  const names = new Map<string, Map<string, VosThing>>();
   index.propertyNames = names;
   const predicateId = index.predicateNameToId.get(NAMES_PROPERTY_OF_PREDICATE);
   if (!predicateId) return names;
@@ -577,12 +577,11 @@ function propertyNamesByArchetype(index: ModelIndex): Map<string, Map<string, Re
     if (!name) continue;
     const properties = effectiveProperties(name, index);
     const property = properties[NAMED_PROPERTY];
-    const words = wordingIn(properties[PROPERTY_NAME_WORDING]);
-    if (typeof property !== 'string' || !words) continue;
+    if (typeof property !== 'string' || !wordingIn(properties[PROPERTY_NAME_WORDING])) continue;
     for (const archetypeId of namedArchetypes.get(nameId) ?? []) {
-      const byProperty = names.get(archetypeId) ?? new Map<string, Readonly<Record<string, string>>>();
+      const byProperty = names.get(archetypeId) ?? new Map<string, VosThing>();
       names.set(archetypeId, byProperty);
-      byProperty.set(property, words);
+      byProperty.set(property, name);
     }
   }
   return names;
@@ -590,13 +589,22 @@ function propertyNamesByArchetype(index: ModelIndex): Map<string, Map<string, Re
 
 /** The words the nearest archetype up the `is` chain from the holders declares as the property's name. */
 function declaredWords(property: string, holderIds: string[], index: ModelIndex): Readonly<Record<string, string>> | undefined {
+  const name = nearestPropertyName(property, holderIds, index);
+  return name ? wordingIn(effectiveProperties(name, index)[PROPERTY_NAME_WORDING]) ?? undefined : undefined;
+}
+
+export function propertyNameOf(thing: VosThing, property: string, index: ModelIndex): VosThing | undefined {
+  return nearestPropertyName(property, [thing.Id], index);
+}
+
+function nearestPropertyName(property: string, holderIds: string[], index: ModelIndex): VosThing | undefined {
   const names = propertyNamesByArchetype(index);
   const seen = new Set<string>();
   let level = holderIds;
   while (level.length) {
     for (const id of level) {
-      const words = names.get(id)?.get(property);
-      if (words) return words;
+      const name = names.get(id)?.get(property);
+      if (name) return name;
     }
     const above: string[] = [];
     for (const id of level) {
