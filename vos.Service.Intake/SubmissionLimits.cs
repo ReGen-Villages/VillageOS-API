@@ -90,14 +90,14 @@ public static class SubmissionLimits
         new(CornerFigure("parcel.boundary[].latitude", LatitudeBounds)),
         new(CornerFigure("parcel.boundary[].longitude", LongitudeBounds)),
 
-        ListField("allocations", submission => submission.Allocations?.Count, MostAllocations, "shares of the land"),
+        ListField("allocations", submission => submission.Allocations, MostAllocations, "shares of the land"),
         TextField("allocations[].category", submission => submission.Allocations?.Select(allocation => allocation.Category) ?? [],
             required: true, refusedAs: "allocation.category"),
         NumberField("allocations[].sharePercent",
             submission => submission.Allocations?.Select(allocation => allocation.SharePercent) ?? [],
             new Bounds(0, 100, "per cent"), refusedAs: "allocation.sharePercent"),
 
-        ListField("hazards", submission => submission.Hazards?.Count, MostHazards, "assessments"),
+        ListField("hazards", submission => submission.Hazards, MostHazards, "assessments"),
         TextField("hazards[].hazardType", submission => submission.Hazards?.Select(hazard => hazard.HazardType) ?? [],
             required: true, refusedAs: "hazard.hazardType"),
         TextField("hazards[].reportedLevel", submission => submission.Hazards?.Select(hazard => hazard.ReportedLevel) ?? [],
@@ -135,9 +135,10 @@ public static class SubmissionLimits
             foreach (var value in given(submission)) Between(value, bounds, refusedAs ?? field);
         });
 
-    private static FieldRule ListField(string field, Func<Submission, int?> entries, int most, string ofWhat) =>
+    private static FieldRule ListField(
+        string field, Func<Submission, IReadOnlyCollection<object?>?> given, int most, string ofWhat) =>
         new(new DescribedField(field, "list", Required: false, MostEntries: most),
-            submission => AtMost(entries(submission), most, field, ofWhat));
+            submission => EveryEntryStatedAndAtMost(given(submission), most, field, ofWhat));
 
     private static DescribedField CornerFigure(string field, Bounds bounds) =>
         new(field, "number", Required: true, Least: bounds.Least, Most: bounds.Most);
@@ -159,7 +160,7 @@ public static class SubmissionLimits
     {
         if (boundary is null) return;
 
-        AtMost(boundary.Count, MostBoundaryCorners, field, "corners");
+        EveryEntryStatedAndAtMost(boundary, MostBoundaryCorners, field, "corners");
         foreach (var corner in boundary)
         {
             Between(corner.Latitude, LatitudeBounds, field);
@@ -200,13 +201,19 @@ public static class SubmissionLimits
             Refusal.With(("field", field), ("most", longest)));
     }
 
-    private static void AtMost(int? given, int most, string field, string ofWhat)
+    private static void EveryEntryStatedAndAtMost(IReadOnlyCollection<object?>? given, int most, string field, string ofWhat)
     {
-        if (given is null || given <= most) return;
+        if (given is null) return;
 
-        throw new SubmissionError(RefusalCode.FieldTooMany,
-            $"'{field}' holds at most {most} {ofWhat}.",
-            Refusal.With(("field", field), ("most", most)));
+        if (given.Count > most)
+            throw new SubmissionError(RefusalCode.FieldTooMany,
+                $"'{field}' holds at most {most} {ofWhat}.",
+                Refusal.With(("field", field), ("most", most)));
+
+        if (given.Contains(null))
+            throw new SubmissionError(RefusalCode.FieldMissing,
+                $"'{field}' holds an empty entry: state it or leave it out.",
+                Refusal.With(("field", field)));
     }
 
     private static void Between(double? value, Bounds bounds, string field)
