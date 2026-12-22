@@ -5086,6 +5086,13 @@
   function widgetsOf(page) {
     return page.specification.sections.flatMap((section) => section.widgets);
   }
+  function pressedWidgetsWritten(page) {
+    const sections = page.specification?.sections ?? [];
+    return sections.flatMap((section) => Array.isArray(section?.widgets) ? section.widgets : []).filter((widget) => Boolean(widget) && isPressed(widget));
+  }
+  var isWritten2 = (text) => typeof text === "string" && text.trim() !== "";
+  var textOr = (text, otherwise) => isWritten2(text) ? text : otherwise;
+  var textsOf = (texts) => [...new Set(texts.filter(isWritten2))];
   function oneTitled(page, title, isOne, called, notOne) {
     const titled = widgetsOf(page).filter((widget) => widget.title === title);
     const found = titled.filter(isOne);
@@ -5550,6 +5557,18 @@
         address: page.routeKey,
         readable: page.specification !== null
       })));
+    },
+    listPagesTakingPresses(key) {
+      return JSON.stringify(discoverDashboardsFromIndex(indexHeldAs(key)).flatMap((page) => {
+        const pressed = pressedWidgetsWritten(page);
+        if (pressed.length === 0) return [];
+        return [{
+          id: page.id,
+          title: textOr(page.specification.title, page.name),
+          waitingStates: textsOf(pressed.map((widget) => widget.type === "action" && widget.rows?.kind === "stateList" ? widget.rows.state : void 0)),
+          choices: textsOf(pressed.flatMap((widget) => widget.type === "form" ? [widget.submit] : (widget.writes?.choices ?? []).map((choice) => choice?.label)))
+        }];
+      }));
     },
     /** What one page needs sent, to be read for no scope and for each of the given ones. Nothing is
      *  asked to be kept up to date: the Things are read once and let go. */
