@@ -1299,6 +1299,9 @@ member of such a kind belongs to one submitter. Beside the site and those member
 each Thing a binding names, such as the class Things a chart's bounds are read from. The page names each of
 these, each kind and each relationship type by its identifier, and the service asks for them by it; a name in
 their place is followed to nothing. The readings are joined, and personal details are dropped from all of them.
+Where the page [sets inputs](FIELD_GUIDE.md#93-the-widgets-that-write-and-translation), the reading also holds the
+Things that name the properties, and from each of them who may set it, the figure that limits it, its unit, its
+source status and its sources.
 
 **The page is the model's own dashboard, not a second telling of it.** It renders the same specification, through
 the same resolver and the same widgets the signed-in page uses, so a figure added to that dashboard
