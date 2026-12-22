@@ -26,6 +26,7 @@ import { RangeBar } from './RangeBar';
 import { BoxPlot } from './BoxPlot';
 import { DepthProfile } from './DepthProfile';
 import { Pie } from './Pie';
+import { ShareBoxes } from './ShareBoxes';
 import { PolarShares } from './PolarShares';
 import { DensityGrid } from './DensityGrid';
 import { GridMap } from './GridMap';
@@ -121,6 +122,8 @@ function DrawnWidget({ widget, context, openDetail }: { widget: Widget; context:
       return <DepthProfile widget={widget} context={context} />;
     case 'pie':
       return <Pie widget={widget} context={context} />;
+    case 'shareBoxes':
+      return <ShareBoxes widget={widget} context={context} />;
     case 'polarShares':
       return <PolarShares widget={widget} context={context} />;
     case 'densityGrid':

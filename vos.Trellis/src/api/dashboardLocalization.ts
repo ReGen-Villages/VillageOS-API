@@ -10,6 +10,7 @@ import type {
   BulletWidget,
   DepthProfileWidget,
   PieWidget,
+  ShareBoxesWidget,
   PolarSharesWidget,
   DensityGridWidget,
   GridMapWidget,
@@ -212,6 +213,10 @@ function localizeWidget(widget: Widget, tr: SpecificationTranslator): Widget {
     }
     case 'pie': {
       const w: PieWidget = { ...widget, title: tr(widget.title), hint: tr(widget.hint), unit: tr(widget.unit) };
+      return w;
+    }
+    case 'shareBoxes': {
+      const w: ShareBoxesWidget = { ...widget, title: tr(widget.title), hint: tr(widget.hint), unit: tr(widget.unit) };
       return w;
     }
     case 'polarShares': {

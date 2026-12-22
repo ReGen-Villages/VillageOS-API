@@ -16,6 +16,7 @@ const EVERY_WIDGET_TYPE: Record<Widget['type'], true> = {
   depthProfile: true,
   polarShares: true,
   pie: true,
+  shareBoxes: true,
   densityGrid: true,
   gridMap: true,
   profileLine: true,

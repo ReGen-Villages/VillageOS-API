@@ -150,6 +150,11 @@ export const WIDGET_SCHEMAS: Record<Widget['type'], FieldSpecification[]> = {
     text('wordingKey', 'rowKey', true), text('colourKey', 'rowKey', true), text('orderKey', 'rowKey', true),
     text('laidOverKey', 'rowKey', true), text('amountKey', 'rowKey', true), text('wholeKey', 'rowKey', true), format, unit,
   ],
+  shareBoxes: [
+    title, hint, binding('rows', 'rows'), property, text('labelKey', 'rowKey', true), text('wordingKey', 'rowKey', true),
+    text('colourKey', 'rowKey', true), text('orderKey', 'rowKey', true), text('laidOverKey', 'rowKey', true),
+    text('amountKey', 'rowKey', true), format, unit, text('popUpKey', 'rowKey', true),
+  ],
   densityGrid: [
     title, hint, binding('cells', 'series'), binding('coverage', 'rows'),
     group('across', [text('label'), unit]), group('up', [text('label'), unit]),

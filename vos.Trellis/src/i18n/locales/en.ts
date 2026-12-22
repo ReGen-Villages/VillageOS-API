@@ -424,6 +424,11 @@ export const en = {
       laidOver: '{{part}}, laid over the others',
       amountOfWhole: '{{amount}} of {{whole}} ({{share}})',
     },
+    shareBoxes: {
+      less: 'Less for {{part}}',
+      more: 'More for {{part}}',
+      most: '{{share}} is the most it can take.',
+    },
     polarShares: {
       share: 'Share',
     },
@@ -710,6 +715,7 @@ export const en = {
         depthProfile: 'Depth profile',
         polarShares: 'Polar shares',
         pie: 'Pie',
+        shareBoxes: 'Share boxes',
         densityGrid: 'Density grid',
         gridMap: 'Grid map',
         profileLine: 'Profile line',
@@ -958,6 +964,7 @@ export const en = {
       counted: 'Counted from the model',
       groups: 'Groups',
       colourKey: 'Colour from',
+      popUpKey: 'Pop-up from',
       wordingKey: 'Wording from',
       sublabelKey: 'Sublabelled by',
       verdicts: 'Verdicts',
