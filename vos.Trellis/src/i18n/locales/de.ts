@@ -1837,6 +1837,22 @@ export const de: PartialResources = {
       workingOut: 'Die Werte werden neu berechnet. Sie ändern sich hier, sobald sie eintreffen.',
       notReadAgain: 'Die Werte konnten nicht erneut gelesen werden und sind möglicherweise nicht mehr aktuell.',
     },
+    log: {
+      tab: 'Protokoll',
+      about:
+        'Hier steht jede Änderung an den Eingaben der Studie. Die JSON-Datei enthält außerdem jede geänderte Eingabe, wie sie nach jedem Schritt galt. Sie enthält Eingaben, keine Ergebnisse.',
+      none: 'Es wurde noch keine Eingabe geändert.',
+      older: 'Ältere Änderungen sind nicht aufgeführt.',
+      refused: 'Die Änderungen konnten nicht gelesen werden.',
+      modelsOwn: 'Vorgabe des Modells',
+      csv: 'Änderungen herunterladen (CSV)',
+      json: 'Mit den Eingaben nach jedem Schritt herunterladen (JSON)',
+      at: 'Wann',
+      thing: 'Was',
+      input: 'Eingabe',
+      before: 'Vorher',
+      after: 'Nachher',
+    },
     drawer: {
       hide: 'Details ausblenden',
       show: 'Details einblenden',

@@ -1837,6 +1837,22 @@ export const it: PartialResources = {
       workingOut: 'I valori vengono ricalcolati. Cambiano qui man mano che arrivano.',
       notReadAgain: 'Non è stato possibile rileggere i valori, che potrebbero non essere aggiornati.',
     },
+    log: {
+      tab: 'Registro',
+      about:
+        'Qui è elencata ogni modifica ai dati di partenza dello studio. Il file JSON contiene anche ogni dato modificato com’era dopo ogni passo. Contiene dati di partenza, non risultati.',
+      none: 'Nessun dato è stato ancora modificato.',
+      older: 'Le modifiche più vecchie non sono elencate.',
+      refused: 'Non è stato possibile leggere le modifiche.',
+      modelsOwn: 'il valore del modello',
+      csv: 'Scarica le modifiche (CSV)',
+      json: 'Scarica con i dati dopo ogni passo (JSON)',
+      at: 'Quando',
+      thing: 'Cosa',
+      input: 'Dato',
+      before: 'Prima',
+      after: 'Dopo',
+    },
     drawer: {
       hide: 'Nascondi dettagli',
       show: 'Mostra dettagli',

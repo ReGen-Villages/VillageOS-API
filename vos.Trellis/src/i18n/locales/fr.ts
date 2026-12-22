@@ -1837,6 +1837,22 @@ export const fr: PartialResources = {
       workingOut: 'Les chiffres sont en cours de recalcul. Ils changent ici à mesure qu’ils arrivent.',
       notReadAgain: 'Les chiffres n’ont pas pu être relus ; ils ne sont peut-être plus à jour.',
     },
+    log: {
+      tab: 'Journal',
+      about:
+        'Chaque modification des données d’entrée de l’étude figure ici. Le fichier JSON contient aussi chaque donnée modifiée telle qu’elle était après chaque étape. Il contient des données d’entrée, pas des résultats.',
+      none: 'Aucune donnée n’a encore été modifiée.',
+      older: 'Les modifications plus anciennes ne figurent pas.',
+      refused: 'Les modifications n’ont pas pu être lues.',
+      modelsOwn: 'la valeur du modèle',
+      csv: 'Télécharger les modifications (CSV)',
+      json: 'Télécharger avec les données après chaque étape (JSON)',
+      at: 'Quand',
+      thing: 'Quoi',
+      input: 'Donnée',
+      before: 'Avant',
+      after: 'Après',
+    },
     drawer: {
       hide: 'Masquer les détails',
       show: 'Afficher les détails',

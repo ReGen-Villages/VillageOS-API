@@ -1837,6 +1837,22 @@ export const es: PartialResources = {
       workingOut: 'Las cifras se están calculando de nuevo. Cambian aquí a medida que llegan.',
       notReadAgain: 'No se pudieron volver a leer las cifras, así que pueden estar desactualizadas.',
     },
+    log: {
+      tab: 'Registro',
+      about:
+        'Aquí figura cada cambio en los datos de entrada del estudio. El archivo JSON contiene además cada dato cambiado tal como quedó tras cada paso. Contiene datos de entrada, no resultados.',
+      none: 'Todavía no se ha cambiado ningún dato.',
+      older: 'Los cambios más antiguos no figuran.',
+      refused: 'No se pudieron leer los cambios.',
+      modelsOwn: 'el valor del modelo',
+      csv: 'Descargar los cambios (CSV)',
+      json: 'Descargar con los datos tras cada paso (JSON)',
+      at: 'Cuándo',
+      thing: 'Qué',
+      input: 'Dato',
+      before: 'Antes',
+      after: 'Después',
+    },
     drawer: {
       hide: 'Ocultar detalles',
       show: 'Mostrar detalles',

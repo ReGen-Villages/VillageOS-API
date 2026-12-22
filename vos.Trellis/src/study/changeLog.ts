@@ -1,9 +1,18 @@
-export interface StudyInputChange {
+import { wordsInLanguage } from '@tendril-ui/tendril';
+
+interface InputOfAThing {
   thingId: string;
   thingName: string;
   inputId: string;
+}
+
+interface BeforeAndAfter {
   before: unknown;
   after: unknown;
+}
+
+export interface StudyInputChange extends InputOfAThing, BeforeAndAfter {
+  inputWording?: Record<string, string> | null;
 }
 
 /** What was written together. */
@@ -12,38 +21,64 @@ export interface StudyChangeStep {
   changes: StudyInputChange[];
 }
 
-export interface InputHeld {
-  thingId: string;
-  thingName: string;
-  inputId: string;
-  value: unknown;
+interface NamedInput extends InputOfAThing {
+  input: string;
 }
 
-export interface StepWithState extends StudyChangeStep {
-  state: InputHeld[];
+export interface StepInWords {
+  at: string;
+  changes: (NamedInput & BeforeAndAfter)[];
+}
+
+export interface StepWithState extends StepInWords {
+  state: (NamedInput & { value: unknown })[];
 }
 
 export type LogHeadings = Record<'at' | 'thing' | 'input' | 'before' | 'after', string>;
 
-export function changesAsCsv(steps: readonly StudyChangeStep[], inputInWords: (inputId: string) => string, headings: LogHeadings): string {
+/** `nameOf` answers what a Thing chosen is called in that language. */
+export function stepsInWords(
+  steps: readonly StudyChangeStep[],
+  language: string,
+  nameOf: (id: string, name: string) => string,
+): StepInWords[] {
+  const named = (value: unknown) => (isAThing(value) ? { id: value.id, name: nameOf(value.id, value.name) } : value);
+  return steps.map(({ at, changes }) => ({
+    at,
+    changes: changes.map(({ thingId, thingName, inputId, inputWording, before, after }) => ({
+      thingId,
+      thingName,
+      inputId,
+      input: wordsInLanguage(inputWording ?? undefined, language) ?? inputId,
+      before: named(before),
+      after: named(after),
+    })),
+  }));
+}
+
+export function changesAsCsv(steps: readonly StepInWords[], headings: LogHeadings): string {
   const rows = oldestFirst(steps).flatMap(({ at, changes }) =>
-    changes.map((change) => [at, change.thingName, inputInWords(change.inputId), change.before, change.after]),
+    changes.map((change) => [at, change.thingName, change.input, change.before, change.after]),
   );
   return [[headings.at, headings.thing, headings.input, headings.before, headings.after], ...rows]
     .map((row) => `${row.map(cell).join(',')}\r\n`)
     .join('');
 }
 
-export function changesWithTheirState(steps: readonly StudyChangeStep[]): StepWithState[] {
-  const held = new Map<string, InputHeld>();
+export function changesWithTheirState(steps: readonly StepInWords[]): StepWithState[] {
+  const held = new Map<string, StepWithState['state'][number]>();
   return oldestFirst(steps).map((step) => {
-    for (const { thingId, thingName, inputId, after } of step.changes)
-      held.set(`${thingId} ${inputId}`, { thingId, thingName, inputId, value: after });
+    for (const { thingId, thingName, inputId, input, after } of step.changes)
+      held.set(`${thingId} ${inputId}`, { thingId, thingName, inputId, input, value: after });
     return { ...step, state: [...held.values()] };
   });
 }
 
-const oldestFirst = (steps: readonly StudyChangeStep[]) => [...steps].sort((one, other) => Date.parse(one.at) - Date.parse(other.at));
+export function isAThing(value: unknown): value is { id: string; name: string } {
+  return typeof value === 'object' && value !== null && 'id' in value && 'name' in value;
+}
+
+const oldestFirst = (steps: readonly StepInWords[]) => [...steps].sort((one, other) => Date.parse(one.at) - Date.parse(other.at));
 
 function cell(value: unknown): string {
   const text = textOf(value);
@@ -55,5 +90,5 @@ function cell(value: unknown): string {
 function textOf(value: unknown): string {
   if (value === null || value === undefined) return '';
   if (typeof value !== 'object') return String(value);
-  return 'name' in value && typeof value.name === 'string' ? value.name : JSON.stringify(value);
+  return isAThing(value) ? value.name : JSON.stringify(value);
 }

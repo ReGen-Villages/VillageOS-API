@@ -35,7 +35,7 @@ describe('the log of the changes to a study', () => {
   });
 
   it('lists the changes, newest first, with each input and choice in words', async () => {
-    render(<LogTabread={async () => ({ more: false, steps: STEPS })} writes={0} nameOf={nameOf} />);
+    render(<LogTab read={async () => ({ more: false, steps: STEPS })} writes={0} nameOf={nameOf} />);
 
     const [newest, oldest] = await screen.findAllByRole('listitem');
     expect(newest).toHaveTextContent('street layout');
@@ -47,13 +47,13 @@ describe('the log of the changes to a study', () => {
 
   it('names an input in the page language', async () => {
     await i18n.changeLanguage('de');
-    render(<LogTabread={async () => ({ more: false, steps: STEPS })} writes={0} nameOf={nameOf} />);
+    render(<LogTab read={async () => ({ more: false, steps: STEPS })} writes={0} nameOf={nameOf} />);
 
     expect(await screen.findByText(/Straßenführung/)).toBeInTheDocument();
   });
 
   it('gives the changes as a table, with the mark a spreadsheet needs to read every script', async () => {
-    render(<LogTabread={async () => ({ more: false, steps: STEPS })} writes={0} nameOf={nameOf} />);
+    render(<LogTab read={async () => ({ more: false, steps: STEPS })} writes={0} nameOf={nameOf} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Download the changes (CSV)' }));
 
     expect(vi.mocked(triggerDownload).mock.calls[0][1]).toBe('study-changes.csv');
@@ -63,7 +63,7 @@ describe('the log of the changes to a study', () => {
   });
 
   it('gives the changes with the inputs after each step, in the page language only', async () => {
-    render(<LogTabread={async () => ({ more: false, steps: STEPS })} writes={0} nameOf={nameOf} />);
+    render(<LogTab read={async () => ({ more: false, steps: STEPS })} writes={0} nameOf={nameOf} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Download with the inputs after each step (JSON)' }));
 
     expect(vi.mocked(triggerDownload).mock.calls[0][1]).toBe('study-changes.json');
@@ -73,7 +73,7 @@ describe('the log of the changes to a study', () => {
   });
 
   it('says that older changes are not listed, in the page and in the file', async () => {
-    render(<LogTabread={async () => ({ more: true, steps: STEPS })} writes={0} nameOf={nameOf} />);
+    render(<LogTab read={async () => ({ more: true, steps: STEPS })} writes={0} nameOf={nameOf} />);
 
     expect(await screen.findByText('Older changes are not listed.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Download with the inputs after each step (JSON)' }));
@@ -81,7 +81,7 @@ describe('the log of the changes to a study', () => {
   });
 
   it('offers nothing to download while there is no change', async () => {
-    render(<LogTabread={async () => ({ more: false, steps: [] })} writes={0} nameOf={nameOf} />);
+    render(<LogTab read={async () => ({ more: false, steps: [] })} writes={0} nameOf={nameOf} />);
 
     expect(await screen.findByText('No input has been changed yet.')).toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
@@ -89,10 +89,10 @@ describe('the log of the changes to a study', () => {
 
   it('is read again after a change is written, and keeps its list when that read fails', async () => {
     const read = vi.fn().mockResolvedValueOnce({ more: false, steps: STEPS }).mockRejectedValue(new Error('no answer'));
-    const { rerender } = render(<LogTabread={read} writes={0} nameOf={nameOf} />);
+    const { rerender } = render(<LogTab read={read} writes={0} nameOf={nameOf} />);
     await screen.findAllByRole('listitem');
 
-    rerender(<LogTabread={read} writes={1} nameOf={nameOf} />);
+    rerender(<LogTab read={read} writes={1} nameOf={nameOf} />);
 
     expect(await screen.findByText('The changes could not be read.')).toBeInTheDocument();
     expect(read).toHaveBeenCalledTimes(2);

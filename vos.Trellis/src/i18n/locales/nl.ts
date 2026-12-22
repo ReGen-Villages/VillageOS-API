@@ -1837,6 +1837,22 @@ export const nl: PartialResources = {
       workingOut: 'De cijfers worden opnieuw berekend. Ze veranderen hier zodra ze binnenkomen.',
       notReadAgain: 'De cijfers konden niet opnieuw worden gelezen en zijn mogelijk verouderd.',
     },
+    log: {
+      tab: 'Logboek',
+      about:
+        'Hier staat elke wijziging van de invoer van de studie. Het JSON-bestand bevat ook elke gewijzigde invoer zoals die na elke stap was. Het bevat invoer, geen resultaten.',
+      none: 'Er is nog geen invoer gewijzigd.',
+      older: 'Oudere wijzigingen staan er niet bij.',
+      refused: 'De wijzigingen konden niet worden gelezen.',
+      modelsOwn: 'de waarde van het model',
+      csv: 'Wijzigingen downloaden (CSV)',
+      json: 'Downloaden met de invoer na elke stap (JSON)',
+      at: 'Wanneer',
+      thing: 'Wat',
+      input: 'Invoer',
+      before: 'Voor',
+      after: 'Na',
+    },
     drawer: {
       hide: 'Details verbergen',
       show: 'Details tonen',

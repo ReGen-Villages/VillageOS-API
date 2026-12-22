@@ -1836,6 +1836,22 @@ export const en = {
       workingOut: 'The figures are being worked out again. They change here as they arrive.',
       notReadAgain: 'The figures could not be read again, so they may be out of date.',
     },
+    log: {
+      tab: 'Log',
+      about:
+        'Every change to the study’s inputs is listed here. The JSON file also holds each changed input as it stood after every step. It holds inputs, not results.',
+      none: 'No input has been changed yet.',
+      older: 'Older changes are not listed.',
+      refused: 'The changes could not be read.',
+      modelsOwn: 'the model’s own',
+      csv: 'Download the changes (CSV)',
+      json: 'Download with the inputs after each step (JSON)',
+      at: 'When',
+      thing: 'What',
+      input: 'Input',
+      before: 'Before',
+      after: 'After',
+    },
     drawer: {
       hide: 'Hide details',
       show: 'Show details',
