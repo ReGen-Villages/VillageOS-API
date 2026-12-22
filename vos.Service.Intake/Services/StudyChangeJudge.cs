@@ -4,7 +4,7 @@ using vos.Service.Shared.Subscriptions;
 
 namespace vos.Service.Intake.Services;
 
-// Fragment is null where nothing is to be written: a change was refused, or everything asked for is already so.
+// Fragment is null where nothing is to be written: a change was refused, or a submission still waiting already holds everything asked for.
 public sealed record StudyChangeVerdict(ModelFragment? Fragment, IReadOnlyList<RefusedChange> Refused, bool ReturnedToReview);
 
 // The platform enforces neither the bounds nor the marks on a write, so every change is judged here before any is written.
@@ -55,10 +55,13 @@ public static class StudyChangeJudge
             }
         }
 
-        if (refused.Count > 0 || (values.Count == 0 && relationships.Count == 0))
-            return new StudyChangeVerdict(null, refused, ReturnedToReview: false);
+        if (refused.Count > 0) return new StudyChangeVerdict(null, refused, ReturnedToReview: false);
 
+        // Asked for even where every value already stands: an earlier request may have written them and then failed to withdraw a decision.
         var returned = ReturnToReview(inputs, study);
+        if (values.Count == 0 && relationships.Count == 0 && returned is null)
+            return new StudyChangeVerdict(null, [], ReturnedToReview: false);
+
         var things = values.Select(of => new FragmentThing(of.Key, study.NameOf(of.Key), of.Value)).ToList();
         return new StudyChangeVerdict(
             new ModelFragment("A submitter's changes", things, [.. relationships, .. returned?.Relationships ?? []])

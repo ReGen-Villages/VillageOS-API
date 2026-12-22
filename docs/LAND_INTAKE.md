@@ -1361,7 +1361,9 @@ sends the edits of one pause together.
 A change to a submission a reviewer has decided returns it to the waiting list. The same write withdraws the
 decision and records it along the predicate the `FormerlyResolvedAs` role binds, and the answer's
 `returnedToReview` says so. A decision made while the change was being written is withdrawn in the same way
-straight after it. A request that asks only for what the study already holds writes nothing and leaves the decision.
+straight after it. If that withdrawal fails, the request answers a failure, though the change is written, and
+sending it again withdraws the decision. So a request with nothing refused returns a decided submission to the
+waiting list even when the study already holds everything it asks for.
 
 **A submitter can share files about their land once the report is up, and the same service takes
 them.** `POST /submissions/{submissionId}/documents`, under the ticket, is a form carrying
