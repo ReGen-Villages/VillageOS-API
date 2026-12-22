@@ -1,4 +1,4 @@
-import type { BadgeTone, NumberFormat, TableColumn } from '@tendril-ui/tendril';
+import { statedForName, type BadgeTone, type NumberFormat, type TableColumn } from '@tendril-ui/tendril';
 import type { OriginKind } from '@tendril-ui/tendril';
 import type { Row } from '@tendril-ui/tendril';
 import { formatNumberIn } from '@tendril-ui/tendril';
@@ -28,7 +28,7 @@ const NEUTRAL_BADGE = 'bg-zinc-100 text-zinc-600 dark:bg-zinc-700 dark:text-zinc
 
 export function statedBadgeTone(column: Pick<TableColumn, 'reads' | 'tones'>, held: unknown): string | undefined {
   if (column.reads === undefined && column.tones === undefined) return undefined;
-  const tone = column.tones?.[String(held)];
+  const tone = statedForName(column.tones, held);
   return tone === undefined ? NEUTRAL_BADGE : BADGE_CLASSES[tone];
 }
 

@@ -37,6 +37,7 @@ export * from './wording/originSentence';
 export * from './wording/gridReading';
 export * from './wording/profileReading';
 export * from './wording/readWidget';
+export * from './wording/statedForName';
 export * from './wording/verdictSentence';
 export * from './widgets/ActionList';
 export * from './widgets/AskedFields';

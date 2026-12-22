@@ -3395,6 +3395,8 @@ An `action` widget can say more than its listed choices:
   behind a **Show decided** switch.
 - **`writes.carries`** declares `{ property, reads }` values the created Thing carries, read off the
   row. It is a declaration only: the endpoint decides what is written.
+- **`reads`** states, for a key under `shows`, the words for each fixed name its cells hold, as a table
+  column's `reads` does: `{ "standing": { "inUse": "in use" } }`.
 - **`visibleRows`** caps the list at that many rows and scrolls the rest inside the card; every row
   stays in the page, unlike a table's.
 

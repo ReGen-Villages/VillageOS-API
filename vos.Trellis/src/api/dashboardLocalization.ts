@@ -350,6 +350,9 @@ function localizeWidget(widget: Widget, tr: SpecificationTranslator): Widget {
         ...widget,
         title: tr(widget.title),
         hint: tr(widget.hint),
+        reads: widget.reads && Object.fromEntries(
+          Object.entries(widget.reads).map(([key, words]) => [key, localizeWordsByName(words, tr)]),
+        ),
         asks: localizeFields(widget.asks, tr),
         writes: {
           ...widget.writes,

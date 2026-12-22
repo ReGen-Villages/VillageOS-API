@@ -1207,6 +1207,8 @@ export interface ActionWidget {
   /** What is drawn beside each name — a decision made by ringing somebody outside the system needs
    *  the row to say enough to act on, and a name alone is not enough. */
   shows?: string[];
+  /** For a shown row key, the words for each name its cells can hold, as a table column's `reads`. */
+  reads?: Record<string, Record<string, string>>;
   /** What a person supplies for a row before pressing. Read once for the widget, however many rows
    *  ask. */
   asks?: AskedValue[];

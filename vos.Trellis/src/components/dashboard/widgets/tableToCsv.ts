@@ -1,4 +1,4 @@
-import type { TableColumn } from '@tendril-ui/tendril';
+import { statedForName, type TableColumn } from '@tendril-ui/tendril';
 import type { Row } from '@tendril-ui/tendril';
 import { rowLabel } from './rowLabel';
 
@@ -13,7 +13,7 @@ export function tableToCsv(columns: TableColumn[], rows: Row[], language: string
 export function shownCell(row: Row, column: Pick<TableColumn, 'key' | 'wordingKey' | 'reads' | 'fill'>, language: string): unknown {
   const held = row[column.key];
   const worded = column.wordingKey === undefined
-    ? column.reads?.[String(held)] ?? held
+    ? statedForName(column.reads, held) ?? held
     : rowLabel(row, column.key, column.wordingKey, language);
   return column.fill === undefined ? worded : filled(String(worded ?? ''), row, column.fill);
 }
