@@ -115,6 +115,33 @@ public class AssistedSubmissionPageTests
         (await client.GetStringAsync(opened.Page)).Should().NotContain("<b>ana</b>").And.Contain("&lt;b&gt;ana&lt;/b&gt;@example.pt");
     }
 
+    private static async Task<string> PageReadInAsync(HttpClient client, string address, string? acceptLanguage)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, address);
+        if (acceptLanguage is not null) request.Headers.Add("Accept-Language", acceptLanguage);
+        return await (await client.SendAsync(request)).Content.ReadAsStringAsync();
+    }
+
+    [Theory]
+    [InlineData("de", "<html lang=\"de\" dir=\"ltr\">")]
+    [InlineData("es", "<html lang=\"es\" dir=\"ltr\">")]
+    [InlineData("fr", "<html lang=\"fr\" dir=\"ltr\">")]
+    [InlineData("it", "<html lang=\"it\" dir=\"ltr\">")]
+    [InlineData("nl", "<html lang=\"nl\" dir=\"ltr\">")]
+    [InlineData("ar", "<html lang=\"ar\" dir=\"rtl\">")]
+    [InlineData("pt-PT, fr-CA;q=0.6, de;q=0.8", "<html lang=\"de\" dir=\"ltr\">")]
+    [InlineData("pt-PT", "<html lang=\"en\" dir=\"ltr\">")]
+    [InlineData(null, "<html lang=\"en\" dir=\"ltr\">")]
+    public async Task The_page_is_in_the_first_language_the_browser_asks_for_that_the_pages_have(string? acceptLanguage, string opening)
+    {
+        await using var service = new IntakeWebApplicationFactory();
+        var client = service.CreateClient();
+        var opened = await OpenAsync(client);
+
+        (await PageReadInAsync(client, opened.Page, acceptLanguage)).Should().Contain(opening);
+        (await PageReadInAsync(client, $"{Route}/never-given", acceptLanguage)).Should().Contain(opening);
+    }
+
     [Fact]
     public async Task Opening_the_page_changes_nothing()
     {
