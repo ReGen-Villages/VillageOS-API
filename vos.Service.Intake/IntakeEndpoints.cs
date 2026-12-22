@@ -30,6 +30,7 @@ internal static class IntakeEndpoints
     public static void MapIntakeEndpoints(this WebApplication app)
     {
         MapForm(app);
+        MapFormDescription(app);
         MapParcelAtPosition(app);
         MapPlaceSearch(app);
         MapPlotsInView(app);
@@ -72,6 +73,10 @@ internal static class IntakeEndpoints
             }
         }).RequireRateLimiting(SubmissionRate.PolicyName);
     }
+
+    private static void MapFormDescription(WebApplication app) =>
+        app.MapGet("/submissions/form-description", () => Results.Ok(new { fields = SubmissionLimits.Fields }))
+            .RequireRateLimiting(SubmissionRate.PolicyName);
 
     private static void MapParcelAtPosition(WebApplication app)
     {
@@ -207,7 +212,7 @@ internal static class IntakeEndpoints
                         statusCode: StatusCodes.Status413PayloadTooLarge));
 
             var border = (await ReadJsonAsync<ElevationAsked>(context))?.Boundary;
-            if (border is null || border.Count < 3)
+            if (border is null || border.Count < SubmissionLimits.FewestBoundaryCorners)
                 return Refused(context, "the border had fewer than three corners",
                     Results.BadRequest(new Refusal(RefusalCode.BoundaryTooFewCorners,
                         "A border needs at least three corners.", Refusal.With(("corners", border?.Count ?? 0)))));
