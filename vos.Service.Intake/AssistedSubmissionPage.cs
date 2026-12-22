@@ -9,50 +9,54 @@ public static class AssistedSubmissionPage
     private const string Style =
         "body{font:16px/1.5 system-ui,sans-serif;max-width:36rem;margin:2rem auto;padding:0 1rem}"
         + "input,button{font:inherit;padding:.5rem;margin:.25rem 0}"
-        + ".refused{border-left:4px solid #b00020;padding-left:.75rem}";
+        + ".refused{border-inline-start:4px solid #b00020;padding-inline-start:.75rem}";
 
     private static readonly string ContentSecurityPolicy =
         $"default-src 'none'; style-src 'sha256-{Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(Style)))}'; "
         + "form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
 
-    public static IResult AskForTheCode(string emailAddress, string? refusal = null) =>
-        Page("Enter your code", $"""
-            {Refused(refusal)}
-            <p>An assistant asked to send a submission in your name. We sent a six-figure code to <strong>{Encoded(emailAddress)}</strong>.</p>
-            <p><strong>Type the code only if you asked the assistant for this yourself.</strong> If you did not, close this page.</p>
-            <form method="post">
-              <label for="code">Code</label><br>
-              <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required><br>
-              <button type="submit">Confirm the code</button>
-            </form>
-            """, refusal is null ? StatusCodes.Status200OK : StatusCodes.Status403Forbidden);
+    public static IResult AskForTheCode(AssistedPageWords words, string emailAddress) =>
+        CodeForm(words, emailAddress, "", StatusCodes.Status200OK);
 
-    public static IResult AskForAFile(string link) =>
-        Page("Your address is confirmed", $"""
-            <p>You can close this page and return to the assistant.</p>
-            <p>If you have a file with the boundary of the land, you can add it here first.</p>
+    public static IResult AskForTheCodeAgain(AssistedPageWords words, string emailAddress) =>
+        CodeForm(words, emailAddress, $"<p class=\"refused\" role=\"alert\">{Encoded(words.CodeNotAccepted)}</p>", StatusCodes.Status403Forbidden);
+
+    public static IResult AskForAFile(AssistedPageWords words, string link) =>
+        Page(words, words.AddressConfirmed, $"""
+            <p>{Encoded(words.ReturnToTheAssistant)}</p>
+            <p>{Encoded(words.AddAFileFirst)}</p>
             <form method="post" action="{Encoded(link)}/file" enctype="multipart/form-data">
-              <label for="file">Boundary file</label><br>
+              <label for="file">{Encoded(words.BoundaryFile)}</label><br>
               <input id="file" name="file" type="file" required><br>
-              <button type="submit">Add the file</button>
+              <button type="submit">{Encoded(words.AddTheFile)}</button>
             </form>
             """, StatusCodes.Status200OK);
 
-    public static IResult NothingHere() =>
-        Page("This page has ended", "<p>Return to the assistant and ask it to start again.</p>", StatusCodes.Status404NotFound);
+    public static IResult NothingHere(AssistedPageWords words) =>
+        Page(words, words.PageHasEnded, $"<p>{Encoded(words.StartAgain)}</p>", StatusCodes.Status404NotFound);
 
-    private static IResult Page(string title, string body, int status) =>
+    private static IResult CodeForm(AssistedPageWords words, string emailAddress, string refusal, int status) =>
+        Page(words, words.EnterYourCode, $"""
+            {refusal}
+            <p>{string.Format(Encoded(words.CodeSentTo), $"<strong dir=\"ltr\">{Encoded(emailAddress)}</strong>")}</p>
+            <p><strong>{Encoded(words.OnlyIfYouAsked)}</strong></p>
+            <form method="post">
+              <label for="code">{Encoded(words.SixFigureCode)}</label><br>
+              <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" dir="ltr" required><br>
+              <button type="submit">{Encoded(words.ConfirmTheCode)}</button>
+            </form>
+            """, status);
+
+    private static IResult Page(AssistedPageWords words, string title, string body, int status) =>
         new Answer(Results.Content($"""
             <!doctype html>
-            <html lang="en">
-            <head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>{title}</title><style>{Style}</style></head>
-            <body><h1>{title}</h1>
+            <html lang="{words.Language}" dir="{(words.RightToLeft ? "rtl" : "ltr")}">
+            <head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>{Encoded(title)}</title><style>{Style}</style></head>
+            <body><h1>{Encoded(title)}</h1>
             {body}
             </body>
             </html>
             """, "text/html; charset=utf-8", statusCode: status));
-
-    private static string Refused(string? refusal) => refusal is null ? "" : $"<p class=\"refused\" role=\"alert\">{Encoded(refusal)}</p>";
 
     private static string Encoded(string value) => WebUtility.HtmlEncode(value);
 

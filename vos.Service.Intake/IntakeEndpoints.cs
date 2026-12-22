@@ -342,28 +342,32 @@ internal static class IntakeEndpoints
                         statusCode: StatusCodes.Status403Forbidden)))
             .RequireRateLimiting(SubmissionRate.PolicyName).HeldToASmallBody();
 
-        app.MapGet("/submissions/assisted/{link}", (string link, AssistedSubmissions assisted) =>
-            assisted.OpenAt(link) switch
+        app.MapGet("/submissions/assisted/{link}", (string link, HttpRequest request, AssistedSubmissions assisted) =>
+        {
+            var words = AssistedPageWords.AskedForBy(request);
+            return assisted.OpenAt(link) switch
             {
-                null => AssistedSubmissionPage.NothingHere(),
-                { State: AssistedState.Verified } => AssistedSubmissionPage.AskForAFile(link),
-                { EmailAddress: var emailAddress } => AssistedSubmissionPage.AskForTheCode(emailAddress),
-            }).RequireRateLimiting(SubmissionRate.PolicyName);
+                null => AssistedSubmissionPage.NothingHere(words),
+                { State: AssistedState.Verified } => AssistedSubmissionPage.AskForAFile(words, link),
+                { EmailAddress: var emailAddress } => AssistedSubmissionPage.AskForTheCode(words, emailAddress),
+            };
+        }).RequireRateLimiting(SubmissionRate.PolicyName);
 
         app.MapPost("/submissions/assisted/{link}", async (
             string link, HttpContext context, AddressVerification verification, AssistedSubmissions assisted) =>
         {
-            if (assisted.OpenAt(link) is not { } held) return AssistedSubmissionPage.NothingHere();
-            if (held.State == AssistedState.Verified) return AssistedSubmissionPage.AskForAFile(link);
+            var words = AssistedPageWords.AskedForBy(context.Request);
+            if (assisted.OpenAt(link) is not { } held) return AssistedSubmissionPage.NothingHere(words);
+            if (held.State == AssistedState.Verified) return AssistedSubmissionPage.AskForAFile(words, link);
 
             var typed = context.Request.HasFormContentType
                 ? (await context.Request.ReadFormAsync(context.RequestAborted))["code"].ToString()
                 : null;
-            if (verification.WhyRefused(held.EmailAddress, typed) is { } wrongCode)
-                return Refused(context, "the code was not accepted", AssistedSubmissionPage.AskForTheCode(held.EmailAddress, wrongCode));
+            if (verification.WhyRefused(held.EmailAddress, typed) is not null)
+                return Refused(context, "the code was not accepted", AssistedSubmissionPage.AskForTheCodeAgain(words, held.EmailAddress));
 
             assisted.Verified(held.Handle);
-            return AssistedSubmissionPage.AskForAFile(link);
+            return AssistedSubmissionPage.AskForAFile(words, link);
         }).RequireRateLimiting(SubmissionRate.PolicyName).HeldToASmallBody();
     }
 
