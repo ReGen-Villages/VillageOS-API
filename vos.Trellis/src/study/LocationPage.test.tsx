@@ -995,8 +995,10 @@ describe('the drawer beside the map', () => {
       ...FORM,
       layerKinds: [{ id: 'kind-spring', name: 'spring', colour: null, themes: [] }],
     });
+    vi.mocked(findingsApi.readWithTicket).mockResolvedValue({ findings: findingsWithAFeatureNotYetMeasured(), ticket: 'ticket-findings' });
     render(<Page confirmedAtStart="submission-1" />);
     fireEvent.click(await screen.findByRole('tab', { name: 'Layers' }));
+    await waitFor(() => expect(map().layerFeatures).toHaveLength(1));
     const kind = within(screen.getByRole('tabpanel')).getByRole('checkbox');
     expect(kind).toBeChecked();
 
