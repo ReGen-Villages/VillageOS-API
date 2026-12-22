@@ -5,6 +5,7 @@ import { localizeSpecification } from '../api/dashboardLocalization';
 import { askedUnderTicket, type HeldTicket } from '../api/heldTicket';
 import { intakeApi, type FormOptions, type ImportedArea, type RegisteredPlot, type ViewBox } from '../api/intakeApi';
 import { LAND_INTAKE_ROLE } from '../api/landIntakeRoles';
+import { hasNoPlaceForFiles } from '../api/refusals';
 import { useResolveContext } from '../hooks/useDashboard';
 import type { Findings } from '../publicPages/answeredFindings';
 import type { BorderEdit } from '../components/map/borderEdit';
@@ -357,8 +358,13 @@ export function LocationPage({
       sending.posted = true;
     }
     if (importedFile !== null) {
-      const sent = await askedUnderTicket(ticket, (current) => intakeApi.sendDocument(submissionId, importedFile, current));
-      ticket.current = sent.ticket;
+      try {
+        const sent = await askedUnderTicket(ticket, (current) => intakeApi.sendDocument(submissionId, importedFile, current));
+        ticket.current = sent.ticket;
+      } catch (error) {
+        if (!hasNoPlaceForFiles(error)) throw error;
+        setFileNotice(t('study.location.fileNotKept'));
+      }
     }
     sending.complete = true;
   }

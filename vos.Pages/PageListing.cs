@@ -4,4 +4,7 @@ namespace vos.Pages;
 // description could not be read; the page is still listed.
 public sealed record PageListing(string Id, string Name, string Address, bool Readable);
 
+// A page that holds an action list or a form. Choices are the ones written on the page: one drawn from the model takes a read of its own.
+public sealed record PageTakingPresses(string Id, string Title, IReadOnlyList<string> WaitingStates, IReadOnlyList<string> Choices);
+
 public sealed record PageScope(string Id, string Name);

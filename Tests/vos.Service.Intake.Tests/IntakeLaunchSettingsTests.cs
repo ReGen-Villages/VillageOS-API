@@ -102,11 +102,38 @@ public class IntakeLaunchSettingsTests
     }
 
     [Fact]
+    public void Parse_WithoutAFolderOrAMostForUnsentFiles_GivesTheDefaults()
+    {
+        var result = IntakeLaunchSettings.Parse(LaunchFlags.Required);
+
+        result!.UnsentFileDirectory.Should().Be(IntakeLaunchSettings.DefaultUnsentFileDirectory);
+        result.MostUnsentFileMegabytes.Should().Be(IntakeLaunchSettings.DefaultMostUnsentFileMegabytes);
+    }
+
+    [Fact]
+    public void Parse_ReadsTheFolderAndTheMostForUnsentFiles()
+    {
+        var result = IntakeLaunchSettings.Parse(
+            LaunchFlags.With("--unsentFileDirectory=/var/unsent", "--mostUnsentFileMegabytes=40"));
+
+        result!.UnsentFileDirectory.Should().Be("/var/unsent");
+        result.MostUnsentFileMegabytes.Should().Be(40);
+    }
+
+    [Theory]
+    [InlineData("-1")]
+    [InlineData("many")]
+    public void Parse_WhenTheMostForUnsentFilesIsNoWholeNumber_ReturnsNull(string most) =>
+        IntakeLaunchSettings.Parse(LaunchFlags.With($"--mostUnsentFileMegabytes={most}")).Should().BeNull();
+
+    [Fact]
     public void UsageMessage_NamesEverySettingOfItsOwn()
     {
         var usage = IntakeLaunchSettings.UsageMessage;
 
         usage.Should().Contain("--publicFormOrigin")
+            .And.Contain("--unsentFileDirectory")
+            .And.Contain("--mostUnsentFileMegabytes")
             .And.Contain("--mailDelivery")
             .And.Contain("--mailHost")
             .And.Contain("--mailFrom")

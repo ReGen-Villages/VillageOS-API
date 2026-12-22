@@ -17,7 +17,7 @@ using vos.Service.Auth;
 namespace vos.Hypha.Https;
 
 public sealed record HttpsSettings(
-    string HyphaUrl, string MyceliumUrl, string SignInServerUrl, string? ApiKey, int HeldCallers);
+    string HyphaUrl, string MyceliumUrl, string SignInServerUrl, string? ApiKey, int HeldCallers, string? PublicFormUrl);
 
 public sealed record ConnectionScope(bool MayWrite);
 
@@ -68,6 +68,7 @@ public static class HttpsServer
                     Resource = hyphaUrl,
                     AuthorizationServers = [settings.SignInServerUrl],
                     ScopesSupported = [Read, Write],
+                    ResourceDocumentation = settings.PublicFormUrl,
                 };
             });
 

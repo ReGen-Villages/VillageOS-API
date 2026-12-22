@@ -567,7 +567,7 @@ public class ARowsChoicesAndAPressTests
         {
             ReservoirsListedAsRunningLow = [HandBuiltModel.OstraReservoirId],
         };
-        async Task<string?[]> OfferedOnAsync(string row) =>
+        async Task<IEnumerable<string?>> OfferedOnAsync(string row) =>
             [.. (await OfferedOnARowAsync(reader, HandBuiltModel.ReservoirsToDrainPageId, HandBuiltModel.DrainWidget, row, English, model))
                 .GetProperty("choices").EnumerateArray().Select(choice => choice.GetProperty("key").GetString())];
         Task<string> PressAsync(string row) => reader.ComposePressAsync(

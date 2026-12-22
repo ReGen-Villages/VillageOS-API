@@ -82,6 +82,11 @@ reconnects with replay if a stream is ever cut.
   names the folder; the default is `documents` beside the service. Only the bytes live there, keyed by
   submission — what a file is called and what it is about are in the model. The folder of a submission
   the retention pass has taken out goes within the hour.
+- **A file added for an assistant's submission waits on the same disk until it is sent.**
+  `--unsentFileDirectory=<path>` names the folder, `unsent-files` beside the service by default, and
+  `--mostUnsentFileMegabytes=<number>` the most it holds in all, 500 by default. Files go when they are sent, when
+  the person's 30 minutes end, and when the service starts. Two intake services must not share the folder, because
+  each removes what is there when it starts.
 - **The intake service holds a service key** (`ApiKey` in configuration or the environment) created
   against the intake model and naming the intake service's Thing, so its credential does not expire,
   carries that service's grants and reaches no project model — see "Giving a service an API key" in
