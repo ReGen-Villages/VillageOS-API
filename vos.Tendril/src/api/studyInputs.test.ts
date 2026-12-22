@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { VosRelationship, VosThing } from '../types/vos';
 import { buildModelIndex, type ModelIndex } from './dashboardApi';
 import { PROPERTY_NAME_ROLE } from './propertyNames';
-import { ADJUSTABLE_BY_ROLE, HIGHEST_HELD_BY_ROLE, SUBMITTER_ROLE, choiceOn, inputOn } from './studyInputs';
+import {
+  ADJUSTABLE_BY_ROLE, HIGHEST_HELD_BY_ROLE, MEASURED_IN_ROLE, NUMBER_WITHOUT_UNIT_ROLE, RESTS_ON_ROLE, SOURCE_STATUS_ROLE,
+  SUBMITTER_ROLE, UNSOURCED_ROLE, YES_OR_NO_ROLE, choiceOn, inputOn,
+} from './studyInputs';
 
 const WORDS = { en: 'share for food', de: 'Anteil für Nahrung' };
 const HINT = { en: 'What the parcel gives to food.', de: 'Was die Fläche für Nahrung gibt.' };
@@ -60,6 +63,30 @@ const roomHeldAs = (room: number | null) => ({
   study: room === null ? {} : { Properties: { mostForFood: room, foodShare: 40 } },
 });
 
+const worded = (id: string, en: string) => thing(id, { wording: JSON.stringify({ en }) });
+
+const described = (...facts: [string, string, string][]) => model({
+  more: {
+    things: [
+      ...['ratedAs', 'takenFrom', 'in'].map((id) => thing(id)),
+      ...[SOURCE_STATUS_ROLE, RESTS_ON_ROLE, UNSOURCED_ROLE, MEASURED_IN_ROLE, NUMBER_WITHOUT_UNIT_ROLE, YES_OR_NO_ROLE].map((id) => thing(id)),
+      worded('none yet', 'No source yet'), worded('found', 'Sourced'),
+      worded('percent', '%'), worded('plain number', 'no unit'), worded('yes or no', 'yes or no'),
+      thing('handbook', { title: 'Farm Handbook', address: 'https://example.org/handbook' }),
+      thing('letter', { title: 'A letter' }),
+    ],
+    relationships: [
+      edge(SOURCE_STATUS_ROLE, 'binds', 'ratedAs'),
+      edge(RESTS_ON_ROLE, 'binds', 'takenFrom'),
+      edge(UNSOURCED_ROLE, 'binds', 'none yet'),
+      edge(MEASURED_IN_ROLE, 'binds', 'in'),
+      edge(NUMBER_WITHOUT_UNIT_ROLE, 'binds', 'plain number'),
+      edge(YES_OR_NO_ROLE, 'binds', 'yes or no'),
+      ...facts.map(([subject, predicate, target]) => edge(subject, predicate, target)),
+    ],
+  },
+});
+
 describe('an input of a study', () => {
   it('carries its limits, step, name and hint as the model declares them for the kind that holds it', () => {
     expect(foodShareIn(model())).toMatchObject({
@@ -111,6 +138,38 @@ describe('an input of a study', () => {
     'of type %s takes what the platform takes for that type', (type, isWhole, isYesOrNo) => {
       expect(foodShareIn(model({ kind: { PropertyTypes: { foodShare: type } } }))).toMatchObject({ isWhole, isYesOrNo });
     });
+
+  it('says how well it is sourced in the words of the model, and that no source is found yet', () => {
+    expect(foodShareIn(described(['food name', 'ratedAs', 'none yet'])))
+      .toMatchObject({ sourceStatus: { en: 'No source yet' }, isUnsourced: true });
+    expect(foodShareIn(described(['food name', 'ratedAs', 'found'])))
+      .toMatchObject({ sourceStatus: { en: 'Sourced' }, isUnsourced: false });
+    expect(foodShareIn(described())).toMatchObject({ sourceStatus: undefined, isUnsourced: false });
+  });
+
+  it('names each publication it rests on, with its address where the model holds one', () => {
+    const index = described(['food name', 'takenFrom', 'handbook'], ['food name', 'takenFrom', 'letter']);
+
+    expect(foodShareIn(index).sources).toEqual([
+      { title: 'Farm Handbook', address: 'https://example.org/handbook' }, { title: 'A letter', address: undefined },
+    ]);
+    expect(foodShareIn(described()).sources).toEqual([]);
+  });
+
+  it.each([
+    ['the words of its unit', 'percent', { en: '%' }],
+    ['no unit for a number without one', 'plain number', undefined],
+    ['no unit for an answer of yes or no', 'yes or no', undefined],
+  ])('carries %s', (_, unit, expected) => {
+    expect(foodShareIn(described(['food name', 'in', unit])).unit).toEqual(expected);
+  });
+
+  it('says that others share its limit where a figure of the study holds it', () => {
+    const { study, ...more } = roomHeldAs(60);
+
+    expect(foodShareIn(model({ study, more })).sharesItsLimit).toBe(true);
+    expect(foodShareIn(model()).sharesItsLimit).toBe(false);
+  });
 
   it('keeps no value where nobody states one', () => {
     expect(foodShareIn(model({ kind: { Properties: {} } })).value).toBeNull();
