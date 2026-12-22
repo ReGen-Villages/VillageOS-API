@@ -49,6 +49,9 @@ public class LandIntakeRolesTests
     [InlineData("sharedBetweenGroups", "71a1cb8c-47ee-50a1-a6d2-b96e82e2f870")]
     [InlineData("awaitingDiscovery", "27ac891f-4f5e-5c34-8aee-f64dc4c1e120")]
     [InlineData("entityKind", "22867a92-fb79-54fd-b024-eb52e0c66bc7")]
+    [InlineData("adjustableBy", "7c909c7b-521e-5266-a5da-e391d8b84543")]
+    [InlineData("submitter", "5059dc1b-9e15-57e7-872b-66426c15f266")]
+    [InlineData("highestHeldBy", "08a322e3-69d2-58aa-878d-a5640708515e")]
     public void The_derivation_agrees_with_the_identifiers_the_templates_declare(string word, string declared)
     {
         RoleIdentity.Of(word).Should().Be(Guid.Parse(declared));

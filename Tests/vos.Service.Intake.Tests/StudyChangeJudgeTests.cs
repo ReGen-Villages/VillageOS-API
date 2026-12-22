@@ -1,0 +1,259 @@
+using System.Text.Json;
+using FluentAssertions;
+using vos.Service.Intake.Services;
+using vos.Service.Shared.Roles;
+using Xunit;
+using static vos.Service.Intake.Tests.StudyChangeModel;
+using RefusalCode = vos.Service.Intake.Models.RefusalCode;
+using StudyChange = vos.Service.Intake.Models.StudyChange;
+using TypedValue = vos.Service.Intake.Models.TypedValue;
+
+namespace vos.Service.Intake.Tests;
+
+// What a submitter may change in their own study, judged against what the model marks, bounds and counts.
+public class StudyChangeJudgeTests
+{
+    private static StudyChange Set(Guid thing, Guid input, object? value) =>
+        new(thing, input, value is null ? null : JsonSerializer.SerializeToElement(value), null);
+
+    private static StudyChange Choose(Guid thing, Guid input, Guid chosen) => new(thing, input, null, chosen);
+
+    private static StudyChangeVerdict Judge(StudyChangeModel model, params StudyChange[] changes)
+    {
+        var snapshot = model.Build();
+        var inputs = StudyChangeReader.ReadInputs(snapshot);
+        return StudyChangeJudge.Judge(changes, inputs, StudyChangeReader.ReadStudy(snapshot, WillowBend.SubmissionId, inputs));
+    }
+
+    private static void RefusedFor(StudyChangeVerdict verdict, string code, int index = 0)
+    {
+        verdict.Fragment.Should().BeNull("nothing is written when a change is refused");
+        verdict.Refused.Should().ContainSingle();
+        verdict.Refused[0].Code.Should().Be(code);
+        verdict.Refused[0].Index.Should().Be(index);
+    }
+
+    [Fact]
+    public void A_marked_value_within_its_bounds_is_written_in_the_type_its_kind_declares()
+    {
+        var verdict = Judge(new(), Set(Site, Population, 800));
+
+        verdict.Refused.Should().BeEmpty();
+        var written = verdict.Fragment!.Things.Should().ContainSingle().Subject;
+        written.Id.Should().Be(Site);
+        written.Name.Should().Be("Willow Bend Site");
+        written.Properties["population"].Should().Be(TypedValue.Written("vos.LongInteger", 800L));
+    }
+
+    [Fact]
+    public void Several_changes_are_one_fragment_with_each_thing_in_it_once()
+    {
+        var fragment = Judge(new(),
+            Set(Site, Population, 800), Set(Site, HouseholdSize, 2.4), Set(Greenhouse, Included, true),
+            Choose(Study, HasStreetLayout, Radial)).Fragment!;
+
+        fragment.Things.Select(thing => thing.Id).Should().BeEquivalentTo([Site, Greenhouse]);
+        fragment.Things.Single(thing => thing.Id == Site).Properties.Keys.Should().BeEquivalentTo(["population", "householdSize"]);
+        fragment.Things.Single(thing => thing.Id == Greenhouse).Properties["includedByPerson"]
+            .Should().Be(TypedValue.Written("vos.Boolean", true), "the mark on a kind holds for each kind beneath it");
+        fragment.Relationships.Should().ContainSingle();
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(100_001)]
+    public void A_value_outside_the_bounds_is_refused_with_the_bounds(int population)
+    {
+        var verdict = Judge(new(), Set(Site, Population, population));
+
+        RefusedFor(verdict, RefusalCode.ChangeOutOfRange);
+        verdict.Refused[0].Values.Should().Contain("least", 1.0).And.Contain("most", 100_000.0);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(100_000)]
+    public void A_value_on_a_bound_is_taken(int population) =>
+        Judge(new(), Set(Site, Population, population)).Refused.Should().BeEmpty();
+
+    [Theory]
+    [InlineData(2.35, false)]
+    [InlineData(2.3, true)]
+    [InlineData(11.9, true)]
+    public void A_value_is_on_its_step_counted_from_the_lowest(double size, bool taken)
+    {
+        var verdict = Judge(new(), Set(Site, HouseholdSize, size));
+
+        if (taken) verdict.Refused.Should().BeEmpty();
+        else RefusedFor(verdict, RefusalCode.ChangeOffStep);
+    }
+
+    public static TheoryData<Guid, Guid, object?> Unreadable => new()
+    {
+        { Site, Population, "many" },
+        { Site, Population, true },
+        { Site, HouseholdSize, null },
+        { Greenhouse, Included, 1 },
+    };
+
+    [Theory]
+    [MemberData(nameof(Unreadable))]
+    public void A_value_of_another_type_or_none_is_refused(Guid thing, Guid input, object? value) =>
+        RefusedFor(Judge(new(), Set(thing, input, value)), RefusalCode.ChangeUnreadable);
+
+    [Fact]
+    public void A_change_naming_a_value_and_a_choice_is_refused() =>
+        RefusedFor(Judge(new(), new StudyChange(Site, Population, JsonSerializer.SerializeToElement(800), Grid)),
+            RefusalCode.ChangeUnreadable);
+
+    [Fact]
+    public void A_property_the_model_does_not_mark_is_refused() =>
+        RefusedFor(Judge(new(), Set(Site, SiteNotes, "north slope")), RefusalCode.ChangeNotAdjustable);
+
+    [Fact]
+    public void An_input_of_another_kind_than_the_thing_is_refused() =>
+        RefusedFor(Judge(new(), Set(Site, Share, 10)), RefusalCode.ChangeNotAdjustable);
+
+    [Fact]
+    public void A_thing_of_another_submitter_and_one_that_does_not_exist_read_the_same()
+    {
+        var others = Judge(new(), Set(OtherHousing, Share, 10));
+        var nobodys = Judge(new(), Set(Guid.NewGuid(), Share, 10));
+
+        RefusedFor(others, RefusalCode.ChangeNotYours);
+        nobodys.Refused.Should().BeEquivalentTo(others.Refused);
+    }
+
+    [Fact]
+    public void Each_refused_change_is_named_by_its_place_and_the_good_ones_are_not_written()
+    {
+        var verdict = Judge(new(), Set(Site, Population, 800), Set(Site, HouseholdSize, 40), Set(OtherHousing, Share, 10));
+
+        verdict.Fragment.Should().BeNull();
+        verdict.Refused.Select(refused => (refused.Index, refused.Code)).Should()
+            .Equal((1, RefusalCode.ChangeOutOfRange), (2, RefusalCode.ChangeNotYours));
+    }
+
+    [Fact]
+    public void One_input_of_one_thing_changed_twice_is_refused() =>
+        RefusedFor(Judge(new(), Set(Site, Population, 800), Set(Site, Population, 900)), RefusalCode.ChangeUnreadable, index: 1);
+
+    [Theory]
+    [InlineData(40, true)]
+    [InlineData(41, false)]
+    public void A_share_is_raised_no_further_than_the_figure_the_model_holds(double share, bool taken)
+    {
+        var verdict = Judge(new(), Set(Housing, Share, share));
+
+        if (taken) verdict.Refused.Should().BeEmpty();
+        else
+        {
+            RefusedFor(verdict, RefusalCode.ChangeOutOfRange);
+            verdict.Refused[0].Values.Should().Contain("most", 40.0);
+        }
+    }
+
+    [Fact]
+    public void A_share_already_past_the_figure_may_be_lowered() =>
+        Judge(new StudyChangeModel().Stating(Housing, "mostSharePercent", 10.0), Set(Housing, Share, 25)).Refused.Should().BeEmpty();
+
+    [Fact]
+    public void While_the_figure_is_unknown_the_fixed_highest_is_the_only_limit()
+    {
+        StudyChangeModel Unknown() => new StudyChangeModel().Stating(Housing, "mostSharePercent", null);
+
+        Judge(Unknown(), Set(Housing, Share, 100)).Refused.Should().BeEmpty();
+        RefusedFor(Judge(Unknown(), Set(Housing, Share, 101)), RefusalCode.ChangeOutOfRange);
+    }
+
+    // Each is within the room its own Thing has, and the two together are not.
+    [Fact]
+    public void Two_raises_judged_by_the_same_figure_are_not_taken_in_one_request() =>
+        RefusedFor(Judge(new(), Set(Housing, Share, 40), Set(Orchards, Share, 70)), RefusalCode.ChangesRaisedTogether, index: 1);
+
+    [Fact]
+    public void A_raise_and_a_lowering_are_taken_in_one_request() =>
+        Judge(new(), Set(Housing, Share, 40), Set(Orchards, Share, 50)).Refused.Should().BeEmpty();
+
+    [Fact]
+    public void A_new_choice_replaces_the_one_held_in_the_same_fragment()
+    {
+        var fragment = Judge(new(), Choose(Study, HasStreetLayout, Radial)).Fragment!;
+
+        var chosen = fragment.Relationships.Should().ContainSingle().Subject;
+        (chosen.Subject, chosen.Predicate, chosen.Target).Should().Be((Study, HasStreetLayout, Radial));
+        var withdrawn = fragment.Retractions.Should().ContainSingle().Subject;
+        (withdrawn.Subject, withdrawn.Predicate, withdrawn.Target).Should().Be((Study, HasStreetLayout, Grid));
+    }
+
+    [Fact]
+    public void A_choice_outside_the_kind_its_rule_reaches_is_refused()
+    {
+        RefusedFor(Judge(new(), Choose(Study, HasStreetLayout, Rejected)), RefusalCode.ChangeNotOffered);
+        RefusedFor(Judge(new(), Choose(Study, HasStreetLayout, Named("StreetLayout"))), RefusalCode.ChangeNotOffered);
+    }
+
+    [Fact]
+    public void A_choice_on_a_kind_no_rule_counts_it_for_is_refused() =>
+        RefusedFor(Judge(new(), Choose(Site, HasStreetLayout, Radial)), RefusalCode.ChangeNotAdjustable);
+
+    [Fact]
+    public void What_is_already_so_is_neither_written_nor_refused()
+    {
+        var verdict = Judge(new StudyChangeModel().Relate(Submission, "resolvedAs", Promoted),
+            Set(Site, Population, 500), Choose(Study, HasStreetLayout, Grid));
+
+        verdict.Refused.Should().BeEmpty();
+        verdict.Fragment.Should().BeNull("a submission nobody changed keeps its decision");
+    }
+
+    [Fact]
+    public void A_waiting_submission_keeps_its_relationships()
+    {
+        var verdict = Judge(new(), Set(Site, Population, 800));
+
+        verdict.ReturnedToReview.Should().BeFalse();
+        verdict.Fragment!.Relationships.Should().BeEmpty();
+        verdict.Fragment.Retractions.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_decided_submission_returns_to_review_in_the_same_fragment()
+    {
+        var verdict = Judge(
+            new StudyChangeModel().Relate(Submission, "resolvedAs", Promoted).Relate(Submission, "formerlyResolvedAs", Rejected),
+            Set(Site, Population, 800));
+
+        verdict.ReturnedToReview.Should().BeTrue();
+        var former = verdict.Fragment!.Relationships.Should().ContainSingle().Subject;
+        (former.Subject, former.Predicate, former.Target).Should().Be((Submission, FormerlyResolvedAs, Promoted));
+        verdict.Fragment.Retractions.Select(retracted => (retracted.Subject, retracted.Predicate, retracted.Target)).Should()
+            .BeEquivalentTo([(Submission, ResolvedAs, Promoted), (Submission, FormerlyResolvedAs, Rejected)]);
+    }
+
+    [Fact]
+    public void Deciding_the_same_again_keeps_the_former_decision()
+    {
+        var fragment = Judge(
+            new StudyChangeModel().Relate(Submission, "resolvedAs", Promoted).Relate(Submission, "formerlyResolvedAs", Promoted),
+            Set(Site, Population, 800)).Fragment!;
+
+        fragment.Relationships.Should().ContainSingle(related => related.Predicate == FormerlyResolvedAs && related.Target == Promoted);
+        fragment.Retractions.Should().ContainSingle(retracted => retracted.Predicate == ResolvedAs);
+    }
+
+    public static TheoryData<Role> RolesTheRouteNeeds =>
+    [
+        LandIntakeRoles.AdjustableBy, LandIntakeRoles.Submitter, LandIntakeRoles.HighestHeldBy, LandIntakeRoles.Requires,
+        LandIntakeRoles.Along, LandIntakeRoles.Reaching, LandIntakeRoles.ResolvedAs, LandIntakeRoles.FormerlyResolvedAs,
+    ];
+
+    [Theory]
+    [MemberData(nameof(RolesTheRouteNeeds))]
+    public void A_model_binding_one_of_the_roles_to_nothing_was_never_seeded_for_this(Role role)
+    {
+        var reading = () => StudyChangeReader.ReadInputs(new StudyChangeModel().Unbound(role).Build());
+
+        reading.Should().Throw<ModelNotSeededError>().WithMessage($"*{role.Word}*");
+    }
+}
