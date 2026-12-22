@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { VosRelationship, VosThing } from '../types/vos';
 import { buildModelIndex, type ModelIndex } from './dashboardApi';
 import { PROPERTY_NAME_ROLE } from './propertyNames';
-import { ADJUSTABLE_BY_ROLE, HIGHEST_HELD_BY_ROLE, SUBMITTER_ROLE, choiceOn, inputOn } from './studyInputs';
+import {
+  ADJUSTABLE_BY_ROLE, HIGHEST_HELD_BY_ROLE, MEASURED_IN_ROLE, NUMBER_WITHOUT_UNIT_ROLE, RESTS_ON_ROLE, SOURCE_STATUS_ROLE,
+  SUBMITTER_ROLE, UNSOURCED_ROLE, YES_OR_NO_ROLE, choiceOn, inputBehind, inputOn,
+} from './studyInputs';
 
 const WORDS = { en: 'share for food', de: 'Anteil für Nahrung' };
 const HINT = { en: 'What the parcel gives to food.', de: 'Was die Fläche für Nahrung gibt.' };
@@ -60,6 +63,30 @@ const roomHeldAs = (room: number | null) => ({
   study: room === null ? {} : { Properties: { mostForFood: room, foodShare: 40 } },
 });
 
+const worded = (id: string, en: string) => thing(id, { wording: JSON.stringify({ en }) });
+
+const described = (...facts: [string, string, string][]) => model({
+  more: {
+    things: [
+      ...['ratedAs', 'takenFrom', 'in'].map((id) => thing(id)),
+      ...[SOURCE_STATUS_ROLE, RESTS_ON_ROLE, UNSOURCED_ROLE, MEASURED_IN_ROLE, NUMBER_WITHOUT_UNIT_ROLE, YES_OR_NO_ROLE].map((id) => thing(id)),
+      worded('none yet', 'No source yet'), worded('found', 'Sourced'),
+      worded('percent', '%'), worded('plain number', 'no unit'), worded('yes or no', 'yes or no'),
+      thing('handbook', { title: 'Farm Handbook', address: 'https://example.org/handbook' }),
+      thing('letter', { title: 'A letter' }),
+    ],
+    relationships: [
+      edge(SOURCE_STATUS_ROLE, 'binds', 'ratedAs'),
+      edge(RESTS_ON_ROLE, 'binds', 'takenFrom'),
+      edge(UNSOURCED_ROLE, 'binds', 'none yet'),
+      edge(MEASURED_IN_ROLE, 'binds', 'in'),
+      edge(NUMBER_WITHOUT_UNIT_ROLE, 'binds', 'plain number'),
+      edge(YES_OR_NO_ROLE, 'binds', 'yes or no'),
+      ...facts.map(([subject, predicate, target]) => edge(subject, predicate, target)),
+    ],
+  },
+});
+
 describe('an input of a study', () => {
   it('carries its limits, step, name and hint as the model declares them for the kind that holds it', () => {
     expect(foodShareIn(model())).toMatchObject({
@@ -112,8 +139,70 @@ describe('an input of a study', () => {
       expect(foodShareIn(model({ kind: { PropertyTypes: { foodShare: type } } }))).toMatchObject({ isWhole, isYesOrNo });
     });
 
+  it('says how well it is sourced in the words of the model, and that no source is found yet', () => {
+    expect(foodShareIn(described(['food name', 'ratedAs', 'none yet'])))
+      .toMatchObject({ sourceStatus: { en: 'No source yet' }, isUnsourced: true });
+    expect(foodShareIn(described(['food name', 'ratedAs', 'found'])))
+      .toMatchObject({ sourceStatus: { en: 'Sourced' }, isUnsourced: false });
+    expect(foodShareIn(described())).toMatchObject({ sourceStatus: undefined, isUnsourced: false });
+  });
+
+  it('names each publication it rests on, with its address where the model holds one', () => {
+    const index = described(['food name', 'takenFrom', 'handbook'], ['food name', 'takenFrom', 'letter']);
+
+    expect(foodShareIn(index).sources).toEqual([
+      { title: 'Farm Handbook', address: 'https://example.org/handbook' }, { title: 'A letter', address: undefined },
+    ]);
+    expect(foodShareIn(described()).sources).toEqual([]);
+  });
+
+  it.each([
+    ['the words of its unit', 'percent', { en: '%' }],
+    ['no unit for a number without one', 'plain number', undefined],
+    ['no unit for an answer of yes or no', 'yes or no', undefined],
+  ])('carries %s', (_, unit, expected) => {
+    expect(foodShareIn(described(['food name', 'in', unit])).unit).toEqual(expected);
+  });
+
   it('keeps no value where nobody states one', () => {
     expect(foodShareIn(model({ kind: { Properties: {} } })).value).toBeNull();
+  });
+});
+
+describe('the input behind a figure of a row', () => {
+  const alongPlan = (Term: string) => ({ Path: [{ Predicate: 'holds', Direction: 'Incoming' as const, Kind: 'Plan' }], Term });
+  const rowReading = (...terms: string[]) => model({
+    kind: { Properties: { foodShare: 40, waterShare: 20, soilDepth: 3 } },
+    more: {
+      things: [
+        thing('holds'),
+        thing('Use', {}, { IsArchetype: true, DerivedProperties: { part: { Expression: 'worked out', ReadsAlong: terms.map(alongPlan) } } }),
+        thing('use', { part: 39.5 }),
+        ...['waterShare', 'soilDepth'].map((namedProperty) => thing(`${namedProperty} name`, { namedProperty })),
+      ],
+      relationships: [
+        edge('use', 'is', 'Use'), edge('plan', 'holds', 'use'),
+        ...['waterShare', 'soilDepth'].flatMap((property) => [edge(`${property} name`, 'is', 'Label'), edge(`${property} name`, 'names', 'Plan')]),
+        edge('waterShare name', 'mayBeSetBy', 'Applicant'),
+      ],
+    },
+  });
+  const behindThePart = (index: ModelIndex) => inputBehind(index.byId.get('use')!, 'part', index);
+
+  it('is the one its formula reads that a submitter may set, on the Thing the formula reaches', () => {
+    expect(behindThePart(rowReading('foodShare', 'soilDepth')))
+      .toMatchObject({ thingId: 'plan', inputId: 'food name', value: 40, isEditable: true });
+  });
+
+  it.each([['none', ['soilDepth']], ['several', ['foodShare', 'waterShare']]])(
+    'is not offered where the formula reads %s a submitter may set', (_, terms) => {
+      expect(behindThePart(rowReading(...terms))).toMatchObject({ thingId: 'use', value: 39.5, isEditable: false });
+    });
+
+  it('is the property of the row itself where a submitter may set that', () => {
+    const index = model();
+
+    expect(inputBehind(index.byId.get('plan')!, 'foodShare', index)).toMatchObject({ thingId: 'plan', value: 40, isEditable: true });
   });
 });
 

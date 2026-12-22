@@ -441,7 +441,7 @@ internal static class IntakeEndpoints
 
             try
             {
-                var read = await findings.ReadAsync(submissionId, emailAddress, page, context.RequestAborted);
+                var read = await findings.ReadAsync(submissionId, emailAddress, page, asked.NamesHeld, context.RequestAborted);
                 if (read is null)
                     return Refused(context, "the reference and the address name no submission",
                         Results.Json(

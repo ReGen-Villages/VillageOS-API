@@ -210,6 +210,13 @@ export const WIDGET_SCHEMAS: Record<Widget['type'], FieldSpecification[]> = {
     title, hint, binding('rows', 'rows'), text('label', 'rowKey', true), strings('shows', 'rowKey'),
     { key: 'asks', kind: 'asked' }, number('visibleRows'), { key: 'writes', kind: 'actionWrites' },
   ],
+  inputs: [
+    title, hint,
+    list('fields', [
+      thing, steps, property, format, boolean('readOnly'), text('estimateLabel'),
+      text('predicate', 'predicate', true), text('label'), binding('choicesFrom', 'rows'), text('orderKey', 'rowKey', true),
+    ]),
+  ],
   form: [title, hint, { key: 'fields', kind: 'asked' }, text('submit'), { key: 'preview', kind: 'preview' }, { key: 'writes', kind: 'formWrites' }],
 };
 
@@ -274,7 +281,7 @@ export function kindsForShape(shape: BindingShape): Binding['kind'][] {
 /** The column fields a table's columns and a funnel's drill columns are edited with. */
 export const COLUMN_FIELDS: FieldSpecification[] = [
   text('key', 'rowKey', true), text('label'), boolean('numeric'), format, choice('render', RENDERS), text('wordingKey', 'rowKey', true),
-  group('fill', [text('words'), text('key', 'rowKey', true)]),
+  group('fill', [text('words'), text('key', 'rowKey', true)]), boolean('editable'),
 ];
 
 /** Every key a schema names, at every depth, so the words for each can be held to exist. */

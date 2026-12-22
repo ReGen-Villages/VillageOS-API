@@ -192,7 +192,7 @@ public sealed record VerificationAsked(string? EmailAddress);
 
 public sealed record VerificationAnswered(string? EmailAddress, string? Code);
 
-public sealed record FindingsAsked(string? SubmissionId, string? EmailAddress, Guid? Page);
+public sealed record FindingsAsked(string? SubmissionId, string? EmailAddress, Guid? Page, bool NamesHeld = false);
 
 public sealed record StudyStepsAsked(Guid? Edition, string? EmailAddress, string? SubmissionId);
 

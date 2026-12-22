@@ -530,6 +530,43 @@ public class FindingsEndpointTests
     }
 
     [Fact]
+    public async Task A_page_that_takes_edits_is_answered_the_names_of_its_inputs_until_it_says_that_it_holds_them()
+    {
+        var (names, depth) = (Guid.NewGuid(), Guid.NewGuid());
+        const string takingEdits = """
+            {"title": "Village", "sections": [{"widgets": [{"type": "inputs", "fields": [
+              {"via": [{"predicate": "11111111-1111-1111-1111-111111111111", "direction": "in"}], "property": "depthMetres"}]}]}]}
+            """;
+        var model = BrokerSnapshot.WithTwoSubmissions()
+            .Thing(names, "PropertyName", isArchetype: true)
+            .Thing(depth, "SiteStudy depthMetres", properties: BrokerSnapshot.Stating(("namedProperty", "depthMetres", null)))
+            .Relate(depth, BrokerSnapshot.IsPredicate, names)
+            .Bound(LandIntakeRoles.PropertyName, names)
+            .HoldingOwn(BrokerSnapshot.ProPage, FindingsReader.SpecificationProperty, new { typeInfo = "vos.String", value = takingEdits });
+        var asksForNames = new List<bool>();
+        await using var factory = new IntakeWebApplicationFactory
+        {
+            HandlerCallback = request =>
+            {
+                if (!ModelStub.IsDeclarationRead(request)) return Answer(request, model);
+                using var selector = JsonDocument.Parse(request.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+                if (BrokerSnapshot.RootedAt(selector.RootElement) is not null)
+                    asksForNames.Add(selector.RootElement.TryGetProperty("boundTypes", out var kinds) && kinds.ValueKind == JsonValueKind.Array);
+                return ModelStub.Json(model.Opened());
+            },
+        };
+        using var client = factory.CreateClient();
+        var (submissionId, emailAddress, page) = (WillowBend.SubmissionId, ThisAddress, LandIntakeRoles.SubmitterProDataPage.Id);
+
+        var first = await AskForAsync(factory, client, new { submissionId, emailAddress, page }, emailAddress);
+        var again = await AskForAsync(factory, client, new { submissionId, emailAddress, page, namesHeld = true }, emailAddress);
+
+        Identifiers((await first.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("names"), "things").Should().Equal(depth.ToString());
+        (await again.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("names").ValueKind.Should().Be(JsonValueKind.Null);
+        asksForNames.Should().Equal(true, false);
+    }
+
+    [Fact]
     public async Task It_counts_against_the_callers_budget()
     {
         await using var factory = Holding();

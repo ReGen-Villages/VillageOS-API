@@ -2912,8 +2912,9 @@ the wider list, the page adds the kinds the node's in ports offer to its subscri
 takes them out again when the search ends. A
 published page asks for what its description implies: the compare entities, the kinds its lists
 draw, the Things it names, the selected entity, the name Things a page naming the inputs that would move a figure reads and
-`namesPropertyOf` one step on from them, and one traversal rule per relationship its bindings
-walk — asked for in the order the walk takes them, because the platform applies each rule to what
+`namesPropertyOf` one step on from them, the same for a page that sets inputs, with who may set each, the figure that
+limits it, its unit, its source status and its sources one step further, and one traversal rule per
+relationship its bindings walk — asked for in the order the walk takes them, because the platform applies each rule to what
 was selected before it — and it asks for readings too, so a figure bound to a reading moves without a
 reload, each series held to the platform's cadence. Two platform rules shape this: in a narrowed subscription, the kinds it names by
 name, by identifier or by a mark, the kinds a role binds, and what one step of a walk reaches keep matching
@@ -3062,6 +3063,12 @@ CSV** control beside its footnote, writing the rows as shown — the drawn colum
 labels first, numbers as numbers, in the current sort and under the current search — to a file
 named after the table. Every section column and every card declares a minimum width of zero, so a
 wide table scrolls inside its card rather than pushing the page off the screen.
+
+**An editable column.** A table column with `editable: true` sets an input in each row, and its `key` names the
+property. Where a submitter may set that property on the row's own Thing, the cell sets it there. Otherwise the cell
+sets the one input that the property's formula reads from another Thing, such as a share held on the study and shown on
+each of its parts. The cell then shows, sorts by and downloads that input's value. A row whose formula reaches no such
+input, or several, keeps a plain figure. While a cell is typed in, every row keeps its place (chapter 93).
 
 **How a cell is drawn.** A column, and a list's detail field, may name a `render`: `text`, the
 default, draws the value as it is; `badge` draws it in a coloured pill; `agebar` draws the number
@@ -3411,13 +3418,30 @@ An `action` widget can say more than its listed choices:
 - **`visibleRows`** caps the list at that many rows and scrolls the rest inside the card; every row
   stays in the page, unlike a table's.
 
+**Setting the inputs of a study.** On a page that takes edits, an `inputs` widget, a table's `editable` column
+(chapter 89) and `shareBoxes` (chapter 91) set what the model lets a submitter set, saving each change as it is made.
+Anywhere else they show the same values and offer no controls. Each entry of an `inputs` widget's `fields` is about one
+Thing, reached from `thing` along `via` as a `value` binding reaches it, and is one of two kinds:
+
+- **A value** names its `property`. Its name, hint, limits, step, unit and sources come from the Thing that names the
+  property, never from the page, and a red star marks a value with no source yet. Where the model gives both limits, a
+  number outside them is not sent, and the field says what they are. `estimateLabel` words a button that takes a stated
+  value back, so the model's own applies again. `readOnly` shows the value without a control, whatever the model lets a
+  person set.
+- **A choice** names a `predicate`, by identifier, and lists the Things that `choicesFrom` answers. Its `label` is the
+  page's, because a predicate has no words of its own. `orderKey` names a column holding a number to list them by;
+  left out, they are listed as the rows arrive.
+
+A value the intake refuses is followed by the reason, beside its field.
+
 **Translating a description.** Author in one base language, then add a top-level `translations`
 map from language code to base string to translated string, keyed by language rather than region
 (a regional block overlays its language's). Resolution is the regional entry, else the language's,
 else the base text — never blank, never a raw key. Every human-facing label is looked up: titles,
 subtitles, hints, the compare label, units, target labels, footnotes, column and row labels, stage
 labels, a verdict's `reads` and `levers` wordings, an origin's wordings, a form's fields and
-submit label, the detail block's labels, an overlay map's class labels, and each `overlayTag` sentence
+submit label, the `label` and `estimateLabel` of an `inputs` widget's fields, the detail block's labels,
+an overlay map's class labels, and each `overlayTag` sentence
 and its figures' units; the tag's `{month}` and `{bearing}` are the model's month words and the words of
 the bearing row's Thing, read as model content. Model vocabulary is never looked up — binding values,
 state names, archetypes, property names, predicate names, row keys, colours, formats, the page

@@ -32,6 +32,12 @@ public static class LandIntakeRoles
     public static readonly Role AdjustableBy = new("adjustableBy", new("7c909c7b-521e-5266-a5da-e391d8b84543"));
     public static readonly Role Submitter = new("submitter", new("5059dc1b-9e15-57e7-872b-66426c15f266"));
     public static readonly Role HighestHeldBy = new("highestHeldBy", new("08a322e3-69d2-58aa-878d-a5640708515e"));
+    public static readonly Role SourceStatus = new("sourceStatus", new("009cda2a-15f9-5d17-b541-88b56e25f64b"));
+    public static readonly Role Unsourced = new("unsourced", new("242541f5-035a-5c0f-8620-18d2597d2053"));
+    public static readonly Role RestsOn = new("restsOn", new("d3eedb90-75cf-56af-9c79-f83b700fc0fa"));
+    public static readonly Role MeasuredIn = new("measuredIn", new("1e9303d9-d947-58ad-8ca1-ad7344f0b352"));
+    public static readonly Role NumberWithoutUnit = new("numberWithoutUnit", new("48ce909e-7d61-5d0e-8dc3-dc79e4d5df0d"));
+    public static readonly Role YesOrNo = new("yesOrNo", new("78f18b00-3e29-5b28-84d3-4db9462369dc"));
     public static readonly Role Requires = new("requires", new("c79c56f1-fcd5-55eb-bec2-39c24c01133b"));
     public static readonly Role Along = new("along", new("6597022f-1a04-58b3-8e54-40473686c519"));
     public static readonly Role Reaching = new("reaching", new("64475102-ea7f-5bdd-93bc-57bbf149a18c"));
@@ -133,6 +139,7 @@ public static class LandIntakeRoles
         RunoffClass, RunoffClassAlternative, AlternativeOf, DesignStorm, RainfallTable, RainfallIntensity, ForStorm, AppliesIn,
         EntityKind,
         FormerlyResolvedAs, AdjustableBy, Submitter, HighestHeldBy, Requires, Along, Reaching,
+        SourceStatus, Unsourced, RestsOn, MeasuredIn, NumberWithoutUnit, YesOrNo,
         OverlayCategory, VillageElement, AnimalHerd, Reservoir, ApartmentType, FoodCoverageLevel,
     ];
 

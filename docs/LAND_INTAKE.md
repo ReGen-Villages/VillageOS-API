@@ -1263,7 +1263,7 @@ sequenceDiagram
   LI-->>S: a code, by mail
   S->>LI: POST /submissions/ticket { emailAddress, code }
   LI-->>S: a ticket, signed against that address
-  S->>LI: POST /submissions/findings { submissionId, emailAddress, page }<br/>X-Submission-Ticket: …
+  S->>LI: POST /submissions/findings { submissionId, emailAddress, page, namesHeld }<br/>X-Submission-Ticket: …
   LI->>M: the address this reference names
   opt the page lists a kind with no walk
     LI->>M: which of those kinds every site shares
@@ -1301,6 +1301,13 @@ member of such a kind belongs to one submitter. Beside the site and those member
 each Thing a binding names, such as the class Things a chart's bounds are read from. The page names each of
 these, each kind and each relationship type by its identifier, and the service asks for them by it; a name in
 their place is followed to nothing. The readings are joined, and personal details are dropped from all of them.
+Where the page [sets inputs](FIELD_GUIDE.md#93-the-widgets-that-write-and-translation), the reading also holds the
+Things that name the properties, and from each of them who may set it, the figure that limits it, its unit, its
+source status and its sources. The answer carries these in a part of its own, `names`: only the ones for the
+inputs the page's own fields, editable columns and share boxes set, the figures that limit those, and what
+these alone lead to. A page that also offers `levers` is sent every one. An edit changes none of this, so the
+page keeps `names` and sends `namesHeld: true` with each later read. The service then asks the model for the
+values and for who may set each input, and answers no `names`.
 
 **The study's steps are the model's too.** `POST /submissions/study-steps`, under the same ticket, takes
 `{ edition, emailAddress, submissionId }`. `edition` is the role of a study edition,
