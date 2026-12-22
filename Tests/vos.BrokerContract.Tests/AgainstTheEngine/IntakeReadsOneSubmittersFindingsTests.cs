@@ -239,13 +239,43 @@ public class IntakeReadsOneSubmittersFindingsTests : IClassFixture<TheEngine>
         return member;
     }
 
-    private async Task<JsonDocument> ReadAsync(Guid site, string specification)
+    [FactAgainstTheEngine]
+    public async Task A_read_for_a_page_that_holds_its_names_carries_who_may_set_each_input_and_no_name()
+    {
+        var predicates = new Dictionary<Role, Guid>();
+        foreach (var role in (Role[])[LandIntakeRoles.AdjustableBy, LandIntakeRoles.HighestHeldBy, LandIntakeRoles.SourceStatus,
+                     LandIntakeRoles.RestsOn, LandIntakeRoles.MeasuredIn])
+        {
+            predicates[role] = await _engine.DeclareAsync($"{role.Word}{Guid.NewGuid():N}");
+            await _engine.BindAsync(role, predicates[role]);
+        }
+        var submitter = await _engine.DeclareAsync($"Submitter{Guid.NewGuid():N}");
+        await _engine.BindAsync(LandIntakeRoles.Submitter, submitter);
+        var names = await _engine.DeclareAsync("PropertyName", isArchetype: true);
+        await _engine.BindAsync(LandIntakeRoles.PropertyName, names);
+        var name = await MemberAsync($"SiteStudy depthMetres {Guid.NewGuid():N}", names);
+        await _engine.RelateAsync(name, predicates[LandIntakeRoles.AdjustableBy], submitter);
+        var site = await _engine.DeclareAsync($"Willow Bend {Guid.NewGuid():N}");
+        const string settingAnInput = """
+            {"title": "Village", "sections": [{"widgets": [{"type": "inputs", "fields": [{"property": "depthMetres"}]}]}]}
+            """;
+
+        using var opened = await ReadAsync(site, settingAnInput);
+        using var later = await ReadAsync(site, settingAnInput, namesHeld: true);
+
+        ThingsIn(opened).Should().Contain(name);
+        ThingsIn(later).Should().Contain(submitter).And.NotContain(name);
+        FindingsReader.WhoMaySetInputsNotAnswered(later.RootElement, FindingsReader.ThingsToAnswerWith(later.RootElement, Guid.Empty))
+            .Select(edge => edge.GetProperty("SubjectId").GetGuid()).Should().Contain(name);
+    }
+
+    private async Task<JsonDocument> ReadAsync(Guid site, string specification, bool namesHeld = false)
     {
         var mycelium = new IntakeMyceliumClient(
             _engine.ClientFactory, NullLogger<IntakeMyceliumClient>.Instance, TheEngine.Url, new LaunchToken(_engine.AdminToken),
             TimeSpan.FromSeconds(35));
         return await new SubmissionFindingsService(mycelium, NullLogger<SubmissionFindingsService>.Instance)
-            .ReadSiteAsync(site, specification, namesHeld: false, CancellationToken.None);
+            .ReadSiteAsync(site, specification, namesHeld, CancellationToken.None);
     }
 
     private static List<Guid> ThingsIn(JsonDocument reading) =>
