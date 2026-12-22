@@ -129,8 +129,8 @@ export type Binding =
    *  selected scope entity (`$scope`), which inside a computed column is the row's own Thing.
    *  A lone numeric value resolves as a number so it can feed a numeric column or a KPI;
    *  several matches resolve as their names in alphabetical order, joined with ", "; none
-   *  resolves to null. */
-  | { kind: 'related'; via: RelationStep[]; thing?: string; property?: string }
+   *  resolves to null. With `identifier` it answers identifiers instead of names. */
+  | { kind: 'related'; via: RelationStep[]; thing?: string; property?: string; identifier?: boolean }
   /** One Thing's property as the model holds it, for a widget that draws a shape or a grid rather than
    *  a figure: a GeoJson value resolves to its parsed geometry, and an object such as a grid as it is.
    *  `thing` and `via` reach the Thing as for `related`; nothing is answered unless exactly one is reached. */
@@ -1313,6 +1313,9 @@ export interface DashboardSection {
    *  that theme's card, which opens the section's widgets. A section naming no theme, and every section
    *  on a page that draws no themes, renders as a list. */
   theme?: string;
+  /** The identifier of a Thing a reader chooses on the page. The section is drawn only while that Thing is
+   *  chosen, in a pop-up with every other section naming it. */
+  popUpFor?: string;
   /** Marks the section whose `kpi` widgets are facts about the page's subject rather than a topic. */
   facts?: boolean;
   card?: SectionCard;

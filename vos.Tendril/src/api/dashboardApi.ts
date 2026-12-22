@@ -1024,6 +1024,7 @@ function textOrNumber(value: unknown): string | number | null {
 async function resolveRelated(binding: Extract<Binding, { kind: 'related' }>, context: ResolveContext): Promise<BindingResult> {
   const reached = await thingsReached(binding.thing, binding.via, context);
   if (!reached.length) return null;
+  if (binding.identifier) return reached.map((thing) => thing.Id).sort().join(', ');
   const values = reached
     .map((t) => (binding.property ? propertyValue(t, binding.property, context.index) : t.Name))
     .filter((v) => v != null && v !== '');
