@@ -158,6 +158,28 @@ public class StudyChangeJudgeTests
         Judge(new StudyChangeModel().Stating(Housing, "mostSharePercent", 10.0), Set(Housing, Share, 25)).Refused.Should().BeEmpty();
 
     [Fact]
+    public void A_highest_the_study_only_inherits_still_holds()
+    {
+        var verdict = Judge(new(), Set(Study, Levels, 4));
+
+        RefusedFor(verdict, RefusalCode.ChangeOutOfRange);
+        verdict.Refused[0].Values.Should().Contain("most", 3.0);
+        Judge(new(), Set(Study, Levels, 3)).Fragment!.Things.Should().ContainSingle();
+    }
+
+    [Fact]
+    public void A_highest_the_study_states_wins_over_the_one_it_inherits() =>
+        Judge(new StudyChangeModel().Stating(Study, "townhomeMostLevels", 5), Set(Study, Levels, 4)).Refused.Should().BeEmpty();
+
+    [Fact]
+    public void An_inherited_value_asked_for_again_is_already_so()
+    {
+        Judge(new(), Set(Study, Levels, 2)).Fragment.Should().BeNull();
+        Judge(new(), Set(Study, Irrigated, true)).Fragment.Should().BeNull();
+        Judge(new(), Set(Study, Irrigated, false)).Fragment!.Things.Should().ContainSingle();
+    }
+
+    [Fact]
     public void While_the_figure_is_unknown_the_fixed_highest_is_the_only_limit()
     {
         StudyChangeModel Unknown() => new StudyChangeModel().Stating(Housing, "mostSharePercent", null);

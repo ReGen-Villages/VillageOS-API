@@ -23,6 +23,8 @@ internal sealed class StudyChangeModel
     public static readonly Guid SiteNotes = Named("Site notes");
     public static readonly Guid Share = Named("ProgrammeAllocation sharePercent");
     public static readonly Guid Included = Named("VillageElement includedByPerson");
+    public static readonly Guid Levels = Named("SiteStudy townhomeLevels");
+    public static readonly Guid Irrigated = Named("SiteStudy foodLandIrrigated");
     public static readonly Guid HasStreetLayout = Named("hasStreetLayout");
     public static readonly Guid Grid = Named("GridLayout");
     public static readonly Guid Radial = Named("RadialLayout");
@@ -53,7 +55,10 @@ internal sealed class StudyChangeModel
         Thing(Rejected, "Rejected");
 
         Kind("Site", ("population", "vos.LongInteger"), ("householdSize", "vos.Double"), ("notes", "vos.String"));
-        Kind("SiteStudy");
+        Kind("SiteStudy", ("townhomeLevels", "vos.LongInteger"), ("townhomeMostLevels", "vos.LongInteger"), ("foodLandIrrigated", "vos.Boolean"));
+        Stating(Named("SiteStudy"), "townhomeLevels", 2);
+        Stating(Named("SiteStudy"), "townhomeMostLevels", 3);
+        Stating(Named("SiteStudy"), "foodLandIrrigated", true);
         Kind("ProgrammeAllocation", ("sharePercent", "vos.Double"));
         Kind("VillageElement", ("includedByPerson", "vos.Boolean"));
         Kind("Greenhouse");
@@ -74,6 +79,11 @@ internal sealed class StudyChangeModel
         var mostShare = Named("ProgrammeAllocation mostSharePercent");
         Thing(mostShare, "ProgrammeAllocation mostSharePercent", ("namedProperty", "mostSharePercent"));
         Relate(Share, "highestHeldBy", mostShare);
+        Input(Levels, "SiteStudy", "townhomeLevels", 1, 30, 1);
+        Input(Irrigated, "SiteStudy", "foodLandIrrigated");
+        var mostLevels = Named("SiteStudy townhomeMostLevels");
+        Thing(mostLevels, "SiteStudy townhomeMostLevels", ("namedProperty", "townhomeMostLevels"));
+        Relate(Levels, "highestHeldBy", mostLevels);
 
         Relate(HasStreetLayout, "adjustableBy", Named("Submitter"));
         var oneLayout = Named("SiteStudyHasOneStreetLayout");
@@ -113,7 +123,7 @@ internal sealed class StudyChangeModel
         var at = _things.FindIndex(held => held.Id == thing);
         var values = new Dictionary<string, SnapshotProperty>(_things[at].Properties);
         if (value is null) values.Remove(property);
-        else values[property] = Value(value);
+        else values[property] = Value(value) with { TypeInfo = values.GetValueOrDefault(property)?.TypeInfo };
         _things[at] = _things[at] with { Properties = values };
         return this;
     }

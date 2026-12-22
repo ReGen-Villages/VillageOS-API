@@ -57,7 +57,7 @@ public static class StudyChangeJudge
 
         if (refused.Count > 0) return new StudyChangeVerdict(null, refused, ReturnedToReview: false);
 
-        // Asked for even where every value already stands: an earlier request may have written them and then failed to withdraw a decision.
+        // An earlier request may have written every value and then failed to withdraw a decision.
         var returned = ReturnToReview(inputs, study);
         if (values.Count == 0 && relationships.Count == 0 && returned is null)
             return new StudyChangeVerdict(null, [], ReturnedToReview: false);
