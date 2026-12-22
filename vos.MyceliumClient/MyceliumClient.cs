@@ -12,7 +12,6 @@ public readonly record struct LogDownload(string FileName, Stream Content);
 
 public class KeyRefusedException(string message) : InvalidOperationException(message);
 
-// Holds the body apart from the message, for a caller that reads more of a refusal than its sentence.
 public sealed class RequestRefusedException(string message, System.Net.HttpStatusCode status, string body)
     : HttpRequestException(message, inner: null, status)
 {

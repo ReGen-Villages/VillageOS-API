@@ -25,6 +25,7 @@ public sealed class PressTools(ModelClients clients, PageReader reader, ILogger<
     public const string DecidedLineByLineOnThePage =
         "Nothing was written, because the submission and the project both changed what each of these lines names. "
         + "A person decides them on this page in the console, taking one side of each line; no tool of this program sends that decision.";
+
     private const string PlatformPagesAreNotPressed = "A page the platform declares is not a Thing of the model and is worked in the console, not through this program.";
 
     [McpServerTool(Name = "list_actions", Title = "Actions a page offers", ReadOnly = true, Idempotent = true, OpenWorld = false)]
