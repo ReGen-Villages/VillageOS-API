@@ -8,7 +8,7 @@ import type { FindingsAnswer } from '../publicPages/answeredFindings';
 import { refusalIn } from '../api/refusals';
 import { useStudyEditing } from './studyEditing';
 
-vi.mock('../api/intakeApi', () => ({ intakeApi: { formOptions: vi.fn(), changeStudy: vi.fn() } }));
+vi.mock('../api/intakeApi', () => ({ intakeApi: { formOptions: vi.fn(), changeStudy: vi.fn(), studyHistory: vi.fn() } }));
 vi.mock('../api/findingsApi', () => ({ findingsApi: { readWithTicket: vi.fn(), reduceWithTicket: vi.fn() } }));
 vi.mock('../components/dashboard/DashboardSections', () => ({ DashboardSections: FoodShare }));
 
@@ -139,6 +139,22 @@ describe('the Village page of a study', () => {
     expect(first).toHaveLength(4);
     expect(later.length).toBeGreaterThan(1);
     expect(later.every((call) => call[4] === true)).toBe(true);
+  });
+
+  it('reads the log of changes only once a person opens it, and again after a written edit', async () => {
+    const history = vi.mocked(intakeApi.studyHistory);
+    history.mockResolvedValue({ more: false, steps: [], ticket: 'ticket-8' });
+    await draw();
+    expect(history).not.toHaveBeenCalled();
+
+    press('Show details');
+    await after(0);
+    expect(history).toHaveBeenCalledWith('submission-1', SESSION.emailAddress, 'ticket-5');
+    const readsOnOpening = history.mock.calls.length;
+
+    press('65');
+    await after(1000);
+    expect(history.mock.calls.length).toBeGreaterThan(readsOnOpening);
   });
 
   it('says why an edit was refused and shows what the model holds', async () => {
