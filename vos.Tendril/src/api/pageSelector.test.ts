@@ -3,6 +3,10 @@ import { NAVIGATION_AND_SETTINGS, bindingsOf, missingPartsOf, subscriptionForSpe
 import type { Binding, DashboardSpecification, Widget } from '../types/dashboard';
 import { NAMES_PROPERTY_OF_PREDICATE, PROPERTY_NAME_ROLE } from './propertyNames';
 import { BINDS_PREDICATE_NAME, DISPLAY_SETTINGS_ROLE_ID, PAGE_ROLE_ID, PREDICATE_ROLE_ID } from './platformRoles';
+import {
+  ADJUSTABLE_BY_ROLE, HIGHEST_HELD_BY_ROLE, MEASURED_IN_ROLE, NUMBER_WITHOUT_UNIT_ROLE, RESTS_ON_ROLE, SOURCE_STATUS_ROLE,
+  SUBMITTER_ROLE, UNSOURCED_ROLE, YES_OR_NO_ROLE,
+} from './studyInputs';
 
 const SCOPE_ID = '11111111-2222-3333-4444-555555555555';
 
@@ -792,6 +796,54 @@ describe('a verdict that offers levers', () => {
     expect(selector.boundTypes).toEqual([PAGE_ROLE_ID]);
     expect(selector.ids ?? []).not.toContain(PROPERTY_NAME_ROLE);
     expect(selector.names).not.toContain(NAMES_PROPERTY_OF_PREDICATE);
+  });
+});
+
+describe('a page that takes edits', () => {
+  const rows: Binding = { kind: 'thingList', archetype: identifierOf('Home') };
+  const form: Widget = { type: 'inputs', fields: [{ property: 'foodShare' }] };
+  const followed = [ADJUSTABLE_BY_ROLE, HIGHEST_HELD_BY_ROLE, SOURCE_STATUS_ROLE, RESTS_ON_ROLE, MEASURED_IN_ROLE];
+  const recognised = [SUBMITTER_ROLE, UNSOURCED_ROLE, NUMBER_WITHOUT_UNIT_ROLE, YES_OR_NO_ROLE];
+
+  it.each<[string, Widget]>([
+    ['a form', form],
+    ['a table with an editable column', { type: 'table', rows, columns: [{ key: 'count', label: 'Homes', editable: true }] }],
+    ['boxes of shares', { type: 'shareBoxes', rows, property: 'share', labelKey: 'name', colourKey: 'colour' }],
+  ])('asks who may set each input, what bounds it and where its value comes from, for %s', (_, widget) => {
+    const selector = subscriptionForSpecification(specificationDrawing(widget), null);
+
+    expect(selector.boundTypes).toEqual([PAGE_ROLE_ID, PROPERTY_NAME_ROLE]);
+    expect(selector.names).toContain(NAMES_PROPERTY_OF_PREDICATE);
+    expect(selector.ids).toEqual(expect.arrayContaining([...followed, ...recognised]));
+    for (const predicateRole of followed)
+      expect(selector.traverse).toContainEqual({ predicateRole, direction: 'outgoing', depth: 1 });
+    expect(selector.traverse?.at(-1)).toEqual({ predicate: BINDS_PREDICATE_NAME, direction: 'outgoing', depth: 1 });
+  });
+
+  it('asks for nothing about inputs where its tables only show figures', () => {
+    const figures: Widget = { type: 'table', rows, columns: [{ key: 'count', label: 'Homes' }] };
+    const selector = subscriptionForSpecification(specificationDrawing(figures), null);
+
+    expect(selector.ids).not.toContain(ADJUSTABLE_BY_ROLE);
+    expect(selector.boundTypes).toEqual([PAGE_ROLE_ID]);
+  });
+
+  it('walks to the Thing each field is about, and from there along each choice', () => {
+    const via = [{ predicate: identifierOf('holds') }];
+    const choice: Widget = {
+      type: 'inputs',
+      fields: [
+        { thing: identifierOf('Plan'), property: 'foodShare' },
+        { via, predicate: identifierOf('chosen'), label: 'Diet', choicesFrom: { kind: 'thingList', archetype: identifierOf('Diet') } },
+      ],
+    };
+    const selector = subscriptionForSpecification(specificationDrawing(choice), SCOPE_ID);
+    const along = selector.traverse?.map((rule) => rule.predicate) ?? [];
+
+    expect(selector.ids).toEqual(expect.arrayContaining([identifierOf('Plan'), identifierOf('holds'), identifierOf('chosen')]));
+    expect(selector.typeIds).toContain(identifierOf('Diet'));
+    expect(along.indexOf(identifierOf('chosen'))).toBeGreaterThan(along.indexOf(identifierOf('holds')));
+    expect(along).toContain(identifierOf('holds'));
   });
 });
 

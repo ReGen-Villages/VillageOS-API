@@ -362,7 +362,13 @@ public class FindingsReaderTests
         $$"""{"type": "inputs", "fields": [{"property": "foodShare"}, {"predicate": "{{ChosenAlong}}"}]}""";
 
     private const string AnEditableTable =
-        """{"type": "table", "rows": {"kind": "thingList", "archetype": "Home"}, "columns": [{"key": "count", "label": "Homes", "editable": {"property": "count"}}]}""";
+        """{"type": "table", "rows": {"kind": "thingList", "archetype": "Home"}, "columns": [{"key": "count", "label": "Homes", "editable": true}]}""";
+
+    private const string ATableOfFigures =
+        """{"type": "table", "rows": {"kind": "thingList", "archetype": "Home"}, "columns": [{"key": "count", "label": "Homes", "editable": false}]}""";
+
+    private const string Shares =
+        """{"type": "shareBoxes", "rows": {"kind": "thingList", "archetype": "Allocation"}, "property": "share", "labelKey": "name", "colourKey": "colour"}""";
 
     private static string PageTaking(string widget) =>
         BrokerSnapshot.PageSpecification.Replace("\"widgets\": [", $"\"widgets\": [{widget}, ");
@@ -370,6 +376,7 @@ public class FindingsReaderTests
     [Theory]
     [InlineData(AForm)]
     [InlineData(AnEditableTable)]
+    [InlineData(Shares)]
     public void A_page_that_takes_edits_also_reads_who_may_set_each_input_what_bounds_it_and_where_its_value_comes_from(string widget)
     {
         var selector = FindingsReader.FindingsSelector(ThisSite, PageTaking(widget));
@@ -399,10 +406,24 @@ public class FindingsReaderTests
     }
 
     [Fact]
+    public void A_choice_is_read_from_the_Thing_its_field_walks_to()
+    {
+        const string held = "9d2f6a80-1a51-4d4c-8f55-0c9b7f4c7b21";
+        var form = $$"""{"type": "inputs", "fields": [{"via": [{"predicate": "{{held}}"}], "predicate": "{{ChosenAlong}}"}]}""";
+
+        var followed = FindingsReader.FindingsSelector(ThisSite, PageTaking(form)).Traverse!.Select(rule => rule.Predicate).ToList();
+
+        followed.IndexOf(held).Should().BeGreaterThanOrEqualTo(0);
+        followed.LastIndexOf(ChosenAlong).Should().BeGreaterThan(followed.IndexOf(held));
+        followed.Should().ContainSingle(predicate => predicate == ChosenAlong);
+    }
+
+    [Fact]
     public void A_page_that_takes_no_edits_reads_nothing_about_who_may_set_an_input()
     {
-        FindingsReader.FindingsSelector(ThisSite, BrokerSnapshot.PageSpecification).Ids.Should()
-            .NotContain(LandIntakeRoles.AdjustableBy.Id).And.NotContain(LandIntakeRoles.Submitter.Id);
+        foreach (var specification in (string[])[BrokerSnapshot.PageSpecification, PageTaking(ATableOfFigures)])
+            FindingsReader.FindingsSelector(ThisSite, specification).Ids.Should()
+                .NotContain(LandIntakeRoles.AdjustableBy.Id).And.NotContain(LandIntakeRoles.Submitter.Id);
     }
 
     private static readonly Guid ClassNamedByIdentifier = Guid.NewGuid();
