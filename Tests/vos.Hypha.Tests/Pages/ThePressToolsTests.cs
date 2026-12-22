@@ -223,6 +223,40 @@ public class ThePressToolsTests
     }
 
     [Fact]
+    public async Task A_press_that_needs_a_side_chosen_for_each_line_answers_the_lines_says_where_they_are_decided_and_stamps_nothing()
+    {
+        const string lines = """[{"thing":"00000000-0000-4000-8000-000000000301","thingName":"North pond","property":"depthMetres","predicate":null,"lastCopied":4,"project":3.5,"submission":5}]""";
+        var model = ModelTakingPresses(refusingEndpointsWith: $$"""{"error":"Send the same request again with one choice for each line.","toChoose":{{lines}}}""");
+        await using var server = await StartAsync(MyceliumFor(() => "editor", model.Answer));
+
+        var answer = await PressedAsync(server, "listed:1", new Dictionary<string, object> { ["days"] = 3, ["reservoir"] = "North pond" });
+
+        answer.GetProperty("sent").GetBoolean().Should().BeFalse();
+        answer.GetProperty("toChoose").GetRawText().Should().Be(lines);
+        answer.GetProperty("refusal").GetString().Should().Be(PressTools.DecidedLineByLineOnThePage)
+            .And.NotContain("Send the same request again");
+        model.Writes.Select(write => write.Route).Should().Equal("POST /api/endpoints/echo");
+        model.Reports.Should().ContainSingle().Which.Should().Contain("send a form to echo");
+    }
+
+    [Theory]
+    [InlineData("""{"error":"The spring is already tapped"}""")]
+    [InlineData("""{"error":"The spring is already tapped","toChoose":[]}""")]
+    [InlineData("The spring is already tapped")]
+    public async Task A_press_refused_with_no_line_to_choose_fails_with_the_reason(string refusal)
+    {
+        var model = ModelTakingPresses(refusingEndpointsWith: refusal);
+        await using var server = await StartAsync(MyceliumFor(() => "editor", model.Answer));
+        var answers = new Dictionary<string, object> { ["days"] = 3, ["reservoir"] = "North pond" };
+        var digest = await DigestOfAsync(server, "listed:1", answers);
+
+        var answer = await server.Client.CallToolAsync("press", Pressing("listed:1", preview: false, digest: digest, answers: answers));
+
+        answer.IsError.Should().BeTrue();
+        TextOf(answer).Should().Contain("The spring is already tapped");
+    }
+
+    [Fact]
     public async Task A_press_to_a_platform_route_that_is_not_listed_is_not_sent_the_row_is_not_stamped_and_the_answer_names_the_route()
     {
         var model = ModelTakingPresses();
@@ -700,10 +734,11 @@ public class ThePressToolsTests
         return JsonDocument.Parse(TextOf(result)).RootElement;
     }
 
-    private static RecordedModelTakingPresses ModelTakingPresses(bool bindsThePageRole = true, bool takingReports = true, bool takingWrites = true) =>
-        new(bindsThePageRole, takingReports, takingWrites);
+    private static RecordedModelTakingPresses ModelTakingPresses(
+        bool bindsThePageRole = true, bool takingReports = true, bool takingWrites = true, string? refusingEndpointsWith = null) =>
+        new(bindsThePageRole, takingReports, takingWrites, refusingEndpointsWith);
 
-    private sealed class RecordedModelTakingPresses(bool bindsThePageRole, bool takingReports, bool takingWrites)
+    private sealed class RecordedModelTakingPresses(bool bindsThePageRole, bool takingReports, bool takingWrites, string? refusingEndpointsWith)
     {
         public List<(string Route, string Body)> Writes { get; } = [];
         public List<string> Reports { get; } = [];
@@ -736,6 +771,7 @@ public class ThePressToolsTests
             if (request.Method == HttpMethod.Put || (request.Method == HttpMethod.Post && path.StartsWith("/api/endpoints/", StringComparison.Ordinal)))
             {
                 Writes.Add(($"{request.Method} {path}", body));
+                if (refusingEndpointsWith is not null) return Json(refusingEndpointsWith, HttpStatusCode.Conflict);
                 return Json(path.StartsWith("/api/endpoints/", StringComparison.Ordinal) ? """{"said":"A flow test is booked"}""" : $$"""{"Id":"{{ColdSpring}}"}""");
             }
             if (request.Method == HttpMethod.Get && ThingAskedAbout(request.RequestUri) is { } thing)
