@@ -1335,6 +1335,34 @@ served, so this service is a proxy for the basemaps the model declares and for n
 counted on a budget of their own, per address, not on the submission budget, so a map drawn never costs
 a submission its requests. Neither route hands a page the provider's address or any key.
 
+**A submitter can change the inputs of their own study that the model marks, and nothing else.**
+`POST /submissions/changes`, under the ticket, takes the `submissionId`, the `emailAddress` and a list of
+`changes`. Each change names a Thing by `thingId` and one of its inputs by `inputId`, with either:
+
+- a `value`, where the input is a property name the model marks. The value has the type the property
+  declares, lies from its `lowest` to its `highest`, and is a whole number of its `stepSize` above the lowest; or
+- a `chosenId`, where the input is a predicate the model marks. The Thing chosen is of a kind that a rule
+  allowing one such relationship reaches, and it replaces the one held.
+
+An input is marked when it reaches the Thing the `Submitter` role binds, along the predicate the
+`AdjustableBy` role binds, so a project offers a further input by a relationship in the model. Where the most
+a property can take depends on other figures, the property name reaches the figure that holds it, along the
+predicate the `HighestHeldBy` role binds. Raising the property past that figure is refused, lowering it never
+is, and while the figure is unknown only the fixed highest holds. One request raises one such property on one
+Thing only, because each raise is judged on the figure as it stood before the request. Requests on one study
+are judged one after another for the same reason; this holds while one intake process serves the model.
+
+The Thing changed is the submission's site or study, or one of the Things either `has`. The service judges every change
+before it writes any. If one is refused, nothing is written: the answer is `400` `changesRefused`, whose
+`changes` list each refused change by its `index` in the request, with its own `code` and values. Otherwise
+all of them are one write, and the values they replace stay in the history. Up to 100 changes and 32 KB are taken in one request, so a page
+sends the edits of one pause together.
+
+A change to a submission a reviewer has decided returns it to the waiting list. The same write withdraws the
+decision and records it along the predicate the `FormerlyResolvedAs` role binds, and the answer's
+`returnedToReview` says so. A decision made while the change was being written is withdrawn in the same way
+straight after it. A request that asks only for what the study already holds writes nothing and leaves the decision.
+
 **A submitter can share files about their land once the report is up, and the same service takes
 them.** `POST /submissions/{submissionId}/documents`, under the ticket, is a form carrying
 `file` and a `description`: any type, up to 25 MB, refused over that with the limit named. The bytes

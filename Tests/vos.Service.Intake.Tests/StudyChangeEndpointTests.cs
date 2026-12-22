@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using FluentAssertions;
+using vos.Tests.Shared;
 using Xunit;
 using static vos.Service.Intake.Tests.StudyChangeModel;
 using RefusalCode = vos.Service.Intake.Models.RefusalCode;
@@ -191,7 +192,12 @@ public class StudyChangeEndpointTests
         var room = 40.0;
         await using var factory = Holding(
             () => new StudyChangeModel().Stating(Housing, "mostSharePercent", room).Stating(Orchards, "mostSharePercent", 30 + room),
-            () => { Thread.Sleep(200); room = 30.0; return ModelStub.Json("{}"); });
+            () =>
+            {
+                Settle.BeforeAssertingAbsenceAsync(TimeSpan.FromMilliseconds(200)).GetAwaiter().GetResult();
+                room = 30.0;
+                return ModelStub.Json("{}");
+            });
         using var client = factory.CreateClient();
         var ticket = await TicketFor(factory, client, ThisAddress);
         async Task<HttpStatusCode> Raised(Guid allocation, int share)

@@ -143,6 +143,7 @@ try
     builder.Services.AddSingleton<SubmissionTicket>();
     builder.Services.AddSingleton<SubmissionIntakeService>();
     builder.Services.AddSingleton<SubmissionFindingsService>();
+    builder.Services.AddSingleton<StudyChangeService>();
     builder.Services.AddSingleton(new DocumentStore(
         Path.IsPathRooted(launchSettings.DocumentDirectory)
             ? launchSettings.DocumentDirectory

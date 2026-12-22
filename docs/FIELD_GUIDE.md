@@ -960,7 +960,7 @@ property; a derived property refuses every write.
 | **ModelBridge** | a pipeline node | Reads a Thing's property into a pipeline, or writes a pipeline value onto one (chapter 44) |
 | **Phloem** | http | The pipeline orchestrator (Part VI) |
 | **Xylem** | http | Accepts a building-model upload, runs the importer, and applies the result to the model |
-| **Intake** | its own address | Takes a public submission, composes it into the model as one fragment, sends the verification code, keeps shared files, and answers a submitter's findings page. It registers with nothing and holds its own confined key |
+| **Intake** | its own address | Takes a public submission, composes it into the model as one fragment, sends the verification code, keeps shared files, answers a submitter's findings page, and writes the changes a submitter makes to their own study. It registers with nothing and holds its own confined key |
 | **Feedback** | its own address | Takes a bug report or an idea from a signed-in person's report panel and files it as a work item, with the screenshot attached, after the server has accepted the caller's pass (chapter 78). It registers with nothing |
 | **The echo examples** | graph | The reference service in each language, and the reference pipeline node |
 

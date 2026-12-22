@@ -28,6 +28,13 @@ public static class LandIntakeRoles
     public static readonly Role ReportedLevel = new("reportedLevel", new("bb61c39c-019f-502b-9232-6f9acd848817"));
     public static readonly Role SubmissionDisposition = new("submissionDisposition", new("f4c54fc1-2c17-54bc-b8e8-c467e8fa321a"));
     public static readonly Role ResolvedAs = new("resolvedAs", new("92e4581a-4936-58b1-a783-36a051aa0a43"));
+    public static readonly Role FormerlyResolvedAs = new("formerlyResolvedAs", new("cae67e97-7b35-5817-af72-2f53cdbfa21a"));
+    public static readonly Role AdjustableBy = new("adjustableBy", new("7c909c7b-521e-5266-a5da-e391d8b84543"));
+    public static readonly Role Submitter = new("submitter", new("5059dc1b-9e15-57e7-872b-66426c15f266"));
+    public static readonly Role HighestHeldBy = new("highestHeldBy", new("08a322e3-69d2-58aa-878d-a5640708515e"));
+    public static readonly Role Requires = new("requires", new("c79c56f1-fcd5-55eb-bec2-39c24c01133b"));
+    public static readonly Role Along = new("along", new("6597022f-1a04-58b3-8e54-40473686c519"));
+    public static readonly Role Reaching = new("reaching", new("64475102-ea7f-5bdd-93bc-57bbf149a18c"));
     public static readonly Role Theme = new("theme", new("d81072a6-1f26-5d4c-a8ce-59957f25ca29"));
     public static readonly Role SubmitterProDataPage = new("submitterProDataPage", new("f7976253-aff8-5f8e-b5cf-dd822312c2ee"));
     public static readonly Role SubmitterLiteDataPage = new("submitterLiteDataPage", new("5bf9dc23-f819-5480-9cc4-b57cec64540c"));
@@ -115,6 +122,7 @@ public static class LandIntakeRoles
         VerifiedRequestBudget, UnverifiedRequestBudget, SubmissionBudget, SitesStudiedTogether,
         RunoffClass, RunoffClassAlternative, AlternativeOf, DesignStorm, RainfallTable, RainfallIntensity, ForStorm, AppliesIn,
         EntityKind,
+        FormerlyResolvedAs, AdjustableBy, Submitter, HighestHeldBy, Requires, Along, Reaching,
     ];
 
     // A request naming any other role is refused before the model is read, so a stranger's browser reaches only

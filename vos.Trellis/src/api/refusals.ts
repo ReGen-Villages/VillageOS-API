@@ -12,6 +12,8 @@ export const REFUSAL_CODES = [
   'fieldMissing', 'fieldTooLong', 'fieldTooMany', 'fieldOutOfRange', 'termUnknown', 'sharesDisagree',
   'hazardsDisagree', 'sourceDescribedTwice', 'boundaryTooFewCorners', 'modelRefused',
   'referenceAndAddressNeeded', 'pageNotOffered', 'notYourSubmission', 'reductionMalformed',
+  'changesRefused', 'changeUnreadable', 'changeNotYours', 'changeNotAdjustable', 'changeOutOfRange',
+  'changeOffStep', 'changeNotOffered', 'changesRaisedTogether',
   'fileNotAForm', 'noFile', 'fileTooLarge', 'descriptionTooLong', 'filesNotTaken',
   'layerFileUnreadable', 'featuresUnreadable', 'featureNotInFile', 'documentNotShared',
 ] as const;

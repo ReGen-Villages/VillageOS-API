@@ -111,7 +111,7 @@ public sealed class SubmissionFindingsService(
     }
 
     private const string SiteRole = "site";
-    private const string ContactRole = "contact";
+    private const string ContactRole = SubmissionFragmentComposer.ContactRole;
 
     private async Task<SubmitterDeclarations?> ReadDeclarationsAsync(
         string submissionId, string emailAddress, Role page, CancellationToken cancellation)
