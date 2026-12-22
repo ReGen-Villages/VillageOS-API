@@ -1276,7 +1276,7 @@ to whoever tried one.
 
 **The model decides what may travel.** Which page a submitter may read
 is the Thing bound to the page role the request names in `page`, `SubmitterLiteDataPage`,
-`SubmitterProDataPage` or `SubmitterLocationPage`; any other role is refused with `400` `pageNotOffered` before the model is
+`SubmitterProDataPage`, `SubmitterProVillagePage` or `SubmitterLocationPage`; any other role is refused with `400` `pageNotOffered` before the model is
 read. The findings reduction and the shared-document routes read the contact's address alone and
 need no page bound. What never leaves the model is whatever `is`
 the archetype the `PersonalDetail` role binds, dropped whatever walk reached it rather than by trusting
