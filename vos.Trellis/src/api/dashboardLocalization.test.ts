@@ -839,6 +839,28 @@ describe('displayStringsOf', () => {
   });
 });
 
+describe('localizeSpecification over a table column stating what each name reads as (Bug 10587)', () => {
+  const specification: DashboardSpecification = {
+    title: 'Keys',
+    sections: [{ widgets: [{
+      type: 'table',
+      columns: [{ key: 'standing', label: 'Standing', reads: { inUse: 'in use', revoked: 'revoked' }, tones: { revoked: 'critical' } }],
+      rows: { kind: 'service', endpoint: '/keys' },
+    }] }],
+    translations: { nl: { 'in use': 'in gebruik', revoked: 'ingetrokken', critical: 'kritiek' } },
+  };
+
+  it('translates the words and leaves the names and the colours as written', () => {
+    const table = localizeSpecification(specification, 'nl').sections[0].widgets[0] as TableWidget;
+
+    expect(table.columns[0]).toMatchObject({ key: 'standing', reads: { inUse: 'in gebruik', revoked: 'ingetrokken' }, tones: { revoked: 'critical' } });
+  });
+
+  it('lists the words among the page\'s display strings', () => {
+    expect(displayStringsOf(specification)).toEqual(['Keys', 'Standing', 'in use', 'revoked']);
+  });
+});
+
 describe('localizeSpecification over a lineSeries widget with bands', () => {
   const specification: DashboardSpecification = {
     title: 'Analysis',
