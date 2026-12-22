@@ -26,7 +26,8 @@ public static class ToolRules
                     yield return $"{name} is marked as a tool that only reads and needs {writing}, a policy for writing.";
 
             var model = ModelParameterOf(tool);
-            if (name != TheToolThatListsTheModels && model is null)
+            var asksAModel = name != TheToolThatListsTheModels && !tool.Metadata.OfType<AsksTheIntakeServiceAttribute>().Any();
+            if (asksAModel && model is null)
                 yield return $"{name} takes no {ModelClients.Parameter} parameter, so it can ask only the server's own model.";
 
             if (model is { } parameter

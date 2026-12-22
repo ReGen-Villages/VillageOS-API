@@ -423,7 +423,7 @@ public static class SubmissionFragmentComposer
             ?? throw new SubmissionError(RefusalCode.FieldMissing,
                 "'parcel.boundary' is missing: a parcel is the boundary it encloses. Leave 'parcel' out until one has been drawn.",
                 Refusal.With(("field", "parcel.boundary")));
-        if (boundary.Count < 3)
+        if (boundary.Count < SubmissionLimits.FewestBoundaryCorners)
             throw new SubmissionError(RefusalCode.BoundaryTooFewCorners,
                 $"'parcel.boundary' has {boundary.Count} corner(s): a boundary needs at least three.",
                 Refusal.With(("corners", boundary.Count)));

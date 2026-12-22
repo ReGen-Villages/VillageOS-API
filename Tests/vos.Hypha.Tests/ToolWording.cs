@@ -12,12 +12,13 @@ public static class ToolWording
     public static IEnumerable<string> NamesOfOneModelIn(IEnumerable<McpServerTool> tools, IEnumerable<string> names)
     {
         var looked = names.ToList();
-        foreach (var tool in tools)
-        {
-            var declared = tool.ProtocolTool;
-            var wording = string.Join('\n', declared.Name, declared.Title, declared.Description, declared.InputSchema.GetRawText());
-            foreach (var name in looked.Where(name => wording.Contains(name, StringComparison.OrdinalIgnoreCase)))
-                yield return $"{declared.Name} holds '{name}', a name that belongs to one model.";
-        }
+        return tools.Select(tool => tool.ProtocolTool).SelectMany(declared => NamesOfOneModelIn(
+            declared.Name,
+            string.Join('\n', declared.Name, declared.Title, declared.Description, declared.InputSchema.GetRawText()),
+            looked));
     }
+
+    public static IEnumerable<string> NamesOfOneModelIn(string worded, string wording, IEnumerable<string> names) =>
+        names.Where(name => wording.Contains(name, StringComparison.OrdinalIgnoreCase))
+            .Select(name => $"{worded} holds '{name}', a name that belongs to one model.");
 }
