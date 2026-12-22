@@ -1413,6 +1413,15 @@ Only inputs the model marks are listed. A reviewer's change of one is listed too
 The figures the model works out from the inputs are not part of the answer. The newest thousand changes are read;
 `more` says that there are older ones, and the oldest step read is then left out, because it may not be whole.
 
+**A submitter can read every assumption their study rests on.** `POST /submissions/sources`, under the ticket,
+takes the `submissionId`, the `emailAddress` and the page's `language`, and answers `groups`, in the order the
+model states. Each group has a `title` and its `assumptions`. An assumption has its `name`, its `unit`, its
+`status`, its `explanation`, its `workingNote`, and under `restsOn` the `title` and `address` of each publication.
+`isUnsourced` marks one with no source yet. `values` holds the study's own value, or the model's where the study
+states none; where several Things state the assumption, each value names its Thing under `of`. `dataRequests`
+lists the licences the model does not hold yet, each with its `state` and the address of its terms. Words the
+model lacks in that language are answered in English. A working note and a title stay as they were written.
+
 **A submitter can share files about their land once the report is up, and the same service takes
 them.** `POST /submissions/{submissionId}/documents`, under the ticket, is a form carrying
 `file` and a `description`: any type, up to 25 MB, refused over that with the limit named. The bytes

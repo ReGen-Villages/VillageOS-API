@@ -594,6 +594,37 @@ internal static class IntakeEndpoints
                 return Unavailable(RefusalCode.ServiceUnavailable, "This service cannot answer at the moment.");
             }
         }).RequireRateLimiting(SubmissionRate.PolicyName).HeldToASmallBody();
+
+        app.MapPost("/submissions/sources", async (
+            HttpContext context,
+            StudyChangeService studies,
+            SubmissionTicket tickets,
+            ILogger<StudyChangeService> logger) =>
+        {
+            if (TicketRefusal(context, tickets, out var presented) is { } refused)
+                return refused;
+
+            var asked = await ReadAsync<StudySourcesAsked>(context);
+            var (submissionId, emailAddress) = (asked?.SubmissionId, asked?.EmailAddress);
+            if (IsRefusedAsNotTheirs(context, tickets, presented, submissionId, emailAddress, out var notTheirs))
+                return notTheirs;
+
+            try
+            {
+                if (await studies.SourcesAsync(submissionId, emailAddress, asked?.Language ?? string.Empty, context.RequestAborted) is not { } sources)
+                    return NamesNoSubmission(context);
+
+                context.Response.Headers[SubmissionTicket.HeaderName] = tickets.Issue(emailAddress);
+                return Results.Ok(sources);
+            }
+            catch (Exception error) when (error is ModelNotSeededError or HttpRequestException
+                                          || (error is TaskCanceledException
+                                              && !context.RequestAborted.IsCancellationRequested))
+            {
+                logger.LogError(error, "The sources of a study could not be read: {Reason}", error.Message);
+                return Unavailable(RefusalCode.ServiceUnavailable, "This service cannot answer at the moment.");
+            }
+        }).RequireRateLimiting(SubmissionRate.PolicyName).HeldToASmallBody();
     }
 
     private static bool IsRefusedAsNotTheirs(

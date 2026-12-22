@@ -51,6 +51,16 @@ public sealed class StudyChangeService(IntakeMyceliumClient mycelium, HeldDeclar
             : await mycelium.ReadChangesAsync(things, properties, predicates, cancellation));
     }
 
+    // Null where the reference and the address name no submission between them.
+    public async Task<StudySources?> SourcesAsync(string submissionId, string emailAddress, string language, CancellationToken cancellation)
+    {
+        var snapshot = await mycelium.ReadSnapshotAsync(StudySourcesReader.StudySelector(submissionId), cancellation);
+        return TheirStudyIn(snapshot, submissionId, emailAddress) is { } study
+            ? await declarations.ReadAsync(
+                StudySourcesReader.AssumptionsSelector(), assumptions => StudySourcesReader.Read(assumptions, study, language), cancellation)
+            : null;
+    }
+
     private static HeldStudy? TheirStudyIn(SnapshotDocument snapshot, string submissionId, string emailAddress) =>
         StudyChangeReader.ReadStudy(snapshot, submissionId) is { ContactAddress: { } named } study
         && string.Equals(AddressVerification.Key(named), AddressVerification.Key(emailAddress), StringComparison.Ordinal)
