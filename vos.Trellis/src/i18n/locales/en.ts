@@ -1839,6 +1839,19 @@ export const en = {
       workingOut: 'The figures are being worked out again. They change here as they arrive.',
       notReadAgain: 'The figures could not be read again, so they may be out of date.',
     },
+    register: {
+      title: 'Assumptions',
+      reading: 'Reading the assumptions…',
+      refused: 'The assumptions could not be read.',
+      assumption: 'Assumption',
+      value: 'Value',
+      unit: 'Unit',
+      status: 'Status',
+      restsOn: 'Rests on',
+      note: 'Note',
+      unknown: 'Not known',
+      dataRequests: 'Open data requests',
+    },
     log: {
       tab: 'Log',
       about:

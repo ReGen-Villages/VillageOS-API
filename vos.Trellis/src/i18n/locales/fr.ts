@@ -1840,6 +1840,19 @@ export const fr: PartialResources = {
       workingOut: 'Les chiffres sont en cours de recalcul. Ils changent ici à mesure qu’ils arrivent.',
       notReadAgain: 'Les chiffres n’ont pas pu être relus ; ils ne sont peut-être plus à jour.',
     },
+    register: {
+      title: 'Hypothèses',
+      reading: 'Lecture des hypothèses…',
+      refused: 'Les hypothèses n’ont pas pu être lues.',
+      assumption: 'Hypothèse',
+      value: 'Valeur',
+      unit: 'Unité',
+      status: 'Statut',
+      restsOn: 'Repose sur',
+      note: 'Remarque',
+      unknown: 'Inconnue',
+      dataRequests: 'Demandes de données en cours',
+    },
     log: {
       tab: 'Journal',
       about:

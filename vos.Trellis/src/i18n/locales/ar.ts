@@ -1953,6 +1953,19 @@ export const ar: WithArabicPluralForms<Resources> = {
       workingOut: 'يُعاد حساب الأرقام الآن. تتغير هنا فور وصولها.',
       notReadAgain: 'تعذرت قراءة الأرقام من جديد، وقد لا تكون محدّثة.',
     },
+    register: {
+      title: 'الافتراضات',
+      reading: 'جارٍ قراءة الافتراضات…',
+      refused: 'تعذّرت قراءة الافتراضات.',
+      assumption: 'الافتراض',
+      value: 'القيمة',
+      unit: 'الوحدة',
+      status: 'الحالة',
+      restsOn: 'يستند إلى',
+      note: 'ملاحظة',
+      unknown: 'غير معروف',
+      dataRequests: 'طلبات البيانات المفتوحة',
+    },
     log: {
       tab: 'السجل',
       about:

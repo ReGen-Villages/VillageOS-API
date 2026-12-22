@@ -96,8 +96,10 @@ export function Refusal({ reason }: { reason: string }) {
 
 export function UnsourcedMark({ input }: { input: StudyInput }) {
   const { i18n } = useTranslation();
-  const status = wordsInLanguage(input.sourceStatus, i18n.language);
-  if (!input.isUnsourced) return null;
+  return input.isUnsourced ? <NoSourceMark status={wordsInLanguage(input.sourceStatus, i18n.language)} /> : null;
+}
+
+export function NoSourceMark({ status }: { status: string | undefined }) {
   return <span role="img" aria-label={status} title={status} className="text-red-600 dark:text-red-400">*</span>;
 }
 

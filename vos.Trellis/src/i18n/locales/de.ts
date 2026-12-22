@@ -1840,6 +1840,19 @@ export const de: PartialResources = {
       workingOut: 'Die Werte werden neu berechnet. Sie ändern sich hier, sobald sie eintreffen.',
       notReadAgain: 'Die Werte konnten nicht erneut gelesen werden und sind möglicherweise nicht mehr aktuell.',
     },
+    register: {
+      title: 'Annahmen',
+      reading: 'Die Annahmen werden gelesen…',
+      refused: 'Die Annahmen konnten nicht gelesen werden.',
+      assumption: 'Annahme',
+      value: 'Wert',
+      unit: 'Einheit',
+      status: 'Status',
+      restsOn: 'Beruht auf',
+      note: 'Anmerkung',
+      unknown: 'Nicht bekannt',
+      dataRequests: 'Offene Datenanfragen',
+    },
     log: {
       tab: 'Protokoll',
       about:

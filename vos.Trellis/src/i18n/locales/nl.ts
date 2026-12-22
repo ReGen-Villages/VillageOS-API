@@ -1840,6 +1840,19 @@ export const nl: PartialResources = {
       workingOut: 'De cijfers worden opnieuw berekend. Ze veranderen hier zodra ze binnenkomen.',
       notReadAgain: 'De cijfers konden niet opnieuw worden gelezen en zijn mogelijk verouderd.',
     },
+    register: {
+      title: 'Aannames',
+      reading: 'De aannames worden gelezen…',
+      refused: 'De aannames konden niet worden gelezen.',
+      assumption: 'Aanname',
+      value: 'Waarde',
+      unit: 'Eenheid',
+      status: 'Status',
+      restsOn: 'Berust op',
+      note: 'Toelichting',
+      unknown: 'Niet bekend',
+      dataRequests: 'Openstaande gegevensaanvragen',
+    },
     log: {
       tab: 'Logboek',
       about:

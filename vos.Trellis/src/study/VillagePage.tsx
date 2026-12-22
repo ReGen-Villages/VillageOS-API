@@ -5,6 +5,7 @@ import { askedUnderTicket } from '../api/heldTicket';
 import { intakeApi } from '../api/intakeApi';
 import { DashboardSections } from '../components/dashboard/DashboardSections';
 import { DESKTOP_WIDTH, useIsWide } from '../hooks/useIsWide';
+import { AssumptionsRegister, type StudySources } from './AssumptionsRegister';
 import { DrawnPage, PageRefusal } from './DrawnPage';
 import type { StudyEdit } from './editsPerPause';
 import { holdingEdits, type HeldEdits } from './heldEdits';
@@ -45,6 +46,14 @@ async function editsSent({ session, submissionId, ticket }: PageAsked, edits: St
 
 async function historyRead({ session, submissionId, ticket }: PageAsked): Promise<ReadChanges> {
   const answer = await askedUnderTicket(ticket, (current) => intakeApi.studyHistory(submissionId, session.emailAddress, current));
+  ticket.current = answer.ticket;
+  return answer;
+}
+
+async function sourcesRead({ session, submissionId, ticket }: PageAsked, language: string): Promise<StudySources> {
+  const answer = await askedUnderTicket(ticket, (current) =>
+    intakeApi.studySources(submissionId, session.emailAddress, language, current),
+  );
   ticket.current = answer.ticket;
   return answer;
 }
@@ -103,6 +112,7 @@ function Edited({
         findings={drawn.findings}
         form={form}
         lines={[discoveryLine && t(discoveryLine), reading === 'settled' ? null : t(READING_LINES[reading])]}
+        assumptions={<AssumptionsRegister read={(language) => sourcesRead(asked, language)} />}
       >
         {(specification, context) => (
           <div className={isWide ? 'flex items-start gap-4' : 'flex flex-col gap-4'}>

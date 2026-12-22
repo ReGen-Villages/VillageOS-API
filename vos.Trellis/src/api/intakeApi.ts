@@ -4,6 +4,7 @@ import type { BasemapSource, DeclaredBasemapSource } from '../types/basemap';
 import type { DeclaredTheme } from '@tendril-ui/tendril';
 import { basemapSourcesFrom } from '../utils/basemapSources';
 import type { TermWording } from '@tendril-ui/tendril';
+import type { StudySources } from '../study/AssumptionsRegister';
 import type { StudyChangeStep } from '../study/changeLog';
 import type { StudyEdit } from '../study/editsPerPause';
 import type { AreaMethod } from '../utils/borderArea';
@@ -365,6 +366,17 @@ export const intakeApi = {
     const response = await intakeRequest('/submissions/changes/history', { body: { submissionId, emailAddress }, ticket });
     const answered = (await response.json()) as { more: boolean; steps: StudyChangeStep[] };
     return { more: answered.more, steps: answered.steps, ticket: renewedTicket(response, ticket) };
+  },
+
+  studySources: async (
+    submissionId: string,
+    emailAddress: string,
+    language: string,
+    ticket: string,
+  ): Promise<StudySources & { ticket: string }> => {
+    const response = await intakeRequest('/submissions/sources', { body: { submissionId, emailAddress, language }, ticket });
+    const answered = (await response.json()) as StudySources;
+    return { groups: answered.groups, dataRequests: answered.dataRequests, ticket: renewedTicket(response, ticket) };
   },
 };
 

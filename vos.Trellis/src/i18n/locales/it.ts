@@ -1840,6 +1840,19 @@ export const it: PartialResources = {
       workingOut: 'I valori vengono ricalcolati. Cambiano qui man mano che arrivano.',
       notReadAgain: 'Non è stato possibile rileggere i valori, che potrebbero non essere aggiornati.',
     },
+    register: {
+      title: 'Ipotesi di calcolo',
+      reading: 'Lettura delle ipotesi in corso…',
+      refused: 'Non è stato possibile leggere le ipotesi.',
+      assumption: 'Ipotesi',
+      value: 'Valore',
+      unit: 'Unità',
+      status: 'Stato',
+      restsOn: 'Si basa su',
+      note: 'Nota',
+      unknown: 'Non noto',
+      dataRequests: 'Richieste di dati aperte',
+    },
     log: {
       tab: 'Registro',
       about:

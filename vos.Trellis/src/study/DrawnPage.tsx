@@ -11,16 +11,19 @@ import { SourcesButton } from './BottomSheet';
 import { SourcesDialog } from './SourcesDialog';
 import { basemapsCredited, propertiesReadBy, sourcesTheBindingsRead } from './sourcesAndCredits';
 
-/** `children` draws the sections of the page, whose specification is in the reader's language. */
+/** `children` draws the sections of the page, whose specification is in the reader's language. A page that gives
+ *  `assumptions` lists them in the Sources window, and opens it from the title row. */
 export function DrawnPage({
   findings,
   form,
   lines,
+  assumptions,
   children,
 }: {
   findings: Findings;
   form: FormOptions;
   lines: readonly (string | null)[];
+  assumptions?: ReactNode;
   children: (specification: DashboardSpecification, context: ResolveContext) => ReactNode;
 }) {
   const { i18n } = useTranslation();
@@ -38,6 +41,7 @@ export function DrawnPage({
       ),
     [specification, context.scopeId, context.index, i18n.language],
   );
+  const sourcesButton = <SourcesButton onOpen={() => setSourcesOpen(true)} />;
 
   return (
     <div className="px-6 py-4">
@@ -46,10 +50,14 @@ export function DrawnPage({
           sources={listedSources}
           lookups={[]}
           basemaps={basemapsCredited(form.basemapSources)}
+          assumptions={assumptions}
           onClose={() => setSourcesOpen(false)}
         />
       )}
-      <h2 className="text-lg font-bold">{specification.title}</h2>
+      <div className="flex items-baseline justify-between gap-4">
+        <h2 className="text-lg font-bold">{specification.title}</h2>
+        {assumptions !== undefined && sourcesButton}
+      </div>
       {lines.map(
         (line) =>
           line !== null && (
@@ -59,9 +67,7 @@ export function DrawnPage({
           ),
       )}
       <MapSources.Provider value={form.basemapSources}>{children(specification, context)}</MapSources.Provider>
-      <div className="mt-4 flex justify-end">
-        <SourcesButton onOpen={() => setSourcesOpen(true)} />
-      </div>
+      {assumptions === undefined && <div className="mt-4 flex justify-end">{sourcesButton}</div>}
     </div>
   );
 }

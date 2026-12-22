@@ -1840,6 +1840,19 @@ export const es: PartialResources = {
       workingOut: 'Las cifras se están calculando de nuevo. Cambian aquí a medida que llegan.',
       notReadAgain: 'No se pudieron volver a leer las cifras, así que pueden estar desactualizadas.',
     },
+    register: {
+      title: 'Supuestos',
+      reading: 'Leyendo los supuestos…',
+      refused: 'No se pudieron leer los supuestos.',
+      assumption: 'Supuesto',
+      value: 'Valor',
+      unit: 'Unidad',
+      status: 'Estado',
+      restsOn: 'Se basa en',
+      note: 'Nota',
+      unknown: 'No se conoce',
+      dataRequests: 'Solicitudes de datos pendientes',
+    },
     log: {
       tab: 'Registro',
       about:
