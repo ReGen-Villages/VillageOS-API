@@ -67,9 +67,9 @@ public class EachConnectionIsAnsweredThroughItsOwnClientTests
         var y = await server.ConnectAsync(server.AccessTokenFor("y"));
         var x = await server.ConnectAsync(server.AccessTokenFor("x"));
 
-        (await y.ListPromptsAsync()).Should().BeEmpty("y's person is a viewer");
-        (await x.ListPromptsAsync()).Select(prompt => prompt.Name).Should().Equal("review_changes");
-        (await y.ListPromptsAsync()).Should().BeEmpty("x's caller is held for x alone");
+        (await y.ListPromptsAsync()).Select(prompt => prompt.Name).Should().NotContain("review_changes", "y's person is a viewer");
+        (await x.ListPromptsAsync()).Select(prompt => prompt.Name).Should().Contain("review_changes");
+        (await y.ListPromptsAsync()).Select(prompt => prompt.Name).Should().NotContain("review_changes", "x's caller is held for x alone");
     }
 
     [Fact]

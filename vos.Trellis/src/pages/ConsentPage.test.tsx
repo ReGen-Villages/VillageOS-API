@@ -39,6 +39,27 @@ describe('ConsentPage', () => {
     expect(consentApi.read).toHaveBeenCalledWith('r1');
   });
 
+  it('names the host of the page an application is described by beside its name', async () => {
+    vi.mocked(consentApi.read).mockResolvedValue({ ...waiting(['read', 'write']), pageHost: 'chat.example' });
+
+    openFor('r1');
+
+    expect(await screen.findByTestId('page-host')).toHaveTextContent('chat.example');
+    expect(screen.getByText(/Field notes/)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['registered with a secret', { pageHost: null }],
+    ['asked about by a broker that sends no host', {}],
+  ])('shows no host for an application %s', async (_, host) => {
+    vi.mocked(consentApi.read).mockResolvedValue({ ...waiting(['read', 'write']), ...host } as WaitingRequest);
+
+    openFor('r1');
+
+    await screen.findByText(/Field notes/);
+    expect(screen.queryByTestId('page-host')).toBeNull();
+  });
+
   it('posts the choice made on Allow and sends the browser where the broker says', async () => {
     vi.mocked(consentApi.read).mockResolvedValue(waiting(['read', 'write']));
     openFor('r1');

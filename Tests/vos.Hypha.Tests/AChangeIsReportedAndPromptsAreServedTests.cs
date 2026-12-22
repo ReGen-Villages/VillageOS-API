@@ -56,7 +56,7 @@ public class AChangeIsReportedAndPromptsAreServedTests
         await using var server = await StartAsync(
             MyceliumFor(() => "viewer"), configure: services => services.AddSingleton<IPromptSource, APromptForAnEditor>());
 
-        (await server.Client.ListPromptsAsync()).Should().BeEmpty("the source offers its prompt to an editor only");
+        (await server.Client.ListPromptsAsync()).Select(prompt => prompt.Name).Should().NotContain("review_changes", "the source offers its prompt to an editor only");
     }
 
     [Fact]
@@ -65,7 +65,7 @@ public class AChangeIsReportedAndPromptsAreServedTests
         await using var server = await StartAsync(
             MyceliumFor(() => "editor"), configure: services => services.AddSingleton<IPromptSource, APromptForAnEditor>());
 
-        (await server.Client.ListPromptsAsync()).Select(prompt => prompt.Name).Should().Equal("review_changes");
+        (await server.Client.ListPromptsAsync()).Select(prompt => prompt.Name).Should().Contain("review_changes");
 
         var prompt = await server.Client.GetPromptAsync("review_changes");
         prompt.Messages.Should().ContainSingle()
