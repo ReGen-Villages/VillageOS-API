@@ -419,6 +419,12 @@ export const nl: PartialResources = {
       mostCommon: 'De meeste uren vallen in {{cell}}: {{share}}',
       share: 'Aandeel van de uren',
     },
+    pie: {
+      share: 'Aandeel',
+      notUsed: 'Niet gebruikt',
+      laidOver: '{{part}}, ligt over de andere heen',
+      amountOfWhole: '{{amount}} van {{whole}} ({{share}})',
+    },
     polarShares: {
       share: 'Aandeel',
     },
@@ -704,6 +710,7 @@ export const nl: PartialResources = {
         boxPlot: 'Boxplot',
         depthProfile: 'Diepteprofiel',
         polarShares: 'Polaire aandelen',
+        pie: 'Cirkeldiagram',
         densityGrid: 'Dichtheidsraster',
         gridMap: 'Rasterkaart',
         profileLine: 'Profiellijn',

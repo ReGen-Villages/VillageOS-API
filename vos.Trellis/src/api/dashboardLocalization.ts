@@ -9,6 +9,7 @@ import type {
   BoxPlotWidget,
   BulletWidget,
   DepthProfileWidget,
+  PieWidget,
   PolarSharesWidget,
   DensityGridWidget,
   GridMapWidget,
@@ -207,6 +208,10 @@ function localizeWidget(widget: Widget, tr: SpecificationTranslator): Widget {
         unit: tr(widget.unit),
         parts: widget.parts.map((part) => ({ ...part, label: tr(part.label) })),
       };
+      return w;
+    }
+    case 'pie': {
+      const w: PieWidget = { ...widget, title: tr(widget.title), hint: tr(widget.hint), unit: tr(widget.unit) };
       return w;
     }
     case 'polarShares': {

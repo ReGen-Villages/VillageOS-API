@@ -145,6 +145,11 @@ export const WIDGET_SCHEMAS: Record<Widget['type'], FieldSpecification[]> = {
     text('classOrderKey', 'rowKey', true), text('classLabelKey', 'rowKey', true), text('classColourKey', 'rowKey', true),
     text('classWordingKey', 'rowKey', true),
   ],
+  pie: [
+    title, hint, binding('rows', 'rows'), text('shareKey', 'rowKey', true), text('labelKey', 'rowKey', true),
+    text('wordingKey', 'rowKey', true), text('colourKey', 'rowKey', true), text('orderKey', 'rowKey', true),
+    text('laidOverKey', 'rowKey', true), text('amountKey', 'rowKey', true), text('wholeKey', 'rowKey', true), format, unit,
+  ],
   densityGrid: [
     title, hint, binding('cells', 'series'), binding('coverage', 'rows'),
     group('across', [text('label'), unit]), group('up', [text('label'), unit]),

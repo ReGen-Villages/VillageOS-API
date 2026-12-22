@@ -10,6 +10,7 @@ export function unboundSlots(widget: Widget): string[] {
     case 'gantt':
     case 'action':
     case 'depthProfile':
+    case 'pie':
       return widget.rows ? [] : ['rows'];
     case 'leaderboard': return widget.entities ? [] : ['entities'];
     case 'densityGrid': return widget.cells ? [] : ['cells'];

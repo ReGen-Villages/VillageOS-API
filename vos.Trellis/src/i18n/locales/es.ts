@@ -419,6 +419,12 @@ export const es: PartialResources = {
       mostCommon: 'La mayoría de las horas caen en {{cell}}: {{share}}',
       share: 'Proporción de horas',
     },
+    pie: {
+      share: 'Proporción',
+      notUsed: 'Sin usar',
+      laidOver: '{{part}}, superpuesto a los demás',
+      amountOfWhole: '{{amount}} de {{whole}} ({{share}})',
+    },
     polarShares: {
       share: 'Proporción',
     },
@@ -704,6 +710,7 @@ export const es: PartialResources = {
         boxPlot: 'Diagrama de caja',
         depthProfile: 'Perfil de profundidad',
         polarShares: 'Proporciones polares',
+        pie: 'Gráfico circular',
         densityGrid: 'Cuadrícula de densidad',
         gridMap: 'Mapa de cuadrícula',
         profileLine: 'Línea de perfil',

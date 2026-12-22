@@ -419,6 +419,12 @@ export const de: PartialResources = {
       mostCommon: 'Die meisten Stunden liegen in {{cell}}: {{share}}',
       share: 'Anteil der Stunden',
     },
+    pie: {
+      share: 'Anteil',
+      notUsed: 'Nicht genutzt',
+      laidOver: '{{part}}, liegt über den anderen',
+      amountOfWhole: '{{amount}} von {{whole}} ({{share}})',
+    },
     polarShares: {
       share: 'Anteil',
     },
@@ -704,6 +710,7 @@ export const de: PartialResources = {
         boxPlot: 'Boxplot',
         depthProfile: 'Tiefenprofil',
         polarShares: 'Polare Anteile',
+        pie: 'Kreisdiagramm',
         densityGrid: 'Dichteraster',
         gridMap: 'Rasterkarte',
         profileLine: 'Profillinie',

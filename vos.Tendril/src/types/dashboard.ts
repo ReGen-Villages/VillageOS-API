@@ -736,6 +736,29 @@ export interface PolarSharesWidget {
   classWordingKey?: string;
 }
 
+/** The parts of a whole, each row one slice as wide as its share. What the shares leave of 100 is named as not used. */
+export interface PieWidget {
+  type: 'pie';
+  title?: string;
+  hint?: string;
+  rows: Binding;
+  /** A column in percent. */
+  shareKey: string;
+  labelKey: string;
+  /** A column holding the part's `wording`; its words in the page language label the part, and the
+   *  `labelKey` column does where it has none. */
+  wordingKey?: string;
+  colourKey: string;
+  orderKey?: string;
+  /** A row holding a number above nought here is laid over the others: it is listed and has no slice. */
+  laidOverKey?: string;
+  /** What a part measures and what the whole measures, both in `unit`, shown for the part a reader points at. */
+  amountKey?: string;
+  wholeKey?: string;
+  format?: NumberFormat;
+  unit?: string;
+}
+
 /** One axis of a density grid: what its property is called and the unit its bins are written in. */
 export interface DensityGridAxis {
   label: string;
@@ -1257,6 +1280,7 @@ export type Widget = Placed & Worded & Overlaid & (
   | BoxPlotWidget
   | DepthProfileWidget
   | PolarSharesWidget
+  | PieWidget
   | DensityGridWidget
   | GridMapWidget
   | ProfileLineWidget

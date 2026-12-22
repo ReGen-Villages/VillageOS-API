@@ -418,6 +418,12 @@ export const en = {
       mostCommon: 'Most hours fall in {{cell}}: {{share}}',
       share: 'Share of hours',
     },
+    pie: {
+      share: 'Share',
+      notUsed: 'Not used',
+      laidOver: '{{part}}, laid over the others',
+      amountOfWhole: '{{amount}} of {{whole}} ({{share}})',
+    },
     polarShares: {
       share: 'Share',
     },
@@ -703,6 +709,7 @@ export const en = {
         boxPlot: 'Box plot',
         depthProfile: 'Depth profile',
         polarShares: 'Polar shares',
+        pie: 'Pie',
         densityGrid: 'Density grid',
         gridMap: 'Grid map',
         profileLine: 'Profile line',

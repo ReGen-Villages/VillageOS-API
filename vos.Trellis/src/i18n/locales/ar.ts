@@ -465,6 +465,12 @@ export const ar: WithArabicPluralForms<Resources> = {
       mostCommon: "معظم الساعات تقع في {{cell}}: {{share}}",
       share: "حصة الساعات",
     },
+    pie: {
+      share: "الحصة",
+      notUsed: "غير مستخدم",
+      laidOver: "{{part}}، فوق الاستخدامات الأخرى",
+      amountOfWhole: "{{amount}} من {{whole}} ({{share}})",
+    },
     polarShares: {
       share: "الحصة",
     },
@@ -782,6 +788,7 @@ export const ar: WithArabicPluralForms<Resources> = {
         boxPlot: 'مخطط الصندوق',
         depthProfile: 'مقطع العمق',
         polarShares: 'الحصص القطبية',
+        pie: 'مخطط دائري',
         densityGrid: 'شبكة الكثافة',
         gridMap: 'خريطة شبكية',
         profileLine: 'خط المقطع',
