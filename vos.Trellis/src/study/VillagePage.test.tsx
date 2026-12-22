@@ -1,0 +1,170 @@
+import { StrictMode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import type { DashboardSection, ResolveContext, VosThing } from '@tendril-ui/tendril';
+import i18n from '../i18n';
+import type { FormOptions } from '../api/intakeApi';
+import type { FindingsAnswer } from '../publicPages/answeredFindings';
+import { refusalIn } from '../api/refusals';
+import { useStudyEditing } from './studyEditing';
+
+vi.mock('../api/intakeApi', () => ({ intakeApi: { formOptions: vi.fn(), changeStudy: vi.fn() } }));
+vi.mock('../api/findingsApi', () => ({ findingsApi: { readWithTicket: vi.fn(), reduceWithTicket: vi.fn() } }));
+vi.mock('../components/dashboard/DashboardSections', () => ({ DashboardSections: FoodShare }));
+
+import { findingsApi } from '../api/findingsApi';
+import { intakeApi } from '../api/intakeApi';
+import { LAND_INTAKE_ROLE } from '../api/landIntakeRoles';
+import { VillagePage } from './VillagePage';
+
+const SITE = 'aaaaaaaa-0000-0000-0000-000000000001';
+const SESSION = { emailAddress: 'ana.ferreira@example.pt', projectName: 'Willow Bend', ticket: 'ticket-1' };
+const WORKING_OUT = 'The figures are being worked out again. They change here as they arrive.';
+const NOT_READ_AGAIN = 'The figures could not be read again, so they may be out of date.';
+
+function FoodShare({ sections, context }: { sections: DashboardSection[]; context: ResolveContext }) {
+  const editing = useStudyEditing();
+  const heldByTheModel = context.index.byId.get(SITE)?.Properties?.foodShare;
+  const set = (value: number) => editing?.edit({ thingId: SITE, inputId: 'food-share', value });
+  return (
+    <section aria-label={sections[0].title}>
+      <output>{String(editing?.unsaved(SITE, 'food-share')?.value ?? heldByTheModel)}</output>
+      <button onClick={() => set(65)}>65</button>
+      <button onClick={() => set(70)}>70</button>
+      <p>{editing?.refusal(SITE, 'food-share')}</p>
+    </section>
+  );
+}
+
+function answered(foodShare: number, population = 0): FindingsAnswer {
+  const held = (value: number) => ({ typeInfo: 'vos.Double', value });
+  const site = {
+    Id: SITE, Name: 'Willow Bend', Properties: { foodShare: held(foodShare), population: held(population) },
+  } as unknown as VosThing;
+  return {
+    specification: JSON.stringify({
+      title: 'Village',
+      sections: [{ title: 'Land use', widgets: [] }],
+      translations: { de: { Village: 'Dorf', 'Land use': 'Flächennutzung' } },
+    }),
+    scopeId: SITE, things: [site], relationships: [], ranges: {}, awaitsDiscovery: false, discoveryStopped: false,
+  };
+}
+
+const shown = () => document.querySelector('output')?.textContent;
+const after = (milliseconds: number) => act(() => vi.advanceTimersByTimeAsync(milliseconds));
+const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+
+async function draw() {
+  const drawn = render(
+    <StrictMode>
+      <VillagePage
+        session={SESSION}
+        submissionId="submission-1"
+        page={LAND_INTAKE_ROLE.SubmitterProVillagePage}
+        ticket={{ current: 'ticket-4' }}
+      />
+    </StrictMode>,
+  );
+  await after(0);
+  return drawn;
+}
+
+describe('the Village page of a study', () => {
+  const read = vi.mocked(findingsApi.readWithTicket);
+  const change = vi.mocked(intakeApi.changeStudy);
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    await i18n.changeLanguage('en');
+    read.mockReset().mockResolvedValue({ findings: answered(60), ticket: 'ticket-5' });
+    change.mockReset().mockResolvedValue({ returnedToReview: false, ticket: 'ticket-6' });
+    vi.mocked(intakeApi.formOptions).mockResolvedValue({ basemapSources: [], editPauseMilliseconds: 1000 } as unknown as FormOptions);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('draws the page its step shows, in the page language', async () => {
+    await i18n.changeLanguage('de');
+    await draw();
+
+    expect(screen.getByRole('heading', { name: 'Dorf' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Flächennutzung' })).toBeInTheDocument();
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(read).toHaveBeenCalledWith('submission-1', SESSION.emailAddress, LAND_INTAKE_ROLE.SubmitterProVillagePage, 'ticket-4');
+  });
+
+  it('shows an edit at once and sends the last one after the pause the model states', async () => {
+    await draw();
+
+    press('65');
+    press('70');
+    expect(shown()).toBe('70');
+    await after(999);
+    expect(change).not.toHaveBeenCalled();
+    await after(1);
+
+    expect(change).toHaveBeenCalledTimes(1);
+    expect(change).toHaveBeenCalledWith(
+      'submission-1', SESSION.emailAddress, [{ thingId: SITE, inputId: 'food-share', value: 70 }], 'ticket-5',
+    );
+    expect(read.mock.calls.at(-1)?.at(-1)).toBe('ticket-6');
+  });
+
+  it('reads the study again after a written edit, and says that figures are being worked out until nothing changes', async () => {
+    await draw();
+    read.mockResolvedValueOnce({ findings: answered(65), ticket: 'ticket-7' });
+    read.mockResolvedValue({ findings: answered(65, 420), ticket: 'ticket-7' });
+
+    press('65');
+    await after(1000);
+    expect(shown()).toBe('65');
+    expect(screen.getByText(WORKING_OUT)).toBeInTheDocument();
+
+    await after(4000);
+
+    expect(screen.queryByText(WORKING_OUT)).not.toBeInTheDocument();
+    expect(shown()).toBe('65');
+  });
+
+  it('says why an edit was refused and shows what the model holds', async () => {
+    change.mockRejectedValue(
+      refusalIn({ code: 'changesRefused', values: { changes: [{ index: 0, error: 'Food can take at most 62 percent.' }] } }, 400),
+    );
+    await draw();
+
+    press('65');
+    await after(1000);
+
+    expect(screen.getByText('Food can take at most 62 percent.')).toBeInTheDocument();
+    expect(shown()).toBe('60');
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the edit on the page and says so when the study could not be read again', async () => {
+    await draw();
+    read.mockRejectedValue(new Error('no answer'));
+
+    press('65');
+    await after(9000);
+
+    expect(screen.getByText(NOT_READ_AGAIN)).toBeInTheDocument();
+    expect(shown()).toBe('65');
+  });
+
+  it('sends an edit that still waits when the page is left', async () => {
+    const { unmount } = await draw();
+
+    press('65');
+    unmount();
+    await after(0);
+
+    expect(change).toHaveBeenCalledTimes(1);
+  });
+
+  it('says what the service said when the page cannot be read', async () => {
+    read.mockRejectedValue(new Error('This service cannot answer at the moment.'));
+    await draw();
+
+    expect(screen.getByRole('alert')).toHaveTextContent('This service cannot answer at the moment.');
+  });
+});

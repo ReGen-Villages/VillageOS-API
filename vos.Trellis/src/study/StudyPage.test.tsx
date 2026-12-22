@@ -26,6 +26,10 @@ vi.mock('../api/studyStepsApi', () => ({
   studyStepsApi: { readWithTicket: vi.fn() },
 }));
 
+vi.mock('./VillagePage', () => ({
+  VillagePage: ({ page, submissionId }: { page: string; submissionId: string }) => <p>{`Village page ${page} of ${submissionId}`}</p>,
+}));
+
 const shown = vi.hoisted(() => ({ onEdit: null as null | ((edit: unknown) => void) }));
 vi.mock('../components/map/MapView', () => ({
   MapView: ({ borderEditing }: { borderEditing?: { onEdit: (edit: unknown) => void } }) => {
@@ -606,6 +610,24 @@ describe('the steps the model chains', () => {
     await waitFor(() => expect(studyStepsApi.readWithTicket).toHaveBeenLastCalledWith(
       LAND_INTAKE_ROLE.SubmitterProStudyEdition, 'ana.ferreira@example.pt', null, expect.any(String),
     ));
+  });
+
+  it('opens the Village page on the step that shows it, for the confirmed submission', async () => {
+    vi.mocked(studyStepsApi.readWithTicket).mockResolvedValue({
+      answer: {
+        ...OPENED,
+        steps: [...OPENED.steps, { pageRole: LAND_INTAKE_ROLE.SubmitterProVillagePage, wording: { en: 'Homes' }, opens: true }],
+      },
+      ticket: 'ticket-6',
+    });
+    await signedIn();
+    await findAndConfirmSite();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Homes' }));
+
+    const { submissionId } = vi.mocked(intakeApi.submitWithTicket).mock.calls[0][0];
+    expect(await screen.findByText(`Village page ${LAND_INTAKE_ROLE.SubmitterProVillagePage} of ${submissionId}`)).toBeInTheDocument();
   });
 
   it('marks a step that shows no page as coming soon, and only that one', async () => {
