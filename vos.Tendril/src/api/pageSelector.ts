@@ -148,7 +148,7 @@ function widgetBindings(widget: Widget): (Binding | undefined)[] {
       ...(widget.bands ?? []).flatMap((band) => [band.from, band.to]),
     ];
     case 'depthProfile': return [widget.rows];
-    case 'pie':
+    case 'pie': return [widget.rows];
     case 'shareBoxes': return [widget.rows];
     case 'polarShares': return [widget.counts, widget.cells];
     case 'densityGrid': return [widget.cells, widget.coverage, ...(widget.outlines ?? []).map((outline) => outline.shape)];
@@ -495,7 +495,7 @@ function thingsAPressSendsByName(specification: DashboardSpecification): string[
 function takesEdits(specification: DashboardSpecification): boolean {
   return specification.sections.flatMap((section) => section.widgets).some((widget) =>
     widget.type === 'inputs' || widget.type === 'shareBoxes'
-    || (widget.type === 'table' && widget.columns.some((column) => column.editable)));
+    || (widget.type === 'table' && widget.columns?.some((column) => column.editable)));
 }
 
 /** Whether any verdict marks a state as offering levers, each of which names its input by a Thing the
