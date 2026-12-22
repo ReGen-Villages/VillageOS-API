@@ -98,7 +98,6 @@ function ThingsField({ field, row, context }: { field: ListDetailThingsField; ro
             {isHeld(thing[field.nameKey]) && <p>{String(thing[field.nameKey])}</p>}
             {field.lines.filter((line) => isHeld(thing[line.key])).map((line) => (
               <p key={line.key} className="break-words text-zinc-500 dark:text-zinc-400">
-                {line.label && <span className="mr-1">{line.label}</span>}
                 <LineText text={String(thing[line.key])} link={line.link} />
               </p>
             ))}

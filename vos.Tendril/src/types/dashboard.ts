@@ -540,7 +540,6 @@ export interface ListDetailFiguresField {
 
 export interface ListDetailLine {
   key: string;
-  label?: string;
   /** Draws the cell as a link of this kind. A `web` cell that is not an http or https address stays text. */
   link?: 'web' | 'email' | 'telephone';
 }

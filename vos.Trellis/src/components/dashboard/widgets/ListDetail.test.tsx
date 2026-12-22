@@ -162,7 +162,7 @@ describe('ListDetail', () => {
           nameKey: 'name',
           lines: [
             { key: 'webAddress', link: 'web' },
-            { key: 'phoneNumber', label: 'Telephone', link: 'telephone' },
+            { key: 'phoneNumber', link: 'telephone' },
             { key: 'emailAddress', link: 'email' },
           ],
         },
@@ -186,9 +186,7 @@ describe('ListDetail', () => {
       const [survey, board] = listed().getAllByRole('listitem');
       expect(within(survey).getByText('Hill survey')).toBeVisible();
       expect(within(survey).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['https://hill.example/springs', 'tel:+31205550100']);
-      expect(within(survey).getByText('Telephone')).toBeVisible();
       expect(within(board).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['http://river.example', 'mailto:office@river.example']);
-      expect(within(board).queryByText('Telephone')).toBeNull();
     });
 
     it('opens a web address in a window of its own and tells it nothing of the page', () => {
