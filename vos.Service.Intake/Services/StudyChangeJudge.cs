@@ -94,7 +94,7 @@ public static class StudyChangeJudge
     private static FragmentRelationship Related(HeldStudy study, Guid subject, SnapshotThing predicate, Guid target) =>
         new($"{study.NameOf(subject)} {predicate.Name} {study.NameOf(target)}", subject, predicate.Id, target);
 
-    // Null where the Thing already states the value.
+    // Null where the Thing already holds the value.
     private static TypedValue? ValueToWrite(
         StudyChange change, SnapshotThing thing, AdjustableProperty property, HeldStudy study, HashSet<Guid> raised)
     {
@@ -106,27 +106,27 @@ public static class StudyChangeJudge
         switch (type)
         {
             case VosTypeNames.Boolean when asked.ValueKind is JsonValueKind.True or JsonValueKind.False:
-                return thing.StatedValue(property.Name)?.Value.ValueKind == asked.ValueKind ? null : TypedValue.Written(type, asked.GetBoolean());
+                return study.ValueOf(thing, property.Name)?.ValueKind == asked.ValueKind ? null : TypedValue.Written(type, asked.GetBoolean());
 
             case VosTypeNames.LongInteger when asked.ValueKind == JsonValueKind.Number && asked.TryGetInt64(out var whole):
-                return WithinBounds(whole, thing, property, raised) ? TypedValue.Written(type, whole) : null;
+                return WithinBounds(whole, thing, property, study, raised) ? TypedValue.Written(type, whole) : null;
 
             case VosTypeNames.Double when asked.ValueKind == JsonValueKind.Number && asked.TryGetDouble(out var number) && double.IsFinite(number):
-                return WithinBounds(number, thing, property, raised) ? TypedValue.Written(type, number) : null;
+                return WithinBounds(number, thing, property, study, raised) ? TypedValue.Written(type, number) : null;
 
             default:
                 throw Unreadable($"'{property.Name}' does not take a value of this type.");
         }
     }
 
-    // False where the Thing already states the value.
-    private static bool WithinBounds(double asked, SnapshotThing thing, AdjustableProperty property, HashSet<Guid> raised)
+    // False where the Thing already holds the value.
+    private static bool WithinBounds(double asked, SnapshotThing thing, AdjustableProperty property, HeldStudy study, HashSet<Guid> raised)
     {
-        var held = thing.StatedNumber(property.Name);
+        var held = study.NumberOf(thing, property.Name);
         if (held == asked) return false;
 
         var isRaise = held is null || asked > held;
-        var highestHeld = isRaise && property.HighestHeldIn is { } figure ? thing.StatedNumber(figure) : null;
+        var highestHeld = isRaise && property.HighestHeldIn is { } figure ? study.NumberOf(thing, figure) : null;
         var most = highestHeld is { } room && !(property.Highest < room) ? room : property.Highest;
         if (asked < property.Lowest || asked > most)
             throw new Refusing(RefusalCode.ChangeOutOfRange, $"'{property.Name}' must be between {property.Lowest} and {most}.",

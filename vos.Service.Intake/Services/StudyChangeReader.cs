@@ -1,3 +1,4 @@
+using System.Text.Json;
 using vos.Service.Intake.Helpers;
 using vos.Service.Intake.Models;
 using vos.Service.Shared;
@@ -37,6 +38,15 @@ public sealed class HeldStudy(
     public string? DeclaredTypeOf(Guid thing, string property) => KindsOf(thing)
         .Select(kind => things.GetValueOrDefault(kind)?.StatedValue(property)?.TypeInfo)
         .FirstOrDefault(type => type is not null);
+
+    // A snapshot carries what a Thing states itself, so a value it only inherits is read from its nearest kind that has one.
+    public JsonElement? ValueOf(SnapshotThing thing, string property) => KindsOf(thing.Id)
+        .Select(kind => things.GetValueOrDefault(kind)).OfType<SnapshotThing>().Prepend(thing)
+        .Select(holder => holder.StatedValue(property)?.Value)
+        .FirstOrDefault(value => value is { ValueKind: not (JsonValueKind.Null or JsonValueKind.Undefined) });
+
+    public double? NumberOf(SnapshotThing thing, string property) =>
+        ValueOf(thing, property) is { ValueKind: JsonValueKind.Number } value ? value.GetDouble() : null;
 
     public IEnumerable<Guid> TargetsAlong(Guid subject, Guid predicate) => relationships
         .Where(relationship => relationship.SubjectId == subject && relationship.PredicateId == predicate)
