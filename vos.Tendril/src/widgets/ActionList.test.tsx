@@ -405,6 +405,88 @@ describe('ActionList', () => {
       expect(mockStamp).not.toHaveBeenCalled();
     });
 
+    describe('where the route answers that the project and the submission differ', () => {
+      const APPROVE: ActionWidget = {
+        ...REVIEW,
+        writes: { ...REVIEW.writes, choices: [{ label: 'Approve', target: 'v1', act: 'approve', via: '/api/model/promote' }] },
+      };
+      const depth = { thing: 'p1', thingName: 'North pond', property: 'depthMetres', predicate: null, lastCopied: 3, project: 4, submission: 5 };
+      const width = { ...depth, property: 'widthMetres', lastCopied: 20, project: 30, submission: 40 };
+      const approved = { view: 'approve', record: 'SPRING-1', recordId: 's1', reason: 'v1' };
+      const side = (line: string, name: string) => within(screen.getByRole('group', { name: line })).getByRole('radio', { name });
+
+      it('asks for one side of each line and sends the same press again with them', async () => {
+        mockPost.mockResolvedValueOnce({ error: 'Both changed.', toChoose: [depth, width] }).mockResolvedValueOnce({ said: 'Copied' });
+        render(<ActionList widget={APPROVE} context={writing} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+
+        await screen.findByRole('group', { name: 'North pond · depthMetres' });
+        expect(screen.queryByText('Both changed.')).not.toBeInTheDocument();
+        expect(mockWrote).not.toHaveBeenCalled();
+        fireEvent.click(side('North pond · depthMetres', 'Submission: 5'));
+        expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
+        fireEvent.click(side('North pond · widthMetres', 'Project: 30'));
+        fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+
+        expect(await screen.findByText('Copied')).toBeInTheDocument();
+        expect(mockPost).toHaveBeenLastCalledWith('/api/model/promote', {
+          ...approved,
+          choices: [
+            { thing: 'p1', property: 'depthMetres', predicate: null, chosen: 5 },
+            { thing: 'p1', property: 'widthMetres', predicate: null, chosen: 30 },
+          ],
+        });
+      });
+
+      it('puts only the line that changed again, and still sends the side chosen for the other', async () => {
+        mockPost
+          .mockResolvedValueOnce({ error: 'Both changed.', toChoose: [depth, width] })
+          .mockResolvedValueOnce({ error: 'Both changed.', toChoose: [{ ...depth, submission: 6 }] })
+          .mockResolvedValueOnce({ said: 'Copied' });
+        render(<ActionList widget={APPROVE} context={writing} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+        await screen.findByRole('group', { name: 'North pond · depthMetres' });
+        fireEvent.click(side('North pond · depthMetres', 'Submission: 5'));
+        fireEvent.click(side('North pond · widthMetres', 'Project: 30'));
+        fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+
+        await screen.findByRole('radio', { name: 'Submission: 6' });
+        expect(screen.queryByRole('group', { name: 'North pond · widthMetres' })).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
+        fireEvent.click(side('North pond · depthMetres', 'Submission: 6'));
+        fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+
+        await screen.findByText('Copied');
+        expect(mockPost.mock.lastCall![1].choices).toEqual([
+          { thing: 'p1', property: 'widthMetres', predicate: null, chosen: 30 },
+          { thing: 'p1', property: 'depthMetres', predicate: null, chosen: 6 },
+        ]);
+      });
+
+      it('goes back to every choice when choosing is cancelled, and sends nothing more', async () => {
+        mockPost.mockResolvedValueOnce({ error: 'Both changed.', toChoose: [depth] });
+        render(<ActionList widget={APPROVE} context={writing} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+        await screen.findByRole('group', { name: 'North pond · depthMetres' });
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+        expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Approve', 'unfit', 'closed']);
+        expect(mockPost).toHaveBeenCalledTimes(1);
+      });
+
+      it('says which values of the project a press left as they were, also once the row has gone', async () => {
+        mockPost.mockResolvedValueOnce({ said: 'Copied', keptInTheProject: [depth] });
+        const { rerender } = render(<ActionList widget={APPROVE} context={writing} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+        await screen.findByText('Copied');
+        mockRows.mockReturnValue([]);
+        rerender(<ActionList widget={APPROVE} context={writing} />);
+
+        expect(screen.getByText('The project’s own values were kept:')).toBeInTheDocument();
+        expect(screen.getByText('North pond · depthMetres. Project: 4. Submission: 5.')).toBeInTheDocument();
+      });
+    });
+
     it('goes back to every choice when asking is cancelled', async () => {
       render(<ActionList widget={REVIEW} context={writing} />);
       fireEvent.click(screen.getByRole('button', { name: 'Close the spring' }));
