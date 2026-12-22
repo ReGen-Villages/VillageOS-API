@@ -249,6 +249,7 @@ public class IntakeReadsOneSubmittersFindingsTests : IClassFixture<TheEngine>
             predicates[role] = await _engine.DeclareAsync($"{role.Word}{Guid.NewGuid():N}");
             await _engine.BindAsync(role, predicates[role]);
         }
+        await _engine.BindOnceAsync(LandIntakeRoles.FallsBackTo, await _engine.DeclareOnceAsync("fallsBackTo"));
         var submitter = await _engine.DeclareAsync($"Submitter{Guid.NewGuid():N}");
         await _engine.BindAsync(LandIntakeRoles.Submitter, submitter);
         var names = await _engine.DeclareAsync("PropertyName", isArchetype: true);

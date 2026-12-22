@@ -13,15 +13,15 @@ internal sealed class StudyChangeModel
     public static readonly Guid Site = Of("site");
     public static readonly Guid Study = Of("study");
     public static readonly Guid Submission = Of("submission");
-    public static readonly Guid Housing = Of("allocation:housing");
-    public static readonly Guid Orchards = Of("allocation:orchards");
+    public static readonly Guid UrbanLand = Of("systemLand:urban");
+    public static readonly Guid FoodLand = Of("systemLand:food");
     public static readonly Guid Greenhouse = Of("element:greenhouse");
-    public static readonly Guid OtherHousing = StableIdentity.Derive(BrokerSnapshot.OtherSubmissionId, "allocation:housing");
+    public static readonly Guid OtherUrbanLand = StableIdentity.Derive(BrokerSnapshot.OtherSubmissionId, "systemLand:urban");
 
     public static readonly Guid Population = Named("Site population");
     public static readonly Guid HouseholdSize = Named("Site householdSize");
     public static readonly Guid SiteNotes = Named("Site notes");
-    public static readonly Guid Share = Named("ProgrammeAllocation sharePercent");
+    public static readonly Guid Share = Named("SystemLand statedSharePercent");
     public static readonly Guid Included = Named("VillageElement includedByPerson");
     public static readonly Guid Levels = Named("SiteStudy townhomeLevels");
     public static readonly Guid Irrigated = Named("SiteStudy foodLandIrrigated");
@@ -38,12 +38,13 @@ internal sealed class StudyChangeModel
 
     public StudyChangeModel()
     {
-        foreach (var predicate in (string[])["is", "has", "binds", "namesPropertyOf", "adjustableBy", "highestHeldBy",
+        foreach (var predicate in (string[])["is", "has", "binds", "namesPropertyOf", "adjustableBy", "highestHeldBy", "fallsBackTo",
                      "requires", "along", "reaching", "resolvedAs", "formerlyResolvedAs", "hasStreetLayout"])
             Thing(Named(predicate), predicate);
 
         Bind(LandIntakeRoles.AdjustableBy, "adjustableBy");
         Bind(LandIntakeRoles.HighestHeldBy, "highestHeldBy");
+        Bind(LandIntakeRoles.FallsBackTo, "fallsBackTo");
         Bind(LandIntakeRoles.Requires, "requires");
         Bind(LandIntakeRoles.Along, "along");
         Bind(LandIntakeRoles.Reaching, "reaching");
@@ -59,7 +60,7 @@ internal sealed class StudyChangeModel
         Stating(Named("SiteStudy"), "townhomeLevels", 2);
         Stating(Named("SiteStudy"), "townhomeMostLevels", 3);
         Stating(Named("SiteStudy"), "foodLandIrrigated", true);
-        Kind("ProgrammeAllocation", ("sharePercent", "vos.Double"));
+        Kind("SystemLand", ("statedSharePercent", "vos.Double"));
         Kind("VillageElement", ("includedByPerson", "vos.Boolean"));
         Kind("Greenhouse");
         Relate(Named("Greenhouse"), "is", Named("VillageElement"));
@@ -72,13 +73,16 @@ internal sealed class StudyChangeModel
 
         Input(Population, "Site", "population", 1, 100_000, 1);
         Input(HouseholdSize, "Site", "householdSize", 1, 12, 0.1);
-        Input(Share, "ProgrammeAllocation", "sharePercent", 0, 100, 1);
+        Input(Share, "SystemLand", "statedSharePercent", 0, 100, 1);
         Input(Included, "VillageElement", "includedByPerson");
         Thing(SiteNotes, "Site notes", ("namedProperty", "notes"));
         Relate(SiteNotes, "namesPropertyOf", Named("Site"));
-        var mostShare = Named("ProgrammeAllocation mostSharePercent");
-        Thing(mostShare, "ProgrammeAllocation mostSharePercent", ("namedProperty", "mostSharePercent"));
+        var mostShare = Named("SystemLand mostSharePercent");
+        Thing(mostShare, "SystemLand mostSharePercent", ("namedProperty", "mostSharePercent"));
         Relate(Share, "highestHeldBy", mostShare);
+        var shareByDefault = Named("SystemLand shareByDefaultPercent");
+        Thing(shareByDefault, "SystemLand shareByDefaultPercent", ("namedProperty", "shareByDefaultPercent"));
+        Relate(Share, "fallsBackTo", shareByDefault);
         Input(Levels, "SiteStudy", "townhomeLevels", 1, 30, 1);
         Input(Irrigated, "SiteStudy", "foodLandIrrigated");
         var mostLevels = Named("SiteStudy townhomeMostLevels");
@@ -146,11 +150,11 @@ internal sealed class StudyChangeModel
         Member(Id("study"), "SiteStudy", "Site Study");
         Thing(Id("submission"), $"{name} Submission");
         Thing(Id("contact"), $"{name} Contact", (FindingsReader.EmailAddressProperty, BrokerSnapshot.AddressOn(name)));
-        Member(Id("allocation:housing"), "ProgrammeAllocation", "Housing", ("sharePercent", 30.0), ("mostSharePercent", 40.0));
-        Member(Id("allocation:orchards"), "ProgrammeAllocation", "Orchards", ("sharePercent", 60.0), ("mostSharePercent", 70.0));
+        Member(Id("systemLand:urban"), "SystemLand", "Urban Land", ("shareByDefaultPercent", 30.0), ("mostSharePercent", 40.0));
+        Member(Id("systemLand:food"), "SystemLand", "Food Land", ("shareByDefaultPercent", 60.0), ("mostSharePercent", 70.0));
         Member(Id("element:greenhouse"), "Greenhouse", "Greenhouse");
-        Relate(Id("site"), "has", Id("allocation:housing"));
-        Relate(Id("site"), "has", Id("allocation:orchards"));
+        Relate(Id("study"), "has", Id("systemLand:urban"));
+        Relate(Id("study"), "has", Id("systemLand:food"));
         Relate(Id("study"), "has", Id("element:greenhouse"));
     }
 

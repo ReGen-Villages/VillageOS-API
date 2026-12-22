@@ -384,7 +384,7 @@ public class FindingsReaderTests
 
         Role[] followed =
         [
-            LandIntakeRoles.AdjustableBy, LandIntakeRoles.HighestHeldBy, LandIntakeRoles.SourceStatus,
+            LandIntakeRoles.AdjustableBy, LandIntakeRoles.HighestHeldBy, LandIntakeRoles.FallsBackTo, LandIntakeRoles.SourceStatus,
             LandIntakeRoles.RestsOn, LandIntakeRoles.MeasuredIn,
         ];
         Role[] recognised =

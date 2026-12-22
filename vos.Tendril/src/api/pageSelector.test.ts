@@ -4,7 +4,7 @@ import type { Binding, DashboardSpecification, Widget } from '../types/dashboard
 import { NAMES_PROPERTY_OF_PREDICATE, PROPERTY_NAME_ROLE } from './propertyNames';
 import { BINDS_PREDICATE_NAME, DISPLAY_SETTINGS_ROLE_ID, PAGE_ROLE_ID, PREDICATE_ROLE_ID } from './platformRoles';
 import {
-  ADJUSTABLE_BY_ROLE, HIGHEST_HELD_BY_ROLE, MEASURED_IN_ROLE, NUMBER_WITHOUT_UNIT_ROLE, RESTS_ON_ROLE, SOURCE_STATUS_ROLE,
+  ADJUSTABLE_BY_ROLE, FALLS_BACK_TO_ROLE, HIGHEST_HELD_BY_ROLE, MEASURED_IN_ROLE, NUMBER_WITHOUT_UNIT_ROLE, RESTS_ON_ROLE, SOURCE_STATUS_ROLE,
   SUBMITTER_ROLE, UNSOURCED_ROLE, YES_OR_NO_ROLE,
 } from './studyInputs';
 
@@ -802,7 +802,7 @@ describe('a verdict that offers levers', () => {
 describe('a page that takes edits', () => {
   const rows: Binding = { kind: 'thingList', archetype: identifierOf('Home') };
   const form: Widget = { type: 'inputs', fields: [{ property: 'foodShare' }] };
-  const followed = [ADJUSTABLE_BY_ROLE, HIGHEST_HELD_BY_ROLE, SOURCE_STATUS_ROLE, RESTS_ON_ROLE, MEASURED_IN_ROLE];
+  const followed = [ADJUSTABLE_BY_ROLE, HIGHEST_HELD_BY_ROLE, FALLS_BACK_TO_ROLE, SOURCE_STATUS_ROLE, RESTS_ON_ROLE, MEASURED_IN_ROLE];
   const recognised = [SUBMITTER_ROLE, UNSOURCED_ROLE, NUMBER_WITHOUT_UNIT_ROLE, YES_OR_NO_ROLE];
 
   it.each<[string, Widget]>([

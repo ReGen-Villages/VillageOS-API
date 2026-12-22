@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { Binding, ResolveContext, ShareBoxesWidget, VosRelationship, VosThing } from '@tendril-ui/tendril';
 import {
-  ADJUSTABLE_BY_ROLE, buildModelIndex, HIGHEST_HELD_BY_ROLE, PROPERTY_NAME_ROLE, SUBMITTER_ROLE,
+  ADJUSTABLE_BY_ROLE, buildModelIndex, FALLS_BACK_TO_ROLE, HIGHEST_HELD_BY_ROLE, PROPERTY_NAME_ROLE, SUBMITTER_ROLE,
 } from '@tendril-ui/tendril';
 import type { StudyEdit } from '../../../study/editsPerPause';
 import { StudyEditingProvider, type StudyEditing } from '../../../study/studyEditing';
@@ -25,7 +25,7 @@ const thing = (Id: string, Properties: Record<string, unknown> = {}, more: Parti
 const edge = (SubjectId: string, PredicateId: string, TargetId: string): VosRelationship =>
   ({ Id: `${SubjectId}-${PredicateId}-${TargetId}`, Name: '', SubjectId, PredicateId, TargetId, Properties: {} });
 
-interface Use { name: string; share: number | null; most: number; over?: number }
+interface Use { name: string; share: number | null; most: number; suggested?: number; over?: number }
 const FOOD: Use = { name: 'Food', share: 60, most: 70 };
 const WATER: Use = { name: 'Water', share: 10, most: 20 };
 const ENERGY: Use = { name: 'Energy', share: 25, most: 100, over: 1 };
@@ -33,19 +33,20 @@ const ENERGY: Use = { name: 'Energy', share: 25, most: 100, over: 1 };
 function modelOf(uses: Use[], maySet: boolean) {
   return buildModelIndex(
     [
-      ...['is', 'binds', 'mayBeSetBy', 'heldIn'].map((id) => thing(id)),
+      ...['is', 'binds', 'mayBeSetBy', 'heldIn', 'otherwise'].map((id) => thing(id)),
       thing('names', {}, { Name: 'namesPropertyOf' }),
-      thing(PROPERTY_NAME_ROLE), thing(ADJUSTABLE_BY_ROLE), thing(HIGHEST_HELD_BY_ROLE), thing(SUBMITTER_ROLE), thing('Applicant'),
+      thing(PROPERTY_NAME_ROLE), thing(ADJUSTABLE_BY_ROLE), thing(HIGHEST_HELD_BY_ROLE), thing(FALLS_BACK_TO_ROLE), thing(SUBMITTER_ROLE), thing('Applicant'),
       thing('Label', {}, { IsArchetype: true }), thing('Allocation', {}, { IsArchetype: true }),
       thing('share name', { namedProperty: 'share', lowest: 0, highest: 100, stepSize: 5 }),
       thing('room name', { namedProperty: 'most' }),
-      ...uses.map(({ name, share, most }) => thing(name, { share, most })),
+      thing('suggested name', { namedProperty: 'suggested' }),
+      ...uses.map(({ name, share, most, suggested = null }) => thing(name, { share, most, suggested })),
     ],
     [
       edge(PROPERTY_NAME_ROLE, 'binds', 'Label'), edge(ADJUSTABLE_BY_ROLE, 'binds', 'mayBeSetBy'),
-      edge(HIGHEST_HELD_BY_ROLE, 'binds', 'heldIn'), edge(SUBMITTER_ROLE, 'binds', 'Applicant'),
-      ...['share name', 'room name'].flatMap((name) => [edge(name, 'is', 'Label'), edge(name, 'names', 'Allocation')]),
-      edge('share name', 'heldIn', 'room name'),
+      edge(HIGHEST_HELD_BY_ROLE, 'binds', 'heldIn'), edge(FALLS_BACK_TO_ROLE, 'binds', 'otherwise'), edge(SUBMITTER_ROLE, 'binds', 'Applicant'),
+      ...['share name', 'room name', 'suggested name'].flatMap((name) => [edge(name, 'is', 'Label'), edge(name, 'names', 'Allocation')]),
+      edge('share name', 'heldIn', 'room name'), edge('share name', 'otherwise', 'suggested name'),
       ...(maySet ? [edge('share name', 'mayBeSetBy', 'Applicant')] : []),
       ...uses.map(({ name }) => edge(name, 'is', 'Allocation')),
     ],
@@ -150,11 +151,28 @@ describe('a box for each share of a whole', () => {
     expect(screen.getByRole('button', { name: 'Food' })).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('says that a share is not known rather than nothing, and offers no move from it', () => {
+  it('says that a share is not known rather than nothing, and lets the person give the first one', () => {
     draw({ uses: [{ ...FOOD, share: null }] });
 
     expect(box('Food').getByText('—')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'More for Food' })).not.toBeInTheDocument();
+    press('Less for Food');
+    expect(edit).not.toHaveBeenCalled();
+    press('More for Food');
+    expect(edit).toHaveBeenCalledWith({ thingId: 'Food', inputId: 'share name', value: 5 }, 'taken');
+  });
+
+  it('shows the first share the person gave while the model does not hold it yet', () => {
+    draw({ uses: [{ ...FOOD, share: null }], unsaved: { Food: 5 } });
+
+    expect(box('Food').getByText('5.0%')).toBeInTheDocument();
+  });
+
+  it('shows the share the model suggests, and moves on from it', () => {
+    draw({ uses: [{ ...FOOD, share: null, suggested: 40 }] });
+
+    expect(box('Food').getByText('40.0%')).toBeInTheDocument();
+    press('Less for Food');
+    expect(edit).toHaveBeenCalledWith({ thingId: 'Food', inputId: 'share name', value: 35 }, 'given');
   });
 
   it.each([

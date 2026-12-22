@@ -3,7 +3,7 @@ import type { VosRelationship, VosThing } from '../types/vos';
 import { buildModelIndex, type ModelIndex } from './dashboardApi';
 import { PROPERTY_NAME_ROLE } from './propertyNames';
 import {
-  ADJUSTABLE_BY_ROLE, HIGHEST_HELD_BY_ROLE, MEASURED_IN_ROLE, NUMBER_WITHOUT_UNIT_ROLE, RESTS_ON_ROLE, SOURCE_STATUS_ROLE,
+  ADJUSTABLE_BY_ROLE, FALLS_BACK_TO_ROLE, HIGHEST_HELD_BY_ROLE, MEASURED_IN_ROLE, NUMBER_WITHOUT_UNIT_ROLE, RESTS_ON_ROLE, SOURCE_STATUS_ROLE,
   SUBMITTER_ROLE, UNSOURCED_ROLE, YES_OR_NO_ROLE, choiceOn, inputBehind, inputOn,
 } from './studyInputs';
 
@@ -166,6 +166,36 @@ describe('an input of a study', () => {
 
   it('keeps no value where nobody states one', () => {
     expect(foodShareIn(model({ kind: { Properties: {} } })).value).toBeNull();
+  });
+});
+
+describe('an input the model has a figure for until a person sets it', () => {
+  const suggested = (stated: Record<string, unknown>) => foodShareIn(model({
+    kind: { Properties: {} },
+    study: { Properties: { suggestedForFood: 45, mostForFood: 30, ...stated } },
+    more: {
+      things: [
+        thing(FALLS_BACK_TO_ROLE), thing('otherwise'),
+        thing('suggested name', { namedProperty: 'suggestedForFood' }), thing('room name', { namedProperty: 'mostForFood' }),
+      ],
+      relationships: [
+        edge(FALLS_BACK_TO_ROLE, 'binds', 'otherwise'), edge('food name', 'otherwise', 'suggested name'), edge('food name', 'heldIn', 'room name'),
+        ...['suggested name', 'room name'].flatMap((name) => [edge(name, 'is', 'Label'), edge(name, 'names', 'Plan')]),
+      ],
+    },
+  }));
+
+  it('carries that figure apart from its value, and it is the value to go on from', () => {
+    expect(suggested({})).toMatchObject({ value: null, isStated: false, inForce: 45 });
+    expect(suggested({ foodShare: 20 })).toMatchObject({ value: 20, isStated: true, inForce: 20 });
+  });
+
+  it('stays within reach of that figure where the room is less', () => {
+    expect(suggested({}).highest).toBe(45);
+  });
+
+  it('has nothing in force where neither is known', () => {
+    expect(suggested({ suggestedForFood: null }).inForce).toBeNull();
   });
 });
 

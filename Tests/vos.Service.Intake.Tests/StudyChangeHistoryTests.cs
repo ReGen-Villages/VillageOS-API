@@ -78,7 +78,7 @@ public class StudyChangeHistoryTests
     // The property is marked on another kind, so the model was asked for it on every Thing of the study.
     [Fact]
     public void A_property_not_marked_on_the_Things_own_kind_is_left_out() =>
-        Read(more: false, Value(First, Housing, "population", 1, 2)).Steps.Should().BeEmpty();
+        Read(more: false, Value(First, UrbanLand, "population", 1, 2)).Steps.Should().BeEmpty();
 
     [Fact]
     public void The_oldest_step_is_left_out_when_older_changes_were_cut_because_it_may_not_be_whole()
@@ -103,9 +103,9 @@ public class StudyChangeHistoryTests
         var step = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("steps").EnumerateArray().Should().ContainSingle().Subject;
         step.GetProperty("changes")[0].GetProperty("before").GetInt32().Should().Be(500);
         var question = asked.Should().ContainSingle().Subject;
-        Guids(question, "things").Should().BeEquivalentTo([Site, Study, Housing, Orchards, Greenhouse]);
+        Guids(question, "things").Should().BeEquivalentTo([Site, Study, UrbanLand, FoodLand, Greenhouse]);
         question.GetProperty("properties").EnumerateArray().Select(name => name.GetString())
-            .Should().Contain(["population", "sharePercent", "townhomeLevels"]).And.NotContain("notes");
+            .Should().Contain(["population", "statedSharePercent", "townhomeLevels"]).And.NotContain("notes");
         Guids(question, "predicates").Should().Equal(HasStreetLayout);
         question.TryGetProperty("since", out _).Should().BeFalse("each Thing's changes start after it was made");
     }

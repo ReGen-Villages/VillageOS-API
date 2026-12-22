@@ -40,10 +40,49 @@ public class StudyChangeJudgeTests
         RefusedFor(Judge(model, Withdraw(Study, Levels)), RefusalCode.ChangeOutOfRange);
     }
 
-    // The other shares are limited by what this one takes, and no limit is known while it has none.
     [Fact]
-    public void A_share_with_nothing_to_take_its_place_is_not_withdrawn() =>
-        RefusedFor(Judge(new(), Withdraw(Housing, Share)), RefusalCode.ChangeNotAdjustable);
+    public void A_share_is_withdrawn_for_the_figure_it_falls_back_to()
+    {
+        var verdict = Judge(new StudyChangeModel().Stating(UrbanLand, "statedSharePercent", 20.0), Withdraw(UrbanLand, Share));
+
+        verdict.Refused.Should().BeEmpty();
+        verdict.Withdrawals.Should().Equal(new StatedValue(UrbanLand, "statedSharePercent"));
+    }
+
+    [Fact]
+    public void A_share_that_would_fall_back_to_more_than_there_is_room_for_is_not_withdrawn()
+    {
+        var model = new StudyChangeModel().Stating(UrbanLand, "statedSharePercent", 20.0).Stating(UrbanLand, "mostSharePercent", 25.0);
+
+        RefusedFor(Judge(model, Withdraw(UrbanLand, Share)), RefusalCode.ChangeOutOfRange);
+    }
+
+    [Fact]
+    public void A_share_with_nothing_to_take_its_place_is_not_withdrawn()
+    {
+        var model = new StudyChangeModel()
+            .Stating(UrbanLand, "statedSharePercent", 20.0).Stating(UrbanLand, "shareByDefaultPercent", null);
+
+        RefusedFor(Judge(model, Withdraw(UrbanLand, Share)), RefusalCode.ChangeNotAdjustable);
+    }
+
+    [Fact]
+    public void A_first_share_below_the_figure_it_replaces_is_taken_whatever_room_there_is() =>
+        Judge(new StudyChangeModel().Stating(UrbanLand, "mostSharePercent", 10.0), Set(UrbanLand, Share, 25)).Refused.Should().BeEmpty();
+
+    // The figure it falls back to can move later, and the person's own does not.
+    [Fact]
+    public void A_first_share_equal_to_the_figure_it_replaces_is_written() =>
+        Judge(new(), Set(UrbanLand, Share, 30)).Fragment!.Things.Should().ContainSingle();
+
+    [Fact]
+    public void A_share_the_person_stated_is_what_a_raise_is_measured_from()
+    {
+        var model = new StudyChangeModel().Stating(UrbanLand, "statedSharePercent", 50.0);
+
+        Judge(model, Set(UrbanLand, Share, 45)).Refused.Should().BeEmpty();
+        RefusedFor(Judge(model, Set(UrbanLand, Share, 51)), RefusalCode.ChangeOutOfRange);
+    }
 
     [Fact]
     public void An_input_the_model_does_not_mark_is_not_withdrawn() =>
@@ -175,7 +214,7 @@ public class StudyChangeJudgeTests
     [Fact]
     public void A_thing_of_another_submitter_and_one_that_does_not_exist_read_the_same()
     {
-        var others = Judge(new(), Set(OtherHousing, Share, 10));
+        var others = Judge(new(), Set(OtherUrbanLand, Share, 10));
         var nobodys = Judge(new(), Set(Guid.NewGuid(), Share, 10));
 
         RefusedFor(others, RefusalCode.ChangeNotYours);
@@ -185,7 +224,7 @@ public class StudyChangeJudgeTests
     [Fact]
     public void Each_refused_change_is_named_by_its_place_and_the_good_ones_are_not_written()
     {
-        var verdict = Judge(new(), Set(Site, Population, 800), Set(Site, HouseholdSize, 40), Set(OtherHousing, Share, 10));
+        var verdict = Judge(new(), Set(Site, Population, 800), Set(Site, HouseholdSize, 40), Set(OtherUrbanLand, Share, 10));
 
         verdict.Fragment.Should().BeNull();
         verdict.Refused.Select(refused => (refused.Index, refused.Code)).Should()
@@ -201,7 +240,7 @@ public class StudyChangeJudgeTests
     [InlineData(41, false)]
     public void A_share_is_raised_no_further_than_the_figure_the_model_holds(double share, bool taken)
     {
-        var verdict = Judge(new(), Set(Housing, Share, share));
+        var verdict = Judge(new(), Set(UrbanLand, Share, share));
 
         if (taken) verdict.Refused.Should().BeEmpty();
         else
@@ -210,10 +249,6 @@ public class StudyChangeJudgeTests
             verdict.Refused[0].Values.Should().Contain("most", 40.0);
         }
     }
-
-    [Fact]
-    public void A_share_already_past_the_figure_may_be_lowered() =>
-        Judge(new StudyChangeModel().Stating(Housing, "mostSharePercent", 10.0), Set(Housing, Share, 25)).Refused.Should().BeEmpty();
 
     [Fact]
     public void A_highest_the_study_only_inherits_still_holds()
@@ -240,20 +275,20 @@ public class StudyChangeJudgeTests
     [Fact]
     public void While_the_figure_is_unknown_the_fixed_highest_is_the_only_limit()
     {
-        StudyChangeModel Unknown() => new StudyChangeModel().Stating(Housing, "mostSharePercent", null);
+        StudyChangeModel Unknown() => new StudyChangeModel().Stating(UrbanLand, "mostSharePercent", null);
 
-        Judge(Unknown(), Set(Housing, Share, 100)).Refused.Should().BeEmpty();
-        RefusedFor(Judge(Unknown(), Set(Housing, Share, 101)), RefusalCode.ChangeOutOfRange);
+        Judge(Unknown(), Set(UrbanLand, Share, 100)).Refused.Should().BeEmpty();
+        RefusedFor(Judge(Unknown(), Set(UrbanLand, Share, 101)), RefusalCode.ChangeOutOfRange);
     }
 
     // Each is within the room its own Thing has, and the two together are not.
     [Fact]
     public void Two_raises_judged_by_the_same_figure_are_not_taken_in_one_request() =>
-        RefusedFor(Judge(new(), Set(Housing, Share, 40), Set(Orchards, Share, 70)), RefusalCode.ChangesRaisedTogether, index: 1);
+        RefusedFor(Judge(new(), Set(UrbanLand, Share, 40), Set(FoodLand, Share, 70)), RefusalCode.ChangesRaisedTogether, index: 1);
 
     [Fact]
     public void A_raise_and_a_lowering_are_taken_in_one_request() =>
-        Judge(new(), Set(Housing, Share, 40), Set(Orchards, Share, 50)).Refused.Should().BeEmpty();
+        Judge(new(), Set(UrbanLand, Share, 40), Set(FoodLand, Share, 50)).Refused.Should().BeEmpty();
 
     [Fact]
     public void A_new_choice_replaces_the_one_held_in_the_same_fragment()
@@ -344,7 +379,7 @@ public class StudyChangeJudgeTests
 
     public static TheoryData<Role> RolesTheRouteNeeds => new()
     {
-        LandIntakeRoles.AdjustableBy, LandIntakeRoles.Submitter, LandIntakeRoles.HighestHeldBy, LandIntakeRoles.Requires,
+        LandIntakeRoles.AdjustableBy, LandIntakeRoles.Submitter, LandIntakeRoles.HighestHeldBy, LandIntakeRoles.FallsBackTo, LandIntakeRoles.Requires,
         LandIntakeRoles.Along, LandIntakeRoles.Reaching, LandIntakeRoles.ResolvedAs, LandIntakeRoles.FormerlyResolvedAs,
     };
 

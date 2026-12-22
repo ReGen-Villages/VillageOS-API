@@ -245,7 +245,7 @@ public class StudyChangeEndpointTests
     {
         var room = 40.0;
         await using var factory = Holding(
-            () => new StudyChangeModel().Stating(Housing, "mostSharePercent", room).Stating(Orchards, "mostSharePercent", 30 + room),
+            () => new StudyChangeModel().Stating(UrbanLand, "mostSharePercent", room).Stating(FoodLand, "mostSharePercent", 30 + room),
             () =>
             {
                 Settle.BeforeAssertingAbsenceAsync(TimeSpan.FromMilliseconds(200)).GetAwaiter().GetResult();
@@ -254,7 +254,7 @@ public class StudyChangeEndpointTests
             });
         using var client = factory.CreateClient();
         var ticket = await TicketFor(factory, client, ThisAddress);
-        async Task<HttpStatusCode> Raised(Guid allocation, int share)
+        async Task<HttpStatusCode> Raised(Guid land, int share)
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, "/submissions/changes")
             {
@@ -262,14 +262,14 @@ public class StudyChangeEndpointTests
                 {
                     submissionId = WillowBend.SubmissionId,
                     emailAddress = ThisAddress,
-                    changes = new[] { new { thingId = allocation, inputId = Share, value = share } },
+                    changes = new[] { new { thingId = land, inputId = Share, value = share } },
                 }),
             };
             request.Headers.Add(SubmissionTicket.HeaderName, ticket);
             return (await client.SendAsync(request)).StatusCode;
         }
 
-        var answers = await Task.WhenAll(Task.Run(() => Raised(Housing, 40)), Task.Run(() => Raised(Orchards, 70)));
+        var answers = await Task.WhenAll(Task.Run(() => Raised(UrbanLand, 40)), Task.Run(() => Raised(FoodLand, 70)));
 
         answers.Should().BeEquivalentTo([HttpStatusCode.OK, HttpStatusCode.BadRequest]);
         _fragments.Should().ContainSingle();
