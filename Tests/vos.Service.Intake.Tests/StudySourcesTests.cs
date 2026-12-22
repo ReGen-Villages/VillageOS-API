@@ -230,6 +230,18 @@ public class StudySourcesTests
         (await RefusalReading.ReadAsync(others)).Code.Should().Be(RefusalCode.AddressNotVerified);
     }
 
+    [Fact]
+    public async Task A_model_not_seeded_for_this_window_is_said_to_be_unavailable()
+    {
+        await using var factory = Answering(Register().Unbound(LandIntakeRoles.GroupedUnder));
+        using var client = factory.CreateClient();
+
+        var response = await AskAsync(factory, client, WillowBend.SubmissionId, ThisAddress);
+
+        response.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+        (await RefusalReading.ReadAsync(response)).Code.Should().Be(RefusalCode.ServiceUnavailable);
+    }
+
     private static IntakeWebApplicationFactory Answering(StudyChangeModel model) =>
         new() { HandlerCallback = _ => ModelStub.Json(model.Answer()) };
 

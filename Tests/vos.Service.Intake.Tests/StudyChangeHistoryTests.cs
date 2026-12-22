@@ -81,6 +81,27 @@ public class StudyChangeHistoryTests
         Read(more: false, Value(First, UrbanLand, "population", 1, 2)).Steps.Should().BeEmpty();
 
     [Fact]
+    public void A_choice_the_model_offers_only_on_another_kind_is_left_out() =>
+        Read(more: false, Layout(First, Grid, "GridLayout", withdrawn: false) with { ThingId = Site }).Steps.Should().BeEmpty();
+
+    [Fact]
+    public async Task An_engine_that_cannot_answer_what_changed_is_said_to_be_unavailable()
+    {
+        await using var factory = new IntakeWebApplicationFactory
+        {
+            HandlerCallback = request => request.RequestUri!.AbsolutePath == "/api/temporal/changes"
+                ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+                : ModelStub.Json(new StudyChangeModel().Answer()),
+        };
+        using var client = factory.CreateClient();
+
+        var response = await AskAsync(factory, client, WillowBend.SubmissionId, ThisAddress);
+
+        response.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+        (await RefusalReading.ReadAsync(response)).Code.Should().Be(RefusalCode.ServiceUnavailable);
+    }
+
+    [Fact]
     public void The_oldest_step_is_left_out_when_older_changes_were_cut_because_it_may_not_be_whole()
     {
         var history = Read(more: true, Value(First, Site, "population", 500, 800), Value(Second, Site, "population", 800, 900));

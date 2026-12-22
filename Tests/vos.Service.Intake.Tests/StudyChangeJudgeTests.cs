@@ -199,6 +199,10 @@ public class StudyChangeJudgeTests
         RefusedFor(Judge(new(), Set(thing, input, value)), RefusalCode.ChangeUnreadable);
 
     [Fact]
+    public void A_choice_given_for_an_input_that_takes_a_value_is_refused() =>
+        RefusedFor(Judge(new(), Choose(Site, Population, Grid)), RefusalCode.ChangeUnreadable);
+
+    [Fact]
     public void A_change_naming_a_value_and_a_choice_is_refused() =>
         RefusedFor(Judge(new(), new StudyChange(Site, Population, JsonSerializer.SerializeToElement(800), Grid)),
             RefusalCode.ChangeUnreadable);

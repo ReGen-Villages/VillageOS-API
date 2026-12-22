@@ -237,6 +237,11 @@ public class StudyStepsEndpointTests
             .StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
     [Fact]
+    public async Task A_request_naming_no_address_is_refused() =>
+        (await AskAsync(WithBothEditions(), new { edition = LandIntakeRoles.SubmitterProStudyEdition.Id }, ThisAddress))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+    [Fact]
     public async Task A_model_binding_no_edition_to_the_role_answers_that_it_cannot() =>
         (await AskAsync(
             WithBothEditions().Unbound(LandIntakeRoles.SubmitterProStudyEdition),
