@@ -47,6 +47,22 @@ public class ProviderContactsTests
     public void No_setting_gives_no_contact() =>
         ProviderContacts.FromConfiguration(new ConfigurationBuilder().Build()).For(new Uri("https://map.test/query")).Should().BeNull();
 
+    [Fact]
+    public async Task A_host_with_two_contacts_stops_the_service_from_starting()
+    {
+        await using var factory = new TributaryWebApplicationFactory();
+        await factory.InitializeAsync();
+        await using var configured = factory.WithWebHostBuilder(builder => builder
+            .UseSetting("ProviderContacts:0:Host", "map.test")
+            .UseSetting("ProviderContacts:0:Contact", Contact)
+            .UseSetting("ProviderContacts:1:Host", "MAP.test")
+            .UseSetting("ProviderContacts:1:Contact", "https://example.org/another"));
+
+        var starting = () => configured.CreateClient();
+
+        starting.Should().Throw<InvalidOperationException>();
+    }
+
     [Theory]
     [InlineData("map.test", NamingTheContact)]
     [InlineData("elsewhere.test", OutboundRequest.DefaultUserAgent)]
