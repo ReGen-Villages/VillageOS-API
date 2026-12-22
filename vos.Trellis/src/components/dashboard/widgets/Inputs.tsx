@@ -4,8 +4,8 @@ import { useTranslation } from 'react-i18next';
 import type { InputField, InputsWidget, NumberFormat, ResolveContext, Row, StudyInput, VosThing } from '@tendril-ui/tendril';
 import { asRows, choiceOn, inputOn, nullableNumber, thingOfField, useBindings, wordsInLanguage } from '@tendril-ui/tendril';
 import { useStudyEditing } from '../../../study/studyEditing';
-import { formatNumber } from './format';
-import { CONTROL_CLASSES, InputControl, Refusal, UnsourcedMark, writtenToItsStep } from './InputControl';
+import { formatNumber, writtenToItsStep } from './format';
+import { CONTROL_CLASSES, InputControl, Refusal, UnsourcedMark } from './InputControl';
 import { rowLabel } from './rowLabel';
 import { WidgetCard } from './WidgetCard';
 

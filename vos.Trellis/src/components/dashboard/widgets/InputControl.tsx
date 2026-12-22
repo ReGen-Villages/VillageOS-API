@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { StudyInput } from '@tendril-ui/tendril';
 import { nullableNumber, wordsInLanguage } from '@tendril-ui/tendril';
 import type { StudyEditing } from '../../../study/studyEditing';
+import { writtenToItsStep } from './format';
 
 export const CONTROL_CLASSES =
   'rounded-md border border-zinc-300 bg-white px-2 py-1 text-sm aria-busy:opacity-50 aria-invalid:border-red-600 dark:border-zinc-700 dark:bg-zinc-900';
@@ -98,13 +99,6 @@ export function UnsourcedMark({ input }: { input: StudyInput }) {
   const status = wordsInLanguage(input.sourceStatus, i18n.language);
   if (!input.isUnsourced) return null;
   return <span role="img" aria-label={status} title={status} className="text-red-600 dark:text-red-400">*</span>;
-}
-
-export function writtenToItsStep(value: number | null, step: number | undefined): string {
-  if (value === null) return '';
-  if (step === undefined) return String(value);
-  const places = String(step).split('.')[1]?.length ?? 0;
-  return String(Number(value.toFixed(places)));
 }
 
 /** A value outside a single limit is the intake's to refuse, because its answer says which. */
