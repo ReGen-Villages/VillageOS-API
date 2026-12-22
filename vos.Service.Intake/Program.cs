@@ -141,6 +141,7 @@ try
     }
     builder.Services.AddSingleton<AddressVerification>();
     builder.Services.AddSingleton<SubmissionTicket>();
+    builder.Services.AddSingleton<AssistedSubmissions>();
     builder.Services.AddSingleton<SubmissionIntakeService>();
     builder.Services.AddSingleton<SubmissionFindingsService>();
     builder.Services.AddSingleton(new DocumentStore(

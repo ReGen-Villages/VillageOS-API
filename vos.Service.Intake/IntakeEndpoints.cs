@@ -37,6 +37,7 @@ internal static class IntakeEndpoints
         MapBorderElevation(app);
         MapVerification(app);
         MapTicket(app);
+        MapAssistedSubmission(app);
         MapSubmission(app);
         MapFindings(app);
         MapFindingsReduction(app);
@@ -268,42 +269,101 @@ internal static class IntakeEndpoints
             IVerificationMailer mailer,
             ILogger<SubmissionIntakeService> logger) =>
         {
-            var asked = await ReadAsync<VerificationAsked>(context);
-            if (asked?.EmailAddress is not { } emailAddress)
-                return Refused(context, "no address was given to verify",
-                    Results.BadRequest(new Refusal(RefusalCode.EmailAddressMissing, "'emailAddress' is missing: there is nowhere to send a code.")));
+            var emailAddress = (await ReadAsync<VerificationAsked>(context))?.EmailAddress;
+            return await WhyNoCodeWasSentAsync(context, emailAddress, verification, mailer, logger) ?? Results.Accepted();
+        }).RequireRateLimiting(SubmissionRate.PolicyName).HeldToASmallBody();
+    }
 
-            try
-            {
-                SubmissionLimits.EmailAddress(emailAddress, "emailAddress");
-            }
-            catch (SubmissionError error)
-            {
-                return Refused(context, error.Message, Results.BadRequest(error.AsRefusal()));
-            }
+    private static async Task<IResult?> WhyNoCodeWasSentAsync(
+        HttpContext context, string? emailAddress, AddressVerification verification, IVerificationMailer mailer,
+        ILogger<SubmissionIntakeService> logger)
+    {
+        if (emailAddress is null)
+            return Refused(context, "no address was given to verify",
+                Results.BadRequest(new Refusal(RefusalCode.EmailAddressMissing, "'emailAddress' is missing: there is nowhere to send a code.")));
 
-            if (verification.CodeFor(emailAddress) is not { } code)
-                return Refused(context, "the address has been sent as many codes as the window allows",
-                    Results.Json(
-                        new Refusal(RefusalCode.CodesExhausted, "That address has been sent as many codes as it can be for now."),
-                        statusCode: StatusCodes.Status429TooManyRequests));
+        try
+        {
+            SubmissionLimits.EmailAddress(emailAddress, "emailAddress");
+        }
+        catch (SubmissionError error)
+        {
+            return Refused(context, error.Message, Results.BadRequest(error.AsRefusal()));
+        }
 
-            try
-            {
-                await mailer.SendAsync(emailAddress, code, context.RequestAborted);
-            }
-            catch (Exception error) when (!context.RequestAborted.IsCancellationRequested)
-            {
-                // The address is a stranger's, so a server refusing it says nothing about this deployment
-                // being unwell — but neither this service nor the submitter can tell the two apart, and what
-                // went wrong belongs where whoever runs the deployment reads it rather than in the answer.
-                // The budget goes back, or three failures nobody saw would lock the address out for the hour.
-                verification.NothingWasSent(emailAddress);
-                logger.LogError(error, "A verification code could not be sent: {Reason}", error.Message);
-                return Unavailable(RefusalCode.CodeSendingUnavailable, "This service cannot send a code at the moment.");
-            }
+        if (verification.CodeFor(emailAddress) is not { } code)
+            return Refused(context, "the address has been sent as many codes as the window allows",
+                Results.Json(
+                    new Refusal(RefusalCode.CodesExhausted, "That address has been sent as many codes as it can be for now."),
+                    statusCode: StatusCodes.Status429TooManyRequests));
 
-            return Results.Accepted();
+        try
+        {
+            await mailer.SendAsync(emailAddress, code, context.RequestAborted);
+        }
+        catch (Exception error) when (!context.RequestAborted.IsCancellationRequested)
+        {
+            // The address is a stranger's, so a server refusing it says nothing about this deployment
+            // being unwell — but neither this service nor the submitter can tell the two apart, and what
+            // went wrong belongs where whoever runs the deployment reads it rather than in the answer.
+            // The budget goes back, or three failures nobody saw would lock the address out for the hour.
+            verification.NothingWasSent(emailAddress);
+            logger.LogError(error, "A verification code could not be sent: {Reason}", error.Message);
+            return Unavailable(RefusalCode.CodeSendingUnavailable, "This service cannot send a code at the moment.");
+        }
+
+        return null;
+    }
+
+    private static void MapAssistedSubmission(WebApplication app)
+    {
+        app.MapPost("/submissions/assisted", async (
+            HttpContext context, AddressVerification verification, IVerificationMailer mailer,
+            AssistedSubmissions assisted, ILogger<SubmissionIntakeService> logger) =>
+        {
+            var emailAddress = (await ReadAsync<VerificationAsked>(context))?.EmailAddress;
+            if (await WhyNoCodeWasSentAsync(context, emailAddress, verification, mailer, logger) is { } refused)
+                return refused;
+
+            var opened = assisted.Open(emailAddress!);
+            return Results.Ok(new
+            {
+                handle = opened.Handle,
+                page = $"/submissions/assisted/{opened.Link}",
+                validForSeconds = (int)AssistedSubmissions.ValidFor.TotalSeconds,
+            });
+        }).RequireRateLimiting(SubmissionRate.PolicyName).HeldToASmallBody();
+
+        app.MapPost("/submissions/assisted/state", (HttpContext context, AssistedSubmissions assisted) =>
+            assisted.WithHandle(context.Request.Headers[AssistedSubmissions.HandleHeaderName]) is { } held
+                ? Results.Ok(new { state = JsonNamingPolicy.CamelCase.ConvertName(held.State.ToString()) })
+                : Refused(context, "the handle was not accepted",
+                    Results.Json(new Refusal(RefusalCode.TicketMissing, "This service holds no submission under that handle. Ask for a new code."),
+                        statusCode: StatusCodes.Status403Forbidden)))
+            .RequireRateLimiting(SubmissionRate.PolicyName).HeldToASmallBody();
+
+        app.MapGet("/submissions/assisted/{link}", (string link, AssistedSubmissions assisted) =>
+            assisted.OpenAt(link) switch
+            {
+                null => AssistedSubmissionPage.NothingHere(),
+                { State: AssistedState.Verified } => AssistedSubmissionPage.AskForAFile(link),
+                { EmailAddress: var emailAddress } => AssistedSubmissionPage.AskForTheCode(emailAddress),
+            }).RequireRateLimiting(SubmissionRate.PolicyName);
+
+        app.MapPost("/submissions/assisted/{link}", async (
+            string link, HttpContext context, AddressVerification verification, AssistedSubmissions assisted) =>
+        {
+            if (assisted.OpenAt(link) is not { } held) return AssistedSubmissionPage.NothingHere();
+            if (held.State == AssistedState.Verified) return AssistedSubmissionPage.AskForAFile(link);
+
+            var typed = context.Request.HasFormContentType
+                ? (await context.Request.ReadFormAsync(context.RequestAborted))["code"].ToString()
+                : null;
+            if (verification.WhyRefused(held.EmailAddress, typed) is { } wrongCode)
+                return Refused(context, "the code was not accepted", AssistedSubmissionPage.AskForTheCode(held.EmailAddress, wrongCode));
+
+            assisted.Verified(held.Handle);
+            return AssistedSubmissionPage.AskForAFile(link);
         }).RequireRateLimiting(SubmissionRate.PolicyName).HeldToASmallBody();
     }
 
