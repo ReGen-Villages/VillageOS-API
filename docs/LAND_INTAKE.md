@@ -1306,7 +1306,7 @@ their place is followed to nothing. The readings are joined, and personal detail
 Where the page [sets inputs](FIELD_GUIDE.md#93-the-widgets-that-write-and-translation), the reading also holds the
 Things that name the properties, and from each of them who may set it, the figure that limits it, its unit, its
 source status and its sources. The answer carries these in a part of its own, `names`: only the ones for the
-inputs the page's own fields, editable columns and share boxes set, the figures that limit those, and what
+inputs the page's own fields, editable columns, share boxes and check lists set, the figures that limit those, and what
 these alone lead to. A page that also offers `levers` is sent every one. An edit changes none of this, so the
 page keeps `names` and sends `namesHeld: true` with each later read. The service then asks the model for the
 values and for who may set each input, and answers no `names`.

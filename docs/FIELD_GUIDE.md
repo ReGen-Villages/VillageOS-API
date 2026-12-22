@@ -2783,9 +2783,9 @@ pause is the model's, and comes with the form options. Leaving the step sends wh
 refused edit is dropped, the reason is shown beside its input, and the other edits of that request are sent
 again. After an answered write the page reads the findings at once and again after 2, 4 and 8 seconds,
 because a service can work a figure out later than the write. A line says that the figures are being worked
-out for as long as a read brings something new. If a read fails, the line says that they may be out of date. A drawer, closed at first, holds the **Log** tab: every change
-to the study's inputs, newest first, each with its time, the input in the page's language, and the value
-before and after. It is read when the drawer opens and again after each answered write. Two buttons save
+out for as long as a read brings something new. If a read fails, the line says that they may be out of date. A drawer, closed at first, has a tab for each section the page
+marks for it (chapter 89), and then the **Log** tab: every change to the study's inputs, newest first, each with its
+time, the input in the page's language, and the value before and after. It is read when its tab is drawn and again after each answered write. Two buttons save
 it: a table of the changes (CSV), and the changes with every input changed so far as it stood after each
 step (JSON). The second holds inputs, not results, because the model works its figures out again from them.
 **Sources and credits**, a button on every study page, opens a dialog listing the sources whose
@@ -3026,7 +3026,9 @@ widgets that write (chapter 93). A section may name a **theme** the model
 declares and be drawn as a tile, or carry `facts: true` to mark its figures as facts about the page's
 subject (chapter 94). A section with `popUpFor`, the identifier of a Thing, is not on the page until a
 reader chooses that Thing; it then opens in a pop-up with every other section naming it, and the page
-behind stays in use. A section's `layout` sets how its widgets sit: `kpi-strip` in equal columns,
+behind stays in use. A section with `drawer: true` is a tab of the page's drawer, named by the section's
+title; a page without a drawer draws the section in its place. A section's `layout` sets how its widgets sit:
+`kpi-strip` in equal columns,
 `split` in two weighted columns, `single` at full width, `grid` each where its own placement says, and
 `bulletin` one at a time, in order, as pages. In a bulletin each widget's title is the page's title
 and its `hint` the line under it, with forward and back controls and which page of how many.
@@ -3172,7 +3174,8 @@ a path of steps — each a `predicate`, a `direction` (`out` to targets, `in` to
 reaches or its `property`, or with `identifier: true` its identifier; several matches resolve to their
 names joined, none to nothing. `stateOf`
 returns the first of its `states` the Thing holds, in priority order, because derived states nest
-and a status cell has to be single-valued.
+and a status cell has to be single-valued. A `thingList` keeps its rows, for a widget that draws rows
+under a row, such as `criteriaList` (chapter 91); a table's `columns` never name such a column, because a cell cannot show rows.
 
 ```jsonc
 { "type": "table",
@@ -3279,6 +3282,8 @@ every value it draws, opened from its **Table** button, so nothing a chart shows
 | `stackedShares` | Twelve bars stacked from the `share` of each of the `classes` listed, each a `ShareWithin` per month, colours and bounds bound to the class Things; a class may bind an `annual` share, the same question grouped by `all`, drawn as a column after December. Nothing is scaled to a hundred, so classes that do not sum to one draw a bar that stops short. Alternatively `counted` takes the classes from the model: `groups` is a row binding, one row per group Thing, with its order, label and colour under `orderKey`, `labelKey` and `colourKey`, and `wordingKey` optionally naming a column whose words in the page language label the group; `counts` is grouped by `monthOfYear,value` and counted, `annual` by `value`; each share is a group's hours over the hours counted under a declared group, so these bars reach the top. With `counted`, `classes` is not read |
 | `pie` | The parts of a whole. `rows` is a row binding, one row per part; `shareKey` names the column holding its share in percent, `labelKey` and `colourKey` its label and colour, `orderKey` optionally its place, and `wordingKey` optionally a column whose words in the page language label it. What the shares leave of 100 is listed as not used, unless a share is not known. A row whose `laidOverKey` column is above nought is laid over the others, so it is listed and has no slice. `amountKey` and `wholeKey`, in `unit`, are what the part and the whole measure, shown for the part a reader points at |
 | `shareBoxes` | A box for each part of a whole. `rows` is a row binding, one row per part, and `property` the property of each row's Thing that holds the share a person set, in percent; until it holds one, the box shows the figure that property falls back to. Label, colour, place, `laidOverKey` and `amountKey` are as for a `pie`. On a page that takes edits, a part whose share the submitter may set has controls to move it by the model's step, up to the most the model leaves for it, less what the other parts took since. `popUpKey` names a column holding an identifier: choosing the box opens the sections whose `popUpFor` is that identifier (chapter 89) |
+| `checkList` | Items a reader ticks and unticks, listed under their groups. `rows` is a row binding, one row per item, and `property` the yes-or-no property of each row's Thing that holds a person's choice; until it holds one, the box shows the `inForceKey` column, 1 for an item the model includes and 0 for one it leaves out, and neither where the model has not decided. `groupKey` names the column holding the identifier of the item's group, and `groups` the groups listed, in order; an item of any other group is not drawn. `reasons` names states: the words of each one an item holds stand beside it. An item whose `availableKey` column holds 0 cannot be ticked, and one already ticked can still be unticked. `labelKey` and `wordingKey` are as for a `pie`. The boxes can be changed only on a page that takes edits, where the submitter may set the property |
+| `criteriaList` | What one Thing is judged on, one entry per criterion, with its result and the reason. `rows` is a row binding, one row per criterion, and `judged` answers the identifier of the Thing judged. `answersKey` names a computed `thingList` column holding the Things named after the states that answer the criterion. The state the judged Thing holds gives the reason in its own words, and that answer's `resultKey` column holds the wording of the result. A criterion none of whose states is held shows a dash. `orderKey` optionally names a column to list the criteria by; `labelKey` and `wordingKey` are as for a `pie` |
 | `polarShares` | A rose of the hours counted under each cell Thing: `counts` is a `history` binding grouped by `value` (one rose) or `monthOfYear,value` (a rose a month, all on one scale) and counted; `cells` is a row binding, one row per cell Thing, whose `id` the counts are keyed by. Each cell sits in the sector its row's `bearingKey` names (degrees, zero north, clockwise) and stacks outward by `classOrderKey`, labelled and coloured by `classLabelKey` and `classColourKey`; `classWordingKey` optionally names a column holding the class Thing's wording, whose words in the page language label the class. A wedge's reach is its share of the hours counted under a declared cell. A rose of shares the model already holds states `shareKey` in place of `counts`: it names the column of `cells` holding a row's own share in percent, each row is one petal as long as its share, and the list under the rose gives every row's share by `classOrderKey`, a row with no bearing among them |
 | `densityGrid` | The hours two readings of one Thing spent in each cell of their bins, shaded by each cell's share of the hours counted. `cells` is a `history` binding whose first step is `cell`, counted; `across` and `up` name the two properties and their units. `outlines` draw a GeoJSON Polygon (filled faintly) or LineString (unfilled) that a `value` binding reads in the chart's own units. An outline's `label` names it in the list under the chart; a line that states `percentAtEnd` instead is drawn thin, with that percentage written at its last point, and is not in the list. `coverage` is the same binding with `answer: 'coverage'`, and a note says how many readings had no partner at their instant |
 | `depthProfile` | A `rows` binding drawn one row a layer, top down by `orderKey`, each named by its words in the page language from the `wordingKey` cell where the widget names one, then by `labelKey`; several `parts` stack across a row, and one part draws a bar from the floor |
@@ -3435,7 +3440,8 @@ An `action` widget can say more than its listed choices:
   stays in the page, unlike a table's.
 
 **Setting the inputs of a study.** On a page that takes edits, an `inputs` widget, a table's `editable` column
-(chapter 89) and `shareBoxes` (chapter 91) set what the model lets a submitter set, saving each change as it is made.
+(chapter 89), `shareBoxes` and `checkList` (chapter 91) set what the model lets a submitter set, saving each change as it
+is made.
 Anywhere else they show the same values and offer no controls. Each entry of an `inputs` widget's `fields` is about one
 Thing, reached from `thing` along `via` as a `value` binding reaches it, and is one of two kinds:
 
