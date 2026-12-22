@@ -3627,6 +3627,24 @@ on a page, to send a page's form, or to publish a page. Before each change it sh
 written and asks you, where your chat application can ask. A choice pressed on a page is not undone by
 any tool.
 
+**Submitting land through the assistant.** Where your platform's administrator has set it up, you can
+submit a piece of land from the conversation, on a **Read and change** connection:
+
+1. Tell the assistant you want to submit land. It reads the form and asks you for the answers.
+2. Give it your own email address. The platform mails you a code, and the assistant gives you the address
+   of a page. Type the code on that page, never in the conversation. If the page names an address that is
+   not yours, or you did not ask for a code, close it.
+3. On the same page you may add one boundary file and tick the sites it is about. The file goes straight
+   to the platform and not through the assistant. Without a file, give the assistant the corners of the
+   boundary.
+4. The assistant shows you what will be sent: each site with its area and its number of corners, and your
+   answers. Check them, because no tool takes a submission back. One submission is sent for each site.
+5. Ask the assistant what the platform found. You can ask while the page's thirty minutes last; after
+   that, read the result on the public page with a new code.
+
+What you tell the assistant for the form, your name and email address included, goes to whoever runs your
+chat application. Without an account, or on a **Read only** connection, use the public form.
+
 **When something is refused.**
 
 | What you see | Why | What to do |
@@ -3634,6 +3652,8 @@ any tool.
 | A tool that changes something is refused | The connection is **Read only** | End the connection and connect again, choosing **Read and change** |
 | **Read and change** is not offered | Your account may only read | Ask an administrator for the editor role |
 | A tool you expect is not listed | Your account may not use it, or the model has nothing it works on, such as no published pages or no connections to services | Ask the administrator |
+| "The person has not typed the code on the page yet" | The code goes on the page the assistant gave you, not in the conversation | Open the page, type the code, then ask again |
+| "This submission was open too long" | Thirty minutes passed since the code was asked for | Ask the assistant for a new code |
 | "The platform refused the write, and nothing was written", with a reason | The platform's own checks refused the change | Read the reason and ask again differently |
 | "This model cannot be described yet" | The platform is still preparing the model after a start | Ask again shortly |
 | "A name holding a comma cannot be asked for by name" | A name with a comma cannot be looked up | Ask for the Thing's identifier first, then use it |
