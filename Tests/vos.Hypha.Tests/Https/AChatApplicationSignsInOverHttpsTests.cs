@@ -112,6 +112,16 @@ public class AChatApplicationSignsInOverHttpsTests
             .Should().BeEquivalentTo("read", "write");
     }
 
+    [Fact]
+    public async Task The_metadata_names_the_public_form_for_a_person_who_has_no_account()
+    {
+        await using var server = await StartAsync(_ => "editor");
+
+        using var metadata = JsonDocument.Parse(await server.Http.GetStringAsync(ResourceMetadataUrl));
+
+        metadata.RootElement.GetProperty("resource_documentation").GetString().Should().Be(PublicFormUrl);
+    }
+
     private const string AddressWithAPath = "https://hypha.test/mcp";
     private const string MetadataOfTheAddressWithAPath = "https://hypha.test/.well-known/oauth-protected-resource/mcp";
 

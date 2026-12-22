@@ -17,6 +17,7 @@
     <ProjectReference Include="..\vos.MyceliumClient\vos.MyceliumClient.csproj" />
     <ProjectReference Include="..\vos.Pages\vos.Pages.csproj" />
     <ProjectReference Include="..\vos.Service.Auth\vos.Service.Auth.csproj" />
+    <ProjectReference Include="..\vos.Service.Shared\vos.Service.Shared.csproj" />
   </ItemGroup>
 
   <ItemGroup>

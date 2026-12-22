@@ -23,6 +23,7 @@ public sealed class HttpsServerUnderTest : IAsyncDisposable
     public const string HyphaUrl = "https://hypha.test";
     public const string MyceliumUrl = ServerUnderTest.MyceliumUrl;
     public const string SignInServerUrl = "https://sign-in.test";
+    public const string PublicFormUrl = "https://www.example.test/submit";
     public const string ApiKey = "vos_sk_hyphaexchangekey_a-key-that-must-never-be-shown";
     public const string ResourceMetadataUrl = HyphaUrl + "/.well-known/oauth-protected-resource";
     public const string ConnectionClaimAsMyceliumSpellsIt = "vos:connection";
@@ -84,7 +85,8 @@ public sealed class HttpsServerUnderTest : IAsyncDisposable
         builder.Logging.ClearProviders().SetMinimumLevel(LogLevel.Trace).AddProvider(logged);
         configure?.Invoke(builder.Services);
         builder.AddHttpsServer(
-                new HttpsSettings(hyphaUrl, MyceliumUrl, SignInServerUrl, ApiKey, HyphaSettings.DefaultHeldCallers), mycelium)
+                new HttpsSettings(hyphaUrl, MyceliumUrl, SignInServerUrl, ApiKey, HyphaSettings.DefaultHeldCallers, PublicFormUrl),
+                mycelium)
             .WithTools(toolTypes.AsEnumerable());
 
         var app = builder.Build();
