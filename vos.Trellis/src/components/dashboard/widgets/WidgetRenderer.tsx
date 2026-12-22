@@ -228,6 +228,7 @@ function TableWidgetView({
         query={widget.searchable ? query : undefined}
         searchKeys={widget.searchKeys}
         onRowClick={onRowClick}
+        markedWhere={widget.markedWhere}
         title={widget.title}
       />
     </WidgetCard>

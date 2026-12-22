@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState, type ReactNode, type UIEvent } from 'react';
 import { Download } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { Binding, EditableTableColumn, StudyInput, TableColumn } from '@tendril-ui/tendril';
+import type { Binding, CellEquals, EditableTableColumn, StudyInput, TableColumn } from '@tendril-ui/tendril';
 import type { ModelIndex, ResolveContext, Row } from '@tendril-ui/tendril';
 import { asRows, filterRows, inputBehind, wordsInLanguage } from '@tendril-ui/tendril';
 import { useBinding } from '@tendril-ui/tendril';
@@ -44,6 +44,7 @@ export function DataTable({
   query,
   searchKeys,
   onRowClick,
+  markedWhere,
   title,
 }: {
   columns: EditableTableColumn[];
@@ -59,6 +60,7 @@ export function DataTable({
   query?: string;
   searchKeys?: string[];
   onRowClick?: (row: Row) => void;
+  markedWhere?: CellEquals;
   /** What the table is called, which names the file it downloads as. */
   title?: string;
 }) {
@@ -171,7 +173,8 @@ export function DataTable({
                 key={(r.id as string) ?? i}
                 ref={windowed && i === 0 && !measuredRowHeight ? bodyRowReference : undefined}
                 onClick={onRowClick ? () => onRowClick(r) : undefined}
-                className={`hover:bg-zinc-50 dark:hover:bg-zinc-700/40 ${onRowClick ? 'cursor-pointer' : ''}`}
+                aria-current={isMarked(r, markedWhere) ? 'true' : undefined}
+                className={`aria-[current=true]:bg-blue-50 aria-[current=true]:dark:bg-blue-900/40 aria-[current=true]:font-semibold hover:bg-zinc-50 dark:hover:bg-zinc-700/40 ${onRowClick ? 'cursor-pointer' : ''}`}
               >
                 {columns.map((c) => (
                   <td
@@ -213,6 +216,8 @@ export function DataTable({
     </div>
   );
 }
+
+const isMarked = (row: Row, where: CellEquals | undefined) => where !== undefined && row[where.key] === where.equals;
 
 interface HeldOrder {
   typedInId: unknown;
