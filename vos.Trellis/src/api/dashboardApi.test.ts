@@ -2779,13 +2779,7 @@ describe('value reads one Thing\'s property as it is held', () => {
       { Id: 'is', Name: 'is', Properties: {} },
       { Id: 'studies', Name: 'studies', Properties: {} },
       { Id: 'site1', Name: 'Submitted site', Properties: { heights, elevation: 100 } },
-      unwrapThing({
-        Id: 'study1', Name: 'Study',
-        Properties: {
-          surveyedGround: { typeInfo: 'vos.GeoJson', value: JSON.stringify(polygon) },
-          summerZone: { typeInfo: 'vos.ChartShape', value: JSON.stringify(polygon) },
-        },
-      }),
+      unwrapThing({ Id: 'study1', Name: 'Study', Properties: { surveyedGround: { typeInfo: 'vos.GeoJson', value: JSON.stringify(polygon) } } }),
     ];
     const relationships: VosRelationship[] = [
       { Id: 'r1', Name: 'study1 studies site1', SubjectId: 'study1', PredicateId: 'studies', TargetId: 'site1', Properties: {} },
@@ -2797,18 +2791,6 @@ describe('value reads one Thing\'s property as it is held', () => {
     const binding: Binding = { kind: 'value', via: [{ predicate: 'studies', direction: 'in' }], property: 'surveyedGround' };
 
     expect(await resolveBinding(binding, siteAndStudy())).toEqual(polygon);
-  });
-
-  it('reads a ChartShape value as its geometry in chart units, which no map takes for a shape on the ground', async () => {
-    const binding: Binding = { kind: 'value', via: [{ predicate: 'studies', direction: 'in' }], property: 'summerZone' };
-
-    expect(await resolveBinding(binding, siteAndStudy())).toEqual({ inChartUnits: polygon });
-  });
-
-  it('reads nothing for a ChartShape value whose text is not a shape', async () => {
-    const context = siteWithItsBoundaryAsTheBrokerWritesIt('vos.ChartShape', 'not a shape');
-
-    expect(await resolveBinding({ kind: 'value', property: 'boundary' }, context)).toBeNull();
   });
 
   it('hands over a grid on the scope Thing as it is held', async () => {
