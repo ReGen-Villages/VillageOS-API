@@ -86,7 +86,7 @@ public sealed record NodeResponse(
 }
 
 // The wait is in real seconds, not model time, because it is what an outside provider asked for. A step that says it
-// sent nothing only waited for its turn, so the orchestrator does not count it as an attempt.
+// sent nothing only waited, for its turn or for a call already under way, so the orchestrator does not count it as an attempt.
 public sealed record RetryAnswer(
     [property: JsonPropertyName(RetryAnswer.AfterSecondsProperty), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? AfterSeconds,
     [property: JsonPropertyName(RetryAnswer.NothingSentProperty), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool NothingSent = false)

@@ -8,7 +8,7 @@ import { useBinding } from '@tendril-ui/tendril';
 import { useStudyEditing } from '../../../study/studyEditing';
 import { useElementHeight } from '../../../hooks/useElementHeight';
 import { triggerDownload } from '../../../utils/logDownload';
-import { formatNumber, badgeTone, columnMaxima } from './format';
+import { formatNumber, badgeTone, columnMaxima, statedBadgeTone } from './format';
 import { InputControl, UnsourcedMark } from './InputControl';
 import { csvFileName, shownCell, tableToCsv } from './tableToCsv';
 
@@ -77,7 +77,10 @@ export function DataTable({
   const answered = rowsProperty ?? asRows(value);
   const inputs = useMemo(() => inputsBehindCells(answered, columns, context.index), [answered, columns, context.index]);
   const resolved = useMemo(() => withTheirInputs(answered, inputs), [answered, inputs]);
-  const rows = useMemo(() => filterRows(resolved, query, searchKeys), [resolved, query, searchKeys]);
+  const rows = useMemo(() => {
+    const columnAt = new Map(columns.map((column) => [column.key, column]));
+    return filterRows(resolved, query, searchKeys, (row, key) => shownCell(row, columnAt.get(key) ?? { key }, i18n.language));
+  }, [resolved, query, searchKeys, columns, i18n.language]);
   const [sort, setSort] = useState<{ key: string; direction: 1 | -1 }>({
     key: sortKey ?? columns[0]?.key ?? '',
     direction: sortDirection === 'ascending' ? 1 : -1,
@@ -281,7 +284,7 @@ export function TableCell({ row, column, max }: { row: Row; column: Omit<TableCo
   }
   if (column.render === 'badge') {
     return (
-      <span className={`text-[10.5px] font-bold px-2 py-0.5 rounded-full ${badgeTone(String(raw ?? ''))}`}>
+      <span className={`text-[10.5px] font-bold px-2 py-0.5 rounded-full ${statedBadgeTone(column, row[column.key]) ?? badgeTone(String(raw ?? ''))}`}>
         {String(raw ?? '')}
       </span>
     );
@@ -301,16 +304,9 @@ export function TableCell({ row, column, max }: { row: Row; column: Omit<TableCo
     );
   }
   if (column.numeric) return formatNumber(Number(raw), column.format);
-  const text = filled(String(raw ?? ''), row, column.fill);
+  const text = String(raw ?? '');
   if (column.render === 'emphasis') return <Emphasised text={text} />;
   return text;
-}
-
-function filled(text: string, row: Row, fill: TableColumn['fill']): string {
-  if (!fill) return text;
-  const value = row[fill.key];
-  if (value !== null && value !== undefined && String(value) !== '') return text.split(fill.words).join(String(value));
-  return text.split(` ${fill.words}`).join('').split(fill.words).join('');
 }
 
 function Emphasised({ text }: { text: string }) {

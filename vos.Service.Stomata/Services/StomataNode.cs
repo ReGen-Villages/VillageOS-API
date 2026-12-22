@@ -20,6 +20,11 @@ public sealed class StomataNode : DagNodeService, IAsyncDisposable
     public const string WindowsOpenOnDailyAirReading = "windowsOpenOnDailyAirHours";
     public const string ElevationProperty = "climateDataElevationMetres";
     public const string UtcOffsetProperty = "utcOffsetSeconds";
+    public const string LatitudeProperty = "latitude";
+    public const string LongitudeProperty = "longitude";
+    public const string PrecipitationSeries = "precipitationMillimetres";
+    public const string RainSeries = "rainMillimetres";
+    public const string SnowWaterReading = "snowfallWaterMillimetres";
     public const string PrevailingWindLeastSteadiness = "prevailingWindLeastSteadiness";
     public const string HourlyAirLimitParticulateMatterTen = "hourlyAirLimitParticulateMatterTenMicrogramsPerCubicMetre";
     public const string HourlyAirLimitParticulateMatterTwoAndAHalf = "hourlyAirLimitParticulateMatterTwoAndAHalfMicrogramsPerCubicMetre";
@@ -83,7 +88,11 @@ public sealed class StomataNode : DagNodeService, IAsyncDisposable
 
     private const string ServiceName = "Stomata";
 
-    private static readonly IReadOnlyList<Role> RolesRead = [.. StomataRoles.WindRose, StomataRoles.DesignStrategyGroup, .. StomataRoles.MonthlyWind];
+    private static readonly IReadOnlyList<Role> RolesReadWithTheirMembers =
+        [.. StomataRoles.WindRose, StomataRoles.DesignStrategyGroup, .. StomataRoles.MonthlyFigures];
+
+    // Every study and site has months of its own, so these kinds are found through their roles and their members are not read with them.
+    private static readonly IReadOnlyList<Role> RolesReadWithoutTheirMembers = [StomataRoles.MonthlyPrevailingWind, StomataRoles.MonthlySun];
 
     private const string NoSubject =
         "Stomata works out the SiteStudy on its 'subject' input: its identifier, or an object naming it by \"id\".";
@@ -115,7 +124,7 @@ public sealed class StomataNode : DagNodeService, IAsyncDisposable
 
         var modelNow = await ReadModelTimeAsync(cancellationToken)
             ?? throw new FailureCanBeTriedAgainException("The model's clock could not be read, so the climate is worked out later.");
-        var snapshot = await ReadAsync(studyId, cancellationToken);
+        var snapshot = await ReadAsync(Selector(studyId), cancellationToken);
         var study = snapshot.Things.FirstOrDefault(thing => thing.Id == studyId)
             ?? throw new NodeFailedException($"The model holds no study {studyId}, so there is no climate to work out.");
 
@@ -168,13 +177,17 @@ public sealed class StomataNode : DagNodeService, IAsyncDisposable
         {
             var groups = DesignStrategyGroups.From(snapshot);
             ReportGroupsNotTriedInTheirOwnPlace(groups);
-            (var readings, figures, var sectorByMonth) = await WorkOutAsync(studyId, siteId, WindRose.From(snapshot), groups, cancellationToken);
+            var siteInputs = new StudyInputs(await GetAsync(MyceliumRoutes.ThingProperties(siteId), cancellationToken) ?? Empty, ServiceName);
+            (var readings, figures, var sectorByMonth) =
+                await WorkOutAsync(studyId, siteId, siteInputs, WindRose.From(snapshot), groups, cancellationToken);
             if (readings.Count > 0)
             {
                 Accept(await DepositReadingsAsync(siteId, readings, cancellationToken), "the hourly readings");
                 Accept(await ReportHistoryChangedAsync(siteId, cancellationToken), "the change to the site's history");
             }
             if (sectorByMonth is not null) await WriteMonthsAsync(study, snapshot, sectorByMonth, cancellationToken);
+            if (siteInputs.WaitingFor([LatitudeProperty, LongitudeProperty]).Count == 0)
+                await WriteSunAsync(siteId, siteInputs, snapshot, modelNow.Now.Year, cancellationToken);
         }
 
         await StampAsync(study, modelNow, figures, cancellationToken);
@@ -188,21 +201,53 @@ public sealed class StomataNode : DagNodeService, IAsyncDisposable
             Logger.LogWarning("Stomata writes no month's prevailing wind, because the model lacks {Lacking}.", lacking);
             return;
         }
-        if (months.Write(study.Name ?? study.Id.ToString(), sectorByMonth) is not { } write) return;
+        if (months.Write(study.Name ?? study.Id.ToString(), sectorByMonth) is { } write)
+            await ApplyAsync(write, "the months' prevailing wind", cancellationToken);
+    }
 
+    private async Task WriteSunAsync(
+        Guid siteId, StudyInputs siteInputs, SnapshotDocument snapshot, int year, CancellationToken cancellationToken)
+    {
+        if (MonthlySuns.From(snapshot, siteId, out var lacking) is not { } suns)
+        {
+            Logger.LogWarning("Stomata writes no month's sun, because the model lacks {Lacking}.", lacking);
+            return;
+        }
+
+        TimeSpan? utcOffset = siteInputs.WaitingFor([UtcOffsetProperty]).Count == 0
+            ? TimeSpan.FromSeconds(siteInputs.Number(UtcOffsetProperty)) : null;
+        var (write, noLongerKnown) = suns.ChangesTo(
+            await ReadAsync(suns.WhatTheSiteHolds, cancellationToken), year,
+            siteInputs.Number(LatitudeProperty), siteInputs.Number(LongitudeProperty), utcOffset);
+        foreach (var (row, property) in noLongerKnown) await RetractAsync(row, property, cancellationToken);
+        if (write is not null) await ApplyAsync(write, "the months' sun", cancellationToken);
+    }
+
+    private async Task RetractAsync(Guid thing, string property, CancellationToken cancellationToken)
+    {
+        var client = await CreateAuthenticatedClientAsync(BrokerPatience);
+        using var response = await client.DeleteAsync(
+            $"{MyceliumUrl}/api/things/{thing}/properties/{Uri.EscapeDataString(property)}", cancellationToken);
+        if (response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound) return;
+        throw (int)response.StatusCode >= 500
+            ? new FailureCanBeTriedAgainException($"The model could not take {property} off {thing}: {(int)response.StatusCode}")
+            : new NodeFailedException($"The model refused to take {property} off {thing}: {(int)response.StatusCode}");
+    }
+
+    private async Task ApplyAsync(object fragment, string what, CancellationToken cancellationToken)
+    {
         var answer = await AskToApplyFragmentAsync(
-            new StringContent(JsonSerializer.Serialize(write), Encoding.UTF8, "application/json"), BrokerPatience, cancellationToken);
+            new StringContent(JsonSerializer.Serialize(fragment), Encoding.UTF8, "application/json"), BrokerPatience, cancellationToken);
         if (!answer.IsDone)
             throw (int)answer.Status >= 500
-                ? new FailureCanBeTriedAgainException($"The model could not take the months' prevailing wind: {answer.Body}")
-                : new NodeFailedException($"The model refused the months' prevailing wind: {answer.Body}");
+                ? new FailureCanBeTriedAgainException($"The model could not take {what}: {answer.Body}")
+                : new NodeFailedException($"The model refused {what}: {answer.Body}");
     }
 
     private async Task<(List<ObservationSample> Readings, StudyFigures Figures, IReadOnlyDictionary<int, Guid>? SectorByMonth)> WorkOutAsync(
-        Guid studyId, Guid siteId, WindRose rose, DesignStrategyGroups groups, CancellationToken cancellationToken)
+        Guid studyId, Guid siteId, StudyInputs siteInputs, WindRose rose, DesignStrategyGroups groups, CancellationToken cancellationToken)
     {
         var studyInputs = new StudyInputs(await GetAsync(MyceliumRoutes.ThingProperties(studyId), cancellationToken) ?? Empty, ServiceName);
-        var siteInputs = new StudyInputs(await GetAsync(MyceliumRoutes.ThingProperties(siteId), cancellationToken) ?? Empty, ServiceName);
 
         var hours = HourlyClimate.Join(
             await SeriesAsync(siteId, TemperatureSeries, cancellationToken),
@@ -224,7 +269,10 @@ public sealed class StomataNode : DagNodeService, IAsyncDisposable
             ? new DesignStrategies(_comfort, AssumptionsOf(studyInputs, studied))
             : null;
 
-        var readings = new List<ObservationSample>();
+        var readings = SnowWater.InEachHour(
+                await SeriesAsync(siteId, PrecipitationSeries, cancellationToken), await SeriesAsync(siteId, RainSeries, cancellationToken))
+            .Select(hour => new ObservationSample(SnowWaterReading, hour.Value, hour.At))
+            .ToList();
         var observed = new List<(double Celsius, double HumidityRatioGramsPerKilogram)>();
         for (var at = 0; at < hours.Count; at++)
         {
@@ -368,18 +416,22 @@ public sealed class StomataNode : DagNodeService, IAsyncDisposable
 
     public static SubscriptionSelector Selector(Guid studyId) => new()
     {
-        Ids = [studyId, LandIntakeRoles.StudiedSite.Id, .. RoleBindings.Identifiers(RolesRead)],
+        Ids =
+        [
+            studyId, LandIntakeRoles.StudiedSite.Id, .. RoleBindings.Identifiers(RolesReadWithTheirMembers),
+            .. RoleBindings.Identifiers(RolesReadWithoutTheirMembers),
+        ],
         Names = [RoleBindings.BindsPredicateName, PlatformPredicates.Is],
-        BoundTypes = RoleBindings.Identifiers(RolesRead),
+        BoundTypes = RoleBindings.Identifiers(RolesReadWithTheirMembers),
         Traverse = [RoleBindings.FollowBindings, new TraverseRule { PredicateRole = PlatformRoles.Holding.Id }],
         IncludeRelationships = true,
     };
 
-    private async Task<SnapshotDocument> ReadAsync(Guid studyId, CancellationToken cancellationToken)
+    private async Task<SnapshotDocument> ReadAsync(SubscriptionSelector selector, CancellationToken cancellationToken)
     {
         try
         {
-            return (await _snapshots.ReadSnapshotAsync(Selector(studyId), cancellationToken)).Snapshot;
+            return (await _snapshots.ReadSnapshotAsync(selector, cancellationToken)).Snapshot;
         }
         catch (HttpRequestException unreachable) when (unreachable.StatusCode is null or >= HttpStatusCode.InternalServerError)
         {
@@ -415,7 +467,7 @@ public sealed class StomataNode : DagNodeService, IAsyncDisposable
         {
             [StampProperty] = new { typeInfo = "vos.DateTime", value = modelNow.Now.UtcDateTime },
         };
-        foreach (var (name, outline) in figures.HumidityCurves.Concat(figures.Zones)) properties[name] = new { typeInfo = "vos.GeoJson", value = outline };
+        foreach (var (name, outline) in figures.HumidityCurves.Concat(figures.Zones)) properties[name] = new { typeInfo = "vos.ChartShape", value = outline };
         foreach (var (name, limit) in figures.ComfortLimits) properties[name] = new { typeInfo = "vos.Double", value = limit };
         var fragment = new
         {

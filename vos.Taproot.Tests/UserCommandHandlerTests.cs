@@ -53,8 +53,8 @@ public class UserCommandHandlerTests
     public async Task List_DrawsOneLinePerAccount_WithRoleAndModels()
     {
         AnswerAdministration("""
-            [{"id":"1","name":"admin","role":"admin","models":"every model","password":"set","created":"2026-09-20"},
-             {"id":"2","name":"ada","role":"editor","models":"Site A, Site B","password":"must change at next sign-in","created":"2026-09-20"}]
+            [{"id":"1","name":"admin","role":"admin","models":"everyModel","password":"set","created":"2026-09-20"},
+             {"id":"2","name":"ada","role":"editor","models":"Site A, Site B","password":"mustChangeAtNextSignIn","created":"2026-09-20"}]
             """);
 
         await ExecuteHandler("list");

@@ -8,6 +8,7 @@ import { useAskedOptions } from '../hooks/useAskedOptions';
 import { useChangesSincePromotion } from '../hooks/useChangesSincePromotion';
 import { tendrilWord } from '../i18n/words';
 import type { DifferingLine, EndpointAnswer } from '../api/dashboardWrites';
+import { statedForName } from '../wording/statedForName';
 import { AskedFields } from './AskedFields';
 import { ChangesOfARow } from './ChangesOfARow';
 import { changesUnreadable } from './changeSentences';
@@ -149,7 +150,7 @@ export function ActionList({ widget, context }: { widget: ActionWidget; context:
 
   const shown = (row: Row) =>
     (widget.shows ?? [])
-      .map((key) => row[key])
+      .map((key) => statedForName(widget.reads?.[key], row[key]) ?? row[key])
       .filter((value) => value !== null && value !== undefined && value !== '')
       .map((value) => String(value))
       .join(' · ');

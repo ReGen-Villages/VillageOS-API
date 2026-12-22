@@ -11,6 +11,7 @@ export const VOS_TYPES = [
   'vos.Guid',
   'vos.IfcGeometry',
   'vos.GeoJson',
+  'vos.ChartShape',
   'vos.Grid',
 ] as const;
 
@@ -24,7 +25,7 @@ export function asVosTypeName(name: string): VosTypeName | null {
 }
 
 // What the add-property row offers, a deliberate subset: the complex types (IfcGeometry, GeoJson,
-// Grid) are written by ingest and services, not typed into a text box.
+// ChartShape, Grid) are written by ingest and services, not typed into a text box.
 export const PROPERTY_TYPES: { label: string; value: VosTypeName }[] = [
   { label: 'string', value: 'vos.String' },
   { label: 'int', value: 'vos.Integer' },

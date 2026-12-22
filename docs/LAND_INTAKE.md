@@ -268,7 +268,11 @@ is what the site keeps. A page may post the whole submission again each time a f
 the boundary is looked up only when it differs from the one the parcel holds or a figure is missing. A
 lookup that answers only some figures, such as a fallback that knows the centre alone, still lets the
 submission be accepted with those: for a moved boundary, any figure the new answer lacks is removed
-first, and the next save asks again.
+first, and the next save asks again. The fragment that writes a moved
+boundary also writes `borderMovedAt` onto the study. Both the ground's and the climate's range are
+judged by it, so both are worked out again, also when a run that read the old boundary ends after the
+change. The model must declare `borderMovedAt` and `siteLayersChangedAt`, so this service runs only
+against a model seeded with them.
 
 The body is **capped at a few hundred kilobytes** — far above a form's worth of answers and a drawn
 boundary, and low enough that a body cannot cost the service its memory before anything has looked at
@@ -1443,9 +1447,11 @@ KML inside), GeoJSON or GPX — and keeps its named outlines and lines; points a
 out. In the one write that stores the document it adds one Thing of the archetype the `SiteLayerFeature`
 role binds for every shape bearing a chosen name: its outline as `geometry`, related from the site along
 the predicate the `Holding` role binds, to its kind along the predicate the `OfLayerKind` role binds, and to the document along the
-predicate the `SourcedFrom` role binds. A kind is resolved against the Things that `is` the archetype the
-`SiteLayerKind` role binds, so a kind added to the model needs no change here. A name the file does not
-hold, a kind the model does not declare, a file that is not a layer, and a shape with more corners than a
+predicate the `SourcedFrom` role binds. The same write puts `siteLayersChangedAt` on the study, so its
+ground is worked out again. Removing the document does the same: one write takes the features off the
+site and dates the mark, and the features and the document are deleted after it. A kind is
+resolved against the Things that `is` the archetype the `SiteLayerKind` role binds, so a kind added to
+the model needs no change here. A name the file does not hold, a kind the model does not declare, a file that is not a layer, and a shape with more corners than a
 border may have are each refused before anything is kept. KML and GPX are read with external references
 switched off, and a KMZ is unpacked no further than a file may be.
 

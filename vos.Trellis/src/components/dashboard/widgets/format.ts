@@ -1,4 +1,4 @@
-import type { NumberFormat, TableColumn } from '@tendril-ui/tendril';
+import { statedForName, type BadgeTone, type NumberFormat, type TableColumn } from '@tendril-ui/tendril';
 import type { OriginKind } from '@tendril-ui/tendril';
 import type { Row } from '@tendril-ui/tendril';
 import { formatNumberIn } from '@tendril-ui/tendril';
@@ -20,13 +20,23 @@ export function writtenToItsStep(value: number | null, step: number | undefined)
  *  words are listed, because Trellis draws any model; a model's own term takes the neutral tone. */
 export function badgeTone(value: string): string {
   const v = value.toLowerCase();
-  if (/crit|overdue|fail|error|out|held|block|below/.test(v))
-    return 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400';
-  if (/warn|risk|high|tight|over/.test(v))
-    return 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400';
-  if (/good|track|ok|normal|done|ship|complete/.test(v))
-    return 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400';
-  return 'bg-zinc-100 text-zinc-600 dark:bg-zinc-700 dark:text-zinc-300';
+  if (/crit|overdue|fail|error|out|held|block|below/.test(v)) return BADGE_CLASSES.critical;
+  if (/warn|risk|high|tight|over/.test(v)) return BADGE_CLASSES.warning;
+  if (/good|track|ok|normal|done|ship|complete/.test(v)) return BADGE_CLASSES.good;
+  return NEUTRAL_BADGE;
+}
+
+const BADGE_CLASSES: Record<BadgeTone, string> = {
+  critical: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400',
+  warning: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400',
+  good: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400',
+};
+const NEUTRAL_BADGE = 'bg-zinc-100 text-zinc-600 dark:bg-zinc-700 dark:text-zinc-300';
+
+export function statedBadgeTone(column: Pick<TableColumn, 'reads' | 'tones'>, held: unknown): string | undefined {
+  if (column.reads === undefined && column.tones === undefined) return undefined;
+  const tone = statedForName(column.tones, held);
+  return tone === undefined ? NEUTRAL_BADGE : BADGE_CLASSES[tone];
 }
 
 /** Tailwind classes colouring an origin line by where the value came from — one tone per origin, so

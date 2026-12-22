@@ -34,6 +34,12 @@ export function groupsByKey(result: BindingResult): Map<string, number> {
   return groups;
 }
 
+/** One figure of each month from rows that name their month by its number, January first; null where no row gives it. */
+export function numbersByMonth(rows: BindingResult, monthKey: string, valueKey: string): (number | null)[] {
+  const figures = new Map(asRows(rows).map((row) => [nullableNumber(row[monthKey]), nullableNumber(row[valueKey])]));
+  return Array.from({ length: 12 }, (_, at) => figures.get(at + 1) ?? null);
+}
+
 /** Keys in the order the platform answers them: by number where both are numbers, as text otherwise. */
 export function inPlatformOrder(keys: Iterable<string>): string[] {
   return [...keys].sort((left, right) => {

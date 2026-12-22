@@ -125,14 +125,97 @@ describe('the grid map', () => {
     expect(outline.getAttribute('d')).toMatch(/^M[\d.]+,[\d.]+( L[\d.]+,[\d.]+)+ Z$/);
   });
 
-  it('draws no outline read across a relationship, though the binding answers one', () => {
+  it('draws an outline read across a relationship', () => {
     const relatedShape: Binding = { kind: 'value', via: [{ predicate: 'outlines', direction: 'in' }], property: 'boundary' };
     values.set(JSON.stringify(relatedShape), values.get(JSON.stringify(boundary)) ?? null);
 
     const { container } = draw({ ...widget, outline: relatedShape });
 
+    expect(container.querySelector('path[data-outline]')).not.toBeNull();
+  });
+
+  it('draws no outline whose shape is in a chart\'s units', () => {
+    const chartShape = held('summerZone', { inChartUnits: values.get(JSON.stringify(boundary)) });
+
+    const { container } = draw({ ...widget, outline: chartShape });
+
     expect(container.querySelector('path[data-outline]')).toBeNull();
     expect(container.querySelectorAll('rect[data-row]')).toHaveLength(5);
+  });
+
+  describe('a second grid drawn over the first', () => {
+    const depths = held('hollowDepths', {
+      originLatitude: 25.1, originLongitude: 55.3, cellSizeMetres: 30, latitudeStepDegrees: 0.001, longitudeStepDegrees: 0.001,
+      rows: 2, columns: 3, values: [0, 0.5, 0.49, null, 2, 0],
+    });
+    const over = { grid: depths, atLeast: held('leastDepth', 0.5), label: 'Hollows', colour: '#225ea8' };
+    const overCells = (container: HTMLElement) => [...container.querySelectorAll('rect[data-over]')];
+
+    it('draws in its one colour each cell at or above the least value, in the place of the first grid\'s cell', () => {
+      const { container } = draw({ ...widget, over });
+
+      expect(overCells(container).map((cell) => cell.getAttribute('data-over'))).toEqual(['0,1', '1,1']);
+      expect(overCells(container).every((cell) => cell.getAttribute('fill') === '#225ea8')).toBe(true);
+      expect(overCells(container)[0].getAttribute('x')).toBe(cellAt(container, 0, 1)!.getAttribute('x'));
+      expect(overCells(container)[0].getAttribute('y')).toBe(cellAt(container, 0, 1)!.getAttribute('y'));
+    });
+
+    it('names it beside the first grid\'s scale', () => {
+      draw({ ...widget, over });
+
+      expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Hollows']);
+    });
+
+    it('names it after the first grid\'s classes', () => {
+      draw({ ...widget, over, classes: [{ label: 'Any height', colour: '#a6d96a' }] });
+
+      expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Any height', 'Hollows']);
+    });
+
+    it.each([
+      ['whose least value the model does not answer', { ...over, atLeast: unanswered }],
+      ['the model does not hold', { ...over, grid: unanswered }],
+      ['of more cells than a map draws', { ...over, grid: gridOfCells('overTooMany', 1, 10_001), atLeast: held('noDepth', 0) }],
+    ])('draws and names nothing for one %s, and still draws the first', (_, undrawn) => {
+      const { container } = draw({ ...widget, over: undrawn });
+
+      expect(overCells(container)).toHaveLength(0);
+      expect(screen.queryByText('Hollows')).toBeNull();
+      expect(container.querySelectorAll('rect[data-row]')).toHaveLength(5);
+    });
+  });
+
+  describe('a point marked on the map', () => {
+    const point = { latitude: held('lowestLatitude', 25.101), longitude: held('lowestLongitude', 55.302), label: 'Lowest point' };
+    const middleOf = (cell: Element) => ({
+      x: Number(cell.getAttribute('x')) + (Number(cell.getAttribute('width')) - 0.5) / 2,
+      y: Number(cell.getAttribute('y')) + (Number(cell.getAttribute('height')) - 0.5) / 2,
+    });
+
+    it('stands at its latitude and longitude and is named in the legend', () => {
+      const { container } = draw({ ...widget, point });
+
+      const mark = container.querySelector('circle[data-point]')!;
+      const middle = middleOf(cellAt(container, 1, 2)!);
+      expect(Number(mark.getAttribute('cx'))).toBeCloseTo(middle.x, 1);
+      expect(Number(mark.getAttribute('cy'))).toBeCloseTo(middle.y, 1);
+      expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Lowest point']);
+    });
+
+    it('is inside the drawing where it stands outside the grid', () => {
+      const { container } = draw({ ...widget, point: { ...point, latitude: held('farNorth', 25.2) } });
+
+      const down = Number(container.querySelector('circle[data-point]')!.getAttribute('cy'));
+      expect(down).toBeGreaterThanOrEqual(0);
+      expect(down).toBeLessThanOrEqual(280);
+    });
+
+    it.each(['latitude', 'longitude'] as const)('is not drawn or named without its %s', (missing) => {
+      const { container } = draw({ ...widget, point: { ...point, [missing]: unanswered } });
+
+      expect(container.querySelector('circle[data-point]')).toBeNull();
+      expect(screen.queryByText('Lowest point')).toBeNull();
+    });
   });
 
   it('draws nothing for a value that is not a grid', () => {

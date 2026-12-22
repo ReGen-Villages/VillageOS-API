@@ -54,7 +54,7 @@ describe('widgetWordBindings', () => {
   });
 
   it('asks for nothing beyond the figures where no figure lists months', () => {
-    const headline: Widget = { type: 'columns', title: '{climate}', value: highs, figures: [{ key: 'climate', value: climate }] };
+    const headline: Widget = { type: 'columns', title: '{climate}', series: [{ label: 'High', value: highs }], figures: [{ key: 'climate', value: climate }] };
 
     expect(widgetWordBindings(headline)).toEqual([undefined, undefined, climate]);
   });
@@ -109,7 +109,7 @@ describe('widgetWords', () => {
 
   it('puts the held state\'s words where a figure is a verdict, with its figures put in', () => {
     const headline: Widget = {
-      type: 'columns', title: '{climate} and {rain}', value: highs,
+      type: 'columns', title: '{climate} and {rain}', series: [{ label: 'High', value: highs }],
       figures: [{ key: 'climate', value: climate }, { key: 'rain', value: rain, format: 'integer', unit: 'mm' }],
     };
 
@@ -119,7 +119,7 @@ describe('widgetWords', () => {
   });
 
   it('leaves the title out whole where a verdict it names holds no state', () => {
-    const headline: Widget = { type: 'columns', title: '{climate} and {rain}', value: highs, figures: [{ key: 'climate', value: climate }, { key: 'rain', value: rain }] };
+    const headline: Widget = { type: 'columns', title: '{climate} and {rain}', series: [{ label: 'High', value: highs }], figures: [{ key: 'climate', value: climate }, { key: 'rain', value: rain }] };
 
     expect(widgetWords(headline, [null, null, heldState('HotClimate', 'Hot'), []], 'en', spanned).title).toBeNull();
   });
@@ -133,7 +133,7 @@ describe('widgetWords', () => {
   });
 
   it('keeps the title and hint of a widget with no figures as written', () => {
-    const plain: Widget = { type: 'columns', title: 'Rain', hint: 'by month', value: highs };
+    const plain: Widget = { type: 'columns', title: 'Rain', hint: 'by month', series: [{ label: 'High', value: highs }] };
 
     expect(widgetWords(plain, [null, null], 'en', spanned)).toEqual({ title: 'Rain', hint: 'by month', says: [] });
   });

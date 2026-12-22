@@ -20,9 +20,8 @@ export function unboundSlots(widget: Widget): string[] {
     case 'gridMap': return widget.grid ? [] : ['grid'];
     case 'profileLine': return widget.profile ? [] : ['profile'];
     case 'raisedSurface': return widget.surface ? [] : ['surface'];
-    case 'columns':
-    case 'monthStrip':
-      return widget.value ? [] : ['value'];
+    case 'columns': return widget.series?.length && widget.series.every((entry) => entry.value) ? [] : ['series'];
+    case 'monthStrip': return widget.value ? [] : ['value'];
     case 'polarShares': return [widget.counts || widget.shareKey ? null : 'counts', widget.cells ? null : 'cells'].filter((slot): slot is string => slot !== null);
     case 'rangeBar':
     case 'boxPlot':

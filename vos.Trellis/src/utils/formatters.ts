@@ -70,7 +70,9 @@ export function formatPropertyValue(
     case 'vos.IfcGeometry':
       return summariseMesh(value);
     case 'vos.GeoJson':
-      return summariseGeoJson(value);
+      return summariseShape(value, 'GeoJson');
+    case 'vos.ChartShape':
+      return summariseShape(value, 'ChartShape');
     case 'vos.Grid':
       return summariseGrid(value);
   }
@@ -123,12 +125,12 @@ function isPositive(value: unknown): value is number {
 
 /** The shape's own type word — data rather than prose, and the one thing a reader wants from a
  *  body of coordinates they cannot read at this size. */
-function summariseGeoJson(value: unknown): string {
-  if (typeof value !== 'string') return 'GeoJson';
+function summariseShape(value: unknown, whenUnreadable: string): string {
+  if (typeof value !== 'string') return whenUnreadable;
   try {
     const shape = JSON.parse(value) as { type?: unknown };
-    return typeof shape?.type === 'string' ? shape.type : 'GeoJson';
+    return typeof shape?.type === 'string' ? shape.type : whenUnreadable;
   } catch {
-    return 'GeoJson';
+    return whenUnreadable;
   }
 }

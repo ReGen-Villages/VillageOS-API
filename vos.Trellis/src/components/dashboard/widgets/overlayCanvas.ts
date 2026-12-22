@@ -1,10 +1,11 @@
-import { discArc, discPlace, dropStrokes, lineStrokes } from './overlayGeometry';
+import { discArc, discPlace, dropStrokes, lineStrokes, placeOnArc } from './overlayGeometry';
 import type { OverlayPlan } from './overlayPlan';
 
 const LINE_COLOUR = 'var(--chart-ink-muted)';
 const DROP_COLOUR = 'var(--series-2)';
 const DISC_COLOUR = 'var(--series-3)';
 const UNANSWERED_COLOUR = '#888888';
+const ARC_STEPS = 48;
 
 export type ColourOf = (stated: string) => string;
 
@@ -45,18 +46,25 @@ export function paintOverlay(pen: CanvasRenderingContext2D, plan: OverlayPlan, c
     }
     pen.stroke();
   }
-  if (plan.arcDisc) paintDisc(pen, plan.arcDisc.radius, colourOf(DISC_COLOUR), width, height, secondsOnPage);
+  if (plan.arcDisc) paintDisc(pen, plan.arcDisc, colourOf(DISC_COLOUR), width, height, secondsOnPage);
   pen.globalAlpha = 1;
 }
 
-function paintDisc(pen: CanvasRenderingContext2D, radius: number, colour: string, width: number, height: number, secondsOnPage: number | null) {
-  const { centreX, endsY, across, rise } = discArc(width, height);
-  const place = discPlace(width, height, secondsOnPage);
+function paintDisc(
+  pen: CanvasRenderingContext2D, { radius, ...path }: NonNullable<OverlayPlan['arcDisc']>, colour: string, width: number, height: number,
+  secondsOnPage: number | null,
+) {
+  const arc = discArc(path, width, height);
+  const place = discPlace(arc, secondsOnPage);
   pen.strokeStyle = colour;
   pen.globalAlpha = 0.35;
   pen.setLineDash([4, 4]);
   pen.beginPath();
-  pen.ellipse(centreX, endsY, across, rise, 0, Math.PI, 2 * Math.PI);
+  pen.moveTo(arc.start.x, arc.start.y);
+  for (let step = 1; step <= ARC_STEPS; step++) {
+    const { x, y } = placeOnArc(arc, step / ARC_STEPS);
+    pen.lineTo(x, y);
+  }
   pen.stroke();
   pen.setLineDash([]);
   pen.globalAlpha = 0.9;

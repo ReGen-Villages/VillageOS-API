@@ -2729,8 +2729,8 @@
       columnOnAnUnboundedValue: "A column on “{{named}}”, a value the model puts no bound on, decides the page’s width.",
       stateBindingWithoutScope: "A state count or list on a comparing page names no scope, so the switcher cannot narrow it.",
       widgetBoundToNothing: "A widget is bound to nothing and draws a placeholder.",
-      mapReadsAcrossARelationship: "A map reads a shape or grid across a relationship; it reads only the page’s own Thing, since a related Thing’s shapes may be in a chart’s units, not on the ground.",
-      mapOutlineIsNotAValue: "A map’s outline is not read as a value, so no border is drawn; a map draws a shape only from a value of the page’s own Thing.",
+      mapReadsAChartShape: "A map reads “{{named}}”, a shape in a chart’s units, which has no place on the ground.",
+      mapOutlineIsNotAValue: "A map’s outline is not read as a value, so no border is drawn; a map draws a shape only from a value.",
       gridOverTheMostAMapDraws: "A Thing of this kind holds a grid of {{named}} cells, more than a grid map draws, so the map shows a note instead of its cells.",
       nameOrTitleHeldByAPage: "The page “{{named}}” already carries this name or title.",
       replacesAPageTheSeedPublished: "The page “{{named}}” is the seed’s and is not replaced; publish under a new name.",
@@ -2752,8 +2752,8 @@
       columnOnAnUnboundedValue: "Eine Spalte auf „{{named}}“, einem Wert ohne Grenze im Modell, bestimmt die Seitenbreite.",
       stateBindingWithoutScope: "Eine Zustandszählung oder -liste auf einer vergleichenden Seite nennt keinen Bereich, daher kann der Umschalter sie nicht eingrenzen.",
       widgetBoundToNothing: "Ein Widget ist an nichts gebunden und zeichnet einen Platzhalter.",
-      mapReadsAcrossARelationship: "Eine Karte liest eine Form oder ein Raster über eine Beziehung; sie liest nur das eigene Ding der Seite, da die Formen eines verbundenen Dings in Diagrammeinheiten statt auf dem Boden liegen können.",
-      mapOutlineIsNotAValue: "Der Umriss einer Karte wird nicht als Wert gelesen, daher wird kein Rand gezeichnet; eine Karte zeichnet eine Form nur aus einem Wert des eigenen Dings der Seite.",
+      mapReadsAChartShape: "Eine Karte liest „{{named}}“, eine Form in Diagrammeinheiten, die keinen Ort auf dem Boden hat.",
+      mapOutlineIsNotAValue: "Der Umriss einer Karte wird nicht als Wert gelesen, daher wird kein Rand gezeichnet; eine Karte zeichnet eine Form nur aus einem Wert.",
       gridOverTheMostAMapDraws: "Ein Ding dieser Art hat ein Raster mit {{named}} Zellen, mehr als eine Rasterkarte zeichnet, daher zeigt die Karte statt der Zellen einen Hinweis.",
       nameOrTitleHeldByAPage: "Die Seite „{{named}}“ trägt diesen Namen oder Titel bereits.",
       replacesAPageTheSeedPublished: "Die Seite „{{named}}“ stammt aus dem Seed und wird nicht ersetzt; unter einem neuen Namen veröffentlichen.",
@@ -2775,8 +2775,8 @@
       columnOnAnUnboundedValue: "Una columna sobre «{{named}}», un valor sin límite en el modelo, decide el ancho de la página.",
       stateBindingWithoutScope: "Un recuento o lista de estado en una página comparativa no nombra ningún ámbito, así que el selector no puede acotarlo.",
       widgetBoundToNothing: "Un widget no está vinculado a nada y dibuja un marcador.",
-      mapReadsAcrossARelationship: "Un mapa lee una forma o una cuadrícula a través de una relación; solo lee la Cosa propia de la página, porque las formas de una Cosa relacionada pueden estar en unidades del gráfico y no sobre el terreno.",
-      mapOutlineIsNotAValue: "El contorno de un mapa no se lee como un valor, así que no se dibuja ningún borde; un mapa dibuja una forma solo a partir de un valor de la Cosa propia de la página.",
+      mapReadsAChartShape: "Un mapa lee «{{named}}», una forma en unidades del gráfico, que no tiene lugar sobre el terreno.",
+      mapOutlineIsNotAValue: "El contorno de un mapa no se lee como un valor, así que no se dibuja ningún borde; un mapa dibuja una forma solo a partir de un valor.",
       gridOverTheMostAMapDraws: "Una Cosa de este tipo tiene una cuadrícula de {{named}} celdas, más de las que dibuja un mapa de cuadrícula, así que el mapa muestra una nota en lugar de sus celdas.",
       nameOrTitleHeldByAPage: "La página «{{named}}» ya lleva este nombre o título.",
       replacesAPageTheSeedPublished: "La página «{{named}}» es de la semilla y no se reemplaza; publique con otro nombre.",
@@ -2798,8 +2798,8 @@
       columnOnAnUnboundedValue: "Une colonne sur « {{named}} », une valeur sans borne dans le modèle, décide la largeur de la page.",
       stateBindingWithoutScope: "Un compte ou une liste d’état sur une page comparative ne nomme aucune portée, le sélecteur ne peut donc pas le restreindre.",
       widgetBoundToNothing: "Un widget n’est lié à rien et dessine un substitut.",
-      mapReadsAcrossARelationship: "Une carte lit une forme ou une grille à travers une relation ; elle ne lit que la Chose propre de la page, car les formes d’une Chose liée peuvent être en unités du graphique et non sur le terrain.",
-      mapOutlineIsNotAValue: "Le contour d’une carte n’est pas lu comme une valeur, donc aucune bordure n’est tracée ; une carte ne trace une forme qu’à partir d’une valeur de la Chose propre de la page.",
+      mapReadsAChartShape: "Une carte lit « {{named}} », une forme en unités du graphique, qui n’a pas de place sur le terrain.",
+      mapOutlineIsNotAValue: "Le contour d’une carte n’est pas lu comme une valeur, donc aucune bordure n’est tracée ; une carte ne trace une forme qu’à partir d’une valeur.",
       gridOverTheMostAMapDraws: "Une Chose de ce type tient une grille de {{named}} cellules, plus qu’une carte en grille n’en dessine, donc la carte affiche une note au lieu de ses cellules.",
       nameOrTitleHeldByAPage: "La page « {{named}} » porte déjà ce nom ou ce titre.",
       replacesAPageTheSeedPublished: "La page « {{named}} » vient de la graine et n’est pas remplacée ; publiez sous un nouveau nom.",
@@ -2821,8 +2821,8 @@
       columnOnAnUnboundedValue: "Una colonna su “{{named}}”, un valore senza limite nel modello, decide la larghezza della pagina.",
       stateBindingWithoutScope: "Un conteggio o un elenco di stato su una pagina di confronto non nomina alcun ambito, quindi il selettore non può restringerlo.",
       widgetBoundToNothing: "Un widget non è legato a niente e disegna un segnaposto.",
-      mapReadsAcrossARelationship: "Una mappa legge una forma o una griglia attraverso una relazione; legge solo la Cosa propria della pagina, perché le forme di una Cosa collegata possono essere in unità del grafico e non sul terreno.",
-      mapOutlineIsNotAValue: "Il contorno di una mappa non viene letto come valore, quindi non si disegna alcun bordo; una mappa disegna una forma solo da un valore della Cosa propria della pagina.",
+      mapReadsAChartShape: "Una mappa legge “{{named}}”, una forma in unità del grafico, che non ha un posto sul terreno.",
+      mapOutlineIsNotAValue: "Il contorno di una mappa non viene letto come valore, quindi non si disegna alcun bordo; una mappa disegna una forma solo da un valore.",
       gridOverTheMostAMapDraws: "Una Cosa di questo tipo ha una griglia di {{named}} celle, più di quante ne disegni una mappa a griglia, quindi la mappa mostra una nota al posto delle celle.",
       nameOrTitleHeldByAPage: "La pagina “{{named}}” porta già questo nome o titolo.",
       replacesAPageTheSeedPublished: "La pagina “{{named}}” viene dal seme e non viene sostituita; pubblica con un nuovo nome.",
@@ -2844,8 +2844,8 @@
       columnOnAnUnboundedValue: "Een kolom op “{{named}}”, een waarde zonder grens in het model, bepaalt de paginabreedte.",
       stateBindingWithoutScope: "Een toestandstelling of -lijst op een vergelijkende pagina noemt geen bereik, dus de schakelaar kan hem niet beperken.",
       widgetBoundToNothing: "Een widget is aan niets gebonden en tekent een tijdelijke aanduiding.",
-      mapReadsAcrossARelationship: "Een kaart leest een vorm of raster via een relatie; ze leest alleen het eigen Ding van de pagina, omdat de vormen van een gekoppeld Ding in grafiekeenheden kunnen staan in plaats van op de grond.",
-      mapOutlineIsNotAValue: "De omtrek van een kaart wordt niet als waarde gelezen, dus er wordt geen rand getekend; een kaart tekent een vorm alleen uit een waarde van het eigen Ding van de pagina.",
+      mapReadsAChartShape: "Een kaart leest “{{named}}”, een vorm in grafiekeenheden, die geen plaats op de grond heeft.",
+      mapOutlineIsNotAValue: "De omtrek van een kaart wordt niet als waarde gelezen, dus er wordt geen rand getekend; een kaart tekent een vorm alleen uit een waarde.",
       gridOverTheMostAMapDraws: "Een Ding van deze soort heeft een raster van {{named}} cellen, meer dan een rasterkaart tekent, dus de kaart toont een opmerking in plaats van de cellen.",
       nameOrTitleHeldByAPage: "De pagina “{{named}}” draagt deze naam of titel al.",
       replacesAPageTheSeedPublished: "De pagina “{{named}}” komt uit de seed en wordt niet vervangen; publiceer onder een nieuwe naam.",
@@ -2867,8 +2867,8 @@
       columnOnAnUnboundedValue: "عمود على «{{named}}»، وهي قيمة لا يحدّها النموذج، يقرر عرض الصفحة.",
       stateBindingWithoutScope: "عدّ حالة أو قائمة حالة في صفحة مقارنة لا تسمّي نطاقًا، فلا يمكن للمبدّل تضييقها.",
       widgetBoundToNothing: "عنصر غير مرتبط بشيء ويرسم عنصرًا نائبًا.",
-      mapReadsAcrossARelationship: "خريطة تقرأ شكلًا أو شبكة عبر علاقة؛ إنها تقرأ فقط الشيء الخاص بالصفحة، لأن أشكال الشيء المرتبط قد تكون بوحدات المخطط لا على الأرض.",
-      mapOutlineIsNotAValue: "لا تُقرأ حدود الخريطة كقيمة، لذا لا يُرسم أي حد؛ الخريطة ترسم شكلًا فقط من قيمة للشيء الخاص بالصفحة.",
+      mapReadsAChartShape: "خريطة تقرأ «{{named}}»، وهو شكل بوحدات المخطط لا مكان له على الأرض.",
+      mapOutlineIsNotAValue: "لا تُقرأ حدود الخريطة كقيمة، لذا لا يُرسم أي حد؛ الخريطة ترسم شكلًا فقط من قيمة.",
       gridOverTheMostAMapDraws: "شيء من هذا النوع يحمل شبكة من {{named}} خلية، أكثر مما ترسمه الخريطة الشبكية، لذلك تعرض الخريطة ملاحظة بدلًا من خلاياها.",
       nameOrTitleHeldByAPage: "الصفحة «{{named}}» تحمل هذا الاسم أو العنوان بالفعل.",
       replacesAPageTheSeedPublished: "الصفحة «{{named}}» من البذرة ولا تُستبدل؛ انشر باسم جديد.",
@@ -3566,6 +3566,7 @@
     return heldAsIs(propertyValue(held2, binding.property, context.index), declaredTypeOf(held2, propertyReference(binding.property).name, context.index));
   }
   var GEOJSON_TYPE = "vos.GeoJson";
+  var CHART_SHAPE_TYPE = "vos.ChartShape";
   var DERIVED_VALUE_TYPE = "vos.DerivedValue";
   function declaredTypeOf(held2, name, index) {
     const declared = effectivePropertyTypes(held2, index)[name];
@@ -3573,6 +3574,10 @@
   }
   function heldAsIs(value, declaredType) {
     if (declaredType === GEOJSON_TYPE && typeof value === "string") return geometryIn(value);
+    if (declaredType === CHART_SHAPE_TYPE && typeof value === "string") {
+      const inChartUnits = geometryIn(value);
+      return inChartUnits && { inChartUnits };
+    }
     if (typeof value === "number" || typeof value === "string") return value;
     if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
     return value;
@@ -3916,7 +3921,10 @@
       case "table":
         return [widget.rows];
       case "listDetail":
-        return [widget.rows, ...widget.detail.flatMap((field) => "figures" in field ? Object.values(field.figures) : [])];
+        return [widget.rows, ...widget.detail.flatMap((field) => {
+          if ("figures" in field) return Object.values(field.figures);
+          return "rows" in field ? [field.rows] : [];
+        })];
       case "gantt":
         return [widget.rows];
       case "leaderboard":
@@ -3960,7 +3968,15 @@
       case "densityGrid":
         return [widget.cells, widget.coverage, ...(widget.outlines ?? []).map((outline) => outline.shape)];
       case "gridMap":
-        return [widget.grid, widget.outline, ...(widget.classes ?? []).flatMap((entry) => [entry.from, entry.to])];
+        return [
+          widget.grid,
+          widget.outline,
+          widget.over?.grid,
+          widget.over?.atLeast,
+          widget.point?.latitude,
+          widget.point?.longitude,
+          ...(widget.classes ?? []).flatMap((entry) => [entry.from, entry.to])
+        ];
       case "profileLine":
         return [widget.profile, widget.span?.from, widget.span?.to];
       case "raisedSurface":
@@ -3971,7 +3987,7 @@
           ...(widget.bands ?? []).flatMap((band) => [band.from, band.to])
         ];
       case "columns":
-        return [widget.value];
+        return widget.series.map((entry) => entry.value);
       case "monthStrip":
         return [
           widget.value,
@@ -3989,15 +4005,14 @@
           widget.bearingLines?.bearing.rows,
           widget.leaningDrops?.value,
           widget.arcDisc?.value,
+          widget.arcDisc?.arc.rows,
           widget.monthWords?.rows,
           ...(widget.classTint?.classes ?? []).flatMap((entry) => [entry.from, entry.to])
         ];
       case "heatmap":
         return [
           widget.value,
-          widget.sun?.latitude,
-          widget.sun?.longitude,
-          widget.sun?.utcOffsetSeconds,
+          widget.sun?.rows,
           ...(widget.classes ?? []).flatMap((entry) => [entry.from, entry.to])
         ];
       case "stackedShares":
@@ -4053,6 +4068,7 @@
     working: ["rows"],
     exceptionBar: ["buckets"],
     lineSeries: ["series"],
+    columns: ["series"],
     monthStrip: ["value"],
     stackedShares: ["classes"],
     divergingBar: ["up", "down"],
@@ -4296,10 +4312,6 @@
   }
 
   // vos.Tendril/src/design/geoJsonDrawing.ts
-  function readsOnlyThePage(binding) {
-    if (binding.kind !== "value") return true;
-    return (binding.via?.length ?? 0) === 0 && (binding.thing === void 0 || binding.thing === SCOPE_REFERENCE);
-  }
   var GEOJSON_DRAWN_IN = {
     kpi: null,
     funnel: null,
@@ -4387,6 +4399,7 @@
       case "raisedSurface":
         return widget.surface ? [] : ["surface"];
       case "columns":
+        return widget.series?.length && widget.series.every((entry) => entry.value) ? [] : ["series"];
       case "monthStrip":
         return widget.value ? [] : ["value"];
       case "polarShares":
@@ -4520,7 +4533,9 @@
           if (predicate !== void 0 && !context.isPredicate(predicate)) refuse("namesAnUnknownPredicate", where, predicate);
         }
         checkTheBindingsOf(widget, context, where, report, rowKind);
-        if (widget.type === "gridMap") checkTheGridSize(widget.grid, context, where, report);
+        if (widget.type === "gridMap") {
+          for (const grid of [widget.grid, widget.over?.grid]) if (grid) checkTheGridSize(grid, context, where, report);
+        }
       });
     });
     return findings;
@@ -4532,16 +4547,22 @@
       checkTheKindsAndPredicatesNamed(held2.binding, context, where, report);
       checkTheStatesAndPropertiesNamed(held2, context, where, report);
     }
-    if (GEOJSON_DRAWN_IN[widget.type] === "map" && bindings.some((held2) => !readsOnlyThePage(held2.binding)))
-      report.refuse("mapReadsAcrossARelationship", where);
+    if (GEOJSON_DRAWN_IN[widget.type] === "map") {
+      for (const { binding } of bindings) {
+        const property = propertyOfTheValue(binding, context);
+        if (property?.declaredType === CHART_SHAPE_TYPE) report.refuse("mapReadsAChartShape", where, property.name);
+      }
+    }
     if ((widget.type === "gridMap" || widget.type === "overlayMap") && widget.outline && widget.outline.kind !== "value")
       report.refuse("mapOutlineIsNotAValue", where);
   }
-  function checkTheGridSize(binding, context, where, { warn }) {
-    if (binding.kind !== "value" || !readsOnlyThePage(binding)) return;
+  function propertyOfTheValue(binding, context) {
+    if (binding.kind !== "value") return void 0;
     const kind = kindOf(binding, context, void 0);
-    const held2 = kind ? candidateFor(binding.property, context.propertiesOf(kind)) : void 0;
-    const grid = gridOf(held2?.example);
+    return kind ? candidateFor(binding.property, context.propertiesOf(kind)) : void 0;
+  }
+  function checkTheGridSize(binding, context, where, { warn }) {
+    const grid = gridOf(propertyOfTheValue(binding, context)?.example);
     if (grid && cellsIn(grid) > MOST_CELLS_A_MAP_DRAWS) warn("gridOverTheMostAMapDraws", where, String(cellsIn(grid)));
   }
   function checkTable(widget, rows, rowProperties, where, { refuse, warn }) {

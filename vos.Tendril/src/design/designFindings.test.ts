@@ -166,14 +166,35 @@ describe('a widget', () => {
       .toEqual(['refusal:namesAnUnknownProperty:depth']);
   });
 
-  it('refuses a map that reads its grid or outline from anything but the page\'s own Thing', () => {
-    const map = (grid: Binding, outline?: Binding): Widget => ({ type: 'gridMap', title: 'm', grid, outline });
-    const onTheScope: Binding = { kind: 'value', property: 'heights' };
+  const shapesAcross: DesignCheckContext = {
+    ...context,
+    propertiesOf: (kind) => (kind === 'Spring'
+      ? [
+        { name: 'ground', reference: '{Spring}.ground', declaredBy: 'Spring', example: null, numeric: false, declaredType: 'vos.GeoJson' },
+        { name: 'zone', reference: '{Spring}.zone', declaredBy: 'Spring', example: null, numeric: false, declaredType: 'vos.ChartShape' },
+      ]
+      : undefined),
+  };
+  const fromTheSpring = (property: string): Binding => ({ kind: 'value', via: [{ predicate: 'feeds', direction: 'in', archetype: 'Spring' }], property });
 
-    expect(codes(page(map(onTheScope, { kind: 'value', thing: '$scope', property: 'boundary' })))).not.toContain('refusal:mapReadsAcrossARelationship');
-    expect(codes(page(map(onTheScope, { kind: 'value', via: [{ predicate: 'feeds', direction: 'in' }], property: 'zone' }))))
-      .toContain('refusal:mapReadsAcrossARelationship');
-    expect(codes(page(map({ kind: 'value', thing: 'Spring A', property: 'heights' })))).toContain('refusal:mapReadsAcrossARelationship');
+  it.each([
+    ['gridMap', (outline: Binding) => page({ type: 'gridMap', title: 'm', grid: { kind: 'value', property: 'heights' }, outline })],
+    ['overlayMap', (outline: Binding): DashboardSpecification =>
+      ({ title: 'Springs', icon: 'waves', sections: [{ layout: 'bulletin', backdrop: { type: 'overlayMap', outline }, widgets: [] }] })],
+  ])('refuses a %s whose outline is a shape in a chart\'s units, and takes a ground shape across a relationship', (_, drawing) => {
+    expect(codes(drawing(fromTheSpring('zone')), 'Springs', shapesAcross)).toEqual(['refusal:mapReadsAChartShape:zone']);
+    expect(codes(drawing(fromTheSpring('{Spring}.zone')), 'Springs', shapesAcross)).toEqual(['refusal:mapReadsAChartShape:zone']);
+    expect(codes(drawing(fromTheSpring('ground')), 'Springs', shapesAcross)).toEqual([]);
+  });
+
+  it('takes a density grid whose outline is a shape in a chart\'s units', () => {
+    const grid: Widget = {
+      type: 'densityGrid', title: 'g', across: { label: 'Capacity' }, up: { label: 'Capacity' },
+      cells: { kind: 'history', property: 'capacity', windowSeconds: 86_400, steps: [{ fold: 'cell', function: 'Count' }], bins: { width: 10 }, pairedWith: { property: 'capacity', bins: { width: 1 } } },
+      outlines: [{ label: 'Zone', colour: '#4f9a6a', shape: fromTheSpring('zone') }],
+    };
+
+    expect(codes(page(grid), 'Springs', shapesAcross)).toEqual([]);
   });
 
   it('refuses a map whose outline is read as a property, since a map draws a shape only from a value binding', () => {
@@ -262,7 +283,10 @@ describe('a bulletin\'s overlay map and the drawings its pages list', () => {
       straightAt: 30,
     },
     leaningDrops: { value: byMonth('capacity'), fullLeanAt: 25 },
-    arcDisc: { value: byMonth('capacity') },
+    arcDisc: {
+      value: byMonth('capacity'),
+      arc: { rows: { kind: 'thingList', archetype: 'Reservoir' }, monthKey: 'month', startBearingKey: 'start', endBearingKey: 'end', topHeightKey: 'top' },
+    },
   });
   const strip = (overlays: string[]): Widget => ({
     type: 'monthStrip',
@@ -288,12 +312,6 @@ describe('a bulletin\'s overlay map and the drawings its pages list', () => {
     const found = checkDesign(bulletin({ backdrop: backdrop(byMonth('depth')), widgets: [strip(['classTint'])] }), 'Springs', context);
 
     expect(found).toEqual([{ severity: 'refusal', code: 'namesAnUnknownProperty', section: 0, named: 'depth' }]);
-  });
-
-  it('refuses a backdrop whose outline is read from anything but the page\'s own Thing, as a map widget\'s is', () => {
-    const across: Binding = { kind: 'value', via: [{ predicate: 'feeds', direction: 'in' }], property: 'zone' };
-
-    expect(codes(bulletin({ backdrop: { ...backdrop(), outline: across }, widgets: [] }))).toContain('refusal:mapReadsAcrossARelationship');
   });
 
   it('refuses a backdrop whose outline is read as a property, as a map widget\'s is', () => {

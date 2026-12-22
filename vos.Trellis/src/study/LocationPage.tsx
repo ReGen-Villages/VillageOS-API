@@ -532,12 +532,18 @@ export function LocationPage({
             <p id={fileSitesId} className="mt-3 text-zinc-600 dark:text-zinc-300">
               {t('study.location.fileSites')}
             </p>
-            <ul aria-labelledby={fileSitesId} className="mt-1 flex flex-wrap gap-2">
+            <ul aria-labelledby={fileSitesId} className="mt-1 flex flex-col gap-1">
               {fileAreas.map((area, index) => (
                 <li key={index}>
-                  <ActionButton pressed={chosenFileAreas.includes(index)} onClick={() => fileAreaPressed(index)}>
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={chosenFileAreas.includes(index)}
+                      onChange={() => fileAreaPressed(index)}
+                      className="accent-emerald-600"
+                    />
                     {fileAreaLabel(area)}
-                  </ActionButton>
+                  </label>
                 </li>
               ))}
             </ul>

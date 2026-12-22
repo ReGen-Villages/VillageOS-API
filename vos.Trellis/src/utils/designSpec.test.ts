@@ -81,17 +81,17 @@ describe('isKeptPage', () => {
 });
 
 describe('a columns chart dropped on a page', () => {
-  it('starts titled, of its kind, and waiting for its one binding', () => {
+  it('starts titled, of its kind, and waiting for its first part', () => {
     const widget = emptyWidget('columns', 'Untitled');
 
     expect(widget).toMatchObject({ type: 'columns', title: 'Untitled' });
-    expect(unboundSlots(widget)).toEqual(['value']);
+    expect(unboundSlots(widget)).toEqual(['series']);
   });
 
-  it('waits for nothing once its binding is given', () => {
+  it('waits for nothing once a part\'s binding is given', () => {
     expect(unboundSlots({
       type: 'columns', title: 't',
-      value: { kind: 'history', property: 'rainfall', calendarYears: 1, steps: [{ fold: 'monthOfYear', function: 'Sum' }] },
+      series: [{ label: 'Rain', value: { kind: 'history', property: 'rainfall', calendarYears: 1, steps: [{ fold: 'monthOfYear', function: 'Sum' }] } }],
     })).toEqual([]);
   });
 });

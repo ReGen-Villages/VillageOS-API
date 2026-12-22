@@ -111,12 +111,13 @@ public class TheFormIsDescribedByTheRulesThatHoldItTests
     [Fact]
     public async Task The_form_is_described_with_no_read_of_the_model()
     {
+        const string followsTheModelClockInTheBackground = "/api/events/stream";
         var asked = 0;
         await using var service = new IntakeWebApplicationFactory
         {
-            HandlerCallback = _ =>
+            HandlerCallback = request =>
             {
-                Interlocked.Increment(ref asked);
+                if (request.RequestUri!.AbsolutePath != followsTheModelClockInTheBackground) Interlocked.Increment(ref asked);
                 return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
             },
         };

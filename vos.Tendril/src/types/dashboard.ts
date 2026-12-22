@@ -132,7 +132,8 @@ export type Binding =
    *  resolves to null. With `identifier` it answers identifiers instead of names. */
   | { kind: 'related'; via: RelationStep[]; thing?: string; property?: string; identifier?: boolean }
   /** One Thing's property as the model holds it, for a widget that draws a shape or a grid rather than
-   *  a figure: a GeoJson value resolves to its parsed geometry, and an object such as a grid as it is.
+   *  a figure: a GeoJson value resolves to its parsed geometry, a ChartShape to its geometry under
+   *  `inChartUnits`, so no map draws it on the ground, and an object such as a grid as it is.
    *  `thing` and `via` reach the Thing as for `related`; nothing is answered unless exactly one is reached. */
   | { kind: 'value'; thing?: string; via?: RelationStep[]; property: string }
   /** The derived state a Thing currently holds, as a word for a status cell. `states` lists the
@@ -499,6 +500,12 @@ export interface TableColumn {
   /** A column holding the Thing's `wording`; the column shows, sorts by and exports its words in the page
    *  language, and the `key` column's cell where it has none. */
   wordingKey?: string;
+  /** The words for each name the cells can hold; the column shows, sorts by, finds and exports them, and a
+   *  name with no words as it is. */
+  reads?: Record<string, string>;
+  /** The badge colour for each name the cells can hold. In a column stating `reads` or `tones`, a name with
+   *  no colour is neutral. */
+  tones?: Record<string, BadgeTone>;
 }
 
 export interface EditableTableColumn extends TableColumn {
@@ -506,6 +513,8 @@ export interface EditableTableColumn extends TableColumn {
    *  the property. A cell no submitter may set stays a figure. */
   editable?: boolean;
 }
+
+export type BadgeTone = 'good' | 'warning' | 'critical';
 
 export interface TableWidget {
   type: 'table';
@@ -546,7 +555,22 @@ export interface ListDetailFiguresField {
   shownWhere?: CellEquals;
 }
 
-export type ListDetailField = ListDetailColumnField | ListDetailFiguresField;
+export interface ListDetailLine {
+  key: string;
+  /** Draws the cell as a link of this kind. A `web` cell that is not an http or https address stays text. */
+  link?: 'web' | 'email' | 'telephone';
+}
+
+/** The Things the chosen row relates to, each with its own lines. `rows` is resolved with the row's Thing as `$scope`. */
+export interface ListDetailThingsField {
+  label?: string;
+  rows: Binding;
+  nameKey: string;
+  lines: ListDetailLine[];
+  shownWhere?: CellEquals;
+}
+
+export type ListDetailField = ListDetailColumnField | ListDetailFiguresField | ListDetailThingsField;
 
 export interface ListDetailWidget {
   type: 'listDetail';
@@ -849,7 +873,7 @@ export interface DensityGridAxis {
 }
 
 /** A shape drawn over a density grid, such as a comfort zone, or a line, such as a humidity curve.
- *  `shape` is a `value` binding onto a property holding a GeoJSON Polygon or LineString whose coordinates are in the
+ *  `shape` is a `value` binding onto a `vos.ChartShape`, a GeoJSON Polygon or LineString whose coordinates are in the
  *  chart's own units, across then up; a polygon is filled faintly and a line is not. `label` names it in the list
  *  under the chart. A line that states `percentAtEnd` instead is drawn thin, with that percentage written at its last
  *  point, and is not in the list. */
@@ -877,17 +901,20 @@ export interface DensityGridWidget {
 }
 
 /** A grid of numbers over the ground, each cell drawn where its point lies on a Web Mercator map with
- *  no imagery under it, and the page Thing's own outline dashed over the cells. `grid` and `outline` are
- *  `value` bindings on the page's own Thing, never through a relationship, since a related Thing's shapes
- *  may be in a chart's units rather than on the ground. Present, `classes` colour each cell by the first class
+ *  no imagery under it, and an outline dashed over the cells. `grid` and `outline` are `value` bindings, and the
+ *  outline is a shape on the ground, never a `vos.ChartShape`. Present, `classes` colour each cell by the first class
  *  holding its value; absent, one hue runs from `floor` to `ceiling` (the grid's own range when left
- *  out), `logarithmic` placing each value by its order of magnitude. An unknown value is left blank. */
+ *  out), `logarithmic` placing each value by its order of magnitude. An unknown value is left blank. `over` is a
+ *  second grid, each of its cells at or above `atLeast` drawn in one colour over the first grid's, and `point` marks
+ *  one place. */
 export interface GridMapWidget {
   type: 'gridMap';
   title?: string;
   hint?: string;
   grid: Binding;
   outline?: Binding;
+  over?: { grid: Binding; atLeast: Binding; label: string; colour: string };
+  point?: { latitude: Binding; longitude: Binding; label: string };
   classes?: RangeBand[];
   floor?: number;
   ceiling?: number;
@@ -980,13 +1007,23 @@ export interface LineSeriesWidget {
   ceiling?: number;
 }
 
-/** One bar per group of one `history` binding, in the order the platform answers the groups, each
- *  rising from nought. A fold by month of year names its bars by month. */
+/** One part of each bar: what it is called, the `history` binding whose groups it draws, and its colour, the
+ *  categorical palette's next where none is given. */
+interface ColumnsSeriesEntry {
+  label: string;
+  value: Binding;
+  colour?: string;
+}
+
+/** One bar per group, its parts stacked from nought in the order `series` lists them, every binding folded the
+ *  same way; parts under nought stack downwards. The bars stand in the order the platform answers the groups,
+ *  and a part it answered nothing for is left out of that bar. The legend names the parts where there is more
+ *  than one. A fold by month of year names its bars by month. */
 export interface ColumnsWidget {
   type: 'columns';
   title?: string;
   hint?: string;
-  value: Binding;
+  series: ColumnsSeriesEntry[];
   format?: NumberFormat;
   unit?: string;
 }
@@ -1022,8 +1059,9 @@ export const OVERLAY_DRAWINGS: readonly OverlayDrawing[] = ['classTint', 'bearin
  *  the first class holding the month's value, stronger the higher the month stands in the year;
  *  `bearingLines` run along the month's bearing at its speed, straight from `straightAt`; `leaningDrops` fall
  *  more thickly the higher the month's value, leaning along the lines' bearing fully from `fullLeanAt`;
- *  `arcDisc` crosses a fixed arc, larger the higher the month's value. `straightAt` and `fullLeanAt` are in
- *  the speed's unit after its `scale`. A month with no figure for a drawing draws nothing for it. */
+ *  `arcDisc` crosses the month's arc over the north-up map, larger the higher the month's value. The arc runs from
+ *  its start bearing to its end bearing, rising with the height of its top, all in degrees. `straightAt` and
+ *  `fullLeanAt` are in the speed's unit after its `scale`. A month with no figure for a drawing draws nothing for it. */
 export interface OverlayMapWidget {
   type: 'overlayMap';
   title?: string;
@@ -1037,7 +1075,11 @@ export interface OverlayMapWidget {
     straightAt: number;
   };
   leaningDrops?: { value: Binding; fullLeanAt: number };
-  arcDisc?: { value: Binding; scale?: number };
+  arcDisc?: {
+    value: Binding;
+    scale?: number;
+    arc: { rows: Binding; monthKey: string; startBearingKey: string; endBearingKey: string; topHeightKey: string };
+  };
   monthWords?: { rows: Binding; orderKey: string; wordingKey: string };
 }
 
@@ -1080,18 +1122,18 @@ export interface Worded {
   says?: WidgetSentence[];
 }
 
-/** Where the chart stands on Earth and in what clock, so it can draw when the sun rises and sets:
- *  each a binding onto the model's own figures. The offset is the one the platform folded the hours
- *  in; left unbound, the curves are drawn in universal time as the platform folds by default. */
-interface SunPosition {
-  latitude: Binding;
-  longitude: Binding;
-  utcOffsetSeconds?: Binding;
+/** The hours the sun rises and sets in each month, as the model holds them: a row a month, `monthKey` its number
+ *  from one, the hours in the clock the cells are folded in. A month with no hours breaks the curves. */
+interface SunHours {
+  rows: Binding;
+  monthKey: string;
+  sunriseKey: string;
+  sunsetKey: string;
 }
 
 /** Every hour of every day of the year, or of every month, as one cell coloured by value — a `history`
- *  binding — painted on a canvas because the grid can be thousands of cells, with the
- *  sunrise and sunset curves over it where the specification binds the coordinates. The ramp is one hue,
+ *  binding — painted on a canvas because the grid can be thousands of cells. Over a column a month,
+ *  `sun` draws the sunrise and sunset curves; over a column a day it draws none. The ramp is one hue,
  *  light at the floor and dark at the ceiling, with a scale legend; `floor` and `ceiling` fix it,
  *  absent it fits the data. */
 export interface HeatmapWidget {
@@ -1100,7 +1142,7 @@ export interface HeatmapWidget {
   hint?: string;
   /** Folded by `hourOfDay,dayOfYear` for a column a day, or by `monthOfYear,hourOfDay` for a column a month. */
   value: Binding;
-  sun?: SunPosition;
+  sun?: SunHours;
   /** Present, each cell takes the colour of the first class holding its value, from inclusive and to
    *  exclusive, and the legend gives each class's share of the cells; a cell no class holds is not painted. */
   classes?: RangeBand[];
@@ -1289,6 +1331,8 @@ export interface ActionWidget {
   /** What is drawn beside each name — a decision made by ringing somebody outside the system needs
    *  the row to say enough to act on, and a name alone is not enough. */
   shows?: string[];
+  /** For a shown row key, the words for each name its cells can hold, as a table column's `reads`. */
+  reads?: Record<string, Record<string, string>>;
   /** What a person supplies for a row before pressing. Read once for the widget, however many rows
    *  ask. */
   asks?: AskedValue[];

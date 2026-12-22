@@ -29,6 +29,10 @@ public sealed class EndpointCallService
     private readonly PassedOnRequestLimitWarnings _limitWarnings;
     // Keeps a daily budget from holding a request for hours where nothing else ends it.
     private static readonly TimeSpan LongestWaitForATurnWithNoDeadline = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan LongestVisit = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan BetweenVisits = TimeSpan.FromSeconds(15);
+
+    private readonly RunningCalls<ProviderAnswer<string>> _runningCalls;
 
     private readonly ProviderBudgetLedger _budgets;
     private readonly ProviderContacts _contacts;
@@ -59,6 +63,7 @@ public sealed class EndpointCallService
         _unavailability = unavailability;
         _limitWarnings = limitWarnings;
         _clock = clock;
+        _runningCalls = new RunningCalls<ProviderAnswer<string>>(clock);
         _logger = logger;
     }
 
@@ -218,7 +223,6 @@ public sealed class EndpointCallService
             return false;
         if (!EndpointCallChecks.TryTimeout(request.EndpointName!, effective, out var timeout, out refusal))
             return false;
-        _limitWarnings.WarnOnceWhenNotShorter(endpointThingId, request.EndpointName!, timeout);
         if (!EndpointCallChecks.TryUnavailability(effective, _unavailability, out var unavailability, out refusal))
             return false;
         if (!EndpointCallChecks.TryCredential(kinds.Authentication, effective, out var credential, out refusal))
@@ -243,6 +247,8 @@ public sealed class EndpointCallService
             address, binaryResponse, reshape, headers, queryParameters, requestContentType, acceptHeader,
             timeout, unavailability, credential, paging, cacheFor, keep, depositsTimedReadings,
             budgets, entityKind);
+        if (!plan.RunsOn)
+            _limitWarnings.WarnOnceWhenNotShorter(endpointThingId, request.EndpointName!, timeout);
         return true;
     }
 
@@ -262,7 +268,11 @@ public sealed class EndpointCallService
         KeepPlan? Keep,
         bool DepositsTimedReadings,
         IReadOnlyList<ProviderBudget> Budgets,
-        EntityKind? EntityKind);
+        EntityKind? EntityKind)
+    {
+        // A response kept as an asset is deposited only by the request that fetched it, so that request waits for it.
+        public bool RunsOn => CacheFor is not null && Timeout > LongestVisit && !BinaryResponse && Keep is null;
+    }
 
     private async Task<(OutboundCall? Call, EndpointCallResult? TokenFailure)> PrepareOutboundAsync(
         EndpointCallRequest request, EndpointCallPlan plan, TributaryRequestDeadline deadline)
@@ -331,7 +341,8 @@ public sealed class EndpointCallService
         // application/json so the result passes through the forwarding route unchanged.
         var (status, bytes, upstreamContentType, retryAfter, nothingSent) = await AskedOnceMoreWhileUnavailableAsync(
             plan.Unavailability, request.EndpointName!,
-            token => SendAsync(plan, outbound.Headers, outbound.QueryParameters, request.Body, ReadBytes, deadline, token),
+            token => SendAsync(
+                plan, outbound.Headers, outbound.QueryParameters, request.Body, ReadBytes, MostWaitForATurn(plan, deadline), token),
             Encoding.UTF8.GetString,
             deadline.Token);
 
@@ -370,7 +381,8 @@ public sealed class EndpointCallService
                     if (paging.PageSizeParameter != null && paging.PageSize is > 0)
                         pageParams[paging.PageSizeParameter] = paging.PageSize.Value.ToString(CultureInfo.InvariantCulture);
 
-                    var page = await SendAsync(plan, outbound.Headers, pageParams, request.Body, ReadText, deadline, ct);
+                    var page = await SendAsync(
+                        plan, outbound.Headers, pageParams, request.Body, ReadText, MostWaitForATurn(plan, deadline), ct);
                     if (page.StatusCode is < 200 or >= 300)
                         throw new PageNotAnsweredException(
                             page.StatusCode, page.Body, page.ContentType, page.RetryAfter, offset, page.NothingSent && !aPageWasAnswered);
@@ -413,15 +425,14 @@ public sealed class EndpointCallService
         EndpointCallRequest request, EndpointCallPlan plan, OutboundCall outbound, Guid endpointThingId,
         ObservedEdges observed, TributaryRequestDeadline deadline)
     {
-        var answered = await AskedOnceMoreWhileUnavailableAsync(
-            plan.Unavailability, request.EndpointName!,
-            token => SendAsync(plan, outbound.Headers, outbound.QueryParameters, request.Body, ReadText, deadline, token),
-            text => text,
-            deadline.Token);
-        var (status, body, contentType, _, _) = answered;
+        if (plan.RunsOn)
+            return await _runningCalls.VisitAsync(
+                $"{request.EndpointName}\n{outbound.CacheKey}", () => RunOnAsync(request, plan, outbound), LongestVisit, deadline.Token) is { } visited
+                ? await AnswerTextAsync(request, plan, endpointThingId, observed, visited, deadline)
+                : ComeBackLater(request.EndpointName!);
 
-        if (outbound.CacheKey != null && plan.CacheFor is { } timeToLive && status is >= 200 and < 300)
-            _diskCache.Write(request.EndpointName!, outbound.CacheKey, Encoding.UTF8.GetBytes(body), contentType ?? "application/json", timeToLive);
+        var (answered, _) = await AskAndKeepOnDiskAsync(request, plan, outbound, () => MostWaitForATurn(plan, deadline), deadline.Token);
+        var (status, body, contentType, _, _) = answered;
 
         if (plan.Keep != null && status is >= 200 and < 300
             && await KeepAsync(plan.Keep, Encoding.UTF8.GetBytes(body), contentType ?? "application/json",
@@ -430,6 +441,35 @@ public sealed class EndpointCallService
 
         return await AnswerTextAsync(request, plan, endpointThingId, observed, answered, deadline);
     }
+
+    // The disk is read again because another visit's call can have ended since this request read it.
+    private async Task<RunningCalls<ProviderAnswer<string>>.Ended> RunOnAsync(
+        EndpointCallRequest request, EndpointCallPlan plan, OutboundCall outbound) =>
+        _diskCache.TryRead(request.EndpointName!, outbound.CacheKey!, plan.CacheFor!.Value) is { } cached
+            ? new(new ProviderAnswer<string>(200, Encoding.UTF8.GetString(cached.Bytes), cached.ContentType, null), IsOnDisk: true)
+            : await AskAndKeepOnDiskAsync(request, plan, outbound, () => LongestVisit, CancellationToken.None);
+
+    private async Task<RunningCalls<ProviderAnswer<string>>.Ended> AskAndKeepOnDiskAsync(
+        EndpointCallRequest request, EndpointCallPlan plan, OutboundCall outbound, Func<TimeSpan> mostWaitForATurn,
+        CancellationToken cancellationToken)
+    {
+        var answered = await AskedOnceMoreWhileUnavailableAsync(
+            plan.Unavailability, request.EndpointName!,
+            token => SendAsync(plan, outbound.Headers, outbound.QueryParameters, request.Body, ReadText, mostWaitForATurn(), token),
+            text => text,
+            cancellationToken);
+
+        var isOnDisk = outbound.CacheKey != null && plan.CacheFor is { } timeToLive && answered.StatusCode is >= 200 and < 300
+            && _diskCache.Write(request.EndpointName!, outbound.CacheKey, Encoding.UTF8.GetBytes(answered.Body),
+                answered.ContentType ?? "application/json", timeToLive);
+        return new(answered, isOnDisk);
+    }
+
+    private static EndpointCallResult ComeBackLater(string endpointName) =>
+        EndpointCallResult.Refused(
+            $"The data source of endpoint {endpointName} did not answer in the time this request could wait. The call goes on, and its answer can be " +
+            $"asked for again in {BetweenVisits.TotalSeconds.ToString(CultureInfo.InvariantCulture)} seconds.",
+            "text/plain", 503, new RetryConditionHeaderValue(BetweenVisits), nothingSent: true);
 
     private async Task<EndpointCallResult> AnswerTextAsync(
         EndpointCallRequest request,
@@ -555,17 +595,19 @@ public sealed class EndpointCallService
         return await ask(cancellationToken) with { NothingSent = false };
     }
 
+    private static TimeSpan MostWaitForATurn(EndpointCallPlan plan, TributaryRequestDeadline deadline) =>
+        deadline.TimeLeft is { } left ? left - plan.Timeout : LongestWaitForATurnWithNoDeadline;
+
     private async Task<ProviderAnswer<TBody>> SendAsync<TBody>(
         EndpointCallPlan plan,
         IReadOnlyDictionary<string, string> headers,
         IReadOnlyDictionary<string, string> queryParameters,
         JsonElement body,
         Func<HttpContent, CancellationToken, Task<TBody>> readBody,
-        TributaryRequestDeadline deadline,
+        TimeSpan mostWaitForATurn,
         CancellationToken cancellationToken)
     {
-        var mostWait = deadline.TimeLeft is { } left ? left - plan.Timeout : LongestWaitForATurnWithNoDeadline;
-        using var turn = await _budgets.TakeAsync(plan.Budgets, plan.Timeout, mostWait, cancellationToken);
+        using var turn = await _budgets.TakeAsync(plan.Budgets, plan.Timeout, mostWaitForATurn, cancellationToken);
         if (!turn.Taken)
         {
             using var words = new StringContent(BudgetRefusal(plan.Budgets, turn.TryAgainAfter), Encoding.UTF8, "text/plain");

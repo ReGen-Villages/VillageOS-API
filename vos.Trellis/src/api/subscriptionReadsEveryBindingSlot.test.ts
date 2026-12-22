@@ -22,6 +22,8 @@ const INTERFACE = /export interface (\w+)\s*\{([\s\S]*?)\n\}/g;
 const BINDING_FIELD = /^\s*(\w+)\??\s*:\s*Binding(?:\[\])?\s*(?:\|[^;]*)?;/gm;
 /** A field holding other declared types, such as `rows: BulletRow[]`, whose slots the widget's own arm must reach. */
 const NESTED_HOLDER_FIELD = /^\s*\w+\??\s*:\s*(\w+)(?:\[\])?\s*;/gm;
+/** A field may hold one of several declared types, such as `detail: ListDetailField[]`. */
+const UNION_OF_TYPES = /export type (\w+) = (\w+(?: \| \w+)+);/g;
 /** Also names the switch arm that must read the widget's slots. */
 const WIDGET_TYPE = /^\s*type\s*:\s*'([^']+)'\s*;/m;
 /** Read from the union, so a type that is not a widget but has a `type` field is not taken for one. */
@@ -39,12 +41,13 @@ interface Holder {
 }
 
 function declaredHolders(vocabulary: string): Map<string, Holder> {
+  const alternatives = new Map([...vocabulary.matchAll(UNION_OF_TYPES)].map(([, name, members]) => [name, members.split(' | ')]));
   const holders = new Map<string, Holder>();
   for (const [, name, body] of vocabulary.matchAll(INTERFACE)) {
     holders.set(name, {
       name,
       bindingSlots: [...body.matchAll(BINDING_FIELD)].map(([, slot]) => slot),
-      nestedHolders: [...body.matchAll(NESTED_HOLDER_FIELD)].map(([, target]) => target),
+      nestedHolders: [...body.matchAll(NESTED_HOLDER_FIELD)].flatMap(([, target]) => alternatives.get(target) ?? [target]),
       widgetType: body.match(WIDGET_TYPE)?.[1],
     });
   }

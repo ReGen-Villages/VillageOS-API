@@ -2797,7 +2797,7 @@ describe('value reads one Thing\'s property as it is held', () => {
       { Id: 'is', Name: 'is', Properties: {} },
       { Id: 'studies', Name: 'studies', Properties: {} },
       { Id: 'site1', Name: 'Submitted site', Properties: { heights, elevation: 100 } },
-      unwrapThing({ Id: 'study1', Name: 'Study', Properties: { summerZone: { typeInfo: 'vos.GeoJson', value: JSON.stringify(polygon) } } }),
+      unwrapThing({ Id: 'study1', Name: 'Study', Properties: { surveyedGround: { typeInfo: 'vos.GeoJson', value: JSON.stringify(polygon) } } }),
     ];
     const relationships: VosRelationship[] = [
       { Id: 'r1', Name: 'study1 studies site1', SubjectId: 'study1', PredicateId: 'studies', TargetId: 'site1', Properties: {} },
@@ -2806,7 +2806,7 @@ describe('value reads one Thing\'s property as it is held', () => {
   }
 
   it('unwraps a GeoJson value reached along a relationship to its geometry', async () => {
-    const binding: Binding = { kind: 'value', via: [{ predicate: 'studies', direction: 'in' }], property: 'summerZone' };
+    const binding: Binding = { kind: 'value', via: [{ predicate: 'studies', direction: 'in' }], property: 'surveyedGround' };
 
     expect(await resolveBinding(binding, siteAndStudy())).toEqual(polygon);
   });

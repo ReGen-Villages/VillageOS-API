@@ -1,6 +1,3 @@
-using System.Text.Json;
-using vos.Service.Shared;
-using vos.Service.Shared.Roles;
 using vos.Service.Shared.Subscriptions;
 using vos.StableIdentifiers;
 
@@ -8,30 +5,19 @@ namespace vos.Service.Stomata.Services;
 
 public sealed class MonthlyPrevailingWinds
 {
-    public const string OrderProperty = "order";
-    public const string MonthsStatingEachOrder = "a month stating each order from 1 to 12";
-
     private readonly record struct Edge(Guid Subject, Guid Predicate, Guid Target);
 
     private readonly Guid _study;
     private readonly Guid _kind;
-    private readonly Guid _has;
-    private readonly Guid _is;
-    private readonly Guid _forMonth;
     private readonly Guid _prevailsFrom;
-    private readonly IReadOnlyList<SnapshotThing> _months;
+    private readonly MonthsOfTheYear _months;
     private readonly HashSet<Guid> _thingsHeld;
     private readonly HashSet<Edge> _edgesHeld;
 
-    private MonthlyPrevailingWinds(
-        Guid study, Guid kind, Guid has, Guid isPredicate, Guid forMonth, Guid prevailsFrom, IReadOnlyList<SnapshotThing> months,
-        SnapshotDocument snapshot)
+    private MonthlyPrevailingWinds(Guid study, Guid kind, Guid prevailsFrom, MonthsOfTheYear months, SnapshotDocument snapshot)
     {
         _study = study;
         _kind = kind;
-        _has = has;
-        _is = isPredicate;
-        _forMonth = forMonth;
         _prevailsFrom = prevailsFrom;
         _months = months;
         _thingsHeld = [.. snapshot.Things.Select(thing => thing.Id)];
@@ -44,37 +30,13 @@ public sealed class MonthlyPrevailingWinds
     public static MonthlyPrevailingWinds? From(SnapshotDocument snapshot, Guid study, out string? lacking)
     {
         var missing = new List<string>();
-        Guid Bound(Role role)
-        {
-            if (snapshot.Bound(role) is [var bound]) return bound.Id;
-            missing.Add(role.Word);
-            return Guid.Empty;
-        }
-        Guid Named(string name)
-        {
-            if (snapshot.Things.Where(thing => thing.Name == name).ToList() is [var named]) return named.Id;
-            missing.Add(name);
-            return Guid.Empty;
-        }
-
-        var kind = Bound(StomataRoles.MonthlyPrevailingWind);
-        var forMonth = Bound(StomataRoles.ForMonth);
-        var prevailsFrom = Bound(StomataRoles.PrevailsFrom);
-        Bound(StomataRoles.WindDirectionSector);
-        var has = Bound(PlatformRoles.Holding);
-        var isPredicate = Named(PlatformPredicates.Is);
-        var months = RoleMembers.Of(snapshot, StomataRoles.MonthOfTheYear)
-            .Select(month => (Order: OrderOf(month), Month: month))
-            .Where(month => month.Order is >= 1 and <= 12)
-            .OrderBy(month => month.Order)
-            .ToList();
-        if (Bound(StomataRoles.MonthOfTheYear) != Guid.Empty && (months.Select(month => month.Order).Distinct().Count() != 12 || months.Count != 12))
-            missing.Add(MonthsStatingEachOrder);
+        var kind = MonthsOfTheYear.Bound(snapshot, StomataRoles.MonthlyPrevailingWind, missing);
+        var prevailsFrom = MonthsOfTheYear.Bound(snapshot, StomataRoles.PrevailsFrom, missing);
+        MonthsOfTheYear.Bound(snapshot, StomataRoles.WindDirectionSector, missing);
+        var months = MonthsOfTheYear.From(snapshot, missing);
 
         lacking = missing.Count == 0 ? null : string.Join(", ", missing);
-        return lacking is null
-            ? new MonthlyPrevailingWinds(study, kind, has, isPredicate, forMonth, prevailsFrom, [.. months.Select(month => month.Month)], snapshot)
-            : null;
+        return lacking is null ? new MonthlyPrevailingWinds(study, kind, prevailsFrom, months, snapshot) : null;
     }
 
     // Null when the model already holds every month as it should be.
@@ -89,13 +51,13 @@ public sealed class MonthlyPrevailingWinds
             if (!_edgesHeld.Contains(edge)) relationships.Add(edge);
         }
 
-        foreach (var (month, order) in _months.Select((month, index) => (month, index + 1)))
+        foreach (var (month, order) in _months.InOrder.Select((month, index) => (month, index + 1)))
         {
             var row = RowOf(_study, month.Id);
             if (!_thingsHeld.Contains(row)) things.Add(new { Id = row, Name = $"{studyName} {month.Name} prevailing wind" });
-            Relate(_study, _has, row);
-            Relate(row, _is, _kind);
-            Relate(row, _forMonth, month.Id);
+            Relate(_study, _months.Has, row);
+            Relate(row, _months.Is, _kind);
+            Relate(row, _months.ForMonth, month.Id);
 
             Guid? prevailing = sectorByMonth.TryGetValue(order, out var sector) ? sector : null;
             if (prevailing is { } named) Relate(row, _prevailsFrom, named);
@@ -106,7 +68,4 @@ public sealed class MonthlyPrevailingWinds
             ? null
             : new { Name = $"{studyName} monthly prevailing wind", Things = things, Relationships = relationships, Retractions = retractions };
     }
-
-    private static int? OrderOf(SnapshotThing month) =>
-        month.StatedValue(OrderProperty) is { Value.ValueKind: JsonValueKind.Number } held && held.Value.TryGetInt32(out var order) ? order : null;
 }
