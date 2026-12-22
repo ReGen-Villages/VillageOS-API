@@ -65,7 +65,7 @@ export function usePageFindings(
   const readAgain = useCallback(async () => {
     const started = ++lastStarted.current;
     const drawnUpToHere = readStarted();
-    const read = await readPageFindings(page, session, submissionId, ticket);
+    const read = await readPageFindings(page, session, submissionId, ticket, drawnNow.current?.names);
     // A read that began earlier can be answered later, and then holds older figures.
     if (started < lastDrawn.current || drawnNow.current === null) return false;
     lastDrawn.current = started;
