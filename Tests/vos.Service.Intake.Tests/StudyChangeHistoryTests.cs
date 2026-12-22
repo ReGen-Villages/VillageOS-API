@@ -44,6 +44,22 @@ public class StudyChangeHistoryTests
     }
 
     [Fact]
+    public void Each_change_carries_the_words_of_its_input_in_every_language_the_model_states()
+    {
+        var snapshot = new StudyChangeModel()
+            .Stating(Population, "wording", """{"en":"population","de":"Einwohner"}""")
+            .Stating(HasStreetLayout, "wording", """{"en":"street layout","de":"Straßenführung"}""")
+            .Build();
+
+        var history = StudyChangeHistoryReader.Read(
+            StudyChangeReader.ReadInputs(snapshot), StudyChangeReader.ReadStudy(snapshot, WillowBend.SubmissionId)!,
+            new ModelChanges(More: false, [Value(First, Site, "population", 500, 800), Layout(First, Radial, "RadialLayout", withdrawn: false)]));
+
+        history.Steps.Should().ContainSingle().Which.Changes.Select(change => change.InputWording?["de"])
+            .Should().Equal("Einwohner", "Straßenführung");
+    }
+
+    [Fact]
     public void A_choice_replaced_is_one_change_from_the_Thing_withdrawn_to_the_Thing_made()
     {
         var history = Read(more: false,

@@ -18,6 +18,10 @@ public sealed record StudyChangeHistory(bool More, IReadOnlyList<StudyChangeStep
 public sealed record StudyChangeStep(DateTime At, IReadOnlyList<StudyInputChange> Changes);
 
 // Before and After are a value, or the Thing chosen. Null where the study stated neither, so the model's own held.
-public sealed record StudyInputChange(Guid ThingId, string ThingName, Guid InputId, object? Before, object? After);
+public sealed record StudyInputChange(Guid ThingId, string ThingName, Guid InputId, object? Before, object? After)
+{
+    // By page language, because a page is sent only the names of the inputs it shows itself.
+    public IReadOnlyDictionary<string, string>? InputWording { get; init; }
+}
 
 public sealed record ChosenThing(Guid Id, string Name);
