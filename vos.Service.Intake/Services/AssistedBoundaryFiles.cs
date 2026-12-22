@@ -58,22 +58,15 @@ public sealed class AssistedBoundaryFiles(
             var most = (await declarations.ReadAsync(
                 FormOptionsReader.Selector(), FormOptionsReader.Read, context.RequestAborted)).MostSitesStudiedTogether;
             if (Chosen(ticked, areas.Count) is not { Count: > 0 } chosen || chosen.Count > most)
-                return AskAgain(words.TickOneToMost, most);
-
-            List<ChosenSite> sites = [.. chosen.Select(index => areas[index])];
-            if (sites.Any(site => site.Boundary.Count > SubmissionLimits.MostBoundaryCorners))
-                return AskAgain(words.TooManyCorners, SubmissionLimits.MostBoundaryCorners);
-
-            return assisted.Choose(held.Link, held.File!, sites)
-                ? AssistedSubmissionPage.SitesChosen(words)
-                : AssistedSubmissionPage.NothingHere(words);
-
-            IResult AskAgain(string refusal, long limit)
             {
                 IntakeEndpoints.LogRefusal(context, "the ticked sites cannot be sent");
                 return AssistedSubmissionPage.AskWhichSites(
-                    words, held.Link, areas, Stating(words, refusal, limit), StatusCodes.Status400BadRequest);
+                    words, held.Link, areas, Stating(words, words.TickOneToMost, most), StatusCodes.Status400BadRequest);
             }
+
+            return assisted.Choose(held.Link, held.File!, [.. chosen.Select(index => areas[index])])
+                ? AssistedSubmissionPage.SitesChosen(words)
+                : AssistedSubmissionPage.NothingHere(words);
         }
         catch (Exception error) when (IsTheModelNotAnswering(error, context))
         {
@@ -109,10 +102,14 @@ public sealed class AssistedBoundaryFiles(
     private static IResult AskForAnother(HttpContext context, AssistedPageWords words, string link, Refusal refusal)
     {
         IntakeEndpoints.LogRefusal(context, refusal.Error);
-        return refusal.Code == RefusalCode.FileTooLarge
-            ? AssistedSubmissionPage.AskForAFile(words, link,
-                Stating(words, words.FileTooLarge, SharedDocumentService.MaximumFileMegabytes), StatusCodes.Status413PayloadTooLarge)
-            : AssistedSubmissionPage.AskForAFile(words, link, words.NoBoundaryInTheFile, StatusCodes.Status400BadRequest);
+        return refusal.Code switch
+        {
+            RefusalCode.FileTooLarge => AssistedSubmissionPage.AskForAFile(words, link,
+                Stating(words, words.FileTooLarge, SharedDocumentService.MaximumFileMegabytes), StatusCodes.Status413PayloadTooLarge),
+            RefusalCode.FieldTooMany => AssistedSubmissionPage.AskForAFile(words, link,
+                Stating(words, words.TooManyCorners, SubmissionLimits.MostBoundaryCorners), StatusCodes.Status400BadRequest),
+            _ => AssistedSubmissionPage.AskForAFile(words, link, words.NoBoundaryInTheFile, StatusCodes.Status400BadRequest),
+        };
     }
 
     private IResult NotMeasured(AssistedPageWords words, string link, Exception error)
