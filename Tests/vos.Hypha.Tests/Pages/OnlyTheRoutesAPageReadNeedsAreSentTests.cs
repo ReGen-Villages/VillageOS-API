@@ -21,6 +21,7 @@ public class OnlyTheRoutesAPageReadNeedsAreSentTests
     [Theory]
     [InlineData("/api/temporal/aggregate")]
     [InlineData("/api/temporal/reduce")]
+    [InlineData("/api/model/promote/changes")]
     [InlineData("/api/endpoints/inflow")]
     [InlineData("/api/endpoints/inflow-by-catchment")]
     public void A_question_a_page_asks_may_be_posted(string path) =>
@@ -47,6 +48,8 @@ public class OnlyTheRoutesAPageReadNeedsAreSentTests
     [InlineData("/api/relationships")]
     [InlineData("/api/model")]
     [InlineData("/api/model/prune")]
+    [InlineData("/api/model/promote")]
+    [InlineData("/api/model/promote/changes?x=1")]
     [InlineData("/api/accounts")]
     [InlineData("/api/auth/login")]
     [InlineData("/api/operator-activity")]

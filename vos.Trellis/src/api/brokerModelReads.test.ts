@@ -65,6 +65,14 @@ describe('what one refresh generation asks the broker', () => {
     expect(apiClient.post).toHaveBeenCalledTimes(2);
   });
 
+  it('asks the platform what changed since the last promotion of the records named', async () => {
+    vi.mocked(apiClient.post).mockResolvedValueOnce({ records: [] });
+    const request = { RecordIds: ['spring1'], FollowedPredicateNames: ['p-has'] };
+
+    expect(await brokerModelReads().changesSincePromotion!(request)).toEqual({ records: [] });
+    expect(apiClient.post).toHaveBeenCalledWith('/api/model/promote/changes', request);
+  });
+
   it('sends every press, two identical presses in flight included', async () => {
     const reads = brokerModelReads();
 

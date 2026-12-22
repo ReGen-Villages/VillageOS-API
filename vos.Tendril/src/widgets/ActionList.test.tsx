@@ -507,4 +507,47 @@ describe('ActionList', () => {
       expect(decidedRow.querySelector('button')).toBeNull();
     });
   });
+
+  describe('where the widget shows what changed since the last promotion', () => {
+    const followed: Binding = { kind: 'thingList', archetype: 'FollowedPredicate' };
+    const CHANGED: ActionWidget = { ...JUDGE, changesSincePromotion: { follows: followed } };
+    const mockChanges = vi.fn();
+    const readingChanges = { ...context, reads: { ...context.reads, changesSincePromotion: mockChanges } } as unknown as ResolveContext;
+    const flow = { thing: 's1', thingName: 'SPRING-1', property: 'flowM3PerDay', predicate: null, earlierKnown: true, earlier: 500, now: 800 };
+    const compared = { record: 's1', comparedWith: 'promotion', comparedAt: '2026-03-02T12:00:00Z', error: null, changes: [flow] };
+
+    beforeEach(() => {
+      answered.clear();
+      answered.set(followed, [{ id: 'p-has', name: 'has' }]);
+      mockRows.mockReturnValue([{ id: 's1', name: 'SPRING-1', flow: 12 }, { id: 's2', name: 'SPRING-2', flow: 3 }]);
+      mockChanges.mockReset().mockResolvedValue({ records: [compared, { ...compared, record: 's2', comparedWith: null, comparedAt: null, changes: [] }] });
+    });
+
+    it('asks once for every row and shows each change on its own row, before what can be pressed', async () => {
+      render(<ActionList widget={CHANGED} context={readingChanges} />);
+
+      const line = await screen.findByText('SPRING-1 · flowM3PerDay: 500 → 800');
+      const row = line.closest('[data-decided]') as HTMLElement;
+      expect(row).toHaveTextContent('Changed since the promotion of Mar 2, 2026');
+      expect(line.compareDocumentPosition(within(row).getByRole('button', { name: 'Potable' }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(screen.getAllByText(/Changed since/)).toHaveLength(1);
+      expect(mockChanges.mock.calls).toEqual([[{ RecordIds: ['s1', 's2'], FollowedPredicateNames: ['p-has'] }]]);
+    });
+
+    it('says on the row why its changes could not be read, and keeps the row pressable', async () => {
+      mockChanges.mockResolvedValue({ records: [{ ...compared, comparedWith: null, comparedAt: null, error: 'It proposes no site.', changes: [] }] });
+      render(<ActionList widget={CHANGED} context={readingChanges} />);
+
+      expect(await screen.findByText('What changed could not be read. It proposes no site.')).toBeInTheDocument();
+      expect(screen.getAllByRole('button', { name: 'Potable' })).toHaveLength(2);
+    });
+
+    it('says once above the list why no change could be read, and keeps the rows pressable', async () => {
+      mockChanges.mockRejectedValue(new Error('Forbidden'));
+      render(<ActionList widget={CHANGED} context={readingChanges} />);
+
+      expect(await screen.findByText('What changed could not be read. Forbidden')).toBeInTheDocument();
+      expect(screen.getAllByRole('button', { name: 'Potable' })).toHaveLength(2);
+    });
+  });
 });

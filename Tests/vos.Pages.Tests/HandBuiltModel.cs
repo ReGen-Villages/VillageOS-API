@@ -287,6 +287,27 @@ internal static class HandBuiltModel
         return new SelectedThings(things.ToJsonString(), relationships.ToJsonString());
     }
 
+    public const string Feeds = "00000000-0000-4000-8000-000000000006";
+
+    public static SelectedThings SelectedShowingChangesSincePromotion()
+    {
+        const string followedKind = "00000000-0000-4000-8000-000000000018";
+        var selected = Selected();
+        var things = JsonNode.Parse(selected.ThingsJson)!.AsArray();
+        var relationships = JsonNode.Parse(selected.RelationshipsJson)!.AsArray();
+
+        var specification = JsonSerializer.SerializeToNode(s_reservoirsToDrain)!;
+        specification["sections"]![0]!["widgets"]![0]!["changesSincePromotion"] =
+            JsonSerializer.SerializeToNode(new { follows = new { kind = "thingList", archetype = followedKind } });
+        things.Single(thing => (string?)thing!["Id"] == ReservoirsToDrainPageId)!["Properties"]!["specification"]!["value"] = specification.ToJsonString();
+        things.Add(Thing(followedKind, "FollowedPredicate", isKind: true));
+        things.Add(Thing(Feeds, "feeds"));
+        relationships.Add(Relationship(relationships.Count, Feeds, IsId, followedKind));
+        relationships.Add(Relationship(relationships.Count, Feeds, IsId, PredicateKindId));
+
+        return new SelectedThings(things.ToJsonString(), relationships.ToJsonString());
+    }
+
     public const string LossesPageId ="00000000-0000-4000-8000-000000000107";
     public const string TankKindId = "00000000-0000-4000-8000-000000000016";
     public const string LossFraction = "lossFraction";

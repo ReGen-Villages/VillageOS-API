@@ -13,6 +13,7 @@ internal sealed class ReadsAnsweredFromMemory(SelectedThings? model = null) : IP
     public ConcurrentQueue<(string Path, string BodyJson)> Posted { get; } = new();
     public int ReservoirsRunningLow { get; init; } = 2;
     public string[] ReservoirsListedAsRunningLow { get; init; } = [];
+    public Dictionary<string, string> PostAnswers { get; init; } = [];
     public Task EachReadWaitsFor { get; init; } = Task.CompletedTask;
 
     public Task<SelectedThings> SelectAsync(string selectorJson, CancellationToken cancellation)
@@ -48,6 +49,7 @@ internal sealed class ReadsAnsweredFromMemory(SelectedThings? model = null) : IP
     public Task<string> PostAsync(string path, string bodyJson, CancellationToken cancellation)
     {
         Posted.Enqueue((path, bodyJson));
+        if (PostAnswers.TryGetValue(path, out var answer)) return Task.FromResult(answer);
         throw new HttpRequestException($"The hand-built model answers nothing at {path}");
     }
 }

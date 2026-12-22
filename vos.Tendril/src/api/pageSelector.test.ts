@@ -176,6 +176,20 @@ describe('subscriptionForSpec', () => {
     expect(selector.ids).toContain(identifierOf('judgedAs'));
   });
 
+  it('asks for the predicates a promotion follows where an action list shows what changed since one', () => {
+    const selector = subscriptionForSpecification(
+      specificationDrawing({
+        type: 'action',
+        rows: { kind: 'stateList', state: 'sampled', archetype: identifierOf('Spring') },
+        writes: { choices: [] },
+        changesSincePromotion: { follows: { kind: 'thingList', archetype: identifierOf('FollowedPredicate') } },
+      }),
+      null,
+    );
+
+    expect(selector.typeIds).toContain(identifierOf('FollowedPredicate'));
+  });
+
   it('follows the predicate a choice reaches its states along, one hop', () => {
     const selector = subscriptionForSpecification(
       specificationDrawing({
