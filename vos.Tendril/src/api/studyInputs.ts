@@ -18,6 +18,10 @@ export const MEASURED_IN_ROLE = '1e9303d9-d947-58ad-8ca1-ad7344f0b352';
 export const NUMBER_WITHOUT_UNIT_ROLE = '48ce909e-7d61-5d0e-8dc3-dc79e4d5df0d';
 export const YES_OR_NO_ROLE = '78f18b00-3e29-5b28-84d3-4db9462369dc';
 
+export const FOLLOWED_FROM_AN_INPUT: readonly string[] =
+  [ADJUSTABLE_BY_ROLE, HIGHEST_HELD_BY_ROLE, SOURCE_STATUS_ROLE, RESTS_ON_ROLE, MEASURED_IN_ROLE];
+export const RECOGNISED_BESIDE_AN_INPUT: readonly string[] = [SUBMITTER_ROLE, UNSOURCED_ROLE, NUMBER_WITHOUT_UNIT_ROLE, YES_OR_NO_ROLE];
+
 const WORKED_OUT_TYPE = 'vos.Derived';
 
 export interface InputSource {

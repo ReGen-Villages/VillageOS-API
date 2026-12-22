@@ -500,11 +500,17 @@ export interface TableColumn {
   wordingKey?: string;
 }
 
+export interface EditableTableColumn extends TableColumn {
+  /** The cell shows and sets the input its property is, or the one input that property's formula reads. `key` names
+   *  the property. A cell no submitter may set stays a figure. */
+  editable?: boolean;
+}
+
 export interface TableWidget {
   type: 'table';
   title?: string;
   hint?: string;
-  columns: TableColumn[];
+  columns: EditableTableColumn[];
   rows: Binding;
   minWidth?: number;
   /** Column key to sort by initially. */
@@ -1272,6 +1278,28 @@ export interface FormWidget {
   };
 }
 
+/** A field is about one Thing, reached from `thing` along `via` as a `value` binding is. A value's name, limits, step, unit,
+ *  hint and source come from the model. A choice's `label` is the page's, because a predicate has no words. */
+export type InputField = { thing?: string; via?: RelationStep[] } & (
+  | {
+      property: string;
+      format?: NumberFormat;
+      /** Shown and never offered, whatever the model lets a person set. */
+      readOnly?: boolean;
+      /** What the button that takes the stated value back for the model's own is called. */
+      estimateLabel?: string;
+    }
+  | { predicate: string; label: string; choicesFrom: Binding }
+);
+
+/** The inputs of a study that a person sets, each a field that saves as it is changed. */
+export interface InputsWidget {
+  type: 'inputs';
+  title?: string;
+  hint?: string;
+  fields: InputField[];
+}
+
 /** The columns a grid section is laid out on. */
 export const GRID_COLUMNS = 12;
 
@@ -1306,6 +1334,7 @@ export type Widget = Placed & Worded & Overlaid & (
   | DepthProfileWidget
   | PolarSharesWidget
   | PieWidget
+  | InputsWidget
   | ShareBoxesWidget
   | DensityGridWidget
   | GridMapWidget
