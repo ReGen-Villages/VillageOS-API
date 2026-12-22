@@ -71,6 +71,31 @@ describe('sending the edits of a page once in each pause', () => {
     expect(send).toHaveBeenLastCalledWith([water(12)]);
   });
 
+  it('sends an edit that takes shared room only after the one that gives it is answered', async () => {
+    let answer = () => {};
+    send.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    const edits = sendingOncePerPause(PAUSE, send, refused);
+    edits.add(water(5), 'given');
+    edits.add(food(75), 'taken');
+    await vi.advanceTimersByTimeAsync(PAUSE);
+    expect(send.mock.calls).toEqual([[[water(5)]]]);
+
+    answer();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(send).toHaveBeenLastCalledWith([food(75)]);
+  });
+
+  it('sends two edits that take shared room one after the other, each with the edits that take none', async () => {
+    const edits = sendingOncePerPause(PAUSE, send, refused);
+    const homes: StudyEdit = { thingId: 'study', inputId: 'homes', value: 40 };
+    edits.add(food(61), 'taken');
+    edits.add(homes);
+    edits.add(water(11), 'taken');
+    await vi.advanceTimersByTimeAsync(PAUSE);
+
+    expect(send.mock.calls).toEqual([[[food(61), homes]], [[water(11)]]]);
+  });
+
   it('sends what is waiting at once when the page is left', async () => {
     const edits = sendingOncePerPause(PAUSE, send, refused);
     edits.add(food(61));
