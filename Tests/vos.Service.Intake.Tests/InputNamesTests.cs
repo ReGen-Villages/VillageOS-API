@@ -149,6 +149,19 @@ public class InputNamesTests
     }
 
     [Fact]
+    public void What_only_the_names_lead_to_goes_with_them_however_many_steps_away()
+    {
+        var (report, document) = (Guid.NewGuid(), Guid.NewGuid());
+        var read = SetApart(AField, Model()
+            .Thing(report, "Report", isArchetype: true).Thing(document, "Document", isArchetype: true)
+            .Relate(FoodReport, BrokerSnapshot.IsPredicate, report).Relate(RoofReport, BrokerSnapshot.IsPredicate, report)
+            .Relate(report, BrokerSnapshot.IsPredicate, document));
+
+        Identifiers(read.Names.Things).Should().BeEquivalentTo([FoodShare, LandLeft, FoodReport, report, document]);
+        Identifiers(read.Things).Should().NotContain([report, document]);
+    }
+
+    [Fact]
     public void A_page_that_also_offers_levers_is_sent_every_name()
     {
         var read = SetApart(AField + """, {"type": "verdict", "levers": {"raise": "Raise"}}""");

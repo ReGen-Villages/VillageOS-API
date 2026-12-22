@@ -245,7 +245,7 @@ public class IntakeReadsOneSubmittersFindingsTests : IClassFixture<TheEngine>
             _engine.ClientFactory, NullLogger<IntakeMyceliumClient>.Instance, TheEngine.Url, new LaunchToken(_engine.AdminToken),
             TimeSpan.FromSeconds(35));
         return await new SubmissionFindingsService(mycelium, NullLogger<SubmissionFindingsService>.Instance)
-            .ReadSiteAsync(site, specification, CancellationToken.None);
+            .ReadSiteAsync(site, specification, namesHeld: false, CancellationToken.None);
     }
 
     private static List<Guid> ThingsIn(JsonDocument reading) =>
