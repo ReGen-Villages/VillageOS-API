@@ -67,18 +67,19 @@ describe('the edits of a study a page holds until the model has them', () => {
     expect(onWritten).toHaveBeenCalledTimes(1);
   });
 
-  it('sends what the refusal held back with the room it takes, after an edit that gives room', async () => {
-    send.mockRejectedValueOnce(refusing({ index: 1, error: 'Refused.' }));
+  it('sends an edit a second time in its own request where it takes the room an edit before it gives', async () => {
+    let refuse = (_reason: unknown) => {};
+    send.mockImplementationOnce(() => new Promise((_, reject) => (refuse = reject)));
     const edits = holding();
-    edits.edit(food(61), 'taken');
     edits.edit({ thingId: 'study', inputId: 'homes', value: 1 });
-    await vi.advanceTimersByTimeAsync(PAUSE - 1);
-    await vi.advanceTimersByTimeAsync(1);
-    edits.edit(water(9), 'given');
-    edits.edit(food(63), 'taken');
+    edits.edit(food(61), 'taken');
     await vi.advanceTimersByTimeAsync(PAUSE);
+    edits.edit(water(9), 'given');
 
-    expect(send.mock.calls.slice(1)).toEqual([[[water(9)]], [[food(63)]]]);
+    refuse(refusing({ index: 0, error: 'Refused.' }));
+    await vi.advanceTimersByTimeAsync(2 * PAUSE);
+
+    expect(send.mock.calls.slice(1)).toEqual([[[water(9)]], [[food(61)]]]);
   });
 
   it('gives every edit the reason where the whole request failed, and sends none of them again', async () => {
