@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import type { EditableTableColumn, ResolveContext } from '@tendril-ui/tendril';
 import type { StudyEdit } from '../../../study/editsPerPause';
 import { StudyEditingProvider, type StudyEditing } from '../../../study/studyEditing';
-import { studyModel, type StudyDeclared } from '../../../testStudy';
+import { studyModel, type StudyDeclared } from '../../../study/studyModel.test.fixture';
 
 vi.mock('../../../utils/logDownload', () => ({ triggerDownload: vi.fn() }));
 

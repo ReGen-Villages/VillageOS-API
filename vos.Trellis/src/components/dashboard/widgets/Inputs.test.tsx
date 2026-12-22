@@ -5,7 +5,7 @@ import i18n from '../../../i18n';
 import type { StudyEdit } from '../../../study/editsPerPause';
 import { StudyEditingProvider, type StudyEditing } from '../../../study/studyEditing';
 import { values } from '../../../testBindingValues';
-import { studyModel, type StudyDeclared } from '../../../testStudy';
+import { studyModel, type StudyDeclared } from '../../../study/studyModel.test.fixture';
 
 vi.mock('@tendril-ui/tendril', async (importOriginal) =>
   (await import('../../../testBindingValues')).withAnsweredBindings(importOriginal));
@@ -128,6 +128,7 @@ describe('the button for the model\'s own estimate', () => {
   it('is gone once it is pressed', () => {
     draw(LEVELS, { stated: { townLevels: 7 }, unsaved: { withdraw: true } });
 
+    expect(levels()).toHaveAttribute('aria-busy', 'true');
     expect(screen.queryByRole('button')).toBeNull();
   });
 });
