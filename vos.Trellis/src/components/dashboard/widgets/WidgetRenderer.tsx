@@ -28,6 +28,8 @@ import { DepthProfile } from './DepthProfile';
 import { Inputs } from './Inputs';
 import { Pie } from './Pie';
 import { ShareBoxes } from './ShareBoxes';
+import { CheckList } from './CheckList';
+import { CriteriaList } from './CriteriaList';
 import { PolarShares } from './PolarShares';
 import { DensityGrid } from './DensityGrid';
 import { GridMap } from './GridMap';
@@ -127,6 +129,10 @@ function DrawnWidget({ widget, context, openDetail }: { widget: Widget; context:
       return <Inputs widget={widget} context={context} />;
     case 'shareBoxes':
       return <ShareBoxes widget={widget} context={context} />;
+    case 'checkList':
+      return <CheckList widget={widget} context={context} />;
+    case 'criteriaList':
+      return <CriteriaList widget={widget} context={context} />;
     case 'polarShares':
       return <PolarShares widget={widget} context={context} />;
     case 'densityGrid':

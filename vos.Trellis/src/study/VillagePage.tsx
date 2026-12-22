@@ -37,6 +37,8 @@ const READING_LINES = {
   refused: 'study.village.notReadAgain',
 } as const satisfies Partial<Record<Reading, string>>;
 
+const LOG_TAB = 'log';
+
 async function editsSent({ session, submissionId, ticket }: PageAsked, edits: StudyEdit[]): Promise<void> {
   const answer = await askedUnderTicket(ticket, (current) =>
     intakeApi.changeStudy(submissionId, session.emailAddress, edits, current),
@@ -114,16 +116,38 @@ function Edited({
         lines={[discoveryLine && t(discoveryLine), reading === 'settled' ? null : t(READING_LINES[reading])]}
         assumptions={<AssumptionsRegister read={(language) => sourcesRead(asked, language)} />}
       >
-        {(specification, context) => (
-          <div className={isWide ? 'flex items-start gap-4' : 'flex flex-col gap-4'}>
-            <div className="min-w-0 flex-1">
-              <DashboardSections sections={specification.sections} context={context} isWide={isWide} whenEmpty={null} />
+        {(specification, context) => {
+          const inTheDrawer = specification.sections.filter((section) => section.drawer);
+          const tabs = [
+            ...inTheDrawer.map(({ title = '' }, place) => ({ key: String(place), label: title })),
+            { key: LOG_TAB, label: t('study.log.tab') },
+          ];
+          return (
+            <div className={isWide ? 'flex items-start gap-4' : 'flex flex-col gap-4'}>
+              <div className="min-w-0 flex-1">
+                <DashboardSections
+                  sections={specification.sections.filter((section) => !section.drawer)}
+                  context={context}
+                  isWide={isWide}
+                  whenEmpty={null}
+                />
+              </div>
+              <TabbedDrawer tabs={tabs} startsOpen={false}>
+                {(tab) =>
+                  tab === LOG_TAB ? (
+                    <LogTab read={() => historyRead(asked)} writes={writes} nameOf={nameOf} />
+                  ) : (
+                    <DashboardSections
+                      sections={[{ ...inTheDrawer[Number(tab)], title: undefined }]}
+                      context={context}
+                      isWide={false}
+                      whenEmpty={null}
+                    />
+                  )}
+              </TabbedDrawer>
             </div>
-            <TabbedDrawer tabs={[{ key: 'log', label: t('study.log.tab') }]} startsOpen={false}>
-              {() => <LogTab read={() => historyRead(asked)} writes={writes} nameOf={nameOf} />}
-            </TabbedDrawer>
-          </div>
-        )}
+          );
+        }}
       </DrawnPage>
     </StudyEditingProvider>
   );

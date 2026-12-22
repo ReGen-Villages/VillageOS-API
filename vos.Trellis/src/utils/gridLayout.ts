@@ -34,6 +34,8 @@ export const DEFAULT_SIZE: Record<Widget['type'], { width: number; height: numbe
   pie: { width: 6, height: 7 },
   inputs: { width: 6, height: 6 },
   shareBoxes: { width: 12, height: 4 },
+  checkList: { width: 6, height: 8 },
+  criteriaList: { width: 6, height: 8 },
   densityGrid: { width: 6, height: 8 },
   gridMap: { width: 6, height: 8 },
   profileLine: { width: 6, height: 6 },

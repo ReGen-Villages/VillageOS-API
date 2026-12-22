@@ -54,6 +54,8 @@ export function emptyWidget(kind: Widget['type'], title: string): Widget {
     case 'depthProfile': return { type: 'depthProfile', title, rows: UNBOUND, labelKey: '', parts: [] };
     case 'pie': return { type: 'pie', title, rows: UNBOUND, shareKey: '', labelKey: '', colourKey: '' };
     case 'shareBoxes': return { type: 'shareBoxes', title, rows: UNBOUND, property: '', labelKey: '', colourKey: '' };
+    case 'checkList': return { type: 'checkList', title, rows: UNBOUND, property: '', inForceKey: '', labelKey: '', groupKey: '', groups: [] };
+    case 'criteriaList': return { type: 'criteriaList', title, rows: UNBOUND, judged: UNBOUND, labelKey: '', answersKey: '', resultKey: '' };
     case 'polarShares': return {
       type: 'polarShares', title, counts: UNBOUND, cells: UNBOUND, bearingKey: '', classOrderKey: '', classLabelKey: '', classColourKey: '',
     };

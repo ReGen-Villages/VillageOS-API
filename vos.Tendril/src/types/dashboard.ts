@@ -293,7 +293,8 @@ export type Binding =
  * (`related`), or the condition the platform derives for it (`stateOf`).
  *
  * The value lands on the row as it resolves: a number stays a number, text stays text. A binding
- * that resolves to a table or a series has nothing a cell can show and lands empty.
+ * that resolves to a table or a series has nothing a cell can show and lands empty. A `thingList` keeps
+ * its rows, for a widget that draws rows under a row; a table shows no such column.
  *
  * Cost: the rows of one resolution share their state reads, so `stateOf`, `stateCount` and
  * `stateList` columns cost one request per state name however many rows there are. A `timeseries`
@@ -791,6 +792,54 @@ export interface ShareBoxesWidget {
   unit?: string;
   /** A column holding an identifier. Choosing the box opens the sections whose `popUpFor` is that identifier. */
   popUpKey?: string;
+}
+
+/** Items a reader ticks and unticks, listed under their groups. On a page that takes edits a tick sets `property` on the
+ *  item's own Thing; elsewhere the boxes only show what is included. */
+export interface CheckListWidget {
+  type: 'checkList';
+  title?: string;
+  hint?: string;
+  rows: Binding;
+  /** The yes-or-no property of each row's Thing that holds a person's choice. While it holds none, the box shows the
+   *  `inForceKey` column. */
+  property: string;
+  /** A column holding 1 for an item the model includes and 0 for one it leaves out. */
+  inForceKey: string;
+  /** A row holding 0 here cannot be ticked, because it does not suit the page's Thing. One already ticked can be unticked. */
+  availableKey?: string;
+  labelKey: string;
+  /** A column holding the item's `wording`; its words in the page language label the item, and the
+   *  `labelKey` column does where it has none. */
+  wordingKey?: string;
+  /** A column holding the identifier of the item's group. */
+  groupKey: string;
+  /** The identifiers of the groups listed, in order. An item of any other group is not drawn. */
+  groups: string[];
+  /** States whose wording says why an item is included or left out. Every one the item holds is given beside it. */
+  reasons?: string[];
+  format?: NumberFormat;
+}
+
+/** What one Thing is judged on: each row a criterion, with its result and the reason. */
+export interface CriteriaListWidget {
+  type: 'criteriaList';
+  title?: string;
+  hint?: string;
+  rows: Binding;
+  /** Answers the identifier of the Thing judged. */
+  judged: Binding;
+  labelKey: string;
+  /** A column holding the criterion's `wording`; its words in the page language label the criterion, and the
+   *  `labelKey` column does where it has none. */
+  wordingKey?: string;
+  orderKey?: string;
+  /** A computed `thingList` column of the states that answer the criterion. The one the judged Thing holds gives the
+   *  reason, in its own wording. */
+  answersKey: string;
+  /** The column of each answer holding the wording of the result it gives. */
+  resultKey: string;
+  format?: NumberFormat;
 }
 
 /** One axis of a density grid: what its property is called and the unit its bins are written in. */
@@ -1345,6 +1394,8 @@ export type Widget = Placed & Worded & Overlaid & (
   | PieWidget
   | InputsWidget
   | ShareBoxesWidget
+  | CheckListWidget
+  | CriteriaListWidget
   | DensityGridWidget
   | GridMapWidget
   | ProfileLineWidget
@@ -1380,6 +1431,8 @@ export interface DashboardSection {
   /** The identifier of a Thing a reader chooses on the page. The section is drawn only while that Thing is
    *  chosen, in a pop-up with every other section naming it. */
   popUpFor?: string;
+  /** Drawn as a tab of the page's drawer, under the section's title. A page without a drawer draws it in its place. */
+  drawer?: boolean;
   /** Marks the section whose `kpi` widgets are facts about the page's subject rather than a topic. */
   facts?: boolean;
   card?: SectionCard;

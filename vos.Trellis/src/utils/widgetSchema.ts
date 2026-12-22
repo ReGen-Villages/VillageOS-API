@@ -155,6 +155,15 @@ export const WIDGET_SCHEMAS: Record<Widget['type'], FieldSpecification[]> = {
     text('colourKey', 'rowKey', true), text('orderKey', 'rowKey', true), text('laidOverKey', 'rowKey', true),
     text('amountKey', 'rowKey', true), format, unit, text('popUpKey', 'rowKey', true),
   ],
+  checkList: [
+    title, hint, binding('rows', 'rows'), property, text('inForceKey', 'rowKey', true), text('availableKey', 'rowKey', true),
+    text('labelKey', 'rowKey', true), text('wordingKey', 'rowKey', true), text('groupKey', 'rowKey', true),
+    strings('groups', 'thing'), strings('reasons', 'state'), format,
+  ],
+  criteriaList: [
+    title, hint, binding('rows', 'rows'), binding('judged', 'rows'), text('labelKey', 'rowKey', true), text('wordingKey', 'rowKey', true),
+    text('orderKey', 'rowKey', true), text('answersKey', 'rowKey', true), text('resultKey', 'rowKey', true), format,
+  ],
   densityGrid: [
     title, hint, binding('cells', 'series'), binding('coverage', 'rows'),
     group('across', [text('label'), unit]), group('up', [text('label'), unit]),

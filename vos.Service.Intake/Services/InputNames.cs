@@ -108,8 +108,9 @@ public static class InputNames
             if (element.TryGetProperty("editable", out var editable) && editable.ValueKind == JsonValueKind.True
                 && FindingsReader.FieldText(element, "key") is { } key)
                 columns.Add(key);
-            if (FindingsReader.FieldText(element, "type") is "shareBoxes" && FindingsReader.FieldText(element, "property") is { } share)
-                properties.Add(share);
+            if (FindingsReader.FieldText(element, "type") is "shareBoxes" or "checkList"
+                && FindingsReader.FieldText(element, "property") is { } setOnEachRow)
+                properties.Add(setOnEachRow);
             if (FindingsReader.FieldText(element, "type") is "inputs"
                 && element.TryGetProperty("fields", out var fields) && fields.ValueKind == JsonValueKind.Array)
                 properties.UnionWith(fields.EnumerateArray().Select(field => FindingsReader.FieldText(field, "property")).OfType<string>());

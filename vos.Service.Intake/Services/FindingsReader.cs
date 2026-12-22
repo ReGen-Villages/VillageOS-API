@@ -44,7 +44,7 @@ public static class FindingsReader
     private static readonly Role[] RecognisedBesideAnInput =
         [LandIntakeRoles.Submitter, LandIntakeRoles.Unsourced, LandIntakeRoles.NumberWithoutUnit, LandIntakeRoles.YesOrNo];
 
-    private static readonly string[] WidgetsThatTakeEdits = ["inputs", "shareBoxes"];
+    private static readonly string[] WidgetsThatTakeEdits = ["inputs", "shareBoxes", "checkList"];
 
     public static Role? OfferedPage(Guid? roleId) => LandIntakeRoles.SubmitterPages.FirstOrDefault(page => page.Id == roleId);
 

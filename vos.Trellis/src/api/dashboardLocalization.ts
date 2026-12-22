@@ -220,6 +220,9 @@ function localizeWidget(widget: Widget, tr: SpecificationTranslator): Widget {
       const w: ShareBoxesWidget = { ...widget, title: tr(widget.title), hint: tr(widget.hint), unit: tr(widget.unit) };
       return w;
     }
+    case 'checkList':
+    case 'criteriaList':
+      return { ...widget, title: tr(widget.title), hint: tr(widget.hint) };
     case 'polarShares': {
       const w: PolarSharesWidget = { ...widget, title: tr(widget.title), hint: tr(widget.hint) };
       return w;

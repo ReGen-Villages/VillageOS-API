@@ -18,6 +18,8 @@ const EVERY_WIDGET_TYPE: Record<Widget['type'], true> = {
   pie: true,
   inputs: true,
   shareBoxes: true,
+  checkList: true,
+  criteriaList: true,
   densityGrid: true,
   gridMap: true,
   profileLine: true,

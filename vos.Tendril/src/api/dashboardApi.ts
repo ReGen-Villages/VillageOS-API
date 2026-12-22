@@ -854,7 +854,7 @@ async function withComputedColumns(
     rows.map(async (row) => {
       const rowContext: ResolveContext = { ...context, scopeId: (row.id as string) ?? null };
       const values = await Promise.all(computed.map((column) => resolveBinding(column.value, rowContext)));
-      computed.forEach((column, i) => (row[column.key] = asCell(values[i])));
+      computed.forEach((column, i) => (row[column.key] = column.value.kind === 'thingList' ? asRows(values[i]) : asCell(values[i])));
       return row;
     }),
   );
