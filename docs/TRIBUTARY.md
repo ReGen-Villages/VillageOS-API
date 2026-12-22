@@ -394,6 +394,18 @@ paging, a credentialed (`TokenExchangeAuthentication`) call, and a request with 
 `ProviderUnavailable` section below; the service reads `appsettings.json` beside its executable
 whatever the working directory, because Mycelium starts a service in its own.
 
+**A call that takes longer than a request may wait.** Where a registration keeps its answers on disk and
+states a `timeout` longer than 20 seconds, a call its source has not answered within 20 seconds goes on after
+Tributary has answered the request. The answer is `503` with `Retry-After: 15`. A step answers it as try again
+after 15 seconds with `nothingSent`, so a pipeline does not count it as one of the box's attempts. The call's
+answer is written to the disk, and the request that comes back reads it there. One that comes back while the
+call still runs joins it, and no second call is sent. The call keeps its place in the request budgets until it
+ends, and may wait up to 20 seconds for that place. A call that fails or passes its `timeout`, and an answer
+too large for the disk, are held in memory for the next request that asks, for ten minutes at most. A restart
+loses the calls under way, and the next request asks again. An endpoint whose body is bytes, or that keeps its
+response as an asset, is cut off at the deadline as any other. Behaviour is checked by
+`CallThatRunsOnHandleTests` and `RunningCallsTests`.
+
 **Keeping what was retrieved: `keepsBy` → `ModelAsset`.** The cache above saves time and
 the model cannot see it; an endpoint that reaches the **`ModelAsset`** kind through `keepsBy`
 gives the model memory of the retrieval itself. On a fetch from the provider answered 2xx,

@@ -1297,8 +1297,8 @@ POST /handle                                     {
 ```
 
 A `fail` answer may also carry `"retry": {}`, optionally with `"afterSeconds": n`, to say the failure can
-be tried again (§16.3), and with `"nothingSent": true` where the step only waited for its turn and asked
-nothing of an outside provider; a C# node throws `FailureCanBeTriedAgainException` to answer so, and
+be tried again (§16.3), and with `"nothingSent": true` where the step only waited, for its turn at an
+outside provider or for a call already under way; a C# node throws `FailureCanBeTriedAgainException` to answer so, and
 `NodeFailedException` for a `fail` answer that carries outputs.
 
 A request is a node invocation **only when it carries both `runId` and `nodeId`**. Anything else is a
@@ -1621,8 +1621,8 @@ policy's own, that would end past the trying time ends trying, and the node take
 service is final, a refusal among them. Each attempt is an `Attempt` Thing the node run holds, written with its
 relationship as one fragment, its count on the node run's `attempts`, and the node run stands at
 `trying` between them. The pause is in model minutes. A node that gives up fails like any other. An answer
-whose `retry` says `"nothingSent": true` is no attempt: the step only waited for its turn at an outside
-provider, so it is neither counted nor written. The node stands at `trying` and calls again after the wait
+whose `retry` says `"nothingSent": true` is no attempt: the step only waited, for its turn at an outside
+provider or for a call already under way, so it is neither counted nor written. The node stands at `trying` and calls again after the wait
 asked for, or after the policy's first pause when none was asked for, until the trying time ends. The trying
 time is counted from the first start and is not written, so an orchestrator restarted before any attempt was
 written starts it again. A

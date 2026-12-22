@@ -89,9 +89,10 @@ public sealed class DiskResponseCache
         return null;
     }
 
-    public void Write(string endpointName, string key, byte[] bytes, string contentType, TimeSpan timeToLive)
+    /// <summary>Whether the answer was kept; one too large for the limit is not.</summary>
+    public bool Write(string endpointName, string key, byte[] bytes, string contentType, TimeSpan timeToLive)
     {
-        if (bytes.Length > _limitInBytes / 10) return;
+        if (bytes.Length > _limitInBytes / 10) return false;
 
         var directory = DirectoryFor(endpointName);
         lock (_writing)
@@ -113,6 +114,7 @@ public sealed class DiskResponseCache
 
             RemoveThosePastTheirTime(directory, timeToLive);
             if (_keptBytes > _limitInBytes) RemoveTheOldest();
+            return true;
         }
     }
 
