@@ -5,7 +5,11 @@ describe('the reads after a change of the study is written', () => {
   const read = vi.fn<() => Promise<boolean>>();
   const said: Reading[] = [];
   const after = (milliseconds: number) => vi.advanceTimersByTimeAsync(milliseconds);
-  const reading = () => readingAfterEachWrite(read, (now) => said.push(now));
+  const reading = () => {
+    const reads = readingAfterEachWrite(read, (now) => said.push(now));
+    reads.start();
+    return reads;
+  };
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -89,6 +93,22 @@ describe('the reads after a change of the study is written', () => {
 
     reads.stop();
     await after(8000);
+
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads nothing for a write answered after it is stopped, and reads for one after it is started again', async () => {
+    const reads = reading();
+    reads.stop();
+
+    reads.written();
+    await after(8000);
+    expect(read).not.toHaveBeenCalled();
+    expect(said).toEqual([]);
+
+    reads.start();
+    reads.written();
+    await after(0);
 
     expect(read).toHaveBeenCalledTimes(1);
   });

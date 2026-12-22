@@ -6,8 +6,9 @@ import { intakeApi } from '../api/intakeApi';
 import { DashboardSections } from '../components/dashboard/DashboardSections';
 import { DESKTOP_WIDTH, useIsWide } from '../hooks/useIsWide';
 import { DrawnPage, PageRefusal } from './DrawnPage';
+import type { StudyEdit } from './editsPerPause';
 import { holdingEdits, type HeldEdits } from './heldEdits';
-import { LogTab } from './LogTab';
+import { LogTab, type ReadChanges } from './LogTab';
 import { readingAfterEachWrite, type Reading } from './readsAfterAWrite';
 import { StudyEditingProvider } from './studyEditing';
 import { TabbedDrawer } from './TabbedDrawer';
@@ -35,8 +36,21 @@ const READING_LINES = {
   refused: 'study.village.notReadAgain',
 } as const satisfies Partial<Record<Reading, string>>;
 
+async function editsSent({ session, submissionId, ticket }: PageAsked, edits: StudyEdit[]): Promise<void> {
+  const answer = await askedUnderTicket(ticket, (current) =>
+    intakeApi.changeStudy(submissionId, session.emailAddress, edits, current),
+  );
+  ticket.current = answer.ticket;
+}
+
+async function historyRead({ session, submissionId, ticket }: PageAsked): Promise<ReadChanges> {
+  const answer = await askedUnderTicket(ticket, (current) => intakeApi.studyHistory(submissionId, session.emailAddress, current));
+  ticket.current = answer.ticket;
+  return answer;
+}
+
 function Edited({
-  asked: { session, submissionId, ticket },
+  asked,
   loaded: { drawn, form },
   discoveryLine,
   readAgain,
@@ -53,19 +67,12 @@ function Edited({
   const [reading, setReading] = useState<Reading>('settled');
   const [, drawAgain] = useReducer((times: number) => times + 1, 0);
   const [writes, countAWrite] = useReducer((times: number) => times + 1, 0);
-  const isOpen = useRef(false);
   const [reads] = useState(() => readingAfterEachWrite(readAgain, setReading));
   const [held] = useState(() =>
     holdingEdits({
       pauseMilliseconds: form.editPauseMilliseconds,
-      send: async (edits) => {
-        const answer = await askedUnderTicket(ticket, (current) =>
-          intakeApi.changeStudy(submissionId, session.emailAddress, edits, current),
-        );
-        ticket.current = answer.ticket;
-      },
+      send: (edits) => editsSent(asked, edits),
       onWritten: () => {
-        if (!isOpen.current) return;
         reads.written();
         countAWrite();
       },
@@ -73,11 +80,6 @@ function Edited({
     }),
   );
 
-  const readHistory = async () => {
-    const answer = await askedUnderTicket(ticket, (current) => intakeApi.studyHistory(submissionId, session.emailAddress, current));
-    ticket.current = answer.ticket;
-    return answer;
-  };
   const { byId } = drawn.findings.index;
   const nameOf = useCallback(
     (id: string, name: string) =>
@@ -87,10 +89,9 @@ function Edited({
 
   const announce = useRef(onHolding);
   useEffect(() => {
-    isOpen.current = true;
+    reads.start();
     announce.current(held);
     return () => {
-      isOpen.current = false;
       reads.stop();
       held.sendNow();
     };
@@ -109,7 +110,7 @@ function Edited({
               <DashboardSections sections={specification.sections} context={context} isWide={isWide} whenEmpty={null} />
             </div>
             <TabbedDrawer tabs={[{ key: 'log', label: t('study.log.tab') }]} startsOpen={false}>
-              {() => <LogTab read={readHistory} writes={writes} nameOf={nameOf} />}
+              {() => <LogTab read={() => historyRead(asked)} writes={writes} nameOf={nameOf} />}
             </TabbedDrawer>
           </div>
         )}

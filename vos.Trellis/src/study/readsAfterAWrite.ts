@@ -7,9 +7,10 @@ const READ_AGAIN_AFTER_MILLISECONDS = [2000, 4000, 8000];
 export function readingAfterEachWrite(
   read: () => Promise<boolean>,
   onReading: (reading: Reading) => void,
-): { written: () => void; stop: () => void } {
+): { start: () => void; written: () => void; stop: () => void } {
   let timers: ReturnType<typeof setTimeout>[] = [];
   let latestWrite = 0;
+  let isStarted = false;
 
   function ask(write: number, isLast: boolean) {
     const say = (reading: Reading) => write === latestWrite && onReading(reading);
@@ -19,15 +20,19 @@ export function readingAfterEachWrite(
     );
   }
 
-  function stop() {
+  function dropEarlierReads() {
     timers.forEach(clearTimeout);
     timers = [];
     latestWrite += 1;
   }
 
   return {
+    start() {
+      isStarted = true;
+    },
     written() {
-      stop();
+      if (!isStarted) return;
+      dropEarlierReads();
       const write = latestWrite;
       onReading('workingOut');
       ask(write, false);
@@ -35,6 +40,9 @@ export function readingAfterEachWrite(
         setTimeout(() => ask(write, at === waits.length - 1), wait),
       );
     },
-    stop,
+    stop() {
+      isStarted = false;
+      dropEarlierReads();
+    },
   };
 }
