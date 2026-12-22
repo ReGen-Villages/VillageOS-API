@@ -560,6 +560,40 @@ public class ARowsChoicesAndAPressTests
     }
 
     [Fact]
+    public async Task A_choice_that_reaches_a_state_is_offered_and_pressed_only_on_a_row_in_that_state()
+    {
+        using var reader = new PageReader();
+        var model = new ReadsAnsweredFromMemory(HandBuiltModel.SelectedWithADecisionOfferedInOneState())
+        {
+            ReservoirsListedAsRunningLow = [HandBuiltModel.OstraReservoirId],
+        };
+        async Task<string?[]> OfferedOnAsync(string row) =>
+            [.. (await OfferedOnARowAsync(reader, HandBuiltModel.ReservoirsToDrainPageId, HandBuiltModel.DrainWidget, row, English, model))
+                .GetProperty("choices").EnumerateArray().Select(choice => choice.GetProperty("key").GetString())];
+        Task<string> PressAsync(string row) => reader.ComposePressAsync(
+            HandBuiltModel.ReservoirsToDrainPageId, HandBuiltModel.DrainWidget, null, row, HandBuiltModel.LeftFull, "{}", English, model, s_none);
+
+        Assert.Equal([HandBuiltModel.Drained], await OfferedOnAsync(HandBuiltModel.AsenReservoirId));
+        Assert.Equal([HandBuiltModel.Drained, HandBuiltModel.LeftFull], await OfferedOnAsync(HandBuiltModel.OstraReservoirId));
+        await Assert.ThrowsAsync<PageNotReadException>(() => PressAsync(HandBuiltModel.AsenReservoirId));
+        Assert.Contains(HandBuiltModel.LeftFull, await PressAsync(HandBuiltModel.OstraReservoirId));
+    }
+
+    [Fact]
+    public async Task A_listing_with_no_row_names_the_states_a_choice_is_offered_in()
+    {
+        using var reader = new PageReader();
+        var model = new ReadsAnsweredFromMemory(HandBuiltModel.SelectedWithADecisionOfferedInOneState());
+
+        var listed = JsonDocument.Parse(await reader.ListActionsAsync(
+            HandBuiltModel.ReservoirsToDrainPageId, HandBuiltModel.DrainWidget, null, null, MostRows, English, model, s_none)).RootElement;
+
+        var choices = Assert.Single(listed.GetProperty("actionLists").EnumerateArray()).GetProperty("choices");
+        Assert.False(choices[0].TryGetProperty("offeredOnlyIn", out _));
+        Assert.Equal([HandBuiltModel.RunningLow], choices[1].GetProperty("offeredOnlyIn").EnumerateArray().Select(state => state.GetString()));
+    }
+
+    [Fact]
     public async Task The_Things_a_widgets_own_field_is_chosen_from_are_read_once_however_many_choices_ask_it()
     {
         using var reader = new PageReader();

@@ -176,6 +176,23 @@ describe('subscriptionForSpec', () => {
     expect(selector.ids).toContain(identifierOf('judgedAs'));
   });
 
+  it('follows the predicate a choice reaches its states along, one hop', () => {
+    const selector = subscriptionForSpecification(
+      specificationDrawing({
+        type: 'action',
+        rows: { kind: 'stateList', state: 'sampled', archetype: identifierOf('Spring') },
+        writes: {
+          choicesFrom: { from: { kind: 'thingList', archetype: identifierOf('Verdict') }, predicate: identifierOf('judgedAs'), offeredIn: identifierOf('offeredIn') },
+          choices: [],
+        },
+      }),
+      null,
+    );
+
+    expect(selector.traverse).toContainEqual({ predicate: identifierOf('offeredIn'), direction: 'outgoing', depth: 1 });
+    expect(selector.ids).toContain(identifierOf('offeredIn'));
+  });
+
   it('asks for the Thing a listed choice names only where a press sends it by name', () => {
     const selector = subscriptionForSpecification(
       specificationDrawing({

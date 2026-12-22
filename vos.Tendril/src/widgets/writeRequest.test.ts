@@ -293,6 +293,15 @@ describe('the writes a press makes, composed and not sent', () => {
     });
   });
 
+  it('leaves the stamp out of a post to a platform route, which records the time itself', () => {
+    const stamping: ActionWidget = { ...DECIDE, writes: { ...DECIDE.writes, stamps: 'inspectedAt' } };
+    const toAPlatformRoute: OfferedChoice = { key: 'listed:1', choice: { ...DECIDE.writes.choices[1], via: '/api/things/close' } };
+
+    expect(pressOf(stamping, row, toAPlatformRoute, {}, predicates, thingNames)).toEqual({
+      writes: [{ write: 'post', via: '/api/things/close', body: { view: 'close', record: 'SPRING-1', recordId: 's1' } }],
+    });
+  });
+
   it('composes a press on a row the binding gave no identifier, naming the row by its name alone', () => {
     const toAPlatformRoute: OfferedChoice = { key: 'listed:1', choice: { ...DECIDE.writes.choices[1], via: '/api/things/close' } };
 

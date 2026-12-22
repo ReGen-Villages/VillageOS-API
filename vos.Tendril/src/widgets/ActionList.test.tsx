@@ -6,6 +6,7 @@ import type { ResolveContext } from '../api/dashboardApi';
 const mockRows = vi.fn();
 const mockOptions = vi.fn();
 const answered = new Map<Binding, unknown>();
+const heldIn = new Map<string, unknown>();
 // The rows a widget acts on are a state's members; what it asks for a row is chosen from a
 // roster. Told apart by the binding, so one mock serves both reads.
 vi.mock('../hooks/useBinding', () => ({
@@ -13,7 +14,7 @@ vi.mock('../hooks/useBinding', () => ({
     bindings.map((binding) => ({
       loading: false,
       error: false,
-      value: binding ? (answered.get(binding) ?? (binding.kind === 'thingList' ? mockOptions() : mockRows())) : null,
+      value: binding ? (answered.get(binding) ?? (binding.kind === 'stateList' ? heldIn.get(binding.state) : undefined) ?? (binding.kind === 'thingList' ? mockOptions() : mockRows())) : null,
     })),
 }));
 
@@ -313,6 +314,7 @@ describe('ActionList', () => {
 
     beforeEach(() => {
       answered.clear();
+      heldIn.clear();
       answered.set(verdicts, [
         { id: 'v1', name: 'potable', wording: JSON.stringify({ en: 'Potable', nl: 'Drinkbaar' }) },
         { id: 'v2', name: 'unfit' },
@@ -366,6 +368,28 @@ describe('ActionList', () => {
       expect(mockStamp).not.toHaveBeenCalled();
     });
 
+    it('offers a choice that reaches a state only on the rows in that state, and every other choice on every row', () => {
+      const offeredInAState: ActionWidget = {
+        ...REVIEW,
+        writes: { ...REVIEW.writes, choicesFrom: { ...REVIEW.writes.choicesFrom!, offeredIn: 'predicate-offeredIn' } },
+      };
+      const index = {
+        ...writing.index,
+        byId: new Map([['state-reopened', { Id: 'state-reopened', Name: 'reopened' }]]),
+        predicateIdToName: new Map([['predicate-judgedAs', 'judgedAs'], ['predicate-offeredIn', 'offeredIn']]),
+        relationshipsByPredicate: new Map([['predicate-offeredIn', [{ SubjectId: 'v2', PredicateId: 'predicate-offeredIn', TargetId: 'state-reopened' }]]]),
+        adjacencyByPredicate: new Map(),
+      };
+      mockRows.mockReturnValue([{ id: 's1', name: 'SPRING-1' }, { id: 's2', name: 'SPRING-2' }]);
+      heldIn.set('reopened', [{ id: 's2', name: 'SPRING-2' }]);
+      render(<ActionList widget={offeredInAState} context={{ ...writing, index } as unknown as ResolveContext} />);
+
+      const offeredOn = (spring: string) =>
+        within(screen.getByText(spring).closest('div')!).getAllByRole('button').map((button) => button.textContent);
+      expect(offeredOn('SPRING-1')).toEqual(['Potable', 'Close the spring']);
+      expect(offeredOn('SPRING-2')).toEqual(['Potable', 'unfit', 'Close the spring']);
+    });
+
     it('asks a listed choice its own questions and posts it to its own route, in place of the Thing it names', async () => {
       render(<ActionList widget={REVIEW} context={writing} />);
       fireEvent.click(screen.getByRole('button', { name: 'Close the spring' }));
@@ -377,7 +401,8 @@ describe('ActionList', () => {
 
       await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/api/springs/close', { record: 'SPRING-1', recordId: 's1', reason: 'v3', until: 'spring thaw' }));
       expect(mockRelate).not.toHaveBeenCalled();
-      await waitFor(() => expect(mockStamp).toHaveBeenCalledWith('s1', 'judgedAt', expect.any(Date)));
+      await waitFor(() => expect(mockWrote).toHaveBeenCalledTimes(1));
+      expect(mockStamp).not.toHaveBeenCalled();
     });
 
     it('goes back to every choice when asking is cancelled', async () => {
