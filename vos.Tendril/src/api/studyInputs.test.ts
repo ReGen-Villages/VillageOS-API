@@ -208,7 +208,7 @@ describe('the input behind a figure of a row', () => {
         thing('holds'),
         thing('Use', {}, { IsArchetype: true, DerivedProperties: { part: { Expression: 'worked out', ReadsAlong: terms.map(alongPlan) } } }),
         thing('use', { part: 39.5 }),
-        ...['waterShare', 'soilDepth'].map((namedProperty) => thing(`${namedProperty} name`, { namedProperty })),
+        ...['waterShare', 'soilDepth'].map((namedProperty) => thing(`${namedProperty} name`, { namedProperty, wording: JSON.stringify(WORDS) })),
       ],
       relationships: [
         edge('use', 'is', 'Use'), edge('plan', 'holds', 'use'),

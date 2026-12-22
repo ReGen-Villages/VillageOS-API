@@ -37,7 +37,7 @@ function modelOf(uses: Use[], maySet: boolean) {
       thing('names', {}, { Name: 'namesPropertyOf' }),
       thing(PROPERTY_NAME_ROLE), thing(ADJUSTABLE_BY_ROLE), thing(HIGHEST_HELD_BY_ROLE), thing(FALLS_BACK_TO_ROLE), thing(SUBMITTER_ROLE), thing('Applicant'),
       thing('Label', {}, { IsArchetype: true }), thing('Allocation', {}, { IsArchetype: true }),
-      thing('share name', { namedProperty: 'share', lowest: 0, highest: 100, stepSize: 5 }),
+      thing('share name', { namedProperty: 'share', wording: JSON.stringify({ en: 'share' }), lowest: 0, highest: 100, stepSize: 5 }),
       thing('room name', { namedProperty: 'most' }),
       thing('suggested name', { namedProperty: 'suggested' }),
       ...uses.map(({ name, share, most, suggested = null }) => thing(name, { share, most, suggested })),
