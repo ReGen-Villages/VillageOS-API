@@ -487,7 +487,7 @@ service's configuration lists a `Host` and a `Contact` for each such provider:
 
 The contact is added to the `User-Agent` of every call to exactly that host and to no other, and a redirect
 from that host is not followed, because it could lead to another one. A provider with no entry gets no
-contact. It is a setting and not part of the registration, because a contact can be a person's address and
+contact, and a host listed twice stops the service from starting. It is a setting and not part of the registration, because a contact can be a person's address and
 the model keeps its history.
 
 ## A provider's request budgets

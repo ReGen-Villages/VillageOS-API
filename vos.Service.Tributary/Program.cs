@@ -83,7 +83,7 @@ try
     builder.Services.AddSingleton(sp =>
         new ProviderBudgetLedger(Path.Combine(cacheDirectory, "request-budgets"), sp.GetRequiredService<TimeProvider>()));
     builder.Services.AddSingleton(ProviderUnavailability.FromConfiguration(builder.Configuration));
-    builder.Services.AddSingleton(sp => ProviderContacts.FromConfiguration(sp.GetRequiredService<IConfiguration>()));
+    builder.Services.AddSingleton(ProviderContacts.FromConfiguration(builder.Configuration));
     ProviderContacts.AddClientTo(builder.Services);
     builder.Services.AddSingleton(sp => new PassedOnRequestLimit(
         launchSettings.PassedOnRequestLimit,
