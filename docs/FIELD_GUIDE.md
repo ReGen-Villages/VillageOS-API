@@ -2776,6 +2776,18 @@ under the title says discovery is still running and the step reads the findings 
 seconds; once they say discovery has stopped, the line says that some sources did not answer and
 that missing values appear once someone asks for discovery again, and the step reads no more, as
 the Land Intake guide describes.
+**Village** opens in Pro once the model's step shows a page. It reads the page bound to the Pro Village
+page role in the same way, and is the one step where a person changes the study. An edit is drawn at once
+and marked as not yet saved. The edits of one pause go to the intake as one request; the length of the
+pause is the model's, and comes with the form options. Leaving the step sends what is still held. A
+refused edit is dropped, the reason is shown beside its input, and the other edits of that request are sent
+again. After an answered write the page reads the findings at once and again after 2, 4 and 8 seconds,
+because a service can work a figure out later than the write. A line says that the figures are being worked
+out for as long as a read brings something new. If a read fails, the line says that they may be out of date. A drawer, closed at first, holds the **Log** tab: every change
+to the study's inputs, newest first, each with its time, the input in the page's language, and the value
+before and after. It is read when the drawer opens and again after each answered write. Two buttons save
+it: a table of the changes (CSV), and the changes with every input changed so far as it stood after each
+step (JSON). The second holds inputs, not results, because the model works its figures out again from them.
 **Sources and credits**, a button on every study page, opens a dialog listing the sources whose
 properties the page's bindings read, each source once, however many of the site's Things it was called
 about, each with the licence fields its `sources` part names
