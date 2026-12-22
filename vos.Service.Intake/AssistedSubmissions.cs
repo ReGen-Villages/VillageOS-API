@@ -9,10 +9,19 @@ public enum AssistedState { Waiting, Verified, Ended }
 
 public sealed record ChosenSite(string? Name, int? Part, IReadOnlyList<BoundaryPoint> Boundary, double Hectares);
 
+// Written is kept apart from Sent, so a file that could not be attached is tried again without a second submission.
+public sealed record PendingSubmission(string Reference, ChosenSite? Site, bool Written = false, bool Sent = false)
+{
+    public static PendingSubmission For(ChosenSite? site) => new(Guid.NewGuid().ToString(), site);
+}
+
 public sealed record AssistedSubmission(string Handle, string Link, string EmailAddress, DateTimeOffset EndsAt, AssistedState State)
 {
     public UnsentFile? File { get; init; }
-    public IReadOnlyList<ChosenSite> Sites { get; init; } = [];
+    public IReadOnlyList<PendingSubmission> Submissions { get; init; } = [PendingSubmission.For(null)];
+    public bool IsBeingSent { get; init; }
+
+    public bool AwaitsAChoiceOfSites => File is not null && Submissions is [{ Site: null }];
 }
 
 // The assistant holds the handle and the person holds the link, so whoever reads the link in the chat cannot send under it.
@@ -64,7 +73,8 @@ public sealed class AssistedSubmissions : IDisposable
     {
         lock (_gate)
             return _handleOfLink.TryGetValue(link, out var handle)
-                   && AsItStands(_byHandle[handle]) is { State: not AssistedState.Ended, Sites.Count: 0 } held
+                   && AsItStands(_byHandle[handle]) is
+                       { State: not AssistedState.Ended, IsBeingSent: false, Submissions: [{ Site: null, Written: false }] } held
                 ? held
                 : null;
     }
@@ -98,8 +108,36 @@ public sealed class AssistedSubmissions : IDisposable
         lock (_gate)
         {
             if (OpenAt(link) is not { } held || held.File != readFrom) return false;
-            _byHandle[held.Handle] = held with { Sites = sites };
+            _byHandle[held.Handle] = held with { Submissions = [.. sites.Select(PendingSubmission.For)] };
             return true;
+        }
+    }
+
+    public AssistedSubmission? BeginSending(string handle)
+    {
+        lock (_gate)
+        {
+            if (WithHandle(handle) is not { State: AssistedState.Verified, IsBeingSent: false, AwaitsAChoiceOfSites: false } held)
+                return null;
+            return _byHandle[handle] = held with { IsBeingSent = true };
+        }
+    }
+
+    // A sending reads the file, so a handle that ended or was dropped meanwhile leaves its file to be removed here.
+    public void EndSending(AssistedSubmission sending, IReadOnlyList<PendingSubmission> submissions)
+    {
+        lock (_gate)
+        {
+            var isHeld = _byHandle.ContainsKey(sending.Handle);
+            var isOver = !isHeld || _time.GetUtcNow() >= sending.EndsAt || submissions.All(submission => submission.Sent);
+            var isRemoved = isOver && sending.File is { } file && _files.Remove(file);
+            if (isHeld)
+                _byHandle[sending.Handle] = sending with
+                {
+                    Submissions = submissions,
+                    IsBeingSent = false,
+                    File = isRemoved ? null : sending.File,
+                };
         }
     }
 
@@ -120,7 +158,7 @@ public sealed class AssistedSubmissions : IDisposable
     {
         _byHandle.Remove(held.Handle);
         _handleOfLink.Remove(held.Link);
-        if (held.File is { } file) _files.Remove(file);
+        if (held is { File: { } file, IsBeingSent: false }) _files.Remove(file);
     }
 
     private void RemoveTheFilesOfTheEnded()
@@ -128,7 +166,8 @@ public sealed class AssistedSubmissions : IDisposable
         var now = _time.GetUtcNow();
         lock (_gate)
         {
-            foreach (var ended in _byHandle.Values.Where(held => held.File is not null && now >= held.EndsAt).ToList())
+            foreach (var ended in _byHandle.Values
+                         .Where(held => held is { File: not null, IsBeingSent: false } && now >= held.EndsAt).ToList())
             {
                 if (_files.Remove(ended.File!)) _byHandle[ended.Handle] = ended with { File = null };
             }

@@ -159,6 +159,7 @@ try
             ? launchSettings.DocumentDirectory
             : Path.Combine(AppContext.BaseDirectory, launchSettings.DocumentDirectory)));
     builder.Services.AddSingleton<SharedDocumentService>();
+    builder.Services.AddSingleton<AssistedSending>();
     builder.Services.AddHostedService<DocumentReclaimService>();
     builder.Services.AddSingleton(provider => new BasemapTileService(
         provider.GetRequiredService<IntakeMyceliumClient>(),

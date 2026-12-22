@@ -338,17 +338,9 @@ internal static class IntakeEndpoints
                 ? Results.Ok(new
                 {
                     state = JsonNamingPolicy.CamelCase.ConvertName(held.State.ToString()),
-                    sites = held.Sites.Select(site => new
-                    {
-                        name = site.Name,
-                        part = site.Part,
-                        hectares = site.Hectares,
-                        corners = site.Boundary.Count,
-                    }),
+                    sites = held.Submissions.Where(submission => submission.Site is not null).Select(AsTheAssistantReadsIt),
                 })
-                : Refused(context, "the handle was not accepted",
-                    Results.Json(new Refusal(RefusalCode.TicketMissing, "This service holds no submission under that handle. Ask for a new code."),
-                        statusCode: StatusCodes.Status403Forbidden)))
+                : NoSuchHandle(context))
             .RequireRateLimiting(SubmissionRate.PolicyName).HeldToASmallBody();
 
         app.MapGet("/submissions/assisted/{link}", async (
@@ -419,6 +411,60 @@ internal static class IntakeEndpoints
         _ => null,
     };
 
+    private static object AsTheAssistantReadsIt(PendingSubmission submission) => new
+    {
+        reference = submission.Reference,
+        name = submission.Site?.Name,
+        part = submission.Site?.Part,
+        hectares = submission.Site?.Hectares,
+        corners = submission.Site?.Boundary.Count,
+        sent = submission.Sent,
+    };
+
+    private static IResult NoSuchHandle(HttpContext context) =>
+        Refused(context, "the handle was not accepted",
+            Results.Json(new Refusal(RefusalCode.TicketMissing, "This service holds no submission under that handle. Ask for a new code."),
+                statusCode: StatusCodes.Status403Forbidden));
+
+    private static async Task<IResult> SendForAnAssistantAsync(
+        HttpContext context, AssistedSending sending, string handle, Submission form, ILogger logger)
+    {
+        if (await sending.SendAsync(handle, form, context.RequestAborted) is not { } outcome)
+            return Refused(context, "the submission was being sent already, or its sites were not chosen",
+                Results.Json(new Refusal(RefusalCode.SubmissionsUnavailable,
+                        "Nothing was sent: an earlier sending is under way, or the person has added a file and not yet chosen its sites on the page."),
+                    statusCode: StatusCodes.Status409Conflict));
+
+        if (outcome.Failure is not (null or SubmissionError))
+            logger.LogError(outcome.Failure, "A submission could not be accepted: {Reason}", outcome.Failure.Message);
+
+        return outcome switch
+        {
+            { Wait: { } wait } => Stopped(TooManySubmissions(context, wait), StatusCodes.Status429TooManyRequests),
+            { AFileIsNotAttached: true } => Stopped(
+                new Refusal(RefusalCode.FilesUnavailable, "The person's file could not be attached. Send again to attach it."),
+                StatusCodes.Status503ServiceUnavailable),
+            { Failure: SubmissionError error } => Stopped(error.AsRefusal(), StatusCodes.Status400BadRequest),
+            { Failure: not null } => Stopped(
+                new Refusal(RefusalCode.SubmissionsUnavailable, NotAccepting), StatusCodes.Status503ServiceUnavailable),
+            _ => Results.Ok(new { submissions = outcome.Submissions.Select(AsTheAssistantReadsIt) }),
+        };
+
+        IResult Stopped(Refusal refusal, int status) => Refused(context, refusal.Error, Results.Json(
+            new { refusal.Code, refusal.Error, refusal.Values, submissions = outcome.Submissions.Select(AsTheAssistantReadsIt) },
+            statusCode: status));
+    }
+
+    private const string NotAccepting = "This service cannot accept submissions at the moment.";
+
+    private static Refusal TooManySubmissions(HttpContext context, TimeSpan wait)
+    {
+        var comeBackIn = (int)Math.Ceiling(wait.TotalSeconds);
+        context.Response.Headers.RetryAfter = comeBackIn.ToString();
+        return new Refusal(RefusalCode.TooManyRequests, $"Too many submissions. Try again in {comeBackIn} seconds.",
+            Refusal.With(("seconds", comeBackIn)));
+    }
+
     private static void MapTicket(WebApplication app)
     {
         app.MapPost("/submissions/ticket", async (
@@ -448,6 +494,8 @@ internal static class IntakeEndpoints
             SubmissionIntakeService intake,
             SubmissionTicket tickets,
             SubmissionsPerAddress submissions,
+            AssistedSubmissions assisted,
+            AssistedSending sending,
             ILogger<SubmissionIntakeService> logger) =>
         {
             if (context.Request.ContentLength > SubmissionLimits.MaximumBodyBytes)
@@ -456,7 +504,7 @@ internal static class IntakeEndpoints
                         new Refusal(RefusalCode.SubmissionTooLarge, "The submission is larger than this service takes."),
                         statusCode: StatusCodes.Status413PayloadTooLarge));
 
-            if (TicketRefusal(context, tickets, out var presented) is { } refused)
+            if (TicketOrHandleRefusal(context, tickets, assisted, out var presented, out var handle) is { } refused)
                 return refused;
 
             using var reader = new StreamReader(context.Request.Body);
@@ -475,16 +523,12 @@ internal static class IntakeEndpoints
                             new Refusal(RefusalCode.AddressNotVerified, "This submission names an address that was not the one verified."),
                             statusCode: StatusCodes.Status403Forbidden));
 
+                if (handle is not null)
+                    return await SendForAnAssistantAsync(context, sending, handle, submission, logger);
+
                 if (tickets.AddressMarkOf(presented) is { } mark && submissions.WaitBeforeAnother(mark) is { } wait)
-                {
-                    var comeBackIn = (int)Math.Ceiling(wait.TotalSeconds);
-                    context.Response.Headers.RetryAfter = comeBackIn.ToString();
                     return Refused(context, "the address has made as many submissions as the window allows",
-                        Results.Json(
-                            new Refusal(RefusalCode.TooManyRequests, $"Too many submissions. Try again in {comeBackIn} seconds.",
-                                Refusal.With(("seconds", comeBackIn))),
-                            statusCode: StatusCodes.Status429TooManyRequests));
-                }
+                        Results.Json(TooManySubmissions(context, wait), statusCode: StatusCodes.Status429TooManyRequests));
 
                 var accepted = await intake.SubmitAsync(submission, context.RequestAborted);
                 logger.LogInformation("Submission {Reference} was written into the model", accepted.Reference);
@@ -511,7 +555,7 @@ internal static class IntakeEndpoints
                                               && !context.RequestAborted.IsCancellationRequested))
             {
                 logger.LogError(error, "A submission could not be accepted: {Reason}", error.Message);
-                return Unavailable(RefusalCode.SubmissionsUnavailable, "This service cannot accept submissions at the moment.");
+                return Unavailable(RefusalCode.SubmissionsUnavailable, NotAccepting);
             }
         }).RequireRateLimiting(SubmissionRate.PolicyName);
     }
@@ -530,9 +574,10 @@ internal static class IntakeEndpoints
             HttpContext context,
             SubmissionFindingsService findings,
             SubmissionTicket tickets,
+            AssistedSubmissions assisted,
             ILogger<SubmissionFindingsService> logger) =>
         {
-            if (TicketRefusal(context, tickets, out var presented) is { } refused)
+            if (TicketOrHandleRefusal(context, tickets, assisted, out var presented, out var handle) is { } refused)
                 return refused;
 
             var asked = await ReadAsync<FindingsAsked>(context);
@@ -564,7 +609,7 @@ internal static class IntakeEndpoints
 
                 // As on a submission: a fresh ticket on every act performed with a live one, so a page a
                 // person keeps adjusting and re-reading does not send them back to their mailbox mid-way.
-                context.Response.Headers[SubmissionTicket.HeaderName] = tickets.Issue(emailAddress);
+                if (handle is null) context.Response.Headers[SubmissionTicket.HeaderName] = tickets.Issue(emailAddress);
                 return Results.Ok(read);
             }
             // As a submission into an unseeded model is answered: the caller is a stranger's browser and is
@@ -904,6 +949,33 @@ internal static class IntakeEndpoints
         return tickets.WhyRefused(presented) is { } notFromAForm
             ? Refused(context, "the ticket was not accepted", Results.Json(notFromAForm, statusCode: StatusCodes.Status403Forbidden))
             : null;
+    }
+
+    // A handle whose code was typed stands for its address, so it is read as a ticket issued for that address. That
+    // ticket is never answered, or the assistant could go on after its handle ends.
+    private static IResult? TicketOrHandleRefusal(
+        HttpContext context, SubmissionTicket tickets, AssistedSubmissions assisted, out string presented, out string? handle)
+    {
+        handle = context.Request.Headers[AssistedSubmissions.HandleHeaderName];
+        if (handle is null) return TicketRefusal(context, tickets, out presented);
+
+        presented = string.Empty;
+        switch (assisted.WithHandle(handle))
+        {
+            case null:
+                return NoSuchHandle(context);
+            case { State: AssistedState.Ended }:
+                return Refused(context, "the handle has ended", Results.Json(
+                    new Refusal(RefusalCode.TicketExpired, "This submission was open too long. Ask for a new code."),
+                    statusCode: StatusCodes.Status403Forbidden));
+            case { State: AssistedState.Waiting }:
+                return Refused(context, "the code was not typed yet", Results.Json(
+                    new Refusal(RefusalCode.AddressNotVerified, "The person has not typed the code on the page yet."),
+                    statusCode: StatusCodes.Status403Forbidden));
+            case var held:
+                presented = tickets.Issue(held.EmailAddress);
+                return null;
+        }
     }
 
     // The two verification bodies are an address and a code. Anything that does not read as one is nothing

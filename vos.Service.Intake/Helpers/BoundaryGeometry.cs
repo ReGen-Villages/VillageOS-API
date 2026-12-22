@@ -8,6 +8,12 @@ public static class BoundaryGeometry
     public static IReadOnlyList<(double Latitude, double Longitude)> Corners(IReadOnlyList<BoundaryPoint> boundary) =>
         [.. boundary.Select(corner => (corner.Latitude, corner.Longitude))];
 
+    public static BoundaryPoint MiddleOfExtent(IReadOnlyList<BoundaryPoint> boundary) => new()
+    {
+        Latitude = (boundary.Min(corner => corner.Latitude) + boundary.Max(corner => corner.Latitude)) / 2,
+        Longitude = (boundary.Min(corner => corner.Longitude) + boundary.Max(corner => corner.Longitude)) / 2,
+    };
+
     // The boundary as a GeoJSON polygon: longitude before latitude, and the first corner repeated
     // at the end to close the ring, as that format requires.
     public static string ToGeoJson(IReadOnlyList<BoundaryPoint> boundary)
