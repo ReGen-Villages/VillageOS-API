@@ -5,9 +5,12 @@ import { asRows, relationshipTypeOf, type ResolveContext, type Row } from '../ap
 import { useBindings } from '../hooks/useBinding';
 import { rostersForRow } from '../api/askedOptions';
 import { useAskedOptions } from '../hooks/useAskedOptions';
+import { useChangesSincePromotion } from '../hooks/useChangesSincePromotion';
 import { tendrilWord } from '../i18n/words';
 import type { DifferingLine, EndpointAnswer } from '../api/dashboardWrites';
 import { AskedFields } from './AskedFields';
+import { ChangesOfARow } from './ChangesOfARow';
+import { changesUnreadable } from './changeSentences';
 import { choicesToSend, withChoices, type ChoiceOfALine, type Picked, type Side } from './differingLines';
 import { LinesKept, LinesToChoose } from './LinesToChoose';
 import { ACTION_CLASS, MUTED_CLASS, QUIET_CLASS, REFUSAL_CLASS, TEXT_CLASS } from './roleClasses';
@@ -25,6 +28,8 @@ function capStyle(visibleRows: number | undefined) {
   return { maxHeight: `calc(${visibleRows} * ${ROW_HEIGHT} + ${visibleRows - 1} * ${ROW_GAP})` };
 }
 
+const identifiersOf = (rows: Row[]) => rows.map((row) => String(row.id ?? ''));
+
 /**
  * The one widget that acts on what it lists. Every other widget reports what the model holds;
  * this records what somebody decided about it.
@@ -38,13 +43,15 @@ function capStyle(visibleRows: number | undefined) {
  */
 export function ActionList({ widget, context }: { widget: ActionWidget; context: ResolveContext }) {
   const { i18n } = useTranslation();
-  const [results, drawnResults, decidedResults] = useBindings(
-    [widget.rows, widget.writes.choicesFrom?.from, widget.decided?.rows],
+  const [results, drawnResults, decidedResults, followedResults] = useBindings(
+    [widget.rows, widget.writes.choicesFrom?.from, widget.decided?.rows, widget.changesSincePromotion?.follows],
     context,
   );
   const rows = asRows(results?.value);
   const drawn = asRows(drawnResults?.value);
   const decidedRows = asRows(decidedResults?.value);
+  const changesAreAsked = widget.changesSincePromotion !== undefined && !results.loading && !followedResults.loading;
+  const changes = useChangesSincePromotion(changesAreAsked ? identifiersOf(rows) : undefined, identifiersOf(asRows(followedResults?.value)), context);
 
   const offered = useMemo(
     () => offeredChoices(widget, drawn, (row) => choiceLabelOf(row, i18n.language)),
@@ -151,6 +158,7 @@ export function ActionList({ widget, context }: { widget: ActionWidget; context:
     <>
       {refusal && <p className={`mt-2 text-sm ${REFUSAL_CLASS}`}>{refusal}</p>}
       {kept.length > 0 && <LinesKept lines={kept} language={i18n.language} />}
+      {changes.failure !== undefined && <p className={`mt-2 text-sm ${REFUSAL_CLASS}`}>{changesUnreadable(changes.failure)}</p>}
       {widget.decided && (
         <label className={`mt-2 flex items-center gap-2 text-sm ${QUIET_CLASS}`}>
           <input type="checkbox" checked={showingDecided} onChange={(event) => setShowingDecided(event.target.checked)} />
@@ -161,6 +169,7 @@ export function ActionList({ widget, context }: { widget: ActionWidget; context:
         {rows.map((row) => {
           const id = String(row.id ?? '');
           const already = decided[id];
+          const changed = changes.byRecord.get(id);
           const asked = entered[id] ?? {};
           const pressable = !already || widget.writes.repeatable;
           const askingHere = asking?.rowId === id ? asking : null;
@@ -170,6 +179,7 @@ export function ActionList({ widget, context }: { widget: ActionWidget; context:
               <span className={`min-w-40 text-sm ${TEXT_CLASS}`}>{nameOf(widget, row)}</span>
               <span className={`flex-1 text-sm ${MUTED_CLASS}`}>{shown(row)}</span>
               {already && <span className={`text-sm ${MUTED_CLASS}`}>{already}</span>}
+              {!already && changed && <ChangesOfARow record={changed} language={i18n.language} />}
               {pressable && askingHere && (
                 <>
                   {fieldsFor(id, asksOf(widget, askingHere.offered.choice), askingHere.rosters)}

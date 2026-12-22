@@ -17,7 +17,7 @@ public static partial class PageReadRoutes
         ThingsInAState().IsMatch(path) || RangesOfAThing().IsMatch(path) ? null : Refusal("fetch", path);
 
     public static string? RefusalToPost(string path) =>
-        TemporalRead().IsMatch(path) || ServiceEndpoint().IsMatch(path) ? null : Refusal("post to", path);
+        TemporalRead().IsMatch(path) || path == PromotionChangesPath || ServiceEndpoint().IsMatch(path) ? null : Refusal("post to", path);
 
     public static string? RefusalToPress(string path) =>
         ServiceEndpoint().IsMatch(path) || PressablePlatformRoutes.Contains(path)
@@ -29,7 +29,7 @@ public static partial class PageReadRoutes
 
     private static string Refusal(string verb, string path) =>
         $"A page read does not {verb} \"{path}\". It reads the Things in a state, a Thing's ranges, the two temporal reads, "
-        + "and a service under /api/endpoints/, each as a path on this Mycelium.";
+        + "what changed since a promotion, and a service under /api/endpoints/, each as a path on this Mycelium.";
 
     public const string ThingsInAStateRoute = "GET /api/states/{stateName}/things";
 
@@ -46,6 +46,9 @@ public static partial class PageReadRoutes
 
     [GeneratedRegex(@"\A/api/temporal/(?:aggregate|reduce)\z")]
     private static partial Regex TemporalRead();
+
+    private const string PromotionChangesPath = "/api/model/promote/changes";
+    public const string PromotionChangesRoute = "POST " + PromotionChangesPath;
 
     public const string ServiceEndpointRoute = "POST /api/endpoints/{subdomain}";
 

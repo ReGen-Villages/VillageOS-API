@@ -18,6 +18,7 @@ import {
   asksOf,
   bindingsOf,
   buildModelIndex,
+  changesSincePromotion,
   checkAgainstPublishedPages,
   checkDesign,
   choiceLabelOf,
@@ -81,6 +82,7 @@ import {
   type ModelReads,
   type OfferedChoice,
   type PressWrite,
+  type PromotionChangesResponse,
   type RangeDto,
   type ResolveContext,
   type Row,
@@ -142,6 +144,7 @@ function readsAnsweredBy(host: Host): ModelReads {
     thingRanges: (thingId) => (got(`/api/things/${thingId}/ranges`) as Promise<ThingRangesResponse>).catch(() => null),
     aggregate: (query) => posted('/api/temporal/aggregate', query) as ReturnType<ModelReads['aggregate']>,
     reduce: (query) => posted('/api/temporal/reduce', query) as ReturnType<ModelReads['reduce']>,
+    changesSincePromotion: (request) => posted('/api/model/promote/changes', request) as Promise<PromotionChangesResponse>,
     fromService: (endpoint, body) => posted(endpoint, body),
   };
 }
@@ -280,6 +283,18 @@ async function rostersOf(inHand: RowInHand, choice: OfferedChoice): Promise<Row[
 
 function rowNamed(widget: ActionWidget, row: Row) {
   return { id: String(row.id ?? ''), name: nameOf(widget, row) };
+}
+
+async function rowsWithTheirChanges(widget: ActionWidget, rows: Row[], context: ResolveContext) {
+  const named = rows.map((row) => rowNamed(widget, row));
+  if (!widget.changesSincePromotion) return { rows: named };
+  try {
+    const followed = asRows(await resolveBinding(widget.changesSincePromotion.follows, context)).map((predicate) => String(predicate.id));
+    const changes = await changesSincePromotion(named.map((row) => row.id), followed, context.reads);
+    return { rows: named.map((row) => ({ ...row, sinceTheLastPromotion: changes.get(row.id) })) };
+  } catch (refused) {
+    return { rows: named, changesNotRead: refused instanceof Error ? refused.message : String(refused) };
+  }
 }
 
 function choiceKeyed(inHand: RowInHand, choiceKey: string): OfferedChoice {
@@ -961,7 +976,7 @@ const pageReader = {
     if (row !== null) {
       if (widgetTitle === null) throw new Error('A row is named with the action widget that lists it.');
       const inHand = await rowInHand(page, widgetTitle, row, context, language);
-      const listed = { widget: widgetTitle, rows: [rowNamed(inHand.widget, inHand.row)], rowsNotShown: 0, choices: await choicesListed(inHand, inHand.row) };
+      const listed = { widget: widgetTitle, ...(await rowsWithTheirChanges(inHand.widget, [inHand.row], context)), rowsNotShown: 0, choices: await choicesListed(inHand, inHand.row) };
       return JSON.stringify({ page: page.name, actionLists: [listed], forms: [] });
     }
     const pressed = widgetTitle === null ? widgetsOf(page).filter(isPressed) : [pressedWidgetOf(page, widgetTitle)];
@@ -975,7 +990,7 @@ const pageReader = {
           const inHand = await actionListInHand(widget, context, language);
           actionLists.push({
             widget: widget.title,
-            rows: inHand.rows.slice(0, limit).map((waiting) => rowNamed(widget, waiting)),
+            ...(await rowsWithTheirChanges(widget, inHand.rows.slice(0, limit), context)),
             rowsNotShown: Math.max(0, inHand.rows.length - limit),
             choices: await choicesListed(inHand),
           });

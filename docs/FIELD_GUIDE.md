@@ -3396,6 +3396,13 @@ An `action` widget can say more than its listed choices:
   **Show decided** switch.
 - **`writes.carries`** declares `{ property, reads }` values the created Thing carries, read off the
   row. It is a declaration only: the endpoint decides what is written.
+- **`changesSincePromotion`** shows on each row the inputs that changed since the row was last
+  promoted, or since it was last decided where there was no promotion, each with its earlier figure and
+  its figure now. The heading says which of the two it was compared with and when, and a figure the model
+  kept no history of reads as not known. Its `follows` lists the predicates a promotion follows. One request
+  covers a hundred rows. The page asks at once when other rows are listed, and otherwise no more than once a
+  minute, because the platform reads the history of every Thing with an input. Only an editor or an
+  administrator may ask; anyone else sees why it could not be read.
 - **`visibleRows`** caps the list at that many rows and scrolls the rest inside the card; every row
   stays in the page, unlike a table's.
 

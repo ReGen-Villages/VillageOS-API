@@ -179,6 +179,7 @@ function widgetBindings(widget: Widget): (Binding | undefined)[] {
       widget.rows,
       widget.writes.choicesFrom?.from,
       widget.decided?.rows,
+      widget.changesSincePromotion?.follows,
       ...[...(widget.asks ?? []), ...widget.writes.choices.flatMap((choice) => choice.asks ?? [])].map((field) => field.options),
     ];
     case 'form': return widget.fields.map((field) => field.options);

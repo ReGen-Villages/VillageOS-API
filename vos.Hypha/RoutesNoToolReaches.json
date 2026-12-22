@@ -9,6 +9,7 @@
   {"route": "GET /api/things/{id:guid}/properties/{property}/history", "kind": "Kept for M3", "group": "time"},
   {"route": "GET /api/relationships/{id:guid}/properties/{name}/versions", "kind": "Kept for M3", "group": "time"},
   {"route": "GET /api/relationships/{id:guid}/properties/{name}/recent-values", "kind": "Kept for M3", "group": "time"},
+  {"route": "POST /api/temporal/changes", "kind": "Kept for M3", "group": "time"},
   {"route": "GET /api/things/{id:guid}/state-transitions", "kind": "Kept for M3", "group": "states and ranges"},
   {"route": "GET /api/things/{id:guid}/states/{stateName}/occurrences", "kind": "Kept for M3", "group": "states and ranges"},
   {"route": "GET /api/relationships/{id:guid}/states", "kind": "Kept for M3", "group": "states and ranges"},

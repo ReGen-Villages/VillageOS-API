@@ -8,7 +8,7 @@ import { rangeApi } from './rangeApi';
 import { temporalApi } from './temporalApi';
 import { relationshipApi } from './relationshipApi';
 import { thingApi } from './thingApi';
-import type { TemporalReduceResponse, ThingRangesResponse, ThingsInStateResponse } from '@tendril-ui/tendril';
+import type { PromotionChangesResponse, TemporalReduceResponse, ThingRangesResponse, ThingsInStateResponse } from '@tendril-ui/tendril';
 
 export function brokerModelReads(): ModelReads {
   const states = new Map<string, Promise<ThingsInStateResponse>>();
@@ -50,6 +50,8 @@ export function brokerModelReads(): ModelReads {
       request.catch(() => reductions.delete(question));
       return request;
     },
+
+    changesSincePromotion: (request) => apiClient.post<PromotionChangesResponse>('/api/model/promote/changes', request),
 
     // Shared only while in flight, because the widgets of one refresh ask together.
     fromService(endpoint, body) {

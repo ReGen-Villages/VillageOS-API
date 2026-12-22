@@ -1194,6 +1194,9 @@ export interface ActionWidget {
   /** The rows already decided about, drawn behind a switch with what was decided and nothing to
    *  press. `decision` names the row value that says what was decided. */
   decided?: { rows: Binding; decision: string };
+  /** Shows on each row the inputs that changed since the row was last promoted, or last decided where
+   *  no promotion was made. `follows` lists the predicates a promotion follows from the row's subject. */
+  changesSincePromotion?: { follows: Binding };
 }
 
 /** A widget that records something nothing on the page lists yet. Every other writing press is

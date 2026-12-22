@@ -18,7 +18,7 @@ const isAThing = (value: unknown): value is { id: string; name: string | null } 
 const sameLine = (one: ChoiceOfALine, other: ChoiceOfALine): boolean =>
   one.thing === other.thing && one.property === other.property && one.predicate === other.predicate;
 
-export function subjectOf(line: DifferingLine): string {
+export function subjectOf(line: Pick<DifferingLine, 'thing' | 'thingName' | 'property' | 'predicate'>): string {
   return `${line.thingName ?? line.thing} · ${line.property ?? line.predicate?.name ?? ''}`;
 }
 

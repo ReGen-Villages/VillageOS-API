@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useState } from 'react';
 import { resolveBindingOrRefusal, type BindingResult, type ModelIndex, type ResolveContext } from '../api/dashboardApi';
 import { askedOfTheBroker, statesRead } from '../api/bindingRefresh';
 import type { Binding } from '../types/dashboard';
+import { useLatest } from './useLatest';
 
 /** A number naming one index, so what a binding waits for is one comparable value whether its
  *  answer comes from the loaded model or from the broker. */
@@ -14,17 +15,6 @@ function generationOf(index: ModelIndex): number {
   generationsGiven += 1;
   generations.set(index, generationsGiven);
   return generationsGiven;
-}
-
-/** The newest context, for an effect that must resolve against it without re-running whenever it
- *  is replaced. Written in an effect of its own, declared first, so it is current before any effect
- *  below it reads it. */
-function useLatest(context: ResolveContext): RefObject<ResolveContext> {
-  const held = useRef(context);
-  useEffect(() => {
-    held.current = context;
-  });
-  return held;
 }
 
 function waitOf(binding: Binding, context: ResolveContext): string {
