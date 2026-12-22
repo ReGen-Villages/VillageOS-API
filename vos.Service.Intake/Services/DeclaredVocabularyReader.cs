@@ -33,10 +33,14 @@ public static class DeclaredVocabularyReader
     private static readonly Role[] TermArchetypeRoles =
     [
         LandIntakeRoles.AllocationCategory, LandIntakeRoles.BoundarySource, LandIntakeRoles.HazardType,
-        LandIntakeRoles.HazardLevel, LandIntakeRoles.WaterDemandComponent, LandIntakeRoles.SoilDepth,
+        LandIntakeRoles.HazardLevel, LandIntakeRoles.SoilDepth,
         LandIntakeRoles.LandCoverClass, LandIntakeRoles.SlopeClass, LandIntakeRoles.AspectDirection,
-        .. RolesOfKindsEachStudyHolds.Select(held => held.Role),
     ];
+
+    private static readonly Role[] KindRoles =
+        [LandIntakeRoles.WaterDemandComponent, .. RolesOfKindsEachStudyHolds.Select(held => held.Role)];
+
+    private static readonly RelationshipRule CarryTheChosenAreaMethod = new() { PredicateRole = LandIntakeRoles.MeasuresAreaWith.Id };
 
     // The predicates a relationship to a term is written with, the archetype a study `is`, and where a site
     // sits: the root Place and the predicate that relationship is written with. Each is one Thing whose
@@ -51,14 +55,24 @@ public static class DeclaredVocabularyReader
     // Every vocabulary in one read. The role Things are asked for by identifier and their bindings followed, so
     // the snapshot says which bound Thing plays which role; the term archetypes come with their members, and
     // `is` is named so the walk from an archetype to its terms can recognise the relationships the snapshot
-    // carries.
+    // carries. Every study holds a Thing of each kind and relates to the terms, so the kinds come without their
+    // members and no relationship into a term or a kind is carried.
     public static SubscriptionSelector Selector() => new()
     {
-        Ids = RoleBindings.Identifiers([.. TermArchetypeRoles, .. SingleThingRoles, .. AreaMethodReader.Roles]),
+        Ids = RoleBindings.Identifiers([.. TermArchetypeRoles, .. KindRoles, .. SingleThingRoles, .. AreaMethodReader.Roles]),
         Names = [PlatformPredicates.Is, RoleBindings.BindsPredicateName],
         BoundTypes = RoleBindings.Identifiers(TermArchetypeRoles),
+        BoundKinds = RoleBindings.Identifiers(KindRoles),
         Traverse = [RoleBindings.FollowBindings],
-        IncludeRelationships = true,
+        Relationships = [new RelationshipRule { Predicate = PlatformPredicates.Is }, RoleBindings.CarryBindings, CarryTheChosenAreaMethod],
+    };
+
+    public static SubscriptionSelector AreaMethodSelector() => new()
+    {
+        Ids = RoleBindings.Identifiers(AreaMethodReader.Roles),
+        Names = [RoleBindings.BindsPredicateName],
+        Traverse = [RoleBindings.FollowBindings],
+        Relationships = [RoleBindings.CarryBindings, CarryTheChosenAreaMethod],
     };
 
     public static DeclaredVocabulary Read(SnapshotDocument snapshot) => new(
@@ -125,7 +139,7 @@ public static class DeclaredVocabularyReader
     private static long ServingOrderOf(SnapshotThing demand) => demand.StatedWholeNumber(ServingOrderProperty) ?? 0;
 
     // Kinds that others refine only group the kinds below them, so a study holds none of them.
-    private static List<KindEachStudyHolds> KindsEachStudyHolds(SnapshotDocument snapshot)
+    public static IReadOnlyList<KindEachStudyHolds> KindsEachStudyHolds(SnapshotDocument snapshot)
     {
         var isEdge = PredicatesNamedIs(snapshot);
         var archetypes = snapshot.Things.Where(thing => thing.IsArchetype).Select(thing => thing.Id).ToHashSet();
