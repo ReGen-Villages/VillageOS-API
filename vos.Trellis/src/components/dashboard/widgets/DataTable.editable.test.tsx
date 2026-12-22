@@ -20,9 +20,11 @@ beforeEach(() => {
   onRowClick.mockReset();
 });
 
-interface Drawn extends StudyDeclared { unsaved?: Record<string, number>; refusal?: string; editing?: boolean }
+const manyRows = [...rows, ...Array.from({ length: 30 }, (_, at) => ({ id: `shed ${at}`, name: `Shed ${at}`, storeys: 0 }))];
 
-function table({ unsaved = {}, refusal, editing = true, ...declared }: Drawn = {}) {
+interface Drawn extends StudyDeclared { unsaved?: Record<string, number>; refusal?: string; editing?: boolean; isLong?: boolean }
+
+function table({ unsaved = {}, refusal, editing = true, isLong = false, ...declared }: Drawn = {}) {
   const provided: StudyEditing = {
     edit,
     unsaved: (thingId, inputId) => (inputId in unsaved ? ({ thingId, inputId, value: unsaved[inputId] } satisfies StudyEdit) : undefined),
@@ -30,12 +32,25 @@ function table({ unsaved = {}, refusal, editing = true, ...declared }: Drawn = {
   };
   return (
     <StudyEditingProvider value={editing ? provided : null}>
-      <DataTable columns={columns} rows={rows} context={{ index: studyModel(declared) } as ResolveContext} sortKey="storeys" onRowClick={onRowClick} />
+      <DataTable
+        columns={columns}
+        rows={isLong ? manyRows : rows}
+        visibleRows={isLong ? 1 : undefined}
+        context={{ index: studyModel(declared) } as ResolveContext}
+        sortKey="storeys"
+        onRowClick={onRowClick}
+      />
     </StudyEditingProvider>
   );
 }
 const townLevels = () => screen.getByRole('spinbutton', { name: 'Town levels' });
 const housesInOrder = () => screen.getAllByRole('row').slice(1).map((row) => row.querySelector('td')?.textContent);
+
+function scrollTo(scrollTop: number) {
+  const scroller = screen.getByRole('table').parentElement!;
+  Object.defineProperty(scroller, 'scrollTop', { value: scrollTop, configurable: true });
+  fireEvent.scroll(scroller);
+}
 
 describe('an editable column', () => {
   it('shows and sets the input each row works its figure out from', () => {
@@ -78,6 +93,18 @@ describe('an editable column', () => {
 
     fireEvent.blur(townLevels());
     expect(housesInOrder()).toEqual(['Town house', 'Farm house']);
+  });
+
+  it('sorts again once the row typed in is scrolled out of the page', () => {
+    const { rerender } = render(table({ isLong: true }));
+    fireEvent.focus(townLevels());
+
+    scrollTo(1000);
+    expect(screen.queryByRole('spinbutton')).toBeNull();
+    rerender(table({ isLong: true, stated: { townLevels: 9 } }));
+    scrollTo(0);
+
+    expect(housesInOrder().slice(0, 2)).toEqual(['Town house', 'Farm house']);
   });
 
   it('opens no detail when a cell is pressed to type in it', () => {
