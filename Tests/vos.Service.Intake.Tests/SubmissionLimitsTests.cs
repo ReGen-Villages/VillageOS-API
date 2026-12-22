@@ -146,6 +146,21 @@ public class SubmissionLimitsTests
     }
 
     [Theory]
+    [InlineData("'latitude':39.5")]
+    [InlineData("'longitude':-8.4")]
+    public void A_boundary_corner_that_states_one_figure_alone_is_refused(string figure)
+    {
+        Refusing("'parcel':{'boundarySource':'drawn-by-hand','boundary':[{'latitude':39.5,'longitude':-8.4},{" + figure + "}]}");
+    }
+
+    [Fact]
+    public void A_boundary_corner_stated_at_zero_and_zero_is_read()
+    {
+        SubmissionReader.Read(Document("'parcel':{'boundarySource':'drawn-by-hand','boundary':[{'latitude':0,'longitude':0}]}"))
+            .Parcel!.Boundary.Should().ContainSingle();
+    }
+
+    [Theory]
     [InlineData(-1)]
     [InlineData(SubmissionLimits.LargestAreaHectares + 1)]
     public void An_area_no_landholding_could_measure_is_refused(double hectares)
