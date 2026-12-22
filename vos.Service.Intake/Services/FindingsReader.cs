@@ -154,7 +154,7 @@ public static class FindingsReader
         var walked = InStepOrder(WalksIn(parsed.RootElement).FromTheSite);
         var takesEdits = TakesEdits(parsed.RootElement);
         var namesInputs = takesEdits || OffersLevers(parsed.RootElement);
-        const bool readsOnlyWhoMaySet = false;
+        var readsOnlyWhoMaySet = takesEdits && namesHeld;
         var readsNames = namesInputs && !readsOnlyWhoMaySet;
         var sourceSteps = SourceStepsIn(parsed.RootElement);
         var readsBindings = namesInputs || sourceSteps.Count > 0;
@@ -369,7 +369,18 @@ public static class FindingsReader
         ];
     }
 
-    public static List<JsonElement> WhoMaySetInputsNotAnswered(JsonElement snapshot, List<JsonElement> things) => [];
+    // The page holds the names these relationships start at, so they are answered though this reading holds no such Thing.
+    public static List<JsonElement> WhoMaySetInputsNotAnswered(JsonElement snapshot, List<JsonElement> things)
+    {
+        var answered = things.Select(Identifier).ToHashSet();
+        var adjustableBy = Bound(snapshot, things, LandIntakeRoles.AdjustableBy).Select(Identifier).ToHashSet();
+        return
+        [
+            .. Relationships(snapshot).Where(edge =>
+                adjustableBy.Contains(Field(edge, "PredicateId"))
+                && !answered.Contains(Field(edge, "SubjectId")) && answered.Contains(Field(edge, "TargetId"))),
+        ];
+    }
 
     // Whose ranges the answer has to carry: every Thing holding a state. A verdict row is drawn
     // only for a Thing in one of the states its specification names, and the target it reads comes off the range
