@@ -27,14 +27,15 @@ internal sealed class ReadsAnsweredFromMemory(SelectedThings? model = null) : IP
         Got.Enqueue(path);
         await EachReadWaitsFor;
         if (path.StartsWith($"/api/states/{HandBuiltModel.RunningLow}/things", StringComparison.Ordinal))
-            return JsonSerializer.Serialize(new
-            {
-                StateName = HandBuiltModel.RunningLow,
-                Count = ReservoirsRunningLow,
-                Things = ReservoirsListedAsRunningLow
-                    .Where(reservoir => !path.Contains("thing=", StringComparison.Ordinal) || path.Contains($"thing={reservoir}", StringComparison.Ordinal))
-                    .Select(reservoir => new { Id = reservoir, Name = "Reservoir" }),
-            });
+            return path.Contains("countOnly=true", StringComparison.Ordinal)
+                ? JsonSerializer.Serialize(new { StateName = HandBuiltModel.RunningLow, Count = ReservoirsRunningLow })
+                : JsonSerializer.Serialize(new
+                {
+                    StateName = HandBuiltModel.RunningLow,
+                    Things = ReservoirsListedAsRunningLow
+                        .Where(reservoir => !path.Contains("thing=", StringComparison.Ordinal) || path.Contains($"thing={reservoir}", StringComparison.Ordinal))
+                        .Select(reservoir => new { Id = reservoir, Name = "Reservoir" }),
+                });
         if (path == $"/api/things/{HandBuiltModel.ReservoirKindId}/ranges")
             return JsonSerializer.Serialize(new
             {

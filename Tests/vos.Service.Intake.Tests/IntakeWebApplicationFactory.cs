@@ -76,6 +76,12 @@ public class IntakeWebApplicationFactory : WebApplicationFactory<Program>
     // files gives a folder of its own and removes it after.
     public string? DocumentDirectory { get; set; }
 
+    // Each host empties this folder when it starts, so hosts running side by side must not share one.
+    public string UnsentFileDirectory { get; set; } =
+        Path.Combine(Path.GetTempPath(), "intake-unsent-" + Guid.NewGuid().ToString("N"));
+
+    public int? MostUnsentFileMegabytes { get; set; }
+
     // Whether the hourly pass that takes out the files of let-go submissions runs with the host.
     // A test that drives the pass by hand leaves it out, or the two would race over the same folders.
     public bool RunsTheReclaimPass { get; set; } = true;
@@ -99,6 +105,9 @@ public class IntakeWebApplicationFactory : WebApplicationFactory<Program>
         // supplies them; nothing here reaches a mail server, because the mailer below is what sends.
         if (DocumentDirectory is not null)
             builder.UseSetting("DocumentDirectory", DocumentDirectory);
+        builder.UseSetting("UnsentFileDirectory", UnsentFileDirectory);
+        if (MostUnsentFileMegabytes is { } megabytes)
+            builder.UseSetting("MostUnsentFileMegabytes", megabytes.ToString());
         builder.UseSetting("MailHost", "smtp.example.test");
         builder.UseSetting("MailFrom", "intake@example.test");
         if (MailDelivery != null)

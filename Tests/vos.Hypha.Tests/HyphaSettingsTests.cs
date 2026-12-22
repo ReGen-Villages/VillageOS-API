@@ -84,4 +84,31 @@ public class HyphaSettingsTests
     {
         HyphaSettings.Parse([], Environment()).SignInServerUrl.Should().BeNull();
     }
+
+    [Fact]
+    public void The_intake_services_address_is_read_from_the_command_line_before_the_environment()
+    {
+        var environment = Environment(("VOS_INTAKE_URL", "https://from-the-environment.test"));
+
+        HyphaSettings.Parse(["--intake-url=https://intake.test"], environment).IntakeUrl.Should().Be("https://intake.test");
+        HyphaSettings.Parse([], environment).IntakeUrl.Should().Be("https://from-the-environment.test");
+    }
+
+    [Fact]
+    public void The_public_forms_address_is_read_from_the_command_line_before_the_environment()
+    {
+        var environment = Environment(("VOS_PUBLIC_FORM_URL", "https://from-the-environment.test"));
+
+        HyphaSettings.Parse(["--public-form-url=https://form.test"], environment).PublicFormUrl.Should().Be("https://form.test");
+        HyphaSettings.Parse([], environment).PublicFormUrl.Should().Be("https://from-the-environment.test");
+    }
+
+    [Fact]
+    public void Without_either_setting_no_intake_service_or_public_form_is_named()
+    {
+        var settings = HyphaSettings.Parse([], Environment());
+
+        settings.IntakeUrl.Should().BeNull();
+        settings.PublicFormUrl.Should().BeNull();
+    }
 }

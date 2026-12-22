@@ -77,7 +77,7 @@ public class ProviderContactsTests
         {
             if (request.RequestUri!.Host != calledHost)
                 return RouteEndpoint(request, endpointId, endpoint) ?? new HttpResponseMessage(HttpStatusCode.NotFound);
-            sent = request.Headers.GetValues("User-Agent").Single();
+            sent = request.Headers.UserAgent.ToString();
             return Json("""{"ok":true}""");
         };
         await using var configured = factory.WithWebHostBuilder(builder => builder

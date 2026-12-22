@@ -27,5 +27,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\vos.Service.Intake\vos.Service.Intake.csproj" />
     <ProjectReference Include="..\vos.Tests.Shared\vos.Tests.Shared.csproj" />
+    <!-- Under an alias, because both programs hold a type named Program. -->
+    <ProjectReference Include="..\..\vos.Hypha\vos.Hypha.csproj" Aliases="hypha" />
   </ItemGroup>
 </Project>

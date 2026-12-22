@@ -55,6 +55,9 @@ public sealed class HyphaAgainstTheEngine : IAsyncDisposable
             JsonSerializer.SerializeToElement(answer.StructuredContent));
     }
 
+    public async Task<IReadOnlyList<Prompt>> PromptsAsync() =>
+        [.. (await _chatApplication.ListPromptsAsync()).Select(prompt => prompt.ProtocolPrompt)];
+
     public async ValueTask DisposeAsync()
     {
         await _chatApplication.DisposeAsync();

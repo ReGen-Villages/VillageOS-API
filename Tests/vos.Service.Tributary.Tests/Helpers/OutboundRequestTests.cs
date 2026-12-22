@@ -212,7 +212,7 @@ public class OutboundRequestTests
         var req = OutboundRequest.Build("GET", new Uri("https://api.test/x"), default, headers, null,
             OutboundRequest.DefaultContentType, contact: "https://example.org/contact");
 
-        req.Headers.GetValues("User-Agent").Should().ContainSingle().Which.Should().Be(sent);
+        req.Headers.UserAgent.ToString().Should().Be(sent);
     }
 
     [Fact]

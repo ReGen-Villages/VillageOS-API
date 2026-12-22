@@ -134,7 +134,7 @@ export function routeFor(widget: ActionWidget, offered: OfferedChoice): string |
 }
 
 /** The property a press stamps after its write, or nothing. A route on the platform records the time itself. */
-export function stampOf(widget: ActionWidget, offered: OfferedChoice): string | undefined {
+function stampOf(widget: ActionWidget, offered: OfferedChoice): string | undefined {
   const route = routeFor(widget, offered);
   return route && isPlatformRoute(route) ? undefined : widget.writes.stamps;
 }

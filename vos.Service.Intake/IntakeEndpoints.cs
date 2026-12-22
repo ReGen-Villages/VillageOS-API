@@ -8,7 +8,6 @@ using Microsoft.AspNetCore.RateLimiting;
 using Serilog;
 using vos.Service.Intake;
 using vos.Service.Intake.Configuration;
-using vos.Service.Intake.Helpers;
 using vos.Service.Intake.Models;
 using vos.Service.Intake.Services;
 using vos.Service.Shared;
@@ -31,12 +30,14 @@ internal static class IntakeEndpoints
     public static void MapIntakeEndpoints(this WebApplication app)
     {
         MapForm(app);
+        MapFormDescription(app);
         MapParcelAtPosition(app);
         MapPlaceSearch(app);
         MapPlotsInView(app);
         MapBorderElevation(app);
         MapVerification(app);
         MapTicket(app);
+        MapAssistedSubmission(app);
         MapSubmission(app);
         MapFindings(app);
         MapStudySteps(app);
@@ -75,6 +76,10 @@ internal static class IntakeEndpoints
             }
         }).RequireRateLimiting(SubmissionRate.PolicyName);
     }
+
+    private static void MapFormDescription(WebApplication app) =>
+        app.MapGet("/submissions/form-description", () => Results.Ok(new { fields = SubmissionLimits.Fields }))
+            .RequireRateLimiting(SubmissionRate.PolicyName);
 
     private static void MapParcelAtPosition(WebApplication app)
     {
@@ -210,7 +215,7 @@ internal static class IntakeEndpoints
                         statusCode: StatusCodes.Status413PayloadTooLarge));
 
             var border = (await ReadJsonAsync<ElevationAsked>(context))?.Boundary;
-            if (border is null || border.Count < 3)
+            if (border is null || border.Count < SubmissionLimits.FewestBoundaryCorners)
                 return Refused(context, "the border had fewer than three corners",
                     Results.BadRequest(new Refusal(RefusalCode.BoundaryTooFewCorners,
                         "A border needs at least three corners.", Refusal.With(("corners", border?.Count ?? 0)))));
@@ -266,43 +271,202 @@ internal static class IntakeEndpoints
             IVerificationMailer mailer,
             ILogger<SubmissionIntakeService> logger) =>
         {
-            var asked = await ReadAsync<VerificationAsked>(context);
-            if (asked?.EmailAddress is not { } emailAddress)
-                return Refused(context, "no address was given to verify",
-                    Results.BadRequest(new Refusal(RefusalCode.EmailAddressMissing, "'emailAddress' is missing: there is nowhere to send a code.")));
-
-            try
-            {
-                SubmissionLimits.EmailAddress(emailAddress, "emailAddress");
-            }
-            catch (SubmissionError error)
-            {
-                return Refused(context, error.Message, Results.BadRequest(error.AsRefusal()));
-            }
-
-            if (verification.CodeFor(emailAddress) is not { } code)
-                return Refused(context, "the address has been sent as many codes as the window allows",
-                    Results.Json(
-                        new Refusal(RefusalCode.CodesExhausted, "That address has been sent as many codes as it can be for now."),
-                        statusCode: StatusCodes.Status429TooManyRequests));
-
-            try
-            {
-                await mailer.SendAsync(emailAddress, code, context.RequestAborted);
-            }
-            catch (Exception error) when (!context.RequestAborted.IsCancellationRequested)
-            {
-                // The address is a stranger's, so a server refusing it says nothing about this deployment
-                // being unwell — but neither this service nor the submitter can tell the two apart, and what
-                // went wrong belongs where whoever runs the deployment reads it rather than in the answer.
-                // The budget goes back, or three failures nobody saw would lock the address out for the hour.
-                verification.NothingWasSent(emailAddress);
-                logger.LogError(error, "A verification code could not be sent: {Reason}", error.Message);
-                return Unavailable(RefusalCode.CodeSendingUnavailable, "This service cannot send a code at the moment.");
-            }
-
-            return Results.Accepted();
+            var emailAddress = (await ReadAsync<VerificationAsked>(context))?.EmailAddress;
+            return await WhyNoCodeWasSentAsync(context, emailAddress, verification, mailer, logger) ?? Results.Accepted();
         }).RequireRateLimiting(SubmissionRate.PolicyName).HeldToASmallBody();
+    }
+
+    private static async Task<IResult?> WhyNoCodeWasSentAsync(
+        HttpContext context, string? emailAddress, AddressVerification verification, IVerificationMailer mailer,
+        ILogger<SubmissionIntakeService> logger)
+    {
+        if (emailAddress is null)
+            return Refused(context, "no address was given to verify",
+                Results.BadRequest(new Refusal(RefusalCode.EmailAddressMissing, "'emailAddress' is missing: there is nowhere to send a code.")));
+
+        try
+        {
+            SubmissionLimits.EmailAddress(emailAddress, "emailAddress");
+        }
+        catch (SubmissionError error)
+        {
+            return Refused(context, error.Message, Results.BadRequest(error.AsRefusal()));
+        }
+
+        if (verification.CodeFor(emailAddress) is not { } code)
+            return Refused(context, "the address has been sent as many codes as the window allows",
+                Results.Json(
+                    new Refusal(RefusalCode.CodesExhausted, "That address has been sent as many codes as it can be for now."),
+                    statusCode: StatusCodes.Status429TooManyRequests));
+
+        try
+        {
+            await mailer.SendAsync(emailAddress, code, context.RequestAborted);
+        }
+        catch (Exception error) when (!context.RequestAborted.IsCancellationRequested)
+        {
+            // The address is a stranger's, so a server refusing it says nothing about this deployment
+            // being unwell — but neither this service nor the submitter can tell the two apart, and what
+            // went wrong belongs where whoever runs the deployment reads it rather than in the answer.
+            // The budget goes back, or three failures nobody saw would lock the address out for the hour.
+            verification.NothingWasSent(emailAddress);
+            logger.LogError(error, "A verification code could not be sent: {Reason}", error.Message);
+            return Unavailable(RefusalCode.CodeSendingUnavailable, "This service cannot send a code at the moment.");
+        }
+
+        return null;
+    }
+
+    private static void MapAssistedSubmission(WebApplication app)
+    {
+        app.MapPost("/submissions/assisted", async (
+            HttpContext context, AddressVerification verification, IVerificationMailer mailer,
+            AssistedSubmissions assisted, ILogger<SubmissionIntakeService> logger) =>
+        {
+            var emailAddress = (await ReadAsync<VerificationAsked>(context))?.EmailAddress;
+            if (await WhyNoCodeWasSentAsync(context, emailAddress, verification, mailer, logger) is { } refused)
+                return refused;
+
+            var opened = assisted.Open(emailAddress!);
+            return Results.Ok(new
+            {
+                handle = opened.Handle,
+                page = $"/submissions/assisted/{opened.Link}",
+                validForSeconds = (int)AssistedSubmissions.ValidFor.TotalSeconds,
+            });
+        }).RequireRateLimiting(SubmissionRate.PolicyName).HeldToASmallBody();
+
+        app.MapPost("/submissions/assisted/state", (HttpContext context, AssistedSubmissions assisted) =>
+            assisted.WithHandle(context.Request.Headers[AssistedSubmissions.HandleHeaderName]) is { } held
+                ? Results.Ok(new
+                {
+                    state = JsonNamingPolicy.CamelCase.ConvertName(held.State.ToString()),
+                    sites = held.Submissions.Where(submission => submission.Site is not null).Select(AsTheAssistantReadsIt),
+                })
+                : NoSuchHandle(context))
+            .RequireRateLimiting(SubmissionRate.PolicyName).HeldToASmallBody();
+
+        app.MapGet("/submissions/assisted/{link}", async (
+            string link, HttpContext context, AssistedSubmissions assisted, AssistedBoundaryFiles boundaryFiles) =>
+        {
+            var words = AssistedPageWords.AskedForBy(context.Request);
+            return assisted.OpenAt(link) switch
+            {
+                null => AssistedSubmissionPage.NothingHere(words),
+                { File: not null } held => await boundaryFiles.AskWhichSitesAsync(context, words, held),
+                { State: AssistedState.Verified } => AssistedSubmissionPage.AskForAFile(words, link),
+                var held => AssistedSubmissionPage.AskForTheCode(words, held),
+            };
+        }).RequireRateLimiting(SubmissionRate.PolicyName);
+
+        app.MapPost("/submissions/assisted/{link}", async (
+            string link, HttpContext context, AddressVerification verification, AssistedSubmissions assisted) =>
+        {
+            var words = AssistedPageWords.AskedForBy(context.Request);
+            if (assisted.OpenAt(link) is not { } held) return AssistedSubmissionPage.NothingHere(words);
+            if (held.State == AssistedState.Verified) return AssistedSubmissionPage.AskForAFile(words, link);
+
+            var typed = context.Request.HasFormContentType
+                ? (await context.Request.ReadFormAsync(context.RequestAborted))["code"].ToString()
+                : null;
+            if (verification.WhyRefused(held.EmailAddress, typed) is not null)
+                return Refused(context, "the code was not accepted",
+                    AssistedSubmissionPage.AskForTheCode(words, held, words.CodeNotAccepted, StatusCodes.Status403Forbidden));
+
+            assisted.Verified(held.Handle);
+            return AssistedSubmissionPage.AskForAFile(words, link);
+        }).RequireRateLimiting(SubmissionRate.PolicyName).HeldToASmallBody();
+
+        app.MapPost("/submissions/assisted/{link}/file", async (
+            string link, HttpContext context, AssistedSubmissions assisted, AssistedBoundaryFiles boundaryFiles) =>
+        {
+            var words = AssistedPageWords.AskedForBy(context.Request);
+            if (WhyNoFileIsTaken(context, words, assisted.OpenAt(link)) is { } refused) return refused;
+
+            var file = context.Request.HasFormContentType
+                ? (await context.Request.ReadFormAsync(context.RequestAborted)).Files.GetFile("file")
+                : null;
+            return await boundaryFiles.AddAsync(context, words, link, file);
+        }).RequireRateLimiting(SubmissionRate.PolicyName)
+          .WithMetadata(new RequestSizeLimitAttribute(SharedDocumentService.MaximumRequestBytes));
+
+        app.MapPost("/submissions/assisted/{link}/sites", async (
+            string link, HttpContext context, AssistedSubmissions assisted, AssistedBoundaryFiles boundaryFiles) =>
+        {
+            var words = AssistedPageWords.AskedForBy(context.Request);
+            var held = assisted.OpenAt(link);
+            if (WhyNoFileIsTaken(context, words, held) is { } refused) return refused;
+            if (held!.File is null) return AssistedSubmissionPage.AskForAFile(words, link);
+
+            var ticked = context.Request.HasFormContentType
+                ? (await context.Request.ReadFormAsync(context.RequestAborted))["site"].ToArray()
+                : [];
+            return await boundaryFiles.ChooseAsync(context, words, held, ticked);
+        }).RequireRateLimiting(SubmissionRate.PolicyName)
+          .WithMetadata(new RequestSizeLimitAttribute(SubmissionLimits.MaximumBodyBytes));
+    }
+
+    private static IResult? WhyNoFileIsTaken(HttpContext context, AssistedPageWords words, AssistedSubmission? held) => held switch
+    {
+        null => AssistedSubmissionPage.NothingHere(words),
+        { State: AssistedState.Waiting } => Refused(context, "a file was sent before the code",
+            AssistedSubmissionPage.AskForTheCode(words, held, status: StatusCodes.Status403Forbidden)),
+        _ => null,
+    };
+
+    private static object AsTheAssistantReadsIt(PendingSubmission submission) => new
+    {
+        reference = submission.Reference,
+        name = submission.Site?.Name,
+        part = submission.Site?.Part,
+        hectares = submission.Site?.Hectares,
+        corners = submission.Site?.Boundary.Count,
+        sent = submission.Sent,
+        fileNotKept = submission.HasNoPlaceForItsFile ? "The file was not kept: the model declares no place for one." : null,
+    };
+
+    private static IResult NoSuchHandle(HttpContext context) =>
+        Refused(context, "the handle was not accepted",
+            Results.Json(new Refusal(RefusalCode.TicketMissing, "This service holds no submission under that handle. Ask for a new code."),
+                statusCode: StatusCodes.Status403Forbidden));
+
+    private static async Task<IResult> SendForAnAssistantAsync(
+        HttpContext context, AssistedSending sending, string handle, Submission form, ILogger<SubmissionIntakeService> logger)
+    {
+        if (await sending.SendAsync(handle, form, context.RequestAborted) is not { } outcome)
+            return Refused(context, "the submission was being sent already, or its sites were not chosen",
+                Results.Json(new Refusal(RefusalCode.SubmissionsUnavailable,
+                        "Nothing was sent: an earlier sending is under way, or the person has added a file and not yet chosen its sites on the page."),
+                    statusCode: StatusCodes.Status409Conflict));
+
+        if (outcome.Failure is not (null or SubmissionError))
+            logger.LogError(outcome.Failure, "A submission could not be accepted: {Reason}", outcome.Failure.Message);
+
+        return outcome switch
+        {
+            { Wait: { } wait } => Stopped(TooManySubmissions(context, wait), StatusCodes.Status429TooManyRequests),
+            { AFileIsNotAttached: true } => Stopped(
+                new Refusal(RefusalCode.FilesUnavailable, "The person's file could not be attached. Send again to attach it."),
+                StatusCodes.Status503ServiceUnavailable),
+            { Failure: SubmissionError error } => Stopped(error.AsRefusal(), StatusCodes.Status400BadRequest),
+            { Failure: not null } => Stopped(
+                new Refusal(RefusalCode.SubmissionsUnavailable, NotAccepting), StatusCodes.Status503ServiceUnavailable),
+            _ => Results.Ok(new { submissions = outcome.Submissions.Select(AsTheAssistantReadsIt) }),
+        };
+
+        IResult Stopped(Refusal refusal, int status) => Refused(context, refusal.Error, Results.Json(
+            new { refusal.Code, refusal.Error, refusal.Values, submissions = outcome.Submissions.Select(AsTheAssistantReadsIt) },
+            statusCode: status));
+    }
+
+    private const string NotAccepting = "This service cannot accept submissions at the moment.";
+
+    private static Refusal TooManySubmissions(HttpContext context, TimeSpan wait)
+    {
+        var comeBackIn = (int)Math.Ceiling(wait.TotalSeconds);
+        context.Response.Headers.RetryAfter = comeBackIn.ToString();
+        return new Refusal(RefusalCode.TooManyRequests, $"Too many submissions. Try again in {comeBackIn} seconds.",
+            Refusal.With(("seconds", comeBackIn)));
     }
 
     private static void MapTicket(WebApplication app)
@@ -334,6 +498,8 @@ internal static class IntakeEndpoints
             SubmissionIntakeService intake,
             SubmissionTicket tickets,
             SubmissionsPerAddress submissions,
+            AssistedSubmissions assisted,
+            AssistedSending sending,
             ILogger<SubmissionIntakeService> logger) =>
         {
             if (context.Request.ContentLength > SubmissionLimits.MaximumBodyBytes)
@@ -342,7 +508,7 @@ internal static class IntakeEndpoints
                         new Refusal(RefusalCode.SubmissionTooLarge, "The submission is larger than this service takes."),
                         statusCode: StatusCodes.Status413PayloadTooLarge));
 
-            if (TicketRefusal(context, tickets, out var presented) is { } refused)
+            if (TicketOrHandleRefusal(context, tickets, assisted, out var presented, out var handle) is { } refused)
                 return refused;
 
             using var reader = new StreamReader(context.Request.Body);
@@ -361,16 +527,12 @@ internal static class IntakeEndpoints
                             new Refusal(RefusalCode.AddressNotVerified, "This submission names an address that was not the one verified."),
                             statusCode: StatusCodes.Status403Forbidden));
 
+                if (handle is not null)
+                    return await SendForAnAssistantAsync(context, sending, handle, submission, logger);
+
                 if (tickets.AddressMarkOf(presented) is { } mark && submissions.WaitBeforeAnother(mark) is { } wait)
-                {
-                    var comeBackIn = (int)Math.Ceiling(wait.TotalSeconds);
-                    context.Response.Headers.RetryAfter = comeBackIn.ToString();
                     return Refused(context, "the address has made as many submissions as the window allows",
-                        Results.Json(
-                            new Refusal(RefusalCode.TooManyRequests, $"Too many submissions. Try again in {comeBackIn} seconds.",
-                                Refusal.With(("seconds", comeBackIn))),
-                            statusCode: StatusCodes.Status429TooManyRequests));
-                }
+                        Results.Json(TooManySubmissions(context, wait), statusCode: StatusCodes.Status429TooManyRequests));
 
                 var accepted = await intake.SubmitAsync(submission, context.RequestAborted);
                 logger.LogInformation("Submission {Reference} was written into the model", accepted.Reference);
@@ -397,7 +559,7 @@ internal static class IntakeEndpoints
                                               && !context.RequestAborted.IsCancellationRequested))
             {
                 logger.LogError(error, "A submission could not be accepted: {Reason}", error.Message);
-                return Unavailable(RefusalCode.SubmissionsUnavailable, "This service cannot accept submissions at the moment.");
+                return Unavailable(RefusalCode.SubmissionsUnavailable, NotAccepting);
             }
         }).RequireRateLimiting(SubmissionRate.PolicyName);
     }
@@ -416,9 +578,10 @@ internal static class IntakeEndpoints
             HttpContext context,
             SubmissionFindingsService findings,
             SubmissionTicket tickets,
+            AssistedSubmissions assisted,
             ILogger<SubmissionFindingsService> logger) =>
         {
-            if (TicketRefusal(context, tickets, out var presented) is { } refused)
+            if (TicketOrHandleRefusal(context, tickets, assisted, out var presented, out var handle) is { } refused)
                 return refused;
 
             var asked = await ReadAsync<FindingsAsked>(context);
@@ -450,7 +613,7 @@ internal static class IntakeEndpoints
 
                 // As on a submission: a fresh ticket on every act performed with a live one, so a page a
                 // person keeps adjusting and re-reading does not send them back to their mailbox mid-way.
-                context.Response.Headers[SubmissionTicket.HeaderName] = tickets.Issue(emailAddress);
+                if (handle is null) context.Response.Headers[SubmissionTicket.HeaderName] = tickets.Issue(emailAddress);
                 return Results.Ok(read);
             }
             // As a submission into an unseeded model is answered: the caller is a stranger's browser and is
@@ -757,15 +920,8 @@ internal static class IntakeEndpoints
 
             var form = await context.Request.ReadFormAsync(context.RequestAborted);
             var file = form.Files.GetFile("file");
-            if (file is null || file.Length == 0)
-                return Refused(context, "no file was sent",
-                    Results.BadRequest(new Refusal(RefusalCode.NoFile, "The form carries no 'file', or an empty one.")));
-            if (file.Length > SharedDocumentService.MaximumFileBytes)
-                return Refused(context, "the file was too large",
-                    Results.Json(new Refusal(RefusalCode.FileTooLarge,
-                        $"A file may be at most {SharedDocumentService.MaximumFileBytes / (1024 * 1024)} MB.",
-                        Refusal.With(("megabytes", SharedDocumentService.MaximumFileBytes / (1024 * 1024)))),
-                        statusCode: StatusCodes.Status413PayloadTooLarge));
+            if (FileRefusal(context, file) is { } fileRefused)
+                return fileRefused;
             var description = form["description"].ToString();
             if (description.Length > SubmissionLimits.LongestProse)
                 return Refused(context, "the description was too long",
@@ -788,7 +944,7 @@ internal static class IntakeEndpoints
             {
                 var shared = await documents.ShareAsync(
                     submissionId, address => tickets.WasIssuedFor(presented, address),
-                    Path.GetFileName(file.FileName), file.ContentType, description, file.OpenReadStream, chosenKinds,
+                    Path.GetFileName(file!.FileName), file.ContentType, description, file.OpenReadStream, chosenKinds,
                     context.RequestAborted);
                 switch (shared.Outcome)
                 {
@@ -908,20 +1064,13 @@ internal static class IntakeEndpoints
                         statusCode: StatusCodes.Status403Forbidden));
 
             var file = form.Files.GetFile("file");
-            if (file is null || file.Length == 0)
-                return Refused(context, "no file was sent",
-                    Results.BadRequest(new Refusal(RefusalCode.NoFile, "The form carries no 'file', or an empty one.")));
-            if (file.Length > SharedDocumentService.MaximumFileBytes)
-                return Refused(context, "the file was too large",
-                    Results.Json(new Refusal(RefusalCode.FileTooLarge,
-                        $"A file may be at most {SharedDocumentService.MaximumFileBytes / (1024 * 1024)} MB.",
-                        Refusal.With(("megabytes", SharedDocumentService.MaximumFileBytes / (1024 * 1024)))),
-                        statusCode: StatusCodes.Status413PayloadTooLarge));
+            if (FileRefusal(context, file) is { } fileRefused)
+                return fileRefused;
 
             IReadOnlyList<FileShape> shapes;
             try
             {
-                await using var bytes = file.OpenReadStream();
+                await using var bytes = file!.OpenReadStream();
                 shapes = LayerFileReader.ReadEvery(Path.GetFileName(file.FileName), bytes);
             }
             catch (SubmissionError error)
@@ -932,8 +1081,7 @@ internal static class IntakeEndpoints
             AreaMethod method;
             try
             {
-                method = (await declarations.ReadAsync(
-                    DeclaredVocabularyReader.AreaMethodSelector(), DeclaredVocabularyReader.AreaMethod, context.RequestAborted)).Formula;
+                method = await BoundaryFiles.AreaMethodAsync(declarations, context.RequestAborted);
             }
             catch (Exception error) when (error is ModelNotSeededError or HttpRequestException
                                           || (error is TaskCanceledException
@@ -953,23 +1101,18 @@ internal static class IntakeEndpoints
                     description = shape.Description,
                     geometry = JsonSerializer.Deserialize<JsonElement>(shape.Geometry),
                 }),
-                areas = Areas(shapes, method),
+                areas = BoundaryFiles.LargestFirst(shapes, method),
             });
         }).RequireRateLimiting(SubmissionRate.PolicyName)
           .WithMetadata(new RequestSizeLimitAttribute(SharedDocumentService.MaximumRequestBytes));
     }
 
-    private static IEnumerable<object> Areas(IReadOnlyList<FileShape> shapes, AreaMethod method) =>
-        shapes
-            .SelectMany((shape, index) => shape.Outlines.Select((outline, part) => new
-            {
-                shape = index,
-                part = shape.Outlines.Count > 1 ? part + 1 : (int?)null,
-                boundary = outline,
-                hectares = BorderArea.Hectares(BoundaryGeometry.Corners(outline), method),
-            }))
-            .OrderByDescending(area => area.hectares)
-            .ToList();
+    private static IResult? FileRefusal(HttpContext context, IFormFile? file) =>
+        BoundaryFiles.WhyRefused(file) is { } refusal
+            ? Refused(context, refusal.Error, Results.Json(refusal, statusCode: refusal.Code == RefusalCode.FileTooLarge
+                ? StatusCodes.Status413PayloadTooLarge
+                : StatusCodes.Status400BadRequest))
+            : null;
 
     // A stated length is checked before the body is read, but a body sent in chunks states none, so the server must stop reading it.
     private static RouteHandlerBuilder HeldToASmallBody(this RouteHandlerBuilder route) =>
@@ -1002,6 +1145,33 @@ internal static class IntakeEndpoints
         return tickets.WhyRefused(presented) is { } notFromAForm
             ? Refused(context, "the ticket was not accepted", Results.Json(notFromAForm, statusCode: StatusCodes.Status403Forbidden))
             : null;
+    }
+
+    // A handle whose code was typed stands for its address, so it is read as a ticket issued for that address. That
+    // ticket is never answered, or the assistant could go on after its handle ends.
+    private static IResult? TicketOrHandleRefusal(
+        HttpContext context, SubmissionTicket tickets, AssistedSubmissions assisted, out string presented, out string? handle)
+    {
+        handle = context.Request.Headers[AssistedSubmissions.HandleHeaderName];
+        if (handle is null) return TicketRefusal(context, tickets, out presented);
+
+        presented = string.Empty;
+        switch (assisted.WithHandle(handle))
+        {
+            case null:
+                return NoSuchHandle(context);
+            case { State: AssistedState.Ended }:
+                return Refused(context, "the handle has ended", Results.Json(
+                    new Refusal(RefusalCode.TicketExpired, "This submission was open too long. Ask for a new code."),
+                    statusCode: StatusCodes.Status403Forbidden));
+            case { State: AssistedState.Waiting }:
+                return Refused(context, "the code was not typed yet", Results.Json(
+                    new Refusal(RefusalCode.AddressNotVerified, "The person has not typed the code on the page yet."),
+                    statusCode: StatusCodes.Status403Forbidden));
+            case var held:
+                presented = tickets.Issue(held.EmailAddress);
+                return null;
+        }
     }
 
     // The two verification bodies are an address and a code. Anything that does not read as one is nothing

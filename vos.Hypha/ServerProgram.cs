@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol;
+using vos.Hypha.Prompts;
 using vos.Hypha.Registry;
 using vos.Pages;
 using vos.PlatformClient;
@@ -37,6 +38,8 @@ public static class ServerProgram
     internal static IMcpServerBuilder AddPlatformTools(this IServiceCollection services) =>
         services
             .AddSingleton<PageReader>(_ => new PageReader())
+            .AddTransient<IPromptSource, PagePrompts>()
+            .AddTransient<IPromptSource, GeneralPrompts>()
             .AddMcpServer(server => server.ServerInstructions = Instructions)
             .WithToolsFromAssembly(typeof(ServerProgram).Assembly, AnswersAsDescribed)
             .ListingOnlyWhatTheCallerMayUse()
