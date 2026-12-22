@@ -1393,6 +1393,54 @@ model, its files go with it — the store asks the model each hour which of the 
 files for still stand, and forgets the rest — and a folder of its own is the reason a deployment that
 never shares a file configures nothing.
 
+### Sending through an assistant
+
+A person can have an assistant fill the form in and send it. The person types the code and adds the boundary
+file on a page of this service, so neither goes through the assistant.
+
+| Route | Who calls it | What it does |
+|---|---|---|
+| `GET /submissions/form-description` | Assistant | Answers every field of the form with its type, its limits and whether it is required, from the same rules that refuse a submission |
+| `POST /submissions/assisted` | Assistant | Sends a code to `emailAddress`, as `/submissions/verification` does, and answers a `handle` and the path of a `page` |
+| `/submissions/assisted/{link}` | Person | The page: it takes the code, then one boundary file, then the choice of its sites |
+| `POST /submissions/assisted/state` | Assistant | Answers whether the code was typed, and each chosen site with its `reference`, area, corner count and whether it was `sent` |
+| `POST /submissions` | Assistant | Sends the form under the handle, one submission for each chosen site |
+| `POST /submissions/findings` | Assistant | Answers a submission's result under the handle |
+
+**The handle and the page's link are two separate random values.** The assistant sends the handle in
+`X-Submission-Handle` in place of a ticket. The link goes to the person, and whoever reads it cannot send under
+it. Both last 30 minutes. They are held in memory only, at most 1,000 at once: past that the ended ones go
+first, then the oldest, and a restart loses them all. The person then starts again with a new code.
+
+**The page has no script.** It names the address the code went to and says that an assistant asked for it. It
+takes no file before the code is typed. It lists the file's areas largest first with the largest ticked, and
+takes at least one and no more than the model lets be studied together. It ends when sites are chosen or the
+submission is sent.
+
+**Each chosen site is sent as a submission of its own, and never twice.** The form gives the facts, and the
+service fills in the rest for each site:
+
+- the reference, made when the site is chosen, so an identifier in the form is not used;
+- the name: the area's own, else the form's site name, else the project's;
+- the position: the middle of the border's extent;
+- the border, and the model's word for one read from a file.
+
+The file is attached to each submission as a shared file. Where one site is refused, such as past the submission
+budget, the sites before it stay sent. The refusal lists every site and whether it was sent, and sending again
+sends only what is missing. Without a file, the form's own `parcel` is sent, once. Nothing is sent while another
+sending is under way, or while a file is there and no site is chosen; both are answered `409`.
+
+**An unsent file is kept for about 30 minutes at most.** It waits in a folder of its own
+(`--unsentFileDirectory`, `unsent-files` by default) under a random name, apart from the shared files. It is
+removed when another file replaces it, when every site is sent, within a minute of the handle ending, and when
+the service starts. A file still being sent as its handle ends is removed once that sending is over. The folder
+holds at most `--mostUnsentFileMegabytes`, 500 by default; past that a file is refused and the page asks the
+person to try again later.
+
+**Requests with a live handle are counted for that handle,** because everybody using an assistant reaches this
+service from the assistant server's one address. They fall under the verified budget once the code is typed, and
+under the unverified one before. Asking for a code has no handle yet, so it is counted for that one address.
+
 ### From submission to project
 
 Submissions land in a staging model. Becoming a project is a deliberate act.
