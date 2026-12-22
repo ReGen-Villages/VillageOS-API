@@ -1,5 +1,6 @@
 using System.Globalization;
 using FluentAssertions;
+using vos.Service.Intake.Models;
 using vos.Service.Intake.Services;
 using Xunit;
 
@@ -59,6 +60,7 @@ public class SubmissionLimitsTests
     [InlineData("'contact':{'name':'Ana','relationshipToProject':'@@'}", "contact.relationshipToProject")]
     [InlineData("'allocations':[{'category':'@@'}]", "allocation.category")]
     [InlineData("'hazards':[{'hazardType':'@@'}]", "hazard.hazardType")]
+    [InlineData("'hazards':[{'hazardType':'riverFlood','reportedLevel':'@@'}]", "hazard.reportedLevel")]
     [InlineData("'hazards':[{'hazardType':'riverFlood','source':{'name':'@@'}}]", "hazard.source.name")]
     [InlineData("'parcel':{'boundarySource':'@@'}", "parcel.boundarySource")]
     public void Text_beyond_what_a_field_holds_is_refused_by_name(string shape, string field)
@@ -158,6 +160,18 @@ public class SubmissionLimitsTests
     {
         SubmissionReader.Read(Document("'parcel':{'boundarySource':'drawn-by-hand','boundary':[{'latitude':0,'longitude':0}]}"))
             .Parcel!.Boundary.Should().ContainSingle();
+    }
+
+    [Theory]
+    [InlineData("'allocations':[null]", "allocations")]
+    [InlineData("'hazards':[null]", "hazards")]
+    [InlineData("'parcel':{'boundary':[{'latitude':39.5,'longitude':-8.4},null]}", "parcel.boundary")]
+    public void A_list_with_an_empty_entry_is_refused_by_the_name_of_the_list(string shape, string list)
+    {
+        var refusal = Refusing(shape).AsRefusal();
+
+        refusal.Code.Should().Be(RefusalCode.FieldMissing);
+        refusal.Values!["field"].Should().Be(list);
     }
 
     [Theory]
