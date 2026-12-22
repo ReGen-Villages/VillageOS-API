@@ -126,7 +126,10 @@ function widgetBindings(widget: Widget): (Binding | undefined)[] {
     case 'bullet': return widget.rows.map((row) => row.value);
     case 'table': return [widget.rows];
     case 'listDetail':
-      return [widget.rows, ...widget.detail.flatMap((field) => ('figures' in field ? Object.values(field.figures) : []))];
+      return [widget.rows, ...widget.detail.flatMap((field) => {
+        if ('figures' in field) return Object.values(field.figures);
+        return 'rows' in field ? [field.rows] : [];
+      })];
     case 'gantt': return [widget.rows];
     case 'leaderboard': return [widget.entities];
     case 'verdict': return widget.rows.map((row) => row.verdicts);

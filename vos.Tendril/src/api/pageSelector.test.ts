@@ -977,7 +977,7 @@ describe('a widget written without a part its kind requires', () => {
     const keepers: Binding = { kind: 'thingList', archetype: identifierOf('Keeper'), via: [{ predicate: identifierOf('keptBy') }] };
     const whole = written({
       type: 'listDetail', rows: asked, label: { key: 'name' },
-      detail: [{ key: 'level', label: 'Level' }, { label: 'Keepers', rows: keepers, name: 'name', lines: [{ key: 'webAddress', link: 'web' }] }],
+      detail: [{ key: 'level', label: 'Level' }, { label: 'Keepers', rows: keepers, nameKey: 'name', lines: [{ key: 'webAddress', link: 'web' }] }],
     });
 
     expect(missingPartsOf(whole)).toEqual([]);

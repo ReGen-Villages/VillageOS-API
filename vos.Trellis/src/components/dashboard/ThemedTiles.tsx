@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { ArrowLeft, Check, Maximize2 } from 'lucide-react';
 import { DynamicIcon, iconNames, type IconName } from 'lucide-react/dynamic';
 import type { PageSource, ResolveContext, SourcesSpecification } from '@tendril-ui/tendril';
-import { creditsFor, historyPropertiesOf, pageSourcesOf, sourcesWaitedFor, useBindings } from '@tendril-ui/tendril';
+import { creditsFor, pageSourcesOf, propertiesShownBy, sourcesWaitedFor, useBindings } from '@tendril-ui/tendril';
 import type { DashboardSection, DeclaredTheme, TermWording, Widget } from '@tendril-ui/tendril';
 import { wordsInLanguage } from '@tendril-ui/tendril';
 import { DESKTOP_WIDTH, useIsWide } from '../../hooks/useIsWide';
@@ -196,7 +196,7 @@ export function ThemedTiles({
           </div>
         </>
       )}
-      <Credit credits={creditsFor(pageSources, historyPropertiesOf(gallery))} />
+      <Credit credits={creditsFor(pageSources, propertiesShownBy(gallery))} />
     </div>
   );
 
@@ -231,7 +231,7 @@ function ChartTile({
   onOpen: () => void;
 }) {
   const { t, i18n } = useTranslation();
-  const waitedFor = useMemo(() => sourcesWaitedFor(pageSources, historyPropertiesOf([widget])), [pageSources, widget]);
+  const waitedFor = useMemo(() => sourcesWaitedFor(pageSources, propertiesShownBy([widget])), [pageSources, widget]);
   const [answers, setAnswers] = useState<Answers>('waiting');
   const [failure, setFailure] = useState<string>();
   const [drawsNothing, setDrawsNothing] = useState(false);

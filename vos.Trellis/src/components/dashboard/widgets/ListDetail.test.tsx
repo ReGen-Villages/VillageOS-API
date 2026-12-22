@@ -159,7 +159,7 @@ describe('ListDetail', () => {
         {
           label: 'Keepers',
           rows: { kind: 'thingList', archetype: 'Keeper', via: [{ predicate: 'keptBy' }] },
-          name: 'name',
+          nameKey: 'name',
           lines: [
             { key: 'webAddress', link: 'web' },
             { key: 'phoneNumber', label: 'Telephone', link: 'telephone' },

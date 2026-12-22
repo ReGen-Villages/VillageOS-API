@@ -310,7 +310,7 @@ describe('the properties a page shows whose sources it credits', () => {
           { key: 'hazardLevel', label: 'Graded' },
           { key: '{spring-kind}.recommendation' },
           { wording: '{days} days', figures: { days: { kind: 'property', thing: '$scope', property: 'floodDaysPerYear' } } },
-          { label: 'Keepers', rows: { kind: 'thingList', archetype: 'keeper-kind' }, name: 'name', lines: [{ key: 'webAddress' }] },
+          { label: 'Keepers', rows: { kind: 'thingList', archetype: 'keeper-kind' }, nameKey: 'name', lines: [{ key: 'webAddress' }] },
         ],
       },
     ] as Widget[];

@@ -954,7 +954,7 @@ describe('a list with detail', () => {
       sections: [{
         widgets: [{
           type: 'listDetail', rows: { kind: 'thingList', archetype: 'Spring' }, label: { key: 'name' },
-          detail: [{ label: 'Keepers', rows: keepers, name: 'name', lines: [{ key: 'webAddress', link: 'web' }, { key: 'phoneNumber', label: 'Telephone', link: 'telephone' }] }],
+          detail: [{ label: 'Keepers', rows: keepers, nameKey: 'name', lines: [{ key: 'webAddress', link: 'web' }, { key: 'phoneNumber', label: 'Telephone', link: 'telephone' }] }],
         }],
       }],
       translations: { nl: { Keepers: 'Beheerders', Telephone: 'Telefoon' } },
@@ -962,7 +962,7 @@ describe('a list with detail', () => {
 
     expect(displayStringsOf(withKeepers)).toEqual(['Springs', 'Keepers', 'Telephone']);
     expect(localizeSpecification(withKeepers, 'nl').sections[0].widgets[0]).toMatchObject({
-      detail: [{ label: 'Beheerders', rows: keepers, name: 'name', lines: [{ key: 'webAddress', link: 'web' }, { key: 'phoneNumber', label: 'Telefoon', link: 'telephone' }] }],
+      detail: [{ label: 'Beheerders', rows: keepers, nameKey: 'name', lines: [{ key: 'webAddress', link: 'web' }, { key: 'phoneNumber', label: 'Telefoon', link: 'telephone' }] }],
     });
   });
 });

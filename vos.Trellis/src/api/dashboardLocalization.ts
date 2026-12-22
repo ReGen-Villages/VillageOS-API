@@ -140,9 +140,11 @@ function localizeWidget(widget: Widget, tr: SpecificationTranslator): Widget {
         ...widget,
         title: tr(widget.title),
         hint: tr(widget.hint),
-        detail: widget.detail.map((field) =>
-          'figures' in field ? { ...field, label: tr(field.label), wording: tr(field.wording) } : { ...field, label: tr(field.label) },
-        ),
+        detail: widget.detail.map((field) => {
+          if ('figures' in field) return { ...field, label: tr(field.label), wording: tr(field.wording) };
+          if ('rows' in field) return { ...field, label: tr(field.label), lines: field.lines.map((line) => ({ ...line, label: tr(line.label) })) };
+          return { ...field, label: tr(field.label) };
+        }),
       };
       return w;
     }
