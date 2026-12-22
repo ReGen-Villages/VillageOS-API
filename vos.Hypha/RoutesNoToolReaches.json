@@ -88,6 +88,7 @@
   {"route": "POST /api/auth/directory/key-pair", "kind": "Signing in and credentials"},
   {"route": "GET /api/auth/connections", "kind": "Signing in and credentials"},
   {"route": "DELETE /api/auth/connections/{id}", "kind": "Signing in and credentials"},
+  {"route": "GET /api/auth/sign-ins", "kind": "Signing in and credentials"},
   {"route": "GET /.well-known/oauth-authorization-server", "kind": "Signing in and credentials"},
   {"route": "GET /.well-known/jwks.json", "kind": "Signing in and credentials"},
   {"route": "GET /oauth/authorize", "kind": "Signing in and credentials"},
