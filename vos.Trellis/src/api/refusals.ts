@@ -23,12 +23,20 @@ type RefusalCode = (typeof REFUSAL_CODES)[number];
 /** A refusal from the intake service, worded in the reader's language where the pages know its code. */
 class ServiceRefusal extends Error {
   readonly code: RefusalCode | null;
+  readonly refusedChanges: readonly RefusedChange[];
 
-  constructor(message: string, code: RefusalCode | null) {
+  constructor(message: string, code: RefusalCode | null, refusedChanges: readonly RefusedChange[]) {
     super(message);
     this.name = 'ServiceRefusal';
     this.code = code;
+    this.refusedChanges = refusedChanges;
   }
+}
+
+export interface RefusedChange {
+  /** The change's place in the request. */
+  index: number;
+  message: string;
 }
 
 interface RefusalBody {
@@ -50,7 +58,13 @@ export function refusalIn(body: RefusalBody | null, status: number): ServiceRefu
   const message = code
     ? i18n.t(`refusal.${code}`, body?.values ?? {})
     : body?.error ?? body?.detail ?? body?.title ?? i18n.t('intake.refusedWithStatus', { status });
-  return new ServiceRefusal(message, code);
+  const refused = code === 'changesRefused' ? (body?.values?.changes as (RefusalBody & { index: number })[] | undefined) : undefined;
+  return new ServiceRefusal(
+    message, code, (refused ?? []).map((change) => ({ index: change.index, message: refusalIn(change, status).message })));
+}
+
+export function refusedChangesIn(error: unknown): readonly RefusedChange[] {
+  return error instanceof ServiceRefusal ? error.refusedChanges : [];
 }
 
 export async function refusalFrom(response: Response): Promise<ServiceRefusal> {
