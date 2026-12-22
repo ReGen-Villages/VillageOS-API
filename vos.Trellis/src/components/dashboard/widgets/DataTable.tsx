@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState, type ReactNode, type UIEvent } from 'react
 import { Download } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { Binding, EditableTableColumn, StudyInput, TableColumn } from '@tendril-ui/tendril';
-import type { ResolveContext, Row } from '@tendril-ui/tendril';
+import type { ModelIndex, ResolveContext, Row } from '@tendril-ui/tendril';
 import { asRows, filterRows, inputBehind, wordsInLanguage } from '@tendril-ui/tendril';
 import { useBinding } from '@tendril-ui/tendril';
 import { useStudyEditing } from '../../../study/studyEditing';
@@ -71,9 +71,9 @@ export function DataTable({
      a fixed size, so one measurement holds for all of them. */
   const [bodyRowReference, measuredRowHeight] = useElementHeight();
   const [firstVisibleRow, setFirstVisibleRow] = useState(0);
-  const [heldOrder, setHeldOrder] = useState<unknown[] | null>(null);
+  const [heldOrder, setHeldOrder] = useState<HeldOrder | null>(null);
   const answered = rowsProperty ?? asRows(value);
-  const inputs = useMemo(() => inputsBehindCells(answered, columns, context), [answered, columns, context]);
+  const inputs = useMemo(() => inputsBehindCells(answered, columns, context.index), [answered, columns, context.index]);
   const resolved = useMemo(() => withTheirInputs(answered, inputs), [answered, inputs]);
   const rows = useMemo(() => filterRows(resolved, query, searchKeys), [resolved, query, searchKeys]);
   const [sort, setSort] = useState<{ key: string; direction: 1 | -1 }>({
@@ -99,7 +99,7 @@ export function DataTable({
     });
     const inOrder = byCell.map(({ row }) => row);
     if (heldOrder === null) return inOrder;
-    const placeOf = (row: Row) => (heldOrder.includes(row.id) ? heldOrder.indexOf(row.id) : heldOrder.length);
+    const placeOf = (row: Row) => heldOrder.places.get(row.id) ?? heldOrder.places.size;
     return inOrder.sort((one, other) => placeOf(one) - placeOf(other));
   }, [rows, sort, columns, i18n.language, heldOrder]);
 
@@ -116,6 +116,9 @@ export function DataTable({
     : 0;
   const shown = windowed ? sorted.slice(firstShown, firstShown + windowSize) : sorted;
   const rowsBelow = sorted.length - firstShown - shown.length;
+
+  // React reports no blur for a cell it takes out of the page.
+  if (heldOrder !== null && !shown.some((row) => row.id === heldOrder.typedInId)) setHeldOrder(null);
 
   /* Kept as a row index rather than pixels, so a scroll within one row costs no render. Followed on every
      scroll of a capped table, because a search narrowing the list sends it to the top, and the position must
@@ -179,7 +182,7 @@ export function DataTable({
                   >
                     <InputCell
                       input={inputs.get(r.id)?.get(c.key)}
-                      onTyping={() => setHeldOrder(sorted.map((row) => row.id))}
+                      onTyping={() => setHeldOrder({ typedInId: r.id, places: new Map(sorted.map((row, place) => [row.id, place])) })}
                       onLeft={() => setHeldOrder(null)}
                     >
                       <TableCell row={r} column={c} max={maxByKey[c.key]} />
@@ -211,14 +214,19 @@ export function DataTable({
   );
 }
 
+interface HeldOrder {
+  typedInId: unknown;
+  places: Map<unknown, number>;
+}
+
 type CellInputs = Map<unknown, Map<string, StudyInput>>;
 
-function inputsBehindCells(rows: Row[], columns: EditableTableColumn[], context: ResolveContext): CellInputs {
+function inputsBehindCells(rows: Row[], columns: EditableTableColumn[], index: ModelIndex): CellInputs {
   const editable = columns.filter((column) => column.editable);
   if (editable.length === 0) return new Map();
   return new Map(rows.map((row) => {
-    const thing = context.index.byId.get(String(row.id));
-    const behind = thing ? editable.map((column) => [column.key, inputBehind(thing, column.key, context.index)] as const) : [];
+    const thing = index.byId.get(String(row.id));
+    const behind = thing ? editable.map((column) => [column.key, inputBehind(thing, column.key, index)] as const) : [];
     return [row.id, new Map(behind.filter(([, input]) => input.isEditable))];
   }));
 }
