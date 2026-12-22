@@ -308,7 +308,7 @@ internal static class HandBuiltModel
         return new SelectedThings(things.ToJsonString(), relationships.ToJsonString());
     }
 
-    public const string LossesPageId ="00000000-0000-4000-8000-000000000107";
+    public const string LossesPageId = "00000000-0000-4000-8000-000000000107";
     public const string TankKindId = "00000000-0000-4000-8000-000000000016";
     public const string LossFraction = "lossFraction";
     public const string LossWidget = "Loss";
