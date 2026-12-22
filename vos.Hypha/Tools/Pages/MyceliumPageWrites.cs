@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using vos.Hypha.Registry;
 using vos.Pages;
@@ -47,10 +48,30 @@ public sealed class MyceliumPageWrites(MyceliumClient mycelium, ActivityReport r
     private static string NotAnIdentifier(string what, string? asked) =>
         $"The {what} of this press is not an identifier, so nothing is sent: {QuotedText.Of(asked)}";
 
-    public Task<string> PressAsync(string path, string bodyJson) =>
-        PageReadRoutes.RefusalToPress(path) is { } refusal
-            ? Task.FromException<string>(new InvalidOperationException(refusal))
-            : mycelium.RequestAsync(HttpMethod.Post, path, bodyJson);
+    public async Task<string> PressAsync(string path, string bodyJson)
+    {
+        if (PageReadRoutes.RefusalToPress(path) is { } refusal) throw new InvalidOperationException(refusal);
+        try
+        {
+            return await mycelium.RequestAsync(HttpMethod.Post, path, bodyJson);
+        }
+        catch (RequestRefusedException refused) when (LinesToChooseIn(refused.Body) is not null)
+        {
+            return refused.Body;
+        }
+    }
+
+    public static JsonArray? LinesToChooseIn(string answerJson)
+    {
+        try
+        {
+            return JsonNode.Parse(answerJson) is JsonObject answer && answer["toChoose"] is JsonArray { Count: > 0 } lines ? lines : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
 
     public async Task RelateAsync(string subjectId, string predicateId, string targetId)
     {

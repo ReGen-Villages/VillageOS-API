@@ -22,6 +22,9 @@ public sealed class PressTools(ModelClients clients, PageReader reader, ILogger<
     private const string WhichPage = "The page, by its identifier or its name, as list_pages gives them.";
     private const string WhichRow = "The row, by its identifier, or by a name only one row of the widget has.";
     private const string WhichScope = "The Thing the page is read for, by its identifier or its name, from those list_pages says the page compares. Leave out to read the page across everything it compares.";
+    public const string DecidedLineByLineOnThePage =
+        "Nothing was written, because the submission and the project both changed what each of these lines names. "
+        + "A person decides them on this page in the console, taking one side of each line; no tool of this program sends that decision.";
     private const string PlatformPagesAreNotPressed = "A page the platform declares is not a Thing of the model and is worked in the console, not through this program.";
 
     [McpServerTool(Name = "list_actions", Title = "Actions a page offers", ReadOnly = true, Idempotent = true, OpenWorld = false)]
@@ -69,6 +72,8 @@ public sealed class PressTools(ModelClients clients, PageReader reader, ILogger<
         + "nothing. With preview false it composes the press again and writes it only once the person has agreed: where the chat "
         + "application cannot ask the person, show them the writes and call again with confirm_digest set to the digest. "
         + "A decision a press records is not undone by any tool. A row already decided is refused with what was decided. "
+        + "A press that needs one side chosen for each of several lines writes nothing and answers the lines under toChoose: "
+        + "a person decides those on the page in the console. "
         + "A press that stamps the row answers the sequence number of the stamp, its last write. "
         + "A choice or a form that asks a secret is never pressed here.")]
     [RequiresPolicy(MyceliumPolicy.ModifyData)]
@@ -129,8 +134,15 @@ public sealed class PressTools(ModelClients clients, PageReader reader, ILogger<
             }
 
             var writes = new MyceliumPageWrites(mycelium, new ActivityReport(mycelium, reportLogger), because);
-            var answer = JsonNode.Parse(await reader.SendPressAsync(composed["writes"]!.ToJsonString(), writes))!.AsObject();
+            var answerJson = await reader.SendPressAsync(composed["writes"]!.ToJsonString(), writes);
+            var answer = JsonNode.Parse(answerJson)!.AsObject();
             var reported = await writes.EveryReportTakenAsync();
+            if (MyceliumPageWrites.LinesToChooseIn(answerJson) is { } lines)
+                return PageTools.Answered(new JsonObject
+                {
+                    ["sent"] = false, ["composed"] = composed, ["refusal"] = DecidedLineByLineOnThePage,
+                    ["toChoose"] = lines.DeepClone(), ["reported"] = reported,
+                }, reads);
             if (answer["error"] is { } error)
                 throw new McpException($"The press was refused, and nothing after the refused write was sent: {QuotedText.Of(error.ToString())}");
 

@@ -3633,7 +3633,8 @@ need an answer too large for the chat application to hold.
 On a **Read and change** connection you can also ask the assistant to set an input, to press a choice
 on a page, to send a page's form, or to publish a page. Before each change it shows you what will be
 written and asks you, where your chat application can ask. A choice pressed on a page is not undone by
-any tool.
+any tool. Where a submission and its project both changed the same figure, an approval through the assistant
+writes nothing: the assistant lists the figures, and you decide them on the Submissions page.
 
 **When something is refused.**
 
