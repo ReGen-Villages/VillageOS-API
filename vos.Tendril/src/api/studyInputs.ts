@@ -3,9 +3,9 @@
  * relationship to one of several Things. Limits, steps, words and who may set each come from the model.
  */
 import type { VosThing } from '../types/vos';
-import { effectiveProperties, effectivePropertyTypes, statedProperties } from '../utils/propertyMapper';
+import { effectiveDerivedDefinitions, effectiveProperties, effectivePropertyTypes, statedProperties } from '../utils/propertyMapper';
 import { wordingIn } from '../i18n/termWording';
-import { propertyNameOf, thingIdBoundBy, thingsRelatedTo, type ModelIndex } from './dashboardApi';
+import { propertyNameOf, thingIdBoundBy, thingsAlongPath, thingsRelatedTo, type ModelIndex } from './dashboardApi';
 import { NAMED_PROPERTY, PROPERTY_NAME_WORDING } from './propertyNames';
 
 export const ADJUSTABLE_BY_ROLE = '7c909c7b-521e-5266-a5da-e391d8b84543';
@@ -79,6 +79,17 @@ export function inputOn(thing: VosThing, property: string, index: ModelIndex): S
     isYesOrNo: type === 'vos.Boolean',
     isEditable: name !== undefined && maySubmitterSet(name.Id, index),
   };
+}
+
+/** A row often holds a figure worked out from an input of the study, so what a person sets there is the one input its formula reads. */
+export function inputBehind(thing: VosThing, property: string, index: ModelIndex): StudyInput {
+  const own = inputOn(thing, property, index);
+  if (own.isEditable) return own;
+  const readAlong = effectiveDerivedDefinitions(thing, index)[property]?.ReadsAlong ?? [];
+  const settable = readAlong
+    .flatMap(({ Path, Term }) => thingsAlongPath(thing, Path, index).map((holder) => inputOn(holder, Term, index)))
+    .filter((input) => input.isEditable);
+  return settable.length === 1 ? settable[0] : own;
 }
 
 export function choiceOn(thing: VosThing, predicateId: string, index: ModelIndex): StudyChoice {

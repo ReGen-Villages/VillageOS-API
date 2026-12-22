@@ -745,7 +745,8 @@ export function absentInputsOf(thing: VosThing, index: ModelIndex, figure: strin
         if (!followed) miss({ term });
       }
       for (const { Path, Term } of definition.ReadsAlong ?? []) {
-        if (!heldAlong(thing, Path, Term, index)) miss({ term: Term, along: Path });
+        if (!thingsAlongPath(thing, Path, index).some((holder) => effectiveProperties(holder, index)[Term] != null))
+          miss({ term: Term, along: Path });
       }
     }
     visiting.delete(property);
@@ -756,19 +757,16 @@ export function absentInputsOf(thing: VosThing, index: ModelIndex, figure: strin
   return [...absent.values()];
 }
 
-function heldAlong(thing: VosThing, path: PathStep[], term: string, index: ModelIndex): boolean {
+export function thingsAlongPath(thing: VosThing, path: PathStep[], index: ModelIndex): VosThing[] {
   let reached = [thing.Id];
   for (const step of path) {
     const predicateId = index.predicateNameToId.get(step.Predicate);
-    if (!predicateId) return false;
+    if (!predicateId) return [];
     const edges = adjacency(predicateId, step.Direction === 'Incoming', index);
     const ofKind = step.Kind === undefined ? undefined : instancesBelow(typeIdsNamed(step.Kind, index), index);
     reached = [...new Set(reached.flatMap((id) => edges.get(id) ?? []))].filter((id) => ofKind === undefined || ofKind.has(id));
   }
-  return reached.some((id) => {
-    const holder = index.byId.get(id);
-    return holder !== undefined && effectiveProperties(holder, index)[term] != null;
-  });
+  return thingsWithIds(reached, index);
 }
 
 /**
