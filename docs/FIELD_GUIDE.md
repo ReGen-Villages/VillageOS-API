@@ -3184,6 +3184,10 @@ as text, capitals ignored, so 9 and 10 are ordered as numbers, not as text, even
 does not show. A column marked `numeric` sorts every cell as a number, and a cell that is not a number
 counts as 0. A reader can sort by another column by pressing its header.
 
+`markedWhere` names a cell and the value it `equals`, and every row that holds that value is drawn as a chosen
+one. The cell need not be a shown column. `{ "key": "isChosen", "equals": 1 }` marks the row whose formula
+answers 1.
+
 ### 91. Series and charts
 **`timeseries`** reduces the members of an archetype over equal time periods across a window
 ending now, with `happenedAt` naming the property each member carries its instant on and

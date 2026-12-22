@@ -526,21 +526,23 @@ export interface TableWidget {
   searchKeys?: string[];
   /** Clicking a row opens a detail window for that row's Thing. */
   rowDetail?: boolean;
+  /** The rows drawn as the chosen ones. The cell need not be a shown column. */
+  markedWhere?: CellEquals;
 }
 
-export interface ShownWhere {
+export interface CellEquals {
   key: string;
   equals: string | number;
 }
 
-export type ListDetailColumnField = Omit<TableColumn, 'label'> & { label?: string; shownWhere?: ShownWhere };
+export type ListDetailColumnField = Omit<TableColumn, 'label'> & { label?: string; shownWhere?: CellEquals };
 
 export interface ListDetailFiguresField {
   label?: string;
   wording: string;
   figures: Record<string, Binding>;
   format?: NumberFormat;
-  shownWhere?: ShownWhere;
+  shownWhere?: CellEquals;
 }
 
 export type ListDetailField = ListDetailColumnField | ListDetailFiguresField;
