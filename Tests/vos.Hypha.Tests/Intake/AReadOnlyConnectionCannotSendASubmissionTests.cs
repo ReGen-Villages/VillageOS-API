@@ -19,6 +19,6 @@ public class AReadOnlyConnectionCannotSendASubmissionTests
 
         (await reading.ListToolsAsync()).Select(tool => tool.Name)
             .Should().Contain([DescribeTheForm, ReadTheState, ReadTheResult]).And.NotContain([AskForACode, SendTheForm]);
-        (await writing.ListToolsAsync()).Select(tool => tool.Name).Should().Contain(Tools);
+        (await writing.ListToolsAsync()).Select(tool => tool.Name).Should().Contain(SubmissionTools);
     }
 }

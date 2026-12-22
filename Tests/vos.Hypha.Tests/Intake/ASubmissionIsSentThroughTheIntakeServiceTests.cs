@@ -69,7 +69,7 @@ public class ASubmissionIsSentThroughTheIntakeServiceTests
     {
         await using var server = await _intake.StartAsync(role);
 
-        (await server.ListedToolNamesAsync()).Should().Contain(Tools);
+        (await server.ListedToolNamesAsync()).Should().Contain(SubmissionTools);
     }
 
     [Fact]
@@ -77,7 +77,7 @@ public class ASubmissionIsSentThroughTheIntakeServiceTests
     {
         await using var server = await _intake.StartAsync("admin", intakeUrl: null);
 
-        (await server.ListedToolNamesAsync()).Should().NotIntersectWith(Tools);
+        (await server.ListedToolNamesAsync()).Should().NotIntersectWith(SubmissionTools);
         TextOf(await server.Client.CallToolAsync(DescribeTheForm)).Should().Be(ToolListing.NotAvailable);
     }
 

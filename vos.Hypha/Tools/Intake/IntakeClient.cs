@@ -15,7 +15,7 @@ public sealed record IntakeAnswer(int Status, JsonElement Body, TimeSpan? RetryA
             : $"The intake service refused with status {Status}.";
 }
 
-// Its requests carry the handle alone: no key and no person's token ever leaves for the intake service.
+// The handle is the only credential sent to the intake service: never the server's key and never a person's token.
 public sealed class IntakeClient(string intakeUrl, HttpMessageHandler? transport = null, TimeProvider? time = null)
 {
     public const string NoAnswer = "The intake service did not answer. Try again shortly.";

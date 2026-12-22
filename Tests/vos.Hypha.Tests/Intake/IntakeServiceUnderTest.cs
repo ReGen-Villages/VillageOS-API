@@ -23,7 +23,7 @@ public sealed class IntakeServiceUnderTest
     public const string SendTheForm = "send_submission";
     public const string ReadTheResult = "read_submission_result";
 
-    public static readonly string[] Tools = [DescribeTheForm, AskForACode, ReadTheState, SendTheForm, ReadTheResult];
+    public static readonly string[] SubmissionTools = [DescribeTheForm, AskForACode, ReadTheState, SendTheForm, ReadTheResult];
 
     private readonly ConcurrentQueue<Asked> _asked = new();
 
