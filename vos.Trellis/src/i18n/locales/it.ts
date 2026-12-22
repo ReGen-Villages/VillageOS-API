@@ -1849,6 +1849,7 @@ export const it: PartialResources = {
       chooseAll: 'Scegli tutti',
       mostSites: 'Questo file contiene {{count}} terreni. Se ne possono studiare insieme al massimo {{most}}.',
       fileUnreadable: 'Impossibile leggere il file: {{reason}}',
+      fileNotKept: 'Il file non è stato conservato, perché qui non si accettano file.',
       address: 'Indirizzo',
       siteArea: 'Superficie del terreno',
       coordinates: 'Coordinate',

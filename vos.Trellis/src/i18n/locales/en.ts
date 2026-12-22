@@ -1848,6 +1848,7 @@ export const en = {
       chooseAll: 'Choose all',
       mostSites: 'This file holds {{count}} sites. At most {{most}} can be studied together.',
       fileUnreadable: 'Could not read the file: {{reason}}',
+      fileNotKept: 'The file was not kept, because files are not taken here.',
       address: 'Address',
       siteArea: 'Site area',
       coordinates: 'Coordinates',

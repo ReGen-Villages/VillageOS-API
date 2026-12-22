@@ -1346,7 +1346,7 @@ submission's project along the predicate the `Shares` role binds, so the review 
 lists a submission's files from the model and never asks this service. `GET
 /submissions/{submissionId}/documents`, under the ticket, lists the same for the page that shared them.
 A model declaring no shared file takes none: the route says files are not taken here rather than
-keeping bytes nothing can list.
+keeping bytes nothing can list. The Location page then still confirms the site, and says that the file was not kept.
 
 **A layer file is a shared file with the kind chosen for each named shape.** The upload carries a
 `features` field beside `file`: a JSON object from each feature's name to the name of the kind chosen

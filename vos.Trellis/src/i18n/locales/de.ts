@@ -1849,6 +1849,7 @@ export const de: PartialResources = {
       chooseAll: 'Alle wählen',
       mostSites: 'Diese Datei enthält {{count}} Standorte. Höchstens {{most}} können zusammen untersucht werden.',
       fileUnreadable: 'Die Datei konnte nicht gelesen werden: {{reason}}',
+      fileNotKept: 'Die Datei wurde nicht aufbewahrt, weil hier keine Dateien angenommen werden.',
       address: 'Adresse',
       siteArea: 'Fläche des Standorts',
       coordinates: 'Koordinaten',

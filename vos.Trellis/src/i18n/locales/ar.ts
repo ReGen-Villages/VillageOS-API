@@ -1962,6 +1962,7 @@ export const ar: WithArabicPluralForms<Resources> = {
       chooseAll: 'اختيار الكل',
       mostSites: 'يحتوي هذا الملف على {{count}} مواقع. يمكن دراسة {{most}} منها على الأكثر معًا.',
       fileUnreadable: 'تعذّرت قراءة الملف: {{reason}}',
+      fileNotKept: 'لم يُحفظ الملف، لأن الملفات لا تُقبل هنا.',
       address: 'العنوان',
       siteArea: 'مساحة الموقع',
       coordinates: 'الإحداثيات',
