@@ -195,7 +195,7 @@ public static class FormOptionsReader
         return wording;
     }
 
-    private static Dictionary<string, string>? WordsByLanguage(string? stated)
+    public static Dictionary<string, string>? WordsByLanguage(string? stated)
     {
         if (stated is null) return null;
         try

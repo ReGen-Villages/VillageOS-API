@@ -61,7 +61,10 @@ public static class StudyChangeHistoryReader
         foreach (var change in together)
             if (change.Property is { } name && inputs.Properties.Values.FirstOrDefault(property =>
                     property.Name == name && property.Kinds.Overlaps(study.KindsOf(change.ThingId))) is { } input)
-                yield return new StudyInputChange(change.ThingId, change.ThingName, input.Id, change.Before, change.After);
+                yield return new StudyInputChange(change.ThingId, change.ThingName, input.Id, change.Before, change.After)
+                {
+                    InputWording = input.Wording,
+                };
     }
 
     private static IEnumerable<StudyInputChange> ChoicesIn(IEnumerable<ModelChange> together, AdjustableInputs inputs, HeldStudy study)
@@ -75,7 +78,10 @@ public static class StudyChangeHistoryReader
                 .Where(relationship => relationship.Withdrawn == withdrawn)
                 .Select(relationship => new ChosenThing(relationship.TargetId, relationship.TargetName)).LastOrDefault();
             yield return new StudyInputChange(
-                choice.Key.ThingId, choice.Key.ThingName, choice.Key.PredicateId, Chosen(withdrawn: true), Chosen(withdrawn: false));
+                choice.Key.ThingId, choice.Key.ThingName, choice.Key.PredicateId, Chosen(withdrawn: true), Chosen(withdrawn: false))
+            {
+                InputWording = input.Wording,
+            };
         }
     }
 }

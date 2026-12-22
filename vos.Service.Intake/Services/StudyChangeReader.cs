@@ -8,9 +8,11 @@ using vos.Service.Shared.Subscriptions;
 namespace vos.Service.Intake.Services;
 
 public sealed record AdjustableProperty(
-    Guid Id, string Name, IReadOnlySet<Guid> Kinds, double? Lowest, double? Highest, double? StepSize, string? HighestHeldIn);
+    Guid Id, string Name, IReadOnlySet<Guid> Kinds, double? Lowest, double? Highest, double? StepSize, string? HighestHeldIn,
+    IReadOnlyDictionary<string, string>? Wording);
 
-public sealed record AdjustableChoice(Guid Predicate, string Name, IReadOnlyList<ChoiceRule> Rules);
+public sealed record AdjustableChoice(
+    Guid Predicate, string Name, IReadOnlyList<ChoiceRule> Rules, IReadOnlyDictionary<string, string>? Wording);
 
 public sealed record ChoiceRule(IReadOnlySet<Guid> RequiredBy, IReadOnlySet<Guid> Reaching);
 
@@ -128,19 +130,21 @@ public static class StudyChangeReader
         var choices = new Dictionary<Guid, AdjustableChoice>();
         foreach (var marked in Subjects(submitter.Id, adjustableBy.Id).Select(id => things.GetValueOrDefault(id)).OfType<SnapshotThing>())
         {
+            var wording = FormOptionsReader.WordsByLanguage(marked.StatedText(FormOptionsReader.WordingProperty));
             if (marked.StatedText(NamedProperty) is { } property)
                 properties[marked.Id] = new AdjustableProperty(
                     marked.Id, property, Targets(marked.Id, namesPropertyOf),
                     marked.StatedNumber(Lowest), marked.StatedNumber(Highest), marked.StatedNumber(StepSize),
                     Targets(marked.Id, highestHeldBy.Id).Select(held => things.GetValueOrDefault(held)?.StatedText(NamedProperty))
-                        .FirstOrDefault(held => held is not null));
+                        .FirstOrDefault(held => held is not null),
+                    wording);
             else
                 choices[marked.Id] = new AdjustableChoice(marked.Id, marked.Name ?? marked.Id.ToString(),
                 [
                     .. Subjects(marked.Id, along.Id)
                         .Where(rule => things.GetValueOrDefault(rule)?.StatedWholeNumber(Maximum) == 1)
                         .Select(rule => new ChoiceRule(Subjects(rule, requires.Id), Targets(rule, reaching.Id))),
-                ]);
+                ], wording);
         }
         return new AdjustableInputs(
             properties, choices, Bound(LandIntakeRoles.ResolvedAs), Bound(LandIntakeRoles.FormerlyResolvedAs));
