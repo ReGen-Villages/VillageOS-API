@@ -158,6 +158,7 @@ Body is a selector:
   "types": ["Pump"],                  // seed by type (transitive `is`)
   "typeIds": ["<archetype guid>"],    // the same, by the archetype's identifier, because names are not unique
   "boundTypes": ["<role thing guid>"],        // the archetype a role Thing binds, and every Thing that is it
+  "boundKinds": ["<role thing guid>"],        // the archetype a role binds and every archetype beneath it, no instance
   "boundArchetypes": ["<role thing guid>"],   // the one Thing a role binds, alone
   "propertyValues": { "<property>": "<text>" }, // with a type field: only the members whose property holds exactly that text
   "traverse": [ { "predicate": "produces", "direction": "outgoing", "depth": 1 } ],  // or predicateRole
@@ -184,7 +185,7 @@ fixed the moment the subscription opens, so the only way to see a Thing made lat
 the whole model, on every connect. With it, a Thing of a type the selector names reaches you whenever
 it appears. Know these before you rely on it:
 
-- **What follows.** `types`, `typeIds`, marked types and `boundTypes` follow. A depth-one traversal
+- **What follows.** `types`, `typeIds`, marked types, `boundTypes` and `boundKinds` follow. A depth-one traversal
   follows too: a relationship along its predicate, from a Thing the selector picks outright, brings in
   the Thing at its other end, which reaches nothing further; retracting that relationship sends
   `ThingLeft` unless something else still holds the Thing. A Thing given when you opened leaves this
@@ -252,6 +253,7 @@ on a launch command: you ask for the slice **by shape** and get exactly those ob
 | Every Thing of a type (transitive `is`) | `{ "types": ["Pump"] }` |
 | The same, without knowing what the model calls the type | `{ "boundTypes": ["<role thing guid>"] }` |
 | An archetype and its members by identifier, including ones made later | `{ "typeIds": ["<archetype guid>"], "includeLaterMatches": true }` |
+| The kinds a model declares beneath the one playing a role, without what holds them | `{ "boundKinds": ["<role thing guid>"] }` |
 | Just the Thing playing a role, to write `X is Y` or a relationship along it | `{ "boundArchetypes": ["<role thing guid>"] }` |
 | The members of a type whose property holds a given value, compared exactly and case included | `{ "typeIds": ["<archetype guid>"], "propertyValues": { "status": "open" } }`; refused without `typeIds` or `boundTypes`, or for a property no named type declares |
 | A type **and** its neighbours along a relationship | `{ "types": ["OpenDataSource"], "traverse": [{ "predicate": "provides", "direction": "outgoing", "depth": 1 }] }` |
@@ -282,10 +284,11 @@ than guessed at.
 one archetype or predicate playing it, so a handler can ask for the role instead of the name the model
 happens to have given it — and keep working when that model renames it. `boundTypes` is a list of role
 Thing identifiers; each selects the archetype the role binds and every Thing that `is` it, walked from
-the archetype rather than by scanning every Thing. `boundArchetypes` selects the one Thing each role
+the archetype rather than by scanning every Thing. `boundKinds` selects the bound archetype and every
+archetype beneath it, and no instance, so the answer does not grow with the Things already made. `boundArchetypes` selects the one Thing each role
 binds, alone — an archetype, a predicate or a single Thing — which is what a handler needs when it only
 has to write a relationship to it; asking for a role with many members that way is the difference
-between one Thing and every instance ever recorded. Neither form carries the role Thing or its `binds`
+between one Thing and every instance ever recorded. None of them carries the role Thing or its `binds`
 relationship, so a reader that has to tell which bound Thing plays which role asks for the role Things
 by id and follows `binds`. A traversal or relationship rule names its predicate the same way, as
 `predicateRole` — the role Thing's identifier, following the predicate it binds. This is how the
@@ -293,7 +296,7 @@ pipeline orchestrator and the console ask, and what a service reading role-bound
 use.
 
 **A role is followed as it is bound now.** A following subscription that names a role — in
-`boundTypes`, `boundArchetypes`, a rule's `predicateRole` or `farEndRole`, or a traversal by
+`boundTypes`, `boundKinds`, `boundArchetypes`, a rule's `predicateRole` or `farEndRole`, or a traversal by
 `predicateRole` — is not fixed when it opens. When the model rebinds the role, the subscription is sent
 what now matches: the relationships along a newly bound predicate from the Things it holds, the members
 of a newly bound archetype, and the Things one step along a newly followed predicate. Things reached
