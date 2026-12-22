@@ -106,6 +106,7 @@ public static class LandIntakeRoles
     public static readonly Role VillageElement = new("villageElement", new("9ffb0852-e892-5fa2-8176-2461555237f7"));
     public static readonly Role AnimalHerd = new("animalHerd", new("4c600427-95b6-5aed-9aeb-3b6a716e89e5"));
     public static readonly Role Reservoir = new("reservoir", new("42272bdf-41f8-500a-90fe-9c1097c09293"));
+    public static readonly Role ApartmentType = new("apartmentType", new("538beb9e-4af8-5822-bd0e-b702a957d8ce"));
 
     public static readonly IReadOnlyList<Role> BoundarySourceRoles =
         [BoundaryDrawnByHand, BoundaryImportedFromFile, BoundaryFetchedFromRegister, BoundaryGeneratedFromStatedArea];
@@ -128,7 +129,7 @@ public static class LandIntakeRoles
         RunoffClass, RunoffClassAlternative, AlternativeOf, DesignStorm, RainfallTable, RainfallIntensity, ForStorm, AppliesIn,
         EntityKind,
         FormerlyResolvedAs, AdjustableBy, Submitter, HighestHeldBy, Requires, Along, Reaching,
-        OverlayCategory, VillageElement, AnimalHerd, Reservoir,
+        OverlayCategory, VillageElement, AnimalHerd, Reservoir, ApartmentType,
     ];
 
     // A request naming any other role is refused before the model is read, so a stranger's browser reaches only

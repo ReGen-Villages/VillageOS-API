@@ -919,11 +919,12 @@ what is left short. Every demand is a quantity times a rate — residents times 
 uses, growing hectares times cubic metres a hectare — so another demand is a template edit and nothing else.
 
 **A submission also creates the village on the study.** The study holds one Thing under each kind of village
-element, one under each kind of animal herd, and one reservoir. The kinds are the ones the model declares
-beneath what the `villageElement`, `animalHerd` and `reservoir` roles bind; a kind that others refine only
-groups them, so the study holds none of it. Each Thing is created without values of its own and takes every
-default and formula from its kind. Its identifier is derived from the study and the kind, exactly as an import
-derives it. A model that binds none of the three roles gives the study no village.
+element, one under each kind of animal herd, one reservoir, and one under each type of apartment. The kinds are
+the ones the model declares beneath what the `villageElement`, `animalHerd`, `reservoir` and `apartmentType`
+roles bind; a kind that others refine only groups them, so the study holds none of it. Each Thing is created
+without values of its own and takes every default and formula from its kind. Its identifier is derived from the
+study and the kind, exactly as an import derives it. A model that binds none of these roles gives the study no
+village.
 
 The domestic figure is `domesticWaterLitresPerResidentPerDay` on the shared study archetype, in litres
 a resident uses a day, which the study turns into cubic metres a year itself (× 365 ÷ 1,000) — the same
