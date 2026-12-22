@@ -202,6 +202,35 @@ public class AssistedSubmissionPageTests
         (await AskStateAsync(service.CreateClient(), handle)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
+    [Fact]
+    public async Task Requests_with_a_handle_from_one_source_are_counted_for_each_handle_and_not_for_the_source()
+    {
+        await using var service = new IntakeWebApplicationFactory();
+        var client = service.CreateClient();
+        var opened = await OpenAsync(client);
+        var other = await OpenAsync(client, OtherAddress);
+
+        for (var read = 0; read < RequestBudget.Fallback.RequestCount; read++)
+        {
+            (await AskStateAsync(client, opened.Handle)).StatusCode.Should().Be(HttpStatusCode.OK);
+            (await AskStateAsync(client, other.Handle)).StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        (await AskStateAsync(client, opened.Handle)).StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+        (await client.GetAsync(opened.Page)).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Requests_with_a_handle_this_service_never_gave_are_counted_for_their_source()
+    {
+        await using var service = new IntakeWebApplicationFactory();
+        var client = service.CreateClient();
+        for (var read = 0; read < RequestBudget.Fallback.RequestCount; read++)
+            (await AskStateAsync(client, $"never-given-{read}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        (await AskStateAsync(client, "never-given")).StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+    }
+
     [Theory]
     [InlineData("ana.ferreira", RefusalCode.EmailAddressMalformed)]
     [InlineData(null, RefusalCode.EmailAddressMissing)]
