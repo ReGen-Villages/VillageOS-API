@@ -41,7 +41,7 @@ public sealed class IntakeServiceUnderTest
 
     public Func<string, HttpResponseMessage?> Instead { get; set; } = _ => null;
 
-    public static object Site(string name, double hectares, int corners, bool sent = false, int? part = null) =>
+    public static object Site(string? name, double hectares, int corners, bool sent = false, int? part = null) =>
         new { reference = $"reference of {name}", name, part, hectares, corners, sent };
 
     public Task<ServerUnderTest> StartAsync(

@@ -212,6 +212,55 @@ public class ASubmissionIsSentThroughTheIntakeServiceTests
     }
 
     [Fact]
+    public async Task A_boundary_that_ends_where_it_starts_counts_that_corner_once()
+    {
+        await using var server = await _intake.StartAsync();
+
+        var shown = AnswerIn(await server.Client.CallToolAsync(
+            SendTheForm, TheForm(new { boundary = (object[])[.. Corners, Corners[0]] })));
+
+        shown.GetProperty("refusal").GetString().Should().Contain(" 84 hectares").And.Contain("4 corners");
+    }
+
+    [Fact]
+    public async Task Of_two_boundaries_in_one_parcel_the_last_is_measured_because_the_intake_service_reads_that_one()
+    {
+        await using var server = await _intake.StartAsync();
+
+        var shown = AnswerIn(await server.Client.CallToolAsync(
+            SendTheForm, TheForm(new Dictionary<string, object> { ["Boundary"] = Corners[..3], ["boundary"] = Corners })));
+
+        shown.GetProperty("refusal").GetString().Should().Contain("4 corners");
+    }
+
+    public static TheoryData<object?> NotACorner => new() { null, new { latitude = 47.20 }, new { latitude = "north", longitude = 8.10 } };
+
+    [Theory]
+    [MemberData(nameof(NotACorner))]
+    public async Task A_corner_without_both_its_figures_is_refused_before_the_person_is_shown_an_area(object? corner)
+    {
+        await using var server = await _intake.StartAsync();
+
+        var refused = await server.Client.CallToolAsync(
+            SendTheForm, TheForm(new { boundary = (object?[])[.. Corners, corner] }));
+
+        refused.IsError.Should().BeTrue();
+        TextOf(refused).Should().Contain("needs a latitude and a longitude");
+    }
+
+    [Fact]
+    public async Task A_site_the_file_does_not_name_is_shown_in_words_and_a_name_in_the_letters_it_was_written_in()
+    {
+        _intake.Sites = [Site(null, 84, 4), Site("Åsgård", 12, 7)];
+        await using var server = await _intake.StartAsync();
+
+        var shown = AnswerIn(await server.Client.CallToolAsync(SendTheForm, TheForm()));
+
+        shown.GetProperty("refusal").GetString().Should()
+            .Contain("a site the file does not name: 84 hectares").And.Contain("\"Åsgård\": 12 hectares");
+    }
+
+    [Fact]
     public async Task A_boundary_that_changed_since_the_person_saw_it_is_shown_again()
     {
         await using var server = await _intake.StartAsync();
