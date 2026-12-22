@@ -410,7 +410,7 @@ moment a chat application asks, so a prompt can depend on what the caller's mode
 | Prompt | Listed for | What it asks the assistant to do |
 |---|---|---|
 | `page_<page identifier>` | each published page that holds an action list or a form | read the page, list what waits, propose one press |
-| `follow_service_calls` | a model that binds the service call role | say how each service call on a Thing ended |
+| `follow_service_calls` | a model that binds the role of a service connection | say how each service call on a Thing ended |
 | `tune_figures` | every model | list what a Thing's figures rest on, propose one input to change |
 | `compare_things` | every model | set Things side by side |
 
