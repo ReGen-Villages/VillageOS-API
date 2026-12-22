@@ -6,5 +6,7 @@ public static class IntakeServiceRegistration
 {
     public static IServiceCollection AddIntakeService(
         this IServiceCollection services, string? intakeUrl, string? publicFormUrl, HttpMessageHandler? transport = null) =>
-        services;
+        intakeUrl is null
+            ? services
+            : services.AddSingleton(new IntakeClient(intakeUrl, transport) { PublicFormUrl = publicFormUrl });
 }

@@ -68,6 +68,7 @@ public static class HttpsServer
                     Resource = hyphaUrl,
                     AuthorizationServers = [settings.SignInServerUrl],
                     ScopesSupported = [Read, Write],
+                    ResourceDocumentation = settings.PublicFormUrl,
                 };
             });
 
