@@ -122,6 +122,11 @@ public sealed class AssistedSendingTests : IDisposable
     private static async Task<IReadOnlyList<bool>> SentAsync(HttpResponseMessage answer) =>
         [.. (await SubmissionsAsync(answer)).Select(submission => submission.GetProperty("sent").GetBoolean())];
 
+    private const string NoPlaceForAFile = "The file was not kept: the model declares no place for one.";
+
+    private static IEnumerable<string?> WhyFilesWereNotKept(IEnumerable<JsonElement> submissions) =>
+        submissions.Select(submission => submission.GetProperty("fileNotKept").GetString());
+
     private static async Task<Opened> WithSitesChosenAsync(
         IntakeWebApplicationFactory service, HttpClient client, string file, params string[] sites)
     {
@@ -147,6 +152,7 @@ public sealed class AssistedSendingTests : IDisposable
         var submissions = await SubmissionsAsync(answer);
         submissions.Select(submission => submission.GetProperty("name").GetString()).Should().Equal("south field", "west field");
         submissions.Should().OnlyContain(submission => submission.GetProperty("sent").GetBoolean());
+        WhyFilesWereNotKept(submissions).Should().OnlyContain(reason => reason == null);
         broker.Submissions.Should().HaveCount(2);
         broker.Submissions[0].Should().Contain("south field").And.Contain("47.22");
         broker.Submissions[1].Should().Contain("west field").And.Contain("47.21").And.Contain("8.31");
@@ -255,18 +261,47 @@ public sealed class AssistedSendingTests : IDisposable
     }
 
     [Fact]
-    public async Task Where_the_model_declares_no_place_for_a_file_the_site_is_sent_without_it()
+    public async Task Where_the_model_declares_no_place_for_a_file_each_site_is_sent_and_the_answer_says_its_file_was_not_kept_and_why()
     {
         var broker = new Broker(declaresAPlaceForAFile: false);
         await using var service = Service(broker);
         var client = service.CreateClient();
-        var opened = await WithSitesChosenAsync(service, client, ThreeSites, "0");
+        AllowSubmissions(service, 1);
+        var opened = await WithSitesChosenAsync(service, client, ThreeSites, "0", "1");
 
-        (await SentAsync(await SendAsync(client, opened.Handle, AForm))).Should().Equal(true);
+        var stopped = await SendAsync(client, opened.Handle, AForm);
 
-        broker.Submissions.Should().ContainSingle().Which.Should().Contain("south field");
+        (await SentAsync(stopped)).Should().Equal(true, false);
+        WhyFilesWereNotKept(await SubmissionsAsync(stopped)).Should().Equal(NoPlaceForAFile, null);
+
+        AllowSubmissions(service, 2);
+        var sent = await SendAsync(client, opened.Handle, AForm);
+
+        (await SentAsync(sent)).Should().Equal(true, true);
+        WhyFilesWereNotKept(await SubmissionsAsync(sent)).Should().Equal(NoPlaceForAFile, NoPlaceForAFile);
+        WhyFilesWereNotKept((await StateAnswerAsync(client, opened)).GetProperty("sites").EnumerateArray())
+            .Should().Equal(NoPlaceForAFile, NoPlaceForAFile);
+        broker.Submissions.Should().HaveCount(2);
         broker.FilesAttached.Should().Be(0);
         UnsentFiles().Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_page_says_that_the_file_will_not_be_kept_only_where_the_model_declares_no_place_for_one(bool declaresAPlace)
+    {
+        await using var service = Service(new Broker(declaresAPlace));
+        var client = service.CreateClient();
+        var opened = await VerifiedAsync(service, client);
+
+        foreach (var page in new[]
+                 {
+                     await AddedAsync(client, opened, ThreeSites),
+                     await client.GetStringAsync(opened.Page),
+                     await (await ChooseAsync(client, opened, "9")).Content.ReadAsStringAsync(),
+                 })
+            page.Contains("the file itself will not be kept").Should().Be(!declaresAPlace);
     }
 
     [Fact]

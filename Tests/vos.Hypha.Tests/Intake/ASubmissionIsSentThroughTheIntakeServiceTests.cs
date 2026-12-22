@@ -319,6 +319,24 @@ public class ASubmissionIsSentThroughTheIntakeServiceTests
     }
 
     [Fact]
+    public async Task The_assistant_is_given_the_reason_a_file_was_not_kept_and_is_asked_to_tell_the_person()
+    {
+        const string reason = "The file was not kept: the model declares no place for one.";
+        _intake.Sites = [Site("north field", 84, 4)];
+        _intake.Instead = route => route == Submissions
+            ? Json($$"""{"submissions":[{"reference":"r1","sent":true,"fileNotKept":"{{reason}}"}]}""")
+            : null;
+        await using var server = await _intake.StartAsync();
+        var digest = AnswerIn(await server.Client.CallToolAsync(SendTheForm, TheForm())).GetProperty("digest").GetString();
+
+        var sent = AnswerIn(await server.Client.CallToolAsync(SendTheForm, TheForm(digest: digest)));
+
+        sent.GetProperty("submissions")[0].GetProperty("fileNotKept").GetString().Should().Be(reason);
+        (await server.Client.ListToolsAsync()).Single(tool => tool.Name == SendTheForm).Description
+            .Should().Contain("fileNotKept").And.Contain("tell the person");
+    }
+
+    [Fact]
     public async Task A_site_already_sent_is_not_shown_as_one_to_send()
     {
         _intake.Sites = [Site("north field", 84, 4, sent: true), Site("south field", 12, 7)];
