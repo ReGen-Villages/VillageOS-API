@@ -94,6 +94,7 @@ public class InputNamesTests
     [Theory]
     [InlineData(AField)]
     [InlineData("""{"type": "shareBoxes", "property": "foodSharePercent"}""")]
+    [InlineData("""{"type": "checkList", "property": "foodSharePercent"}""")]
     [InlineData("""{"type": "table", "columns": [{"key": "foodSharePercent", "editable": true}]}""")]
     [InlineData("""{"type": "table", "columns": [{"key": "landSharePercent", "editable": true}]}""")]
     public void A_name_the_page_does_not_use_is_not_sent(string widget)

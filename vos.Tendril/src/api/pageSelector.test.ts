@@ -594,6 +594,43 @@ describe('subscriptionForSpec over a pie widget', () => {
   });
 });
 
+describe('subscriptionForSpec over a checkList widget', () => {
+  it('asks for the items it lists', () => {
+    const selector = subscriptionForSpecification(
+      specificationDrawing({
+        type: 'checkList', rows: { kind: 'thingList', archetype: identifierOf('Items') },
+        property: 'chosen', inForceKey: 'included', labelKey: 'name', groupKey: 'group', groups: [],
+      }),
+      null,
+    );
+
+    expect(selector.typeIds).toEqual(expect.arrayContaining([identifierOf('Items')]));
+  });
+});
+
+describe('subscriptionForSpec over a criteriaList widget', () => {
+  it('asks for the criteria, for what answers each, and for the Thing they judge', () => {
+    const answers: Binding = {
+      kind: 'thingList', archetype: identifierOf('Answers'), via: [{ predicate: identifierOf('answersTo'), direction: 'in' }],
+      computed: [{ key: 'result', value: { kind: 'related', via: [{ predicate: identifierOf('gives') }], property: 'wording' } }],
+    };
+    const selector = subscriptionForSpecification(
+      specificationDrawing({
+        type: 'criteriaList',
+        rows: { kind: 'thingList', archetype: identifierOf('Criteria'), computed: [{ key: 'answers', value: answers }] },
+        judged: { kind: 'related', via: [{ predicate: identifierOf('judges'), direction: 'in' }], identifier: true },
+        labelKey: 'name', answersKey: 'answers', resultKey: 'result',
+      }),
+      SCOPE_ID,
+    );
+
+    expect(selector.typeIds).toContain(identifierOf('Criteria'));
+    expect(selector.traverse?.map((rule) => rule.predicate)).toEqual(
+      expect.arrayContaining([identifierOf('answersTo'), identifierOf('gives'), identifierOf('judges')]),
+    );
+  });
+});
+
 describe('subscriptionForSpec over a depthProfile widget', () => {
   it('asks for the rows it draws', () => {
     const selector = subscriptionForSpecification(
@@ -809,6 +846,7 @@ describe('a page that takes edits', () => {
     ['a form', form],
     ['a table with an editable column', { type: 'table', rows, columns: [{ key: 'count', label: 'Homes', editable: true }] }],
     ['boxes of shares', { type: 'shareBoxes', rows, property: 'share', labelKey: 'name', colourKey: 'colour' }],
+    ['a check list', { type: 'checkList', rows, property: 'chosen', inForceKey: 'included', labelKey: 'name', groupKey: 'group', groups: [] }],
   ])('asks who may set each input, what bounds it and where its value comes from, for %s', (_, widget) => {
     const selector = subscriptionForSpecification(specificationDrawing(widget), null);
 

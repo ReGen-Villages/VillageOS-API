@@ -371,6 +371,9 @@ public class FindingsReaderTests
     private const string Shares =
         """{"type": "shareBoxes", "rows": {"kind": "thingList", "archetype": "Allocation"}, "property": "share", "labelKey": "name", "colourKey": "colour"}""";
 
+    private const string ACheckList =
+        """{"type": "checkList", "rows": {"kind": "thingList", "archetype": "Element"}, "property": "chosen", "inForceKey": "included", "labelKey": "name", "groupKey": "group", "groups": []}""";
+
     private static string PageTaking(string widget) =>
         BrokerSnapshot.PageSpecification.Replace("\"widgets\": [", $"\"widgets\": [{widget}, ");
 
@@ -378,6 +381,7 @@ public class FindingsReaderTests
     [InlineData(AForm)]
     [InlineData(AnEditableTable)]
     [InlineData(Shares)]
+    [InlineData(ACheckList)]
     public void A_page_that_takes_edits_also_reads_who_may_set_each_input_what_bounds_it_and_where_its_value_comes_from(string widget)
     {
         var selector = FindingsReader.FindingsSelector(ThisSite, PageTaking(widget));
@@ -656,6 +660,22 @@ public class FindingsReaderTests
             new { Predicate = InSector.ToString(), Direction = "outgoing" },
             new { Predicate = "is", Direction = "outgoing" },
         ], options => options.ExcludingMissingMembers());
+    }
+
+    [Fact]
+    public void A_list_held_in_a_column_of_another_is_walked_from_its_row_and_is_no_kind_listed_with_no_walk()
+    {
+        var (answersCheck, givesState) = (Guid.NewGuid(), Guid.NewGuid());
+        var specification = $$$"""
+            {"sections": [{"widgets": [{"type": "criteriaList", "rows": {"kind": "thingList", "archetype": "{{{DesignStrategyGroup}}}",
+              "computed": [{"key": "answers", "value": {"kind": "thingList", "archetype": "{{{WindRoseCell}}}",
+                "via": [{"predicate": "{{{answersCheck}}}", "direction": "in"}],
+                "computed": [{"key": "result", "value": {"kind": "related", "via": [{"predicate": "{{{givesState}}}"}], "property": "wording"}}]}}]}}]}]}
+            """;
+
+        FindingsReader.KindsListedWithNoWalk(specification).Should().Equal(DesignStrategyGroup);
+        FindingsReader.MembersSelector(specification).Traverse!.Select(rule => (rule.Predicate, rule.Direction))
+            .Should().Equal((answersCheck.ToString(), "incoming"), (givesState.ToString(), "outgoing"));
     }
 
     [Fact]

@@ -159,6 +159,27 @@ describe('the Village page of a study', () => {
     expect(history.mock.calls.length).toBeGreaterThan(readsOnOpening);
   });
 
+  it('draws a section meant for the drawer as a tab before the log, and not on the page', async () => {
+    const history = vi.mocked(intakeApi.studyHistory).mockClear();
+    const specification = JSON.stringify({
+      title: 'Village',
+      sections: [{ title: 'Land use', widgets: [] }, { title: 'Checks', drawer: true, widgets: [] }],
+      translations: { de: { Checks: 'Prüfungen' } },
+    });
+    read.mockResolvedValue({ findings: { ...answered(60), specification }, ticket: 'ticket-5' });
+    await i18n.changeLanguage('de');
+    await draw();
+    expect(document.querySelectorAll('output')).toHaveLength(1);
+
+    fireEvent.click(document.querySelector('aside button')!);
+    await after(0);
+
+    expect(screen.getAllByRole('tab')).toHaveLength(2);
+    expect(screen.getAllByRole('tab')[0]).toHaveAccessibleName('Prüfungen');
+    expect(screen.getByRole('tabpanel').querySelector('output')).toHaveTextContent('60');
+    expect(history).not.toHaveBeenCalled();
+  });
+
   it('opens the assumptions of the study from its title row, and reads them only then', async () => {
     const sources = vi.mocked(intakeApi.studySources);
     sources.mockResolvedValue({ groups: [], dataRequests: [], ticket: 'ticket-9' });
