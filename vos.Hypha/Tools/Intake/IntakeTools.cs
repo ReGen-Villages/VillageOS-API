@@ -6,6 +6,7 @@ using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using vos.Hypha.Registry;
 using vos.Service.Shared.Roles;
+using Role = vos.Service.Shared.Roles.Role;
 
 namespace vos.Hypha.Tools.Intake;
 

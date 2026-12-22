@@ -427,7 +427,7 @@ internal static class IntakeEndpoints
                 statusCode: StatusCodes.Status403Forbidden));
 
     private static async Task<IResult> SendForAnAssistantAsync(
-        HttpContext context, AssistedSending sending, string handle, Submission form, ILogger logger)
+        HttpContext context, AssistedSending sending, string handle, Submission form, ILogger<SubmissionIntakeService> logger)
     {
         if (await sending.SendAsync(handle, form, context.RequestAborted) is not { } outcome)
             return Refused(context, "the submission was being sent already, or its sites were not chosen",
