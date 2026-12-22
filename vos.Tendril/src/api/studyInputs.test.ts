@@ -1,0 +1,135 @@
+import { describe, expect, it } from 'vitest';
+import type { VosRelationship, VosThing } from '../types/vos';
+import { buildModelIndex, type ModelIndex } from './dashboardApi';
+import { PROPERTY_NAME_ROLE } from './propertyNames';
+import { ADJUSTABLE_BY_ROLE, HIGHEST_HELD_BY_ROLE, SUBMITTER_ROLE, choiceOn, inputOn } from './studyInputs';
+
+const WORDS = { en: 'share for food', de: 'Anteil für Nahrung' };
+const HINT = { en: 'What the parcel gives to food.', de: 'Was die Fläche für Nahrung gibt.' };
+
+const edge = (SubjectId: string, PredicateId: string, TargetId: string): VosRelationship =>
+  ({ Id: `${SubjectId}-${PredicateId}-${TargetId}`, Name: `${SubjectId} ${PredicateId} ${TargetId}`, SubjectId, PredicateId, TargetId, Properties: {} });
+
+const thing = (Id: string, Properties: Record<string, unknown> = {}, more: Partial<VosThing> = {}): VosThing =>
+  ({ Id, Name: Id, Properties, ...more });
+
+interface Declared {
+  property?: Record<string, unknown>;
+  study?: Partial<VosThing>;
+  kind?: Partial<VosThing>;
+  without?: string[];
+  more?: { things?: VosThing[]; relationships?: VosRelationship[] };
+}
+
+function model({ property = {}, study = {}, kind = {}, without = [], more = {} }: Declared = {}): ModelIndex {
+  return buildModelIndex(
+    [
+      ...['is', 'binds', 'mayBeSetBy', 'heldIn', 'chosenAs'].map((id) => thing(id)),
+      thing('names', {}, { Name: 'namesPropertyOf' }),
+      thing(PROPERTY_NAME_ROLE), thing(ADJUSTABLE_BY_ROLE), thing(HIGHEST_HELD_BY_ROLE), thing(SUBMITTER_ROLE),
+      thing('Label', {}, { IsArchetype: true }),
+      thing('Applicant'),
+      thing('Plan', { foodShare: 40 }, { IsArchetype: true, PropertyTypes: { foodShare: 'vos.Double' }, ...kind }),
+      thing('plan', {}, study),
+      thing('food name', {
+        namedProperty: 'foodShare', wording: JSON.stringify(WORDS), explanation: JSON.stringify(HINT),
+        lowest: 10, highest: 80, stepSize: 5, ...property,
+      }),
+      ...(more.things ?? []),
+    ],
+    [
+      edge(PROPERTY_NAME_ROLE, 'binds', 'Label'),
+      edge(ADJUSTABLE_BY_ROLE, 'binds', 'mayBeSetBy'),
+      edge(HIGHEST_HELD_BY_ROLE, 'binds', 'heldIn'),
+      edge(SUBMITTER_ROLE, 'binds', 'Applicant'),
+      edge('plan', 'is', 'Plan'),
+      edge('food name', 'is', 'Label'),
+      edge('food name', 'names', 'Plan'),
+      edge('food name', 'mayBeSetBy', 'Applicant'),
+      edge('chosenAs', 'mayBeSetBy', 'Applicant'),
+      ...(more.relationships ?? []),
+    ].filter((relationship) => !without.includes(relationship.Id)),
+  );
+}
+
+const foodShareIn = (index: ModelIndex) => inputOn(index.byId.get('plan')!, 'foodShare', index);
+
+const roomHeldAs = (room: number | null) => ({
+  things: [thing('room name', { namedProperty: 'mostForFood', wording: JSON.stringify({ en: 'room' }) })],
+  relationships: [edge('room name', 'is', 'Label'), edge('room name', 'names', 'Plan'), edge('food name', 'heldIn', 'room name')],
+  study: room === null ? {} : { Properties: { mostForFood: room, foodShare: 40 } },
+});
+
+describe('an input of a study', () => {
+  it('carries its limits, step, name and hint as the model declares them for the kind that holds it', () => {
+    expect(foodShareIn(model())).toMatchObject({
+      thingId: 'plan', inputId: 'food name', words: WORDS, explanation: HINT,
+      lowest: 10, highest: 80, step: 5, value: 40, isStated: false, isEditable: true,
+    });
+  });
+
+  it('is shown and not offered where the model lets nobody submitting set it', () => {
+    const index = model({ without: ['food name-mayBeSetBy-Applicant'] });
+
+    expect(foodShareIn(index)).toMatchObject({ value: 40, isEditable: false });
+  });
+
+  it('is shown and not offered where the model declares no name for it', () => {
+    const index = model({ without: ['food name-names-Plan'] });
+
+    expect(foodShareIn(index)).toMatchObject({ value: 40, isEditable: false });
+    expect(foodShareIn(index).inputId).toBeUndefined();
+  });
+
+  it('has no limit the model does not state', () => {
+    const input = foodShareIn(model({ property: { lowest: undefined, highest: undefined, stepSize: undefined } }));
+
+    expect([input.lowest, input.highest, input.step]).toEqual([undefined, undefined, undefined]);
+  });
+
+  it.each([
+    ['the room the others leave, where that is less than its own highest', 60, 80, 60],
+    ['its own highest, where the room is more', 95, 80, 80],
+    ['the room, where it states no highest', 60, undefined, 60],
+    ['what it already holds, where the room is less than that', 25, 80, 40],
+    ['its own highest, where the room is not worked out yet', null, 80, 80],
+  ])('goes up to %s', (_, room, highest, expected) => {
+    const { study, ...more } = roomHeldAs(room);
+
+    expect(foodShareIn(model({ property: { highest }, study, more })).highest).toBe(expected);
+  });
+
+  it('is stated where the study holds its own value, and not where the model worked it out there', () => {
+    const own = { Properties: { foodShare: 55 } };
+
+    expect(foodShareIn(model({ study: own }))).toMatchObject({ value: 55, isStated: true });
+    expect(foodShareIn(model({ study: { ...own, PropertyTypes: { foodShare: 'vos.DerivedDecimal' } } })))
+      .toMatchObject({ value: 55, isStated: false });
+  });
+
+  it.each([['vos.Double', false, false], ['vos.LongInteger', true, false], ['vos.Boolean', false, true]])(
+    'of type %s takes what the platform takes for that type', (type, isWhole, isYesOrNo) => {
+      expect(foodShareIn(model({ kind: { PropertyTypes: { foodShare: type } } }))).toMatchObject({ isWhole, isYesOrNo });
+    });
+
+  it('keeps no value where nobody states one', () => {
+    expect(foodShareIn(model({ kind: { Properties: {} } })).value).toBeNull();
+  });
+});
+
+describe('a choice of a study', () => {
+  const chosen = { things: [thing('grid')], relationships: [edge('plan', 'chosenAs', 'grid')] };
+
+  it('names the Thing chosen, and may be changed where the model lets a submitter relate along it', () => {
+    const index = model({ more: chosen });
+
+    expect(choiceOn(index.byId.get('plan')!, 'chosenAs', index))
+      .toEqual({ thingId: 'plan', inputId: 'chosenAs', chosenId: 'grid', isEditable: true });
+  });
+
+  it('is shown and not offered where the model does not', () => {
+    const index = model({ more: chosen, without: ['chosenAs-mayBeSetBy-Applicant'] });
+
+    expect(choiceOn(index.byId.get('plan')!, 'chosenAs', index)).toMatchObject({ chosenId: 'grid', isEditable: false });
+  });
+});
