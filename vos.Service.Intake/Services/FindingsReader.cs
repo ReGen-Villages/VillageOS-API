@@ -148,15 +148,17 @@ public static class FindingsReader
     // The reading the page is drawn from: the site, and what the specification's own walks reach from
     // it. Depth is unbounded because a walk that nests — a site to its parcel to where the boundary came
     // from — is one the specification writes as one step; the platform stops as soon as a hop reaches nothing new.
-    public static SubscriptionSelector FindingsSelector(Guid siteId, string specification)
+    public static SubscriptionSelector FindingsSelector(Guid siteId, string specification, bool namesHeld = false)
     {
         using var parsed = JsonDocument.Parse(specification);
         var walked = InStepOrder(WalksIn(parsed.RootElement).FromTheSite);
         var takesEdits = TakesEdits(parsed.RootElement);
         var namesInputs = takesEdits || OffersLevers(parsed.RootElement);
+        const bool readsOnlyWhoMaySet = false;
+        var readsNames = namesInputs && !readsOnlyWhoMaySet;
         var sourceSteps = SourceStepsIn(parsed.RootElement);
         var readsBindings = namesInputs || sourceSteps.Count > 0;
-        Role[] followedFromAnInput = takesEdits ? FollowedFromAnInput : [];
+        Role[] followedFromAnInput = takesEdits && readsNames ? FollowedFromAnInput : [];
         // A predicate is a Thing, and what draws the reading reads a relationship's predicate by looking that
         // Thing up. Asked for alongside the relationships they join, or an `is` relationship is one nothing can read
         // and no Thing can be told what it is.
@@ -165,8 +167,7 @@ public static class FindingsReader
             Ids =
             [
                 siteId, .. namesInputs ? [PropertyNameRole.Id] : Array.Empty<Guid>(), .. sourceSteps.Select(step => step.Role),
-                .. followedFromAnInput.Select(role => role.Id),
-                .. takesEdits ? RecognisedBesideAnInput.Select(role => role.Id) : [],
+                .. takesEdits ? FollowedFromAnInput.Concat(RecognisedBesideAnInput).Select(role => role.Id) : [],
                 .. ThingsNamedIn(parsed.RootElement), .. walked.Select(step => step.Walk.Predicate).Distinct(),
             ],
             Names =
@@ -182,12 +183,12 @@ public static class FindingsReader
                 .. walked.Select(TraverseRuleFor),
                 .. sourceSteps.Select(step => new TraverseRule { PredicateRole = step.Role, Direction = step.Direction, Depth = 1 }),
                 .. followedFromAnInput.Select(role => new TraverseRule { PredicateRole = role.Id, Direction = "outgoing", Depth = 1 }),
-                .. namesInputs
+                .. readsNames
                     ? [new TraverseRule { Predicate = NamesPropertyOfPredicate, Direction = "outgoing", Depth = 1 }]
                     : Array.Empty<TraverseRule>(),
                 .. readsBindings ? [RoleBindings.FollowBindings] : Array.Empty<TraverseRule>(),
             ],
-            BoundTypes = namesInputs ? [PropertyNameRole.Id] : null,
+            BoundTypes = readsNames ? [PropertyNameRole.Id] : null,
             // Only the relationships the walks followed, and each reached Thing's own `is`. The archetypes are
             // reached through their members, and without rules every other submitter's `is` edge onto a shared
             // archetype would arrive with them, to be dropped by the reader at the cost of carrying them.
@@ -197,8 +198,11 @@ public static class FindingsReader
                 new RelationshipRule { Predicate = PlatformPredicates.Is, Direction = "outgoing" },
                 .. sourceSteps.Select(step => new RelationshipRule { PredicateRole = step.Role, Direction = step.Direction }),
                 .. followedFromAnInput.Select(role => new RelationshipRule { PredicateRole = role.Id, Direction = "outgoing" }),
-                .. namesInputs
+                .. readsNames
                     ? [new RelationshipRule { Predicate = NamesPropertyOfPredicate, Direction = "outgoing" }]
+                    : Array.Empty<RelationshipRule>(),
+                .. readsOnlyWhoMaySet
+                    ? [new RelationshipRule { PredicateRole = LandIntakeRoles.AdjustableBy.Id, Direction = "incoming" }]
                     : Array.Empty<RelationshipRule>(),
                 .. readsBindings
                     ? [RoleBindings.CarryBindings]
@@ -319,8 +323,14 @@ public static class FindingsReader
             ]
             : [];
 
-    private static bool OffersLevers(JsonElement specification) =>
+    internal static bool OffersLevers(JsonElement specification) =>
         PropertiesIn(specification).Any(property => property.Name == "levers");
+
+    public static bool TakesEdits(string specification)
+    {
+        using var parsed = JsonDocument.Parse(specification);
+        return TakesEdits(parsed.RootElement);
+    }
 
     private static bool TakesEdits(JsonElement specification) =>
         PropertiesIn(specification).Any(property => property.Name switch
@@ -358,6 +368,8 @@ public static class FindingsReader
                 answered.Contains(Field(edge, "SubjectId")) && answered.Contains(Field(edge, "TargetId"))),
         ];
     }
+
+    public static List<JsonElement> WhoMaySetInputsNotAnswered(JsonElement snapshot, List<JsonElement> things) => [];
 
     // Whose ranges the answer has to carry: every Thing holding a state. A verdict row is drawn
     // only for a Thing in one of the states its specification names, and the target it reads comes off the range
