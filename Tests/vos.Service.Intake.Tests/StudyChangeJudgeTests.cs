@@ -18,6 +18,63 @@ public class StudyChangeJudgeTests
 
     private static StudyChange Choose(Guid thing, Guid input, Guid chosen) => new(thing, input, null, chosen);
 
+    private static StudyChange Withdraw(Guid thing, Guid input) => new(thing, input, null, null, Withdraw: true);
+
+    [Fact]
+    public void A_stated_value_is_withdrawn_and_the_same_request_again_finds_nothing_to_withdraw()
+    {
+        var verdict = Judge(new StudyChangeModel().Stating(Study, "townhomeLevels", 3), Withdraw(Study, Levels));
+
+        verdict.Refused.Should().BeEmpty();
+        verdict.Withdrawals.Should().Equal(new StatedValue(Study, "townhomeLevels"));
+        Judge(new(), Withdraw(Study, Levels)).Withdrawals.Should().BeEmpty();
+        Judge(new(), Withdraw(Study, Levels)).Refused.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_withdrawal_that_brings_back_more_than_there_is_room_for_is_refused()
+    {
+        var model = new StudyChangeModel().Stating(Study, "townhomeLevels", 1).Stating(Study, "townhomeMostLevels", 1);
+
+        RefusedFor(Judge(model, Withdraw(Study, Levels)), RefusalCode.ChangeOutOfRange);
+    }
+
+    // The other shares are limited by what this one takes, and no limit is known while it has none.
+    [Fact]
+    public void A_share_with_nothing_to_take_its_place_is_not_withdrawn() =>
+        RefusedFor(Judge(new(), Withdraw(Housing, Share)), RefusalCode.ChangeNotAdjustable);
+
+    [Fact]
+    public void An_input_the_model_does_not_mark_is_not_withdrawn() =>
+        RefusedFor(Judge(new(), Withdraw(Site, SiteNotes)), RefusalCode.ChangeNotAdjustable);
+
+    [Fact]
+    public void A_change_that_gives_a_value_and_withdraws_it_is_unreadable() =>
+        RefusedFor(Judge(new(), Set(Study, Levels, 3) with { Withdraw = true }), RefusalCode.ChangeUnreadable);
+
+    [Fact]
+    public void A_choice_is_replaced_and_never_withdrawn() =>
+        RefusedFor(Judge(new(), Withdraw(Study, HasStreetLayout)), RefusalCode.ChangeUnreadable);
+
+    [Fact]
+    public void A_refused_change_keeps_every_stated_value()
+    {
+        var model = new StudyChangeModel().Stating(Study, "townhomeLevels", 3);
+
+        Judge(model, Withdraw(Study, Levels), Set(Site, Population, 0)).Withdrawals.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_withdrawal_alone_returns_a_decided_submission_to_review()
+    {
+        var model = new StudyChangeModel().Stating(Study, "townhomeLevels", 3).Relate(Submission, "resolvedAs", Rejected);
+
+        var verdict = Judge(model, Withdraw(Study, Levels));
+
+        verdict.ReturnedToReview.Should().BeTrue();
+        verdict.Withdrawals.Should().ContainSingle();
+    }
+
     private static StudyChangeVerdict Judge(StudyChangeModel model, params StudyChange[] changes)
     {
         var snapshot = model.Build();

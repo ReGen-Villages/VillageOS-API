@@ -206,6 +206,39 @@ public class StudyChangeEndpointTests
         _fragments[2].GetProperty("Retractions")[0].GetProperty("Target").GetGuid().Should().Be(Rejected);
     }
 
+    [Fact]
+    public async Task A_stated_value_is_removed_after_the_other_changes_are_written_and_a_failed_removal_is_completed_by_a_repeat()
+    {
+        var asked = new List<string>();
+        var stated = new StudyChangeModel().Stating(Study, "townhomeLevels", 3);
+        await using var factory = new IntakeWebApplicationFactory
+        {
+            HandlerCallback = request =>
+            {
+                if (request.Method == HttpMethod.Delete)
+                {
+                    asked.Add(request.RequestUri!.AbsolutePath);
+                    return asked.Count(path => path != "fragment") == 1
+                        ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) : ModelStub.Json("{}");
+                }
+                if (!ModelStub.IsFragment(request)) return ModelStub.Json(stated.Answer());
+                asked.Add("fragment");
+                stated.Stating(Site, "population", 800);
+                return ModelStub.Json("{}");
+            },
+        };
+        using var client = factory.CreateClient();
+        object[] changes = [new { thingId = Study, inputId = Levels, withdraw = true }, Raise(800)];
+
+        var failed = await ChangeAsync(factory, client, changes);
+        var repeated = await ChangeAsync(factory, client, changes);
+
+        failed.IsSuccessStatusCode.Should().BeFalse();
+        repeated.StatusCode.Should().Be(HttpStatusCode.OK);
+        var removal = $"/api/things/{Study}/properties/townhomeLevels";
+        asked.Should().Equal("fragment", removal, removal);
+    }
+
     // The model's figure moves with the first write, so the second is judged on the room the first left.
     [Fact]
     public async Task Two_requests_at_once_on_one_study_are_judged_one_after_the_other()
