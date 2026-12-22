@@ -25,7 +25,8 @@ ground is worked out after 33 s." A step with nothing ahead of it always joins, 
 joins. A budget the model cannot read fails the step, because trying again would not mend the model.
 
 **From the grid** it works out slope by the Horn kernel, aspect where the slope is 1 % or more, drainage area by
-priority flood and steepest descent, and hollows filled by half a metre or more. It reads the figures over the cells
+priority flood and steepest descent, and hollows filled by the study's `hollowLeastDepthMetres` or more; with no
+such depth stated the hollow area is not written. It reads the figures over the cells
 inside the border, or over the whole grid for a site smaller than one cell. Each slope class share is the cells whose
 slope the class's bounds hold, and each aspect share the cells facing within the sector around its centre; the aspect
 term with no centre takes flat ground.
