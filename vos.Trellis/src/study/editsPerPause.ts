@@ -7,8 +7,11 @@ export interface StudyEdit {
   withdraw?: true;
 }
 
+/** What an edit does to a limit that several inputs share, such as the land that is left. */
+export type SharedRoom = 'taken' | 'given';
+
 export interface PendingEdits {
-  add: (edit: StudyEdit) => void;
+  add: (edit: StudyEdit, room?: SharedRoom) => void;
   sendNow: () => void;
 }
 
@@ -17,16 +20,28 @@ export function sendingOncePerPause(
   send: (edits: StudyEdit[]) => Promise<void>,
   onRefused: (edits: StudyEdit[], reason: unknown) => void,
 ): PendingEdits {
-  const waiting = new Map<string, StudyEdit>();
+  const waiting = new Map<string, { edit: StudyEdit; room?: SharedRoom }>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let answering = false;
   let pauseOver = false;
 
+  // The intake judges a request on the room there was before it, so an edit that takes room waits for the answer to those before it.
+  function nextRequest(): StudyEdit[] {
+    const edits: StudyEdit[] = [];
+    let changesRoom = false;
+    for (const [input, { edit, room }] of waiting) {
+      if (room === 'taken' && changesRoom) break;
+      changesRoom ||= room !== undefined;
+      edits.push(edit);
+      waiting.delete(input);
+    }
+    return edits;
+  }
+
   function sendWaiting() {
     if (answering || waiting.size === 0) return;
-    const edits = [...waiting.values()];
-    waiting.clear();
-    pauseOver = false;
+    const edits = nextRequest();
+    pauseOver = waiting.size > 0;
     answering = true;
     send(edits)
       .catch((reason: unknown) => onRefused(edits, reason))
@@ -43,10 +58,10 @@ export function sendingOncePerPause(
   }
 
   return {
-    add(edit) {
+    add(edit, room) {
       const input = `${edit.thingId} ${edit.inputId}`;
       waiting.delete(input);
-      waiting.set(input, edit);
+      waiting.set(input, { edit, room });
       pauseOver = false;
       clearTimeout(timer);
       timer = setTimeout(endPause, pauseMilliseconds);
