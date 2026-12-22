@@ -50,7 +50,7 @@ public class StudyChangeHistoryTests
             Layout(First, Grid, "GridLayout", withdrawn: true), Layout(First, Radial, "RadialLayout", withdrawn: false));
 
         history.Steps.Should().ContainSingle().Which.Changes.Should().ContainSingle()
-            .Which.Should().BeEquivalentTo(new StudyInputChange(
+            .Which.Should().Be(new StudyInputChange(
                 Study, "Thing", HasStreetLayout, new ChosenThing(Grid, "GridLayout"), new ChosenThing(Radial, "RadialLayout")));
     }
 

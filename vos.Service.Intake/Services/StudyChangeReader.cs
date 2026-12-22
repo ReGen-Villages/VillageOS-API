@@ -31,6 +31,8 @@ public sealed class HeldStudy(
 
     public SnapshotThing? Owned(Guid thing) => owned.Contains(thing) ? things.GetValueOrDefault(thing) : null;
 
+    public IEnumerable<Guid> OwnedThings => owned.Where(things.ContainsKey);
+
     public string NameOf(Guid thing) => things.GetValueOrDefault(thing)?.Name ?? thing.ToString();
 
     public IReadOnlySet<Guid> KindsOf(Guid thing) => StudyChangeReader.Reached(kindsAbove[thing], kindsAbove);

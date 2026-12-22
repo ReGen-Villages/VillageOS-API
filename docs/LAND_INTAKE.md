@@ -1372,6 +1372,15 @@ straight after it. If that withdrawal fails, the request answers a failure, thou
 sending it again withdraws the decision. So a request with nothing refused returns a decided submission to the
 waiting list even when the study already holds everything it asks for.
 
+**A submitter can read every change made to their study's inputs.** `POST /submissions/changes/history`, under
+the ticket, takes the `submissionId` and the `emailAddress`, and answers `steps`, oldest first. A step is what
+was written together: `at`, and `changes`, each with the `thingId`, the `thingName`, the `inputId`, and the
+value `before` and `after`. For a choice, both are the Thing chosen, with its `id` and `name`. A null means the
+study stated nothing there, so the model's own figure or choice held. What the form itself gave is not a change.
+Only inputs the model marks are listed. A reviewer's change of one is listed too, without saying who made it.
+The figures the model works out from the inputs are not part of the answer. The newest thousand changes are read;
+`more` says that there are older ones, and the oldest step read is then left out, because it may not be whole.
+
 **A submitter can share files about their land once the report is up, and the same service takes
 them.** `POST /submissions/{submissionId}/documents`, under the ticket, is a form carrying
 `file` and a `description`: any type, up to 25 MB, refused over that with the limit named. The bytes

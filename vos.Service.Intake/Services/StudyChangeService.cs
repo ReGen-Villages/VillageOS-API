@@ -1,5 +1,6 @@
 using vos.Service.Intake.Helpers;
 using vos.Service.Intake.Models;
+using vos.Service.Shared.Subscriptions;
 
 namespace vos.Service.Intake.Services;
 
@@ -20,9 +21,7 @@ public sealed class StudyChangeService(IntakeMyceliumClient mycelium, HeldDeclar
         try
         {
             var snapshot = await mycelium.ReadSnapshotAsync(StudyChangeReader.StudySelector(submissionId, changes, inputs), cancellation);
-            if (StudyChangeReader.ReadStudy(snapshot, submissionId) is not { ContactAddress: { } named } study
-                || !string.Equals(AddressVerification.Key(named), AddressVerification.Key(emailAddress), StringComparison.Ordinal))
-                return null;
+            if (TheirStudyIn(snapshot, submissionId, emailAddress) is not { } study) return null;
 
             var verdict = StudyChangeJudge.Judge(changes, inputs, study);
             if (verdict.Fragment is null && verdict.Withdrawals.Count == 0) return verdict;
@@ -38,6 +37,25 @@ public sealed class StudyChangeService(IntakeMyceliumClient mycelium, HeldDeclar
             turn.Release();
         }
     }
+
+    // Null where the reference and the address name no submission between them.
+    public async Task<StudyChangeHistory?> HistoryAsync(string submissionId, string emailAddress, CancellationToken cancellation)
+    {
+        var inputs = await declarations.ReadAsync(StudyChangeReader.InputsSelector(), StudyChangeReader.ReadInputs, cancellation);
+        var snapshot = await mycelium.ReadSnapshotAsync(StudyChangeHistoryReader.StudySelector(submissionId), cancellation);
+        if (TheirStudyIn(snapshot, submissionId, emailAddress) is not { } study) return null;
+
+        var (things, properties, predicates) = StudyChangeHistoryReader.MarkedIn(inputs, study);
+        return StudyChangeHistoryReader.Read(inputs, study, things.Count == 0
+            ? new ModelChanges(More: false, [])
+            : await mycelium.ReadChangesAsync(things, properties, predicates, cancellation));
+    }
+
+    private static HeldStudy? TheirStudyIn(SnapshotDocument snapshot, string submissionId, string emailAddress) =>
+        StudyChangeReader.ReadStudy(snapshot, submissionId) is { ContactAddress: { } named } study
+        && string.Equals(AddressVerification.Key(named), AddressVerification.Key(emailAddress), StringComparison.Ordinal)
+            ? study
+            : null;
 
     // A reviewer may decide between the read and the write, on the study as it was before the change.
     private async Task<bool> WithdrewALaterDecisionAsync(string submissionId, AdjustableInputs inputs, CancellationToken cancellation)

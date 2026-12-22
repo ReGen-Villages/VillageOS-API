@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Text.Json;
 using System.Threading.RateLimiting;
@@ -477,19 +478,11 @@ internal static class IntakeEndpoints
             var asked = context.Request.ContentLength > SubmissionLimits.MaximumChangesBytes
                 ? null
                 : await ReadJsonAsync<StudyChangesAsked>(context);
-            if (asked?.EmailAddress is not { } emailAddress || asked.SubmissionId is not { } submissionId)
-                return Refused(context, "the reference or the address was missing",
-                    Results.BadRequest(new Refusal(RefusalCode.ReferenceAndAddressNeeded,
-                        "'submissionId' and 'emailAddress' are both needed: one names the submission, "
-                        + "the other is what the ticket was issued against.")));
+            var (submissionId, emailAddress) = (asked?.SubmissionId, asked?.EmailAddress);
+            if (IsRefusedAsNotTheirs(context, tickets, presented, submissionId, emailAddress, out var notTheirs))
+                return notTheirs;
 
-            if (!tickets.WasIssuedFor(presented, emailAddress))
-                return Refused(context, "the ticket was issued against a different address",
-                    Results.Json(
-                        new Refusal(RefusalCode.AddressNotVerified, "This request names an address that was not the one verified."),
-                        statusCode: StatusCodes.Status403Forbidden));
-
-            if (asked.Changes is not { Count: > 0 } changes)
+            if (asked?.Changes is not { Count: > 0 } changes)
                 return Refused(context, "the request named no change",
                     Results.BadRequest(new Refusal(RefusalCode.FieldMissing, "'changes' is missing.", Refusal.With(("field", "changes")))));
             if (changes.Count > SubmissionLimits.MostChanges)
@@ -500,11 +493,7 @@ internal static class IntakeEndpoints
             try
             {
                 var verdict = await studies.ChangeAsync(submissionId, emailAddress, changes, context.RequestAborted);
-                if (verdict is null)
-                    return Refused(context, "the reference and the address name no submission",
-                        Results.Json(
-                            new Refusal(RefusalCode.NotYourSubmission, SubmissionFindingsService.NotYourSubmission),
-                            statusCode: StatusCodes.Status404NotFound));
+                if (verdict is null) return NamesNoSubmission(context);
 
                 context.Response.Headers[SubmissionTicket.HeaderName] = tickets.Issue(emailAddress);
                 return verdict.Refused.Count > 0
@@ -526,7 +515,68 @@ internal static class IntakeEndpoints
             }
         }).RequireRateLimiting(SubmissionRate.PolicyName)
             .WithMetadata(new RequestSizeLimitAttribute(SubmissionLimits.MaximumChangesBytes));
+
+        app.MapPost("/submissions/changes/history", async (
+            HttpContext context,
+            StudyChangeService studies,
+            SubmissionTicket tickets,
+            ILogger<StudyChangeService> logger) =>
+        {
+            if (TicketRefusal(context, tickets, out var presented) is { } refused)
+                return refused;
+
+            var asked = await ReadAsync<StudyHistoryAsked>(context);
+            var (submissionId, emailAddress) = (asked?.SubmissionId, asked?.EmailAddress);
+            if (IsRefusedAsNotTheirs(context, tickets, presented, submissionId, emailAddress, out var notTheirs))
+                return notTheirs;
+
+            try
+            {
+                if (await studies.HistoryAsync(submissionId, emailAddress, context.RequestAborted) is not { } history)
+                    return NamesNoSubmission(context);
+
+                context.Response.Headers[SubmissionTicket.HeaderName] = tickets.Issue(emailAddress);
+                return Results.Ok(history);
+            }
+            catch (Exception error) when (error is ModelNotSeededError or HttpRequestException
+                                          || (error is TaskCanceledException
+                                              && !context.RequestAborted.IsCancellationRequested))
+            {
+                logger.LogError(error, "The changes of a study could not be read: {Reason}", error.Message);
+                return Unavailable(RefusalCode.ServiceUnavailable, "This service cannot answer at the moment.");
+            }
+        }).RequireRateLimiting(SubmissionRate.PolicyName).HeldToASmallBody();
     }
+
+    private static bool IsRefusedAsNotTheirs(
+        HttpContext context, SubmissionTicket tickets, string presented,
+        [NotNullWhen(false)] string? submissionId, [NotNullWhen(false)] string? emailAddress, [NotNullWhen(true)] out IResult? refusal)
+    {
+        if (submissionId is null || emailAddress is null)
+        {
+            refusal = Refused(context, "the reference or the address was missing",
+                Results.BadRequest(new Refusal(RefusalCode.ReferenceAndAddressNeeded,
+                    "'submissionId' and 'emailAddress' are both needed: one names the submission, "
+                    + "the other is what the ticket was issued against.")));
+            return true;
+        }
+        if (!tickets.WasIssuedFor(presented, emailAddress))
+        {
+            refusal = Refused(context, "the ticket was issued against a different address",
+                Results.Json(
+                    new Refusal(RefusalCode.AddressNotVerified, "This request names an address that was not the one verified."),
+                    statusCode: StatusCodes.Status403Forbidden));
+            return true;
+        }
+        refusal = null;
+        return false;
+    }
+
+    private static IResult NamesNoSubmission(HttpContext context) =>
+        Refused(context, "the reference and the address name no submission",
+            Results.Json(
+                new Refusal(RefusalCode.NotYourSubmission, SubmissionFindingsService.NotYourSubmission),
+                statusCode: StatusCodes.Status404NotFound));
 
     private static void MapFindingsReduction(WebApplication app)
     {

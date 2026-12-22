@@ -94,6 +94,20 @@ public sealed class IntakeMyceliumClient(
         return ((int)response.StatusCode, await response.Content.ReadAsStringAsync(cancellation));
     }
 
+    // No start is named, so the engine lists each Thing's changes from after the instant it was made.
+    public async Task<ModelChanges> ReadChangesAsync(
+        IReadOnlyList<Guid> things, IReadOnlyList<string> properties, IReadOnlyList<Guid> predicates, CancellationToken cancellation)
+    {
+        var client = await CreateAuthenticatedClientAsync(TimeSpan.FromSeconds(30));
+        var response = await client.PostAsJsonAsync(
+            $"{MyceliumUrl}/api/temporal/changes", new { things, properties, predicates }, cancellation);
+        if (!response.IsSuccessStatusCode)
+            throw new HttpRequestException(
+                $"Reading what changed failed ({(int)response.StatusCode} {response.StatusCode}).", null, response.StatusCode);
+        return await response.Content.ReadFromJsonAsync<ModelChanges>(AsTheBrokerReadsIt, cancellation)
+            ?? throw new HttpRequestException("Reading what changed answered nothing.");
+    }
+
     // One call through the broker's endpoint-forward route, answered with the body the
     // forwarded service returned. Null is a call that was not answered — refused, failed, or out of
     // time — logged by its status and never by its body, and the caller decides what standing that
