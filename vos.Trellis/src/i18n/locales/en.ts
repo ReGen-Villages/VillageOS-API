@@ -1818,6 +1818,10 @@ export const en = {
       discoveryStopped:
         'Discovery has stopped because some sources did not answer. Missing values appear once someone asks for discovery again.',
     },
+    village: {
+      workingOut: 'The figures are being worked out again. They change here as they arrive.',
+      notReadAgain: 'The figures could not be read again, so they may be out of date.',
+    },
     drawer: {
       hide: 'Hide details',
       show: 'Show details',

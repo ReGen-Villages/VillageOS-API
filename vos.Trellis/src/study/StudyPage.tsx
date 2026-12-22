@@ -10,6 +10,7 @@ import { LocationPage } from './LocationPage';
 import type { ConfirmedSite, LocationSite } from './locationSite';
 import { SignIn, type StudySession } from './SignIn';
 import { chooseEdition, EDITION_ROLE, EDITIONS, editionChosen, type Edition } from './studySteps';
+import { VillagePage } from './VillagePage';
 
 export function StudyPage() {
   useStandalonePageDocument('study.title');
@@ -92,6 +93,7 @@ function StudyFrame({ session, ticket, hidden }: { session: StudySession; ticket
   const canShow = (index: number) => chain[index]?.opens === true && chain[index].pageRole !== null;
   const current = canShow(opened) ? opened : 0;
   const shown = chain[current]?.pageRole;
+  const Page = shown === LAND_INTAKE_ROLE.SubmitterProVillagePage ? VillagePage : DataPage;
   const next = current + 1 < chain.length ? current + 1 : undefined;
 
   function said(wording: Record<string, string>) {
@@ -153,7 +155,7 @@ function StudyFrame({ session, ticket, hidden }: { session: StudySession; ticket
                 </ul>
               </div>
             )}
-            <DataPage
+            <Page
               key={`${shown} ${confirmedSubmission}`}
               session={session}
               submissionId={confirmedSubmission}

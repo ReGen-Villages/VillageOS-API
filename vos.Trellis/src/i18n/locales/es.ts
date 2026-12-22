@@ -1819,6 +1819,10 @@ export const es: PartialResources = {
       discoveryStopped:
         'El descubrimiento se ha detenido porque algunas fuentes no respondieron. Los valores que faltan aparecerán cuando alguien vuelva a pedir el descubrimiento.',
     },
+    village: {
+      workingOut: 'Las cifras se están calculando de nuevo. Cambian aquí a medida que llegan.',
+      notReadAgain: 'No se pudieron volver a leer las cifras, así que pueden estar desactualizadas.',
+    },
     drawer: {
       hide: 'Ocultar detalles',
       show: 'Mostrar detalles',

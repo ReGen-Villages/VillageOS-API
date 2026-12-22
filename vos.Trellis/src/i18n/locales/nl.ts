@@ -1819,6 +1819,10 @@ export const nl: PartialResources = {
       discoveryStopped:
         'De ontdekking is gestopt omdat sommige bronnen niet antwoordden. Ontbrekende waarden verschijnen zodra iemand de ontdekking opnieuw aanvraagt.',
     },
+    village: {
+      workingOut: 'De cijfers worden opnieuw berekend. Ze veranderen hier zodra ze binnenkomen.',
+      notReadAgain: 'De cijfers konden niet opnieuw worden gelezen en zijn mogelijk verouderd.',
+    },
     drawer: {
       hide: 'Details verbergen',
       show: 'Details tonen',

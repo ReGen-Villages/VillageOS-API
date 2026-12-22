@@ -156,9 +156,10 @@ describe('the Village page of a study', () => {
 
     press('65');
     unmount();
-    await after(0);
+    await after(9000);
 
     expect(change).toHaveBeenCalledTimes(1);
+    expect(read).toHaveBeenCalledTimes(1);
   });
 
   it('says what the service said when the page cannot be read', async () => {
