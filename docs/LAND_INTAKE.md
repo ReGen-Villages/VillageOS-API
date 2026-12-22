@@ -1213,7 +1213,9 @@ plots-in-view roles, with the role that binds it, and the licences it needs alon
 address, whether commercial use is allowed and whether credit is required, each absent where the model
 states none. Its `mostSitesStudiedTogether` is the `mostSites` the Thing bound to the `SitesStudiedTogether`
 role states, the most polygons of one imported file a page lets a person study together, and 1 where the model
-states none or fewer. A page credits a lookup it called from these, since it holds no credential to read the
+states none or fewer. Its `editPauseMilliseconds` is the `pauseMilliseconds` the Thing bound to the
+`PublicPagePostPause` role states, how long a page waits after the last edit before it sends one, and 0 where the
+model states none. A page credits a lookup it called from these, since it holds no credential to read the
 model itself.
 The form's `wording` holds the words of each category,
 hazard type, hazard level, theme and layer kind in every language the model states them in, keyed by

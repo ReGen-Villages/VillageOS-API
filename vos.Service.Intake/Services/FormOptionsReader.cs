@@ -49,7 +49,8 @@ public static class FormOptionsReader
         Ids = RoleBindings.Identifiers(
             [.. TermArchetypeRoles, .. PredicateRoles, .. PositionLookupReader.Roles, LandIntakeRoles.BasemapSource,
                 .. AreaMethodReader.Roles, .. LandIntakeRoles.BoundarySourceRoles, PositionLookupReader.PlotsInViewLookupRole,
-                PlatformRoles.Licence, LandIntakeRoles.SitesStudiedTogether, LandIntakeRoles.OverlayCategory]),
+                PlatformRoles.Licence, LandIntakeRoles.SitesStudiedTogether, LandIntakeRoles.PublicPagePostPause,
+                LandIntakeRoles.OverlayCategory]),
         Names = [PlatformPredicates.Is, RoleBindings.BindsPredicateName],
         BoundTypes = RoleBindings.Identifiers([.. TermArchetypeRoles, LandIntakeRoles.BasemapSource]),
         BoundArchetypes = RoleBindings.Identifiers(PositionLookupReader.Roles),
@@ -91,7 +92,8 @@ public static class FormOptionsReader
             ]),
             DeclaredVocabularyReader.AreaMethod(snapshot).RoleWord,
             Lookups(snapshot),
-            MostSitesStudiedTogether(snapshot));
+            MostSitesStudiedTogether(snapshot),
+            EditPauseMilliseconds(snapshot));
     }
 
     public const string MostSitesProperty = "mostSites";
@@ -100,6 +102,13 @@ public static class FormOptionsReader
         snapshot.Bound(LandIntakeRoles.SitesStudiedTogether) is [var limit] && limit.StatedWholeNumber(MostSitesProperty) is > 1 and var most
             ? most
             : 1;
+
+    public const string PauseMillisecondsProperty = "pauseMilliseconds";
+
+    private static long EditPauseMilliseconds(SnapshotDocument snapshot) =>
+        snapshot.Bound(LandIntakeRoles.PublicPagePostPause) is [var pause] && pause.StatedWholeNumber(PauseMillisecondsProperty) is > 0 and var milliseconds
+            ? milliseconds
+            : 0;
 
     public const string CreditLineProperty = "creditLine";
     public const string TermsAddressProperty = "termsAddress";

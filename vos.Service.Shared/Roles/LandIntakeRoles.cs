@@ -95,6 +95,7 @@ public static class LandIntakeRoles
     public static readonly Role UnverifiedRequestBudget = new("unverifiedRequestBudget", new("7d88b06c-605d-5d3f-8f4c-46c2801ecc1a"));
     public static readonly Role SubmissionBudget = new("submissionBudget", new("9dd5d01f-4bb6-5684-b815-799b685684dc"));
     public static readonly Role SitesStudiedTogether = new("sitesStudiedTogether", new("9cc09038-26c0-5668-b770-41a072877139"));
+    public static readonly Role PublicPagePostPause = new("publicPagePostPause", new("15b8523d-2def-59f4-90bc-9ddd66f6dda5"));
     public static readonly Role RunoffClass = new("runoffClass", new("152196ea-969e-589f-bbce-8e2a0d358c4f"));
     public static readonly Role RunoffClassAlternative = new("runoffClassAlternative", new("7e1b9c86-eeff-5955-b619-e0939d6f0fcd"));
     public static readonly Role AlternativeOf = new("alternativeOf", new("991a1daf-7239-5d6f-9e1a-b1254a6b4c65"));
@@ -127,7 +128,7 @@ public static class LandIntakeRoles
         SourcedFrom, AppliesTo, Covers, ResolvedBy, ResolvesOnto, ShownUnder, HistorySource, SoilDepth, SoilHorizon, LandCoverClass, LandCoverShare, LandCoverRaster,
         SlopeClass, SlopeClassShare, AspectDirection, AspectShare,
         MeasuresAreaWith, AreaMeasuredWith, MeanSphereAreaMethod, Wgs84EllipsoidAreaMethod,
-        VerifiedRequestBudget, UnverifiedRequestBudget, SubmissionBudget, SitesStudiedTogether,
+        VerifiedRequestBudget, UnverifiedRequestBudget, SubmissionBudget, SitesStudiedTogether, PublicPagePostPause,
         RunoffClass, RunoffClassAlternative, AlternativeOf, DesignStorm, RainfallTable, RainfallIntensity, ForStorm, AppliesIn,
         EntityKind,
         FormerlyResolvedAs, AdjustableBy, Submitter, HighestHeldBy, Requires, Along, Reaching,
