@@ -164,13 +164,6 @@ describe('an input of a study', () => {
     expect(foodShareIn(described(['food name', 'in', unit])).unit).toEqual(expected);
   });
 
-  it('says that others share its limit where a figure of the study holds it', () => {
-    const { study, ...more } = roomHeldAs(60);
-
-    expect(foodShareIn(model({ study, more })).sharesItsLimit).toBe(true);
-    expect(foodShareIn(model()).sharesItsLimit).toBe(false);
-  });
-
   it('keeps no value where nobody states one', () => {
     expect(foodShareIn(model({ kind: { Properties: {} } })).value).toBeNull();
   });

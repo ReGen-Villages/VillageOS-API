@@ -39,8 +39,6 @@ export interface StudyInput {
   lowest: number | undefined;
   highest: number | undefined;
   step: number | undefined;
-  /** Whether a figure of the study holds the highest, so that raising one input lowers what is left for others. */
-  sharesItsLimit: boolean;
   value: unknown;
   /** Whether the Thing holds a value of its own, which a person can withdraw for the model's. */
   isStated: boolean;
@@ -63,7 +61,6 @@ export function inputOn(thing: VosThing, property: string, index: ModelIndex): S
   const type = effectivePropertyTypes(thing, index)[property];
   const along = (roleId: string) => (name ? thingsAlong(roleId, name, index) : []);
   const status = along(SOURCE_STATUS_ROLE)[0];
-  const [holdingTheHighest] = along(HIGHEST_HELD_BY_ROLE);
   return {
     thingId: thing.Id,
     inputId: name?.Id,
@@ -74,9 +71,8 @@ export function inputOn(thing: VosThing, property: string, index: ModelIndex): S
     isUnsourced: status !== undefined && status.Id === thingIdBoundBy(UNSOURCED_ROLE, index),
     sources: along(RESTS_ON_ROLE).map((source) => sourceNamed(source, index)),
     lowest: numberOrNone(declared.lowest),
-    highest: highestFor(holdingTheHighest, thing, value, numberOrNone(declared.highest), index),
+    highest: highestFor(along(HIGHEST_HELD_BY_ROLE)[0], thing, value, numberOrNone(declared.highest), index),
     step: numberOrNone(declared.stepSize),
-    sharesItsLimit: holdingTheHighest !== undefined,
     value,
     isStated: statedProperties(thing)[property] != null && !type?.startsWith(WORKED_OUT_TYPE),
     isWhole: type === 'vos.LongInteger',
