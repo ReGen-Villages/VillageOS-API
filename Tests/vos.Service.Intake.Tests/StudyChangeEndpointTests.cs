@@ -70,7 +70,7 @@ public class StudyChangeEndpointTests
         await using var factory = Holding(() => new());
         using var client = factory.CreateClient();
 
-        var response = await ChangeAsync(factory, client, Raise(800), Raise(0));
+        var response = await ChangeAsync(factory, client, Raise(800), new { thingId = Site, inputId = HouseholdSize, value = 0 });
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         var (code, values) = await RefusalReading.ReadAsync(response);
