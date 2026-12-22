@@ -4,47 +4,12 @@ using System.Text.Json;
 using FluentAssertions;
 using vos.Service.Intake.Models;
 using Xunit;
+using static vos.Service.Intake.Tests.AssistedExchange;
 
 namespace vos.Service.Intake.Tests;
 
 public class AssistedSubmissionPageTests
 {
-    private const string Route = "/submissions/assisted";
-    private const string StateRoute = "/submissions/assisted/state";
-    private const string HandleHeader = "X-Submission-Handle";
-    private const string Address = "ana.ferreira@example.pt";
-    private const string OtherAddress = "joao.silva@example.pt";
-    private static readonly TimeSpan PageLasts = TimeSpan.FromMinutes(30);
-
-    private sealed record Opened(string Handle, string Page, int ValidForSeconds)
-    {
-        public string Link => Page.Split('/')[^1];
-    }
-
-    private static async Task<Opened> OpenAsync(HttpClient client, string emailAddress = Address)
-    {
-        var answer = await client.PostAsJsonAsync(Route, new { emailAddress });
-        answer.StatusCode.Should().Be(HttpStatusCode.OK, await answer.Content.ReadAsStringAsync());
-        return (await answer.Content.ReadFromJsonAsync<Opened>())!;
-    }
-
-    private static Task<HttpResponseMessage> TypeAsync(HttpClient client, Opened opened, string code) =>
-        client.PostAsync(opened.Page, new FormUrlEncodedContent([new("code", code)]));
-
-    private static async Task<HttpResponseMessage> AskStateAsync(HttpClient client, string? handle)
-    {
-        using var request = new HttpRequestMessage(HttpMethod.Post, StateRoute);
-        if (handle is not null) request.Headers.Add(HandleHeader, handle);
-        return await client.SendAsync(request);
-    }
-
-    private static async Task<string> StateAsync(HttpClient client, Opened opened)
-    {
-        var answer = await AskStateAsync(client, opened.Handle);
-        answer.StatusCode.Should().Be(HttpStatusCode.OK, await answer.Content.ReadAsStringAsync());
-        return (await answer.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("state").GetString()!;
-    }
-
     [Fact]
     public async Task Asking_mails_a_code_and_answers_a_handle_a_page_and_how_long_they_last_and_never_the_code()
     {
