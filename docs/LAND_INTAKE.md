@@ -1362,9 +1362,9 @@ role binds for every shape bearing a chosen name: its outline as `geometry`, rel
 the predicate the `Holding` role binds, to its kind along the predicate the `OfLayerKind` role binds, and to the document along the
 predicate the `SourcedFrom` role binds. The same write puts `siteLayersChangedAt` on the study, so its
 ground is worked out again. Removing the document does the same: one write takes the features off the
-site and dates the mark, and the features and the document are deleted after it. A kind is resolved against the Things that `is` the archetype the
-`SiteLayerKind` role binds, so a kind added to the model needs no change here. A name the file does not
-hold, a kind the model does not declare, a file that is not a layer, and a shape with more corners than a
+site and dates the mark, and the features and the document are deleted after it. A kind is
+resolved against the Things that `is` the archetype the `SiteLayerKind` role binds, so a kind added to
+the model needs no change here. A name the file does not hold, a kind the model does not declare, a file that is not a layer, and a shape with more corners than a
 border may have are each refused before anything is kept. KML and GPX are read with external references
 switched off, and a KMZ is unpacked no further than a file may be.
 
