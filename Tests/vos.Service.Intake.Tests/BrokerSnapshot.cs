@@ -24,7 +24,7 @@ public sealed class BrokerSnapshot
 
     private sealed record Node(
         Guid Id, string Name, bool IsArchetype, Dictionary<string, object> Properties,
-        Dictionary<string, object>? InheritedOverrides, string[] States);
+        Dictionary<string, object>? InheritedOverrides, string[] States, Dictionary<string, object> DerivedProperties);
 
     private sealed record Edge(
         Guid Id, Guid SubjectId, Guid PredicateId, Guid TargetId, Dictionary<string, object>? Properties = null);
@@ -35,10 +35,11 @@ public sealed class BrokerSnapshot
         bool isArchetype = false,
         Dictionary<string, object>? properties = null,
         string[]? states = null,
-        Dictionary<string, object>? overriding = null)
+        Dictionary<string, object>? overriding = null,
+        Dictionary<string, object>? derivedProperties = null)
     {
         _things.Add(new Node(
-            id, name, isArchetype, properties ?? [], OverridesUnder(overriding), states ?? []));
+            id, name, isArchetype, properties ?? [], OverridesUnder(overriding), states ?? [], derivedProperties ?? []));
         return this;
     }
 
@@ -202,6 +203,7 @@ public sealed class BrokerSnapshot
             thing.Properties,
             thing.InheritedOverrides,
             thing.States,
+            thing.DerivedProperties,
         }),
         relationships = edges.Select(edge => new
         {

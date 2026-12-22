@@ -427,6 +427,34 @@ public class FindingsReaderTests
                 .NotContain(LandIntakeRoles.AdjustableBy.Id).And.NotContain(LandIntakeRoles.Submitter.Id);
     }
 
+    [Fact]
+    public void A_page_that_holds_the_names_of_its_inputs_asks_for_who_may_set_them_and_for_no_name_again()
+    {
+        var selector = FindingsReader.FindingsSelector(ThisSite, PageTaking(AForm), namesHeld: true);
+
+        selector.BoundTypes.Should().BeNull();
+        selector.Traverse.Should().NotContain(rule =>
+            rule.Predicate == FindingsReader.NamesPropertyOfPredicate || rule.PredicateRole != null);
+        selector.Relationships!.Where(rule => rule.PredicateRole != null).Should().ContainSingle()
+            .Which.Should().BeEquivalentTo(new RelationshipRule { PredicateRole = LandIntakeRoles.AdjustableBy.Id, Direction = "incoming" });
+        selector.Ids.Should().Contain([FindingsReader.PropertyNameRole.Id, LandIntakeRoles.AdjustableBy.Id, LandIntakeRoles.Submitter.Id]);
+    }
+
+    [Fact]
+    public void Who_may_set_an_input_is_answered_without_its_name_where_the_page_holds_that()
+    {
+        var (name, adjustableBy, submitter) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        using var model = new BrokerSnapshot()
+            .Thing(adjustableBy, "adjustableBy").Thing(submitter, "Submitter")
+            .Bound(LandIntakeRoles.AdjustableBy, adjustableBy).Bound(LandIntakeRoles.Submitter, submitter)
+            .Relate(name, adjustableBy, submitter).Parsed();
+
+        var marks = FindingsReader.WhoMaySetInputsNotAnswered(
+            model.RootElement, FindingsReader.ThingsToAnswerWith(model.RootElement, BrokerSnapshot.ContactArchetype));
+
+        marks.Should().ContainSingle().Which.GetProperty("SubjectId").GetGuid().Should().Be(name);
+    }
+
     private static readonly Guid ClassNamedByIdentifier = Guid.NewGuid();
 
     private static readonly string PageBindingNamedThings = $$"""
