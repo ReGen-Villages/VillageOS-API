@@ -32,7 +32,7 @@ function model(chosen: Record<string, unknown>, maySet: boolean) {
       thing('names', {}, { Name: 'namesPropertyOf' }),
       thing('Label', {}, { IsArchetype: true }),
       thing('Element', {}, { IsArchetype: true, PropertyTypes: { chosen: 'vos.Boolean' } }),
-      thing('chosen name', { namedProperty: 'chosen' }),
+      thing('chosen name', { namedProperty: 'chosen', wording: words('chosen', 'gewählt') }),
       thing('water', { wording: words('Water', 'Wasser') }), thing('buildings', { wording: words('Buildings', 'Gebäude') }),
       ...['well', 'pond', 'barn', 'mast'].map((id) => thing(id, id in chosen ? { chosen: chosen[id] } : {})),
     ],

@@ -25,7 +25,7 @@ export interface ListedAssumption {
   restsOn: readonly { title: string; address: string | null }[];
 }
 
-const COLUMNS = ['assumption', 'value', 'unit', 'status', 'restsOn', 'note'] as const;
+export const COLUMNS =['assumption', 'value', 'unit', 'status', 'restsOn', 'note'] as const;
 
 export function AssumptionsRegister({ read }: { read: (language: string) => Promise<StudySources> }) {
   const { t, i18n } = useTranslation();

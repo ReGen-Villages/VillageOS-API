@@ -117,6 +117,7 @@ kept("the browser's own names: the request shape, the query string, a bounding b
   'RequestInit', 'HeadersInit', 'URLSearchParams', 'getBoundingClientRect', 'DOMRect', 'contentRect',
   'clearRect', 'fillRect', 'strokeRect', 'colSpan', '.exec', '.info', 'rel=');
 kept('markup tags', '<rect', '<nav');
+kept('the attribute for the direction a text runs in', 'dir=');
 kept("an image element's own attributes: the file it shows, and the files a picture chooses between", 'src=', 'srcSet=');
 keptIn('feedback/screenCapture.ts', "the browser's own properties: what an image shows, and the stream a video plays", 'src', 'srcObject');
 kept("i18next's start-up", 'initReactI18next', '.init');

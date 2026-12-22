@@ -53,7 +53,9 @@ describe('the assumptions in the Sources window', () => {
     render(<AssumptionsRegister read={read} />);
 
     const water = await screen.findByRole('rowgroup', { name: 'Water' });
-    expect(within(water).getAllByRole('rowheader')).toHaveLength(3);
+    const [title, ...assumptions] = within(water).getAllByRole('rowheader');
+    expect(title).toHaveTextContent('Water');
+    expect(assumptions).toHaveLength(3);
     expect(within(screen.getByRole('rowgroup', { name: 'Buildings' })).getByText('townhome levels')).toBeInTheDocument();
   });
 

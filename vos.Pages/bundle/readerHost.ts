@@ -172,6 +172,7 @@ function writesAnsweredBy(writes: Writes): ModelReads {
 }
 
 const quoted = (value: string): string => JSON.stringify(value);
+const messageOf = (refused: unknown): string => (refused instanceof Error ? refused.message : String(refused));
 
 type PressedWidget = ActionWidget | FormWidget;
 
@@ -277,7 +278,7 @@ async function rowInHand(page: DashboardDescriptor, widgetTitle: string, asked: 
   const thingId = hasTheShapeOfAnIdentifier(asked) && readsOneRow(widget.rows) ? asked : undefined;
   const inHand = await actionListInHand(widget, context, language, thingId);
   const row = await rowOf(widget, inHand.rows, asked, context, thingId);
-  const rowId = String(row.id ?? '');
+  const { id: rowId } = rowNamed(widget, row);
   const members = await Promise.all(inHand.states.map((offeredIn) => rowsOf(offeredIn.members, context, rowId)));
   return { ...inHand, row, offered: inHand.offered.filter((offered) => isOfferedOn(rowId, offered, inHand.states, members)) };
 }
@@ -305,7 +306,7 @@ async function rowsWithTheirChanges(widget: ActionWidget, rows: Row[], context: 
     const changes = await changesSincePromotion(named.map((row) => row.id), followed, context.reads);
     return { rows: named.map((row) => ({ ...row, sinceTheLastPromotion: changes.get(row.id) })) };
   } catch (refused) {
-    return { rows: named, changesNotRead: refused instanceof Error ? refused.message : String(refused) };
+    return { rows: named, changesNotRead: messageOf(refused) };
   }
 }
 
@@ -396,7 +397,7 @@ async function formFilled(form: FormWidget, widgetTitle: string, answersJson: st
   return enteredFrom(answersJson, form.fields, await rostersOfFields(form.fields, context), 'form');
 }
 
-const unreadable = (widget: PressedWidget, refused: unknown) => ({ widget: widget.title, unreadable: refused instanceof Error ? refused.message : String(refused) });
+const unreadable = (widget: PressedWidget, refused: unknown) => ({ widget: widget.title, unreadable: messageOf(refused) });
 
 /** What was answered, each value as the console holds a typed one: as text, or a list of names. */
 function enteredFrom(answersJson: string, fields: AskedValue[], rosters: Row[][], asking: 'choice' | 'form'): Entered {
@@ -638,7 +639,7 @@ async function sectionsRead(index: ModelIndex, page: DashboardDescriptor, scopeI
         const twoKindsDeclare = propertiesTwoKindsDeclare(widget, read, index, scopeId);
         widgets.push(twoKindsDeclare.length > 0 ? { ...read, propertiesTwoKindsDeclare: twoKindsDeclare } : read);
       } catch (refused) {
-        widgets.push({ type: widget.type, ...(widget.title !== undefined ? { title: widget.title } : {}), unreadable: refused instanceof Error ? refused.message : String(refused) });
+        widgets.push({ type: widget.type, ...(widget.title !== undefined ? { title: widget.title } : {}), unreadable: messageOf(refused) });
       }
     }
     sections.push({ ...(section.title !== undefined ? { title: section.title } : {}), widgets });
@@ -728,7 +729,7 @@ function findingsOf(specification: DashboardSpecification, name: string, answers
   try {
     return checkDesign(specification, name, answers);
   } catch (unreadable) {
-    throw new Error(`${NOT_A_PAGE}: ${unreadable instanceof Error ? unreadable.message : String(unreadable)}`);
+    throw new Error(`${NOT_A_PAGE}: ${messageOf(unreadable)}`);
   }
 }
 
