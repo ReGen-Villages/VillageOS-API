@@ -26,6 +26,11 @@ const RIGHT_GUTTER = 8;
 const HOUR_TICKS = [0, 6, 12, 18, 24];
 const LEGEND_STEPS = 24;
 
+export const SUN_CURVES = [
+  { name: 'sunrise', hourKey: 'sunriseKey', labelBelow: -5 },
+  { name: 'sunset', hourKey: 'sunsetKey', labelBelow: 13 },
+] as const;
+
 /** A column is a day of the year or a month, counted from one. */
 type Cell = { hour: number; column: number };
 
@@ -147,10 +152,9 @@ export function Heatmap({ widget, context }: { widget: HeatmapWidget; context: R
   }, [grid, drawnInClasses, classShares, floor, ceiling, surface, plotWidth, cellWidth, cellHeight]);
 
   const sunCurves = drawnSun
-    ? [
-      { name: 'sunrise' as const, hours: numbersByMonth(sunRows.value, drawnSun.monthKey, drawnSun.sunriseKey), labelBelow: -5 },
-      { name: 'sunset' as const, hours: numbersByMonth(sunRows.value, drawnSun.monthKey, drawnSun.sunsetKey), labelBelow: 13 },
-    ].filter((curve) => curve.hours.some((hour) => hour !== null))
+    ? SUN_CURVES
+      .map(({ hourKey, ...curve }) => ({ ...curve, hours: numbersByMonth(sunRows.value, drawnSun.monthKey, drawnSun[hourKey]) }))
+      .filter((curve) => curve.hours.some((hour) => hour !== null))
     : [];
   const pathThrough = (hours: (number | null)[]) =>
     hours.flatMap((hour, at) => {

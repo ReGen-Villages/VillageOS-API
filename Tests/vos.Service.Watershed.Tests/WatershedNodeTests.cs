@@ -88,13 +88,13 @@ public class WatershedNodeTests
         var kindsDepth = ABowlWithRunoffVocabulary();
         await RunAsync(kindsDepth);
         var correctedDepth = ABowlWithRunoffVocabulary();
-        correctedDepth.States(WatershedModel.Study, WatershedModel.HollowLeastDepth, 3);
+        correctedDepth.States(WatershedModel.Study, WatershedModel.HollowLeastDepth, 12);
         await RunAsync(correctedDepth);
 
         var fromTheKind = SiteBatch(kindsDepth)["hollowHectares"].GetDouble();
         var fromTheStudy = SiteBatch(correctedDepth)["hollowHectares"].GetDouble();
         fromTheKind.Should().BeApproximately(Expected(kindsDepth).HollowHectaresFrom(0.5), 1e-9);
-        fromTheStudy.Should().BeApproximately(Expected(correctedDepth).HollowHectaresFrom(3), 1e-9).And.BeLessThan(fromTheKind);
+        fromTheStudy.Should().BeApproximately(Expected(correctedDepth).HollowHectaresFrom(12), 1e-9).And.BeLessThan(fromTheKind);
     }
 
     [Fact]

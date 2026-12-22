@@ -111,11 +111,8 @@ function ThingsField({ field, row, context }: { field: ListDetailThingsField; ro
 function LineText({ text, link }: { text: string; link: ListDetailLine['link'] }) {
   const address = addressOf(text, link);
   if (address === null) return <span>{text}</span>;
-  return (
-    <a href={address} {...(link === 'web' && { target: '_blank', rel: 'noreferrer' })} className="underline">
-      {text}
-    </a>
-  );
+  if (link !== 'web') return <a href={address} className="underline">{text}</a>;
+  return <a href={address} target="_blank" rel="noreferrer" className="underline">{text}</a>;
 }
 
 function addressOf(text: string, link: ListDetailLine['link']): string | null {
