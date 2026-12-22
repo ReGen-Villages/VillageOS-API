@@ -8,7 +8,9 @@ import type { FindingsAnswer } from '../publicPages/answeredFindings';
 import { refusalIn } from '../api/refusals';
 import { useStudyEditing } from './studyEditing';
 
-vi.mock('../api/intakeApi', () => ({ intakeApi: { formOptions: vi.fn(), changeStudy: vi.fn(), studyHistory: vi.fn() } }));
+vi.mock('../api/intakeApi', () => ({
+  intakeApi: { formOptions: vi.fn(), changeStudy: vi.fn(), studyHistory: vi.fn(), studySources: vi.fn() },
+}));
 vi.mock('../api/findingsApi', () => ({ findingsApi: { readWithTicket: vi.fn(), reduceWithTicket: vi.fn() } }));
 vi.mock('../components/dashboard/DashboardSections', () => ({ DashboardSections: FoodShare }));
 
@@ -155,6 +157,22 @@ describe('the Village page of a study', () => {
     press('65');
     await after(1000);
     expect(history.mock.calls.length).toBeGreaterThan(readsOnOpening);
+  });
+
+  it('opens the assumptions of the study from its title row, and reads them only then', async () => {
+    const sources = vi.mocked(intakeApi.studySources);
+    sources.mockResolvedValue({ groups: [], dataRequests: [], ticket: 'ticket-9' });
+    await draw();
+    expect(sources).not.toHaveBeenCalled();
+
+    const opening = screen.getByRole('button', { name: 'Sources and credits' });
+    expect(opening.parentElement).toContainElement(screen.getByRole('heading', { name: 'Village' }));
+    fireEvent.click(opening);
+    await after(0);
+
+    expect(sources).toHaveBeenCalledWith('submission-1', SESSION.emailAddress, 'en', 'ticket-5');
+    expect(screen.getByRole('dialog', { name: 'Sources and credits' })).toContainElement(screen.getByRole('table', { name: 'Assumptions' }));
+    expect(screen.getByRole('region', { name: 'Software' })).toBeInTheDocument();
   });
 
   it('says why an edit was refused and shows what the model holds', async () => {

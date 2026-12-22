@@ -148,6 +148,19 @@ describe('changing a study', () => {
     expect(JSON.parse(request.body)).toEqual({ submissionId: 'sub-1', emailAddress: 'ana.ferreira@example.pt' });
     expect(answer).toEqual({ more: true, steps, ticket: 'ticket-2' });
   });
+
+  it('reads the assumptions of a study in the language of the page', async () => {
+    const dataRequests = [{ name: 'Bodenbedingungen', state: 'Anzufragen', termsAddress: null }];
+    fetchMock.mockResolvedValue(answered({ groups: [], dataRequests }));
+
+    const answer = await intakeApi.studySources('sub-1', 'ana.ferreira@example.pt', 'de', 'ticket-1');
+
+    const [url, request] = fetchMock.mock.calls[0];
+    expect(url).toBe('http://localhost:6200/submissions/sources');
+    expect(request.headers['X-Submission-Ticket']).toBe('ticket-1');
+    expect(JSON.parse(request.body)).toEqual({ submissionId: 'sub-1', emailAddress: 'ana.ferreira@example.pt', language: 'de' });
+    expect(answer).toEqual({ groups: [], dataRequests, ticket: 'ticket-2' });
+  });
 });
 
 describe('asking for a code', () => {
