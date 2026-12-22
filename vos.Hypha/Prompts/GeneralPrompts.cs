@@ -35,7 +35,7 @@ public sealed class GeneralPrompts(IServiceProvider services) : IPromptSource
             "Shows what a Thing's derived figures rest on, and proposes a change to an input before making it.",
             ["list_inputs", "explain", "set_input"],
             s_thing,
-            [new() { Name = Figure,Description = "One derived figure, by the name of its property. Left out, every figure the Thing derives." }],
+            [new() { Name = Figure, Description = "One derived figure, by the name of its property. Left out, every figure the Thing derives." }],
             (thing, asked) =>
             [
                 $"Help me tune the figures the Thing {QuotedText.Of(thing)} derives"
