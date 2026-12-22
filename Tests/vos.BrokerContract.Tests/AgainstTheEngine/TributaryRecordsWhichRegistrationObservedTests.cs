@@ -47,7 +47,7 @@ public class TributaryRecordsWhichRegistrationObservedTests : IClassFixture<TheE
         var endpoint = await _engine.DeclareAsync("ClimateHistory");
         var site = await _engine.DeclareAsync("Willow Bend",
             properties: new Dictionary<string, object?> { ["flowRegime"] = "" });
-        (await Tributary().SetPropertyModeAsync(site, "flowRegime", "SampledByTime", sampleSeconds: 60)).Should().BeTrue();
+        await Tributary().SetPropertyModeAsync(site, "flowRegime", "SampledByTime", sampleSeconds: 60);
 
         var beforeAnyIngest = await ReadAsync(endpoint);
         beforeAnyIngest.Edges.PredicateId.Should().BeNull("the model binds no observed predicate yet");

@@ -141,14 +141,14 @@ export const WIDGET_SCHEMAS: Record<Widget['type'], FieldSpecification[]> = {
     text('orderKey', 'rowKey', true), list('parts', [text('label'), text('key', 'rowKey', true), text('colour', undefined, true)]), format, unit, floor, ceiling,
   ],
   polarShares: [
-    title, hint, binding('counts', 'series'), binding('cells', 'rows'), text('bearingKey', 'rowKey', true),
+    title, hint, binding('counts', 'series'), binding('cells', 'rows'), text('shareKey', 'rowKey', true), text('bearingKey', 'rowKey', true),
     text('classOrderKey', 'rowKey', true), text('classLabelKey', 'rowKey', true), text('classColourKey', 'rowKey', true),
     text('classWordingKey', 'rowKey', true),
   ],
   densityGrid: [
     title, hint, binding('cells', 'series'), binding('coverage', 'rows'),
     group('across', [text('label'), unit]), group('up', [text('label'), unit]),
-    list('outlines', [text('label'), text('colour', undefined, true), binding('shape', 'shape')]),
+    list('outlines', [text('label'), number('percentAtEnd'), text('colour', undefined, true), binding('shape', 'shape')]),
   ],
   gridMap: [
     title, hint, binding('grid', 'shape'), binding('outline', 'shape'), list('classes', rangeBand),
@@ -205,7 +205,7 @@ export const WIDGET_SCHEMAS: Record<Widget['type'], FieldSpecification[]> = {
 
 const historyStep = [choice('fold', FOLDS), choice('function', FUNCTIONS), bound('percentile'), bound('from'), bound('to'), bound('threshold')];
 const historyBins = [number('width'), number('upTo')];
-const HISTORY_ANSWERS = ['groups', 'coverage'] as const;
+const HISTORY_ANSWERS = ['groups', 'coverage', 'countedYears'] as const;
 
 export const BINDING_SCHEMAS: Record<Binding['kind'], FieldSpecification[]> = {
   const: [number('value')],

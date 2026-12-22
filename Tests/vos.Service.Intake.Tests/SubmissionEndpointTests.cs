@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
 using vos.Service.Intake.Models;
 using vos.Tests.Shared;
 using Xunit;
@@ -238,6 +239,36 @@ public class SubmissionEndpointTests
         refused.StatusCode.Should().Be(HttpStatusCode.Forbidden,
             "the code is the whole of what says this address can be read by whoever is submitting");
         (await RefusalReading.ReadAsync(refused)).Code.Should().Be(RefusalCode.CodeNotAccepted);
+    }
+
+    [Fact]
+    public async Task An_address_past_its_submissions_for_the_hour_is_refused_with_when_to_ask_again_and_nothing_is_written()
+    {
+        var calls = 0;
+        await using var factory = new IntakeWebApplicationFactory
+        {
+            HandlerCallback = request =>
+            {
+                Interlocked.Increment(ref calls);
+                return Holds(request);
+            },
+        };
+        using var client = factory.CreateClient();
+        var budgets = factory.Services.GetRequiredService<RequestBudgets>();
+        budgets.Replace(budgets.Current with { Submissions = new RequestBudget(2, TimeSpan.FromHours(1)) });
+        var ticket = await TicketFor(factory, client, AnasAddress);
+
+        (await PostAsync(client, WillowBendDocument, ticket)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await PostAsync(client, WillowBendDocument, ticket)).StatusCode.Should().Be(HttpStatusCode.OK);
+        var callsBefore = Volatile.Read(ref calls);
+        factory.Clock.Advance(TimeSpan.FromMinutes(15));
+
+        var refused = await PostAsync(client, WillowBendDocument, ticket);
+
+        refused.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+        refused.Headers.RetryAfter!.Delta.Should().Be(TimeSpan.FromMinutes(45));
+        (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be(RefusalCode.TooManyRequests);
+        Volatile.Read(ref calls).Should().Be(callsBefore, "a refused submission starts no discovery run");
     }
 
     // The ticket says which address it was issued against, so it cannot be spent on a submission naming

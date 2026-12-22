@@ -11,7 +11,8 @@ public static class RequestBudgetReader
 
     public static readonly TimeSpan ShortestWindow = TimeSpan.FromSeconds(60);
 
-    public static readonly IReadOnlyList<Role> Roles = [LandIntakeRoles.VerifiedRequestBudget, LandIntakeRoles.UnverifiedRequestBudget];
+    public static readonly IReadOnlyList<Role> Roles =
+        [LandIntakeRoles.VerifiedRequestBudget, LandIntakeRoles.UnverifiedRequestBudget, LandIntakeRoles.SubmissionBudget];
 
     public static SubscriptionSelector Selector() => new()
     {
@@ -35,7 +36,8 @@ public static class RequestBudgetReader
             verified = RequestBudget.Fallback;
         }
 
-        return new DeclaredRequestBudgets(verified, unverified, fallbackReasons);
+        var submissions = Declared(snapshot, LandIntakeRoles.SubmissionBudget, fallbackReasons);
+        return new DeclaredRequestBudgets(verified, unverified, submissions, fallbackReasons);
     }
 
     private static RequestBudget Declared(SnapshotDocument snapshot, Role role, List<string> fallbackReasons)

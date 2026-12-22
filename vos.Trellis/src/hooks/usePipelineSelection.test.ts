@@ -1,6 +1,11 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import type { Edge, Node } from '@xyflow/react';
+
+vi.mock('./useSse', async (importOriginal) => {
+  const stream = { connection: 'live', on: () => () => {} };
+  return { ...(await importOriginal<typeof import('./useSse')>()), useSse: () => stream };
+});
 import { catalystFixture } from '../pipeline/catalysts.test.fixture';
 import { PipelineModel } from '../pipeline/model';
 import { withRoles } from '../pipeline/roles.test.fixture';

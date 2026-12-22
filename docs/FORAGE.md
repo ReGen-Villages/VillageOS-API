@@ -282,6 +282,7 @@ and is refused as a single write.
 
 **The fetch box asks the slices one at a time** and tries a failed slice again as its `attempts`,
 `pauseMinutes` and `pauseGrowth` settings say; a refusal that cannot change fails the slice at once.
+A slice turned away because its source's request budgets are spent has sent nothing, so it uses no attempt.
 One call at a time also means a site covered by many sources, or a source called once per assessment,
 cannot open a burst of connections that reads as abuse. Record results counts a call resolved only
 when every one of its slices answered, so a slice that failed every attempt leaves the whole call

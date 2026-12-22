@@ -6,6 +6,13 @@ public sealed class FailureCanBeTriedAgainException : NodeFailedException
 {
     public TimeSpan? Wait { get; }
 
-    public FailureCanBeTriedAgainException(string message, TimeSpan? wait = null, IReadOnlyDictionary<string, object?>? outputs = null)
-        : base(message, outputs) => Wait = wait;
+    public bool NothingSent { get; }
+
+    public FailureCanBeTriedAgainException(
+        string message, TimeSpan? wait = null, IReadOnlyDictionary<string, object?>? outputs = null, bool nothingSent = false)
+        : base(message, outputs)
+    {
+        Wait = wait;
+        NothingSent = nothingSent;
+    }
 }

@@ -74,15 +74,15 @@ on arrival. On the right are the **outputs** and, under them, the **services**.
   passes on as one in and one out port; a stop node binds its in ports to run parameters.
   - A wait box chooses the state it waits for (every declared state, grouped by the kind it judges), the
     predicate it then follows (those that relationships from Things of that kind run along, or every
-    predicate where there are none), and **Waits at most (minutes)**, a whole number of minutes, empty for
-    no limit. A box holding a limit in real minutes shows it read-only as **Waits at most (real minutes)**;
-    the page does not edit it, keeps it on a save, and refuses a limit in minutes set beside it, as the
-    orchestrator does.
+    predicate where there are none), and how long it waits at most: **Counted in** chooses model minutes
+    or real minutes, and **Waits at most** takes a whole number of them, empty for no limit. Choosing the
+    other clock moves the number to it, so a box never holds both limits; a save writes the limit the page
+    shows and writes the other one empty if the box held it.
   - A relate box chooses the predicate it stands for. The list holds only the predicates the orchestrator
     accepts, sorted by their names in the page language, and says so when none qualifies. A predicate is
     accepted when it names a connection along `notifies`, that connection binds a service, and the
     connection names exactly one state its work is proven by. Under the choice, read-only, are the state
-    the box will wait for and the service it calls. It has **Waits at most (minutes)** as the wait box does.
+    the box will wait for and the service it calls. It has **Counted in** and **Waits at most** as the wait box does.
 
 Full reference: [the Field Guide, Part VI](FIELD_GUIDE.md#41-building-one-on-the-canvas).
 

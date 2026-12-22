@@ -1,5 +1,6 @@
 import { asNumber, asRows, formatNumberIn } from '@tendril-ui/tendril';
-import type { Binding, BindingResult, BindingState, SectionCard } from '@tendril-ui/tendril';
+import type { Binding, BindingResult, BindingState, CardDetailFigure, SectionCard } from '@tendril-ui/tendril';
+import { rowLabel } from './widgets/rowLabel';
 
 export interface CardFigures {
   reading: string | null;
@@ -56,9 +57,22 @@ function detailLine(
   if (detail === undefined) return null;
   const texts = new Map<string, string>();
   for (const [at, figure] of detail.figures.entries()) {
-    const answered = asNumber(results[at] ?? null);
-    if (answered === null) return null;
-    texts.set(figure.key, formatNumberIn(answered, figure.format, language));
+    const text = figureText(figure, results[at] ?? null, language);
+    if (text === null) return null;
+    texts.set(figure.key, text);
   }
   return translate(detail.wordingKey).replace(/\{(\w+)\}/g, (named, key: string) => texts.get(key) ?? named);
+}
+
+function figureText(figure: CardDetailFigure, result: BindingResult, language: string): string | null {
+  if (figure.wordingKey !== undefined) {
+    const words = asRows(result).map((row) => rowLabel(row, 'name', figure.wordingKey, language));
+    return words.length === 0 ? null : listed(words.sort(new Intl.Collator(language).compare), language);
+  }
+  const answered = asNumber(result);
+  return answered === null ? null : formatNumberIn(answered, figure.format, language);
+}
+
+export function listed(items: string[], language: string): string {
+  return new Intl.ListFormat(language, { type: 'conjunction' }).format(items);
 }

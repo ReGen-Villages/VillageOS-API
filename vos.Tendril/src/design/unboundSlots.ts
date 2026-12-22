@@ -19,7 +19,7 @@ export function unboundSlots(widget: Widget): string[] {
     case 'columns':
     case 'monthStrip':
       return widget.value ? [] : ['value'];
-    case 'polarShares': return [widget.counts ? null : 'counts', widget.cells ? null : 'cells'].filter((slot): slot is string => slot !== null);
+    case 'polarShares': return [widget.counts || widget.shareKey ? null : 'counts', widget.cells ? null : 'cells'].filter((slot): slot is string => slot !== null);
     case 'rangeBar':
     case 'boxPlot':
       return widget.months ? [] : ['months'];

@@ -103,7 +103,7 @@ public class TributaryKeepsAnAssetTests : IClassFixture<TheEngine>
         var client = Tributary();
         var subject = await _engine.DeclareAsync($"KeepSubject_{Guid.NewGuid():N}",
             properties: new Dictionary<string, object?> { ["surfaceMap"] = "" });
-        (await client.SetPropertyModeAsync(subject, "surfaceMap", "SampledByTime", sampleSeconds: 60)).Should().BeTrue();
+        await client.SetPropertyModeAsync(subject, "surfaceMap", "SampledByTime", sampleSeconds: 60);
 
         var ticket = await client.DepositAssetAsync(OwnBytes(), "image/png");
         var landed = await client.SubmitObservationsAsync(

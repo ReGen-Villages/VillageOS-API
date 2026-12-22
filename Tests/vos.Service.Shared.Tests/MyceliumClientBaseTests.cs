@@ -415,11 +415,11 @@ public class MyceliumClientBaseTests
     private static readonly Guid Target = Guid.NewGuid();
 
     [Fact]
-    public async Task A_relationship_is_posted_as_its_three_ends_and_answers_true_when_the_broker_accepts_it()
+    public async Task A_relationship_is_posted_as_its_three_ends_and_nothing_is_thrown_when_the_broker_accepts_it()
     {
         var (client, handler) = BuildClient(_ => new HttpResponseMessage(HttpStatusCode.Created), serviceToken: TestToken);
 
-        (await client.PostRelationshipPublicAsync(Subject, Predicate, Target)).Should().BeTrue();
+        await client.Invoking(each => each.PostRelationshipPublicAsync(Subject, Predicate, Target)).Should().NotThrowAsync();
 
         var request = handler.Requests.Should().ContainSingle().Which;
         request.Method.Should().Be(HttpMethod.Post);
@@ -431,39 +431,41 @@ public class MyceliumClientBaseTests
     }
 
     [Fact]
-    public async Task A_refused_relationship_answers_false_and_is_logged_with_the_brokers_reason()
+    public async Task A_refused_relationship_throws_with_the_brokers_status_and_reason()
     {
-        var logger = new CapturingLogger<MyceliumClientBaseTests>();
         var (client, _) = BuildClient(
-            _ => new HttpResponseMessage(HttpStatusCode.Conflict) { Content = new StringContent("already related") },
-            serviceToken: TestToken, logger: logger);
+            _ => new HttpResponseMessage(HttpStatusCode.Conflict) { Content = new StringContent("""{"error":"already related"}""") },
+            serviceToken: TestToken);
 
-        (await client.PostRelationshipPublicAsync(Subject, Predicate, Target)).Should().BeFalse();
+        var refused = await client.Invoking(each => each.PostRelationshipPublicAsync(Subject, Predicate, Target))
+            .Should().ThrowAsync<HttpRequestException>();
 
-        logger.Lines.Should().ContainSingle(line => line.Contains("Failed to create relationship") && line.Contains("already related"));
-        logger.ErrorLines.Should().BeEmpty();
+        refused.Which.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        refused.Which.Message.Should().Contain("already related");
     }
 
     [Fact]
-    public async Task A_relationship_the_call_fails_on_answers_false_and_is_logged_as_an_error()
+    public async Task A_relationship_the_broker_cannot_be_reached_for_throws_with_no_status()
     {
-        var logger = new CapturingLogger<MyceliumClientBaseTests>();
-        var (client, _) = BuildClient(_ => throw new HttpRequestException("broker unreachable"), serviceToken: TestToken, logger: logger);
+        var (client, _) = BuildClient(_ => throw new HttpRequestException("broker unreachable"), serviceToken: TestToken);
 
-        (await client.PostRelationshipPublicAsync(Subject, Predicate, Target)).Should().BeFalse();
+        var failed = await client.Invoking(each => each.PostRelationshipPublicAsync(Subject, Predicate, Target))
+            .Should().ThrowAsync<HttpRequestException>();
 
-        logger.ErrorLines.Should().ContainSingle(line => line.Contains("Error creating relationship"));
+        failed.Which.StatusCode.Should().BeNull();
+        failed.Which.Message.Should().Contain("broker unreachable");
     }
 
     [Fact]
-    public async Task A_relationship_call_the_caller_cancels_answers_false_and_logs_no_error()
+    public async Task A_relationship_call_the_caller_cancels_is_cancelled_and_logs_no_error()
     {
         var logger = new CapturingLogger<MyceliumClientBaseTests>();
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
         var (client, _) = BuildClient(_ => new HttpResponseMessage(HttpStatusCode.Created), serviceToken: TestToken, logger: logger);
 
-        (await client.PostRelationshipPublicAsync(Subject, Predicate, Target, cancellation.Token)).Should().BeFalse();
+        await client.Invoking(each => each.PostRelationshipPublicAsync(Subject, Predicate, Target, cancellation.Token))
+            .Should().ThrowAsync<OperationCanceledException>();
 
         logger.ErrorLines.Should().BeEmpty();
     }

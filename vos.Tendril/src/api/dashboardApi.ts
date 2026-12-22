@@ -1306,7 +1306,7 @@ async function resolveTimeseries(
 async function resolveHistory(
   binding: Extract<Binding, { kind: 'history' }>,
   context: ResolveContext,
-): Promise<Row[] | null> {
+): Promise<Row[] | number[] | null> {
   if (!context.scopeId) return null;
   const entity = context.index.byId.get(context.scopeId);
   const offset = entity ? nullableNumber(effectiveProperties(entity, context.index)[UTC_OFFSET_PROPERTY]) : null;
@@ -1326,6 +1326,7 @@ async function resolveHistory(
   });
   if (binding.answer === 'coverage')
     return [{ samples: answer.Samples, unpairedSamples: answer.UnpairedSamples ?? 0, unusableSamples: answer.UnusableSamples }];
+  if (binding.answer === 'countedYears') return answer.CountedYears ?? null;
   return answer.Groups.map((group) => ({ key: group.Key, value: group.Value }));
 }
 

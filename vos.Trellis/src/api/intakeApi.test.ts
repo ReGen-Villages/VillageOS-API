@@ -239,6 +239,14 @@ describe('what the form draws itself with', () => {
     expect((await intakeApi.formOptions()).themes).toEqual([]);
   });
 
+  it('carries the most sites of one file studied together, and one where the service names none', async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: () => Promise.resolve({ mostSitesStudiedTogether: 10 }) });
+    expect((await intakeApi.formOptions()).mostSitesStudiedTogether).toBe(10);
+
+    fetchMock.mockResolvedValue({ ok: true, json: () => Promise.resolve({}) });
+    expect((await intakeApi.formOptions()).mostSitesStudiedTogether).toBe(1);
+  });
+
   it('carries the layer kinds the model declares with their themes, and none where the service names none', async () => {
     fetchMock.mockResolvedValue({
       ok: true,

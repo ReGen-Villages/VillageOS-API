@@ -330,6 +330,7 @@ internal static class IntakeEndpoints
             HttpContext context,
             SubmissionIntakeService intake,
             SubmissionTicket tickets,
+            SubmissionsPerAddress submissions,
             ILogger<SubmissionIntakeService> logger) =>
         {
             if (context.Request.ContentLength > SubmissionLimits.MaximumBodyBytes)
@@ -356,6 +357,17 @@ internal static class IntakeEndpoints
                         Results.Json(
                             new Refusal(RefusalCode.AddressNotVerified, "This submission names an address that was not the one verified."),
                             statusCode: StatusCodes.Status403Forbidden));
+
+                if (tickets.AddressMarkOf(presented) is { } mark && submissions.WaitBeforeAnother(mark) is { } wait)
+                {
+                    var comeBackIn = (int)Math.Ceiling(wait.TotalSeconds);
+                    context.Response.Headers.RetryAfter = comeBackIn.ToString();
+                    return Refused(context, "the address has made as many submissions as the window allows",
+                        Results.Json(
+                            new Refusal(RefusalCode.TooManyRequests, $"Too many submissions. Try again in {comeBackIn} seconds.",
+                                Refusal.With(("seconds", comeBackIn))),
+                            statusCode: StatusCodes.Status429TooManyRequests));
+                }
 
                 var accepted = await intake.SubmitAsync(submission, context.RequestAborted);
                 logger.LogInformation("Submission {Reference} was written into the model", accepted.Reference);

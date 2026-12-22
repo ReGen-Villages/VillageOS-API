@@ -122,6 +122,7 @@ describe('ComposerPage', () => {
   it('refuses a name a page already carries before anything is written', async () => {
     open();
     chooseKind('Spring');
+    await screen.findByRole('button', { name: 'dry' });
     fireEvent.change(screen.getByLabelText('Page name'), { target: { value: 'Water overview' } });
 
     expect(screen.getByText(/already carries/)).toBeInTheDocument();

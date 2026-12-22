@@ -33,6 +33,7 @@ class ServiceHost:
         self.requests_processed = 0
         self.mycelium = MyceliumClient(config)
         self.verify_request = verifier(config)
+        self.verify_stop_request = verifier(config, for_the_stop_route=True)
         self._handle = handle
         #: The uvicorn server, once `run` has started it; `/shutdown` asks it to stop.
         self.server = None
@@ -87,7 +88,7 @@ class ServiceHost:
             return JSONResponse(await self._handle(await request.json(), self.requests_processed))
 
         @self.app.post("/shutdown")
-        def shutdown(_: None = Depends(self.verify_request)) -> dict:
+        def shutdown(_: None = Depends(self.verify_stop_request)) -> dict:
             # Mycelium kills a daemon it started itself. One started any other way is stopped through this
             # route alone, and Mycelium then checks that it no longer answers.
             if self.server is not None:
@@ -95,15 +96,22 @@ class ServiceHost:
             return {"message": f"Shutting down {self.service_name} microservice"}
 
     def run(self, program: str) -> None:
-        """Serve on the configured port; with none, print how to start `program` and exit."""
+        """Serve on the configured port; with no port or no verification key, say why on standard error and exit."""
         if self.config.port == 0:
             print(usage(program), file=sys.stderr)
+            sys.exit(1)
+        if not self.config.verification_key:
+            print(
+                f"{self.service_name} could not start: no VerificationKey is set. Give the service Mycelium's "
+                "public signing key so it can check each call's token.",
+                file=sys.stderr,
+            )
             sys.exit(1)
         import uvicorn
 
         print(
             f"VillageOS {self.service_name} microservice — port {self.config.port}, "
-            f"mycelium {self.config.mycelium_url}, auth={bool(self.config.verification_key)}"
+            f"mycelium {self.config.mycelium_url}"
         )
         self.server = uvicorn.Server(uvicorn.Config(self.app, host="localhost", port=self.config.port, log_level="info"))
         self.server.run()

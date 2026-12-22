@@ -1064,6 +1064,33 @@ public class MyceliumGatewayTests
             .And.NotContain((null, "outgoing"), "every relationship out of a Thing in the read would carry each one it ever gained");
     }
 
+    [Fact]
+    public async Task Each_read_that_finds_what_a_role_binds_sends_the_binds_rules_as_the_broker_reads_them()
+    {
+        var (gateway, handler) = NewGateway(request =>
+            request.RequestUri!.AbsolutePath == "/api/snapshots"
+                ? Json(HttpStatusCode.OK, """{"snapshot":{"things":[],"relationships":[]}}""")
+                : new HttpResponseMessage(HttpStatusCode.OK));
+
+        await gateway.LoadPipelineSubgraphAsync(Guid.NewGuid(), CancellationToken.None);
+        await gateway.LoadStartSubgraphAsync(Guid.NewGuid(), [], CancellationToken.None);
+        await gateway.NodeRunAsync(Guid.NewGuid(), CancellationToken.None);
+
+        var selectors = await Task.WhenAll(RequestsTo(handler, "/api/snapshots", HttpMethod.Post).Select(ReadJson));
+        string[] BindsRules(JsonElement selector, string list) =>
+        [
+            .. selector.GetProperty(list).EnumerateArray()
+                .Where(rule => rule.TryGetProperty("predicate", out var predicate) && predicate.GetString() == "binds")
+                .Select(rule => rule.GetRawText()),
+        ];
+
+        selectors.Should().HaveCount(3);
+        selectors.Select(selector => BindsRules(selector, "traverse")).Should().AllSatisfy(rules =>
+            rules.Should().Equal("""{"predicate":"binds","direction":"outgoing","depth":1}"""));
+        selectors.Skip(1).Select(selector => BindsRules(selector, "relationships")).Should().AllSatisfy(rules =>
+            rules.Should().Equal("""{"predicate":"binds","direction":"outgoing"}"""));
+    }
+
     private static List<(string? Role, string Direction)> Rules(JsonElement selector) =>
         selector.GetProperty("relationships").EnumerateArray()
             .Where(rule => !rule.TryGetProperty("predicate", out _))

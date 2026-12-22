@@ -260,7 +260,7 @@ describe('collecting a submission', () => {
     expect(screen.getByRole('button', { name: '4. Size and programme' })).toBeDisabled();
   });
 
-  it('fills the coordinates in from a pasted map link', () => {
+  it('fills the coordinates in from a pasted map link', async () => {
     render(<IntakeWizardPage />);
     goToStep(2);
 
@@ -269,9 +269,10 @@ describe('collecting a submission', () => {
     expect(screen.getByLabelText('Latitude')).toHaveValue('39.5012');
     expect(screen.getByLabelText('Longitude')).toHaveValue('-8.4137');
     expect(screen.getByText('Coordinates read from the link.')).toBeInTheDocument();
+    expect((await screen.findByTestId('site-map')).dataset.latitude).toBe('39.5012');
   });
 
-  it('takes a site name and coordinates typed by hand, with no link involved', () => {
+  it('takes a site name and coordinates typed by hand, with no link involved', async () => {
     render(<IntakeWizardPage />);
     goToStep(2);
 
@@ -279,6 +280,7 @@ describe('collecting a submission', () => {
     typeInto('Latitude', '39.5012');
     typeInto('Longitude', '-8.4137');
 
+    expect((await screen.findByTestId('site-map')).dataset.longitude).toBe('-8.4137');
     const draft = loadDraft('model-1');
     expect(draft?.siteName).toBe('Willow Bend');
     expect(draft?.latitude).toBe('39.5012');
@@ -696,7 +698,9 @@ describe('posting the submission', () => {
   });
 
   it('keeps the draft when the service refuses it, and says what was wrong', async () => {
-    vi.mocked(intakeApi.submit).mockRejectedValue(new Error("'site.name' is missing"));
+    vi.mocked(intakeApi.submit).mockImplementation(
+      () => new Promise((_, reject) => setTimeout(() => reject(new Error("'site.name' is missing")), ANSWER_DELAY_MILLISECONDS)),
+    );
     saveDraft('model-1', submittable());
     render(<IntakeWizardPage />);
     goToStep(5);

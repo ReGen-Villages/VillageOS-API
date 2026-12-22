@@ -35,7 +35,7 @@ try
     builder.WebHost.UseUrls($"http://localhost:{servicePort}");
     builder.Services.AddHttpClient();
 
-    var authEnabled = builder.AddMyceliumTokenAuthWhenKeyed(verificationKey, launchSettings.Issuer, launchSettings.Audience);
+    builder.AddMyceliumSignIn(verificationKey, launchSettings.Issuer, launchSettings.Audience);
 
     builder.Services.AddSingleton(sp =>
         new MyceliumGateway(
@@ -57,13 +57,10 @@ try
 
     var app = builder.Build();
 
-    if (authEnabled)
-    {
-        app.UseAuthentication();
-        app.UseAuthorization();
-        app.UseMyceliumModelToken();
-        app.MapModelHandOver(app.Services.GetRequiredService<ModelTokens>());
-    }
+    app.UseAuthentication();
+    app.UseAuthorization();
+    app.UseMyceliumModelToken();
+    app.MapModelHandOver(app.Services.GetRequiredService<ModelTokens>());
 
     var startUp = new StartUpSequence(
         app.Services.GetRequiredService<MyceliumGateway>(),
@@ -107,7 +104,7 @@ try
             throw;
         }
     });
-    if (authEnabled) handleEndpoint.RequireAuthorization();
+    handleEndpoint.RequireAuthorization();
 
     static async Task<IResult> AnswerAsync(
         HttpContext httpContext, PipelineExecutor executor, PipelineStarter starter, IServiceTokenExchange exchange, ILogger<Program> log,
@@ -243,7 +240,7 @@ try
         _ = Task.Run(async () => { await Task.Delay(300); lifetime.StopApplication(); });
         return Results.Ok(new { message = "Shutting down Phloem" });
     });
-    if (authEnabled) shutdownEndpoint.RequireAuthorization();
+    shutdownEndpoint.RequireStopToken();
 
     app.Run();
 }
