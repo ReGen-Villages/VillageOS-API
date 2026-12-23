@@ -29,6 +29,8 @@ public static class LandIntakeRoles
     public static readonly Role SubmissionDisposition = new("submissionDisposition", new("f4c54fc1-2c17-54bc-b8e8-c467e8fa321a"));
     public static readonly Role ResolvedAs = new("resolvedAs", new("92e4581a-4936-58b1-a783-36a051aa0a43"));
     public static readonly Role FormerlyResolvedAs = new("formerlyResolvedAs", new("cae67e97-7b35-5817-af72-2f53cdbfa21a"));
+    public static readonly Role LastChangedBy = new("lastChangedBy", new("b1c4d7a5-ce3b-5819-b41e-0fcc772e265b"));
+    public static readonly Role ReviewingSide = new("reviewingSide", new("dde36d3e-079e-501c-bdd4-0d86014e96c9"));
     public static readonly Role AdjustableBy = new("adjustableBy", new("7c909c7b-521e-5266-a5da-e391d8b84543"));
     public static readonly Role Submitter = new("submitter", new("5059dc1b-9e15-57e7-872b-66426c15f266"));
     public static readonly Role HighestHeldBy = new("highestHeldBy", new("08a322e3-69d2-58aa-878d-a5640708515e"));
@@ -144,7 +146,7 @@ public static class LandIntakeRoles
         VerifiedRequestBudget, UnverifiedRequestBudget, SubmissionBudget, SitesStudiedTogether, PublicPagePostPause,
         RunoffClass, RunoffClassAlternative, AlternativeOf, DesignStorm, RainfallTable, RainfallIntensity, ForStorm, AppliesIn,
         EntityKind,
-        FormerlyResolvedAs, AdjustableBy, Submitter, HighestHeldBy, Requires, Along, Reaching,
+        FormerlyResolvedAs, LastChangedBy, ReviewingSide, AdjustableBy, Submitter, HighestHeldBy, Requires, Along, Reaching,
         SourceStatus, Unsourced, RestsOn, MeasuredIn, NumberWithoutUnit, YesOrNo, AssumptionGroup, GroupedUnder,
         LicenceState, InState, LicenceHeld,
         OverlayCategory, VillageElement, AnimalHerd, Reservoir, ApartmentType, FoodCoverageLevel, SystemLand,

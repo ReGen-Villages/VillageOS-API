@@ -7,12 +7,16 @@ namespace vos.Service.Intake.Services;
 
 public static class StudyChangeHistoryReader
 {
-    public static SubscriptionSelector StudySelector(string submissionId) => new()
+    public static SubscriptionSelector StudySelector(string submissionId, AdjustableInputs inputs) => new()
     {
         Ids =
         [
-            .. new[] { SubmissionFragmentComposer.SiteRole, SubmissionFragmentComposer.StudyRole, SubmissionFragmentComposer.ContactRole }
-                .Select(role => StableIdentity.Derive(submissionId, role)),
+            .. new[]
+            {
+                SubmissionFragmentComposer.SiteRole, SubmissionFragmentComposer.StudyRole,
+                SubmissionFragmentComposer.SubmissionRole, SubmissionFragmentComposer.ContactRole,
+            }.Select(role => StableIdentity.Derive(submissionId, role)),
+            inputs.ReviewingSide.Id,
         ],
         Names = [PlatformPredicates.Is, SubmissionFragmentComposer.HasPredicateName],
         Traverse = [new TraverseRule { Predicate = SubmissionFragmentComposer.HasPredicateName, Depth = int.MaxValue }],
@@ -20,6 +24,7 @@ public static class StudyChangeHistoryReader
         [
             new RelationshipRule { Predicate = PlatformPredicates.Is },
             new RelationshipRule { Predicate = SubmissionFragmentComposer.HasPredicateName },
+            new RelationshipRule { Predicate = inputs.LastChangedBy.Id.ToString() },
         ],
     };
 
@@ -39,17 +44,45 @@ public static class StudyChangeHistoryReader
             properties.UnionWith(named);
             predicates.UnionWith(chosenAlong);
         }
+        if (things.Count > 0)
+        {
+            things.Add(study.SubmissionId);
+            predicates.Add(inputs.LastChangedBy.Id);
+        }
         return (things, [.. properties], [.. predicates]);
     }
 
     public static StudyChangeHistory Read(AdjustableInputs inputs, HeldStudy study, ModelChanges answered)
     {
+        var reviewingSide = FormOptionsReader.WordsByLanguage(inputs.ReviewingSide.StatedText(FormOptionsReader.WordingProperty));
+        var sideAt = SideAtEachInstant(inputs, study, answered.Changes);
         var steps = answered.Changes.GroupBy(change => change.At)
-            .Select(together => new StudyChangeStep(together.Key, [.. ValuesIn(together, inputs, study), .. ChoicesIn(together, inputs, study)]))
+            .Select(together => new StudyChangeStep(
+                together.Key, sideAt(together.Key) == ChangingSide.Reviewing ? reviewingSide : null,
+                [.. ValuesIn(together, inputs, study), .. ChoicesIn(together, inputs, study)]))
             .ToList();
         // The limit may have cut the oldest step in two.
         return new StudyChangeHistory(
             answered.More, [.. steps.Skip(answered.More && steps.Count > 1 ? 1 : 0).Where(step => step.Changes.Count > 0)]);
+    }
+
+    // The limit may have cut older switches, so the side before the oldest one answered is the side it took over from.
+    private static Func<DateTime, ChangingSide> SideAtEachInstant(AdjustableInputs inputs, HeldStudy study, IReadOnlyList<ModelChange> changes)
+    {
+        var switches = changes.Where(change => change.Relationship?.PredicateId == inputs.LastChangedBy.Id)
+            .Select(change => (change.At, IsToReviewing: !change.Relationship!.Withdrawn))
+            .OrderBy(change => change.At).ToList();
+        if (switches.Count == 0)
+        {
+            var sinceTheStart = study.LastChangedBy(inputs);
+            return _ => sinceTheStart;
+        }
+        return instant =>
+        {
+            var passed = switches.TakeWhile(change => change.At <= instant).ToList();
+            var isReviewing = passed.Count > 0 ? passed[^1].IsToReviewing : !switches[0].IsToReviewing;
+            return isReviewing ? ChangingSide.Reviewing : ChangingSide.Submitter;
+        };
     }
 
     private static bool IsMadeBy(IReadOnlySet<Guid> kinds, AdjustableChoice choice) =>

@@ -9,6 +9,8 @@ namespace vos.Service.Intake.Services;
 public sealed record StudyChangeVerdict(
     ModelFragment? Fragment, IReadOnlyList<RefusedChange> Refused, bool ReturnedToReview, IReadOnlyList<StatedValue> Withdrawals);
 
+public enum ChangingSide { Submitter, Reviewing }
+
 // The platform enforces neither the bounds nor the marks on a write, so every change is judged here before any is written.
 public static class StudyChangeJudge
 {
@@ -19,7 +21,8 @@ public static class StudyChangeJudge
         public RefusedChange At(int index) => new(index, code, Message, values.Length == 0 ? null : Refusal.With(values));
     }
 
-    public static StudyChangeVerdict Judge(IReadOnlyList<StudyChange?> changes, AdjustableInputs inputs, HeldStudy study)
+    public static StudyChangeVerdict Judge(
+        IReadOnlyList<StudyChange?> changes, AdjustableInputs inputs, HeldStudy study, ChangingSide side)
     {
         var refused = new List<RefusedChange>();
         var changed = new HashSet<(Guid Thing, Guid Input)>();
@@ -67,12 +70,18 @@ public static class StudyChangeJudge
 
         // An earlier request may have written every value and then failed to withdraw a decision.
         var returned = ReturnToReview(inputs, study);
-        if (values.Count == 0 && relationships.Count == 0 && returned is null)
+        var isChanged = values.Count + relationships.Count + withdrawals.Count > 0;
+        if (isChanged && study.LastChangedBy(inputs) != side)
+            (side == ChangingSide.Reviewing ? relationships : retractions).Add(
+                Related(study, study.SubmissionId, inputs.LastChangedBy, inputs.ReviewingSide.Id));
+        if (values.Count + relationships.Count + retractions.Count == 0 && returned is null)
             return new StudyChangeVerdict(null, [], ReturnedToReview: false, withdrawals);
 
         var things = values.Select(of => new FragmentThing(of.Key, study.NameOf(of.Key), of.Value)).ToList();
         return new StudyChangeVerdict(
-            new ModelFragment("A submitter's changes", things, [.. relationships, .. returned?.Relationships ?? []])
+            new ModelFragment(
+                side == ChangingSide.Reviewing ? "The reviewing side's changes" : "A submitter's changes",
+                things, [.. relationships, .. returned?.Relationships ?? []])
             {
                 Retractions = [.. retractions, .. returned?.Retractions ?? []],
             },

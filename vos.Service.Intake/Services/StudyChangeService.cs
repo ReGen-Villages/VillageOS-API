@@ -22,7 +22,7 @@ public sealed class StudyChangeService(IntakeMyceliumClient mycelium, HeldDeclar
             var snapshot = await mycelium.ReadSnapshotAsync(StudyChangeReader.StudySelector(submissionId, changes, inputs), cancellation);
             if (TheirStudyIn(snapshot, submissionId, emailAddress) is not { } study) return null;
 
-            var verdict = StudyChangeJudge.Judge(changes, inputs, study);
+            var verdict = StudyChangeJudge.Judge(changes, inputs, study, ChangingSide.Submitter);
             if (verdict.Fragment is null && verdict.Withdrawals.Count == 0) return verdict;
 
             if (verdict.Fragment is { } fragment) await mycelium.ApplyFragmentAsync(fragment, cancellation);
@@ -40,7 +40,7 @@ public sealed class StudyChangeService(IntakeMyceliumClient mycelium, HeldDeclar
     public async Task<StudyChangeHistory?> HistoryAsync(string submissionId, string emailAddress, CancellationToken cancellation)
     {
         var inputs = await declarations.ReadAsync(StudyChangeReader.InputsSelector(), StudyChangeReader.ReadInputs, cancellation);
-        var snapshot = await mycelium.ReadSnapshotAsync(StudyChangeHistoryReader.StudySelector(submissionId), cancellation);
+        var snapshot = await mycelium.ReadSnapshotAsync(StudyChangeHistoryReader.StudySelector(submissionId, inputs), cancellation);
         if (TheirStudyIn(snapshot, submissionId, emailAddress) is not { } study) return null;
 
         var (things, properties, predicates) = StudyChangeHistoryReader.MarkedIn(inputs, study);
