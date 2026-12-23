@@ -21,6 +21,10 @@ const DECISION_ROLES_A_DETAIL_CARD_READS = [
 /** A detail card links the Thing it opens on to the page that edits its kind, so every dashboard is sent both
  *  roles and the pages themselves; the predicate arrives along `binds`. */
 export function subscriptionForSpecification(specification: DashboardSpecification, scopeId: string | null): SubscriptionSelector {
-  const selector = selectorFor(specification, scopeId, [...DECISION_ROLES_A_DETAIL_CARD_READS, ...Object.values(OUTSIDE_EDITOR_ROLE)]);
+  const selector = selectorFor(specification, scopeId, [
+    ...DECISION_ROLES_A_DETAIL_CARD_READS,
+    ...Object.values(OUTSIDE_EDITOR_ROLE),
+    LAND_INTAKE_ROLE.PublicPagePostPause,
+  ]);
   return { ...selector, boundTypes: [...(selector.boundTypes ?? []), OUTSIDE_EDITOR_ROLE.Page] };
 }
