@@ -4,7 +4,7 @@ import { buildModelIndex, type ModelIndex } from './dashboardApi';
 import { PROPERTY_NAME_ROLE } from './propertyNames';
 import {
   ADJUSTABLE_BY_ROLE, FALLS_BACK_TO_ROLE, HIGHEST_HELD_BY_ROLE, MEASURED_IN_ROLE, NUMBER_WITHOUT_UNIT_ROLE, RESTS_ON_ROLE, SOURCE_STATUS_ROLE,
-  SUBMITTER_ROLE, UNSOURCED_ROLE, YES_OR_NO_ROLE, choiceOn, inputBehind, inputOn,
+  SUBMITTER_ROLE, UNSOURCED_ROLE, YES_OR_NO_ROLE, choiceOn, inputBehind, inputOn, type StudyChoice,
 } from './studyInputs';
 
 const WORDS = { en: 'share for food', de: 'Anteil für Nahrung' };
@@ -243,7 +243,24 @@ describe('a choice of a study', () => {
     const index = model({ more: chosen });
 
     expect(choiceOn(index.byId.get('plan')!, 'chosenAs', index))
-      .toEqual({ thingId: 'plan', inputId: 'chosenAs', chosenId: 'grid', isEditable: true });
+      .toEqual({ thingId: 'plan', inputId: 'chosenAs', chosenId: 'grid', isStated: true, isEditable: true });
+  });
+
+  it.each<[string, [string, string][], Pick<StudyChoice, 'chosenId' | 'isStated'>]>([
+    ['its own before the one its kind states', [['Plan', 'rows'], ['plan', 'grid']], { chosenId: 'grid', isStated: true }],
+    ['the one its kind states while it has none', [['Plan', 'rows']], { chosenId: 'rows', isStated: false }],
+    ['the one of the nearest kind that states any', [['Scheme', 'grid'], ['Plan', 'rows']], { chosenId: 'rows', isStated: false }],
+    ['the one of a further kind while no nearer one states any', [['Scheme', 'grid']], { chosenId: 'grid', isStated: false }],
+    ['none where no kind of it states any', [['Label', 'grid']], { chosenId: undefined, isStated: false }],
+  ])('is %s', (_, stated, expected) => {
+    const index = model({
+      more: {
+        things: [thing('grid'), thing('rows'), thing('Scheme', {}, { IsArchetype: true })],
+        relationships: [edge('Plan', 'is', 'Scheme'), ...stated.map(([holder, chosenThing]) => edge(holder, 'chosenAs', chosenThing))],
+      },
+    });
+
+    expect(choiceOn(index.byId.get('plan')!, 'chosenAs', index)).toMatchObject(expected);
   });
 
   it('is shown and not offered where the model does not', () => {

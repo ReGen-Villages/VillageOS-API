@@ -18,6 +18,7 @@ const crops: Binding = { kind: 'thingList', archetype: 'Crop' };
 const PERIODS: Binding = { kind: 'thingList', archetype: 'Period' };
 const LEVELS: InputField = { property: 'townLevels', estimateLabel: 'Use the estimate' };
 const CROP: InputField = { predicate: 'grows', label: 'Crop', choicesFrom: crops };
+const MODELS_CHOICE = 'The model uses this until a person chooses.';
 
 const edit = vi.fn<StudyEditing['edit']>();
 beforeEach(() => edit.mockReset());
@@ -232,6 +233,25 @@ describe('a field for a choice', () => {
     draw(CROP, { unsaved: { chosenId: 'barley' } });
 
     expect(screen.getByRole('combobox', { name: 'Crop' })).toHaveDisplayValue('barley');
+  });
+
+  it.each<[string, Drawn, string, string]>([
+    ['says that the model chose until a person does', { cropStatedBy: 'Study' }, 'Wheat', MODELS_CHOICE],
+    ['says nothing of the model once a person has chosen', {}, 'Wheat', ''],
+    ['says nothing of the model while a person\'s choice is not yet saved', { cropStatedBy: 'Study', unsaved: { chosenId: 'barley' } }, 'barley', ''],
+  ])('%s', (_, drawn, shown, says) => {
+    draw(CROP, drawn);
+
+    const crop = screen.getByRole('combobox', { name: 'Crop' });
+    expect(crop).toHaveDisplayValue(shown);
+    expect(crop).toHaveAccessibleDescription(says);
+  });
+
+  it('says that the model chose where the page takes no edits as well', () => {
+    draw(CROP, { cropStatedBy: 'Study', editing: false });
+
+    expect(screen.getByText('Wheat')).toBeInTheDocument();
+    expect(screen.getByText(MODELS_CHOICE)).toBeInTheDocument();
   });
 });
 

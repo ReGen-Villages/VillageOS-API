@@ -18,10 +18,14 @@ export interface StudyDeclared {
   levels?: Record<string, unknown>;
   maySet?: boolean;
   farmSources?: readonly string[];
+  /** Whether the study or its kind states that wheat grows. */
+  cropStatedBy?: 'study' | 'Study';
 }
 
 /** A study whose levels, crop and roof a submitter may set, and two houses whose storeys are worked out from its levels. */
-export function studyModel({ stated = {}, levels = {}, maySet = true, farmSources = ['handbook'] }: StudyDeclared = {}): ModelIndex {
+export function studyModel(
+  { stated = {}, levels = {}, maySet = true, farmSources = ['handbook'], cropStatedBy = 'study' }: StudyDeclared = {},
+): ModelIndex {
   const named = (property: string, more: Record<string, unknown>) => thing(`${property} name`, { namedProperty: property, ...more });
   const inputs = ['townLevels', 'farmLevels', 'hasRoof'];
   return buildModelIndex(
@@ -54,7 +58,7 @@ export function studyModel({ stated = {}, levels = {}, maySet = true, farmSource
       edge(PROPERTY_NAME_ROLE, 'binds', 'Label'), edge(ADJUSTABLE_BY_ROLE, 'binds', 'mayBeSetBy'), edge(SUBMITTER_ROLE, 'binds', 'Applicant'),
       edge(SOURCE_STATUS_ROLE, 'binds', 'ratedAs'), edge(UNSOURCED_ROLE, 'binds', 'none yet'),
       edge(RESTS_ON_ROLE, 'binds', 'takenFrom'), edge(MEASURED_IN_ROLE, 'binds', 'in'),
-      edge('study', 'is', 'Study'), edge('study', 'grows', 'wheat'),
+      edge('study', 'is', 'Study'), edge(cropStatedBy, 'grows', 'wheat'),
       ...inputs.flatMap((property) => [
         edge(`${property} name`, 'is', 'Label'), edge(`${property} name`, 'names', 'Study'),
         ...(maySet ? [edge(`${property} name`, 'mayBeSetBy', 'Applicant')] : []),
