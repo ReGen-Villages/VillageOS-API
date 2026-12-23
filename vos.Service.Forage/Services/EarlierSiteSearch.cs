@@ -10,9 +10,8 @@ namespace vos.Service.Forage.Services;
 // Finds the sites of the model that were asked what a new site is about to ask, by the values the two share.
 public sealed class EarlierSiteSearch
 {
-    // Each site found is read whole, so a division that many sites stand in would otherwise make every submission
-    // read all of them.
-    private const int MostDiscoveredSitesRead = 20;
+    // A site found is read whole, with everything it has, so no more are read than the calls need.
+    public const int SitesReadTogether = 20;
 
     private readonly ISubscriptionClient _subscriptions;
     private readonly MyceliumRelationshipClient _mycelium;
@@ -72,7 +71,7 @@ public sealed class EarlierSiteSearch
         [
             .. discovered[false].Where(site => !site.IsArchetype).Select(site => site.Id),
             .. discovered[true].OrderByDescending(site => site.StatedInstant(CoverageLedger.CoverageMatchedAtProperty))
-                .Take(MostDiscoveredSitesRead).Select(site => site.Id),
+                .Take(SitesReadTogether).Select(site => site.Id),
         ];
         if (sites.Length == 0) return [];
 

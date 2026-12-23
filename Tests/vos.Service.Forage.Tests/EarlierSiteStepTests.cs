@@ -36,6 +36,8 @@ public class EarlierSiteStepTests
 
         public ConcurrentBag<Guid> RecordsWritten { get; } = new();
         public ConcurrentQueue<(string Path, string Body)> Writes { get; } = new();
+        public HashSet<Guid> EarlierSites { get; } = [];
+        public ConcurrentQueue<List<Guid>> GroupsRead { get; } = new();
 
         public Guid this[string name] => Things.Id(name);
 
@@ -73,6 +75,11 @@ public class EarlierSiteStepTests
                 var places = selector.GetProperty("ids").EnumerateArray().Select(id => id.GetGuid()).ToHashSet();
                 held = [.. held.Where(thing => places.Contains(thing.Id)
                     || whole.Relationships.Any(edge => edge.SubjectId == thing.Id && edge.PredicateId == this[CoverageWords.IsIn] && places.Contains(edge.TargetId)))];
+            }
+            else
+            {
+                var sites = selector.GetProperty("ids").EnumerateArray().Select(id => id.GetGuid()).Where(EarlierSites.Contains).ToList();
+                if (sites.Count > 0) GroupsRead.Enqueue(sites);
             }
             return Json(JsonSerializer.Serialize(new SnapshotReadResult(0, whole with { Things = held }), JsonSerializerOptions.Web));
         }
@@ -153,6 +160,7 @@ public class EarlierSiteStepTests
             .Relate(name, CoverageWords.Has, AssessmentOf(name)).Relate(AssessmentOf(name), "is", "Assessment")
             .Stating(AssessmentOf(name), "hazardCode", hazardCode);
         if (division is not null) model.Things.Stating(name, "divisionCode", division);
+        if (name != New) model.EarlierSites.Add(model[name]);
     }
 
     private static string AssessmentOf(string site) => $"{site} flood assessment";
@@ -398,6 +406,71 @@ public class EarlierSiteStepTests
 
         CopiesFrom(copies, HazardPortal).Should().ContainSingle()
             .Which.GetProperty("copiedFrom").GetGuid().Should().Be(model[AssessmentOf(Third)]);
+    }
+
+    private static void DiscoveredSitesInTheDivision(Model model, int count, Func<int, string> hazardCodeOf)
+    {
+        for (var daysAgo = 1; daysAgo <= count; daysAgo++)
+        {
+            var site = DiscoveredSite(daysAgo);
+            Site(model, site, latitude: 47.2, division: "24889", hazardCodeOf(daysAgo));
+            model.Things.Stating(site, "coverageMatchedAt", Now.AddDays(-daysAgo).ToString("O", CultureInfo.InvariantCulture));
+            Recorded(model, AssessmentOf(site), HazardPortal, Came.Resolved, Now.AddDays(-daysAgo));
+        }
+    }
+
+    private static string DiscoveredSite(int daysAgo) => $"Site discovered {daysAgo} days ago";
+
+    [Fact]
+    public async Task An_answer_only_the_oldest_of_more_sites_than_one_group_holds_is_copied()
+    {
+        var model = ModelWithTheNewSite();
+        const int oldest = EarlierSiteSearch.SitesReadTogether * 2 + 1;
+        DiscoveredSitesInTheDivision(model, oldest, daysAgo => daysAgo == oldest ? FloodCode : "CY");
+
+        var (calls, copies) = await PlanAsync(model);
+
+        From(calls, HazardPortal).Should().BeEmpty();
+        CopiesFrom(copies, HazardPortal).Should().ContainSingle()
+            .Which.GetProperty("copiedFrom").GetGuid().Should().Be(model[AssessmentOf(DiscoveredSite(oldest))]);
+        model.GroupsRead.Should().HaveCount(3);
+    }
+
+    [Fact]
+    public async Task No_further_group_is_read_once_the_most_recently_discovered_sites_answer_every_call()
+    {
+        var model = ModelWithTheNewSite();
+        DiscoveredSitesInTheDivision(model, EarlierSiteSearch.SitesReadTogether * 2 + 1, _ => FloodCode);
+
+        var (_, copies) = await PlanAsync(model);
+
+        CopiesFrom(copies, HazardPortal).Should().ContainSingle();
+        model.GroupsRead.Should().ContainSingle().Which.Should().BeEquivalentTo(
+            Enumerable.Range(1, EarlierSiteSearch.SitesReadTogether).Select(daysAgo => model[DiscoveredSite(daysAgo)]));
+    }
+
+    [Fact]
+    public async Task An_older_site_at_the_same_position_is_copied_from_before_a_newer_one_in_the_square()
+    {
+        var model = ModelWithTheNewSite();
+        StandingInTheSquare(model, New);
+        const int oldest = EarlierSiteSearch.SitesReadTogether + 1;
+        for (var daysAgo = 1; daysAgo <= oldest; daysAgo++)
+        {
+            var site = DiscoveredSite(daysAgo);
+            Site(model, site, latitude: daysAgo == oldest ? 46.9 : 46.904, division: null);
+            StandingInTheSquare(model, site);
+            model.Things.Stating(site, "coverageMatchedAt", Now.AddDays(-daysAgo).ToString("O", CultureInfo.InvariantCulture));
+            Recorded(model, site, RiverRecord, Came.Resolved, Now.AddDays(-daysAgo));
+        }
+
+        var (_, copies) = await PlanAsync(model);
+
+        CopiesFrom(copies, RiverRecord).Should().HaveCount(2).And.AllSatisfy(year =>
+        {
+            year.GetProperty("copiedFrom").GetGuid().Should().Be(model[DiscoveredSite(oldest)]);
+            Absent(year, "whereEqual").Should().BeTrue("no comparison can fail at the same position");
+        });
     }
 
     [Theory]
