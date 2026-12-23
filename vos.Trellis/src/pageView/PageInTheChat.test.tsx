@@ -121,6 +121,15 @@ describe('a page drawn in the chat', () => {
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
   });
 
+  it('offers neither a download nor how a figure was worked out, which a chat application was handed nothing for', async () => {
+    render(<PageInTheChat handed={handedForTheRecordedPage([firstScope.id])} />);
+
+    expect(await screen.findByText('Elevation')).toBeInTheDocument();
+    expect(cardTitled('Every catchment')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: new RegExp(i18n.t('breakdown.title')) })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: i18n.t('table.downloadAsCsv') })).not.toBeInTheDocument();
+  });
+
   it('shows the action list and the form as their title and where to find them, without a control', async () => {
     render(<PageInTheChat handed={handedForTheRecordedPage([firstScope.id])} />);
     await screen.findByText('Elevation');
