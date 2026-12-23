@@ -3,6 +3,10 @@ import { NAVIGATION_AND_SETTINGS, bindingsOf, missingPartsOf, subscriptionForSpe
 import type { Binding, DashboardSpecification, Widget } from '../types/dashboard';
 import { NAMES_PROPERTY_OF_PREDICATE, PROPERTY_NAME_ROLE } from './propertyNames';
 import { BINDS_PREDICATE_NAME, DISPLAY_SETTINGS_ROLE_ID, PAGE_ROLE_ID, PREDICATE_ROLE_ID } from './platformRoles';
+import {
+  ADJUSTABLE_BY_ROLE, FALLS_BACK_TO_ROLE, HIGHEST_HELD_BY_ROLE, MEASURED_IN_ROLE, NUMBER_WITHOUT_UNIT_ROLE, RESTS_ON_ROLE, SOURCE_STATUS_ROLE,
+  SUBMITTER_ROLE, UNSOURCED_ROLE, YES_OR_NO_ROLE,
+} from './studyInputs';
 
 const SCOPE_ID = '11111111-2222-3333-4444-555555555555';
 
@@ -174,6 +178,37 @@ describe('subscriptionForSpec', () => {
 
     expect(selector.typeIds).toEqual(expect.arrayContaining([identifierOf('Verdict'), identifierOf('Person'), identifierOf('Catchment')]));
     expect(selector.ids).toContain(identifierOf('judgedAs'));
+  });
+
+  it('asks for the predicates a promotion follows where an action list shows what changed since one', () => {
+    const selector = subscriptionForSpecification(
+      specificationDrawing({
+        type: 'action',
+        rows: { kind: 'stateList', state: 'sampled', archetype: identifierOf('Spring') },
+        writes: { choices: [] },
+        changesSincePromotion: { follows: { kind: 'thingList', archetype: identifierOf('FollowedPredicate') } },
+      }),
+      null,
+    );
+
+    expect(selector.typeIds).toContain(identifierOf('FollowedPredicate'));
+  });
+
+  it('follows the predicate a choice reaches its states along, one hop', () => {
+    const selector = subscriptionForSpecification(
+      specificationDrawing({
+        type: 'action',
+        rows: { kind: 'stateList', state: 'sampled', archetype: identifierOf('Spring') },
+        writes: {
+          choicesFrom: { from: { kind: 'thingList', archetype: identifierOf('Verdict') }, predicate: identifierOf('judgedAs'), offeredIn: identifierOf('offeredIn') },
+          choices: [],
+        },
+      }),
+      null,
+    );
+
+    expect(selector.traverse).toContainEqual({ predicate: identifierOf('offeredIn'), direction: 'outgoing', depth: 1 });
+    expect(selector.ids).toContain(identifierOf('offeredIn'));
   });
 
   it('asks for the Thing a listed choice names only where a press sends it by name', () => {
@@ -544,6 +579,58 @@ describe('subscriptionForSpec over a polarShares widget', () => {
   });
 });
 
+describe('subscriptionForSpec over a pie widget', () => {
+  it('asks for the parts it draws', () => {
+    const selector = subscriptionForSpecification(
+      specificationDrawing({
+        type: 'pie',
+        rows: { kind: 'aggregate', archetype: identifierOf('Parts'), reduction: 'count' },
+        shareKey: 'percent', labelKey: 'name', colourKey: 'colour',
+      }),
+      null,
+    );
+
+    expect(selector.typeIds).toEqual(expect.arrayContaining([identifierOf('Parts')]));
+  });
+});
+
+describe('subscriptionForSpec over a checkList widget', () => {
+  it('asks for the items it lists', () => {
+    const selector = subscriptionForSpecification(
+      specificationDrawing({
+        type: 'checkList', rows: { kind: 'thingList', archetype: identifierOf('Items') },
+        property: 'chosen', inForceKey: 'included', labelKey: 'name', groupKey: 'group', groups: [],
+      }),
+      null,
+    );
+
+    expect(selector.typeIds).toEqual(expect.arrayContaining([identifierOf('Items')]));
+  });
+});
+
+describe('subscriptionForSpec over a criteriaList widget', () => {
+  it('asks for the criteria, for what answers each, and for the Thing they judge', () => {
+    const answers: Binding = {
+      kind: 'thingList', archetype: identifierOf('Answers'), via: [{ predicate: identifierOf('answersTo'), direction: 'in' }],
+      computed: [{ key: 'result', value: { kind: 'related', via: [{ predicate: identifierOf('gives') }], property: 'wording' } }],
+    };
+    const selector = subscriptionForSpecification(
+      specificationDrawing({
+        type: 'criteriaList',
+        rows: { kind: 'thingList', archetype: identifierOf('Criteria'), computed: [{ key: 'answers', value: answers }] },
+        judged: { kind: 'related', via: [{ predicate: identifierOf('judges'), direction: 'in' }], identifier: true },
+        labelKey: 'name', answersKey: 'answers', resultKey: 'result',
+      }),
+      SCOPE_ID,
+    );
+
+    expect(selector.typeIds).toContain(identifierOf('Criteria'));
+    expect(selector.traverse?.map((rule) => rule.predicate)).toEqual(
+      expect.arrayContaining([identifierOf('answersTo'), identifierOf('gives'), identifierOf('judges')]),
+    );
+  });
+});
+
 describe('subscriptionForSpec over a depthProfile widget', () => {
   it('asks for the rows it draws', () => {
     const selector = subscriptionForSpecification(
@@ -758,6 +845,55 @@ describe('a verdict that offers levers', () => {
     expect(selector.boundTypes).toEqual([PAGE_ROLE_ID]);
     expect(selector.ids ?? []).not.toContain(PROPERTY_NAME_ROLE);
     expect(selector.names).not.toContain(NAMES_PROPERTY_OF_PREDICATE);
+  });
+});
+
+describe('a page that takes edits', () => {
+  const rows: Binding = { kind: 'thingList', archetype: identifierOf('Home') };
+  const form: Widget = { type: 'inputs', fields: [{ property: 'foodShare' }] };
+  const followed = [ADJUSTABLE_BY_ROLE, HIGHEST_HELD_BY_ROLE, FALLS_BACK_TO_ROLE, SOURCE_STATUS_ROLE, RESTS_ON_ROLE, MEASURED_IN_ROLE];
+  const recognised = [SUBMITTER_ROLE, UNSOURCED_ROLE, NUMBER_WITHOUT_UNIT_ROLE, YES_OR_NO_ROLE];
+
+  it.each<[string, Widget]>([
+    ['a form', form],
+    ['a table with an editable column', { type: 'table', rows, columns: [{ key: 'count', label: 'Homes', editable: true }] }],
+    ['boxes of shares', { type: 'shareBoxes', rows, property: 'share', labelKey: 'name', colourKey: 'colour' }],
+    ['a check list', { type: 'checkList', rows, property: 'chosen', inForceKey: 'included', labelKey: 'name', groupKey: 'group', groups: [] }],
+  ])('asks who may set each input, what bounds it and where its value comes from, for %s', (_, widget) => {
+    const selector = subscriptionForSpecification(specificationDrawing(widget), null);
+
+    expect(selector.boundTypes).toEqual([PAGE_ROLE_ID, PROPERTY_NAME_ROLE]);
+    expect(selector.names).toContain(NAMES_PROPERTY_OF_PREDICATE);
+    expect(selector.ids).toEqual(expect.arrayContaining([...followed, ...recognised]));
+    for (const predicateRole of followed)
+      expect(selector.traverse).toContainEqual({ predicateRole, direction: 'outgoing', depth: 1 });
+    expect(selector.traverse?.at(-1)).toEqual({ predicate: BINDS_PREDICATE_NAME, direction: 'outgoing', depth: 1 });
+  });
+
+  it('asks for nothing about inputs where its tables only show figures', () => {
+    const figures: Widget = { type: 'table', rows, columns: [{ key: 'count', label: 'Homes' }] };
+    const selector = subscriptionForSpecification(specificationDrawing(figures), null);
+
+    expect(selector.ids).not.toContain(ADJUSTABLE_BY_ROLE);
+    expect(selector.boundTypes).toEqual([PAGE_ROLE_ID]);
+  });
+
+  it('walks to the Thing each field is about, and from there along each choice', () => {
+    const via = [{ predicate: identifierOf('holds') }];
+    const choice: Widget = {
+      type: 'inputs',
+      fields: [
+        { thing: identifierOf('Plan'), property: 'foodShare' },
+        { via, predicate: identifierOf('chosen'), label: 'Diet', choicesFrom: { kind: 'thingList', archetype: identifierOf('Diet') } },
+      ],
+    };
+    const selector = subscriptionForSpecification(specificationDrawing(choice), SCOPE_ID);
+    const along = selector.traverse?.map((rule) => rule.predicate) ?? [];
+
+    expect(selector.ids).toEqual(expect.arrayContaining([identifierOf('Plan'), identifierOf('holds'), identifierOf('chosen')]));
+    expect(selector.typeIds).toContain(identifierOf('Diet'));
+    expect(along.indexOf(identifierOf('chosen'))).toBeGreaterThan(along.indexOf(identifierOf('holds')));
+    expect(along).toContain(identifierOf('holds'));
   });
 });
 

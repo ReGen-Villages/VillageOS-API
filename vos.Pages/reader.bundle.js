@@ -2892,16 +2892,29 @@
     rosterUnreadable: "The list to choose from could not be read.",
     cannotPress: "This page cannot send changes.",
     choiceNamesNothing: "This page holds no Thing “{{thing}}”, which this choice names.",
+    chooseEachLine: "The project and the submission differ here. Choose one for each line, then send it again.",
+    sideProject: "Project",
+    sideSubmission: "Submission",
+    noValue: "none",
+    keptInTheProject: "The project’s own values were kept:",
+    cannotReadChanges: "This page cannot read what changed.",
+    changesUnreadable: "What changed could not be read.",
+    changedSincePromotion: "Changed since the promotion of {{at}}:",
+    changedSinceDecision: "Changed since the decision of {{at}}:",
+    sameAsPromotion: "No input differs from the promotion of {{at}}.",
+    sameAsDecision: "No input differs from the decision of {{at}}.",
+    changedFromTo: "{{subject}}: {{earlier}} → {{now}}",
+    earlierNotKnown: "earlier figure not known",
     designFinding: DESIGN_FINDING_WORDS.en
   };
   var TENDRIL_WORDS = {
     en,
-    de: { stateCountMissing: "Die Anzahl der Dinge in „{{state}}“ konnte nicht gelesen werden.", showDecided: "Entschiedene zeigen", cancel: "Abbrechen", cannotRelate: "Diese Seite kann eine Zeile nicht über „{{predicate}}“ verknüpfen.", rosterUnreadable: "Die Liste zur Auswahl konnte nicht gelesen werden.", cannotPress: "Diese Seite kann keine Änderungen senden.", choiceNamesNothing: "Diese Seite enthält kein Ding „{{thing}}“, das diese Auswahl nennt.", designFinding: DESIGN_FINDING_WORDS.de },
-    es: { stateCountMissing: "No se ha podido leer el número de cosas en «{{state}}».", showDecided: "Mostrar decididos", cancel: "Cancelar", cannotRelate: "Esta página no puede relacionar una fila mediante «{{predicate}}».", rosterUnreadable: "No se ha podido leer la lista para elegir.", cannotPress: "Esta página no puede enviar cambios.", choiceNamesNothing: "Esta página no contiene ninguna cosa «{{thing}}», que esta opción nombra.", designFinding: DESIGN_FINDING_WORDS.es },
-    fr: { stateCountMissing: "Le nombre de choses dans « {{state}} » n’a pas pu être lu.", showDecided: "Afficher les décidés", cancel: "Annuler", cannotRelate: "Cette page ne peut pas relier une ligne par « {{predicate}} ».", rosterUnreadable: "La liste où choisir n’a pas pu être lue.", cannotPress: "Cette page ne peut pas envoyer de modifications.", choiceNamesNothing: "Cette page ne contient aucune chose « {{thing}} », que ce choix nomme.", designFinding: DESIGN_FINDING_WORDS.fr },
-    it: { stateCountMissing: "Impossibile leggere il numero di cose in «{{state}}».", showDecided: "Mostra decisi", cancel: "Annulla", cannotRelate: "Questa pagina non può collegare una riga tramite «{{predicate}}».", rosterUnreadable: "Impossibile leggere l’elenco da cui scegliere.", cannotPress: "Questa pagina non può inviare modifiche.", choiceNamesNothing: "Questa pagina non contiene alcuna cosa «{{thing}}», che questa scelta nomina.", designFinding: DESIGN_FINDING_WORDS.it },
-    nl: { stateCountMissing: "Het aantal dingen in ‘{{state}}’ kon niet worden gelezen.", showDecided: "Besliste tonen", cancel: "Annuleren", cannotRelate: "Deze pagina kan een rij niet verbinden via ‘{{predicate}}’.", rosterUnreadable: "De lijst om uit te kiezen kon niet worden gelezen.", cannotPress: "Deze pagina kan geen wijzigingen verzenden.", choiceNamesNothing: "Deze pagina bevat geen ding ‘{{thing}}’, dat deze keuze noemt.", designFinding: DESIGN_FINDING_WORDS.nl },
-    ar: { stateCountMissing: "تعذّرت قراءة عدد الأشياء في «{{state}}».", showDecided: "إظهار ما تقرّر", cancel: "إلغاء", cannotRelate: "لا تستطيع هذه الصفحة ربط صف عبر «{{predicate}}».", rosterUnreadable: "تعذّرت قراءة القائمة للاختيار منها.", cannotPress: "لا تستطيع هذه الصفحة إرسال تغييرات.", choiceNamesNothing: "لا تحتوي هذه الصفحة على الشيء «{{thing}}» الذي يسمّيه هذا الخيار.", designFinding: DESIGN_FINDING_WORDS.ar }
+    de: { stateCountMissing: "Die Anzahl der Dinge in „{{state}}“ konnte nicht gelesen werden.", showDecided: "Entschiedene zeigen", cancel: "Abbrechen", cannotRelate: "Diese Seite kann eine Zeile nicht über „{{predicate}}“ verknüpfen.", rosterUnreadable: "Die Liste zur Auswahl konnte nicht gelesen werden.", cannotPress: "Diese Seite kann keine Änderungen senden.", choiceNamesNothing: "Diese Seite enthält kein Ding „{{thing}}“, das diese Auswahl nennt.", chooseEachLine: "Projekt und Einreichung unterscheiden sich hier. Wählen Sie für jede Zeile eine Seite und senden Sie dann erneut.", sideProject: "Projekt", sideSubmission: "Einreichung", noValue: "kein Wert", keptInTheProject: "Die eigenen Werte des Projekts wurden beibehalten:", cannotReadChanges: "Diese Seite kann nicht lesen, was sich geändert hat.", changesUnreadable: "Was sich geändert hat, konnte nicht gelesen werden.", changedSincePromotion: "Geändert seit der Übernahme vom {{at}}:", changedSinceDecision: "Geändert seit der Entscheidung vom {{at}}:", sameAsPromotion: "Keine Eingabe weicht von der Übernahme vom {{at}} ab.", sameAsDecision: "Keine Eingabe weicht von der Entscheidung vom {{at}} ab.", changedFromTo: "{{subject}}: {{earlier}} → {{now}}", earlierNotKnown: "früherer Wert nicht bekannt", designFinding: DESIGN_FINDING_WORDS.de },
+    es: { stateCountMissing: "No se ha podido leer el número de cosas en «{{state}}».", showDecided: "Mostrar decididos", cancel: "Cancelar", cannotRelate: "Esta página no puede relacionar una fila mediante «{{predicate}}».", rosterUnreadable: "No se ha podido leer la lista para elegir.", cannotPress: "Esta página no puede enviar cambios.", choiceNamesNothing: "Esta página no contiene ninguna cosa «{{thing}}», que esta opción nombra.", chooseEachLine: "El proyecto y el envío difieren aquí. Elija uno para cada línea y vuelva a enviar.", sideProject: "Proyecto", sideSubmission: "Envío", noValue: "ninguno", keptInTheProject: "Se conservaron los valores propios del proyecto:", cannotReadChanges: "Esta página no puede leer lo que ha cambiado.", changesUnreadable: "No se ha podido leer lo que ha cambiado.", changedSincePromotion: "Cambios desde la promoción del {{at}}:", changedSinceDecision: "Cambios desde la decisión del {{at}}:", sameAsPromotion: "Ningún dato difiere de la promoción del {{at}}.", sameAsDecision: "Ningún dato difiere de la decisión del {{at}}.", changedFromTo: "{{subject}}: {{earlier}} → {{now}}", earlierNotKnown: "valor anterior desconocido", designFinding: DESIGN_FINDING_WORDS.es },
+    fr: { stateCountMissing: "Le nombre de choses dans « {{state}} » n’a pas pu être lu.", showDecided: "Afficher les décidés", cancel: "Annuler", cannotRelate: "Cette page ne peut pas relier une ligne par « {{predicate}} ».", rosterUnreadable: "La liste où choisir n’a pas pu être lue.", cannotPress: "Cette page ne peut pas envoyer de modifications.", choiceNamesNothing: "Cette page ne contient aucune chose « {{thing}} », que ce choix nomme.", chooseEachLine: "Le projet et la soumission diffèrent ici. Choisissez l’un des deux pour chaque ligne, puis envoyez à nouveau.", sideProject: "Projet", sideSubmission: "Soumission", noValue: "aucune valeur", keptInTheProject: "Les valeurs propres au projet ont été conservées :", cannotReadChanges: "Cette page ne peut pas lire ce qui a changé.", changesUnreadable: "Ce qui a changé n’a pas pu être lu.", changedSincePromotion: "Modifié depuis la promotion du {{at}} :", changedSinceDecision: "Modifié depuis la décision du {{at}} :", sameAsPromotion: "Aucune donnée ne diffère de la promotion du {{at}}.", sameAsDecision: "Aucune donnée ne diffère de la décision du {{at}}.", changedFromTo: "{{subject}} : {{earlier}} → {{now}}", earlierNotKnown: "valeur antérieure inconnue", designFinding: DESIGN_FINDING_WORDS.fr },
+    it: { stateCountMissing: "Impossibile leggere il numero di cose in «{{state}}».", showDecided: "Mostra decisi", cancel: "Annulla", cannotRelate: "Questa pagina non può collegare una riga tramite «{{predicate}}».", rosterUnreadable: "Impossibile leggere l’elenco da cui scegliere.", cannotPress: "Questa pagina non può inviare modifiche.", choiceNamesNothing: "Questa pagina non contiene alcuna cosa «{{thing}}», che questa scelta nomina.", chooseEachLine: "Il progetto e la proposta inviata differiscono qui. Scegliere uno dei due per ogni riga, poi inviare di nuovo.", sideProject: "Progetto", sideSubmission: "Proposta inviata", noValue: "nessun valore", keptInTheProject: "I valori propri del progetto sono stati mantenuti:", cannotReadChanges: "Questa pagina non può leggere che cosa è cambiato.", changesUnreadable: "Impossibile leggere che cosa è cambiato.", changedSincePromotion: "Modifiche dopo la promozione del {{at}}:", changedSinceDecision: "Modifiche dopo la decisione del {{at}}:", sameAsPromotion: "Nessun dato differisce dalla promozione del {{at}}.", sameAsDecision: "Nessun dato differisce dalla decisione del {{at}}.", changedFromTo: "{{subject}}: {{earlier}} → {{now}}", earlierNotKnown: "valore precedente non noto", designFinding: DESIGN_FINDING_WORDS.it },
+    nl: { stateCountMissing: "Het aantal dingen in ‘{{state}}’ kon niet worden gelezen.", showDecided: "Besliste tonen", cancel: "Annuleren", cannotRelate: "Deze pagina kan een rij niet verbinden via ‘{{predicate}}’.", rosterUnreadable: "De lijst om uit te kiezen kon niet worden gelezen.", cannotPress: "Deze pagina kan geen wijzigingen verzenden.", choiceNamesNothing: "Deze pagina bevat geen ding ‘{{thing}}’, dat deze keuze noemt.", chooseEachLine: "Het project en de inzending verschillen hier. Kies er één voor elke regel en verzend opnieuw.", sideProject: "Project", sideSubmission: "Inzending", noValue: "geen waarde", keptInTheProject: "De eigen waarden van het project zijn behouden:", cannotReadChanges: "Deze pagina kan niet lezen wat er is gewijzigd.", changesUnreadable: "Wat er is gewijzigd, kon niet worden gelezen.", changedSincePromotion: "Gewijzigd sinds de bevordering van {{at}}:", changedSinceDecision: "Gewijzigd sinds de beslissing van {{at}}:", sameAsPromotion: "Geen enkel gegeven verschilt van de bevordering van {{at}}.", sameAsDecision: "Geen enkel gegeven verschilt van de beslissing van {{at}}.", changedFromTo: "{{subject}}: {{earlier}} → {{now}}", earlierNotKnown: "eerdere waarde niet bekend", designFinding: DESIGN_FINDING_WORDS.nl },
+    ar: { stateCountMissing: "تعذّرت قراءة عدد الأشياء في «{{state}}».", showDecided: "إظهار ما تقرّر", cancel: "إلغاء", cannotRelate: "لا تستطيع هذه الصفحة ربط صف عبر «{{predicate}}».", rosterUnreadable: "تعذّرت قراءة القائمة للاختيار منها.", cannotPress: "لا تستطيع هذه الصفحة إرسال تغييرات.", choiceNamesNothing: "لا تحتوي هذه الصفحة على الشيء «{{thing}}» الذي يسمّيه هذا الخيار.", chooseEachLine: "يختلف المشروع والطلب المقدَّم هنا. اختر أحدهما لكل سطر، ثم أرسل من جديد.", sideProject: "المشروع", sideSubmission: "الطلب المقدَّم", noValue: "لا قيمة", keptInTheProject: "أُبقيت قيم المشروع كما هي:", cannotReadChanges: "لا تستطيع هذه الصفحة قراءة ما تغيّر.", changesUnreadable: "تعذّرت قراءة ما تغيّر.", changedSincePromotion: "ما تغيّر منذ الترقية بتاريخ {{at}}:", changedSinceDecision: "ما تغيّر منذ القرار بتاريخ {{at}}:", sameAsPromotion: "لا يختلف أي مُدخل عن الترقية بتاريخ {{at}}.", sameAsDecision: "لا يختلف أي مُدخل عن القرار بتاريخ {{at}}.", changedFromTo: "{{subject}}: {{earlier}} ← {{now}}", earlierNotKnown: "القيمة السابقة غير معروفة", designFinding: DESIGN_FINDING_WORDS.ar }
   };
   var TENDRIL_SENTENCE_OPTIONS = { fallbackLng: BASE_LANGUAGE, interpolation: { escapeValue: false } };
   function tendrilWord(key, values) {
@@ -3064,6 +3077,11 @@
   function typeIdsNamed(name, index) {
     const first = index.byName.get(name);
     return first ? [first.Id, ...index.otherTypesByName.get(name) ?? []] : [];
+  }
+  function thingsRelatedTo(subjectId, predicateReference, index) {
+    const predicateId = predicateIdOf(predicateReference, index);
+    if (!predicateId) return [];
+    return (adjacency(predicateId, false, index).get(subjectId) ?? []).flatMap((id) => index.byId.get(id) ?? []);
   }
   function boundBy(roleId, index) {
     const bindsId = index.predicateNameToId.get(BINDS_PREDICATE_NAME);
@@ -3257,24 +3275,27 @@
       if (!name) continue;
       const properties = effectiveProperties(name, index);
       const property = properties[NAMED_PROPERTY];
-      const words = wordingIn(properties[PROPERTY_NAME_WORDING]);
-      if (typeof property !== "string" || !words) continue;
+      if (typeof property !== "string" || !wordingIn(properties[PROPERTY_NAME_WORDING])) continue;
       for (const archetypeId of namedArchetypes.get(nameId) ?? []) {
         const byProperty = names.get(archetypeId) ?? /* @__PURE__ */ new Map();
         names.set(archetypeId, byProperty);
-        byProperty.set(property, words);
+        byProperty.set(property, name);
       }
     }
     return names;
   }
   function declaredWords(property, holderIds, index) {
+    const name = nearestPropertyName(property, holderIds, index);
+    return name ? wordingIn(effectiveProperties(name, index)[PROPERTY_NAME_WORDING]) ?? void 0 : void 0;
+  }
+  function nearestPropertyName(property, holderIds, index) {
     const names = propertyNamesByArchetype(index);
     const seen = /* @__PURE__ */ new Set();
     let level = holderIds;
     while (level.length) {
       for (const id of level) {
-        const words = names.get(id)?.get(property);
-        if (words) return words;
+        const name = names.get(id)?.get(property);
+        if (name) return name;
       }
       const above = [];
       for (const id of level) {
@@ -3360,7 +3381,8 @@
           if (!followed) miss({ term });
         }
         for (const { Path, Term } of definition.ReadsAlong ?? []) {
-          if (!heldAlong(thing, Path, Term, index)) miss({ term: Term, along: Path });
+          if (!thingsAlongPath(thing, Path, index).some((holder) => effectiveProperties(holder, index)[Term] != null))
+            miss({ term: Term, along: Path });
         }
       }
       visiting.delete(property);
@@ -3369,19 +3391,16 @@
     if (values[figure] == null && definitions[figure] !== void 0) missesBelow(figure);
     return [...absent.values()];
   }
-  function heldAlong(thing, path, term, index) {
+  function thingsAlongPath(thing, path, index) {
     let reached = [thing.Id];
     for (const step of path) {
       const predicateId = index.predicateNameToId.get(step.Predicate);
-      if (!predicateId) return false;
+      if (!predicateId) return [];
       const edges = adjacency(predicateId, step.Direction === "Incoming", index);
       const ofKind = step.Kind === void 0 ? void 0 : instancesBelow(typeIdsNamed(step.Kind, index), index);
       reached = [...new Set(reached.flatMap((id) => edges.get(id) ?? []))].filter((id) => ofKind === void 0 || ofKind.has(id));
     }
-    return reached.some((id) => {
-      const holder = index.byId.get(id);
-      return holder !== void 0 && effectiveProperties(holder, index)[term] != null;
-    });
+    return thingsWithIds(reached, index);
   }
   function leversFor(property, operator, judged, index) {
     const figureMustRise = operator === "<" || operator === "<=" ? true : operator === ">" || operator === ">=" ? false : null;
@@ -3419,7 +3438,7 @@
       rows.map(async (row) => {
         const rowContext = { ...context, scopeId: row.id ?? null };
         const values = await Promise.all(computed.map((column) => resolveBinding(column.value, rowContext)));
-        computed.forEach((column, i) => row[column.key] = asCell(values[i]));
+        computed.forEach((column, i) => row[column.key] = column.value.kind === "thingList" ? asRows(values[i]) : asCell(values[i]));
         return row;
       })
     );
@@ -3534,6 +3553,7 @@
   async function resolveRelated(binding, context) {
     const reached = await thingsReached(binding.thing, binding.via, context);
     if (!reached.length) return null;
+    if (binding.identifier) return reached.map((thing) => thing.Id).sort().join(", ");
     const values = reached.map((t2) => binding.property ? propertyValue(t2, binding.property, context.index) : t2.Name).filter((v) => v != null && v !== "");
     if (!values.length) return null;
     if (values.length === 1 && typeof values[0] === "number") return values[0];
@@ -3825,6 +3845,22 @@
     );
   }
 
+  // vos.Tendril/src/api/changesSincePromotion.ts
+  var MOST_RECORDS_IN_ONE_REQUEST = 100;
+  async function changesSincePromotion(recordIds, followedPredicateIds, reads) {
+    const changes = /* @__PURE__ */ new Map();
+    if (recordIds.length === 0) return changes;
+    if (!reads.changesSincePromotion) throw new Error(tendrilWord("cannotReadChanges"));
+    for (let start = 0; start < recordIds.length; start += MOST_RECORDS_IN_ONE_REQUEST) {
+      const { records } = await reads.changesSincePromotion({
+        RecordIds: recordIds.slice(start, start + MOST_RECORDS_IN_ONE_REQUEST),
+        FollowedPredicateNames: followedPredicateIds
+      });
+      for (const record of records) changes.set(record.record, record);
+    }
+    return changes;
+  }
+
   // vos.Tendril/src/api/dashboardWrites.ts
   async function postToEndpoint(reads, via, body, wordRefusal) {
     if (!reads.press) return { error: tendrilWord("cannotPress") };
@@ -3844,6 +3880,20 @@
   function isPlatformRoute(via) {
     return via.startsWith("/");
   }
+
+  // vos.Tendril/src/api/studyInputs.ts
+  var ADJUSTABLE_BY_ROLE = "7c909c7b-521e-5266-a5da-e391d8b84543";
+  var SUBMITTER_ROLE = "5059dc1b-9e15-57e7-872b-66426c15f266";
+  var HIGHEST_HELD_BY_ROLE = "08a322e3-69d2-58aa-878d-a5640708515e";
+  var FALLS_BACK_TO_ROLE = "a5439b98-8724-5431-99ef-9c193026e40e";
+  var SOURCE_STATUS_ROLE = "009cda2a-15f9-5d17-b541-88b56e25f64b";
+  var UNSOURCED_ROLE = "242541f5-035a-5c0f-8620-18d2597d2053";
+  var RESTS_ON_ROLE = "d3eedb90-75cf-56af-9c79-f83b700fc0fa";
+  var MEASURED_IN_ROLE = "1e9303d9-d947-58ad-8ca1-ad7344f0b352";
+  var NUMBER_WITHOUT_UNIT_ROLE = "48ce909e-7d61-5d0e-8dc3-dc79e4d5df0d";
+  var YES_OR_NO_ROLE = "78f18b00-3e29-5b28-84d3-4db9462369dc";
+  var FOLLOWED_FROM_AN_INPUT = [ADJUSTABLE_BY_ROLE, HIGHEST_HELD_BY_ROLE, FALLS_BACK_TO_ROLE, SOURCE_STATUS_ROLE, RESTS_ON_ROLE, MEASURED_IN_ROLE];
+  var RECOGNISED_BESIDE_AN_INPUT = [SUBMITTER_ROLE, UNSOURCED_ROLE, NUMBER_WITHOUT_UNIT_ROLE, YES_OR_NO_ROLE];
 
   // vos.Tendril/src/api/pageSelector.ts
   var NAVIGATION_AND_SETTINGS = {
@@ -3905,6 +3955,14 @@
         ];
       case "depthProfile":
         return [widget.rows];
+      case "pie":
+        return [widget.rows];
+      case "shareBoxes":
+        return [widget.rows];
+      case "checkList":
+        return [widget.rows, reasonsOn(void 0, widget.reasons)];
+      case "criteriaList":
+        return [widget.rows, widget.judged];
       case "polarShares":
         return [widget.counts, widget.cells];
       case "densityGrid":
@@ -3973,11 +4031,20 @@
           widget.rows,
           widget.writes.choicesFrom?.from,
           widget.decided?.rows,
+          widget.changesSincePromotion?.follows,
           ...[...widget.asks ?? [], ...widget.writes.choices.flatMap((choice) => choice.asks ?? [])].map((field) => field.options)
         ];
       case "form":
         return widget.fields.map((field) => field.options);
+      case "inputs":
+        return widget.fields.flatMap((field) => "predicate" in field ? [thingOfField(field), thingOfField({ ...field, via: [...field.via ?? [], { predicate: field.predicate }] }), field.choicesFrom] : [thingOfField(field)]);
     }
+  }
+  function thingOfField({ thing, via = [] }) {
+    return { kind: "related", thing, via, identifier: true };
+  }
+  function reasonsOn(thing, states = []) {
+    return { kind: "verdict", thing, states: states.map((state) => ({ state })) };
   }
   function withNested(binding) {
     const inner = [];
@@ -4007,7 +4074,8 @@
     divergingBar: ["up", "down"],
     smallMultiples: ["bars", "line"],
     action: ["writes", "writes.choices"],
-    form: ["fields"]
+    form: ["fields"],
+    inputs: ["fields"]
   };
   function isWritten(widget, part) {
     let held2 = widget;
@@ -4057,7 +4125,10 @@
   }
   function specificationWalks(specification) {
     const fromBindings = specificationBindings(specification).map(bindingWalk).filter((via) => !!via?.length);
-    return [...fromBindings, ...detailWalks(specification.detail?.relations)];
+    return [...fromBindings, ...detailWalks(specification.detail?.relations), ...walksFromChoicesToTheirStates(specification)];
+  }
+  function walksFromChoicesToTheirStates(specification) {
+    return choicesDrawnFromTheModel(specification).flatMap(({ offeredIn }) => offeredIn ? [[{ predicate: offeredIn }]] : []);
   }
   function scopeRules(specification) {
     const seen = /* @__PURE__ */ new Set();
@@ -4120,13 +4191,15 @@
   }
   function subscriptionForSpecification(specification, scopeId, alsoRead = []) {
     const named = namedThings(specification);
-    const levers = offersLevers(specification);
+    const edits = takesEdits(specification);
+    const namesInputs = edits || offersLevers(specification);
     const sources = specification.sources;
     const traverse = [
       ...scopeRules(specification),
       ...walkRules(specificationWalks(specification)),
       ...sourceRules(sources),
-      ...levers ? [ruleFor(NAMES_PROPERTY_OF_PREDICATE, "out", 1)] : [],
+      ...edits ? FOLLOWED_FROM_AN_INPUT.map((predicateRole) => ({ predicateRole, direction: "outgoing", depth: 1 })) : [],
+      ...namesInputs ? [ruleFor(NAMES_PROPERTY_OF_PREDICATE, "out", 1)] : [],
       ruleFor(BINDS_PREDICATE_NAME, "out", 1)
     ];
     const predicates = [
@@ -4140,11 +4213,12 @@
         ...named,
         ...predicates.filter(hasTheShapeOfAnIdentifier),
         ...thingsAPressSendsByName(specification).filter(hasTheShapeOfAnIdentifier),
-        ...levers ? [PROPERTY_NAME_ROLE] : [],
+        ...namesInputs ? [PROPERTY_NAME_ROLE] : [],
+        ...edits ? [...FOLLOWED_FROM_AN_INPUT, ...RECOGNISED_BESIDE_AN_INPUT] : [],
         ...sources ? [sources.coverage, sources.source, sources.variable, sources.licence] : [],
         ...alsoRead
       ])],
-      boundTypes: [...NAVIGATION_AND_SETTINGS.boundTypes, ...levers ? [PROPERTY_NAME_ROLE] : []],
+      boundTypes: [...NAVIGATION_AND_SETTINGS.boundTypes, ...namesInputs ? [PROPERTY_NAME_ROLE] : []],
       boundArchetypes: NAVIGATION_AND_SETTINGS.boundArchetypes,
       typeIds: drawnTypes(specification, scopeId).filter(hasTheShapeOfAnIdentifier),
       names: [.../* @__PURE__ */ new Set([
@@ -4156,14 +4230,20 @@
       traverse
     };
   }
+  function choicesDrawnFromTheModel(specification) {
+    return specification.sections.flatMap((section) => section.widgets).filter((widget) => missingPartsOf(widget).length === 0).flatMap((widget) => widget.type === "action" && widget.writes.choicesFrom ? [widget.writes.choicesFrom] : []);
+  }
   function predicatesAPressRelatesAlong(specification) {
-    return specification.sections.flatMap((section) => section.widgets).filter((widget) => missingPartsOf(widget).length === 0).flatMap((widget) => widget.type === "action" && widget.writes.choicesFrom ? [widget.writes.choicesFrom.predicate] : []);
+    return choicesDrawnFromTheModel(specification).map(({ predicate }) => predicate);
   }
   function thingsAPressSendsByName(specification) {
     return specification.sections.flatMap((section) => section.widgets).filter((widget) => missingPartsOf(widget).length === 0).flatMap((widget) => widget.type === "action" ? widget.writes.choices.flatMap((choice) => {
       const route = choice.via ?? widget.writes.via;
       return choice.target && route && !isPlatformRoute(route) ? [choice.target] : [];
     }) : []);
+  }
+  function takesEdits(specification) {
+    return specification.sections.flatMap((section) => section.widgets).some((widget) => widget.type === "inputs" || widget.type === "shareBoxes" || widget.type === "checkList" || widget.type === "table" && widget.columns?.some((column) => column.editable));
   }
   function offersLevers(specification) {
     return specificationBindings(specification).some((binding) => binding.kind === "verdict" && binding.states.some((state) => !!state.levers));
@@ -4247,6 +4327,11 @@
     boxPlot: null,
     depthProfile: null,
     polarShares: null,
+    pie: null,
+    inputs: null,
+    shareBoxes: null,
+    checkList: null,
+    criteriaList: null,
     densityGrid: "chartUnits",
     gridMap: "map",
     profileLine: null,
@@ -4297,7 +4382,12 @@
       case "gantt":
       case "action":
       case "depthProfile":
+      case "pie":
+      case "shareBoxes":
+      case "checkList":
         return widget.rows ? [] : ["rows"];
+      case "criteriaList":
+        return [widget.rows ? null : "rows", widget.judged ? null : "judged"].filter((slot) => slot !== null);
       case "leaderboard":
         return widget.entities ? [] : ["entities"];
       case "densityGrid":
@@ -4438,8 +4528,10 @@
         if (unboundSlots(widget).length > 0) warn("widgetBoundToNothing", where);
         if (widget.type === "table") checkTable(widget, rows, rowKind ? context.propertiesOf(rowKind) : void 0, where, report);
         if (widget.type === "leaderboard") checkLeaderboard(widget, context, where, report);
-        const relatedAlong = widget.type === "action" ? widget.writes.choicesFrom?.predicate : void 0;
-        if (relatedAlong !== void 0 && !context.isPredicate(relatedAlong)) refuse("namesAnUnknownPredicate", where, relatedAlong);
+        const drawnChoices = widget.type === "action" ? widget.writes.choicesFrom : void 0;
+        for (const predicate of [drawnChoices?.predicate, drawnChoices?.offeredIn]) {
+          if (predicate !== void 0 && !context.isPredicate(predicate)) refuse("namesAnUnknownPredicate", where, predicate);
+        }
         checkTheBindingsOf(widget, context, where, report, rowKind);
         if (widget.type === "gridMap") {
           for (const grid of [widget.grid, widget.over?.grid]) if (grid) checkTheGridSize(grid, context, where, report);
@@ -4600,6 +4692,11 @@
     boxPlot: true,
     depthProfile: true,
     polarShares: true,
+    pie: true,
+    inputs: true,
+    shareBoxes: true,
+    checkList: true,
+    criteriaList: true,
     densityGrid: true,
     gridMap: true,
     profileLine: true,
@@ -4698,12 +4795,29 @@
     const listedOnly = listed.filter((choice) => choice.target === void 0 || !drawnIds.has(choice.target)).map(asListed);
     return [...fromTheModel, ...listedOnly];
   }
+  function statesOfferedIn(widget, drawn, index) {
+    const offeredIn = widget.writes.choicesFrom?.offeredIn;
+    if (!offeredIn) return [];
+    const archetype = rowKindOf(widget.rows, void 0);
+    return drawn.flatMap((row) => {
+      const drawnId = String(row.id ?? "");
+      return thingsRelatedTo(drawnId, offeredIn, index).map(({ Name: state }) => ({ drawnId, state, members: { kind: "stateList", state, archetype } }));
+    });
+  }
+  function isOfferedOn(rowId, offered, states, members) {
+    const own = members.filter((_, position) => states[position].drawnId === offered.drawnId);
+    return own.length === 0 || own.some((rows) => rows.some((row) => String(row.id ?? "") === rowId));
+  }
   function choiceLabelOf(drawn, language) {
     return wordsInLanguage(wordingIn(drawn[PROPERTY_NAME_WORDING]) ?? void 0, language) ?? String(drawn.name ?? "");
   }
   function routeFor(widget, offered) {
     if (offered.choice.via) return offered.choice.via;
     return offered.drawnId === void 0 ? widget.writes.via : void 0;
+  }
+  function stampOf(widget, offered) {
+    const route = routeFor(widget, offered);
+    return route && isPlatformRoute(route) ? void 0 : widget.writes.stamps;
   }
   function pressOf(widget, row, offered, entered, relationshipTypeOf2, thingNameOf) {
     const rowId = String(row.id ?? "");
@@ -4720,7 +4834,8 @@
       if (!relationshipType) return { refusal: tendrilWord("cannotRelate", { predicate }) };
       writes.push({ write: "relate", predicate: relationshipType.name, subjectId: rowId, predicateId: relationshipType.id, targetId: offered.drawnId });
     }
-    if (widget.writes.stamps) writes.push({ write: "stamp", thingId: rowId, property: widget.writes.stamps });
+    const stamped = stampOf(widget, offered);
+    if (stamped) writes.push({ write: "stamp", thingId: rowId, property: stamped });
     return { writes };
   }
   async function sendPress(writes, reads, wordRefusal) {
@@ -5079,6 +5194,7 @@
       thingRanges: (thingId) => got(`/api/things/${thingId}/ranges`).catch(() => null),
       aggregate: (query) => posted("/api/temporal/aggregate", query),
       reduce: (query) => posted("/api/temporal/reduce", query),
+      changesSincePromotion: (request) => posted("/api/model/promote/changes", request),
       fromService: (endpoint, body) => posted(endpoint, body)
     };
   }
@@ -5102,6 +5218,7 @@
     };
   }
   var quoted = (value) => JSON.stringify(value);
+  var messageOf = (refused) => refused instanceof Error ? refused.message : String(refused);
   var isAnActionList = (widget) => widget.type === "action";
   var isPressed = (widget) => widget.type === "action" || widget.type === "form";
   function widgetsOf(page) {
@@ -5157,13 +5274,23 @@
   async function actionListInHand(widget, context, language, thingId) {
     const rows = await rowsOf(widget.rows, context, thingId);
     const drawn = widget.writes.choicesFrom ? asRows(await resolveBinding(widget.writes.choicesFrom.from, context)) : [];
-    return { widget, rows, drawn, context, offered: offeredChoices(widget, drawn, (thing) => choiceLabelOf(thing, language)) };
+    return {
+      widget,
+      rows,
+      drawn,
+      context,
+      offered: offeredChoices(widget, drawn, (thing) => choiceLabelOf(thing, language)),
+      states: statesOfferedIn(widget, drawn, context.index)
+    };
   }
   async function rowInHand(page, widgetTitle, asked, context, language) {
     const widget = actionWidgetOf(page, widgetTitle);
     const thingId = hasTheShapeOfAnIdentifier(asked) && readsOneRow(widget.rows) ? asked : void 0;
     const inHand = await actionListInHand(widget, context, language, thingId);
-    return { ...inHand, row: await rowOf(widget, inHand.rows, asked, context, thingId) };
+    const row = await rowOf(widget, inHand.rows, asked, context, thingId);
+    const { id: rowId } = rowNamed(widget, row);
+    const members = await Promise.all(inHand.states.map((offeredIn) => rowsOf(offeredIn.members, context, rowId)));
+    return { ...inHand, row, offered: inHand.offered.filter((offered) => isOfferedOn(rowId, offered, inHand.states, members)) };
   }
   function rostersOfFields(fields, context) {
     return Promise.all(fields.map(async (field) => chooses(field) && field.options ? asRows(await resolveBinding(field.options, context)) : []));
@@ -5174,6 +5301,17 @@
   }
   function rowNamed(widget, row) {
     return { id: String(row.id ?? ""), name: nameOf(widget, row) };
+  }
+  async function rowsWithTheirChanges(widget, rows, context) {
+    const named = rows.map((row) => rowNamed(widget, row));
+    if (!widget.changesSincePromotion) return { rows: named };
+    try {
+      const followed = asRows(await resolveBinding(widget.changesSincePromotion.follows, context)).map((predicate) => String(predicate.id));
+      const changes = await changesSincePromotion(named.map((row) => row.id), followed, context.reads);
+      return { rows: named.map((row) => ({ ...row, sinceTheLastPromotion: changes.get(row.id) })) };
+    } catch (refused) {
+      return { rows: named, changesNotRead: messageOf(refused) };
+    }
   }
   function choiceKeyed(inHand, choiceKey) {
     const offered = inHand.offered.find((candidate) => candidate.key === choiceKey);
@@ -5192,7 +5330,12 @@
     const route = routeFor(inHand.widget, offered);
     const predicate = inHand.widget.writes.choicesFrom?.predicate ?? "";
     const first = route ? { write: "post", via: route } : { write: "relate", predicate: relationshipTypeOf(predicate, inHand.context.index)?.name ?? predicate, to: thingStoodFor(inHand, offered) };
-    return [first, ...inHand.widget.writes.stamps ? [{ write: "stamp", property: inHand.widget.writes.stamps }] : []];
+    const stamped = stampOf(inHand.widget, offered);
+    return [first, ...stamped ? [{ write: "stamp", property: stamped }] : []];
+  }
+  function offeredOnlyIn(inHand, offered) {
+    const states = inHand.states.filter((offeredIn) => offeredIn.drawnId === offered.drawnId).map((offeredIn) => offeredIn.state);
+    return states.length > 0 ? { offeredOnlyIn: states } : {};
   }
   function asksListed(fields, rosters) {
     return fields.map((field, position) => ({
@@ -5215,6 +5358,7 @@
         key: offered.key,
         label: offered.choice.label,
         ...standsFor(inHand, offered),
+        ...offeredOnlyIn(inHand, offered),
         asks: asksListed(fields, rosters),
         writes: writesOfChoice(inHand, offered),
         ...notPressableWhere(secret)
@@ -5238,7 +5382,7 @@
     if (asksASecret(form.fields)) throw new Error(`${SECRET_REFUSED} The form: ${quoted(widgetTitle)}`);
     return enteredFrom(answersJson, form.fields, await rostersOfFields(form.fields, context), "form");
   }
-  var unreadable = (widget, refused) => ({ widget: widget.title, unreadable: refused instanceof Error ? refused.message : String(refused) });
+  var unreadable = (widget, refused) => ({ widget: widget.title, unreadable: messageOf(refused) });
   function enteredFrom(answersJson, fields, rosters, asking) {
     const answers = JSON.parse(answersJson);
     const entered = {};
@@ -5438,7 +5582,7 @@
           const twoKindsDeclare = propertiesTwoKindsDeclare(widget, read, index, scopeId);
           widgets.push(twoKindsDeclare.length > 0 ? { ...read, propertiesTwoKindsDeclare: twoKindsDeclare } : read);
         } catch (refused) {
-          widgets.push({ type: widget.type, ...widget.title !== void 0 ? { title: widget.title } : {}, unreadable: refused instanceof Error ? refused.message : String(refused) });
+          widgets.push({ type: widget.type, ...widget.title !== void 0 ? { title: widget.title } : {}, unreadable: messageOf(refused) });
         }
       }
       sections.push({ ...section.title !== void 0 ? { title: section.title } : {}, widgets });
@@ -5516,7 +5660,7 @@
     try {
       return checkDesign(specification, name, answers);
     } catch (unreadable2) {
-      throw new Error(`${NOT_A_PAGE}: ${unreadable2 instanceof Error ? unreadable2.message : String(unreadable2)}`);
+      throw new Error(`${NOT_A_PAGE}: ${messageOf(unreadable2)}`);
     }
   }
   function identifiersAskedOf(specification, name) {
@@ -5759,7 +5903,7 @@
       if (row !== null) {
         if (widgetTitle === null) throw new Error("A row is named with the action widget that lists it.");
         const inHand = await rowInHand(page, widgetTitle, row, context, language);
-        const listed = { widget: widgetTitle, rows: [rowNamed(inHand.widget, inHand.row)], rowsNotShown: 0, choices: await choicesListed(inHand, inHand.row) };
+        const listed = { widget: widgetTitle, ...await rowsWithTheirChanges(inHand.widget, [inHand.row], context), rowsNotShown: 0, choices: await choicesListed(inHand, inHand.row) };
         return JSON.stringify({ page: page.name, actionLists: [listed], forms: [] });
       }
       const pressed = widgetTitle === null ? widgetsOf(page).filter(isPressed) : [pressedWidgetOf(page, widgetTitle)];
@@ -5773,7 +5917,7 @@
             const inHand = await actionListInHand(widget, context, language);
             actionLists.push({
               widget: widget.title,
-              rows: inHand.rows.slice(0, limit).map((waiting) => rowNamed(widget, waiting)),
+              ...await rowsWithTheirChanges(widget, inHand.rows.slice(0, limit), context),
               rowsNotShown: Math.max(0, inHand.rows.length - limit),
               choices: await choicesListed(inHand)
             });

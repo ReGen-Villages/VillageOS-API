@@ -23,8 +23,10 @@ import type {
   SmallMultiplesWidget,
   ActionWidget,
   FormWidget,
+  InputsWidget,
   MonthStripWidget,
   OverlayMapWidget,
+  PieWidget,
   Widget,
 } from '@tendril-ui/tendril';
 
@@ -369,6 +371,53 @@ describe('localizeSpecification over a boxPlot widget', () => {
     expect(localized.hint).toBe('por mes');
     expect(localized.unit).toBe('grados');
     expect(localized.bands?.[0].label).toBe('Peligro');
+  });
+});
+
+describe('localizeSpecification over a pie widget', () => {
+  it('translates the title, the hint and the unit, and keeps the row keys it reads', () => {
+    const pie: PieWidget = {
+      type: 'pie', title: 'The land', hint: 'by use', unit: 'acres', rows: { kind: 'const', value: 1 },
+      shareKey: 'percent', labelKey: 'name', colourKey: 'colour',
+    };
+    const specification: DashboardSpecification = {
+      title: 'Analysis',
+      sections: [{ widgets: [pie] }],
+      translations: { es: { 'The land': 'El terreno', 'by use': 'por uso', acres: 'acres (es)', percent: 'por ciento' } },
+    };
+
+    expect(localizeSpecification(specification, 'es').sections[0].widgets[0]).toEqual({
+      ...pie, title: 'El terreno', hint: 'por uso', unit: 'acres (es)',
+    });
+  });
+});
+
+describe('localizeSpecification over an inputs widget', () => {
+  it('translates the words the page gives its fields, and keeps the properties and predicates they name', () => {
+    const inputs: InputsWidget = {
+      type: 'inputs', title: 'Water', hint: 'in use',
+      fields: [
+        { property: 'depth', estimateLabel: 'Use the estimate' },
+        { property: 'rain', readOnly: true },
+        { predicate: 'stores', label: 'Storage', choicesFrom: { kind: 'thingList', archetype: 'Water' } },
+      ],
+    };
+    const specification: DashboardSpecification = {
+      title: 'Analysis',
+      sections: [{ widgets: [inputs] }],
+      translations: {
+        es: { Water: 'Agua', 'in use': 'en uso', 'Use the estimate': 'Usar la estimación', Storage: 'Depósito', depth: 'no', stores: 'no' },
+      },
+    };
+
+    expect(localizeSpecification(specification, 'es').sections[0].widgets[0]).toEqual({
+      type: 'inputs', title: 'Agua', hint: 'en uso',
+      fields: [
+        { property: 'depth', estimateLabel: 'Usar la estimación' },
+        { property: 'rain', readOnly: true },
+        { predicate: 'stores', label: 'Depósito', choicesFrom: { kind: 'thingList', archetype: 'Water' } },
+      ],
+    });
   });
 });
 

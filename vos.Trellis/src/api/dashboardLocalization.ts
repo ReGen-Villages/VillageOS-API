@@ -9,6 +9,9 @@ import type {
   BoxPlotWidget,
   BulletWidget,
   DepthProfileWidget,
+  InputsWidget,
+  PieWidget,
+  ShareBoxesWidget,
   PolarSharesWidget,
   DensityGridWidget,
   GridMapWidget,
@@ -213,6 +216,17 @@ function localizeWidget(widget: Widget, tr: SpecificationTranslator): Widget {
       };
       return w;
     }
+    case 'pie': {
+      const w: PieWidget = { ...widget, title: tr(widget.title), hint: tr(widget.hint), unit: tr(widget.unit) };
+      return w;
+    }
+    case 'shareBoxes': {
+      const w: ShareBoxesWidget = { ...widget, title: tr(widget.title), hint: tr(widget.hint), unit: tr(widget.unit) };
+      return w;
+    }
+    case 'checkList':
+    case 'criteriaList':
+      return { ...widget, title: tr(widget.title), hint: tr(widget.hint) };
     case 'polarShares': {
       const w: PolarSharesWidget = { ...widget, title: tr(widget.title), hint: tr(widget.hint) };
       return w;
@@ -358,6 +372,16 @@ function localizeWidget(widget: Widget, tr: SpecificationTranslator): Widget {
           ...widget.writes,
           choices: widget.writes.choices.map((choice) => ({ ...choice, label: tr(choice.label), asks: localizeFields(choice.asks, tr) })),
         },
+      };
+      return w;
+    }
+    case 'inputs': {
+      const w: InputsWidget = {
+        ...widget,
+        title: tr(widget.title),
+        hint: tr(widget.hint),
+        fields: widget.fields.map((field) =>
+          'predicate' in field ? { ...field, label: tr(field.label) } : { ...field, estimateLabel: tr(field.estimateLabel) }),
       };
       return w;
     }

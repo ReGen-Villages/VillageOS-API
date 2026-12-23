@@ -205,6 +205,12 @@ public class SubmissionLimitsTests
         Refusing("'site':{'name':'W','householdSize':0}").Message.Should().Contain("site.householdSize");
     }
 
+    [Fact]
+    public void A_household_above_the_highest_the_model_lets_a_study_hold_is_refused()
+    {
+        Refusing("'site':{'name':'W','householdSize':12.1}").Message.Should().Contain("site.householdSize").And.Contain("12");
+    }
+
     [Theory]
     [InlineData(-1)]
     [InlineData(101)]

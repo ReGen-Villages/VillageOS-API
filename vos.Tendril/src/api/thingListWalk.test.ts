@@ -55,3 +55,27 @@ describe('a list walked to from the page\'s scope', () => {
     expect(names(await resolveBinding({ ...winds, via: [{ predicate: 'has' }] } as Binding, context('ridge')))).toEqual([]);
   });
 });
+
+describe('a list held in a column of another', () => {
+  const studies = (value: Binding): Binding =>
+    ({ kind: 'thingList', archetype: 'study-kind', computed: [{ key: 'winds', value }] });
+  const withStudies = () => buildModelIndex(
+    [thing('is', 'is'), thing('has', 'has'), thing('study-kind', 'Study', true), thing('wind-kind', 'MonthlyPrevailingWind', true),
+      thing('ridge-study', 'Ridge study'), thing('ridge-january', 'Ridge January wind')],
+    [edge('ridge-study', 'is', 'study-kind'), edge('ridge-january', 'is', 'wind-kind'), edge('ridge-study', 'has', 'ridge-january')],
+  );
+  const columnOf = async (value: Binding) => {
+    const rows = await resolveBinding(studies(value), { index: withStudies(), scopeId: null, reads: {} as ModelReads });
+    return (rows as { winds: unknown }[])[0].winds;
+  };
+
+  it('keeps its rows, for a widget that draws rows under a row', async () => {
+    const held = await columnOf({ kind: 'thingList', archetype: 'wind-kind', via: [{ predicate: 'has' }] });
+
+    expect(names(held)).toEqual(['Ridge January wind']);
+  });
+
+  it('leaves empty a column whose binding answers rows of another kind', async () => {
+    expect(await columnOf({ kind: 'working', property: 'speed' })).toBeNull();
+  });
+});

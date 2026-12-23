@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import i18n from '../i18n';
-import { isTicketRefusal, refusalIn } from './refusals';
+import { isTicketRefusal, refusalIn, refusedChangesIn } from './refusals';
 
 describe('refusalIn', () => {
   afterEach(async () => {
@@ -24,6 +24,18 @@ describe('refusalIn', () => {
 
     expect(refusal.message).toBe('Something new went wrong.');
     expect(refusal.code).toBeNull();
+  });
+
+  it('says of each refused change which one it was and why, in the reader’s language', () => {
+    const refusal = refusalIn({
+      code: 'changesRefused',
+      values: { changes: [{ index: 1, code: 'changeOutOfRange', error: 'x', values: { least: 0, most: 40 } }] },
+    }, 400);
+
+    expect(refusal.message).toBe(i18n.t('refusal.changesRefused'));
+    expect(refusedChangesIn(refusal)).toEqual([{ index: 1, message: 'Choose a value from 0 to 40.' }]);
+    expect(refusedChangesIn(refusalIn(null, 502))).toEqual([]);
+    expect(refusedChangesIn(new Error('Offline'))).toEqual([]);
   });
 
   it('names the status when the service said nothing', () => {

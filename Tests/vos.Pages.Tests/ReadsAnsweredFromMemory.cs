@@ -12,6 +12,8 @@ internal sealed class ReadsAnsweredFromMemory(SelectedThings? model = null) : IP
     public ConcurrentQueue<string> Got { get; } = new();
     public ConcurrentQueue<(string Path, string BodyJson)> Posted { get; } = new();
     public int ReservoirsRunningLow { get; init; } = 2;
+    public string[] ReservoirsListedAsRunningLow { get; init; } = [];
+    public Dictionary<string, string> PostAnswers { get; init; } = [];
     public Task EachReadWaitsFor { get; init; } = Task.CompletedTask;
 
     public Task<SelectedThings> SelectAsync(string selectorJson, CancellationToken cancellation)
@@ -25,7 +27,15 @@ internal sealed class ReadsAnsweredFromMemory(SelectedThings? model = null) : IP
         Got.Enqueue(path);
         await EachReadWaitsFor;
         if (path.StartsWith($"/api/states/{HandBuiltModel.RunningLow}/things", StringComparison.Ordinal))
-            return JsonSerializer.Serialize(new { StateName = HandBuiltModel.RunningLow, Count = ReservoirsRunningLow });
+            return path.Contains("countOnly=true", StringComparison.Ordinal)
+                ? JsonSerializer.Serialize(new { StateName = HandBuiltModel.RunningLow, Count = ReservoirsRunningLow })
+                : JsonSerializer.Serialize(new
+                {
+                    StateName = HandBuiltModel.RunningLow,
+                    Things = ReservoirsListedAsRunningLow
+                        .Where(reservoir => !path.Contains("thing=", StringComparison.Ordinal) || path.Contains($"thing={reservoir}", StringComparison.Ordinal))
+                        .Select(reservoir => new { Id = reservoir, Name = "Reservoir" }),
+                });
         if (path == $"/api/things/{HandBuiltModel.ReservoirKindId}/ranges")
             return JsonSerializer.Serialize(new
             {
@@ -40,6 +50,7 @@ internal sealed class ReadsAnsweredFromMemory(SelectedThings? model = null) : IP
     public Task<string> PostAsync(string path, string bodyJson, CancellationToken cancellation)
     {
         Posted.Enqueue((path, bodyJson));
+        if (PostAnswers.TryGetValue(path, out var answer)) return Task.FromResult(answer);
         throw new HttpRequestException($"The hand-built model answers nothing at {path}");
     }
 }

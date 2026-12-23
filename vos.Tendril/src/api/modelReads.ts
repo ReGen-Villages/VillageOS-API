@@ -11,6 +11,8 @@
  * intake service handed it.
  */
 import type {
+  PromotionChangesRequest,
+  PromotionChangesResponse,
   TemporalAggregateQuery,
   TemporalAggregateResponse,
   TemporalReduceQuery,
@@ -27,6 +29,8 @@ export interface ModelReads {
   thingRanges(thingId: string): Promise<ThingRangesResponse | null>;
   aggregate(query: TemporalAggregateQuery): Promise<TemporalAggregateResponse>;
   reduce(query: TemporalReduceQuery): Promise<TemporalReduceResponse>;
+  /** Absent where the page holds no credential, because only an editor may read it. */
+  changesSincePromotion?(request: PromotionChangesRequest): Promise<PromotionChangesResponse>;
   fromService(endpoint: string, body: unknown): Promise<unknown>;
   /** Where a writing widget posts a press, apart from where a `service` binding reads, because a press
    *  carries who is pressing and a read does not. Absent where the page cannot press. */

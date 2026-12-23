@@ -12,6 +12,7 @@ import {
   type Binding,
   type ComputedColumn,
   type DashboardSpecification,
+  type InputField,
   type RelationSpecification,
   type RelationStep,
   type ScopeReference,
@@ -22,6 +23,7 @@ import {
 import { isPlatformRoute } from './dashboardWrites';
 import { BINDS_PREDICATE_NAME, DISPLAY_SETTINGS_ROLE_ID, PAGE_ROLE_ID, PREDICATE_ROLE_ID } from './platformRoles';
 import { NAMES_PROPERTY_OF_PREDICATE, PROPERTY_NAME_ROLE } from './propertyNames';
+import { FOLLOWED_FROM_AN_INPUT, RECOGNISED_BESIDE_AN_INPUT } from './studyInputs';
 
 /** Which way a relationship is followed from the Things selected so far. */
 export type TraverseDirection = 'outgoing' | 'incoming' | 'both';
@@ -149,6 +151,10 @@ function widgetBindings(widget: Widget): (Binding | undefined)[] {
       ...(widget.bands ?? []).flatMap((band) => [band.from, band.to]),
     ];
     case 'depthProfile': return [widget.rows];
+    case 'pie': return [widget.rows];
+    case 'shareBoxes': return [widget.rows];
+    case 'checkList': return [widget.rows, reasonsOn(undefined, widget.reasons)];
+    case 'criteriaList': return [widget.rows, widget.judged];
     case 'polarShares': return [widget.counts, widget.cells];
     case 'densityGrid': return [widget.cells, widget.coverage, ...(widget.outlines ?? []).map((outline) => outline.shape)];
     case 'gridMap': return [
@@ -185,10 +191,22 @@ function widgetBindings(widget: Widget): (Binding | undefined)[] {
       widget.rows,
       widget.writes.choicesFrom?.from,
       widget.decided?.rows,
+      widget.changesSincePromotion?.follows,
       ...[...(widget.asks ?? []), ...widget.writes.choices.flatMap((choice) => choice.asks ?? [])].map((field) => field.options),
     ];
     case 'form': return widget.fields.map((field) => field.options);
+    case 'inputs': return widget.fields.flatMap((field) => ('predicate' in field
+      ? [thingOfField(field), thingOfField({ ...field, via: [...(field.via ?? []), { predicate: field.predicate }] }), field.choicesFrom]
+      : [thingOfField(field)]));
   }
+}
+
+export function thingOfField({ thing, via = [] }: Pick<InputField, 'thing' | 'via'>): Extract<Binding, { kind: 'related' }> {
+  return { kind: 'related', thing, via, identifier: true };
+}
+
+export function reasonsOn(thing: string | undefined, states: readonly string[] = []): Extract<Binding, { kind: 'verdict' }> {
+  return { kind: 'verdict', thing, states: states.map((state) => ({ state })) };
 }
 
 /** A binding and everything nested in it: a ratio's two halves, the series a tile reads its newest
@@ -229,6 +247,7 @@ const REQUIRED_PARTS: Partial<Record<Widget['type'], readonly string[]>> = {
   smallMultiples: ['bars', 'line'],
   action: ['writes', 'writes.choices'],
   form: ['fields'],
+  inputs: ['fields'],
 };
 
 function isWritten(widget: Widget, part: string): boolean {
@@ -305,7 +324,11 @@ function specificationWalks(specification: DashboardSpecification): RelationStep
   const fromBindings = specificationBindings(specification)
     .map(bindingWalk)
     .filter((via): via is RelationStep[] => !!via?.length);
-  return [...fromBindings, ...detailWalks(specification.detail?.relations)];
+  return [...fromBindings, ...detailWalks(specification.detail?.relations), ...walksFromChoicesToTheirStates(specification)];
+}
+
+function walksFromChoicesToTheirStates(specification: DashboardSpecification): RelationStep[][] {
+  return choicesDrawnFromTheModel(specification).flatMap(({ offeredIn }) => (offeredIn ? [[{ predicate: offeredIn }]] : []));
 }
 
 /** The scope predicates the specification narrows by, each followed as far as it reaches. */
@@ -415,7 +438,8 @@ export function subscriptionForSpecification(
   alsoRead: readonly string[] = [],
 ): SubscriptionSelector {
   const named = namedThings(specification);
-  const levers = offersLevers(specification);
+  const edits = takesEdits(specification);
+  const namesInputs = edits || offersLevers(specification);
   const sources = specification.sources;
   // Followed last, and the roles to the Things they bind after that, so no walk the specification takes
   // is applied to what the roles reach.
@@ -423,7 +447,8 @@ export function subscriptionForSpecification(
     ...scopeRules(specification),
     ...walkRules(specificationWalks(specification)),
     ...sourceRules(sources),
-    ...(levers ? [ruleFor(NAMES_PROPERTY_OF_PREDICATE, 'out', 1)] : []),
+    ...(edits ? FOLLOWED_FROM_AN_INPUT.map((predicateRole): TraverseRule => ({ predicateRole, direction: 'outgoing', depth: 1 })) : []),
+    ...(namesInputs ? [ruleFor(NAMES_PROPERTY_OF_PREDICATE, 'out', 1)] : []),
     ruleFor(BINDS_PREDICATE_NAME, 'out', 1),
   ];
   const predicates = [
@@ -439,11 +464,12 @@ export function subscriptionForSpecification(
       ...named,
       ...predicates.filter(hasTheShapeOfAnIdentifier),
       ...thingsAPressSendsByName(specification).filter(hasTheShapeOfAnIdentifier),
-      ...(levers ? [PROPERTY_NAME_ROLE] : []),
+      ...(namesInputs ? [PROPERTY_NAME_ROLE] : []),
+      ...(edits ? [...FOLLOWED_FROM_AN_INPUT, ...RECOGNISED_BESIDE_AN_INPUT] : []),
       ...(sources ? [sources.coverage, sources.source, sources.variable, sources.licence] : []),
       ...alsoRead,
     ])],
-    boundTypes: [...NAVIGATION_AND_SETTINGS.boundTypes!, ...(levers ? [PROPERTY_NAME_ROLE] : [])],
+    boundTypes: [...NAVIGATION_AND_SETTINGS.boundTypes!, ...(namesInputs ? [PROPERTY_NAME_ROLE] : [])],
     boundArchetypes: NAVIGATION_AND_SETTINGS.boundArchetypes,
     typeIds: drawnTypes(specification, scopeId).filter(hasTheShapeOfAnIdentifier),
     names: [...new Set([
@@ -456,11 +482,15 @@ export function subscriptionForSpecification(
   };
 }
 
-function predicatesAPressRelatesAlong(specification: DashboardSpecification): string[] {
+function choicesDrawnFromTheModel(specification: DashboardSpecification) {
   return specification.sections
     .flatMap((section) => section.widgets)
     .filter((widget) => missingPartsOf(widget).length === 0)
-    .flatMap((widget) => (widget.type === 'action' && widget.writes.choicesFrom ? [widget.writes.choicesFrom.predicate] : []));
+    .flatMap((widget) => (widget.type === 'action' && widget.writes.choicesFrom ? [widget.writes.choicesFrom] : []));
+}
+
+function predicatesAPressRelatesAlong(specification: DashboardSpecification): string[] {
+  return choicesDrawnFromTheModel(specification).map(({ predicate }) => predicate);
 }
 
 function thingsAPressSendsByName(specification: DashboardSpecification): string[] {
@@ -473,6 +503,12 @@ function thingsAPressSendsByName(specification: DashboardSpecification): string[
         return choice.target && route && !isPlatformRoute(route) ? [choice.target] : [];
       })
       : []));
+}
+
+function takesEdits(specification: DashboardSpecification): boolean {
+  return specification.sections.flatMap((section) => section.widgets).some((widget) =>
+    widget.type === 'inputs' || widget.type === 'shareBoxes' || widget.type === 'checkList'
+    || (widget.type === 'table' && widget.columns?.some((column) => column.editable)));
 }
 
 /** Whether any verdict marks a state as offering levers, each of which names its input by a Thing the

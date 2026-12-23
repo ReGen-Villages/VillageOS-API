@@ -121,6 +121,48 @@ describe('posting a submission', () => {
   });
 });
 
+describe('changing a study', () => {
+  const answered = (body: object) => ({ ok: true, headers: new Headers({ 'X-Submission-Ticket': 'ticket-2' }), json: () => Promise.resolve(body) });
+
+  it('posts the changes for the person’s own submission and keeps the renewed ticket', async () => {
+    fetchMock.mockResolvedValue(answered({ returnedToReview: true }));
+    const changes = [{ thingId: 'food', inputId: 'share', value: 61 }];
+
+    const answer = await intakeApi.changeStudy('sub-1', 'ana.ferreira@example.pt', changes, 'ticket-1');
+
+    const [url, request] = fetchMock.mock.calls[0];
+    expect(url).toBe('http://localhost:6200/submissions/changes');
+    expect(request.headers['X-Submission-Ticket']).toBe('ticket-1');
+    expect(JSON.parse(request.body)).toEqual({ submissionId: 'sub-1', emailAddress: 'ana.ferreira@example.pt', changes });
+    expect(answer).toEqual({ returnedToReview: true, ticket: 'ticket-2' });
+  });
+
+  it('reads the changes made so far, and whether older ones were left out', async () => {
+    const steps = [{ at: '2026-03-02T12:00:00Z', changes: [] }];
+    fetchMock.mockResolvedValue(answered({ more: true, steps }));
+
+    const answer = await intakeApi.studyHistory('sub-1', 'ana.ferreira@example.pt', 'ticket-1');
+
+    const [url, request] = fetchMock.mock.calls[0];
+    expect(url).toBe('http://localhost:6200/submissions/changes/history');
+    expect(JSON.parse(request.body)).toEqual({ submissionId: 'sub-1', emailAddress: 'ana.ferreira@example.pt' });
+    expect(answer).toEqual({ more: true, steps, ticket: 'ticket-2' });
+  });
+
+  it('reads the assumptions of a study in the language of the page', async () => {
+    const dataRequests = [{ name: 'Bodenbedingungen', state: 'Anzufragen', termsAddress: null }];
+    fetchMock.mockResolvedValue(answered({ groups: [], dataRequests }));
+
+    const answer = await intakeApi.studySources('sub-1', 'ana.ferreira@example.pt', 'de', 'ticket-1');
+
+    const [url, request] = fetchMock.mock.calls[0];
+    expect(url).toBe('http://localhost:6200/submissions/sources');
+    expect(request.headers['X-Submission-Ticket']).toBe('ticket-1');
+    expect(JSON.parse(request.body)).toEqual({ submissionId: 'sub-1', emailAddress: 'ana.ferreira@example.pt', language: 'de' });
+    expect(answer).toEqual({ groups: [], dataRequests, ticket: 'ticket-2' });
+  });
+});
+
 describe('asking for a code', () => {
   it('names the address the code is to be sent to', async () => {
     fetchMock.mockResolvedValue({ ok: true, json: () => Promise.resolve({}) });
@@ -245,6 +287,14 @@ describe('what the form draws itself with', () => {
 
     fetchMock.mockResolvedValue({ ok: true, json: () => Promise.resolve({}) });
     expect((await intakeApi.formOptions()).mostSitesStudiedTogether).toBe(1);
+  });
+
+  it('carries the pause before an edit is sent, and none where the service names none', async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: () => Promise.resolve({ editPauseMilliseconds: 1000 }) });
+    expect((await intakeApi.formOptions()).editPauseMilliseconds).toBe(1000);
+
+    fetchMock.mockResolvedValue({ ok: true, json: () => Promise.resolve({}) });
+    expect((await intakeApi.formOptions()).editPauseMilliseconds).toBe(0);
   });
 
   it('carries the layer kinds the model declares with their themes, and none where the service names none', async () => {

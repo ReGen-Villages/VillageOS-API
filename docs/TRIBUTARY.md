@@ -490,6 +490,18 @@ provider's words undisturbed.
 outbound call. A registration naming its own in the `headers` map wins over it, so a
 provider that issues per-caller identifiers is served from the model with no change here.
 
+**A provider that asks how to reach its callers is given a contact.** `ProviderContacts` in the
+service's configuration lists a `Host` and a `Contact` for each such provider:
+
+```json
+{ "ProviderContacts": [ { "Host": "map.example.org", "Contact": "https://example.org/contact" } ] }
+```
+
+The contact is added to the `User-Agent` of every call to exactly that host and to no other, and a redirect
+from that host is not followed, because it could lead to another one. A provider with no entry gets no
+contact, and a host listed twice stops the service from starting. It is a setting and not part of the registration, because a contact can be a person's address and
+the model keeps its history.
+
 ## A provider's request budgets
 
 A provider that limits how often it may be called says so in the model: its licence holds one

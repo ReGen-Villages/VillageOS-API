@@ -99,10 +99,10 @@ export interface ModelIndex {
    *  JSON in a property — parsing every one of them twice per model change is work neither reader
    *  needs done again. */
   dashboards: Map<string, DashboardDescriptor[]>;
-  /** Archetype id → property → the words the model declares as that property's name there. Built
-   *  the first time a lever asks and discarded with the index, because a page offers levers on every
-   *  refresh and the names change only with the model. */
-  propertyNames: Map<string, Map<string, Readonly<Record<string, string>>>> | null;
+  /** Archetype id → property → the Thing that names that property there. Built the first time a lever
+   *  or an input asks and discarded with the index, because a page offers them on every refresh and
+   *  the names change only with the model. */
+  propertyNames: Map<string, Map<string, VosThing>> | null;
 }
 
 /** Every Thing beneath the root the predicate role binds, so a predicate the model declares is known
@@ -260,6 +260,12 @@ export function relationshipTypeOf(reference: string, index: ModelIndex): { id: 
 function typeIdsNamed(name: string, index: ModelIndex): string[] {
   const first = index.byName.get(name);
   return first ? [first.Id, ...(index.otherTypesByName.get(name) ?? [])] : [];
+}
+
+export function thingsRelatedTo(subjectId: string, predicateReference: string, index: ModelIndex): VosThing[] {
+  const predicateId = predicateIdOf(predicateReference, index);
+  if (!predicateId) return [];
+  return (adjacency(predicateId, false, index).get(subjectId) ?? []).flatMap((id) => index.byId.get(id) ?? []);
 }
 
 /** The Things a role binds, read from the role Thing's own `binds` relationships and never from a name. */
@@ -559,9 +565,9 @@ export type Lever = {
   words?: Readonly<Record<string, string>>;
 };
 
-function propertyNamesByArchetype(index: ModelIndex): Map<string, Map<string, Readonly<Record<string, string>>>> {
+function propertyNamesByArchetype(index: ModelIndex): Map<string, Map<string, VosThing>> {
   if (index.propertyNames) return index.propertyNames;
-  const names = new Map<string, Map<string, Readonly<Record<string, string>>>>();
+  const names = new Map<string, Map<string, VosThing>>();
   index.propertyNames = names;
   const predicateId = index.predicateNameToId.get(NAMES_PROPERTY_OF_PREDICATE);
   if (!predicateId) return names;
@@ -571,12 +577,11 @@ function propertyNamesByArchetype(index: ModelIndex): Map<string, Map<string, Re
     if (!name) continue;
     const properties = effectiveProperties(name, index);
     const property = properties[NAMED_PROPERTY];
-    const words = wordingIn(properties[PROPERTY_NAME_WORDING]);
-    if (typeof property !== 'string' || !words) continue;
+    if (typeof property !== 'string' || !wordingIn(properties[PROPERTY_NAME_WORDING])) continue;
     for (const archetypeId of namedArchetypes.get(nameId) ?? []) {
-      const byProperty = names.get(archetypeId) ?? new Map<string, Readonly<Record<string, string>>>();
+      const byProperty = names.get(archetypeId) ?? new Map<string, VosThing>();
       names.set(archetypeId, byProperty);
-      byProperty.set(property, words);
+      byProperty.set(property, name);
     }
   }
   return names;
@@ -584,13 +589,22 @@ function propertyNamesByArchetype(index: ModelIndex): Map<string, Map<string, Re
 
 /** The words the nearest archetype up the `is` chain from the holders declares as the property's name. */
 function declaredWords(property: string, holderIds: string[], index: ModelIndex): Readonly<Record<string, string>> | undefined {
+  const name = nearestPropertyName(property, holderIds, index);
+  return name ? wordingIn(effectiveProperties(name, index)[PROPERTY_NAME_WORDING]) ?? undefined : undefined;
+}
+
+export function propertyNameOf(thing: VosThing, property: string, index: ModelIndex): VosThing | undefined {
+  return nearestPropertyName(property, [thing.Id], index);
+}
+
+function nearestPropertyName(property: string, holderIds: string[], index: ModelIndex): VosThing | undefined {
   const names = propertyNamesByArchetype(index);
   const seen = new Set<string>();
   let level = holderIds;
   while (level.length) {
     for (const id of level) {
-      const words = names.get(id)?.get(property);
-      if (words) return words;
+      const name = names.get(id)?.get(property);
+      if (name) return name;
     }
     const above: string[] = [];
     for (const id of level) {
@@ -731,7 +745,8 @@ export function absentInputsOf(thing: VosThing, index: ModelIndex, figure: strin
         if (!followed) miss({ term });
       }
       for (const { Path, Term } of definition.ReadsAlong ?? []) {
-        if (!heldAlong(thing, Path, Term, index)) miss({ term: Term, along: Path });
+        if (!thingsAlongPath(thing, Path, index).some((holder) => effectiveProperties(holder, index)[Term] != null))
+          miss({ term: Term, along: Path });
       }
     }
     visiting.delete(property);
@@ -742,19 +757,16 @@ export function absentInputsOf(thing: VosThing, index: ModelIndex, figure: strin
   return [...absent.values()];
 }
 
-function heldAlong(thing: VosThing, path: PathStep[], term: string, index: ModelIndex): boolean {
+export function thingsAlongPath(thing: VosThing, path: PathStep[], index: ModelIndex): VosThing[] {
   let reached = [thing.Id];
   for (const step of path) {
     const predicateId = index.predicateNameToId.get(step.Predicate);
-    if (!predicateId) return false;
+    if (!predicateId) return [];
     const edges = adjacency(predicateId, step.Direction === 'Incoming', index);
     const ofKind = step.Kind === undefined ? undefined : instancesBelow(typeIdsNamed(step.Kind, index), index);
     reached = [...new Set(reached.flatMap((id) => edges.get(id) ?? []))].filter((id) => ofKind === undefined || ofKind.has(id));
   }
-  return reached.some((id) => {
-    const holder = index.byId.get(id);
-    return holder !== undefined && effectiveProperties(holder, index)[term] != null;
-  });
+  return thingsWithIds(reached, index);
 }
 
 /**
@@ -842,7 +854,7 @@ async function withComputedColumns(
     rows.map(async (row) => {
       const rowContext: ResolveContext = { ...context, scopeId: (row.id as string) ?? null };
       const values = await Promise.all(computed.map((column) => resolveBinding(column.value, rowContext)));
-      computed.forEach((column, i) => (row[column.key] = asCell(values[i])));
+      computed.forEach((column, i) => (row[column.key] = column.value.kind === 'thingList' ? asRows(values[i]) : asCell(values[i])));
       return row;
     }),
   );
@@ -1018,6 +1030,7 @@ function textOrNumber(value: unknown): string | number | null {
 async function resolveRelated(binding: Extract<Binding, { kind: 'related' }>, context: ResolveContext): Promise<BindingResult> {
   const reached = await thingsReached(binding.thing, binding.via, context);
   if (!reached.length) return null;
+  if (binding.identifier) return reached.map((thing) => thing.Id).sort().join(', ');
   const values = reached
     .map((t) => (binding.property ? propertyValue(t, binding.property, context.index) : t.Name))
     .filter((v) => v != null && v !== '');

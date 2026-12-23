@@ -20,7 +20,7 @@ public static class BoundaryFiles
 
     public static async Task<AreaMethod> AreaMethodAsync(HeldDeclarations declarations, CancellationToken cancellation) =>
         (await declarations.ReadAsync(
-            DeclaredVocabularyReader.Selector(), DeclaredVocabularyReader.AreaMethod, cancellation)).Formula;
+            DeclaredVocabularyReader.AreaMethodSelector(), DeclaredVocabularyReader.AreaMethod, cancellation)).Formula;
 
     public static IReadOnlyList<FileArea> LargestFirst(IReadOnlyList<FileShape> shapes, AreaMethod method) =>
         shapes

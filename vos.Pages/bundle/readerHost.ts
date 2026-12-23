@@ -18,6 +18,7 @@ import {
   asksOf,
   bindingsOf,
   buildModelIndex,
+  changesSincePromotion,
   checkAgainstPublishedPages,
   checkDesign,
   choiceLabelOf,
@@ -32,6 +33,7 @@ import {
   formatNumberIn,
   hasTheShapeOfAnIdentifier,
   inputsOf,
+  isOfferedOn,
   kindHoldsProperty,
   kindNamed,
   kindWithId,
@@ -54,8 +56,10 @@ import {
   scopeEntities,
   sendPress,
   slotsOf,
+  stampOf,
   statedProperties,
   statesOf,
+  statesOfferedIn,
   subscriptionForSpecification,
   thingIdBoundBy,
   thingsInStatePath,
@@ -78,9 +82,11 @@ import {
   type ModelReads,
   type OfferedChoice,
   type PressWrite,
+  type PromotionChangesResponse,
   type RangeDto,
   type ResolveContext,
   type Row,
+  type StateAChoiceIsOfferedIn,
   type SubscriptionSelector,
   type ThingRangesResponse,
   type VosThing,
@@ -138,6 +144,7 @@ function readsAnsweredBy(host: Host): ModelReads {
     thingRanges: (thingId) => (got(`/api/things/${thingId}/ranges`) as Promise<ThingRangesResponse>).catch(() => null),
     aggregate: (query) => posted('/api/temporal/aggregate', query) as ReturnType<ModelReads['aggregate']>,
     reduce: (query) => posted('/api/temporal/reduce', query) as ReturnType<ModelReads['reduce']>,
+    changesSincePromotion: (request) => posted('/api/model/promote/changes', request) as Promise<PromotionChangesResponse>,
     fromService: (endpoint, body) => posted(endpoint, body),
   };
 }
@@ -165,6 +172,7 @@ function writesAnsweredBy(writes: Writes): ModelReads {
 }
 
 const quoted = (value: string): string => JSON.stringify(value);
+const messageOf = (refused: unknown): string => (refused instanceof Error ? refused.message : String(refused));
 
 type PressedWidget = ActionWidget | FormWidget;
 
@@ -247,6 +255,7 @@ interface ActionListInHand {
   rows: Row[];
   offered: OfferedChoice[];
   drawn: Row[];
+  states: StateAChoiceIsOfferedIn[];
   context: ResolveContext;
 }
 
@@ -257,14 +266,21 @@ interface RowInHand extends ActionListInHand {
 async function actionListInHand(widget: ActionWidget, context: ResolveContext, language: string, thingId?: string): Promise<ActionListInHand> {
   const rows = await rowsOf(widget.rows, context, thingId);
   const drawn = widget.writes.choicesFrom ? asRows(await resolveBinding(widget.writes.choicesFrom.from, context)) : [];
-  return { widget, rows, drawn, context, offered: offeredChoices(widget, drawn, (thing) => choiceLabelOf(thing, language)) };
+  return {
+    widget, rows, drawn, context,
+    offered: offeredChoices(widget, drawn, (thing) => choiceLabelOf(thing, language)),
+    states: statesOfferedIn(widget, drawn, context.index),
+  };
 }
 
 async function rowInHand(page: DashboardDescriptor, widgetTitle: string, asked: string, context: ResolveContext, language: string): Promise<RowInHand> {
   const widget = actionWidgetOf(page, widgetTitle);
   const thingId = hasTheShapeOfAnIdentifier(asked) && readsOneRow(widget.rows) ? asked : undefined;
   const inHand = await actionListInHand(widget, context, language, thingId);
-  return { ...inHand, row: await rowOf(widget, inHand.rows, asked, context, thingId) };
+  const row = await rowOf(widget, inHand.rows, asked, context, thingId);
+  const { id: rowId } = rowNamed(widget, row);
+  const members = await Promise.all(inHand.states.map((offeredIn) => rowsOf(offeredIn.members, context, rowId)));
+  return { ...inHand, row, offered: inHand.offered.filter((offered) => isOfferedOn(rowId, offered, inHand.states, members)) };
 }
 
 function rostersOfFields(fields: AskedValue[], context: ResolveContext): Promise<Row[][]> {
@@ -280,6 +296,18 @@ async function rostersOf(inHand: RowInHand, choice: OfferedChoice): Promise<Row[
 
 function rowNamed(widget: ActionWidget, row: Row) {
   return { id: String(row.id ?? ''), name: nameOf(widget, row) };
+}
+
+async function rowsWithTheirChanges(widget: ActionWidget, rows: Row[], context: ResolveContext) {
+  const named = rows.map((row) => rowNamed(widget, row));
+  if (!widget.changesSincePromotion) return { rows: named };
+  try {
+    const followed = asRows(await resolveBinding(widget.changesSincePromotion.follows, context)).map((predicate) => String(predicate.id));
+    const changes = await changesSincePromotion(named.map((row) => row.id), followed, context.reads);
+    return { rows: named.map((row) => ({ ...row, sinceTheLastPromotion: changes.get(row.id) })) };
+  } catch (refused) {
+    return { rows: named, changesNotRead: messageOf(refused) };
+  }
 }
 
 function choiceKeyed(inHand: RowInHand, choiceKey: string): OfferedChoice {
@@ -304,7 +332,13 @@ function writesOfChoice(inHand: ActionListInHand, offered: OfferedChoice) {
   const first = route
     ? { write: 'post', via: route }
     : { write: 'relate', predicate: relationshipTypeOf(predicate, inHand.context.index)?.name ?? predicate, to: thingStoodFor(inHand, offered) };
-  return [first, ...(inHand.widget.writes.stamps ? [{ write: 'stamp', property: inHand.widget.writes.stamps }] : [])];
+  const stamped = stampOf(inHand.widget, offered);
+  return [first, ...(stamped ? [{ write: 'stamp', property: stamped }] : [])];
+}
+
+function offeredOnlyIn(inHand: ActionListInHand, offered: OfferedChoice) {
+  const states = inHand.states.filter((offeredIn) => offeredIn.drawnId === offered.drawnId).map((offeredIn) => offeredIn.state);
+  return states.length > 0 ? { offeredOnlyIn: states } : {};
 }
 
 function asksListed(fields: AskedValue[], rosters: Row[][] | undefined) {
@@ -336,6 +370,7 @@ async function choicesListed(inHand: ActionListInHand, row?: Row) {
       key: offered.key,
       label: offered.choice.label,
       ...standsFor(inHand, offered),
+      ...offeredOnlyIn(inHand, offered),
       asks: asksListed(fields, rosters),
       writes: writesOfChoice(inHand, offered),
       ...notPressableWhere(secret),
@@ -362,7 +397,7 @@ async function formFilled(form: FormWidget, widgetTitle: string, answersJson: st
   return enteredFrom(answersJson, form.fields, await rostersOfFields(form.fields, context), 'form');
 }
 
-const unreadable = (widget: PressedWidget, refused: unknown) => ({ widget: widget.title, unreadable: refused instanceof Error ? refused.message : String(refused) });
+const unreadable = (widget: PressedWidget, refused: unknown) => ({ widget: widget.title, unreadable: messageOf(refused) });
 
 /** What was answered, each value as the console holds a typed one: as text, or a list of names. */
 function enteredFrom(answersJson: string, fields: AskedValue[], rosters: Row[][], asking: 'choice' | 'form'): Entered {
@@ -604,7 +639,7 @@ async function sectionsRead(index: ModelIndex, page: DashboardDescriptor, scopeI
         const twoKindsDeclare = propertiesTwoKindsDeclare(widget, read, index, scopeId);
         widgets.push(twoKindsDeclare.length > 0 ? { ...read, propertiesTwoKindsDeclare: twoKindsDeclare } : read);
       } catch (refused) {
-        widgets.push({ type: widget.type, ...(widget.title !== undefined ? { title: widget.title } : {}), unreadable: refused instanceof Error ? refused.message : String(refused) });
+        widgets.push({ type: widget.type, ...(widget.title !== undefined ? { title: widget.title } : {}), unreadable: messageOf(refused) });
       }
     }
     sections.push({ ...(section.title !== undefined ? { title: section.title } : {}), widgets });
@@ -694,7 +729,7 @@ function findingsOf(specification: DashboardSpecification, name: string, answers
   try {
     return checkDesign(specification, name, answers);
   } catch (unreadable) {
-    throw new Error(`${NOT_A_PAGE}: ${unreadable instanceof Error ? unreadable.message : String(unreadable)}`);
+    throw new Error(`${NOT_A_PAGE}: ${messageOf(unreadable)}`);
   }
 }
 
@@ -967,7 +1002,7 @@ const pageReader = {
     if (row !== null) {
       if (widgetTitle === null) throw new Error('A row is named with the action widget that lists it.');
       const inHand = await rowInHand(page, widgetTitle, row, context, language);
-      const listed = { widget: widgetTitle, rows: [rowNamed(inHand.widget, inHand.row)], rowsNotShown: 0, choices: await choicesListed(inHand, inHand.row) };
+      const listed = { widget: widgetTitle, ...(await rowsWithTheirChanges(inHand.widget, [inHand.row], context)), rowsNotShown: 0, choices: await choicesListed(inHand, inHand.row) };
       return JSON.stringify({ page: page.name, actionLists: [listed], forms: [] });
     }
     const pressed = widgetTitle === null ? widgetsOf(page).filter(isPressed) : [pressedWidgetOf(page, widgetTitle)];
@@ -981,7 +1016,7 @@ const pageReader = {
           const inHand = await actionListInHand(widget, context, language);
           actionLists.push({
             widget: widget.title,
-            rows: inHand.rows.slice(0, limit).map((waiting) => rowNamed(widget, waiting)),
+            ...(await rowsWithTheirChanges(widget, inHand.rows.slice(0, limit), context)),
             rowsNotShown: Math.max(0, inHand.rows.length - limit),
             choices: await choicesListed(inHand),
           });

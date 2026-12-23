@@ -10,7 +10,11 @@ export function unboundSlots(widget: Widget): string[] {
     case 'gantt':
     case 'action':
     case 'depthProfile':
+    case 'pie':
+    case 'shareBoxes':
+    case 'checkList':
       return widget.rows ? [] : ['rows'];
+    case 'criteriaList': return [widget.rows ? null : 'rows', widget.judged ? null : 'judged'].filter((slot): slot is string => slot !== null);
     case 'leaderboard': return widget.entities ? [] : ['entities'];
     case 'densityGrid': return widget.cells ? [] : ['cells'];
     case 'gridMap': return widget.grid ? [] : ['grid'];

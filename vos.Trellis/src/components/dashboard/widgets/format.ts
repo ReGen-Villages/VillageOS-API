@@ -9,6 +9,13 @@ export function formatNumber(value: number | null | undefined, fmt?: NumberForma
   return formatNumberIn(value, fmt, i18n.language);
 }
 
+export function writtenToItsStep(value: number | null, step: number | undefined): string {
+  if (value === null) return '';
+  if (step === undefined) return String(value);
+  const places = String(step).split('.')[1]?.length ?? 0;
+  return String(Number(value.toFixed(places)));
+}
+
 /** Shared by the table's badge cell and the detail window's state pills, so the tones agree. Only neutral status
  *  words are listed, because Trellis draws any model; a model's own term takes the neutral tone. */
 export function badgeTone(value: string): string {

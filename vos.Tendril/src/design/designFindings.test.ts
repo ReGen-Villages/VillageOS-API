@@ -61,6 +61,11 @@ describe('a widget', () => {
       rows: { kind: 'thingList', archetype: 'Spring' },
       writes: { choicesFrom: { from: { kind: 'thingList', archetype: 'Spring' }, predicate: 'drains' }, choices: [] },
     }));
+    each('namesAnUnknownPredicate', page({
+      type: 'action',
+      rows: { kind: 'thingList', archetype: 'Spring' },
+      writes: { choicesFrom: { from: { kind: 'thingList', archetype: 'Spring' }, predicate: 'feeds', offeredIn: 'drains' }, choices: [] },
+    }));
     each('namesAnUnknownState', page(figure('a', { kind: 'stateCount', state: 'gushing', archetype: 'Spring' })));
     each('namesAnUnknownState', page(figure('a', { kind: 'stateOf', states: ['overflowing'], thing: '$scope' })));
     each('namesAnUnknownState', page({ type: 'table', title: 't', columns: [], visibleRows: 5, rows: { kind: 'thingList', archetype: 'Spring', computed: [{ key: 'c', value: { kind: 'stateOf', states: ['gushing'], thing: '$scope' } }] } }));

@@ -25,6 +25,11 @@ import { ListDetail } from './ListDetail';
 import { RangeBar } from './RangeBar';
 import { BoxPlot } from './BoxPlot';
 import { DepthProfile } from './DepthProfile';
+import { Inputs } from './Inputs';
+import { Pie } from './Pie';
+import { ShareBoxes } from './ShareBoxes';
+import { CheckList } from './CheckList';
+import { CriteriaList } from './CriteriaList';
 import { PolarShares } from './PolarShares';
 import { DensityGrid } from './DensityGrid';
 import { GridMap } from './GridMap';
@@ -118,6 +123,16 @@ function DrawnWidget({ widget, context, openDetail }: { widget: Widget; context:
       return <BoxPlot widget={widget} context={context} />;
     case 'depthProfile':
       return <DepthProfile widget={widget} context={context} />;
+    case 'pie':
+      return <Pie widget={widget} context={context} />;
+    case 'inputs':
+      return <Inputs widget={widget} context={context} />;
+    case 'shareBoxes':
+      return <ShareBoxes widget={widget} context={context} />;
+    case 'checkList':
+      return <CheckList widget={widget} context={context} />;
+    case 'criteriaList':
+      return <CriteriaList widget={widget} context={context} />;
     case 'polarShares':
       return <PolarShares widget={widget} context={context} />;
     case 'densityGrid':
@@ -219,6 +234,7 @@ function TableWidgetView({
         query={widget.searchable ? query : undefined}
         searchKeys={widget.searchKeys}
         onRowClick={onRowClick}
+        markedWhere={widget.markedWhere}
         title={widget.title}
       />
     </WidgetCard>

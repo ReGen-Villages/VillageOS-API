@@ -20,7 +20,8 @@ function stringsUnder(node: unknown, field: string): string[] {
 
 /** Every key a widget reads off one of its rows: what its table draws, what its search box matches
  *  on, what it sorts by, what a leaderboard scores and labels with, what an action list titles a row
- *  with and shows beside the name — plus what a field picked from a roster shows beside each name. */
+ *  with and shows beside the name — plus what a field picked from a roster shows beside each name, and
+ *  what a form's field lists its choices by. */
 export function keysReadOffARow(widget: Widget): Set<string> {
   const keys = new Set<string>();
   for (const field of ['columns', 'drillColumns', 'metrics']) for (const key of keysUnder(widget, field)) keys.add(key);
@@ -35,7 +36,10 @@ export function keysReadOffARow(widget: Widget): Set<string> {
     for (const key of widget.shows ?? []) keys.add(key);
   }
   const asked = [...('fields' in widget ? widget.fields : []), ...('asks' in widget ? widget.asks ?? [] : [])];
-  for (const field of asked) for (const key of field.shows ?? []) keys.add(key);
+  for (const field of asked) {
+    if ('shows' in field) for (const key of field.shows ?? []) keys.add(key);
+    if ('orderKey' in field && field.orderKey) keys.add(field.orderKey);
+  }
   for (const key of ALWAYS_SENT) keys.delete(key);
   return keys;
 }

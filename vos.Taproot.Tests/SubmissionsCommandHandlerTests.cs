@@ -20,7 +20,8 @@ public class SubmissionsCommandHandlerTests
     private static readonly Guid IsId = new("11111111-0000-0000-0000-000000000003");
     private static readonly Guid DispositionArchetypeId = new("11111111-0000-0000-0000-000000000004");
     private static readonly Guid RejectedId = new("11111111-0000-0000-0000-000000000005");
-    private static readonly Guid PromotedId = new("11111111-0000-0000-0000-000000000006");
+    private static readonly Guid PromotedId = SubmissionsCommandHandler.PromotedDispositionId;
+    private static readonly Guid ChangeDeclinedId = new("11111111-0000-0000-0000-000000000006");
     private static readonly Guid SubmissionId = new("11111111-0000-0000-0000-000000000007");
     private static readonly Guid SiteId = new("11111111-0000-0000-0000-000000000008");
     private static readonly Guid BindsId = new("11111111-0000-0000-0000-00000000000c");
@@ -345,12 +346,24 @@ public class SubmissionsCommandHandlerTests
             It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<Guid>()), Times.Never);
     }
 
-    // The route copies the site the submission proposes and records the decision, so the command names the
-    // submission and the disposition that names no period.
     [Fact]
-    public async Task Promoting_names_the_submission_and_the_disposition_that_names_no_period()
+    public async Task Promoting_names_the_submission_and_the_promoted_disposition_beside_another_that_names_no_period()
     {
-        AModelWithOneSubmission();
+        ThingsAre(
+            Thing(ProposesId, "puts-forward"),
+            Thing(IsId, "is"),
+            Thing(DispositionArchetypeId, "Verdict", isArchetype: true),
+            Thing(ChangeDeclinedId, "change-turned-down"),
+            Thing(PromotedId, "taken-on"),
+            Thing(SubmissionId, "Willow Bend Submission"),
+            Thing(SiteId, "Willow Bend"));
+        RelationshipsAre([
+            .. Bindings(),
+            Edge(SubmissionId, ProposesId, SiteId),
+            Edge(ChangeDeclinedId, IsId, DispositionArchetypeId),
+            Edge(PromotedId, IsId, DispositionArchetypeId),
+        ]);
+        _mycelium.Setup(client => client.GetAllPropertiesAsync(It.IsAny<string>())).ReturnsAsync(Parse("{}"));
         _mycelium.Setup(client => client.PromoteAsync(
                 It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<string>(), It.IsAny<string>()))
             .ReturnsAsync(Parse("""{"modelId":"22222222-0000-0000-0000-000000000001"}"""));
@@ -363,7 +376,7 @@ public class SubmissionsCommandHandlerTests
     }
 
     [Fact]
-    public async Task Promoting_leaves_the_decision_to_the_route_and_records_when()
+    public async Task Promoting_leaves_the_decision_and_its_time_to_the_route()
     {
         AModelWithOneSubmission();
         _mycelium.Setup(client => client.PromoteAsync(
@@ -375,7 +388,7 @@ public class SubmissionsCommandHandlerTests
         _mycelium.Verify(client => client.CreateRelationshipAsync(
             It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<Guid>()), Times.Never);
         _mycelium.Verify(client => client.SetPropertyAsync(
-            SubmissionId, "resolvedAt", "vos.DateTime", It.IsAny<object?>()), Times.Once);
+            It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<object?>()), Times.Never);
     }
 
     [Fact]
@@ -476,19 +489,18 @@ public class SubmissionsCommandHandlerTests
     }
 
     [Fact]
-    public async Task A_model_whose_every_disposition_names_a_period_refuses_a_promotion_before_copying()
+    public async Task A_model_that_holds_no_promoted_disposition_refuses_a_promotion_before_copying()
     {
         AModelWithOneSubmission();
-        _mycelium.Setup(client => client.GetAllPropertiesAsync(It.IsAny<string>())).ReturnsAsync(Json(
-            new Dictionary<string, object>
-            {
-                [RejectedId.ToString()] = new Dictionary<string, object> { ["daysBeforeColdStorage"] = Held(30) },
-                [PromotedId.ToString()] = new Dictionary<string, object> { ["daysBeforeColdStorage"] = Held(30) },
-            }));
+        RelationshipsAre([
+            .. Bindings(),
+            Edge(SubmissionId, ProposesId, SiteId),
+            Edge(ChangeDeclinedId, IsId, DispositionArchetypeId),
+        ]);
 
         await Run($"promote {SubmissionId} project.seed.json has Willow Bend");
 
-        Assert.Contains("no disposition that keeps a submission", _writer.ToString());
+        Assert.Contains("does not hold the disposition Promoted", _writer.ToString());
         _mycelium.Verify(client => client.PromoteAsync(
             It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
     }

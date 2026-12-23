@@ -29,13 +29,13 @@ public sealed class SubmissionFindingsService(
     // The findings for one submission, or null where the reference and the address do not name
     // one between them.
     public async Task<Findings?> ReadAsync(
-        string submissionId, string emailAddress, Role page, CancellationToken cancellation)
+        string submissionId, string emailAddress, Role page, bool namesHeld, CancellationToken cancellation)
     {
         var declarations = await ReadDeclarationsAsync(submissionId, emailAddress, page, cancellation);
         if (declarations is null) return null;
 
         var siteId = StableIdentity.Derive(submissionId, SiteRole);
-        using var reading = await ReadSiteAsync(siteId, declarations.Specification, cancellation);
+        using var reading = await ReadSiteAsync(siteId, declarations.Specification, namesHeld, cancellation);
 
         var things = FindingsReader.ThingsToAnswerWith(
             reading.RootElement, declarations.PersonalDetailArchetype);
@@ -47,16 +47,26 @@ public sealed class SubmissionFindingsService(
         var relationships = FindingsReader.RelationshipsToAnswerWith(reading.RootElement, things);
         logger.LogInformation("Findings for submission {Reference} were read", submissionId);
 
+        var takesEdits = FindingsReader.TakesEdits(declarations.Specification);
+        if (takesEdits && namesHeld)
+            relationships.AddRange(FindingsReader.WhoMaySetInputsNotAnswered(reading.RootElement, things));
+        var apart = takesEdits && !namesHeld
+            ? InputNames.SetApart(reading.RootElement, declarations.Specification, things, relationships)
+            : null;
+
         var awaitsDiscovery = FindingsReader.HoldsState(things, siteId, declarations.AwaitingDiscoveryState);
         return new Findings(
             declarations.Specification,
             siteId,
-            [.. things.Select(thing => thing.Clone())],
-            [.. relationships.Select(edge => edge.Clone())],
+            Copied(apart?.Things ?? things),
+            Copied(apart?.Relationships ?? relationships),
             await RangesAsync(FindingsReader.JudgedThings(things), cancellation),
             awaitsDiscovery,
-            awaitsDiscovery && await DiscoveryCallBlockedAsync(siteId, declarations.AwaitingDiscoveryState!, cancellation));
+            awaitsDiscovery && await DiscoveryCallBlockedAsync(siteId, declarations.AwaitingDiscoveryState!, cancellation),
+            apart is null ? null : new AnsweredNames(Copied(apart.Names.Things), Copied(apart.Names.Relationships)));
     }
+
+    private static List<JsonElement> Copied(IReadOnlyList<JsonElement> entities) => [.. entities.Select(entity => entity.Clone())];
 
     private async Task<bool> DiscoveryCallBlockedAsync(Guid siteId, string awaitingState, CancellationToken cancellation)
     {
@@ -78,16 +88,17 @@ public sealed class SubmissionFindingsService(
 
     // The kinds are checked before anything of the site is read, and their members are read on their own so that
     // none of the walks from the site is taken from them.
-    public async Task<JsonDocument> ReadSiteAsync(Guid siteId, string specification, CancellationToken cancellation)
+    public async Task<JsonDocument> ReadSiteAsync(
+        Guid siteId, string specification, bool namesHeld, CancellationToken cancellation)
     {
         var kinds = FindingsReader.KindsListedWithNoWalk(specification);
         if (kinds.Count == 0)
-            return await mycelium.ReadAsync(FindingsReader.FindingsSelector(siteId, specification), cancellation);
+            return await mycelium.ReadAsync(FindingsReader.FindingsSelector(siteId, specification, namesHeld), cancellation);
 
         using (var kindsRead = await mycelium.ReadAsync(FindingsReader.KindsSelector(kinds), cancellation))
             FindingsReader.RefuseKindsNotShared(kindsRead.RootElement, kinds);
         using var members = await mycelium.ReadAsync(FindingsReader.MembersSelector(specification), cancellation);
-        using var findings = await mycelium.ReadAsync(FindingsReader.FindingsSelector(siteId, specification), cancellation);
+        using var findings = await mycelium.ReadAsync(FindingsReader.FindingsSelector(siteId, specification, namesHeld), cancellation);
         return FindingsReader.Joined(findings.RootElement, members.RootElement);
     }
 
@@ -111,7 +122,7 @@ public sealed class SubmissionFindingsService(
     }
 
     private const string SiteRole = "site";
-    private const string ContactRole = "contact";
+    private const string ContactRole = SubmissionFragmentComposer.ContactRole;
 
     private async Task<SubmitterDeclarations?> ReadDeclarationsAsync(
         string submissionId, string emailAddress, Role page, CancellationToken cancellation)
@@ -125,11 +136,7 @@ public sealed class SubmissionFindingsService(
         // The ticket proved a mailbox and the reference named a submission; this is where the two meet.
         // Compared under the same normalisation a code was answered under, so somebody who verified one
         // spelling of their address and submitted another is not turned away with nothing to correct.
-        return declarations.ContactAddress is { } named
-               && string.Equals(
-                   AddressVerification.Key(named), AddressVerification.Key(emailAddress), StringComparison.Ordinal)
-            ? declarations
-            : null;
+        return AddressVerification.IsTheSame(declarations.ContactAddress, emailAddress) ? declarations : null;
     }
 
     private async Task<Dictionary<string, JsonElement>> RangesAsync(

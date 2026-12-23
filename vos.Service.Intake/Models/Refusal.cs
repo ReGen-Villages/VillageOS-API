@@ -52,8 +52,18 @@ public static class RefusalCode
 
     public const string ReferenceAndAddressNeeded = "referenceAndAddressNeeded";
     public const string PageNotOffered = "pageNotOffered";
+    public const string EditionNotOffered = "editionNotOffered";
     public const string NotYourSubmission = "notYourSubmission";
     public const string ReductionMalformed = "reductionMalformed";
+
+    public const string ChangesRefused = "changesRefused";
+    public const string ChangeUnreadable = "changeUnreadable";
+    public const string ChangeNotYours = "changeNotYours";
+    public const string ChangeNotAdjustable = "changeNotAdjustable";
+    public const string ChangeOutOfRange = "changeOutOfRange";
+    public const string ChangeOffStep = "changeOffStep";
+    public const string ChangeNotOffered = "changeNotOffered";
+    public const string ChangesRaisedTogether = "changesRaisedTogether";
 
     public const string FileNotAForm = "fileNotAForm";
     public const string NoFile = "noFile";

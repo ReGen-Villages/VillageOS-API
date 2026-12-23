@@ -211,6 +211,36 @@ export interface TemporalReduceQuery {
   pairedWith?: HistoryPairing;
 }
 
+export interface PromotionChangesRequest {
+  RecordIds: string[];
+  FollowedPredicateNames: string[];
+}
+
+export interface InputChange {
+  thing: string;
+  thingName: string;
+  /** Null for a choice, which `predicate` names, and whose two sides are Things. */
+  property: string | null;
+  predicate: { id: string; name: string | null } | null;
+  /** False where the model kept no history of the input, which is not the same as an empty value. */
+  earlierKnown: boolean;
+  earlier: unknown;
+  now: unknown;
+}
+
+/** `comparedWith` is null where the record was never decided, or where `error` says why nothing was compared. */
+export interface RecordChanges {
+  record: string;
+  comparedWith: 'promotion' | 'decision' | null;
+  comparedAt: string | null;
+  error: string | null;
+  changes: InputChange[];
+}
+
+export interface PromotionChangesResponse {
+  records: RecordChanges[];
+}
+
 export interface TemporalReduceGroup {
   Key: string;
   Value: number;

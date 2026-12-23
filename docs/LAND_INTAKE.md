@@ -568,9 +568,11 @@ limit of recompute rounds, naming what was still changing.
 **Each allocation's own area is a formula, not a write.** An allocation works out its normalised share of
 the stated programme and its share of the parcel from definitions the shared analysis declares on the
 `ProgrammeAllocation` archetype, so a page can show the working and nothing asserts either figure.
-Both footprints are reductions on the study carrying a condition, because each sums the allocations whose
-*category* `is` a footprint kind, and the category is one relationship beyond the allocation, where the
-reduction's path does not reach — so the condition does what the path cannot.
+The form's share for food, for urban space, for water and for energy are reductions on the study carrying a
+condition, because each sums the allocations whose *category* `is` one kind, and the category is one relationship
+beyond the allocation, where the reduction's path does not reach — so the condition does what the path cannot.
+The study's land figures read these through its `SystemLand` Things, one for each of the four: the share a person
+set comes first, then the form's, then the recommended one.
 
 **Assumptions are inherited, not supplied per run.** Yield per hectare, runoff coefficient, energy per
 person, water per person — these are judgement calls a planner varies, and they live on the
@@ -1217,7 +1219,9 @@ plots-in-view roles, with the role that binds it, and the licences it needs alon
 address, whether commercial use is allowed and whether credit is required, each absent where the model
 states none. Its `mostSitesStudiedTogether` is the `mostSites` the Thing bound to the `SitesStudiedTogether`
 role states, the most polygons of one imported file a page lets a person study together, and 1 where the model
-states none or fewer. A page credits a lookup it called from these, since it holds no credential to read the
+states none or fewer. Its `editPauseMilliseconds` is the `pauseMilliseconds` the Thing bound to the
+`PublicPagePostPause` role states, how long a page waits after the last edit before it sends one, and 0 where the
+model states none. A page credits a lookup it called from these, since it holds no credential to read the
 model itself.
 The form's `wording` holds the words of each category,
 hazard type, hazard level, theme and layer kind in every language the model states them in, keyed by
@@ -1265,7 +1269,7 @@ sequenceDiagram
   LI-->>S: a code, by mail
   S->>LI: POST /submissions/ticket { emailAddress, code }
   LI-->>S: a ticket, signed against that address
-  S->>LI: POST /submissions/findings { submissionId, emailAddress, page }<br/>X-Submission-Ticket: …
+  S->>LI: POST /submissions/findings { submissionId, emailAddress, page, namesHeld }<br/>X-Submission-Ticket: …
   LI->>M: the address this reference names
   opt the page lists a kind with no walk
     LI->>M: which of those kinds every site shares
@@ -1281,7 +1285,7 @@ to whoever tried one.
 
 **The model decides what may travel.** Which page a submitter may read
 is the Thing bound to the page role the request names in `page`, `SubmitterLiteDataPage`,
-`SubmitterProDataPage` or `SubmitterLocationPage`; any other role is refused with `400` `pageNotOffered` before the model is
+`SubmitterProDataPage`, `SubmitterProVillagePage` or `SubmitterLocationPage`; any other role is refused with `400` `pageNotOffered` before the model is
 read. The findings reduction and the shared-document routes read the contact's address alone and
 need no page bound. What never leaves the model is whatever `is`
 the archetype the `PersonalDetail` role binds, dropped whatever walk reached it rather than by trusting
@@ -1303,6 +1307,24 @@ member of such a kind belongs to one submitter. Beside the site and those member
 each Thing a binding names, such as the class Things a chart's bounds are read from. The page names each of
 these, each kind and each relationship type by its identifier, and the service asks for them by it; a name in
 their place is followed to nothing. The readings are joined, and personal details are dropped from all of them.
+Where the page [sets inputs](FIELD_GUIDE.md#93-the-widgets-that-write-and-translation), the reading also holds the
+Things that name the properties, and from each of them who may set it, the figure that limits it, its unit, its
+source status and its sources. The answer carries these in a part of its own, `names`: only the ones for the
+inputs the page's own fields, editable columns, share boxes and check lists set, the figures that limit those, and what
+these alone lead to. A page that also offers `levers` is sent every one. An edit changes none of this, so the
+page keeps `names` and sends `namesHeld: true` with each later read. The service then asks the model for the
+values and for who may set each input, and answers no `names`.
+
+**The study's steps are the model's too.** `POST /submissions/study-steps`, under the same ticket, takes
+`{ edition, emailAddress, submissionId }`. `edition` is the role of a study edition,
+`submitterLiteStudyEdition` or `submitterProStudyEdition`; any other is refused with `400`
+`editionNotOffered`. The answer is the edition's wording and its steps in the order the model chains them,
+from the edition along `startsWith` and then `followedBy`. Each step carries the role of the page it
+`shows` (none while it has no page), its wording in every page language, and whether it opens. The first
+step always opens. A later step opens only when a submission is named, the step before it opens, and the
+range it `opensWhen`, if it names one, holds on that submission's study. A reference that names no
+submission under the address asked for is answered `404` `notYourSubmission`, as the findings read
+answers it.
 
 **The page is the model's own dashboard, not a second telling of it.** It renders the same specification, through
 the same resolver and the same widgets the signed-in page uses, so a figure added to that dashboard
@@ -1346,6 +1368,63 @@ the bytes back with a `Cache-Control` of the same life. A route naming any other
 served, so this service is a proxy for the basemaps the model declares and for nothing else. Tiles are
 counted on a budget of their own, per address, not on the submission budget, so a map drawn never costs
 a submission its requests. Neither route hands a page the provider's address or any key.
+
+**A submitter can change the inputs of their own study that the model marks, and nothing else.**
+`POST /submissions/changes`, under the ticket, takes the `submissionId`, the `emailAddress` and a list of
+`changes`. Each change names a Thing by `thingId` and one of its inputs by `inputId`, with either:
+
+- a `value`, where the input is a property name the model marks. The value has the type the property
+  declares, lies from its `lowest` to its `highest`, and is a whole number of its `stepSize` above the lowest; or
+- a `chosenId`, where the input is a predicate the model marks. The Thing chosen is of a kind that a rule
+  allowing one such relationship reaches, and it replaces the one held; or
+- `withdraw: true`, where the input is a property name the model marks. The value stated on the Thing is removed,
+  and the model's own figure returns. The value a kind gives instead is judged as if it had been asked for,
+  except for its step. Where no kind gives one, the figure the property name reaches along the predicate the
+  `FallsBackTo` role binds returns, and is judged the same way: a land share withdrawn gives way to the form's
+  or to the recommended one. A value held by a limit, such as a land share, is not withdrawn while the model has
+  neither. Withdrawing a value that is not stated does nothing.
+
+An input is marked when it reaches the Thing the `Submitter` role binds, along the predicate the
+`AdjustableBy` role binds, so a project offers a further input by a relationship in the model. Where the most
+a property can take depends on other figures, the property name reaches the figure that holds it, along the
+predicate the `HighestHeldBy` role binds. Raising the property past that figure is refused, lowering it never
+is, and while the figure is unknown only the fixed highest holds. Until the property is stated, a raise is counted
+from the figure it falls back to. One request raises one such property on one
+Thing only, because each raise is judged on the figure as it stood before the request. Requests on one study
+are judged one after another for the same reason; this holds while one intake process serves the model.
+
+The Thing changed is the submission's site or study, or one of the Things either `has`. The service judges every change
+before it writes any. If one is refused, nothing is written: the answer is `400` `changesRefused`, whose
+`changes` list each refused change by its `index` in the request, with its own `code` and values. Otherwise
+the values and choices are one write, and the values they replace stay in the history. Withdrawn values are
+removed after it, one by one; if a removal fails, the request answers a failure and sending it again
+completes it. Up to 100 changes and 32 KB are taken in one request, so a page sends the edits of one pause
+together.
+
+A change to a submission a reviewer has decided returns it to the waiting list. The same write withdraws the
+decision and records it along the predicate the `FormerlyResolvedAs` role binds, and the answer's
+`returnedToReview` says so. A decision made while the change was being written is withdrawn in the same way
+straight after it. If that withdrawal fails, the request answers a failure, though the change is written, and
+sending it again withdraws the decision. So a request with nothing refused returns a decided submission to the
+waiting list even when the study already holds everything it asks for.
+
+**A submitter can read every change made to their study's inputs.** `POST /submissions/changes/history`, under
+the ticket, takes the `submissionId` and the `emailAddress`, and answers `steps`, oldest first. A step is what
+was written together: `at`, and `changes`, each with the `thingId`, the `thingName`, the `inputId`, the
+input's words by language as `inputWording`, and the value `before` and `after`. For a choice, both are the Thing chosen, with its `id` and `name`. A null means the
+study stated nothing there, so the model's own figure or choice held. What the form itself gave is not a change.
+Only inputs the model marks are listed. A reviewer's change of one is listed too, without saying who made it.
+The figures the model works out from the inputs are not part of the answer. The newest thousand changes are read;
+`more` says that there are older ones, and the oldest step read is then left out, because it may not be whole.
+
+**A submitter can read every assumption their study rests on.** `POST /submissions/sources`, under the ticket,
+takes the `submissionId`, the `emailAddress` and the page's `language`, and answers `groups`, in the order the
+model states. Each group has a `title` and its `assumptions`. An assumption has its `name`, its `unit`, its
+`status`, its `explanation`, its `workingNote`, and under `restsOn` the `title` and `address` of each publication.
+`isUnsourced` marks one with no source yet. `values` holds the study's own value, or the model's where the study
+states none; where several Things state the assumption, each value names its Thing under `of`. `dataRequests`
+lists the licences the model does not hold yet, each with its `state` and the address of its terms. Words the
+model lacks in that language are answered in English. A working note and a title stay as they were written.
 
 **A submitter can share files about their land once the report is up, and the same service takes
 them.** `POST /submissions/{submissionId}/documents`, under the ticket, is a form carrying

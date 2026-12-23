@@ -5,11 +5,19 @@ import { asRows, relationshipTypeOf, type ResolveContext, type Row } from '../ap
 import { useBindings } from '../hooks/useBinding';
 import { rostersForRow } from '../api/askedOptions';
 import { useAskedOptions } from '../hooks/useAskedOptions';
+import { useChangesSincePromotion } from '../hooks/useChangesSincePromotion';
 import { tendrilWord } from '../i18n/words';
+import type { DifferingLine, EndpointAnswer } from '../api/dashboardWrites';
 import { statedForName } from '../wording/statedForName';
 import { AskedFields } from './AskedFields';
+import { ChangesOfARow } from './ChangesOfARow';
+import { changesUnreadable } from './changeSentences';
+import { choicesToSend, withChoices, type ChoiceOfALine, type Picked, type Side } from './differingLines';
+import { LinesKept, LinesToChoose } from './LinesToChoose';
 import { ACTION_CLASS, MUTED_CLASS, QUIET_CLASS, REFUSAL_CLASS, TEXT_CLASS } from './roleClasses';
-import { asksOf, choiceLabelOf, complete, nameOf, offeredChoices, pressOf, sendPress, type Entered, type OfferedChoice } from './writeRequest';
+import {
+  asksOf, choiceLabelOf, complete, isOfferedOn, nameOf, offeredChoices, pressOf, sendPress, statesOfferedIn, type Entered, type OfferedChoice,
+} from './writeRequest';
 
 /* A row is a button's line and padding tall, with the gap between rows, in rem so the cap follows
    the font. A row whose asked fields wrap stands taller and the cap shows fewer of them. */
@@ -20,6 +28,8 @@ function capStyle(visibleRows: number | undefined) {
   if (!visibleRows) return undefined;
   return { maxHeight: `calc(${visibleRows} * ${ROW_HEIGHT} + ${visibleRows - 1} * ${ROW_GAP})` };
 }
+
+const identifiersOf = (rows: Row[]) => rows.map((row) => String(row.id ?? ''));
 
 /**
  * The one widget that acts on what it lists. Every other widget reports what the model holds;
@@ -34,18 +44,22 @@ function capStyle(visibleRows: number | undefined) {
  */
 export function ActionList({ widget, context }: { widget: ActionWidget; context: ResolveContext }) {
   const { i18n } = useTranslation();
-  const [results, drawnResults, decidedResults] = useBindings(
-    [widget.rows, widget.writes.choicesFrom?.from, widget.decided?.rows],
+  const [results, drawnResults, decidedResults, followedResults] = useBindings(
+    [widget.rows, widget.writes.choicesFrom?.from, widget.decided?.rows, widget.changesSincePromotion?.follows],
     context,
   );
   const rows = asRows(results?.value);
   const drawn = asRows(drawnResults?.value);
   const decidedRows = asRows(decidedResults?.value);
+  const changesAreAsked = widget.changesSincePromotion !== undefined && !results.loading && !followedResults.loading;
+  const changes = useChangesSincePromotion(changesAreAsked ? identifiersOf(rows) : undefined, identifiersOf(asRows(followedResults?.value)), context);
 
   const offered = useMemo(
     () => offeredChoices(widget, drawn, (row) => choiceLabelOf(row, i18n.language)),
     [widget, drawn, i18n.language],
   );
+  const states = useMemo(() => statesOfferedIn(widget, drawn, context.index), [widget, drawn, context.index]);
+  const members = useBindings(states.map((offeredIn) => offeredIn.members), context).map((resolved) => asRows(resolved.value));
   const widgetAsks = useMemo(() => widget.asks ?? [], [widget.asks]);
   const widgetOptions = useAskedOptions(widgetAsks, context);
 
@@ -57,27 +71,41 @@ export function ActionList({ widget, context }: { widget: ActionWidget; context:
   const [entered, setEntered] = useState<Record<string, Entered>>({});
   const [asking, setAsking] = useState<{ rowId: string; offered: OfferedChoice; rosters: Row[][]; unreadable: boolean } | null>(null);
   const [showingDecided, setShowingDecided] = useState(false);
+  const [choosing, setChoosing] = useState<{ rowId: string; offered: OfferedChoice; lines: DifferingLine[]; picked: Picked; sent: ChoiceOfALine[] } | null>(null);
+  const [kept, setKept] = useState<DifferingLine[]>([]);
 
-  async function press(row: Row, choice: OfferedChoice) {
+  async function press(row: Row, choice: OfferedChoice, choices: ChoiceOfALine[] = []) {
     if (writing) return;
     const id = String(row.id ?? '');
     setWriting(id);
     setRefusal('');
+    setKept([]);
     try {
       const composed = pressOf(widget, row, choice, entered[id] ?? {}, (predicate) => relationshipTypeOf(predicate, context.index), (id) => context.index.byId.get(id)?.Name);
-      const answer = 'refusal' in composed
+      const answer: EndpointAnswer = 'refusal' in composed
         ? { error: composed.refusal }
-        : await sendPress(composed.writes, context.reads, context.wordRefusal);
+        : await sendPress(withChoices(composed.writes, choices), context.reads, context.wordRefusal);
+      if (answer.toChoose?.length) {
+        setAsking(null);
+        setChoosing({ rowId: id, offered: choice, lines: answer.toChoose, picked: new Map(), sent: choices });
+        return;
+      }
       if (answer.error) {
         setRefusal(answer.error);
         return;
       }
       setDecided((was) => ({ ...was, [id]: answer.said ?? choice.choice.label }));
+      setKept(answer.keptInTheProject ?? []);
       setAsking(null);
+      setChoosing(null);
       context.wrote?.();
     } finally {
       setWriting(null);
     }
+  }
+
+  function pick(line: DifferingLine, side: Side) {
+    setChoosing((was) => was && { ...was, picked: new Map(was.picked).set(line, side) });
   }
 
   function open(rowId: string, choice: OfferedChoice) {
@@ -114,6 +142,12 @@ export function ActionList({ widget, context }: { widget: ActionWidget; context:
     </button>
   );
 
+  const cancelButton = (onClick: () => void) => (
+    <button type="button" onClick={onClick} className={`rounded px-3 py-1.5 text-sm ${QUIET_CLASS}`}>
+      {tendrilWord('cancel')}
+    </button>
+  );
+
   const shown = (row: Row) =>
     (widget.shows ?? [])
       .map((key) => statedForName(widget.reads?.[key], row[key]) ?? row[key])
@@ -124,6 +158,8 @@ export function ActionList({ widget, context }: { widget: ActionWidget; context:
   return (
     <>
       {refusal && <p className={`mt-2 text-sm ${REFUSAL_CLASS}`}>{refusal}</p>}
+      {kept.length > 0 && <LinesKept lines={kept} language={i18n.language} />}
+      {changes.failure !== undefined && <p className={`mt-2 text-sm ${REFUSAL_CLASS}`}>{changesUnreadable(changes.failure)}</p>}
       {widget.decided && (
         <label className={`mt-2 flex items-center gap-2 text-sm ${QUIET_CLASS}`}>
           <input type="checkbox" checked={showingDecided} onChange={(event) => setShowingDecided(event.target.checked)} />
@@ -134,28 +170,36 @@ export function ActionList({ widget, context }: { widget: ActionWidget; context:
         {rows.map((row) => {
           const id = String(row.id ?? '');
           const already = decided[id];
+          const changed = changes.byRecord.get(id);
           const asked = entered[id] ?? {};
           const pressable = !already || widget.writes.repeatable;
           const askingHere = asking?.rowId === id ? asking : null;
+          const choosingHere = choosing?.rowId === id ? choosing : null;
           return (
             <div key={id} className="flex flex-wrap items-center gap-2" data-decided={Boolean(already)}>
               <span className={`min-w-40 text-sm ${TEXT_CLASS}`}>{nameOf(widget, row)}</span>
               <span className={`flex-1 text-sm ${MUTED_CLASS}`}>{shown(row)}</span>
               {already && <span className={`text-sm ${MUTED_CLASS}`}>{already}</span>}
+              {!already && changed && <ChangesOfARow record={changed} language={i18n.language} />}
               {pressable && askingHere && (
                 <>
                   {fieldsFor(id, asksOf(widget, askingHere.offered.choice), askingHere.rosters)}
                   {askingHere.unreadable && <span className={`text-sm ${REFUSAL_CLASS}`}>{tendrilWord('rosterUnreadable')}</span>}
                   {button('confirm', askingHere.offered.choice.label, writing !== null || askingHere.unreadable || !complete(asksOf(widget, askingHere.offered.choice), asked), () => void press(row, askingHere.offered))}
-                  <button type="button" onClick={() => setAsking(null)} className={`rounded px-3 py-1.5 text-sm ${QUIET_CLASS}`}>
-                    {tendrilWord('cancel')}
-                  </button>
+                  {cancelButton(() => setAsking(null))}
                 </>
               )}
-              {pressable && !askingHere && (
+              {pressable && choosingHere && (
+                <>
+                  <LinesToChoose lines={choosingHere.lines} picked={choosingHere.picked} onPick={pick} disabled={writing !== null} language={i18n.language} />
+                  {button('choose', choosingHere.offered.choice.label, writing !== null || choosingHere.picked.size < choosingHere.lines.length, () => void press(row, choosingHere.offered, choicesToSend(choosingHere.sent, choosingHere.picked)))}
+                  {cancelButton(() => setChoosing(null))}
+                </>
+              )}
+              {pressable && !askingHere && !choosingHere && (
                 <>
                   {widgetAsks.length > 0 && fieldsFor(id, widgetAsks, widgetOptions)}
-                  {offered.map((choice) => {
+                  {offered.filter((choice) => isOfferedOn(id, choice, states, members)).map((choice) => {
                     const ownAsks = choice.choice.asks;
                     if (ownAsks) return button(choice.key, choice.choice.label, writing !== null, () => open(id, choice));
                     return button(choice.key, choice.choice.label, writing !== null || !complete(widgetAsks, asked), () => void press(row, choice));

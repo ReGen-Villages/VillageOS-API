@@ -42,6 +42,7 @@ public static class SubmissionFragmentComposer
     public const string SiteRole = "site";
     public const string ParcelRole = "parcel";
     public const string StudyRole = "study";
+    public const string ContactRole = "contact";
 
     // arrivedAt: When this submission reached the service, or null when the model already
     // holds its record and its arrival is already recorded.
@@ -161,7 +162,7 @@ public static class SubmissionFragmentComposer
         BeArchetype(projectThing, archetypes.Project);
 
         var contactThing = new NamedThing(
-            StableIdentity.Derive(submissionId, "contact"),
+            StableIdentity.Derive(submissionId, ContactRole),
             Required(contact.Name, "contact.name", "a Thing is created under a name"));
         var emailAddress = Required(contact.EmailAddress, "contact.emailAddress",
             "it is where what was decided about the submission is sent").Trim();

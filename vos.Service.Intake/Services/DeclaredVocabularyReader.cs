@@ -35,11 +35,14 @@ public static class DeclaredVocabularyReader
     private static readonly Role[] TermArchetypeRoles =
     [
         LandIntakeRoles.AllocationCategory, LandIntakeRoles.BoundarySource, LandIntakeRoles.HazardType,
-        LandIntakeRoles.HazardLevel, LandIntakeRoles.WaterDemandComponent, LandIntakeRoles.SoilDepth,
+        LandIntakeRoles.HazardLevel, LandIntakeRoles.SoilDepth,
         LandIntakeRoles.LandCoverClass, LandIntakeRoles.SlopeClass, LandIntakeRoles.AspectDirection,
     ];
 
-    private static readonly Role[] KindRoles = [.. RolesOfKindsEachStudyHolds.Select(held => held.Role)];
+    private static readonly Role[] KindRoles =
+        [LandIntakeRoles.WaterDemandComponent, .. RolesOfKindsEachStudyHolds.Select(held => held.Role)];
+
+    private static readonly RelationshipRule CarryTheChosenAreaMethod = new() { PredicateRole = LandIntakeRoles.MeasuresAreaWith.Id };
 
     // The predicates a relationship to a term is written with, the archetype a study `is`, and where a site
     // sits: the root Place and the predicate that relationship is written with. Each is one Thing whose
@@ -48,13 +51,14 @@ public static class DeclaredVocabularyReader
     [
         LandIntakeRoles.CategorizedAs, LandIntakeRoles.ObtainedBy, LandIntakeRoles.Assesses,
         LandIntakeRoles.ReportedLevel, LandIntakeRoles.SiteStudy, LandIntakeRoles.RootPlace,
-        LandIntakeRoles.PlaceNesting,
+        LandIntakeRoles.PlaceNesting, LandIntakeRoles.OverlayCategory,
     ];
 
     // Every vocabulary in one read. The role Things are asked for by identifier and their bindings followed, so
     // the snapshot says which bound Thing plays which role; the term archetypes come with their members, and
     // `is` is named so the walk from an archetype to its terms can recognise the relationships the snapshot
-    // carries. Every study holds a Thing of each kind, so the kinds come without their members.
+    // carries. Every study holds a Thing of each kind and relates to the terms, so the kinds come without their
+    // members and no relationship into a term or a kind is carried.
     public static SubscriptionSelector Selector() => new()
     {
         Ids = RoleBindings.Identifiers([.. TermArchetypeRoles, .. KindRoles, .. SingleThingRoles, .. AreaMethodReader.Roles]),
@@ -62,7 +66,15 @@ public static class DeclaredVocabularyReader
         BoundTypes = RoleBindings.Identifiers(TermArchetypeRoles),
         BoundKinds = RoleBindings.Identifiers(KindRoles),
         Traverse = [RoleBindings.FollowBindings],
-        IncludeRelationships = true,
+        Relationships = [new RelationshipRule { Predicate = PlatformPredicates.Is }, RoleBindings.CarryBindings, CarryTheChosenAreaMethod],
+    };
+
+    public static SubscriptionSelector AreaMethodSelector() => new()
+    {
+        Ids = RoleBindings.Identifiers(AreaMethodReader.Roles),
+        Names = [RoleBindings.BindsPredicateName],
+        Traverse = [RoleBindings.FollowBindings],
+        Relationships = [RoleBindings.CarryBindings, CarryTheChosenAreaMethod],
     };
 
     public static DeclaredVocabulary Read(SnapshotDocument snapshot) => new(
@@ -184,11 +196,18 @@ public static class DeclaredVocabularyReader
         }
     }
 
-    // What a programme allocation is for, which is the one vocabulary a form has to offer
-    // before anybody can fill it in.
-    internal static DeclaredTerms AllocationCategories(SnapshotDocument snapshot) =>
-        TermsBound(snapshot, LandIntakeRoles.AllocationCategory, LandIntakeRoles.CategorizedAs,
+    // What a programme allocation is for, which is the one vocabulary a form has to offer before anybody can fill it
+    // in. A use laid over the others takes no land from them, so it has no share of the land to state.
+    internal static DeclaredTerms AllocationCategories(SnapshotDocument snapshot)
+    {
+        var categories = TermsBound(snapshot, LandIntakeRoles.AllocationCategory, LandIntakeRoles.CategorizedAs,
             "what a programme allocation is for");
+        var laidOver = snapshot.Bound(LandIntakeRoles.OverlayCategory)
+            .SelectMany(kind => TermsUnder(snapshot, kind.Id))
+            .Select(term => term.Id)
+            .ToHashSet();
+        return categories with { Terms = [.. categories.Terms.Where(term => !laidOver.Contains(term.Id))] };
+    }
 
     // No terms to walk: a submission names no Place, so this reads the two Things a relationship is written from
     // and to. The same one-binding rule applies — two roots would put a site under a different one on

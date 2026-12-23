@@ -1,13 +1,15 @@
-import { Fragment, useMemo, useState, type UIEvent } from 'react';
+import { Fragment, useMemo, useState, type ReactNode, type UIEvent } from 'react';
 import { Download } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { Binding, TableColumn } from '@tendril-ui/tendril';
-import type { ResolveContext, Row } from '@tendril-ui/tendril';
-import { asRows, filterRows } from '@tendril-ui/tendril';
+import type { Binding, CellEquals, EditableTableColumn, StudyInput, TableColumn } from '@tendril-ui/tendril';
+import type { ModelIndex, ResolveContext, Row } from '@tendril-ui/tendril';
+import { asRows, filterRows, inputBehind, wordsInLanguage } from '@tendril-ui/tendril';
 import { useBinding } from '@tendril-ui/tendril';
+import { useStudyEditing } from '../../../study/studyEditing';
 import { useElementHeight } from '../../../hooks/useElementHeight';
 import { triggerDownload } from '../../../utils/logDownload';
 import { formatNumber, badgeTone, columnMaxima, statedBadgeTone } from './format';
+import { InputControl, UnsourcedMark } from './InputControl';
 import { csvFileName, shownCell, tableToCsv } from './tableToCsv';
 
 /* One body row of the visibleRows cap: the 1.5 line box at the table font, plus the py-2 padding
@@ -42,9 +44,10 @@ export function DataTable({
   query,
   searchKeys,
   onRowClick,
+  markedWhere,
   title,
 }: {
-  columns: TableColumn[];
+  columns: EditableTableColumn[];
   rowsBinding?: Binding;
   rows?: Row[];
   context: ResolveContext;
@@ -57,6 +60,7 @@ export function DataTable({
   query?: string;
   searchKeys?: string[];
   onRowClick?: (row: Row) => void;
+  markedWhere?: CellEquals;
   /** What the table is called, which names the file it downloads as. */
   title?: string;
 }) {
@@ -69,7 +73,10 @@ export function DataTable({
      a fixed size, so one measurement holds for all of them. */
   const [bodyRowReference, measuredRowHeight] = useElementHeight();
   const [firstVisibleRow, setFirstVisibleRow] = useState(0);
-  const resolved = rowsProperty ?? asRows(value);
+  const [heldOrder, setHeldOrder] = useState<HeldOrder | null>(null);
+  const answered = rowsProperty ?? asRows(value);
+  const inputs = useMemo(() => inputsBehindCells(answered, columns, context.index), [answered, columns, context.index]);
+  const resolved = useMemo(() => withTheirInputs(answered, inputs), [answered, inputs]);
   const rows = useMemo(() => {
     const columnAt = new Map(columns.map((column) => [column.key, column]));
     return filterRows(resolved, query, searchKeys, (row, key) => shownCell(row, columnAt.get(key) ?? { key }, i18n.language));
@@ -95,8 +102,11 @@ export function DataTable({
       const sy = String(y ?? '').toLowerCase();
       return (sx < sy ? -1 : sx > sy ? 1 : 0) * sort.direction;
     });
-    return byCell.map(({ row }) => row);
-  }, [rows, sort, columns, i18n.language]);
+    const inOrder = byCell.map(({ row }) => row);
+    if (heldOrder === null) return inOrder;
+    const placeOf = (row: Row) => heldOrder.places.get(row.id) ?? heldOrder.places.size;
+    return inOrder.sort((one, other) => placeOf(one) - placeOf(other));
+  }, [rows, sort, columns, i18n.language, heldOrder]);
 
   const maxByKey = useMemo(() => columnMaxima(rows, columns), [rows, columns]);
 
@@ -112,6 +122,9 @@ export function DataTable({
   const shown = windowed ? sorted.slice(firstShown, firstShown + windowSize) : sorted;
   const rowsBelow = sorted.length - firstShown - shown.length;
 
+  // React reports no blur for a cell it takes out of the page.
+  if (heldOrder !== null && !shown.some((row) => row.id === heldOrder.typedInId)) setHeldOrder(null);
+
   /* Kept as a row index rather than pixels, so a scroll within one row costs no render. Followed on every
      scroll of a capped table, because a search narrowing the list sends it to the top, and the position must
      follow or clearing the search would show rows the scrollbar disagrees with. */
@@ -120,6 +133,7 @@ export function DataTable({
     : undefined;
 
   function toggleSort(key: string, numeric?: boolean) {
+    setHeldOrder(null);
     setSort((s) => (s.key === key ? { key, direction: (s.direction * -1) as 1 | -1 } : { key, direction: numeric ? -1 : 1 }));
   }
 
@@ -162,7 +176,8 @@ export function DataTable({
                 key={(r.id as string) ?? i}
                 ref={windowed && i === 0 && !measuredRowHeight ? bodyRowReference : undefined}
                 onClick={onRowClick ? () => onRowClick(r) : undefined}
-                className={`hover:bg-zinc-50 dark:hover:bg-zinc-700/40 ${onRowClick ? 'cursor-pointer' : ''}`}
+                aria-current={isMarked(r, markedWhere) ? 'true' : undefined}
+                className={`aria-[current=true]:bg-blue-50 aria-[current=true]:dark:bg-blue-900/40 aria-[current=true]:font-semibold hover:bg-zinc-50 dark:hover:bg-zinc-700/40 ${onRowClick ? 'cursor-pointer' : ''}`}
               >
                 {columns.map((c) => (
                   <td
@@ -171,7 +186,13 @@ export function DataTable({
                       c.numeric ? 'text-right tabular-nums' : 'text-left'
                     }`}
                   >
-                    <TableCell row={r} column={c} max={maxByKey[c.key]} />
+                    <InputCell
+                      input={inputs.get(r.id)?.get(c.key)}
+                      onTyping={() => setHeldOrder({ typedInId: r.id, places: new Map(sorted.map((row, place) => [row.id, place])) })}
+                      onLeft={() => setHeldOrder(null)}
+                    >
+                      <TableCell row={r} column={c} max={maxByKey[c.key]} />
+                    </InputCell>
                   </td>
                 ))}
               </tr>
@@ -195,6 +216,51 @@ export function DataTable({
           {t('table.downloadAsCsv')}
         </button>
       </div>
+    </div>
+  );
+}
+
+const isMarked = (row: Row, where: CellEquals | undefined) => where !== undefined && row[where.key] === where.equals;
+
+interface HeldOrder {
+  typedInId: unknown;
+  places: Map<unknown, number>;
+}
+
+type CellInputs = Map<unknown, Map<string, StudyInput>>;
+
+function inputsBehindCells(rows: Row[], columns: EditableTableColumn[], index: ModelIndex): CellInputs {
+  const editable = columns.filter((column) => column.editable);
+  if (editable.length === 0) return new Map();
+  return new Map(rows.map((row) => {
+    const thing = index.byId.get(String(row.id));
+    const behind = thing ? editable.map((column) => [column.key, inputBehind(thing, column.key, index)] as const) : [];
+    return [row.id, new Map(behind.filter(([, input]) => input.isEditable))];
+  }));
+}
+
+/** A cell sorts, exports and shows the value it sets, which a formula may have changed on its way to the row. */
+function withTheirInputs(rows: Row[], inputs: CellInputs): Row[] {
+  if (inputs.size === 0) return rows;
+  return rows.map((row) => {
+    const cells = [...(inputs.get(row.id) ?? [])].map(([key, input]) => [key, input.value]);
+    return { ...row, ...Object.fromEntries(cells) } as Row;
+  });
+}
+
+function InputCell({ input, onTyping, onLeft, children }: {
+  input: StudyInput | undefined;
+  onTyping: () => void;
+  onLeft: () => void;
+  children: ReactNode;
+}) {
+  const { i18n } = useTranslation();
+  const editing = useStudyEditing();
+  if (!editing || !input?.inputId) return children;
+  const name = wordsInLanguage(input.words, i18n.language) ?? '';
+  return (
+    <div onClick={(event) => event.stopPropagation()} onFocus={onTyping} onBlur={onLeft}>
+      <UnsourcedMark input={input} /> <InputControl input={input} inputId={input.inputId} name={name} editing={editing} />
     </div>
   );
 }

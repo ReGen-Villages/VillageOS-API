@@ -1,11 +1,26 @@
 import type { ModelReads } from './modelReads';
 import { tendrilWord } from '../i18n/words';
 
+/** One property of a Thing, or what it reaches along one predicate, that the project and a submission
+ *  hold differently. A side reached along a predicate is a Thing. */
+export interface DifferingLine {
+  thing: string;
+  thingName: string | null;
+  property: string | null;
+  predicate: { id: string; name: string | null } | null;
+  lastCopied: unknown;
+  project: unknown;
+  submission: unknown;
+}
+
 /** What an endpoint answers a press with: a refusal in its own words, or what it said on taking
- *  the press — where it says anything. */
+ *  the press — where it says anything. A refusal with `toChoose` is taken once the same press is
+ *  sent again with a side chosen for each line. */
 export interface EndpointAnswer {
   error?: string;
   said?: string;
+  toChoose?: DifferingLine[];
+  keptInTheProject?: DifferingLine[];
 }
 
 /**

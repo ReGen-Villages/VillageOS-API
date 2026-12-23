@@ -203,6 +203,18 @@ public class OutboundRequestTests
                 "a provider that sees no caller answers 403 without reading the address");
     }
 
+    [Theory]
+    [InlineData(null, "VillageOS-Tributary (https://example.org/contact)")]
+    [InlineData("SiteAnalysis/2", "SiteAnalysis/2")]
+    public void Build_WithAContact_NamesItUnlessTheRegistrationNamesTheCaller(string? registered, string sent)
+    {
+        var headers = registered is null ? null : new Dictionary<string, string> { ["User-Agent"] = registered };
+        var req = OutboundRequest.Build("GET", new Uri("https://api.test/x"), default, headers, null,
+            OutboundRequest.DefaultContentType, contact: "https://example.org/contact");
+
+        req.Headers.UserAgent.ToString().Should().Be(sent);
+    }
+
     [Fact]
     public void Build_UserAgentInHeaders_WinsOverTheDefault()
     {

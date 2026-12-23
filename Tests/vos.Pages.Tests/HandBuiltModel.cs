@@ -231,6 +231,83 @@ internal static class HandBuiltModel
         return new SelectedThings(things.ToJsonString(), relationships.ToJsonString());
     }
 
+    public const string Drained = "00000000-0000-4000-8000-000000000401";
+    public const string LeftFull = "00000000-0000-4000-8000-000000000402";
+
+    // The page's reservoirs are offered both decisions, and leaving one full reaches the state RunningLow along offeredIn.
+    public static SelectedThings SelectedWithADecisionOfferedInOneState()
+    {
+        const string decisionKind = "00000000-0000-4000-8000-000000000017";
+        const string decidedAs = "00000000-0000-4000-8000-000000000004";
+        const string offeredIn = "00000000-0000-4000-8000-000000000005";
+        const string runningLow = "00000000-0000-4000-8000-000000000403";
+        var selected = Selected();
+        var things = JsonNode.Parse(selected.ThingsJson)!.AsArray();
+        var relationships = JsonNode.Parse(selected.RelationshipsJson)!.AsArray();
+
+        things.Single(thing => (string?)thing!["Id"] == ReservoirsToDrainPageId)!["Properties"]!["specification"]!["value"] = JsonSerializer.Serialize(new
+        {
+            title = DrainWidget,
+            sections = new[]
+            {
+                new
+                {
+                    title = "Draining",
+                    widgets = new[]
+                    {
+                        new
+                        {
+                            type = "action",
+                            title = DrainWidget,
+                            rows = new { kind = "thingList", archetype = ReservoirKindId },
+                            writes = new
+                            {
+                                choicesFrom = new { from = new { kind = "thingList", archetype = decisionKind }, predicate = decidedAs, offeredIn },
+                                choices = Array.Empty<object>(),
+                            },
+                        },
+                    },
+                },
+            },
+        });
+        things.Add(Thing(decisionKind, "Decision", isKind: true));
+        things.Add(Thing(decidedAs, "decidedAs"));
+        things.Add(Thing(offeredIn, "offeredIn"));
+        things.Add(Thing(runningLow, RunningLow));
+        things.Add(Thing(Drained, "drained"));
+        things.Add(Thing(LeftFull, "leftFull"));
+
+        foreach (var (subject, predicate, target) in new[]
+                 {
+                     (decidedAs, IsId, PredicateKindId), (offeredIn, IsId, PredicateKindId),
+                     (Drained, IsId, decisionKind), (LeftFull, IsId, decisionKind), (LeftFull, offeredIn, runningLow),
+                 })
+            relationships.Add(Relationship(relationships.Count, subject, predicate, target));
+
+        return new SelectedThings(things.ToJsonString(), relationships.ToJsonString());
+    }
+
+    public const string Feeds = "00000000-0000-4000-8000-000000000006";
+
+    public static SelectedThings SelectedShowingChangesSincePromotion()
+    {
+        const string followedKind = "00000000-0000-4000-8000-000000000018";
+        var selected = Selected();
+        var things = JsonNode.Parse(selected.ThingsJson)!.AsArray();
+        var relationships = JsonNode.Parse(selected.RelationshipsJson)!.AsArray();
+
+        var specification = JsonSerializer.SerializeToNode(s_reservoirsToDrain)!;
+        specification["sections"]![0]!["widgets"]![0]!["changesSincePromotion"] =
+            JsonSerializer.SerializeToNode(new { follows = new { kind = "thingList", archetype = followedKind } });
+        things.Single(thing => (string?)thing!["Id"] == ReservoirsToDrainPageId)!["Properties"]!["specification"]!["value"] = specification.ToJsonString();
+        things.Add(Thing(followedKind, "FollowedPredicate", isKind: true));
+        things.Add(Thing(Feeds, "feeds"));
+        relationships.Add(Relationship(relationships.Count, Feeds, IsId, followedKind));
+        relationships.Add(Relationship(relationships.Count, Feeds, IsId, PredicateKindId));
+
+        return new SelectedThings(things.ToJsonString(), relationships.ToJsonString());
+    }
+
     public const string LossesPageId = "00000000-0000-4000-8000-000000000107";
     public const string TankKindId = "00000000-0000-4000-8000-000000000016";
     public const string LossFraction = "lossFraction";

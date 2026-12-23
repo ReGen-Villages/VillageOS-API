@@ -960,7 +960,7 @@ property; a derived property refuses every write.
 | **ModelBridge** | a pipeline node | Reads a Thing's property into a pipeline, or writes a pipeline value onto one (chapter 44) |
 | **Phloem** | http | The pipeline orchestrator (Part VI) |
 | **Xylem** | http | Accepts a building-model upload, runs the importer, and applies the result to the model |
-| **Intake** | its own address | Takes a public submission, composes it into the model as one fragment, sends the verification code, keeps shared files, and answers a submitter's findings page. It registers with nothing and holds its own confined key |
+| **Intake** | its own address | Takes a public submission, composes it into the model as one fragment, sends the verification code, keeps shared files, answers a submitter's findings page, and writes the changes a submitter makes to their own study. It registers with nothing and holds its own confined key |
 | **Feedback** | its own address | Takes a bug report or an idea from a signed-in person's report panel and files it as a work item, with the screenshot attached, after the server has accepted the caller's pass (chapter 78). It registers with nothing |
 | **The echo examples** | graph | The reference service in each language, and the reference pipeline node |
 
@@ -1849,9 +1849,10 @@ service's address; otherwise the submit button says so and stays disabled.
 - **Size.** Type an area in hectares or acres; it is stored in hectares and the other unit is shown
   beneath. An area that is not a figure is left out rather than sent as zero. A population or a
   household size typed beside it that cannot be read holds the submission back, and the reason shows
-  under the field.
+  under the field. A household is 1 to 12 people; the service refuses any other size.
 - **Programme.** The categories come from the model's own vocabulary, so the page cannot offer a
-  term the service would refuse. Choosing one takes an equal share and leaves the rest in proportion;
+  term the service would refuse. A use laid over the other uses, such as energy, is not offered,
+  because it takes no land from them. Choosing one takes an equal share and leaves the rest in proportion;
   dropping one gives its share back; setting one moves the difference across the others. The shares
   always describe the whole parcel, as whole numbers that add to a hundred.
 - **Parcel.** Place a draft square of the stated area and drag its corners, or click corners onto
@@ -2776,6 +2777,19 @@ under the title says discovery is still running and the step reads the findings 
 seconds; once they say discovery has stopped, the line says that some sources did not answer and
 that missing values appear once someone asks for discovery again, and the step reads no more, as
 the Land Intake guide describes.
+**Village** opens in Pro once the model's step shows a page. It reads the page bound to the Pro Village
+page role in the same way, and is the one step where a person changes the study. An edit is drawn at once
+and marked as not yet saved. The edits of one pause go to the intake as one request; the length of the
+pause is the model's, and comes with the form options. Leaving the step sends what is still held. A
+refused edit is dropped, the reason is shown beside its input, and the other edits of that request are sent
+again. After an answered write the page reads the findings once, because the model works its figures out
+again before it answers the write. A line says that the figures are being worked out until that read is
+answered. If the read fails, the line says that they may be out of date, and the page tries again after 2, 4
+and 8 seconds, until a read is answered. A drawer, closed at first, has a tab for each section the page
+marks for it (chapter 89), and then the **Log** tab: every change to the study's inputs, newest first, each with its
+time, the input in the page's language, and the value before and after. It is read when its tab is drawn and again after each answered write. Two buttons save
+it: a table of the changes (CSV), and the changes with every input changed so far as it stood after each
+step (JSON). The second holds inputs, not results, because the model works its figures out again from them.
 **Sources and credits**, a button on every study page, opens a dialog listing the sources whose
 properties the page's bindings read, each source once, however many of the site's Things it was called
 about, each with the licence fields its `sources` part names
@@ -2912,8 +2926,9 @@ the wider list, the page adds the kinds the node's in ports offer to its subscri
 takes them out again when the search ends. A
 published page asks for what its description implies: the compare entities, the kinds its lists
 draw, the Things it names, the selected entity, the name Things a page naming the inputs that would move a figure reads and
-`namesPropertyOf` one step on from them, and one traversal rule per relationship its bindings
-walk — asked for in the order the walk takes them, because the platform applies each rule to what
+`namesPropertyOf` one step on from them, the same for a page that sets inputs, with who may set each, the figure that
+limits it, its unit, its source status and its sources one step further, and one traversal rule per
+relationship its bindings walk — asked for in the order the walk takes them, because the platform applies each rule to what
 was selected before it — and it asks for readings too, so a figure bound to a reading moves without a
 reload, each series held to the platform's cadence. Two platform rules shape this: in a narrowed subscription, the kinds it names by
 name, by identifier or by a mark, the kinds a role binds, and what one step of a walk reaches keep matching
@@ -3011,7 +3026,11 @@ answers, such as a climate class, with no unit and no target judgement; **funnel
 90); an **exception bar**; the chart widgets (chapter 91); and the
 widgets that write (chapter 93). A section may name a **theme** the model
 declares and be drawn as a tile, or carry `facts: true` to mark its figures as facts about the page's
-subject (chapter 94). A section's `layout` sets how its widgets sit: `kpi-strip` in equal columns,
+subject (chapter 94). A section with `popUpFor`, the identifier of a Thing, is not on the page until a
+reader chooses that Thing; it then opens in a pop-up with every other section naming it, and the page
+behind stays in use. A section with `drawer: true` is a tab of the page's drawer, named by the section's
+title; a page without a drawer draws the section in its place. A section's `layout` sets how its widgets sit:
+`kpi-strip` in equal columns,
 `split` in two weighted columns, `single` at full width, `grid` each where its own placement says, and
 `bulletin` one at a time, in order, as pages. In a bulletin each widget's title is the page's title
 and its `hint` the line under it, with forward and back controls and which page of how many.
@@ -3060,6 +3079,12 @@ CSV** control beside its footnote, writing the rows as shown — the drawn colum
 labels first, numbers as numbers, in the current sort and under the current search — to a file
 named after the table. Every section column and every card declares a minimum width of zero, so a
 wide table scrolls inside its card rather than pushing the page off the screen.
+
+**An editable column.** A table column with `editable: true` sets an input in each row, and its `key` names the
+property. Where a submitter may set that property on the row's own Thing, the cell sets it there. Otherwise the cell
+sets the one input that the property's formula reads from another Thing, such as a share held on the study and shown on
+each of its parts. The cell then shows, sorts by and downloads that input's value. A row whose formula reaches no such
+input, or several, keeps a plain figure. While a cell is typed in, every row keeps its place (chapter 93).
 
 **How a cell is drawn.** A column, and a list's detail field, may name a `render`: `text`, the
 default, draws the value as it is; `badge` draws it in a coloured pill; `agebar` draws the number
@@ -3153,9 +3178,11 @@ expression and is narrowed in the browser, its cap applied afterwards.
 `{ key, value }` resolved once per row with that row's Thing as `$scope`. `related` follows `via`,
 a path of steps — each a `predicate`, a `direction` (`out` to targets, `in` to subjects), an
 `archetype` to keep, an `inState` to keep and a `notInState` to drop — and reads the name of what it
-reaches or its `property`; several matches resolve to their names joined, none to nothing. `stateOf`
+reaches or its `property`, or with `identifier: true` its identifier; several matches resolve to their
+names joined, none to nothing. `stateOf`
 returns the first of its `states` the Thing holds, in priority order, because derived states nest
-and a status cell has to be single-valued.
+and a status cell has to be single-valued. A `thingList` keeps its rows, for a widget that draws rows
+under a row, such as `criteriaList` (chapter 91); a table's `columns` never name such a column, because a cell cannot show rows.
 
 ```jsonc
 { "type": "table",
@@ -3185,6 +3212,10 @@ unless `sortDirection` is `ascending`. Two cells holding numbers compare as numb
 as text, capitals ignored, so 9 and 10 are ordered as numbers, not as text, even in a cell the table
 does not show. A column marked `numeric` sorts every cell as a number, and a cell that is not a number
 counts as 0. A reader can sort by another column by pressing its header.
+
+`markedWhere` names a cell and the value it `equals`, and every row that holds that value is drawn as a chosen
+one. The cell need not be a shown column. `{ "key": "isChosen", "equals": 1 }` marks the row whose formula
+answers 1.
 
 ### 91. Series and charts
 **`timeseries`** reduces the members of an archetype over equal time periods across a window
@@ -3263,6 +3294,10 @@ every value it draws, opened from its **Table** button, so nothing a chart shows
 | `monthStrip` | Twelve bars, one a month, each from `low` (or zero) to `value`, both `history` bindings grouped last by `monthOfYear`, each times `scale` where given. A bar takes the colour of the first of `classes` holding its value, a class's bounds bound to lines on the study. `note` writes a second monthly figure under each month; `bearing` draws an arrow under each month its rows name, pointing the way its `bearingKey` gives in degrees, zero north, clockwise; `icon` sits on each bar; `monthWords` names the months by the model's own words, and left out the page language names them. Inside a bulletin each month is a button that shows that month on every page, by pointer, Enter or Space, and the month shown is marked |
 | `overlayMap` | Declared only as a bulletin's `backdrop` (chapter 89). The page Thing's border, read through `outline`, a `value` binding on the page's own Thing as a grid map's is, on the page's basemap, or on a plain ground where the page gives no sources. Over it, for the month shown, the drawings the open page lists in `overlays`, each from `history` bindings folded last by `monthOfYear`: `classTint` takes the colour of the first of `classes` holding the month's value, stronger the higher the month stands in the year; `bearingLines` run along the month's bearing at its `speed`, straight from `straightAt`; `leaningDrops` fall more thickly the higher the month's value, leaning along the lines' bearing fully from `fullLeanAt`; `arcDisc` crosses the month's arc once in 4 seconds, then rests at the top, larger the higher the month's value. Its `arc` is a row binding, one row a month under `monthKey`, giving in degrees the bearings the arc starts and ends at (`startBearingKey`, `endBearingKey`) and the height of its top (`topHeightKey`). `straightAt` and `fullLeanAt` are in the speed's unit after its `scale`. A month with no figure for a drawing draws nothing for it. The page's `overlayTag` sentences are written on the map in the page language |
 | `stackedShares` | Twelve bars stacked from the `share` of each of the `classes` listed, each a `ShareWithin` per month, colours and bounds bound to the class Things; a class may bind an `annual` share, the same question grouped by `all`, drawn as a column after December. Nothing is scaled to a hundred, so classes that do not sum to one draw a bar that stops short. Alternatively `counted` takes the classes from the model: `groups` is a row binding, one row per group Thing, with its order, label and colour under `orderKey`, `labelKey` and `colourKey`, and `wordingKey` optionally naming a column whose words in the page language label the group; `counts` is grouped by `monthOfYear,value` and counted, `annual` by `value`; each share is a group's hours over the hours counted under a declared group, so these bars reach the top. With `counted`, `classes` is not read |
+| `pie` | The parts of a whole. `rows` is a row binding, one row per part; `shareKey` names the column holding its share in percent, `labelKey` and `colourKey` its label and colour, `orderKey` optionally its place, and `wordingKey` optionally a column whose words in the page language label it. What the shares leave of 100 is listed as not used, unless a share is not known. A row whose `laidOverKey` column is above nought is laid over the others, so it is listed and has no slice. `amountKey` and `wholeKey`, in `unit`, are what the part and the whole measure, shown for the part a reader points at |
+| `shareBoxes` | A box for each part of a whole. `rows` is a row binding, one row per part, and `property` the property of each row's Thing that holds the share a person set, in percent; until it holds one, the box shows the figure that property falls back to. Label, colour, place, `laidOverKey` and `amountKey` are as for a `pie`. On a page that takes edits, a part whose share the submitter may set has controls to move it by the model's step, up to the most the model leaves for it, less what the other parts took since. `popUpKey` names a column holding an identifier: choosing the box opens the sections whose `popUpFor` is that identifier (chapter 89) |
+| `checkList` | Items a reader ticks and unticks, listed under their groups. `rows` is a row binding, one row per item, and `property` the yes-or-no property of each row's Thing that holds a person's choice; until it holds one, the box shows the `inForceKey` column, 1 for an item the model includes and 0 for one it leaves out, and neither where the model has not decided. `groupKey` names the column holding the identifier of the item's group, and `groups` the groups listed, in order; an item of any other group is not drawn. `reasons` names states: the words of each one an item holds stand beside it. An item whose `availableKey` column holds 0 cannot be ticked, and one already ticked can still be unticked. `labelKey` and `wordingKey` are as for a `pie`. The boxes can be changed only on a page that takes edits, where the submitter may set the property |
+| `criteriaList` | What one Thing is judged on, one entry per criterion, with its result and the reason. `rows` is a row binding, one row per criterion, and `judged` answers the identifier of the Thing judged. `answersKey` names a computed `thingList` column holding the Things named after the states that answer the criterion. The state the judged Thing holds gives the reason in its own words, and that answer's `resultKey` column holds the wording of the result. A criterion none of whose states is held shows a dash. `orderKey` optionally names a column to list the criteria by; `labelKey` and `wordingKey` are as for a `pie` |
 | `polarShares` | A rose of the hours counted under each cell Thing: `counts` is a `history` binding grouped by `value` (one rose) or `monthOfYear,value` (a rose a month, all on one scale) and counted; `cells` is a row binding, one row per cell Thing, whose `id` the counts are keyed by. Each cell sits in the sector its row's `bearingKey` names (degrees, zero north, clockwise) and stacks outward by `classOrderKey`, labelled and coloured by `classLabelKey` and `classColourKey`; `classWordingKey` optionally names a column holding the class Thing's wording, whose words in the page language label the class. A wedge's reach is its share of the hours counted under a declared cell. A rose of shares the model already holds states `shareKey` in place of `counts`: it names the column of `cells` holding a row's own share in percent, each row is one petal as long as its share, and the list under the rose gives every row's share by `classOrderKey`, a row with no bearing among them |
 | `densityGrid` | The hours two readings of one Thing spent in each cell of their bins, shaded by each cell's share of the hours counted. `cells` is a `history` binding whose first step is `cell`, counted; `across` and `up` name the two properties and their units. `outlines` draw a value declared `vos.ChartShape`, a GeoJSON Polygon (filled faintly) or LineString (unfilled) in the chart's own units; a shape declared `vos.GeoJson` is on the ground and is not drawn. An outline's `label` names it in the list under the chart; a line that states `percentAtEnd` instead is drawn thin, with that percentage written at its last point, and is not in the list. `coverage` is the same binding with `answer: 'coverage'`, and a note says how many readings had no partner at their instant |
 | `depthProfile` | A `rows` binding drawn one row a layer, top down by `orderKey`, each named by its words in the page language from the `wordingKey` cell where the widget names one, then by `labelKey`; several `parts` stack across a row, and one part draws a bar from the floor |
@@ -3393,18 +3428,50 @@ An `action` widget can say more than its listed choices:
   along a predicate the description names, so the choices come from the model — the Submissions
   page's dispositions are offered this way. A listed choice whose `target` holds the identifier of one
   of those Things takes that Thing's button, and a press on a platform
-  route sends that identifier as `reason`.
+  route sends that identifier as `reason`. **`offeredIn`** beside it names the predicate those Things
+  reach states along: a Thing that reaches one or more states is offered only on a row in one of them,
+  and a Thing that reaches none is offered on every row.
 - **A choice's own `via` and `asks`** let one button post to its own route and ask its own questions;
   a choice with its own asks reads each roster when it is opened on a row, with that row as `$scope`,
   and says when a roster could not be read.
-- **`writes.stamps`** sets a time on the row after a press, and **`decided`** puts the decided rows
-  behind a **Show decided** switch.
+- **A refusal that carries `toChoose`** lists what the project and a submission hold differently, as the
+  route that approves a submission answers. The widget shows both sides of each line, and once one is
+  chosen for every line it sends the same press again with them as `choices`. A press that was taken
+  and answers `keptInTheProject` has those lines shown above the list.
+- **`writes.stamps`** sets a time on the row after a press, except where the press posts to a route on
+  the platform, which records the time itself. **`decided`** puts the decided rows behind a
+  **Show decided** switch.
 - **`writes.carries`** declares `{ property, reads }` values the created Thing carries, read off the
   row. It is a declaration only: the endpoint decides what is written.
+- **`changesSincePromotion`** shows on each row the inputs that changed since the row was last
+  promoted, or since it was last decided where there was no promotion, each with its earlier figure and
+  its figure now. The heading says which of the two it was compared with and when, and a figure the model
+  kept no history of reads as not known. Its `follows` lists the predicates a promotion follows. One request
+  covers a hundred rows. The page asks at once when other rows are listed, and otherwise no more than once a
+  minute, because the platform reads the history of every Thing with an input. Only an editor or an
+  administrator may ask; anyone else sees why it could not be read.
 - **`reads`** states, for a key under `shows`, the words for each fixed name its cells hold, as a table
   column's `reads` does: `{ "standing": { "inUse": "in use" } }`.
 - **`visibleRows`** caps the list at that many rows and scrolls the rest inside the card; every row
   stays in the page, unlike a table's.
+
+**Setting the inputs of a study.** On a page that takes edits, an `inputs` widget, a table's `editable` column
+(chapter 89), `shareBoxes` and `checkList` (chapter 91) set what the model lets a submitter set, saving each change as it
+is made.
+Anywhere else they show the same values and offer no controls. Each entry of an `inputs` widget's `fields` is about one
+Thing, reached from `thing` along `via` as a `value` binding reaches it, and is one of two kinds:
+
+- **A value** names its `property`. Its name, hint, limits, step, unit and sources come from the Thing that names the
+  property, never from the page, and a red star marks a value with no source yet. Where the model gives both limits, a
+  number outside them is not sent, and the field says what they are. `estimateLabel` words a button that takes a stated
+  value back, so the model's own applies again. `readOnly` shows the value without a control, whatever the model lets a
+  person set.
+- **A choice** names a `predicate`, by identifier, and lists the Things that `choicesFrom` answers. Its `label` is the
+  page's, because a predicate has no words of its own. `orderKey` names a column holding a number to list them by;
+  left out, they are listed as the rows arrive. While the Thing has no relationship of its own along the predicate, the
+  field shows the one its nearest kind states, because the model's formulas use that one, and a line says so.
+
+A value the intake refuses is followed by the reason, beside its field.
 
 **Translating a description.** Author in one base language, then add a top-level `translations`
 map from language code to base string to translated string, keyed by language rather than region
@@ -3412,7 +3479,8 @@ map from language code to base string to translated string, keyed by language ra
 else the base text — never blank, never a raw key. Every human-facing label is looked up: titles,
 subtitles, hints, the compare label, units, target labels, footnotes, column and row labels, stage
 labels, a verdict's `reads` and `levers` wordings, an origin's wordings, a form's fields and
-submit label, the detail block's labels, an overlay map's class labels, and each `overlayTag` sentence
+submit label, the `label` and `estimateLabel` of an `inputs` widget's fields, the detail block's labels,
+an overlay map's class labels, and each `overlayTag` sentence
 and its figures' units; the tag's `{month}` and `{bearing}` are the model's month words and the words of
 the bearing row's Thing, read as model content. Model vocabulary is never looked up — binding values,
 state names, archetypes, property names, predicate names, row keys, colours, formats, the page
@@ -3640,7 +3708,8 @@ need an answer too large for the chat application to hold.
 On a **Read and change** connection you can also ask the assistant to set an input, to press a choice
 on a page, to send a page's form, or to publish a page. Before each change it shows you what will be
 written and asks you, where your chat application can ask. A choice pressed on a page is not undone by
-any tool.
+any tool. Where a submission and its project both changed the same figure, an approval through the assistant
+writes nothing: the assistant lists the figures, and you decide them on the Submissions page.
 
 **Submitting land through the assistant.** Where your platform's administrator has set it up, you can
 submit a piece of land from the conversation, on a **Read and change** connection:
@@ -3746,6 +3815,8 @@ How to run Hypha, and every tool Hypha offers, are in [vos.Hypha/README.md](../v
 | The smaller of two figures | `min(a, b)`; unknown when either is | `min(harvestM3PerYear, demandM3PerYear)` |
 | The larger of two figures | `max(a, b)`; unknown when either is | `max(countryKwhPerPersonPerDay, buildingKwhPerPersonPerDay)` |
 | e raised to a figure | `exp(x)`; unknown when the figure is, or when the answer is too large for the platform's numbers; good to about fifteen significant figures | `(1 - exp(-1.5 * aerosolOpticalThicknessMean)) * 100` |
+| A figure rounded up | `roundUp(x)`, the smallest whole number not below the figure, read to eight decimal places; unknown when the figure is | `roundUp(population / residentsPerNeighbourhood)` |
+| The square root of a figure | `squareRoot(x)`; unknown when the figure is negative or unknown; good to about fifteen significant figures | `squareRoot(plotSquareMetres / plotDepthToWidthRatio)` |
 | A figure only if a condition holds | `onlyIf(condition, figure)`; unknown when the condition fails or any figure in it is unknown; the condition is comparisons joined by `AND`, `OR` and `NOT` | `onlyIf(energyCover >= 1 AND foodCover >= 1, monthsToSelfSufficiency)` |
 | The distance between two points | `DISTANCE(latitude, longitude, latitude, longitude)` in kilometres, by the model's area method; unknown when a coordinate is, or when the method cannot be read; in a formula, not in a range's criteria or a reduction's condition | `DISTANCE(latitude, longitude, climateDataLatitude, climateDataLongitude)` |
 | The first figure with a number | `firstKnown(a, b, …)`, in the order written; an unknown, a text or a path reaching several Things is passed over, and zero is an answer | `firstKnown(measuredArrayAreaM2, estimatedArrayAreaM2)` |
@@ -3842,15 +3913,20 @@ model.
 
 | Figure | How it is worked out | Why |
 | --- | --- | --- |
-| `totalSharePercent` (each allocation) | Every `sharePercent` on the same site, added up | |
-| `normalisedSharePercent` (each allocation) | `sharePercent ÷ totalSharePercent × 100` | A planner moving a slider states a proportion, not a number that has to add up to 100. Dividing by the total makes the shares describe the whole parcel whatever they add up to |
+| `totalSharePercent` (each allocation) | Every `sharePercent` on the same site, added up, without the categories laid over the others | |
+| `normalisedSharePercent` (each allocation) | `sharePercent ÷` the larger of 100 and `totalSharePercent`, `× 100`; as stated for a category laid over the others | Shares that add to less than 100 leave the rest of the parcel free, and shares that add to more are scaled down to fit it |
 | `parcelAreaHectares` (each allocation) | The `measuredAreaHectares` of the site's parcel | |
-| `allocatedAreaHectares` (each allocation) | `normalisedSharePercent ÷ 100 × parcelAreaHectares` | The areas of a site's allocations always add up to its parcel |
+| `allocatedAreaHectares` (each allocation) | `normalisedSharePercent ÷ 100 × parcelAreaHectares` | The areas of a site's allocations never add up to more than its parcel |
+| `sharePercent` (each `SystemLand`) | first known of `statedSharePercent`, `shareByDefaultPercent` | A study holds one Thing each for the land of energy, food, urban space and water, so a person can set a share whether or not the form gave one |
+| `shareByDefaultPercent` (each `SystemLand`) | The form's shares of its categories, added up; the study's recommended share where the form gave none | Energy has no recommended share, so without one on the form it stays unknown |
+| `mostSharePercent` (each `SystemLand`) | 100 less what the others take; energy, which is laid over the others, has none | Together the shares never pass the parcel. A share that is not known counts as no land taken |
+| `landHectares` (each `SystemLand`) | Its share, scaled down where together they pass 100, `÷ 100 ×` the parcel's area | |
 | `statedAreaHectares` (the parcel) | The area stated on the site, read back onto the parcel | So the parcel can compare the two areas itself |
 | `statedAreaDivergencePercent` (the parcel) | `(measuredAreaHectares − statedAreaHectares) ÷ statedAreaHectares × 100` | What a person said the land measures and what the drawn boundary encloses are two different claims. Showing how far apart they are stops a wrong area being carried silently into every figure that grows with it. Unknown when nobody stated an area |
-| `productiveFootprintHectares` | The areas of the allocations whose category is a `ProductiveFootprintCategory`, added up | Which categories count is a kind each category is, through `is`, not a list of names in code, so a project whose land divides differently changes a category's `is` relationships and changes no code. At least one allocation must count, so a programme with no growing land reads as not assessed rather than as zero hectares |
-| `allocatedBuiltFootprintHectares` | The areas of the allocations whose category is a `BuiltFootprintCategory`, added up | As above |
-| `arrayHostHectares` | The areas of the allocations whose category is an `ArrayHostCategory`, added up | As above |
+| `productiveFootprintHectares` | The `landHectares` of the food land | The form's share for food is that of the categories that are a `ProductiveFootprintCategory`. That is a kind each category is, through `is`, not a list of names in code, so a project whose land divides differently changes those relationships and no code |
+| `urbanLandHectares` | The `landHectares` of the urban land | |
+| `allocatedBuiltFootprintHectares` | `urbanLandHectares ×` the part of the form's urban shares whose category is a `BuiltFootprintCategory`; without urban shares on the form, the part of the urban land needed that is not services land; the whole urban land where neither is known | It moves with the urban share a person sets |
+| `arrayHostHectares` | `urbanLandHectares ×` the part of the form's urban shares whose category is an `ArrayHostCategory`; without them, the plots of the homes; never more than the urban land | As above |
 | `measuredRoofAreaM2` | The area of every roof in the building model, added up | |
 | `builtFootprintHectares` | first known of `measuredRoofAreaM2 ÷ 10,000`, `allocatedBuiltFootprintHectares` | The order every input follows: the roofs once the building model holds any, the land set aside for building until then. 10,000 square metres make a hectare |
 | `builtFootprintDivergencePercent` | `(measuredRoofAreaM2 ÷ 10,000 − allocatedBuiltFootprintHectares) ÷ allocatedBuiltFootprintHectares × 100` | Shows how far the building model's roofs are from the land the programme set aside for building |

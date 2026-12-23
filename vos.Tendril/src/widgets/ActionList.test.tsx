@@ -6,6 +6,7 @@ import type { ResolveContext } from '../api/dashboardApi';
 const mockRows = vi.fn();
 const mockOptions = vi.fn();
 const answered = new Map<Binding, unknown>();
+const heldIn = new Map<string, unknown>();
 // The rows a widget acts on are a state's members; what it asks for a row is chosen from a
 // roster. Told apart by the binding, so one mock serves both reads.
 vi.mock('../hooks/useBinding', () => ({
@@ -13,7 +14,7 @@ vi.mock('../hooks/useBinding', () => ({
     bindings.map((binding) => ({
       loading: false,
       error: false,
-      value: binding ? (answered.get(binding) ?? (binding.kind === 'thingList' ? mockOptions() : mockRows())) : null,
+      value: binding ? (answered.get(binding) ?? (binding.kind === 'stateList' ? heldIn.get(binding.state) : undefined) ?? (binding.kind === 'thingList' ? mockOptions() : mockRows())) : null,
     })),
 }));
 
@@ -326,6 +327,7 @@ describe('ActionList', () => {
 
     beforeEach(() => {
       answered.clear();
+      heldIn.clear();
       answered.set(verdicts, [
         { id: 'v1', name: 'potable', wording: JSON.stringify({ en: 'Potable', nl: 'Drinkbaar' }) },
         { id: 'v2', name: 'unfit' },
@@ -379,6 +381,28 @@ describe('ActionList', () => {
       expect(mockStamp).not.toHaveBeenCalled();
     });
 
+    it('offers a choice that reaches a state only on the rows in that state, and every other choice on every row', () => {
+      const offeredInAState: ActionWidget = {
+        ...REVIEW,
+        writes: { ...REVIEW.writes, choicesFrom: { ...REVIEW.writes.choicesFrom!, offeredIn: 'predicate-offeredIn' } },
+      };
+      const index = {
+        ...writing.index,
+        byId: new Map([['state-reopened', { Id: 'state-reopened', Name: 'reopened' }]]),
+        predicateIdToName: new Map([['predicate-judgedAs', 'judgedAs'], ['predicate-offeredIn', 'offeredIn']]),
+        relationshipsByPredicate: new Map([['predicate-offeredIn', [{ SubjectId: 'v2', PredicateId: 'predicate-offeredIn', TargetId: 'state-reopened' }]]]),
+        adjacencyByPredicate: new Map(),
+      };
+      mockRows.mockReturnValue([{ id: 's1', name: 'SPRING-1' }, { id: 's2', name: 'SPRING-2' }]);
+      heldIn.set('reopened', [{ id: 's2', name: 'SPRING-2' }]);
+      render(<ActionList widget={offeredInAState} context={{ ...writing, index } as unknown as ResolveContext} />);
+
+      const offeredOn = (spring: string) =>
+        within(screen.getByText(spring).closest('div')!).getAllByRole('button').map((button) => button.textContent);
+      expect(offeredOn('SPRING-1')).toEqual(['Potable', 'Close the spring']);
+      expect(offeredOn('SPRING-2')).toEqual(['Potable', 'unfit', 'Close the spring']);
+    });
+
     it('asks a listed choice its own questions and posts it to its own route, in place of the Thing it names', async () => {
       render(<ActionList widget={REVIEW} context={writing} />);
       fireEvent.click(screen.getByRole('button', { name: 'Close the spring' }));
@@ -390,7 +414,114 @@ describe('ActionList', () => {
 
       await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/api/springs/close', { record: 'SPRING-1', recordId: 's1', reason: 'v3', until: 'spring thaw' }));
       expect(mockRelate).not.toHaveBeenCalled();
-      await waitFor(() => expect(mockStamp).toHaveBeenCalledWith('s1', 'judgedAt', expect.any(Date)));
+      await waitFor(() => expect(mockWrote).toHaveBeenCalledTimes(1));
+      expect(mockStamp).not.toHaveBeenCalled();
+    });
+
+    describe('where the route answers that the project and the submission differ', () => {
+      const APPROVE: ActionWidget = {
+        ...REVIEW,
+        writes: { ...REVIEW.writes, choices: [{ label: 'Approve', target: 'v1', act: 'approve', via: '/api/model/promote' }] },
+      };
+      const depth = { thing: 'p1', thingName: 'North pond', property: 'depthMetres', predicate: null, lastCopied: 3, project: 4, submission: 5 };
+      const width = { ...depth, property: 'widthMetres', lastCopied: 20, project: 30, submission: 40 };
+      const approved = { view: 'approve', record: 'SPRING-1', recordId: 's1', reason: 'v1' };
+      const side = (line: string, name: string) => within(screen.getByRole('group', { name: line })).getByRole('radio', { name });
+
+      it('asks for one side of each line and sends the same press again with them', async () => {
+        mockPost.mockResolvedValueOnce({ error: 'Both changed.', toChoose: [depth, width] }).mockResolvedValueOnce({ said: 'Copied' });
+        render(<ActionList widget={APPROVE} context={writing} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+
+        await screen.findByRole('group', { name: 'North pond · depthMetres' });
+        expect(screen.queryByText('Both changed.')).not.toBeInTheDocument();
+        expect(mockWrote).not.toHaveBeenCalled();
+        fireEvent.click(side('North pond · depthMetres', 'Submission: 5'));
+        expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
+        fireEvent.click(side('North pond · widthMetres', 'Project: 30'));
+        fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+
+        expect(await screen.findByText('Copied')).toBeInTheDocument();
+        expect(mockPost).toHaveBeenLastCalledWith('/api/model/promote', {
+          ...approved,
+          choices: [
+            { thing: 'p1', property: 'depthMetres', predicate: null, chosen: 5 },
+            { thing: 'p1', property: 'widthMetres', predicate: null, chosen: 30 },
+          ],
+        });
+      });
+
+      it('puts only the line that changed again, and still sends the side chosen for the other', async () => {
+        mockPost
+          .mockResolvedValueOnce({ error: 'Both changed.', toChoose: [depth, width] })
+          .mockResolvedValueOnce({ error: 'Both changed.', toChoose: [{ ...depth, submission: 6 }] })
+          .mockResolvedValueOnce({ said: 'Copied' });
+        render(<ActionList widget={APPROVE} context={writing} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+        await screen.findByRole('group', { name: 'North pond · depthMetres' });
+        fireEvent.click(side('North pond · depthMetres', 'Submission: 5'));
+        fireEvent.click(side('North pond · widthMetres', 'Project: 30'));
+        fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+
+        await screen.findByRole('radio', { name: 'Submission: 6' });
+        expect(screen.queryByRole('group', { name: 'North pond · widthMetres' })).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
+        fireEvent.click(side('North pond · depthMetres', 'Submission: 6'));
+        fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+
+        await screen.findByText('Copied');
+        expect(mockPost.mock.lastCall![1].choices).toEqual([
+          { thing: 'p1', property: 'widthMetres', predicate: null, chosen: 30 },
+          { thing: 'p1', property: 'depthMetres', predicate: null, chosen: 6 },
+        ]);
+      });
+
+      it('goes back to every choice when choosing is cancelled, and sends nothing more', async () => {
+        mockPost.mockResolvedValueOnce({ error: 'Both changed.', toChoose: [depth] });
+        render(<ActionList widget={APPROVE} context={writing} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+        await screen.findByRole('group', { name: 'North pond · depthMetres' });
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+        expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Approve', 'unfit', 'closed']);
+        expect(mockPost).toHaveBeenCalledTimes(1);
+      });
+
+      it('keeps the lines of two Things of one name apart, to choose and once kept', async () => {
+        const reported = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const ofTheOtherPond = { ...depth, thing: 'p2', submission: 7 };
+        mockPost
+          .mockResolvedValueOnce({ error: 'Both changed.', toChoose: [depth, ofTheOtherPond] })
+          .mockResolvedValueOnce({ said: 'Copied', keptInTheProject: [depth, ofTheOtherPond] });
+        render(<ActionList widget={APPROVE} context={writing} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+        const [first, second] = await screen.findAllByRole('group', { name: 'North pond · depthMetres' });
+        fireEvent.click(within(first).getByRole('radio', { name: 'Submission: 5' }));
+        fireEvent.click(within(second).getByRole('radio', { name: 'Project: 4' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+
+        await screen.findByText('Copied');
+        expect(mockPost.mock.lastCall![1].choices).toEqual([
+          { thing: 'p1', property: 'depthMetres', predicate: null, chosen: 5 },
+          { thing: 'p2', property: 'depthMetres', predicate: null, chosen: 4 },
+        ]);
+        expect(screen.getAllByText(/^North pond · depthMetres\. Project: 4\./)).toHaveLength(2);
+        const said = reported.mock.calls.map(String);
+        reported.mockRestore();
+        expect(said.filter((message) => message.includes('same key'))).toEqual([]);
+      });
+
+      it('says which values of the project a press left as they were, also once the row has gone', async () => {
+        mockPost.mockResolvedValueOnce({ said: 'Copied', keptInTheProject: [depth] });
+        const { rerender } = render(<ActionList widget={APPROVE} context={writing} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+        await screen.findByText('Copied');
+        mockRows.mockReturnValue([]);
+        rerender(<ActionList widget={APPROVE} context={writing} />);
+
+        expect(screen.getByText('The project’s own values were kept:')).toBeInTheDocument();
+        expect(screen.getByText('North pond · depthMetres. Project: 4. Submission: 5.')).toBeInTheDocument();
+      });
     });
 
     it('goes back to every choice when asking is cancelled', async () => {
@@ -411,6 +542,49 @@ describe('ActionList', () => {
       const decidedRow = screen.getByText('SPRING-9').closest('div')!;
       expect(decidedRow).toHaveTextContent('unfit');
       expect(decidedRow.querySelector('button')).toBeNull();
+    });
+  });
+
+  describe('where the widget shows what changed since the last promotion', () => {
+    const followed: Binding = { kind: 'thingList', archetype: 'FollowedPredicate' };
+    const CHANGED: ActionWidget = { ...JUDGE, changesSincePromotion: { follows: followed } };
+    const mockChanges = vi.fn();
+    const readingChanges = { ...context, reads: { ...context.reads, changesSincePromotion: mockChanges } } as unknown as ResolveContext;
+    const flow = { thing: 's1', thingName: 'SPRING-1', property: 'flowM3PerDay', predicate: null, earlierKnown: true, earlier: 500, now: 800 };
+    const compared = { record: 's1', comparedWith: 'promotion', comparedAt: '2026-03-02T12:00:00Z', error: null, changes: [flow] };
+
+    beforeEach(() => {
+      answered.clear();
+      answered.set(followed, [{ id: 'p-has', name: 'has' }]);
+      mockRows.mockReturnValue([{ id: 's1', name: 'SPRING-1', flow: 12 }, { id: 's2', name: 'SPRING-2', flow: 3 }]);
+      mockChanges.mockReset().mockResolvedValue({ records: [compared, { ...compared, record: 's2', comparedWith: null, comparedAt: null, changes: [] }] });
+    });
+
+    it('asks once for every row and shows each change on its own row, before what can be pressed', async () => {
+      render(<ActionList widget={CHANGED} context={readingChanges} />);
+
+      const line = await screen.findByText('SPRING-1 · flowM3PerDay: 500 → 800');
+      const row = line.closest('[data-decided]') as HTMLElement;
+      expect(row).toHaveTextContent('Changed since the promotion of Mar 2, 2026');
+      expect(line.compareDocumentPosition(within(row).getByRole('button', { name: 'Potable' }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(screen.getAllByText(/Changed since/)).toHaveLength(1);
+      expect(mockChanges.mock.calls).toEqual([[{ RecordIds: ['s1', 's2'], FollowedPredicateNames: ['p-has'] }]]);
+    });
+
+    it('says on the row why its changes could not be read, and keeps the row pressable', async () => {
+      mockChanges.mockResolvedValue({ records: [{ ...compared, comparedWith: null, comparedAt: null, error: 'It proposes no site.', changes: [] }] });
+      render(<ActionList widget={CHANGED} context={readingChanges} />);
+
+      expect(await screen.findByText('What changed could not be read. It proposes no site.')).toBeInTheDocument();
+      expect(screen.getAllByRole('button', { name: 'Potable' })).toHaveLength(2);
+    });
+
+    it('says once above the list why no change could be read, and keeps the rows pressable', async () => {
+      mockChanges.mockRejectedValue(new Error('Forbidden'));
+      render(<ActionList widget={CHANGED} context={readingChanges} />);
+
+      expect(await screen.findByText('What changed could not be read. Forbidden')).toBeInTheDocument();
+      expect(screen.getAllByRole('button', { name: 'Potable' })).toHaveLength(2);
     });
   });
 });

@@ -372,7 +372,7 @@ first.
 
 `PageReadRoutes` lets a page read reach only these routes: `GET /api/states/{state}/things` with a
 query, `GET /api/things/{identifier}/ranges`, `POST /api/temporal/aggregate`,
-`POST /api/temporal/reduce` and `POST /api/endpoints/{name}`. Any other path, and any address that is
+`POST /api/temporal/reduce`, `POST /api/model/promote/changes` and `POST /api/endpoints/{name}`. Any other path, and any address that is
 not a plain path on this Mycelium, is not sent; the binding reads as nothing, and the tool's answer
 lists it under `notAsked`. A page description is the model's data and a service binding names a
 route, so the server decides which routes a page may reach.
@@ -388,6 +388,9 @@ route, so the server decides which routes a page may reach.
   Mycelium's record of what people changed (`POST /api/operator-activity`), in the console's words,
   with the reason after it.
 - A choice that asks a secret is offered as not pressable and refused.
+- An approval is refused where the submission and the project both changed the same figure since the last
+  approval. The press then writes nothing and answers the lines under `toChoose`, each with both sides. A
+  person decides them on the page in the console; no tool sends that decision.
 - `PageReadRoutes.RefusalToPress` lets a press reach a service under `/api/endpoints/` and one
   platform route, `/api/model/promote`.
 - Every write of a press is checked before any is sent. A write that relates two Things or stamps a

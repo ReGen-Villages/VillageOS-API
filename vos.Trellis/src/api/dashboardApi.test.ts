@@ -672,6 +672,10 @@ describe('resolveBinding', () => {
         expect(await resolveBinding({ kind: 'related', via: [{ predicate: 'at' }] }, fleet('rbt1'))).toBe('LOC-A');
       });
 
+      it('answers the identifier of the Thing it reaches where the binding asks for it', async () => {
+        expect(await resolveBinding({ kind: 'related', via: [{ predicate: 'at' }], identifier: true }, fleet('rbt1'))).toBe('locA');
+      });
+
       // The sub-archetype a Thing was typed with is the word an operator reads.
       it('names the archetype a Thing is, not the archetype it was listed under', async () => {
         expect(await resolveBinding({ kind: 'related', via: [{ predicate: 'is' }] }, fleet('rbt1'))).toBe('Robot');
@@ -829,11 +833,25 @@ describe('resolveBinding', () => {
           {
             kind: 'thingList',
             archetype: 'arch-machine',
-            computed: [{ key: 'nested', value: { kind: 'thingList', archetype: 'arch-loc' } }],
+            computed: [{ key: 'nested', value: { kind: 'stateList', state: 'reachable' } }],
           },
           fleet(null),
         );
         expect(rows.map((r) => r.nested)).toEqual([null, null]);
+      });
+
+      it('keeps the rows of a list of Things, for a widget that draws rows under a row', async () => {
+        const rows = await rowsOf(
+          {
+            kind: 'thingList',
+            archetype: 'arch-machine',
+            computed: [{ key: 'nested', value: { kind: 'thingList', archetype: 'arch-loc' } }],
+          },
+          fleet(null),
+        );
+        expect(rows.map((r) => (r.nested as Row[]).map((nested) => nested.name))).toEqual([
+          ['LOC-A', 'LOC-B', 'LOC-C', 'LOC-D'], ['LOC-A', 'LOC-B', 'LOC-C', 'LOC-D'],
+        ]);
       });
 
       // A binding on every row would otherwise ask once per row per refresh.

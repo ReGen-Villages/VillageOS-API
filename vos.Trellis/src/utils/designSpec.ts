@@ -52,6 +52,10 @@ export function emptyWidget(kind: Widget['type'], title: string): Widget {
     case 'rangeBar': return { type: 'rangeBar', title, months: UNBOUND };
     case 'boxPlot': return { type: 'boxPlot', title, months: UNBOUND };
     case 'depthProfile': return { type: 'depthProfile', title, rows: UNBOUND, labelKey: '', parts: [] };
+    case 'pie': return { type: 'pie', title, rows: UNBOUND, shareKey: '', labelKey: '', colourKey: '' };
+    case 'shareBoxes': return { type: 'shareBoxes', title, rows: UNBOUND, property: '', labelKey: '', colourKey: '' };
+    case 'checkList': return { type: 'checkList', title, rows: UNBOUND, property: '', inForceKey: '', labelKey: '', groupKey: '', groups: [] };
+    case 'criteriaList': return { type: 'criteriaList', title, rows: UNBOUND, judged: UNBOUND, labelKey: '', answersKey: '', resultKey: '' };
     case 'polarShares': return {
       type: 'polarShares', title, counts: UNBOUND, cells: UNBOUND, bearingKey: '', classOrderKey: '', classLabelKey: '', classColourKey: '',
     };
@@ -68,6 +72,7 @@ export function emptyWidget(kind: Widget['type'], title: string): Widget {
     case 'divergingBar': return { type: 'divergingBar', title, up: UNBOUND, down: UNBOUND };
     case 'smallMultiples': return { type: 'smallMultiples', title, bars: UNBOUND, line: UNBOUND };
     case 'action': return { type: 'action', title, rows: UNBOUND, writes: { via: '', choices: [] } };
+    case 'inputs': return { type: 'inputs', title, fields: [] };
     case 'form': return { type: 'form', title, fields: [], submit: '', writes: { via: '', act: '' } };
   }
 }

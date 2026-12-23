@@ -12,6 +12,12 @@ public readonly record struct LogDownload(string FileName, Stream Content);
 
 public class KeyRefusedException(string message) : InvalidOperationException(message);
 
+public sealed class RequestRefusedException(string message, System.Net.HttpStatusCode status, string body)
+    : HttpRequestException(message, inner: null, status)
+{
+    public string Body { get; } = body;
+}
+
 public sealed record ReachableModel(Guid Id, string Name);
 
 // The platform refuses a token to a key that names no model while it holds several, listing the models the key may enter.
@@ -972,7 +978,7 @@ public partial class MyceliumClient
         var reason = body.Length == 0
             ? $"{(int)response.StatusCode} {response.ReasonPhrase}"
             : $"{(int)response.StatusCode} {response.ReasonPhrase}: {body}";
-        throw new HttpRequestException(reason, inner: null, response.StatusCode);
+        throw new RequestRefusedException(reason, response.StatusCode, body);
     }
 
     // False says the platform does not hold what was named. Any other refusal has a reason of its

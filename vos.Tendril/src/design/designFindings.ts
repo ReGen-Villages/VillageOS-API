@@ -213,8 +213,10 @@ export function checkDesign(specification: DashboardSpecification, name: string,
       if (unboundSlots(widget).length > 0) warn('widgetBoundToNothing', where);
       if (widget.type === 'table') checkTable(widget, rows, rowKind ? context.propertiesOf(rowKind) : undefined, where, report);
       if (widget.type === 'leaderboard') checkLeaderboard(widget, context, where, report);
-      const relatedAlong = widget.type === 'action' ? widget.writes.choicesFrom?.predicate : undefined;
-      if (relatedAlong !== undefined && !context.isPredicate(relatedAlong)) refuse('namesAnUnknownPredicate', where, relatedAlong);
+      const drawnChoices = widget.type === 'action' ? widget.writes.choicesFrom : undefined;
+      for (const predicate of [drawnChoices?.predicate, drawnChoices?.offeredIn]) {
+        if (predicate !== undefined && !context.isPredicate(predicate)) refuse('namesAnUnknownPredicate', where, predicate);
+      }
 
       checkTheBindingsOf(widget, context, where, report, rowKind);
       if (widget.type === 'gridMap') {

@@ -227,7 +227,6 @@ describe('a listed choice that takes the place of a Thing the model offers', () 
     expect(pressed(promoting, listedInItsPlace(promoting))).toEqual({
       writes: [
         { write: 'post', via: '/api/model/promote', body: { record: 'Cold spring', recordId: 's1', reason: 'd-tapped' } },
-        { write: 'stamp', thingId: 's1', property: 'decidedAt' },
       ],
     });
   });
@@ -290,6 +289,15 @@ describe('the writes a press makes, composed and not sent', () => {
         { write: 'post', via: 'inspections', body: { record: 'SPRING-1', reason: 'Cleared', inspector: 'Ada' } },
         { write: 'stamp', thingId: 's1', property: 'inspectedAt' },
       ],
+    });
+  });
+
+  it('leaves the stamp out of a post to a platform route, which records the time itself', () => {
+    const stamping: ActionWidget = { ...DECIDE, writes: { ...DECIDE.writes, stamps: 'inspectedAt' } };
+    const toAPlatformRoute: OfferedChoice = { key: 'listed:1', choice: { ...DECIDE.writes.choices[1], via: '/api/things/close' } };
+
+    expect(pressOf(stamping, row, toAPlatformRoute, {}, predicates, thingNames)).toEqual({
+      writes: [{ write: 'post', via: '/api/things/close', body: { view: 'close', record: 'SPRING-1', recordId: 's1' } }],
     });
   });
 

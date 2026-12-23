@@ -19,6 +19,10 @@ public static class SubmissionLimits
     // service anything, and a body far past it was never one.
     public const long MaximumVerificationBytes = 1024;
 
+    // One pause's worth of edits on the largest table a page shows, each naming two or three identifiers.
+    public const int MostChanges = 100;
+    public const long MaximumChangesBytes = 32 * 1024;
+
     // A name, a country, a relationship, an address, a phone number.
     public const int LongestText = 200;
 
@@ -39,7 +43,8 @@ public static class SubmissionLimits
     public const double LargestAreaHectares = 1_000_000;
 
     public const long LargestPopulation = 10_000_000;
-    public const double LargestHouseholdSize = 100;
+    // The highest the land-intake template gives householdSize, so a submission states nothing the model then refuses to change.
+    public const double LargestHouseholdSize = 12;
 
     private sealed record Bounds(double Least, double Most, string OfWhat);
 

@@ -560,6 +560,111 @@ public class ARowsChoicesAndAPressTests
     }
 
     [Fact]
+    public async Task A_choice_that_reaches_a_state_is_offered_and_pressed_only_on_a_row_in_that_state()
+    {
+        using var reader = new PageReader();
+        var model = new ReadsAnsweredFromMemory(HandBuiltModel.SelectedWithADecisionOfferedInOneState())
+        {
+            ReservoirsListedAsRunningLow = [HandBuiltModel.OstraReservoirId],
+        };
+        async Task<IEnumerable<string?>> OfferedOnAsync(string row) =>
+            [.. (await OfferedOnARowAsync(reader, HandBuiltModel.ReservoirsToDrainPageId, HandBuiltModel.DrainWidget, row, English, model))
+                .GetProperty("choices").EnumerateArray().Select(choice => choice.GetProperty("key").GetString())];
+        Task<string> PressAsync(string row) => reader.ComposePressAsync(
+            HandBuiltModel.ReservoirsToDrainPageId, HandBuiltModel.DrainWidget, null, row, HandBuiltModel.LeftFull, "{}", English, model, s_none);
+
+        Assert.Equal([HandBuiltModel.Drained], await OfferedOnAsync(HandBuiltModel.AsenReservoirId));
+        Assert.Equal([HandBuiltModel.Drained, HandBuiltModel.LeftFull], await OfferedOnAsync(HandBuiltModel.OstraReservoirId));
+        await Assert.ThrowsAsync<PageNotReadException>(() => PressAsync(HandBuiltModel.AsenReservoirId));
+        Assert.Contains(HandBuiltModel.LeftFull, await PressAsync(HandBuiltModel.OstraReservoirId));
+    }
+
+    [Fact]
+    public async Task A_listing_with_no_row_names_the_states_a_choice_is_offered_in()
+    {
+        using var reader = new PageReader();
+        var model = new ReadsAnsweredFromMemory(HandBuiltModel.SelectedWithADecisionOfferedInOneState());
+
+        var listed = JsonDocument.Parse(await reader.ListActionsAsync(
+            HandBuiltModel.ReservoirsToDrainPageId, HandBuiltModel.DrainWidget, null, null, MostRows, English, model, s_none)).RootElement;
+
+        var choices = Assert.Single(listed.GetProperty("actionLists").EnumerateArray()).GetProperty("choices");
+        Assert.False(choices[0].TryGetProperty("offeredOnlyIn", out _));
+        Assert.Equal([HandBuiltModel.RunningLow], choices[1].GetProperty("offeredOnlyIn").EnumerateArray().Select(state => state.GetString()));
+    }
+
+    private const string ChangesRoute = "/api/model/promote/changes";
+
+    private static readonly string s_asenRose = JsonSerializer.Serialize(new
+    {
+        records = new[]
+        {
+            new
+            {
+                record = HandBuiltModel.AsenReservoirId, comparedWith = "promotion", comparedAt = "2026-03-02T12:00:00Z", error = (string?)null,
+                changes = new[] { new { thing = HandBuiltModel.AsenReservoirId, thingName = "Åsen reservoir", property = "capacity", earlierKnown = true, earlier = 100, now = 120 } },
+            },
+        },
+    });
+
+    private static async Task<JsonElement> ReservoirsListedAsync(ReadsAnsweredFromMemory model, string? row = null, int limit = MostRows)
+    {
+        using var reader = new PageReader();
+        var listed = JsonDocument.Parse(await reader.ListActionsAsync(
+            HandBuiltModel.ReservoirsToDrainPageId, HandBuiltModel.DrainWidget, null, row, limit, English, model, s_none)).RootElement;
+        return Assert.Single(listed.GetProperty("actionLists").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task The_rows_of_a_list_that_shows_changes_carry_what_changed_since_the_last_promotion()
+    {
+        var model = new ReadsAnsweredFromMemory(HandBuiltModel.SelectedShowingChangesSincePromotion()) { PostAnswers = { [ChangesRoute] = s_asenRose } };
+
+        var rows = (await ReservoirsListedAsync(model)).GetProperty("rows").EnumerateArray().ToList();
+
+        var asen = Assert.Single(rows, row => row.TryGetProperty("sinceTheLastPromotion", out _));
+        Assert.Equal(HandBuiltModel.AsenReservoirId, asen.GetProperty("id").GetString());
+        var change = Assert.Single(asen.GetProperty("sinceTheLastPromotion").GetProperty("changes").EnumerateArray());
+        Assert.Equal((100, 120), (change.GetProperty("earlier").GetInt32(), change.GetProperty("now").GetInt32()));
+    }
+
+    [Theory]
+    [InlineData(null, 1)]
+    [InlineData(HandBuiltModel.OstraReservoirId, MostRows)]
+    public async Task What_changed_is_asked_once_and_only_for_the_rows_answered(string? row, int limit)
+    {
+        var model = new ReadsAnsweredFromMemory(HandBuiltModel.SelectedShowingChangesSincePromotion()) { PostAnswers = { [ChangesRoute] = """{"records": []}""" } };
+
+        var listed = await ReservoirsListedAsync(model, row, limit);
+
+        var asked = JsonDocument.Parse(Assert.Single(model.Posted, posted => posted.Path == ChangesRoute).BodyJson).RootElement;
+        Assert.Equal(
+            listed.GetProperty("rows").EnumerateArray().Select(shown => shown.GetProperty("id").GetString()),
+            asked.GetProperty("RecordIds").EnumerateArray().Select(record => record.GetString()));
+        Assert.Equal([HandBuiltModel.Feeds], asked.GetProperty("FollowedPredicateNames").EnumerateArray().Select(predicate => predicate.GetString()));
+    }
+
+    [Fact]
+    public async Task Rows_whose_changes_cannot_be_read_are_listed_with_the_reason()
+    {
+        var listed = await ReservoirsListedAsync(new ReadsAnsweredFromMemory(HandBuiltModel.SelectedShowingChangesSincePromotion()));
+
+        Assert.Equal(3, listed.GetProperty("rows").GetArrayLength());
+        Assert.Contains(ChangesRoute, listed.GetProperty("changesNotRead").GetString());
+    }
+
+    [Fact]
+    public async Task A_list_that_shows_no_changes_asks_for_none()
+    {
+        var model = new ReadsAnsweredFromMemory();
+
+        var listed = await ReservoirsListedAsync(model);
+
+        Assert.Empty(model.Posted);
+        Assert.False(listed.TryGetProperty("changesNotRead", out _));
+    }
+
+    [Fact]
     public async Task The_Things_a_widgets_own_field_is_chosen_from_are_read_once_however_many_choices_ask_it()
     {
         using var reader = new PageReader();
