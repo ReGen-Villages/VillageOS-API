@@ -249,6 +249,17 @@ public class ModelBridgeCopyTests
     }
 
     [Fact]
+    public async Task A_copy_not_answered_in_time_is_asked_again()
+    {
+        var response = await Asked(new Platform(Answered, () => throw new TaskCanceledException("the request timed out")));
+
+        Assert.Equal(NodeResponse.Failed, response.Result);
+        Assert.Equal(new RetryAnswer(null), response.Retry);
+        Assert.Contains("not copied in time", response.Error);
+        HandsTheCallBack(response);
+    }
+
+    [Fact]
     public async Task A_copy_that_names_no_earlier_record_fails_and_says_what_it_takes()
     {
         var node = new ModelBridgeNode(new PerCallHttpClientFactory(new Platform(Answered, () => Json(BothSeriesHeld))),

@@ -474,6 +474,44 @@ public class ItemsGoOnByThemselvesTests
     }
 
     [Fact]
+    public async Task Calls_beside_copies_are_made_while_a_copy_still_waits_and_a_call_a_copy_hands_back_is_made_once()
+    {
+        var drawing = TestGraphs.FetchedBesideCopiesPipeline();
+        var north = Held();
+        var (gateway, executor) = Arrange(drawing, (subdomain, envelope) => subdomain switch
+        {
+            "record" => Task.FromResult(new NodeCallResult(200, "{\"result\":\"success\",\"outputs\":{\"out\":\"recorded\"}}")),
+            "copy" => ReadingOf(envelope) switch
+            {
+                "North" => north.Task,
+                "South" => Task.FromResult(new NodeCallResult(200, "{\"result\":\"success\",\"outputs\":{\"call\":\"South\"}}")),
+                _ => Task.FromResult(new NodeCallResult(200, "{\"result\":\"fail\",\"error\":\"refused\",\"outputs\":{\"call\":\"Spring\"}}")),
+            },
+            _ => Task.FromResult(Echo(envelope)),
+        });
+
+        var running = executor.RunAsync(drawing.PipelineId,
+            JsonSerializer.SerializeToElement(new { calls = new[] { "East", "West" }, copies = new[] { "North", "South", "Spring" } }), CancellationToken.None);
+        try
+        {
+            await Settle.UntilAsync(() => Called(gateway, "fetch").Count == 2, "both calls are made while North is still being copied");
+        }
+        finally
+        {
+            north.TrySetResult(new NodeCallResult(200, "{\"result\":\"success\",\"outputs\":{\"out\":\"North\"}}"));
+        }
+        var result = await running;
+
+        (result.Success, result.Error).Should().Be((true, (string?)null));
+        Called(gateway, "fetch").Should().BeEquivalentTo("East", "West");
+        Called(gateway, "fetchagain").Should().BeEquivalentTo("South", "Spring");
+        var recorded = JsonDocument.Parse(InputsSentTo(gateway, "record", "in").Should().ContainSingle().Subject).RootElement;
+        recorded.GetProperty("fetched").EnumerateArray().Select(reading => reading.GetString()).Should().Equal("East", "West");
+        recorded.GetProperty("copied").EnumerateArray().Select(reading => reading.GetString()).Should().Equal("North");
+        recorded.GetProperty("fetchedAfterCopying").EnumerateArray().Select(reading => reading.GetString()).Should().Equal("South", "Spring");
+    }
+
+    [Fact]
     public async Task The_record_of_a_node_that_ran_over_no_items_says_so()
     {
         var drawing = TestGraphs.ResultPathsPipeline(perItem: true, onItemError: "continue");

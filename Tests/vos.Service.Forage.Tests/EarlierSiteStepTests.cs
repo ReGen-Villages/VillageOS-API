@@ -35,6 +35,9 @@ public class EarlierSiteStepTests
         public Dictionary<Guid, DateTime> RecordsMadeAt { get; } = new();
         public DateTime NewSiteBeganAt { get; set; } = Now;
         public HttpStatusCode SearchAnswers { get; set; } = HttpStatusCode.OK;
+        public HttpStatusCode FragmentAnswers { get; set; } = HttpStatusCode.OK;
+        public HttpStatusCode ChangesAnswer { get; set; } = HttpStatusCode.OK;
+        public Guid? ThingWhoseReadIsNotAnswered { get; set; }
 
         public ConcurrentBag<Guid> RecordsWritten { get; } = new();
         public ConcurrentQueue<(string Path, string Body)> Writes { get; } = new();
@@ -53,6 +56,7 @@ public class EarlierSiteStepTests
             if (request.Method == HttpMethod.Post) Writes.Enqueue((path, body));
             if (path == "/api/model/fragment")
             {
+                if (FragmentAnswers != HttpStatusCode.OK) return new HttpResponseMessage(FragmentAnswers) { Content = new StringContent("no") };
                 if (JsonDocument.Parse(body).RootElement.TryGetProperty("things", out var records))
                     foreach (var record in records.EnumerateArray()) RecordsWritten.Add(record.GetProperty("id").GetGuid());
                 return Json("{}");
@@ -69,6 +73,7 @@ public class EarlierSiteStepTests
             var asked = selector.TryGetProperty("ids", out var ids) && ids.ValueKind == JsonValueKind.Array
                 ? ids.EnumerateArray().Select(id => id.GetGuid()).ToHashSet()
                 : [];
+            if (ThingWhoseReadIsNotAnswered is { } unread && asked.Contains(unread)) return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
             if (selector.TryGetProperty("relationships", out var rules) && rules.ValueKind == JsonValueKind.Array
                 && rules.EnumerateArray().Any(rule => rule.GetProperty("direction").GetString() == "incoming"))
             {
@@ -114,6 +119,7 @@ public class EarlierSiteStepTests
 
         private HttpResponseMessage Changes(JsonElement asked)
         {
+            if (ChangesAnswer != HttpStatusCode.OK) return new HttpResponseMessage(ChangesAnswer);
             asked.GetProperty("since").GetDateTime().Should().BeBefore(Now.AddYears(-1),
                 "without a start the engine leaves out what a record was made with");
             return Json(JsonSerializer.Serialize(new
@@ -464,9 +470,12 @@ public class EarlierSiteStepTests
         model.GroupsRead.Should().BeEmpty("the values it states already rule it out");
     }
 
-    [Fact]
-    public async Task The_square_is_taken_from_the_comparison_the_run_just_fetched_and_that_source_is_not_planned_again()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_square_is_taken_from_the_comparison_the_run_just_fetched_and_that_source_is_not_planned_again(bool writtenAsText)
     {
+        object Written(double figure) => writtenAsText ? figure.ToString(CultureInfo.InvariantCulture) : figure;
         var model = ModelWithTheNewSite();
         Site(model, Earlier, latitude: 46.904, division: null);
         StandingInTheSquare(model, Earlier);
@@ -478,7 +487,10 @@ public class EarlierSiteStepTests
                 endpointName = FlowRecord + "Endpoint", subjectId = model[New], addressParameters = new { }, sourceId = model[FlowRecord],
                 source = FlowRecord, subject = New, recordId = (Guid?)null, attempts = 0,
             },
-            written = new { squareLatitude = 46.88, squareLongitude = 20.52, squareHeight = 83.0, utcOffsetSeconds = 3600 },
+            written = new
+            {
+                squareLatitude = Written(46.88), squareLongitude = Written(20.52), squareHeight = Written(83.0), utcOffsetSeconds = Written(3600),
+            },
         };
 
         var (calls, copies) = await PlanAsync(model, new { resolved = new[] { fetched }, unresolved = (object?)null });
@@ -626,6 +638,20 @@ public class EarlierSiteStepTests
         answer.TryGetProperty("retry", out _).Should().BeTrue();
     }
 
+    [Fact]
+    public async Task Not_learning_which_of_two_sites_under_way_began_first_is_a_failure_that_may_be_tried_again()
+    {
+        var model = ModelWithTheNewSite();
+        Site(model, Earlier, latitude: 47.2, division: "24889");
+        Recorded(model, AssessmentOf(Earlier), HazardPortal, Came.UnderWay, Now.AddMinutes(-5));
+        model.ChangesAnswer = HttpStatusCode.ServiceUnavailable;
+
+        var answer = await StepAsync(model, "planCalls", new { site = model[New] });
+
+        answer.GetProperty("result").GetString().Should().Be("fail");
+        Absent(answer, "retry").Should().BeFalse();
+    }
+
     private static async Task<List<string?>> PlannedComparisonsAsync(Model model)
     {
         var answer = await StepAsync(model, "planComparisons", new { site = model[New] });
@@ -656,28 +682,86 @@ public class EarlierSiteStepTests
         (await PlannedComparisonsAsync(model)).Should().HaveCount(planned);
     }
 
-    [Fact]
-    public async Task A_copied_call_is_recorded_with_the_relationships_a_fetch_would_have_written_before_it_is_marked_answered()
+    private static readonly Guid RecordOfTheCopiedCall = Guid.NewGuid();
+
+    private static Model ModelWithAnEarlierHazard()
     {
         var model = ModelWithTheNewSite();
         Site(model, Earlier, latitude: 47.2, division: "24889");
         var endpoint = HazardPortal + "Endpoint";
         model.Things.Relate(endpoint, "observed", AssessmentOf(Earlier)).Relate(endpoint, "observed", "RiverAuthority")
             .Relate(AssessmentOf(Earlier), "reportedBy", "RiverAuthority").Relate(AssessmentOf(Earlier), "assesses", "Flood");
-        var record = Guid.NewGuid();
+        return model;
+    }
+
+    private static Task<JsonElement> RecordTheCopiedHazardAsync(Model model, string source = HazardPortal)
+    {
         var copied = new
         {
             call = new
             {
-                endpointName = endpoint, subjectId = model[AssessmentOf(New)], addressParameters = new { }, sourceId = model[HazardPortal],
-                source = HazardPortal, subject = AssessmentOf(New), recordId = record, attempts = 0,
+                endpointName = source + "Endpoint", subjectId = model[AssessmentOf(New)], addressParameters = new { }, sourceId = model[source],
+                source, subject = AssessmentOf(New), recordId = RecordOfTheCopiedCall, attempts = 0,
             },
             copiedFrom = model[AssessmentOf(Earlier)],
             answeredAt = "2026-03-01T09:00:00Z",
             written = new { hazardLevel = "High" },
         };
+        return StepAsync(model, "recordResults", new { resolved = new { copied = new[] { copied } } });
+    }
 
-        var answer = await StepAsync(model, "recordResults", new { resolved = new { copied = new[] { copied } } });
+    private static bool IsMarkedAnswered(Model model) =>
+        model.Writes.Any(write => write.Path == $"/api/things/{RecordOfTheCopiedCall}/properties/resolvedAt/facts");
+
+    [Theory]
+    [InlineData(HttpStatusCode.ServiceUnavailable, true)]
+    [InlineData(HttpStatusCode.BadRequest, false)]
+    public async Task A_copied_call_whose_relationships_are_not_written_is_not_marked_answered(HttpStatusCode answered, bool mayBeTriedAgain)
+    {
+        var model = ModelWithAnEarlierHazard();
+        model.FragmentAnswers = answered;
+
+        var answer = await RecordTheCopiedHazardAsync(model);
+
+        answer.GetProperty("result").GetString().Should().Be("fail");
+        Absent(answer, "retry").Should().Be(!mayBeTriedAgain);
+        IsMarkedAnswered(model).Should().BeFalse("a call marked answered is never planned again");
+    }
+
+    [Fact]
+    public async Task Nothing_is_written_where_the_relationships_of_the_earlier_answer_cannot_be_read()
+    {
+        var model = ModelWithAnEarlierHazard();
+        model.ThingWhoseReadIsNotAnswered = model[AssessmentOf(Earlier)];
+
+        var answer = await RecordTheCopiedHazardAsync(model);
+
+        answer.GetProperty("result").GetString().Should().Be("fail");
+        Absent(answer, "retry").Should().BeFalse();
+        model.Writes.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_copied_call_of_a_source_no_endpoint_answers_for_is_marked_answered_without_a_relationship()
+    {
+        const string retired = "RetiredPortal";
+        var model = ModelWithAnEarlierHazard();
+        model.Things.Relate(retired, CoverageWords.Covers, "Earth");
+
+        var answer = await RecordTheCopiedHazardAsync(model, retired);
+
+        answer.GetProperty("result").GetString().Should().Be("success", answer.GetRawText());
+        model.Writes.Should().NotContain(write => write.Path == "/api/model/fragment");
+        IsMarkedAnswered(model).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task A_copied_call_is_recorded_with_the_relationships_a_fetch_would_have_written_before_it_is_marked_answered()
+    {
+        var model = ModelWithAnEarlierHazard();
+        var endpoint = HazardPortal + "Endpoint";
+
+        var answer = await RecordTheCopiedHazardAsync(model);
 
         answer.GetProperty("result").GetString().Should().Be("success", answer.GetRawText());
         var writes = model.Writes.ToList();
@@ -689,6 +773,6 @@ public class EarlierSiteStepTests
                 (model[endpoint], model["observed"], model[AssessmentOf(New)]),
                 (model[AssessmentOf(New)], model["reportedBy"], model["RiverAuthority"]),
             });
-        writes.Skip(1).Should().Contain(write => write.Path == $"/api/things/{record}/properties/resolvedAt/facts");
+        IsMarkedAnswered(model).Should().BeTrue();
     }
 }
