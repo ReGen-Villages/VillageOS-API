@@ -1,5 +1,6 @@
 using vos.Service.Intake.Helpers;
 using vos.Service.Intake.Models;
+using vos.Service.Shared;
 using vos.Service.Shared.Subscriptions;
 
 namespace vos.Service.Intake.Services;
@@ -11,24 +12,51 @@ public sealed class StudyChangeService(IntakeMyceliumClient mycelium, HeldDeclar
     private readonly SemaphoreSlim[] _turns = [.. Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1))];
 
     public async Task<StudyChangeVerdict?> ChangeAsync(
-        string submissionId, string emailAddress, IReadOnlyList<StudyChange?> changes, CancellationToken cancellation)
+        string submissionId, string emailAddress, IReadOnlyList<StudyChange?> changes, CancellationToken cancellation) =>
+        await ChangeAsync(
+            submissionId, changes, await InputsAsync(cancellation), ChangingSide.Submitter,
+            snapshot => TheirStudyIn(snapshot, submissionId, emailAddress), cancellation);
+
+    // The inputs are read before the person's token is taken up, because they are kept for every caller and the
+    // person may see less of the model than the service does.
+    public async Task<StudyChangeVerdict?> ChangeInReviewAsync(
+        Guid site, string token, IReadOnlyList<StudyChange?> changes, CancellationToken cancellation)
     {
-        var inputs = await declarations.ReadAsync(StudyChangeReader.InputsSelector(), StudyChangeReader.ReadInputs, cancellation);
+        var inputs = await InputsAsync(cancellation);
+        StudyChangeVerdict? verdict = null;
+        await MyceliumModelToken.ActingForAsync(token, async () =>
+        {
+            var proposal = await mycelium.ReadSnapshotAsync(StudyChangeReader.SubmissionOfSelector(site), cancellation);
+            if (StudyChangeReader.SubmissionIdOf(proposal, site) is { } submissionId)
+                verdict = await ChangeAsync(
+                    submissionId, changes, inputs, ChangingSide.Reviewing,
+                    snapshot => StudyChangeReader.ReadStudy(snapshot, submissionId), cancellation);
+        });
+        return verdict;
+    }
+
+    private Task<AdjustableInputs> InputsAsync(CancellationToken cancellation) =>
+        declarations.ReadAsync(StudyChangeReader.InputsSelector(), StudyChangeReader.ReadInputs, cancellation);
+
+    private async Task<StudyChangeVerdict?> ChangeAsync(
+        string submissionId, IReadOnlyList<StudyChange?> changes, AdjustableInputs inputs, ChangingSide side,
+        Func<SnapshotDocument, HeldStudy?> studyIn, CancellationToken cancellation)
+    {
         var site = StableIdentity.Derive(submissionId, SubmissionFragmentComposer.SiteRole);
         var turn = _turns[(uint)site.GetHashCode() % _turns.Length];
         await turn.WaitAsync(cancellation);
         try
         {
             var snapshot = await mycelium.ReadSnapshotAsync(StudyChangeReader.StudySelector(submissionId, changes, inputs), cancellation);
-            if (TheirStudyIn(snapshot, submissionId, emailAddress) is not { } study) return null;
+            if (studyIn(snapshot) is not { } study) return null;
 
-            var verdict = StudyChangeJudge.Judge(changes, inputs, study, ChangingSide.Submitter);
+            var verdict = StudyChangeJudge.Judge(changes, inputs, study, side);
             if (verdict.Fragment is null && verdict.Withdrawals.Count == 0) return verdict;
 
             if (verdict.Fragment is { } fragment) await mycelium.ApplyFragmentAsync(fragment, cancellation);
             foreach (var (thing, property) in verdict.Withdrawals)
                 await mycelium.RetractPropertyAsync(thing, property, cancellation);
-            logger.LogInformation("The study of submission {Reference} was changed by its submitter", submissionId);
+            logger.LogInformation("The study of submission {Reference} was changed by the side {Side}", submissionId, side);
             return await WithdrewALaterDecisionAsync(submissionId, inputs, cancellation) ? verdict with { ReturnedToReview = true } : verdict;
         }
         finally
@@ -39,7 +67,7 @@ public sealed class StudyChangeService(IntakeMyceliumClient mycelium, HeldDeclar
 
     public async Task<StudyChangeHistory?> HistoryAsync(string submissionId, string emailAddress, CancellationToken cancellation)
     {
-        var inputs = await declarations.ReadAsync(StudyChangeReader.InputsSelector(), StudyChangeReader.ReadInputs, cancellation);
+        var inputs = await InputsAsync(cancellation);
         var snapshot = await mycelium.ReadSnapshotAsync(StudyChangeHistoryReader.StudySelector(submissionId, inputs), cancellation);
         if (TheirStudyIn(snapshot, submissionId, emailAddress) is not { } study) return null;
 

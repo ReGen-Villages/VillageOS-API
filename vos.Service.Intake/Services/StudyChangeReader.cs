@@ -193,6 +193,18 @@ public static class StudyChangeReader
         };
     }
 
+    public static SubscriptionSelector SubmissionOfSelector(Guid site) => new()
+    {
+        Ids = [site],
+        IncludeIsAncestors = false,
+        IncludeRelationships = false,
+        Traverse = [new TraverseRule { PredicateRole = LandIntakeRoles.ProposedSite.Id, Direction = "incoming" }],
+    };
+
+    public static string? SubmissionIdOf(SnapshotDocument snapshot, Guid site) => snapshot.Things
+        .Select(thing => thing.StatedText(SubmissionFragmentComposer.SubmissionIdProperty)).OfType<string>()
+        .FirstOrDefault(submissionId => Of(submissionId, SubmissionFragmentComposer.SiteRole) == site);
+
     public static SubscriptionSelector DecisionSelector(string submissionId, AdjustableInputs inputs) => new()
     {
         Ids = [Of(submissionId, SubmissionFragmentComposer.SubmissionRole)],

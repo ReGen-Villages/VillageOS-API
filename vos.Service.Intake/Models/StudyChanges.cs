@@ -4,6 +4,8 @@ namespace vos.Service.Intake.Models;
 
 public sealed record StudyChangesAsked(string? SubmissionId, string? EmailAddress, IReadOnlyList<StudyChange?>? Changes);
 
+public sealed record SiteChangesAsked(IReadOnlyList<StudyChange?>? Changes);
+
 // Input is the Thing the model marks as adjustable: a property name, given a value or having its stated value
 // withdrawn, or a predicate, given the Thing chosen along it.
 public sealed record StudyChange(Guid? ThingId, Guid? InputId, JsonElement? Value, Guid? ChosenId, bool Withdraw = false);

@@ -64,6 +64,9 @@ public static class RefusalCode
     public const string ChangeOffStep = "changeOffStep";
     public const string ChangeNotOffered = "changeNotOffered";
     public const string ChangesRaisedTogether = "changesRaisedTogether";
+    public const string SignInRequired = "signInRequired";
+    public const string MayNotChange = "mayNotChange";
+    public const string SiteNotSubmitted = "siteNotSubmitted";
 
     public const string FileNotAForm = "fileNotAForm";
     public const string NoFile = "noFile";

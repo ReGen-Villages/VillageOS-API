@@ -23,10 +23,10 @@ internal static class IntakeEndpoints
     // would be within reach of whoever can call it. Submission stays a program of its own, holding its own
     // credential, so the anonymous route below is one service open rather than every endpoint in the model.
     //
-    // Nothing here checks an inbound credential, and that is the decision rather than an omission: the
-    // route takes a submission from someone who holds none. A verification key wired up but demanded
-    // nowhere would read as protection and be none. What stands in its place is in AddressVerification,
-    // SubmissionTicket, SubmissionRate and SubmissionLimits.
+    // No route but the change of a site's study, which takes a sign-in to the platform, checks an inbound
+    // credential, and that is the decision rather than an omission: a submission comes from someone who holds
+    // none. A verification key wired up but demanded nowhere would read as protection and be none. What stands
+    // in its place is in AddressVerification, SubmissionTicket, SubmissionRate and SubmissionLimits.
     public static void MapIntakeEndpoints(this WebApplication app)
     {
         MapForm(app);
@@ -693,38 +693,46 @@ internal static class IntakeEndpoints
             if (IsRefusedAsNotTheirs(context, tickets, presented, submissionId, emailAddress, out var notTheirs))
                 return notTheirs;
 
-            if (asked?.Changes is not { Count: > 0 } changes)
-                return Refused(context, "the request named no change",
-                    Results.BadRequest(new Refusal(RefusalCode.FieldMissing, "'changes' is missing.", Refusal.With(("field", "changes")))));
-            if (changes.Count > SubmissionLimits.MostChanges)
-                return Refused(context, "the request named too many changes",
-                    Results.BadRequest(new Refusal(RefusalCode.FieldTooMany, $"'changes' holds at most {SubmissionLimits.MostChanges}.",
-                        Refusal.With(("field", "changes"), ("most", SubmissionLimits.MostChanges)))));
-
-            try
+            return await AnswerChangesAsync(context, logger, asked?.Changes, async changes =>
             {
                 var verdict = await studies.ChangeAsync(submissionId, emailAddress, changes, context.RequestAborted);
-                if (verdict is null) return NamesNoSubmission(context);
-
-                context.Response.Headers[SubmissionTicket.HeaderName] = tickets.Issue(emailAddress);
-                return verdict.Refused.Count > 0
-                    ? Refused(context, "a change was not one the model takes",
-                        Results.BadRequest(new Refusal(RefusalCode.ChangesRefused, "Nothing was saved, because a change was refused.",
-                            Refusal.With(("changes", verdict.Refused)))))
-                    : Results.Ok(new { returnedToReview = verdict.ReturnedToReview });
-            }
-            catch (SubmissionError error)
-            {
-                return Refused(context, "the model refused the change", Results.BadRequest(error.AsRefusal()));
-            }
-            catch (Exception error) when (error is ModelNotSeededError or HttpRequestException
-                                          || (error is TaskCanceledException
-                                              && !context.RequestAborted.IsCancellationRequested))
-            {
-                logger.LogError(error, "A study could not be changed: {Reason}", error.Message);
-                return Unavailable(RefusalCode.ServiceUnavailable, "This service cannot answer at the moment.");
-            }
+                if (verdict is not null) context.Response.Headers[SubmissionTicket.HeaderName] = tickets.Issue(emailAddress);
+                return verdict;
+            }, () => NamesNoSubmission(context));
         }).RequireRateLimiting(SubmissionRate.PolicyName)
+            .WithMetadata(new RequestSizeLimitAttribute(SubmissionLimits.MaximumChangesBytes));
+
+        app.MapPost("/sites/{site:guid}/changes", async (
+            Guid site,
+            HttpContext context,
+            StudyChangeService studies,
+            SignedInEditors editors,
+            ILogger<StudyChangeService> logger) =>
+        {
+            var token = MyceliumModelTokenExtensions.Bearer(context.Request.Headers.Authorization.ToString());
+            switch (await editors.CheckAsync(token, context.RequestAborted))
+            {
+                case SignInVerdict.Unreachable:
+                    return Unavailable(RefusalCode.ServiceUnavailable, "This service cannot answer at the moment.");
+                case SignInVerdict.NotSignedIn:
+                    return Refused(context, "the sign-in was not accepted",
+                        Results.Json(new Refusal(RefusalCode.SignInRequired, "Sign in to change this study."),
+                            statusCode: StatusCodes.Status401Unauthorized));
+                case SignInVerdict.MayNotChange:
+                    return Refused(context, "the sign-in may not change this model",
+                        Results.Json(new Refusal(RefusalCode.MayNotChange, "This sign-in may not change this study."),
+                            statusCode: StatusCodes.Status403Forbidden));
+            }
+
+            var asked = context.Request.ContentLength > SubmissionLimits.MaximumChangesBytes
+                ? null
+                : await ReadJsonAsync<SiteChangesAsked>(context);
+            return await AnswerChangesAsync(context, logger, asked?.Changes,
+                changes => studies.ChangeInReviewAsync(site, token!, changes, context.RequestAborted),
+                () => Refused(context, "no submission proposes the site",
+                    Results.Json(new Refusal(RefusalCode.SiteNotSubmitted, "No submission was found for this site."),
+                        statusCode: StatusCodes.Status404NotFound)));
+        }).RequireRateLimiting(SubmissionRate.SignedInPolicyName)
             .WithMetadata(new RequestSizeLimitAttribute(SubmissionLimits.MaximumChangesBytes));
 
         app.MapPost("/submissions/changes/history", async (
@@ -788,6 +796,41 @@ internal static class IntakeEndpoints
                 return Unavailable(RefusalCode.ServiceUnavailable, "This service cannot answer at the moment.");
             }
         }).RequireRateLimiting(SubmissionRate.PolicyName).HeldToASmallBody();
+    }
+
+    private static async Task<IResult> AnswerChangesAsync(
+        HttpContext context, ILogger logger, IReadOnlyList<StudyChange?>? asked,
+        Func<IReadOnlyList<StudyChange?>, Task<StudyChangeVerdict?>> change, Func<IResult> whereNoStudyIsFound)
+    {
+        if (asked is not { Count: > 0 } changes)
+            return Refused(context, "the request named no change",
+                Results.BadRequest(new Refusal(RefusalCode.FieldMissing, "'changes' is missing.", Refusal.With(("field", "changes")))));
+        if (changes.Count > SubmissionLimits.MostChanges)
+            return Refused(context, "the request named too many changes",
+                Results.BadRequest(new Refusal(RefusalCode.FieldTooMany, $"'changes' holds at most {SubmissionLimits.MostChanges}.",
+                    Refusal.With(("field", "changes"), ("most", SubmissionLimits.MostChanges)))));
+
+        try
+        {
+            if (await change(changes) is not { } verdict) return whereNoStudyIsFound();
+
+            return verdict.Refused.Count > 0
+                ? Refused(context, "a change was not one the model takes",
+                    Results.BadRequest(new Refusal(RefusalCode.ChangesRefused, "Nothing was saved, because a change was refused.",
+                        Refusal.With(("changes", verdict.Refused)))))
+                : Results.Ok(new { returnedToReview = verdict.ReturnedToReview });
+        }
+        catch (SubmissionError error)
+        {
+            return Refused(context, "the model refused the change", Results.BadRequest(error.AsRefusal()));
+        }
+        catch (Exception error) when (error is ModelNotSeededError or HttpRequestException
+                                      || (error is TaskCanceledException
+                                          && !context.RequestAborted.IsCancellationRequested))
+        {
+            logger.LogError(error, "A study could not be changed: {Reason}", error.Message);
+            return Unavailable(RefusalCode.ServiceUnavailable, "This service cannot answer at the moment.");
+        }
     }
 
     private static bool IsRefusedAsNotTheirs(
