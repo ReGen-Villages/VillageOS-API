@@ -188,6 +188,8 @@ try
 
     var app = builder.Build();
 
+    if (launchSettings.PathPrefix is { } pathPrefix)
+        app.UsePathBase(pathPrefix);
     app.UseForwardedHeaders();
 
     if (publicFormOrigins.Length > 0)
