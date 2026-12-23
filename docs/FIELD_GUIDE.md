@@ -1053,7 +1053,8 @@ Its boxes, in order:
    ModelBridge has the platform make, so the source is not asked again. *Plan comparisons* and *Fetch comparisons* run before
    it, for the series two sites' climate years are compared by.
 3. **Fetch each call** is Tributary's fetch step. It asks each planned call and tries a failed one again
-   as the box's own settings say, so the box, not Forage, bounds the calls.
+   as the box's own settings say, so the box, not Forage, bounds the calls. It runs beside the copies; a
+   call a copy hands back is asked by a second box of the same kind, *Fetch what was not copied*.
 4. **Judge history** is Tributary's other step: it asks for each subject's stored history to be judged.
 5. **Record results** records what each call came to, once every subject's history is judged.
 6. **Resolve words.** A climate code or a hazard grade arrives as a word; the box relates the subject

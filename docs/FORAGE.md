@@ -153,16 +153,17 @@ The Site discovery drawing is a box for each step, in this order:
    model records none for, and hands on one item per outstanding call, or one per slice of a long
    history: as a copy where an earlier site has the answer, and as a call where none has. See
    [Taking an answer the model already holds](#taking-an-answer-the-model-already-holds).
-5. **Copy each answer** (ModelBridge's copy mode) copies the answers, and hands on as a call each one it
-   cannot copy.
-6. **Fetch each call** (Tributary's fetch step) makes the remaining calls one at a time. A call that
-   fails leaves on the fail wire and the others go on.
-7. **Judge history** (Tributary's `historyChanged` step) has each subject written onto judged
+5. **Fetch each call** (Tributary's fetch step) makes the calls no earlier site can answer, one at a
+   time. A call that fails leaves on the fail wire and the others go on.
+6. **Copy each answer** (ModelBridge's copy mode) copies the answers, beside the fetches, and hands on as
+   a call each one it cannot copy.
+7. **Fetch what was not copied** (Tributary's fetch step) makes those calls once the last copy has ended.
+8. **Judge history** (Tributary's `historyChanged` step) has each subject written onto judged
    again, so the derived values reading its series are worked out again.
-8. **Record results** (Forage) writes what each call came to onto its coverage, with the relationships a
+9. **Record results** (Forage) writes what each call came to onto its coverage, with the relationships a
    copied answer carries.
-9. **Resolve words** (Forage) turns the fetched words into the relationships the model declares.
-10. **Mark discovered** (Forage) stamps the site and hands on its study.
+10. **Resolve words** (Forage) turns the fetched words into the relationships the model declares.
+11. **Mark discovered** (Forage) stamps the site and hands on its study.
 
 The Source offer drawing has one Forage box, **Offer a source**.
 
