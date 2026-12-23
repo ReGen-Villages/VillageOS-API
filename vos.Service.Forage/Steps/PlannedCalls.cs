@@ -33,7 +33,7 @@ public sealed record CallResult(
     public bool Resolved => Reason is null;
 }
 
-// Reason is null for an item that resolved, and AnsweredAt and CopiedFrom for one that was fetched rather than copied.
+// Reason is null for an item that resolved. AnsweredAt and CopiedFrom are null for one that was fetched.
 public sealed record ItemOutcome(
     PlannedCall Call, IReadOnlyDictionary<string, string>? Written, string? Reason, DateTime? AnsweredAt = null, Guid? CopiedFrom = null);
 
