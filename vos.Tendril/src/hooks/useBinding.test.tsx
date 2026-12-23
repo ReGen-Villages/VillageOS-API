@@ -1,9 +1,9 @@
-import { describe, it, expect } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi } from 'vitest';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { buildModelIndex, type ResolveContext } from '../api/dashboardApi';
 import type { ModelReads } from '../api/modelReads';
 import type { Binding } from '../types/dashboard';
-import type { VosThing } from '../types/vos';
+import type { VosRelationship, VosThing } from '../types/vos';
 import { useBinding, useBindings } from './useBinding';
 
 const dailyHigh: Binding = {
@@ -56,5 +56,80 @@ describe('useBindings', () => {
       { loading: false, value: null, error: true, failure: '400: too many groups' },
       { loading: false, value: null, error: false },
     ]);
+  });
+});
+
+describe('a history question counted by a limit the model holds', () => {
+  const thing = (Id: string, Properties: Record<string, unknown> = {}) => ({ Id, Name: Id, IsArchetype: false, Properties }) as unknown as VosThing;
+  const survey = { Id: 'surveys', Name: '', SubjectId: 'survey', PredicateId: 'surveys', TargetId: 'site-1', Properties: {} } as VosRelationship;
+  const limitOnTheSurvey: Binding = { kind: 'related', via: [{ predicate: 'surveys', direction: 'in' }], property: 'hotFromCelsius' };
+  const limitOnTheSite: Binding = { kind: 'property', thing: '$scope', property: 'hotFromCelsius' };
+  const hotDays = (threshold: Binding): Binding => ({
+    kind: 'history', property: 'temperatureCelsius', windowSeconds: 86400,
+    steps: [{ fold: 'day', function: 'Max' }, { fold: 'year', function: 'CountAtOrAbove', threshold }],
+  });
+
+  const answers: ModelReads['reduce'] = () => Promise.resolve({ Groups: [{ Key: '1', Value: 4 }], Samples: 24, UnusableSamples: 0 });
+
+  function drawnWith(bindings: Binding[], reduce = vi.fn(answers)) {
+    const holding = (onTheSurvey: number, onTheSite: number, windSpeed = 0): ResolveContext => ({
+      index: buildModelIndex(
+        [thing('site-1', { hotFromCelsius: onTheSite, windSpeed }), thing('survey', { hotFromCelsius: onTheSurvey }), thing('surveys')], [survey],
+      ),
+      scopeId: 'site-1',
+      reads: { reduce } as unknown as ModelReads,
+    });
+    const drawn = renderHook((context: ResolveContext) => useBindings(bindings, context), { initialProps: holding(30, 30) });
+    const settled = () => act(async () => {});
+    const thresholdsAsked = () => reduce.mock.calls.map(([question]) => question.steps[1]?.threshold);
+    return { ...drawn, reduce, holding, settled, thresholdsAsked };
+  }
+
+  it.each([
+    ['a Thing related to the site', limitOnTheSurvey, [35, 30]],
+    ['the site itself', limitOnTheSite, [30, 35]],
+  ] as const)('is asked again with the new limit when it changes on %s', async (_, limit, [onTheSurvey, onTheSite]) => {
+    const { rerender, holding, settled, thresholdsAsked } = drawnWith([hotDays(limit)]);
+    await settled();
+
+    rerender(holding(onTheSurvey, onTheSite));
+    await settled();
+
+    expect(thresholdsAsked()).toEqual([30, 35]);
+  });
+
+  it('asks nothing again for the questions beside it, which keep their answers', async () => {
+    const { rerender, holding, settled, thresholdsAsked, result } = drawnWith([dailyHigh, hotDays(limitOnTheSurvey)]);
+    await settled();
+
+    rerender(holding(35, 30));
+    await settled();
+
+    expect(thresholdsAsked()).toEqual([undefined, 30, 35]);
+    expect(result.current.map((state) => state.value)).toEqual([[{ key: '1', value: 4 }], [{ key: '1', value: 4 }]]);
+  });
+
+  it('asks nothing again when something else in the model changes', async () => {
+    const { rerender, holding, settled, reduce } = drawnWith([hotDays(limitOnTheSurvey)]);
+    await settled();
+
+    rerender(holding(30, 30, 12));
+    await settled();
+
+    expect(reduce).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks a refused question again when a question beside it is asked again', async () => {
+    let isBudgetSpent = true;
+    const { rerender, holding, settled, result } = drawnWith([dailyHigh, hotDays(limitOnTheSurvey)], vi.fn<ModelReads['reduce']>((question) =>
+      isBudgetSpent && question.steps.length === 1 ? Promise.reject(new Error('429: the request budget is spent')) : answers(question)));
+    await settled();
+    isBudgetSpent = false;
+    expect(result.current[0].error).toBe(true);
+
+    rerender(holding(35, 30));
+    await settled();
+
+    expect(result.current[0]).toEqual({ loading: false, value: [{ key: '1', value: 4 }], error: false });
   });
 });
