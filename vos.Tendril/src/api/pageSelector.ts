@@ -167,7 +167,8 @@ function widgetBindings(widget: Widget): (Binding | undefined)[] {
       ...widget.series.map((entry) => entry.value),
       ...(widget.bands ?? []).flatMap((band) => [band.from, band.to]),
     ];
-    case 'columns': return widget.series.map((entry) => entry.value);
+    case 'columns':
+    case 'historyTable': return widget.series.map((entry) => entry.value);
     case 'monthStrip': return [
       widget.value, widget.low, widget.note?.value, widget.bearing?.rows, widget.monthWords?.rows,
       ...(widget.classes ?? []).flatMap((entry) => [entry.from, entry.to]),
@@ -241,6 +242,7 @@ const REQUIRED_PARTS: Partial<Record<Widget['type'], readonly string[]>> = {
   exceptionBar: ['buckets'],
   lineSeries: ['series'],
   columns: ['series'],
+  historyTable: ['series'],
   monthStrip: ['value'],
   stackedShares: ['classes'],
   divergingBar: ['up', 'down'],

@@ -160,7 +160,8 @@ export type HistoryFunction =
 
 /** One step of a history reduction: the first reads the samples, each later one the previous step's
  *  groups. `percentile` goes with `Percentile`, `from` and `to` (closed on both ends) with
- *  `ShareWithin`, `threshold` with the count and sum functions that name one. */
+ *  `ShareWithin`, `threshold` with the count and sum functions that name one. A group of fewer than
+ *  `minimumCount` values is dropped before the next step. */
 export interface HistoryStep {
   fold: HistoryFold;
   function: HistoryFunction;
@@ -168,6 +169,7 @@ export interface HistoryStep {
   from?: number;
   to?: number;
   threshold?: number;
+  minimumCount?: number;
 }
 
 /** A `vos.Grid` value: numbers sampled at points over the ground, row by row from the south-west point,

@@ -14,21 +14,17 @@ export interface PageAsked {
   ticket: HeldTicket;
 }
 
-export type DiscoveryLine = 'study.data.discoveryRunning' | 'study.data.discoveryStopped';
-
 export interface PageFindings {
   loaded: { drawn: DrawnFindings; form: FormOptions } | null;
   refusal: string | null;
-  discoveryLine: DiscoveryLine | null;
+  discoveryLine: 'study.data.discoveryRunning' | 'study.data.discoveryStopped' | null;
   readAgain: () => Promise<void>;
 }
-
-const nothingToMark = () => () => {};
 
 /** `readStarted` is called as a read begins, and what it answers is called once that read is drawn. */
 export function usePageFindings(
   { session, submissionId, page, ticket }: PageAsked,
-  readStarted: () => () => void = nothingToMark,
+  readStarted: () => () => void,
 ): PageFindings {
   const [loaded, setLoaded] = useState<PageFindings['loaded']>(null);
   const [refusal, setRefusal] = useState<string | null>(null);

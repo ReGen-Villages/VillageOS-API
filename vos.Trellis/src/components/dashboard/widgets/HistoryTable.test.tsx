@@ -50,7 +50,7 @@ describe('a table of history questions', () => {
       flow('year', [{ key: '2023', value: 0.5 }, { key: '2024', value: 0.625 }]),
     ]);
 
-    expect(screen.getAllByRole('columnheader').map((header) => header.textContent)).toEqual(['Depth (m)', 'Hours flowing']);
+    expect(screen.getAllByRole('columnheader').map((header) => header.textContent)).toEqual(['', 'Depth (m)', 'Hours flowing']);
     expect(rowsShown()).toEqual([['2023', '2.0', '50%'], ['2024', '3.0', '63%']]);
   });
 

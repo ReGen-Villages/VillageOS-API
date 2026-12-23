@@ -25,6 +25,7 @@ import type {
   FunnelWidget,
   GanttWidget,
   HeatmapWidget,
+  HistoryTableWidget,
   KpiWidget,
   LeaderboardWidget,
   LineSeriesWidget,
@@ -313,6 +314,15 @@ function localizeWidget(widget: Widget, tr: SpecificationTranslator): Widget {
         hint: tr(widget.hint),
         unit: tr(widget.unit),
         series: widget.series.map((entry) => ({ ...entry, label: tr(entry.label) })),
+      };
+      return w;
+    }
+    case 'historyTable': {
+      const w: HistoryTableWidget = {
+        ...widget,
+        title: tr(widget.title),
+        hint: tr(widget.hint),
+        series: widget.series.map((column) => ({ ...column, label: tr(column.label), unit: tr(column.unit) })),
       };
       return w;
     }
