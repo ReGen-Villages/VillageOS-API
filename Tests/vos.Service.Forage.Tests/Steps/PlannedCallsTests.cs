@@ -140,6 +140,30 @@ public class PlannedCallsTests
     }
 
     [Fact]
+    public void A_call_copied_in_part_was_answered_when_the_oldest_of_its_copied_slices_was()
+    {
+        var slices = PlannedCalls.From([Outstanding(Window("2020-01-01", "2022-12-31"))], yearsPerSlice: 1);
+        var (march, may) = (new DateTime(2026, 3, 1, 9, 0, 0, DateTimeKind.Utc), new DateTime(2026, 5, 1, 9, 0, 0, DateTimeKind.Utc));
+
+        var (_, result) = PlannedCalls.Fold(
+            [Slice(slices[0], null) with { AnsweredAt = may }, Slice(slices[1], null) with { AnsweredAt = march }, Slice(slices[2], null)])
+            .Should().ContainSingle().Subject;
+
+        result.AnsweredAt.Should().Be(march);
+    }
+
+    [Fact]
+    public void An_outcome_keeps_the_instant_a_copied_answer_states_and_a_fetched_one_states_none()
+    {
+        var call = PlannedCalls.From([Outstanding(new Dictionary<string, string>())], yearsPerSlice: 1).Single();
+        var copied = JsonSerializer.SerializeToElement(new { call, answeredAt = "2026-03-01T09:00:00Z" }, JsonSerializerOptions.Web);
+        var fetched = JsonSerializer.SerializeToElement(new { call }, JsonSerializerOptions.Web);
+
+        PlannedCalls.OutcomeOf(copied, resolved: true).AnsweredAt.Should().Be(new DateTime(2026, 3, 1, 9, 0, 0, DateTimeKind.Utc));
+        PlannedCalls.OutcomeOf(fetched, resolved: true).AnsweredAt.Should().BeNull();
+    }
+
+    [Fact]
     public void Calls_about_different_subjects_or_sources_fold_apart()
     {
         var first = PlannedCalls.From([Outstanding(new Dictionary<string, string>())], yearsPerSlice: 1).Single();
