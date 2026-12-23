@@ -16,7 +16,7 @@ public class StudyChangingSideTests
     private static readonly StudyChange Raise = new(Site, Population, JsonSerializer.SerializeToElement(800), null);
     private static readonly StudyChange WithdrawLevels = new(Study, Levels, null, null, Withdraw: true);
 
-    private static StudyChangeModel LastChangedInReview() => new StudyChangeModel().Relate(Submission, "lastChangedBy", ReviewingSide);
+    private static StudyChangeModel LastChangedInReview() => new StudyChangeModel().Relate(StudyChangeModel.Submission, "lastChangedBy", ReviewingSide);
 
     private static StudyChangeVerdict Judge(StudyChangeModel model, ChangingSide side, params StudyChange[] changes)
     {
@@ -32,7 +32,7 @@ public class StudyChangingSideTests
 
         fragment.Things.Should().ContainSingle().Which.Id.Should().Be(Site);
         var made = fragment.Relationships.Should().ContainSingle().Subject;
-        (made.Subject, made.Predicate, made.Target).Should().Be((Submission, LastChangedBy, ReviewingSide));
+        (made.Subject, made.Predicate, made.Target).Should().Be((StudyChangeModel.Submission, LastChangedBy, ReviewingSide));
     }
 
     [Fact]
@@ -46,7 +46,7 @@ public class StudyChangingSideTests
 
         fragment.Things.Should().ContainSingle();
         var withdrawn = fragment.Retractions.Should().ContainSingle().Subject;
-        (withdrawn.Subject, withdrawn.Predicate, withdrawn.Target).Should().Be((Submission, LastChangedBy, ReviewingSide));
+        (withdrawn.Subject, withdrawn.Predicate, withdrawn.Target).Should().Be((StudyChangeModel.Submission, LastChangedBy, ReviewingSide));
     }
 
     [Fact]
@@ -80,7 +80,7 @@ public class StudyChangingSideTests
         new(at, Site, "Site", "population", Element(before), Element(after), null);
 
     private static ModelChange SideTaken(DateTime at, bool withdrawn = false) =>
-        new(at, Submission, "Submission", null, null, null, new RelationshipChanged(LastChangedBy, ReviewingSide, "ReviewingSide", withdrawn));
+        new(at, StudyChangeModel.Submission, "Submission", null, null, null, new RelationshipChanged(LastChangedBy, ReviewingSide, "ReviewingSide", withdrawn));
 
     private static JsonElement? Element(object? value) => value is null ? null : JsonSerializer.SerializeToElement(value);
 
@@ -124,7 +124,7 @@ public class StudyChangingSideTests
         var (things, _, predicates) = StudyChangeHistoryReader.MarkedIn(
             StudyChangeReader.ReadInputs(snapshot), StudyChangeReader.ReadStudy(snapshot, WillowBend.SubmissionId)!);
 
-        things.Should().Contain(Submission);
+        things.Should().Contain(StudyChangeModel.Submission);
         predicates.Should().Contain(LastChangedBy);
     }
 }

@@ -124,7 +124,7 @@ public class StudyChangeHistoryTests
         var step = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("steps").EnumerateArray().Should().ContainSingle().Subject;
         step.GetProperty("changes")[0].GetProperty("before").GetInt32().Should().Be(500);
         var question = asked.Should().ContainSingle().Subject;
-        Guids(question, "things").Should().BeEquivalentTo([Submission, Site, Study, UrbanLand, FoodLand, Greenhouse]);
+        Guids(question, "things").Should().BeEquivalentTo([StudyChangeModel.Submission, Site, Study, UrbanLand, FoodLand, Greenhouse]);
         question.GetProperty("properties").EnumerateArray().Select(name => name.GetString())
             .Should().Contain(["population", "statedSharePercent", "townhomeLevels"]).And.NotContain("notes");
         Guids(question, "predicates").Should().BeEquivalentTo([HasStreetLayout, LastChangedBy]);
