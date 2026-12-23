@@ -18,8 +18,9 @@ public class ModelBridgeCopyTests
     private static readonly Guid EarlierAnswer = Guid.Parse("33333333-3333-3333-3333-333333333333");
 
     private const string Answered = """{ "answeredAt": { "Value": "2026-03-01T09:00:00Z" }, "failedWith": { "Value": "an older failure" } }""";
-    private const string StillUnderWay = """{ "answeredAt": { "Value": null } }""";
-    private const string Failed = """{ "failedWith": { "Value": "503: the provider was away" } }""";
+    private const string StillUnderWay = """{ "answeredAt": { "Value": null }, "failedWith": { "Value": null } }""";
+    private const string NotDeclared = "{}";
+    private const string Failed = """{ "answeredAt": { "Value": null }, "failedWith": { "Value": "503: the provider was away" } }""";
     private const string NothingCopied = """{ "Copied": false, "DiffersAt": "2020-01-01T00:00:00Z", "Series": [] }""";
 
     private const string BothSeriesHeld = """
@@ -43,7 +44,11 @@ public class ModelBridgeCopyTests
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var path = request.RequestUri!.AbsolutePath;
-            if (path == $"/api/things/{EarlierAnswer}/properties") return Json(record);
+            var held = $"/api/things/{EarlierAnswer}/properties/by-path/";
+            if (path.StartsWith(held))
+                return JsonDocument.Parse(record).RootElement.TryGetProperty(path[held.Length..], out var property)
+                    ? Json(property.GetRawText())
+                    : new HttpResponseMessage(HttpStatusCode.NotFound);
             Assert.Equal((HttpMethod.Post, $"/api/things/{Later}/history/copy"), (request.Method, path));
             CopiesAsked.Add(await request.Content!.ReadAsStringAsync(cancellationToken));
             return copyAnswer();
@@ -152,6 +157,17 @@ public class ModelBridgeCopyTests
         Assert.Equal(NodeResponse.Failed, response.Result);
         Assert.Null(response.Retry);
         Assert.Contains("403", response.Error);
+        HandsTheCallBack(response);
+    }
+
+    [Fact]
+    public async Task A_record_that_cannot_be_read_fails_at_once_and_hands_the_call_back()
+    {
+        var response = await Asked(new Platform(NotDeclared, () => Json(BothSeriesHeld)));
+
+        Assert.Equal(NodeResponse.Failed, response.Result);
+        Assert.Null(response.Retry);
+        Assert.Contains("answeredAt", response.Error);
         HandsTheCallBack(response);
     }
 
