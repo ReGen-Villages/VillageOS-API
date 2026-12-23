@@ -57,7 +57,9 @@ public static class LandIntakeRoles
     public static readonly Role PlaceNesting = new("placeNesting", new("c3c9edde-b271-5a52-8f23-cc6bae9ea1d1"));
     public static readonly Role PlaceArchetype = new("placeArchetype", new("8360ea47-ae00-5727-bc79-27a518276327"));
     public static readonly Role ProvidedVariable = new("providedVariable", new("711cabb4-98b0-51ec-8448-5da579a7712d"));
-    public static readonly Role AreaNameLookup = new("areaNameLookup", new("24d985a8-0f60-5645-88eb-ad622746b204"));
+    public static readonly Role YearsComparedBy = new("yearsComparedBy", new("7be0ee8f-50c8-562d-8abb-6f5bd4807125"));
+    public static readonly Role SharedWhereEqual = new("sharedWhereEqual", new("2db17f63-dc25-550c-840a-50e68c49ea19"));
+    public static readonly Role AreaNameLookup =new("areaNameLookup", new("24d985a8-0f60-5645-88eb-ad622746b204"));
     public static readonly Role LocalAreaNameLookup = new("localAreaNameLookup", new("82ada0ec-1af6-57d6-b023-fc276162b432"));
     public static readonly Role HazardDivisionLookup = new("hazardDivisionLookup", new("9a6f7cd7-921a-5f83-9e41-3c5e9f11b4f1"));
     public static readonly Role ParcelLookup = new("parcelLookup", new("b4094d7a-944f-52ca-8ec5-856526b76195"));
@@ -134,7 +136,7 @@ public static class LandIntakeRoles
         ReportedLevel, SubmissionDisposition, ResolvedAs, Theme, SubmitterProDataPage, SubmitterLiteDataPage,
         SubmitterLocationPage, SubmitterProVillagePage, SubmitterProStudyEdition, SubmitterLiteStudyEdition, RootPlace,
         PlaceNesting,
-        PlaceArchetype, ProvidedVariable, AreaNameLookup, LocalAreaNameLookup, HazardDivisionLookup, ParcelLookup,
+        PlaceArchetype, ProvidedVariable, YearsComparedBy, SharedWhereEqual, AreaNameLookup, LocalAreaNameLookup, HazardDivisionLookup, ParcelLookup,
         PlaceSearch, SourceCoverage, AwaitingDiscovery, DiscoveredVocabulary, StudiedSite, ServiceOrder, Parcel,
         Project, ProgrammeAllocation, HazardAssessment, SubmittedSource, Submission, Observed, BasemapSource,
         Predicate, FallsBackTo, PlotsInViewLookup, BorderElevation, SiteLayerKind, SiteLayerFeature, OfLayerKind,

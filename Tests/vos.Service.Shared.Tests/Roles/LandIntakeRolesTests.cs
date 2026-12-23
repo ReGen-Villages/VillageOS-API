@@ -66,6 +66,8 @@ public class LandIntakeRolesTests
     [InlineData("licenceHeld", "278df66e-19b5-5a68-b010-60f115411017")]
     [InlineData("submitterProVillagePage","efa2310e-df63-5454-bd80-1f3a975b5e63")]
     [InlineData("publicPagePostPause", "15b8523d-2def-59f4-90bc-9ddd66f6dda5")]
+    [InlineData("yearsComparedBy", "7be0ee8f-50c8-562d-8abb-6f5bd4807125")]
+    [InlineData("sharedWhereEqual", "2db17f63-dc25-550c-840a-50e68c49ea19")]
     public void The_derivation_agrees_with_the_identifiers_the_templates_declare(string word, string declared)
     {
         RoleIdentity.Of(word).Should().Be(Guid.Parse(declared));

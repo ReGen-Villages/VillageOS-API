@@ -610,7 +610,7 @@ public class StepRequestTests
 
         manifest.GetProperty("service").GetString().Should().Be("Forage plan calls");
         manifest.GetProperty("ports").EnumerateArray().Select(port => (port.GetProperty("portName").GetString(), port.GetProperty("direction").GetString()))
-            .Should().Equal(("site", "in"), ("address", "in"), ("calls", "out"));
+            .Should().Equal(("site", "in"), ("address", "in"), ("compared", "in"), ("calls", "out"), ("copies", "out"));
         manifest.TryGetProperty("settings", out _).Should().BeFalse("the step comes from the callParameters its service holds, and a box may not set it");
         (await client.GetAsync("/manifest/discoverEverything")).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }

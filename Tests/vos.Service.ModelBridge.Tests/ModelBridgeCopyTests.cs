@@ -101,6 +101,32 @@ public class ModelBridgeCopyTests
         Assert.Equal("flow", asked.GetProperty("WhereEqual").GetString());
     }
 
+    private const string CopiedWhole = """, "propertiesCopiedWhole": ["basin"] """;
+
+    [Fact]
+    public async Task What_was_answered_beside_the_series_is_copied_whole_after_the_span_was_copied()
+    {
+        var platform = new Platform(Answered, () => Json(BothSeriesHeld));
+
+        var response = await Asked(platform, Span + CopiedWhole);
+
+        Assert.Equal(NodeResponse.Succeeded, response.Result);
+        Assert.Equal(2, platform.CopiesAsked.Count);
+        var whole = JsonSerializer.Deserialize<JsonElement>(platform.CopiesAsked[1]);
+        Assert.Equal(["basin"], whole.GetProperty("Properties").EnumerateArray().Select(name => name.GetString()!));
+        Assert.All(["From", "Until", "WhereEqual"], field => Assert.Equal(JsonValueKind.Null, whole.GetProperty(field).ValueKind));
+    }
+
+    [Fact]
+    public async Task Nothing_is_copied_whole_beside_a_span_that_is_handed_back()
+    {
+        var platform = new Platform(Answered, () => Json(NothingCopied));
+
+        HandsTheCallBack(await Asked(platform, Span + CopiedWhole));
+
+        Assert.Single(platform.CopiesAsked);
+    }
+
     [Fact]
     public async Task A_record_still_under_way_is_asked_about_again_in_a_minute_without_using_a_try_and_nothing_is_copied()
     {
