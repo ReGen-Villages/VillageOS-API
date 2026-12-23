@@ -3475,8 +3475,9 @@ An `action` widget can say more than its listed choices:
 (chapter 89), `shareBoxes` and `checkList` (chapter 91) set what the model lets a submitter set, saving each change as it
 is made.
 The submitter's own pages take edits, and so does a console page for an editor or administrator while one site is chosen
-on it. A change made in the console returns a decided submission to review, and the submitter's log says that the
-reviewing side made it.
+on it. Such a console page waits the `pauseMilliseconds` of the Thing bound to the `PublicPagePostPause` role before it
+sends an edit, and takes no edits where the model states none. A change made in the console returns a decided submission
+to review, and the submitter's log says that the reviewing side made it.
 On any other page, and in the console for a viewer, the fields of an `inputs` widget are greyed with the model's
 values in them, and the other three show the same values without a way to change them. Each entry of an `inputs` widget's `fields` is about one
 Thing, reached from `thing` along `via` as a `value` binding reaches it, and is one of two kinds:
