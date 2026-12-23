@@ -117,7 +117,7 @@ public static class CoveringSourceResolver
     // shape anyone has needed. Far beyond that, and costing one unused set expansion per level, which
     // is cheaper than a second round trip to learn the true depth. Same reasoning as the endpoint
     // template chain in Tributary.
-    public const int PlaceNestingDepth = 16;
+    private const int PlaceNestingDepth = 16;
 
     // A traversal never brings the predicate Thing it follows, so the platform's own predicates are asked for by name
     // and every other arrives through its role's binding.
