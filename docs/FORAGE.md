@@ -272,9 +272,10 @@ logged and is not a failure. A failed per-subject call names its subject, becaus
 for five assessments and not the sixth must not read as a source that failed outright.
 
 **A source reaching back years is asked for a slice of that reach at a time.** Plan calls cuts the
-window into slices of `ForageLaunchSettings.SourceWindowDays` days, or of the number of days the source
-states in `daysPerSlice`; a stated value that is not a whole number of days of at least 1 fails the
-plan, naming the source. The reach is the model's to declare and a long one is legitimate; what one
+window where calendar years end, into slices of `ForageLaunchSettings.SourceWindowYears` years, or of the
+number of years the source states in `yearsPerSlice`; a stated value that is not a whole number of years
+from 1 to 9999 fails the plan, naming the source. A slice never holds part of a year another slice also
+holds, because two sites' histories are compared a whole year at a time. The reach is the model's to declare and a long one is legitimate; what one
 call can carry is a fact about the deployment. A whole reach in one call makes the provider's answer,
 the reshape that follows it and the write it becomes each as large as the reach — at a decade of
 hourly readings, millions of readings in each, which exhausts the fetching service while it reshapes

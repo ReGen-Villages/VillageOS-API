@@ -3,26 +3,25 @@ using vos.Service.Forage.Helpers;
 
 namespace vos.Service.Forage.Services;
 
-// A call addressed with a window of dates, cut into slices of a number of days.
+// A call addressed with a window of dates, cut where calendar years end, because two sites' histories are compared a
+// whole year at a time.
 public static class WindowSlices
 {
     public const string DateFormat = "yyyy-MM-dd";
 
     // Null where the call carries no window, or one a single slice covers.
-    public static List<(DateOnly Start, DateOnly End)>? Of(IReadOnlyDictionary<string, string> addressParameters, int daysPerSlice)
+    public static List<(DateOnly Start, DateOnly End)>? Of(IReadOnlyDictionary<string, string> addressParameters, int yearsPerSlice)
     {
         if (!TryReadWindow(addressParameters, out var start, out var end))
             return null;
 
-        var slices = new List<(DateOnly, DateOnly)>();
-        var from = start;
-        while (from <= end)
+        // Each slice ends the day before the next begins, so a reading at a boundary belongs to
+        // exactly one of them however the provider treats an inclusive end.
+        var slices = new List<(DateOnly Start, DateOnly End)>();
+        for (var from = start; from <= end; from = slices[^1].End.AddDays(1))
         {
-            // Each slice ends the day before the next begins, so a reading at a boundary belongs to
-            // exactly one of them however the provider treats an inclusive end.
-            var to = from.AddDays(daysPerSlice - 1);
-            slices.Add((from, to > end ? end : to));
-            from = to.AddDays(1);
+            var lastYear = from.Year + yearsPerSlice - 1;
+            slices.Add((from, lastYear >= end.Year ? end : new DateOnly(lastYear, 12, 31)));
         }
         return slices.Count > 1 ? slices : null;
     }

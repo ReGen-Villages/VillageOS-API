@@ -80,7 +80,7 @@ try
         sp.GetRequiredService<CoverageLedger>(),
         sp.GetRequiredService<DivisionResolver>(),
         sp.GetRequiredService<VocabularyEdgeWriter>(),
-        ForageLaunchSettings.SourceWindowDays));
+        ForageLaunchSettings.SourceWindowYears));
     builder.Services.AddSingleton(sp => new PassedOnRequestLimit(
         launchSettings.Service.PassedOnRequestLimit, sp.GetRequiredService<TimeProvider>()));
 

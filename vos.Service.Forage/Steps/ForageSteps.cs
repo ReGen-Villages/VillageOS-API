@@ -58,7 +58,7 @@ public sealed class ForageSteps : DagNodeService
     private readonly CoverageLedger _ledger;
     private readonly DivisionResolver _divisions;
     private readonly VocabularyEdgeWriter _vocabularyEdges;
-    private readonly int _daysPerSlice;
+    private readonly int _yearsPerSlice;
 
     public ForageSteps(
         IHttpClientFactory httpClientFactory,
@@ -70,14 +70,14 @@ public sealed class ForageSteps : DagNodeService
         CoverageLedger ledger,
         DivisionResolver divisions,
         VocabularyEdgeWriter vocabularyEdges,
-        int daysPerSlice)
+        int yearsPerSlice)
         : base(httpClientFactory, logger, myceliumUrl, launchToken, apiKey: apiKey)
     {
         _coveringSources = coveringSources;
         _ledger = ledger;
         _divisions = divisions;
         _vocabularyEdges = vocabularyEdges;
-        _daysPerSlice = daysPerSlice;
+        _yearsPerSlice = yearsPerSlice;
     }
 
     // Every port any step declares. A box is declared from one step's manifest, which ManifestOf answers.
@@ -128,7 +128,7 @@ public sealed class ForageSteps : DagNodeService
                 + "and every call will be planned again", siteId);
 
         var outstanding = await _ledger.OutstandingAsync(coverage, cancellationToken);
-        return NodeResult.Ok(("calls", (object?)Json(PlannedCalls.From(outstanding, _daysPerSlice))));
+        return NodeResult.Ok(("calls", (object?)Json(PlannedCalls.From(outstanding, _yearsPerSlice))));
     }
 
     private async Task<NodeResult> RecordResultsAsync(NodeContext context, CancellationToken cancellationToken)

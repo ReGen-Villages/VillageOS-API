@@ -37,27 +37,27 @@ public sealed record ItemOutcome(PlannedCall Call, IReadOnlyDictionary<string, s
 
 public static class PlannedCalls
 {
-    public const string DaysPerSliceProperty = "daysPerSlice";
+    public const string YearsPerSliceProperty = "yearsPerSlice";
 
     // A call's values carry its source's own, so a source answering a long window cheaply can ask for fewer, longer slices.
-    private static int DaysPerSliceOf(OutstandingCall call, int servicesOwn)
+    private static int YearsPerSliceOf(OutstandingCall call, int servicesOwn)
     {
-        if (!call.Call.Values.TryGetValue(DaysPerSliceProperty, out var stated)) return servicesOwn;
-        return int.TryParse(stated, NumberStyles.None, CultureInfo.InvariantCulture, out var days) && days >= 1
-            ? days
+        if (!call.Call.Values.TryGetValue(YearsPerSliceProperty, out var stated)) return servicesOwn;
+        return int.TryParse(stated, NumberStyles.None, CultureInfo.InvariantCulture, out var years) && years is >= 1 and <= 9999
+            ? years
             : throw new InvalidOperationException(
-                $"Source '{call.Source.Name}' states {DaysPerSliceProperty} '{stated}', which is not a whole number of days of at least 1, "
+                $"Source '{call.Source.Name}' states {YearsPerSliceProperty} '{stated}', which is not a whole number of years from 1 to 9999, "
                 + "so its window cannot be cut into slices.");
     }
 
     // One item per call, or one per slice where the call asks for a long history.
-    public static IReadOnlyList<PlannedCall> From(IReadOnlyList<OutstandingCall> outstanding, int daysPerSlice) =>
+    public static IReadOnlyList<PlannedCall> From(IReadOnlyList<OutstandingCall> outstanding, int yearsPerSlice) =>
     [
         .. outstanding.SelectMany(call =>
         {
             var planned = new PlannedCall(call.Source.EndpointName, call.Call.SubjectId, call.Call.Values,
                 call.Source.SourceId, call.Source.Name, call.Call.SubjectName, call.CoverageId, call.Attempts);
-            return WindowSlices.Of(call.Call.Values, DaysPerSliceOf(call, daysPerSlice)) is not { } slices
+            return WindowSlices.Of(call.Call.Values, YearsPerSliceOf(call, yearsPerSlice)) is not { } slices
                 ? [planned]
                 : slices.Select((slice, index) => planned with
                 {
