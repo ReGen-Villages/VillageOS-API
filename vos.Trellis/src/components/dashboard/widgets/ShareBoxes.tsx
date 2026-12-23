@@ -5,6 +5,7 @@ import { asRows, inputOn, movedShare, nullableNumber, useBindings } from '@tendr
 import { useStudyEditing, type StudyEditing } from '../../../study/studyEditing';
 import { usePopUps } from '../popUps';
 import { formatNumber } from './format';
+import { Refusal } from './InputControl';
 import { rowLabel } from './rowLabel';
 import { WidgetCard } from './WidgetCard';
 
@@ -90,7 +91,7 @@ export function ShareBoxes({ widget, context }: { widget: ShareBoxesWidget; cont
               {stopped?.id === box.id && (
                 <p role="status" className="mt-1 text-xs">{t('widgets.shareBoxes.most', { share: percent(stopped.at) })}</p>
               )}
-              {refusal && <p role="alert" className="mt-1 text-xs text-red-700 dark:text-red-400">{refusal}</p>}
+              {refusal && <Refusal reason={refusal} />}
             </div>
           );
         })}

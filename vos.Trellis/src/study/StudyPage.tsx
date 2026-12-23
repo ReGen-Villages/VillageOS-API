@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { wordsInLanguage } from '@tendril-ui/tendril';
 import { askedUnderTicket, type HeldTicket } from '../api/heldTicket';
 import { LAND_INTAKE_ROLE } from '../api/landIntakeRoles';
 import { studyStepsApi, type StudyStepAnswer } from '../api/studyStepsApi';
@@ -96,10 +97,6 @@ function StudyFrame({ session, ticket, hidden }: { session: StudySession; ticket
   const Page = shown === LAND_INTAKE_ROLE.SubmitterProVillagePage ? VillagePage : DataPage;
   const next = current + 1 < chain.length ? current + 1 : undefined;
 
-  function said(wording: Record<string, string>) {
-    return wording[i18n.resolvedLanguage ?? i18n.language] ?? wording.en ?? '';
-  }
-
   function siteChanged(changed: LocationSite) {
     setSite(changed);
     setConfirmedSites([]);
@@ -193,7 +190,7 @@ function StudyFrame({ session, ticket, hidden }: { session: StudySession; ticket
                     title={step.pageRole === null ? t('study.comingSoon') : undefined}
                     className={`rounded-md px-3 py-1 text-sm ${index === current ? 'bg-zinc-800 text-white' : 'text-zinc-500 dark:text-zinc-400'}`}
                   >
-                    {said(step.wording)}
+                    {wordsInLanguage(step.wording, i18n.language)}
                   </button>
                 </li>
               ))}

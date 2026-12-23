@@ -123,16 +123,6 @@ describe('the edits of a study a page holds until the model has them', () => {
     expect(send).toHaveBeenLastCalledWith([food(61)]);
   });
 
-  it('says whether an edit still waits for the model', async () => {
-    const edits = holding();
-    expect(edits.isWaiting()).toBe(false);
-    edits.edit(food(61));
-    expect(edits.isWaiting()).toBe(true);
-    await vi.advanceTimersByTimeAsync(PAUSE);
-    edits.readStarted()();
-    expect(edits.isWaiting()).toBe(false);
-  });
-
   it('tells the page of every change it has to draw', async () => {
     const edits = holding();
     edits.edit(food(61));

@@ -4,7 +4,6 @@ import type { StudyEditing } from './studyEditing';
 
 export interface HeldEdits extends StudyEditing {
   sendNow: () => void;
-  isWaiting: () => boolean;
   /** Call as a read of the study starts, and call what it answers once that read is answered. */
   readStarted: () => () => void;
 }
@@ -69,7 +68,6 @@ export function holdingEdits({
     unsaved: (thingId, inputId) => held.get(inputOf({ thingId, inputId }))?.edit,
     refusal: (thingId, inputId) => refusals.get(inputOf({ thingId, inputId })),
     sendNow: pending.sendNow,
-    isWaiting: () => held.size > 0,
     readStarted() {
       const written = [...held].filter(([, holding]) => holding.isWritten);
       return () => {
