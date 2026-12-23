@@ -64,9 +64,10 @@ public class SignedInStudyChangeTests
 
     private List<Asked> Fragments => _asked.Where(asked => asked.Path == "/api/model/fragment").ToList();
 
-    private static async Task<HttpResponseMessage> ChangeAsync(HttpClient client, string? token, Guid? site = null, int population = 800)
+    private static async Task<HttpResponseMessage> ChangeAsync(
+        HttpClient client, string? token, Guid? site = null, int population = 800, string prefix = "")
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, $"/sites/{site ?? Site}/changes")
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"{prefix}/sites/{site ?? Site}/changes")
         {
             Content = JsonContent.Create(new { changes = new[] { new { thingId = Site, inputId = Population, value = population } } }),
         };
@@ -91,6 +92,22 @@ public class SignedInStudyChangeTests
         written.Bearer.Should().Be(person);
         JsonSerializer.Deserialize<JsonElement>(written.Body).GetProperty("Relationships").EnumerateArray()
             .Should().ContainSingle().Which.GetProperty("Target").GetGuid().Should().Be(ReviewingSide);
+    }
+
+    [Theory]
+    [InlineData("/intake", "/intake", HttpStatusCode.OK)]
+    [InlineData("/intake", "", HttpStatusCode.OK)]
+    [InlineData(null, "/intake", HttpStatusCode.NotFound)]
+    public async Task A_change_is_taken_under_a_path_prefix_only_where_the_service_is_started_with_it(
+        string? startedWith, string sentTo, HttpStatusCode answered)
+    {
+        await using var factory = Holding(() => new());
+        factory.PathPrefix = startedWith;
+        using var client = factory.CreateClient();
+
+        var response = await ChangeAsync(client, AcceptedSignIn("ada", "editor"), prefix: sentTo);
+
+        response.StatusCode.Should().Be(answered);
     }
 
     [Fact]
