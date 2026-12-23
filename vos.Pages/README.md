@@ -78,3 +78,17 @@ node vos.Pages/bundle/build.mjs --check  # what the pipeline runs
 - The pipeline also builds a second reader with `node vos.Pages/bundle/build.mjs --counting <file>`, which counts the lines of `bundle/readerHost.ts` that run, and builds the solution with the `ReaderBundle` property naming that file, so the C# tests run against it. `bundle/coverage-report.mjs` then writes the counts as one Cobertura coverage file. A local build leaves `ReaderBundle` unset and embeds the committed bundle.
 - The bundle's code is not compressed, so a change to it can be read line by line.
 - The bundle is built from Tendril's reader entry, `@tendril-ui/tendril/reader`, which loads no React. The pipeline type-checks `bundle/readerHost.ts` with no browser types, because the engine has none.
+
+## The page view
+
+`page-view.html` is the page Hypha serves to a chat application that draws views ([A page drawn in the chat](../vos.Hypha/README.md#a-page-drawn-in-the-chat)). It is one file, holding its own script and styles, built from Trellis's `src/pageView` and committed, and `vos.Hypha` embeds it.
+
+```sh
+cd vos.Tendril && npm ci && cd ../vos.Trellis && npm ci && cd ..
+node vos.Pages/bundle/buildPageView.mjs          # rebuild after changing what the view draws with
+node vos.Pages/bundle/buildPageView.mjs --check  # fails when the committed file differs
+```
+
+- The view is drawn with the console's own components, wording and styles, so a change to one of them can change the file.
+- The pipeline runs `bundle/buildPageView.test.mjs`, which makes the same check and fails when the view was not rebuilt.
+- The map and the 3D scene are left out of the file, because the view never draws them.

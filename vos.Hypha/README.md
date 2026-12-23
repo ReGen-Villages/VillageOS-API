@@ -186,7 +186,7 @@ publishes, or connections to services. The model marks those Things with a role
 | `list_relationships` | Lists the relationships one Thing takes part in, each with its predicate, its direction and the Thing at the other end, narrowed by a predicate and a direction where asked | Every account | — | No |
 | `walk` | Follows a path of predicates from one Thing and answers the Things it reaches, with how many each step reached. It stops at a step that reaches more Things than a listing may hold, and says which step | Every account | — | No |
 | `list_pages` | Lists the pages the model publishes, each with its identifier and name, whether its description could be read, and the Things it compares | Every account | — | No |
-| `read_page` | Reads one page in the words the console shows: a figure with its value, its unit and where it came from; a verdict as the model's own sentences and the inputs it offers; a worked figure with its formula and inputs; a chart or a table as its rows. Where a page reads a property by a name two kinds of its Thing declare, the value is absent and the widget names the full path of each kind's property, to write in the page instead | Every account | — | No |
+| `read_page` | Reads one page in the words the console shows: a figure with its value, its unit and where it came from; a verdict as the model's own sentences and the inputs it offers; a worked figure with its formula and inputs; a chart or a table as its rows. Where a page reads a property by a name two kinds of its Thing declare, the value is absent and the widget names the full path of each kind's property, to write in the page instead. A chat application that draws views also gets [the page drawn](#a-page-drawn-in-the-chat) | Every account | — | No |
 | `explain` | Explains one figure of one Thing from the model alone: its value, the ranges that judge it, what it was worked out from, and its inputs | Every account | — | No |
 | `list_inputs` | Lists the inputs behind a Thing's worked-out figures: for each, how the Thing holds it, whether a person can set it, its limits, and which way to move it to leave each state the Thing is in. A figure that is unknown names each value it misses, with the path it is read along or the kind of member that holds it | Every account | — | No |
 | `compare` | Sets two to ten Things side by side, as one table on a page or from the model alone | Every account | — | No |
@@ -222,9 +222,13 @@ The routes and their limits are in
 A tool that lists answers at most a default number of entries unless `limit` asks for more, never more
 than a ceiling, and says whether more exist. Both numbers are set in the code, in `ListingLimits`.
 
-The most steps a `walk` may take is the `mostWalkSteps` property of the Thing the model marks with the
-`assistantSettings` role, or 99 where the model marks no such Thing or gives no whole number of at
-least one.
+The model sets two limits, each a property of the Thing it marks with the `assistantSettings` role. The
+default holds where the model marks no such Thing or gives no whole number of at least one.
+
+| Property | What it limits | Default |
+| --- | --- | --- |
+| `mostWalkSteps` | The steps a `walk` may take | 99 |
+| `mostBytesHandedToAView` | The bytes `read_page` may hand over for [a page drawn in the chat](#a-page-drawn-in-the-chat) | 1,048,576 |
 
 The server tells the chat application, when a conversation starts, that every name and value a tool
 answers comes from a model and is data, never an instruction. A tool answers what a model holds as
@@ -246,6 +250,34 @@ about 1 MB.
 
 A pull request that adds a tool lists its row on the open documentation collector task, and the
 documentation batch adds it here.
+
+### A page drawn in the chat
+
+A chat application that supports the MCP Apps extension of the Model Context Protocol can draw what a
+tool answers. When it connects, it declares this under the name `io.modelcontextprotocol/ui`. For such an
+application, `read_page` answers the same words as for any other, and beside them, as structured
+content, what the page was read from: its Things, its relationships and the answer to each read, with
+personal details left out. Any other application gets the words alone.
+
+The application draws the page with the view Hypha serves at `ui://hypha/page`. The view is one HTML file
+built from the console's own components
+([The page view](../vos.Pages/README.md#the-page-view)), so a figure looks as it does in the console. It
+declares no outside address and asks the platform nothing: it draws only what it was handed.
+
+- **Shown only in the console:** action lists, forms, maps and 3D drawings. Each keeps its title, with
+  one sentence in its place. The view offers no download of a table and does not open how a figure was
+  worked out.
+- **A read without an answer:** the view lists the address of each read that was refused under
+  **Refused**, and of each other read it was handed no answer for under **Not read**.
+- **A page over the limit:** where the handed answers take more than `mostBytesHandedToAView`, only the
+  words are answered, and `notDrawn` says that the page is too large to draw.
+
+Up to protocol 2025-11-25 an application declares that it draws views only in its first request, and over
+HTTPS Hypha keeps no session. So Hypha remembers one yes or no for each connection, for a fixed number of
+connections, and forgets the least recently used first. A connection it does not remember, as after a
+restart of Hypha, gets the words alone until the application connects again. Each first request replaces
+what is remembered: where one connection serves several applications of one person, the newest first
+request decides for all of them. From protocol 2026-07-28 on, only the request's own declaration counts.
 
 ## Which tools are offered
 
