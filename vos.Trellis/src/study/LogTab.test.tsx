@@ -52,6 +52,16 @@ describe('the log of the changes to a study', () => {
     expect(await screen.findByText(/Straßenführung/)).toBeInTheDocument();
   });
 
+  it('says in the page language which changes the reviewing side made, and nothing on the submitter’s own', async () => {
+    await i18n.changeLanguage('de');
+    const reviewed = { ...STEPS[1], changedBy: { en: 'Reviewing side', de: 'Prüfende Seite' } };
+    render(<LogTab read={async () => ({ more: false, steps: [STEPS[0], reviewed] })} writes={0} nameOf={nameOf} />);
+
+    const [newest, oldest] = await screen.findAllByRole('listitem');
+    expect(newest).toHaveTextContent('Geändert von: Prüfende Seite');
+    expect(oldest).not.toHaveTextContent('Geändert von');
+  });
+
   it('gives the changes as a table, with the mark a spreadsheet needs to read every script', async () => {
     render(<LogTab read={async () => ({ more: false, steps: STEPS })} writes={0} nameOf={nameOf} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Download the changes (CSV)' }));
