@@ -1,9 +1,11 @@
 using System.Collections.Concurrent;
+using System.Collections.Specialized;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using System.Web;
 using FluentAssertions;
 using vos.Service.Forage.Helpers;
 using vos.Service.Forage.Services;
@@ -46,6 +48,7 @@ public class EarlierSiteStepTests
             var path = request.RequestUri!.AbsolutePath;
             var body = request.Content?.ReadAsStringAsync().GetAwaiter().GetResult() ?? string.Empty;
             if (path == "/api/snapshots") return Snapshot(JsonDocument.Parse(body).RootElement);
+            if (path == "/api/things") return SitesWithTheNamedValuesAlone(HttpUtility.ParseQueryString(request.RequestUri.Query));
             if (path == "/api/temporal/changes") return Changes(JsonDocument.Parse(body).RootElement);
             if (request.Method == HttpMethod.Post) Writes.Enqueue((path, body));
             if (path == "/api/model/fragment")
@@ -59,29 +62,54 @@ public class EarlierSiteStepTests
                 : new HttpResponseMessage(HttpStatusCode.NotFound);
         }
 
-        // Only a search by value or by Place is narrowed; every other read is answered with the whole model.
+        // A read of the relationships into Places answers those from sites alone; every other one answers the whole model.
         private HttpResponseMessage Snapshot(JsonElement selector)
         {
             var whole = Things.Build();
-            var held = whole.Things;
-            if (selector.TryGetProperty("propertyValues", out var values) && values.ValueKind == JsonValueKind.Object)
+            var asked = selector.TryGetProperty("ids", out var ids) && ids.ValueKind == JsonValueKind.Array
+                ? ids.EnumerateArray().Select(id => id.GetGuid()).ToHashSet()
+                : [];
+            if (selector.TryGetProperty("relationships", out var rules) && rules.ValueKind == JsonValueKind.Array
+                && rules.EnumerateArray().Any(rule => rule.GetProperty("direction").GetString() == "incoming"))
             {
                 if (SearchAnswers != HttpStatusCode.OK) return new HttpResponseMessage(SearchAnswers) { Content = new StringContent("no") };
-                held = [.. held.Where(thing => values.EnumerateObject().All(value =>
-                    StatedValues.Of(whole, thing.Id).GetValueOrDefault(value.Name) == value.Value.GetString()))];
+                rules.EnumerateArray().Should().ContainSingle().Which.GetProperty("farEndRole").GetGuid().Should().Be(LandIntakeRoles.Site.Id);
+                whole = whole with
+                {
+                    Things = [.. whole.Things.Where(thing => asked.Contains(thing.Id))],
+                    Relationships =
+                    [
+                        .. whole.Relationships.Where(edge =>
+                            edge.PredicateId == this[CoverageWords.IsIn] && asked.Contains(edge.TargetId) && IsASite(whole, edge.SubjectId)),
+                    ],
+                };
             }
-            else if (selector.GetProperty("traverse").GetArrayLength() == 1)
-            {
-                var places = selector.GetProperty("ids").EnumerateArray().Select(id => id.GetGuid()).ToHashSet();
-                held = [.. held.Where(thing => places.Contains(thing.Id)
-                    || whole.Relationships.Any(edge => edge.SubjectId == thing.Id && edge.PredicateId == this[CoverageWords.IsIn] && places.Contains(edge.TargetId)))];
-            }
-            else
-            {
-                var sites = selector.GetProperty("ids").EnumerateArray().Select(id => id.GetGuid()).Where(EarlierSites.Contains).ToList();
-                if (sites.Count > 0) GroupsRead.Enqueue(sites);
-            }
-            return Json(JsonSerializer.Serialize(new SnapshotReadResult(0, whole with { Things = held }), JsonSerializerOptions.Web));
+            else if (asked.Where(EarlierSites.Contains).ToList() is { Count: > 0 } sites)
+                GroupsRead.Enqueue(sites);
+            return Json(JsonSerializer.Serialize(new SnapshotReadResult(0, whole), JsonSerializerOptions.Web));
+        }
+
+        private bool IsASite(SnapshotDocument whole, Guid thing) =>
+            whole.Relationships.Any(edge => edge.SubjectId == thing && edge.PredicateId == this["is"] && edge.TargetId == this["Site"]);
+
+        private HttpResponseMessage SitesWithTheNamedValuesAlone(NameValueCollection asked)
+        {
+            if (SearchAnswers != HttpStatusCode.OK) return new HttpResponseMessage(SearchAnswers) { Content = new StringContent("no") };
+            asked["type"].Should().Be(this["Site"].ToString());
+            asked["limit"].Should().BeNull("a limit would leave out a site that holds the answer");
+            var named = asked["properties"]!.Split(',').ToHashSet();
+            var whole = Things.Build();
+            return Json(JsonSerializer.Serialize(
+                whole.Things
+                    .Where(thing => IsASite(whole, thing.Id)
+                        && (asked["propertyName"] is not { } name
+                            || StatedValues.Of(whole, thing.Id).GetValueOrDefault(name) == asked["propertyValue"]))
+                    .Select(thing => new
+                    {
+                        thing.Id, thing.Name, thing.IsArchetype,
+                        Properties = thing.Properties.Where(property => named.Contains(property.Key)).ToDictionary(),
+                    }),
+                JsonSerializerOptions.Web));
         }
 
         private HttpResponseMessage Changes(JsonElement asked)
@@ -269,6 +297,36 @@ public class EarlierSiteStepTests
     }
 
     [Fact]
+    public async Task A_hazard_is_copied_from_a_site_in_a_Place_that_lies_within_the_one_stating_the_division()
+    {
+        var model = ModelWithTheNewSite();
+        Site(model, Earlier, latitude: 47.2, division: null);
+        model.Things.Relate("Meadowshire", "is", "Place").Relate("Meadowshire", CoverageWords.IsIn, "Earth")
+            .Stating("Meadowshire", "divisionCode", "24889")
+            .Relate("Lower Meadow", "is", "Place").Relate("Lower Meadow", CoverageWords.IsIn, "Meadowshire")
+            .Relate(Earlier, CoverageWords.IsIn, "Lower Meadow");
+        Recorded(model, AssessmentOf(Earlier), HazardPortal, Came.Resolved, Now.AddDays(-3));
+
+        var (_, copies) = await PlanAsync(model);
+
+        CopiesFrom(copies, HazardPortal).Should().ContainSingle()
+            .Which.GetProperty("copiedFrom").GetGuid().Should().Be(model[AssessmentOf(Earlier)]);
+    }
+
+    [Fact]
+    public async Task A_site_in_a_Place_stating_the_division_is_not_read_where_it_states_another_one_itself()
+    {
+        var model = ModelWithTheNewSite();
+        Site(model, Earlier, latitude: 47.2, division: "99999");
+        model.Things.Relate("Meadowshire", "is", "Place").Relate("Meadowshire", CoverageWords.IsIn, "Earth")
+            .Stating("Meadowshire", "divisionCode", "24889").Relate(Earlier, CoverageWords.IsIn, "Meadowshire");
+
+        await PlanAsync(model);
+
+        model.GroupsRead.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Every_year_of_an_earlier_site_at_the_same_position_is_copied_without_a_comparison_on_the_clock_it_is_stored_by()
     {
         var model = ModelWithTheNewSite();
@@ -382,6 +440,7 @@ public class EarlierSiteStepTests
 
         From(calls, RiverRecord).Should().HaveCount(2);
         copies.Should().BeEmpty();
+        model.GroupsRead.Should().BeEmpty("the values it states already rule it out");
     }
 
     [Fact]
@@ -531,23 +590,14 @@ public class EarlierSiteStepTests
         copies.Should().BeEmpty();
     }
 
-    [Fact]
-    public async Task A_search_the_platform_refuses_leaves_every_call_to_be_fetched()
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest)]
+    [InlineData(HttpStatusCode.NotFound)]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    public async Task A_search_that_is_refused_or_not_answered_is_a_failure_that_may_be_tried_again(HttpStatusCode answered)
     {
         var model = ModelWithTheNewSite();
-        model.SearchAnswers = HttpStatusCode.BadRequest;
-
-        var (calls, copies) = await PlanAsync(model);
-
-        From(calls, HazardPortal).Should().ContainSingle();
-        copies.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task A_search_that_is_not_answered_is_a_failure_that_may_be_tried_again()
-    {
-        var model = ModelWithTheNewSite();
-        model.SearchAnswers = HttpStatusCode.ServiceUnavailable;
+        model.SearchAnswers = answered;
 
         var answer = await StepAsync(model, "planCalls", new { site = model[New] });
 
