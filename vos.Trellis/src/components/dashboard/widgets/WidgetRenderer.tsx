@@ -103,10 +103,10 @@ const isShownOnlyInTheConsole = (type: string): type is keyof typeof SHOWN_ONLY_
 function DrawnWidget({ widget, context, openDetail }: { widget: Widget; context: ResolveContext; openDetail?: (thingId: string) => void }) {
   const { t } = useTranslation();
   const outsideTheConsole = useContext(DrawnOutsideTheConsole);
-  const { type, title, hint } = widget;
+  const { type, title } = widget;
   if (outsideTheConsole && isShownOnlyInTheConsole(type)) {
     return (
-      <WidgetCard title={title} hint={hint}>
+      <WidgetCard title={title} hint={'hint' in widget ? widget.hint : undefined}>
         <p className="mt-2 text-[13px] leading-relaxed text-zinc-500 dark:text-zinc-400">{t(SHOWN_ONLY_IN_THE_CONSOLE[type])}</p>
       </WidgetCard>
     );

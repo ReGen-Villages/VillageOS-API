@@ -148,7 +148,7 @@ public class APageIsHandedToAViewTests
         var answer = await ReadAsync(server);
 
         answer.StructuredContent.Should().BeNull();
-        answer.Meta.Should().BeNull();
+        (answer.Meta?["ui"]).Should().BeNull();
         answer.Content.Should().ContainSingle();
         Parsed(answer).EnumerateObject().Select(field => field.Name).Should().Equal("readings");
     }

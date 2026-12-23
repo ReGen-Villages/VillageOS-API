@@ -125,6 +125,8 @@ kept("the platform's wire: the property envelope, the service registry's figures
   'typeInfo', 'Stats', 'AverageResponseMs', 'TotalResponseMs');
 keptIn('components/map/MapView.tsx', "maplibre's export, aliased on import", 'config');
 keptIn('components/map/MapView.test.tsx', "the mocked maplibre module exports maplibre's name", 'config');
+keptIn('pageView/chatApplication.ts', 'the MCP Apps extension names its message fields this way', 'params', 'appInfo');
+keptIn('pageView/PageFromTheChat.test.tsx', 'the MCP Apps extension names its message fields this way', 'params');
 
 const IDENTIFIER = /[A-Za-z_$][A-Za-z0-9_$]*/g;
 

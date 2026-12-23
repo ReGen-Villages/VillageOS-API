@@ -1,5 +1,6 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { VosRelationship, VosThing } from '@tendril-ui/tendril';
 import type { HandedPage, HandedRead } from './handedPage';
@@ -23,7 +24,7 @@ interface Recording {
 }
 
 const recording = JSON.parse(
-  readFileSync(fileURLToPath(new URL('../../../Tests/vos.Pages.Tests/Recorded/catchments.recorded.json', import.meta.url)), 'utf8'),
+  readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../../Tests/vos.Pages.Tests/Recorded/catchments.recorded.json'), 'utf8'),
 ) as Recording;
 
 export const recordedPage = recording.pages[0];

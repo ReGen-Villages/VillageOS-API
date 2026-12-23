@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import i18n from '../i18n';
+import { installResizeObserverDouble } from '../testResizeObserver';
 import { PageFromTheChat } from './PageFromTheChat';
 import { handedForTheRecordedPage, recordedPage } from './testRecordedPage';
 
@@ -15,13 +16,17 @@ interface Sent {
 describe('the view a chat application opens', () => {
   const posted = vi.fn<(message: Sent, target: string) => void>();
 
+  let observer: ReturnType<typeof installResizeObserverDouble>;
+
   beforeEach(() => {
+    observer = installResizeObserverDouble();
     posted.mockReset();
     vi.spyOn(window.parent, 'postMessage').mockImplementation(posted as unknown as typeof window.postMessage);
   });
 
   afterEach(async () => {
     vi.restoreAllMocks();
+    observer.restore();
     document.documentElement.classList.remove('dark');
     await act(() => i18n.changeLanguage('en'));
   });
@@ -54,7 +59,8 @@ describe('the view a chat application opens', () => {
     await isGiven({ content: [], structuredContent: handedForTheRecordedPage([recordedPage.scopes[0].id]) });
 
     expect(await screen.findByRole('heading', { name: recordedPage.scopes[0].name })).toBeInTheDocument();
-    expect(sentAs('ui/notifications/size-changed').length).toBeGreaterThan(0);
+    act(() => observer.report({ width: 640, height: 479.5 }));
+    expect(sentAs('ui/notifications/size-changed').at(-1)!.params).toEqual({ width: 640, height: 480 });
   });
 
   it('says that the page is not drawn where the tool answered in words alone', async () => {
