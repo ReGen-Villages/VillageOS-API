@@ -38,10 +38,9 @@ function FoodShare({ sections, context }: { sections: DashboardSection[]; contex
   );
 }
 
-function answered(foodShare: number, population = 0): FindingsAnswer {
-  const held = (value: number) => ({ typeInfo: 'vos.Double', value });
+function answered(foodShare: number): FindingsAnswer {
   const site = {
-    Id: SITE, Name: 'Willow Bend', Properties: { foodShare: held(foodShare), population: held(population) },
+    Id: SITE, Name: 'Willow Bend', Properties: { foodShare: { typeInfo: 'vos.Double', value: foodShare } },
   } as unknown as VosThing;
   return {
     specification: JSON.stringify({
@@ -112,20 +111,23 @@ describe('the Village page of a study', () => {
     expect(read.mock.calls.at(-1)?.at(-1)).toBe('ticket-6');
   });
 
-  it('reads the study again after a written edit, and says that figures are being worked out until nothing changes', async () => {
+  it('reads the study once after a written edit, and says that figures are being worked out until it is answered', async () => {
     await draw();
-    read.mockResolvedValueOnce({ findings: answered(65), ticket: 'ticket-7' });
-    read.mockResolvedValue({ findings: answered(65, 420), ticket: 'ticket-7' });
+    const readsOnOpening = read.mock.calls.length;
+    let answer: (read: { findings: FindingsAnswer; ticket: string }) => void = () => {};
+    read.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
 
     press('65');
     await after(1000);
     expect(shown()).toBe('65');
     expect(screen.getByText(WORKING_OUT)).toBeInTheDocument();
 
-    await after(4000);
+    answer({ findings: answered(65), ticket: 'ticket-7' });
+    await after(60_000);
 
     expect(screen.queryByText(WORKING_OUT)).not.toBeInTheDocument();
     expect(shown()).toBe('65');
+    expect(read.mock.calls.length - readsOnOpening).toBe(1);
   });
 
   it('is sent the names of its inputs once, and says on every later read that it holds them', async () => {
@@ -135,7 +137,9 @@ describe('the Village page of a study', () => {
     read.mockResolvedValueOnce({ findings: answered(65), ticket: 'ticket-7' });
 
     press('65');
-    await after(5000);
+    await after(1000);
+    press('70');
+    await after(1000);
 
     const [first, ...later] = read.mock.calls;
     expect(first).toHaveLength(4);
