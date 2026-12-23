@@ -31,6 +31,7 @@ ECHO_SUBDOMAIN = "echo"
 ECHO_PORT = 5790
 TARGET_DAYS_OF_SUPPLY = 14
 MOST_WALK_STEPS = 3
+MOST_BYTES_HANDED_TO_A_VIEW = 524_288
 
 LANGUAGES_WORDED = ("en", "de", "ar")
 
@@ -529,9 +530,14 @@ def declare_pages(model, with_an_unreadable_page):
 
 
 def declare_assistant_settings(model):
-    model.kind("AssistantPerformanceSettings", {"mostWalkSteps": declared("vos.Integer", "FactOnly")})
-    settings = model.member("AssistantPerformanceSettings", "Assistant performance settings",
-                            stated={"mostWalkSteps": typed(MOST_WALK_STEPS, "vos.Integer")})
+    model.kind("AssistantPerformanceSettings", {
+        "mostWalkSteps": declared("vos.Integer", "FactOnly"),
+        "mostBytesHandedToAView": declared("vos.Integer", "FactOnly"),
+    })
+    settings = model.member("AssistantPerformanceSettings", "Assistant performance settings", stated={
+        "mostWalkSteps": typed(MOST_WALK_STEPS, "vos.Integer"),
+        "mostBytesHandedToAView": typed(MOST_BYTES_HANDED_TO_A_VIEW, "vos.Integer"),
+    })
     model.kit.bind("assistantSettings", settings)
 
 

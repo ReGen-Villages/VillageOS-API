@@ -21,6 +21,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="..\vos.Pages\page-view.html" LogicalName="vos.Hypha.page-view.html" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="vos.Hypha.Tests" />
   </ItemGroup>
 

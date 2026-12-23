@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using ModelContextProtocol;
+using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using vos.Hypha.Registry;
 using vos.Pages;
@@ -10,7 +11,7 @@ using vos.PlatformClient;
 namespace vos.Hypha.Tools.Pages;
 
 [McpServerToolType]
-public sealed class PageTools(ModelClients clients, PageReader reader)
+public sealed class PageTools(ModelClients clients, PageReader reader, DeclaredInTheFirstRequest? earlier = null)
 {
     private const string DefaultLanguage = "en";
 
@@ -69,7 +70,10 @@ public sealed class PageTools(ModelClients clients, PageReader reader)
     [ReachesRoute(PageReadRoutes.AggregateRoute)]
     [ReachesRoute(PageReadRoutes.ReduceRoute)]
     [ReachesRoute(PageReadRoutes.ServiceEndpointRoute)]
-    public Task<JsonElement> ReadPageAsync(
+    [ReachesRoute("GET /api/things/{id:guid}/properties/by-path/{*path}")]
+    [McpMeta("ui", JsonValue = PageView.NamedInAToolsMetadata)]
+    public Task<CallToolResult> ReadPageAsync(
+        McpServer connected,
         [Description("The page, by its identifier or its name, as list_pages gives them.")]
         string page,
         [Description(
@@ -83,12 +87,30 @@ public sealed class PageTools(ModelClients clients, PageReader reader)
         CancellationToken cancellation = default) =>
         InWordsAsync(async () =>
         {
-            var reads = await MyceliumPageReads.WithholdingPersonalDetailsAsync(await clients.ForAsync(model));
+            var mycelium = await clients.ForAsync(model);
+            var reads = await MyceliumPageReads.WithholdingPersonalDetailsAsync(mycelium);
             var asked = language ?? DefaultLanguage;
             var (pageId, scopeIds) = await PageAndScopesAsync(reader, page, scopes ?? [], asked, reads, cancellation);
             var readings = await reader.ReadPageAsync(pageId, scopeIds, asked, reads, cancellation);
-            return Answered(new JsonObject { ["readings"] = new JsonArray(readings.Select(reading => JsonNode.Parse(reading)).ToArray()) }, reads);
+            var answer = new JsonObject { ["readings"] = new JsonArray(readings.Select(reading => JsonNode.Parse(reading)).ToArray()) };
+            if (!PageView.IsDrawnBy(connected, earlier)) return InText(Answered(answer, reads));
+
+            var handed = JsonSerializer.SerializeToUtf8Bytes(
+                await reads.HandedToAViewAsync(pageId, scopeIds, asked), ServerProgram.AnswersAsDescribed);
+            var most = await AssistantSettings.MostBytesHandedToAViewAsync(mycelium);
+            if (handed.Length > most)
+            {
+                answer["notDrawn"] = $"This page is too large to draw in the chat: it takes {handed.Length} bytes, and the model lets at most {most} be handed over.";
+                return InText(Answered(answer, reads));
+            }
+
+            var drawn = InText(Answered(answer, reads));
+            drawn.StructuredContent = JsonElement.Parse(handed);
+            return drawn;
         });
+
+    private static CallToolResult InText(JsonElement answer) =>
+        new() { Content = [new TextContentBlock { Text = JsonSerializer.Serialize(answer, ServerProgram.AnswersAsDescribed) }] };
 
     [McpServerTool(Name = "explain", Title = "Explain a figure", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description(
@@ -123,7 +145,7 @@ public sealed class PageTools(ModelClients clients, PageReader reader)
             return Answered(JsonNode.Parse(explained)!.AsObject(), reads);
         });
 
-    internal static async Task<JsonElement> InWordsAsync(Func<Task<JsonElement>> read)
+    internal static async Task<T> InWordsAsync<T>(Func<Task<T>> read)
     {
         try
         {
@@ -164,7 +186,7 @@ public sealed class PageTools(ModelClients clients, PageReader reader)
 
     internal static JsonElement Answered(JsonObject answer, MyceliumPageReads reads)
     {
-        if (!reads.Refused.IsEmpty) answer["notAsked"] = new JsonArray(reads.Refused.Distinct().Select(refusal => (JsonNode)refusal).ToArray());
+        if (reads.Refused is { Count: > 0 } refused) answer["notAsked"] = new JsonArray(refused.Select(refusal => (JsonNode)refusal).ToArray());
         return JsonSerializer.SerializeToElement(answer);
     }
 }

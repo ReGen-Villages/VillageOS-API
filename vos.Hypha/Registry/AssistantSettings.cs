@@ -12,14 +12,24 @@ public static class AssistantSettings
 
     public const int MostWalkStepsWhereTheModelStatesNone = 99;
 
-    public static async Task<int> MostWalkStepsAsync(MyceliumClient mycelium)
+    public const string MostBytesHandedToAView = "mostBytesHandedToAView";
+
+    public const int MostBytesHandedToAViewWhereTheModelStatesNone = 1_048_576;
+
+    public static Task<int> MostWalkStepsAsync(MyceliumClient mycelium) =>
+        MostStatedAsync(mycelium, MostWalkSteps, MostWalkStepsWhereTheModelStatesNone);
+
+    public static Task<int> MostBytesHandedToAViewAsync(MyceliumClient mycelium) =>
+        MostStatedAsync(mycelium, MostBytesHandedToAView, MostBytesHandedToAViewWhereTheModelStatesNone);
+
+    private static async Task<int> MostStatedAsync(MyceliumClient mycelium, string property, int whereNoneIsStated)
     {
         if (await mycelium.GetThingBoundByAsync(Role) is not { } settings)
-            return MostWalkStepsWhereTheModelStatesNone;
+            return whereNoneIsStated;
 
-        var stated = await mycelium.GetThingPropertyByPathAsync(settings.GetProperty("Id").GetGuid(), MostWalkSteps);
+        var stated = await mycelium.GetThingPropertyByPathAsync(settings.GetProperty("Id").GetGuid(), property);
         return stated?.Value is { ValueKind: JsonValueKind.Number } value && value.TryGetInt32(out var most) && most >= 1
             ? most
-            : MostWalkStepsWhereTheModelStatesNone;
+            : whereNoneIsStated;
     }
 }
