@@ -150,6 +150,20 @@ public class StomataNodeTests
                 Relate(MonthlyPrevailingWinds.RowOf(Study, Months[month]), PrevailsFrom, Sectors[sector]);
         }
 
+        // A promotion gives every Thing it copies a new identifier, so none is the one a run derives from the study or the site.
+        public Dictionary<int, Guid> HoldsCopiedMonths(Guid owner, Guid kind)
+        {
+            var copies = Months.Keys.ToDictionary(month => month, _ => Guid.NewGuid());
+            foreach (var (month, copy) in copies)
+            {
+                Thing(copy, $"copied month {month}");
+                Relate(owner, Has, copy);
+                Relate(copy, Is, kind);
+                Relate(copy, ForMonth, Months[month]);
+            }
+            return copies;
+        }
+
         public void HoldsTheSunAnEarlierRunWrote(IEnumerable<JsonElement> thingsWritten)
         {
             foreach (var written in thingsWritten)
@@ -1132,6 +1146,21 @@ public class StomataNodeTests
     }
 
     [Fact]
+    public async Task Bug10628_A_study_whose_months_were_copied_by_a_promotion_keeps_its_twelve_and_the_copy_gets_the_sector()
+    {
+        var model = new Model(holdsMonthlyWind: true);
+        var copies = model.HoldsCopiedMonths(Model.Study, Model.MonthlyWindKind);
+        var broker = new Broker(model);
+        Winds(broker, (InJanuary, 10.0, 90.0));
+
+        (await WorkOutAsync(broker)).Result.Should().Be(NodeResponse.Succeeded);
+
+        var write = MonthlyWrite(broker)!.Value;
+        write.GetProperty("Things").EnumerateArray().Should().BeEmpty("the study holds a copy of each month already");
+        Edges(write, "Relationships").Should().Equal((copies[1], Model.PrevailsFrom, model.Sectors["East"]));
+    }
+
+    [Fact]
     public async Task A_run_that_finds_every_month_as_it_is_held_writes_no_months()
     {
         var model = new Model(holdsMonthlyWind: true);
@@ -1319,6 +1348,21 @@ public class StomataNodeTests
         SunWrite(second).Should().BeNull();
         second.Asked.Should().NotContain(asked => asked.StartsWith("DELETE", StringComparison.Ordinal));
         Stamp(second).Should().Be(ModelNow.UtcDateTime);
+    }
+
+    [Fact]
+    public async Task Bug10628_A_site_whose_months_were_copied_by_a_promotion_keeps_its_twelve_and_the_copies_get_the_sun()
+    {
+        var model = new Model(holdsMonthlyWind: true, holdsMonthlySun: true);
+        var copies = model.HoldsCopiedMonths(Model.Site, Model.MonthlySunKind);
+        var broker = new Broker(model) { Position = FortyNineNorth };
+
+        await WorkOutAsync(broker);
+
+        var write = SunWrite(broker)!.Value;
+        write.GetProperty("Things").EnumerateArray().Select(thing => thing.GetProperty("Id").GetGuid())
+            .Should().BeEquivalentTo(copies.Values, "the site holds a copy of each month already");
+        Edges(write, "Relationships").Should().BeEmpty();
     }
 
     [Fact]

@@ -3,6 +3,7 @@ using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using vos.Hypha.Registry;
 using vos.Hypha.Tools.Pages;
+using vos.PlatformClient;
 using vos.Tests.Shared;
 using Xunit;
 using static vos.Hypha.Tests.ServerUnderTest;
@@ -60,10 +61,41 @@ public class MyceliumPageWritesTests
         mycelium.Requests.Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task Bug10628_A_promotion_pressed_from_a_page_returns_its_answer_after_the_time_limit()
+    {
+        var (writes, withNoTimeLimit) = WritesToASlowPlatform();
+
+        (await writes.PressAsync("/api/model/promote", "{}")).Should().Contain("Willow Bend");
+
+        withNoTimeLimit.Requests.Should().ContainSingle().Which.RequestUri!.AbsolutePath.Should().Be("/api/model/promote");
+    }
+
+    [Fact]
+    public async Task A_press_to_a_service_is_held_to_the_time_limit()
+    {
+        var (writes, withNoTimeLimit) = WritesToASlowPlatform();
+
+        var pressing = () => writes.PressAsync("/api/endpoints/watershed", "{}");
+
+        await pressing.Should().ThrowAsync<TaskCanceledException>();
+        withNoTimeLimit.Requests.Should().BeEmpty();
+    }
+
     private static (MyceliumPageWrites Writes, MockHttpMessageHandler Mycelium) WritesTo()
     {
         var mycelium = new MockHttpMessageHandler(MyceliumFor(() => "editor", _ => Json("{}")));
-        var client = ServerProgram.ClientFor(MyceliumUrl, ApiKey, mycelium);
-        return (new MyceliumPageWrites(client, new ActivityReport(client, NullLogger<ActivityReport>.Instance), "The spring runs dry each August"), mycelium);
+        return (WritesThrough(ServerProgram.ClientFor(MyceliumUrl, ApiKey, mycelium)), mycelium);
     }
+
+    private static (MyceliumPageWrites Writes, MockHttpMessageHandler WithNoTimeLimit) WritesToASlowPlatform()
+    {
+        var heldToATimeLimit = new MockHttpMessageHandler(MyceliumFor(
+            () => "editor", _ => throw new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout.")));
+        var withNoTimeLimit = new MockHttpMessageHandler(_ => Json("{\"modelName\":\"Willow Bend\"}"));
+        return (WritesThrough(new MyceliumClient(MyceliumUrl, ApiKey, heldToATimeLimit, transportWithNoTimeLimit: withNoTimeLimit)), withNoTimeLimit);
+    }
+
+    private static MyceliumPageWrites WritesThrough(MyceliumClient client) =>
+        new(client, new ActivityReport(client, NullLogger<ActivityReport>.Instance), "The spring runs dry each August");
 }

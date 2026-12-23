@@ -1308,6 +1308,37 @@ public class MyceliumClientTests
         result.GetProperty("modelName").GetString().Should().Be("Willow Bend");
     }
 
+    private static MyceliumClient ClientOfASlowPlatform(MockHttpMessageHandler withNoTimeLimit) =>
+        new(MyceliumUrl, ApiKey,
+            new MockHttpMessageHandler(request => request.RequestUri!.AbsolutePath == TokenRoute.Path
+                ? TokenResponse(ServiceToken)
+                : throw new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout.")),
+            transportWithNoTimeLimit: withNoTimeLimit);
+
+    [Fact]
+    public async Task Bug10628_A_promotion_that_takes_longer_than_the_time_limit_still_returns_its_answer()
+    {
+        var withNoTimeLimit = new MockHttpMessageHandler(_ => JsonResponse("{\"modelName\":\"Willow Bend\"}"));
+
+        var promoted = await ClientOfASlowPlatform(withNoTimeLimit)
+            .PromoteAsync(Guid.NewGuid(), "promoted", ["has"], "project.seed.json", "Willow Bend");
+
+        promoted.GetProperty("modelName").GetString().Should().Be("Willow Bend");
+        withNoTimeLimit.Requests.Should().ContainSingle()
+            .Which.RequestUri!.AbsolutePath.Should().Be("/api/model/promote");
+    }
+
+    [Fact]
+    public async Task A_prune_is_held_to_the_time_limit()
+    {
+        var withNoTimeLimit = new MockHttpMessageHandler(_ => JsonResponse("{}"));
+
+        var pruning = () => ClientOfASlowPlatform(withNoTimeLimit).PruneAsync(Guid.NewGuid(), ["has"]);
+
+        await pruning.Should().ThrowAsync<TaskCanceledException>();
+        withNoTimeLimit.Requests.Should().BeEmpty();
+    }
+
     [Fact]
     public async Task PruneAsync_PostsTheRootAndWhatTheWalkFollows()
     {

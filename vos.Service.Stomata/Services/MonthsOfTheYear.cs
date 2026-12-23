@@ -31,6 +31,17 @@ public sealed record MonthsOfTheYear(IReadOnlyList<SnapshotThing> InOrder, Guid 
         return new([.. months.Select(month => month.Month)], has, isPredicate, forMonth);
     }
 
+    // Not by the derived identifier alone, because a promotion gives every Thing it copies a new one.
+    public Guid HeldFor(Guid month, Guid owner, Guid kind, Guid derived, IReadOnlySet<Edge> edgesHeld)
+    {
+        var held = edgesHeld
+            .Where(edge => edge.Subject == owner && edge.Predicate == Has
+                && edgesHeld.Contains(new Edge(edge.Target, Is, kind)) && edgesHeld.Contains(new Edge(edge.Target, ForMonth, month)))
+            .Select(edge => edge.Target)
+            .ToList();
+        return held.Count == 0 || held.Contains(derived) ? derived : held.Min();
+    }
+
     public static Guid Bound(SnapshotDocument snapshot, Role role, List<string> missing)
     {
         if (snapshot.Bound(role) is [var bound]) return bound.Id;

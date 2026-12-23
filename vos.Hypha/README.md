@@ -392,7 +392,8 @@ route, so the server decides which routes a page may reach.
   approval. The press then writes nothing and answers the lines under `toChoose`, each with both sides. A
   person decides them on the page in the console; no tool sends that decision.
 - `PageReadRoutes.RefusalToPress` lets a press reach a service under `/api/endpoints/` and one
-  platform route, `/api/model/promote`.
+  platform route, `/api/model/promote`. A promotion is waited for without a time limit here. A chat
+  application may stop waiting sooner; the promotion then stops part of the way, and pressing again finishes it.
 - Every write of a press is checked before any is sent. A write that relates two Things or stamps a
   row is sent only where each identifier it carries is a well-formed identifier.
 - Setting or resetting an input is two calls in the same way, takes the person's reason, and is

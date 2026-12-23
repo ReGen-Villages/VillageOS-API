@@ -21,7 +21,7 @@ public sealed class MonthlySuns
 
     private MonthlySuns(Guid site, Guid kind, MonthsOfTheYear months) => (_site, _kind, _months) = (site, kind, months);
 
-    // Derived from the site and the month, so every run finds the Things the first one made.
+    // Derived from the site and the month, so two runs that both find no Thing for a month make the same one.
     public static Guid RowOf(Guid site, Guid month) => StableIdentifier.DeriveVersion5(site, $"monthlySun:{month}");
 
     public static MonthlySuns? From(SnapshotDocument snapshot, Guid site, out string? lacking)
@@ -33,13 +33,20 @@ public sealed class MonthlySuns
         return lacking is null ? new MonthlySuns(site, kind, months) : null;
     }
 
-    // By identifier, because following what a site holds would bring in its buildings and parcels as well.
-    public SubscriptionSelector WhatTheSiteHolds => new()
+    private static RelationshipRule HoldingASun => new()
     {
-        Ids = [_site, .. _months.InOrder.Select(month => RowOf(_site, month.Id))],
+        PredicateRole = PlatformRoles.Holding.Id, FarEndRole = StomataRoles.MonthlySun.Id,
+    };
+
+    public SubscriptionSelector WhichTheSiteHolds => new() { Ids = [_site], Relationships = [HoldingASun] };
+
+    // By identifier, because following what a site holds would bring in its buildings and parcels as well.
+    public SubscriptionSelector WhatTheyState(SnapshotDocument whichTheSiteHolds) => new()
+    {
+        Ids = [_site, .. whichTheSiteHolds.Relationships.Where(edge => edge.SubjectId == _site).Select(edge => edge.TargetId)],
         Relationships =
         [
-            new RelationshipRule { PredicateRole = PlatformRoles.Holding.Id },
+            HoldingASun,
             new RelationshipRule { PredicateRole = StomataRoles.ForMonth.Id },
             new RelationshipRule { Predicate = PlatformPredicates.Is },
         ],
@@ -50,20 +57,20 @@ public sealed class MonthlySuns
         SnapshotDocument held, int year, double latitude, double longitude, TimeSpan? utcOffset)
     {
         var heldById = held.Things.ToDictionary(thing => thing.Id);
-        var edgesHeld = held.Relationships.Select(edge => (edge.SubjectId, edge.PredicateId, edge.TargetId)).ToHashSet();
+        var edgesHeld = Edge.HeldIn(held);
         var siteName = heldById.GetValueOrDefault(_site)?.Name ?? _site.ToString();
         var things = new List<object>();
-        var relationships = new List<object>();
+        var relationships = new List<Edge>();
         var noLongerKnown = new List<(Guid, string)>();
         void Relate(Guid subject, Guid predicate, Guid target)
         {
-            if (!edgesHeld.Contains((subject, predicate, target)))
-                relationships.Add(new { Subject = subject, Predicate = predicate, Target = target });
+            var edge = new Edge(subject, predicate, target);
+            if (!edgesHeld.Contains(edge)) relationships.Add(edge);
         }
 
         foreach (var (month, order) in _months.InOrder.Select((month, at) => (month, at + 1)))
         {
-            var row = RowOf(_site, month.Id);
+            var row = _months.HeldFor(month.Id, _site, _kind, RowOf(_site, month.Id), edgesHeld);
             var holds = heldById.GetValueOrDefault(row);
             var figures = FiguresOf(SunPath.On(new DateOnly(year, order, DayTheMonthIsWorkedOutFor), latitude, longitude, utcOffset));
             noLongerKnown.AddRange(figures.Where(figure => figure.Value is null && holds?.StatedNumber(figure.Property) is not null)
