@@ -1,28 +1,32 @@
-/** `workingOut` while the last read brought something new, `refused` while the last read failed. */
+/** `workingOut` from a write until its read is answered, `refused` while the last read failed. */
 export type Reading = 'workingOut' | 'settled' | 'refused';
 
-const READ_AGAIN_AFTER_MILLISECONDS = [2000, 4000, 8000];
+const READ_AGAIN_AFTER_A_FAILED_READ_MILLISECONDS = [2000, 4000, 8000];
 
-/** `read` answers whether it brought anything new. */
+/** One read is enough, because the model works its figures out again before it answers the write. */
 export function readingAfterEachWrite(
-  read: () => Promise<boolean>,
+  read: () => Promise<void>,
   onReading: (reading: Reading) => void,
 ): { start: () => void; written: () => void; stop: () => void } {
-  let timers: ReturnType<typeof setTimeout>[] = [];
+  let timer: ReturnType<typeof setTimeout> | undefined;
   let latestWrite = 0;
   let isStarted = false;
 
-  function ask(write: number, isLast: boolean) {
-    const say = (reading: Reading) => write === latestWrite && onReading(reading);
+  function ask(write: number, [wait, ...laterWaits]: number[]) {
     read().then(
-      (isNew) => say(isNew && !isLast ? 'workingOut' : 'settled'),
-      () => say('refused'),
+      () => {
+        if (write === latestWrite) onReading('settled');
+      },
+      () => {
+        if (write !== latestWrite) return;
+        onReading('refused');
+        if (wait !== undefined) timer = setTimeout(() => ask(write, laterWaits), wait);
+      },
     );
   }
 
   function dropEarlierReads() {
-    timers.forEach(clearTimeout);
-    timers = [];
+    clearTimeout(timer);
     latestWrite += 1;
   }
 
@@ -33,12 +37,8 @@ export function readingAfterEachWrite(
     written() {
       if (!isStarted) return;
       dropEarlierReads();
-      const write = latestWrite;
       onReading('workingOut');
-      ask(write, false);
-      timers = READ_AGAIN_AFTER_MILLISECONDS.map((wait, at, waits) =>
-        setTimeout(() => ask(write, at === waits.length - 1), wait),
-      );
+      ask(latestWrite, READ_AGAIN_AFTER_A_FAILED_READ_MILLISECONDS);
     },
     stop() {
       isStarted = false;

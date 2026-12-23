@@ -20,8 +20,7 @@ export interface PageFindings {
   loaded: { drawn: DrawnFindings; form: FormOptions } | null;
   refusal: string | null;
   discoveryLine: DiscoveryLine | null;
-  /** Answers whether the read brought anything new. */
-  readAgain: () => Promise<boolean>;
+  readAgain: () => Promise<void>;
 }
 
 const nothingToMark = () => () => {};
@@ -67,15 +66,13 @@ export function usePageFindings(
     const drawnUpToHere = readStarted();
     const read = await readPageFindings(page, session, submissionId, ticket, drawnNow.current?.names);
     // A read that began earlier can be answered later, and then holds older figures.
-    if (started < lastDrawn.current || drawnNow.current === null) return false;
+    if (started < lastDrawn.current || drawnNow.current === null) return;
     lastDrawn.current = started;
 
     const drawn = afterReadingAgain(drawnNow.current, read);
-    const isNew = drawn !== drawnNow.current;
+    if (drawn !== drawnNow.current) setLoaded((current) => current && { ...current, drawn });
     drawnNow.current = drawn;
-    if (isNew) setLoaded((current) => current && { ...current, drawn });
     drawnUpToHere();
-    return isNew;
   }, [page, session, submissionId, ticket, readStarted]);
 
   const [readingAgainRefused, setReadingAgainRefused] = useState(false);

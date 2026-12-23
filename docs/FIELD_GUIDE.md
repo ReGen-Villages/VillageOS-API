@@ -2782,9 +2782,10 @@ page role in the same way, and is the one step where a person changes the study.
 and marked as not yet saved. The edits of one pause go to the intake as one request; the length of the
 pause is the model's, and comes with the form options. Leaving the step sends what is still held. A
 refused edit is dropped, the reason is shown beside its input, and the other edits of that request are sent
-again. After an answered write the page reads the findings at once and again after 2, 4 and 8 seconds,
-because a service can work a figure out later than the write. A line says that the figures are being worked
-out for as long as a read brings something new. If a read fails, the line says that they may be out of date. A drawer, closed at first, has a tab for each section the page
+again. After an answered write the page reads the findings once, because the model works its figures out
+again before it answers the write. A line says that the figures are being worked out until that read is
+answered. If the read fails, the line says that they may be out of date, and the page tries again after 2, 4
+and 8 seconds, until a read is answered. A drawer, closed at first, has a tab for each section the page
 marks for it (chapter 89), and then the **Log** tab: every change to the study's inputs, newest first, each with its
 time, the input in the page's language, and the value before and after. It is read when its tab is drawn and again after each answered write. Two buttons save
 it: a table of the changes (CSV), and the changes with every input changed so far as it stood after each
