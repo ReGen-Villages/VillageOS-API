@@ -77,6 +77,19 @@ public class ModelBridgeCopyTests
     private static void HandsTheCallBack(NodeResponse response) =>
         Assert.Equal("Springs", Output(response, "call").GetProperty("endpointName").GetString());
 
+    // Each copy answers only one of the two, and Phloem puts an empty place in the list of any port that is not a collection.
+    [Theory]
+    [InlineData(ModelBridgeNode.OutcomePort)]
+    [InlineData(ModelBridgeNode.CallPort)]
+    public void What_a_copy_answers_is_gathered_without_empty_places(string port)
+    {
+        var node = new ModelBridgeNode(new TestHttpClientFactory(new HttpClient()), NullLogger<ModelBridgeNode>.Instance, "http://mycelium");
+
+        var declared = Assert.Single(node.Ports, one => one.PortName == port);
+
+        Assert.Equal(("out", true), (declared.Direction, declared.Collection));
+    }
+
     [Fact]
     public async Task An_answered_record_is_copied_and_the_outcome_keeps_the_instant_its_source_was_asked()
     {
