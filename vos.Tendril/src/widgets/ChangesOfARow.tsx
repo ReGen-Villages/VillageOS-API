@@ -1,6 +1,6 @@
 import type { RecordChanges } from '../types/vos';
 import { changeLine, changesHeading, changesUnreadable } from './changeSentences';
-import { subjectOf } from './differingLines';
+import { keyOf } from './differingLines';
 import { MUTED_CLASS, REFUSAL_CLASS, TEXT_CLASS } from './roleClasses';
 
 export function ChangesOfARow({ record, language }: { record: RecordChanges; language: string }) {
@@ -11,7 +11,7 @@ export function ChangesOfARow({ record, language }: { record: RecordChanges; lan
     <div className="w-full text-sm">
       <p className={MUTED_CLASS}>{heading}</p>
       <ul className={TEXT_CLASS}>
-        {record.changes.map((change) => <li key={`${change.thing} ${subjectOf(change)}`}>{changeLine(change, language)}</li>)}
+        {record.changes.map((change) => <li key={keyOf(change)}>{changeLine(change, language)}</li>)}
       </ul>
     </div>
   );

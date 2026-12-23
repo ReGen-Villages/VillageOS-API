@@ -2,7 +2,7 @@ import { useId } from 'react';
 import type { DifferingLine } from '../api/dashboardWrites';
 import { tendrilWord } from '../i18n/words';
 import { MUTED_CLASS, TEXT_CLASS } from './roleClasses';
-import { sideText, subjectOf, type Picked, type Side } from './differingLines';
+import { keyOf, sideText, subjectOf, type Picked, type Side } from './differingLines';
 
 const SIDES: readonly Side[] = ['project', 'submission'];
 
@@ -18,7 +18,7 @@ export function LinesToChoose({ lines, picked, onPick, disabled, language }: {
     <div className="flex w-full flex-col gap-2">
       <p className={`text-sm ${TEXT_CLASS}`}>{tendrilWord('chooseEachLine')}</p>
       {lines.map((line, position) => (
-        <fieldset key={subjectOf(line)} disabled={disabled} className="flex flex-wrap items-center gap-3">
+        <fieldset key={keyOf(line)} disabled={disabled} className="flex flex-wrap items-center gap-3">
           <legend className={`text-sm ${MUTED_CLASS}`}>{subjectOf(line)}</legend>
           {SIDES.map((side) => (
             <label key={side} className={`flex items-center gap-1 text-sm ${TEXT_CLASS}`}>
@@ -38,7 +38,7 @@ export function LinesKept({ lines, language }: { lines: DifferingLine[]; languag
       <p>{tendrilWord('keptInTheProject')}</p>
       <ul>
         {lines.map((line) => (
-          <li key={subjectOf(line)}>{`${subjectOf(line)}. ${SIDES.map((side) => `${sideText(line, side, language)}.`).join(' ')}`}</li>
+          <li key={keyOf(line)}>{`${subjectOf(line)}. ${SIDES.map((side) => `${sideText(line, side, language)}.`).join(' ')}`}</li>
         ))}
       </ul>
     </div>

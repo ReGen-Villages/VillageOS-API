@@ -22,6 +22,11 @@ export function subjectOf(line: Pick<DifferingLine, 'thing' | 'thingName' | 'pro
   return `${line.thingName ?? line.thing} · ${line.property ?? line.predicate?.name ?? ''}`;
 }
 
+/** Two Things may bear one name, so the words of a line do not tell it from every other. */
+export function keyOf(line: Parameters<typeof subjectOf>[0]): string {
+  return `${line.thing} ${subjectOf(line)}`;
+}
+
 /** The choices already sent stay beside the new ones, because the route lists only the lines it still needs answered. */
 export function choicesToSend(alreadySent: ChoiceOfALine[], picked: Picked): ChoiceOfALine[] {
   const now = [...picked].map(([line, side]): ChoiceOfALine => {
