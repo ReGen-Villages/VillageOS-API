@@ -32,6 +32,8 @@ internal sealed class StudyChangeModel
     public static readonly Guid Rejected = Named("Rejected");
     public static readonly Guid ResolvedAs = Named("resolvedAs");
     public static readonly Guid FormerlyResolvedAs = Named("formerlyResolvedAs");
+    public static readonly Guid LastChangedBy = Named("lastChangedBy");
+    public static readonly Guid ReviewingSide = Named("ReviewingSide");
 
     private readonly List<SnapshotThing> _things = [];
     private readonly List<SnapshotRelationship> _relationships = [];
@@ -39,7 +41,7 @@ internal sealed class StudyChangeModel
     public StudyChangeModel()
     {
         foreach (var predicate in (string[])["is", "has", "binds", "namesPropertyOf", "adjustableBy", "highestHeldBy", "fallsBackTo",
-                     "requires", "along", "reaching", "resolvedAs", "formerlyResolvedAs", "hasStreetLayout"])
+                     "requires", "along", "reaching", "resolvedAs", "formerlyResolvedAs", "lastChangedBy", "hasStreetLayout"])
             Thing(Named(predicate), predicate);
 
         Bind(LandIntakeRoles.AdjustableBy, "adjustableBy");
@@ -52,6 +54,9 @@ internal sealed class StudyChangeModel
         Bind(LandIntakeRoles.FormerlyResolvedAs, "formerlyResolvedAs");
         Thing(Named("Submitter"), "Submitter");
         Bind(LandIntakeRoles.Submitter, "Submitter");
+        Bind(LandIntakeRoles.LastChangedBy, "lastChangedBy");
+        Thing(ReviewingSide, "ReviewingSide", ("wording", """{"en":"the reviewing side","de":"die prüfende Seite"}"""));
+        Bind(LandIntakeRoles.ReviewingSide, "ReviewingSide");
         Thing(Promoted, "Promoted");
         Thing(Rejected, "Rejected");
 
