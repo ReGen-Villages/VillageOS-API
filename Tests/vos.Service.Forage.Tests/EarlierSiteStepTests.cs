@@ -291,6 +291,23 @@ public class EarlierSiteStepTests
         });
     }
 
+    [Fact]
+    public async Task An_older_site_is_copied_from_where_the_latest_does_not_say_on_which_clock_its_readings_are_stored()
+    {
+        var model = ModelWithTheNewSite();
+        foreach (var (site, daysAgo) in new[] { (Earlier, 9), (Third, 2) })
+        {
+            Site(model, site, latitude: 46.9, division: null);
+            Recorded(model, site, RiverRecord, Came.Resolved, Now.AddDays(-daysAgo));
+        }
+        model.Things.Stating(Earlier, "utcOffsetSeconds", 3600);
+
+        var (_, copies) = await PlanAsync(model);
+
+        CopiesFrom(copies, RiverRecord).Should().HaveCount(2)
+            .And.AllSatisfy(year => year.GetProperty("copiedFrom").GetGuid().Should().Be(model[Earlier]));
+    }
+
     private static string Instant(JsonElement copy, string field) =>
         copy.GetProperty(field).GetDateTime().ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
 
