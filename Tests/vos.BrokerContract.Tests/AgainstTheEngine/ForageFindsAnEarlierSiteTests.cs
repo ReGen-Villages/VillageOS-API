@@ -76,7 +76,7 @@ public class ForageFindsAnEarlierSiteTests : IClassFixture<TheEngine>
     private async Task<Arranged> ArrangeAsync()
     {
         var world = await _engine.PlayingAsync(LandIntakeRoles.PlaceArchetype, "Place", isArchetype: true);
-        var earth = await _engine.DeclareOnceAsync("Earth");
+        var earth = await _engine.DeclareAsync($"Earth {Guid.NewGuid():N}");
         var model = new Arranged(
             _engine,
             Is: await _engine.DeclareOnceAsync(PlatformPredicates.Is),
