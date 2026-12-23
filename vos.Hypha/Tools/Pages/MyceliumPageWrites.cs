@@ -53,7 +53,10 @@ public sealed class MyceliumPageWrites(MyceliumClient mycelium, ActivityReport r
         if (PageReadRoutes.RefusalToPress(path) is { } refusal) throw new InvalidOperationException(refusal);
         try
         {
-            return await mycelium.RequestAsync(HttpMethod.Post, path, bodyJson);
+            // The broker ends a call to a service after a limit of its own, but a promotion runs until every reading is copied.
+            return PageReadRoutes.IsPressedOnThePlatform(path)
+                ? await mycelium.RequestWithNoTimeLimitAsync(HttpMethod.Post, path, bodyJson)
+                : await mycelium.RequestAsync(HttpMethod.Post, path, bodyJson);
         }
         catch (RequestRefusedException refused) when (LinesToChooseIn(refused.Body) is not null)
         {
