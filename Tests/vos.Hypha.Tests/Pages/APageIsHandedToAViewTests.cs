@@ -30,7 +30,7 @@ public class APageIsHandedToAViewTests
 
     private static readonly JsonElement s_page = MyceliumAnsweringFromTheRecording.FirstPage;
 
-    private static Dictionary<string, object?> TheFirstPageForItsFirstThing => new()
+    internal static Dictionary<string, object?> TheFirstPageForItsFirstThing => new()
     {
         ["page"] = s_page.GetProperty("pageId").GetString(),
         ["scopes"] = new[] { s_page.GetProperty("scopes")[0].GetProperty("id").GetString() },
