@@ -5218,6 +5218,7 @@
     };
   }
   var quoted = (value) => JSON.stringify(value);
+  var messageOf = (refused) => refused instanceof Error ? refused.message : String(refused);
   var isAnActionList = (widget) => widget.type === "action";
   var isPressed = (widget) => widget.type === "action" || widget.type === "form";
   function widgetsOf(page) {
@@ -5287,7 +5288,7 @@
     const thingId = hasTheShapeOfAnIdentifier(asked) && readsOneRow(widget.rows) ? asked : void 0;
     const inHand = await actionListInHand(widget, context, language, thingId);
     const row = await rowOf(widget, inHand.rows, asked, context, thingId);
-    const rowId = String(row.id ?? "");
+    const { id: rowId } = rowNamed(widget, row);
     const members = await Promise.all(inHand.states.map((offeredIn) => rowsOf(offeredIn.members, context, rowId)));
     return { ...inHand, row, offered: inHand.offered.filter((offered) => isOfferedOn(rowId, offered, inHand.states, members)) };
   }
@@ -5309,7 +5310,7 @@
       const changes = await changesSincePromotion(named.map((row) => row.id), followed, context.reads);
       return { rows: named.map((row) => ({ ...row, sinceTheLastPromotion: changes.get(row.id) })) };
     } catch (refused) {
-      return { rows: named, changesNotRead: refused instanceof Error ? refused.message : String(refused) };
+      return { rows: named, changesNotRead: messageOf(refused) };
     }
   }
   function choiceKeyed(inHand, choiceKey) {
@@ -5381,7 +5382,7 @@
     if (asksASecret(form.fields)) throw new Error(`${SECRET_REFUSED} The form: ${quoted(widgetTitle)}`);
     return enteredFrom(answersJson, form.fields, await rostersOfFields(form.fields, context), "form");
   }
-  var unreadable = (widget, refused) => ({ widget: widget.title, unreadable: refused instanceof Error ? refused.message : String(refused) });
+  var unreadable = (widget, refused) => ({ widget: widget.title, unreadable: messageOf(refused) });
   function enteredFrom(answersJson, fields, rosters, asking) {
     const answers = JSON.parse(answersJson);
     const entered = {};
@@ -5581,7 +5582,7 @@
           const twoKindsDeclare = propertiesTwoKindsDeclare(widget, read, index, scopeId);
           widgets.push(twoKindsDeclare.length > 0 ? { ...read, propertiesTwoKindsDeclare: twoKindsDeclare } : read);
         } catch (refused) {
-          widgets.push({ type: widget.type, ...widget.title !== void 0 ? { title: widget.title } : {}, unreadable: refused instanceof Error ? refused.message : String(refused) });
+          widgets.push({ type: widget.type, ...widget.title !== void 0 ? { title: widget.title } : {}, unreadable: messageOf(refused) });
         }
       }
       sections.push({ ...section.title !== void 0 ? { title: section.title } : {}, widgets });
@@ -5659,7 +5660,7 @@
     try {
       return checkDesign(specification, name, answers);
     } catch (unreadable2) {
-      throw new Error(`${NOT_A_PAGE}: ${unreadable2 instanceof Error ? unreadable2.message : String(unreadable2)}`);
+      throw new Error(`${NOT_A_PAGE}: ${messageOf(unreadable2)}`);
     }
   }
   function identifiersAskedOf(specification, name) {
