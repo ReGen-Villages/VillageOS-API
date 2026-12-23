@@ -49,6 +49,12 @@ public class LandIntakeRolesTests
     [InlineData("sharedBetweenGroups", "71a1cb8c-47ee-50a1-a6d2-b96e82e2f870")]
     [InlineData("awaitingDiscovery", "27ac891f-4f5e-5c34-8aee-f64dc4c1e120")]
     [InlineData("entityKind", "22867a92-fb79-54fd-b024-eb52e0c66bc7")]
+    [InlineData("villageElement", "9ffb0852-e892-5fa2-8176-2461555237f7")]
+    [InlineData("animalHerd", "4c600427-95b6-5aed-9aeb-3b6a716e89e5")]
+    [InlineData("reservoir", "42272bdf-41f8-500a-90fe-9c1097c09293")]
+    [InlineData("apartmentType", "538beb9e-4af8-5822-bd0e-b702a957d8ce")]
+    [InlineData("foodCoverageLevel", "62ec0235-6c67-51d1-9623-f2a0408da00c")]
+    [InlineData("systemLand", "44eadfc1-0fdb-519b-8f87-01e1c9ed2755")]
     public void The_derivation_agrees_with_the_identifiers_the_templates_declare(string word, string declared)
     {
         RoleIdentity.Of(word).Should().Be(Guid.Parse(declared));
