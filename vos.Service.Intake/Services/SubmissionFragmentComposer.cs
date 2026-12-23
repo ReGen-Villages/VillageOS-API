@@ -1,6 +1,7 @@
 using vos.Service.Intake.Helpers;
 using vos.Service.Intake.Models;
 using vos.Service.Shared.Geometry;
+using vos.StableIdentifiers;
 
 namespace vos.Service.Intake.Services;
 
@@ -107,6 +108,15 @@ public static class SubmissionFragmentComposer
             foreach (var earlier in servedBefore)
                 Relate(demandThing, predicates.ServedAfter, earlier);
             servedBefore.Add(demandThing);
+        }
+
+        foreach (var kind in vocabulary.KindsEachStudyHolds)
+        {
+            var held = new NamedThing(
+                StableIdentifier.DeriveVersion5(studyThing.Id, $"{kind.IdentityPrefix}:{kind.Id}"), $"{studyThing.Name} {kind.Name}");
+            things.Add(new FragmentThing(held.Id, held.Name, new Dictionary<string, TypedValue>()));
+            Relate(studyThing, predicates.Has, held);
+            BeArchetype(held, new DeclaredTerm(kind.Name, kind.Id));
         }
 
         // Discovery walks outwards from the site through this relationship to find which sources cover it, so a

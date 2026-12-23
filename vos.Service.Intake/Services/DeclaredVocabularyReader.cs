@@ -24,6 +24,13 @@ public static class DeclaredVocabularyReader
     // adding a third demand declares it in the analysis and this service is not redeployed.
     public const string ServingOrderProperty = "servingOrder";
 
+    private static readonly (Role Role, string IdentityPrefix)[] RolesOfKindsEachStudyHolds =
+    [
+        (LandIntakeRoles.VillageElement, "element"), (LandIntakeRoles.AnimalHerd, "herd"), (LandIntakeRoles.Reservoir, "reservoir"),
+        (LandIntakeRoles.ApartmentType, "apartmentType"), (LandIntakeRoles.FoodCoverageLevel, "foodCoverageLevel"),
+        (LandIntakeRoles.SystemLand, "systemLand"),
+    ];
+
     // The archetypes whose members a vocabulary is; the Things under them are what a submitted word resolves to.
     private static readonly Role[] TermArchetypeRoles =
     [
@@ -31,6 +38,8 @@ public static class DeclaredVocabularyReader
         LandIntakeRoles.HazardLevel, LandIntakeRoles.WaterDemandComponent, LandIntakeRoles.SoilDepth,
         LandIntakeRoles.LandCoverClass, LandIntakeRoles.SlopeClass, LandIntakeRoles.AspectDirection,
     ];
+
+    private static readonly Role[] KindRoles = [.. RolesOfKindsEachStudyHolds.Select(held => held.Role)];
 
     // The predicates a relationship to a term is written with, the archetype a study `is`, and where a site
     // sits: the root Place and the predicate that relationship is written with. Each is one Thing whose
@@ -45,12 +54,13 @@ public static class DeclaredVocabularyReader
     // Every vocabulary in one read. The role Things are asked for by identifier and their bindings followed, so
     // the snapshot says which bound Thing plays which role; the term archetypes come with their members, and
     // `is` is named so the walk from an archetype to its terms can recognise the relationships the snapshot
-    // carries.
+    // carries. Every study holds a Thing of each kind, so the kinds come without their members.
     public static SubscriptionSelector Selector() => new()
     {
-        Ids = RoleBindings.Identifiers([.. TermArchetypeRoles, .. SingleThingRoles, .. AreaMethodReader.Roles]),
+        Ids = RoleBindings.Identifiers([.. TermArchetypeRoles, .. KindRoles, .. SingleThingRoles, .. AreaMethodReader.Roles]),
         Names = [PlatformPredicates.Is, RoleBindings.BindsPredicateName],
         BoundTypes = RoleBindings.Identifiers(TermArchetypeRoles),
+        BoundKinds = RoleBindings.Identifiers(KindRoles),
         Traverse = [RoleBindings.FollowBindings],
         IncludeRelationships = true,
     };
@@ -68,7 +78,10 @@ public static class DeclaredVocabularyReader
         TermsWhereBound(snapshot, LandIntakeRoles.SoilDepth, "the depths a site's soil is read at"),
         TermsWhereBound(snapshot, LandIntakeRoles.LandCoverClass, "the classes a site's land cover is read in"),
         TermsWhereBound(snapshot, LandIntakeRoles.SlopeClass, "the classes a site's slope is read in"),
-        TermsWhereBound(snapshot, LandIntakeRoles.AspectDirection, "the directions a site's ground faces"));
+        TermsWhereBound(snapshot, LandIntakeRoles.AspectDirection, "the directions a site's ground faces"))
+    {
+        KindsEachStudyHolds = KindsEachStudyHolds(snapshot),
+    };
 
     // Every route answers a model with no usable area method as it answers any model that was never seeded.
     public static AreaMethodChoice AreaMethod(SnapshotDocument snapshot)
@@ -98,11 +111,7 @@ public static class DeclaredVocabularyReader
         var vocabulary = snapshot.Bound(LandIntakeRoles.WaterDemandComponent).SingleOrDefault();
         if (vocabulary is null) return [];
 
-        var isEdge = snapshot.Things
-            .Where(thing => string.Equals(
-                thing.Name, PlatformPredicates.Is, StringComparison.Ordinal))
-            .Select(thing => thing.Id)
-            .ToHashSet();
+        var isEdge = PredicatesNamedIs(snapshot);
         var under = snapshot.Relationships
             .Where(edge => edge.TargetId == vocabulary.Id && isEdge.Contains(edge.PredicateId))
             .Select(edge => edge.SubjectId)
@@ -118,6 +127,30 @@ public static class DeclaredVocabularyReader
     // An analysis stating no order anywhere leaves every demand at nought, which serves them in the order
     // it declared them — a poor answer, and better than refusing every submission into that model.
     private static long ServingOrderOf(SnapshotThing demand) => demand.StatedWholeNumber(ServingOrderProperty) ?? 0;
+
+    // Kinds that others refine only group the kinds below them, so a study holds none of them.
+    public static IReadOnlyList<KindEachStudyHolds> KindsEachStudyHolds(SnapshotDocument snapshot)
+    {
+        var isEdge = PredicatesNamedIs(snapshot);
+        var archetypes = snapshot.Things.Where(thing => thing.IsArchetype).Select(thing => thing.Id).ToHashSet();
+        var refined = snapshot.Relationships
+            .Where(edge => isEdge.Contains(edge.PredicateId) && archetypes.Contains(edge.SubjectId))
+            .Select(edge => edge.TargetId)
+            .ToHashSet();
+
+        return
+        [
+            .. RolesOfKindsEachStudyHolds.SelectMany(held => snapshot.Bound(held.Role)
+                .SelectMany(bound => ThingsBeneath(snapshot, bound.Id).Prepend(bound))
+                .Where(thing => thing.IsArchetype && !refined.Contains(thing.Id))
+                .DistinctBy(kind => kind.Id)
+                .Select(kind => new KindEachStudyHolds(kind.Name ?? string.Empty, kind.Id, held.IdentityPrefix))
+                .OrderBy(kind => kind.Name, StringComparer.Ordinal)),
+        ];
+    }
+
+    private static HashSet<Guid> PredicatesNamedIs(SnapshotDocument snapshot) =>
+        [.. snapshot.Things.Where(thing => string.Equals(thing.Name, PlatformPredicates.Is, StringComparison.Ordinal)).Select(thing => thing.Id)];
 
     // What a hazard assessment is about, offered by a form so somebody marks what they have
     // seen rather than nominating hazards from memory.
@@ -200,39 +233,37 @@ public static class DeclaredVocabularyReader
         };
     }
 
-    // Every Thing that `is` the archetype, directly or through an intermediate type. Walked outwards from
-    // the archetype rather than upwards from each Thing, so the snapshot's relationships are read once per
-    // level instead of once per Thing. An archetype is not one of its own terms.
-    internal static List<DeclaredTerm> TermsUnder(SnapshotDocument snapshot, Guid archetypeId)
+    // Ordered by name so two submissions refused for the same unknown word are refused in the same
+    // words, whatever order the snapshot happened to carry the terms in.
+    internal static List<DeclaredTerm> TermsUnder(SnapshotDocument snapshot, Guid archetypeId) =>
+    [
+        .. ThingsBeneath(snapshot, archetypeId)
+            .Where(thing => !thing.IsArchetype)
+            .Select(Term)
+            .OrderBy(term => term.Name, StringComparer.Ordinal),
+    ];
+
+    private static List<SnapshotThing> ThingsBeneath(SnapshotDocument snapshot, Guid archetypeId)
     {
         var thingsById = snapshot.Things.ToDictionary(thing => thing.Id);
-        var isEdge = snapshot.Things
-            .Where(thing => string.Equals(
-                thing.Name, PlatformPredicates.Is, StringComparison.Ordinal))
-            .Select(thing => thing.Id)
-            .ToHashSet();
+        var isEdge = PredicatesNamedIs(snapshot);
+        var subjectsByTarget = snapshot.Relationships
+            .Where(edge => isEdge.Contains(edge.PredicateId))
+            .ToLookup(edge => edge.TargetId, edge => edge.SubjectId);
 
         var reached = new HashSet<Guid> { archetypeId };
         var frontier = new Queue<Guid>([archetypeId]);
-        var terms = new List<DeclaredTerm>();
+        var beneath = new List<SnapshotThing>();
 
         while (frontier.Count > 0)
         {
-            var current = frontier.Dequeue();
-            foreach (var edge in snapshot.Relationships)
+            foreach (var subject in subjectsByTarget[frontier.Dequeue()].Where(reached.Add))
             {
-                if (edge.TargetId != current || !isEdge.Contains(edge.PredicateId)) continue;
-                if (!reached.Add(edge.SubjectId)) continue;
-
-                frontier.Enqueue(edge.SubjectId);
-                if (thingsById.TryGetValue(edge.SubjectId, out var term) && !term.IsArchetype)
-                    terms.Add(new DeclaredTerm(term.Name ?? string.Empty, term.Id));
+                frontier.Enqueue(subject);
+                if (thingsById.TryGetValue(subject, out var thing)) beneath.Add(thing);
             }
         }
 
-        // Ordered by name so two submissions refused for the same unknown word are refused in the same
-        // words, whatever order the snapshot happened to carry the terms in.
-        terms.Sort((left, right) => string.CompareOrdinal(left.Name, right.Name));
-        return terms;
+        return beneath;
     }
 }
