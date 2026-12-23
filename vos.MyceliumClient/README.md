@@ -51,6 +51,9 @@ at the same time, for one model or several, write nothing they share.
 nobody is waiting for costs little. A write that was cut off would leave the person not knowing
 whether it happened, so a write that has started completes.
 
+A promotion and an IFC upload have no time limit, because the platform answers them only when the work is
+done and stops the work when the caller leaves. A promotion that was stopped is finished by promoting again.
+
 ## Adding a route
 
 `MyceliumClient` is a partial class, so a method for one area of routes can go in a file of its own

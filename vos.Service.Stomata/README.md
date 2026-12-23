@@ -53,9 +53,9 @@ After the readings, it relates each month of the study to the WindDirectionSecto
   `prevailingWindLeastSteadiness` has no prevailing wind.
 - **The write.** Along the predicate the `Holding` role binds, the study holds one Thing of the kind the
   `MonthlyPrevailingWind` role binds for each month the `MonthOfTheYear` role's kind holds. Each relates to its month along the `forMonth` predicate and to its sector
-  along the `prevailsFrom` predicate. Their identifiers come from the study and the month, so each run finds the
-  Things the first one made. One write makes what is missing, relates each changed sector, and retracts the sector it
-  replaces. A run that changes nothing writes nothing. A read of the model at an instant between two runs holds the
+  along the `prevailsFrom` predicate. A run finds the Thing of a month by these relationships, so it also finds the
+  ones a promotion copied, whose identifiers are new. One it has to make takes its identifier from the study and the
+  month. One write makes what is missing, relates each changed sector, and retracts the sector it replaces. A run that changes nothing writes nothing. A read of the model at an instant between two runs holds the
   earlier sector only when it asks for retracted items.
 - **When it is left out.** With the limit or the site's offset unknown, nothing is written. With the vocabulary
   missing, or with the months not each stating a different `order` from 1 to 12, nothing is written
@@ -67,8 +67,8 @@ It then writes the sun of each month onto the site, for the month's fifteenth da
   `sunsetBearingDegrees`), clockwise from north, and the hours it does (`sunriseHour`, `sunsetHour`) in the site's own
   time. The method is the solar calculator's of the United States National Oceanic and Atmospheric Administration.
 - **The write.** Along the predicate the `Holding` role binds, the site holds one Thing of the kind the `MonthlySun`
-  role binds for each month, related to its month along the `forMonth` predicate. Their identifiers come from the site
-  and the month. A run that changes nothing writes nothing.
+  role binds for each month, related to its month along the `forMonth` predicate. They are found and made as the
+  prevailing winds are, with an identifier from the site and the month. A run that changes nothing writes nothing.
 - **When a figure is left out.** A month in which the sun does not rise or set holds only the noon height, and bearings
   or hours an earlier run left there are taken off. With the site's offset unknown, the hours are left out. With its
   latitude or longitude unknown, no month is written. A site with no history still gets its sun.
