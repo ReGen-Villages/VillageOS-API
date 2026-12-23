@@ -587,7 +587,7 @@ public class StepRequestTests
 
         ResultOf(answer).Should().Be("fail");
         answer.GetProperty("error").GetString().Should().Be(
-            "A Forage step service holds its step as 'step' in its callParameters, one of: resolveRegion, planCalls, recordResults, resolveWords, markDiscovered, offerSource.");
+            "A Forage step service holds its step as 'step' in its callParameters, one of: resolveRegion, planComparisons, planCalls, recordResults, resolveWords, markDiscovered, offerSource.");
     }
 
     [Fact]

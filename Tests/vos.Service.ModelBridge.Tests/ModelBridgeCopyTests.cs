@@ -60,7 +60,7 @@ public class ModelBridgeCopyTests
 
     private static async Task<NodeResponse> Asked(Platform platform, string span = "")
     {
-        var node = new ModelBridgeNode(new TestHttpClientFactory(new HttpClient(platform)), NullLogger<ModelBridgeNode>.Instance,
+        var node = new ModelBridgeNode(new PerCallHttpClientFactory(platform), NullLogger<ModelBridgeNode>.Instance,
             "http://mycelium", launchToken: new LaunchToken("test-token"));
         var envelope = JsonSerializer.Deserialize<JsonElement>($$"""
             { "runId": "{{Guid.NewGuid()}}", "nodeId": "{{Guid.NewGuid()}}", "params": { "mode": "copy" },
@@ -223,7 +223,7 @@ public class ModelBridgeCopyTests
     [Fact]
     public async Task A_copy_that_names_no_earlier_record_fails_and_says_what_it_takes()
     {
-        var node = new ModelBridgeNode(new TestHttpClientFactory(new HttpClient(new Platform(Answered, () => Json(BothSeriesHeld)))),
+        var node = new ModelBridgeNode(new PerCallHttpClientFactory(new Platform(Answered, () => Json(BothSeriesHeld))),
             NullLogger<ModelBridgeNode>.Instance, "http://mycelium", launchToken: new LaunchToken("test-token"));
         var envelope = JsonSerializer.Deserialize<JsonElement>($$"""
             { "runId": "{{Guid.NewGuid()}}", "nodeId": "{{Guid.NewGuid()}}", "params": { "mode": "copy" }, "inputs": { "copy": {} } }
