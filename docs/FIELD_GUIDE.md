@@ -3468,7 +3468,8 @@ Thing, reached from `thing` along `via` as a `value` binding reaches it, and is 
   person set.
 - **A choice** names a `predicate`, by identifier, and lists the Things that `choicesFrom` answers. Its `label` is the
   page's, because a predicate has no words of its own. `orderKey` names a column holding a number to list them by;
-  left out, they are listed as the rows arrive.
+  left out, they are listed as the rows arrive. While the Thing has no relationship of its own along the predicate, the
+  field shows the one its nearest kind states, because the model's formulas use that one, and a line says so.
 
 A value the intake refuses is followed by the reason, beside its field.
 

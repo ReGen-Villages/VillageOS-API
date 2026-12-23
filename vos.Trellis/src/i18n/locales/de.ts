@@ -423,6 +423,7 @@ export const de: PartialResources = {
       outside: 'Wählen Sie einen Wert von {{lowest}} bis {{highest}}.',
       yes: 'Ja',
       no: 'Nein',
+      modelsChoice: 'Damit rechnet das Modell, bis jemand etwas auswählt.',
     },
     pie: {
       share: 'Anteil',

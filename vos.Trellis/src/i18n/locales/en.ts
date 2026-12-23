@@ -422,6 +422,7 @@ export const en = {
       outside: 'Choose a value from {{lowest}} to {{highest}}.',
       yes: 'Yes',
       no: 'No',
+      modelsChoice: 'The model uses this until a person chooses.',
     },
     pie: {
       share: 'Share',

@@ -423,6 +423,7 @@ export const es: PartialResources = {
       outside: 'Elija un valor de {{lowest}} a {{highest}}.',
       yes: 'Sí',
       no: 'No',
+      modelsChoice: 'El modelo usa esta opción hasta que alguien elija una.',
     },
     pie: {
       share: 'Proporción',

@@ -469,6 +469,7 @@ export const ar: WithArabicPluralForms<Resources> = {
       outside: 'اختر قيمة من {{lowest}} إلى {{highest}}.',
       yes: 'نعم',
       no: 'لا',
+      modelsChoice: 'يستخدم النموذج هذا الخيار إلى أن يختار أحد غيره.',
     },
     pie: {
       share: "الحصة",

@@ -57,7 +57,9 @@ export interface StudyInput {
 export interface StudyChoice {
   thingId: string;
   inputId: string;
+  /** The Thing the study relates to, or the one the model uses until a person chooses. */
   chosenId: string | undefined;
+  isStated: boolean;
   isEditable: boolean;
 }
 
@@ -102,12 +104,23 @@ export function inputBehind(thing: VosThing, property: string, index: ModelIndex
 }
 
 export function choiceOn(thing: VosThing, predicateId: string, index: ModelIndex): StudyChoice {
+  const chosenBy = (holderId: string) => thingsRelatedTo(holderId, predicateId, index)[0]?.Id;
+  const holders = [thing.Id, ...kindsNearestFirst(thing.Id, index)];
+  const holder = holders.find((holderId) => chosenBy(holderId) !== undefined);
   return {
     thingId: thing.Id,
     inputId: predicateId,
-    chosenId: thingsRelatedTo(thing.Id, predicateId, index)[0]?.Id,
+    chosenId: holder && chosenBy(holder),
+    isStated: holder === thing.Id,
     isEditable: maySubmitterSet(predicateId, index),
   };
+}
+
+function kindsNearestFirst(thingId: string, index: ModelIndex): string[] {
+  const reached = new Set([thingId]);
+  // A Set also visits what is added to it while it is walked, in the order added.
+  for (const id of reached) index.isParents.get(id)?.forEach((kindId) => reached.add(kindId));
+  return [...reached].slice(1);
 }
 
 /** The room the others leave bounds a raise alone, so a value already above it stays within reach. */

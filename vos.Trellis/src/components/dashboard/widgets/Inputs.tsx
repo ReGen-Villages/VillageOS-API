@@ -67,22 +67,27 @@ function Value({ field, input }: { field: ValueField; input: StudyInput }) {
 }
 
 function Choice({ field, thing, rows, context }: { field: ChoiceField; thing: VosThing; rows: Row[]; context: ResolveContext }) {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const editing = useStudyEditing();
-  const { inputId, chosenId, isEditable } = choiceOn(thing, field.predicate, context.index);
+  const modelsChoiceId = useId();
+  const { inputId, chosenId, isStated, isEditable } = choiceOn(thing, field.predicate, context.index);
   const unsaved = editing?.unsaved(thing.Id, inputId);
   const chosen = unsaved?.chosenId ?? chosenId;
+  const modelsChoice = chosen !== undefined && !isStated && unsaved === undefined && (
+    <p id={modelsChoiceId} className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{t('widgets.inputs.modelsChoice')}</p>
+  );
   const refusal = editing?.refusal(thing.Id, inputId);
   const labelOf = (row: Row) => rowLabel(row, 'name', 'wording', i18n.language);
   const choices = field.orderKey === undefined ? rows : inOrderOf(field.orderKey, rows);
   if (!editing || !isEditable) {
     const held = rows.find((row) => row.id === chosen);
-    return <Labelled name={field.label}>{held ? labelOf(held) : '—'}</Labelled>;
+    return <Labelled name={field.label}><span>{held ? labelOf(held) : '—'}</span>{modelsChoice}</Labelled>;
   }
   return (
     <Labelled name={field.label}>
       <select
         aria-label={field.label}
+        aria-describedby={modelsChoice ? modelsChoiceId : undefined}
         aria-busy={unsaved !== undefined}
         value={chosen ?? ''}
         onChange={(event) => editing.edit({ thingId: thing.Id, inputId, chosenId: event.target.value })}
@@ -91,6 +96,7 @@ function Choice({ field, thing, rows, context }: { field: ChoiceField; thing: Vo
         <option value="" disabled />
         {choices.map((row) => <option key={String(row.id)} value={String(row.id)}>{labelOf(row)}</option>)}
       </select>
+      {modelsChoice}
       {refusal && <Refusal reason={refusal} />}
     </Labelled>
   );
