@@ -17,7 +17,21 @@ public sealed record SourceCall(
 // a run makes to it. A source with no calls declared what it resolves onto and the site holds
 // nothing of it — nothing to fetch, and not a failure.
 public sealed record CoveringSource(
-    Guid SourceId, string Name, string EndpointName, IReadOnlyList<SourceCall> Calls);
+    Guid SourceId, string Name, string EndpointName, IReadOnlyList<SourceCall> Calls)
+{
+    // The names its address is filled from, without the dates and the list of variables, which say how much is
+    // asked for rather than what about.
+    public IReadOnlyList<string> AskedWith { get; init; } = [];
+    public IReadOnlyList<ProvidedFigure> Provided { get; init; } = [];
+    public SharedYears? SharedYears { get; init; }
+}
+
+// AskedForByDate is false for a figure the source answers once beside its dated series.
+public sealed record ProvidedFigure(string Property, bool AskedForByDate);
+
+// How a source's years are proven equal between two sites: both hold the same values in EqualFirst, and the same
+// readings of ComparedBy, from the first year on.
+public sealed record SharedYears(string ComparedBy, IReadOnlyList<string> EqualFirst, int FirstYear);
 
 // A `SourceCoverage` the model already holds: what one source came to for one subject. Named apart from
 // CoveringSource because the two sit side by side here and mean different things — one is a source that
@@ -27,7 +41,7 @@ public sealed record CoveringSource(
 // has of it, and a portal answering for five of a site's assessments and not the sixth has to leave five
 // resolved and one outstanding. Recording per source would lose that and re-call all six.
 public sealed record RecordedCoverage(
-    Guid CoverageId, Guid SubjectId, Guid SourceId, bool Resolved, long Attempts);
+    Guid CoverageId, Guid SubjectId, Guid SourceId, bool Resolved, long Attempts, DateTime? ResolvedAt = null, bool Failed = false);
 
 // The Things minting one coverage relates through: the archetype it `is`, the subject it applies to and
 // the source it is sourced from.
@@ -92,6 +106,8 @@ public static class CoveringSourceResolver
     public const string ReachProperty = "historyYears";
     public static readonly Role ProvidedVariableRole = LandIntakeRoles.ProvidedVariable;
     public const string ProviderNameProperty = "providerName";
+    private const string FigurePropertyName = "propertyName";
+    private const string FirstSharedYearProperty = "firstSharedYear";
     public const string WindowStartPlaceholder = "startDate";
     public const string WindowEndPlaceholder = "endDate";
     public const string UtcOffsetProperty = "utcOffsetSeconds";
@@ -140,7 +156,7 @@ public static class CoveringSourceResolver
         SiteRole, PlaceNestingRole, PlaceArchetypeRole, SourceCoverageRole,
         AreaNameLookupRole, LocalAreaNameLookupRole, HazardDivisionLookupRole, ProvidedVariableRole,
         CoversRole, ResolvedByRole, ResolvesOntoRole, StudiedSiteRole, HoldingRole, AssessesRole,
-        AppliesToRole, SourcedFromRole,
+        AppliesToRole, SourcedFromRole, LandIntakeRoles.YearsComparedBy, LandIntakeRoles.SharedWhereEqual,
     ];
 
     private static readonly Role[] SourceReadRoles =
@@ -156,7 +172,8 @@ public static class CoveringSourceResolver
 
     // The instant a source's answer landed. Its presence is the whole of "already answered": a run asks
     // only the coverages without one.
-    private const string ResolvedAtProperty = "resolvedAt";
+    public const string ResolvedAtProperty = "resolvedAt";
+    public const string FailureReasonProperty = "failureReason";
 
     // How many times this source has been called for this subject, carried so a run adds to it rather
     // than overwriting what earlier runs recorded.
@@ -165,9 +182,9 @@ public static class CoveringSourceResolver
     // One read, so the coverage and the study come from the same snapshot.
     // Traverse rules compose over the set built so far, so the nesting must come first — as with the endpoint
     // kinds, rules applied before the set is closed find nothing.
-    public static SubscriptionSelector SelectorFor(Guid siteId) => new()
+    public static SubscriptionSelector SelectorFor(params Guid[] siteIds) => new()
     {
-        Ids = [siteId, .. RoleBindings.Identifiers(SiteReadRoles)],
+        Ids = [.. siteIds, .. RoleBindings.Identifiers(SiteReadRoles)],
         Names = [.. PlatformPredicatesAskedForByName],
         BoundTypes = RoleBindings.Identifiers(PlaceArchetypeRole),
         // The coverage archetype is asked for model-wide for a different reason: a run mints against it,
@@ -192,6 +209,8 @@ public static class CoveringSourceResolver
             // as do the variables each provides.
             new TraverseRule { PredicateRole = ResolvesOntoRole.Id },
             new TraverseRule { PredicateRole = ProvidedVariableRole.Id },
+            new TraverseRule { PredicateRole = LandIntakeRoles.YearsComparedBy.Id },
+            new TraverseRule { PredicateRole = LandIntakeRoles.SharedWhereEqual.Id },
             // Incoming: the relationship runs study -> site.
             new TraverseRule { PredicateRole = StudiedSiteRole.Id, Direction = "incoming" },
             // Reaches each connection's service, and everything the site has — a per-subject call below
@@ -307,7 +326,7 @@ public static class CoveringSourceResolver
         return within;
     }
 
-    private static List<Guid> SiteArchetypes(SnapshotDocument snapshot) => BoundIds(snapshot, SiteRole);
+    public static IReadOnlyList<Guid> SiteArchetypes(SnapshotDocument snapshot) => BoundIds(snapshot, SiteRole);
 
     private static List<Guid> BoundIds(SnapshotDocument snapshot, Role role) =>
         [.. snapshot.Bound(role).Select(bound => bound.Id)];
@@ -345,7 +364,9 @@ public static class CoveringSourceResolver
             recorded.Add(new RecordedCoverage(
                 edge.SubjectId, edge.TargetId, sourceId,
                 coverage != null && HasResolvedAt(coverage),
-                coverage == null ? 0 : AttemptsOn(coverage)));
+                coverage == null ? 0 : AttemptsOn(coverage),
+                coverage?.StatedInstant(ResolvedAtProperty),
+                coverage?.StatedText(FailureReasonProperty) is not null));
         }
 
         return recorded;
@@ -385,10 +406,7 @@ public static class CoveringSourceResolver
         // Exactly one, because the run has one name to fill and no way to tell which of two a second
         // placeholder wanted — and a call left with an unfilled one is refused before the provider is
         // contacted.
-        var placeholders = Regex.Matches(address, @"\{(\w+)\}")
-            .Select(match => match.Groups[1].Value)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        var placeholders = PlaceholdersIn(address).ToList();
         if (placeholders.Count != 1) return null;
 
         var localAreaName = snapshot.Bound(LocalAreaNameLookupRole).FirstOrDefault();
@@ -512,10 +530,66 @@ public static class CoveringSourceResolver
 
             var calls = CallsFor(snapshot, walked, thingsById, namesById, edge.SubjectId, siteId, siteValues, windowOfYears);
             covering.Add(new CoveringSource(
-                edge.SubjectId, source.Name ?? string.Empty, endpoint.Name ?? string.Empty, calls));
+                edge.SubjectId, source.Name ?? string.Empty, endpoint.Name ?? string.Empty, calls)
+            {
+                AskedWith = AskedWith(endpoint),
+                Provided =
+                [
+                    .. FiguresReached(snapshot, thingsById, source.Id, ProvidedVariableRole)
+                        .Select(figure => new ProvidedFigure(figure.StatedText(FigurePropertyName)!, NonEmptyText(figure, ProviderNameProperty) is not null)),
+                ],
+                SharedYears = SharedYearsOf(snapshot, thingsById, source),
+            });
         }
 
         return covering;
+    }
+
+    private static IReadOnlyList<string> AskedWith(SnapshotThing endpoint) =>
+    [
+        .. PlaceholdersIn(endpoint.StatedText(AddressProperty) ?? string.Empty)
+            .Except([WindowStartPlaceholder, WindowEndPlaceholder, VariablesPlaceholder], StringComparer.OrdinalIgnoreCase),
+    ];
+
+    private static IEnumerable<string> PlaceholdersIn(string address) =>
+        Regex.Matches(address, @"\{(\w+)\}").Select(match => match.Groups[1].Value).Distinct(StringComparer.OrdinalIgnoreCase);
+
+    private static SharedYears? SharedYearsOf(
+        SnapshotDocument snapshot, IReadOnlyDictionary<Guid, SnapshotThing> thingsById, SnapshotThing source)
+    {
+        var equalFirst = FiguresReached(snapshot, thingsById, source.Id, LandIntakeRoles.SharedWhereEqual);
+        return FiguresReached(snapshot, thingsById, source.Id, LandIntakeRoles.YearsComparedBy) is [var comparedBy]
+            && equalFirst.Count > 0
+            && source.StatedWholeNumber(FirstSharedYearProperty) is { } firstYear
+            ? new SharedYears(
+                comparedBy.StatedText(FigurePropertyName)!, [.. equalFirst.Select(figure => figure.StatedText(FigurePropertyName)!)], (int)firstYear)
+            : null;
+    }
+
+    private static List<SnapshotThing> FiguresReached(
+        SnapshotDocument snapshot, IReadOnlyDictionary<Guid, SnapshotThing> thingsById, Guid sourceId, Role through)
+    {
+        var predicates = BoundIds(snapshot, through);
+        return
+        [
+            .. snapshot.Relationships
+                .Where(edge => edge.SubjectId == sourceId && predicates.Contains(edge.PredicateId))
+                .Select(edge => thingsById.GetValueOrDefault(edge.TargetId))
+                .OfType<SnapshotThing>()
+                .Where(figure => NonEmptyText(figure, FigurePropertyName) is not null)
+                .OrderBy(figure => figure.Name, StringComparer.Ordinal),
+        ];
+    }
+
+    // What each Place gives a site standing in it: its own values, then those of the Places it lies within.
+    public static IReadOnlyDictionary<Guid, IReadOnlyDictionary<string, string>> ValuesByPlace(SnapshotDocument snapshot)
+    {
+        var namesById = snapshot.Things.ToDictionary(thing => thing.Id, thing => thing.Name ?? string.Empty);
+        var isIn = BoundIds(snapshot, PlaceNestingRole);
+        return SnapshotWalk.ThingsUnder(snapshot, namesById, BoundIds(snapshot, PlaceArchetypeRole))
+            .ToDictionary(
+                placeId => placeId,
+                placeId => (IReadOnlyDictionary<string, string>)AddressOf(snapshot, placeId, PlacesByDepth(snapshot, placeId, isIn)));
     }
 
     // The calls one covering source is fetched through, each addressed from its subject outward: a call

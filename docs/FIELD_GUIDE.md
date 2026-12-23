@@ -1049,9 +1049,12 @@ Its boxes, in order:
    the sources that failed. Each call is addressed from the site's own values outward — its
    coordinates, then the values of the places it sits in, then the source's own settings. A source that
    grades one hazard per call is called once per hazard assessment the site has, with that assessment
-   as the subject.
+   as the subject. A call an earlier site of the model has the answer to is handed on as a copy, which
+   ModelBridge has the platform make, so the source is not asked again. *Plan comparisons* and *Fetch comparisons* run before
+   it, for the series two sites' climate years are compared by.
 3. **Fetch each call** is Tributary's fetch step. It asks each planned call and tries a failed one again
-   as the box's own settings say, so the box, not Forage, bounds the calls.
+   as the box's own settings say, so the box, not Forage, bounds the calls. It runs beside the copies; a
+   call a copy hands back is asked by a second box of the same kind, *Fetch what was not copied*.
 4. **Judge history** is Tributary's other step: it asks for each subject's stored history to be judged.
 5. **Record results** records what each call came to, once every subject's history is judged.
 6. **Resolve words.** A climate code or a hazard grade arrives as a word; the box relates the subject
@@ -1072,7 +1075,7 @@ runs for one site, leave one result.
 
 Forage answers nothing but these steps, each box running the step its service holds as `step` in the
 service's `callParameters`, a JSON object such as `{"step":"planCalls"}`: `resolveRegion`,
-`planCalls`, `recordResults`, `resolveWords`, `markDiscovered` and `offerSource`. A box that sets
+`planComparisons`, `planCalls`, `recordResults`, `resolveWords`, `markDiscovered` and `offerSource`. A box that sets
 `step` itself is refused when the drawing is built. A relationship call is refused with `400`. A failed read of the model is a failure the orchestrator may try again.
 
 ---
@@ -1314,6 +1317,9 @@ to the next once-per-item node as soon as it answers, without waiting for the ot
 with no list transform alone fills that node's list input; the item keeps its place and count from
 where the items were first spread out. An item transform reshapes each item on the way; one that
 fails fails that item without a call, and fails a node fed items that meet. A stop starts no more items.
+A node given an empty list succeeds without a call and hands an empty list along its success wires, so
+the run goes on, and each once-per-item node after it runs over no items too. Its node run states a
+`total` of 0. Its fail wires and the wires of its choices carry nothing.
 
 A pipeline can also be started **from the model**. A `runs` predicate that names a Phloem connection
 along `notifies` makes creating *X runs Pipeline* start it, so any service can start a pipeline by

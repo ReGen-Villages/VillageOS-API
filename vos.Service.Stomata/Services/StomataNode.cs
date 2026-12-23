@@ -216,8 +216,9 @@ public sealed class StomataNode : DagNodeService, IAsyncDisposable
 
         TimeSpan? utcOffset = siteInputs.WaitingFor([UtcOffsetProperty]).Count == 0
             ? TimeSpan.FromSeconds(siteInputs.Number(UtcOffsetProperty)) : null;
+        var held = await ReadAsync(suns.WhichTheSiteHolds, cancellationToken);
         var (write, noLongerKnown) = suns.ChangesTo(
-            await ReadAsync(suns.WhatTheSiteHolds, cancellationToken), year,
+            await ReadAsync(suns.WhatTheyState(held), cancellationToken), year,
             siteInputs.Number(LatitudeProperty), siteInputs.Number(LongitudeProperty), utcOffset);
         foreach (var (row, property) in noLongerKnown) await RetractAsync(row, property, cancellationToken);
         if (write is not null) await ApplyAsync(write, "the months' sun", cancellationToken);

@@ -890,9 +890,9 @@ public sealed class PipelineExecutor
         var itemWires = new HashSet<DagWire>(dag.Wires.Where(wire => ItemWires.Carries(dag, wire)), ReferenceEqualityComparer.Instance);
         IEnumerable<DagWire> ItemWiresOutOf(DagNode node) => dag.WiresOutOf(node.NodeId).Where(itemWires.Contains);
 
-        var itemsAlong = new Dictionary<DagWire, Channel<NumberedItem>>(ReferenceEqualityComparer.Instance);
-        Channel<NumberedItem> ItemsAlong(DagWire wire) =>
-            itemsAlong.TryGetValue(wire, out var channel) ? channel : itemsAlong[wire] = Channel.CreateUnbounded<NumberedItem>();
+        var itemsAlong = new Dictionary<DagWire, ItemsOnAWire>(ReferenceEqualityComparer.Instance);
+        ItemsOnAWire ItemsAlong(DagWire wire) =>
+            itemsAlong.TryGetValue(wire, out var items) ? items : itemsAlong[wire] = new ItemsOnAWire();
 
         // A node set to fail as a whole holds its items until every one has answered, so nothing runs for an item of a
         // node that then fails.
@@ -902,12 +902,12 @@ public sealed class PipelineExecutor
         Action<NodeRunResult>? SendingEachItemOn(DagNode node)
         {
             if (!SendsEachItemOn(node)) return null;
-            var sending = ItemWiresOutOf(node).Select(wire => (Wire: wire, Writer: ItemsAlong(wire).Writer)).ToList();
+            var sending = ItemWiresOutOf(node).Select(wire => (Wire: wire, Items: ItemsAlong(wire))).ToList();
             return item =>
             {
-                foreach (var (wire, writer) in sending)
+                foreach (var (wire, items) in sending)
                     if (WireDeliveries.ItemAlong(dag, wire, item, Clock) is { } numbered)
-                        writer.TryWrite(numbered);
+                        items.Send(numbered);
             };
         }
 
@@ -915,11 +915,11 @@ public sealed class PipelineExecutor
         {
             foreach (var wire in ItemWiresOutOf(dag.Node(result.NodeId)!))
             {
-                var writer = ItemsAlong(wire).Writer;
+                var items = ItemsAlong(wire);
                 if (!eachItemWentOn)
                     foreach (var item in WireDeliveries.ItemsAlong(dag, wire, result, Clock))
-                        writer.TryWrite(item);
-                writer.TryComplete();
+                        items.Send(item);
+                items.End(handsOnNoItems: WireDeliveries.HandsOnNoItems(dag, wire, result, Clock));
             }
         }
 
@@ -996,7 +996,7 @@ public sealed class PipelineExecutor
                 foreach (var node in starting)
                 {
                     var itemWire = dag.WiresInto(node.NodeId).FirstOrDefault(itemWires.Contains);
-                    var items = itemWire is not null && (fedWhileSending.Contains(node) || deliveries.ContainsKey(itemWire)) ? ItemsAlong(itemWire).Reader : null;
+                    var items = itemWire is not null && (fedWhileSending.Contains(node) || deliveries.ContainsKey(itemWire)) ? ItemsAlong(itemWire) : null;
                     calling[RunNodeGuardedAsync(gate, dag, node, rid, DeliveredInto(dag, node, deliveries), runParams,
                         progress.Trying.TryGetValue(node.NodeId, out var made) ? made : [],
                         progress.ItemsMade.TryGetValue(node.NodeId, out var itemsMade) ? itemsMade : NoItemsMade,
@@ -1158,7 +1158,7 @@ public sealed class PipelineExecutor
             try
             {
                 await _gateway.SetNodeRunStatusAsync(runId, unwritten.NodeId, unwritten.Name, unwritten.Status, unwritten.Error, cancellationToken,
-                    outputs: unwritten.Outputs, watch: progress.Watches.GetValueOrDefault(unwritten.NodeId));
+                    outputs: unwritten.Outputs, watch: progress.Watches.GetValueOrDefault(unwritten.NodeId), ranOverNoItems: unwritten.RanOverNoItems);
             }
             catch (Exception ex)
             {
@@ -1194,7 +1194,7 @@ public sealed class PipelineExecutor
     {
         if (result.Status != RunStatus.Waiting) ReleaseDeadline(runId, result.NodeId);
         return BestEffort(() => _gateway.SetNodeRunStatusAsync(runId, result.NodeId, result.Name, result.Status, result.Error, cancellationToken,
-            outputs: result.Outputs, decision: result.Decision, watch: watch), "persist node run");
+            outputs: result.Outputs, decision: result.Decision, watch: watch, ranOverNoItems: result.RanOverNoItems), "persist node run");
     }
 
     // Each Thing answered under an out port marked as producing one: a value carrying an `id`, an identifier
@@ -1231,20 +1231,40 @@ public sealed class PipelineExecutor
     private async Task<NodeRunResult> RunNodeGuardedAsync(
         SemaphoreSlim gate, PipelineDag dag, DagNode node, Guid runId,
         IReadOnlyDictionary<DagWire, WireDelivery> deliveries, JsonElement runParams,
-        IReadOnlyList<AttemptRecord> attemptsMade, IReadOnlyDictionary<int, NodeRecord> itemsMade, bool rehearsal, ChannelReader<NumberedItem>? items,
+        IReadOnlyList<AttemptRecord> attemptsMade, IReadOnlyDictionary<int, NodeRecord> itemsMade, bool rehearsal, ItemsOnAWire? items,
         Action<NodeRunResult>? answered, CancellationToken cancellationToken)
     {
-        if (items is not null && !await items.WaitToReadAsync(cancellationToken))
+        if (items is not null && !await items.AreHandedOnAsync(cancellationToken))
             return new NodeRunResult(node.NodeId, node.Name, RunStatus.NotTaken, NoOutputs, null);
         await gate.WaitAsync(cancellationToken);
         try
         {
-            return await RunNodeAsync(dag, node, runId, deliveries, runParams, attemptsMade, itemsMade, rehearsal, items, answered, cancellationToken);
+            return await RunNodeAsync(dag, node, runId, deliveries, runParams, attemptsMade, itemsMade, rehearsal, items?.Reader, answered, cancellationToken);
         }
         finally
         {
             gate.Release();
         }
+    }
+
+    private sealed class ItemsOnAWire
+    {
+        private readonly Channel<NumberedItem> _items = Channel.CreateUnbounded<NumberedItem>();
+        private bool _handsOnNoItems;
+
+        public ChannelReader<NumberedItem> Reader => _items.Reader;
+
+        public void Send(NumberedItem item) => _items.Writer.TryWrite(item);
+
+        // Set before the channel completes, so a reader that sees the end sees it too.
+        public void End(bool handsOnNoItems)
+        {
+            _handsOnNoItems = handsOnNoItems;
+            _items.Writer.TryComplete();
+        }
+
+        public async Task<bool> AreHandedOnAsync(CancellationToken cancellationToken) =>
+            await _items.Reader.WaitToReadAsync(cancellationToken) || _handsOnNoItems;
     }
 
     // Sending is writing: the broker delivers the message once from the model, so a failure here is a write the

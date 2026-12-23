@@ -20,10 +20,12 @@ public static partial class PageReadRoutes
         TemporalRead().IsMatch(path) || path == PromotionChangesPath || ServiceEndpoint().IsMatch(path) ? null : Refusal("post to", path);
 
     public static string? RefusalToPress(string path) =>
-        ServiceEndpoint().IsMatch(path) || PressablePlatformRoutes.Contains(path)
+        ServiceEndpoint().IsMatch(path) || IsPressedOnThePlatform(path)
             ? null
             : $"A press is not posted to {QuotedText.Of(path)}. It is posted to a service under /api/endpoints/, "
               + $"or to one of these platform routes: {string.Join(", ", PressablePlatformRoutes)}.";
+
+    public static bool IsPressedOnThePlatform(string path) => PressablePlatformRoutes.Contains(path);
 
     private static readonly IReadOnlyList<string> PressablePlatformRoutes = ["/api/model/promote"];
 

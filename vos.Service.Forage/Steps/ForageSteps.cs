@@ -17,6 +17,7 @@ public sealed class ForageSteps : DagNodeService
         "Forage no longer runs a discovery on a relationship: discovery is the drawn pipeline, whose boxes call Forage's steps.";
 
     public const string ResolveRegion = "resolveRegion";
+    public const string PlanComparisons = "planComparisons";
     public const string PlanCalls = "planCalls";
     public const string RecordResults = "recordResults";
     public const string ResolveWords = "resolveWords";
@@ -28,8 +29,13 @@ public sealed class ForageSteps : DagNodeService
     private static readonly IReadOnlyList<StepKind> Kinds =
     [
         new(ResolveRegion, "resolve region", [PortDescriptor.Input("site", "object", required: true), PortDescriptor.Output("address", "object")]),
-        new(PlanCalls, "plan calls",
+        new(PlanComparisons, "plan comparisons",
             [PortDescriptor.Input("site", "object", required: true), PortDescriptor.Input("address", "object"), PortDescriptor.Output("calls", "object")]),
+        new(PlanCalls, "plan calls",
+        [
+            PortDescriptor.Input("site", "object", required: true), PortDescriptor.Input("address", "object"), PortDescriptor.Input("compared", "object"),
+            PortDescriptor.Output("calls", "object"), PortDescriptor.Output("copies", "object"),
+        ]),
         new(RecordResults, "record results",
         [
             PortDescriptor.Input("resolved", "object"), PortDescriptor.Input("unresolved", "object"),
@@ -58,7 +64,9 @@ public sealed class ForageSteps : DagNodeService
     private readonly CoverageLedger _ledger;
     private readonly DivisionResolver _divisions;
     private readonly VocabularyEdgeWriter _vocabularyEdges;
-    private readonly int _daysPerSlice;
+    private readonly EarlierSiteSearch _earlierSites;
+    private readonly CopiedRelationships _copiedRelationships;
+    private readonly int _yearsPerSlice;
 
     public ForageSteps(
         IHttpClientFactory httpClientFactory,
@@ -70,14 +78,18 @@ public sealed class ForageSteps : DagNodeService
         CoverageLedger ledger,
         DivisionResolver divisions,
         VocabularyEdgeWriter vocabularyEdges,
-        int daysPerSlice)
+        EarlierSiteSearch earlierSites,
+        CopiedRelationships copiedRelationships,
+        int yearsPerSlice)
         : base(httpClientFactory, logger, myceliumUrl, launchToken, apiKey: apiKey)
     {
         _coveringSources = coveringSources;
         _ledger = ledger;
         _divisions = divisions;
         _vocabularyEdges = vocabularyEdges;
-        _daysPerSlice = daysPerSlice;
+        _earlierSites = earlierSites;
+        _copiedRelationships = copiedRelationships;
+        _yearsPerSlice = yearsPerSlice;
     }
 
     // Every port any step declares. A box is declared from one step's manifest, which ManifestOf answers.
@@ -95,6 +107,7 @@ public sealed class ForageSteps : DagNodeService
         (context.Param(StepSetting) is { ValueKind: JsonValueKind.String } step ? step.GetString() : null) switch
         {
             ResolveRegion => ResolveRegionAsync(context, cancellationToken),
+            PlanComparisons => PlanComparisonsAsync(context, cancellationToken),
             PlanCalls => PlanCallsAsync(context, cancellationToken),
             RecordResults => RecordResultsAsync(context, cancellationToken),
             ResolveWords => ResolveWordsAsync(context, cancellationToken),
@@ -114,12 +127,27 @@ public sealed class ForageSteps : DagNodeService
         return NodeResult.Ok(("address", (object?)Json(address)));
     }
 
+    // The sources of the series another source's years are compared by, fetched before the rest is planned.
+    private async Task<NodeResult> PlanComparisonsAsync(NodeContext context, CancellationToken cancellationToken)
+    {
+        var siteId = ThingIdOn(context, "site");
+        var coverage = await AddressedCoverageAsync(context, siteId, cancellationToken);
+        var comparedBy = coverage.Covering.Select(source => source.SharedYears?.ComparedBy).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        var comparisons = CoverageLedger.Unanswered(coverage)
+            .Where(call => call.Source.SharedYears is null && call.Source.Provided.Any(figure => comparedBy.Contains(figure.Property)))
+            .ToList();
+        if (comparisons.Count == 0) return NodeResult.Ok(("calls", (object?)Json(comparisons)));
+
+        var calls = Planned(comparisons).ToList();
+        var copies = await _earlierSites.CopiesForAsync(siteId, coverage, comparisons, calls, coverage.Address, cancellationToken);
+        return NodeResult.Ok(("calls", (object?)Json(
+            calls.Where(planned => !copies.IsAnsweredAtTheSamePosition(planned.Call, planned.Source)).Select(planned => planned.Call))));
+    }
+
     private async Task<NodeResult> PlanCallsAsync(NodeContext context, CancellationToken cancellationToken)
     {
         var siteId = ThingIdOn(context, "site");
-        var coverage = await SiteCoverageAsync(siteId, cancellationToken);
-        if (TextValues(context.Input("address")) is { } address)
-            coverage = coverage with { Covering = CoveringSourceResolver.AlsoAddressedWith(coverage.Covering, address) };
+        var coverage = await AddressedCoverageAsync(context, siteId, cancellationToken);
 
         foreach (var source in coverage.Covering.Where(source => source.Calls.Count == 0))
             Logger.LogInformation("Source {Source} resolves onto Things site {SiteId} holds none of; nothing to fetch", source.Name, siteId);
@@ -127,14 +155,38 @@ public sealed class ForageSteps : DagNodeService
             Logger.LogError("The model declares no coverage archetype, so nothing is recorded about what site {SiteId}'s calls find, "
                 + "and every call will be planned again", siteId);
 
+        var compared = ListsOn(context, "compared").ToList();
+        var fetched = compared.Select(PlannedCalls.CallOf).OfType<PlannedCall>().Select(call => (call.SubjectId, call.SourceId)).ToHashSet();
+        var values = new Dictionary<string, string>(coverage.Address, StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, value) in PlannedCalls.ValuesWritten(compared)) values[name] = value;
+
+        // The records are written before the other sites are read, so of two sites begun together the later one finds the first.
         var outstanding = await _ledger.OutstandingAsync(coverage, cancellationToken);
-        return NodeResult.Ok(("calls", (object?)Json(PlannedCalls.From(outstanding, _daysPerSlice))));
+        var calls = Planned(outstanding.Where(call => !fetched.Contains((call.Call.SubjectId, call.Source.SourceId)))).ToList();
+        var copies = await _earlierSites.CopiesForAsync(siteId, coverage, outstanding, calls, values, cancellationToken);
+        var planned = calls.Select(item => (item.Call, Copy: copies.CopyFor(item.Call, item.Source))).ToList();
+        return NodeResult.Ok(
+            ("calls", (object?)Json(planned.Where(item => item.Copy is null).Select(item => item.Call))),
+            ("copies", Json(planned.Select(item => item.Copy).OfType<PlannedCopy>())));
     }
+
+    private IEnumerable<(PlannedCall Call, CoveringSource Source)> Planned(IEnumerable<OutstandingCall> outstanding) =>
+        outstanding.SelectMany(call => PlannedCalls.From([call], _yearsPerSlice).Select(planned => (planned, call.Source)));
 
     private async Task<NodeResult> RecordResultsAsync(NodeContext context, CancellationToken cancellationToken)
     {
-        var outcomes = ListOn(context, "resolved").Select(outcome => PlannedCalls.OutcomeOf(outcome, resolved: true))
-            .Concat(ListOn(context, "unresolved").Select(outcome => PlannedCalls.OutcomeOf(outcome, resolved: false)));
+        var outcomes = ListsOn(context, "resolved").Select(outcome => PlannedCalls.OutcomeOf(outcome, resolved: true))
+            .Concat(ListsOn(context, "unresolved").Select(outcome => PlannedCalls.OutcomeOf(outcome, resolved: false)))
+            .ToList();
+
+        // Before the records, because a record marked answered is never planned again.
+        await _copiedRelationships.WriteAsync(
+            [
+                .. outcomes.Where(outcome => outcome.CopiedFrom is not null)
+                    .Select(outcome => new CopiedAnswer(outcome.Call.SourceId, outcome.CopiedFrom!.Value, outcome.Call.SubjectId))
+                    .Distinct(),
+            ],
+            cancellationToken);
 
         var results = new List<CallResult>();
         foreach (var (call, result) in PlannedCalls.Fold(outcomes))
@@ -144,7 +196,8 @@ public sealed class ForageSteps : DagNodeService
                     new CoveringSource(call.SourceId, call.Source, call.EndpointName, []),
                     new SourceCall(call.SubjectId, call.Subject, call.AddressParameters),
                     call.RecordId, call.Attempts),
-                new SourceOutcome(result.Source, result.Resolved, result.Reason, result.Subject, result.SubjectId, result.Written, result.SourceId),
+                new SourceOutcome(result.Source, result.Resolved, result.Reason, result.Subject, result.SubjectId, result.Written, result.SourceId,
+                    AnsweredAt: result.AnsweredAt),
                 cancellationToken);
             if (!result.Resolved)
                 Logger.LogWarning("Source {Source} left {Subject} undiscovered: {Reason}", result.Source, result.Subject, result.Reason);
@@ -231,6 +284,17 @@ public sealed class ForageSteps : DagNodeService
         }))));
     }
 
+    // With the values Resolve region answered, which the model may not show yet.
+    private async Task<SiteCoverage> AddressedCoverageAsync(NodeContext context, Guid siteId, CancellationToken cancellationToken)
+    {
+        var coverage = await SiteCoverageAsync(siteId, cancellationToken);
+        if (TextValues(context.Input("address")) is not { } address) return coverage;
+
+        var values = new Dictionary<string, string>(address, StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, value) in coverage.Address) values[name] = value;
+        return coverage with { Covering = CoveringSourceResolver.AlsoAddressedWith(coverage.Covering, address), Address = values };
+    }
+
     private async Task<SiteCoverage> SiteCoverageAsync(Guid siteId, CancellationToken cancellationToken) =>
         await _coveringSources.ForSiteAsync(siteId, cancellationToken)
         ?? throw new FailureCanBeTriedAgainException($"Could not read which sources cover site {siteId}.");
@@ -253,8 +317,16 @@ public sealed class ForageSteps : DagNodeService
             : throw new InvalidOperationException($"A Forage step takes the {port} on its '{port}' input as a Thing: its id, or an object naming it by \"id\".");
     }
 
+    // Several boxes wired into one input each fill a field of it with their own list.
+    private static IEnumerable<JsonElement> ListsOn(NodeContext context, string port) =>
+        context.Input(port) is { ValueKind: JsonValueKind.Object } boxes
+            ? boxes.EnumerateObject().SelectMany(box => ListIn(box.Value, port)).ToList()
+            : ListOn(context, port);
+
+    private static IEnumerable<JsonElement> ListOn(NodeContext context, string port) => ListIn(context.Input(port), port);
+
     // Absent and null are an empty list: a fail wire that carried nothing still settles the port.
-    private static IEnumerable<JsonElement> ListOn(NodeContext context, string port) => context.Input(port) switch
+    private static IEnumerable<JsonElement> ListIn(JsonElement? value, string port) => value switch
     {
         { ValueKind: JsonValueKind.Array } list => list.EnumerateArray().Where(item => item.ValueKind != JsonValueKind.Null).ToList(),
         null or { ValueKind: JsonValueKind.Null or JsonValueKind.Undefined } => [],

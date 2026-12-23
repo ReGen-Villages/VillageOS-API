@@ -181,8 +181,7 @@ public class DivisionResolverTests
         public string? RefusedProperty { get; init; }
         public bool RefusesRelating { get; init; }
 
-        public Task<bool> WriteCoverageAsync(Guid coverageId, string name, IReadOnlyList<(Guid Predicate, Guid Target)> relationships,
-            CancellationToken cancellationToken) => Task.FromResult(true);
+        public Task<bool> WriteCoverageAsync(IReadOnlyList<CoverageRecord> records, CancellationToken cancellationToken) => Task.FromResult(true);
 
         public Task<bool> RelateAsync(
             Guid subjectId, Guid predicateId, Guid targetId, CancellationToken cancellationToken)

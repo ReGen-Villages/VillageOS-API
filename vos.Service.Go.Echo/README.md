@@ -75,6 +75,9 @@ See the `Dockerfile` note about `localhost` vs `0.0.0.0` binding for containeriz
 
 ## Writing data back (Facts / Observations / Sediment)
 
+A service's prototype must declare the kind of every Thing it writes, along `writesPropertiesOf`; a
+deposit onto any other Thing is refused with `403`, like every other write.
+
 Besides answering `/handle`, a service can write to the model. This example ships a helper for each
 write kind (`setFact`, `recordObservation`, `recordObservations`, `depositSediment`) and a runnable
 demo at `POST /demo/write-kinds { "thingId": "<existing>" }` that drives one of each.
