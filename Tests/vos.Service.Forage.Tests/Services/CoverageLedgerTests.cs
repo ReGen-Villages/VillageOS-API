@@ -54,17 +54,18 @@ public class CoverageLedgerTests
     {
         public readonly List<(Guid Subject, Guid Predicate, Guid Target)> Edges = new();
         public readonly List<(Guid Thing, string Property, object? Value)> Facts = new();
-        public readonly List<(Guid Id, string Name, IReadOnlyList<(Guid Predicate, Guid Target)> Relationships)> Records = new();
+        public readonly List<IReadOnlyList<CoverageRecord>> RecordWrites = new();
         public readonly List<string> FactsAsked = new();
+
+        public IReadOnlyList<CoverageRecord> Records => [.. RecordWrites.SelectMany(write => write)];
 
         public bool RecordSucceeds { get; set; } = true;
         public string? RefusedProperty { get; set; }
         public int RefusalsLeft { get; set; }
 
-        public Task<bool> WriteCoverageAsync(Guid coverageId, string name, IReadOnlyList<(Guid Predicate, Guid Target)> relationships,
-            CancellationToken cancellationToken)
+        public Task<bool> WriteCoverageAsync(IReadOnlyList<CoverageRecord> records, CancellationToken cancellationToken)
         {
-            if (RecordSucceeds) Records.Add((coverageId, name, relationships));
+            if (RecordSucceeds) RecordWrites.Add(records);
             return Task.FromResult(RecordSucceeds);
         }
 
@@ -158,6 +159,17 @@ public class CoverageLedgerTests
     }
 
     [Fact]
+    public async Task EveryRecordARunHasNoneForGoesInOneWrite()
+    {
+        var (first, second) = (SourceCalling(Guid.NewGuid(), SiteId, Guid.NewGuid()), SourceCalling(Guid.NewGuid(), SiteId));
+
+        var outstanding = await Ledger().OutstandingAsync(Coverage([first, second]), default);
+
+        _writer.RecordWrites.Should().ContainSingle().Which.Select(record => (Guid?)record.Id)
+            .Should().Equal(outstanding.Select(call => call.CoverageId)).And.HaveCount(3).And.NotContainNulls();
+    }
+
+    [Fact]
     public async Task ACallPlannedTwiceBeforeItsAnswerIsRecordedWritesTheSameRecordBothTimes()
     {
         var coverage = Coverage([SourceCalling(Guid.NewGuid(), SiteId)]);
@@ -213,6 +225,19 @@ public class CoverageLedgerTests
 
         _writer.Facts.Should().Contain((coverageId, "resolvedAt", Now.UtcDateTime));
         _writer.Facts.Should().NotContain(fact => fact.Property == "failureReason");
+    }
+
+    [Fact]
+    public async Task ACopiedAnswerKeepsTheInstantItsSourceWasAskedWhileTheAttemptIsNow()
+    {
+        var coverageId = Guid.NewGuid();
+        var asked = new DateTime(2026, 3, 1, 9, 0, 0, DateTimeKind.Utc);
+        var call = new OutstandingCall(SourceCalling(Guid.NewGuid(), SiteId), Call(SiteId), coverageId, 0);
+
+        await Ledger().RecordAsync(call, new SourceOutcome("ThinkHazard", true, null, AnsweredAt: asked), default);
+
+        _writer.Facts.Should().Contain((coverageId, "resolvedAt", asked));
+        _writer.Facts.Should().Contain((coverageId, "lastAttemptAt", Now.UtcDateTime));
     }
 
     [Theory]

@@ -361,7 +361,8 @@ export const fr: PartialResources = {
   },
   widgets: {
     chooseOneEntity: "Affiché pour une seule option de « {{label}} » à la fois : choisissez-en une ci-dessus.",
-    monthStrip: { span: "de {{first}} à {{last}}", low: 'Minimum', note: 'Note' },
+    historyTable: { notRead: 'Certains de ces chiffres n’ont pas pu être lus.' },
+    monthStrip: { span:"de {{first}} à {{last}}", low: 'Minimum', note: 'Note' },
     bulletin: { page: 'Page {{page}} sur {{total}}', previous: 'Page précédente', next: 'Page suivante', play: 'Lecture', pause: 'Pause' },
     funnel: {
       rows: "lignes",
@@ -732,6 +733,7 @@ export const fr: PartialResources = {
         raisedSurface: 'Surface en relief',
         lineSeries: 'Série de lignes',
         columns: 'Colonnes',
+        historyTable: 'Tableau par période',
         heatmap: 'Carte thermique',
         stackedShares: 'Parts empilées',
         divergingBar: 'Barre divergente',
@@ -1093,6 +1095,7 @@ export const fr: PartialResources = {
       windowSeconds: 'Fenêtre (secondes)',
       calendarYears: 'Années civiles',
       minimumDaysPerYear: 'Jours minimum par année',
+      minimumCount: 'Valeurs minimum par groupe',
       steps: 'Étapes',
       fold: 'Pliage',
       function: 'Fonction',
@@ -1856,7 +1859,7 @@ export const fr: PartialResources = {
       discoveryStopped:
         'La découverte s’est arrêtée parce que certaines sources n’ont pas répondu. Les valeurs manquantes apparaîtront quand quelqu’un relancera la découverte.',
     },
-    village: {
+    edits: {
       workingOut: 'Les chiffres sont en cours de recalcul. Ils changent ici à mesure qu’ils arrivent.',
       notReadAgain: 'Les chiffres n’ont pas pu être relus ; ils ne sont peut-être plus à jour.',
     },

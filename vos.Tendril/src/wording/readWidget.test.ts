@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { buildModelIndex, type ResolveContext } from '../api/dashboardApi';
 import type { ModelReads } from '../api/modelReads';
-import type { Widget } from '../types/dashboard';
+import type { NumberFormat, Widget } from '../types/dashboard';
 import type { VosRelationship, VosThing } from '../types/vos';
 import { unwrapThing } from '../utils/propertyMapper';
+import { formatNumberIn } from './formatNumber';
 import { readWidget } from './readWidget';
 
 const thing = (Id: string, Name: string, extra: Partial<VosThing> = {}): VosThing =>
@@ -168,6 +169,31 @@ describe('a widget read out for a reader with no screen', () => {
 
     expect(read).toMatchObject({ type: 'table', title: 'Reservoirs', columns });
     expect(read).toHaveProperty('slots', [{ kind: 'thingList', result: [expect.objectContaining({ id: 'r1', name: 'Spring reservoir', storedLitres: 12500.5 })] }]);
+  });
+
+  it('reads a table of history questions as its columns, each with its label, its unit and its worded figure for each period', async () => {
+    const drawn = (label: string, property: string, more: { unit?: string; format?: NumberFormat }) => ({
+      label, value: { kind: 'history' as const, property, windowSeconds: 86400, steps: [{ fold: 'year' as const, function: 'Average' as const }] }, ...more,
+    });
+    const widget: Widget = {
+      type: 'historyTable',
+      title: 'Per year',
+      series: [drawn('Stored', 'storedLitres', { unit: 'L', format: 'decimal1' }), drawn('Hours full', 'isFull', { format: 'percent' })],
+    };
+    const answers: Record<string, { Key: string; Value: number }[]> = {
+      storedLitres: [{ Key: '2024', Value: 12500.5 }, { Key: '2025', Value: 900 }],
+      isFull: [{ Key: '2025', Value: 0.5 }],
+    };
+    const reads = { reduce: async ({ property }: { property: string }) => ({ Groups: answers[property] }) } as unknown as ModelReads;
+
+    expect(await readWidget(widget, { ...context('de'), reads })).toEqual({
+      type: 'historyTable',
+      title: 'Per year',
+      columns: [
+        { label: 'Stored', unit: 'L', periods: [{ key: '2024', value: 12500.5, worded: '12.500,5' }, { key: '2025', value: 900, worded: '900,0' }] },
+        { label: 'Hours full', periods: [{ key: '2025', value: 0.5, worded: formatNumberIn(0.5, 'percent', 'de') }] },
+      ],
+    });
   });
 
   it('reads a profile line as its lowest, highest and difference within the span, in words', async () => {

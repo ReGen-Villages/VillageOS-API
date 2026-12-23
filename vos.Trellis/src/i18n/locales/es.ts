@@ -361,7 +361,8 @@ export const es: PartialResources = {
   },
   widgets: {
     chooseOneEntity: "Se muestra para una sola opción de «{{label}}» a la vez: elija una arriba.",
-    monthStrip: { span: "de {{first}} a {{last}}", low: 'Mínimo', note: 'Nota' },
+    historyTable: { notRead: 'No se pudieron leer algunas de estas cifras.' },
+    monthStrip: { span:"de {{first}} a {{last}}", low: 'Mínimo', note: 'Nota' },
     bulletin: { page: 'Página {{page}} de {{total}}', previous: 'Página anterior', next: 'Página siguiente', play: 'Reproducir', pause: 'Pausar' },
     funnel: {
       rows: "filas",
@@ -732,6 +733,7 @@ export const es: PartialResources = {
         raisedSurface: 'Superficie elevada',
         lineSeries: 'Serie de líneas',
         columns: 'Columnas',
+        historyTable: 'Tabla por período',
         heatmap: 'Mapa de calor',
         stackedShares: 'Cuotas apiladas',
         divergingBar: 'Barra divergente',
@@ -1093,6 +1095,7 @@ export const es: PartialResources = {
       windowSeconds: 'Ventana (segundos)',
       calendarYears: 'Años naturales',
       minimumDaysPerYear: 'Días mínimos por año',
+      minimumCount: 'Valores mínimos por grupo',
       steps: 'Pasos',
       fold: 'Plegado',
       function: 'Función',
@@ -1856,7 +1859,7 @@ export const es: PartialResources = {
       discoveryStopped:
         'El descubrimiento se ha detenido porque algunas fuentes no respondieron. Los valores que faltan aparecerán cuando alguien vuelva a pedir el descubrimiento.',
     },
-    village: {
+    edits: {
       workingOut: 'Las cifras se están calculando de nuevo. Cambian aquí a medida que llegan.',
       notReadAgain: 'No se pudieron volver a leer las cifras, así que pueden estar desactualizadas.',
     },

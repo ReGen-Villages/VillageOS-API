@@ -88,8 +88,8 @@ public class StepRequestTests
             if (path == "/api/model/fragment")
             {
                 var fragment = JsonDocument.Parse(body).RootElement;
-                var thing = fragment.GetProperty("things")[0];
-                Records.Add((thing.GetProperty("id").GetGuid(), thing.GetProperty("name").GetString()!));
+                foreach (var thing in fragment.GetProperty("things").EnumerateArray())
+                    Records.Add((thing.GetProperty("id").GetGuid(), thing.GetProperty("name").GetString()!));
                 foreach (var relationship in fragment.GetProperty("relationships").EnumerateArray())
                     RecordRelationships.Add((
                         relationship.GetProperty("subject").GetGuid(),
@@ -313,6 +313,28 @@ public class StepRequestTests
         ResultOf(answer).Should().Be("success");
         Output(answer, "unresolved").GetArrayLength().Should().Be(0);
         model.Facts.Should().Contain((flood, "resolvedAt"));
+    }
+
+    [Fact]
+    public async Task Record_results_takes_the_outcomes_of_several_boxes_as_fields_of_one_input()
+    {
+        var model = new Model();
+        var (flood, meteo) = (Guid.NewGuid(), Guid.NewGuid());
+
+        var answer = await StepAsync(model, "recordResults", new
+        {
+            resolved = new
+            {
+                copied = new[] { new { call = Planned(model, "NationalFloodPortal", flood), written = new { floodLevel = "low" }, answeredAt = "2026-03-01T09:00:00Z" } },
+                fetched = new[] { new { call = Planned(model, "OpenMeteo", meteo), written = (object?)null } },
+                comparisons = (object?)null,
+            },
+        });
+
+        ResultOf(answer).Should().Be("success");
+        Output(answer, "resolved").EnumerateArray().Select(result => result.GetProperty("source").GetString())
+            .Should().BeEquivalentTo("NationalFloodPortal", "OpenMeteo");
+        model.Facts.Should().Contain((flood, "resolvedAt")).And.Contain((meteo, "resolvedAt"));
     }
 
     [Fact]
@@ -565,7 +587,7 @@ public class StepRequestTests
 
         ResultOf(answer).Should().Be("fail");
         answer.GetProperty("error").GetString().Should().Be(
-            "A Forage step service holds its step as 'step' in its callParameters, one of: resolveRegion, planCalls, recordResults, resolveWords, markDiscovered, offerSource.");
+            "A Forage step service holds its step as 'step' in its callParameters, one of: resolveRegion, planComparisons, planCalls, recordResults, resolveWords, markDiscovered, offerSource.");
     }
 
     [Fact]
@@ -588,7 +610,7 @@ public class StepRequestTests
 
         manifest.GetProperty("service").GetString().Should().Be("Forage plan calls");
         manifest.GetProperty("ports").EnumerateArray().Select(port => (port.GetProperty("portName").GetString(), port.GetProperty("direction").GetString()))
-            .Should().Equal(("site", "in"), ("address", "in"), ("calls", "out"));
+            .Should().Equal(("site", "in"), ("address", "in"), ("compared", "in"), ("calls", "out"), ("copies", "out"));
         manifest.TryGetProperty("settings", out _).Should().BeFalse("the step comes from the callParameters its service holds, and a box may not set it");
         (await client.GetAsync("/manifest/discoverEverything")).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }

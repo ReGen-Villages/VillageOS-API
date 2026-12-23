@@ -42,6 +42,7 @@ export const DEFAULT_SIZE: Record<Widget['type'], { width: number; height: numbe
   raisedSurface: { width: 6, height: 9 },
   lineSeries: { width: 6, height: 7 },
   columns: { width: 6, height: 5 },
+  historyTable: { width: 6, height: 7 },
   monthStrip: { width: 6, height: 7 },
   overlayMap: { width: 12, height: 12 },
   heatmap: { width: 6, height: 7 },

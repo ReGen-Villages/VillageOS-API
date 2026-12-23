@@ -361,7 +361,8 @@ export const nl: PartialResources = {
   },
   widgets: {
     chooseOneEntity: "Wordt per keuze uit ‘{{label}}’ getoond: kies er hierboven een.",
-    monthStrip: { span: "{{first}} tot en met {{last}}", low: 'Laagste', note: 'Notitie' },
+    historyTable: { notRead: 'Sommige van deze cijfers konden niet worden gelezen.' },
+    monthStrip: { span:"{{first}} tot en met {{last}}", low: 'Laagste', note: 'Notitie' },
     bulletin: { page: 'Pagina {{page}} van {{total}}', previous: 'Vorige pagina', next: 'Volgende pagina', play: 'Afspelen', pause: 'Pauzeren' },
     funnel: {
       rows: "rijen",
@@ -732,6 +733,7 @@ export const nl: PartialResources = {
         raisedSurface: 'Verhoogd vlak',
         lineSeries: 'Lijnreeks',
         columns: 'Kolommen',
+        historyTable: 'Tabel per periode',
         heatmap: 'Warmtekaart',
         stackedShares: 'Gestapelde aandelen',
         divergingBar: 'Divergerende balk',
@@ -1093,6 +1095,7 @@ export const nl: PartialResources = {
       windowSeconds: 'Venster (seconden)',
       calendarYears: 'Kalenderjaren',
       minimumDaysPerYear: 'Minimaal aantal dagen per jaar',
+      minimumCount: 'Minimaal aantal waarden per groep',
       steps: 'Stappen',
       fold: 'Vouw',
       function: 'Functie',
@@ -1856,7 +1859,7 @@ export const nl: PartialResources = {
       discoveryStopped:
         'De ontdekking is gestopt omdat sommige bronnen niet antwoordden. Ontbrekende waarden verschijnen zodra iemand de ontdekking opnieuw aanvraagt.',
     },
-    village: {
+    edits: {
       workingOut: 'De cijfers worden opnieuw berekend. Ze veranderen hier zodra ze binnenkomen.',
       notReadAgain: 'De cijfers konden niet opnieuw worden gelezen en zijn mogelijk verouderd.',
     },

@@ -103,6 +103,21 @@ public class PhloemReadsBackARunWhoseKindsKeepNoHistoryTests : IClassFixture<The
     }
 
     [FactAgainstTheEngine]
+    public async Task A_node_that_ran_over_no_items_is_read_back_as_one()
+    {
+        var pipelineId = await AModelWhoseRunKindsKeepNoHistoryAsync();
+        var gateway = Gateway();
+        var (runId, nodeId) = (Guid.NewGuid(), Guid.NewGuid());
+        await gateway.CreateRunAsync(runId, pipelineId, CancellationToken.None);
+        await gateway.SetNodeRunStatusAsync(runId, nodeId, "Echo", RunStatus.Running, null, CancellationToken.None);
+
+        await gateway.SetNodeRunStatusAsync(runId, nodeId, "Echo", RunStatus.Succeeded, null, CancellationToken.None, ranOverNoItems: true);
+
+        var record = await gateway.ReadRunRecordAsync(runId, CancellationToken.None);
+        record!.Nodes[nodeId].Items.Should().NotBeNull().And.BeEmpty();
+    }
+
+    [FactAgainstTheEngine]
     public async Task A_node_run_counts_its_attempts_on_its_own_copy()
     {
         var pipelineId = await AModelWhoseRunKindsKeepNoHistoryAsync();

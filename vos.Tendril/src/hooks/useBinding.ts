@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { resolveBindingOrRefusal, type BindingResult, type ModelIndex, type ResolveContext } from '../api/dashboardApi';
+import { useEffect, useRef, useState } from 'react';
+import { heldStepParameters, resolveBindingOrRefusal, type BindingResult, type ModelIndex, type ResolveContext } from '../api/dashboardApi';
 import { askedOfTheBroker, statesRead } from '../api/bindingRefresh';
 import type { Binding } from '../types/dashboard';
 import { useLatest } from './useLatest';
@@ -21,15 +21,17 @@ function waitOf(binding: Binding, context: ResolveContext): string {
   if (!askedOfTheBroker(binding)) return `model:${generationOf(context.index)}`;
   const versions = context.stateVersions ?? {};
   const states = statesRead(binding).map((state) => `${state}=${versions[state] ?? 0}`);
-  return `broker:${context.serverRefresh ?? 0}:${context.loadsApplied}:${states.join(',')}`;
+  const parameters = binding.kind === 'history' ? JSON.stringify(heldStepParameters(binding, context)) : '';
+  return `broker:${context.serverRefresh ?? 0}:${context.loadsApplied}:${states.join(',')}:${parameters}`;
 }
 
-/** What these bindings are waiting for, as one value that moves when — and only when — one of them
- *  has to be resolved again. A figure read from the loaded model follows that model; a figure the
- *  broker answers follows the states its own answer is made of, the page's cadence, and each load
- *  that replaces the page's set. */
-function waitFor(bindings: (Binding | undefined)[], context: ResolveContext): string {
-  return bindings.map((binding) => (binding ? waitOf(binding, context) : '')).join('|');
+/** What a binding asks and waits for, as one value that moves when — and only when — it has to be resolved
+ *  again. A figure read from the loaded model follows that model; a figure the broker answers follows the
+ *  states its own answer is made of, the limits a history question takes from the model, the page's cadence,
+ *  and each load that replaces the page's set. */
+function questionOf(binding: Binding | undefined, context: ResolveContext): string {
+  if (!binding) return '';
+  return [JSON.stringify(binding), waitOf(binding, context), context.scopeId, context.compareArchetype].join('|');
 }
 
 export interface BindingState {
@@ -57,7 +59,7 @@ const failed = (refusal: unknown) => ({
  *  whether the latest resolution matches the current request key. */
 export function useBinding(binding: Binding | undefined, context: ResolveContext): BindingState {
   const key = binding ? JSON.stringify(binding) : '';
-  const waiting = waitFor([binding], context);
+  const question = questionOf(binding, context);
   const latestContext = useLatest(context);
   const [resolved, setResolved] = useState<Resolved>({ key: '\u0000init', value: null, error: false });
 
@@ -72,7 +74,7 @@ export function useBinding(binding: Binding | undefined, context: ResolveContext
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, waiting, context.scopeId, context.compareArchetype]);
+  }, [question]);
 
   if (!binding) return { loading: false, value: null, error: false };
   const matched = resolved.key === key;
@@ -84,10 +86,13 @@ export function useBinding(binding: Binding | undefined, context: ResolveContext
   };
 }
 
+/** Resolves only the bindings whose question moved, and those that failed; the others keep their answers. */
 export function useBindings(bindings: (Binding | undefined)[], context: ResolveContext): BindingState[] {
   const key = JSON.stringify(bindings);
-  const waiting = waitFor(bindings, context);
+  const questions = bindings.map((binding) => questionOf(binding, context));
+  const everyQuestion = JSON.stringify(questions);
   const latestContext = useLatest(context);
+  const answered = useRef(new Map<string, BindingState>());
   const [resolved, setResolved] = useState<{ key: string; states: BindingState[] }>({
     key: '\u0000init',
     states: [],
@@ -96,22 +101,24 @@ export function useBindings(bindings: (Binding | undefined)[], context: ResolveC
   useEffect(() => {
     let alive = true;
     Promise.all(
-      bindings.map((b) =>
+      bindings.map((b, at) =>
         b
-          ? resolveBindingOrRefusal(b, latestContext.current).then(
+          ? answered.current.get(questions[at]) ?? resolveBindingOrRefusal(b, latestContext.current).then(
               (value): BindingState => ({ loading: false, value, error: false }),
               (refusal): BindingState => ({ loading: false, ...failed(refusal) }),
             )
           : Promise.resolve<BindingState>({ loading: false, value: null, error: false }),
       ),
     ).then((states) => {
-      if (alive) setResolved({ key, states });
+      if (!alive) return;
+      answered.current = new Map(states.flatMap((state, at) => (state.error ? [] : [[questions[at], state] as const])));
+      setResolved({ key, states });
     });
     return () => {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, waiting, context.scopeId, context.compareArchetype]);
+  }, [everyQuestion]);
 
   if (resolved.key === key && resolved.states.length === bindings.length) return resolved.states;
   return bindings.map((b) => ({ loading: !!b, value: null, error: false }));

@@ -27,37 +27,39 @@ public sealed record CallResult(
     string Source,
     string Subject,
     IReadOnlyDictionary<string, string>? Written,
-    string? Reason)
+    string? Reason,
+    DateTime? AnsweredAt = null)
 {
     public bool Resolved => Reason is null;
 }
 
-// Reason is null for an item that resolved.
-public sealed record ItemOutcome(PlannedCall Call, IReadOnlyDictionary<string, string>? Written, string? Reason);
+// Reason is null for an item that resolved. AnsweredAt and CopiedFrom are null for one that was fetched.
+public sealed record ItemOutcome(
+    PlannedCall Call, IReadOnlyDictionary<string, string>? Written, string? Reason, DateTime? AnsweredAt = null, Guid? CopiedFrom = null);
 
 public static class PlannedCalls
 {
-    public const string DaysPerSliceProperty = "daysPerSlice";
+    public const string YearsPerSliceProperty = "yearsPerSlice";
 
     // A call's values carry its source's own, so a source answering a long window cheaply can ask for fewer, longer slices.
-    private static int DaysPerSliceOf(OutstandingCall call, int servicesOwn)
+    private static int YearsPerSliceOf(OutstandingCall call, int servicesOwn)
     {
-        if (!call.Call.Values.TryGetValue(DaysPerSliceProperty, out var stated)) return servicesOwn;
-        return int.TryParse(stated, NumberStyles.None, CultureInfo.InvariantCulture, out var days) && days >= 1
-            ? days
+        if (!call.Call.Values.TryGetValue(YearsPerSliceProperty, out var stated)) return servicesOwn;
+        return int.TryParse(stated, NumberStyles.None, CultureInfo.InvariantCulture, out var years) && years is >= 1 and <= 9999
+            ? years
             : throw new InvalidOperationException(
-                $"Source '{call.Source.Name}' states {DaysPerSliceProperty} '{stated}', which is not a whole number of days of at least 1, "
+                $"Source '{call.Source.Name}' states {YearsPerSliceProperty} '{stated}', which is not a whole number of years from 1 to 9999, "
                 + "so its window cannot be cut into slices.");
     }
 
     // One item per call, or one per slice where the call asks for a long history.
-    public static IReadOnlyList<PlannedCall> From(IReadOnlyList<OutstandingCall> outstanding, int daysPerSlice) =>
+    public static IReadOnlyList<PlannedCall> From(IReadOnlyList<OutstandingCall> outstanding, int yearsPerSlice) =>
     [
         .. outstanding.SelectMany(call =>
         {
             var planned = new PlannedCall(call.Source.EndpointName, call.Call.SubjectId, call.Call.Values,
                 call.Source.SourceId, call.Source.Name, call.Call.SubjectName, call.CoverageId, call.Attempts);
-            return WindowSlices.Of(call.Call.Values, DaysPerSliceOf(call, daysPerSlice)) is not { } slices
+            return WindowSlices.Of(call.Call.Values, YearsPerSliceOf(call, yearsPerSlice)) is not { } slices
                 ? [planned]
                 : slices.Select((slice, index) => planned with
                 {
@@ -68,7 +70,8 @@ public static class PlannedCalls
     ];
 
     // A call resolved only when every slice of it did, with what each slice wrote taken together in slice order.
-    // A call with a failed slice keeps the first failed slice's reason, naming the dates it asked for.
+    // A call with a failed slice keeps the first failed slice's reason, naming the dates it asked for. A call copied in
+    // part keeps its oldest instant, so an old answer never reads as asked for today.
     public static IReadOnlyList<(PlannedCall Call, CallResult Result)> Fold(IEnumerable<ItemOutcome> outcomes) =>
     [
         .. outcomes
@@ -84,7 +87,8 @@ public static class PlannedCalls
                         .GroupBy(value => value.Key)
                         .ToDictionary(value => value.Key, value => value.Last().Value, StringComparer.Ordinal)
                     : null;
-                return (first, new CallResult(first.SubjectId, first.SourceId, first.Source, first.Subject, written, reason));
+                return (first, new CallResult(first.SubjectId, first.SourceId, first.Source, first.Subject, written, reason,
+                    slices.Min(slice => slice.AnsweredAt)));
             }),
     ];
 
@@ -105,19 +109,44 @@ public static class PlannedCalls
     // text can name a vocabulary member, so only text is kept of what was written.
     public static ItemOutcome OutcomeOf(JsonElement outcome, bool resolved)
     {
-        if (outcome.ValueKind != JsonValueKind.Object
-            || !outcome.TryGetProperty("call", out var call)
-            || call.Deserialize<PlannedCall>(JsonSerializerOptions.Web) is not { } planned)
-            throw new InvalidOperationException("An outcome reaching Record results carries no call it can match to its record.");
+        var planned = CallOf(outcome)
+            ?? throw new InvalidOperationException("An outcome reaching Record results carries no call it can match to its record.");
 
         var written = outcome.TryGetProperty("written", out var values) && values.ValueKind == JsonValueKind.Object
             ? values.EnumerateObject()
                 .Where(value => value.Value.ValueKind == JsonValueKind.String)
                 .ToDictionary(value => value.Name, value => value.Value.GetString()!, StringComparer.Ordinal)
             : null;
-        if (resolved) return new ItemOutcome(planned, written, null);
+        if (resolved)
+            return new ItemOutcome(planned, written, null,
+                outcome.TryGetProperty("answeredAt", out var answeredAt) && answeredAt.ValueKind == JsonValueKind.String
+                    ? answeredAt.GetDateTime().ToUniversalTime()
+                    : null,
+                outcome.TryGetProperty("copiedFrom", out var copiedFrom) && copiedFrom.ValueKind == JsonValueKind.String
+                    ? copiedFrom.GetGuid()
+                    : null);
 
         var reason = outcome.TryGetProperty("reason", out var why) && why.ValueKind == JsonValueKind.String ? why.GetString() : null;
         return new ItemOutcome(planned, null, reason ?? "The call failed and its answer gave no reason.");
+    }
+
+    public static PlannedCall? CallOf(JsonElement outcome) =>
+        outcome.ValueKind == JsonValueKind.Object && outcome.TryGetProperty("call", out var call)
+            ? call.Deserialize<PlannedCall>(JsonSerializerOptions.Web)
+            : null;
+
+    // Read from the answer, because the model holds an observation only some time after the write returned. A number is
+    // written as the platform writes it, so it reads the same as one another site states.
+    public static IReadOnlyDictionary<string, string> ValuesWritten(IEnumerable<JsonElement> outcomes)
+    {
+        var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var outcome in outcomes)
+            if (outcome.TryGetProperty("written", out var written) && written.ValueKind == JsonValueKind.Object)
+                foreach (var value in written.EnumerateObject())
+                    if (value.Value.ValueKind == JsonValueKind.Number)
+                        values[value.Name] = value.Value.GetDouble().ToString(CultureInfo.InvariantCulture);
+                    else if (value.Value.ValueKind == JsonValueKind.String)
+                        values[value.Name] = value.Value.GetString()!;
+        return values;
     }
 }

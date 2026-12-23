@@ -1031,6 +1031,7 @@ describe('a widget written without a part its kind requires', () => {
     ['exceptionBar', ['buckets']],
     ['lineSeries', ['series']],
     ['columns', ['series']],
+    ['historyTable', ['series']],
     ['stackedShares', ['classes']],
     ['divergingBar', ['up', 'down']],
     ['smallMultiples', ['bars', 'line']],

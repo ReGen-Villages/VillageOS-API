@@ -16,13 +16,14 @@ public static class StatedValues
     // default location would return a confident reading about somewhere else. A submitted site states
     // its coordinates as overrides, because the archetype declares those names, so reading own
     // properties alone addressed every submitted site with nothing at all.
-    public static IReadOnlyDictionary<string, string> Of(SnapshotDocument snapshot, Guid thingId)
+    public static IReadOnlyDictionary<string, string> Of(SnapshotDocument snapshot, Guid thingId) =>
+        snapshot.Things.FirstOrDefault(candidate => candidate.Id == thingId) is { } thing
+            ? Of(thing)
+            : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+    public static IReadOnlyDictionary<string, string> Of(SnapshotThing thing)
     {
         var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-
-        var thing = snapshot.Things.FirstOrDefault(candidate => candidate.Id == thingId);
-        if (thing == null) return values;
-
         foreach (var (name, property) in thing.ValuesStated())
         {
             // A double-underscored name is the platform's own property, not a value about the Thing.

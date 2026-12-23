@@ -99,6 +99,7 @@
   {"route": "POST /api/relationships/{id:guid}/report", "kind": "Called by a service"},
   {"route": "POST /api/sediment", "kind": "Called by a service"},
   {"route": "POST /api/things/{id:guid}/history/changed", "kind": "Called by a service"},
+  {"route": "POST /api/things/{id:guid}/history/copy", "kind": "Called by a service", "notOnMyceliumYet": 10383},
   {"route": "POST /api/things/{id:guid}/observations", "kind": "Called by a service"},
   {"route": "POST /api/things/{id:guid}/properties/{property}/observations", "kind": "Called by a service"},
   {"route": "POST /api/things/{thingId:guid}/properties/{propertyName}/increments", "kind": "Called by a service"},

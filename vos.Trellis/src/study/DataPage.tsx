@@ -3,39 +3,25 @@ import { useTranslation } from 'react-i18next';
 import { asNumber, useBindings } from '@tendril-ui/tendril';
 import type { DashboardSection, KpiWidget, ResolveContext } from '@tendril-ui/tendril';
 import { makeSpecificationTranslator } from '../api/dashboardLocalization';
-import type { FormOptions } from '../api/intakeApi';
 import { ThemedTiles, type FactsLayout } from '../components/dashboard/ThemedTiles';
 import { formatNumber } from '../components/dashboard/widgets/format';
-import type { Findings } from '../publicPages/answeredFindings';
-import { DrawnPage, PageRefusal } from './DrawnPage';
-import { usePageFindings, type DiscoveryLine, type PageAsked } from './usePageFindings';
+import { DrawnPage } from './DrawnPage';
+import { EditedPage, type EditedStudy } from './EditedPage';
+import type { PageAsked } from './usePageFindings';
 
 export function DataPage(asked: PageAsked) {
-  const { loaded, refusal, discoveryLine } = usePageFindings(asked);
-
-  if (refusal !== null) return <PageRefusal>{refusal}</PageRefusal>;
-  return loaded === null ? null : (
-    <Drawn findings={loaded.drawn.findings} form={loaded.form} discoveryLine={discoveryLine} />
-  );
+  return <EditedPage asked={asked}>{(study) => <Drawn {...study} />}</EditedPage>;
 }
 
-function Drawn({
-  findings,
-  form,
-  discoveryLine,
-}: {
-  findings: Findings;
-  form: FormOptions;
-  discoveryLine: DiscoveryLine | null;
-}) {
-  const { t, i18n } = useTranslation();
+function Drawn({ findings, form, lines }: EditedStudy) {
+  const { i18n } = useTranslation();
   const translate = useMemo(
     () => makeSpecificationTranslator(findings.specification, i18n.language),
     [findings.specification, i18n.language],
   );
 
   return (
-    <DrawnPage findings={findings} form={form} lines={[discoveryLine && t(discoveryLine)]}>
+    <DrawnPage findings={findings} form={form} lines={lines}>
       {(specification, context) => {
         const facts = specification.sections.find((section) => section.facts === true);
         return (

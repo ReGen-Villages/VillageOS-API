@@ -27,9 +27,9 @@ public class MyceliumRelationshipClientTests
         new(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
 
     [Fact]
-    public async Task WriteCoverageAsync_SendsTheRecordAndItsRelationshipsAsOneFragmentUnderTheIdentifierGiven()
+    public async Task WriteCoverageAsync_SendsEveryRecordAndItsRelationshipsAsOneFragmentUnderTheIdentifiersGiven()
     {
-        var (record, predicate, target) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var (record, second, predicate, target) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
         HttpRequestMessage? sent = null;
         string? body = null;
         var handler = new MockHttpMessageHandler(request =>
@@ -39,18 +39,21 @@ public class MyceliumRelationshipClientTests
             return Json(HttpStatusCode.OK, "{}");
         });
 
-        var written = await Client(handler).WriteCoverageAsync(record, CoverageName, [(predicate, target)], default);
+        var written = await Client(handler).WriteCoverageAsync(
+            [new CoverageRecord(record, CoverageName, [(predicate, target)]), new CoverageRecord(second, "Willow Bend × SoilGrids", [(predicate, target)])],
+            default);
 
         written.Should().BeTrue();
+        handler.Requests.Should().ContainSingle();
         sent!.Method.Should().Be(HttpMethod.Post);
         sent.RequestUri!.AbsolutePath.Should().Be("/api/model/fragment");
         using var fragment = System.Text.Json.JsonDocument.Parse(body!);
-        var thing = fragment.RootElement.GetProperty("things").EnumerateArray().Should().ContainSingle().Subject;
-        thing.GetProperty("id").GetGuid().Should().Be(record);
-        thing.GetProperty("name").GetString().Should().Be(CoverageName);
-        var relationship = fragment.RootElement.GetProperty("relationships").EnumerateArray().Should().ContainSingle().Subject;
-        (relationship.GetProperty("subject").GetGuid(), relationship.GetProperty("predicate").GetGuid(), relationship.GetProperty("target").GetGuid())
-            .Should().Be((record, predicate, target));
+        fragment.RootElement.GetProperty("things").EnumerateArray()
+            .Select(thing => (thing.GetProperty("id").GetGuid(), thing.GetProperty("name").GetString()))
+            .Should().Equal((record, CoverageName), (second, "Willow Bend × SoilGrids"));
+        fragment.RootElement.GetProperty("relationships").EnumerateArray()
+            .Select(relationship => (relationship.GetProperty("subject").GetGuid(), relationship.GetProperty("predicate").GetGuid(), relationship.GetProperty("target").GetGuid()))
+            .Should().Equal((record, predicate, target), (second, predicate, target));
     }
 
     [Fact]
@@ -59,7 +62,7 @@ public class MyceliumRelationshipClientTests
         var logger = new CapturingLogger<MyceliumRelationshipClient>();
         var handler = new MockHttpMessageHandler(_ => Json(HttpStatusCode.BadRequest, """{"error":"no such predicate"}"""));
 
-        var written = await Client(handler, logger).WriteCoverageAsync(Guid.NewGuid(), CoverageName, [], default);
+        var written = await Client(handler, logger).WriteCoverageAsync([new CoverageRecord(Guid.NewGuid(), CoverageName, [])], default);
 
         written.Should().BeFalse();
         logger.Lines.Should().ContainSingle().Which.Should().Contain("no such predicate");
@@ -83,7 +86,7 @@ public class MyceliumRelationshipClientTests
     {
         var handler = new MockHttpMessageHandler(_ => throw new HttpRequestException("the broker is not listening"));
 
-        var written = await Client(handler).WriteCoverageAsync(Guid.NewGuid(), CoverageName, [], default);
+        var written = await Client(handler).WriteCoverageAsync([new CoverageRecord(Guid.NewGuid(), CoverageName, [])], default);
 
         written.Should().BeFalse();
     }

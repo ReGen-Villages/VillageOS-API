@@ -186,7 +186,7 @@ internal sealed class FakeGateway : IMyceliumGateway
     }
 
     public Task SetNodeRunStatusAsync(Guid runId, Guid nodeId, string nodeName, string status, string? error, CancellationToken ct, int? index = null, int total = 0,
-        IReadOnlyDictionary<string, JsonElement>? outputs = null, Guid? decision = null, Watch? watch = null)
+        IReadOnlyDictionary<string, JsonElement>? outputs = null, Guid? decision = null, Watch? watch = null, bool ranOverNoItems = false)
     {
         if (HonoursCancellation) ct.ThrowIfCancellationRequested();
         RecordToken(runId);
@@ -233,7 +233,7 @@ internal sealed class FakeGateway : IMyceliumGateway
             {
                 var before = Records.TryGetValue((runId, nodeId), out var kept) ? kept : null;
                 Records[(runId, nodeId)] = new NodeRecord(status, outputs ?? before?.Outputs ?? new Dictionary<string, JsonElement>(), before?.Attempts,
-                    error ?? before?.Error, Decision: decision ?? before?.Decision);
+                    error ?? before?.Error, Items: ranOverNoItems ? [] : null, Decision: decision ?? before?.Decision);
             }
         }
         return Task.CompletedTask;

@@ -76,6 +76,34 @@ export function ChartTooltip({
   );
 }
 
+interface Figures {
+  caption: string;
+  columns: string[];
+  rows: { name: string; cells: string[] }[];
+}
+
+export function FigureTable({ caption, columns, rows, isCaptionHidden }: Figures & { isCaptionHidden: boolean }) {
+  return (
+    <table className="w-full tabular-nums">
+      <caption className={isCaptionHidden ? 'sr-only' : undefined}>{caption}</caption>
+      <thead>
+        <tr>
+          <th scope="col" />
+          {columns.map((column) => <th key={column} scope="col" className="px-1.5 py-1 text-right font-medium">{column}</th>)}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.name} className="border-t border-zinc-200 dark:border-zinc-700">
+            <th scope="row" className="px-1.5 py-1 text-left font-medium">{row.name}</th>
+            {row.cells.map((cell, at) => <td key={at} className="px-1.5 py-1 text-right">{cell}</td>)}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 /** Every value the chart draws, as a table a screen reader walks and a search finds, which its button
  *  shows to every reader. Visually hidden until then, never absent: a chart whose values can only be
  *  seen is a chart some readers cannot read. `hiddenUntilShown` leaves a table of thousands of cells
@@ -85,12 +113,7 @@ export function SeriesTable({
   columns,
   rows,
   hiddenUntilShown = false,
-}: {
-  caption: string;
-  columns: string[];
-  rows: { name: string; cells: string[] }[];
-  hiddenUntilShown?: boolean;
-}) {
+}: Figures & { hiddenUntilShown?: boolean }) {
   const { t } = useTranslation();
   const place = useContext(TableInPlace);
   const slot = useContext(TableSlot);
@@ -114,23 +137,7 @@ export function SeriesTable({
       </div>
       {(shown || !hiddenUntilShown) && (
         <div className={shown ? 'mt-2 max-h-80 overflow-auto text-[11px] text-zinc-700 dark:text-zinc-300' : 'sr-only'}>
-          <table className="w-full tabular-nums">
-            <caption className={shown ? 'sr-only' : undefined}>{caption}</caption>
-            <thead>
-              <tr>
-                <th scope="col" />
-                {columns.map((column) => <th key={column} scope="col" className="px-1.5 py-1 text-right font-medium">{column}</th>)}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.name} className="border-t border-zinc-200 dark:border-zinc-700">
-                  <th scope="row" className="px-1.5 py-1 text-left font-medium">{row.name}</th>
-                  {row.cells.map((cell, at) => <td key={at} className="px-1.5 py-1 text-right">{cell}</td>)}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <FigureTable caption={caption} isCaptionHidden={shown} columns={columns} rows={rows} />
         </div>
       )}
     </>

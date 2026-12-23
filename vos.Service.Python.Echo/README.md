@@ -85,6 +85,9 @@ for the command above rather than the one those checks use.
 
 ## Writing data back (Facts / Observations / Sediment)
 
+A service's prototype must declare the kind of every Thing it writes, along `writesPropertiesOf`; a
+deposit onto any other Thing is refused with `403`, like every other write.
+
 Besides answering `/handle`, a service can write to the model. The shared library provides an async
 method on `MyceliumClient` for each write kind (`set_fact`, `record_observation`, `record_observations`, `deposit_sediment`) and
 a runnable demo at `POST /demo/write-kinds {"thingId": "<existing>"}` that drives one of each.

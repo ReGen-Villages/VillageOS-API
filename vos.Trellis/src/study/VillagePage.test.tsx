@@ -163,6 +163,29 @@ describe('the Village page of a study', () => {
     expect(history.mock.calls.length).toBeGreaterThan(readsOnOpening);
   });
 
+  it('names a Thing chosen in the log in the page language, where the model holds words for it', async () => {
+    const CROP = 'bbbbbbbb-0000-0000-0000-000000000002';
+    const wheat = {
+      Id: CROP, Name: 'wheat', Properties: { wording: { typeInfo: 'vos.String', value: JSON.stringify({ en: 'Wheat', de: 'Weizen' }) } },
+    } as unknown as VosThing;
+    const findings = answered(60);
+    read.mockResolvedValue({ findings: { ...findings, things: [...findings.things, wheat] }, ticket: 'ticket-5' });
+    const chosen = {
+      thingId: SITE, thingName: 'Willow Bend', inputId: 'grows', inputWording: null,
+      before: { id: 'rye', name: 'rye' }, after: { id: CROP, name: 'wheat' },
+    };
+    vi.mocked(intakeApi.studyHistory).mockResolvedValue({
+      more: false, steps: [{ at: '2027-05-01T10:00:00Z', changes: [chosen] }], ticket: 'ticket-8',
+    });
+    await i18n.changeLanguage('de');
+    await draw();
+
+    press(i18n.t('study.drawer.show'));
+    await after(0);
+
+    expect(screen.getByText('rye → Weizen')).toBeInTheDocument();
+  });
+
   it('draws a section meant for the drawer as a tab before the log, and not on the page', async () => {
     const history = vi.mocked(intakeApi.studyHistory).mockClear();
     const specification = JSON.stringify({

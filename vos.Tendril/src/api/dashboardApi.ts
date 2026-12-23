@@ -532,20 +532,23 @@ export function referencedThing(reference: string | undefined, context: ResolveC
   return context.index.byId.get(reference) ?? null;
 }
 
-/** The Things one step of a binding's path reaches from the Things reached so far. */
-async function followStep(fromIds: string[], step: RelationStep, context: ResolveContext): Promise<string[]> {
-  const predicateId = predicateIdOf(step.predicate, context.index);
+/** The Things one step reaches, whatever derived states the step names. */
+function followRelationship(fromIds: string[], step: RelationStep, index: ModelIndex): string[] {
+  const predicateId = predicateIdOf(step.predicate, index);
   if (!predicateId) return [];
-  const edges = adjacency(predicateId, step.direction === 'in', context.index);
+  const edges = adjacency(predicateId, step.direction === 'in', index);
   const reached = new Set<string>();
   for (const id of fromIds) {
     for (const target of edges.get(id) ?? []) reached.add(target);
   }
-  let ids = [...reached];
-  if (step.archetype) {
-    const ofArchetype = thingIdsOfArchetype(step.archetype, context.index);
-    ids = ids.filter((id) => ofArchetype.has(id));
-  }
+  if (!step.archetype) return [...reached];
+  const ofArchetype = thingIdsOfArchetype(step.archetype, index);
+  return [...reached].filter((id) => ofArchetype.has(id));
+}
+
+/** The Things one step of a binding's path reaches from the Things reached so far. */
+async function followStep(fromIds: string[], step: RelationStep, context: ResolveContext): Promise<string[]> {
+  let ids = followRelationship(fromIds, step, context.index);
   if (step.inState && ids.length) {
     const inState = await stateMemberIds(step.inState, context);
     ids = ids.filter((id) => inState.has(id));
@@ -1363,9 +1366,25 @@ async function resolveSteps(steps: HistoryStepBinding[], context: ResolveContext
       if (value === null) return null;
       numeric[name] = value;
     }
+    if (step.minimumCount !== undefined) numeric.minimumCount = step.minimumCount;
     resolved.push(numeric);
   }
   return resolved;
+}
+
+/** The values the loaded model holds for the step parameters bound to it. A state named along a walk is not read,
+ *  because the platform answers it, so values the question leaves out can be among these. */
+export function heldStepParameters(binding: Extract<Binding, { kind: 'history' }>, context: ResolveContext): unknown[] {
+  return binding.steps.flatMap((step) =>
+    STEP_PARAMETERS.flatMap((name) => {
+      const given = step[name];
+      if (typeof given !== 'object' || !('property' in given) || !given.property) return [];
+      const { property } = given;
+      const start = referencedThing('thing' in given ? given.thing : undefined, context);
+      const path = 'via' in given ? (given.via ?? []) : [];
+      const reached = path.reduce((ids, along) => followRelationship(ids, along, context.index), start ? [start.Id] : []);
+      return reached.map((id) => propertyValue(context.index.byId.get(id)!, property, context.index));
+    }));
 }
 
 export function asNumber(r: BindingResult): number | null {

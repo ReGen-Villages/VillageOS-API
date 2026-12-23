@@ -42,7 +42,8 @@ export type NumberFormat =
 
 /** A step of a history reduction as the specification writes it. A parameter — a percentile, a band's bound, a
  *  threshold — is a number, or a binding onto the model's own value (a setpoint a Thing declares,
- *  a bound a class Thing carries) resolved to the number before the platform is asked. */
+ *  a bound a class Thing carries) resolved to the number before the platform is asked. A group of fewer
+ *  than `minimumCount` values is left out before the next step. */
 type BoundNumber = number | Binding;
 export interface HistoryStepBinding {
   fold: HistoryFold;
@@ -51,6 +52,7 @@ export interface HistoryStepBinding {
   from?: BoundNumber;
   to?: BoundNumber;
   threshold?: BoundNumber;
+  minimumCount?: number;
 }
 
 /**
@@ -1028,6 +1030,22 @@ export interface ColumnsWidget {
   unit?: string;
 }
 
+interface HistoryTableColumn {
+  label: string;
+  value: Binding;
+  format?: NumberFormat;
+  unit?: string;
+}
+
+/** A row for each period and a column for each of `series`, every one a `history` binding folded last by the
+ *  same period. A period a column's question answers nothing for is blank in that column. */
+export interface HistoryTableWidget {
+  type: 'historyTable';
+  title?: string;
+  hint?: string;
+  series: HistoryTableColumn[];
+}
+
 /** Twelve bars, one a month, each from `low` (or nought) to `value`, both `history` bindings folded
  *  last by `monthOfYear`. A bar takes the colour of the first class holding its value. `note` is a
  *  second monthly figure written under each month, and `bearing` draws an arrow under each month the
@@ -1446,6 +1464,7 @@ export type Widget = Placed & Worded & Overlaid & (
   | RaisedSurfaceWidget
   | LineSeriesWidget
   | ColumnsWidget
+  | HistoryTableWidget
   | MonthStripWidget
   | OverlayMapWidget
   | HeatmapWidget
