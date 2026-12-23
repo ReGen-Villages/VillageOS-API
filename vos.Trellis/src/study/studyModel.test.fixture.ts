@@ -17,10 +17,11 @@ export interface StudyDeclared {
   stated?: Record<string, unknown>;
   levels?: Record<string, unknown>;
   maySet?: boolean;
+  farmSources?: readonly string[];
 }
 
 /** A study whose levels, crop and roof a submitter may set, and two houses whose storeys are worked out from its levels. */
-export function studyModel({ stated = {}, levels = {}, maySet = true }: StudyDeclared = {}): ModelIndex {
+export function studyModel({ stated = {}, levels = {}, maySet = true, farmSources = ['handbook'] }: StudyDeclared = {}): ModelIndex {
   const named = (property: string, more: Record<string, unknown>) => thing(`${property} name`, { namedProperty: property, ...more });
   const inputs = ['townLevels', 'farmLevels', 'hasRoof'];
   return buildModelIndex(
@@ -42,6 +43,7 @@ export function studyModel({ stated = {}, levels = {}, maySet = true }: StudyDec
       thing('none yet', { wording: words('No source yet', 'Noch keine Quelle') }),
       thing('storeys', { wording: words('storeys', 'Etagen') }),
       thing('handbook', { title: 'House Handbook', address: 'https://example.org/handbook' }),
+      thing('second handbook', { title: 'House Handbook', address: 'https://example.org/second-handbook' }),
       thing('wheat'), thing('barley'),
       ...['town', 'farm'].map((name) => thing(`${name} house kind`, {}, {
         IsArchetype: true, DerivedProperties: { storeys: readFromTheStudy(`${name}Levels`) },
@@ -59,7 +61,7 @@ export function studyModel({ stated = {}, levels = {}, maySet = true }: StudyDec
       ]),
       ...(maySet ? [edge('grows', 'mayBeSetBy', 'Applicant')] : []),
       edge('townLevels name', 'ratedAs', 'none yet'), edge('townLevels name', 'in', 'storeys'),
-      edge('farmLevels name', 'takenFrom', 'handbook'),
+      ...farmSources.map((source) => edge('farmLevels name', 'takenFrom', source)),
       ...['town', 'farm'].flatMap((name) => [edge(`${name} house`, 'is', `${name} house kind`), edge('study', 'holds', `${name} house`)]),
     ],
   );

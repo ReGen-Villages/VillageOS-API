@@ -1,8 +1,10 @@
+import { useReducer, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { thingOfField, type Binding, type InputField, type ResolveContext } from '@tendril-ui/tendril';
 import i18n from '../../../i18n';
 import type { StudyEdit } from '../../../study/editsPerPause';
+import { holdingEdits } from '../../../study/heldEdits';
 import { StudyEditingProvider, type StudyEditing } from '../../../study/studyEditing';
 import { values } from '../../../testBindingValues';
 import { studyModel, type StudyDeclared } from '../../../study/studyModel.test.fixture';
@@ -68,6 +70,16 @@ describe('a field for a number', () => {
     expect(screen.getByRole('link', { name: 'House Handbook' })).toHaveAttribute('href', 'https://example.org/handbook');
   });
 
+  it('keeps two publications of one title apart', () => {
+    const reported = vi.spyOn(console, 'error').mockImplementation(() => {});
+    draw({ property: 'farmLevels' }, { farmSources: ['handbook', 'second handbook'] });
+    const said = reported.mock.calls.map(String);
+    reported.mockRestore();
+
+    expect(screen.getAllByRole('link', { name: 'House Handbook' })).toHaveLength(2);
+    expect(said.filter((message) => message.includes('same key'))).toEqual([]);
+  });
+
   it('hands each value typed to the page', () => {
     draw(LEVELS);
 
@@ -110,6 +122,53 @@ describe('a field for a number', () => {
     draw(LEVELS, { stated: { townLevels: 2.48291 } });
 
     expect(levels()).toHaveValue(2.5);
+  });
+});
+
+describe('a number typed over before it is sent', () => {
+  const PAUSE = 1000;
+  const send = vi.fn<(edits: StudyEdit[]) => Promise<void>>();
+  const index = studyModel();
+  function Page() {
+    const [, drawAgain] = useReducer((times: number) => times + 1, 0);
+    const [held] = useState(() => holdingEdits({ pauseMilliseconds: PAUSE, send, onWritten: () => {}, onChanged: drawAgain }));
+    return (
+      <StudyEditingProvider value={{ ...held }}>
+        <Inputs widget={{ type: 'inputs', title: 'Homes', fields: [LEVELS] }} context={{ index } as ResolveContext} />
+      </StudyEditingProvider>
+    );
+  }
+  const type = (text: string) => fireEvent.change(levels(), { target: { value: text } });
+  const pause = () => act(() => vi.advanceTimersByTimeAsync(PAUSE));
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    send.mockReset().mockResolvedValue(undefined);
+    values.set(JSON.stringify(thingOfField(LEVELS)), 'study');
+    render(<Page />);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it.each([['a value outside its limits', '31'], ['nothing', '']])('is not saved once the field holds %s', async (_, typed) => {
+    type('3');
+    type(typed);
+    await pause();
+
+    expect(send).not.toHaveBeenCalled();
+    fireEvent.blur(levels());
+    expect(levels()).toHaveValue(2);
+    expect(levels()).toHaveAttribute('aria-busy', 'false');
+  });
+
+  it('stays saved where it was sent before the field was emptied, and is shown again once the field is left', async () => {
+    type('3');
+    await pause();
+    type('');
+    await pause();
+    fireEvent.blur(levels());
+
+    expect(send.mock.calls).toEqual([[[{ thingId: 'study', inputId: 'townLevels name', value: 3 }]]]);
+    expect(levels()).toHaveValue(3);
   });
 });
 

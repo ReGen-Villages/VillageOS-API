@@ -99,6 +99,22 @@ describe('the assumptions in the Sources window', () => {
     expect(screen.getByRole('table').compareDocumentPosition(requests)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
+  it('keeps apart what bears one name', async () => {
+    const reported = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const twice = <T,>(one: T) => [one, one];
+    const alike = { ...LEVELS, values: twice({ of: 'Flow path', value: 3 }), restsOn: twice(LEVELS.restsOn[0]) };
+    read.mockResolvedValue({
+      groups: twice({ title: 'Water', assumptions: twice(alike) }), dataRequests: twice(SOURCES.dataRequests[0]),
+    });
+    render(<AssumptionsRegister read={read} />);
+    await screen.findByRole('table', { name: 'Assumptions' });
+    const said = reported.mock.calls.map(String);
+    reported.mockRestore();
+
+    expect(screen.getAllByText('Flow path: 3')).toHaveLength(8);
+    expect(said.filter((message) => message.includes('same key'))).toEqual([]);
+  });
+
   it('reads the assumptions again in the language a person changes to', async () => {
     render(<AssumptionsRegister read={read} />);
     await screen.findByRole('table');

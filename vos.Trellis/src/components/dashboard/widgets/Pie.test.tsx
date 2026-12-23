@@ -54,6 +54,14 @@ describe('a pie of the parts of a whole', () => {
     expect(screen.getByRole('tooltip')).toHaveTextContent('30.0 ha of 50.0 ha (60.0%)');
   });
 
+  it('tells two parts of one name apart under the pointer', () => {
+    const { container } = draw(use('Food', 1, 60), { ...use('Food', 2, 20), id: 'other food' });
+
+    fireEvent.mouseEnter(container.querySelectorAll('[data-slice="Food"]')[1]);
+
+    expect(screen.getByRole('tooltip')).toHaveTextContent('10.0 ha of 50.0 ha (20.0%)');
+  });
+
   it('draws no slice for a share that is not known, and does not say how much is left', () => {
     const { container } = draw(use('Food', 1, 60), use('Water', 2, null));
 
