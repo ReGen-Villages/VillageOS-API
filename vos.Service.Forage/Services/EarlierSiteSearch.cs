@@ -1,4 +1,3 @@
-using System.Net;
 using vos.Service.Forage.Helpers;
 using vos.Service.Forage.Steps;
 using vos.Service.Shared;
@@ -16,24 +15,23 @@ public sealed class EarlierSiteSearch
     private readonly ISubscriptionClient _subscriptions;
     private readonly MyceliumRelationshipClient _mycelium;
     private readonly ModelClock _clock;
-    private readonly ILogger<EarlierSiteSearch> _logger;
 
-    public EarlierSiteSearch(
-        ISubscriptionClient subscriptions, MyceliumRelationshipClient mycelium, ModelClock clock, ILogger<EarlierSiteSearch> logger)
+    public EarlierSiteSearch(ISubscriptionClient subscriptions, MyceliumRelationshipClient mycelium, ModelClock clock)
     {
         _subscriptions = subscriptions;
         _mycelium = mycelium;
         _clock = clock;
-        _logger = logger;
     }
 
     public async Task<PlannedCopies> CopiesForAsync(
-        Guid siteId, SiteCoverage coverage, IReadOnlyList<OutstandingCall> outstanding, IReadOnlyDictionary<string, string> siteValues,
+        Guid siteId, SiteCoverage coverage, IReadOnlyList<OutstandingCall> outstanding,
+        IReadOnlyList<(PlannedCall Call, CoveringSource Source)> calls, IReadOnlyDictionary<string, string> siteValues,
         CancellationToken cancellationToken)
     {
         try
         {
-            var sites = await SitesAsync(siteId, coverage, outstanding, siteValues, cancellationToken);
+            var sites = await SitesAsync(
+                siteId, coverage, [.. calls.Where(call => call.Source.Provided.Count > 0)], siteValues, cancellationToken);
             var ownRecords = outstanding.Select(call => call.CoverageId).OfType<Guid>()
                 .Concat(RecordsOfCalls(coverage.Covering, coverage.Recorded).Select(record => record.CoverageId)).ToHashSet();
             var began = await WhenRecordsWereMadeAsync(sites, ownRecords, coverage.Vocabulary, cancellationToken);
@@ -49,32 +47,106 @@ public sealed class EarlierSiteSearch
     }
 
     private async Task<IReadOnlyList<EarlierSite>> SitesAsync(
-        Guid siteId, SiteCoverage coverage, IReadOnlyList<OutstandingCall> outstanding, IReadOnlyDictionary<string, string> siteValues,
+        Guid siteId, SiteCoverage coverage, IReadOnlyList<(PlannedCall Call, CoveringSource Source)> calls,
+        IReadOnlyDictionary<string, string> siteValues, CancellationToken cancellationToken)
+    {
+        var read = new List<EarlierSite>();
+        var candidates = await CandidatesAsync(siteId, coverage, StillLookedForBy(), siteValues, cancellationToken);
+        while (true)
+        {
+            var stillLookedForBy = StillLookedForBy().Select(KeyOf).ToHashSet(StringComparer.Ordinal);
+            var group = candidates.Where(candidate => candidate.FoundBy.Overlaps(stillLookedForBy)).Take(SitesReadTogether).ToList();
+            if (group.Count == 0) return read;
+
+            read.AddRange(await ReadWholeAsync([.. group.Select(candidate => candidate.Id)], cancellationToken));
+            candidates.RemoveAll(group.Contains);
+        }
+
+        List<List<string>> StillLookedForBy()
+        {
+            var fromThoseRead = new PlannedCopies(siteId, beganAt: null, siteValues, read, _clock.GetUtcNow().UtcDateTime);
+            return
+            [
+                .. calls.SelectMany(call => fromThoseRead.StillLookedForBy(call.Call, call.Source))
+                    .Select(names => names.Where(siteValues.ContainsKey).Order(StringComparer.Ordinal).ToList())
+                    .Where(names => names.Count > 0)
+                    .DistinctBy(KeyOf),
+            ];
+        }
+    }
+
+    // FoundBy names each set of values the site shares with the new one. DiscoveredAt is null while its discovery runs.
+    private sealed record Candidate(Guid Id, DateTime? DiscoveredAt, HashSet<string> FoundBy);
+
+    private static string KeyOf(IReadOnlyList<string> names) => string.Join(',', names);
+
+    // The most recently discovered first, and those not yet discovered last, because an answer is taken before a wait.
+    private async Task<List<Candidate>> CandidatesAsync(
+        Guid siteId, SiteCoverage coverage, List<List<string>> lookedForBy, IReadOnlyDictionary<string, string> siteValues,
         CancellationToken cancellationToken)
     {
-        var found = new Dictionary<Guid, SnapshotThing>();
-        foreach (var shared in ValuesSitesShare(outstanding, siteValues))
+        var found = new Dictionary<Guid, Candidate>();
+        foreach (var names in lookedForBy)
+            foreach (var site in await SitesSharingAsync(coverage, names, siteValues, cancellationToken))
+            {
+                if (site.Id == siteId || site.IsArchetype) continue;
+                if (!found.TryGetValue(site.Id, out var candidate))
+                    found[site.Id] = candidate = new Candidate(site.Id, site.StatedInstant(CoverageLedger.CoverageMatchedAtProperty), []);
+                candidate.FoundBy.Add(KeyOf(names));
+            }
+        return [.. found.Values.OrderByDescending(candidate => candidate.DiscoveredAt).ThenBy(candidate => candidate.Id)];
+    }
+
+    private async Task<IReadOnlyList<SnapshotThing>> SitesSharingAsync(
+        SiteCoverage coverage, List<string> names, IReadOnlyDictionary<string, string> siteValues, CancellationToken cancellationToken)
+    {
+        var sites = new List<SnapshotThing>();
+        foreach (var archetype in coverage.SiteArchetypes)
+            sites.AddRange(await MembersAsync(archetype, new KeyValuePair<string, string>(names[0], siteValues[names[0]])));
+
+        var places = coverage.ValuesByPlace
+            .Where(place => names.All(name => place.Value.GetValueOrDefault(name) == siteValues[name])).Select(place => place.Key).ToList();
+        if (places.Count > 0)
         {
-            foreach (var site in await SitesHoldingAsync(shared, cancellationToken)) found[site.Id] = site;
-
-            var places = coverage.ValuesByPlace
-                .Where(place => shared.All(value => place.Value.GetValueOrDefault(value.Key) == value.Value))
-                .Select(place => place.Key).ToList();
-            if (places.Count == 0) continue;
-            foreach (var thing in await ReadAsync(SitesStandingIn(places), cancellationToken))
-                if (!coverage.ValuesByPlace.ContainsKey(thing.Id)) found[thing.Id] = thing;
+            var standingThere = await SitesStandingInAsync(places, cancellationToken);
+            standingThere.ExceptWith(sites.Select(site => site.Id));
+            if (standingThere.Count > 0)
+                foreach (var archetype in coverage.SiteArchetypes)
+                    sites.AddRange((await MembersAsync(archetype, holding: null)).Where(site => standingThere.Contains(site.Id)));
         }
-        found.Remove(siteId);
+        return [.. sites.Where(StatesNoOtherValue)];
 
-        var discovered = found.Values.ToLookup(site => site.StatedInstant(CoverageLedger.CoverageMatchedAtProperty) is not null);
-        Guid[] sites =
-        [
-            .. discovered[false].Where(site => !site.IsArchetype).Select(site => site.Id),
-            .. discovered[true].OrderByDescending(site => site.StatedInstant(CoverageLedger.CoverageMatchedAtProperty))
-                .Take(SitesReadTogether).Select(site => site.Id),
-        ];
-        if (sites.Length == 0) return [];
+        Task<IReadOnlyList<SnapshotThing>> MembersAsync(Guid archetype, KeyValuePair<string, string>? holding) =>
+            _mycelium.MembersAsync(archetype, [.. names, CoverageLedger.CoverageMatchedAtProperty], holding, cancellationToken);
 
+        bool StatesNoOtherValue(SnapshotThing site)
+        {
+            var stated = StatedValues.Of(site);
+            return names.All(name => !stated.TryGetValue(name, out var value) || value == siteValues[name]);
+        }
+    }
+
+    // The relationships alone, because each site read as a Thing brings its terrain grids.
+    private async Task<HashSet<Guid>> SitesStandingInAsync(List<Guid> places, CancellationToken cancellationToken)
+    {
+        var selector = new SubscriptionSelector
+        {
+            Ids = places,
+            IncludeIsAncestors = false,
+            Relationships =
+            [
+                new RelationshipRule
+                {
+                    PredicateRole = CoveringSourceResolver.PlaceNestingRole.Id, Direction = "incoming",
+                    FarEndRole = CoveringSourceResolver.SiteRole.Id,
+                },
+            ],
+        };
+        return [.. (await _subscriptions.ReadSnapshotAsync(selector, cancellationToken)).Snapshot.Relationships.Select(standing => standing.SubjectId)];
+    }
+
+    private async Task<IReadOnlyList<EarlierSite>> ReadWholeAsync(Guid[] sites, CancellationToken cancellationToken)
+    {
         var snapshot = (await _subscriptions.ReadSnapshotAsync(CoveringSourceResolver.SelectorFor(sites), cancellationToken)).Snapshot;
         var recorded = CoveringSourceResolver.RecordedCoverageIn(snapshot);
         return
@@ -92,58 +164,6 @@ public sealed class EarlierSiteSearch
         var subjects = covering.SelectMany(source => source.Calls).Select(call => call.SubjectId).ToHashSet();
         return [.. recorded.Where(record => subjects.Contains(record.SubjectId))];
     }
-
-    private static List<Dictionary<string, string>> ValuesSitesShare(
-        IReadOnlyList<OutstandingCall> outstanding, IReadOnlyDictionary<string, string> siteValues)
-    {
-        var sources = outstanding.Select(call => call.Source).Where(source => source.Provided.Count > 0).DistinctBy(source => source.SourceId).ToList();
-        return
-        [
-            .. sources.Select(source => source.AskedWith.Where(siteValues.ContainsKey))
-                .Concat(sources.Select(source => source.SharedYears?.EqualFirst ?? []).Where(names => names.All(siteValues.ContainsKey)))
-                .Select(names => names.Order(StringComparer.Ordinal).ToList())
-                .Where(names => names.Count > 0)
-                .DistinctBy(names => string.Join(',', names))
-                .Select(names => names.ToDictionary(name => name, name => siteValues[name], StringComparer.Ordinal)),
-        ];
-    }
-
-    // The platform refuses to look by a value its sites do not declare, which no later try gets past.
-    private async Task<IReadOnlyList<SnapshotThing>> SitesHoldingAsync(Dictionary<string, string> values, CancellationToken cancellationToken)
-    {
-        try
-        {
-            return await ReadAsync(
-                new SubscriptionSelector
-                {
-                    BoundTypes = [CoveringSourceResolver.SiteRole.Id], PropertyValues = values,
-                    IncludeIsAncestors = false, IncludeRelationships = false,
-                },
-                cancellationToken);
-        }
-        catch (SubscriptionRefusedException refused) when (refused.StatusCode == HttpStatusCode.BadRequest)
-        {
-            _logger.LogWarning("No earlier site is looked for by {Values}: {Reason}", string.Join(", ", values.Keys), refused.Message);
-            return [];
-        }
-    }
-
-    private static SubscriptionSelector SitesStandingIn(List<Guid> places) => new()
-    {
-        Ids = places,
-        Traverse =
-        [
-            new TraverseRule
-            {
-                PredicateRole = CoveringSourceResolver.PlaceNestingRole.Id, Direction = "incoming", Depth = CoveringSourceResolver.PlaceNestingDepth,
-            },
-        ],
-        IncludeIsAncestors = false,
-        IncludeRelationships = false,
-    };
-
-    private async Task<IReadOnlyList<SnapshotThing>> ReadAsync(SubscriptionSelector selector, CancellationToken cancellationToken) =>
-        (await _subscriptions.ReadSnapshotAsync(selector, cancellationToken)).Snapshot.Things;
 
     // Asked only where a site found has a call under way, because an answered one is copied from whenever it began.
     private async Task<IReadOnlyDictionary<Guid, DateTime>> WhenRecordsWereMadeAsync(

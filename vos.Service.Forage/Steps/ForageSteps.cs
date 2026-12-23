@@ -138,9 +138,10 @@ public sealed class ForageSteps : DagNodeService
             .ToList();
         if (comparisons.Count == 0) return NodeResult.Ok(("calls", (object?)Json(comparisons)));
 
-        var copies = await _earlierSites.CopiesForAsync(siteId, coverage, comparisons, coverage.Address, cancellationToken);
+        var calls = Planned(comparisons).ToList();
+        var copies = await _earlierSites.CopiesForAsync(siteId, coverage, comparisons, calls, coverage.Address, cancellationToken);
         return NodeResult.Ok(("calls", (object?)Json(
-            Planned(comparisons).Where(planned => !copies.IsAnsweredAtTheSamePosition(planned.Call, planned.Source)).Select(planned => planned.Call))));
+            calls.Where(planned => !copies.IsAnsweredAtTheSamePosition(planned.Call, planned.Source)).Select(planned => planned.Call))));
     }
 
     private async Task<NodeResult> PlanCallsAsync(NodeContext context, CancellationToken cancellationToken)
@@ -161,10 +162,9 @@ public sealed class ForageSteps : DagNodeService
 
         // The records are written before the other sites are read, so of two sites begun together the later one finds the first.
         var outstanding = await _ledger.OutstandingAsync(coverage, cancellationToken);
-        var copies = await _earlierSites.CopiesForAsync(siteId, coverage, outstanding, values, cancellationToken);
-        var planned = Planned(outstanding.Where(call => !fetched.Contains((call.Call.SubjectId, call.Source.SourceId))))
-            .Select(item => (item.Call, Copy: copies.CopyFor(item.Call, item.Source)))
-            .ToList();
+        var calls = Planned(outstanding.Where(call => !fetched.Contains((call.Call.SubjectId, call.Source.SourceId)))).ToList();
+        var copies = await _earlierSites.CopiesForAsync(siteId, coverage, outstanding, calls, values, cancellationToken);
+        var planned = calls.Select(item => (item.Call, Copy: copies.CopyFor(item.Call, item.Source))).ToList();
         return NodeResult.Ok(
             ("calls", (object?)Json(planned.Where(item => item.Copy is null).Select(item => item.Call))),
             ("copies", Json(planned.Select(item => item.Copy).OfType<PlannedCopy>())));

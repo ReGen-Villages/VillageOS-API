@@ -326,7 +326,7 @@ public static class CoveringSourceResolver
         return within;
     }
 
-    private static List<Guid> SiteArchetypes(SnapshotDocument snapshot) => BoundIds(snapshot, SiteRole);
+    public static IReadOnlyList<Guid> SiteArchetypes(SnapshotDocument snapshot) => BoundIds(snapshot, SiteRole);
 
     private static List<Guid> BoundIds(SnapshotDocument snapshot, Role role) =>
         [.. snapshot.Bound(role).Select(bound => bound.Id)];
@@ -581,11 +581,15 @@ public static class CoveringSourceResolver
         ];
     }
 
+    // What each Place gives a site standing in it: its own values, then those of the Places it lies within.
     public static IReadOnlyDictionary<Guid, IReadOnlyDictionary<string, string>> ValuesByPlace(SnapshotDocument snapshot)
     {
         var namesById = snapshot.Things.ToDictionary(thing => thing.Id, thing => thing.Name ?? string.Empty);
+        var isIn = BoundIds(snapshot, PlaceNestingRole);
         return SnapshotWalk.ThingsUnder(snapshot, namesById, BoundIds(snapshot, PlaceArchetypeRole))
-            .ToDictionary(placeId => placeId, placeId => StatedValues.Of(snapshot, placeId));
+            .ToDictionary(
+                placeId => placeId,
+                placeId => (IReadOnlyDictionary<string, string>)AddressOf(snapshot, placeId, PlacesByDepth(snapshot, placeId, isIn)));
     }
 
     // The calls one covering source is fetched through, each addressed from its subject outward: a call

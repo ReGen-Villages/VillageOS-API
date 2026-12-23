@@ -1,5 +1,7 @@
 using System.Net;
+using System.Text.Json;
 using vos.Service.Shared;
+using vos.Service.Shared.Subscriptions;
 
 namespace vos.Service.Forage.Services;
 
@@ -75,6 +77,16 @@ public sealed class MyceliumRelationshipClient : MyceliumClientBase, ICoverageWr
         }
         return changes.GroupBy(change => change.ThingId)
             .ToDictionary(thing => thing.Key, thing => thing.Min(change => change.At).UtcDateTime);
+    }
+
+    public async Task<IReadOnlyList<SnapshotThing>> MembersAsync(
+        Guid archetypeId, IEnumerable<string> properties, KeyValuePair<string, string>? holding, CancellationToken cancellationToken)
+    {
+        var answer = await AskForMembersAsync(archetypeId, properties, holding, TimeSpan.FromSeconds(30), cancellationToken);
+        return answer.IsDone
+            ? JsonSerializer.Deserialize<List<SnapshotThing>>(answer.Body, JsonSerializerOptions.Web) ?? []
+            : throw new HttpRequestException(
+                $"Reading the members of {archetypeId} was refused: {PlatformAnswer.RefusalOf(answer.Status, answer.Body)}", null, answer.Status);
     }
 
     public async Task<bool> RelateAsync(

@@ -54,8 +54,6 @@ public sealed class PlannedCopies(
 
         var isDated = WindowSlices.TryReadWindow(call.AddressParameters, out var start, out var end);
         var offset = OffsetReadingsAreStoredBy(chosen.Site);
-        if (isDated && offset is null) return null;
-
         var properties = PropertiesOf(source, figure => !isDated || figure.AskedForByDate);
         if (properties.Count == 0) return null;
 
@@ -68,10 +66,22 @@ public sealed class PlannedCopies(
             chosen.WhereEqual);
     }
 
+    // Each set of values by which a site that is not read yet could answer the call better than those read do.
+    public IEnumerable<IReadOnlyList<string>> StillLookedForBy(PlannedCall call, CoveringSource source)
+    {
+        var answered = AnswersTo(call, source).Where(answer => answer.Record.Resolved).ToList();
+        if (answered.Any(answer => answer.WhereEqual is null)) yield break;
+
+        yield return source.AskedWith;
+        if (answered.Count == 0 && SharedYearsFor(call, source) is { } shared) yield return shared.EqualFirst;
+    }
+
     private IEnumerable<EarlierAnswer> AnswersTo(PlannedCall call, CoveringSource source)
     {
+        var isDated = WindowSlices.TryReadWindow(call.AddressParameters, out _, out _);
         foreach (var site in earlierSites)
-            if (WhereItAsked(site, call, source) is (var subjectId, var whereEqual)
+            if ((!isDated || OffsetReadingsAreStoredBy(site) is not null)
+                && WhereItAsked(site, call, source) is (var subjectId, var whereEqual)
                 && site.Recorded.FirstOrDefault(record => record.SubjectId == subjectId && record.SourceId == source.SourceId) is { } record)
                 yield return new EarlierAnswer(site, record, whereEqual);
     }
@@ -83,14 +93,20 @@ public sealed class PlannedCopies(
             && asked.FirstOrDefault(earlier => HoldTheSame(source.AskedWith, call.AddressParameters, earlier.Values)) is { } same)
             return (same.SubjectId, null);
 
-        return call.SubjectId == siteId
-            && source.SharedYears is { } shared
-            && WindowSlices.TryReadWindow(call.AddressParameters, out var start, out _)
-            && start.Year >= shared.FirstYear
-            && HoldTheSame(shared.EqualFirst, siteValues, site.Values)
-                ? (site.Id, shared.ComparedBy)
-                : null;
+        return SharedYearsFor(call, source) is { } shared && HoldTheSame(shared.EqualFirst, siteValues, site.Values)
+            ? (site.Id, shared.ComparedBy)
+            : null;
     }
+
+    // Null where the call may not be answered from a compared year.
+    private SharedYears? SharedYearsFor(PlannedCall call, CoveringSource source) =>
+        call.SubjectId == siteId
+        && source.SharedYears is { } shared
+        && WindowSlices.TryReadWindow(call.AddressParameters, out var start, out _)
+        && start.Year >= shared.FirstYear
+        && shared.EqualFirst.All(siteValues.ContainsKey)
+            ? shared
+            : null;
 
     private bool IsWaitedFor(EarlierAnswer answer) =>
         !answer.Record.Failed

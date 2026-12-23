@@ -23,6 +23,7 @@ public sealed record SiteCoverage(
 {
     public IReadOnlyDictionary<Guid, IReadOnlyDictionary<string, string>> ValuesByPlace { get; init; } =
         new Dictionary<Guid, IReadOnlyDictionary<string, string>>();
+    public IReadOnlyList<Guid> SiteArchetypes { get; init; } = [];
 }
 
 // Reads the model in one scoped snapshot per question: what a service call named, a site's coverage, or the
@@ -58,6 +59,7 @@ public sealed class CoveringSourceService
                     CoveringSourceResolver.CodedPlacesIn(snapshot, siteId, lookup))
                 {
                     ValuesByPlace = CoveringSourceResolver.ValuesByPlace(snapshot),
+                    SiteArchetypes = CoveringSourceResolver.SiteArchetypes(snapshot),
                 };
             },
             $"which sources cover site {siteId}",

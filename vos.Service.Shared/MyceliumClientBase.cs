@@ -204,6 +204,16 @@ public abstract class MyceliumClientBase
     protected Task<PlatformAnswer> AskForThingNamedAsync(string name, TimeSpan? timeout, CancellationToken cancellationToken) =>
         AskAsync(HttpMethod.Get, $"/api/things?name={Uri.EscapeDataString(name)}", null, timeout, cancellationToken);
 
+    // Each member arrives with the named values alone, and only those holding the one value where one is given.
+    protected Task<PlatformAnswer> AskForMembersAsync(
+        Guid archetypeId, IEnumerable<string> properties, KeyValuePair<string, string>? holding, TimeSpan? timeout,
+        CancellationToken cancellationToken) =>
+        AskAsync(
+            HttpMethod.Get,
+            $"/api/things?type={archetypeId}&properties={Uri.EscapeDataString(string.Join(',', properties))}"
+            + (holding is { } held ? $"&propertyName={Uri.EscapeDataString(held.Key)}&propertyValue={Uri.EscapeDataString(held.Value)}" : ""),
+            null, timeout, cancellationToken);
+
     protected Task<PlatformAnswer> AskForThingAsync(Guid thingId, TimeSpan? timeout, CancellationToken cancellationToken) =>
         AskAsync(HttpMethod.Get, $"/api/things/{thingId}", null, timeout, cancellationToken);
 
