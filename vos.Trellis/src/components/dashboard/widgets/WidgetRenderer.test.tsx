@@ -140,6 +140,13 @@ describe('the chart parts a page of calendar years, scaled lines and columns ask
     expect(screen.getByRole('img', { name: 'Monthly precipitation' })).toBeInTheDocument();
   });
 
+  it('draws a table of history questions without the notice', () => {
+    draw({ type: 'historyTable', title: 'Rain by month', series: [{ label: 'Rain', unit: 'mm', value: overTheYear }] });
+
+    expect(screen.queryByText('Widget not drawn')).toBeNull();
+    expect(screen.getByText('Rain by month')).toBeInTheDocument();
+  });
+
   it('draws a line chart over calendar years with a scaled line beside its unit', () => {
     draw({ type: 'lineSeries', title: 'Wind speed', unit: 'km/h', series: [{ label: 'At ten metres', scale: 3.6, value: overTheYear }] });
 

@@ -283,6 +283,7 @@ describe('a field on a page that takes no edits', () => {
 describe('a field no submitter may set', () => {
   it.each<[string, InputField, Drawn, string]>([
     ['the model lets no submitter set it', LEVELS, { maySet: false }, '2'],
+    ['the model lets no submitter choose', CROP, { maySet: false }, 'Wheat'],
     ['the page only shows it', { property: 'townLevels', readOnly: true }, {}, '2'],
     ['the page only shows it and takes no edits', { property: 'townLevels', readOnly: true }, { editing: false }, '2'],
   ])('shows its value without a control where %s', (_, field, drawn, shown) => {
