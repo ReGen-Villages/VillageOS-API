@@ -68,6 +68,7 @@ function draw({ uses = [WATER, FOOD, ENERGY], unsaved = {}, refusal, maySet = tr
   })));
   const provided: StudyEditing = {
     edit,
+    dropUnsent: vi.fn(),
     unsaved: (thingId, inputId) => (thingId in unsaved ? ({ thingId, inputId, value: unsaved[thingId] } satisfies StudyEdit) : undefined),
     refusal: (thingId) => (thingId === 'Food' ? refusal : undefined),
   };

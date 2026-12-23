@@ -27,6 +27,7 @@ interface Drawn extends StudyDeclared { unsaved?: Record<string, number>; refusa
 function table({ unsaved = {}, refusal, editing = true, isLong = false, ...declared }: Drawn = {}) {
   const provided: StudyEditing = {
     edit,
+    dropUnsent: vi.fn(),
     unsaved: (thingId, inputId) => (inputId in unsaved ? ({ thingId, inputId, value: unsaved[inputId] } satisfies StudyEdit) : undefined),
     refusal: (_, inputId) => (inputId === 'townLevels name' ? refusal : undefined),
   };

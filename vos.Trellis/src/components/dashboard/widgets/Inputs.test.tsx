@@ -33,7 +33,7 @@ function draw(field: InputField, { unsaved, refusal, editing = true, ...declared
     { id: 'wheat', name: 'wheat', wording: JSON.stringify({ en: 'Wheat', de: 'Weizen' }) }, { id: 'barley', name: 'barley' },
   ]);
   const provided: StudyEditing = {
-    edit, unsaved: (thingId, inputId) => unsaved && { thingId, inputId, ...unsaved }, refusal: () => refusal,
+    edit, dropUnsent: vi.fn(), unsaved: (thingId, inputId) => unsaved && { thingId, inputId, ...unsaved }, refusal: () => refusal,
   };
   return render(
     <StudyEditingProvider value={editing ? provided : null}>

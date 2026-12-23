@@ -70,6 +70,7 @@ function draw({ chosen = {}, shown = ROWS, maySet = true, editing = true, unsave
   values.set(JSON.stringify(rows), shown);
   const provided: StudyEditing = {
     edit,
+    dropUnsent: vi.fn(),
     unsaved: (thingId, inputId) => (thingId === 'well' && unsaved ? { thingId, inputId, ...unsaved } : undefined),
     refusal: (thingId) => (thingId === 'well' ? refusal : undefined),
   };

@@ -43,11 +43,12 @@ export function InputControl({ input, inputId, name, describedBy, editing }: {
       isBusy={unsaved !== undefined}
       refusal={refusal}
       onSet={set}
+      onNothingToSave={() => editing.dropUnsent(input.thingId, inputId)}
     />
   );
 }
 
-function NumberControl({ input, name, describedBy, value, isBusy, refusal, onSet }: {
+function NumberControl({ input, name, describedBy, value, isBusy, refusal, onSet, onNothingToSave }: {
   input: StudyInput;
   name: string;
   describedBy?: string;
@@ -55,6 +56,7 @@ function NumberControl({ input, name, describedBy, value, isBusy, refusal, onSet
   isBusy: boolean;
   refusal: string | undefined;
   onSet: (value: number) => void;
+  onNothingToSave: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const [typed, setTyped] = useState<string | null>(null);
@@ -64,7 +66,8 @@ function NumberControl({ input, name, describedBy, value, isBusy, refusal, onSet
 
   function type(text: string) {
     setTyped(text);
-    if (text !== '' && !isOutsideTheLimits(Number(text), input)) onSet(Number(text));
+    if (text === '' || isOutsideTheLimits(Number(text), input)) onNothingToSave();
+    else onSet(Number(text));
   }
 
   return (

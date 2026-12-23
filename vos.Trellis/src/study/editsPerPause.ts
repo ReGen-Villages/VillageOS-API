@@ -7,11 +7,17 @@ export interface StudyEdit {
   withdraw?: true;
 }
 
+export type EditedInput = Pick<StudyEdit, 'thingId' | 'inputId'>;
+
+export const inputOf = ({ thingId, inputId }: EditedInput) => `${thingId} ${inputId}`;
+
 /** What an edit does to a limit that several inputs share, such as the land that is left. */
 export type SharedRoom = 'taken' | 'given';
 
 export interface PendingEdits {
   add: (edit: StudyEdit, room?: SharedRoom) => void;
+  /** Answers whether an edit of the input was still waiting. */
+  drop: (input: EditedInput) => boolean;
   sendNow: () => void;
 }
 
@@ -59,13 +65,13 @@ export function sendingOncePerPause(
 
   return {
     add(edit, room) {
-      const input = `${edit.thingId} ${edit.inputId}`;
-      waiting.delete(input);
-      waiting.set(input, { edit, room });
+      waiting.delete(inputOf(edit));
+      waiting.set(inputOf(edit), { edit, room });
       pauseOver = false;
       clearTimeout(timer);
       timer = setTimeout(endPause, pauseMilliseconds);
     },
+    drop: (input) => waiting.delete(inputOf(input)),
     sendNow: endPause,
   };
 }

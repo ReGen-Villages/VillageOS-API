@@ -109,7 +109,7 @@ function Edited({
   }, [held, reads]);
 
   return (
-    <StudyEditingProvider value={{ edit: held.edit, unsaved: held.unsaved, refusal: held.refusal }}>
+    <StudyEditingProvider value={{ edit: held.edit, dropUnsent: held.dropUnsent, unsaved: held.unsaved, refusal: held.refusal }}>
       <DrawnPage
         findings={drawn.findings}
         form={form}

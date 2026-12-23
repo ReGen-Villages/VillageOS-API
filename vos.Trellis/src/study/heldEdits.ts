@@ -1,5 +1,5 @@
 import { refusedChangesIn } from '../api/refusals';
-import { sendingOncePerPause, type SharedRoom, type StudyEdit } from './editsPerPause';
+import { inputOf, sendingOncePerPause, type SharedRoom, type StudyEdit } from './editsPerPause';
 import type { StudyEditing } from './studyEditing';
 
 export interface HeldEdits extends StudyEditing {
@@ -13,8 +13,6 @@ interface HeldEdit {
   room?: SharedRoom;
   isWritten: boolean;
 }
-
-const inputOf = (edit: Pick<StudyEdit, 'thingId' | 'inputId'>) => `${edit.thingId} ${edit.inputId}`;
 
 export function holdingEdits({
   pauseMilliseconds,
@@ -63,6 +61,11 @@ export function holdingEdits({
       held.set(inputOf(edit), { edit, room, isWritten: false });
       refusals.delete(inputOf(edit));
       pending.add(edit, room);
+      onChanged();
+    },
+    dropUnsent(thingId, inputId) {
+      if (!pending.drop({ thingId, inputId })) return;
+      held.delete(inputOf({ thingId, inputId }));
       onChanged();
     },
     unsaved: (thingId, inputId) => held.get(inputOf({ thingId, inputId }))?.edit,
