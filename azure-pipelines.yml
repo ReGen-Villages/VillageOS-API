@@ -372,6 +372,12 @@ jobs:
     workingDirectory: vos.Trellis
     condition: always()
 
+  # vos.Hypha embeds the view a chat application draws a page with as one committed file, so the solution
+  # builds without Node. This keeps that file from falling behind the console's sources.
+  - script: node --test vos.Pages/bundle/buildPageView.test.mjs
+    displayName: 'Check the embedded page view is what the console builds to'
+    condition: always()
+
   - script: npm run lint
     displayName: 'Lint Trellis'
     workingDirectory: vos.Trellis

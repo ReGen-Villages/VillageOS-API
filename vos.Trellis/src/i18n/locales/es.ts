@@ -1662,6 +1662,14 @@ export const es: PartialResources = {
     section: "Sección",
     sectionHeight: "Altura de sección",
   },
+  pageView: {
+    actionList: "Se muestra en la consola. Puede preguntar al asistente qué está pendiente aquí.",
+    form: "Se muestra en la consola. Puede preguntar al asistente qué pide este formulario.",
+    drawing: "Este dibujo se muestra en la consola.",
+    refused: "Rechazado",
+    notRead: "No leído",
+    notDrawn: "Esta página no se dibuja aquí. Pregunte al asistente o abra la página en la consola.",
+  },
   operationsPage: {
     all: "Todos",
     noDashboard: "No hay panel configurado",

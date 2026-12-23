@@ -1662,6 +1662,14 @@ export const nl: PartialResources = {
     section: "Doorsnede",
     sectionHeight: "Sectiehoogte",
   },
+  pageView: {
+    actionList: "Wordt in de console getoond. U kunt de assistent vragen wat hier wacht.",
+    form: "Wordt in de console getoond. U kunt de assistent vragen wat dit formulier vraagt.",
+    drawing: "Deze tekening wordt in de console getoond.",
+    refused: "Geweigerd",
+    notRead: "Niet gelezen",
+    notDrawn: "Deze pagina wordt hier niet getekend. Vraag het de assistent of open de pagina in de console.",
+  },
   operationsPage: {
     all: "Alle",
     noDashboard: "Geen dashboard geconfigureerd",

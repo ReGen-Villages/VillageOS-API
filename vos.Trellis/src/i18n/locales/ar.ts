@@ -1776,6 +1776,14 @@ export const ar: WithArabicPluralForms<Resources> = {
     section: "مقطع",
     sectionHeight: "ارتفاع المقطع",
   },
+  pageView: {
+    actionList: "يُعرض في وحدة التحكم. يمكنك أن تسأل المساعد عمّا ينتظر هنا.",
+    form: "يُعرض في وحدة التحكم. يمكنك أن تسأل المساعد عمّا يطلبه هذا النموذج.",
+    drawing: "يُعرض هذا الرسم في وحدة التحكم.",
+    refused: "مرفوض",
+    notRead: "لم يُقرأ",
+    notDrawn: "لا تُرسم هذه الصفحة هنا. اسأل المساعد أو افتح الصفحة في وحدة التحكم.",
+  },
   operationsPage: {
     all: "الكل",
     noDashboard: "لا توجد لوحة معلومات مُهيّأة",

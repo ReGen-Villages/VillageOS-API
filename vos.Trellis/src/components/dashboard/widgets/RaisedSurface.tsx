@@ -1,8 +1,9 @@
-import { Suspense, lazy, useMemo, useState } from 'react';
+import { Suspense, lazy, useContext, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { RaisedSurfaceWidget, ResolveContext } from '@tendril-ui/tendril';
 import { MOST_CELLS_A_MAP_DRAWS, cellCountWords, cellWords, cellsIn, gridOf, hasTwoRowsAndColumns, useBindings } from '@tendril-ui/tendril';
 import { ErrorBoundary } from '../../common/ErrorBoundary';
+import { DrawnOutsideTheConsole } from '../drawnOutsideTheConsole';
 import { canDrawIn3D } from './canDrawIn3D';
 import { WidgetCard } from './WidgetCard';
 import { SeriesTable } from './chartChrome';
@@ -16,6 +17,13 @@ const SCENE_HEIGHT = 300;
 const LEGEND_STEPS = 24;
 
 function Drawing({ surface, colours, label }: { surface: Surface; colours: string[]; label: string }) {
+  const { t } = useTranslation();
+  return useContext(DrawnOutsideTheConsole)
+    ? <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">{t('pageView.drawing')}</p>
+    : <Scene surface={surface} colours={colours} label={label} />;
+}
+
+function Scene({ surface, colours, label }: { surface: Surface; colours: string[]; label: string }) {
   const { t } = useTranslation();
   const [drawnIn3D] = useState(canDrawIn3D);
   const notShown = <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">{t('widgets.raisedSurface.notShown')}</p>;

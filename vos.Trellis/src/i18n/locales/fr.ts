@@ -1662,6 +1662,14 @@ export const fr: PartialResources = {
     section: "Coupe",
     sectionHeight: "Hauteur de coupe",
   },
+  pageView: {
+    actionList: "Affiché dans la console. Vous pouvez demander à l'assistant ce qui est en attente ici.",
+    form: "Affiché dans la console. Vous pouvez demander à l'assistant ce que ce formulaire demande.",
+    drawing: "Ce dessin est affiché dans la console.",
+    refused: "Refusé",
+    notRead: "Non lu",
+    notDrawn: "Cette page n'est pas dessinée ici. Demandez à l'assistant ou ouvrez la page dans la console.",
+  },
   operationsPage: {
     all: "Tous",
     noDashboard: "Aucun tableau de bord configuré",

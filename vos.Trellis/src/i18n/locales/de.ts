@@ -1662,6 +1662,14 @@ export const de: PartialResources = {
     section: "Schnitt",
     sectionHeight: "Schnitthöhe",
   },
+  pageView: {
+    actionList: "Wird in der Konsole angezeigt. Sie können den Assistenten fragen, was hier wartet.",
+    form: "Wird in der Konsole angezeigt. Sie können den Assistenten fragen, was dieses Formular abfragt.",
+    drawing: "Diese Zeichnung wird in der Konsole angezeigt.",
+    refused: "Abgelehnt",
+    notRead: "Nicht gelesen",
+    notDrawn: "Diese Seite wird hier nicht gezeichnet. Fragen Sie den Assistenten oder öffnen Sie die Seite in der Konsole.",
+  },
   operationsPage: {
     all: "Alle",
     noDashboard: "Kein Dashboard konfiguriert",
