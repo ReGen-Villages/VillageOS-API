@@ -14,6 +14,8 @@ namespace vos.Service.Forage.Services;
 // SubjectId and SourceId together identify which call an outcome came from, where Source and Subject
 // only name it: a run records the answer on the coverage of that subject by that source, and two
 // Things may share a name.
+//
+// AnsweredAt is when the source was asked, given only where the answer was copied from another Thing of the model.
 public sealed record SourceOutcome(
     string Source,
     bool Resolved,
@@ -23,7 +25,8 @@ public sealed record SourceOutcome(
     IReadOnlyDictionary<string, string>? Written = null,
     Guid? SourceId = null,
     TimeSpan? RetryAfter = null,
-    bool TimedOut = false);
+    bool TimedOut = false,
+    DateTime? AnsweredAt = null);
 
 // Everything one run did. Both halves are reported: what resolved is the answer, what did not is
 // the gap the analysis has to be able to report against. The site is not among them — a report is

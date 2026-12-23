@@ -48,26 +48,24 @@ public sealed class CoverageLedger
         Coverage coverage, CancellationToken cancellationToken)
     {
         var recorded = coverage.Recorded.ToDictionary(entry => (entry.SubjectId, entry.SourceId));
-        var outstanding = new List<OutstandingCall>();
+        var unanswered = coverage.Covering
+            .SelectMany(source => source.Calls.Select(call =>
+                (Source: source, Call: call, Already: recorded.GetValueOrDefault((call.SubjectId, source.SourceId)))))
+            .Where(call => call.Already is not { Resolved: true })
+            .ToList();
 
-        foreach (var source in coverage.Covering)
-            foreach (var call in source.Calls)
-            {
-                if (recorded.TryGetValue((call.SubjectId, source.SourceId), out var already))
-                {
-                    if (already.Resolved) continue;
-                    outstanding.Add(new OutstandingCall(source, call, already.CoverageId, already.Attempts));
-                    continue;
-                }
+        // Fetched either way. A mint that could not happen leaves the call unrecorded rather
+        // than undone: dropping it would make a model missing the vocabulary discover nothing
+        // at all, which is worse than the once-ever discovery this replaces.
+        var written = await WriteRecordsAsync(
+            [.. unanswered.Where(call => call.Already is null).Select(call => (call.Source, call.Call))], coverage.Vocabulary, cancellationToken);
 
-                // Fetched either way. A mint that could not happen leaves the call unrecorded rather
-                // than undone: dropping it would make a model missing the vocabulary discover nothing
-                // at all, which is worse than the once-ever discovery this replaces.
-                outstanding.Add(new OutstandingCall(
-                    source, call, await WriteRecordAsync(source, call, coverage.Vocabulary, cancellationToken), 0));
-            }
-
-        return outstanding;
+        return
+        [
+            .. unanswered.Select(call => call.Already is { } already
+                ? new OutstandingCall(call.Source, call.Call, already.CoverageId, already.Attempts)
+                : new OutstandingCall(call.Source, call.Call, written ? RecordIdentifierFor(call.Call.SubjectId, call.Source.SourceId) : null, 0)),
+        ];
     }
 
     // What one call came to. A resolved call is stamped and stops being asked; a failed one keeps the
@@ -82,7 +80,7 @@ public sealed class CoverageLedger
 
         if (outcome.Resolved)
         {
-            await WriteOntoCoverageAsync(outstanding, coverageId, ResolvedAtProperty, now, cancellationToken);
+            await WriteOntoCoverageAsync(outstanding, coverageId, ResolvedAtProperty, outcome.AnsweredAt ?? now, cancellationToken);
             return;
         }
 
@@ -123,19 +121,21 @@ public sealed class CoverageLedger
     // Keeps a record's identifier apart from any other identifier worked out from the same two Things.
     private static readonly Guid RecordIdentifierSeed = new("0c5e7a9b-3f1d-4e62-9a8b-75790c0e0000");
 
-    private async Task<Guid?> WriteRecordAsync(
-        CoveringSource source, SourceCall call, CoverageVocabulary? vocabulary, CancellationToken cancellationToken)
+    // All of them in one write, so two sites discovered at the same moment are in one order for every call they share.
+    private async Task<bool> WriteRecordsAsync(
+        IReadOnlyList<(CoveringSource Source, SourceCall Call)> calls, CoverageVocabulary? vocabulary, CancellationToken cancellationToken)
     {
-        if (vocabulary == null) return null;
+        if (vocabulary == null || calls.Count == 0) return false;
 
-        var recordId = RecordIdentifierFor(call.SubjectId, source.SourceId);
-        if (await _writer.WriteCoverageAsync(recordId, $"{call.SubjectName} × {source.Name}",
-                [(vocabulary.Is, vocabulary.Archetype), (vocabulary.AppliesTo, call.SubjectId), (vocabulary.SourcedFrom, source.SourceId)],
-                cancellationToken))
-            return recordId;
+        List<CoverageRecord> records =
+        [
+            .. calls.Select(call => new CoverageRecord(
+                RecordIdentifierFor(call.Call.SubjectId, call.Source.SourceId), $"{call.Call.SubjectName} × {call.Source.Name}",
+                [(vocabulary.Is, vocabulary.Archetype), (vocabulary.AppliesTo, call.Call.SubjectId), (vocabulary.SourcedFrom, call.Source.SourceId)])),
+        ];
+        if (await _writer.WriteCoverageAsync(records, cancellationToken)) return true;
 
-        _logger.LogError("Could not write the coverage of {Subject} by {Source}; the call stays outstanding",
-            call.SubjectName, source.Name);
-        return null;
+        _logger.LogError("Could not write the coverages {Records}; the calls stay outstanding", string.Join(", ", records.Select(record => record.Name)));
+        return false;
     }
 }

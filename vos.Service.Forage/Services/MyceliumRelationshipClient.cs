@@ -16,19 +16,21 @@ public sealed class MyceliumRelationshipClient : MyceliumClientBase, ICoverageWr
         string myceliumUrl, LaunchToken? launchToken = null, string? apiKey = null)
         : base(httpClientFactory, logger, myceliumUrl, launchToken, apiKey: apiKey) { }
 
-    public async Task<bool> WriteCoverageAsync(
-        Guid coverageId, string name, IReadOnlyList<(Guid Predicate, Guid Target)> relationships, CancellationToken cancellationToken) =>
-        (await PostFragmentAsync(name, new
+    public async Task<bool> WriteCoverageAsync(IReadOnlyList<CoverageRecord> records, CancellationToken cancellationToken)
+    {
+        var name = string.Join(", ", records.Select(record => record.Name));
+        return (await PostFragmentAsync(name, new
         {
             name,
-            things = new[] { new { id = coverageId, name } },
-            relationships = relationships.Select(relationship => new
+            things = records.Select(record => new { id = record.Id, name = record.Name }),
+            relationships = records.SelectMany(record => record.Relationships.Select(relationship => new
             {
-                subject = coverageId,
+                subject = record.Id,
                 predicate = relationship.Predicate,
                 target = relationship.Target,
-            }),
+            })),
         }, cancellationToken)).Answer == WriteAnswer.Written;
+    }
 
     // Each replaced relationship is removed in the same write, so the subject never ends with both or with neither.
     public Task<WriteOutcome> WriteRelationshipAsync(

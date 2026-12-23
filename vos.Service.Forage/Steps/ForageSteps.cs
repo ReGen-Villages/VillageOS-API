@@ -133,8 +133,8 @@ public sealed class ForageSteps : DagNodeService
 
     private async Task<NodeResult> RecordResultsAsync(NodeContext context, CancellationToken cancellationToken)
     {
-        var outcomes = ListOn(context, "resolved").Select(outcome => PlannedCalls.OutcomeOf(outcome, resolved: true))
-            .Concat(ListOn(context, "unresolved").Select(outcome => PlannedCalls.OutcomeOf(outcome, resolved: false)));
+        var outcomes = ListsOn(context, "resolved").Select(outcome => PlannedCalls.OutcomeOf(outcome, resolved: true))
+            .Concat(ListsOn(context, "unresolved").Select(outcome => PlannedCalls.OutcomeOf(outcome, resolved: false)));
 
         var results = new List<CallResult>();
         foreach (var (call, result) in PlannedCalls.Fold(outcomes))
@@ -144,7 +144,8 @@ public sealed class ForageSteps : DagNodeService
                     new CoveringSource(call.SourceId, call.Source, call.EndpointName, []),
                     new SourceCall(call.SubjectId, call.Subject, call.AddressParameters),
                     call.RecordId, call.Attempts),
-                new SourceOutcome(result.Source, result.Resolved, result.Reason, result.Subject, result.SubjectId, result.Written, result.SourceId),
+                new SourceOutcome(result.Source, result.Resolved, result.Reason, result.Subject, result.SubjectId, result.Written, result.SourceId,
+                    AnsweredAt: result.AnsweredAt),
                 cancellationToken);
             if (!result.Resolved)
                 Logger.LogWarning("Source {Source} left {Subject} undiscovered: {Reason}", result.Source, result.Subject, result.Reason);
@@ -253,8 +254,16 @@ public sealed class ForageSteps : DagNodeService
             : throw new InvalidOperationException($"A Forage step takes the {port} on its '{port}' input as a Thing: its id, or an object naming it by \"id\".");
     }
 
+    // Several boxes wired into one input each fill a field of it with their own list.
+    private static IEnumerable<JsonElement> ListsOn(NodeContext context, string port) =>
+        context.Input(port) is { ValueKind: JsonValueKind.Object } boxes
+            ? boxes.EnumerateObject().SelectMany(box => ListIn(box.Value, port)).ToList()
+            : ListOn(context, port);
+
+    private static IEnumerable<JsonElement> ListOn(NodeContext context, string port) => ListIn(context.Input(port), port);
+
     // Absent and null are an empty list: a fail wire that carried nothing still settles the port.
-    private static IEnumerable<JsonElement> ListOn(NodeContext context, string port) => context.Input(port) switch
+    private static IEnumerable<JsonElement> ListIn(JsonElement? value, string port) => value switch
     {
         { ValueKind: JsonValueKind.Array } list => list.EnumerateArray().Where(item => item.ValueKind != JsonValueKind.Null).ToList(),
         null or { ValueKind: JsonValueKind.Null or JsonValueKind.Undefined } => [],

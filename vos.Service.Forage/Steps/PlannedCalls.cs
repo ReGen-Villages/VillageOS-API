@@ -27,13 +27,15 @@ public sealed record CallResult(
     string Source,
     string Subject,
     IReadOnlyDictionary<string, string>? Written,
-    string? Reason)
+    string? Reason,
+    DateTime? AnsweredAt = null)
 {
     public bool Resolved => Reason is null;
 }
 
-// Reason is null for an item that resolved.
-public sealed record ItemOutcome(PlannedCall Call, IReadOnlyDictionary<string, string>? Written, string? Reason);
+// Reason is null for an item that resolved, and AnsweredAt for one that was fetched rather than copied.
+public sealed record ItemOutcome(
+    PlannedCall Call, IReadOnlyDictionary<string, string>? Written, string? Reason, DateTime? AnsweredAt = null);
 
 public static class PlannedCalls
 {
@@ -68,7 +70,8 @@ public static class PlannedCalls
     ];
 
     // A call resolved only when every slice of it did, with what each slice wrote taken together in slice order.
-    // A call with a failed slice keeps the first failed slice's reason, naming the dates it asked for.
+    // A call with a failed slice keeps the first failed slice's reason, naming the dates it asked for. A call copied in
+    // part keeps its oldest instant, so an old answer never reads as asked for today.
     public static IReadOnlyList<(PlannedCall Call, CallResult Result)> Fold(IEnumerable<ItemOutcome> outcomes) =>
     [
         .. outcomes
@@ -84,7 +87,8 @@ public static class PlannedCalls
                         .GroupBy(value => value.Key)
                         .ToDictionary(value => value.Key, value => value.Last().Value, StringComparer.Ordinal)
                     : null;
-                return (first, new CallResult(first.SubjectId, first.SourceId, first.Source, first.Subject, written, reason));
+                return (first, new CallResult(first.SubjectId, first.SourceId, first.Source, first.Subject, written, reason,
+                    slices.Min(slice => slice.AnsweredAt)));
             }),
     ];
 
@@ -115,7 +119,11 @@ public static class PlannedCalls
                 .Where(value => value.Value.ValueKind == JsonValueKind.String)
                 .ToDictionary(value => value.Name, value => value.Value.GetString()!, StringComparer.Ordinal)
             : null;
-        if (resolved) return new ItemOutcome(planned, written, null);
+        if (resolved)
+            return new ItemOutcome(planned, written, null,
+                outcome.TryGetProperty("answeredAt", out var answeredAt) && answeredAt.ValueKind == JsonValueKind.String
+                    ? answeredAt.GetDateTime().ToUniversalTime()
+                    : null);
 
         var reason = outcome.TryGetProperty("reason", out var why) && why.ValueKind == JsonValueKind.String ? why.GetString() : null;
         return new ItemOutcome(planned, null, reason ?? "The call failed and its answer gave no reason.");
