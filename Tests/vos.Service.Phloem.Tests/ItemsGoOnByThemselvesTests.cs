@@ -353,18 +353,163 @@ public class ItemsGoOnByThemselvesTests
         gateway.ItemRecordsOf("Tell operator").Should().BeEquivalentTo([(0, 3), (1, 3), (2, 3)]);
     }
 
+    private static readonly JsonElement NoReadings = JsonSerializer.SerializeToElement(new { readings = Array.Empty<string>() });
+
+    private static string StatusOf(PipelineRunResult result, string nodeName) => result.Nodes.Single(node => node.Name == nodeName).Status;
+
+    private static List<string> InputsSentTo(FakeGateway gateway, string subdomain, string port)
+    {
+        lock (gateway.Called)
+            return gateway.Envelopes.Where(call => call.Subdomain == subdomain)
+                .Select(call => call.Envelope.GetProperty("inputs").GetProperty(port).GetRawText()).ToList();
+    }
+
+    [Theory]
+    [InlineData("continue")]
+    [InlineData("fail")]
+    public async Task A_node_given_an_empty_list_succeeds_over_no_items_and_hands_an_empty_list_to_a_node_that_runs_once(string onItemError)
+    {
+        var drawing = TestGraphs.ResultPathsPipeline(perItem: true, onItemError: onItemError);
+        var (gateway, executor) = Arrange((drawing.Fixture, drawing.PipelineId), (_, envelope) => Task.FromResult(Echo(envelope)));
+
+        var result = await executor.RunAsync(drawing.PipelineId, NoReadings, CancellationToken.None);
+
+        (result.Success, result.Error).Should().Be((true, (string?)null));
+        StatusOf(result, "Check reading").Should().Be(RunStatus.Succeeded);
+        StatusOf(result, "Tell operator").Should().Be(RunStatus.NotTaken);
+        InputsSentTo(gateway, "record", "in").Should().Equal("[]");
+        gateway.CalledSoFar().Should().Equal("record");
+    }
+
+    [Theory]
+    [InlineData("continue", "", "")]
+    [InlineData("fail", "", "")]
+    [InlineData("continue", "level", "$uppercase($)")]
+    public async Task A_node_fed_the_items_of_one_that_ran_over_none_runs_over_none_too(string onItemError, string fromPath, string itemTransform)
+    {
+        var drawing = TestGraphs.ItemsGoOnPipeline(onItemError, fromPath: fromPath, itemTransform: itemTransform);
+        var (gateway, executor) = Arrange(drawing, (_, envelope) => Task.FromResult(Echo(envelope)));
+
+        var result = await executor.RunAsync(drawing.PipelineId, NoReadings, CancellationToken.None);
+
+        (result.Success, result.Error).Should().Be((true, (string?)null));
+        StatusOf(result, "Check reading").Should().Be(RunStatus.Succeeded);
+        StatusOf(result, "Record level").Should().Be(RunStatus.Succeeded);
+        StatusOf(result, "Tell operator").Should().Be(RunStatus.NotTaken);
+        result.Result!.Value.GetProperty("Record level").GetRawText().Should().Be("[]");
+        gateway.CalledSoFar().Should().BeEmpty();
+    }
+
     [Fact]
-    public async Task A_node_given_an_empty_list_still_succeeds_over_no_items()
+    public async Task An_empty_list_answered_by_a_node_that_ran_once_has_the_next_node_run_over_no_items()
+    {
+        var drawing = TestGraphs.ItemsGoOnPipeline(readingsReachCheck: false);
+        var (gateway, executor) = Arrange(drawing, (_, _) => Task.FromResult(new NodeCallResult(200, "{\"result\":\"success\",\"outputs\":{\"out\":[]}}")));
+
+        var result = await executor.RunAsync(drawing.PipelineId, NoReadings, CancellationToken.None);
+
+        result.Success.Should().BeTrue();
+        StatusOf(result, "Record level").Should().Be(RunStatus.Succeeded);
+        gateway.CalledSoFar().Should().Equal("check");
+    }
+
+    [Fact]
+    public async Task A_list_transform_is_given_the_empty_list_as_any_list()
+    {
+        var drawing = TestGraphs.ItemsGoOnPipeline(listTransform: "[$count($)]");
+        var (gateway, executor) = Arrange(drawing, (_, envelope) => Task.FromResult(Echo(envelope)));
+
+        var result = await executor.RunAsync(drawing.PipelineId, NoReadings, CancellationToken.None);
+
+        result.Success.Should().BeTrue();
+        InputsSentTo(gateway, "record", "in").Should().Equal("0");
+    }
+
+    [Fact]
+    public async Task A_list_transform_that_fails_on_the_empty_list_fails_the_node_it_feeds()
+    {
+        var drawing = TestGraphs.ItemsGoOnPipeline(listTransform: "$error(\"no reading to record\")");
+        var (gateway, executor) = Arrange(drawing, (_, envelope) => Task.FromResult(Echo(envelope)));
+
+        var result = await executor.RunAsync(drawing.PipelineId, NoReadings, CancellationToken.None);
+
+        result.Success.Should().BeFalse();
+        gateway.NodeErrorsWritten.Should().Contain(("Record level", RunStatus.Failed, "Wire transform failed: D3137: no reading to record"));
+        gateway.CalledSoFar().Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_node_that_ran_over_no_items_with_no_wire_taken_on_success_still_fails_the_run_naming_it(bool takenOnADecision)
     {
         var drawing = TestGraphs.ResultPathsPipeline(perItem: true, onItemError: "continue");
-        var gateway = new FakeGateway(drawing.Fixture.Build());
-        var executor = new PipelineExecutor(gateway, NullLogger<PipelineExecutor>.Instance, new ModelClock());
+        drawing.Fixture.TakeOn(drawing.Fixture.Get("Check reading.p.out to Record level.p.in"),
+            takenOnADecision ? drawing.Fixture.ChoiceOf(drawing.Check, "dry", "outputs.out = \"dry\"") : drawing.Fixture.Get("fail"));
+        var (gateway, executor) = Arrange((drawing.Fixture, drawing.PipelineId), (_, envelope) => Task.FromResult(Echo(envelope)));
 
-        var result = await executor.RunAsync(drawing.PipelineId, JsonSerializer.SerializeToElement(new { readings = Array.Empty<string>() }), CancellationToken.None);
+        var result = await executor.RunAsync(drawing.PipelineId, NoReadings, CancellationToken.None);
 
-        result.Nodes.Single(node => node.Name == "Check reading").Status.Should().Be(RunStatus.Succeeded);
         result.Success.Should().BeFalse();
         result.Error.Should().Be("'Check reading' succeeded, and no success wire leaves it.");
+        gateway.CalledSoFar().Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(new string[0], new[] { "South" }, new[] { "\"South\"" })]
+    [InlineData(new[] { "North" }, new string[0], new[] { "\"North\"" })]
+    [InlineData(new string[0], new string[0], new string[0])]
+    public async Task Lists_that_meet_give_the_next_node_the_items_of_those_that_hold_any(string[] a, string[] b, string[] gathered)
+    {
+        var drawing = TestGraphs.GatheredCollectionPipeline(sourcesRunPerItem: true);
+        var (gateway, executor) = Arrange(drawing, (subdomain, envelope) => Task.FromResult(subdomain == "gather"
+            ? new NodeCallResult(200, "{\"result\":\"success\",\"outputs\":{\"out\":\"gathered\"}}")
+            : Echo(envelope)));
+
+        var result = await executor.RunAsync(drawing.PipelineId, JsonSerializer.SerializeToElement(new { a, b }), CancellationToken.None);
+
+        (result.Success, result.Error).Should().Be((true, (string?)null));
+        StatusOf(result, "Gather").Should().Be(RunStatus.Succeeded);
+        InputsSentTo(gateway, "gather", "items").Should().Equal(gathered);
+    }
+
+    [Fact]
+    public async Task The_record_of_a_node_that_ran_over_no_items_says_so()
+    {
+        var drawing = TestGraphs.ResultPathsPipeline(perItem: true, onItemError: "continue");
+        var (gateway, executor) = Arrange((drawing.Fixture, drawing.PipelineId), (_, envelope) => Task.FromResult(Echo(envelope)));
+
+        var result = await executor.RunAsync(drawing.PipelineId, NoReadings, CancellationToken.None);
+
+        var record = await gateway.ReadRunRecordAsync(result.RunId, CancellationToken.None);
+        record!.Nodes[drawing.Check.Id].Items.Should().NotBeNull().And.BeEmpty();
+        record.Nodes[drawing.Record.Id].Items.Should().BeNull("it ran once");
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("level")]
+    public async Task A_run_carried_on_from_a_node_recorded_as_run_over_no_items_goes_on_over_none(string fromPath)
+    {
+        var drawing = TestGraphs.ItemsGoOnPipeline(fromPath: fromPath);
+        var (gateway, executor) = Arrange(drawing, (_, envelope) => Task.FromResult(Echo(envelope)));
+        var runId = Guid.NewGuid();
+        var emptyList = JsonSerializer.SerializeToElement(Array.Empty<string>());
+        var nothing = new Dictionary<string, JsonElement>();
+        gateway.Runs[runId] = (drawing.PipelineId, NoReadings);
+        gateway.Records[(runId, drawing.Fixture.Get("In").Id)] =
+            new NodeRecord(RunStatus.Succeeded, new Dictionary<string, JsonElement> { ["readings"] = emptyList });
+        gateway.Records[(runId, drawing.Fixture.Get("Check reading").Id)] =
+            new NodeRecord(RunStatus.Succeeded, new Dictionary<string, JsonElement> { ["out"] = emptyList }, Items: []);
+        gateway.Records[(runId, drawing.Fixture.Get("Tell operator").Id)] = new NodeRecord(RunStatus.NotTaken, nothing);
+        gateway.Records[(runId, drawing.Fixture.Get("Record level").Id)] = new NodeRecord(RunStatus.Trying, nothing);
+
+        await executor.RecoverUnfinishedAsync();
+
+        await Settle.UntilAsync(() => gateway.RunStatusOf(runId) is RunStatus.Succeeded or RunStatus.Failed, "the run carries on to its end");
+        gateway.RunStatusOf(runId).Should().Be(RunStatus.Succeeded);
+        gateway.Records[(runId, drawing.Fixture.Get("Record level").Id)].Status.Should().Be(RunStatus.Succeeded);
+        gateway.CalledSoFar().Should().BeEmpty();
     }
 
     [Fact]

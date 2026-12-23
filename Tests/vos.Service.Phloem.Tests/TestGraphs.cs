@@ -997,14 +997,16 @@ public static class TestGraphs
     }
 
     // A (out `out`) and B (out `out`) both wired into Gather's collection input `items`, which may also be
-    // bound to a run parameter; Gather answers `out`.
-    public static (GraphFixture Fixture, Guid PipelineId) GatheredCollectionPipeline(string? boundTo = null)
+    // bound to a run parameter; Gather answers `out`. sourcesRunPerItem has A and B run once per item of the run
+    // parameters `a` and `b`.
+    public static (GraphFixture Fixture, Guid PipelineId) GatheredCollectionPipeline(string? boundTo = null, bool sourcesRunPerItem = false)
     {
         var fx = new GraphFixture();
         var vocabulary = fx.DeclareVocabulary();
         fx.Thing("carries");
 
-        var sourceProto = InputOutputPrototype(fx, vocabulary, "SourceProto");
+        var sourceProto = InputOutputPrototype(fx, vocabulary, "SourceProto", collectionIn: sourcesRunPerItem);
+        (string, object)[] ReadsParameter(string name) => sourcesRunPerItem ? [("parameterBindings", $"{{\"in\":\"{name}\"}}")] : [];
         var gatherProto = fx.Thing("GatherProto");
         fx.Rel(gatherProto, vocabulary.Is, vocabulary.Service);
         var items = fx.Thing("g.items", ("direction", "in"), ("type", "any"), ("portName", "items"), ("collection", "true"));
@@ -1014,8 +1016,8 @@ public static class TestGraphs
         fx.Rel(gatherProto, vocabulary.Has, items);
         fx.Rel(gatherProto, vocabulary.Has, outPort);
 
-        var a = ServiceNode(fx, vocabulary, sourceProto, "A", "a");
-        var b = ServiceNode(fx, vocabulary, sourceProto, "B", "b");
+        var a = ServiceNode(fx, vocabulary, sourceProto, "A", "a", ReadsParameter("a"));
+        var b = ServiceNode(fx, vocabulary, sourceProto, "B", "b", ReadsParameter("b"));
         var gather = boundTo is null
             ? ServiceNode(fx, vocabulary, gatherProto, "Gather", "gather")
             : ServiceNode(fx, vocabulary, gatherProto, "Gather", "gather", ("parameterBindings", $"{{\"items\":\"{boundTo}\"}}"));
