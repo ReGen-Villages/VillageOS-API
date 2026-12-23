@@ -1882,6 +1882,7 @@ export const en = {
       none: 'No input has been changed yet.',
       older: 'Older changes are not listed.',
       refused: 'The changes could not be read.',
+      changedBy: 'Changed by',
       modelsOwn: 'the model’s own',
       csv: 'Download the changes (CSV)',
       json: 'Download with the inputs after each step (JSON)',

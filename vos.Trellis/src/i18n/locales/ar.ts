@@ -1996,6 +1996,7 @@ export const ar: WithArabicPluralForms<Resources> = {
       none: 'لم يتغير أي مدخل بعد.',
       older: 'التغييرات الأقدم غير مدرجة.',
       refused: 'تعذرت قراءة التغييرات.',
+      changedBy: 'غيّرته',
       modelsOwn: 'قيمة النموذج',
       csv: 'تنزيل التغييرات (CSV)',
       json: 'تنزيل مع المدخلات بعد كل خطوة (JSON)',

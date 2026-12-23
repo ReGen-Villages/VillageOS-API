@@ -1883,6 +1883,7 @@ export const de: PartialResources = {
       none: 'Es wurde noch keine Eingabe geändert.',
       older: 'Ältere Änderungen sind nicht aufgeführt.',
       refused: 'Die Änderungen konnten nicht gelesen werden.',
+      changedBy: 'Geändert von',
       modelsOwn: 'Vorgabe des Modells',
       csv: 'Änderungen herunterladen (CSV)',
       json: 'Mit den Eingaben nach jedem Schritt herunterladen (JSON)',

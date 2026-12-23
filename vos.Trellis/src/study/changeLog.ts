@@ -18,6 +18,8 @@ export interface StudyInputChange extends InputOfAThing, BeforeAndAfter {
 /** What was written together. */
 export interface StudyChangeStep {
   at: string;
+  /** Absent where the submitter made the changes. */
+  changedBy?: Record<string, string> | null;
   changes: StudyInputChange[];
 }
 
@@ -27,6 +29,7 @@ interface NamedInput extends InputOfAThing {
 
 export interface StepInWords {
   at: string;
+  changedBy?: string;
   changes: (NamedInput & BeforeAndAfter)[];
 }
 
@@ -34,7 +37,7 @@ export interface StepWithState extends StepInWords {
   state: (NamedInput & { value: unknown })[];
 }
 
-export type LogHeadings = Record<'at' | 'thing' | 'input' | 'before' | 'after', string>;
+export type LogHeadings = Record<'at' | 'thing' | 'input' | 'before' | 'after' | 'changedBy', string>;
 
 /** `nameOf` answers what a Thing chosen is called in that language. */
 export function stepsInWords(
@@ -43,8 +46,9 @@ export function stepsInWords(
   nameOf: (id: string, name: string) => string,
 ): StepInWords[] {
   const named = (value: unknown) => (isAThing(value) ? { id: value.id, name: nameOf(value.id, value.name) } : value);
-  return steps.map(({ at, changes }) => ({
+  return steps.map(({ at, changedBy, changes }) => ({
     at,
+    changedBy: wordsInLanguage(changedBy ?? undefined, language),
     changes: changes.map(({ thingId, thingName, inputId, inputWording, before, after }) => ({
       thingId,
       thingName,
@@ -57,10 +61,10 @@ export function stepsInWords(
 }
 
 export function changesAsCsv(steps: readonly StepInWords[], headings: LogHeadings): string {
-  const rows = oldestFirst(steps).flatMap(({ at, changes }) =>
-    changes.map((change) => [at, change.thingName, change.input, change.before, change.after]),
+  const rows = oldestFirst(steps).flatMap(({ at, changedBy, changes }) =>
+    changes.map((change) => [at, change.thingName, change.input, change.before, change.after, changedBy]),
   );
-  return [[headings.at, headings.thing, headings.input, headings.before, headings.after], ...rows]
+  return [[headings.at, headings.thing, headings.input, headings.before, headings.after, headings.changedBy], ...rows]
     .map((row) => `${row.map(cell).join(',')}\r\n`)
     .join('');
 }

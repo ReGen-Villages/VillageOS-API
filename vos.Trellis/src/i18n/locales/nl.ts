@@ -1883,6 +1883,7 @@ export const nl: PartialResources = {
       none: 'Er is nog geen invoer gewijzigd.',
       older: 'Oudere wijzigingen staan er niet bij.',
       refused: 'De wijzigingen konden niet worden gelezen.',
+      changedBy: 'Gewijzigd door',
       modelsOwn: 'de waarde van het model',
       csv: 'Wijzigingen downloaden (CSV)',
       json: 'Downloaden met de invoer na elke stap (JSON)',
