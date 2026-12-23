@@ -487,6 +487,30 @@ describe('ActionList', () => {
         expect(mockPost).toHaveBeenCalledTimes(1);
       });
 
+      it('keeps the lines of two Things of one name apart, to choose and once kept', async () => {
+        const reported = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const ofTheOtherPond = { ...depth, thing: 'p2', submission: 7 };
+        mockPost
+          .mockResolvedValueOnce({ error: 'Both changed.', toChoose: [depth, ofTheOtherPond] })
+          .mockResolvedValueOnce({ said: 'Copied', keptInTheProject: [depth, ofTheOtherPond] });
+        render(<ActionList widget={APPROVE} context={writing} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+        const [first, second] = await screen.findAllByRole('group', { name: 'North pond · depthMetres' });
+        fireEvent.click(within(first).getByRole('radio', { name: 'Submission: 5' }));
+        fireEvent.click(within(second).getByRole('radio', { name: 'Project: 4' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+
+        await screen.findByText('Copied');
+        expect(mockPost.mock.lastCall![1].choices).toEqual([
+          { thing: 'p1', property: 'depthMetres', predicate: null, chosen: 5 },
+          { thing: 'p2', property: 'depthMetres', predicate: null, chosen: 4 },
+        ]);
+        expect(screen.getAllByText(/^North pond · depthMetres\. Project: 4\./)).toHaveLength(2);
+        const said = reported.mock.calls.map(String);
+        reported.mockRestore();
+        expect(said.filter((message) => message.includes('same key'))).toEqual([]);
+      });
+
       it('says which values of the project a press left as they were, also once the row has gone', async () => {
         mockPost.mockResolvedValueOnce({ said: 'Copied', keptInTheProject: [depth] });
         const { rerender } = render(<ActionList widget={APPROVE} context={writing} />);
