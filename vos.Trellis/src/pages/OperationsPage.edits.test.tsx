@@ -36,7 +36,11 @@ function HeatLimit({ context }: { context: ResolveContext }) {
   );
 }
 
-function modelHolds(hotFromCelsius: number, sites: string[] = ['site-1']) {
+function modelHolds(
+  hotFromCelsius: number,
+  sites: string[] = ['site-1'],
+  pause: Record<string, unknown> | null = { pauseMilliseconds: 1000 },
+) {
   const thing = (Id: string, Name: string, Properties: Record<string, unknown> = {}): VosThing => ({ Id, Name, Properties });
   const relationship = (SubjectId: string, PredicateId: string, TargetId: string): VosRelationship =>
     ({ Id: `${SubjectId}-${TargetId}`, Name: '', SubjectId, PredicateId, TargetId, Properties: {} });
@@ -46,7 +50,7 @@ function modelHolds(hotFromCelsius: number, sites: string[] = ['site-1']) {
       thing('binds', 'binds'),
       thing(PAGE_ROLE_ID, 'Page'),
       thing(LAND_INTAKE_ROLE.PublicPagePostPause, 'Pause role'),
-      thing('pause', 'Pause', { pauseMilliseconds: 1000 }),
+      ...(pause ? [thing('pause', 'Pause', pause)] : []),
       thing('dashboard', 'Dashboard'),
       thing('kind', 'Site'),
       thing('page', 'Site data', { specification: SPECIFICATION }),
@@ -106,6 +110,28 @@ describe('an input of a study on a console page', () => {
     await openThePage();
 
     expect(screen.getByRole('button', { name: 'No site' })).toBeDisabled();
+  });
+
+  it('is greyed until the page holds the pause, and is then sent after it', async () => {
+    modelHolds(30, ['site-1'], null);
+    await openThePage();
+    expect(screen.getByRole('button', { name: '35' })).toBeDisabled();
+
+    act(() => modelHolds(30));
+    press('35');
+    await after(999);
+    expect(siteChangesApi.send).not.toHaveBeenCalled();
+    await after(1);
+
+    expect(siteChangesApi.send).toHaveBeenCalledOnce();
+  });
+
+  it('is greyed where the model states no pause', async () => {
+    modelHolds(30, ['site-1'], {});
+
+    await openThePage();
+
+    expect(screen.getByRole('button', { name: '35' })).toBeDisabled();
   });
 
   it('is sent once, with its last value, after the pause the model states', async () => {
