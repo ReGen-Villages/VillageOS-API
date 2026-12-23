@@ -799,7 +799,7 @@ internal static class IntakeEndpoints
     }
 
     private static async Task<IResult> AnswerChangesAsync(
-        HttpContext context, ILogger logger, IReadOnlyList<StudyChange?>? asked,
+        HttpContext context, ILogger<StudyChangeService> logger, IReadOnlyList<StudyChange?>? asked,
         Func<IReadOnlyList<StudyChange?>, Task<StudyChangeVerdict?>> change, Func<IResult> whereNoStudyIsFound)
     {
         if (asked is not { Count: > 0 } changes)
