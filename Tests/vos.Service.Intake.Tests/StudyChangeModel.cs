@@ -153,7 +153,7 @@ internal sealed class StudyChangeModel
 
         Member(Id("site"), "Site", "Site", ("population", 500));
         Member(Id("study"), "SiteStudy", "Site Study");
-        Thing(Id("submission"), $"{name} Submission");
+        Thing(Id("submission"), $"{name} Submission", ("submissionId", submissionId));
         Thing(Id("contact"), $"{name} Contact", (FindingsReader.EmailAddressProperty, BrokerSnapshot.AddressOn(name)));
         Member(Id("systemLand:urban"), "SystemLand", "Urban Land", ("shareByDefaultPercent", 30.0), ("mostSharePercent", 40.0));
         Member(Id("systemLand:food"), "SystemLand", "Food Land", ("shareByDefaultPercent", 60.0), ("mostSharePercent", 70.0));
