@@ -39,8 +39,12 @@ Each mode uses its own ports:
 | `value` | input | **write** mode — the value to persist |
 | `value` | output | **read** mode (the value read) and **write** mode (the written value, echoed) |
 | `copy` | input, one item at a time | **copy** mode — the planned copy |
-| `outcome` | output | **copy** mode — what was copied |
-| `call` | output | **copy** mode — the call to be fetched after all |
+| `outcome` | output, a collection | **copy** mode — what was copied |
+| `call` | output, a collection | **copy** mode — the call to be fetched after all |
+
+Each copy answers `outcome` or `call`, never both. Both are collections, so Phloem gathers each into a
+list of the copies that answered it. Wire `call` on success and on fail, because a copy that failed answers
+it too.
 
 ## Node params — the contract
 

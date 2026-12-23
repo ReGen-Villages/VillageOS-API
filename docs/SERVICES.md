@@ -1336,14 +1336,15 @@ its first answer, so a restart that caught the call may make it again (§16.3).
 - **Collection inputs.** A port may be `collection: true`: when that input receives a **list**,
   Phloem runs the node **once per item**, hands every item the node's other inputs, and
   **gathers** each output port into a list for the nodes after it; an out port marked as a collection gathers every
-  item's list into one flat list. Several wires into one collection input are gathered as one list in wire
+  item's list into one flat list, without the items that left it empty. Several wires into one collection input are gathered as one list in wire
   order. The node service still sees one item per call (a
   single value on the collection port, plus the item `index` in the envelope). The node property `onItemError`
   chooses `fail` (any item fails → the node fails, and its failed items take its fail wires) or
   `continue` (failed items take the fail wires, and are dropped where there are none → node `partial`).
   An **empty list** calls nothing: the node succeeds, its node run states a `total` of 0, and its success
   wires carry an empty list, reshaped by a list transform as any list is. A once-per-item node after it runs
-  over no items too, and a node that runs once is called with the empty list. Its fail wires and the wires of
+  over no items too, as it does after a node that ran once and answered an empty list; a node that runs once
+  is called with the empty list. Its fail wires and the wires of
   its choices carry nothing, so with no success wire the run fails.
   The node property `itemsAtOnce` is the most of its items called at once. It is a whole number of at
   least 1, and a box with none, or a blank one, uses the orchestrator's own limit; any other value

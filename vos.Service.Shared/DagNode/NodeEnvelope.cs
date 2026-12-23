@@ -17,8 +17,9 @@ public sealed record PortDescriptor(
     public static PortDescriptor Input(string portName, string type, bool required = false, bool collection = false) =>
         new(portName, "in", type, required, collection);
 
-    public static PortDescriptor Output(string portName, string type) =>
-        new(portName, "out", type);
+    // A collection output of a step that runs once per item is gathered into one flat list, without the items that left it empty.
+    public static PortDescriptor Output(string portName, string type, bool collection = false) =>
+        new(portName, "out", type, Collection: collection);
 }
 
 // The resolved invocation a node's business logic runs against: run/node identity, the node's static

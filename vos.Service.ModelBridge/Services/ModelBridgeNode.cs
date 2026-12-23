@@ -32,8 +32,8 @@ public sealed class ModelBridgeNode : DagNodeService
         PortDescriptor.Input("value", "any"),    // consumed in write mode
         PortDescriptor.Output("value", "any"),   // produced in read mode (and echoed in write mode)
         PortDescriptor.Input(CopyPort, "object", collection: true),
-        PortDescriptor.Output(OutcomePort, "object"),
-        PortDescriptor.Output(CallPort, "object"),
+        PortDescriptor.Output(OutcomePort, "object", collection: true),
+        PortDescriptor.Output(CallPort, "object", collection: true),
     };
 
     protected override async Task<NodeResult> ExecuteNodeAsync(NodeContext context, CancellationToken cancellationToken)
