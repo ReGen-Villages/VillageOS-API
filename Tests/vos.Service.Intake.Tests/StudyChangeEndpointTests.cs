@@ -94,6 +94,25 @@ public class StudyChangeEndpointTests
         _fragments.Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData("/submissions/changes")]
+    [InlineData("/submissions/changes/history")]
+    public async Task It_counts_against_the_callers_budget(string route)
+    {
+        await using var factory = Holding(() => new());
+        using var client = factory.CreateClient();
+
+        var answers = new List<HttpStatusCode>();
+        for (var attempt = 0; attempt <= RequestBudget.Fallback.RequestCount; attempt++)
+        {
+            var response = await client.PostAsJsonAsync(route, new { submissionId = WillowBend.SubmissionId, emailAddress = ThisAddress });
+            answers.Add(response.StatusCode);
+        }
+
+        answers.SkipLast(1).Should().OnlyContain(status => status == HttpStatusCode.Forbidden);
+        answers[^1].Should().Be(HttpStatusCode.TooManyRequests);
+    }
+
     [Fact]
     public async Task A_ticket_for_another_address_is_refused()
     {
