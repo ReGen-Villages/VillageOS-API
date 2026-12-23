@@ -6,19 +6,20 @@ import type { StudyEditing } from '../../../study/studyEditing';
 import { writtenToItsStep } from './format';
 
 export const CONTROL_CLASSES =
-  'rounded-md border border-zinc-300 bg-white px-2 py-1 text-sm aria-busy:opacity-50 aria-invalid:border-red-600 dark:border-zinc-700 dark:bg-zinc-900';
+  'rounded-md border border-zinc-300 bg-white px-2 py-1 text-sm aria-busy:opacity-50 aria-invalid:border-red-600 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900';
 
 export function InputControl({ input, inputId, name, describedBy, editing }: {
   input: StudyInput;
   inputId: string;
   name: string;
   describedBy?: string;
-  editing: StudyEditing;
+  editing: StudyEditing | null;
 }) {
-  const unsaved = editing.unsaved(input.thingId, inputId);
+  const unsaved = editing?.unsaved(input.thingId, inputId);
   const value = unsaved && 'value' in unsaved ? unsaved.value : input.value;
-  const refusal = editing.refusal(input.thingId, inputId);
-  const set = (next: unknown) => editing.edit({ thingId: input.thingId, inputId, value: next });
+  const refusal = editing?.refusal(input.thingId, inputId);
+  const isDisabled = editing === null;
+  const set = (next: unknown) => editing?.edit({ thingId: input.thingId, inputId, value: next });
 
   if (input.isYesOrNo)
     return (
@@ -29,6 +30,7 @@ export function InputControl({ input, inputId, name, describedBy, editing }: {
           aria-describedby={describedBy}
           aria-busy={unsaved !== undefined}
           checked={value === true}
+          disabled={isDisabled}
           onChange={(event) => set(event.target.checked)}
         />
         {refusal && <Refusal reason={refusal} />}
@@ -41,19 +43,21 @@ export function InputControl({ input, inputId, name, describedBy, editing }: {
       describedBy={describedBy}
       value={nullableNumber(value)}
       isBusy={unsaved !== undefined}
+      isDisabled={isDisabled}
       refusal={refusal}
       onSet={set}
-      onNothingToSave={() => editing.dropUnsent(input.thingId, inputId)}
+      onNothingToSave={() => editing?.dropUnsent(input.thingId, inputId)}
     />
   );
 }
 
-function NumberControl({ input, name, describedBy, value, isBusy, refusal, onSet, onNothingToSave }: {
+function NumberControl({ input, name, describedBy, value, isBusy, isDisabled, refusal, onSet, onNothingToSave }: {
   input: StudyInput;
   name: string;
   describedBy?: string;
   value: number | null;
   isBusy: boolean;
+  isDisabled: boolean;
   refusal: string | undefined;
   onSet: (value: number) => void;
   onNothingToSave: () => void;
@@ -78,6 +82,7 @@ function NumberControl({ input, name, describedBy, value, isBusy, refusal, onSet
         aria-describedby={describedBy}
         aria-busy={isBusy}
         aria-invalid={isOutside}
+        disabled={isDisabled}
         min={lowest}
         max={highest}
         step={step ?? (input.isWhole ? 1 : 'any')}

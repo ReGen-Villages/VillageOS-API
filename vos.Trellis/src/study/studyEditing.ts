@@ -14,7 +14,7 @@ const StudyEditingContext = createContext<StudyEditing | null>(null);
 
 export const StudyEditingProvider = StudyEditingContext.Provider;
 
-/** Null on a page that takes no edits, where a widget shows its figures and no controls. */
+/** Null on a page that takes no edits. */
 export function useStudyEditing(): StudyEditing | null {
   return useContext(StudyEditingContext);
 }

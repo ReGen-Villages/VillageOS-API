@@ -3464,7 +3464,8 @@ An `action` widget can say more than its listed choices:
 **Setting the inputs of a study.** On a page that takes edits, an `inputs` widget, a table's `editable` column
 (chapter 89), `shareBoxes` and `checkList` (chapter 91) set what the model lets a submitter set, saving each change as it
 is made.
-Anywhere else they show the same values and offer no controls. Each entry of an `inputs` widget's `fields` is about one
+On any other page, such as a study's page in the console, the fields of an `inputs` widget are greyed with the model's
+values in them, and the other three show the same values without a way to change them. Each entry of an `inputs` widget's `fields` is about one
 Thing, reached from `thing` along `via` as a `value` binding reaches it, and is one of two kinds:
 
 - **A value** names its `property`. Its name, hint, limits, step, unit and sources come from the Thing that names the
