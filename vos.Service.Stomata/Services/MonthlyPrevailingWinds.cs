@@ -5,8 +5,6 @@ namespace vos.Service.Stomata.Services;
 
 public sealed class MonthlyPrevailingWinds
 {
-    private readonly record struct Edge(Guid Subject, Guid Predicate, Guid Target);
-
     private readonly Guid _study;
     private readonly Guid _kind;
     private readonly Guid _prevailsFrom;
@@ -21,10 +19,10 @@ public sealed class MonthlyPrevailingWinds
         _prevailsFrom = prevailsFrom;
         _months = months;
         _thingsHeld = [.. snapshot.Things.Select(thing => thing.Id)];
-        _edgesHeld = [.. snapshot.Relationships.Select(edge => new Edge(edge.SubjectId, edge.PredicateId, edge.TargetId))];
+        _edgesHeld = Edge.HeldIn(snapshot);
     }
 
-    // Derived from the study and the month, so every run finds the Things the first one made.
+    // Derived from the study and the month, so two runs that both find no Thing for a month make the same one.
     public static Guid RowOf(Guid study, Guid month) => StableIdentifier.DeriveVersion5(study, $"monthlyPrevailingWind:{month}");
 
     public static MonthlyPrevailingWinds? From(SnapshotDocument snapshot, Guid study, out string? lacking)
@@ -53,7 +51,7 @@ public sealed class MonthlyPrevailingWinds
 
         foreach (var (month, order) in _months.InOrder.Select((month, index) => (month, index + 1)))
         {
-            var row = RowOf(_study, month.Id);
+            var row = _months.HeldFor(month.Id, _study, _kind, RowOf(_study, month.Id), _edgesHeld);
             if (!_thingsHeld.Contains(row)) things.Add(new { Id = row, Name = $"{studyName} {month.Name} prevailing wind" });
             Relate(_study, _months.Has, row);
             Relate(row, _months.Is, _kind);
