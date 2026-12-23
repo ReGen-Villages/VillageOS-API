@@ -13,11 +13,13 @@ public sealed class SubscriptionSelector
     public List<Guid>? TypeIds { get; set; }
 
     // Each a list of role Thing identifiers. BoundTypes selects the
-    // archetype a role binds and every Thing that `is` it; BoundArchetypes selects the bound Thing alone, which may be
-    // a predicate or a single Thing as well as an archetype. Neither carries the role Thing or its `binds`
+    // archetype a role binds and every Thing that `is` it; BoundKinds selects the bound archetype and every archetype
+    // beneath it, without their instances; BoundArchetypes selects the bound Thing alone, which may be
+    // a predicate or a single Thing as well as an archetype. None carries the role Thing or its `binds`
     // relationship: a reader that has to tell which bound Thing plays which role asks for the role Things by id and
     // follows RoleBindings.FollowBindings.
     public List<Guid>? BoundTypes { get; set; }
+    public List<Guid>? BoundKinds { get; set; }
     public List<Guid>? BoundArchetypes { get; set; }
 
     // Property name to the text its value must equal. The broker keeps, of the Things the type fields select, only

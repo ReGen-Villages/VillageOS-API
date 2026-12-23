@@ -36,6 +36,9 @@ public sealed record DeclaredTerm(string Name, Guid Id);
 // one — they are minted for every study whatever was submitted.
 public sealed record DeclaredDemand(string Name, Guid Id, long ServingOrder);
 
+// The prefix is part of the identifier an import derives for the Thing a study holds of this kind.
+public sealed record KindEachStudyHolds(string Name, Guid Id, string IdentityPrefix);
+
 // A vocabulary the model holds as Things: the terms, and the predicate a relationship to one of them is
 // written with. Both are read from the model rather than held here, so a project that adds a term or
 // renames the predicate changes the model and nothing else.
@@ -53,5 +56,8 @@ public sealed record DeclaredVocabulary(
     DeclaredTerms AllocationCategories, DeclaredTerms BoundarySources, DeclaredTerms HazardTypes,
     DeclaredTerms HazardLevels, DeclaredPlace PlaceNesting, IReadOnlyList<DeclaredDemand> WaterDemands,
     DeclaredTerm SiteStudy, AreaMethodChoice AreaMethod, DeclaredTerms? SoilDepths = null,
-    DeclaredTerms? LandCoverClasses = null, DeclaredTerms? SlopeClasses = null, DeclaredTerms? AspectDirections = null);
+    DeclaredTerms? LandCoverClasses = null, DeclaredTerms? SlopeClasses = null, DeclaredTerms? AspectDirections = null)
+{
+    public IReadOnlyList<KindEachStudyHolds> KindsEachStudyHolds { get; init; } = [];
+}
 
