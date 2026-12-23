@@ -43,6 +43,40 @@ public sealed class MyceliumRelationshipClient : MyceliumClientBase, ICoverageWr
             retractions = replacedTargetIds.Select(replaced => new { subject = subjectId, predicate = predicateId, target = replaced }),
         }, cancellationToken);
 
+    public Task<WriteOutcome> WriteRelationshipsAsync(
+        string name, IReadOnlyList<(Guid Subject, Guid Predicate, Guid Target)> relationships, CancellationToken cancellationToken) =>
+        PostFragmentAsync(name, new
+        {
+            name,
+            relationships = relationships.Select(edge => new { subject = edge.Subject, predicate = edge.Predicate, target = edge.Target }),
+        }, cancellationToken);
+
+    private const int MostThingsAskedAbout = 1000;
+    private const int MostChangesAnswered = 10_000;
+
+    private sealed record ChangesAnswered(IReadOnlyList<Change> Changes);
+    private sealed record Change(DateTimeOffset At, Guid ThingId);
+
+    // A start before any model is named, because without one the platform leaves out the relationships a Thing was made with.
+    public async Task<IReadOnlyDictionary<Guid, DateTime>> WhenFirstRelatedAsync(
+        IReadOnlyList<Guid> things, Guid predicateId, CancellationToken cancellationToken)
+    {
+        var client = await CreateAuthenticatedClientAsync(TimeSpan.FromSeconds(30));
+        var changes = new List<Change>();
+        foreach (var asked in things.Chunk(MostThingsAskedAbout))
+        {
+            using var response = await client.PostAsJsonAsync(
+                $"{MyceliumUrl}/api/temporal/changes",
+                new { things = asked, predicates = new[] { predicateId }, since = DateTime.UnixEpoch, limit = MostChangesAnswered }, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+                throw new HttpRequestException(
+                    $"Reading when the records were made failed ({(int)response.StatusCode} {response.StatusCode}).", null, response.StatusCode);
+            changes.AddRange((await response.Content.ReadFromJsonAsync<ChangesAnswered>(cancellationToken))?.Changes ?? []);
+        }
+        return changes.GroupBy(change => change.ThingId)
+            .ToDictionary(thing => thing.Key, thing => thing.Min(change => change.At).UtcDateTime);
+    }
+
     public async Task<bool> RelateAsync(
         Guid subjectId, Guid predicateId, Guid targetId, CancellationToken cancellationToken) =>
         (await WriteRelationshipAsync($"{subjectId} -{predicateId}-> {targetId}", subjectId, predicateId, targetId, [], cancellationToken))

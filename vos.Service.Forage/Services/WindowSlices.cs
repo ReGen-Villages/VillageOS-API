@@ -36,7 +36,7 @@ public static class WindowSlices
 
     public static string Text(DateOnly date) => date.ToString(DateFormat, CultureInfo.InvariantCulture);
 
-    private static bool TryReadWindow(
+    public static bool TryReadWindow(
         IReadOnlyDictionary<string, string> addressParameters, out DateOnly start, out DateOnly end)
     {
         start = default;

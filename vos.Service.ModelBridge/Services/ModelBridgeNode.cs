@@ -92,6 +92,8 @@ public sealed class ModelBridgeNode : DagNodeService
 
             var history = await CopiedHistoryAsync(plan, context.Deadline.Token);
             if (!history.Copied || plan.HasSpan && history.Series.Any(series => series.NewestAt is null)) return NodeResult.Ok(handedBack);
+            if (plan.PropertiesCopiedWhole is { Count: > 0 } whole)
+                await CopiedHistoryAsync(plan with { Properties = whole, From = null, Until = null, WhereEqual = null }, context.Deadline.Token);
             return NodeResult.Ok((OutcomePort, new
             {
                 call = plan.Call,

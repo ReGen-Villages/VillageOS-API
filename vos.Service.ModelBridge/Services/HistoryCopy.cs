@@ -3,6 +3,7 @@ using System.Text.Json;
 namespace vos.Service.ModelBridge.Services;
 
 // One call whose answer another Thing already holds. Call is passed on as it came, so whoever planned it can match it.
+// PropertiesCopiedWhole take no span, because a value answered beside the series is stored when it was fetched.
 public sealed record PlannedCopy(
     JsonElement Call,
     Guid CopiedFrom,
@@ -11,7 +12,8 @@ public sealed record PlannedCopy(
     AnswerRecord Answer,
     DateTime? From = null,
     DateTime? Until = null,
-    string? WhereEqual = null)
+    string? WhereEqual = null,
+    IReadOnlyList<string>? PropertiesCopiedWhole = null)
 {
     public bool HasSpan => From is not null || Until is not null;
 }

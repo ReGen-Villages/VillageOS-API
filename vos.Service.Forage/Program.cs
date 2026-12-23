@@ -70,6 +70,8 @@ try
     builder.Services.AddSingleton<CoverageLedger>();
     builder.Services.AddSingleton<DivisionResolver>();
     builder.Services.AddSingleton<VocabularyEdgeWriter>();
+    builder.Services.AddSingleton<EarlierSiteSearch>();
+    builder.Services.AddSingleton<CopiedRelationships>();
     builder.Services.AddSingleton(sp => new ForageSteps(
         sp.GetRequiredService<IHttpClientFactory>(),
         sp.GetRequiredService<ILogger<ForageSteps>>(),
@@ -80,6 +82,8 @@ try
         sp.GetRequiredService<CoverageLedger>(),
         sp.GetRequiredService<DivisionResolver>(),
         sp.GetRequiredService<VocabularyEdgeWriter>(),
+        sp.GetRequiredService<EarlierSiteSearch>(),
+        sp.GetRequiredService<CopiedRelationships>(),
         ForageLaunchSettings.SourceWindowYears));
     builder.Services.AddSingleton(sp => new PassedOnRequestLimit(
         launchSettings.Service.PassedOnRequestLimit, sp.GetRequiredService<TimeProvider>()));

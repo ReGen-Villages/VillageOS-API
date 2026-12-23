@@ -20,10 +20,8 @@ public sealed class CoverageLedger
 {
     // Fields a run writes onto a coverage. They are the run's report, per call and durable, rather than
     // a response body the broker discards and a log line.
-    private const string ResolvedAtProperty = "resolvedAt";
     private const string LastAttemptAtProperty = "lastAttemptAt";
     private const string AttemptsProperty = "attempts";
-    private const string FailureReasonProperty = "failureReason";
 
     // On the Site and on the catalogue source alike: when the coverage between it and its counterparts
     // was last matched. One name from both sides, because one run matches either — a site's coverage is
@@ -47,24 +45,32 @@ public sealed class CoverageLedger
     public async Task<IReadOnlyList<OutstandingCall>> OutstandingAsync(
         Coverage coverage, CancellationToken cancellationToken)
     {
-        var recorded = coverage.Recorded.ToDictionary(entry => (entry.SubjectId, entry.SourceId));
-        var unanswered = coverage.Covering
-            .SelectMany(source => source.Calls.Select(call =>
-                (Source: source, Call: call, Already: recorded.GetValueOrDefault((call.SubjectId, source.SourceId)))))
-            .Where(call => call.Already is not { Resolved: true })
-            .ToList();
+        var held = coverage.Recorded.Select(entry => entry.CoverageId).ToHashSet();
+        var unanswered = Unanswered(coverage);
+        var unrecorded = unanswered.Where(call => call.CoverageId is { } record && !held.Contains(record)).ToList();
 
         // Fetched either way. A mint that could not happen leaves the call unrecorded rather
         // than undone: dropping it would make a model missing the vocabulary discover nothing
         // at all, which is worse than the once-ever discovery this replaces.
-        var written = await WriteRecordsAsync(
-            [.. unanswered.Where(call => call.Already is null).Select(call => (call.Source, call.Call))], coverage.Vocabulary, cancellationToken);
+        return await WriteRecordsAsync(unrecorded, coverage.Vocabulary, cancellationToken)
+            ? unanswered
+            : [.. unanswered.Select(call => unrecorded.Contains(call) ? call with { CoverageId = null } : call)];
+    }
 
+    // Nothing is written: a call the model has no record for names the one OutstandingAsync will write.
+    public static IReadOnlyList<OutstandingCall> Unanswered(Coverage coverage)
+    {
+        var recorded = coverage.Recorded.ToDictionary(entry => (entry.SubjectId, entry.SourceId));
         return
         [
-            .. unanswered.Select(call => call.Already is { } already
-                ? new OutstandingCall(call.Source, call.Call, already.CoverageId, already.Attempts)
-                : new OutstandingCall(call.Source, call.Call, written ? RecordIdentifierFor(call.Call.SubjectId, call.Source.SourceId) : null, 0)),
+            .. coverage.Covering
+                .SelectMany(source => source.Calls.Select(call =>
+                    (Source: source, Call: call, Already: recorded.GetValueOrDefault((call.SubjectId, source.SourceId)))))
+                .Where(call => call.Already is not { Resolved: true })
+                .Select(call => call.Already is { } already
+                    ? new OutstandingCall(call.Source, call.Call, already.CoverageId, already.Attempts)
+                    : new OutstandingCall(call.Source, call.Call,
+                        coverage.Vocabulary is null ? null : RecordIdentifierFor(call.Call.SubjectId, call.Source.SourceId), 0)),
         ];
     }
 
@@ -80,12 +86,12 @@ public sealed class CoverageLedger
 
         if (outcome.Resolved)
         {
-            await WriteOntoCoverageAsync(outstanding, coverageId, ResolvedAtProperty, outcome.AnsweredAt ?? now, cancellationToken);
+            await WriteOntoCoverageAsync(outstanding, coverageId, CoveringSourceResolver.ResolvedAtProperty, outcome.AnsweredAt ?? now, cancellationToken);
             return;
         }
 
         await WriteOntoCoverageAsync(
-            outstanding, coverageId, FailureReasonProperty, outcome.Reason ?? string.Empty, cancellationToken);
+            outstanding, coverageId, CoveringSourceResolver.FailureReasonProperty, outcome.Reason ?? string.Empty, cancellationToken);
     }
 
     // Sent once more when refused, because a coverage missing a stamp reads as a source never asked until
@@ -123,7 +129,7 @@ public sealed class CoverageLedger
 
     // All of them in one write, so two sites discovered at the same moment are in one order for every call they share.
     private async Task<bool> WriteRecordsAsync(
-        IReadOnlyList<(CoveringSource Source, SourceCall Call)> calls, CoverageVocabulary? vocabulary, CancellationToken cancellationToken)
+        IReadOnlyList<OutstandingCall> calls, CoverageVocabulary? vocabulary, CancellationToken cancellationToken)
     {
         if (vocabulary == null || calls.Count == 0) return false;
 

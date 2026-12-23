@@ -33,9 +33,9 @@ public sealed record CallResult(
     public bool Resolved => Reason is null;
 }
 
-// Reason is null for an item that resolved, and AnsweredAt for one that was fetched rather than copied.
+// Reason is null for an item that resolved, and AnsweredAt and CopiedFrom for one that was fetched rather than copied.
 public sealed record ItemOutcome(
-    PlannedCall Call, IReadOnlyDictionary<string, string>? Written, string? Reason, DateTime? AnsweredAt = null);
+    PlannedCall Call, IReadOnlyDictionary<string, string>? Written, string? Reason, DateTime? AnsweredAt = null, Guid? CopiedFrom = null);
 
 public static class PlannedCalls
 {
@@ -109,10 +109,8 @@ public static class PlannedCalls
     // text can name a vocabulary member, so only text is kept of what was written.
     public static ItemOutcome OutcomeOf(JsonElement outcome, bool resolved)
     {
-        if (outcome.ValueKind != JsonValueKind.Object
-            || !outcome.TryGetProperty("call", out var call)
-            || call.Deserialize<PlannedCall>(JsonSerializerOptions.Web) is not { } planned)
-            throw new InvalidOperationException("An outcome reaching Record results carries no call it can match to its record.");
+        var planned = CallOf(outcome)
+            ?? throw new InvalidOperationException("An outcome reaching Record results carries no call it can match to its record.");
 
         var written = outcome.TryGetProperty("written", out var values) && values.ValueKind == JsonValueKind.Object
             ? values.EnumerateObject()
@@ -123,9 +121,32 @@ public static class PlannedCalls
             return new ItemOutcome(planned, written, null,
                 outcome.TryGetProperty("answeredAt", out var answeredAt) && answeredAt.ValueKind == JsonValueKind.String
                     ? answeredAt.GetDateTime().ToUniversalTime()
+                    : null,
+                outcome.TryGetProperty("copiedFrom", out var copiedFrom) && copiedFrom.ValueKind == JsonValueKind.String
+                    ? copiedFrom.GetGuid()
                     : null);
 
         var reason = outcome.TryGetProperty("reason", out var why) && why.ValueKind == JsonValueKind.String ? why.GetString() : null;
         return new ItemOutcome(planned, null, reason ?? "The call failed and its answer gave no reason.");
+    }
+
+    public static PlannedCall? CallOf(JsonElement outcome) =>
+        outcome.ValueKind == JsonValueKind.Object && outcome.TryGetProperty("call", out var call)
+            ? call.Deserialize<PlannedCall>(JsonSerializerOptions.Web)
+            : null;
+
+    // Read from the answer, because the model holds an observation only some time after the write returned. A number is
+    // written as the platform writes it, so it reads the same as one another site states.
+    public static IReadOnlyDictionary<string, string> ValuesWritten(IEnumerable<JsonElement> outcomes)
+    {
+        var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var outcome in outcomes)
+            if (outcome.TryGetProperty("written", out var written) && written.ValueKind == JsonValueKind.Object)
+                foreach (var value in written.EnumerateObject())
+                    if (value.Value.ValueKind == JsonValueKind.Number)
+                        values[value.Name] = value.Value.GetDouble().ToString(CultureInfo.InvariantCulture);
+                    else if (value.Value.ValueKind == JsonValueKind.String)
+                        values[value.Name] = value.Value.GetString()!;
+        return values;
     }
 }

@@ -19,7 +19,11 @@ public sealed record SiteCoverage(
     CoverageVocabulary? Vocabulary,
     DivisionLookup? Lookup,
     IReadOnlyDictionary<string, string> Address,
-    CodedPlaces? CodedPlaces = null) : Coverage(Covering, Recorded, Vocabulary);
+    CodedPlaces? CodedPlaces = null) : Coverage(Covering, Recorded, Vocabulary)
+{
+    public IReadOnlyDictionary<Guid, IReadOnlyDictionary<string, string>> ValuesByPlace { get; init; } =
+        new Dictionary<Guid, IReadOnlyDictionary<string, string>>();
+}
 
 // Reads the model in one scoped snapshot per question: what a service call named, a site's coverage, or the
 // sites a source reaches.
@@ -51,7 +55,10 @@ public sealed class CoveringSourceService
                     CoveringSourceResolver.CoverageVocabularyIn(snapshot),
                     lookup,
                     CoveringSourceResolver.AddressOf(snapshot, siteId),
-                    CoveringSourceResolver.CodedPlacesIn(snapshot, siteId, lookup));
+                    CoveringSourceResolver.CodedPlacesIn(snapshot, siteId, lookup))
+                {
+                    ValuesByPlace = CoveringSourceResolver.ValuesByPlace(snapshot),
+                };
             },
             $"which sources cover site {siteId}",
             cancellationToken);
