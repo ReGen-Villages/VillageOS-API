@@ -1049,7 +1049,9 @@ Its boxes, in order:
    the sources that failed. Each call is addressed from the site's own values outward — its
    coordinates, then the values of the places it sits in, then the source's own settings. A source that
    grades one hazard per call is called once per hazard assessment the site has, with that assessment
-   as the subject.
+   as the subject. A call an earlier site of the model has the answer to is handed on as a copy, which
+   ModelBridge has the platform make, so the source is not asked again. *Plan comparisons* and *Fetch comparisons* run before
+   it, for the series two sites' climate years are compared by.
 3. **Fetch each call** is Tributary's fetch step. It asks each planned call and tries a failed one again
    as the box's own settings say, so the box, not Forage, bounds the calls.
 4. **Judge history** is Tributary's other step: it asks for each subject's stored history to be judged.
@@ -1072,7 +1074,7 @@ runs for one site, leave one result.
 
 Forage answers nothing but these steps, each box running the step its service holds as `step` in the
 service's `callParameters`, a JSON object such as `{"step":"planCalls"}`: `resolveRegion`,
-`planCalls`, `recordResults`, `resolveWords`, `markDiscovered` and `offerSource`. A box that sets
+`planComparisons`, `planCalls`, `recordResults`, `resolveWords`, `markDiscovered` and `offerSource`. A box that sets
 `step` itself is refused when the drawing is built. A relationship call is refused with `400`. A failed read of the model is a failure the orchestrator may try again.
 
 ---

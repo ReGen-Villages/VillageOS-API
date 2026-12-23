@@ -32,20 +32,24 @@ node persists the result back — all as plain wires.
 
 ## Ports
 
-ModelBridge exposes one input and one output, both named `value` and typed `any`:
+Each mode uses its own ports:
 
 | Port | Direction | Used in |
 |---|---|---|
 | `value` | input | **write** mode — the value to persist |
 | `value` | output | **read** mode (the value read) and **write** mode (the written value, echoed) |
+| `copy` | input, one item at a time | **copy** mode — the planned copy |
+| `outcome` | output | **copy** mode — what was copied |
+| `call` | output | **copy** mode — the call to be fetched after all |
 
 ## Node params — the contract
 
-Every invocation is configured by three params carried in the node envelope's `params`:
+Every invocation is configured by params carried in the node envelope's `params`. The copy mode takes
+`mode` alone:
 
 | Param | Required | Meaning |
 |---|---|---|
-| `mode` | yes | `"read"` or `"write"` — chooses the direction. Any other value fails the node. |
+| `mode` | yes | `"read"`, `"write"` or `"copy"`. Any other value fails the node. |
 | `thingId` | yes | Identifier of the Thing to read from / write to. Written into the node's params when the seed is built, so nothing is looked up at run time. |
 | `property` | yes | Name of the property to read or write. |
 
@@ -86,6 +90,33 @@ instrument, which is the right kind for a computed result (see
 target property's `AllowedWriteKinds` still applies: a property that only accepts
 Observations returns 405, and an unknown thing/property returns 404 — both surface as an
 `HttpRequestException` whose message names the status code.
+
+## `mode: "copy"`
+
+Takes one planned copy: a call whose answer another Thing of the model already holds, or is about to.
+
+| Field of `copy` | Meaning |
+|---|---|
+| `call` | The call as it was planned, handed on unchanged |
+| `copiedFrom`, `copiedTo` | The two Things |
+| `properties` | The series to copy, at least one |
+| `propertiesCopiedWhole` | Values answered beside the series, copied without the span |
+| `answer` | `{ thingId, answeredIn, failedIn }`: the Thing recording what the earlier call came to, and the properties saying when it was answered and why it failed |
+| `from`, `until` | The span, `from` included and `until` left out |
+| `whereEqual` | A series both Things must hold equally over the span, or nothing is copied |
+
+1. Read the record in `answer`. While it states neither an answer nor a failure, answer "nothing sent,
+   come back later", which uses none of the box's attempts. The box's own time limit bounds the wait.
+2. `POST {myceliumUrl}/api/things/{copiedTo}/history/copy`. The platform compares and copies, so no reading
+   passes through ModelBridge, and copying again writes nothing twice.
+3. Emit `outcome`: the call, `copiedFrom`, `answeredAt` (when the source was asked, not when it was
+   copied) and `written`, the newest value of each series.
+
+It emits `call` instead where the earlier call failed, where the compared series differ, or where a
+copy with a span finds a series empty. A copy without a span that finds nothing is an answer: the
+source had none. A copy that fails hands on `call` too, so it always ends in a fetch.
+
+A service that copies declares the kinds it copies onto, like any other write.
 
 ## Worked example — read a reduction, compute, write back
 

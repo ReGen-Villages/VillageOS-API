@@ -145,18 +145,52 @@ The Site discovery drawing is a box for each step, in this order:
 1. **Resolve region** (Forage) works out the site's administrative division where the model supplies
    none — see [Resolving the hazard division](#resolving-the-hazard-division) — and hands on the
    address the calls are made with.
-2. **Plan calls** (Forage) finds the sources covering the site, mints a coverage for each call the
+2. **Plan comparisons** (Forage) plans the sources of the series another source's years are compared by,
+   and leaves out one an earlier site at the same position has already been answered by.
+3. **Fetch comparisons** (Tributary's fetch step) makes those calls. Their answers also state the grid
+   square and the height the weather is given for.
+4. **Plan calls** (Forage) finds the sources covering the site, mints a coverage for each call the
    model records none for, and hands on one item per outstanding call, or one per slice of a long
-   history.
-3. **Fetch each call** (Tributary's fetch step) makes the planned calls one at a time. A call that
+   history: as a copy where an earlier site has the answer, and as a call where none has. See
+   [Taking an answer the model already holds](#taking-an-answer-the-model-already-holds).
+5. **Copy each answer** (ModelBridge's copy mode) copies the answers, and hands on as a call each one it
+   cannot copy.
+6. **Fetch each call** (Tributary's fetch step) makes the remaining calls one at a time. A call that
    fails leaves on the fail wire and the others go on.
-4. **Judge history** (Tributary's `historyChanged` step) has each subject the fetches wrote onto judged
+7. **Judge history** (Tributary's `historyChanged` step) has each subject written onto judged
    again, so the derived values reading its series are worked out again.
-5. **Record results** (Forage) writes what each call came to onto its coverage.
-6. **Resolve words** (Forage) turns the fetched words into the relationships the model declares.
-7. **Mark discovered** (Forage) stamps the site and hands on its study.
+8. **Record results** (Forage) writes what each call came to onto its coverage, with the relationships a
+   copied answer carries.
+9. **Resolve words** (Forage) turns the fetched words into the relationships the model declares.
+10. **Mark discovered** (Forage) stamps the site and hands on its study.
 
 The Source offer drawing has one Forage box, **Offer a source**.
+
+## Taking an answer the model already holds
+
+An outside source is not asked again for what the model holds. Plan calls copies a call from an earlier
+site under one of two rules:
+
+- **The same question.** Every value the source's address names is equal: the position for the weather,
+  the division and the hazard for a grading. The dates and the list of variables are not compared. An
+  answer of "not found" is copied too.
+- **A compared year.** The source states `yearsComparedBy` (one series), `sharedWhereEqual` (the values
+  that must be equal first, such as the square and the height) and `firstSharedYear`. The platform copies
+  a year only where both sites hold the same readings of that series over it.
+
+**Every earlier site that could hold the answer is looked at.** The sites are found by the values they
+share with the new one, read alone, and by the Places that state those values. They are then read whole a
+group at a time, the most recently discovered first, only while a call has no answer. Sites not yet
+discovered come last, because an answer is taken before a wait. A search the platform refuses or does not
+answer fails the step, which may be tried again: it never counts as "no earlier site".
+
+**Of two sites discovered at the same time, the one whose records were made first asks the sources**, and
+the other waits for it. At the same instant the smaller identifier is first. A site that states a failure
+is not waited for, nor one that began longer ago than `PlannedCopies.LongestWait`.
+
+**What is copied** is what the source's provided variables name. A variable without `providerName` is one
+the source answers once beside its dated series, so it is copied whole with the first slice. A copied
+coverage keeps the instant its source was asked, so an old answer never reads as fetched today.
 
 ## What a run records, and what it therefore skips
 
@@ -448,8 +482,9 @@ declares one step's ports; Forage has no manifest of its own, so a box always na
 | Step | Takes | Gives |
 | --- | --- | --- |
 | `resolveRegion` | `site` | `address` |
-| `planCalls` | `site`, `address` | `calls`, one per slice of a long history |
-| `recordResults` | `resolved`, `unresolved`, `judged` (never read; it holds the box back until every subject's history is judged) | `resolved`, `unresolved` |
+| `planComparisons` | `site`, `address` | `calls`, one per slice of a long history |
+| `planCalls` | `site`, `address`, `compared` (what Fetch comparisons came to) | `calls` and `copies`, each one per slice of a long history |
+| `recordResults` | `resolved` and `unresolved` (each a list, or an object with one list for each box wired in), `judged` (never read; it holds the box back until every subject's history is judged) | `resolved`, `unresolved` |
 | `resolveWords` | `resolved` | `written`, `unknownWords`, `refusedWords` |
 | `markDiscovered` | `site`, `written` (never read; wired from Resolve words' success) | `site`, `study`; it stamps `coverageMatchedAt` |
 | `offerSource` | `source` | `outstanding` |
