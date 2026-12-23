@@ -250,17 +250,41 @@ describe('a field for a choice', () => {
   it('says that the model chose where the page takes no edits as well', () => {
     draw(CROP, { cropStatedBy: 'Study', editing: false });
 
-    expect(screen.getByText('Wheat')).toBeInTheDocument();
-    expect(screen.getByText(MODELS_CHOICE)).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Crop' })).toHaveAccessibleDescription(MODELS_CHOICE);
   });
 });
 
-describe('a field nobody may change here', () => {
+describe('a field on a page that takes no edits', () => {
+  it('is greyed for a number, with the value, hint and unit of the model and no button', () => {
+    draw(LEVELS, { stated: { townLevels: 2 }, editing: false });
+
+    expect(levels()).toBeDisabled();
+    expect(levels()).toHaveValue(2);
+    expect(levels()).toHaveAccessibleDescription('Storeys of a town house.');
+    expect(screen.getByText('storeys')).toBeInTheDocument();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('is greyed for yes or no', () => {
+    draw({ property: 'hasRoof' }, { editing: false });
+
+    expect(screen.getByRole('checkbox', { name: 'Green roof' })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: 'Green roof' })).toBeChecked();
+  });
+
+  it('is greyed for a choice, showing the one chosen', () => {
+    draw(CROP, { editing: false });
+
+    expect(screen.getByRole('combobox', { name: 'Crop' })).toBeDisabled();
+    expect(screen.getByRole('combobox', { name: 'Crop' })).toHaveDisplayValue('Wheat');
+  });
+});
+
+describe('a field no submitter may set', () => {
   it.each<[string, InputField, Drawn, string]>([
-    ['the page takes no edits', LEVELS, { editing: false }, '2'],
     ['the model lets no submitter set it', LEVELS, { maySet: false }, '2'],
     ['the page only shows it', { property: 'townLevels', readOnly: true }, {}, '2'],
-    ['it is a choice and the page takes no edits', CROP, { editing: false }, 'Wheat'],
+    ['the page only shows it and takes no edits', { property: 'townLevels', readOnly: true }, { editing: false }, '2'],
   ])('shows its value without a control where %s', (_, field, drawn, shown) => {
     draw(field, { stated: { townLevels: 2 }, ...drawn });
 
