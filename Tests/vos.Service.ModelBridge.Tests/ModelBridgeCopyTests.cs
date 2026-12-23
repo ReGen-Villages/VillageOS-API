@@ -140,6 +140,21 @@ public class ModelBridgeCopyTests
         Assert.Single(platform.CopiesAsked);
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound)]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    public async Task A_span_whose_values_beside_the_series_were_not_copied_is_handed_back_and_not_answered(HttpStatusCode refusal)
+    {
+        var answers = new Queue<HttpResponseMessage>([Json(BothSeriesHeld), new HttpResponseMessage(refusal)]);
+
+        var response = await Asked(new Platform(Answered, answers.Dequeue), Span + CopiedWhole);
+
+        Assert.Equal(NodeResponse.Failed, response.Result);
+        Assert.False(response.Outputs.ContainsKey(ModelBridgeNode.OutcomePort));
+        HandsTheCallBack(response);
+        Assert.Empty(answers);
+    }
+
     [Fact]
     public async Task A_record_still_under_way_is_asked_about_again_in_a_minute_without_using_a_try_and_nothing_is_copied()
     {

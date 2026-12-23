@@ -388,6 +388,27 @@ public class EarlierSiteStepTests
         years[1].GetProperty("propertiesCopiedWhole").GetArrayLength().Should().Be(0);
     }
 
+    [Theory]
+    [InlineData(false, "the last run had no answer for the call, as when the copying service cannot be reached")]
+    [InlineData(true, "one year of the last run failed after a later one was copied")]
+    public async Task A_call_the_last_run_left_unanswered_is_planned_whole_again_on_its_record(bool saysItFailed, string because)
+    {
+        var model = ModelWithTheNewSite();
+        model.Things.Stating(FlowRecord, "yearsPerSlice", 1);
+        Site(model, Earlier, latitude: 46.9, division: null);
+        StandingInTheSquare(model, Earlier);
+        Recorded(model, Earlier, FlowRecord, Came.Resolved, Now.AddDays(-3));
+        var ownRecord = Recorded(model, New, FlowRecord, saysItFailed ? Came.Failed : Came.UnderWay, Now.AddMinutes(-20));
+
+        var (_, copies) = await PlanAsync(model);
+
+        var years = CopiesFrom(copies, FlowRecord);
+        years.Should().HaveCount(2, because).And.AllSatisfy(year =>
+            year.GetProperty("call").GetProperty("recordId").GetGuid().Should().Be(ownRecord));
+        years[0].GetProperty("propertiesCopiedWhole").EnumerateArray().Select(name => name.GetString())
+            .Should().BeEquivalentTo(["squareLatitude", "squareLongitude", "squareHeight", "utcOffsetSeconds"], because);
+    }
+
     [Fact]
     public async Task A_year_of_an_earlier_site_in_the_same_square_at_the_same_height_is_copied_where_the_compared_series_is_equal()
     {
