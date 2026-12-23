@@ -27,10 +27,13 @@ public static class PageView
         return reader.ReadToEnd();
     });
 
+    public static bool IsBuilt { get; } = typeof(PageView).Assembly.GetManifestResourceInfo(EmbeddedFile) is not null;
+
     public static bool IsDrawnBy(McpServer connected, DeclaredInTheFirstRequest? earlier) =>
-        connected.ClientCapabilities?.Extensions?.ContainsKey(Extension) == true
-        || (earlier is { DrawsViews: true }
-            && string.CompareOrdinal(connected.NegotiatedProtocolVersion, FirstProtocolDeclaringInEachRequest) < 0);
+        IsBuilt
+        && (connected.ClientCapabilities?.Extensions?.ContainsKey(Extension) == true
+            || (earlier is { DrawsViews: true }
+                && string.CompareOrdinal(connected.NegotiatedProtocolVersion, FirstProtocolDeclaringInEachRequest) < 0));
 
     public static bool IsDeclaredIn(JsonNode? firstRequest) =>
         firstRequest is JsonObject asked
@@ -39,6 +42,8 @@ public static class PageView
         && extensions.ContainsKey(Extension);
 
     // It declares no outside address in its metadata, so a chat application lets it reach none.
+#if VOS_PAGE_VIEW_IS_BUILT
     [McpServerResource(UriTemplate = Address, Name = "page", Title = "A page drawn in the chat", MimeType = Kind)]
+#endif
     public static TextResourceContents Served() => new() { Uri = Address, MimeType = Kind, Text = s_html.Value };
 }

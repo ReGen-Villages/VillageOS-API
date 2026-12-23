@@ -102,7 +102,7 @@ public class APageDescriptionCannotSendTheKeyAnywhereTests
         Widgets(read).Single(widget => widget.GetProperty("title").GetString() == "Fixed").GetProperty("value").GetDouble().Should().Be(7);
     }
 
-    [Fact]
+    [FactWhereTheViewIsBuilt]
     public async Task A_view_is_told_which_read_was_not_sent_and_is_handed_no_answer_to_it()
     {
         await using var server = await StartAsync(
@@ -118,7 +118,7 @@ public class APageDescriptionCannotSendTheKeyAnywhereTests
         handed.GetProperty("answers").EnumerateArray().Select(each => each.GetProperty("path").GetString()).Should().NotContain("/api/accounts");
     }
 
-    [Fact]
+    [FactWhereTheViewIsBuilt]
     public async Task A_view_is_told_that_the_platform_refused_a_read()
     {
         await using var server = await StartAsync(

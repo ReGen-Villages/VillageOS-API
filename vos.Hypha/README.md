@@ -80,7 +80,14 @@ Restart the Mycelium after changing either.
    models their own account may enter. Set an expiry, note the date, and issue a new key before it
    passes: an expired key fails every tool call. Save it in a file only the account that runs Hypha
    can read, as step 2 of [On one person's machine](#on-one-persons-machine) shows.
-3. Build Hypha: `dotnet build vos.Hypha --configuration Release`.
+3. Build the [page view](../vos.Pages/README.md#the-page-view), then Hypha. The last setting stops the
+   build where the view is missing:
+
+   ```bash
+   (cd vos.Trellis && npm ci) && node vos.Pages/bundle/buildPageView.mjs
+   dotnet build vos.Hypha --configuration Release -p:VosRequirePageView=true
+   ```
+
 4. Start it:
 
    ```bash
@@ -145,7 +152,9 @@ The two settings for the land intake service and the public form work here too.
    chmod 600 ~/.config/villageos/hypha-key
    ```
 
-3. Build Hypha once, from the repository's top folder: `dotnet build vos.Hypha`.
+3. Build Hypha once, from the repository's top folder: `dotnet build vos.Hypha`. To have pages drawn in
+   the chat, build the [page view](../vos.Pages/README.md#the-page-view) first. Without it the build
+   warns, and Hypha answers a page in words only.
 4. Add Hypha to the chat application's list of servers, in the settings file its own documentation
    names. Many chat applications keep that list under `mcpServers`, each entry under a name you
    choose. With full paths for your machine:

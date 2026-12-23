@@ -5,6 +5,7 @@ using FluentAssertions;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using vos.Hypha.Registry;
+using vos.Hypha.Tools.Pages;
 using Xunit;
 using static vos.Hypha.Tests.ServerUnderTest;
 
@@ -84,6 +85,19 @@ public class APageIsHandedToAViewTests
     }
 
     [Fact]
+    public async Task A_page_is_handed_to_a_view_only_by_a_build_that_holds_the_view()
+    {
+        await using var server = await ServerFor(DrawingViews());
+
+        var readPage = (await server.Client.ListToolsAsync()).Single(listed => listed.Name == "read_page");
+        var answer = await ReadAsync(server);
+
+        (readPage.ProtocolTool.Meta?["ui"] is not null).Should().Be(PageView.IsBuilt);
+        (answer.StructuredContent is not null).Should().Be(PageView.IsBuilt);
+        Parsed(answer).EnumerateObject().Select(field => field.Name).Should().Equal("readings");
+    }
+
+    [FactWhereTheViewIsBuilt]
     public async Task An_application_that_draws_views_is_handed_the_answers_the_page_was_read_from_beside_the_same_words()
     {
         await using var words = await ServerFor(chatApplication: null);
@@ -106,7 +120,7 @@ public class APageIsHandedToAViewTests
             .Should().Equal("/api/endpoints/echo");
     }
 
-    [Fact]
+    [FactWhereTheViewIsBuilt]
     public async Task Every_question_the_page_asked_is_handed_over_with_the_answer_the_platform_gave()
     {
         var asked = new ConcurrentDictionary<string, string>();
@@ -128,7 +142,7 @@ public class APageIsHandedToAViewTests
         handed.Should().BeEquivalentTo(asked);
     }
 
-    [Fact]
+    [FactWhereTheViewIsBuilt]
     public async Task What_is_handed_over_is_not_repeated_as_text()
     {
         await using var server = await ServerFor(DrawingViews());
@@ -153,7 +167,7 @@ public class APageIsHandedToAViewTests
         Parsed(answer).EnumerateObject().Select(field => field.Name).Should().Equal("readings");
     }
 
-    [Theory]
+    [TheoryWhereTheViewIsBuilt]
     [InlineData(null, 1_048_576)]
     [InlineData(0, 1_048_576)]
     [InlineData(400_000, 400_000)]
@@ -175,7 +189,7 @@ public class APageIsHandedToAViewTests
         words.GetProperty("readings").GetArrayLength().Should().Be(1, "the page is still answered in words");
     }
 
-    [Fact]
+    [FactWhereTheViewIsBuilt]
     public async Task A_page_read_a_second_time_is_asked_of_the_platform_again()
     {
         var asked = new ConcurrentQueue<(string Method, string Path)>();
@@ -190,7 +204,7 @@ public class APageIsHandedToAViewTests
         asked.Count(each => each.Path.StartsWith("/api/states/")).Should().Be(2 * first);
     }
 
-    [Fact]
+    [FactWhereTheViewIsBuilt]
     public async Task The_page_tool_names_a_view_that_the_server_serves_as_one_page_declaring_no_outside_address()
     {
         await using var server = await ServerFor(DrawingViews());

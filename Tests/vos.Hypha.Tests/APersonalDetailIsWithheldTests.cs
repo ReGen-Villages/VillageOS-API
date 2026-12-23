@@ -204,10 +204,15 @@ public class APersonalDetailIsWithheldTests
         _ => new() { ["thing"] = thing },
     };
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task A_page_row_that_walks_from_a_project_to_its_contact_shows_no_personal_detail(bool drawsViews)
+    [Fact]
+    public Task A_page_row_that_walks_from_a_project_to_its_contact_shows_no_personal_detail() =>
+        APageRowThatReachesAContactShowsNoPersonalDetailAsync(drawsViews: false);
+
+    [FactWhereTheViewIsBuilt]
+    public Task What_a_view_is_handed_of_a_page_row_that_walks_to_a_contact_holds_no_personal_detail() =>
+        APageRowThatReachesAContactShowsNoPersonalDetailAsync(drawsViews: true);
+
+    private static async Task APageRowThatReachesAContactShowsNoPersonalDetailAsync(bool drawsViews)
     {
         const string Project = "00000000-0000-4000-8000-000000000201";
         const string Site = "00000000-0000-4000-8000-000000000202";

@@ -71,7 +71,9 @@ public sealed class PageTools(ModelClients clients, PageReader reader, DeclaredI
     [ReachesRoute(PageReadRoutes.ReduceRoute)]
     [ReachesRoute(PageReadRoutes.ServiceEndpointRoute)]
     [ReachesRoute("GET /api/things/{id:guid}/properties/by-path/{*path}")]
+#if VOS_PAGE_VIEW_IS_BUILT
     [McpMeta("ui", JsonValue = PageView.NamedInAToolsMetadata)]
+#endif
     public Task<CallToolResult> ReadPageAsync(
         McpServer connected,
         [Description("The page, by its identifier or its name, as list_pages gives them.")]

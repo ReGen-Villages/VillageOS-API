@@ -32,7 +32,7 @@ public class AViewIsHandedAPageOverHttpsTests
         return answer.StructuredContent is not null;
     }
 
-    [Theory]
+    [TheoryWhereTheViewIsBuilt]
     [InlineData(DeclaresWhenConnecting, true)]
     [InlineData(DeclaresWhenConnecting, false)]
     [InlineData(DeclaresInEachRequest, true)]
@@ -46,7 +46,7 @@ public class AViewIsHandedAPageOverHttpsTests
         (await IsHandedThePageAsync(application)).Should().Be(drawsViews);
     }
 
-    [Theory]
+    [TheoryWhereTheViewIsBuilt]
     [InlineData(true)]
     [InlineData(false)]
     public async Task The_newest_first_request_on_a_connection_replaces_what_an_earlier_one_declared(bool newestDrawsViews)
@@ -59,7 +59,7 @@ public class AViewIsHandedAPageOverHttpsTests
         (await IsHandedThePageAsync(earlier)).Should().Be(newestDrawsViews);
     }
 
-    [Fact]
+    [FactWhereTheViewIsBuilt]
     public async Task What_one_connection_declared_does_not_reach_another()
     {
         await using var server = await ServerHoldingAPageAsync();
@@ -70,7 +70,7 @@ public class AViewIsHandedAPageOverHttpsTests
         (await IsHandedThePageAsync(drawing)).Should().BeTrue();
     }
 
-    [Fact]
+    [FactWhereTheViewIsBuilt]
     public async Task A_request_that_carries_its_own_declaration_is_not_answered_from_an_earlier_one()
     {
         await using var server = await ServerHoldingAPageAsync();
