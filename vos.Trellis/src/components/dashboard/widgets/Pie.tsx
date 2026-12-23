@@ -11,6 +11,7 @@ const SIZE = 220;
 const RADIUS = SIZE / 2;
 
 interface Part {
+  id: string;
   label: string;
   colour: string;
   order: number;
@@ -42,7 +43,7 @@ export function Pie({ widget, context }: { widget: PieWidget; context: ResolveCo
     part.amount === null || part.whole === null
       ? share(part.percent)
       : t('widgets.pie.amountOfWhole', { amount: amount(part.amount), whole: amount(part.whole), share: share(part.percent) });
-  const shown = slices.find((slice) => slice.label === active);
+  const shown = slices.find((slice) => slice.id === active);
 
   return (
     <WidgetCard title={widget.title} hint={widget.hint}>
@@ -52,7 +53,7 @@ export function Pie({ widget, context }: { widget: PieWidget; context: ResolveCo
           <g transform={`rotate(-90 ${RADIUS} ${RADIUS})`}>
             {slices.map((slice) => (
               <circle
-                key={slice.label}
+                key={slice.id}
                 data-slice={slice.label}
                 role="img"
                 tabIndex={0}
@@ -66,9 +67,9 @@ export function Pie({ widget, context }: { widget: PieWidget; context: ResolveCo
                 strokeWidth={RADIUS}
                 strokeDasharray={`${slice.percent} ${whole}`}
                 strokeDashoffset={-slice.start}
-                onFocus={() => setActive(slice.label)}
+                onFocus={() => setActive(slice.id)}
                 onBlur={() => setActive(null)}
-                onMouseEnter={() => setActive(slice.label)}
+                onMouseEnter={() => setActive(slice.id)}
                 onMouseLeave={() => setActive(null)}
                 className="outline-none"
               />
@@ -83,7 +84,7 @@ export function Pie({ widget, context }: { widget: PieWidget; context: ResolveCo
       </div>
       <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-zinc-500 dark:text-zinc-400">
         {parts.map((part) => (
-          <li key={part.label} className="inline-flex items-center gap-1.5">
+          <li key={part.id} className="inline-flex items-center gap-1.5">
             <i className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: part.colour }} aria-hidden="true" />
             {part.laidOver
               ? t('widgets.pie.laidOver', { part: `${part.label} ${share(part.percent)}` })
@@ -104,6 +105,7 @@ export function Pie({ widget, context }: { widget: PieWidget; context: ResolveCo
 function partIn(row: Row, widget: PieWidget, language: string): Part {
   const numberAt = (key: string | undefined) => (key === undefined ? null : nullableNumber(row[key]));
   return {
+    id: String(row.id),
     label: rowLabel(row, widget.labelKey, widget.wordingKey, language),
     colour: String(row[widget.colourKey] ?? ''),
     order: numberAt(widget.orderKey) ?? Infinity,

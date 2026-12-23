@@ -57,8 +57,8 @@ function Value({ field, input }: { field: ValueField; input: StudyInput }) {
         )}
       </div>
       {hint && <p id={hintId} className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{hint}</p>}
-      {input.sources.map(({ title, address }) => (
-        <p key={title} className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+      {input.sources.map(({ title, address }, at) => (
+        <p key={at} className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
           {address ? <a href={address} target="_blank" rel="noreferrer" className="underline">{title}</a> : title}
         </p>
       ))}

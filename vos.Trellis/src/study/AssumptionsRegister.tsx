@@ -76,8 +76,8 @@ export function AssumptionsRegister({ read }: { read: (language: string) => Prom
                   ))}
                 </tr>
               </thead>
-              {sources.groups.map((group) => (
-                <Group key={group.title} group={group} />
+              {sources.groups.map((group, at) => (
+                <Group key={at} group={group} />
               ))}
             </table>
           </div>
@@ -97,8 +97,8 @@ function Group({ group }: { group: AssumptionGroup }) {
           {group.title}
         </th>
       </tr>
-      {group.assumptions.map((assumption) => (
-        <Assumption key={assumption.name} assumption={assumption} />
+      {group.assumptions.map((assumption, at) => (
+        <Assumption key={at} assumption={assumption} />
       ))}
     </tbody>
   );
@@ -120,8 +120,8 @@ function Assumption({ assumption }: { assumption: ListedAssumption }) {
       <td className="py-1 pe-3 tabular-nums">
         {assumption.values.length === 0
           ? t('study.register.unknown')
-          : assumption.values.map(({ of, value }) => (
-              <span key={of} className="block">
+          : assumption.values.map(({ of, value }, at) => (
+              <span key={at} className="block">
                 {of === null ? inWords(value) : `${of}: ${inWords(value)}`}
               </span>
             ))}
@@ -129,8 +129,8 @@ function Assumption({ assumption }: { assumption: ListedAssumption }) {
       <td className="py-1 pe-3">{assumption.unit}</td>
       <td className="py-1 pe-3">{assumption.status}</td>
       <td className="py-1 pe-3">
-        {assumption.restsOn.map(({ title, address }) => (
-          <Titled key={title} title={title} address={address} />
+        {assumption.restsOn.map(({ title, address }, at) => (
+          <Titled key={at} title={title} address={address} />
         ))}
       </td>
       <td className="py-1">
@@ -154,8 +154,8 @@ function DataRequests({ requests }: { requests: StudySources['dataRequests'] }) 
         <p className="text-zinc-500 dark:text-zinc-400">{t('study.sources.none')}</p>
       ) : (
         <ul>
-          {requests.map((request) => (
-            <li key={request.name} className="mt-1">
+          {requests.map((request, at) => (
+            <li key={at} className="mt-1">
               <Titled title={request.name} address={request.termsAddress} />
               <span className="text-xs text-zinc-600 dark:text-zinc-300">{request.state}</span>
             </li>

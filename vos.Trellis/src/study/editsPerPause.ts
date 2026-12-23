@@ -7,7 +7,7 @@ export interface StudyEdit {
   withdraw?: true;
 }
 
-export type EditedInput = Pick<StudyEdit, 'thingId' | 'inputId'>;
+type EditedInput = Pick<StudyEdit, 'thingId' | 'inputId'>;
 
 export const inputOf = ({ thingId, inputId }: EditedInput) => `${thingId} ${inputId}`;
 
