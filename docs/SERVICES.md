@@ -1341,6 +1341,10 @@ its first answer, so a restart that caught the call may make it again (§16.3).
   single value on the collection port, plus the item `index` in the envelope). The node property `onItemError`
   chooses `fail` (any item fails → the node fails, and its failed items take its fail wires) or
   `continue` (failed items take the fail wires, and are dropped where there are none → node `partial`).
+  An **empty list** calls nothing: the node succeeds, its node run states a `total` of 0, and its success
+  wires carry an empty list, reshaped by a list transform as any list is. A once-per-item node after it runs
+  over no items too, and a node that runs once is called with the empty list. Its fail wires and the wires of
+  its choices carry nothing, so with no success wire the run fails.
   The node property `itemsAtOnce` is the most of its items called at once. It is a whole number of at
   least 1, and a box with none, or a blank one, uses the orchestrator's own limit; any other value
   refuses the drawing, naming the box and the value. It never raises that limit. An item

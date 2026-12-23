@@ -1316,6 +1316,9 @@ to the next once-per-item node as soon as it answers, without waiting for the ot
 with no list transform alone fills that node's list input; the item keeps its place and count from
 where the items were first spread out. An item transform reshapes each item on the way; one that
 fails fails that item without a call, and fails a node fed items that meet. A stop starts no more items.
+A node given an empty list succeeds without a call and hands an empty list along its success wires, so
+the run goes on, and each once-per-item node after it runs over no items too. Its node run states a
+`total` of 0. Its fail wires and the wires of its choices carry nothing.
 
 A pipeline can also be started **from the model**. A `runs` predicate that names a Phloem connection
 along `notifies` makes creating *X runs Pipeline* start it, so any service can start a pipeline by
