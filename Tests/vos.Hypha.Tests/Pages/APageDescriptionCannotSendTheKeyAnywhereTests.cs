@@ -102,6 +102,35 @@ public class APageDescriptionCannotSendTheKeyAnywhereTests
         Widgets(read).Single(widget => widget.GetProperty("title").GetString() == "Fixed").GetProperty("value").GetDouble().Should().Be(7);
     }
 
+    [Fact]
+    public async Task A_view_is_told_which_read_was_not_sent_and_is_handed_no_answer_to_it()
+    {
+        await using var server = await StartAsync(
+            MyceliumFor(() => "admin", HoldingAPageThatAsks("/api/accounts")), APageIsHandedToAViewTests.DrawingViews());
+
+        var answer = await server.Client.CallToolAsync("read_page", new Dictionary<string, object?> { ["page"] = PageId });
+
+        answer.StructuredContent.Should().NotBeNull();
+        var handed = JsonSerializer.SerializeToElement(answer.StructuredContent);
+        var refused = handed.GetProperty("refused").EnumerateArray().Should().ContainSingle().Subject;
+        refused.GetProperty("method").GetString().Should().Be("POST");
+        refused.GetProperty("path").GetString().Should().Be("/api/accounts");
+        handed.GetProperty("answers").EnumerateArray().Select(each => each.GetProperty("path").GetString()).Should().NotContain("/api/accounts");
+    }
+
+    [Fact]
+    public async Task A_view_is_told_that_the_platform_refused_a_read()
+    {
+        await using var server = await StartAsync(
+            MyceliumFor(() => "viewer", HoldingAPageThatAsks("/api/endpoints/inflow", refusingTheService: true)), APageIsHandedToAViewTests.DrawingViews());
+
+        var answer = await server.Client.CallToolAsync("read_page", new Dictionary<string, object?> { ["page"] = PageId });
+
+        answer.StructuredContent.Should().NotBeNull();
+        JsonSerializer.SerializeToElement(answer.StructuredContent).GetProperty("refused").EnumerateArray()
+            .Should().ContainSingle().Which.GetProperty("path").GetString().Should().Be("/api/endpoints/inflow");
+    }
+
     private static IEnumerable<JsonElement> Widgets(JsonElement read) =>
         read.GetProperty("readings")[0].GetProperty("sections").EnumerateArray().SelectMany(section => section.GetProperty("widgets").EnumerateArray());
 

@@ -204,8 +204,10 @@ public class APersonalDetailIsWithheldTests
         _ => new() { ["thing"] = thing },
     };
 
-    [Fact]
-    public async Task A_page_row_that_walks_from_a_project_to_its_contact_shows_no_personal_detail()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_page_row_that_walks_from_a_project_to_its_contact_shows_no_personal_detail(bool drawsViews)
     {
         const string Project = "00000000-0000-4000-8000-000000000201";
         const string Site = "00000000-0000-4000-8000-000000000202";
@@ -264,12 +266,17 @@ public class APersonalDetailIsWithheldTests
                     ? ServerUnderTest.Json($$"""{"Id":"{{ContactKind}}","Name":"Contact"}""")
                     : request.RequestUri.AbsolutePath == $"/api/states/{AwaitingAReply}/things"
                         ? ServerUnderTest.Json($$"""{"StateName":"{{AwaitingAReply}}","Things":[{"Id":"{{Contact}}","Name":"{{Address}}"}]}""")
-                        : new HttpResponseMessage(HttpStatusCode.NotFound)));
+                        : new HttpResponseMessage(HttpStatusCode.NotFound)),
+            drawsViews ? APageIsHandedToAViewTests.DrawingViews() : null);
 
         var answer = await server.Client.CallToolAsync("read_page", new Dictionary<string, object?> { ["page"] = HandMadePages.FirstPageId });
 
         answer.IsError.Should().NotBe(true, Whole(answer));
         Whole(answer).Should().Contain("Hill farm project").And.NotContain(Address).And.NotContain(Phone);
+        if (!drawsViews) return;
+
+        var handed = JsonSerializer.Serialize(answer.StructuredContent);
+        handed.Should().Contain("Hill farm project").And.Contain($"/api/states/{AwaitingAReply}/things").And.NotContain(Contact);
     }
 
     [Fact]
