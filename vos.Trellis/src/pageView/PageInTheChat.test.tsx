@@ -9,7 +9,12 @@ import { handedForTheRecordedPage, recordedPage, widgetsTheReaderWorded } from '
 
 const [firstScope, secondScope] = recordedPage.scopes;
 
-const cardTitled = (title: string) => screen.getByRole('heading', { level: 3, name: (name) => name.startsWith(title) }).parentElement!.parentElement!;
+function cardTitled(title: string): HTMLElement {
+  const titled = screen.getAllByRole('heading', { level: 3, name: (name) => name.startsWith(title) }).map((heading) => heading.parentElement!.parentElement!);
+  const cards = titled.filter((element) => element.tagName !== 'SECTION');
+  expect(cards).toHaveLength(1);
+  return cards[0];
+}
 
 function withPage(handed: HandedPage, change: (page: DashboardSpecification) => DashboardSpecification): HandedPage {
   return {
@@ -42,16 +47,28 @@ describe('a page drawn in the chat', () => {
     await act(() => i18n.changeLanguage('en'));
   });
 
-  it.each([
-    ['one Thing', [firstScope.id]],
-    ['everything it compares', [null]],
-  ])('shows each figure as the reader worded it for %s', async (_, scopeIds) => {
-    render(<PageInTheChat handed={handedForTheRecordedPage(scopeIds)} />);
+  it('shows each figure as the reader worded it for one Thing', async () => {
+    render(<PageInTheChat handed={handedForTheRecordedPage([firstScope.id])} />);
 
-    const figures = widgetsTheReaderWorded(scopeIds[0]).filter((widget) => widget.type === 'kpi');
+    const figures = widgetsTheReaderWorded(firstScope.id).filter((widget) => widget.type === 'kpi');
     expect(figures.length).toBeGreaterThan(5);
     await waitFor(() => {
       for (const figure of figures) expect(cardTitled(figure.title)).toHaveTextContent(figure.worded!);
+    });
+  });
+
+  it('read for everything it compares, asks for one by name where a figure needs one, and shows the other figures', async () => {
+    const needOneSite = ['Area', 'Yearly rainfall', 'Runoff', 'Silt depth'];
+    render(<PageInTheChat handed={handedForTheRecordedPage([null])} />);
+
+    const figures = widgetsTheReaderWorded(null).filter((widget) => widget.type === 'kpi');
+    expect(figures.map((figure) => figure.title)).toEqual(expect.arrayContaining(needOneSite));
+    await waitFor(() => {
+      for (const { title, worded } of figures) {
+        expect(cardTitled(title)).toHaveTextContent(
+          needOneSite.includes(title) ? 'Shown for one choice of “site” at a time: ask for one by name.' : worded!,
+        );
+      }
     });
   });
 
@@ -117,8 +134,9 @@ describe('a page drawn in the chat', () => {
     render(<PageInTheChat handed={{ ...handed, answers }} />);
 
     await waitFor(() => expect(cardTitled('The ground')).toHaveTextContent('This drawing is shown in the console.'));
-    expect(screen.getByRole('table', { hidden: true })).toHaveTextContent('101.2');
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Table' }));
+    expect(screen.getByRole('table')).toHaveTextContent('101.2');
   });
 
   it('offers neither a download nor how a figure was worked out, which a chat application was handed nothing for', async () => {
@@ -155,5 +173,17 @@ describe('a page drawn in the chat', () => {
     const waiting = i18n.getFixedT(language)('pageView.actionList');
     expect(await screen.findByText(waiting)).toBeInTheDocument();
     if (!language.startsWith('en')) expect(waiting).not.toBe(i18n.getFixedT('en')('pageView.actionList'));
+  });
+
+  it('shows the words of the page itself in the language it was read in, where the page translates them', async () => {
+    render(<PageInTheChat handed={handedForTheRecordedPage([firstScope.id], 'de')} />);
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Einzugsgebiete' })).toBeInTheDocument();
+  });
+
+  it.each([['ar', 'rtl'], ['en', 'ltr']])('read in %s runs %s', async (language, direction) => {
+    render(<PageInTheChat handed={handedForTheRecordedPage([firstScope.id], language)} />);
+
+    expect(await screen.findByRole('main')).toHaveAttribute('dir', direction);
   });
 });
