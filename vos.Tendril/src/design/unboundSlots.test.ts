@@ -50,15 +50,17 @@ describe('the slots a widget still waits for', () => {
     expect(unboundSlots({ ...rose, cells: bound } as unknown as Widget)).toEqual([]);
   });
 
-  it.each([
-    ['no parts', []],
-    ['a part bound to nothing', [{ label: 'Rain', value: bound }, { label: 'Snow' }]],
-  ])('are the series of a columns chart with %s', (_, series) => {
-    expect(unboundSlots({ type: 'columns', series } as unknown as Widget)).toEqual(['series']);
-  });
+  describe.each(['columns', 'historyTable'] as const)('of a %s widget', (type) => {
+    it.each([
+      ['no parts', []],
+      ['a part bound to nothing', [{ label: 'Rain', value: bound }, { label: 'Snow' }]],
+    ])('are its series with %s', (_, series) => {
+      expect(unboundSlots({ type, series } as unknown as Widget)).toEqual(['series']);
+    });
 
-  it('are none for a columns chart with every part bound', () => {
-    expect(unboundSlots({ type: 'columns', series: [{ label: 'Rain', value: bound }] })).toEqual([]);
+    it('are none with every part bound', () => {
+      expect(unboundSlots({ type, series: [{ label: 'Rain', value: bound }] })).toEqual([]);
+    });
   });
 
   it('are none for a form, which is given no slot', () => {

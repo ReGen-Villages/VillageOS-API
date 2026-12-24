@@ -36,20 +36,20 @@ function Value({ field, input }: { field: ValueField; input: StudyInput }) {
   const hintId = useId();
   const name = wordsInLanguage(input.words, i18n.language) ?? field.property;
   const hint = wordsInLanguage(input.explanation, i18n.language);
-  const inputId = editing && input.isEditable && !field.readOnly ? input.inputId : undefined;
+  const inputId = input.isEditable && !field.readOnly ? input.inputId : undefined;
   const isTakenBack = inputId !== undefined && editing?.unsaved(input.thingId, inputId)?.withdraw === true;
   return (
     <Labelled name={name} mark={<UnsourcedMark input={input} />}>
       <div className="flex flex-wrap items-center gap-2">
-        {editing && inputId !== undefined
+        {inputId !== undefined
           ? <InputControl input={input} inputId={inputId} name={name} describedBy={hint && hintId} editing={editing} />
           : <span className="tabular-nums">{shown(input, field.format, t)}</span>}
         {input.unit && <span className="text-xs text-zinc-500 dark:text-zinc-400">{wordsInLanguage(input.unit, i18n.language)}</span>}
-        {inputId !== undefined && field.estimateLabel && input.isStated && !isTakenBack && (
+        {editing && inputId !== undefined && field.estimateLabel && input.isStated && !isTakenBack && (
           <button
             type="button"
             aria-label={`${field.estimateLabel}: ${name}`}
-            onClick={() => editing?.edit({ thingId: input.thingId, inputId, withdraw: true })}
+            onClick={() => editing.edit({ thingId: input.thingId, inputId, withdraw: true })}
             className="text-xs underline"
           >
             {field.estimateLabel}
@@ -79,7 +79,7 @@ function Choice({ field, thing, rows, context }: { field: ChoiceField; thing: Vo
   const refusal = editing?.refusal(thing.Id, inputId);
   const labelOf = (row: Row) => rowLabel(row, 'name', 'wording', i18n.language);
   const choices = field.orderKey === undefined ? rows : inOrderOf(field.orderKey, rows);
-  if (!editing || !isEditable) {
+  if (!isEditable) {
     const held = rows.find((row) => row.id === chosen);
     return <Labelled name={field.label}><span>{held ? labelOf(held) : '—'}</span>{modelsChoice}</Labelled>;
   }
@@ -90,7 +90,8 @@ function Choice({ field, thing, rows, context }: { field: ChoiceField; thing: Vo
         aria-describedby={modelsChoice ? modelsChoiceId : undefined}
         aria-busy={unsaved !== undefined}
         value={chosen ?? ''}
-        onChange={(event) => editing.edit({ thingId: thing.Id, inputId, chosenId: event.target.value })}
+        disabled={editing === null}
+        onChange={(event) => editing?.edit({ thingId: thing.Id, inputId, chosenId: event.target.value })}
         className={CONTROL_CLASSES}
       >
         <option value="" disabled />

@@ -18,6 +18,7 @@ import type {
   LineSeriesWidget,
   ColumnsWidget,
   HeatmapWidget,
+  HistoryTableWidget,
   StackedSharesWidget,
   DivergingBarWidget,
   SmallMultiplesWidget,
@@ -961,6 +962,25 @@ describe('localizeSpecification over a columns widget', () => {
 
   it('leaves each part\'s binding and colour as the specification wrote them', () => {
     expect(localized?.series[0]).toMatchObject({ value, colour: 'blue' });
+  });
+});
+
+describe('localizeSpecification over a table of history questions', () => {
+  it('translates its title, its hint, and the label and unit of each column, and leaves the question as written', () => {
+    const value: Binding = { kind: 'history', property: 'rainfall', calendarYears: 1, steps: [{ fold: 'year', function: 'Sum' }] };
+    const written: HistoryTableWidget = {
+      type: 'historyTable', title: 'Per year', hint: 'whole years', series: [{ label: 'Rain', unit: 'millimetres', format: 'integer', value }],
+    };
+
+    const localized = localizeSpecification({
+      title: 'Analysis',
+      sections: [{ widgets: [written] }],
+      translations: { es: { 'Per year': 'Por año', 'whole years': 'años completos', Rain: 'Lluvia', millimetres: 'milímetros', rainfall: 'lluvia' } },
+    }, 'es');
+
+    expect(localized.sections[0].widgets[0]).toEqual({
+      type: 'historyTable', title: 'Por año', hint: 'años completos', series: [{ label: 'Lluvia', unit: 'milímetros', format: 'integer', value }],
+    });
   });
 });
 

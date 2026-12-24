@@ -45,4 +45,15 @@ describe('a chart over the last calendar years', () => {
 
     expect(result).toEqual([2024, 2025]);
   });
+
+  it('asks each step to leave out the groups it counts too few readings in, and only a step that says so', async () => {
+    const { asked } = await resolvedOn({ utcOffsetSeconds: 3600 }, {
+      ...lastTenYears,
+      steps: [{ fold: 'day', function: 'Average', minimumCount: 20 }, { fold: 'year', function: 'Average' }],
+    });
+
+    expect(asked).toEqual([expect.objectContaining({
+      steps: [{ fold: 'day', function: 'Average', minimumCount: 20 }, { fold: 'year', function: 'Average' }],
+    })]);
+  });
 });

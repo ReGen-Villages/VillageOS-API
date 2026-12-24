@@ -395,7 +395,8 @@ export const ar: WithArabicPluralForms<Resources> = {
   },
   widgets: {
     chooseOneEntity: "يُعرض لخيار واحد من «{{label}}» في كل مرة: اختر واحدًا في الأعلى.",
-    monthStrip: { span: "من {{first}} إلى {{last}}", low: 'الأدنى', note: 'ملاحظة' },
+    historyTable: { notRead: 'تعذرت قراءة بعض هذه الأرقام.' },
+    monthStrip: { span:"من {{first}} إلى {{last}}", low: 'الأدنى', note: 'ملاحظة' },
     bulletin: { page: 'الصفحة {{page}} من {{total}}', previous: 'الصفحة السابقة', next: 'الصفحة التالية', play: 'تشغيل', pause: 'إيقاف مؤقت' },
     funnel: {
       rows: "الصفوف",
@@ -810,6 +811,7 @@ export const ar: WithArabicPluralForms<Resources> = {
         raisedSurface: 'سطح بارز',
         lineSeries: 'سلسلة خطية',
         columns: 'أعمدة',
+        historyTable: 'جدول حسب الفترة',
         heatmap: 'خريطة حرارية',
         stackedShares: 'حصص مكدسة',
         divergingBar: 'شريط متباعد',
@@ -1175,6 +1177,7 @@ export const ar: WithArabicPluralForms<Resources> = {
       windowSeconds: 'النافذة (ثوانٍ)',
       calendarYears: 'السنوات التقويمية',
       minimumDaysPerYear: 'أقل عدد أيام في السنة',
+      minimumCount: 'أقل عدد قيم في المجموعة',
       steps: 'الخطوات',
       fold: 'الطيّ',
       function: 'الدالة',
@@ -1978,7 +1981,7 @@ export const ar: WithArabicPluralForms<Resources> = {
       discoveryRunning: 'الاستكشاف ما زال جارياً. تظهر القيم هنا فور وصولها.',
       discoveryStopped: 'توقف الاستكشاف لأن بعض المصادر لم تُجب. ستظهر القيم الناقصة حين يطلب أحدٌ الاستكشاف من جديد.',
     },
-    village: {
+    edits: {
       workingOut: 'يُعاد حساب الأرقام الآن. تتغير هنا فور وصولها.',
       notReadAgain: 'تعذرت قراءة الأرقام من جديد، وقد لا تكون محدّثة.',
     },

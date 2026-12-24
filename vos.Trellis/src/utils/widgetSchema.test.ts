@@ -85,6 +85,17 @@ describe('what the designer offers for a chart over calendar years, a scaled lin
     expect(BINDING_SCHEMAS.history.find((field) => field.key === 'minimumDaysPerYear')).toMatchObject({ kind: 'number' });
   });
 
+  it('offers each step of a history binding the fewest readings a group needs', () => {
+    const steps = BINDING_SCHEMAS.history.find((field) => field.key === 'steps');
+
+    expect(steps?.kind === 'list' && steps.of.find((field) => field.key === 'minimumCount')).toMatchObject({ kind: 'number' });
+  });
+
+  it('offers a table of history questions its columns, each with a format and a unit of its own', () => {
+    expect(keysOf(WIDGET_SCHEMAS.historyTable)).toEqual(['title', 'hint', 'series']);
+    expect(keysIn(WIDGET_SCHEMAS.historyTable.find((field) => field.key === 'series'))).toEqual(['label', 'value', 'format', 'unit']);
+  });
+
   it('offers each line of a line chart a scale, and the chart its bands', () => {
     const series = WIDGET_SCHEMAS.lineSeries.find((field) => field.key === 'series');
     const bands = WIDGET_SCHEMAS.lineSeries.find((field) => field.key === 'bands');

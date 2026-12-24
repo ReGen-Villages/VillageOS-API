@@ -2782,9 +2782,10 @@ in the service's words in place of the page. While the findings say the site awa
 under the title says discovery is still running and the step reads the findings again every 15
 seconds; once they say discovery has stopped, the line says that some sources did not answer and
 that missing values appear once someone asks for discovery again, and the step reads no more, as
-the Land Intake guide describes.
+the Land Intake guide describes. An input the page shows, such as a limit its figures are counted against, is
+changed here as on the Village step.
 **Village** opens in Pro once the model's step shows a page. It reads the page bound to the Pro Village
-page role in the same way, and is the one step where a person changes the study. An edit is drawn at once
+page role in the same way, and is the step where a person changes the study. An edit is drawn at once
 and marked as not yet saved. The edits of one pause go to the intake as one request; the length of the
 pause is the model's, and comes with the form options. Leaving the step sends what is still held. A
 refused edit is dropped, the reason is shown beside its input, and the other edits of that request are sent
@@ -3165,6 +3166,9 @@ a computed column doing any of these — resolves again when a state change name
 the description's `refreshSeconds`, on a model reload, after a press one of the page's writing
 widgets took, and each time a load replaces the page's Things; not on a property change, and a live
 batch changing them does not count. A page stating no `refreshSeconds` is asked again only on those events.
+A `history` question has one more: it is asked again when the loaded model gives another value for a step
+parameter bound to it, such as a limit a person has just changed. In a widget with several bindings only the
+ones with something new to ask are asked, and any that failed; the others keep their answers.
 
 **Which Things.** Archetype membership is resolved through the whole `is` chain and counts members
 only — a kind declared as a kind never appears as a row, even before it has members. A `stateCount`
@@ -3251,7 +3255,8 @@ steps: the first step groups the readings, each later one the previous step's gr
 `dayOfYear`, `monthOfYear`, `hourOfDay,dayOfYear`, `monthOfYear,hourOfDay`) or `all`; a function is
 `Min`, `Max`, `Average`, `Sum`, `Count`, `Percentile`, `ShareWithin` (`from`, `to`), `CountAtOrBelow`,
 `CountAbove` and `CountAtOrAbove` (`threshold`), `SumAbove` and `SumBelow` (`threshold`; degree days).
-A step after a cycle may only use `all`. Two more pairs of `fold` values group the readings by what
+A step may state `minimumCount`: a group of fewer values is dropped before the next step, so a day of too few
+hours takes no part in a year's average. A step after a cycle may only use `all`. Two more pairs of `fold` values group the readings by what
 they read, count only, and may only be the first step: `value` and `monthOfYear,value` key a reading by itself (a
 whole number as written, or a Thing's identifier in lower-case form), and `cell` and
 `monthOfYear,cell` key an instant by the bins its reading and a second property's reading fall in. A
@@ -3295,6 +3300,7 @@ every value it draws, opened from its **Table** button, so nothing a chart shows
 | `rangeBar` | Twelve monthly bars and one annual bar, each stacked from seven statistics (`recordedHigh`, `designHigh`, `averageHigh`, `mean`, `averageLow`, `designLow`, `recordedLow`) on a diverging scale about the mean, against `bands` whose bounds are bindings, a band whose stated bound the model does not answer left out; `floor` and `ceiling` fix the axis |
 | `lineSeries` | Several `series` on one axis and one scale, up to as many as the chart colours, each grouped by a calendar period, labelled by year, or by `monthOfYear`, drawn January to December and named by month; a series the platform answered nothing for is left out. A series may state a `scale`, a number each of its values is multiplied by for display in the chart's `unit`, such as 3.6 for metres a second drawn as kilometres an hour; a scale on a chart stating no unit is refused by name. Optional `bands` are drawn behind the lines, their bounds bindings, and the axis fits them; a band whose stated bound the model does not answer is left out |
 | `columns` | One bar per group, its parts stacked from zero in the order `series` lists them, parts under zero stacked downwards. Each part has a `label`, a `history` binding in `value` and an optional `colour`, and every binding is folded the same way. The bars stand in the order the platform answers the groups; a part it answers nothing for is left out of that bar. A legend names the parts where there is more than one. A fold by `monthOfYear` names its bars by month, any other by its key |
+| `historyTable` | One row per period and one column per entry of `series`. Each column has a `label`, a `history` binding in `value` and an optional `format` and `unit`, the unit written after the label, and every binding ends in the same fold. The rows stand in the order the platform answers the periods; `month` names them by month and year, `monthOfYear` by month, any other fold by its key. A period a column's question answers nothing for shows a dash in that column. A question that fails leaves its column of dashes, with the platform's words under the table |
 | `boxPlot` | Twelve boxes, one a month, each from `boxLow` to `boxHigh` with the `median` across it and a line from `whiskerLow` to `whiskerHigh` (usually percentiles 5, 25, 50, 75 and 95), with an optional `annual` box beside them and `bands` behind; a band whose stated bound the model does not answer is left out |
 | `heatmap` | Every hour of every day as one cell — the `hourOfDay,dayOfYear` fold — or a column a month — the `monthOfYear,hourOfDay` fold — painted on a canvas because thousands of drawn rectangles would outweigh the page, with sunrise and sunset curves over the month fold where `sun` binds them: `rows` answers one row a month, its number from one under `monthKey` and the hours the sun rises and sets under `sunriseKey` and `sunsetKey`, and a month with no hours breaks the curves. Optional `classes` (a label, bounds from and to, a colour) paint each cell by the first class holding its value, the legend giving each class's share of the cells. A class whose stated bound the model does not answer is left out, and a chart none of whose classes is answered paints no cell. Its table, on the day fold, is built only when asked for |
 | `monthStrip` | Twelve bars, one a month, each from `low` (or zero) to `value`, both `history` bindings grouped last by `monthOfYear`, each times `scale` where given. A bar takes the colour of the first of `classes` holding its value, a class's bounds bound to lines on the study. `note` writes a second monthly figure under each month; `bearing` draws an arrow under each month its rows name, pointing the way its `bearingKey` gives in degrees, zero north, clockwise; `icon` sits on each bar; `monthWords` names the months by the model's own words, and left out the page language names them. Inside a bulletin each month is a button that shows that month on every page, by pointer, Enter or Space, and the month shown is marked |
@@ -3464,7 +3470,8 @@ An `action` widget can say more than its listed choices:
 **Setting the inputs of a study.** On a page that takes edits, an `inputs` widget, a table's `editable` column
 (chapter 89), `shareBoxes` and `checkList` (chapter 91) set what the model lets a submitter set, saving each change as it
 is made.
-Anywhere else they show the same values and offer no controls. Each entry of an `inputs` widget's `fields` is about one
+On any other page, such as a study's page in the console, the fields of an `inputs` widget are greyed with the model's
+values in them, and the other three show the same values without a way to change them. Each entry of an `inputs` widget's `fields` is about one
 Thing, reached from `thing` along `via` as a `value` binding reaches it, and is one of two kinds:
 
 - **A value** names its `property`. Its name, hint, limits, step, unit and sources come from the Thing that names the

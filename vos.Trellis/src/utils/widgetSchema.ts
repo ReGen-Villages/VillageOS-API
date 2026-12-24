@@ -182,6 +182,7 @@ export const WIDGET_SCHEMAS: Record<Widget['type'], FieldSpecification[]> = {
     format, unit, floor, ceiling,
   ],
   columns: [title, hint, list('series', [text('label'), binding('value', 'number'), text('colour', undefined, true)]), format, unit],
+  historyTable: [title, hint, list('series', [text('label'), binding('value', 'number'), format, unit])],
   monthStrip: [
     title, hint, binding('value', 'number'), binding('low', 'number'), number('scale'), list('classes', rangeBand),
     group('note', [binding('value', 'number'), format, unit]),
@@ -239,7 +240,9 @@ export const WIDGET_SCHEMAS: Record<Widget['type'], FieldSpecification[]> = {
   form: [title, hint, { key: 'fields', kind: 'asked' }, text('submit'), { key: 'preview', kind: 'preview' }, { key: 'writes', kind: 'formWrites' }],
 };
 
-const historyStep = [choice('fold', FOLDS), choice('function', FUNCTIONS), bound('percentile'), bound('from'), bound('to'), bound('threshold')];
+const historyStep = [
+  choice('fold', FOLDS), choice('function', FUNCTIONS), bound('percentile'), bound('from'), bound('to'), bound('threshold'), number('minimumCount'),
+];
 const historyBins = [number('width'), number('upTo')];
 const HISTORY_ANSWERS = ['groups', 'coverage', 'countedYears'] as const;
 

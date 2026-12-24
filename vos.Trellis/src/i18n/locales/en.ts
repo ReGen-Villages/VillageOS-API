@@ -360,7 +360,8 @@ export const en = {
   },
   widgets: {
     chooseOneEntity: "Shown for one choice of “{{label}}” at a time: choose one above.",
-    monthStrip: { span: "{{first}} to {{last}}", low: 'Low', note: 'Note' },
+    historyTable: { notRead: 'Some of these figures could not be read.' },
+    monthStrip: { span:"{{first}} to {{last}}", low: 'Low', note: 'Note' },
     bulletin: { page: 'Page {{page}} of {{total}}', previous: 'Previous page', next: 'Next page', play: 'Play', pause: 'Pause' },
     funnel: {
       rows: "rows",
@@ -731,6 +732,7 @@ export const en = {
         raisedSurface: 'Raised surface',
         lineSeries: 'Line series',
         columns: 'Columns',
+        historyTable: 'Table by period',
         heatmap: 'Heatmap',
         stackedShares: 'Stacked shares',
         divergingBar: 'Diverging bar',
@@ -1092,6 +1094,7 @@ export const en = {
       windowSeconds: 'Window (seconds)',
       calendarYears: 'Calendar years',
       minimumDaysPerYear: 'Fewest days a year needs',
+      minimumCount: 'Fewest values a group needs',
       steps: 'Steps',
       fold: 'Fold',
       function: 'Function',
@@ -1864,7 +1867,7 @@ export const en = {
       discoveryStopped:
         'Discovery has stopped because some sources did not answer. Missing values appear once someone asks for discovery again.',
     },
-    village: {
+    edits: {
       workingOut: 'The figures are being worked out again. They change here as they arrive.',
       notReadAgain: 'The figures could not be read again, so they may be out of date.',
     },

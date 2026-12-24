@@ -59,6 +59,14 @@ export function groupNamesOf(binding: Binding | undefined, locale: string): (key
   return (key) => months[Number(key) - 1] ?? key;
 }
 
+/** The platform keys a month of one year `2026-07`. */
+export function periodNamesOf(binding: Binding | undefined, locale: string): (key: string) => string {
+  const foldsByMonth = binding?.kind === 'history' && binding.steps[binding.steps.length - 1]?.fold === 'month';
+  if (!foldsByMonth) return groupNamesOf(binding, locale);
+  const format = new Intl.DateTimeFormat(locale, { month: 'short', year: 'numeric', timeZone: 'UTC' });
+  return (key) => format.format(new Date(key));
+}
+
 /** The twelve month names in the reader's language, abbreviated, January first. */
 export function monthNames(locale: string): string[] {
   const format = new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' });

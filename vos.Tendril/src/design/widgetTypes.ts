@@ -26,6 +26,7 @@ const EVERY_WIDGET_TYPE: Record<Widget['type'], true> = {
   raisedSurface: true,
   lineSeries: true,
   columns: true,
+  historyTable: true,
   heatmap: true,
   stackedShares: true,
   divergingBar: true,

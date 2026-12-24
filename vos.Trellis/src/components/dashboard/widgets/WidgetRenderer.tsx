@@ -37,6 +37,7 @@ import { ProfileLine } from './ProfileLine';
 import { RaisedSurface } from './RaisedSurface';
 import { LineSeries } from './LineSeries';
 import { Columns } from './Columns';
+import { HistoryTable } from './HistoryTable';
 import { Heatmap } from './Heatmap';
 import { StackedShares } from './StackedShares';
 import { DivergingBar } from './DivergingBar';
@@ -167,6 +168,8 @@ function DrawnWidget({ widget, context, openDetail }: { widget: Widget; context:
       return <LineSeries widget={widget} context={context} />;
     case 'columns':
       return <Columns widget={widget} context={context} />;
+    case 'historyTable':
+      return <HistoryTable widget={widget} context={context} />;
     case 'heatmap':
       return <Heatmap widget={widget} context={context} />;
     case 'stackedShares':

@@ -3240,19 +3240,20 @@
     if (!reference || reference === SCOPE_REFERENCE) return context.scopeId ? context.index.byId.get(context.scopeId) ?? null : null;
     return context.index.byId.get(reference) ?? null;
   }
-  async function followStep(fromIds, step, context) {
-    const predicateId = predicateIdOf(step.predicate, context.index);
+  function followRelationship(fromIds, step, index) {
+    const predicateId = predicateIdOf(step.predicate, index);
     if (!predicateId) return [];
-    const edges = adjacency(predicateId, step.direction === "in", context.index);
+    const edges = adjacency(predicateId, step.direction === "in", index);
     const reached = /* @__PURE__ */ new Set();
     for (const id of fromIds) {
       for (const target of edges.get(id) ?? []) reached.add(target);
     }
-    let ids = [...reached];
-    if (step.archetype) {
-      const ofArchetype = thingIdsOfArchetype(step.archetype, context.index);
-      ids = ids.filter((id) => ofArchetype.has(id));
-    }
+    if (!step.archetype) return [...reached];
+    const ofArchetype = thingIdsOfArchetype(step.archetype, index);
+    return [...reached].filter((id) => ofArchetype.has(id));
+  }
+  async function followStep(fromIds, step, context) {
+    let ids = followRelationship(fromIds, step, context.index);
     if (step.inState && ids.length) {
       const inState = await stateMemberIds(step.inState, context);
       ids = ids.filter((id) => inState.has(id));
@@ -3821,6 +3822,7 @@
         if (value === null) return null;
         numeric[name] = value;
       }
+      if (step.minimumCount !== void 0) numeric.minimumCount = step.minimumCount;
       resolved.push(numeric);
     }
     return resolved;
@@ -3987,6 +3989,7 @@
           ...(widget.bands ?? []).flatMap((band) => [band.from, band.to])
         ];
       case "columns":
+      case "historyTable":
         return widget.series.map((entry) => entry.value);
       case "monthStrip":
         return [
@@ -4069,6 +4072,7 @@
     exceptionBar: ["buckets"],
     lineSeries: ["series"],
     columns: ["series"],
+    historyTable: ["series"],
     monthStrip: ["value"],
     stackedShares: ["classes"],
     divergingBar: ["up", "down"],
@@ -4338,6 +4342,7 @@
     raisedSurface: null,
     lineSeries: null,
     columns: null,
+    historyTable: null,
     monthStrip: null,
     overlayMap: "map",
     heatmap: null,
@@ -4399,6 +4404,7 @@
       case "raisedSurface":
         return widget.surface ? [] : ["surface"];
       case "columns":
+      case "historyTable":
         return widget.series?.length && widget.series.every((entry) => entry.value) ? [] : ["series"];
       case "monthStrip":
         return widget.value ? [] : ["value"];
@@ -4703,6 +4709,7 @@
     raisedSurface: true,
     lineSeries: true,
     columns: true,
+    historyTable: true,
     heatmap: true,
     stackedShares: true,
     divergingBar: true,
@@ -5112,6 +5119,17 @@
           });
         }
         return { ...titled, type: "working", rows };
+      }
+      case "historyTable": {
+        const columns = [];
+        for (const { label, value, format, unit } of widget.series) {
+          const periods = asRows(await resolveBinding(value, context)).map((row) => {
+            const figure = nullableNumber(row.value);
+            return { key: String(row.key), value: figure, worded: formatNumberIn(figure, format, language) };
+          });
+          columns.push({ label, ...unit ? { unit } : {}, periods });
+        }
+        return { ...titled, type: "historyTable", columns };
       }
       case "profileLine": {
         const points = profilePoints(await resolveBinding(widget.profile, context));
