@@ -116,6 +116,17 @@ describe('a page drawn in the chat', () => {
     expect(await screen.findByRole('note', { name: 'Not read' })).toHaveTextContent('/api/endpoints/inflow');
   });
 
+  it('says in a table by period that a figure could not be read, and leaves the address to the note', async () => {
+    const value = { kind: 'history', property: 'flowM3PerDay', windowSeconds: 86400, steps: [{ fold: 'day', function: 'Average' }] };
+    const table = { type: 'historyTable', title: 'Flow by day', series: [{ label: 'Flow', value }] };
+
+    render(<PageInTheChat handed={holdingOnly(table)} />);
+
+    expect(await screen.findByRole('note', { name: 'Not read' })).toHaveTextContent('/api/temporal/reduce');
+    await waitFor(() => expect(cardTitled('Flow by day')).toHaveTextContent('Some of these figures could not be read.'));
+    expect(cardTitled('Flow by day')).not.toHaveTextContent('/api/');
+  });
+
   it('says of a map with a backdrop that the console shows it', async () => {
     render(<PageInTheChat handed={holdingOnly({ type: 'overlayMap', title: 'Where the water runs' })} />);
 

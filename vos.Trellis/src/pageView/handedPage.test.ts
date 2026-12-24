@@ -22,12 +22,12 @@ describe('the reads of a page handed to a view', () => {
     expect(await reads.fromService('/api/endpoints/inflow', { about: 'lower-spring' })).toEqual({ litres: 7 });
   });
 
-  it('refuse a question nothing was handed over for, and tell of it by its address', async () => {
+  it('refuse a question nothing was handed over for without a message, and tell of it by its address', async () => {
     const told: string[] = [];
     const reads = readsFrom(handed({}), (path) => told.push(path));
 
-    await expect(reads.thingsInState('RunningLow')).rejects.toThrow('/api/states/RunningLow/things');
-    await expect(reads.fromService('/api/endpoints/inflow', {})).rejects.toThrow('/api/endpoints/inflow');
+    await expect(reads.thingsInState('RunningLow')).rejects.toHaveProperty('message', '');
+    await expect(reads.fromService('/api/endpoints/inflow', {})).rejects.toHaveProperty('message', '');
     expect(await reads.thingRanges('upper-spring')).toBeNull();
 
     expect(told).toEqual(['/api/states/RunningLow/things', '/api/endpoints/inflow', '/api/things/upper-spring/ranges']);
@@ -39,7 +39,7 @@ describe('the reads of a page handed to a view', () => {
       handed({ refused: [{ method: 'POST', path: '/api/endpoints/inflow', body: '{}' }] }), (path) => told.push(path),
     );
 
-    await expect(reads.fromService('/api/endpoints/inflow', {})).rejects.toThrow('/api/endpoints/inflow');
+    await expect(reads.fromService('/api/endpoints/inflow', {})).rejects.toHaveProperty('message', '');
 
     expect(told).toEqual([]);
   });
