@@ -194,9 +194,10 @@ function DrawnWidget({ widget, context, openDetail }: { widget: Widget; context:
 
 function ChooseOneEntity({ title, label }: { title?: string; label: string }) {
   const { t } = useTranslation();
+  const sentence = useContext(DrawnOutsideTheConsole) ? 'pageView.askForOne' : 'widgets.chooseOneEntity';
   return (
     <WidgetCard title={title}>
-      <p className="mt-2 text-[13px] leading-relaxed text-zinc-500 dark:text-zinc-400">{t('widgets.chooseOneEntity', { label })}</p>
+      <p className="mt-2 text-[13px] leading-relaxed text-zinc-500 dark:text-zinc-400">{t(sentence, { label })}</p>
     </WidgetCard>
   );
 }

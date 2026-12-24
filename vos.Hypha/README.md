@@ -276,6 +276,8 @@ declares no outside address and asks the platform nothing: it draws only what it
 - **Shown only in the console:** action lists, forms, maps and 3D drawings. Each keeps its title, with
   one sentence in its place. The view offers no download of a table and does not open how a figure was
   worked out.
+- **A page read without naming a Thing it compares:** a card whose figure needs one says so and asks for
+  one by name. The words show a dash for that figure.
 - **A read without an answer:** the view lists the address of each read that was refused under
   **Refused**, and of each other read it was handed no answer for under **Not read**.
 - **A page over the limit:** where the handed answers take more than `mostBytesHandedToAView`, only the

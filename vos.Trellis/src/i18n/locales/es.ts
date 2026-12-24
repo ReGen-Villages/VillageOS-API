@@ -1666,6 +1666,7 @@ export const es: PartialResources = {
     actionList: "Se muestra en la consola. Puede preguntar al asistente qué está pendiente aquí.",
     form: "Se muestra en la consola. Puede preguntar al asistente qué pide este formulario.",
     drawing: "Este dibujo se muestra en la consola.",
+    askForOne: "Se muestra para una sola opción de «{{label}}» a la vez: pida una por su nombre.",
     refused: "Rechazado",
     notRead: "No leído",
     notDrawn: "Esta página no se dibuja aquí. Pregunte al asistente o abra la página en la consola.",

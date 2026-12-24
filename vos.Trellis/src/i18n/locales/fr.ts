@@ -1666,6 +1666,7 @@ export const fr: PartialResources = {
     actionList: "Affiché dans la console. Vous pouvez demander à l'assistant ce qui est en attente ici.",
     form: "Affiché dans la console. Vous pouvez demander à l'assistant ce que ce formulaire demande.",
     drawing: "Ce dessin est affiché dans la console.",
+    askForOne: "Affiché pour une seule option de « {{label}} » à la fois : demandez-en une par son nom.",
     refused: "Refusé",
     notRead: "Non lu",
     notDrawn: "Cette page n'est pas dessinée ici. Demandez à l'assistant ou ouvrez la page dans la console.",
