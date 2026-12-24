@@ -273,8 +273,8 @@ built from the console's own components
 ([The page view](../vos.Pages/README.md#the-page-view)), so a figure looks as it does in the console. It
 declares no outside address and asks the platform nothing: it draws only what it was handed.
 
-- **Shown only in the console:** action lists, forms, maps and 3D drawings. Each keeps its title, with
-  one sentence in its place. The view offers no download of a table and does not open how a figure was
+- **Shown only in the console:** action lists, forms, maps with a backdrop and 3D drawings. Each keeps its
+  title, with one sentence in its place. The view offers no download of a table and does not open how a figure was
   worked out.
 - **A page read without naming a Thing it compares:** a card whose figure needs one says so and asks for
   one by name. The words show a dash for that figure.

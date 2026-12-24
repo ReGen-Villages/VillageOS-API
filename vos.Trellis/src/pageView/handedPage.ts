@@ -34,7 +34,8 @@ export function readsFrom(handed: HandedPage, tellOfAnUnansweredRead?: (path: st
     const answer = answers.get(question);
     if (answer !== undefined) return JSON.parse(answer) as Answer;
     if (!refused.has(question)) tellOfAnUnansweredRead?.(read.path);
-    throw new Error(read.path);
+    // Without a message, because a card shows a failure's message in place of its own sentence.
+    throw new Error();
   };
   const got = <Answer>(path: string) => answerTo<Answer>({ method: 'GET', path, body: null });
   const posted = <Answer>(path: string, body: unknown) => answerTo<Answer>({ method: 'POST', path, body: JSON.stringify(body ?? {}) });
