@@ -66,6 +66,11 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/feedback/, ''),
       },
+      '/intake/sites': {
+        target: 'http://localhost:7300',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/intake/, ''),
+      },
     },
   },
 })

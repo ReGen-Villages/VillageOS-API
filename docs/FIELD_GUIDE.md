@@ -2522,7 +2522,8 @@ service it started and asks every other known service to stop, and reports any t
 ![A deployment: one proxy hears the internet; everything else answers only on the machine itself](assets/field-guide-deployment.svg)
 
 **One host, one proxy.** The reference deployment puts a reverse proxy in front: one hostname
-sends `/feedback` to the feedback relay and every other path to the server, over a secure connection
+sends `/feedback` to the feedback relay, `/intake/sites` to the intake service, so an editor can change a
+submitted study from the console, and every other path to the server, over a secure connection
 whose certificate the proxy checks; the server answers its API and serves the console and any further
 console its settings name. A second hostname sends everything to the intake service. The proxy obtains its own
 certificates. Every service answers only on the machine itself and is unreachable except through the
@@ -2551,7 +2552,8 @@ submission is accepted only from somebody who answered a code sent to their addr
 start without either. Its credential is a service key with no expiry, confined to the intake model and naming
 the intake service's Thing, so it carries that service's grants and reaches no project
 model. The proxy passes the caller's address on, because submissions are rate
-limited per source.
+limited per source. `--pathPrefix=/intake` makes it answer requests that still carry that prefix, for a
+proxy that cannot remove it.
 
 **The public pages** are a build of their own that carries no sign-in to the console and no part of
 the signed-in console. The build is the site study, whose `index.html` asks for an address and a
@@ -2625,7 +2627,9 @@ empty for same-origin through the development server's proxy), the building-mode
 (`VITE_INGEST_URL`, without which the Model page's upload is hidden and the page points at the
 command line), the intake service (`VITE_INTAKE_URL`, without which the land-intake form's submit
 button stays disabled), and the feedback relay (`VITE_FEEDBACK_URL`, `/feedback` on the same host by
-default; `off` hides the report button). Intake has its own address rather than the server's forwarding route on purpose:
+default; `off` hides the report button). An editor's change to a submitted study goes to the intake service
+by a path on the console's own host, `/intake`, unless `VITE_SITE_CHANGES_URL` names another address.
+Intake has its own address rather than the server's forwarding route on purpose:
 that route resolves where to forward from data in the model, so anything the model named would be
 within reach of whoever could call it.
 
@@ -3470,7 +3474,11 @@ An `action` widget can say more than its listed choices:
 **Setting the inputs of a study.** On a page that takes edits, an `inputs` widget, a table's `editable` column
 (chapter 89), `shareBoxes` and `checkList` (chapter 91) set what the model lets a submitter set, saving each change as it
 is made.
-On any other page, such as a study's page in the console, the fields of an `inputs` widget are greyed with the model's
+The submitter's own pages take edits, and so does a console page for an editor or administrator while one site is chosen
+on it. Such a console page waits the `pauseMilliseconds` of the Thing bound to the `PublicPagePostPause` role before it
+sends an edit, and takes no edits where the model states none. A change made in the console returns a decided submission
+to review, and the submitter's log says that the reviewing side made it.
+On any other page, and in the console for a viewer, the fields of an `inputs` widget are greyed with the model's
 values in them, and the other three show the same values without a way to change them. Each entry of an `inputs` widget's `fields` is about one
 Thing, reached from `thing` along `via` as a `value` binding reaches it, and is one of two kinds:
 
@@ -3629,8 +3637,8 @@ first appears, and the background script that reads its tiles is named in the so
 includes it; without the name, no tile is ever read and nothing says so.
 
 ### 96. Verifying a change
-`npm run dev` serves the console, passing `/api` and `/basemaps` through to the server and `/feedback`
-to the relay on its default port; `npm run lint`, `npm test` and `npm run build` (which type-checks)
+`npm run dev` serves the console, passing `/api` and `/basemaps` through to the server, `/feedback`
+to the relay and `/intake/sites` to the intake service, each on its default port; `npm run lint`, `npm test` and `npm run build` (which type-checks)
 are what the build runs, and a failure in any of them fails it. `npm test`, in the console and
 in Tendril, fails a test during which React drew an update after the test stopped waiting, which
 React reports as "not wrapped in act(...)": make the test wait, with `findBy…` or `waitFor`, for

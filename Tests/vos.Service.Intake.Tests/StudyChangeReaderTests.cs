@@ -1,6 +1,7 @@
 using FluentAssertions;
 using vos.Service.Intake.Services;
 using vos.Service.Shared;
+using vos.Service.Shared.Roles;
 using vos.Service.Shared.Subscriptions;
 using Xunit;
 using static vos.Service.Intake.Tests.StudyChangeModel;
@@ -25,6 +26,18 @@ public class StudyChangeReaderTests
             selector.Traverse.Should().NotContain(rule => rule.Predicate == PlatformPredicates.Is);
             selector.Relationships.Should().NotContain(rule => rule.Predicate == PlatformPredicates.Is && rule.Direction != "outgoing");
         }
+    }
+
+    [Fact]
+    public void A_site_is_followed_back_to_the_submission_that_proposes_it()
+    {
+        var selector = StudyChangeReader.SubmissionOfSelector(Site);
+
+        selector.Ids.Should().Equal(Site);
+        var step = selector.Traverse.Should().ContainSingle().Subject;
+        (step.PredicateRole, step.Direction).Should().Be((LandIntakeRoles.ProposedSite.Id, "incoming"));
+        StudyChangeReader.SubmissionIdOf(new StudyChangeModel().Build(), Site).Should().Be(WillowBend.SubmissionId);
+        StudyChangeReader.SubmissionIdOf(new StudyChangeModel().Build(), Study).Should().BeNull();
     }
 
     [Fact]

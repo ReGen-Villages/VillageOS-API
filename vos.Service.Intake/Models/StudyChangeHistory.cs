@@ -14,8 +14,8 @@ public sealed record RelationshipChanged(Guid PredicateId, Guid TargetId, string
 
 public sealed record StudyChangeHistory(bool More, IReadOnlyList<StudyChangeStep> Steps);
 
-// What was written together.
-public sealed record StudyChangeStep(DateTime At, IReadOnlyList<StudyInputChange> Changes);
+// What was written together. ChangedBy is null where the submitter made the changes.
+public sealed record StudyChangeStep(DateTime At, IReadOnlyDictionary<string, string>? ChangedBy, IReadOnlyList<StudyInputChange> Changes);
 
 // Before and After are a value, or the Thing chosen. Null where the study stated neither, so the model's own held.
 public sealed record StudyInputChange(Guid ThingId, string ThingName, Guid InputId, object? Before, object? After)

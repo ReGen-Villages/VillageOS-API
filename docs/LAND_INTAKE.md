@@ -1408,12 +1408,29 @@ straight after it. If that withdrawal fails, the request answers a failure, thou
 sending it again withdraws the decision. So a request with nothing refused returns a decided submission to the
 waiting list even when the study already holds everything it asks for.
 
+**An editor or administrator signed in to the console can change the same inputs, by the same rules.**
+`POST /sites/{site}/changes`, with the person's console sign-in as a bearer token, takes the same `changes` and
+answers `returnedToReview`. The service asks the platform whether it accepts the sign-in, and finds the submission
+that proposes the site. It writes under the person's own sign-in, so the platform judges the write as well. The
+sign-in has to be for the model the service serves. The refusals are `401` `signInRequired`, `403` `mayNotChange`
+for a viewer or another model's sign-in, `404` `siteNotSubmitted`, and those of the submitter's own route. Requests
+are counted for each account once the platform has accepted the sign-in, and for each source address before that.
+
+The same write relates the submission to the Thing the `ReviewingSide` role binds, along the predicate the
+`LastChangedBy` role binds, unless it is related already. The submitter's next change withdraws that relationship,
+so the model's history says which side made each change. A model without the two roles refuses every change to a
+study, the submitter's included, so the template and this service are deployed together.
+
+The console reaches the route on its own host, under `/intake/sites/`. A proxy that cannot remove the `/intake`
+needs the service started with `--pathPrefix=/intake`; it answers with and without the prefix.
+
 **A submitter can read every change made to their study's inputs.** `POST /submissions/changes/history`, under
 the ticket, takes the `submissionId` and the `emailAddress`, and answers `steps`, oldest first. A step is what
-was written together: `at`, and `changes`, each with the `thingId`, the `thingName`, the `inputId`, the
+was written together: `at`, `changedBy`, and `changes`, each with the `thingId`, the `thingName`, the `inputId`, the
 input's words by language as `inputWording`, and the value `before` and `after`. For a choice, both are the Thing chosen, with its `id` and `name`. A null means the
 study stated nothing there, so the model's own figure or choice held. What the form itself gave is not a change.
-Only inputs the model marks are listed. A reviewer's change of one is listed too, without saying who made it.
+Only inputs the model marks are listed. `changedBy` holds the reviewing side's words by language where that side
+made the change through this service, never a person's name, and is null where the submitter made it.
 The figures the model works out from the inputs are not part of the answer. The newest thousand changes are read;
 `more` says that there are older ones, and the oldest step read is then left out, because it may not be whole.
 

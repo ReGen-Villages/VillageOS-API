@@ -62,6 +62,7 @@ export function LogTab({
       input: t('study.log.input'),
       before: t('study.log.before'),
       after: t('study.log.after'),
+      changedBy: t('study.log.changedBy'),
     };
     triggerDownload(
       new Blob([BYTE_ORDER_MARK, changesAsCsv(steps, headings)], { type: 'text/csv;charset=utf-8' }),
@@ -94,15 +95,16 @@ export function LogTab({
           </button>
           <ul>
             {steps
-              .flatMap(({ at, changes: together }) => together.map((change) => ({ at, ...change })))
+              .flatMap(({ at, changedBy, changes: together }) => together.map((change) => ({ at, changedBy, ...change })))
               .sort((one, other) => Date.parse(other.at) - Date.parse(one.at))
-              .map(({ at, thingId, thingName, inputId, input, before, after }) => (
+              .map(({ at, changedBy, thingId, thingName, inputId, input, before, after }) => (
                 <li key={`${at} ${thingId} ${inputId}`} className="mt-2 border-t border-zinc-200 pt-1 dark:border-zinc-800">
                   <time dateTime={at} className="block text-xs text-zinc-600 dark:text-zinc-300">
                     {time.format(new Date(at))}
                   </time>
                   <span className="block font-semibold">{`${thingName}: ${input}`}</span>
                   <span>{`${inWords(before)} → ${inWords(after)}`}</span>
+                  {changedBy && <span className="block text-xs">{`${t('study.log.changedBy')}: ${changedBy}`}</span>}
                 </li>
               ))}
           </ul>

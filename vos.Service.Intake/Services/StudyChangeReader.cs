@@ -20,7 +20,9 @@ public sealed record AdjustableInputs(
     IReadOnlyDictionary<Guid, AdjustableProperty> Properties,
     IReadOnlyDictionary<Guid, AdjustableChoice> Choices,
     SnapshotThing ResolvedAs,
-    SnapshotThing FormerlyResolvedAs);
+    SnapshotThing FormerlyResolvedAs,
+    SnapshotThing LastChangedBy,
+    SnapshotThing ReviewingSide);
 
 // One submission's study as one read found it.
 public sealed class HeldStudy(
@@ -64,6 +66,9 @@ public sealed class HeldStudy(
         .Where(relationship => relationship.SubjectId == subject && relationship.PredicateId == predicate)
         .Select(relationship => relationship.TargetId)
         .Distinct();
+
+    public ChangingSide LastChangedBy(AdjustableInputs inputs) =>
+        TargetsAlong(submissionId, inputs.LastChangedBy.Id).Contains(inputs.ReviewingSide.Id) ? ChangingSide.Reviewing : ChangingSide.Submitter;
 }
 
 // The two reads behind a submitter's change: what the model lets a submitter change, which is the same for every
@@ -80,6 +85,7 @@ public static class StudyChangeReader
     [
         LandIntakeRoles.AdjustableBy, LandIntakeRoles.Submitter, LandIntakeRoles.HighestHeldBy, LandIntakeRoles.FallsBackTo,
         LandIntakeRoles.Requires, LandIntakeRoles.Along, LandIntakeRoles.Reaching, LandIntakeRoles.ResolvedAs, LandIntakeRoles.FormerlyResolvedAs,
+        LandIntakeRoles.LastChangedBy, LandIntakeRoles.ReviewingSide,
     ];
 
     public static SubscriptionSelector InputsSelector() => new()
@@ -151,7 +157,8 @@ public static class StudyChangeReader
                 ], wording);
         }
         return new AdjustableInputs(
-            properties, choices, Bound(LandIntakeRoles.ResolvedAs), Bound(LandIntakeRoles.FormerlyResolvedAs));
+            properties, choices, Bound(LandIntakeRoles.ResolvedAs), Bound(LandIntakeRoles.FormerlyResolvedAs),
+            Bound(LandIntakeRoles.LastChangedBy), Bound(LandIntakeRoles.ReviewingSide));
     }
 
     // Owners are found upwards from what is changed, because everything a study has is far more than one request changes.
@@ -166,7 +173,7 @@ public static class StudyChangeReader
                 {
                     Of(submissionId, SubmissionFragmentComposer.SiteRole), Of(submissionId, SubmissionFragmentComposer.StudyRole),
                     Of(submissionId, SubmissionFragmentComposer.SubmissionRole), Of(submissionId, SubmissionFragmentComposer.ContactRole),
-                }.Concat(asked.SelectMany(change => new[] { change.ThingId, change.ChosenId }).OfType<Guid>()).Distinct(),
+                }.Concat(asked.SelectMany(change => new[] { change.ThingId, change.ChosenId }).OfType<Guid>()).Append(inputs.ReviewingSide.Id).Distinct(),
             ],
             Names = [PlatformPredicates.Is, SubmissionFragmentComposer.HasPredicateName],
             Traverse =
@@ -179,11 +186,24 @@ public static class StudyChangeReader
                 new RelationshipRule { Predicate = PlatformPredicates.Is },
                 new RelationshipRule { Predicate = SubmissionFragmentComposer.HasPredicateName, Direction = "incoming" },
                 .. DecisionRules(inputs),
+                new RelationshipRule { Predicate = inputs.LastChangedBy.Id.ToString() },
                 .. asked.Select(change => change.InputId).OfType<Guid>().Where(inputs.Choices.ContainsKey).Distinct()
                     .Select(predicate => new RelationshipRule { Predicate = predicate.ToString() }),
             ],
         };
     }
+
+    public static SubscriptionSelector SubmissionOfSelector(Guid site) => new()
+    {
+        Ids = [site],
+        IncludeIsAncestors = false,
+        IncludeRelationships = false,
+        Traverse = [new TraverseRule { PredicateRole = LandIntakeRoles.ProposedSite.Id, Direction = "incoming" }],
+    };
+
+    public static string? SubmissionIdOf(SnapshotDocument snapshot, Guid site) => snapshot.Things
+        .Select(thing => thing.StatedText(SubmissionFragmentComposer.SubmissionIdProperty)).OfType<string>()
+        .FirstOrDefault(submissionId => Of(submissionId, SubmissionFragmentComposer.SiteRole) == site);
 
     public static SubscriptionSelector DecisionSelector(string submissionId, AdjustableInputs inputs) => new()
     {

@@ -119,7 +119,8 @@ public class StudyChangeJudgeTests
     {
         var snapshot = model.Build();
         var inputs = StudyChangeReader.ReadInputs(snapshot);
-        return StudyChangeJudge.Judge(changes, inputs, StudyChangeReader.ReadStudy(snapshot, WillowBend.SubmissionId)!);
+        return StudyChangeJudge.Judge(
+            changes, inputs, StudyChangeReader.ReadStudy(snapshot, WillowBend.SubmissionId)!, ChangingSide.Submitter);
     }
 
     private static void RefusedFor(StudyChangeVerdict verdict, string code, int index = 0)

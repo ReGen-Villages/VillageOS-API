@@ -127,6 +127,10 @@ public class IntakeLaunchSettingsTests
         IntakeLaunchSettings.Parse(LaunchFlags.With($"--mostUnsentFileMegabytes={most}")).Should().BeNull();
 
     [Fact]
+    public void Parse_WhenThePathPrefixDoesNotBeginWithASlash_ReturnsNull() =>
+        IntakeLaunchSettings.Parse(LaunchFlags.With("--pathPrefix=intake")).Should().BeNull();
+
+    [Fact]
     public void UsageMessage_NamesEverySettingOfItsOwn()
     {
         var usage = IntakeLaunchSettings.UsageMessage;
@@ -134,6 +138,7 @@ public class IntakeLaunchSettingsTests
         usage.Should().Contain("--publicFormOrigin")
             .And.Contain("--unsentFileDirectory")
             .And.Contain("--mostUnsentFileMegabytes")
+            .And.Contain("--pathPrefix")
             .And.Contain("--mailDelivery")
             .And.Contain("--mailHost")
             .And.Contain("--mailFrom")
