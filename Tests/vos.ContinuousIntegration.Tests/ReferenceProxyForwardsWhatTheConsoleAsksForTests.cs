@@ -43,6 +43,16 @@ public class ReferenceProxyForwardsWhatTheConsoleAsksForTests
         Assert.Equal(ForwardedInDevelopment()["/api"], ForwardedByTheBlockNamingNoPath(mainHost));
     }
 
+    // The intake service's other routes take requests from strangers, and are asked for on its own host.
+    [Fact]
+    public void The_main_host_sends_the_intake_service_the_changes_of_a_signed_in_person_and_nothing_else()
+    {
+        var toTheIntake = Regex.Matches(MainHost(), @"handle(?:_path)? (?<path>\S+) \{[^}]*localhost:7300")
+            .Select(handle => handle.Groups["path"].Value);
+
+        Assert.Equal("/intake/sites/*", Assert.Single(toTheIntake));
+    }
+
     // The file is copied as written. A proxy told to skip the check hands a signed-in person's token to
     // whatever answers on the broker's port.
     [Fact]
@@ -52,14 +62,14 @@ public class ReferenceProxyForwardsWhatTheConsoleAsksForTests
     private static Dictionary<string, string> ForwardedInDevelopment() =>
         Regex.Matches(
                 File.ReadAllText(Path.Combine(Repository, "vos.Trellis", "vite.config.ts")),
-                @"'(?<path>/[a-z]+)':\s*\{\s*target:\s*'(?<upstream>https?://localhost:\d+)'")
+                @"'(?<path>(?:/[a-z]+)+)':\s*\{\s*target:\s*'(?<upstream>https?://localhost:\d+)'")
             .ToDictionary(match => match.Groups["path"].Value, match => match.Groups["upstream"].Value);
 
     private static string? UpstreamBehindTheProxy(string path) =>
         ForwardedByBlocksNamingAPath().GetValueOrDefault(path) ?? ForwardedByTheBlockNamingNoPath(MainHost());
 
     private static Dictionary<string, string> ForwardedByBlocksNamingAPath() =>
-        Regex.Matches(ReferenceCaddyfile(), @"handle(?:_path)? (?<path>/[a-z]+)/\* \{\s*reverse_proxy " + Upstream)
+        Regex.Matches(ReferenceCaddyfile(), @"handle(?:_path)? (?<path>(?:/[a-z]+)+)/\* \{\s*(?:uri strip_prefix \S+\s*)?reverse_proxy " + Upstream)
             .ToDictionary(handle => handle.Groups["path"].Value, UpstreamOf);
 
     private static string? ForwardedByTheBlockNamingNoPath(string site)

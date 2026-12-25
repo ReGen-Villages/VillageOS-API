@@ -80,6 +80,16 @@ try
             return RateLimitPartition.GetFixedWindowLimiter(
                 key, _ => new FixedWindowRateLimiterOptions { PermitLimit = budget.RequestCount, Window = budget.Window });
         });
+        options.AddPolicy(SubmissionRate.SignedInPolicyName, context =>
+        {
+            var (key, budget) = RequestPartition.ForSignIn(
+                context.RequestServices.GetRequiredService<SignedInEditors>()
+                    .AccountOf(MyceliumModelTokenExtensions.Bearer(context.Request.Headers.Authorization.ToString())),
+                context.Connection.RemoteIpAddress?.ToString(),
+                context.RequestServices.GetRequiredService<RequestBudgets>().Current);
+            return RateLimitPartition.GetFixedWindowLimiter(
+                key, _ => new FixedWindowRateLimiterOptions { PermitLimit = budget.RequestCount, Window = budget.Window });
+        });
         options.AddPolicy(TileRate.PolicyName, context =>
             RateLimitPartition.GetFixedWindowLimiter(
                 context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
@@ -155,6 +165,8 @@ try
     builder.Services.AddSingleton<SubmissionIntakeService>();
     builder.Services.AddSingleton<SubmissionFindingsService>();
     builder.Services.AddSingleton<StudyChangeService>();
+    builder.Services.AddSingleton(provider => new PlatformCallers(provider.GetRequiredService<IHttpClientFactory>(), myceliumUrl));
+    builder.Services.AddSingleton<SignedInEditors>();
     builder.Services.AddSingleton<StudyStepsService>();
     builder.Services.AddSingleton(new DocumentStore(
         Path.IsPathRooted(launchSettings.DocumentDirectory)
@@ -176,6 +188,8 @@ try
 
     var app = builder.Build();
 
+    if (launchSettings.PathPrefix is { } pathPrefix)
+        app.UsePathBase(pathPrefix);
     app.UseForwardedHeaders();
 
     if (publicFormOrigins.Length > 0)

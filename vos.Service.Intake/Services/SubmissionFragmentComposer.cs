@@ -35,6 +35,7 @@ public static class SubmissionFragmentComposer
 {
     public const string HasPredicateName = "has";
     public const string IsPredicateName = "is";
+    public const string SubmissionIdProperty = "submissionId";
 
     // What the submission record's identifier is derived under. Public because the service derives
     // the same identifier to ask whether the record is already there.
@@ -364,7 +365,7 @@ public static class SubmissionFragmentComposer
     private static Dictionary<string, TypedValue> SubmissionProperties(string submissionId, DateTime? arrivedAt)
     {
         var properties = new Dictionary<string, TypedValue>();
-        Write(properties, "submissionId", VosTypeNames.String, submissionId);
+        Write(properties, SubmissionIdProperty, VosTypeNames.String, submissionId);
         Write(properties, "submittedAt", VosTypeNames.DateTime, arrivedAt);
         return properties;
     }

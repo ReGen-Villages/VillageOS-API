@@ -34,6 +34,8 @@ public class IntakeWebApplicationFactory : WebApplicationFactory<Program>
     // every cross-origin caller refused, the default a public service must start from.
     public string? PublicFormOrigin { get; set; }
 
+    public string? PathPrefix { get; set; }
+
     // Time as the service reads it. A ticket is judged by how long ago it was issued, so a test
     // that let the real clock run could only say the elapsed time was small.
     public FakeTimeProvider Clock { get; } = new(new DateTimeOffset(2026, 8, 22, 9, 30, 0, TimeSpan.Zero));
@@ -120,6 +122,8 @@ public class IntakeWebApplicationFactory : WebApplicationFactory<Program>
         }
         if (PublicFormOrigin != null)
             builder.UseSetting("PublicFormOrigin", PublicFormOrigin);
+        if (PathPrefix != null)
+            builder.UseSetting("PathPrefix", PathPrefix);
 
         builder.ConfigureTestServices(services =>
         {

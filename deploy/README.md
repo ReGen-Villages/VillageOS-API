@@ -1,12 +1,13 @@
 # Deployment routing
 
 **The intake service answers on its own hostname; the API, the console and the feedback relay stay on the
-main one. The split lives in the reverse proxy and nowhere else.**
+main one, with the one intake route the console uses. The split lives in the reverse proxy and nowhere else.**
 
 ## What the Caddyfile does
 
 - `app.example.org` — `/feedback/*` goes to the feedback relay on `localhost:7310` with the prefix
-  removed; every other path goes to the broker at `https://localhost:7243`, which serves its API, the
+  removed; `/intake/sites/*`, by which a console page changes a submitted study, goes to the intake
+  service on `localhost:7300` with `/intake` removed; every other path goes to the broker at `https://localhost:7243`, which serves its API, the
   satellite map tiles a signed-in page asks for under `/basemaps/*`, the console, and each further
   console named in its `Consoles` setting. The proxy checks the broker's certificate against the file
   the Caddyfile names (`/srv/villageos/broker-certificate.pem`), and serves no file itself.

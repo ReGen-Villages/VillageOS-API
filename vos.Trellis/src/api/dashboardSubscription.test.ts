@@ -25,6 +25,15 @@ describe('the decisions a detail card explains', () => {
   });
 });
 
+describe('the pause before a page sends an edit', () => {
+  it('is asked for by every dashboard, with the Thing its role binds', () => {
+    const selector = subscriptionForSpecification({ title: 'Ops', sections: [] }, null);
+
+    expect(selector.ids).toContain(LAND_INTAKE_ROLE.PublicPagePostPause);
+    expect(selector.traverse?.at(-1)).toEqual({ predicate: 'binds', direction: 'outgoing', depth: 1 });
+  });
+});
+
 describe('the pages that edit a kind outside the console', () => {
   it('are asked for by every dashboard, with the predicate a kind relates to one along', () => {
     const selector = subscriptionForSpecification({ title: 'Ops', sections: [] }, null);

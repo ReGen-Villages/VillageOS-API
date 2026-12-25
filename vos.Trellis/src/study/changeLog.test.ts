@@ -10,7 +10,7 @@ const share = (thingId: string, before: unknown, after: unknown) => ({
 });
 const first = step('2026-03-02T12:00:00Z', [share('food', null, 60), share('water', 10, 12)]);
 const second = step('2026-03-02T12:05:00Z', [share('food', 60, 55)]);
-const headings = { at: 'When', thing: 'What', input: 'Input', before: 'Before', after: 'After' };
+const headings = { at: 'When', thing: 'What', input: 'Input', before: 'Before', after: 'After', changedBy: 'Changed by' };
 
 describe('the changes a person made to a study, to take away', () => {
   it('name each input and each Thing chosen in one language', () => {
@@ -26,11 +26,13 @@ describe('the changes a person made to a study, to take away', () => {
   });
 
   it('are one line each, oldest first, with the input in words', () => {
-    expect(changesAsCsv([second, first], headings).split('\r\n')).toEqual([
-      'When,What,Input,Before,After',
-      '2026-03-02T12:00:00Z,Willow Bend food,"share of the land, in %",,60',
-      '2026-03-02T12:00:00Z,Willow Bend water,"share of the land, in %",10,12',
-      '2026-03-02T12:05:00Z,Willow Bend food,"share of the land, in %",60,55',
+    const reviewed = { ...second, changedBy: 'Reviewing side' };
+
+    expect(changesAsCsv([reviewed, first], headings).split('\r\n')).toEqual([
+      'When,What,Input,Before,After,Changed by',
+      '2026-03-02T12:00:00Z,Willow Bend food,"share of the land, in %",,60,',
+      '2026-03-02T12:00:00Z,Willow Bend water,"share of the land, in %",10,12,',
+      '2026-03-02T12:05:00Z,Willow Bend food,"share of the land, in %",60,55,Reviewing side',
       '',
     ]);
   });

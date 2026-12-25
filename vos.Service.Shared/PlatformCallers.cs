@@ -1,16 +1,16 @@
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text.Json;
 using vos.Service.Auth;
-using vos.Service.Shared;
 
-namespace vos.Service.Feedback;
+namespace vos.Service.Shared;
 
 public enum TokenHolderKind { Person, Service }
 
 // Who a token the platform accepted belongs to. The model is named as the platform named it back, so
-// a report cannot claim a model its token does not reach.
-public sealed record TokenHolder(TokenHolderKind Kind, string Name, string? Role, string? ModelName);
+// a caller cannot claim a model its token does not reach.
+public sealed record TokenHolder(TokenHolderKind Kind, string Name, string? Role, Guid? ModelId, string? ModelName);
 
 public enum CallerVerdict { Accepted, Refused, Unreachable }
 
@@ -65,11 +65,11 @@ public sealed class PlatformCallers(IHttpClientFactory clients, string platformA
         };
         if (kind is null || Text(payload, ClaimTypes.Name) is not { Length: > 0 } name) return null;
 
-        var modelName = Guid.TryParse(Text(payload, VosClaims.ModelId), out var modelId)
-            ? models.FirstOrDefault(model => model.Id == modelId)?.Name
+        var reached = Guid.TryParse(Text(payload, VosClaims.ModelId), out var modelId)
+            ? models.FirstOrDefault(model => model.Id == modelId)
             : null;
 
-        return new TokenHolder(kind.Value, name, Text(payload, ClaimTypes.Role), modelName);
+        return new TokenHolder(kind.Value, name, Text(payload, ClaimTypes.Role), reached?.Id, reached?.Name);
     }
 
     private static string? Text(JsonElement payload, string claim) =>
