@@ -22,6 +22,12 @@ describe('the reads of a page handed to a view', () => {
     expect(await reads.fromService('/api/endpoints/inflow', { about: 'lower-spring' })).toEqual({ litres: 7 });
   });
 
+  it('ask a service that is sent nothing with the empty body the page reader asked it with', async () => {
+    const reads = readsFrom(handed({ answers: [{ method: 'POST', path: '/api/endpoints/inflow', body: '{}', answer: '{"litres":42}' }] }));
+
+    expect(await reads.fromService('/api/endpoints/inflow', undefined)).toEqual({ litres: 42 });
+  });
+
   it('refuse a question nothing was handed over for without a message, and tell of it by its address', async () => {
     const told: string[] = [];
     const reads = readsFrom(handed({}), (path) => told.push(path));

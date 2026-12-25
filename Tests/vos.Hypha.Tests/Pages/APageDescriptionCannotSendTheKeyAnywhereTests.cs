@@ -131,6 +131,25 @@ public class APageDescriptionCannotSendTheKeyAnywhereTests
             .Should().ContainSingle().Which.GetProperty("path").GetString().Should().Be("/api/endpoints/inflow");
     }
 
+    [FactWhereTheViewIsBuilt]
+    public async Task A_read_that_failed_without_an_answer_is_handed_to_a_view_neither_as_answered_nor_as_refused()
+    {
+        var answeringTheRest = HoldingAPageThatAsks("/api/endpoints/inflow");
+        await using var server = await StartAsync(
+            MyceliumFor(() => "viewer", request => request.RequestUri!.AbsolutePath == "/api/endpoints/inflow"
+                ? throw new HttpRequestException("The connection was closed.")
+                : answeringTheRest(request)),
+            APageIsHandedToAViewTests.DrawingViews());
+
+        var answer = await server.Client.CallToolAsync("read_page", new Dictionary<string, object?> { ["page"] = PageId });
+
+        server.Mycelium.Requests.Should().Contain(request => request.RequestUri!.AbsolutePath == "/api/endpoints/inflow");
+        answer.StructuredContent.Should().NotBeNull();
+        var handed = JsonSerializer.SerializeToElement(answer.StructuredContent);
+        handed.GetProperty("refused").EnumerateArray().Should().BeEmpty();
+        handed.GetProperty("answers").EnumerateArray().Select(each => each.GetProperty("path").GetString()).Should().NotContain("/api/endpoints/inflow");
+    }
+
     private static IEnumerable<JsonElement> Widgets(JsonElement read) =>
         read.GetProperty("readings")[0].GetProperty("sections").EnumerateArray().SelectMany(section => section.GetProperty("widgets").EnumerateArray());
 

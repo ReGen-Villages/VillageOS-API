@@ -81,6 +81,47 @@ describe('the view a chat application opens', () => {
     expect(document.documentElement).not.toHaveClass('dark');
   });
 
+  it('keeps its theme where the application tells of a change that names none', async () => {
+    render(<PageFromTheChat />);
+    await hears({ method: 'ui/notifications/host-context-changed', params: { theme: 'dark' } });
+
+    await hears({ method: 'ui/notifications/host-context-changed', params: { displayMode: 'fullscreen' } });
+
+    expect(document.documentElement).toHaveClass('dark');
+  });
+
+  it.each([
+    ['refuses to connect it', (asked: number) => ({ id: asked, error: { code: -32600, message: 'refused' } })],
+    ['answers another request', (asked: number) => ({ id: asked + 1, result: {} })],
+  ])('does not say that it is ready where the application %s', async (_, answerTo) => {
+    render(<PageFromTheChat />);
+
+    await hears(answerTo(sentAs('ui/initialize')[0].id!));
+
+    expect(sentAs('ui/notifications/initialized')).toHaveLength(0);
+  });
+
+  it('answers nothing to a notification, which asks for no answer', async () => {
+    render(<PageFromTheChat />);
+    posted.mockClear();
+
+    await hears({ method: 'ui/notifications/tool-input', params: {} });
+
+    expect(sent()).toEqual([]);
+  });
+
+  it('leaves out a message that is not written as the extension writes them', async () => {
+    render(<PageFromTheChat />);
+
+    await hears({
+      jsonrpc: undefined,
+      method: 'ui/notifications/tool-result',
+      params: { structuredContent: handedForTheRecordedPage([recordedPage.scopes[0].id]) },
+    });
+
+    expect(screen.queryByRole('heading')).not.toBeInTheDocument();
+  });
+
   it('answers a request of the application, which waits for it before it closes the view', async () => {
     render(<PageFromTheChat />);
 

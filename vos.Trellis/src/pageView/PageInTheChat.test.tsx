@@ -197,4 +197,10 @@ describe('a page drawn in the chat', () => {
 
     expect(await screen.findByRole('main')).toHaveAttribute('dir', direction);
   });
+
+  it('says that the page is not drawn where what was handed over does not hold it', async () => {
+    render(<PageInTheChat handed={{ ...handedForTheRecordedPage([firstScope.id]), things: [], relationships: [] }} />);
+
+    expect(await screen.findByText('This page is not drawn here. Ask the assistant, or open the page in the console.')).toBeInTheDocument();
+  });
 });
