@@ -44,6 +44,11 @@ def test_anything_else_is_refused_as_an_invalid_geometry(value):
     assert refused(value) == "invalid_geometry"
 
 
+@pytest.mark.parametrize("wrapped", [json.dumps(POLYGON), POLYGON])
+def test_bug10724_a_shape_wrapped_under_json_is_refused_because_the_platform_sends_its_text(wrapped):
+    assert refused({"Json": wrapped}) == "invalid_geometry"
+
+
 def call(client, operation, inputs):
     return client.post("/handle", json={**RUN, "params": {"operation": operation}, "inputs": inputs}).json()
 
