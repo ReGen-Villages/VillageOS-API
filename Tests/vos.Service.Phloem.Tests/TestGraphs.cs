@@ -33,11 +33,16 @@ public sealed class GraphFixture
     private readonly List<GraphRelationship> _rels = new();
     private readonly Dictionary<string, GraphThing> _byName = new(StringComparer.Ordinal);
 
+    private static int _identifiersGiven;
+
+    // Identifiers rise in the order Things are drawn, because a drawing's wires are read in the order of theirs.
+    private static Guid NextIdentifier() => new(Interlocked.Increment(ref _identifiersGiven), 0, 0, new byte[8]);
+
     public GraphThing Thing(string name, params (string Name, object Value)[] props)
     {
         var t = new GraphThing
         {
-            Id = Guid.NewGuid(),
+            Id = NextIdentifier(),
             Name = name,
             Properties = props.ToDictionary(p => p.Name, p => JsonSerializer.SerializeToElement(p.Value), StringComparer.OrdinalIgnoreCase),
         };
@@ -269,6 +274,8 @@ public sealed class GraphFixture
     public void Forget(GraphThing thing) => _things.Remove(thing.Id);
 
     public PipelineGraph Build() => new(_things, _rels);
+
+    public PipelineGraph BuildListedInReverse() => new(_things, Enumerable.Reverse(_rels).ToList());
 }
 
 // The canonical demo: Generate carries its echo output to Echo's message input. Each node binds a

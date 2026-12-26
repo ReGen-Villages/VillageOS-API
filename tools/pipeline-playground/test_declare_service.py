@@ -175,6 +175,14 @@ class EmptySeedTests(unittest.TestCase):
         self.assertEqual(value(ports["bbox"], "type"), "array")
         self.assertEqual(value(ports["result"], "direction"), "out")
 
+    def test_only_an_input_whose_manifest_says_it_takes_each_item_once_carries_the_mark(self):
+        seed = {"Name": "Target", "Things": [], "Relationships": []}
+        declared_into(seed, [{"portName": "reservoir", "direction": "in", "type": "object", "collection": True, "eachItemOnce": True},
+                             {"portName": "reading", "direction": "in", "type": "object"}], subdomain="reservoirs")
+        marks = {value(t, "portName"): t["Properties"].get("eachItemOnce") for t in seed["Things"]
+                 if value(t, "portName") in ("reservoir", "reading")}
+        self.assertEqual(marks, {"reservoir": {"typeInfo": "vos.Boolean", "value": True}, "reading": None})
+
     def test_the_service_holds_the_bound_error_port_its_node_wires_to_the_output_node(self):
         [service] = things_named(self.seed, "Raster reader service")
         [error_port] = bound_in_seed(self.seed, "errorPort")
