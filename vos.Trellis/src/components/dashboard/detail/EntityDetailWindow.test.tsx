@@ -516,13 +516,14 @@ describe('EntityDetailWindow, retrying a call', () => {
     expect(screen.queryByRole('button', { name: /retry/i })).not.toBeInTheDocument();
   });
 
-  it('says in plain words that a call no longer failed or blocked was not retried', async () => {
-    mockRetry.mockRejectedValue(new ApiError(409, '{"error":"the record is Sent"}'));
+  it('says that a call in another state was not retried, in the words the platform gave', async () => {
+    const words = 'Only a failed or blocked service call can be retried, and this one is Sent.';
+    mockRetry.mockRejectedValue(new ApiError(409, JSON.stringify({ error: words })));
     openTheCatchment(true);
 
     await sendTheRetry();
 
-    expect(await screen.findByText('This call is no longer failed or blocked, so it was not retried.')).toBeInTheDocument();
+    expect(await screen.findByText(`The call was not retried: ${words}`)).toBeInTheDocument();
   });
 
   it.each([

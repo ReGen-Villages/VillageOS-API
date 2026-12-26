@@ -1308,7 +1308,6 @@ export const ar: WithArabicPluralForms<Resources> = {
       reason: "سبب إعادة المحاولة (اختياري)",
       send: "إرسال إعادة المحاولة",
       cancel: "إلغاء",
-      notFailedOrBlocked: "لم يعد هذا الاستدعاء فاشلًا أو محظورًا، لذلك لم تُعَد محاولته.",
       mayNotChange: "لا يحق لك تغيير النموذج، لذلك لم تُعَد محاولة هذا الاستدعاء.",
       refused: "لم تُعَد محاولة الاستدعاء: {{reason}}",
     },

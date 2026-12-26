@@ -1218,7 +1218,6 @@ export const it: PartialResources = {
       reason: "Perché riprovarla (facoltativo)",
       send: "Invia il nuovo tentativo",
       cancel: "Annulla",
-      notFailedOrBlocked: "Questa chiamata non è più non riuscita o bloccata, quindi non è stata riprovata.",
       mayNotChange: "Non puoi modificare il modello, quindi questa chiamata non è stata riprovata.",
       refused: "La chiamata non è stata riprovata: {{reason}}",
     },

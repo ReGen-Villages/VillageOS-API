@@ -84,7 +84,6 @@ function CoverageNote({ coverage }: { coverage: StateHistoryCoverage }) {
 const REASON = 'reason';
 
 function retryRefusal(error: unknown, t: TFunction): string {
-  if (error instanceof ApiError && error.status === 409) return t('entityDetail.retry.notFailedOrBlocked');
   if (error instanceof ApiError && error.status === 403) return t('entityDetail.retry.mayNotChange');
   return t('entityDetail.retry.refused', { reason: error instanceof Error ? error.message : String(error) });
 }

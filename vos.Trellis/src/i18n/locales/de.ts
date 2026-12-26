@@ -1218,7 +1218,6 @@ export const de: PartialResources = {
       reason: "Warum erneut versuchen (freiwillig)",
       send: "Erneuten Versuch senden",
       cancel: "Abbrechen",
-      notFailedOrBlocked: "Dieser Aufruf ist nicht mehr fehlgeschlagen oder blockiert, daher wurde er nicht erneut versucht.",
       mayNotChange: "Sie dürfen das Modell nicht ändern, daher wurde dieser Aufruf nicht erneut versucht.",
       refused: "Der Aufruf wurde nicht erneut versucht: {{reason}}",
     },
