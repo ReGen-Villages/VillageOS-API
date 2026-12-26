@@ -11,11 +11,12 @@ public sealed record PortDescriptor(
     [property: JsonPropertyName("direction")] string Direction,
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("required")] bool Required = false,
-    [property: JsonPropertyName("collection"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Collection = false)
+    [property: JsonPropertyName("collection"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Collection = false,
+    [property: JsonPropertyName("eachItemOnce"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool EachItemOnce = false)
 {
-    // A collection input handed a list runs the step once per item.
-    public static PortDescriptor Input(string portName, string type, bool required = false, bool collection = false) =>
-        new(portName, "in", type, required, collection);
+    // A collection input handed a list runs the step once per item, or once per different item where eachItemOnce is set.
+    public static PortDescriptor Input(string portName, string type, bool required = false, bool collection = false, bool eachItemOnce = false) =>
+        new(portName, "in", type, required, collection, eachItemOnce);
 
     // A collection output of a step that runs once per item is gathered into one flat list, without the items that left it empty.
     public static PortDescriptor Output(string portName, string type, bool collection = false) =>

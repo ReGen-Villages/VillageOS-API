@@ -89,6 +89,11 @@ public class DagNodeServiceTests
     }
 
     [Fact]
+    public void A_port_says_it_takes_each_item_once_only_when_it_does() =>
+        JsonSerializer.Serialize(PortDescriptor.Input("reservoir", "object", collection: true, eachItemOnce: true))
+            .Should().Be("""{"portName":"reservoir","direction":"in","type":"object","required":false,"collection":true,"eachItemOnce":true}""");
+
+    [Fact]
     public async Task A_step_throwing_that_its_failure_can_be_tried_again_with_no_outputs_answers_none()
     {
         var (node, _) = BuildNode(_ => throw new InvalidOperationException("no HTTP expected"),

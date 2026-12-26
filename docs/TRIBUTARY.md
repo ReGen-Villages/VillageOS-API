@@ -26,7 +26,8 @@ The `historyChanged` step takes one Thing on its `subject` input, as its id or a
 the derived values reading those series are worked out again. The step passes `subject` on. A refusal
 below 500, such as a Thing the broker does not find or may not write, fails it for good. A 5xx (a busy
 broker's 503 with its `Retry-After`), a broker that cannot be reached, or no answer in time fails it
-so it may be tried again.
+so it may be tried again. `subject` is a collection marked `eachItemOnce`: a list runs once per Thing, and
+a Thing that several wires hand on is judged once in a run.
 
 It is deliberately **the same for every source** — there is no code for any one provider. A specific source
 (ArcGIS/ESRI, an OAuth2 REST API, a plain JSON endpoint, a map-tile server) is expressed

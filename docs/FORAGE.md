@@ -159,7 +159,8 @@ The Site discovery drawing is a box for each step, in this order:
    a call each one it cannot copy.
 7. **Fetch what was not copied** (Tributary's fetch step) makes those calls once the last copy has ended.
 8. **Judge history** (Tributary's `historyChanged` step) has each subject written onto judged
-   again, so the derived values reading its series are worked out again.
+   again, so the derived values reading its series are worked out again. It runs once in a discovery, after
+   every fetch and copy wired into it has ended, and judges each subject once however many of them wrote onto it.
 9. **Record results** (Forage) writes what each call came to onto its coverage, with the relationships a
    copied answer carries.
 10. **Resolve words** (Forage) turns the fetched words into the relationships the model declares.

@@ -421,7 +421,7 @@ public class PipelineModelTests
     {
         var (fx, pipelineId) = TestGraphs.DemoPipeline();
         var port = fx.Thing("p.marked", ("direction", "in"), ("type", "string"), ("portName", "marked"),
-            ("required", declared), ("collection", declared));
+            ("required", declared), ("collection", declared), ("eachItemOnce", declared));
         fx.Rel(port, fx.Get("is"), fx.Get("Port"));
         fx.Rel(fx.Get("EchoProto"), fx.Get("has"), port);
 
@@ -430,6 +430,7 @@ public class PipelineModelTests
         var resolved = InPortOf(dag.Node(fx.Get("Echo").Id)!, "marked");
         resolved.Required.Should().Be(expected);
         resolved.Collection.Should().Be(expected);
+        resolved.EachItemOnce.Should().Be(expected);
     }
 
     [Fact]
