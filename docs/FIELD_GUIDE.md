@@ -3726,6 +3726,14 @@ with them.
 Ask about one kind or one Thing at a time. A question about everything in a large model at once can
 need an answer too large for the chat application to hold.
 
+**A page drawn in the chat.** Some chat applications can draw a page in the conversation when the
+assistant reads it. You then see the page's cards, charts and tables as the console draws them, with the
+figures as they were when the page was read. To see newer figures, ask the assistant to read the page
+again. An action list, a form, a map with a backdrop or a 3D drawing shows its title and a sentence saying
+that it is in the console. Under **Refused** and **Not read** the page lists the addresses of reads that gave no answer,
+so a dash in a card that needed one of them does not mean that the model holds nothing. In other chat
+applications, and for a page too large to draw, the assistant tells you in words what the page says.
+
 On a **Read and change** connection you can also ask the assistant to set an input, to press a choice
 on a page, to send a page's form, or to publish a page. Before each change it shows you what will be
 written and asks you, where your chat application can ask. A choice pressed on a page is not undone by

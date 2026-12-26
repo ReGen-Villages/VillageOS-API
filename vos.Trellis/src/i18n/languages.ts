@@ -46,9 +46,17 @@ export function directionFor(code: string): 'rtl' | 'ltr' {
 }
 
 export function loadStoredLanguage(): LanguageCode | null {
-  if (typeof localStorage === 'undefined') return null;
-  const stored = localStorage.getItem(LANGUAGE_STORAGE_KEY);
+  const stored = readStoredLanguage();
   return stored && isSupported(stored) ? stored : null;
+}
+
+/** A frame inside another application's page may be refused its storage, where even naming `localStorage` throws. */
+function readStoredLanguage(): string | null {
+  try {
+    return localStorage.getItem(LANGUAGE_STORAGE_KEY);
+  } catch {
+    return null;
+  }
 }
 
 export function persistLanguage(code: LanguageCode): void {

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ActionList,
@@ -47,6 +47,7 @@ import { WidgetCard } from './WidgetCard';
 import { MonthStrip } from './MonthStrip';
 import { OverlayMap } from './OverlayMap';
 import { answersOf } from '../cardFigures';
+import { DrawnOutsideTheConsole } from '../drawnOutsideTheConsole';
 import { widgetWordBindings, widgetWords } from '../widgetWords';
 
 /** The only place that knows the widget union. */
@@ -92,7 +93,26 @@ function WordedWidget({ widget, context, openDetail }: { widget: Widget; context
   );
 }
 
+const SHOWN_ONLY_IN_THE_CONSOLE = {
+  action: 'pageView.actionList',
+  form: 'pageView.form',
+  overlayMap: 'pageView.drawing',
+} as const;
+
+const isShownOnlyInTheConsole = (type: string): type is keyof typeof SHOWN_ONLY_IN_THE_CONSOLE => type in SHOWN_ONLY_IN_THE_CONSOLE;
+
 function DrawnWidget({ widget, context, openDetail }: { widget: Widget; context: ResolveContext; openDetail?: (thingId: string) => void }) {
+  const { t } = useTranslation();
+  const outsideTheConsole = useContext(DrawnOutsideTheConsole);
+  const { type, title } = widget;
+  if (outsideTheConsole && isShownOnlyInTheConsole(type)) {
+    return (
+      <WidgetCard title={title} hint={'hint' in widget ? widget.hint : undefined}>
+        <p className="mt-2 text-[13px] leading-relaxed text-zinc-500 dark:text-zinc-400">{t(SHOWN_ONLY_IN_THE_CONSOLE[type])}</p>
+      </WidgetCard>
+    );
+  }
+
   switch (widget.type) {
     case 'monthStrip':
       return <MonthStrip widget={widget} context={context} />;
@@ -177,9 +197,10 @@ function DrawnWidget({ widget, context, openDetail }: { widget: Widget; context:
 
 function ChooseOneEntity({ title, label }: { title?: string; label: string }) {
   const { t } = useTranslation();
+  const sentence = useContext(DrawnOutsideTheConsole) ? 'pageView.askForOne' : 'widgets.chooseOneEntity';
   return (
     <WidgetCard title={title}>
-      <p className="mt-2 text-[13px] leading-relaxed text-zinc-500 dark:text-zinc-400">{t('widgets.chooseOneEntity', { label })}</p>
+      <p className="mt-2 text-[13px] leading-relaxed text-zinc-500 dark:text-zinc-400">{t(sentence, { label })}</p>
     </WidgetCard>
   );
 }

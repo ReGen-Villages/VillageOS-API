@@ -78,3 +78,18 @@ node vos.Pages/bundle/build.mjs --check  # what the pipeline runs
 - The pipeline also builds a second reader with `node vos.Pages/bundle/build.mjs --counting <file>`, which counts the lines of `bundle/readerHost.ts` that run, and builds the solution with the `ReaderBundle` property naming that file, so the C# tests run against it. `bundle/coverage-report.mjs` then writes the counts as one Cobertura coverage file. A local build leaves `ReaderBundle` unset and embeds the committed bundle.
 - The bundle's code is not compressed, so a change to it can be read line by line.
 - The bundle is built from Tendril's reader entry, `@tendril-ui/tendril/reader`, which loads no React. The pipeline type-checks `bundle/readerHost.ts` with no browser types, because the engine has none.
+
+## The page view
+
+`page-view.html` is the page Hypha serves to a chat application that draws views ([A page drawn in the chat](../vos.Hypha/README.md#a-page-drawn-in-the-chat)). It is one file, holding its own script and styles, built from Trellis's `src/pageView`, and `vos.Hypha` embeds it. Build it before Hypha:
+
+```sh
+cd vos.Trellis && npm ci && cd ..
+node vos.Pages/bundle/buildPageView.mjs
+```
+
+- The file is not committed, because it is drawn with the console's own components, wording and styles, and most changes to the console change it.
+- Where the file is missing, Hypha builds with a warning and answers a page in words only, and the tests that need the view are skipped and say why.
+- With `-p:VosRequirePageView=true` a missing file fails the build. The pipeline and the deployment set it, so neither can leave the view out unnoticed.
+- `bundle/buildPageView.test.mjs` checks that the built file loads nothing from another file or address.
+- The map and the 3D scene are left out of the file, because the view never draws them.

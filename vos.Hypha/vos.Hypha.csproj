@@ -20,6 +20,27 @@
     <ProjectReference Include="..\vos.Service.Shared\vos.Service.Shared.csproj" />
   </ItemGroup>
 
+  <PropertyGroup>
+    <PageView>$(MSBuildThisFileDirectory)..\vos.Pages\page-view.html</PageView>
+    <PageViewIsBuilt Condition="Exists('$(PageView)')">true</PageViewIsBuilt>
+    <HowToBuildThePageView>Build it with npm ci in vos.Trellis and then node vos.Pages/bundle/buildPageView.mjs.</HowToBuildThePageView>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(PageViewIsBuilt)' == 'true'">
+    <DefineConstants>$(DefineConstants);VOS_PAGE_VIEW_IS_BUILT</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(PageViewIsBuilt)' == 'true'">
+    <EmbeddedResource Include="$(PageView)" LogicalName="vos.Hypha.page-view.html" />
+  </ItemGroup>
+
+  <!-- The pipeline and the deployment set VosRequirePageView, so neither can ship a Hypha that silently draws no page. -->
+  <Target Name="SayThatThePageViewIsMissing" BeforeTargets="BeforeBuild" Condition="'$(PageViewIsBuilt)' != 'true'">
+    <Error Condition="'$(VosRequirePageView)' == 'true'"
+           Text="VosRequirePageView is set and there is no page view at $(PageView). $(HowToBuildThePageView)" />
+    <Warning Text="There is no page view at $(PageView), so this Hypha answers a page in words only. $(HowToBuildThePageView)" />
+  </Target>
+
   <ItemGroup>
     <InternalsVisibleTo Include="vos.Hypha.Tests" />
   </ItemGroup>

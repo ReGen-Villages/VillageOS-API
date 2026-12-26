@@ -1665,6 +1665,15 @@ export const it: PartialResources = {
     section: "Sezione",
     sectionHeight: "Altezza sezione",
   },
+  pageView: {
+    actionList: "Mostrato nella console. Puoi chiedere all'assistente che cosa è in attesa qui.",
+    form: "Mostrato nella console. Puoi chiedere all'assistente che cosa chiede questo modulo.",
+    drawing: "Questo disegno è mostrato nella console.",
+    askForOne: "Mostrato per una sola opzione di «{{label}}» alla volta: chiedine una per nome.",
+    refused: "Rifiutato",
+    notRead: "Non letto",
+    notDrawn: "Questa pagina non viene disegnata qui. Chiedi all'assistente o apri la pagina nella console.",
+  },
   operationsPage: {
     all: "Tutti",
     noDashboard: "Nessuna dashboard configurata",

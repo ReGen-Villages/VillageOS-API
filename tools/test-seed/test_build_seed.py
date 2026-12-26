@@ -174,6 +174,15 @@ class WhatTheSeedHoldsTests(unittest.TestCase):
         self.assertEqual(B.MOST_WALK_STEPS, stated["value"])
         self.assertLess(B.MOST_WALK_STEPS, 99)
 
+    def test_the_assistant_settings_state_the_most_bytes_handed_to_a_view_and_not_the_number_used_where_none_is_stated(self):
+        (settings,) = self.seed.bound_by("assistantSettings")
+        (kind,) = self.seed.reached(settings["Id"], "is")
+        declared = kind["Properties"]["mostBytesHandedToAView"]
+        self.assertEqual(("vos.Integer", "FactOnly"), (declared["typeInfo"], declared["writeKind"]))
+        stated = settings["InheritedOverrides"][kind["Id"]]["Properties"]["mostBytesHandedToAView"]
+        self.assertEqual(B.MOST_BYTES_HANDED_TO_A_VIEW, stated["value"])
+        self.assertNotEqual(1_048_576, stated["value"])
+
     def test_the_service_kind_declares_what_the_platform_starts_a_service_from_and_starts_none_by_itself(self):
         (service_kind,) = self.seed.bound_by("service")
         declared = {name: each["value"] for name, each in service_kind["Properties"].items()}

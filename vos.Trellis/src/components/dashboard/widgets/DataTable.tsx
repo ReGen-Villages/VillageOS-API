@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState, type ReactNode, type UIEvent } from 'react';
+import { Fragment, useContext, useMemo, useState, type ReactNode, type UIEvent } from 'react';
 import { Download } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { Binding, CellEquals, EditableTableColumn, StudyInput, TableColumn } from '@tendril-ui/tendril';
@@ -8,6 +8,7 @@ import { useBinding } from '@tendril-ui/tendril';
 import { useStudyEditing } from '../../../study/studyEditing';
 import { useElementHeight } from '../../../hooks/useElementHeight';
 import { triggerDownload } from '../../../utils/logDownload';
+import { DrawnOutsideTheConsole } from '../drawnOutsideTheConsole';
 import { formatNumber, badgeTone, columnMaxima, statedBadgeTone } from './format';
 import { InputControl, UnsourcedMark } from './InputControl';
 import { csvFileName, shownCell, tableToCsv } from './tableToCsv';
@@ -65,6 +66,7 @@ export function DataTable({
   title?: string;
 }) {
   const { t, i18n } = useTranslation();
+  const outsideTheConsole = useContext(DrawnOutsideTheConsole);
   const { loading, value } = useBinding(rowsBinding, context);
   const [headerReference, headerHeight] = useElementHeight();
   /* Measured from whichever row is at the top of the window, and only until a height comes back:
@@ -203,18 +205,20 @@ export function DataTable({
       </div>
       <div className="flex items-baseline justify-between gap-2 mt-2">
         {footnote ? <div className="text-[11px] text-zinc-400 dark:text-zinc-500">{footnote}</div> : <span />}
-        <button
-          type="button"
-          data-download
-          onClick={() => triggerDownload(
-            new Blob([tableToCsv(columns, sorted, i18n.language)], { type: 'text/csv;charset=utf-8' }),
-            csvFileName(title),
-          )}
-          className="inline-flex items-center gap-1 text-[11px] text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200"
-        >
-          <Download size={12} aria-hidden="true" />
-          {t('table.downloadAsCsv')}
-        </button>
+        {!outsideTheConsole && (
+          <button
+            type="button"
+            data-download
+            onClick={() => triggerDownload(
+              new Blob([tableToCsv(columns, sorted, i18n.language)], { type: 'text/csv;charset=utf-8' }),
+              csvFileName(title),
+            )}
+            className="inline-flex items-center gap-1 text-[11px] text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200"
+          >
+            <Download size={12} aria-hidden="true" />
+            {t('table.downloadAsCsv')}
+          </button>
+        )}
       </div>
     </div>
   );

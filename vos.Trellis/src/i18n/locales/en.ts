@@ -1664,6 +1664,15 @@ export const en = {
     section: "Section",
     sectionHeight: "Section height",
   },
+  pageView: {
+    actionList: "Shown in the console. You can ask the assistant what is waiting here.",
+    form: "Shown in the console. You can ask the assistant what this form asks for.",
+    drawing: "This drawing is shown in the console.",
+    askForOne: "Shown for one choice of “{{label}}” at a time: ask for one by name.",
+    refused: "Refused",
+    notRead: "Not read",
+    notDrawn: "This page is not drawn here. Ask the assistant, or open the page in the console.",
+  },
   operationsPage: {
     all: "All",
     noDashboard: "No dashboard configured",
