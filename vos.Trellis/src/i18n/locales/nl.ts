@@ -1218,7 +1218,6 @@ export const nl: PartialResources = {
       reason: "Waarom opnieuw proberen (optioneel)",
       send: "De nieuwe poging versturen",
       cancel: "Annuleren",
-      notFailedOrBlocked: "Deze aanroep is niet meer mislukt of geblokkeerd, dus hij is niet opnieuw geprobeerd.",
       mayNotChange: "U mag het model niet wijzigen, dus deze aanroep is niet opnieuw geprobeerd.",
       refused: "De aanroep is niet opnieuw geprobeerd: {{reason}}",
     },

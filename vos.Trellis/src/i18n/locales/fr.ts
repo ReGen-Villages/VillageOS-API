@@ -1218,7 +1218,6 @@ export const fr: PartialResources = {
       reason: "Pourquoi le réessayer (facultatif)",
       send: "Envoyer la nouvelle tentative",
       cancel: "Annuler",
-      notFailedOrBlocked: "Cet appel n'est plus en échec ni bloqué, il n'a donc pas été réessayé.",
       mayNotChange: "Vous ne pouvez pas modifier le modèle, cet appel n'a donc pas été réessayé.",
       refused: "L'appel n'a pas été réessayé : {{reason}}",
     },

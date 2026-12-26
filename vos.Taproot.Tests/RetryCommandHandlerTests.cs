@@ -15,7 +15,7 @@ public class RetryCommandHandlerTests
         CommandHandler.RunAsync(new RetryCommandHandler(arg, _writer, _myceliumMock.Object).ExecuteAsync, _writer);
 
     [Theory]
-    [InlineData(HttpStatusCode.Conflict, "The call is no longer failed or blocked, so it was not retried.")]
+    [InlineData(HttpStatusCode.Conflict, "The call was not retried.")]
     [InlineData(HttpStatusCode.Forbidden, "This account may not change the model, so the call was not retried.")]
     public async Task Bug9067_ARetryTheBrokerRefuses_IsReportedFailedWithOneErrorLineHoldingTheRefusalAndTheReason(
         HttpStatusCode status, string refusal)
@@ -96,8 +96,22 @@ public class RetryCommandHandlerTests
         await Execute($"call {RecordId}");
 
         _writer.ToString().Should()
-            .Contain("The call is no longer failed or blocked, so it was not retried.")
+            .Contain("The call was not retried.")
             .And.Contain("409 Conflict: {\"error\":\"the record is Sent\"}");
+    }
+
+    [Theory]
+    [InlineData("the retry's reason is held by another process")]
+    [InlineData("The model was replaced while this request was under way")]
+    public async Task Bug10737_ARetryRefusedWhileTheCallIsStillFailed_IsNotSaidToBeNoLongerFailed(string brokersWords)
+    {
+        _myceliumMock.Setup(c => c.RetryCallAsync(RecordId, "the rainfall reading is back"))
+            .ThrowsAsync(new HttpRequestException($"409 Conflict: {{\"error\":\"{brokersWords}\"}}", null, HttpStatusCode.Conflict));
+
+        var succeeded = await Execute($"call {RecordId} the rainfall reading is back");
+
+        succeeded.Should().BeFalse();
+        _writer.ToString().Should().Contain(brokersWords).And.NotContain("no longer failed or blocked");
     }
 
     [Fact]

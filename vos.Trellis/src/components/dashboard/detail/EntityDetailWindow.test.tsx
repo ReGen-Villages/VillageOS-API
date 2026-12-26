@@ -516,13 +516,28 @@ describe('EntityDetailWindow, retrying a call', () => {
     expect(screen.queryByRole('button', { name: /retry/i })).not.toBeInTheDocument();
   });
 
-  it('says in plain words that a call no longer failed or blocked was not retried', async () => {
-    mockRetry.mockRejectedValue(new ApiError(409, '{"error":"the record is Sent"}'));
+  it('says that a call in another state was not retried, in the words the platform gave', async () => {
+    const words = 'Only a failed or blocked service call can be retried, and this one is Sent.';
+    mockRetry.mockRejectedValue(new ApiError(409, JSON.stringify({ error: words })));
     openTheCatchment(true);
 
     await sendTheRetry();
 
-    expect(await screen.findByText('This call is no longer failed or blocked, so it was not retried.')).toBeInTheDocument();
+    expect(await screen.findByText(`The call was not retried: ${words}`)).toBeInTheDocument();
+  });
+
+  it.each([
+    "'__CallRetryReason' of record is held by another process until it writes or its time runs out; send this again after that.",
+    'The model was replaced while this request was under way, so nothing was written; read the model again before sending it.',
+  ])('Bug10737 gives the words of a 409 that leaves the call failed, and does not say it is no longer failed: %s', async (words) => {
+    mockRetry.mockRejectedValue(new ApiError(409, JSON.stringify({ error: words })));
+    openTheCatchment(true);
+
+    await sendTheRetry('the rainfall reading is back');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(words);
+    expect(screen.getByRole('alert')).not.toHaveTextContent('no longer failed or blocked');
+    expect(screen.getByText('Failed')).toBeInTheDocument();
   });
 
   it('says in plain words that the user may not retry the call', async () => {

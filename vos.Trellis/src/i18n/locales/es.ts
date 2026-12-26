@@ -1218,7 +1218,6 @@ export const es: PartialResources = {
       reason: "Por qué reintentarla (opcional)",
       send: "Enviar el reintento",
       cancel: "Cancelar",
-      notFailedOrBlocked: "Esta llamada ya no está fallida ni bloqueada, así que no se ha reintentado.",
       mayNotChange: "No puede cambiar el modelo, así que esta llamada no se ha reintentado.",
       refused: "La llamada no se ha reintentado: {{reason}}",
     },

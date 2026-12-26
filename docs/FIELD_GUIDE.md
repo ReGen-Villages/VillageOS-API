@@ -2017,7 +2017,7 @@ written `2026-01-15T12:30:00Z`, in universal time, or as `now`.
 | `list handlers`, `list services` (`list agents`) | Every connection bound to a service with what the platform resolves for it; every registered service with its running state, endpoint, health, request statistics (count, average milliseconds, errors, last request) and, while running, its process id, whether it was started outside the Mycelium and its last contact; a failure count when not zero |
 | `start service <service>`, `stop service <service>` | Start a service's process; stop it |
 | `call endpoint <subdomain> <json>`, `call service <handler> <json>` | Post the rest of the line as a JSON body to the endpoint service at that subdomain, or to the handler's service (started if needed), and print the answer, formatted when it is JSON; a body that is not JSON is refused before anything is sent, and a service answering with an error status is reported as `Error:` followed by its status and body |
-| `retry call <recordId> [reason]` | Ask the platform to send a Failed or Blocked call again, with the rest of the line as the reason it keeps in the record's history, and print its answer; a `409` is reported as "no longer failed or blocked" and a `403` as "may not change the model", each beside the platform's words |
+| `retry call <recordId> [reason]` | Ask the platform to send a Failed or Blocked call again, with the rest of the line as the reason it keeps in the record's history, and print its answer; a `409` is reported as "The call was not retried" and a `403` as "may not change the model", each beside the platform's words |
 | `pipeline list`, `pipeline run <pipeline> [json parameters] [--wait]`, `pipeline cancel <run-id> [reason]`, `pipeline history <pipeline>` | Every pipeline, found through the role that binds its archetype; start a run through the orchestrator (`--wait` prints the per-node result instead of the run id); write a stop request for a run that is running, waiting or trying; the runs, newest first, a run started by a request ending with `request <id>`, the request-log entry it started from |
 | `requests latest [--limit=N] [--connection=<connection>]`, `requests follow [--for=SECONDS] [--connection=<connection>]`, `requests download [--hour=yyyyMMddHH] [file]`, `requests show <request-id>` | The request log: the newest requests the server passed to services in the last day; entries as they are recorded for the given seconds (default 30); one hour's file; one entry in full, or that it is no longer kept once past the log's retention period. A connection is named by identifier or by a unique name |
 | `events watch [--for=SECONDS]` | Each model event as it arrives — time, name, payload — for the given number of seconds (default 30), then return; a watch that received nothing says so |
@@ -3397,13 +3397,14 @@ model. A connection's service is the Thing it reaches along the predicate the `r
 Failed, Refused or Blocked; a Failed or Blocked one also shows the reason the platform recorded.
 Anyone who may change the model (an editor or an administrator) sees **Retry** beside a Failed or
 Blocked call: press it, type why if you want to, and press **Send the retry**. The reason is kept in
-the record's history, and the window reads the call again and shows it Pending; if the call is no
-longer Failed or Blocked, the window says so and nothing is sent. The retry posts to
+the record's history, and the window reads the call again and shows it Pending; if the platform
+refuses the retry, nothing is sent and the window says why. The retry posts to
 `POST /api/relationships/{recordId}/retry` with `{ "reason": "…" }`, or `{}` when the box is empty,
 and reads that window's call records again at once rather than waiting for the next model change. A
-`409` or `403` is said in plain words under the call; any other refusal shows the platform's `error`
-sentence. The connections, services, the call-record predicate and the `notifies` predicate are the
-Things the `Connection`, `Service`, `CallRecord` and `NotifiedConnection` roles bind. The window also
+`403` is said in plain words under the call; any other refusal shows the platform's `error`
+sentence after "The call was not retried". The connections, services, the call-record predicate and
+the `notifies` predicate are the Things the `Connection`, `Service`, `CallRecord` and
+`NotifiedConnection` roles bind. The window also
 reads the Things waiting for this one, along the predicate the `AwaitedThing` role binds, with what
 they are, because a waiting Thing or its archetype names the connection it is answered through. A page's
 subscription carries none of them, so the window reads them once when it opens on a Thing, in one

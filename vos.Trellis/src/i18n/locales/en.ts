@@ -1217,7 +1217,6 @@ export const en = {
       reason: "Why retry it (optional)",
       send: "Send the retry",
       cancel: "Cancel",
-      notFailedOrBlocked: "This call is no longer failed or blocked, so it was not retried.",
       mayNotChange: "You may not change the model, so this call was not retried.",
       refused: "The call was not retried: {{reason}}",
     },

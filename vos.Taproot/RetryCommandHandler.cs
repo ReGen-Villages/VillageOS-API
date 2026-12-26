@@ -31,7 +31,7 @@ public class RetryCommandHandler
         }
         catch (HttpRequestException refused) when (refused.StatusCode == HttpStatusCode.Conflict)
         {
-            throw Refused("The call is no longer failed or blocked, so it was not retried.", refused);
+            throw Refused("The call was not retried.", refused);
         }
         catch (HttpRequestException refused) when (refused.StatusCode == HttpStatusCode.Forbidden)
         {
