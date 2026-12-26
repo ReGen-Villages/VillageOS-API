@@ -1328,7 +1328,7 @@ its first answer, so a restart that caught the call may make it again (§16.3).
   administrator writes `callParameters`.
 - **Ports & `/manifest`.** A node advertises typed ports — `{ portName, direction: in|out, type, required }`,
   and `collection: true` on a collection port, left out when false (`PortDescriptor.Input(..., collection: true)`
-  in C#) — so the editor can check that each wire joins ports of the same type; expose them at `GET /manifest`. The manifest may also say
+  in C#), and `eachItemOnce: true` on a collection input that takes equal items once, left out likewise — so the editor can check that each wire joins ports of the same type; expose them at `GET /manifest`. The manifest may also say
   `rehearses` (the service writes nothing but its answer, so a rehearsal may call it) and list `settings`,
   each `{ name, required, values, default }`: the values a node carries as properties and the service
   reads from `params`. `tools/pipeline-playground/declare_service.py` reads the manifest to declare the
@@ -1336,8 +1336,15 @@ its first answer, so a restart that caught the call may make it again (§16.3).
 - **Collection inputs.** A port may be `collection: true`: when that input receives a **list**,
   Phloem runs the node **once per item**, hands every item the node's other inputs, and
   **gathers** each output port into a list for the nodes after it; an out port marked as a collection gathers every
-  item's list into one flat list, without the items that left it empty. Several wires into one collection input are gathered as one list in wire
-  order. The node service still sees one item per call (a
+  item's list into one flat list, without the items that left it empty. Several wires into one collection input are gathered as one list, in the
+  order of the wires' identifiers, whatever order they were drawn in. A resumed run finds each item by its place in
+  that list. A node into which several wires lead starts once, when every step wired into it has ended. A step that
+  failed, or whose branch was not taken, has ended too: the node runs with what the other wires carried.
+  An input marked `eachItemOnce: true` takes the first of several equal items and skips the others. Two items are
+  equal when their JSON text is. Every item keeps its place, so the `index` of the items called can have gaps, and
+  `total` counts the skipped ones. Without the mark each equal item is called for. Tributary's `historyChanged`
+  input is marked, so a Thing on several wires has its history judged once in a run; a call that failed is tried
+  again for that Thing alone. The node service still sees one item per call (a
   single value on the collection port, plus the item `index` in the envelope). The node property `onItemError`
   chooses `fail` (any item fails → the node fails, and its failed items take its fail wires) or
   `continue` (failed items take the fail wires, and are dropped where there are none → node `partial`).
@@ -1361,7 +1368,7 @@ its first answer, so a restart that caught the call may make it again (§16.3).
 - **Items that go on by themselves.** From a node set to `continue`, each item goes on to the next node
   as soon as it answers, rather than waiting to be gathered, along a wire with no list transform from a
   port answering one value per item into a once-per-item input that wire alone fills (no second wire,
-  no parameter, no choice). An item transform reshapes each item, and the item still goes on by itself;
+  no parameter, no choice) and that is not marked `eachItemOnce`, which needs the whole list. An item transform reshapes each item, and the item still goes on by itself;
   one that fails fails that item without a call. There `index` is the item's place where the items were first spread out, and the
   item record's `total` is that first count. A stop starts no more items. Anywhere else the items meet
   and are gathered into a list as above.
@@ -1750,6 +1757,6 @@ and a model may call its archetypes anything.
 > **Scope.** Spawns that wait and spawns answered at once, nodes that run at the same time once their
 > inputs are ready, **live run status and Cancel**, past runs shown again from the run history,
 > **run parameters filling inputs**, and **collection inputs** (one collection input per
-> node, several wires into it gathered as one list in wire order). Every run executes every node: nothing is cached between runs. A wire's two port types are checked
+> node, several wires into it gathered as one list in the order of the wires' identifiers). Every run executes every node: nothing is cached between runs. A wire's two port types are checked
 > for equality, with an empty or `any` type matching everything; whether a list is wired into a collection
 > port is not checked before the run.

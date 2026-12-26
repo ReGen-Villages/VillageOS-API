@@ -1056,6 +1056,8 @@ Its boxes, in order:
    as the box's own settings say, so the box, not Forage, bounds the calls. It runs beside the copies; a
    call a copy hands back is asked by a second box of the same kind, *Fetch what was not copied*.
 4. **Judge history** is Tributary's other step: it asks for each subject's stored history to be judged.
+   It runs once in a discovery, after every fetch and copy wired into it has ended, and judges each
+   subject once however many of them wrote onto it.
 5. **Record results** records what each call came to, once every subject's history is judged.
 6. **Resolve words.** A climate code or a hazard grade arrives as a word; the box relates the subject
    to the vocabulary Thing the word names, reading the declaration the model carries, so a project
@@ -1320,6 +1322,13 @@ fails fails that item without a call, and fails a node fed items that meet. A st
 A node given an empty list succeeds without a call and hands an empty list along its success wires, so
 the run goes on, and each once-per-item node after it runs over no items too. Its node run states a
 `total` of 0. Its fail wires and the wires of its choices carry nothing.
+
+Several wires into one list input are gathered into one list, in the order of the wires' identifiers.
+The node starts once, when every step wired into it has ended; a step that failed, or whose branch was
+not taken, does not hold it up. An input marked `eachItemOnce` takes the first of several equal items
+and skips the others, and waits for its whole list to do so. Two items are equal when their JSON text
+is. Every item keeps its place, so a run resumed after a restart skips none and calls for none it
+already has an answer for.
 
 A pipeline can also be started **from the model**. A `runs` predicate that names a Phloem connection
 along `notifies` makes creating *X runs Pipeline* start it, so any service can start a pipeline by

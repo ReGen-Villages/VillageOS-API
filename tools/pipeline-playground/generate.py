@@ -305,7 +305,7 @@ def declare_dag_vocabulary(k):
     return v
 
 
-def declare_port(k, v, port_ids, owner_id, owner_key, name, direction, type, required, collection, tag=_TAG):
+def declare_port(k, v, port_ids, owner_id, owner_key, name, direction, type, required, collection, each_item_once=False, tag=_TAG):
     pid = stable_id(tag, "port", owner_key, name, direction)
     port_ids[(owner_id, name, direction)] = pid
     props = {
@@ -316,6 +316,8 @@ def declare_port(k, v, port_ids, owner_id, owner_key, name, direction, type, req
     }
     if collection:
         props["collection"] = typed(True, "vos.Boolean")
+    if each_item_once:
+        props["eachItemOnce"] = typed(True, "vos.Boolean")
     k.thing(pid, f"{owner_key}.{direction}.{name}", props)
     k.rel(pid, v.is_, v.Port)
     k.rel(owner_id, v.has, pid)

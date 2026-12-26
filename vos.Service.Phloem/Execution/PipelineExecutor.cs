@@ -1466,12 +1466,14 @@ public sealed class PipelineExecutor
             ? new RunSubject(named.Id, named.Name)
             : null;
 
-    private static ChannelReader<NumberedItem> NumberedAfresh(JsonElement list)
+    private static ChannelReader<NumberedItem> NumberedAfresh(JsonElement list, bool eachItemOnce)
     {
         var values = list.EnumerateArray().ToList();
+        var taken = new HashSet<string>(StringComparer.Ordinal);
         var channel = Channel.CreateUnbounded<NumberedItem>();
         for (var index = 0; index < values.Count; index++)
-            channel.Writer.TryWrite(new NumberedItem(values[index], new ItemNumber(index, values.Count)));
+            if (!eachItemOnce || taken.Add(values[index].GetRawText()))
+                channel.Writer.TryWrite(new NumberedItem(values[index], new ItemNumber(index, values.Count)));
         channel.Writer.Complete();
         return channel.Reader;
     }
@@ -1528,7 +1530,7 @@ public sealed class PipelineExecutor
         if (collection != null && items is not null)
             return await RunFanOutAsync(node, runId, inputs, collection.PortName, items, itemsMade, answered, rehearsal, cancellationToken);
         if (collection != null && inputs.TryGetValue(collection.PortName, out var collValue) && collValue.ValueKind == JsonValueKind.Array)
-            return await RunFanOutAsync(node, runId, inputs, collection.PortName, NumberedAfresh(collValue), itemsMade, answered, rehearsal, cancellationToken);
+            return await RunFanOutAsync(node, runId, inputs, collection.PortName, NumberedAfresh(collValue, collection.EachItemOnce), itemsMade, answered, rehearsal, cancellationToken);
 
         AwaitedThing? awaited = null;
         if (node.Waits is { } wait)
