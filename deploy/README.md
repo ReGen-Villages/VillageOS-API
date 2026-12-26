@@ -1,12 +1,13 @@
 # Deployment routing
 
 **The intake service answers on its own hostname; the API, the console and the feedback relay stay on the
-main one. The split lives in the reverse proxy and nowhere else.**
+main one, with the one intake route the console uses. The split lives in the reverse proxy and nowhere else.**
 
 ## What the Caddyfile does
 
 - `app.example.org` — `/feedback/*` goes to the feedback relay on `localhost:7310` with the prefix
-  removed; every other path goes to the broker at `https://localhost:7243`, which serves its API, the
+  removed; `/intake/sites/*`, by which a console page changes a submitted study, goes to the intake
+  service on `localhost:7300` with `/intake` removed; every other path goes to the broker at `https://localhost:7243`, which serves its API, the
   satellite map tiles a signed-in page asks for under `/basemaps/*`, the console, and each further
   console named in its `Consoles` setting. The proxy checks the broker's certificate against the file
   the Caddyfile names (`/srv/villageos/broker-certificate.pem`), and serves no file itself.
@@ -82,6 +83,11 @@ reconnects with replay if a stream is ever cut.
   names the folder; the default is `documents` beside the service. Only the bytes live there, keyed by
   submission — what a file is called and what it is about are in the model. The folder of a submission
   the retention pass has taken out goes within the hour.
+- **A file added for an assistant's submission waits on the same disk until it is sent.**
+  `--unsentFileDirectory=<path>` names the folder, `unsent-files` beside the service by default, and
+  `--mostUnsentFileMegabytes=<number>` the most it holds in all, 500 by default. Files go when they are sent, when
+  the person's 30 minutes end, and when the service starts. Two intake services must not share the folder, because
+  each removes what is there when it starts.
 - **The intake service holds a service key** (`ApiKey` in configuration or the environment) created
   against the intake model and naming the intake service's Thing, so its credential does not expire,
   carries that service's grants and reaches no project model — see "Giving a service an API key" in

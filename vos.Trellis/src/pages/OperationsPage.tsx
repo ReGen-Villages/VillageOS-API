@@ -19,6 +19,9 @@ import { MapSources } from '../components/dashboard/widgets/mapSources';
 import { useDetailWindows } from '../components/dashboard/detail/DetailWindowManager';
 import { ComposedPageControls } from '../components/dashboard/ComposedPageControls';
 import { ConnectionMark } from '../components/common/ConnectionMark';
+import { useAuthentication } from '../hooks/useAuthentication';
+import { SignedInEditing } from '../study/SignedInEditing';
+import { mayChangeData } from '../utils/mayChangeData';
 
 const REFRESH_EVENTS = [
   'StatesChanged',
@@ -35,6 +38,7 @@ const REFRESH_DEBOUNCE_MILLISECONDS = 400;
 export function OperationsPage() {
   const loaded = useModelStore((s) => s.loaded);
   const { on, connection } = useSse();
+  const { role } = useAuthentication();
 
   const index = useModelIndex();
   const dashboards = useDashboards();
@@ -183,14 +187,16 @@ export function OperationsPage() {
 
       <div className="flex-1 overflow-auto px-6 pb-10">
         <MapSources.Provider value={basemapSources}>
-          <DashboardSections
-            sections={specification.sections}
-            context={context}
-            isWide={isWide}
-            openDetail={openDetail}
-            entityToChoose={entityToChoose}
-            whenEmpty={<Centered>{t('operationsPage.emptyView')}</Centered>}
-          />
+          <SignedInEditing mayEdit={mayChangeData(role)} scopeId={scopeId} index={index} onWritten={wrote}>
+            <DashboardSections
+              sections={specification.sections}
+              context={context}
+              isWide={isWide}
+              openDetail={openDetail}
+              entityToChoose={entityToChoose}
+              whenEmpty={<Centered>{t('operationsPage.emptyView')}</Centered>}
+            />
+          </SignedInEditing>
         </MapSources.Provider>
       </div>
       {windows}

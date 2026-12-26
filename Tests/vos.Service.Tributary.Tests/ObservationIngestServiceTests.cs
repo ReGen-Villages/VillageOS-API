@@ -101,6 +101,23 @@ public class ObservationIngestServiceTests
     }
 
     [Fact]
+    public void Bug10633_TryTransform_RunningOutOfMemory_IsNotReportedAsAWrongRule()
+    {
+        var sut = CreateService(new ModelClock(new ClockOutOfMemory()));
+
+        var reshape = () => sut.TryTransform("{}", new JsonataTransform("$millis()"), out _, out _);
+
+        var thrown = reshape.Should().Throw<Exception>().Which;
+        WithEveryErrorInside(thrown).Should().Contain(error => error is OutOfMemoryException);
+    }
+
+    private static IEnumerable<Exception> WithEveryErrorInside(Exception error)
+    {
+        for (var inside = error; inside is not null; inside = inside.InnerException)
+            yield return inside;
+    }
+
+    [Fact]
     public async Task ExistingEntity_IsRelatedToTheEndpointThatWroteOntoIt()
     {
         var endpointThingId = Guid.NewGuid();
@@ -806,10 +823,10 @@ public class ObservationIngestServiceTests
         return entityId;
     }
 
-    private static ObservationIngestService CreateService()
+    private static ObservationIngestService CreateService(ModelClock? clock = null)
     {
         var client = Substitute.For<IEndpointMyceliumClient>();
-        return new ObservationIngestService(client, Substitute.For<ISubscriptionClient>(), new ModelClock());
+        return new ObservationIngestService(client, Substitute.For<ISubscriptionClient>(), clock ?? new ModelClock());
     }
 
     // The endpoint is already related to these Things — the ordinary state of every run after the

@@ -2,7 +2,7 @@ import json
 
 from .refusal import Refusal
 
-FORMS = "the GeoJSON object, its text, or a GeoJson value {\"Json\": text}"
+FORMS = "the GeoJSON object or its text"
 
 
 def geometry_of(value):
@@ -10,8 +10,6 @@ def geometry_of(value):
     if value is None:
         return None
     given = value
-    if isinstance(value, dict) and set(value) == {"Json"}:
-        value = value["Json"]
     if isinstance(value, str):
         try:
             value = json.loads(value)

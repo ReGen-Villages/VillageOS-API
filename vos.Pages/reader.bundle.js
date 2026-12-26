@@ -2729,8 +2729,8 @@
       columnOnAnUnboundedValue: "A column on “{{named}}”, a value the model puts no bound on, decides the page’s width.",
       stateBindingWithoutScope: "A state count or list on a comparing page names no scope, so the switcher cannot narrow it.",
       widgetBoundToNothing: "A widget is bound to nothing and draws a placeholder.",
-      mapReadsAcrossARelationship: "A map reads a shape or grid across a relationship; it reads only the page’s own Thing, since a related Thing’s shapes may be in a chart’s units, not on the ground.",
-      mapOutlineIsNotAValue: "A map’s outline is not read as a value, so no border is drawn; a map draws a shape only from a value of the page’s own Thing.",
+      mapReadsAChartShape: "A map reads “{{named}}”, a shape in a chart’s units, which has no place on the ground.",
+      mapOutlineIsNotAValue: "A map’s outline is not read as a value, so no border is drawn; a map draws a shape only from a value.",
       gridOverTheMostAMapDraws: "A Thing of this kind holds a grid of {{named}} cells, more than a grid map draws, so the map shows a note instead of its cells.",
       nameOrTitleHeldByAPage: "The page “{{named}}” already carries this name or title.",
       replacesAPageTheSeedPublished: "The page “{{named}}” is the seed’s and is not replaced; publish under a new name.",
@@ -2752,8 +2752,8 @@
       columnOnAnUnboundedValue: "Eine Spalte auf „{{named}}“, einem Wert ohne Grenze im Modell, bestimmt die Seitenbreite.",
       stateBindingWithoutScope: "Eine Zustandszählung oder -liste auf einer vergleichenden Seite nennt keinen Bereich, daher kann der Umschalter sie nicht eingrenzen.",
       widgetBoundToNothing: "Ein Widget ist an nichts gebunden und zeichnet einen Platzhalter.",
-      mapReadsAcrossARelationship: "Eine Karte liest eine Form oder ein Raster über eine Beziehung; sie liest nur das eigene Ding der Seite, da die Formen eines verbundenen Dings in Diagrammeinheiten statt auf dem Boden liegen können.",
-      mapOutlineIsNotAValue: "Der Umriss einer Karte wird nicht als Wert gelesen, daher wird kein Rand gezeichnet; eine Karte zeichnet eine Form nur aus einem Wert des eigenen Dings der Seite.",
+      mapReadsAChartShape: "Eine Karte liest „{{named}}“, eine Form in Diagrammeinheiten, die keinen Ort auf dem Boden hat.",
+      mapOutlineIsNotAValue: "Der Umriss einer Karte wird nicht als Wert gelesen, daher wird kein Rand gezeichnet; eine Karte zeichnet eine Form nur aus einem Wert.",
       gridOverTheMostAMapDraws: "Ein Ding dieser Art hat ein Raster mit {{named}} Zellen, mehr als eine Rasterkarte zeichnet, daher zeigt die Karte statt der Zellen einen Hinweis.",
       nameOrTitleHeldByAPage: "Die Seite „{{named}}“ trägt diesen Namen oder Titel bereits.",
       replacesAPageTheSeedPublished: "Die Seite „{{named}}“ stammt aus dem Seed und wird nicht ersetzt; unter einem neuen Namen veröffentlichen.",
@@ -2775,8 +2775,8 @@
       columnOnAnUnboundedValue: "Una columna sobre «{{named}}», un valor sin límite en el modelo, decide el ancho de la página.",
       stateBindingWithoutScope: "Un recuento o lista de estado en una página comparativa no nombra ningún ámbito, así que el selector no puede acotarlo.",
       widgetBoundToNothing: "Un widget no está vinculado a nada y dibuja un marcador.",
-      mapReadsAcrossARelationship: "Un mapa lee una forma o una cuadrícula a través de una relación; solo lee la Cosa propia de la página, porque las formas de una Cosa relacionada pueden estar en unidades del gráfico y no sobre el terreno.",
-      mapOutlineIsNotAValue: "El contorno de un mapa no se lee como un valor, así que no se dibuja ningún borde; un mapa dibuja una forma solo a partir de un valor de la Cosa propia de la página.",
+      mapReadsAChartShape: "Un mapa lee «{{named}}», una forma en unidades del gráfico, que no tiene lugar sobre el terreno.",
+      mapOutlineIsNotAValue: "El contorno de un mapa no se lee como un valor, así que no se dibuja ningún borde; un mapa dibuja una forma solo a partir de un valor.",
       gridOverTheMostAMapDraws: "Una Cosa de este tipo tiene una cuadrícula de {{named}} celdas, más de las que dibuja un mapa de cuadrícula, así que el mapa muestra una nota en lugar de sus celdas.",
       nameOrTitleHeldByAPage: "La página «{{named}}» ya lleva este nombre o título.",
       replacesAPageTheSeedPublished: "La página «{{named}}» es de la semilla y no se reemplaza; publique con otro nombre.",
@@ -2798,8 +2798,8 @@
       columnOnAnUnboundedValue: "Une colonne sur « {{named}} », une valeur sans borne dans le modèle, décide la largeur de la page.",
       stateBindingWithoutScope: "Un compte ou une liste d’état sur une page comparative ne nomme aucune portée, le sélecteur ne peut donc pas le restreindre.",
       widgetBoundToNothing: "Un widget n’est lié à rien et dessine un substitut.",
-      mapReadsAcrossARelationship: "Une carte lit une forme ou une grille à travers une relation ; elle ne lit que la Chose propre de la page, car les formes d’une Chose liée peuvent être en unités du graphique et non sur le terrain.",
-      mapOutlineIsNotAValue: "Le contour d’une carte n’est pas lu comme une valeur, donc aucune bordure n’est tracée ; une carte ne trace une forme qu’à partir d’une valeur de la Chose propre de la page.",
+      mapReadsAChartShape: "Une carte lit « {{named}} », une forme en unités du graphique, qui n’a pas de place sur le terrain.",
+      mapOutlineIsNotAValue: "Le contour d’une carte n’est pas lu comme une valeur, donc aucune bordure n’est tracée ; une carte ne trace une forme qu’à partir d’une valeur.",
       gridOverTheMostAMapDraws: "Une Chose de ce type tient une grille de {{named}} cellules, plus qu’une carte en grille n’en dessine, donc la carte affiche une note au lieu de ses cellules.",
       nameOrTitleHeldByAPage: "La page « {{named}} » porte déjà ce nom ou ce titre.",
       replacesAPageTheSeedPublished: "La page « {{named}} » vient de la graine et n’est pas remplacée ; publiez sous un nouveau nom.",
@@ -2821,8 +2821,8 @@
       columnOnAnUnboundedValue: "Una colonna su “{{named}}”, un valore senza limite nel modello, decide la larghezza della pagina.",
       stateBindingWithoutScope: "Un conteggio o un elenco di stato su una pagina di confronto non nomina alcun ambito, quindi il selettore non può restringerlo.",
       widgetBoundToNothing: "Un widget non è legato a niente e disegna un segnaposto.",
-      mapReadsAcrossARelationship: "Una mappa legge una forma o una griglia attraverso una relazione; legge solo la Cosa propria della pagina, perché le forme di una Cosa collegata possono essere in unità del grafico e non sul terreno.",
-      mapOutlineIsNotAValue: "Il contorno di una mappa non viene letto come valore, quindi non si disegna alcun bordo; una mappa disegna una forma solo da un valore della Cosa propria della pagina.",
+      mapReadsAChartShape: "Una mappa legge “{{named}}”, una forma in unità del grafico, che non ha un posto sul terreno.",
+      mapOutlineIsNotAValue: "Il contorno di una mappa non viene letto come valore, quindi non si disegna alcun bordo; una mappa disegna una forma solo da un valore.",
       gridOverTheMostAMapDraws: "Una Cosa di questo tipo ha una griglia di {{named}} celle, più di quante ne disegni una mappa a griglia, quindi la mappa mostra una nota al posto delle celle.",
       nameOrTitleHeldByAPage: "La pagina “{{named}}” porta già questo nome o titolo.",
       replacesAPageTheSeedPublished: "La pagina “{{named}}” viene dal seme e non viene sostituita; pubblica con un nuovo nome.",
@@ -2844,8 +2844,8 @@
       columnOnAnUnboundedValue: "Een kolom op “{{named}}”, een waarde zonder grens in het model, bepaalt de paginabreedte.",
       stateBindingWithoutScope: "Een toestandstelling of -lijst op een vergelijkende pagina noemt geen bereik, dus de schakelaar kan hem niet beperken.",
       widgetBoundToNothing: "Een widget is aan niets gebonden en tekent een tijdelijke aanduiding.",
-      mapReadsAcrossARelationship: "Een kaart leest een vorm of raster via een relatie; ze leest alleen het eigen Ding van de pagina, omdat de vormen van een gekoppeld Ding in grafiekeenheden kunnen staan in plaats van op de grond.",
-      mapOutlineIsNotAValue: "De omtrek van een kaart wordt niet als waarde gelezen, dus er wordt geen rand getekend; een kaart tekent een vorm alleen uit een waarde van het eigen Ding van de pagina.",
+      mapReadsAChartShape: "Een kaart leest “{{named}}”, een vorm in grafiekeenheden, die geen plaats op de grond heeft.",
+      mapOutlineIsNotAValue: "De omtrek van een kaart wordt niet als waarde gelezen, dus er wordt geen rand getekend; een kaart tekent een vorm alleen uit een waarde.",
       gridOverTheMostAMapDraws: "Een Ding van deze soort heeft een raster van {{named}} cellen, meer dan een rasterkaart tekent, dus de kaart toont een opmerking in plaats van de cellen.",
       nameOrTitleHeldByAPage: "De pagina “{{named}}” draagt deze naam of titel al.",
       replacesAPageTheSeedPublished: "De pagina “{{named}}” komt uit de seed en wordt niet vervangen; publiceer onder een nieuwe naam.",
@@ -2867,8 +2867,8 @@
       columnOnAnUnboundedValue: "عمود على «{{named}}»، وهي قيمة لا يحدّها النموذج، يقرر عرض الصفحة.",
       stateBindingWithoutScope: "عدّ حالة أو قائمة حالة في صفحة مقارنة لا تسمّي نطاقًا، فلا يمكن للمبدّل تضييقها.",
       widgetBoundToNothing: "عنصر غير مرتبط بشيء ويرسم عنصرًا نائبًا.",
-      mapReadsAcrossARelationship: "خريطة تقرأ شكلًا أو شبكة عبر علاقة؛ إنها تقرأ فقط الشيء الخاص بالصفحة، لأن أشكال الشيء المرتبط قد تكون بوحدات المخطط لا على الأرض.",
-      mapOutlineIsNotAValue: "لا تُقرأ حدود الخريطة كقيمة، لذا لا يُرسم أي حد؛ الخريطة ترسم شكلًا فقط من قيمة للشيء الخاص بالصفحة.",
+      mapReadsAChartShape: "خريطة تقرأ «{{named}}»، وهو شكل بوحدات المخطط لا مكان له على الأرض.",
+      mapOutlineIsNotAValue: "لا تُقرأ حدود الخريطة كقيمة، لذا لا يُرسم أي حد؛ الخريطة ترسم شكلًا فقط من قيمة.",
       gridOverTheMostAMapDraws: "شيء من هذا النوع يحمل شبكة من {{named}} خلية، أكثر مما ترسمه الخريطة الشبكية، لذلك تعرض الخريطة ملاحظة بدلًا من خلاياها.",
       nameOrTitleHeldByAPage: "الصفحة «{{named}}» تحمل هذا الاسم أو العنوان بالفعل.",
       replacesAPageTheSeedPublished: "الصفحة «{{named}}» من البذرة ولا تُستبدل؛ انشر باسم جديد.",
@@ -2892,16 +2892,29 @@
     rosterUnreadable: "The list to choose from could not be read.",
     cannotPress: "This page cannot send changes.",
     choiceNamesNothing: "This page holds no Thing “{{thing}}”, which this choice names.",
+    chooseEachLine: "The project and the submission differ here. Choose one for each line, then send it again.",
+    sideProject: "Project",
+    sideSubmission: "Submission",
+    noValue: "none",
+    keptInTheProject: "The project’s own values were kept:",
+    cannotReadChanges: "This page cannot read what changed.",
+    changesUnreadable: "What changed could not be read.",
+    changedSincePromotion: "Changed since the promotion of {{at}}:",
+    changedSinceDecision: "Changed since the decision of {{at}}:",
+    sameAsPromotion: "No input differs from the promotion of {{at}}.",
+    sameAsDecision: "No input differs from the decision of {{at}}.",
+    changedFromTo: "{{subject}}: {{earlier}} → {{now}}",
+    earlierNotKnown: "earlier figure not known",
     designFinding: DESIGN_FINDING_WORDS.en
   };
   var TENDRIL_WORDS = {
     en,
-    de: { stateCountMissing: "Die Anzahl der Dinge in „{{state}}“ konnte nicht gelesen werden.", showDecided: "Entschiedene zeigen", cancel: "Abbrechen", cannotRelate: "Diese Seite kann eine Zeile nicht über „{{predicate}}“ verknüpfen.", rosterUnreadable: "Die Liste zur Auswahl konnte nicht gelesen werden.", cannotPress: "Diese Seite kann keine Änderungen senden.", choiceNamesNothing: "Diese Seite enthält kein Ding „{{thing}}“, das diese Auswahl nennt.", designFinding: DESIGN_FINDING_WORDS.de },
-    es: { stateCountMissing: "No se ha podido leer el número de cosas en «{{state}}».", showDecided: "Mostrar decididos", cancel: "Cancelar", cannotRelate: "Esta página no puede relacionar una fila mediante «{{predicate}}».", rosterUnreadable: "No se ha podido leer la lista para elegir.", cannotPress: "Esta página no puede enviar cambios.", choiceNamesNothing: "Esta página no contiene ninguna cosa «{{thing}}», que esta opción nombra.", designFinding: DESIGN_FINDING_WORDS.es },
-    fr: { stateCountMissing: "Le nombre de choses dans « {{state}} » n’a pas pu être lu.", showDecided: "Afficher les décidés", cancel: "Annuler", cannotRelate: "Cette page ne peut pas relier une ligne par « {{predicate}} ».", rosterUnreadable: "La liste où choisir n’a pas pu être lue.", cannotPress: "Cette page ne peut pas envoyer de modifications.", choiceNamesNothing: "Cette page ne contient aucune chose « {{thing}} », que ce choix nomme.", designFinding: DESIGN_FINDING_WORDS.fr },
-    it: { stateCountMissing: "Impossibile leggere il numero di cose in «{{state}}».", showDecided: "Mostra decisi", cancel: "Annulla", cannotRelate: "Questa pagina non può collegare una riga tramite «{{predicate}}».", rosterUnreadable: "Impossibile leggere l’elenco da cui scegliere.", cannotPress: "Questa pagina non può inviare modifiche.", choiceNamesNothing: "Questa pagina non contiene alcuna cosa «{{thing}}», che questa scelta nomina.", designFinding: DESIGN_FINDING_WORDS.it },
-    nl: { stateCountMissing: "Het aantal dingen in ‘{{state}}’ kon niet worden gelezen.", showDecided: "Besliste tonen", cancel: "Annuleren", cannotRelate: "Deze pagina kan een rij niet verbinden via ‘{{predicate}}’.", rosterUnreadable: "De lijst om uit te kiezen kon niet worden gelezen.", cannotPress: "Deze pagina kan geen wijzigingen verzenden.", choiceNamesNothing: "Deze pagina bevat geen ding ‘{{thing}}’, dat deze keuze noemt.", designFinding: DESIGN_FINDING_WORDS.nl },
-    ar: { stateCountMissing: "تعذّرت قراءة عدد الأشياء في «{{state}}».", showDecided: "إظهار ما تقرّر", cancel: "إلغاء", cannotRelate: "لا تستطيع هذه الصفحة ربط صف عبر «{{predicate}}».", rosterUnreadable: "تعذّرت قراءة القائمة للاختيار منها.", cannotPress: "لا تستطيع هذه الصفحة إرسال تغييرات.", choiceNamesNothing: "لا تحتوي هذه الصفحة على الشيء «{{thing}}» الذي يسمّيه هذا الخيار.", designFinding: DESIGN_FINDING_WORDS.ar }
+    de: { stateCountMissing: "Die Anzahl der Dinge in „{{state}}“ konnte nicht gelesen werden.", showDecided: "Entschiedene zeigen", cancel: "Abbrechen", cannotRelate: "Diese Seite kann eine Zeile nicht über „{{predicate}}“ verknüpfen.", rosterUnreadable: "Die Liste zur Auswahl konnte nicht gelesen werden.", cannotPress: "Diese Seite kann keine Änderungen senden.", choiceNamesNothing: "Diese Seite enthält kein Ding „{{thing}}“, das diese Auswahl nennt.", chooseEachLine: "Projekt und Einreichung unterscheiden sich hier. Wählen Sie für jede Zeile eine Seite und senden Sie dann erneut.", sideProject: "Projekt", sideSubmission: "Einreichung", noValue: "kein Wert", keptInTheProject: "Die eigenen Werte des Projekts wurden beibehalten:", cannotReadChanges: "Diese Seite kann nicht lesen, was sich geändert hat.", changesUnreadable: "Was sich geändert hat, konnte nicht gelesen werden.", changedSincePromotion: "Geändert seit der Übernahme vom {{at}}:", changedSinceDecision: "Geändert seit der Entscheidung vom {{at}}:", sameAsPromotion: "Keine Eingabe weicht von der Übernahme vom {{at}} ab.", sameAsDecision: "Keine Eingabe weicht von der Entscheidung vom {{at}} ab.", changedFromTo: "{{subject}}: {{earlier}} → {{now}}", earlierNotKnown: "früherer Wert nicht bekannt", designFinding: DESIGN_FINDING_WORDS.de },
+    es: { stateCountMissing: "No se ha podido leer el número de cosas en «{{state}}».", showDecided: "Mostrar decididos", cancel: "Cancelar", cannotRelate: "Esta página no puede relacionar una fila mediante «{{predicate}}».", rosterUnreadable: "No se ha podido leer la lista para elegir.", cannotPress: "Esta página no puede enviar cambios.", choiceNamesNothing: "Esta página no contiene ninguna cosa «{{thing}}», que esta opción nombra.", chooseEachLine: "El proyecto y el envío difieren aquí. Elija uno para cada línea y vuelva a enviar.", sideProject: "Proyecto", sideSubmission: "Envío", noValue: "ninguno", keptInTheProject: "Se conservaron los valores propios del proyecto:", cannotReadChanges: "Esta página no puede leer lo que ha cambiado.", changesUnreadable: "No se ha podido leer lo que ha cambiado.", changedSincePromotion: "Cambios desde la promoción del {{at}}:", changedSinceDecision: "Cambios desde la decisión del {{at}}:", sameAsPromotion: "Ningún dato difiere de la promoción del {{at}}.", sameAsDecision: "Ningún dato difiere de la decisión del {{at}}.", changedFromTo: "{{subject}}: {{earlier}} → {{now}}", earlierNotKnown: "valor anterior desconocido", designFinding: DESIGN_FINDING_WORDS.es },
+    fr: { stateCountMissing: "Le nombre de choses dans « {{state}} » n’a pas pu être lu.", showDecided: "Afficher les décidés", cancel: "Annuler", cannotRelate: "Cette page ne peut pas relier une ligne par « {{predicate}} ».", rosterUnreadable: "La liste où choisir n’a pas pu être lue.", cannotPress: "Cette page ne peut pas envoyer de modifications.", choiceNamesNothing: "Cette page ne contient aucune chose « {{thing}} », que ce choix nomme.", chooseEachLine: "Le projet et la soumission diffèrent ici. Choisissez l’un des deux pour chaque ligne, puis envoyez à nouveau.", sideProject: "Projet", sideSubmission: "Soumission", noValue: "aucune valeur", keptInTheProject: "Les valeurs propres au projet ont été conservées :", cannotReadChanges: "Cette page ne peut pas lire ce qui a changé.", changesUnreadable: "Ce qui a changé n’a pas pu être lu.", changedSincePromotion: "Modifié depuis la promotion du {{at}} :", changedSinceDecision: "Modifié depuis la décision du {{at}} :", sameAsPromotion: "Aucune donnée ne diffère de la promotion du {{at}}.", sameAsDecision: "Aucune donnée ne diffère de la décision du {{at}}.", changedFromTo: "{{subject}} : {{earlier}} → {{now}}", earlierNotKnown: "valeur antérieure inconnue", designFinding: DESIGN_FINDING_WORDS.fr },
+    it: { stateCountMissing: "Impossibile leggere il numero di cose in «{{state}}».", showDecided: "Mostra decisi", cancel: "Annulla", cannotRelate: "Questa pagina non può collegare una riga tramite «{{predicate}}».", rosterUnreadable: "Impossibile leggere l’elenco da cui scegliere.", cannotPress: "Questa pagina non può inviare modifiche.", choiceNamesNothing: "Questa pagina non contiene alcuna cosa «{{thing}}», che questa scelta nomina.", chooseEachLine: "Il progetto e la proposta inviata differiscono qui. Scegliere uno dei due per ogni riga, poi inviare di nuovo.", sideProject: "Progetto", sideSubmission: "Proposta inviata", noValue: "nessun valore", keptInTheProject: "I valori propri del progetto sono stati mantenuti:", cannotReadChanges: "Questa pagina non può leggere che cosa è cambiato.", changesUnreadable: "Impossibile leggere che cosa è cambiato.", changedSincePromotion: "Modifiche dopo la promozione del {{at}}:", changedSinceDecision: "Modifiche dopo la decisione del {{at}}:", sameAsPromotion: "Nessun dato differisce dalla promozione del {{at}}.", sameAsDecision: "Nessun dato differisce dalla decisione del {{at}}.", changedFromTo: "{{subject}}: {{earlier}} → {{now}}", earlierNotKnown: "valore precedente non noto", designFinding: DESIGN_FINDING_WORDS.it },
+    nl: { stateCountMissing: "Het aantal dingen in ‘{{state}}’ kon niet worden gelezen.", showDecided: "Besliste tonen", cancel: "Annuleren", cannotRelate: "Deze pagina kan een rij niet verbinden via ‘{{predicate}}’.", rosterUnreadable: "De lijst om uit te kiezen kon niet worden gelezen.", cannotPress: "Deze pagina kan geen wijzigingen verzenden.", choiceNamesNothing: "Deze pagina bevat geen ding ‘{{thing}}’, dat deze keuze noemt.", chooseEachLine: "Het project en de inzending verschillen hier. Kies er één voor elke regel en verzend opnieuw.", sideProject: "Project", sideSubmission: "Inzending", noValue: "geen waarde", keptInTheProject: "De eigen waarden van het project zijn behouden:", cannotReadChanges: "Deze pagina kan niet lezen wat er is gewijzigd.", changesUnreadable: "Wat er is gewijzigd, kon niet worden gelezen.", changedSincePromotion: "Gewijzigd sinds de bevordering van {{at}}:", changedSinceDecision: "Gewijzigd sinds de beslissing van {{at}}:", sameAsPromotion: "Geen enkel gegeven verschilt van de bevordering van {{at}}.", sameAsDecision: "Geen enkel gegeven verschilt van de beslissing van {{at}}.", changedFromTo: "{{subject}}: {{earlier}} → {{now}}", earlierNotKnown: "eerdere waarde niet bekend", designFinding: DESIGN_FINDING_WORDS.nl },
+    ar: { stateCountMissing: "تعذّرت قراءة عدد الأشياء في «{{state}}».", showDecided: "إظهار ما تقرّر", cancel: "إلغاء", cannotRelate: "لا تستطيع هذه الصفحة ربط صف عبر «{{predicate}}».", rosterUnreadable: "تعذّرت قراءة القائمة للاختيار منها.", cannotPress: "لا تستطيع هذه الصفحة إرسال تغييرات.", choiceNamesNothing: "لا تحتوي هذه الصفحة على الشيء «{{thing}}» الذي يسمّيه هذا الخيار.", chooseEachLine: "يختلف المشروع والطلب المقدَّم هنا. اختر أحدهما لكل سطر، ثم أرسل من جديد.", sideProject: "المشروع", sideSubmission: "الطلب المقدَّم", noValue: "لا قيمة", keptInTheProject: "أُبقيت قيم المشروع كما هي:", cannotReadChanges: "لا تستطيع هذه الصفحة قراءة ما تغيّر.", changesUnreadable: "تعذّرت قراءة ما تغيّر.", changedSincePromotion: "ما تغيّر منذ الترقية بتاريخ {{at}}:", changedSinceDecision: "ما تغيّر منذ القرار بتاريخ {{at}}:", sameAsPromotion: "لا يختلف أي مُدخل عن الترقية بتاريخ {{at}}.", sameAsDecision: "لا يختلف أي مُدخل عن القرار بتاريخ {{at}}.", changedFromTo: "{{subject}}: {{earlier}} ← {{now}}", earlierNotKnown: "القيمة السابقة غير معروفة", designFinding: DESIGN_FINDING_WORDS.ar }
   };
   var TENDRIL_SENTENCE_OPTIONS = { fallbackLng: BASE_LANGUAGE, interpolation: { escapeValue: false } };
   function tendrilWord(key, values) {
@@ -3065,6 +3078,11 @@
     const first = index.byName.get(name);
     return first ? [first.Id, ...index.otherTypesByName.get(name) ?? []] : [];
   }
+  function thingsRelatedTo(subjectId, predicateReference, index) {
+    const predicateId = predicateIdOf(predicateReference, index);
+    if (!predicateId) return [];
+    return (adjacency(predicateId, false, index).get(subjectId) ?? []).flatMap((id) => index.byId.get(id) ?? []);
+  }
   function boundBy(roleId, index) {
     const bindsId = index.predicateNameToId.get(BINDS_PREDICATE_NAME);
     if (!bindsId) return [];
@@ -3222,19 +3240,20 @@
     if (!reference || reference === SCOPE_REFERENCE) return context.scopeId ? context.index.byId.get(context.scopeId) ?? null : null;
     return context.index.byId.get(reference) ?? null;
   }
-  async function followStep(fromIds, step, context) {
-    const predicateId = predicateIdOf(step.predicate, context.index);
+  function followRelationship(fromIds, step, index) {
+    const predicateId = predicateIdOf(step.predicate, index);
     if (!predicateId) return [];
-    const edges = adjacency(predicateId, step.direction === "in", context.index);
+    const edges = adjacency(predicateId, step.direction === "in", index);
     const reached = /* @__PURE__ */ new Set();
     for (const id of fromIds) {
       for (const target of edges.get(id) ?? []) reached.add(target);
     }
-    let ids = [...reached];
-    if (step.archetype) {
-      const ofArchetype = thingIdsOfArchetype(step.archetype, context.index);
-      ids = ids.filter((id) => ofArchetype.has(id));
-    }
+    if (!step.archetype) return [...reached];
+    const ofArchetype = thingIdsOfArchetype(step.archetype, index);
+    return [...reached].filter((id) => ofArchetype.has(id));
+  }
+  async function followStep(fromIds, step, context) {
+    let ids = followRelationship(fromIds, step, context.index);
     if (step.inState && ids.length) {
       const inState = await stateMemberIds(step.inState, context);
       ids = ids.filter((id) => inState.has(id));
@@ -3257,24 +3276,27 @@
       if (!name) continue;
       const properties = effectiveProperties(name, index);
       const property = properties[NAMED_PROPERTY];
-      const words = wordingIn(properties[PROPERTY_NAME_WORDING]);
-      if (typeof property !== "string" || !words) continue;
+      if (typeof property !== "string" || !wordingIn(properties[PROPERTY_NAME_WORDING])) continue;
       for (const archetypeId of namedArchetypes.get(nameId) ?? []) {
         const byProperty = names.get(archetypeId) ?? /* @__PURE__ */ new Map();
         names.set(archetypeId, byProperty);
-        byProperty.set(property, words);
+        byProperty.set(property, name);
       }
     }
     return names;
   }
   function declaredWords(property, holderIds, index) {
+    const name = nearestPropertyName(property, holderIds, index);
+    return name ? wordingIn(effectiveProperties(name, index)[PROPERTY_NAME_WORDING]) ?? void 0 : void 0;
+  }
+  function nearestPropertyName(property, holderIds, index) {
     const names = propertyNamesByArchetype(index);
     const seen = /* @__PURE__ */ new Set();
     let level = holderIds;
     while (level.length) {
       for (const id of level) {
-        const words = names.get(id)?.get(property);
-        if (words) return words;
+        const name = names.get(id)?.get(property);
+        if (name) return name;
       }
       const above = [];
       for (const id of level) {
@@ -3360,7 +3382,8 @@
           if (!followed) miss({ term });
         }
         for (const { Path, Term } of definition.ReadsAlong ?? []) {
-          if (!heldAlong(thing, Path, Term, index)) miss({ term: Term, along: Path });
+          if (!thingsAlongPath(thing, Path, index).some((holder) => effectiveProperties(holder, index)[Term] != null))
+            miss({ term: Term, along: Path });
         }
       }
       visiting.delete(property);
@@ -3369,19 +3392,16 @@
     if (values[figure] == null && definitions[figure] !== void 0) missesBelow(figure);
     return [...absent.values()];
   }
-  function heldAlong(thing, path, term, index) {
+  function thingsAlongPath(thing, path, index) {
     let reached = [thing.Id];
     for (const step of path) {
       const predicateId = index.predicateNameToId.get(step.Predicate);
-      if (!predicateId) return false;
+      if (!predicateId) return [];
       const edges = adjacency(predicateId, step.Direction === "Incoming", index);
       const ofKind = step.Kind === void 0 ? void 0 : instancesBelow(typeIdsNamed(step.Kind, index), index);
       reached = [...new Set(reached.flatMap((id) => edges.get(id) ?? []))].filter((id) => ofKind === void 0 || ofKind.has(id));
     }
-    return reached.some((id) => {
-      const holder = index.byId.get(id);
-      return holder !== void 0 && effectiveProperties(holder, index)[term] != null;
-    });
+    return thingsWithIds(reached, index);
   }
   function leversFor(property, operator, judged, index) {
     const figureMustRise = operator === "<" || operator === "<=" ? true : operator === ">" || operator === ">=" ? false : null;
@@ -3419,7 +3439,7 @@
       rows.map(async (row) => {
         const rowContext = { ...context, scopeId: row.id ?? null };
         const values = await Promise.all(computed.map((column) => resolveBinding(column.value, rowContext)));
-        computed.forEach((column, i) => row[column.key] = asCell(values[i]));
+        computed.forEach((column, i) => row[column.key] = column.value.kind === "thingList" ? asRows(values[i]) : asCell(values[i]));
         return row;
       })
     );
@@ -3534,6 +3554,7 @@
   async function resolveRelated(binding, context) {
     const reached = await thingsReached(binding.thing, binding.via, context);
     if (!reached.length) return null;
+    if (binding.identifier) return reached.map((thing) => thing.Id).sort().join(", ");
     const values = reached.map((t2) => binding.property ? propertyValue(t2, binding.property, context.index) : t2.Name).filter((v) => v != null && v !== "");
     if (!values.length) return null;
     if (values.length === 1 && typeof values[0] === "number") return values[0];
@@ -3546,6 +3567,7 @@
     return heldAsIs(propertyValue(held2, binding.property, context.index), declaredTypeOf(held2, propertyReference(binding.property).name, context.index));
   }
   var GEOJSON_TYPE = "vos.GeoJson";
+  var CHART_SHAPE_TYPE = "vos.ChartShape";
   var DERIVED_VALUE_TYPE = "vos.DerivedValue";
   function declaredTypeOf(held2, name, index) {
     const declared = effectivePropertyTypes(held2, index)[name];
@@ -3553,6 +3575,10 @@
   }
   function heldAsIs(value, declaredType) {
     if (declaredType === GEOJSON_TYPE && typeof value === "string") return geometryIn(value);
+    if (declaredType === CHART_SHAPE_TYPE && typeof value === "string") {
+      const inChartUnits = geometryIn(value);
+      return inChartUnits && { inChartUnits };
+    }
     if (typeof value === "number" || typeof value === "string") return value;
     if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
     return value;
@@ -3796,6 +3822,7 @@
         if (value === null) return null;
         numeric[name] = value;
       }
+      if (step.minimumCount !== void 0) numeric.minimumCount = step.minimumCount;
       resolved.push(numeric);
     }
     return resolved;
@@ -3820,6 +3847,22 @@
     );
   }
 
+  // vos.Tendril/src/api/changesSincePromotion.ts
+  var MOST_RECORDS_IN_ONE_REQUEST = 100;
+  async function changesSincePromotion(recordIds, followedPredicateIds, reads) {
+    const changes = /* @__PURE__ */ new Map();
+    if (recordIds.length === 0) return changes;
+    if (!reads.changesSincePromotion) throw new Error(tendrilWord("cannotReadChanges"));
+    for (let start = 0; start < recordIds.length; start += MOST_RECORDS_IN_ONE_REQUEST) {
+      const { records } = await reads.changesSincePromotion({
+        RecordIds: recordIds.slice(start, start + MOST_RECORDS_IN_ONE_REQUEST),
+        FollowedPredicateNames: followedPredicateIds
+      });
+      for (const record of records) changes.set(record.record, record);
+    }
+    return changes;
+  }
+
   // vos.Tendril/src/api/dashboardWrites.ts
   async function postToEndpoint(reads, via, body, wordRefusal) {
     if (!reads.press) return { error: tendrilWord("cannotPress") };
@@ -3839,6 +3882,20 @@
   function isPlatformRoute(via) {
     return via.startsWith("/");
   }
+
+  // vos.Tendril/src/api/studyInputs.ts
+  var ADJUSTABLE_BY_ROLE = "7c909c7b-521e-5266-a5da-e391d8b84543";
+  var SUBMITTER_ROLE = "5059dc1b-9e15-57e7-872b-66426c15f266";
+  var HIGHEST_HELD_BY_ROLE = "08a322e3-69d2-58aa-878d-a5640708515e";
+  var FALLS_BACK_TO_ROLE = "a5439b98-8724-5431-99ef-9c193026e40e";
+  var SOURCE_STATUS_ROLE = "009cda2a-15f9-5d17-b541-88b56e25f64b";
+  var UNSOURCED_ROLE = "242541f5-035a-5c0f-8620-18d2597d2053";
+  var RESTS_ON_ROLE = "d3eedb90-75cf-56af-9c79-f83b700fc0fa";
+  var MEASURED_IN_ROLE = "1e9303d9-d947-58ad-8ca1-ad7344f0b352";
+  var NUMBER_WITHOUT_UNIT_ROLE = "48ce909e-7d61-5d0e-8dc3-dc79e4d5df0d";
+  var YES_OR_NO_ROLE = "78f18b00-3e29-5b28-84d3-4db9462369dc";
+  var FOLLOWED_FROM_AN_INPUT = [ADJUSTABLE_BY_ROLE, HIGHEST_HELD_BY_ROLE, FALLS_BACK_TO_ROLE, SOURCE_STATUS_ROLE, RESTS_ON_ROLE, MEASURED_IN_ROLE];
+  var RECOGNISED_BESIDE_AN_INPUT = [SUBMITTER_ROLE, UNSOURCED_ROLE, NUMBER_WITHOUT_UNIT_ROLE, YES_OR_NO_ROLE];
 
   // vos.Tendril/src/api/pageSelector.ts
   var NAVIGATION_AND_SETTINGS = {
@@ -3866,7 +3923,10 @@
       case "table":
         return [widget.rows];
       case "listDetail":
-        return [widget.rows, ...widget.detail.flatMap((field) => "figures" in field ? Object.values(field.figures) : [])];
+        return [widget.rows, ...widget.detail.flatMap((field) => {
+          if ("figures" in field) return Object.values(field.figures);
+          return "rows" in field ? [field.rows] : [];
+        })];
       case "gantt":
         return [widget.rows];
       case "leaderboard":
@@ -3897,12 +3957,28 @@
         ];
       case "depthProfile":
         return [widget.rows];
+      case "pie":
+        return [widget.rows];
+      case "shareBoxes":
+        return [widget.rows];
+      case "checkList":
+        return [widget.rows, reasonsOn(void 0, widget.reasons)];
+      case "criteriaList":
+        return [widget.rows, widget.judged];
       case "polarShares":
         return [widget.counts, widget.cells];
       case "densityGrid":
         return [widget.cells, widget.coverage, ...(widget.outlines ?? []).map((outline) => outline.shape)];
       case "gridMap":
-        return [widget.grid, widget.outline, ...(widget.classes ?? []).flatMap((entry) => [entry.from, entry.to])];
+        return [
+          widget.grid,
+          widget.outline,
+          widget.over?.grid,
+          widget.over?.atLeast,
+          widget.point?.latitude,
+          widget.point?.longitude,
+          ...(widget.classes ?? []).flatMap((entry) => [entry.from, entry.to])
+        ];
       case "profileLine":
         return [widget.profile, widget.span?.from, widget.span?.to];
       case "raisedSurface":
@@ -3913,7 +3989,8 @@
           ...(widget.bands ?? []).flatMap((band) => [band.from, band.to])
         ];
       case "columns":
-        return [widget.value];
+      case "historyTable":
+        return widget.series.map((entry) => entry.value);
       case "monthStrip":
         return [
           widget.value,
@@ -3931,15 +4008,14 @@
           widget.bearingLines?.bearing.rows,
           widget.leaningDrops?.value,
           widget.arcDisc?.value,
+          widget.arcDisc?.arc.rows,
           widget.monthWords?.rows,
           ...(widget.classTint?.classes ?? []).flatMap((entry) => [entry.from, entry.to])
         ];
       case "heatmap":
         return [
           widget.value,
-          widget.sun?.latitude,
-          widget.sun?.longitude,
-          widget.sun?.utcOffsetSeconds,
+          widget.sun?.rows,
           ...(widget.classes ?? []).flatMap((entry) => [entry.from, entry.to])
         ];
       case "stackedShares":
@@ -3958,11 +4034,20 @@
           widget.rows,
           widget.writes.choicesFrom?.from,
           widget.decided?.rows,
+          widget.changesSincePromotion?.follows,
           ...[...widget.asks ?? [], ...widget.writes.choices.flatMap((choice) => choice.asks ?? [])].map((field) => field.options)
         ];
       case "form":
         return widget.fields.map((field) => field.options);
+      case "inputs":
+        return widget.fields.flatMap((field) => "predicate" in field ? [thingOfField(field), thingOfField({ ...field, via: [...field.via ?? [], { predicate: field.predicate }] }), field.choicesFrom] : [thingOfField(field)]);
     }
+  }
+  function thingOfField({ thing, via = [] }) {
+    return { kind: "related", thing, via, identifier: true };
+  }
+  function reasonsOn(thing, states = []) {
+    return { kind: "verdict", thing, states: states.map((state) => ({ state })) };
   }
   function withNested(binding) {
     const inner = [];
@@ -3986,12 +4071,15 @@
     working: ["rows"],
     exceptionBar: ["buckets"],
     lineSeries: ["series"],
+    columns: ["series"],
+    historyTable: ["series"],
     monthStrip: ["value"],
     stackedShares: ["classes"],
     divergingBar: ["up", "down"],
     smallMultiples: ["bars", "line"],
     action: ["writes", "writes.choices"],
-    form: ["fields"]
+    form: ["fields"],
+    inputs: ["fields"]
   };
   function isWritten(widget, part) {
     let held2 = widget;
@@ -4041,7 +4129,10 @@
   }
   function specificationWalks(specification) {
     const fromBindings = specificationBindings(specification).map(bindingWalk).filter((via) => !!via?.length);
-    return [...fromBindings, ...detailWalks(specification.detail?.relations)];
+    return [...fromBindings, ...detailWalks(specification.detail?.relations), ...walksFromChoicesToTheirStates(specification)];
+  }
+  function walksFromChoicesToTheirStates(specification) {
+    return choicesDrawnFromTheModel(specification).flatMap(({ offeredIn }) => offeredIn ? [[{ predicate: offeredIn }]] : []);
   }
   function scopeRules(specification) {
     const seen = /* @__PURE__ */ new Set();
@@ -4104,13 +4195,15 @@
   }
   function subscriptionForSpecification(specification, scopeId, alsoRead = []) {
     const named = namedThings(specification);
-    const levers = offersLevers(specification);
+    const edits = takesEdits(specification);
+    const namesInputs = edits || offersLevers(specification);
     const sources = specification.sources;
     const traverse = [
       ...scopeRules(specification),
       ...walkRules(specificationWalks(specification)),
       ...sourceRules(sources),
-      ...levers ? [ruleFor(NAMES_PROPERTY_OF_PREDICATE, "out", 1)] : [],
+      ...edits ? FOLLOWED_FROM_AN_INPUT.map((predicateRole) => ({ predicateRole, direction: "outgoing", depth: 1 })) : [],
+      ...namesInputs ? [ruleFor(NAMES_PROPERTY_OF_PREDICATE, "out", 1)] : [],
       ruleFor(BINDS_PREDICATE_NAME, "out", 1)
     ];
     const predicates = [
@@ -4124,11 +4217,12 @@
         ...named,
         ...predicates.filter(hasTheShapeOfAnIdentifier),
         ...thingsAPressSendsByName(specification).filter(hasTheShapeOfAnIdentifier),
-        ...levers ? [PROPERTY_NAME_ROLE] : [],
+        ...namesInputs ? [PROPERTY_NAME_ROLE] : [],
+        ...edits ? [...FOLLOWED_FROM_AN_INPUT, ...RECOGNISED_BESIDE_AN_INPUT] : [],
         ...sources ? [sources.coverage, sources.source, sources.variable, sources.licence] : [],
         ...alsoRead
       ])],
-      boundTypes: [...NAVIGATION_AND_SETTINGS.boundTypes, ...levers ? [PROPERTY_NAME_ROLE] : []],
+      boundTypes: [...NAVIGATION_AND_SETTINGS.boundTypes, ...namesInputs ? [PROPERTY_NAME_ROLE] : []],
       boundArchetypes: NAVIGATION_AND_SETTINGS.boundArchetypes,
       typeIds: drawnTypes(specification, scopeId).filter(hasTheShapeOfAnIdentifier),
       names: [.../* @__PURE__ */ new Set([
@@ -4140,14 +4234,20 @@
       traverse
     };
   }
+  function choicesDrawnFromTheModel(specification) {
+    return specification.sections.flatMap((section) => section.widgets).filter((widget) => missingPartsOf(widget).length === 0).flatMap((widget) => widget.type === "action" && widget.writes.choicesFrom ? [widget.writes.choicesFrom] : []);
+  }
   function predicatesAPressRelatesAlong(specification) {
-    return specification.sections.flatMap((section) => section.widgets).filter((widget) => missingPartsOf(widget).length === 0).flatMap((widget) => widget.type === "action" && widget.writes.choicesFrom ? [widget.writes.choicesFrom.predicate] : []);
+    return choicesDrawnFromTheModel(specification).map(({ predicate }) => predicate);
   }
   function thingsAPressSendsByName(specification) {
     return specification.sections.flatMap((section) => section.widgets).filter((widget) => missingPartsOf(widget).length === 0).flatMap((widget) => widget.type === "action" ? widget.writes.choices.flatMap((choice) => {
       const route = choice.via ?? widget.writes.via;
       return choice.target && route && !isPlatformRoute(route) ? [choice.target] : [];
     }) : []);
+  }
+  function takesEdits(specification) {
+    return specification.sections.flatMap((section) => section.widgets).some((widget) => widget.type === "inputs" || widget.type === "shareBoxes" || widget.type === "checkList" || widget.type === "table" && widget.columns?.some((column) => column.editable));
   }
   function offersLevers(specification) {
     return specificationBindings(specification).some((binding) => binding.kind === "verdict" && binding.states.some((state) => !!state.levers));
@@ -4216,10 +4316,6 @@
   }
 
   // vos.Tendril/src/design/geoJsonDrawing.ts
-  function readsOnlyThePage(binding) {
-    if (binding.kind !== "value") return true;
-    return (binding.via?.length ?? 0) === 0 && (binding.thing === void 0 || binding.thing === SCOPE_REFERENCE);
-  }
   var GEOJSON_DRAWN_IN = {
     kpi: null,
     funnel: null,
@@ -4235,12 +4331,18 @@
     boxPlot: null,
     depthProfile: null,
     polarShares: null,
+    pie: null,
+    inputs: null,
+    shareBoxes: null,
+    checkList: null,
+    criteriaList: null,
     densityGrid: "chartUnits",
     gridMap: "map",
     profileLine: null,
     raisedSurface: null,
     lineSeries: null,
     columns: null,
+    historyTable: null,
     monthStrip: null,
     overlayMap: "map",
     heatmap: null,
@@ -4285,7 +4387,12 @@
       case "gantt":
       case "action":
       case "depthProfile":
+      case "pie":
+      case "shareBoxes":
+      case "checkList":
         return widget.rows ? [] : ["rows"];
+      case "criteriaList":
+        return [widget.rows ? null : "rows", widget.judged ? null : "judged"].filter((slot) => slot !== null);
       case "leaderboard":
         return widget.entities ? [] : ["entities"];
       case "densityGrid":
@@ -4297,6 +4404,8 @@
       case "raisedSurface":
         return widget.surface ? [] : ["surface"];
       case "columns":
+      case "historyTable":
+        return widget.series?.length && widget.series.every((entry) => entry.value) ? [] : ["series"];
       case "monthStrip":
         return widget.value ? [] : ["value"];
       case "polarShares":
@@ -4425,10 +4534,14 @@
         if (unboundSlots(widget).length > 0) warn("widgetBoundToNothing", where);
         if (widget.type === "table") checkTable(widget, rows, rowKind ? context.propertiesOf(rowKind) : void 0, where, report);
         if (widget.type === "leaderboard") checkLeaderboard(widget, context, where, report);
-        const relatedAlong = widget.type === "action" ? widget.writes.choicesFrom?.predicate : void 0;
-        if (relatedAlong !== void 0 && !context.isPredicate(relatedAlong)) refuse("namesAnUnknownPredicate", where, relatedAlong);
+        const drawnChoices = widget.type === "action" ? widget.writes.choicesFrom : void 0;
+        for (const predicate of [drawnChoices?.predicate, drawnChoices?.offeredIn]) {
+          if (predicate !== void 0 && !context.isPredicate(predicate)) refuse("namesAnUnknownPredicate", where, predicate);
+        }
         checkTheBindingsOf(widget, context, where, report, rowKind);
-        if (widget.type === "gridMap") checkTheGridSize(widget.grid, context, where, report);
+        if (widget.type === "gridMap") {
+          for (const grid of [widget.grid, widget.over?.grid]) if (grid) checkTheGridSize(grid, context, where, report);
+        }
       });
     });
     return findings;
@@ -4440,16 +4553,22 @@
       checkTheKindsAndPredicatesNamed(held2.binding, context, where, report);
       checkTheStatesAndPropertiesNamed(held2, context, where, report);
     }
-    if (GEOJSON_DRAWN_IN[widget.type] === "map" && bindings.some((held2) => !readsOnlyThePage(held2.binding)))
-      report.refuse("mapReadsAcrossARelationship", where);
+    if (GEOJSON_DRAWN_IN[widget.type] === "map") {
+      for (const { binding } of bindings) {
+        const property = propertyOfTheValue(binding, context);
+        if (property?.declaredType === CHART_SHAPE_TYPE) report.refuse("mapReadsAChartShape", where, property.name);
+      }
+    }
     if ((widget.type === "gridMap" || widget.type === "overlayMap") && widget.outline && widget.outline.kind !== "value")
       report.refuse("mapOutlineIsNotAValue", where);
   }
-  function checkTheGridSize(binding, context, where, { warn }) {
-    if (binding.kind !== "value" || !readsOnlyThePage(binding)) return;
+  function propertyOfTheValue(binding, context) {
+    if (binding.kind !== "value") return void 0;
     const kind = kindOf(binding, context, void 0);
-    const held2 = kind ? candidateFor(binding.property, context.propertiesOf(kind)) : void 0;
-    const grid = gridOf(held2?.example);
+    return kind ? candidateFor(binding.property, context.propertiesOf(kind)) : void 0;
+  }
+  function checkTheGridSize(binding, context, where, { warn }) {
+    const grid = gridOf(propertyOfTheValue(binding, context)?.example);
     if (grid && cellsIn(grid) > MOST_CELLS_A_MAP_DRAWS) warn("gridOverTheMostAMapDraws", where, String(cellsIn(grid)));
   }
   function checkTable(widget, rows, rowProperties, where, { refuse, warn }) {
@@ -4579,12 +4698,18 @@
     boxPlot: true,
     depthProfile: true,
     polarShares: true,
+    pie: true,
+    inputs: true,
+    shareBoxes: true,
+    checkList: true,
+    criteriaList: true,
     densityGrid: true,
     gridMap: true,
     profileLine: true,
     raisedSurface: true,
     lineSeries: true,
     columns: true,
+    historyTable: true,
     heatmap: true,
     stackedShares: true,
     divergingBar: true,
@@ -4677,12 +4802,29 @@
     const listedOnly = listed.filter((choice) => choice.target === void 0 || !drawnIds.has(choice.target)).map(asListed);
     return [...fromTheModel, ...listedOnly];
   }
+  function statesOfferedIn(widget, drawn, index) {
+    const offeredIn = widget.writes.choicesFrom?.offeredIn;
+    if (!offeredIn) return [];
+    const archetype = rowKindOf(widget.rows, void 0);
+    return drawn.flatMap((row) => {
+      const drawnId = String(row.id ?? "");
+      return thingsRelatedTo(drawnId, offeredIn, index).map(({ Name: state }) => ({ drawnId, state, members: { kind: "stateList", state, archetype } }));
+    });
+  }
+  function isOfferedOn(rowId, offered, states, members) {
+    const own = members.filter((_, position) => states[position].drawnId === offered.drawnId);
+    return own.length === 0 || own.some((rows) => rows.some((row) => String(row.id ?? "") === rowId));
+  }
   function choiceLabelOf(drawn, language) {
     return wordsInLanguage(wordingIn(drawn[PROPERTY_NAME_WORDING]) ?? void 0, language) ?? String(drawn.name ?? "");
   }
   function routeFor(widget, offered) {
     if (offered.choice.via) return offered.choice.via;
     return offered.drawnId === void 0 ? widget.writes.via : void 0;
+  }
+  function stampOf(widget, offered) {
+    const route = routeFor(widget, offered);
+    return route && isPlatformRoute(route) ? void 0 : widget.writes.stamps;
   }
   function pressOf(widget, row, offered, entered, relationshipTypeOf2, thingNameOf) {
     const rowId = String(row.id ?? "");
@@ -4699,7 +4841,8 @@
       if (!relationshipType) return { refusal: tendrilWord("cannotRelate", { predicate }) };
       writes.push({ write: "relate", predicate: relationshipType.name, subjectId: rowId, predicateId: relationshipType.id, targetId: offered.drawnId });
     }
-    if (widget.writes.stamps) writes.push({ write: "stamp", thingId: rowId, property: widget.writes.stamps });
+    const stamped = stampOf(widget, offered);
+    if (stamped) writes.push({ write: "stamp", thingId: rowId, property: stamped });
     return { writes };
   }
   async function sendPress(writes, reads, wordRefusal) {
@@ -4977,6 +5120,17 @@
         }
         return { ...titled, type: "working", rows };
       }
+      case "historyTable": {
+        const columns = [];
+        for (const { label, value, format, unit } of widget.series) {
+          const periods = asRows(await resolveBinding(value, context)).map((row) => {
+            const figure = nullableNumber(row.value);
+            return { key: String(row.key), value: figure, worded: formatNumberIn(figure, format, language) };
+          });
+          columns.push({ label, ...unit ? { unit } : {}, periods });
+        }
+        return { ...titled, type: "historyTable", columns };
+      }
       case "profileLine": {
         const points = profilePoints(await resolveBinding(widget.profile, context));
         const span = widget.span ? profileSpanOf(await resolveBinding(widget.span.from, context), await resolveBinding(widget.span.to, context)) : null;
@@ -5058,6 +5212,7 @@
       thingRanges: (thingId) => got(`/api/things/${thingId}/ranges`).catch(() => null),
       aggregate: (query) => posted("/api/temporal/aggregate", query),
       reduce: (query) => posted("/api/temporal/reduce", query),
+      changesSincePromotion: (request) => posted("/api/model/promote/changes", request),
       fromService: (endpoint, body) => posted(endpoint, body)
     };
   }
@@ -5081,11 +5236,19 @@
     };
   }
   var quoted = (value) => JSON.stringify(value);
+  var messageOf = (refused) => refused instanceof Error ? refused.message : String(refused);
   var isAnActionList = (widget) => widget.type === "action";
   var isPressed = (widget) => widget.type === "action" || widget.type === "form";
   function widgetsOf(page) {
     return page.specification.sections.flatMap((section) => section.widgets);
   }
+  function pressedWidgetsWritten(page) {
+    const sections = page.specification?.sections ?? [];
+    return sections.flatMap((section) => Array.isArray(section?.widgets) ? section.widgets : []).filter((widget) => Boolean(widget) && isPressed(widget));
+  }
+  var isWritten2 = (text) => typeof text === "string" && text.trim() !== "";
+  var textOr = (text, otherwise) => isWritten2(text) ? text : otherwise;
+  var textsOf = (texts) => [...new Set(texts.filter(isWritten2))];
   function oneTitled(page, title, isOne, called, notOne) {
     const titled = widgetsOf(page).filter((widget) => widget.title === title);
     const found = titled.filter(isOne);
@@ -5129,13 +5292,23 @@
   async function actionListInHand(widget, context, language, thingId) {
     const rows = await rowsOf(widget.rows, context, thingId);
     const drawn = widget.writes.choicesFrom ? asRows(await resolveBinding(widget.writes.choicesFrom.from, context)) : [];
-    return { widget, rows, drawn, context, offered: offeredChoices(widget, drawn, (thing) => choiceLabelOf(thing, language)) };
+    return {
+      widget,
+      rows,
+      drawn,
+      context,
+      offered: offeredChoices(widget, drawn, (thing) => choiceLabelOf(thing, language)),
+      states: statesOfferedIn(widget, drawn, context.index)
+    };
   }
   async function rowInHand(page, widgetTitle, asked, context, language) {
     const widget = actionWidgetOf(page, widgetTitle);
     const thingId = hasTheShapeOfAnIdentifier(asked) && readsOneRow(widget.rows) ? asked : void 0;
     const inHand = await actionListInHand(widget, context, language, thingId);
-    return { ...inHand, row: await rowOf(widget, inHand.rows, asked, context, thingId) };
+    const row = await rowOf(widget, inHand.rows, asked, context, thingId);
+    const { id: rowId } = rowNamed(widget, row);
+    const members = await Promise.all(inHand.states.map((offeredIn) => rowsOf(offeredIn.members, context, rowId)));
+    return { ...inHand, row, offered: inHand.offered.filter((offered) => isOfferedOn(rowId, offered, inHand.states, members)) };
   }
   function rostersOfFields(fields, context) {
     return Promise.all(fields.map(async (field) => chooses(field) && field.options ? asRows(await resolveBinding(field.options, context)) : []));
@@ -5146,6 +5319,17 @@
   }
   function rowNamed(widget, row) {
     return { id: String(row.id ?? ""), name: nameOf(widget, row) };
+  }
+  async function rowsWithTheirChanges(widget, rows, context) {
+    const named = rows.map((row) => rowNamed(widget, row));
+    if (!widget.changesSincePromotion) return { rows: named };
+    try {
+      const followed = asRows(await resolveBinding(widget.changesSincePromotion.follows, context)).map((predicate) => String(predicate.id));
+      const changes = await changesSincePromotion(named.map((row) => row.id), followed, context.reads);
+      return { rows: named.map((row) => ({ ...row, sinceTheLastPromotion: changes.get(row.id) })) };
+    } catch (refused) {
+      return { rows: named, changesNotRead: messageOf(refused) };
+    }
   }
   function choiceKeyed(inHand, choiceKey) {
     const offered = inHand.offered.find((candidate) => candidate.key === choiceKey);
@@ -5164,7 +5348,12 @@
     const route = routeFor(inHand.widget, offered);
     const predicate = inHand.widget.writes.choicesFrom?.predicate ?? "";
     const first = route ? { write: "post", via: route } : { write: "relate", predicate: relationshipTypeOf(predicate, inHand.context.index)?.name ?? predicate, to: thingStoodFor(inHand, offered) };
-    return [first, ...inHand.widget.writes.stamps ? [{ write: "stamp", property: inHand.widget.writes.stamps }] : []];
+    const stamped = stampOf(inHand.widget, offered);
+    return [first, ...stamped ? [{ write: "stamp", property: stamped }] : []];
+  }
+  function offeredOnlyIn(inHand, offered) {
+    const states = inHand.states.filter((offeredIn) => offeredIn.drawnId === offered.drawnId).map((offeredIn) => offeredIn.state);
+    return states.length > 0 ? { offeredOnlyIn: states } : {};
   }
   function asksListed(fields, rosters) {
     return fields.map((field, position) => ({
@@ -5187,6 +5376,7 @@
         key: offered.key,
         label: offered.choice.label,
         ...standsFor(inHand, offered),
+        ...offeredOnlyIn(inHand, offered),
         asks: asksListed(fields, rosters),
         writes: writesOfChoice(inHand, offered),
         ...notPressableWhere(secret)
@@ -5210,7 +5400,7 @@
     if (asksASecret(form.fields)) throw new Error(`${SECRET_REFUSED} The form: ${quoted(widgetTitle)}`);
     return enteredFrom(answersJson, form.fields, await rostersOfFields(form.fields, context), "form");
   }
-  var unreadable = (widget, refused) => ({ widget: widget.title, unreadable: refused instanceof Error ? refused.message : String(refused) });
+  var unreadable = (widget, refused) => ({ widget: widget.title, unreadable: messageOf(refused) });
   function enteredFrom(answersJson, fields, rosters, asking) {
     const answers = JSON.parse(answersJson);
     const entered = {};
@@ -5410,7 +5600,7 @@
           const twoKindsDeclare = propertiesTwoKindsDeclare(widget, read, index, scopeId);
           widgets.push(twoKindsDeclare.length > 0 ? { ...read, propertiesTwoKindsDeclare: twoKindsDeclare } : read);
         } catch (refused) {
-          widgets.push({ type: widget.type, ...widget.title !== void 0 ? { title: widget.title } : {}, unreadable: refused instanceof Error ? refused.message : String(refused) });
+          widgets.push({ type: widget.type, ...widget.title !== void 0 ? { title: widget.title } : {}, unreadable: messageOf(refused) });
         }
       }
       sections.push({ ...section.title !== void 0 ? { title: section.title } : {}, widgets });
@@ -5488,7 +5678,7 @@
     try {
       return checkDesign(specification, name, answers);
     } catch (unreadable2) {
-      throw new Error(`${NOT_A_PAGE}: ${unreadable2 instanceof Error ? unreadable2.message : String(unreadable2)}`);
+      throw new Error(`${NOT_A_PAGE}: ${messageOf(unreadable2)}`);
     }
   }
   function identifiersAskedOf(specification, name) {
@@ -5550,6 +5740,18 @@
         address: page.routeKey,
         readable: page.specification !== null
       })));
+    },
+    listPagesTakingPresses(key) {
+      return JSON.stringify(discoverDashboardsFromIndex(indexHeldAs(key)).flatMap((page) => {
+        const pressed = pressedWidgetsWritten(page);
+        if (pressed.length === 0) return [];
+        return [{
+          id: page.id,
+          title: textOr(page.specification.title, page.name),
+          waitingStates: textsOf(pressed.map((widget) => widget.type === "action" && widget.rows?.kind === "stateList" ? widget.rows.state : void 0)),
+          choices: textsOf(pressed.flatMap((widget) => widget.type === "form" ? [widget.submit] : (widget.writes?.choices ?? []).map((choice) => choice?.label)))
+        }];
+      }));
     },
     /** What one page needs sent, to be read for no scope and for each of the given ones. Nothing is
      *  asked to be kept up to date: the Things are read once and let go. */
@@ -5719,7 +5921,7 @@
       if (row !== null) {
         if (widgetTitle === null) throw new Error("A row is named with the action widget that lists it.");
         const inHand = await rowInHand(page, widgetTitle, row, context, language);
-        const listed = { widget: widgetTitle, rows: [rowNamed(inHand.widget, inHand.row)], rowsNotShown: 0, choices: await choicesListed(inHand, inHand.row) };
+        const listed = { widget: widgetTitle, ...await rowsWithTheirChanges(inHand.widget, [inHand.row], context), rowsNotShown: 0, choices: await choicesListed(inHand, inHand.row) };
         return JSON.stringify({ page: page.name, actionLists: [listed], forms: [] });
       }
       const pressed = widgetTitle === null ? widgetsOf(page).filter(isPressed) : [pressedWidgetOf(page, widgetTitle)];
@@ -5733,7 +5935,7 @@
             const inHand = await actionListInHand(widget, context, language);
             actionLists.push({
               widget: widget.title,
-              rows: inHand.rows.slice(0, limit).map((waiting) => rowNamed(widget, waiting)),
+              ...await rowsWithTheirChanges(widget, inHand.rows.slice(0, limit), context),
               rowsNotShown: Math.max(0, inHand.rows.length - limit),
               choices: await choicesListed(inHand)
             });

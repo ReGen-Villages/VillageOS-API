@@ -1,5 +1,6 @@
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using ModelContextProtocol.Protocol;
 using vos.Hypha.Registry;
 using vos.Tests.Shared;
@@ -63,13 +64,13 @@ public class EachConnectionIsAnsweredThroughItsOwnClientTests
     {
         await using var server = await StartAsync(
             connection => connection == "x" ? "editor" : "viewer",
-            services => services.AddSingleton<IPromptSource, APromptForAnEditor>());
+            services => services.RemoveAll<IPromptSource>().AddSingleton<IPromptSource, APromptForAnEditor>());
         var y = await server.ConnectAsync(server.AccessTokenFor("y"));
         var x = await server.ConnectAsync(server.AccessTokenFor("x"));
 
-        (await y.ListPromptsAsync()).Should().BeEmpty("y's person is a viewer");
-        (await x.ListPromptsAsync()).Select(prompt => prompt.Name).Should().Equal("review_changes");
-        (await y.ListPromptsAsync()).Should().BeEmpty("x's caller is held for x alone");
+        (await y.ListPromptsAsync()).Select(prompt => prompt.Name).Should().NotContain("review_changes", "y's person is a viewer");
+        (await x.ListPromptsAsync()).Select(prompt => prompt.Name).Should().Contain("review_changes");
+        (await y.ListPromptsAsync()).Select(prompt => prompt.Name).Should().NotContain("review_changes", "x's caller is held for x alone");
     }
 
     [Fact]

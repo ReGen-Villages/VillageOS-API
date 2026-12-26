@@ -244,7 +244,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     }
 
     public async Task SetNodeRunStatusAsync(Guid runId, Guid nodeId, string nodeName, string status, string? error, CancellationToken cancellationToken, int? index = null, int total = 0,
-        IReadOnlyDictionary<string, JsonElement>? outputs = null, Guid? decision = null, Watch? watch = null)
+        IReadOnlyDictionary<string, JsonElement>? outputs = null, Guid? decision = null, Watch? watch = null, bool ranOverNoItems = false)
     {
         var nodeRunId = index is int i ? DeterministicGuid(runId, nodeId, i) : DeterministicGuid(runId, nodeId);
         var (watched, retracted) = await WatchEdgesAsync(nodeRunId, status, watch, cancellationToken);
@@ -270,6 +270,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
                 properties[ModelNames.Index] = idx.ToString();
                 properties[ModelNames.Total] = total.ToString();
             }
+            if (ranOverNoItems) properties[ModelNames.Total] = NoItems;
             var nodeRunKind = await BoundAsync(PipelineRoles.NodeRun, cancellationToken);
             await WriteFragmentAsync(NodeRunName(nodeName, index), [(nodeRunId, NodeRunName(nodeName, index), properties)],
             [
@@ -282,9 +283,12 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
 
         var changed = ChangedOnANodeRun(status, error, outputs, decision);
         foreach (var (name, instant) in DeadlinesOf(status, watch)) changed[name] = instant;
+        if (ranOverNoItems) changed[ModelNames.Total] = NoItems;
         await WriteFragmentAsync(NodeRunName(nodeName, index), [(nodeRunId, NodeRunName(nodeName, index), changed)],
             watched, retracted, cancellationToken);
     }
+
+    private const string NoItems = "0";
 
     private static IEnumerable<(string Name, string Instant)> DeadlinesOf(string status, Watch? watch)
     {
@@ -453,7 +457,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
                 Watching: WatchOf(graph, held) is { AwaitedId: null, RangeId: null } ? null : WatchOf(graph, held));
             if (!int.TryParse(held.PropertyString(ModelNames.Index), out var index))
             {
-                nodes[nodeId] = record;
+                nodes[nodeId] = held.PropertyString(ModelNames.Total) == NoItems ? record with { Items = [] } : record;
                 continue;
             }
             if (!items.TryGetValue(nodeId, out var ofNode))

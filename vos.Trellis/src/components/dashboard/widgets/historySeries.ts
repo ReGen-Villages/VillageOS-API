@@ -34,6 +34,12 @@ export function groupsByKey(result: BindingResult): Map<string, number> {
   return groups;
 }
 
+/** One figure of each month from rows that name their month by its number, January first; null where no row gives it. */
+export function numbersByMonth(rows: BindingResult, monthKey: string, valueKey: string): (number | null)[] {
+  const figures = new Map(asRows(rows).map((row) => [nullableNumber(row[monthKey]), nullableNumber(row[valueKey])]));
+  return Array.from({ length: 12 }, (_, at) => figures.get(at + 1) ?? null);
+}
+
 /** Keys in the order the platform answers them: by number where both are numbers, as text otherwise. */
 export function inPlatformOrder(keys: Iterable<string>): string[] {
   return [...keys].sort((left, right) => {
@@ -51,6 +57,14 @@ export function groupNamesOf(binding: Binding | undefined, locale: string): (key
   if (!foldsByMonthOfYear(binding)) return (key) => key;
   const months = monthNames(locale);
   return (key) => months[Number(key) - 1] ?? key;
+}
+
+/** The platform keys a month of one year `2026-07`. */
+export function periodNamesOf(binding: Binding | undefined, locale: string): (key: string) => string {
+  const foldsByMonth = binding?.kind === 'history' && binding.steps[binding.steps.length - 1]?.fold === 'month';
+  if (!foldsByMonth) return groupNamesOf(binding, locale);
+  const format = new Intl.DateTimeFormat(locale, { month: 'short', year: 'numeric', timeZone: 'UTC' });
+  return (key) => format.format(new Date(key));
 }
 
 /** The twelve month names in the reader's language, abbreviated, January first. */

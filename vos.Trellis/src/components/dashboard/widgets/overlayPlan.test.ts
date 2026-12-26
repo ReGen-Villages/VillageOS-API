@@ -18,7 +18,12 @@ const year: OverlayYear = {
     straightAt: 30,
   },
   leaningDrops: { values: [12, 20, 8, 4, 1, 0, 0, 0, 0, 2, 6, 30], fullLeanAt: 25 },
-  arcDisc: { values: [8, 8.5, 9, 10, 11, 11.5, 10.5, 10, 9.5, 9, 8.5, 7.5] },
+  arcDisc: {
+    values: [8, 8.5, 9, 10, 11, 11.5, 10.5, 10, 9.5, 9, 8.5, 7.5],
+    startBearings: [115, 107, 94, 80, 68, 62, 65, 75, 89, 102, 112, 117],
+    endBearings: [245, 253, 266, 280, 292, 298, 295, 285, 271, 258, 248, 243],
+    topHeights: [43, 51, 62, 74, 83, 87, 85, 78, 66, 55, 45, 41],
+  },
 };
 
 const everyDrawing: OverlayDrawing[] = ['classTint', 'bearingLines', 'leaningDrops', 'arcDisc'];
@@ -40,8 +45,8 @@ describe('the drawing plan of the overlay map for the month shown', () => {
 
   it('draws no drops and the smallest disc in a year whose every figure is nought', () => {
     const nought = Array<number>(12).fill(0);
-    const plan = overlayPlan(['leaningDrops', 'arcDisc'], { leaningDrops: { values: nought, fullLeanAt: 25 }, arcDisc: { values: nought } }, 1);
-    const smallest = overlayPlan(['arcDisc'], { arcDisc: { values: [0, ...Array<number>(11).fill(10)] } }, 1).arcDisc!.radius;
+    const plan = overlayPlan(['leaningDrops', 'arcDisc'], { leaningDrops: { values: nought, fullLeanAt: 25 }, arcDisc: { ...year.arcDisc!, values: nought } }, 1);
+    const smallest = overlayPlan(['arcDisc'], { arcDisc: { ...year.arcDisc!, values: [0, ...Array<number>(11).fill(10)] } }, 1).arcDisc!.radius;
 
     expect(plan.leaningDrops?.count).toBe(0);
     expect(plan.arcDisc?.radius).toBe(smallest);
@@ -117,12 +122,20 @@ describe('the drawing plan of the overlay map for the month shown', () => {
     expect(radius(4)).toBeGreaterThan(radius(12));
   });
 
+  it('draws the arc of the month shown, between its bearings and as high as its top', () => {
+    expect(overlayPlan(['arcDisc'], year, 1).arcDisc).toMatchObject({ startBearing: 115, endBearing: 245, topHeight: 43 });
+    expect(overlayPlan(['arcDisc'], year, 6).arcDisc).toMatchObject({ startBearing: 62, endBearing: 298, topHeight: 87 });
+  });
+
   it.each([
     ['classTint', { ...year, classTint: { ...year.classTint!, values: [null, ...year.classTint!.values.slice(1)] } }],
     ['bearingLines', { ...year, bearingLines: { ...year.bearingLines!, speeds: [null, ...year.bearingLines!.speeds.slice(1)] } }],
     ['bearingLines', { ...year, bearingLines: { ...year.bearingLines!, bearings: [null, ...year.bearingLines!.bearings.slice(1)] } }],
     ['leaningDrops', { ...year, leaningDrops: { ...year.leaningDrops!, values: [null, ...year.leaningDrops!.values.slice(1)] } }],
-    ['arcDisc', { ...year, arcDisc: { values: [null, ...year.arcDisc!.values.slice(1)] } }],
+    ['arcDisc', { ...year, arcDisc: { ...year.arcDisc!, values: [null, ...year.arcDisc!.values.slice(1)] } }],
+    ['arcDisc', { ...year, arcDisc: { ...year.arcDisc!, startBearings: [null, ...year.arcDisc!.startBearings.slice(1)] } }],
+    ['arcDisc', { ...year, arcDisc: { ...year.arcDisc!, endBearings: [null, ...year.arcDisc!.endBearings.slice(1)] } }],
+    ['arcDisc', { ...year, arcDisc: { ...year.arcDisc!, topHeights: [null, ...year.arcDisc!.topHeights.slice(1)] } }],
   ] as [OverlayDrawing, OverlayYear][])('leaves %s out of a month with no figure for it, never drawing it as nought', (drawing, withAGap) => {
     expect(overlayPlan(everyDrawing, withAGap, 1)[drawing]).toBeUndefined();
     expect(overlayPlan(everyDrawing, withAGap, 2)[drawing]).toBeDefined();
@@ -159,6 +172,7 @@ describe('the year an overlay map reads from its answers', () => {
         bearing: answered([{ month: 1, toward: 315 }, { month: 2, toward: null }]),
         drops: answered([{ key: '12', value: 7 }]),
         disc: unanswered,
+        arc: unanswered,
       },
       [unanswered, answered(25)],
     );
@@ -172,13 +186,24 @@ describe('the year an overlay map reads from its answers', () => {
     });
   });
 
-  it('reads the disc\'s figures by month at the disc\'s scale', () => {
+  it('reads the disc\'s figures by month at the disc\'s scale, and the arc\'s bearings and top height from its rows', () => {
+    const arc = { rows: byMonth, monthKey: 'month', startBearingKey: 'rises', endBearingKey: 'sets', topHeightKey: 'noon' };
     const year = overlayYear(
-      { type: 'overlayMap', arcDisc: { value: byMonth, scale: 3 } },
-      { tint: unanswered, speed: unanswered, bearing: unanswered, drops: unanswered, disc: answered([{ key: '2', value: 5 }]) },
+      { type: 'overlayMap', arcDisc: { value: byMonth, scale: 3, arc } },
+      {
+        tint: unanswered, speed: unanswered, bearing: unanswered, drops: unanswered,
+        disc: answered([{ key: '2', value: 5 }]),
+        arc: answered([{ month: 2, rises: 107, sets: 253, noon: 51 }, { month: 1, rises: 115, sets: 245, noon: 43 }]),
+      },
       [],
     );
 
-    expect(year.arcDisc).toEqual({ values: [null, 15, ...Array(10).fill(null)] });
+    const laterMonths = Array(10).fill(null);
+    expect(year.arcDisc).toEqual({
+      values: [null, 15, ...laterMonths],
+      startBearings: [115, 107, ...laterMonths],
+      endBearings: [245, 253, ...laterMonths],
+      topHeights: [43, 51, ...laterMonths],
+    });
   });
 });

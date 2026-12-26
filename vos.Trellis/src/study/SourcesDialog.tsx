@@ -1,4 +1,4 @@
-import { useId, useRef } from 'react';
+import { useId, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useClosesOnEscapeOrPressOutside } from '../hooks/useClosesOnEscapeOrPressOutside';
 import { SHIPPED_CREDITS, type ListedLicence, type ListedSource } from './sourcesAndCredits';
@@ -7,11 +7,13 @@ export function SourcesDialog({
   sources,
   lookups,
   basemaps,
+  assumptions,
   onClose,
 }: {
   sources: readonly ListedSource[];
   lookups: readonly ListedSource[];
   basemaps: readonly ListedSource[];
+  assumptions?: ReactNode;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -26,7 +28,9 @@ export function SourcesDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="max-h-full w-full max-w-lg overflow-auto rounded-md bg-white p-4 text-sm shadow-lg dark:bg-zinc-900"
+        className={`max-h-full w-full overflow-auto rounded-md bg-white p-4 text-sm shadow-lg dark:bg-zinc-900 ${
+          assumptions === undefined ? 'max-w-lg' : 'max-w-6xl'
+        }`}
       >
         <div className="flex items-center justify-between">
           <h2 id={titleId} className="text-base font-bold">
@@ -36,6 +40,7 @@ export function SourcesDialog({
             {t('study.sources.close')}
           </button>
         </div>
+        {assumptions}
         <Listed heading={t('study.sources.data')} listed={sources} />
         <Listed heading={t('study.sources.lookups')} listed={lookups} />
         <Listed heading={t('study.sources.basemaps')} listed={basemaps} />

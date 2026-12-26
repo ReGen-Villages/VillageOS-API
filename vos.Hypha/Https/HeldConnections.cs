@@ -24,8 +24,7 @@ public sealed class HeldConnection
 // A connection dropped here only exchanges its token again on its next call.
 public sealed class HeldConnections(int cap, Func<DateTime> clock)
 {
-    private readonly Dictionary<string, LinkedListNode<(string Connection, HeldConnection Held)>> _byConnection = new();
-    private readonly LinkedList<(string Connection, HeldConnection Held)> _leastRecentlyUsedFirst = new();
+    private readonly LeastRecentlyUsed<HeldConnection> _byConnection = new(cap);
     private readonly Lock _changing = new();
 
     public int Count
@@ -40,27 +39,12 @@ public sealed class HeldConnections(int cap, Func<DateTime> clock)
     {
         lock (_changing)
         {
-            if (_byConnection.TryGetValue(connection, out var node))
-            {
-                _leastRecentlyUsedFirst.Remove(node);
-                if (node.Value.Held.HeldUntil is not { } until || clock() < until)
-                {
-                    _leastRecentlyUsedFirst.AddLast(node);
-                    return node.Value.Held;
-                }
+            if (_byConnection.TryUse(connection, out var held) && (held!.HeldUntil is not { } until || clock() < until))
+                return held;
 
-                _byConnection.Remove(connection);
-            }
-
-            while (_byConnection.Count >= cap && _leastRecentlyUsedFirst.First is { } oldest)
-            {
-                _byConnection.Remove(oldest.Value.Connection);
-                _leastRecentlyUsedFirst.RemoveFirst();
-            }
-
-            var held = hold();
-            _byConnection[connection] = _leastRecentlyUsedFirst.AddLast((connection, held));
-            return held;
+            var heldAnew = hold();
+            _byConnection.Put(connection, heldAnew);
+            return heldAnew;
         }
     }
 }

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace vos.Service.Phloem.Execution;
 
@@ -45,7 +46,11 @@ public sealed record NodeRunResult(
     AwaitedThing? Awaits = null,
     IReadOnlyList<NodeRunResult>? Items = null,
     Guid? Decision = null,
-    ItemNumber? Number = null);
+    ItemNumber? Number = null)
+{
+    [JsonIgnore]
+    public bool RanOverNoItems => Items is { Count: 0 };
+}
 
 public sealed record ItemNumber(int Index, int Total);
 

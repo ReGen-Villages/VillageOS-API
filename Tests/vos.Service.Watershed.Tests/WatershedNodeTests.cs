@@ -83,6 +83,33 @@ public class WatershedNodeTests
     }
 
     [Fact]
+    public async Task The_hollow_area_is_counted_from_the_least_depth_the_study_states_or_else_the_one_its_kind_states()
+    {
+        var kindsDepth = ABowlWithRunoffVocabulary();
+        await RunAsync(kindsDepth);
+        var correctedDepth = ABowlWithRunoffVocabulary();
+        correctedDepth.States(WatershedModel.Study, WatershedModel.HollowLeastDepth, 12);
+        await RunAsync(correctedDepth);
+
+        var fromTheKind = SiteBatch(kindsDepth)["hollowHectares"].GetDouble();
+        var fromTheStudy = SiteBatch(correctedDepth)["hollowHectares"].GetDouble();
+        fromTheKind.Should().BeApproximately(Expected(kindsDepth).HollowHectaresFrom(0.5), 1e-9);
+        fromTheStudy.Should().BeApproximately(Expected(correctedDepth).HollowHectaresFrom(12), 1e-9).And.BeLessThan(fromTheKind);
+    }
+
+    [Fact]
+    public async Task A_study_with_no_least_hollow_depth_has_its_hollow_depths_written_and_no_hollow_area()
+    {
+        var model = new WatershedModel(Border);
+        model.Unstates(WatershedModel.SiteStudyArchetype, WatershedModel.HollowLeastDepth);
+
+        var response = await RunAsync(model);
+
+        response.Result.Should().Be(NodeResponse.Succeeded, response.Error);
+        SiteBatch(model).Keys.Should().Contain("hollowDepthGrid").And.NotContain("hollowHectares");
+    }
+
+    [Fact]
     public async Task A_height_grid_is_written_from_the_south_west_with_its_layout_and_one_value_a_point()
     {
         var model = new WatershedModel(Border);

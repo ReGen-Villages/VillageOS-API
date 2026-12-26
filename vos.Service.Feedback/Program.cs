@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Serilog;
 using vos.Service.Feedback;
 using vos.Service.Feedback.Configuration;
+using vos.Service.Shared;
 using vos.Service.Shared.Hosting;
 
 var builder = WebApplication.CreateBuilder(args);

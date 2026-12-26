@@ -8,8 +8,8 @@ describe('the widget kinds that draw GeoJSON', () => {
     expect(drawing).toEqual([['densityGrid', 'chartUnits'], ['gridMap', 'map'], ['overlayMap', 'map']]);
   });
 
-  // A kind added here as 'map' needs its own case in the design check's test that a map reads only the page's own Thing.
-  it('draw on a map only where the design check holds them to the page\'s own Thing', () => {
+  // A kind added here as 'map' needs its own case in the design check's test that a map reads no shape in a chart's units.
+  it('draw on a map only where the design check refuses them a shape in a chart\'s units', () => {
     const onAMap = Object.entries(GEOJSON_DRAWN_IN).filter(([, units]) => units === 'map').map(([kind]) => kind);
 
     expect(onAMap).toEqual(['gridMap', 'overlayMap']);

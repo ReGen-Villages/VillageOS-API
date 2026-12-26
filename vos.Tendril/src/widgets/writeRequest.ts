@@ -1,5 +1,6 @@
-import type { ActionChoice, ActionWidget, AskedValue, FormWidget } from '../types/dashboard';
-import type { Row } from '../api/dashboardApi';
+import type { ActionChoice, ActionWidget, AskedValue, Binding, FormWidget } from '../types/dashboard';
+import { thingsRelatedTo, type ModelIndex, type Row } from '../api/dashboardApi';
+import { rowKindOf } from '../design/rowKind';
 import { isPlatformRoute, postToEndpoint, type EndpointAnswer } from '../api/dashboardWrites';
 import type { ModelReads } from '../api/modelReads';
 import { PROPERTY_NAME_WORDING } from '../api/propertyNames';
@@ -99,6 +100,28 @@ export function offeredChoices(widget: ActionWidget, drawn: Row[], wordsOf: (row
   return [...fromTheModel, ...listedOnly];
 }
 
+export interface StateAChoiceIsOfferedIn {
+  drawnId: string;
+  state: string;
+  members: Extract<Binding, { kind: 'stateList' }>;
+}
+
+export function statesOfferedIn(widget: ActionWidget, drawn: Row[], index: ModelIndex): StateAChoiceIsOfferedIn[] {
+  const offeredIn = widget.writes.choicesFrom?.offeredIn;
+  if (!offeredIn) return [];
+  const archetype = rowKindOf(widget.rows, undefined);
+  return drawn.flatMap((row) => {
+    const drawnId = String(row.id ?? '');
+    return thingsRelatedTo(drawnId, offeredIn, index).map(({ Name: state }) => ({ drawnId, state, members: { kind: 'stateList' as const, state, archetype } }));
+  });
+}
+
+/** `members` holds the rows of each state in `states`, in the same order. */
+export function isOfferedOn(rowId: string, offered: OfferedChoice, states: StateAChoiceIsOfferedIn[], members: Row[][]): boolean {
+  const own = members.filter((_, position) => states[position].drawnId === offered.drawnId);
+  return own.length === 0 || own.some((rows) => rows.some((row) => String(row.id ?? '') === rowId));
+}
+
 /** What a choice the model offers is called in a language: the drawn Thing's own wording, or its name. */
 export function choiceLabelOf(drawn: Row, language: string): string {
   return wordsInLanguage(wordingIn(drawn[PROPERTY_NAME_WORDING]) ?? undefined, language) ?? String(drawn.name ?? '');
@@ -108,6 +131,12 @@ export function choiceLabelOf(drawn: Row, language: string): string {
 export function routeFor(widget: ActionWidget, offered: OfferedChoice): string | undefined {
   if (offered.choice.via) return offered.choice.via;
   return offered.drawnId === undefined ? widget.writes.via : undefined;
+}
+
+/** The property a press stamps after its write, or nothing. A route on the platform records the time itself. */
+export function stampOf(widget: ActionWidget, offered: OfferedChoice): string | undefined {
+  const route = routeFor(widget, offered);
+  return route && isPlatformRoute(route) ? undefined : widget.writes.stamps;
 }
 
 /** One write a press makes. A post names its route as the page description does. */
@@ -144,7 +173,8 @@ export function pressOf(
     if (!relationshipType) return { refusal: tendrilWord('cannotRelate', { predicate }) };
     writes.push({ write: 'relate', predicate: relationshipType.name, subjectId: rowId, predicateId: relationshipType.id, targetId: offered.drawnId! });
   }
-  if (widget.writes.stamps) writes.push({ write: 'stamp', thingId: rowId, property: widget.writes.stamps });
+  const stamped = stampOf(widget, offered);
+  if (stamped) writes.push({ write: 'stamp', thingId: rowId, property: stamped });
   return { writes };
 }
 

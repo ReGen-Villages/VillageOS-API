@@ -23,7 +23,11 @@ public class ASmallBodySentInChunksTests
         { "/submissions/verification", RefusalCode.EmailAddressMissing },
         { "/submissions/ticket", RefusalCode.EmailAddressMissing },
         { "/submissions/findings", RefusalCode.ReferenceAndAddressNeeded },
+        { "/submissions/changes", RefusalCode.ReferenceAndAddressNeeded },
     };
+
+    private static long CapOf(string route) =>
+        route == "/submissions/changes" ? SubmissionLimits.MaximumChangesBytes : SubmissionLimits.MaximumVerificationBytes;
 
     [Theory]
     [MemberData(nameof(SmallBodyRoutes))]
@@ -31,8 +35,8 @@ public class ASmallBodySentInChunksTests
     {
         await using var factory = ServedByKestrel();
         using var client = SendingInChunks(factory);
-        var ticket = route == "/submissions/findings" ? await TicketForAsync(factory, client) : null;
-        var body = AnswerableBodyFor(route, padding: new string('x', (int)SubmissionLimits.MaximumVerificationBytes));
+        var ticket = route is "/submissions/findings" or "/submissions/changes" ? await TicketForAsync(factory, client) : null;
+        var body = AnswerableBodyFor(route, padding: new string('x', (int)CapOf(route)));
 
         var stated = await PostAsync(client, route, new StringContent(body, Encoding.UTF8, "application/json"), ticket);
         var chunked = await PostAsync(client, route, new InChunks(body), ticket);
@@ -82,7 +86,7 @@ public class ASmallBodySentInChunksTests
         "/submissions/plots-in-view" => new { southLatitude = 25.0, westLongitude = 55.4, northLatitude = 25.1, eastLongitude = 55.5, zoom = 17, padding },
         "/submissions/verification" => new { emailAddress = Address, padding },
         "/submissions/ticket" => new { emailAddress = Address, code = "000000", padding },
-        "/submissions/findings" => new { submissionId = "a-submission", emailAddress = Address, padding },
+        "/submissions/findings" or "/submissions/changes" => new { submissionId = "a-submission", emailAddress = Address, padding },
         _ => throw new ArgumentOutOfRangeException(nameof(route), route, "not a small-body route"),
     });
 

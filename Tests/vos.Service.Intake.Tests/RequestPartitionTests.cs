@@ -1,7 +1,9 @@
 using System.Buffers.Text;
 using System.Text;
 using FluentAssertions;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
+using vos.Service.Intake.Services;
 using Xunit;
 
 namespace vos.Service.Intake.Tests;
@@ -146,6 +148,18 @@ public class RequestPartitionTests
 
         RequestPartition.For(ticket, Source, tickets, raised).Key.Should().NotBe(RequestPartition.For(ticket, Source, tickets, Budgets).Key);
         RequestPartition.For(null, Source, tickets, raised).Key.Should().Be(RequestPartition.For(null, Source, tickets, Budgets).Key);
+    }
+
+    [Fact]
+    public void A_handle_has_the_budget_without_a_ticket_until_its_code_is_typed_and_the_verified_one_from_then_on()
+    {
+        using var assisted = new AssistedSubmissions(
+            _clock, new UnsentFiles("never-written", mostBytes: 0, NullLogger<UnsentFiles>.Instance));
+        var handle = assisted.Open(Ana).Handle;
+
+        RequestPartition.ForHandle(assisted.WithHandle(handle)!, Budgets).Budget.Should().Be(Unverified);
+        assisted.Verified(handle);
+        RequestPartition.ForHandle(assisted.WithHandle(handle)!, Budgets).Budget.Should().Be(Verified);
     }
 
     [Fact]

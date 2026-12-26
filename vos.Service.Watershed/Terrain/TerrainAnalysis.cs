@@ -5,17 +5,20 @@ public sealed record TerrainSurface(int Columns, int Rows, double CellSizeMetres
 public sealed record TerrainFigures(
     double AreaHectares, double LowestMetres, double HighestMetres, double MeanMetres,
     double SlopeMeanPercent, double SlopeMedianPercent, double SlopeNinetiethPercentilePercent,
-    double HollowHectares, int LowestCell);
+    int LowestCell);
 
 public sealed record TerrainAnalysisResult(
     IReadOnlyList<double> SlopePercent, IReadOnlyList<double> AspectDegrees, IReadOnlyList<double> DrainageAreaHectares,
     IReadOnlyList<double> HollowDepthMetres, IReadOnlyList<int> CellsCounted, double CellHectares, TerrainFigures Figures,
-    IReadOnlyList<double> FilledHeights, IReadOnlyList<int> DrainsTo);
+    IReadOnlyList<double> FilledHeights, IReadOnlyList<int> DrainsTo)
+{
+    public double HollowHectaresFrom(double leastDepthMetres) =>
+        CellsCounted.Count(cell => HollowDepthMetres[cell] >= leastDepthMetres) * CellHectares;
+}
 
 public static class TerrainAnalysis
 {
     public const double FlatBelowPercent = 1;
-    public const double HollowAtLeastMetres = 0.5;
     public const double RiseAcrossAFilledFlatMetres = 1e-3;
 
     private static readonly (int Column, int Row)[] Neighbours = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)];
@@ -40,7 +43,6 @@ public static class TerrainAnalysis
             SlopeMeanPercent: slopes.Sum() / slopes.Length,
             SlopeMedianPercent: slopes[slopes.Length / 2],
             SlopeNinetiethPercentilePercent: slopes[(int)Math.Floor(slopes.Length * 0.9)],
-            HollowHectares: counted.Count(cell => hollowDepth[cell] >= HollowAtLeastMetres) * cellHectares,
             LowestCell: lowestCell);
 
         return new TerrainAnalysisResult(

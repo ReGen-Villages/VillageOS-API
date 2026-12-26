@@ -104,6 +104,6 @@ public sealed record SubmittedParcel
 // read in the wrong order is a mistake nothing downstream can catch.
 public sealed record BoundaryPoint
 {
-    public double Latitude { get; init; }
-    public double Longitude { get; init; }
+    public required double Latitude { get; init; }
+    public required double Longitude { get; init; }
 }

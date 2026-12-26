@@ -85,6 +85,17 @@ describe('what the designer offers for a chart over calendar years, a scaled lin
     expect(BINDING_SCHEMAS.history.find((field) => field.key === 'minimumDaysPerYear')).toMatchObject({ kind: 'number' });
   });
 
+  it('offers each step of a history binding the fewest readings a group needs', () => {
+    const steps = BINDING_SCHEMAS.history.find((field) => field.key === 'steps');
+
+    expect(steps?.kind === 'list' && steps.of.find((field) => field.key === 'minimumCount')).toMatchObject({ kind: 'number' });
+  });
+
+  it('offers a table of history questions its columns, each with a format and a unit of its own', () => {
+    expect(keysOf(WIDGET_SCHEMAS.historyTable)).toEqual(['title', 'hint', 'series']);
+    expect(keysIn(WIDGET_SCHEMAS.historyTable.find((field) => field.key === 'series'))).toEqual(['label', 'value', 'format', 'unit']);
+  });
+
   it('offers each line of a line chart a scale, and the chart its bands', () => {
     const series = WIDGET_SCHEMAS.lineSeries.find((field) => field.key === 'series');
     const bands = WIDGET_SCHEMAS.lineSeries.find((field) => field.key === 'bands');
@@ -94,9 +105,27 @@ describe('what the designer offers for a chart over calendar years, a scaled lin
     expect(keysIn(bands).length).toBeGreaterThan(0);
   });
 
-  it('offers a columns chart its one binding, its format and its unit, and no axis ends', () => {
-    expect(keysOf(WIDGET_SCHEMAS.columns ?? [])).toEqual(['title', 'hint', 'value', 'format', 'unit']);
-    expect(WIDGET_SCHEMAS.columns?.find((field) => field.key === 'value')).toMatchObject({ kind: 'binding', shape: 'number' });
+  it('offers a columns chart its list of parts, its format and its unit, and no axis ends', () => {
+    expect(keysOf(WIDGET_SCHEMAS.columns)).toEqual(['title', 'hint', 'series', 'format', 'unit']);
+    expect(keysIn(WIDGET_SCHEMAS.columns.find((field) => field.key === 'series'))).toEqual(['label', 'value', 'colour']);
+  });
+
+  const groupKeys = (fields: FieldSpecification[], key: string) => {
+    const group = fields.find((field) => field.key === key);
+    return group?.kind === 'group' ? keysOf(group.of) : [];
+  };
+
+  it('offers a grid map a second grid over the first and a marked point', () => {
+    expect(groupKeys(WIDGET_SCHEMAS.gridMap, 'over')).toEqual(['grid', 'atLeast', 'label', 'colour']);
+    expect(groupKeys(WIDGET_SCHEMAS.gridMap, 'point')).toEqual(['latitude', 'longitude', 'label']);
+  });
+
+  it('offers a heatmap\'s sun and an overlay map\'s arc the month rows they read', () => {
+    const arcDisc = WIDGET_SCHEMAS.overlayMap.find((field) => field.key === 'arcDisc');
+
+    expect(groupKeys(WIDGET_SCHEMAS.heatmap, 'sun')).toEqual(['rows', 'monthKey', 'sunriseKey', 'sunsetKey']);
+    expect(groupKeys(arcDisc?.kind === 'group' ? arcDisc.of : [], 'arc'))
+      .toEqual(['rows', 'monthKey', 'startBearingKey', 'endBearingKey', 'topHeightKey']);
   });
 
   it('offers a table column, a list-and-detail label and a depth profile the row key holding their words (Test Cases 9635, 9636, 9637)', () => {
@@ -105,6 +134,14 @@ describe('what the designer offers for a chart over calendar years, a scaled lin
       .map((fields) => fields.find((field) => field.key === 'wordingKey'));
 
     for (const wordingKey of offered) expect(wordingKey).toMatchObject({ kind: 'text', offers: 'rowKey' });
+  });
+
+  it('offers a table column the words and the colours of each name its cells hold (Bugs 10587, 10588)', () => {
+    for (const key of ['reads', 'tones']) expect(COLUMN_FIELDS.find((field) => field.key === key)).toMatchObject({ kind: 'json' });
+  });
+
+  it('offers an action list the words of each name its shown cells hold (Bug 10587)', () => {
+    expect(WIDGET_SCHEMAS.action.find((field) => field.key === 'reads')).toMatchObject({ kind: 'json' });
   });
 });
 

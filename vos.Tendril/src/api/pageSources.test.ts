@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { VosRelationship, VosThing } from '../types/vos';
 import type { SourcesSpecification, Widget } from '../types/dashboard';
 import { buildModelIndex } from './dashboardApi';
-import { creditsFor, historyPropertiesOf, pageSourcesOf, sourcesWaitedFor } from './pageSources';
+import { creditsFor, pageSourcesOf, propertiesShownBy, sourcesWaitedFor } from './pageSources';
 
 const thing = (Id: string, Name: string, Properties: Record<string, unknown> = {}): VosThing =>
   ({ Id, Name, Properties }) as unknown as VosThing;
@@ -256,13 +256,13 @@ describe('the credit lines a topic shows', () => {
   });
 });
 
-describe('the properties a chart asks the history of', () => {
+describe('the properties a page shows whose sources it credits', () => {
   it("reads every history question the widgets hold, a paired reading's included, each once", () => {
     const widgets: Widget[] = [
       {
         type: 'columns',
         title: 'Monthly precipitation',
-        value: { kind: 'history', property: 'precipitationMillimetres', steps: [{ fold: 'monthOfYear', function: 'Sum' }] },
+        series: [{ label: 'Rain', value: { kind: 'history', property: 'precipitationMillimetres', steps: [{ fold: 'monthOfYear', function: 'Sum' }] } }],
       },
       {
         type: 'heatmap',
@@ -278,7 +278,7 @@ describe('the properties a chart asks the history of', () => {
       { type: 'kpi', title: 'Wet days', value: { kind: 'const', value: 41 } },
     ] as Widget[];
 
-    expect(historyPropertiesOf(widgets)).toEqual(['precipitationMillimetres', 'windSpeedMetresPerSecond']);
+    expect(propertiesShownBy(widgets)).toEqual(['precipitationMillimetres', 'windSpeedMetresPerSecond']);
   });
 
   it('reads a history asked by the full path of the kind that declares it as the name a source provides', () => {
@@ -296,6 +296,25 @@ describe('the properties a chart asks the history of', () => {
       },
     ] as Widget[];
 
-    expect(historyPropertiesOf(widgets)).toEqual(['windSpeedMetresPerSecond', 'temperatureCelsius']);
+    expect(propertiesShownBy(widgets)).toEqual(['windSpeedMetresPerSecond', 'temperatureCelsius']);
+  });
+
+  it("reads each cell a list with detail shows, whichever way its key names the property, and no figure's or listed Thing's", () => {
+    const widgets = [
+      {
+        type: 'listDetail',
+        title: 'Springs assessed',
+        rows: { kind: 'thingList', archetype: 'spring-kind' },
+        label: { key: 'name' },
+        detail: [
+          { key: 'hazardLevel', label: 'Graded' },
+          { key: '{spring-kind}.recommendation' },
+          { wording: '{days} days', figures: { days: { kind: 'property', thing: '$scope', property: 'floodDaysPerYear' } } },
+          { label: 'Keepers', rows: { kind: 'thingList', archetype: 'keeper-kind' }, nameKey: 'name', lines: [{ key: 'webAddress' }] },
+        ],
+      },
+    ] as Widget[];
+
+    expect(propertiesShownBy(widgets)).toEqual(['hazardLevel', 'recommendation']);
   });
 });

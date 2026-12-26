@@ -85,7 +85,7 @@ describe('FieldControl', () => {
   });
 
   it('writes a group key by key and takes the group away when its last key goes', () => {
-    const { written, redraw } = open({ key: 'sun', kind: 'group', of: [{ key: 'latitude', kind: 'binding', shape: 'number' }] }, { latitude: { kind: 'const', value: 1 } });
+    const { written, redraw } = open({ key: 'point', kind: 'group', of: [{ key: 'latitude', kind: 'binding', shape: 'number' }] }, { latitude: { kind: 'const', value: 1 } });
     fireEvent.change(screen.getByLabelText('Latitude'), { target: { value: '' } });
     expect(written()).toBeUndefined();
     redraw();

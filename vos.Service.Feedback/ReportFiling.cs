@@ -1,4 +1,5 @@
 using vos.Service.Feedback.Configuration;
+using vos.Service.Shared;
 
 namespace vos.Service.Feedback;
 

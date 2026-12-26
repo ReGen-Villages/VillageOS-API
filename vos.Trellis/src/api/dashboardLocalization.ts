@@ -9,6 +9,9 @@ import type {
   BoxPlotWidget,
   BulletWidget,
   DepthProfileWidget,
+  InputsWidget,
+  PieWidget,
+  ShareBoxesWidget,
   PolarSharesWidget,
   DensityGridWidget,
   GridMapWidget,
@@ -22,6 +25,7 @@ import type {
   FunnelWidget,
   GanttWidget,
   HeatmapWidget,
+  HistoryTableWidget,
   KpiWidget,
   LeaderboardWidget,
   LineSeriesWidget,
@@ -64,7 +68,16 @@ export function makeSpecificationTranslator(specification: DashboardSpecificatio
 }
 
 function localizeColumns(columns: TableColumn[] | undefined, tr: SpecificationTranslator): TableColumn[] | undefined {
-  return columns?.map((column) => ({ ...column, label: tr(column.label), unit: tr(column.unit) }));
+  return columns?.map((column) => ({
+    ...column,
+    label: tr(column.label),
+    unit: tr(column.unit),
+    ...(column.reads ? { reads: localizeWordsByName(column.reads, tr) } : {}),
+  }));
+}
+
+function localizeWordsByName(words: Partial<Record<string, string>>, tr: SpecificationTranslator): Record<string, string> {
+  return Object.fromEntries(Object.entries(words).map(([name, wording]) => [name, tr(wording)])) as Record<string, string>;
 }
 
 /** A verdict's and an origin's wording are the only display strings a binding keeps, so they alone are
@@ -80,12 +93,7 @@ function localizeWording(binding: Binding | undefined, tr: SpecificationTranslat
       })),
     };
   }
-  if (binding?.kind === 'origin') {
-    const reads = Object.fromEntries(
-      Object.entries(binding.reads).map(([origin, wording]) => [origin, tr(wording)]),
-    );
-    return { ...binding, reads };
-  }
+  if (binding?.kind === 'origin') return { ...binding, reads: localizeWordsByName(binding.reads, tr) };
   return binding;
 }
 
@@ -209,6 +217,17 @@ function localizeWidget(widget: Widget, tr: SpecificationTranslator): Widget {
       };
       return w;
     }
+    case 'pie': {
+      const w: PieWidget = { ...widget, title: tr(widget.title), hint: tr(widget.hint), unit: tr(widget.unit) };
+      return w;
+    }
+    case 'shareBoxes': {
+      const w: ShareBoxesWidget = { ...widget, title: tr(widget.title), hint: tr(widget.hint), unit: tr(widget.unit) };
+      return w;
+    }
+    case 'checkList':
+    case 'criteriaList':
+      return { ...widget, title: tr(widget.title), hint: tr(widget.hint) };
     case 'polarShares': {
       const w: PolarSharesWidget = { ...widget, title: tr(widget.title), hint: tr(widget.hint) };
       return w;
@@ -238,6 +257,8 @@ function localizeWidget(widget: Widget, tr: SpecificationTranslator): Widget {
         title: tr(widget.title),
         hint: tr(widget.hint),
         unit: tr(widget.unit),
+        over: widget.over && { ...widget.over, label: tr(widget.over.label) },
+        point: widget.point && { ...widget.point, label: tr(widget.point.label) },
         classes: widget.classes?.map((entry) => ({ ...entry, label: tr(entry.label) })),
       };
       return w;
@@ -292,6 +313,16 @@ function localizeWidget(widget: Widget, tr: SpecificationTranslator): Widget {
         title: tr(widget.title),
         hint: tr(widget.hint),
         unit: tr(widget.unit),
+        series: widget.series.map((entry) => ({ ...entry, label: tr(entry.label) })),
+      };
+      return w;
+    }
+    case 'historyTable': {
+      const w: HistoryTableWidget = {
+        ...widget,
+        title: tr(widget.title),
+        hint: tr(widget.hint),
+        series: widget.series.map((column) => ({ ...column, label: tr(column.label), unit: tr(column.unit) })),
       };
       return w;
     }
@@ -343,11 +374,24 @@ function localizeWidget(widget: Widget, tr: SpecificationTranslator): Widget {
         ...widget,
         title: tr(widget.title),
         hint: tr(widget.hint),
+        reads: widget.reads && Object.fromEntries(
+          Object.entries(widget.reads).map(([key, words]) => [key, localizeWordsByName(words, tr)]),
+        ),
         asks: localizeFields(widget.asks, tr),
         writes: {
           ...widget.writes,
           choices: widget.writes.choices.map((choice) => ({ ...choice, label: tr(choice.label), asks: localizeFields(choice.asks, tr) })),
         },
+      };
+      return w;
+    }
+    case 'inputs': {
+      const w: InputsWidget = {
+        ...widget,
+        title: tr(widget.title),
+        hint: tr(widget.hint),
+        fields: widget.fields.map((field) =>
+          'predicate' in field ? { ...field, label: tr(field.label) } : { ...field, estimateLabel: tr(field.estimateLabel) }),
       };
       return w;
     }

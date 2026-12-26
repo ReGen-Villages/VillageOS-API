@@ -359,12 +359,12 @@ public class CoveringSourceResolverTests
     {
         var model = ClimateHistory(new ModelBuilder()
             .Relate("WillowBend", CoverageWords.IsIn, "Portugal"))
-            .WithValue("ClimateHistory", PlannedCalls.DaysPerSliceProperty, "13000");
+            .WithValue("ClimateHistory", PlannedCalls.YearsPerSliceProperty, "35");
 
         var covering = CoveringSourceResolver.Resolve(model.Build(), model.Id("WillowBend"), Now)[0];
-        var planned = PlannedCalls.From([new OutstandingCall(covering, covering.Calls[0], Guid.NewGuid(), Attempts: 0)], daysPerSlice: 365);
+        var planned = PlannedCalls.From([new OutstandingCall(covering, covering.Calls[0], Guid.NewGuid(), Attempts: 0)], yearsPerSlice: 1);
 
-        covering.Calls[0].Values[PlannedCalls.DaysPerSliceProperty].Should().Be("13000");
+        covering.Calls[0].Values[PlannedCalls.YearsPerSliceProperty].Should().Be("35");
         planned.Should().ContainSingle().Which.Slice.Should().BeNull();
     }
 

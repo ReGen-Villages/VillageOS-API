@@ -88,11 +88,19 @@ public class ObservationIngestService
             transformed = JsonSerializer.Serialize(rawResult);
             return true;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!RanOutOfMemory(ex))
         {
             error = ex.Message;
             return false;
         }
+    }
+
+    // The JSONata engine wraps what a function it calls throws, so the cause can lie inside.
+    private static bool RanOutOfMemory(Exception error)
+    {
+        for (var inside = error; inside is not null; inside = inside.InnerException)
+            if (inside is OutOfMemoryException) return true;
+        return false;
     }
 
     // A supplied subjectId takes the reading's own name out of play entirely: nothing is resolved

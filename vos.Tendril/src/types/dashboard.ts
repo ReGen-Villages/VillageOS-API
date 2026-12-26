@@ -42,7 +42,8 @@ export type NumberFormat =
 
 /** A step of a history reduction as the specification writes it. A parameter — a percentile, a band's bound, a
  *  threshold — is a number, or a binding onto the model's own value (a setpoint a Thing declares,
- *  a bound a class Thing carries) resolved to the number before the platform is asked. */
+ *  a bound a class Thing carries) resolved to the number before the platform is asked. A group of fewer
+ *  than `minimumCount` values is left out before the next step. */
 type BoundNumber = number | Binding;
 export interface HistoryStepBinding {
   fold: HistoryFold;
@@ -51,6 +52,7 @@ export interface HistoryStepBinding {
   from?: BoundNumber;
   to?: BoundNumber;
   threshold?: BoundNumber;
+  minimumCount?: number;
 }
 
 /**
@@ -129,10 +131,11 @@ export type Binding =
    *  selected scope entity (`$scope`), which inside a computed column is the row's own Thing.
    *  A lone numeric value resolves as a number so it can feed a numeric column or a KPI;
    *  several matches resolve as their names in alphabetical order, joined with ", "; none
-   *  resolves to null. */
-  | { kind: 'related'; via: RelationStep[]; thing?: string; property?: string }
+   *  resolves to null. With `identifier` it answers identifiers instead of names. */
+  | { kind: 'related'; via: RelationStep[]; thing?: string; property?: string; identifier?: boolean }
   /** One Thing's property as the model holds it, for a widget that draws a shape or a grid rather than
-   *  a figure: a GeoJson value resolves to its parsed geometry, and an object such as a grid as it is.
+   *  a figure: a GeoJson value resolves to its parsed geometry, a ChartShape to its geometry under
+   *  `inChartUnits`, so no map draws it on the ground, and an object such as a grid as it is.
    *  `thing` and `via` reach the Thing as for `related`; nothing is answered unless exactly one is reached. */
   | { kind: 'value'; thing?: string; via?: RelationStep[]; property: string }
   /** The derived state a Thing currently holds, as a word for a status cell. `states` lists the
@@ -293,7 +296,8 @@ export type Binding =
  * (`related`), or the condition the platform derives for it (`stateOf`).
  *
  * The value lands on the row as it resolves: a number stays a number, text stays text. A binding
- * that resolves to a table or a series has nothing a cell can show and lands empty.
+ * that resolves to a table or a series has nothing a cell can show and lands empty. A `thingList` keeps
+ * its rows, for a widget that draws rows under a row; a table shows no such column.
  *
  * Cost: the rows of one resolution share their state reads, so `stateOf`, `stateCount` and
  * `stateList` columns cost one request per state name however many rows there are. A `timeseries`
@@ -498,13 +502,27 @@ export interface TableColumn {
   /** A column holding the Thing's `wording`; the column shows, sorts by and exports its words in the page
    *  language, and the `key` column's cell where it has none. */
   wordingKey?: string;
+  /** The words for each name the cells can hold; the column shows, sorts by, finds and exports them, and a
+   *  name with no words as it is. */
+  reads?: Record<string, string>;
+  /** The badge colour for each name the cells can hold. In a column stating `reads` or `tones`, a name with
+   *  no colour is neutral. */
+  tones?: Record<string, BadgeTone>;
 }
+
+export interface EditableTableColumn extends TableColumn {
+  /** The cell shows and sets the input its property is, or the one input that property's formula reads. `key` names
+   *  the property. A cell no submitter may set stays a figure. */
+  editable?: boolean;
+}
+
+export type BadgeTone = 'good' | 'warning' | 'critical';
 
 export interface TableWidget {
   type: 'table';
   title?: string;
   hint?: string;
-  columns: TableColumn[];
+  columns: EditableTableColumn[];
   rows: Binding;
   minWidth?: number;
   /** Column key to sort by initially. */
@@ -520,24 +538,41 @@ export interface TableWidget {
   searchKeys?: string[];
   /** Clicking a row opens a detail window for that row's Thing. */
   rowDetail?: boolean;
+  /** The rows drawn as the chosen ones. The cell need not be a shown column. */
+  markedWhere?: CellEquals;
 }
 
-export interface ShownWhere {
+export interface CellEquals {
   key: string;
   equals: string | number;
 }
 
-export type ListDetailColumnField = Omit<TableColumn, 'label'> & { label?: string; shownWhere?: ShownWhere };
+export type ListDetailColumnField = Omit<TableColumn, 'label'> & { label?: string; shownWhere?: CellEquals };
 
 export interface ListDetailFiguresField {
   label?: string;
   wording: string;
   figures: Record<string, Binding>;
   format?: NumberFormat;
-  shownWhere?: ShownWhere;
+  shownWhere?: CellEquals;
 }
 
-export type ListDetailField = ListDetailColumnField | ListDetailFiguresField;
+export interface ListDetailLine {
+  key: string;
+  /** Draws the cell as a link of this kind. A `web` cell that is not an http or https address stays text. */
+  link?: 'web' | 'email' | 'telephone';
+}
+
+/** The Things the chosen row relates to, each with its own lines. `rows` is resolved with the row's Thing as `$scope`. */
+export interface ListDetailThingsField {
+  label?: string;
+  rows: Binding;
+  nameKey: string;
+  lines: ListDetailLine[];
+  shownWhere?: CellEquals;
+}
+
+export type ListDetailField = ListDetailColumnField | ListDetailFiguresField | ListDetailThingsField;
 
 export interface ListDetailWidget {
   type: 'listDetail';
@@ -736,6 +771,103 @@ export interface PolarSharesWidget {
   classWordingKey?: string;
 }
 
+/** The parts of a whole, each row one slice as wide as its share. What the shares leave of 100 is named as not used. */
+export interface PieWidget {
+  type: 'pie';
+  title?: string;
+  hint?: string;
+  rows: Binding;
+  /** A column in percent. */
+  shareKey: string;
+  labelKey: string;
+  /** A column holding the part's `wording`; its words in the page language label the part, and the
+   *  `labelKey` column does where it has none. */
+  wordingKey?: string;
+  colourKey: string;
+  orderKey?: string;
+  /** A row holding a number above nought here is laid over the others: it is listed and has no slice. */
+  laidOverKey?: string;
+  /** What a part measures and what the whole measures, both in `unit`, shown for the part a reader points at. */
+  amountKey?: string;
+  wholeKey?: string;
+  format?: NumberFormat;
+  unit?: string;
+}
+
+/** A box for each part of a whole. On a page that takes edits a reader moves a part's share up and down, within the
+ *  limits and by the step the model declares for `property`. */
+export interface ShareBoxesWidget {
+  type: 'shareBoxes';
+  title?: string;
+  hint?: string;
+  rows: Binding;
+  /** The property of each row's Thing that holds the share a person set, in percent. While it holds none, the box shows
+   *  the figure the model falls back to. */
+  property: string;
+  labelKey: string;
+  /** A column holding the part's `wording`; its words in the page language label the part, and the
+   *  `labelKey` column does where it has none. */
+  wordingKey?: string;
+  colourKey: string;
+  orderKey?: string;
+  /** A row holding a number above nought here is laid over the others, so neither takes room from the other. */
+  laidOverKey?: string;
+  /** What a part measures, in `unit`. */
+  amountKey?: string;
+  format?: NumberFormat;
+  unit?: string;
+  /** A column holding an identifier. Choosing the box opens the sections whose `popUpFor` is that identifier. */
+  popUpKey?: string;
+}
+
+/** Items a reader ticks and unticks, listed under their groups. On a page that takes edits a tick sets `property` on the
+ *  item's own Thing; elsewhere the boxes only show what is included. */
+export interface CheckListWidget {
+  type: 'checkList';
+  title?: string;
+  hint?: string;
+  rows: Binding;
+  /** The yes-or-no property of each row's Thing that holds a person's choice. While it holds none, the box shows the
+   *  `inForceKey` column. */
+  property: string;
+  /** A column holding 1 for an item the model includes and 0 for one it leaves out. */
+  inForceKey: string;
+  /** A row holding 0 here cannot be ticked, because it does not suit the page's Thing. One already ticked can be unticked. */
+  availableKey?: string;
+  labelKey: string;
+  /** A column holding the item's `wording`; its words in the page language label the item, and the
+   *  `labelKey` column does where it has none. */
+  wordingKey?: string;
+  /** A column holding the identifier of the item's group. */
+  groupKey: string;
+  /** The identifiers of the groups listed, in order. An item of any other group is not drawn. */
+  groups: string[];
+  /** States whose wording says why an item is included or left out. Every one the item holds is given beside it. */
+  reasons?: string[];
+  format?: NumberFormat;
+}
+
+/** What one Thing is judged on: each row a criterion, with its result and the reason. */
+export interface CriteriaListWidget {
+  type: 'criteriaList';
+  title?: string;
+  hint?: string;
+  rows: Binding;
+  /** Answers the identifier of the Thing judged. */
+  judged: Binding;
+  labelKey: string;
+  /** A column holding the criterion's `wording`; its words in the page language label the criterion, and the
+   *  `labelKey` column does where it has none. */
+  wordingKey?: string;
+  orderKey?: string;
+  /** A computed `thingList` column of the states that answer the criterion. The one the judged Thing holds gives the
+   *  reason, in its own wording. */
+  answersKey: string;
+  /** The column of each answer holding the wording of the result it gives. */
+  resultKey: string;
+  format?: NumberFormat;
+}
+
 /** One axis of a density grid: what its property is called and the unit its bins are written in. */
 export interface DensityGridAxis {
   label: string;
@@ -743,7 +875,7 @@ export interface DensityGridAxis {
 }
 
 /** A shape drawn over a density grid, such as a comfort zone, or a line, such as a humidity curve.
- *  `shape` is a `value` binding onto a property holding a GeoJSON Polygon or LineString whose coordinates are in the
+ *  `shape` is a `value` binding onto a `vos.ChartShape`, a GeoJSON Polygon or LineString whose coordinates are in the
  *  chart's own units, across then up; a polygon is filled faintly and a line is not. `label` names it in the list
  *  under the chart. A line that states `percentAtEnd` instead is drawn thin, with that percentage written at its last
  *  point, and is not in the list. */
@@ -771,17 +903,20 @@ export interface DensityGridWidget {
 }
 
 /** A grid of numbers over the ground, each cell drawn where its point lies on a Web Mercator map with
- *  no imagery under it, and the page Thing's own outline dashed over the cells. `grid` and `outline` are
- *  `value` bindings on the page's own Thing, never through a relationship, since a related Thing's shapes
- *  may be in a chart's units rather than on the ground. Present, `classes` colour each cell by the first class
+ *  no imagery under it, and an outline dashed over the cells. `grid` and `outline` are `value` bindings, and the
+ *  outline is a shape on the ground, never a `vos.ChartShape`. Present, `classes` colour each cell by the first class
  *  holding its value; absent, one hue runs from `floor` to `ceiling` (the grid's own range when left
- *  out), `logarithmic` placing each value by its order of magnitude. An unknown value is left blank. */
+ *  out), `logarithmic` placing each value by its order of magnitude. An unknown value is left blank. `over` is a
+ *  second grid, each of its cells at or above `atLeast` drawn in one colour over the first grid's, and `point` marks
+ *  one place. */
 export interface GridMapWidget {
   type: 'gridMap';
   title?: string;
   hint?: string;
   grid: Binding;
   outline?: Binding;
+  over?: { grid: Binding; atLeast: Binding; label: string; colour: string };
+  point?: { latitude: Binding; longitude: Binding; label: string };
   classes?: RangeBand[];
   floor?: number;
   ceiling?: number;
@@ -874,15 +1009,41 @@ export interface LineSeriesWidget {
   ceiling?: number;
 }
 
-/** One bar per group of one `history` binding, in the order the platform answers the groups, each
- *  rising from nought. A fold by month of year names its bars by month. */
+/** One part of each bar: what it is called, the `history` binding whose groups it draws, and its colour, the
+ *  categorical palette's next where none is given. */
+interface ColumnsSeriesEntry {
+  label: string;
+  value: Binding;
+  colour?: string;
+}
+
+/** One bar per group, its parts stacked from nought in the order `series` lists them, every binding folded the
+ *  same way; parts under nought stack downwards. The bars stand in the order the platform answers the groups,
+ *  and a part it answered nothing for is left out of that bar. The legend names the parts where there is more
+ *  than one. A fold by month of year names its bars by month. */
 export interface ColumnsWidget {
   type: 'columns';
   title?: string;
   hint?: string;
+  series: ColumnsSeriesEntry[];
+  format?: NumberFormat;
+  unit?: string;
+}
+
+interface HistoryTableColumn {
+  label: string;
   value: Binding;
   format?: NumberFormat;
   unit?: string;
+}
+
+/** A row for each period and a column for each of `series`, every one a `history` binding folded last by the
+ *  same period. A period a column's question answers nothing for is blank in that column. */
+export interface HistoryTableWidget {
+  type: 'historyTable';
+  title?: string;
+  hint?: string;
+  series: HistoryTableColumn[];
 }
 
 /** Twelve bars, one a month, each from `low` (or nought) to `value`, both `history` bindings folded
@@ -916,8 +1077,9 @@ export const OVERLAY_DRAWINGS: readonly OverlayDrawing[] = ['classTint', 'bearin
  *  the first class holding the month's value, stronger the higher the month stands in the year;
  *  `bearingLines` run along the month's bearing at its speed, straight from `straightAt`; `leaningDrops` fall
  *  more thickly the higher the month's value, leaning along the lines' bearing fully from `fullLeanAt`;
- *  `arcDisc` crosses a fixed arc, larger the higher the month's value. `straightAt` and `fullLeanAt` are in
- *  the speed's unit after its `scale`. A month with no figure for a drawing draws nothing for it. */
+ *  `arcDisc` crosses the month's arc over the north-up map, larger the higher the month's value. The arc runs from
+ *  its start bearing to its end bearing, rising with the height of its top, all in degrees. `straightAt` and
+ *  `fullLeanAt` are in the speed's unit after its `scale`. A month with no figure for a drawing draws nothing for it. */
 export interface OverlayMapWidget {
   type: 'overlayMap';
   title?: string;
@@ -931,7 +1093,11 @@ export interface OverlayMapWidget {
     straightAt: number;
   };
   leaningDrops?: { value: Binding; fullLeanAt: number };
-  arcDisc?: { value: Binding; scale?: number };
+  arcDisc?: {
+    value: Binding;
+    scale?: number;
+    arc: { rows: Binding; monthKey: string; startBearingKey: string; endBearingKey: string; topHeightKey: string };
+  };
   monthWords?: { rows: Binding; orderKey: string; wordingKey: string };
 }
 
@@ -974,18 +1140,18 @@ export interface Worded {
   says?: WidgetSentence[];
 }
 
-/** Where the chart stands on Earth and in what clock, so it can draw when the sun rises and sets:
- *  each a binding onto the model's own figures. The offset is the one the platform folded the hours
- *  in; left unbound, the curves are drawn in universal time as the platform folds by default. */
-interface SunPosition {
-  latitude: Binding;
-  longitude: Binding;
-  utcOffsetSeconds?: Binding;
+/** The hours the sun rises and sets in each month, as the model holds them: a row a month, `monthKey` its number
+ *  from one, the hours in the clock the cells are folded in. A month with no hours breaks the curves. */
+interface SunHours {
+  rows: Binding;
+  monthKey: string;
+  sunriseKey: string;
+  sunsetKey: string;
 }
 
 /** Every hour of every day of the year, or of every month, as one cell coloured by value — a `history`
- *  binding — painted on a canvas because the grid can be thousands of cells, with the
- *  sunrise and sunset curves over it where the specification binds the coordinates. The ramp is one hue,
+ *  binding — painted on a canvas because the grid can be thousands of cells. Over a column a month,
+ *  `sun` draws the sunrise and sunset curves; over a column a day it draws none. The ramp is one hue,
  *  light at the floor and dark at the ceiling, with a scale legend; `floor` and `ceiling` fix it,
  *  absent it fits the data. */
 export interface HeatmapWidget {
@@ -994,7 +1160,7 @@ export interface HeatmapWidget {
   hint?: string;
   /** Folded by `hourOfDay,dayOfYear` for a column a day, or by `monthOfYear,hourOfDay` for a column a month. */
   value: Binding;
-  sun?: SunPosition;
+  sun?: SunHours;
   /** Present, each cell takes the colour of the first class holding its value, from inclusive and to
    *  exclusive, and the legend gives each class's share of the cells; a cell no class holds is not painted. */
   classes?: RangeBand[];
@@ -1131,6 +1297,9 @@ export interface ActionChoice {
 interface DrawnChoices {
   from: Binding;
   predicate: string;
+  /** The predicate a Thing `from` returns reaches states along. It is then offered only on a row in
+   *  one of them, and on every row where it reaches none. */
+  offeredIn?: string;
 }
 
 /** A value the minted Thing carries as `property`, read off the row under `reads`. */
@@ -1180,6 +1349,8 @@ export interface ActionWidget {
   /** What is drawn beside each name — a decision made by ringing somebody outside the system needs
    *  the row to say enough to act on, and a name alone is not enough. */
   shows?: string[];
+  /** For a shown row key, the words for each name its cells can hold, as a table column's `reads`. */
+  reads?: Record<string, Record<string, string>>;
   /** What a person supplies for a row before pressing. Read once for the widget, however many rows
    *  ask. */
   asks?: AskedValue[];
@@ -1191,6 +1362,9 @@ export interface ActionWidget {
   /** The rows already decided about, drawn behind a switch with what was decided and nothing to
    *  press. `decision` names the row value that says what was decided. */
   decided?: { rows: Binding; decision: string };
+  /** Shows on each row the inputs that changed since the row was last promoted, or last decided where
+   *  no promotion was made. `follows` lists the predicates a promotion follows from the row's subject. */
+  changesSincePromotion?: { follows: Binding };
 }
 
 /** A widget that records something nothing on the page lists yet. Every other writing press is
@@ -1216,6 +1390,34 @@ export interface FormWidget {
      *  that records an account rather than a Thing. */
     archetype?: string;
   };
+}
+
+/** A field is about one Thing, reached from `thing` along `via` as a `value` binding is. A value's name, limits, step, unit,
+ *  hint and source come from the model. A choice's `label` is the page's, because a predicate has no words. */
+export type InputField = { thing?: string; via?: RelationStep[] } & (
+  | {
+      property: string;
+      format?: NumberFormat;
+      /** Shown and never offered, whatever the model lets a person set. */
+      readOnly?: boolean;
+      /** What the button that takes the stated value back for the model's own is called. */
+      estimateLabel?: string;
+    }
+  | {
+      predicate: string;
+      label: string;
+      choicesFrom: Binding;
+      /** A column of `choicesFrom` holding a number the choices are listed by. Left out, they are listed as the rows arrive. */
+      orderKey?: string;
+    }
+);
+
+/** The inputs of a study that a person sets, each a field that saves as it is changed. */
+export interface InputsWidget {
+  type: 'inputs';
+  title?: string;
+  hint?: string;
+  fields: InputField[];
 }
 
 /** The columns a grid section is laid out on. */
@@ -1251,12 +1453,18 @@ export type Widget = Placed & Worded & Overlaid & (
   | BoxPlotWidget
   | DepthProfileWidget
   | PolarSharesWidget
+  | PieWidget
+  | InputsWidget
+  | ShareBoxesWidget
+  | CheckListWidget
+  | CriteriaListWidget
   | DensityGridWidget
   | GridMapWidget
   | ProfileLineWidget
   | RaisedSurfaceWidget
   | LineSeriesWidget
   | ColumnsWidget
+  | HistoryTableWidget
   | MonthStripWidget
   | OverlayMapWidget
   | HeatmapWidget
@@ -1283,6 +1491,11 @@ export interface DashboardSection {
    *  that theme's card, which opens the section's widgets. A section naming no theme, and every section
    *  on a page that draws no themes, renders as a list. */
   theme?: string;
+  /** The identifier of a Thing a reader chooses on the page. The section is drawn only while that Thing is
+   *  chosen, in a pop-up with every other section naming it. */
+  popUpFor?: string;
+  /** Drawn as a tab of the page's drawer, under the section's title. A page without a drawer draws it in its place. */
+  drawer?: boolean;
   /** Marks the section whose `kpi` widgets are facts about the page's subject rather than a topic. */
   facts?: boolean;
   card?: SectionCard;

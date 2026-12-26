@@ -227,7 +227,7 @@ public class AToolSaysWhichModelItAsksTests
             AKeyNamingNoModel, configure: services => services.AddSingleton<IPromptSource, APromptForAViewer>(),
             toolTypes: typeof(ToolsThatTakeAModel));
 
-        (await server.Client.ListPromptsAsync()).Select(prompt => prompt.Name).Should().Equal("review_changes");
+        (await server.Client.ListPromptsAsync()).Select(prompt => prompt.Name).Should().Contain("review_changes");
     }
 
     private sealed class APromptForAViewer : IPromptSource

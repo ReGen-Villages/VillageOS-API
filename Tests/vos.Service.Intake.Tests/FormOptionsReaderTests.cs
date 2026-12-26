@@ -37,6 +37,23 @@ public class FormOptionsReaderTests
         options.AllocationCategories.Select(term => term.Name).Should().Equal("Orchard");
     }
 
+    [Fact]
+    public void A_use_laid_over_the_other_uses_is_neither_offered_nor_part_of_the_starting_split()
+    {
+        var model = DeclaredModel.Seeded()
+            .WithArchetype("LaidOver").Bound(LandIntakeRoles.OverlayCategory, "LaidOver")
+            .Relate("LaidOver", "is", "AllocationCategory")
+            .Stating("turbines", (FormOptionsReader.DefaultShareProperty, 0.26), (FormOptionsReader.WordingProperty, """{"en":"Turbines"}"""))
+            .Relate("turbines", "is", "LaidOver");
+
+        var options = FormOptionsReader.Read(model.Build());
+
+        options.AllocationCategories.Should().BeEquivalentTo(Terms(WillowBend.AllocationCategoryNames));
+        options.DefaultProgramme.Sum(share => share.SharePercent).Should().Be(100);
+        options.Wording.Should().NotContainKey("turbines");
+        FormOptionsReader.Selector().Ids.Should().Contain(LandIntakeRoles.OverlayCategory.Id);
+    }
+
     // A category the form offers and a submission is then refused for naming would be worse than no form,
     // and a model missing the predicate refuses every submission that names a category.
     [Fact]
@@ -460,5 +477,28 @@ public class FormOptionsReaderTests
     public void A_model_stating_no_limit_answers_one_site()
     {
         FormOptionsReader.Read(DeclaredModel.Seeded().Build()).MostSitesStudiedTogether.Should().Be(1);
+    }
+
+    private static DeclaredModel WithEditPause(object milliseconds) => DeclaredModel.Seeded()
+        .Stating("PauseBeforeAPublicPagePosts", (FormOptionsReader.PauseMillisecondsProperty, milliseconds))
+        .Bound(LandIntakeRoles.PublicPagePostPause, "PauseBeforeAPublicPagePosts");
+
+    [Fact]
+    public void The_form_answers_the_pause_the_model_states_before_a_page_sends_an_edit()
+    {
+        FormOptionsReader.Read(WithEditPause(1000L).Build()).EditPauseMilliseconds.Should().Be(1000);
+        FormOptionsReader.Selector().Ids.Should().Contain(LandIntakeRoles.PublicPagePostPause.Id);
+    }
+
+    [Fact]
+    public void A_pause_below_zero_answers_no_pause()
+    {
+        FormOptionsReader.Read(WithEditPause(-5L).Build()).EditPauseMilliseconds.Should().Be(0);
+    }
+
+    [Fact]
+    public void A_model_stating_no_pause_answers_no_pause()
+    {
+        FormOptionsReader.Read(DeclaredModel.Seeded().Build()).EditPauseMilliseconds.Should().Be(0);
     }
 }

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 
 import { colourReader, paintOverlay } from './overlayCanvas';
-import { discPlace } from './overlayGeometry';
+import { discArc, discPlace, placeOnArc } from './overlayGeometry';
 import type { OverlayPlan } from './overlayPlan';
 
 const WIDTH = 200;
@@ -23,6 +23,7 @@ function painted(plan: OverlayPlan, secondsOnPage: number | null): string[] {
 
 const lines: OverlayPlan['bearingLines'] = { bearing: 315, speed: 20, waviness: 0.5 };
 const drops: OverlayPlan['leaningDrops'] = { count: 40, lean: 0.5, bearing: 315 };
+const disc: NonNullable<OverlayPlan['arcDisc']> = { radius: 30, startBearing: 65, endBearing: 295, topHeight: 60 };
 
 describe('the colours the overlay map draws in', () => {
   it('reads a named colour from the page, keeps a stated colour as it is, and draws grey where the page leaves the name unset', () => {
@@ -46,7 +47,7 @@ describe('painting the overlay map\'s plan for the month shown', () => {
   });
 
   it('draws the bearing lines in the muted ink and the drops and the disc each in its own series colour', () => {
-    expect(painted({ bearingLines: lines, leaningDrops: drops, arcDisc: { radius: 30 } }, null)).toEqual(expect.arrayContaining([
+    expect(painted({ bearingLines: lines, leaningDrops: drops, arcDisc: disc }, null)).toEqual(expect.arrayContaining([
       'strokeStyle=resolved var(--chart-ink-muted)',
       'strokeStyle=resolved var(--series-2)',
       'strokeStyle=resolved var(--series-3)',
@@ -60,11 +61,14 @@ describe('painting the overlay map\'s plan for the month shown', () => {
     expect(painted(plan, null)).toEqual(painted(plan, 0));
   });
 
-  it('draws the disc at the plan\'s size on a dashed arc', () => {
-    const place = discPlace(WIDTH, HEIGHT, null);
+  it('draws the disc at the plan\'s size on a dashed arc between the plan\'s bearings', () => {
+    const arc = discArc(disc, WIDTH, HEIGHT);
+    const place = discPlace(arc, null);
 
-    expect(painted({ arcDisc: { radius: 30 } }, null)).toEqual(expect.arrayContaining([
+    expect(painted({ arcDisc: disc }, null)).toEqual(expect.arrayContaining([
       'setLineDash(4,4)',
+      `moveTo(${arc.start.x},${arc.start.y})`,
+      `lineTo(${placeOnArc(arc, 1).x},${placeOnArc(arc, 1).y})`,
       'setLineDash()',
       `arc(${place.x},${place.y},30,0,${2 * Math.PI})`,
     ]));

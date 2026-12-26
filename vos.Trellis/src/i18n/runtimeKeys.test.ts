@@ -10,6 +10,7 @@ import { DELETABLE_ENTITIES } from '../pages/graphDeletions';
 import { STATISTICS } from '../components/dashboard/widgets/RangeBar';
 import { PARTS } from '../components/dashboard/widgets/BoxPlot';
 import { SIDES } from '../components/dashboard/widgets/DivergingBar';
+import { SUN_CURVES } from '../components/dashboard/widgets/Heatmap';
 import { WIDGET_KINDS } from '../utils/gridLayout';
 import { BINDING_FIELD_KEYS, WIDGET_FIELD_KEYS } from '../utils/widgetSchema';
 import { BINDING_KINDS } from '@tendril-ui/tendril';
@@ -20,7 +21,8 @@ import { CONNECTION_STATES } from '../types/connection';
 import { CALL_STATES } from '../components/dashboard/detail/serviceHandling';
 import { CALL_SETTING_SOURCES } from '../api/callSettingsApi';
 import { RELATE_REFUSALS } from '../pipeline/model';
-import { EDITIONS, STUDY_STEPS } from '../study/studySteps';
+import { COLUMNS as ASSUMPTION_COLUMNS } from '../study/AssumptionsRegister';
+import { EDITIONS } from '../study/studySteps';
 
 /**
  * Whether a key the console assembles at run time has anything to say.
@@ -47,6 +49,7 @@ const BUILT_FROM = {
   'widgets.rangeBar': [...STATISTICS],
   'widgets.boxPlot': [...PARTS],
   'widgets.divergingBar': SIDES.map((side) => side.word),
+  'widgets.heatmap': SUN_CURVES.map((curve) => curve.name),
   'design.palette.kind': [...WIDGET_KINDS],
   'design.bindingKind': [...BINDING_KINDS],
   'design.bindingCost': [...BINDING_KINDS],
@@ -59,8 +62,8 @@ const BUILT_FROM = {
   'entityDetail.callState': [...CALL_STATES],
   'pipeline.connectionSettings.source': [...CALL_SETTING_SOURCES],
   'pipeline.relate': [...RELATE_REFUSALS],
-  'study.steps': [...STUDY_STEPS],
   'study.editions': [...EDITIONS],
+  'study.register': [...ASSUMPTION_COLUMNS],
 } as Record<string, string[]>;
 
 /** A `t()` call whose key is assembled rather than written out, e.g. t(`intake.step.${step}`). */

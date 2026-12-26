@@ -25,7 +25,7 @@ const sections: DashboardSection[] = [
   {
     theme: 'theme-water',
     widgets: [
-      { type: 'columns', title: 'Monthly precipitation', unit: 'mm', format: 'integer', value: monthlyRain },
+      { type: 'columns', title: 'Monthly precipitation', unit: 'mm', format: 'integer', series: [{ label: 'Rain', value: monthlyRain }] },
       { type: 'kpi', title: 'Wet days', value: { kind: 'const', value: 41 }, format: 'integer' },
     ],
   },

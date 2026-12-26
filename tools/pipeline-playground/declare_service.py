@@ -36,7 +36,7 @@ from generate import typed
 TAG = "declared-service"
 
 # What a port in a manifest is read as; `type` empty is a wildcard, as the catalog's ports read it.
-PORT_DEFAULTS = {"type": "", "required": False, "collection": False}
+PORT_DEFAULTS = {"type": "", "required": False, "collection": False, "eachItemOnce": False}
 
 
 class ManifestError(Exception):
@@ -114,7 +114,7 @@ def build(manifest, subdomain, name, port=None, program=None):
     port_ids = {}
     for p in manifest["ports"]:
         G.declare_port(k, v, port_ids, d["service"], subdomain, p["portName"], p["direction"], p["type"],
-                       p["required"], p["collection"], tag=TAG)
+                       p["required"], p["collection"], each_item_once=p["eachItemOnce"], tag=TAG)
     d["ports"] = {(p["portName"], p["direction"]): port_ids[(d["service"], p["portName"], p["direction"])]
                   for p in manifest["ports"]}
 

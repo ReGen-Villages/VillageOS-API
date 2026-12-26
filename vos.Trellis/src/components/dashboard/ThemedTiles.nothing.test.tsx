@@ -28,7 +28,7 @@ const horizons = asked('horizons');
 
 const charts: Widget[] = [
   { type: 'lineSeries', title: 'Line series', series: [{ label: 'Mean', value: monthly('lineMean') }] },
-  { type: 'columns', title: 'Columns', value: monthly('rain') },
+  { type: 'columns', title: 'Columns', series: [{ label: 'Rain', value: monthly('rain') }] },
   { type: 'rangeBar', title: 'Range bar', months: range('range') },
   { type: 'boxPlot', title: 'Box plot', months: boxes },
   {

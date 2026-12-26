@@ -2,7 +2,7 @@ import type { OverlayPlan } from './overlayPlan';
 
 export type Point = { x: number; y: number };
 export type Stroke = { from: Point; to: Point };
-export type DiscArc = { centreX: number; endsY: number; across: number; rise: number };
+export type DiscArc = { start: Point; end: Point; rise: number };
 
 export const MOST_WAVE = 7;
 export const DROP_LENGTH = 10;
@@ -15,9 +15,8 @@ const FASTEST_LINE_PACE = 140;
 const DROP_FALL_PACE = 260;
 const MOST_DROP_SLANT = 0.75;
 const DISC_CROSSING_SECONDS = 4;
-const ARC_ENDS_IN_FROM_EACH_SIDE = 0.08;
-const ARC_ENDS_DOWN = 0.62;
-const ARC_RISE = 0.5;
+/** The share of the map's shorter side; more, and the arc of a summer month near the polar circle leaves the map. */
+const ARC_REACH = 0.28;
 
 /** The same scatter on every frame, so a still picture does not change between draws. */
 function spread(index: number, salt: number): number {
@@ -67,16 +66,27 @@ export function dropStrokes({ count, lean, bearing }: NonNullable<OverlayPlan['l
   });
 }
 
-export function discArc(width: number, height: number): DiscArc {
-  return { centreX: width / 2, endsY: height * ARC_ENDS_DOWN, across: width * (0.5 - ARC_ENDS_IN_FROM_EACH_SIDE), rise: height * ARC_RISE };
+export function discArc(
+  { startBearing, endBearing, topHeight }: Omit<NonNullable<OverlayPlan['arcDisc']>, 'radius'>, width: number, height: number,
+): DiscArc {
+  const reach = ARC_REACH * Math.min(width, height);
+  const onTheGround = (bearing: number): Point => {
+    const towards = headingOf(bearing);
+    return { x: width / 2 + reach * towards.x, y: height / 2 + reach * towards.y };
+  };
+  return { start: onTheGround(startBearing), end: onTheGround(endBearing), rise: reach * Math.sin((topHeight * Math.PI) / 180) };
+}
+
+/** `share` is how much of the arc is behind the disc: nought at its start, a half at its top, one at its end. */
+export function placeOnArc({ start, end, rise }: DiscArc, share: number): Point {
+  const angle = Math.PI * share;
+  const along = (1 - Math.cos(angle)) / 2;
+  return { x: start.x + (end.x - start.x) * along, y: start.y + (end.y - start.y) * along - rise * Math.sin(angle) };
 }
 
 /** `secondsOnPage` counts from when the page opened, or is null for a still picture. */
-export function discPlace(width: number, height: number, secondsOnPage: number | null): Point {
-  const { centreX, endsY, across, rise } = discArc(width, height);
-  const crossed = secondsOnPage === null || secondsOnPage >= DISC_CROSSING_SECONDS ? 0.5 : secondsOnPage / DISC_CROSSING_SECONDS;
-  const angle = Math.PI * (1 - crossed);
-  return { x: centreX + across * Math.cos(angle), y: endsY - rise * Math.sin(angle) };
+export function discPlace(arc: DiscArc, secondsOnPage: number | null): Point {
+  return placeOnArc(arc, secondsOnPage === null || secondsOnPage >= DISC_CROSSING_SECONDS ? 0.5 : secondsOnPage / DISC_CROSSING_SECONDS);
 }
 
 /** `now` is in milliseconds, as an animation frame gives it; the answer is in seconds. */

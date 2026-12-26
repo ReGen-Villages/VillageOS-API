@@ -14,6 +14,9 @@ namespace vos.Service.Intake.Models;
 // Ranges: The judge-ranges of every Thing in the answer holding a state, keyed by
 // identifier. A verdict reads its target off the comparison the range makes, and those ranges sit on an
 // archetype rather than on the Thing, so a reading alone cannot answer them.
+//
+// Names: What names the inputs a page sets, and what those names alone lead to. Null for a page that sets
+// none, and for one that says it holds them.
 public sealed record Findings(
     string Specification,
     Guid ScopeId,
@@ -21,7 +24,10 @@ public sealed record Findings(
     IReadOnlyList<JsonElement> Relationships,
     IReadOnlyDictionary<string, JsonElement> Ranges,
     bool AwaitsDiscovery,
-    bool DiscoveryStopped);
+    bool DiscoveryStopped,
+    AnsweredNames? Names);
+
+public sealed record AnsweredNames(IReadOnlyList<JsonElement> Things, IReadOnlyList<JsonElement> Relationships);
 
 // What the model says about answering somebody who holds no account: which page they may read,
 // which Things never travel, and — for the one submission being asked about — the address it names.

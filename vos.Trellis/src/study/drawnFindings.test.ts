@@ -17,6 +17,10 @@ function answered(over: Partial<FindingsAnswer> = {}): FindingsAnswer {
   };
 }
 
+const thing = (Id: string) => ({ Id, Name: Id, Properties: {} });
+const edge = (SubjectId: string, TargetId: string) =>
+  ({ Id: `${SubjectId} to ${TargetId}`, Name: '', SubjectId, PredicateId: 'mark', TargetId, Properties: {} });
+
 describe('what the Data step draws after reading again', () => {
   it('is the very findings already drawn when the read answers the same, so nothing is drawn or asked again', () => {
     const drawn = drawnFrom(answered(), reduceNothing);
@@ -29,6 +33,13 @@ describe('what the Data step draws after reading again', () => {
     const later = drawnFrom(answered({ awaitsDiscovery: false }), reduceNothing);
 
     expect(afterReadingAgain(drawn, later)).toBe(later);
+  });
+
+  it('is the very findings already drawn when the read answers the same in another order', () => {
+    const drawn = drawnFrom(answered({ things: [thing('a'), thing('b')], relationships: [edge('a', 'b'), edge('b', 'a')] }), reduceNothing);
+    const again = drawnFrom(answered({ things: [thing('b'), thing('a')], relationships: [edge('b', 'a'), edge('a', 'b')] }), reduceNothing);
+
+    expect(afterReadingAgain(drawn, again)).toBe(drawn);
   });
 
   it('carries whether the site awaits discovery as the service answered it', () => {

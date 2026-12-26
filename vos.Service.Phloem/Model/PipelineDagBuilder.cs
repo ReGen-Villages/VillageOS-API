@@ -45,7 +45,7 @@ public static class PipelineDagBuilder
         // already listed. Nothing legitimate relates two nodes of one pipeline to each other, so a node-to-node
         // relationship along anything but `is` or `has` is a wire held as an edge; the drawing read carries no
         // predicate to judge it by.
-        var wires = new List<DagWire>();
+        var wires = new List<(Guid Id, DagWire Wire)>();
         foreach (var nodeThing in nodeThings)
         {
             if (!nodesById.TryGetValue(nodeThing.Id, out var from)) continue;
@@ -59,7 +59,7 @@ public static class PipelineDagBuilder
 
             foreach (var (wire, target) in graph.HeldThingsOf(nodeThing, PipelineRoles.PipelineWire, PipelineRoles.PipelineNode))
                 if (nodesById.TryGetValue(target.Id, out var to) && WireFrom(graph, wire, from, to, problems) is { } built)
-                    wires.Add(built);
+                    wires.Add((wire.Id, built));
         }
 
         return new PipelineDag
@@ -69,7 +69,8 @@ public static class PipelineDagBuilder
             Published = pipeline.CarriesFlag(ModelNames.Published),
             RunsAtOnce = Judged(problems, () => RunsAtOnceOf(pipeline), null),
             Nodes = nodes,
-            Wires = wires,
+            // The broker lists relationships in no fixed order, and a resumed run finds an item of a gathered list by its place.
+            Wires = wires.OrderBy(held => held.Id).Select(held => held.Wire).ToList(),
             Success = graph.Bound(PipelineRoles.Success)!.Id,
             Fail = graph.Bound(PipelineRoles.Fail)!.Id,
             ErrorPort = errorPort.Id,
@@ -551,5 +552,6 @@ public static class PipelineDagBuilder
             portThing.PropertyString(ModelNames.PortType) ?? string.Empty,
             portThing.CarriesFlag(ModelNames.Required),
             portThing.CarriesFlag(ModelNames.Collection),
-            portThing.CarriesFlag(ModelNames.Produces));
+            portThing.CarriesFlag(ModelNames.Produces),
+            portThing.CarriesFlag(ModelNames.EachItemOnce));
 }

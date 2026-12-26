@@ -23,6 +23,7 @@ public sealed class HttpsServerUnderTest : IAsyncDisposable
     public const string HyphaUrl = "https://hypha.test";
     public const string MyceliumUrl = ServerUnderTest.MyceliumUrl;
     public const string SignInServerUrl = "https://sign-in.test";
+    public const string PublicFormUrl = "https://www.example.test/submit";
     public const string ApiKey = "vos_sk_hyphaexchangekey_a-key-that-must-never-be-shown";
     public const string ResourceMetadataUrl = HyphaUrl + "/.well-known/oauth-protected-resource";
     public const string ConnectionClaimAsMyceliumSpellsIt = "vos:connection";
@@ -72,20 +73,29 @@ public sealed class HttpsServerUnderTest : IAsyncDisposable
         Func<string, string> roleOf, Action<IServiceCollection>? configure = null, params Type[] toolTypes) =>
         StartAtAsync(HyphaUrl, roleOf, configure, toolTypes);
 
-    public static async Task<HttpsServerUnderTest> StartAtAsync(
-        string hyphaUrl, Func<string, string> roleOf, Action<IServiceCollection>? configure = null, params Type[] toolTypes)
+    public static Task<HttpsServerUnderTest> StartAtAsync(
+        string hyphaUrl, Func<string, string> roleOf, Action<IServiceCollection>? configure = null, params Type[] toolTypes) =>
+        StartAsync(hyphaUrl, roleOf, ASpring, configure, toolTypes);
+
+    public static Task<HttpsServerUnderTest> StartOnAsync(Func<HttpRequestMessage, HttpResponseMessage> model) =>
+        StartAsync(HyphaUrl, _ => "viewer", model, configure: null, toolTypes: []);
+
+    private static async Task<HttpsServerUnderTest> StartAsync(
+        string hyphaUrl, Func<string, string> roleOf, Func<HttpRequestMessage, HttpResponseMessage> model,
+        Action<IServiceCollection>? configure, Type[] toolTypes)
     {
         var signer = new MyceliumSigner();
-        var mycelium = new MockHttpMessageHandler(request => Answer(request, signer, roleOf));
+        var mycelium = new MockHttpMessageHandler(request => Answer(request, signer, roleOf, model));
         var logged = new CapturedLines();
 
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders().SetMinimumLevel(LogLevel.Trace).AddProvider(logged);
-        configure?.Invoke(builder.Services);
         builder.AddHttpsServer(
-                new HttpsSettings(hyphaUrl, MyceliumUrl, SignInServerUrl, ApiKey, HyphaSettings.DefaultHeldCallers), mycelium)
+                new HttpsSettings(hyphaUrl, MyceliumUrl, SignInServerUrl, ApiKey, HyphaSettings.DefaultHeldCallers, PublicFormUrl),
+                mycelium)
             .WithTools(toolTypes.AsEnumerable());
+        configure?.Invoke(builder.Services);
 
         var app = builder.Build();
         app.MapHttpsServer();
@@ -112,7 +122,7 @@ public sealed class HttpsServerUnderTest : IAsyncDisposable
     public static readonly string HyphasOwnToken =
         TestTokens.Jwt(new Dictionary<string, object> { [ClaimTypes.Role] = "admin", ["exchanged_for"] = "no one" });
 
-    public async Task<McpClient> ConnectAsync(string accessToken)
+    public async Task<McpClient> ConnectAsync(string accessToken, McpClientOptions? chatApplication = null)
     {
         var client = await McpClient.CreateAsync(new HttpClientTransport(
             new HttpClientTransportOptions
@@ -121,7 +131,7 @@ public sealed class HttpsServerUnderTest : IAsyncDisposable
                 TransportMode = HttpTransportMode.StreamableHttp,
                 AdditionalHeaders = new Dictionary<string, string> { ["Authorization"] = $"Bearer {accessToken}" },
             },
-            Http, NullLoggerFactory.Instance, ownsHttpClient: false));
+            Http, NullLoggerFactory.Instance, ownsHttpClient: false), chatApplication);
         _clients.Add(client);
         return client;
     }
@@ -157,13 +167,20 @@ public sealed class HttpsServerUnderTest : IAsyncDisposable
     private static string ExchangedToken(string connection, string role) =>
         TestTokens.Jwt(new Dictionary<string, object> { [ClaimTypes.Role] = role, ["exchanged_for"] = connection });
 
-    private static HttpResponseMessage Answer(HttpRequestMessage request, MyceliumSigner signer, Func<string, string> roleOf) =>
+    private static HttpResponseMessage ASpring(HttpRequestMessage request) =>
+        ServerUnderTest.TheActionKindWhereAsked(request)
+        ?? (request.RequestUri!.AbsolutePath == "/api/operator-activity"
+            ? ServerUnderTest.Json("{}")
+            : ServerUnderTest.Json($$"""{"Id":"{{Thing}}","Name":"Spring"}"""));
+
+    private static HttpResponseMessage Answer(
+        HttpRequestMessage request, MyceliumSigner signer, Func<string, string> roleOf, Func<HttpRequestMessage, HttpResponseMessage> model) =>
         request.RequestUri!.GetLeftPart(UriPartial.Authority) == MyceliumUrl
-            ? AnsweredAtTheMyceliumAddress(request, signer, roleOf)
+            ? AnsweredAtTheMyceliumAddress(request, signer, roleOf, model)
             : new HttpResponseMessage(HttpStatusCode.NotFound);
 
     private static HttpResponseMessage AnsweredAtTheMyceliumAddress(
-        HttpRequestMessage request, MyceliumSigner signer, Func<string, string> roleOf) =>
+        HttpRequestMessage request, MyceliumSigner signer, Func<string, string> roleOf, Func<HttpRequestMessage, HttpResponseMessage> model) =>
         request.RequestUri!.AbsolutePath switch
         {
             "/.well-known/oauth-authorization-server" => ServerUnderTest.Json(JsonSerializer.Serialize(new Dictionary<string, object>
@@ -175,10 +192,7 @@ public sealed class HttpsServerUnderTest : IAsyncDisposable
             "/.well-known/jwks.json" => ServerUnderTest.Json(signer.PublishedKeys),
             TokenRoute.Path => Exchanged(TokenRoute.Read(request), roleOf),
             "/api/models" => ServerUnderTest.Json($$"""[{"Id":"{{Model}}","Name":"Spring"}]"""),
-            _ => ServerUnderTest.TheActionKindWhereAsked(request)
-                ?? (request.RequestUri.AbsolutePath == "/api/operator-activity"
-                    ? ServerUnderTest.Json("{}")
-                    : ServerUnderTest.Json($$"""{"Id":"{{Thing}}","Name":"Spring"}""")),
+            _ => model(request),
         };
 
     private static HttpResponseMessage Exchanged(TokenRequest asked, Func<string, string> roleOf)

@@ -83,9 +83,16 @@ public class UserCommandHandler
         foreach (var row in rows)
         {
             _writer.WriteLine(
-                $"{Text(row, "name"),-20} {Text(row, "role"),-8} {Text(row, "models"),-40} {Text(row, "password"),-28} {Text(row, "created")}");
+                $"{Text(row, "name"),-20} {Text(row, "role"),-8} {Worded(Text(row, "models")),-40} {Worded(Text(row, "password")),-28} {Text(row, "created")}");
         }
     }
+
+    private static string Worded(string cell) => cell switch
+    {
+        "everyModel" => "every model",
+        "mustChangeAtNextSignIn" => "must change at next sign-in",
+        _ => cell,
+    };
 
     private async Task ActiveAsync()
     {

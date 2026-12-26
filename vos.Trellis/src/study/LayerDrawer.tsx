@@ -1,7 +1,7 @@
-import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatNumber } from '../components/dashboard/widgets/format';
 import type { FeatureFigure, KindFeatures, ThemeKinds } from './layerKindsAndFeatures';
+import { TabbedDrawer } from './TabbedDrawer';
 
 const TAB_LABELS = {
   explain: 'study.drawer.explain',
@@ -31,38 +31,11 @@ export function LayerDrawer({
   kindLabel: (kind: string) => string;
 }) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(true);
-  const [tab, setTab] = useState<Tab>('explain');
-  const panelId = useId();
 
   return (
-    <aside className="pointer-events-auto flex max-h-full w-72 flex-col rounded-md bg-white/95 text-sm shadow dark:bg-zinc-900/95">
-      <button
-        type="button"
-        onClick={() => setOpen(!open)}
-        aria-expanded={open}
-        className="self-end px-3 py-1 text-xs text-zinc-600 dark:text-zinc-300"
-      >
-        {open ? t('study.drawer.hide') : t('study.drawer.show')}
-      </button>
-      {open && (
-        <>
-          <div role="tablist" className="flex gap-1 border-b border-zinc-200 px-2 dark:border-zinc-800">
-            {TABS.map((each) => (
-              <button
-                key={each}
-                type="button"
-                role="tab"
-                aria-selected={tab === each}
-                aria-controls={panelId}
-                onClick={() => setTab(each)}
-                className={`px-2 py-1 ${tab === each ? 'border-b-2 border-zinc-800 font-semibold dark:border-zinc-100' : 'text-zinc-600 dark:text-zinc-300'}`}
-              >
-                {t(TAB_LABELS[each])}
-              </button>
-            ))}
-          </div>
-          <div id={panelId} role="tabpanel" className="overflow-auto px-3 py-2">
+    <TabbedDrawer tabs={TABS.map((key) => ({ key, label: t(TAB_LABELS[key]) }))} startsOpen>
+      {(tab) => (
+          <>
             {tab === 'explain' && (
               <>
                 <h2 className="font-semibold">{title}</h2>
@@ -118,10 +91,9 @@ export function LayerDrawer({
                   </ul>
                 </section>
               ))}
-          </div>
-        </>
+          </>
       )}
-    </aside>
+    </TabbedDrawer>
   );
 }
 

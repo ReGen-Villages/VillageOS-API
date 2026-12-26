@@ -1,4 +1,4 @@
-import { asNumber, asRows, resolveBinding, type BindingResult, type ResolveContext } from '../api/dashboardApi';
+import { asNumber, asRows, nullableNumber, resolveBinding, type BindingResult, type ResolveContext } from '../api/dashboardApi';
 import { missingPartsOf, slotsOf } from '../api/pageSelector';
 import { BASE_LANGUAGE } from '../i18n/languages';
 import type { TableColumn, Widget } from '../types/dashboard';
@@ -31,6 +31,10 @@ type WidgetReading =
       worded: Record<keyof ProfileFigures, string> | null;
     })
   | (Titled & {
+      type: 'historyTable';
+      columns: { label: string; unit?: string; periods: { key: string; value: number | null; worded: string }[] }[];
+    })
+  | (Titled & {
       type: 'gridMap';
       slots: Slot[];
       cells: number | null;
@@ -56,9 +60,9 @@ async function slotsRead(widget: Widget, context: ResolveContext): Promise<Slot[
 
 /**
  * One widget read out for a reader with no screen. A widget that shows a figure comes back worded as
- * the console words it, from the same functions. Any other widget draws a chart or a table, which no
- * sentence stands for, so it comes back as what each of its bindings resolved to, with the columns a
- * table declares.
+ * the console words it, from the same functions, and so does each period of a table of history questions.
+ * Any other widget draws a chart or a table, which no sentence stands for, so it comes back as what each of
+ * its bindings resolved to, with the columns a table declares.
  */
 export async function readWidget(widget: Widget, context: ResolveContext): Promise<WidgetReading> {
   const language = context.language ?? BASE_LANGUAGE;
@@ -103,6 +107,17 @@ export async function readWidget(widget: Widget, context: ResolveContext): Promi
         });
       }
       return { ...titled, type: 'working', rows };
+    }
+    case 'historyTable': {
+      const columns = [];
+      for (const { label, value, format, unit } of widget.series) {
+        const periods = asRows(await resolveBinding(value, context)).map((row) => {
+          const figure = nullableNumber(row.value);
+          return { key: String(row.key), value: figure, worded: formatNumberIn(figure, format, language) };
+        });
+        columns.push({ label, ...(unit ? { unit } : {}), periods });
+      }
+      return { ...titled, type: 'historyTable', columns };
     }
     case 'profileLine': {
       const points = profilePoints(await resolveBinding(widget.profile, context));

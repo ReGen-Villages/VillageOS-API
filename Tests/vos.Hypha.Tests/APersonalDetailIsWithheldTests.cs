@@ -205,7 +205,14 @@ public class APersonalDetailIsWithheldTests
     };
 
     [Fact]
-    public async Task A_page_row_that_walks_from_a_project_to_its_contact_shows_no_personal_detail()
+    public Task A_page_row_that_walks_from_a_project_to_its_contact_shows_no_personal_detail() =>
+        APageRowThatReachesAContactShowsNoPersonalDetailAsync(drawsViews: false);
+
+    [FactWhereTheViewIsBuilt]
+    public Task What_a_view_is_handed_of_a_page_row_that_walks_to_a_contact_holds_no_personal_detail() =>
+        APageRowThatReachesAContactShowsNoPersonalDetailAsync(drawsViews: true);
+
+    private static async Task APageRowThatReachesAContactShowsNoPersonalDetailAsync(bool drawsViews)
     {
         const string Project = "00000000-0000-4000-8000-000000000201";
         const string Site = "00000000-0000-4000-8000-000000000202";
@@ -264,12 +271,17 @@ public class APersonalDetailIsWithheldTests
                     ? ServerUnderTest.Json($$"""{"Id":"{{ContactKind}}","Name":"Contact"}""")
                     : request.RequestUri.AbsolutePath == $"/api/states/{AwaitingAReply}/things"
                         ? ServerUnderTest.Json($$"""{"StateName":"{{AwaitingAReply}}","Things":[{"Id":"{{Contact}}","Name":"{{Address}}"}]}""")
-                        : new HttpResponseMessage(HttpStatusCode.NotFound)));
+                        : new HttpResponseMessage(HttpStatusCode.NotFound)),
+            drawsViews ? APageIsHandedToAViewTests.DrawingViews() : null);
 
         var answer = await server.Client.CallToolAsync("read_page", new Dictionary<string, object?> { ["page"] = HandMadePages.FirstPageId });
 
         answer.IsError.Should().NotBe(true, Whole(answer));
         Whole(answer).Should().Contain("Hill farm project").And.NotContain(Address).And.NotContain(Phone);
+        if (!drawsViews) return;
+
+        var handed = JsonSerializer.Serialize(answer.StructuredContent);
+        handed.Should().Contain("Hill farm project").And.Contain($"/api/states/{AwaitingAReply}/things").And.NotContain(Contact);
     }
 
     [Fact]

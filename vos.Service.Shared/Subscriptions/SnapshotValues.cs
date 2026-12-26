@@ -31,6 +31,11 @@ public static class SnapshotValues
             ? whole
             : null;
 
+    public static DateTime? StatedInstant(this SnapshotThing thing, string name) =>
+        thing.StatedValue(name) is { Value.ValueKind: JsonValueKind.String } stated && stated.Value.TryGetDateTimeOffset(out var instant)
+            ? instant.UtcDateTime
+            : null;
+
     // Whether the Thing itself carries a mark. Asked of what it states rather than of what the
     // `is` chain resolves, because a mark is an ordinary property and so is inherited: a resolving reader
     // would answer with every member of the archetype as well as the archetype, leaving nothing to select

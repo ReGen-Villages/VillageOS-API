@@ -28,6 +28,7 @@ public static class ModelNames
     // On a service, a JSON object sent with every call any box makes to it, and which no box may set again.
     public const string CallParameters = "callParameters";
     public const string Collection = "collection";
+    public const string EachItemOnce = "eachItemOnce";
     // An out port whose answers are Things: the node run is related to each.
     public const string Produces = "produces";
     public const string OnItemError = "onItemError";

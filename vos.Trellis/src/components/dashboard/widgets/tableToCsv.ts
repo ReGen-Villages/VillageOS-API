@@ -1,4 +1,4 @@
-import type { TableColumn } from '@tendril-ui/tendril';
+import { statedForName, type TableColumn } from '@tendril-ui/tendril';
 import type { Row } from '@tendril-ui/tendril';
 import { rowLabel } from './rowLabel';
 
@@ -10,8 +10,18 @@ export function tableToCsv(columns: TableColumn[], rows: Row[], language: string
   return lines.map((line) => line.join(',') + '\r\n').join('');
 }
 
-export function shownCell(row: Row, column: Pick<TableColumn, 'key' | 'wordingKey'>, language: string): unknown {
-  return column.wordingKey === undefined ? row[column.key] : rowLabel(row, column.key, column.wordingKey, language);
+export function shownCell(row: Row, column: Pick<TableColumn, 'key' | 'wordingKey' | 'reads' | 'fill'>, language: string): unknown {
+  const held = row[column.key];
+  const worded = column.wordingKey === undefined
+    ? statedForName(column.reads, held) ?? held
+    : rowLabel(row, column.key, column.wordingKey, language);
+  return column.fill === undefined ? worded : filled(String(worded ?? ''), row, column.fill);
+}
+
+function filled(text: string, row: Row, fill: NonNullable<TableColumn['fill']>): string {
+  const value = row[fill.key];
+  if (value !== null && value !== undefined && String(value) !== '') return text.split(fill.words).join(String(value));
+  return text.split(` ${fill.words}`).join('').split(fill.words).join('');
 }
 
 function cell(value: unknown): string {

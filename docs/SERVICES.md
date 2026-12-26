@@ -34,9 +34,9 @@ The .NET services:
 | `EnergyBalance` | Computes solar and other generation against consumption: the share of consumption covered, and whether the site is net-positive. It runs as a pipeline node only, with its inputs supplied on wired ports. |
 | `WaterReserve` | Computes the emergency reserve, days of supply and share of annual consumption. It runs as a pipeline node only, with its inputs supplied on wired ports. |
 | `Transect` | Measures the Parcel on its `subject` input with the area method the model configures, using `BorderArea` from `vos.Service.Shared` as the intake does, and writes `measuredAreaHectares` and `areaMeasuredWith` in one fragment that also removes the parcel's relationship to every other method. A pipeline node only. |
-| `Stomata` | Works out the climate of the SiteStudy on its `subject` input from its site's hourly history: each hour's wind rose cell, humidity ratio, design-strategy group, and windows open on the hour's air and on the day's, written through the bulk route, then the study's comfort and evaporative cooling outlines and each month's prevailing wind sector, with `climateWorkedOutAt` at the model's time. A pipeline node only. |
+| `Stomata` | Works out the climate of the SiteStudy on its `subject` input from its site's hourly history: each hour's wind rose cell, humidity ratio, design-strategy group, snow as water, and windows open on the hour's air and on the day's, written through the bulk route, then the study's comfort and evaporative cooling outlines, each month's prevailing wind sector and the site's sun of each month, with `climateWorkedOutAt` at the model's time. A pipeline node only. |
 | `Watershed` | Works out the ground of the site a SiteStudy on its `subject` input studies: heights over its border, slope, aspect, drainage, hollows, land cover and where the rain of a design storm runs (see its README). A pipeline node only. |
-| `ModelBridge` | A generic **bridge between the model and a pipeline**, as a node. With node param `mode:"read"` it outputs a Thing's property value; with `mode:"write"` it writes its `value` input onto a Thing's property as a Fact. The Thing and the property are named in the node params (`thingId`, `property`). See [`MODELBRIDGE.md`](MODELBRIDGE.md). |
+| `ModelBridge` | A generic **bridge between the model and a pipeline**, as a node. With node param `mode:"read"` it outputs a Thing's property value; with `mode:"write"` it writes its `value` input onto a Thing's property as a Fact. The Thing and the property are named in the node params (`thingId`, `property`). With `mode:"copy"` it has the platform copy an answer another Thing already holds. See [`MODELBRIDGE.md`](MODELBRIDGE.md). |
 | `Phloem` | The pipeline orchestrator (§16). |
 | `Xylem` | Takes a building-model upload, runs the building-model import tool and applies the result to the model. |
 | `Intake` | Takes a land-intake submission from the public (below). |
@@ -1297,8 +1297,8 @@ POST /handle                                     {
 ```
 
 A `fail` answer may also carry `"retry": {}`, optionally with `"afterSeconds": n`, to say the failure can
-be tried again (§16.3), and with `"nothingSent": true` where the step only waited for its turn and asked
-nothing of an outside provider; a C# node throws `FailureCanBeTriedAgainException` to answer so, and
+be tried again (§16.3), and with `"nothingSent": true` where the step only waited, for its turn at an
+outside provider or for a call already under way; a C# node throws `FailureCanBeTriedAgainException` to answer so, and
 `NodeFailedException` for a `fail` answer that carries outputs.
 
 A request is a node invocation **only when it carries both `runId` and `nodeId`**. Anything else is a
@@ -1328,7 +1328,7 @@ its first answer, so a restart that caught the call may make it again (§16.3).
   administrator writes `callParameters`.
 - **Ports & `/manifest`.** A node advertises typed ports — `{ portName, direction: in|out, type, required }`,
   and `collection: true` on a collection port, left out when false (`PortDescriptor.Input(..., collection: true)`
-  in C#) — so the editor can check that each wire joins ports of the same type; expose them at `GET /manifest`. The manifest may also say
+  in C#), and `eachItemOnce: true` on a collection input that takes equal items once, left out likewise — so the editor can check that each wire joins ports of the same type; expose them at `GET /manifest`. The manifest may also say
   `rehearses` (the service writes nothing but its answer, so a rehearsal may call it) and list `settings`,
   each `{ name, required, values, default }`: the values a node carries as properties and the service
   reads from `params`. `tools/pipeline-playground/declare_service.py` reads the manifest to declare the
@@ -1336,11 +1336,23 @@ its first answer, so a restart that caught the call may make it again (§16.3).
 - **Collection inputs.** A port may be `collection: true`: when that input receives a **list**,
   Phloem runs the node **once per item**, hands every item the node's other inputs, and
   **gathers** each output port into a list for the nodes after it; an out port marked as a collection gathers every
-  item's list into one flat list. Several wires into one collection input are gathered as one list in wire
-  order. The node service still sees one item per call (a
+  item's list into one flat list, without the items that left it empty. Several wires into one collection input are gathered as one list, in the
+  order of the wires' identifiers, whatever order they were drawn in. A resumed run finds each item by its place in
+  that list. A node into which several wires lead starts once, when every step wired into it has ended. A step that
+  failed, or whose branch was not taken, has ended too: the node runs with what the other wires carried.
+  An input marked `eachItemOnce: true` takes the first of several equal items and skips the others. Two items are
+  equal when their JSON text is. Every item keeps its place, so the `index` of the items called can have gaps, and
+  `total` counts the skipped ones. Without the mark each equal item is called for. Tributary's `historyChanged`
+  input is marked, so a Thing on several wires has its history judged once in a run; a call that failed is tried
+  again for that Thing alone. The node service still sees one item per call (a
   single value on the collection port, plus the item `index` in the envelope). The node property `onItemError`
   chooses `fail` (any item fails → the node fails, and its failed items take its fail wires) or
   `continue` (failed items take the fail wires, and are dropped where there are none → node `partial`).
+  An **empty list** calls nothing: the node succeeds, its node run states a `total` of 0, and its success
+  wires carry an empty list, reshaped by a list transform as any list is. A once-per-item node after it runs
+  over no items too, as it does after a node that ran once and answered an empty list; a node that runs once
+  is called with the empty list. Its fail wires and the wires of
+  its choices carry nothing, so with no success wire the run fails.
   The node property `itemsAtOnce` is the most of its items called at once. It is a whole number of at
   least 1, and a box with none, or a blank one, uses the orchestrator's own limit; any other value
   refuses the drawing, naming the box and the value. It never raises that limit. An item
@@ -1356,7 +1368,7 @@ its first answer, so a restart that caught the call may make it again (§16.3).
 - **Items that go on by themselves.** From a node set to `continue`, each item goes on to the next node
   as soon as it answers, rather than waiting to be gathered, along a wire with no list transform from a
   port answering one value per item into a once-per-item input that wire alone fills (no second wire,
-  no parameter, no choice). An item transform reshapes each item, and the item still goes on by itself;
+  no parameter, no choice) and that is not marked `eachItemOnce`, which needs the whole list. An item transform reshapes each item, and the item still goes on by itself;
   one that fails fails that item without a call. There `index` is the item's place where the items were first spread out, and the
   item record's `total` is that first count. A stop starts no more items. Anywhere else the items meet
   and are gathered into a list as above.
@@ -1621,8 +1633,8 @@ policy's own, that would end past the trying time ends trying, and the node take
 service is final, a refusal among them. Each attempt is an `Attempt` Thing the node run holds, written with its
 relationship as one fragment, its count on the node run's `attempts`, and the node run stands at
 `trying` between them. The pause is in model minutes. A node that gives up fails like any other. An answer
-whose `retry` says `"nothingSent": true` is no attempt: the step only waited for its turn at an outside
-provider, so it is neither counted nor written. The node stands at `trying` and calls again after the wait
+whose `retry` says `"nothingSent": true` is no attempt: the step only waited, for its turn at an outside
+provider or for a call already under way, so it is neither counted nor written. The node stands at `trying` and calls again after the wait
 asked for, or after the policy's first pause when none was asked for, until the trying time ends. The trying
 time is counted from the first start and is not written, so an orchestrator restarted before any attempt was
 written starts it again. A
@@ -1745,6 +1757,6 @@ and a model may call its archetypes anything.
 > **Scope.** Spawns that wait and spawns answered at once, nodes that run at the same time once their
 > inputs are ready, **live run status and Cancel**, past runs shown again from the run history,
 > **run parameters filling inputs**, and **collection inputs** (one collection input per
-> node, several wires into it gathered as one list in wire order). Every run executes every node: nothing is cached between runs. A wire's two port types are checked
+> node, several wires into it gathered as one list in the order of the wires' identifiers). Every run executes every node: nothing is cached between runs. A wire's two port types are checked
 > for equality, with an empty or `any` type matching everything; whether a list is wired into a collection
 > port is not checked before the run.

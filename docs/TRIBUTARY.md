@@ -26,7 +26,8 @@ The `historyChanged` step takes one Thing on its `subject` input, as its id or a
 the derived values reading those series are worked out again. The step passes `subject` on. A refusal
 below 500, such as a Thing the broker does not find or may not write, fails it for good. A 5xx (a busy
 broker's 503 with its `Retry-After`), a broker that cannot be reached, or no answer in time fails it
-so it may be tried again.
+so it may be tried again. `subject` is a collection marked `eachItemOnce`: a list runs once per Thing, and
+a Thing that several wires hand on is judged once in a run.
 
 It is deliberately **the same for every source** — there is no code for any one provider. A specific source
 (ArcGIS/ESRI, an OAuth2 REST API, a plain JSON endpoint, a map-tile server) is expressed
@@ -394,6 +395,18 @@ paging, a credentialed (`TokenExchangeAuthentication`) call, and a request with 
 `ProviderUnavailable` section below; the service reads `appsettings.json` beside its executable
 whatever the working directory, because Mycelium starts a service in its own.
 
+**A call that takes longer than a request may wait.** Where a registration keeps its answers on disk and
+states a `timeout` longer than 20 seconds, a call its source has not answered within 20 seconds goes on after
+Tributary has answered the request. The answer is `503` with `Retry-After: 15`. A step answers it as try again
+after 15 seconds with `nothingSent`, so a pipeline does not count it as one of the box's attempts. The call's
+answer is written to the disk, and the request that comes back reads it there. One that comes back while the
+call still runs joins it, and no second call is sent. The call keeps its place in the request budgets until it
+ends, and may wait up to 20 seconds for that place. A call that fails or passes its `timeout`, and an answer
+too large for the disk, are held in memory for the next request that asks, for ten minutes at most. A restart
+loses the calls under way, and the next request asks again. An endpoint whose body is bytes, or that keeps its
+response as an asset, is cut off at the deadline as any other. Behaviour is checked by
+`CallThatRunsOnHandleTests` and `RunningCallsTests`.
+
 **Keeping what was retrieved: `keepsBy` → `ModelAsset`.** The cache above saves time and
 the model cannot see it; an endpoint that reaches the **`ModelAsset`** kind through `keepsBy`
 gives the model memory of the retrieval itself. On a fetch from the provider answered 2xx,
@@ -477,6 +490,18 @@ provider's words undisturbed.
 `User-Agent`, in a tenth of the time a real answer takes, so Tributary sends one on every
 outbound call. A registration naming its own in the `headers` map wins over it, so a
 provider that issues per-caller identifiers is served from the model with no change here.
+
+**A provider that asks how to reach its callers is given a contact.** `ProviderContacts` in the
+service's configuration lists a `Host` and a `Contact` for each such provider:
+
+```json
+{ "ProviderContacts": [ { "Host": "map.example.org", "Contact": "https://example.org/contact" } ] }
+```
+
+The contact is added to the `User-Agent` of every call to exactly that host and to no other, and a redirect
+from that host is not followed, because it could lead to another one. A provider with no entry gets no
+contact, and a host listed twice stops the service from starting. It is a setting and not part of the registration, because a contact can be a person's address and
+the model keeps its history.
 
 ## A provider's request budgets
 

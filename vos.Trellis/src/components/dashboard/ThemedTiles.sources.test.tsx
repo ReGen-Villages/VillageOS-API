@@ -20,14 +20,14 @@ const sections: DashboardSection[] = [
   {
     theme: 'theme-water',
     widgets: [
-      { type: 'columns', title: 'Monthly precipitation', value: rain },
-      { type: 'columns', title: 'Monthly temperature', value: temperature },
-      { type: 'columns', title: 'Monthly wind', value: wind },
+      { type: 'columns', title: 'Monthly precipitation', series: [{ label: 'Rain', value: rain }] },
+      { type: 'columns', title: 'Monthly temperature', series: [{ label: 'Temperature', value: temperature }] },
+      { type: 'columns', title: 'Monthly wind', series: [{ label: 'Wind', value: wind }] },
     ],
   },
   {
     theme: 'theme-wind',
-    widgets: [{ type: 'columns', title: 'Wind by month', value: wind }],
+    widgets: [{ type: 'columns', title: 'Wind by month', series: [{ label: 'Wind', value: wind }] }],
   },
 ];
 

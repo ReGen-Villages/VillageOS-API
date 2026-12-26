@@ -184,7 +184,7 @@ The contract read by `vos.Trellis/src/pipeline/model.ts` and `vos.Service.Phloem
   the node relating to the one chosen along the same predicate. Node canvas position rides
   as `x` / `y`; a parameter binding rides as a `parameterBindings` JSON property.
 - A **connection** `is PlatformServiceConnection`, carries a `Subdomain`, and `has` a `Service`; the service
-  `has` its `Port` children (`portName` / `direction` / `type` / `required` / `collection`).
+  `has` its `Port` children (`portName` / `direction` / `type` / `required` / `collection` / `eachItemOnce`).
 - A **wire** is a Thing of the wire archetype that its node `has`. It reaches the node it feeds along
   `carries`, the out port it takes its value from along `inputConnector` and the in port it delivers to
   along `outputConnector`. `carries` is bound by the `WirePredicate` role, and `inputConnector` and

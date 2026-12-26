@@ -24,11 +24,27 @@ public sealed class RequestBudgets
 public static class RequestPartition
 {
     public static (string Key, RequestBudget Budget) For(
-        string? presentedTicket, string? sourceAddress, SubmissionTicket tickets, DeclaredRequestBudgets budgets)
+        string? presentedTicket, string? sourceAddress, SubmissionTicket tickets, DeclaredRequestBudgets budgets) =>
+        tickets.AddressMarkOf(presentedTicket) is { } mark
+            ? (UnderItsBudget($"verified:{mark}", budgets.Verified), budgets.Verified)
+            : ForSource(sourceAddress, budgets);
+
+    // Every person using an assistant arrives from the assistant server's one address, so their requests are counted by handle.
+    public static (string Key, RequestBudget Budget) ForHandle(AssistedSubmission held, DeclaredRequestBudgets budgets)
     {
-        var (counted, budget) = tickets.AddressMarkOf(presentedTicket) is { } mark
-            ? ($"verified:{mark}", budgets.Verified)
-            : ($"unverified:{sourceAddress ?? "unknown"}", budgets.Unverified);
-        return ($"{counted}:{budget.RequestCount}/{(long)budget.Window.TotalSeconds}", budget);
+        var budget = held.State == AssistedState.Verified ? budgets.Verified : budgets.Unverified;
+        return (UnderItsBudget($"handle:{held.Handle}", budget), budget);
     }
+
+    public static (string Key, RequestBudget Budget) ForSignIn(
+        string? acceptedAccount, string? sourceAddress, DeclaredRequestBudgets budgets) =>
+        acceptedAccount is null
+            ? ForSource(sourceAddress, budgets)
+            : (UnderItsBudget($"account:{acceptedAccount}", budgets.Verified), budgets.Verified);
+
+    private static (string Key, RequestBudget Budget) ForSource(string? sourceAddress, DeclaredRequestBudgets budgets) =>
+        (UnderItsBudget($"unverified:{sourceAddress ?? "unknown"}", budgets.Unverified), budgets.Unverified);
+
+    private static string UnderItsBudget(string counted, RequestBudget budget) =>
+        $"{counted}:{budget.RequestCount}/{(long)budget.Window.TotalSeconds}";
 }

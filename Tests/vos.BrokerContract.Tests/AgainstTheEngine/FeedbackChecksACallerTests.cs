@@ -3,7 +3,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using FluentAssertions;
 using vos.Service.Auth;
-using vos.Service.Feedback;
+using vos.Service.Shared;
 using vos.Tests.Shared;
 using Xunit;
 
@@ -30,6 +30,7 @@ public class FeedbackChecksACallerTests : IClassFixture<TheEngine>
         holder!.Kind.Should().Be(TokenHolderKind.Person);
         holder.Name.Should().StartWith("host-admin-");
         holder.Role.Should().NotBeNullOrEmpty();
+        holder.ModelId.Should().NotBeNull();
         holder.ModelName.Should().NotBeNullOrEmpty("the engine names the model the token was issued for");
     }
 

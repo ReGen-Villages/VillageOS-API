@@ -11,14 +11,16 @@ public sealed record PortDescriptor(
     [property: JsonPropertyName("direction")] string Direction,
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("required")] bool Required = false,
-    [property: JsonPropertyName("collection"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Collection = false)
+    [property: JsonPropertyName("collection"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Collection = false,
+    [property: JsonPropertyName("eachItemOnce"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool EachItemOnce = false)
 {
-    // A collection input handed a list runs the step once per item.
-    public static PortDescriptor Input(string portName, string type, bool required = false, bool collection = false) =>
-        new(portName, "in", type, required, collection);
+    // A collection input handed a list runs the step once per item, or once per different item where eachItemOnce is set.
+    public static PortDescriptor Input(string portName, string type, bool required = false, bool collection = false, bool eachItemOnce = false) =>
+        new(portName, "in", type, required, collection, eachItemOnce);
 
-    public static PortDescriptor Output(string portName, string type) =>
-        new(portName, "out", type);
+    // A collection output of a step that runs once per item is gathered into one flat list, without the items that left it empty.
+    public static PortDescriptor Output(string portName, string type, bool collection = false) =>
+        new(portName, "out", type, Collection: collection);
 }
 
 // The resolved invocation a node's business logic runs against: run/node identity, the node's static
@@ -86,7 +88,7 @@ public sealed record NodeResponse(
 }
 
 // The wait is in real seconds, not model time, because it is what an outside provider asked for. A step that says it
-// sent nothing only waited for its turn, so the orchestrator does not count it as an attempt.
+// sent nothing only waited, for its turn or for a call already under way, so the orchestrator does not count it as an attempt.
 public sealed record RetryAnswer(
     [property: JsonPropertyName(RetryAnswer.AfterSecondsProperty), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? AfterSeconds,
     [property: JsonPropertyName(RetryAnswer.NothingSentProperty), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool NothingSent = false)

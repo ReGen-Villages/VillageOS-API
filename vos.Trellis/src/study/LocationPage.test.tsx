@@ -5,6 +5,7 @@ import type { VosThing } from '@tendril-ui/tendril';
 import i18n from '../i18n';
 import { findingsApi } from '../api/findingsApi';
 import { LAND_INTAKE_ROLE } from '../api/landIntakeRoles';
+import { refusalIn } from '../api/refusals';
 import type { FindingsAnswer } from '../publicPages/answeredFindings';
 import type { BorderEdit } from '../components/map/borderEdit';
 import type { BoundaryPoint } from '../utils/parcelGeometry';
@@ -399,20 +400,19 @@ describe('importing a parcel file', () => {
     choose();
 
     expect(await screen.findByRole('definition', { name: 'Site area' })).toHaveTextContent('48.2 ha (from file)');
-    expect(within(fileSites()).getAllByRole('button').map((button) => button.textContent)).toEqual([
+    expect(within(fileSites()).getAllByRole<HTMLInputElement>('checkbox').map(siteWords)).toEqual([
       'Upper meadow · 48.2 ha',
       'Lower terrace · 33.0 ha',
       'Hillside, part 2 · 22.3 ha',
       'Unnamed area · 10.7 ha',
     ]);
-    expect(within(fileSites()).getByRole('button', { pressed: true })).toHaveTextContent('Upper meadow');
+    expect(tickedSites()).toEqual(['Upper meadow · 48.2 ha']);
     expect(map().plots).toEqual(SEVERAL.map((area) => area.boundary));
   });
 
-  const pressedSites = () =>
-    within(fileSites())
-      .getAllByRole('button', { pressed: true })
-      .map((button) => button.textContent);
+  const siteWords = (box: HTMLInputElement) => box.labels![0].textContent;
+  const tickedSites = () => within(fileSites()).getAllByRole<HTMLInputElement>('checkbox', { checked: true }).map(siteWords);
+  const tick = (name: string) => fireEvent.click(within(fileSites()).getByRole('checkbox', { name }));
 
   async function severalRead(mostSitesStudiedTogether = 10) {
     vi.mocked(intakeApi.formOptions).mockResolvedValue({ ...FORM, mostSitesStudiedTogether });
@@ -425,22 +425,22 @@ describe('importing a parcel file', () => {
   it('chooses each polygon pressed in the list or on the map beside those chosen and shows it, and leaves out one pressed again', async () => {
     await severalRead();
 
-    fireEvent.click(within(fileSites()).getByRole('button', { name: 'Lower terrace · 33.0 ha' }));
+    tick('Lower terrace · 33.0 ha');
 
-    expect(pressedSites()).toEqual(['Upper meadow · 48.2 ha', 'Lower terrace · 33.0 ha']);
+    expect(tickedSites()).toEqual(['Upper meadow · 48.2 ha', 'Lower terrace · 33.0 ha']);
     expect(fact('Site area')).toHaveTextContent('33.0 ha (from file)');
     expect(sitesShown.at(-1)).toMatchObject({ parcelName: 'Lower terrace', border: SEVERAL[1].boundary });
     expect(map().chosenPlots).toEqual([0, 1]);
 
-    fireEvent.click(within(fileSites()).getByRole('button', { name: 'Upper meadow · 48.2 ha' }));
-    expect(pressedSites()).toEqual(['Lower terrace · 33.0 ha']);
+    tick('Upper meadow · 48.2 ha');
+    expect(tickedSites()).toEqual(['Lower terrace · 33.0 ha']);
 
-    fireEvent.click(within(fileSites()).getByRole('button', { name: 'Lower terrace · 33.0 ha' }));
-    expect(pressedSites()).toEqual(['Lower terrace · 33.0 ha']);
+    tick('Lower terrace · 33.0 ha');
+    expect(tickedSites()).toEqual(['Lower terrace · 33.0 ha']);
 
     act(() => map().onPlotPress!(2));
 
-    expect(pressedSites()).toEqual(['Lower terrace · 33.0 ha', 'Hillside, part 2 · 22.3 ha']);
+    expect(tickedSites()).toEqual(['Lower terrace · 33.0 ha', 'Hillside, part 2 · 22.3 ha']);
     expect(fact('Site area')).toHaveTextContent('22.3 ha (from file)');
     expect(sitesShown.at(-1)).toMatchObject({ parcelName: 'Hillside', border: SEVERAL[2].boundary });
     await waitFor(() => expect(fact('Elevation')).toHaveTextContent('100 m (90–120 m within border)'));
@@ -542,17 +542,43 @@ describe('importing a parcel file', () => {
     ]);
   });
 
+  it('confirms the sites when the service has no place for their file, and says that it was not kept', async () => {
+    await severalRead();
+    vi.mocked(intakeApi.submitWithTicket)
+      .mockReset()
+      .mockResolvedValue({ accepted: { reference: 'reference-1' }, ticket: 'ticket-posted' })
+      .mockResolvedValueOnce({ accepted: { reference: 'reference-1' }, ticket: 'ticket-posted' })
+      .mockRejectedValueOnce(new Error('the service is busy'));
+    vi.mocked(intakeApi.sendDocument)
+      .mockReset()
+      .mockRejectedValue(refusalIn({ code: 'filesNotTaken', error: 'Files are not taken here.' }, 404));
+    press('Choose all');
+    press('Confirm 4 sites');
+    expect(await screen.findByRole('alert')).toHaveTextContent('the service is busy 1 of 4 sites were sent.');
+
+    press('Confirm 4 sites');
+
+    await waitFor(() => expect(confirmed).toHaveBeenCalled());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByText('The file was not kept, because files are not taken here.')).toBeInTheDocument();
+    const posted = vi.mocked(intakeApi.submitWithTicket).mock.calls.map(([submission]) => submission.submissionId);
+    expect(posted[2]).toBe(posted[1]);
+    const sentOnce = [0, 1, 3, 4].map((index) => posted[index]);
+    expect(vi.mocked(intakeApi.sendDocument).mock.calls.map(([submissionId]) => submissionId)).toEqual(sentOnce);
+    expect(confirmed.mock.calls[0][0].map((site: { submissionId: string }) => site.submissionId)).toEqual(sentOnce);
+  });
+
   it('says how many polygons a file holds past the most studied together, offers no Choose all, and holds a choice of more', async () => {
     await severalRead(2);
 
     expect(screen.getByText('This file holds 4 sites. At most 2 can be studied together.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Choose all' })).not.toBeInTheDocument();
 
-    fireEvent.click(within(fileSites()).getByRole('button', { name: 'Lower terrace · 33.0 ha' }));
-    fireEvent.click(within(fileSites()).getByRole('button', { name: 'Hillside, part 2 · 22.3 ha' }));
+    tick('Lower terrace · 33.0 ha');
+    tick('Hillside, part 2 · 22.3 ha');
     expect(screen.getByRole('button', { name: 'Confirm 3 sites' })).toBeDisabled();
 
-    fireEvent.click(within(fileSites()).getByRole('button', { name: 'Hillside, part 2 · 22.3 ha' }));
+    tick('Hillside, part 2 · 22.3 ha');
     expect(screen.getByRole('button', { name: 'Confirm 2 sites' })).toBeEnabled();
     await waitFor(() => expect(fact('Elevation')).toHaveTextContent('100 m (90–120 m within border)'));
   });
@@ -995,8 +1021,10 @@ describe('the drawer beside the map', () => {
       ...FORM,
       layerKinds: [{ id: 'kind-spring', name: 'spring', colour: null, themes: [] }],
     });
+    vi.mocked(findingsApi.readWithTicket).mockResolvedValue({ findings: findingsWithAFeatureNotYetMeasured(), ticket: 'ticket-findings' });
     render(<Page confirmedAtStart="submission-1" />);
     fireEvent.click(await screen.findByRole('tab', { name: 'Layers' }));
+    await waitFor(() => expect(map().layerFeatures).toHaveLength(1));
     const kind = within(screen.getByRole('tabpanel')).getByRole('checkbox');
     expect(kind).toBeChecked();
 

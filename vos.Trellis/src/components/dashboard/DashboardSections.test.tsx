@@ -1,13 +1,17 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { useContext } from 'react';
 import type { DashboardSection, OverlayMapWidget, Widget } from '@tendril-ui/tendril';
 import type { ResolveContext } from '@tendril-ui/tendril';
+import { usePopUps } from './popUps';
 import { BulletinMonth } from './widgets/bulletinMonth';
 
 vi.mock('./widgets/WidgetRenderer', () => ({
   WidgetRenderer: ({ widget }: { widget: Widget }) => {
     const shown = useContext(BulletinMonth);
+    const popUps = usePopUps();
+    if (widget.type === 'pie')
+      return <button type="button" aria-pressed={popUps?.opened === 'food-land'} onClick={() => popUps?.open('food-land', 'Food')}>Food</button>;
     return (
       <>
         <div
@@ -36,6 +40,68 @@ function draw(section: DashboardSection, isWide: boolean) {
   const grid = container.querySelector('.grid') as HTMLElement;
   return { grid, cells: [...grid.children] as HTMLElement[] };
 }
+
+describe('the sections of a pop-up', () => {
+  const chooser = { type: 'pie', title: 'Land' } as Widget;
+  const sections: DashboardSection[] = [
+    { widgets: [chooser] },
+    { popUpFor: 'food-land', title: 'Crops', widgets: [figure('Wheat')] },
+    { popUpFor: 'water-land', title: 'Storage', widgets: [figure('Cistern')] },
+    { popUpFor: 'food-land', title: 'Animals', widgets: [figure('Goats')] },
+  ];
+  const drawPage = (drawn = sections) =>
+    render(<DashboardSections sections={drawn} context={{} as ResolveContext} isWide whenEmpty="Nothing yet" />);
+  const openFood = () => fireEvent.click(screen.getByRole('button', { name: 'Food' }));
+
+  it('are not on the page until their Thing is chosen', () => {
+    drawPage();
+
+    expect(screen.queryByText('Wheat')).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('open together, in the page order, under the name of what was chosen', () => {
+    drawPage();
+    openFood();
+
+    const popUp = within(screen.getByRole('dialog', { name: 'Food' }));
+    expect(popUp.getAllByTestId('widget').map((widget) => widget.textContent)).toEqual(['Wheat', 'Goats']);
+    expect(screen.queryByText('Cistern')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Food' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('stay open while the person uses the page behind them', () => {
+    drawPage();
+    openFood();
+    fireEvent.pointerDown(document.body);
+
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['the close button', () => fireEvent.click(screen.getByRole('button', { name: 'Close' }))],
+    ['Escape', () => fireEvent.keyDown(document, { key: 'Escape' })],
+  ])('close with %s', (_, close) => {
+    drawPage();
+    openFood();
+    close();
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('open nothing for a Thing that no section names', () => {
+    drawPage(sections.filter((section) => section.popUpFor !== 'food-land'));
+    openFood();
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('leave a page that holds nothing else saying that it is empty', () => {
+    drawPage(sections.slice(1));
+
+    expect(screen.getByText('Nothing yet')).toBeInTheDocument();
+  });
+});
 
 describe('a grid section', () => {
   const section: DashboardSection = {

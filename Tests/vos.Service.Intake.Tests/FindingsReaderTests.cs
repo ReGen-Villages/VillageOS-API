@@ -144,6 +144,7 @@ public class FindingsReaderTests
     [InlineData("f7976253-aff8-5f8e-b5cf-dd822312c2ee", "submitterProDataPage")]
     [InlineData("5bf9dc23-f819-5480-9cc4-b57cec64540c", "submitterLiteDataPage")]
     [InlineData("953d7334-e109-5e42-ac34-6b6addfbe680", "submitterLocationPage")]
+    [InlineData("efa2310e-df63-5454-bd80-1f3a975b5e63", "submitterProVillagePage")]
     [InlineData("2e154d0e-6477-5e2b-9d61-faf40f7d39d1", null)]
     [InlineData("3a2e1317-ea1d-5f38-be9d-6c2faf0a30a7", null)]
     [InlineData("0f6a3b2c-9d1e-4f8a-b7c6-5e4d3c2b1a09", null)]
@@ -356,6 +357,108 @@ public class FindingsReaderTests
             .And.NotContain(RoleBindings.BindsPredicateName);
     }
 
+    private const string ChosenAlong = "3b1c0f6e-52a7-4d0e-9d51-6f0f3f1f7a11";
+
+    private const string AForm =
+        $$"""{"type": "inputs", "fields": [{"property": "foodShare"}, {"predicate": "{{ChosenAlong}}"}]}""";
+
+    private const string AnEditableTable =
+        """{"type": "table", "rows": {"kind": "thingList", "archetype": "Home"}, "columns": [{"key": "count", "label": "Homes", "editable": true}]}""";
+
+    private const string ATableOfFigures =
+        """{"type": "table", "rows": {"kind": "thingList", "archetype": "Home"}, "columns": [{"key": "count", "label": "Homes", "editable": false}]}""";
+
+    private const string Shares =
+        """{"type": "shareBoxes", "rows": {"kind": "thingList", "archetype": "Allocation"}, "property": "share", "labelKey": "name", "colourKey": "colour"}""";
+
+    private const string ACheckList =
+        """{"type": "checkList", "rows": {"kind": "thingList", "archetype": "Element"}, "property": "chosen", "inForceKey": "included", "labelKey": "name", "groupKey": "group", "groups": []}""";
+
+    private static string PageTaking(string widget) =>
+        BrokerSnapshot.PageSpecification.Replace("\"widgets\": [", $"\"widgets\": [{widget}, ");
+
+    [Theory]
+    [InlineData(AForm)]
+    [InlineData(AnEditableTable)]
+    [InlineData(Shares)]
+    [InlineData(ACheckList)]
+    public void A_page_that_takes_edits_also_reads_who_may_set_each_input_what_bounds_it_and_where_its_value_comes_from(string widget)
+    {
+        var selector = FindingsReader.FindingsSelector(ThisSite, PageTaking(widget));
+
+        Role[] followed =
+        [
+            LandIntakeRoles.AdjustableBy, LandIntakeRoles.HighestHeldBy, LandIntakeRoles.FallsBackTo, LandIntakeRoles.SourceStatus,
+            LandIntakeRoles.RestsOn, LandIntakeRoles.MeasuredIn,
+        ];
+        Role[] recognised =
+            [LandIntakeRoles.Submitter, LandIntakeRoles.Unsourced, LandIntakeRoles.NumberWithoutUnit, LandIntakeRoles.YesOrNo];
+        selector.BoundTypes.Should().Equal(FindingsReader.PropertyNameRole.Id);
+        selector.Names.Should().Contain(FindingsReader.NamesPropertyOfPredicate);
+        selector.Ids.Should().Contain(followed.Concat(recognised).Select(role => role.Id));
+        foreach (var role in followed)
+        {
+            selector.Traverse!.Should().Contain(rule => rule.PredicateRole == role.Id && rule.Direction == "outgoing" && rule.Depth == 1);
+            selector.Relationships!.Should().Contain(rule => rule.PredicateRole == role.Id && rule.Direction == "outgoing");
+        }
+        selector.Traverse![^1].Should().Be(RoleBindings.FollowBindings);
+    }
+
+    [Fact]
+    public void A_page_that_offers_a_choice_reads_who_may_make_it()
+    {
+        FindingsReader.FindingsSelector(ThisSite, PageTaking(AForm)).Ids.Should().Contain(Guid.Parse(ChosenAlong));
+    }
+
+    [Fact]
+    public void A_choice_is_read_from_the_Thing_its_field_walks_to()
+    {
+        const string held = "9d2f6a80-1a51-4d4c-8f55-0c9b7f4c7b21";
+        var form = $$"""{"type": "inputs", "fields": [{"via": [{"predicate": "{{held}}"}], "predicate": "{{ChosenAlong}}"}]}""";
+
+        var followed = FindingsReader.FindingsSelector(ThisSite, PageTaking(form)).Traverse!.Select(rule => rule.Predicate).ToList();
+
+        followed.IndexOf(held).Should().BeGreaterThanOrEqualTo(0);
+        followed.LastIndexOf(ChosenAlong).Should().BeGreaterThan(followed.IndexOf(held));
+        followed.Should().ContainSingle(predicate => predicate == ChosenAlong);
+    }
+
+    [Fact]
+    public void A_page_that_takes_no_edits_reads_nothing_about_who_may_set_an_input()
+    {
+        foreach (var specification in (string[])[BrokerSnapshot.PageSpecification, PageTaking(ATableOfFigures)])
+            FindingsReader.FindingsSelector(ThisSite, specification).Ids.Should()
+                .NotContain(LandIntakeRoles.AdjustableBy.Id).And.NotContain(LandIntakeRoles.Submitter.Id);
+    }
+
+    [Fact]
+    public void A_page_that_holds_the_names_of_its_inputs_asks_for_who_may_set_them_and_for_no_name_again()
+    {
+        var selector = FindingsReader.FindingsSelector(ThisSite, PageTaking(AForm), namesHeld: true);
+
+        selector.BoundTypes.Should().BeNull();
+        selector.Traverse.Should().NotContain(rule =>
+            rule.Predicate == FindingsReader.NamesPropertyOfPredicate || rule.PredicateRole != null);
+        selector.Relationships!.Where(rule => rule.PredicateRole != null).Should().ContainSingle()
+            .Which.Should().BeEquivalentTo(new RelationshipRule { PredicateRole = LandIntakeRoles.AdjustableBy.Id, Direction = "incoming" });
+        selector.Ids.Should().Contain([FindingsReader.PropertyNameRole.Id, LandIntakeRoles.AdjustableBy.Id, LandIntakeRoles.Submitter.Id]);
+    }
+
+    [Fact]
+    public void Who_may_set_an_input_is_answered_without_its_name_where_the_page_holds_that()
+    {
+        var (name, adjustableBy, submitter) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        using var model = new BrokerSnapshot()
+            .Thing(adjustableBy, "adjustableBy").Thing(submitter, "Submitter")
+            .Bound(LandIntakeRoles.AdjustableBy, adjustableBy).Bound(LandIntakeRoles.Submitter, submitter)
+            .Relate(name, adjustableBy, submitter).Parsed();
+
+        var marks = FindingsReader.WhoMaySetInputsNotAnswered(
+            model.RootElement, FindingsReader.ThingsToAnswerWith(model.RootElement, BrokerSnapshot.ContactArchetype));
+
+        marks.Should().ContainSingle().Which.GetProperty("SubjectId").GetGuid().Should().Be(name);
+    }
+
     private static readonly Guid ClassNamedByIdentifier = Guid.NewGuid();
 
     private static readonly string PageBindingNamedThings = $$"""
@@ -557,6 +660,22 @@ public class FindingsReaderTests
             new { Predicate = InSector.ToString(), Direction = "outgoing" },
             new { Predicate = "is", Direction = "outgoing" },
         ], options => options.ExcludingMissingMembers());
+    }
+
+    [Fact]
+    public void A_list_held_in_a_column_of_another_is_walked_from_its_row_and_is_no_kind_listed_with_no_walk()
+    {
+        var (answersCheck, givesState) = (Guid.NewGuid(), Guid.NewGuid());
+        var specification = $$$"""
+            {"sections": [{"widgets": [{"type": "criteriaList", "rows": {"kind": "thingList", "archetype": "{{{DesignStrategyGroup}}}",
+              "computed": [{"key": "answers", "value": {"kind": "thingList", "archetype": "{{{WindRoseCell}}}",
+                "via": [{"predicate": "{{{answersCheck}}}", "direction": "in"}],
+                "computed": [{"key": "result", "value": {"kind": "related", "via": [{"predicate": "{{{givesState}}}"}], "property": "wording"}}]}}]}}]}]}
+            """;
+
+        FindingsReader.KindsListedWithNoWalk(specification).Should().Equal(DesignStrategyGroup);
+        FindingsReader.MembersSelector(specification).Traverse!.Select(rule => (rule.Predicate, rule.Direction))
+            .Should().Equal((answersCheck.ToString(), "incoming"), (givesState.ToString(), "outgoing"));
     }
 
     [Fact]

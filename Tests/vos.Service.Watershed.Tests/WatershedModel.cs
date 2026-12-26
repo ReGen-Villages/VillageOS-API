@@ -53,6 +53,8 @@ public sealed class WatershedModel
     public const long StandingWaterGridCode = 3;
     public static readonly long[] RunoffGridCodes = [0, 1, 2, StandingWaterGridCode];
 
+    public const string HollowLeastDepth = "hollowLeastDepthMetres";
+
     public static readonly Dictionary<string, double> RunoffInputs = new()
     {
         ["openGroundRunoffCoefficient"] = 0.2, ["roofAndPavingRunoffCoefficient"] = 0.85, ["plantedGroundRunoffCoefficient"] = 0.15,
@@ -98,6 +100,7 @@ public sealed class WatershedModel
 
         Thing(SiteStudyArchetype, "SiteStudy", isArchetype: true);
         Bind(LandIntakeRoles.SiteStudy, SiteStudyArchetype);
+        States(SiteStudyArchetype, HollowLeastDepth, 0.5);
         Thing(Study, "Willow Bend Site Study");
         Relate(Study, Is, SiteStudyArchetype);
         Thing(Site, "Willow Bend");

@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type {
-  BindingResult, ListDetailColumnField, ListDetailField, ListDetailFiguresField, ListDetailWidget, NumberFormat, ResolveContext, Row,
+  BindingResult, ListDetailColumnField, ListDetailField, ListDetailFiguresField, ListDetailLine, ListDetailThingsField, ListDetailWidget,
+  NumberFormat, ResolveContext, Row,
 } from '@tendril-ui/tendril';
 import { asRows, figuresSentence, useBinding, useBindings } from '@tendril-ui/tendril';
 import { TableCell } from './DataTable';
@@ -34,13 +35,12 @@ export function ListDetail({ widget, context }: { widget: ListDetailWidget; cont
           </ul>
           <div role="group" aria-label={labelOf(chosen)}>
             <div className="flex flex-col gap-3">
-              {widget.detail.filter((field) => isShownOn(chosen, field)).map((field, at) =>
-                'figures' in field ? (
-                  <FiguresField key={at} field={field} context={context} />
-                ) : (
-                  isHeld(chosen[field.key]) && <ColumnField key={at} field={field} row={chosen} />
-                ),
-              )}
+              {widget.detail.filter((field) => isShownOn(chosen, field)).map((field, at) => {
+                if ('figures' in field) return <FiguresField key={at} field={field} context={context} />;
+                // Keyed by the row, because a binding keeps its last answer until the next one arrives.
+                if ('rows' in field) return <ThingsField key={`${at} ${chosen.id}`} field={field} row={chosen} context={context} />;
+                return isHeld(chosen[field.key]) && <ColumnField key={at} field={field} row={chosen} />;
+              })}
             </div>
           </div>
         </div>
@@ -84,6 +84,42 @@ function FiguresField({ field, context }: { field: ListDetailFiguresField; conte
   const worded = names.map((name, at) => [name, wordOf(answers[at].value, field.format)] as const);
   const sentence = field.wording ? figuresSentence(field.wording, Object.fromEntries(worded)) : null;
   return sentence === null ? null : <Labelled label={field.label}>{sentence}</Labelled>;
+}
+
+function ThingsField({ field, row, context }: { field: ListDetailThingsField; row: Row; context: ResolveContext }) {
+  const rowContext = useMemo(() => ({ ...context, scopeId: typeof row.id === 'string' ? row.id : null }), [context, row.id]);
+  const things = asRows(useBinding(field.rows, rowContext).value);
+  if (things.length === 0) return null;
+  return (
+    <Labelled label={field.label}>
+      <ul aria-label={field.label} className="flex flex-col gap-2">
+        {things.map((thing, at) => (
+          <li key={String(thing.id ?? at)}>
+            {isHeld(thing[field.nameKey]) && <p>{String(thing[field.nameKey])}</p>}
+            {field.lines.filter((line) => isHeld(thing[line.key])).map((line) => (
+              <p key={line.key} className="break-words text-zinc-500 dark:text-zinc-400">
+                <LineText text={String(thing[line.key])} link={line.link} />
+              </p>
+            ))}
+          </li>
+        ))}
+      </ul>
+    </Labelled>
+  );
+}
+
+function LineText({ text, link }: { text: string; link: ListDetailLine['link'] }) {
+  const address = addressOf(text, link);
+  if (address === null) return <span>{text}</span>;
+  if (link !== 'web') return <a href={address} className="underline">{text}</a>;
+  return <a href={address} target="_blank" rel="noreferrer" className="underline">{text}</a>;
+}
+
+function addressOf(text: string, link: ListDetailLine['link']): string | null {
+  if (link === 'web') return /^https?:\/\//i.test(text) ? text : null;
+  if (link === 'email') return `mailto:${text.split('@').map(encodeURIComponent).join('@')}`;
+  if (link === 'telephone') return `tel:${text.replace(/[^+\d]/g, '')}`;
+  return null;
 }
 
 function wordOf(figure: BindingResult, format: NumberFormat | undefined): string | null {

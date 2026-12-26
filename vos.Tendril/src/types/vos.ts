@@ -160,7 +160,8 @@ export type HistoryFunction =
 
 /** One step of a history reduction: the first reads the samples, each later one the previous step's
  *  groups. `percentile` goes with `Percentile`, `from` and `to` (closed on both ends) with
- *  `ShareWithin`, `threshold` with the count and sum functions that name one. */
+ *  `ShareWithin`, `threshold` with the count and sum functions that name one. A group of fewer than
+ *  `minimumCount` values is dropped before the next step. */
 export interface HistoryStep {
   fold: HistoryFold;
   function: HistoryFunction;
@@ -168,6 +169,7 @@ export interface HistoryStep {
   from?: number;
   to?: number;
   threshold?: number;
+  minimumCount?: number;
 }
 
 /** A `vos.Grid` value: numbers sampled at points over the ground, row by row from the south-west point,
@@ -209,6 +211,36 @@ export interface TemporalReduceQuery {
   steps: HistoryStep[];
   bins?: HistoryBins;
   pairedWith?: HistoryPairing;
+}
+
+export interface PromotionChangesRequest {
+  RecordIds: string[];
+  FollowedPredicateNames: string[];
+}
+
+export interface InputChange {
+  thing: string;
+  thingName: string;
+  /** Null for a choice, which `predicate` names, and whose two sides are Things. */
+  property: string | null;
+  predicate: { id: string; name: string | null } | null;
+  /** False where the model kept no history of the input, which is not the same as an empty value. */
+  earlierKnown: boolean;
+  earlier: unknown;
+  now: unknown;
+}
+
+/** `comparedWith` is null where the record was never decided, or where `error` says why nothing was compared. */
+export interface RecordChanges {
+  record: string;
+  comparedWith: 'promotion' | 'decision' | null;
+  comparedAt: string | null;
+  error: string | null;
+  changes: InputChange[];
+}
+
+export interface PromotionChangesResponse {
+  records: RecordChanges[];
 }
 
 export interface TemporalReduceGroup {

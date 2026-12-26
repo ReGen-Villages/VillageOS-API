@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using FluentAssertions;
+using vos.Service.Shared;
 using Xunit;
 using static vos.Service.Tributary.Tests.MyceliumStub;
 
@@ -24,10 +25,11 @@ public class StepHandleTests
         public List<string> ProviderAddresses { get; } = new();
     }
 
-    private static TributaryWebApplicationFactory FactoryOver(Recorder recorder, Func<HttpResponseMessage> provider)
+    private static TributaryWebApplicationFactory FactoryOver(
+        Recorder recorder, Func<HttpResponseMessage> provider, string endpoint = ReadingEndpoint, ModelClock? clock = null)
     {
         var endpointId = Guid.NewGuid();
-        var factory = new TributaryWebApplicationFactory();
+        var factory = new TributaryWebApplicationFactory { Clock = clock };
         factory.HandlerCallback = request =>
         {
             var path = request.RequestUri!.AbsolutePath;
@@ -43,7 +45,7 @@ public class StepHandleTests
             }
             if (request.Method == HttpMethod.Post && path == "/api/model/fragment")
                 return Json("{\"Id\":\"" + Guid.NewGuid() + "\"}");
-            return RouteEndpoint(request, endpointId, ReadingEndpoint)
+            return RouteEndpoint(request, endpointId, endpoint)
                 ?? new HttpResponseMessage(HttpStatusCode.NotFound);
         };
         return factory;
@@ -66,10 +68,11 @@ public class StepHandleTests
     };
 
     private static async Task<(JsonElement Answer, Recorder Recorder)> StepAsync(
-        object? call, Func<HttpResponseMessage>? provider = null, string? step = null)
+        object? call, Func<HttpResponseMessage>? provider = null, string? step = null,
+        string endpoint = ReadingEndpoint, ModelClock? clock = null)
     {
         var recorder = new Recorder();
-        await using var factory = FactoryOver(recorder, provider ?? (() => Json("""{"regime":"steady"}""")));
+        await using var factory = FactoryOver(recorder, provider ?? (() => Json("""{"regime":"steady"}""")), endpoint, clock);
         await factory.InitializeAsync();
         using var client = factory.CreateClient();
 
@@ -136,6 +139,26 @@ public class StepHandleTests
         answer.GetProperty("result").GetString().Should().Be("fail");
         answer.TryGetProperty("retry", out _).Should().BeTrue();
         answer.GetProperty("error").GetString().Should().Contain("Connection refused");
+    }
+
+    [Fact]
+    public async Task Bug10633_A_reshape_that_runs_out_of_memory_is_answered_as_a_failure_that_may_be_tried_again()
+    {
+        const string endpointReadingTheClock = """
+            {
+              "Endpoint.url":               {"Value":"https://api.test/point?lat={lat}&lon={lon}"},
+              "Endpoint.httpMethod":        {"Value":"GET"},
+              "Endpoint.responseTransform": {"Value":"{\"properties\": {\"readAt\": $millis()}}"}
+            }
+            """;
+
+        var (answer, recorder) = await StepAsync(
+            CallFor(Guid.NewGuid()), endpoint: endpointReadingTheClock, clock: new ModelClock(new ClockOutOfMemory()));
+
+        recorder.ProviderAddresses.Should().HaveCount(1);
+        answer.GetProperty("result").GetString().Should().Be("fail");
+        answer.TryGetProperty("retry", out _).Should().BeTrue();
+        recorder.ObservedOn.Should().BeEmpty();
     }
 
     [Fact]

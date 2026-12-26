@@ -55,11 +55,12 @@ public interface IMyceliumGateway
     // Upsert a NodeRun Thing and set its status — running before its service is called, then the terminal
     // status — on one Thing per key (deterministic id) so the live view sees a property change, not duplicate
     // Things. With index null this is the node's aggregate NodeRun (drives the
-    // ring); with an index it's a per-item NodeRun of a fan-out, carrying index/total. A terminal status
+    // ring); with an index it's a per-item NodeRun of a fan-out, carrying index/total. An aggregate that ran over no
+    // items states a total of 0, because no item's record says so. A terminal status
     // carries the outputs, which a resumed run reads back from the model. A waiting status writes the watch's two
     // relationships in the same commit; any other status retracts them there, so a wait never outlives its node run.
     Task SetNodeRunStatusAsync(Guid runId, Guid nodeId, string nodeName, string status, string? error, CancellationToken cancellationToken, int? index = null, int total = 0,
-        IReadOnlyDictionary<string, JsonElement>? outputs = null, Guid? decision = null, Watch? watch = null);
+        IReadOnlyDictionary<string, JsonElement>? outputs = null, Guid? decision = null, Watch? watch = null, bool ranOverNoItems = false);
 
     // In one commit: the node run succeeds with its outputs, its watch is retracted and its run is running again.
     Task ResumeFromWaitAsync(Guid runId, Guid nodeId, string nodeName, IReadOnlyDictionary<string, JsonElement> outputs, Guid? decision, Watch watch,

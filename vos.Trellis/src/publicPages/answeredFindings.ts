@@ -36,6 +36,22 @@ export interface FindingsAnswer {
   ranges: Record<string, ThingRangesResponse>;
   awaitsDiscovery: boolean;
   discoveryStopped: boolean;
+  names?: AnsweredNames | null;
+}
+
+/** What names the inputs a page sets, sent once when the page opens. */
+export interface AnsweredNames {
+  things: AnsweredThing[];
+  relationships: VosRelationship[];
+}
+
+/** A later read says who may set every input of the model, so the marks of names this page was not sent are dropped. */
+export function joinedWithNames(answer: FindingsAnswer, names: AnsweredNames | null | undefined): FindingsAnswer {
+  if (!names) return answer;
+  const things = [...new Map([...answer.things, ...names.things].map((thing) => [thing.Id, thing])).values()];
+  const sent = new Set(things.map((thing) => thing.Id));
+  const relationships = [...answer.relationships, ...names.relationships].filter((relationship) => sent.has(relationship.SubjectId));
+  return { ...answer, things, relationships, names: null };
 }
 
 export interface Findings {

@@ -48,14 +48,8 @@ function isPoint(value: unknown): value is [number, number] {
 }
 
 function shapeOf(value: BindingResult): { closed: boolean; points: [number, number][] } | null {
-  let geometry: unknown = value;
-  if (typeof value === 'string') {
-    try {
-      geometry = JSON.parse(value);
-    } catch {
-      return null;
-    }
-  }
+  if (typeof value !== 'object' || value === null || !('inChartUnits' in value)) return null;
+  const geometry: unknown = value.inChartUnits;
   if (typeof geometry !== 'object' || geometry === null) return null;
   const { type, coordinates } = geometry as { type?: unknown; coordinates?: unknown };
   if (type === 'Polygon' && Array.isArray(coordinates) && Array.isArray(coordinates[0]) && coordinates[0].every(isPoint))

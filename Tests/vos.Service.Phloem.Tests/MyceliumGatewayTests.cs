@@ -2092,6 +2092,63 @@ public class MyceliumGatewayTests
         written.Select(w => w.Name).Should().Contain(ModelNames.FinishedUtc);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SetNodeRunStatusAsync_OfANodeThatRanOverNoItems_StatesATotalOfNone(bool writtenBefore)
+    {
+        var runId = Guid.NewGuid();
+        var nodeId = Guid.NewGuid();
+        var (gateway, handler) = NewGateway();
+        if (writtenBefore) await gateway.SetNodeRunStatusAsync(runId, nodeId, "Echo", RunStatus.Running, null, CancellationToken.None);
+
+        await gateway.SetNodeRunStatusAsync(runId, nodeId, "Echo", RunStatus.Succeeded, null, CancellationToken.None, ranOverNoItems: true);
+
+        var created = (await CreatedThings(handler)).First();
+        if (writtenBefore)
+            (await PropertiesWrittenSinceCreation(handler, created.GetProperty("id").GetGuid())).Should().Contain((ModelNames.Total, "0"));
+        else
+            created.GetProperty("properties").GetProperty(ModelNames.Total).GetProperty("value").GetString().Should().Be("0");
+    }
+
+    [Theory]
+    [InlineData("0", true)]
+    [InlineData(null, false)]
+    public async Task A_run_record_tells_a_node_that_ran_over_no_items_from_one_that_ran_once(string? total, bool ranOverNoItems)
+    {
+        var (runId, pipelineId, nodeId, nodeRunId, hasId, ofId) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        static object Text(string value) => new { typeInfo = "vos.String", value };
+        object Relates(Guid subject, Guid predicate, Guid target) =>
+            new { id = Guid.NewGuid(), subjectId = subject, predicateId = predicate, targetId = target, properties = new { } };
+        var nodeRun = new Dictionary<string, object>
+        {
+            ["nodeId"] = Text(nodeId.ToString()), ["status"] = Text(RunStatus.Succeeded), ["outputs"] = Text("""{"out":[]}"""),
+        };
+        if (total is not null) nodeRun["total"] = Text(total);
+        var snapshot = JsonSerializer.Serialize(new
+        {
+            snapshot = new
+            {
+                things = new object[]
+                {
+                    new { id = runId, name = "PipelineRun", properties = new { parameters = Text("{}") } },
+                    new { id = pipelineId, name = "Reservoir check", properties = new { } },
+                    new { id = nodeRunId, name = "NodeRun Check", properties = nodeRun },
+                    new { id = hasId, name = "has", properties = new { } },
+                    new { id = ofId, name = "of", properties = new { } },
+                },
+                relationships = new[] { Relates(runId, hasId, nodeRunId), Relates(runId, ofId, pipelineId) },
+            },
+        });
+        var (gateway, _) = NewGateway(request => request.RequestUri!.AbsolutePath == "/api/snapshots" && request.Method == HttpMethod.Post
+            ? Json(HttpStatusCode.OK, snapshot)
+            : RespondLikeAModelThatBindsItsRoles(request));
+
+        var record = await gateway.ReadRunRecordAsync(runId, CancellationToken.None);
+
+        (record!.Nodes[nodeId].Items is { Count: 0 }).Should().Be(ranOverNoItems);
+    }
+
     // A branch not taken, or a node whose first write is its last, is created already finished.
     [Fact]
     public async Task SetNodeRunStatusAsync_CreatedAlreadyTerminal_CarriesItsFinishAndOutputsFromTheStart()

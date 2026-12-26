@@ -1,20 +1,20 @@
-import { asRows, nullableNumber, type BindingResult, type BindingState, type OverlayDrawing, type OverlayMapWidget } from '@tendril-ui/tendril';
+import type { BindingResult, BindingState, OverlayDrawing, OverlayMapWidget } from '@tendril-ui/tendril';
 import { answeredRanges, classHolding, type DrawnClass } from './chartClasses';
-import { groupsByKey } from './historySeries';
+import { groupsByKey, numbersByMonth } from './historySeries';
 
 /** Each drawing's figures for the twelve months, January first, as the overlay map declares them. */
 export type OverlayYear = {
   classTint?: { values: readonly (number | null)[]; classes: readonly DrawnClass[] };
   bearingLines?: { speeds: readonly (number | null)[]; bearings: readonly (number | null)[]; straightAt: number };
   leaningDrops?: { values: readonly (number | null)[]; fullLeanAt: number };
-  arcDisc?: { values: readonly (number | null)[] };
+  arcDisc?: Record<'values' | 'startBearings' | 'endBearings' | 'topHeights', readonly (number | null)[]>;
 };
 
 export type OverlayPlan = {
   classTint?: { colour: string; opacity: number };
   bearingLines?: { bearing: number; speed: number; waviness: number };
   leaningDrops?: { count: number; lean: number; bearing: number | null };
-  arcDisc?: { radius: number };
+  arcDisc?: { radius: number; startBearing: number; endBearing: number; topHeight: number };
 };
 
 const LEAST_TINT = 0.1;
@@ -24,7 +24,7 @@ const SMALLEST_DISC = 22;
 const DISC_GROWTH = 26;
 const UNCLASSED_TINT = 'var(--series-1)';
 
-export type OverlayAnswers = Record<'tint' | 'speed' | 'bearing' | 'drops' | 'disc', BindingState>;
+export type OverlayAnswers = Record<'tint' | 'speed' | 'bearing' | 'drops' | 'disc' | 'arc', BindingState>;
 
 export function overlayYear(widget: OverlayMapWidget, answers: OverlayAnswers, bounds: BindingState[]): OverlayYear {
   const { classTint, bearingLines, leaningDrops, arcDisc } = widget;
@@ -32,11 +32,16 @@ export function overlayYear(widget: OverlayMapWidget, answers: OverlayAnswers, b
     classTint: classTint && { values: byMonth(answers.tint.value, classTint.scale), classes: answeredRanges(classTint.classes, bounds) },
     bearingLines: bearingLines && {
       speeds: byMonth(answers.speed.value, bearingLines.scale),
-      bearings: bearingsByMonth(answers.bearing.value, bearingLines.bearing.monthKey, bearingLines.bearing.bearingKey),
+      bearings: numbersByMonth(answers.bearing.value, bearingLines.bearing.monthKey, bearingLines.bearing.bearingKey),
       straightAt: bearingLines.straightAt,
     },
     leaningDrops: leaningDrops && { values: byMonth(answers.drops.value), fullLeanAt: leaningDrops.fullLeanAt },
-    arcDisc: arcDisc && { values: byMonth(answers.disc.value, arcDisc.scale) },
+    arcDisc: arcDisc && {
+      values: byMonth(answers.disc.value, arcDisc.scale),
+      startBearings: numbersByMonth(answers.arc.value, arcDisc.arc.monthKey, arcDisc.arc.startBearingKey),
+      endBearings: numbersByMonth(answers.arc.value, arcDisc.arc.monthKey, arcDisc.arc.endBearingKey),
+      topHeights: numbersByMonth(answers.arc.value, arcDisc.arc.monthKey, arcDisc.arc.topHeightKey),
+    },
   };
 }
 
@@ -46,11 +51,6 @@ function byMonth(result: BindingResult, scale = 1): (number | null)[] {
     const figure = figures.get(String(at + 1));
     return figure === undefined ? null : figure * scale;
   });
-}
-
-function bearingsByMonth(rows: BindingResult, monthKey: string, bearingKey: string): (number | null)[] {
-  const bearings = new Map(asRows(rows).map((row) => [nullableNumber(row[monthKey]), nullableNumber(row[bearingKey])]));
-  return Array.from({ length: 12 }, (_, at) => bearings.get(at + 1) ?? null);
 }
 
 export function overlayPlan(draws: readonly OverlayDrawing[], year: OverlayYear, month: number): OverlayPlan {
@@ -111,8 +111,8 @@ function dropsIn(
   };
 }
 
-function discIn({ values }: NonNullable<OverlayYear['arcDisc']>, at: number): OverlayPlan['arcDisc'] {
-  const value = values[at] ?? null;
-  if (value === null) return undefined;
-  return { radius: SMALLEST_DISC + DISC_GROWTH * shareOfTheHighest(values, value) };
+function discIn({ values, startBearings, endBearings, topHeights }: NonNullable<OverlayYear['arcDisc']>, at: number): OverlayPlan['arcDisc'] {
+  const [value, startBearing, endBearing, topHeight] = [values, startBearings, endBearings, topHeights].map((figures) => figures[at] ?? null);
+  if (value === null || startBearing === null || endBearing === null || topHeight === null) return undefined;
+  return { radius: SMALLEST_DISC + DISC_GROWTH * shareOfTheHighest(values, value), startBearing, endBearing, topHeight };
 }

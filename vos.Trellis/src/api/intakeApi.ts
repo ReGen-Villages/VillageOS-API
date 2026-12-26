@@ -4,6 +4,9 @@ import type { BasemapSource, DeclaredBasemapSource } from '../types/basemap';
 import type { DeclaredTheme } from '@tendril-ui/tendril';
 import { basemapSourcesFrom } from '../utils/basemapSources';
 import type { TermWording } from '@tendril-ui/tendril';
+import type { StudySources } from '../study/AssumptionsRegister';
+import type { StudyChangeStep } from '../study/changeLog';
+import type { StudyEdit } from '../study/editsPerPause';
 import type { AreaMethod } from '../utils/borderArea';
 import type { BoundaryPoint } from '../utils/parcelGeometry';
 import i18n from '../i18n';
@@ -58,6 +61,8 @@ export interface FormOptions {
   lookups: DeclaredLookup[];
   /** The most sites of one imported file a person may study together. One where the service names none. */
   mostSitesStudiedTogether: number;
+  /** How long a page waits after the last edit before it sends one. None where the service names none. */
+  editPauseMilliseconds: number;
 }
 
 export interface DeclaredLookup {
@@ -162,6 +167,7 @@ export const intakeApi = {
         }[];
       }[];
       mostSitesStudiedTogether?: number;
+      editPauseMilliseconds?: number;
     };
     return {
       allocationCategories: answered.allocationCategories ?? [],
@@ -202,6 +208,7 @@ export const intakeApi = {
         })),
       })),
       mostSitesStudiedTogether: answered.mostSitesStudiedTogether ?? 1,
+      editPauseMilliseconds: answered.editPauseMilliseconds ?? 0,
     };
   },
 
@@ -337,6 +344,39 @@ export const intakeApi = {
   ): Promise<{ accepted: SubmissionAccepted; ticket: string }> => {
     const response = await intakeRequest('/submissions', { body: submission, ticket });
     return { accepted: await response.json(), ticket: renewedTicket(response, ticket) };
+  },
+
+  changeStudy: async (
+    submissionId: string,
+    emailAddress: string,
+    changes: readonly StudyEdit[],
+    ticket: string,
+  ): Promise<{ returnedToReview: boolean; ticket: string }> => {
+    const response = await intakeRequest('/submissions/changes', { body: { submissionId, emailAddress, changes }, ticket });
+    const answered = (await response.json()) as { returnedToReview: boolean };
+    return { returnedToReview: answered.returnedToReview, ticket: renewedTicket(response, ticket) };
+  },
+
+  /** `more` says that changes older than the first step were left out. */
+  studyHistory: async (
+    submissionId: string,
+    emailAddress: string,
+    ticket: string,
+  ): Promise<{ more: boolean; steps: StudyChangeStep[]; ticket: string }> => {
+    const response = await intakeRequest('/submissions/changes/history', { body: { submissionId, emailAddress }, ticket });
+    const answered = (await response.json()) as { more: boolean; steps: StudyChangeStep[] };
+    return { more: answered.more, steps: answered.steps, ticket: renewedTicket(response, ticket) };
+  },
+
+  studySources: async (
+    submissionId: string,
+    emailAddress: string,
+    language: string,
+    ticket: string,
+  ): Promise<StudySources & { ticket: string }> => {
+    const response = await intakeRequest('/submissions/sources', { body: { submissionId, emailAddress, language }, ticket });
+    const answered = (await response.json()) as StudySources;
+    return { groups: answered.groups, dataRequests: answered.dataRequests, ticket: renewedTicket(response, ticket) };
   },
 };
 

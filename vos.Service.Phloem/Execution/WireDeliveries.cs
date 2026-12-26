@@ -22,6 +22,7 @@ public static class WireDeliveries
     }
 
     // A node that runs once per item and failed as a whole keeps only its failed items, so only its fail wires carry.
+    // One that ran over no items succeeded, and its success wires carry the empty list.
     private static WireDelivery? Delivered(PipelineDag dag, DagWire wire, NodeRunResult result, TimeProvider clock)
     {
         if (result.Items is not { } items)
@@ -29,10 +30,17 @@ public static class WireDeliveries
 
         var failedAsAWhole = result.Status == RunStatus.Failed;
         var chosen = items.Where(item => (!failedAsAWhole || item.Status == RunStatus.Failed) && Chooses(dag, wire, item)).ToList();
-        if (chosen.Count == 0) return null;
+        var carriesAnEmptyList = result.RanOverNoItems && Chooses(dag, wire, result);
+        if (chosen.Count == 0 && !carriesAnEmptyList) return null;
         var (gathered, error) = Gathered(dag, wire, chosen, clock);
         return new WireDelivery(gathered, chosen.Any(item => item.Status == RunStatus.Failed), error);
     }
+
+    // Tells the next node to run over no items, where otherwise no item reaching it means its path was not taken.
+    public static bool HandsOnNoItems(PipelineDag dag, DagWire wire, NodeRunResult result, TimeProvider clock) =>
+        Delivered(dag, wire, result, clock) is { } delivery
+        && (result.RanOverNoItems
+            || PayloadMapping.Extract(delivery.Value, wire.FromPath) is { ValueKind: JsonValueKind.Array } list && list.GetArrayLength() == 0);
 
     // A node that ran once sends each element of a list it answered, or the value itself, numbered afresh.
     public static IEnumerable<NumberedItem> ItemsAlong(PipelineDag dag, DagWire wire, NodeRunResult result, TimeProvider clock)
