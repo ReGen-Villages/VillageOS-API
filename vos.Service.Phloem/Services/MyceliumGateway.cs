@@ -793,8 +793,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         return model.Cadences.CurrentAsync(cancellationToken);
     }
 
-    // A derived value is published live-only and never replayed, so a dropped stream is not resumed: the gateway
-    // subscribes again and takes the fresh snapshot.
+    // A dropped stream is not resumed: the gateway subscribes again and takes the fresh snapshot.
     // A renewal replaces the token the follow started with, so each subscription is opened under the token held at that moment.
     private async Task FollowCadencesAsync(ServedModel followed, CancellationToken serviceStopping)
     {

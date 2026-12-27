@@ -251,8 +251,8 @@ internal sealed class ModelFollower
     {
         var subjects = Subjects();
         _logger.LogInformation(
-            "{Service} resumed its Mycelium stream for model {ModelId} and is recomputing {Count} subject(s): a derived "
-            + "value is published live-only, so any that moved while the stream was down was not replayed",
+            "{Service} resumed its Mycelium stream for model {ModelId} and is recomputing {Count} subject(s), "
+            + "because a new subscription's stream does not carry what changed before it",
             _inputs.ServiceName, ModelId, subjects.Count);
 
         var cancellationToken = _cancellation?.Token ?? CancellationToken.None;

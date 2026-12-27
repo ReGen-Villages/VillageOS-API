@@ -68,8 +68,8 @@ public sealed record RecomputeInputs(
 // as a property change on the subject; a default edited on an archetype arrives on the archetype, and is
 // mapped back to every subject reading a Thing below it.
 //
-// A derived value is published live-only and never enters the journal, so a resumed stream does not
-// replay one. After a reconnect every watched subject is recomputed rather than trusted.
+// A reconnect may have opened a new subscription, whose stream carries nothing that changed before it, so
+// every watched subject is recomputed.
 public sealed class InputChangeRecomputeService : IHostedService
 {
     private readonly SubscriptionClientFactory _subscriptionClientFor;
