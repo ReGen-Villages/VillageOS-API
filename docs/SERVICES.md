@@ -569,10 +569,10 @@ What makes it work:
   threw instead would have its call recorded `__CallState=Failed` and called again each time
   the broker retries failed calls, for the life of the model, which reads in the log exactly like a service that is broken.
   Text where a number belongs is refused: that is a model to fix rather than a figure to wait for.
-- **A reconnect recomputes.** A derived value is sent only to those following at the time and is never
-  stored with the model's changes, so a resumed stream does not send it again. `ISubscriptionClient.Reconnected` fires after any gap in the stream,
-  on the same subscription or on one opened because the broker no longer held it, and every watched
-  subject is recomputed rather than trusted — **each subject once**, however many Things it reads. A
+- **A reconnect recomputes.** `ISubscriptionClient.Reconnected` fires after any gap in the stream, on the same
+  subscription or on one opened because the broker no longer held it. The stream of a new subscription
+  carries nothing that changed before it, so every watched
+  subject is recomputed — **each subject once**, however many Things it reads. A
   follower whose subscription is gone, or whose position the broker no longer keeps the changes after,
   opens another, adds its watched Things again and recomputes each subject once.
 - **Each project is followed separately.** Mycelium binds a subscription to one model when it creates it, and
