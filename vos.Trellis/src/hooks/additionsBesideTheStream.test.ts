@@ -32,6 +32,7 @@ class Platform {
   answersLeave: Promise<void> = Promise.resolve();
   removalsArrive: () => Promise<void> = () => Promise.resolve();
   removalsDone = 0;
+  additionsAsked = 0;
   refusesAdditions = false;
   isSilent = false;
 
@@ -74,6 +75,7 @@ class Platform {
       this.removalsDone += 1;
       return {};
     }
+    this.additionsAsked += 1;
     const watermark = this.log.length;
     const chosen = asked.typeIds ? ['north', 'south'] : asked.ids ?? [];
     const links = this.links.filter((link) => chosen.includes(link.SubjectId) || chosen.includes(link.TargetId));
@@ -157,6 +159,17 @@ function holdAnswers(): () => Promise<void> {
   let leave = () => {};
   platform.answersLeave = new Promise((resolve) => { leave = resolve; });
   return () => act(async () => { leave(); });
+}
+
+interface HeldToken { give: (token: string) => void; refuse: (reason: Error) => void }
+
+function holdTheNextToken(): HeldToken {
+  const held: HeldToken = { give: () => {}, refuse: () => {} };
+  vi.mocked(apiClient.mintStreamToken).mockReturnValueOnce(new Promise((resolve, reject) => {
+    held.give = resolve;
+    held.refuse = reject;
+  }));
+  return held;
 }
 
 describe('Things added to an open subscription', () => {
@@ -263,6 +276,62 @@ describe('Things added to an open subscription', () => {
     await theStreamIsAppliedSoFar();
     expect(openings).toHaveLength(1);
     expect(heldIds()).toEqual([PAGE_THING]);
+  });
+
+  it('asks for nothing for a list that closes before its turn comes', async () => {
+    const page = openPage({});
+    await pageIsLive();
+    const letTheAnswerArrive = holdAnswers();
+    page.rerender({ named: ['north'] });
+    await waitFor(() => expect(platform.covered.has('north')).toBe(true));
+
+    page.rerender({ named: ['north'], kinds: [BUILDING] });
+    page.rerender({ named: ['north'] });
+    await letTheAnswerArrive();
+
+    await waitFor(() => expect(openings).toHaveLength(2));
+    expect(platform.additionsAsked).toBe(1);
+  });
+
+  it('waits for an addition made while the token for the reopened stream is on its way', async () => {
+    const page = openPage({});
+    await pageIsLive();
+    const token = holdTheNextToken();
+    page.rerender({ named: ['north'] });
+    await waitFor(() => expect(apiClient.mintStreamToken).toHaveBeenCalledTimes(2));
+    const letTheAnswerArrive = holdAnswers();
+    page.rerender({ named: ['north'], kinds: [BUILDING] });
+    await waitFor(() => expect(platform.covered.has('south')).toBe(true));
+
+    await act(async () => token.give('stream-token'));
+    expect(openings).toHaveLength(1);
+    await letTheAnswerArrive();
+
+    await waitFor(() => expect(openings).toHaveLength(2));
+    await theStreamIsAppliedSoFar();
+    expect(openings).toHaveLength(2);
+    expect(openings[1].address).toContain('lastEventId=0');
+  });
+
+  it.each([
+    ['given', (token: HeldToken) => token.give('stream-token')],
+    ['refused', (token: HeldToken) => token.refuse(new Error('no token'))],
+  ])('leaves the stream to a reconnection that began before the token was %s', async (_, end) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const page = openPage({});
+    await pageIsLive();
+    const token = holdTheNextToken();
+    page.rerender({ kinds: [BUILDING] });
+    await waitFor(() => expect(apiClient.mintStreamToken).toHaveBeenCalledTimes(2));
+
+    act(() => openings[0].onerror?.());
+    await act(async () => end(token));
+
+    expect(openings).toHaveLength(1);
+    expect(warn).not.toHaveBeenCalled();
+    await waitFor(() => expect(openings.length).toBeGreaterThan(1), { timeout: 3000 });
+    await waitFor(() => expect(heldIds()).toEqual(['north', PAGE_THING, 'south']));
+    warn.mockRestore();
   });
 
   it('resumes from the number of the answer when the reopened stream breaks before it has sent anything', async () => {
