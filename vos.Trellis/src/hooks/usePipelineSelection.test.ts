@@ -1,17 +1,21 @@
 import { describe, it, expect, vi } from 'vitest';
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import type { Edge, Node } from '@xyflow/react';
 import type { VosRelationship, VosThing } from '@tendril-ui/tendril';
 
 vi.mock('./useSse', async (importOriginal) => {
   const stream = { connection: 'live', on: () => () => {} };
-  return { ...(await importOriginal<typeof import('./useSse')>()), useSse: () => stream, addToSubscription: vi.fn().mockResolvedValue(null) };
+  return {
+    ...(await importOriginal<typeof import('./useSse')>()), useSse: () => stream,
+    addToSubscription: vi.fn().mockResolvedValue(null), removeFromSubscription: vi.fn().mockResolvedValue(undefined),
+  };
 });
 import { catalystFixture } from '../pipeline/catalysts.test.fixture';
 import { PipelineModel, ROLE } from '../pipeline/model';
 import { playing, withRoles } from '../pipeline/roles.test.fixture';
 import { NAMES_SHOWN_FOR_A_CHOICE, usePipelineSelection } from './usePipelineSelection';
-import { addToSubscription } from './useSse';
+import { addToSubscription, removeFromSubscription } from './useSse';
+import { useModelStore } from '../stores/modelStore';
 
 const node = (id: string, ports: { portId: string; portName: string }[], choices: { id: string; name: string }[] = []): Node =>
   ({ id, position: { x: 0, y: 0 }, data: { label: id, ports: ports.map((port) => ({ ...port, direction: 'out', type: 'any', required: false })), choices } });
@@ -103,5 +107,61 @@ describe('usePipelineSelection', () => {
 
     expect(result.current.nameOf('nearest')).toBe('Nearest first');
     expect(result.current.nameOf('unworded')).toBe('Unworded');
+  });
+
+  describe('a Thing that the wider list holds and a choice applies to', () => {
+    const relate = (SubjectId: string, PredicateId: string, TargetId: string): VosRelationship =>
+      ({ Id: `${SubjectId} ${PredicateId} ${TargetId}`, Name: '', SubjectId, PredicateId, TargetId, Properties: {} });
+    const wettest: VosThing = { Id: 'wettest', Name: 'Wettest year', Properties: {} };
+    const modelWhereDriest = (...appliesTo: VosRelationship[]) => new PipelineModel(...withRoles([
+      { Id: 'is', Name: 'is', Properties: {} },
+      { Id: 'offers', Name: 'offers', Properties: playing(ROLE.Choice) },
+      { Id: 'suits', Name: 'suits', Properties: playing(ROLE.ChoiceAppliesTo) },
+      { Id: 'year', Name: 'Year', Properties: {}, IsArchetype: true },
+      { Id: 'method', Name: 'method', Properties: {} },
+      { Id: 'driest', Name: 'Driest year', Properties: {} },
+      wettest,
+    ], [relate('method', 'offers', 'driest'), relate('driest', 'is', 'year'), relate('wettest', 'is', 'year'), ...appliesTo]));
+    const applying = modelWhereDriest(relate('driest', 'suits', 'wettest'));
+    const nodes: Node[] = [{
+      id: 'sizing', position: { x: 0, y: 0 },
+      data: { label: 'Size', ports: [{ portId: 'method', portName: 'method', direction: 'in', type: 'any', required: false }] },
+    }];
+    const heldIds = () => useModelStore.getState().things.map((thing) => thing.Id);
+
+    async function selectedAndWidened(broughtBy: 'typeIds' | 'ids') {
+      useModelStore.getState().clear();
+      vi.mocked(removeFromSubscription).mockClear();
+      vi.mocked(addToSubscription).mockImplementation(async (selector) =>
+        (selector[broughtBy] ? { things: [wettest], relationships: [], thingStates: new Map() } : null));
+      const rendered = renderHook(
+        ({ model }) => usePipelineSelection({ model, nodes, edges: [], outputs: [], currentNodes: () => nodes }),
+        { initialProps: { model: applying } },
+      );
+      act(() => rendered.result.current.selectNode('sizing'));
+      act(() => rendered.result.current.setWidened(true));
+      await waitFor(() => expect(heldIds()).toEqual(['wettest']));
+      return rendered;
+    }
+
+    it('stays when the wider list closes', async () => {
+      const { result } = await selectedAndWidened('typeIds');
+
+      act(() => result.current.setWidened(false));
+
+      expect(result.current.widerList).toEqual([]);
+      expect(heldIds()).toEqual(['wettest']);
+      expect(removeFromSubscription).not.toHaveBeenCalled();
+    });
+
+    it('stays when the choice no longer applies to it', async () => {
+      const { result, rerender } = await selectedAndWidened('ids');
+
+      rerender({ model: modelWhereDriest() });
+
+      expect(result.current.explanations.appliesTo).toEqual({});
+      expect(heldIds()).toEqual(['wettest']);
+      expect(removeFromSubscription).not.toHaveBeenCalled();
+    });
   });
 });
