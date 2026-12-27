@@ -81,7 +81,7 @@ function useAddition(selector: SubscriptionSelector | null, stillReferenced: () 
         }
         putInStore(covered);
       } catch (error) {
-        console.warn('The wider list could not be read:', error instanceof Error ? error.message : error);
+        console.warn('What the page added to its subscription could not be read:', error instanceof Error ? error.message : error);
       }
     };
 

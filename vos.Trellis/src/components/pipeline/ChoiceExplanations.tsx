@@ -47,7 +47,9 @@ interface OfferedChoicesProperties {
 export function OfferedChoices({ offered, chosenId, explanations, nameOf }: OfferedChoicesProperties) {
   const { t } = useTranslation();
   const { textsOf, appliesTo } = explanations;
-  const explained = offered.filter((thing) => Object.keys(textsOf(thing.Id)).length > 0);
+  const explained = offered
+    .map((thing) => ({ id: thing.Id, texts: textsOf(thing.Id) }))
+    .filter(({ texts }) => Object.keys(texts).length > 0);
   const applying = offered.filter((thing) => appliesTo[thing.Id]);
   const listed = ({ names, count }: AppliesTo) => {
     const together = names.join(', ');
@@ -61,10 +63,10 @@ export function OfferedChoices({ offered, chosenId, explanations, nameOf }: Offe
       {explained.length > 0 && (
         <details>
           <summary className="cursor-pointer text-blue-500 hover:text-blue-600">{t('pipeline.explained.explainAll')}</summary>
-          {explained.map((thing) => (
-            <div key={thing.Id} className="mt-1 border-l-2 border-zinc-200 dark:border-zinc-700 pl-1">
-              <div className="font-medium">{nameOf(thing.Id)}</div>
-              <ExplanationTexts label={nameOf(thing.Id)} texts={textsOf(thing.Id)} />
+          {explained.map(({ id, texts }) => (
+            <div key={id} className="mt-1 border-l-2 border-zinc-200 dark:border-zinc-700 pl-1">
+              <div className="font-medium">{nameOf(id)}</div>
+              <ExplanationTexts label={nameOf(id)} texts={texts} />
             </div>
           ))}
         </details>

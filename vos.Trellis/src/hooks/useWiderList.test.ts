@@ -135,7 +135,7 @@ describe('useWiderList', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { unmount } = renderHook(() => useWiderList([KIND], () => new Set()));
 
-    await waitFor(() => expect(warn).toHaveBeenCalledWith('The wider list could not be read:', reported));
+    await waitFor(() => expect(warn).toHaveBeenCalledWith('What the page added to its subscription could not be read:', reported));
     unmount();
     expect(heldIds()).toEqual(['is', 's1', KIND]);
     expect(removeFromSubscription).not.toHaveBeenCalled();
