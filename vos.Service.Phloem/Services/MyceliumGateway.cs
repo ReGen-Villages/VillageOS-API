@@ -114,26 +114,21 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
 
     public async Task<PipelineGraph> LoadStartSubgraphAsync(Guid targetId, IReadOnlyCollection<Guid> arrivingRelatesTo, CancellationToken cancellationToken)
     {
-        // The target and what tells it apart: its `is` chain, the state it watches, the connection it names along
-        // notifies, the start nodes standing
-        // for either and the pipelines holding them, and any pipeline it reaches along the start role. The role
-        // Things come with what each binds so the graph can tell what plays each role, and the traversals run in
-        // order, so the watched state is reached before the nodes standing for it.
-        // Relationship rules keep the read to those edges: a state connection gains one call record per
-        // Thing that ever entered its state, and the wider reading would carry every one on every start.
+        // Start nodes are selected by role and never walked to from what they stand for: a model may use the predicate
+        // standsFor binds for other relationships, and one shared Thing would bring everything that points at it.
+        // Relationship rules leave out the call records, one for each Thing that ever entered a connection's state.
         // Every stands-for edge out of a start node is read, so a node standing for a Thing the read leaves out
         // is not taken to fit.
         var selector = new
         {
             ids = StartRoles.Select(role => role.Id).Prepend(targetId).Concat(arrivingRelatesTo).ToArray(),
             names = new[] { PlatformPredicates.Is, ModelNames.Has, ModelNames.Binds },
+            boundTypes = new[] { PipelineRoles.PipelineInput.Id, PipelineRoles.Pipeline.Id },
             traverse = new object[]
             {
                 FollowBindingsAsSent,
                 new { predicateRole = PipelineRoles.StateWatch.Id, direction = "outgoing", depth = 1 },
                 new { predicateRole = PipelineRoles.NotifiedConnection.Id, direction = "outgoing", depth = 1 },
-                new { predicateRole = PipelineRoles.StandsFor.Id, direction = "incoming", depth = 1 },
-                new { predicate = ModelNames.Has, direction = "incoming", depth = 1 },
                 new { predicateRole = PipelineRoles.PipelineStart.Id, direction = "outgoing", depth = 1 },
             },
             includeIsAncestors = true,
@@ -144,9 +139,8 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
                 CarryBindingsAsSent,
                 new { predicateRole = PipelineRoles.StateWatch.Id, direction = "outgoing" },
                 new { predicateRole = PipelineRoles.NotifiedConnection.Id, direction = "outgoing" },
-                new { predicateRole = PipelineRoles.StandsFor.Id, direction = "incoming" },
                 new { predicateRole = PipelineRoles.StandsFor.Id, direction = "outgoing" },
-                new { predicate = ModelNames.Has, direction = "incoming" },
+                new { predicate = ModelNames.Has, direction = "incoming", farEndRole = new[] { PipelineRoles.Pipeline.Id } },
                 new { predicateRole = PipelineRoles.PipelineStart.Id, direction = "outgoing" },
             },
         };
